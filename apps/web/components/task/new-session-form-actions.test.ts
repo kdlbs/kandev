@@ -318,6 +318,7 @@ describe("useSessionLaunchSubmit", () => {
       prompt: "hello",
       profileExplicit: true,
       attachments: MESSAGE_ATTACHMENTS,
+      adHoc: true,
       returnOnAccept: true,
     });
     expect(mockLaunchSession).toHaveBeenCalledWith({
@@ -369,7 +370,7 @@ describe("useSessionLaunchSubmit", () => {
     expect(mockBuildStartRequest).toHaveBeenCalledWith(
       TASK_ID,
       TERMINAL_PROFILE.id,
-      expect.objectContaining({ returnOnAccept: false }),
+      expect.objectContaining({ adHoc: true, returnOnAccept: false }),
     );
   });
 

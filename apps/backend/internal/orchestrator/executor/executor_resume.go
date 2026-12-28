@@ -2479,6 +2479,7 @@ func (e *Executor) prepareResumeRepositorySettings(
 	}
 
 	e.reuseExistingEnvironment(ctx, req, existingEnv)
+	req.TaskEnvironmentProvisioned = existingEnv == nil
 	return repositoryID, existingEnv, allRepos, nil
 }
 

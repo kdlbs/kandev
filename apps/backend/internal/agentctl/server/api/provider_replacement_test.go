@@ -65,12 +65,15 @@ func TestProviderReplacementPrepareAndReleaseRetainsSource(t *testing.T) {
 
 type replacementReadyAdapter struct {
 	adapter.AgentAdapter
-	catalogError error
+	catalogError   error
+	readinessError error
 }
 
-func (*replacementReadyAdapter) ProviderMCPReplacementSupported() bool               { return true }
-func (a *replacementReadyAdapter) GetSessionID() string                              { return "native-session" }
-func (a *replacementReadyAdapter) ProviderMCPReplacementReady(context.Context) error { return nil }
+func (*replacementReadyAdapter) ProviderMCPReplacementSupported() bool { return true }
+func (a *replacementReadyAdapter) GetSessionID() string                { return "native-session" }
+func (a *replacementReadyAdapter) ProviderMCPReplacementReady(context.Context) error {
+	return a.readinessError
+}
 func (a *replacementReadyAdapter) ProviderMCPCatalog(context.Context, string) (map[string][]string, error) {
 	return map[string][]string{"kandev": {"step_complete_kandev"}}, a.catalogError
 }
@@ -529,6 +532,19 @@ func TestProviderReplacementSettlementFailsClosedWithoutGenerationBaseline(t *te
 	s.procMgr.SetAdapterForTest(adapter)
 	err = s.verifyProviderSettlement(context.Background(), adapter, source)
 	require.EqualError(t, err, "provider settlement evidence is unavailable")
+}
+
+func TestProviderReplacementUnverifiedBackgroundWorkKeepsProviderLive(t *testing.T) {
+	s := newProviderReplacementServer(t)
+	source, err := s.procMgr.ProviderReplacementSource()
+	require.NoError(t, err)
+	s.procMgr.SetAdapterForTest(&replacementReadyAdapter{AgentAdapter: s.procMgr.GetAdapter(), readinessError: fmt.Errorf("read provider background work")})
+	replacementControlRequest(t, s, types.ProviderReplacementRequest{Action: "prepare", OperationID: "background-unverified", Source: source}, http.StatusConflict)
+	require.Equal(t, process.StatusRunning, s.procMgr.Status())
+	require.Equal(t, source.ProcessGeneration, s.procMgr.ProcessGeneration())
+	release, err := s.procMgr.BeginProviderOperation("")
+	require.NoError(t, err)
+	release()
 }
 
 func TestProviderReplacementReadinessCannotOverrideUnsupportedProvider(t *testing.T) {

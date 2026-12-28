@@ -13,8 +13,9 @@ import type { OpenDiffOptions } from "@/lib/state/diff-target-types";
 import { FileRow, BulkActionTargetBar } from "./changes-panel-file-row";
 import { FileSectionActions } from "./changes-panel-repo-groups";
 import { splitChangesFilePath } from "./changes-file-tree-model";
-import { estimateChangesTimelineRowSize } from "./changes-timeline-row-size";
 import { TreeDirRow } from "./changes-panel-tree";
+import { IgnoredDirectoryRow, IgnoredFileRow } from "./changes-panel-ignored-row";
+import type { ChangesIgnoredItem } from "./changes-ignored-model";
 import type { ChangedFile } from "./changes-panel-helpers";
 import type { RootPullRequest } from "./changes-root-pull-requests";
 import {
@@ -37,6 +38,7 @@ import {
   type ChangesTimelineFocusRequest,
   type ChangesTimelineGroup,
 } from "./changes-timeline-viewport";
+import { estimateChangesTimelineRowSize } from "./changes-timeline-row-sizes";
 
 const SECTION_DOT_COLORS: Record<ChangesFileSection, string> = {
   unstaged: "bg-yellow-500",
@@ -75,6 +77,9 @@ type ChangesWorkingTreeProps = {
   contextKey?: string;
   focusRequest?: ChangesTimelineFocusRequest;
   historyRows?: ChangesHistoryTimelineRow[];
+  /** Loaded and already filtered ignored rows. */
+  ignoredItems?: ChangesIgnoredItem[];
+  onToggleIgnored?: (item: ChangesIgnoredItem) => void;
   renderHistoryRow?: (row: ChangesHistoryTimelineRow) => React.ReactNode;
 };
 
@@ -139,6 +144,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
             ...selection,
             ...disclosure,
             renderHistoryRow: props.renderHistoryRow,
+            toggleIgnoredFolder: props.onToggleIgnored,
           })
         }
       />
@@ -221,6 +227,7 @@ function buildWorkingTreeSections(
   props: ChangesWorkingTreeProps,
   selection: Pick<WorkingTreeSelectionState, "unstagedSelectedKeys" | "stagedSelectedKeys">,
 ): ChangesTimelineSectionInput[] {
+  const ignored = props.ignoredItems ?? [];
   const sections: ChangesTimelineSectionInput[] = [];
   if (props.hasStaged) {
     sections.push({
@@ -234,7 +241,7 @@ function buildWorkingTreeSections(
       selectedKeys: selection.stagedSelectedKeys,
     });
   }
-  if (props.hasUnstaged) {
+  if (props.hasUnstaged || ignored.length) {
     sections.push({
       variant: "unstaged",
       viewKey: props.view?.key,
@@ -244,6 +251,7 @@ function buildWorkingTreeSections(
       repositoryCounts: props.unstagedRepositoryCounts,
       collapsed: false,
       selectedKeys: selection.unstagedSelectedKeys,
+      ignored,
     });
   }
   return sections;
@@ -291,6 +299,7 @@ function useWorkingTreeRows(
       disclosure.collapsedDirectories,
       selection.unstagedSelectedKeys,
       selection.stagedSelectedKeys,
+      props.ignoredItems,
     ],
   );
 }
@@ -347,6 +356,7 @@ type ChangesTimelineRowRenderArgs = {
   toggleRepository: WorkingTreeDisclosureState["toggleRepository"];
   toggleDirectory: WorkingTreeDisclosureState["toggleDirectory"];
   renderHistoryRow?: (row: ChangesHistoryTimelineRow) => React.ReactNode;
+  toggleIgnoredFolder?: (item: ChangesIgnoredItem) => void;
 };
 
 function renderChangesTimelineRow(args: ChangesTimelineRowRenderArgs) {
@@ -369,9 +379,24 @@ function renderChangesTimelineRow(args: ChangesTimelineRowRenderArgs) {
       return renderDirectoryTimelineRow(row, args);
     case "file":
       return renderFileTimelineRow(row, args);
+    case "ignored-directory":
+      return (
+        <IgnoredDirectoryRow
+          {...row}
+          touchMode={args.touchMode}
+          onToggle={args.toggleIgnoredFolder ?? (() => {})}
+        />
+      );
+    case "ignored-file":
+      return <IgnoredFileRow {...row} touchMode={args.touchMode} onOpen={args.props.onEditFile} />;
     case "selection":
       return renderSelectionTimelineRow(row, args.props);
   }
+}
+
+/** A section that only holds ignored entries has nothing to stage or commit. */
+function sectionAction(row: { count: number }, action: ((repo: string) => void) | undefined) {
+  return row.count > 0 ? action : undefined;
 }
 
 function renderSectionTimelineRow(
@@ -433,7 +458,10 @@ function renderSectionTimelineRow(
             repositoryName={row.repositoryName}
             primaryLabel={isUnstaged ? args.t("task:stageAll") : args.t("task:commit")}
             secondaryLabel={isUnstaged ? undefined : args.t("task:unstageAll")}
-            onAction={isUnstaged ? args.props.onRepoStageAll : args.props.onRepoCommit}
+            onAction={sectionAction(
+              row,
+              isUnstaged ? args.props.onRepoStageAll : args.props.onRepoCommit,
+            )}
             onSecondaryAction={isUnstaged || file ? undefined : args.props.onRepoUnstageAll}
             disabled={args.props.isLoading}
           />

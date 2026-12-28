@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -63,26 +62,6 @@ func TestAntigravityACP_IDAndDisplay(t *testing.T) {
 	}
 	if agent.ProtocolACP != a.Runtime().Protocol {
 		t.Errorf("Runtime.Protocol = %q, want ACP", a.Runtime().Protocol)
-	}
-}
-
-// TestAntigravityACP_Description covers AC-AGENTS-ANTIGRAVITY-ACP-001.7: the
-// description must carry install guidance (registry entry, the two archive
-// entries extracting into one directory, PATH, platform executable name)
-// since InstallScript() is empty, and must not embed a rotating archive URL
-// or build stamp.
-func TestAntigravityACP_Description(t *testing.T) {
-	desc := NewAntigravityACP().Description()
-	for _, want := range []string{"antigravity-acp", "PATH", "agy_acp_server.par", "agy_acp_server.exe", "Settings"} {
-		if !strings.Contains(desc, want) {
-			t.Errorf("Description() = %q, want it to contain %q", desc, want)
-		}
-	}
-	if strings.Contains(desc, "http") {
-		t.Errorf("Description() = %q, must not embed an archive URL", desc)
-	}
-	if strings.Contains(desc, "RC01") || strings.Contains(desc, "20260818") {
-		t.Errorf("Description() = %q, must not embed a rotating build stamp", desc)
 	}
 }
 

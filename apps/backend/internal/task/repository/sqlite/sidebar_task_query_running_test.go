@@ -151,6 +151,14 @@ func TestSidebarRunningFirstSortPromotesRunningDescendantsAtEveryTreeLevel(t *te
 			require.Equal(t, []string{
 				"running-tree", "nested-parent", "running-grandchild", "idle-child", "idle-tree",
 			}, sidebarTaskIDs(page.Tasks), "a running descendant promotes each ancestor before activity")
+
+			running := map[string]int{}
+			for _, entry := range page.Entries {
+				if entry.RunningSubtaskCount > 0 {
+					running[entry.TaskID] = entry.RunningSubtaskCount
+				}
+			}
+			require.Equal(t, map[string]int{"running-tree": 1, "nested-parent": 1}, running)
 		})
 	}
 }

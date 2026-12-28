@@ -214,6 +214,7 @@ type WorkspaceTracker struct {
 	gitStatusObserveTimeout              time.Duration
 	gitStatusEnrichmentTimeout           time.Duration
 	gitStatusDiffOutput                  func(context.Context, string, ...string) (string, bool, error)
+	monitorOverruns, gitOverruns         atomic.Uint32
 	gitStatusGroup                       singleflight.Group
 	gitStatusObserveMu                   sync.Mutex
 	gitStatusObserveWG                   sync.WaitGroup

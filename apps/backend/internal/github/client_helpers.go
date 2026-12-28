@@ -358,16 +358,17 @@ func convertRawCheckRuns(raw []ghCheckRun) []CheckRun {
 			output = *cr.Output.Summary
 		}
 		checks[i] = CheckRun{
-			ID:           cr.ID,
-			Name:         cr.Name,
-			Source:       checkSourceCheckRun,
-			Status:       cr.Status,
-			Conclusion:   conclusion,
-			HTMLURL:      cr.HTMLURL,
-			Output:       output,
-			StartedAt:    parseTimePtr(cr.StartedAt),
-			CompletedAt:  parseTimePtr(cr.CompletedAt),
-			CheckSuiteID: cr.CheckSuite.ID,
+			deploymentEnv: cr.Deployment.Environment,
+			ID:            cr.ID,
+			Name:          cr.Name,
+			Source:        checkSourceCheckRun,
+			Status:        cr.Status,
+			Conclusion:    conclusion,
+			HTMLURL:       cr.HTMLURL,
+			Output:        output,
+			StartedAt:     parseTimePtr(cr.StartedAt),
+			CompletedAt:   parseTimePtr(cr.CompletedAt),
+			CheckSuiteID:  cr.CheckSuite.ID,
 		}
 		if cr.App != nil {
 			checks[i].AppID = cr.App.ID
@@ -453,13 +454,14 @@ func isGitHubBot(userType string) bool {
 
 // ghStatusContext is the JSON shape from /commits/:ref/status.
 type ghStatusContext struct {
-	ID          int64  `json:"id"`
-	Context     string `json:"context"`
-	State       string `json:"state"` // error, failure, pending, success
-	TargetURL   string `json:"target_url"`
-	Description string `json:"description"`
-	CreatedAt   string `json:"created_at"`
-	UpdatedAt   string `json:"updated_at"`
+	Creator     statusCreator `json:"creator"`
+	ID          int64         `json:"id"`
+	Context     string        `json:"context"`
+	State       string        `json:"state"` // error, failure, pending, success
+	TargetURL   string        `json:"target_url"`
+	Description string        `json:"description"`
+	CreatedAt   string        `json:"created_at"`
+	UpdatedAt   string        `json:"updated_at"`
 }
 
 // convertRawStatusContexts converts commit status contexts into CheckRun rows.

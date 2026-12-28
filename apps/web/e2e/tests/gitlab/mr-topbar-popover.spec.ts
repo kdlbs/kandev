@@ -149,11 +149,13 @@ test.describe("GitLab MR topbar hover popover", () => {
     const box = await popover.boundingBox();
     expect(box?.y).toBeGreaterThanOrEqual(0);
 
-    // AC18: pass-rate bar reflects the live per-job breakdown (6/10, 60%).
-    const progress = popover.getByTestId("mr-pipeline-progress");
-    await expect(progress).toBeVisible();
-    await expect(progress).toContainText("6/10");
-    await expect(progress).toContainText("60%");
+    // AC18: check rows reflect the live per-job breakdown (6 passed, 4 failed).
+    const groupCount = (kind: string) =>
+      popover
+        .locator(`[data-testid="pr-check-group"][data-kind="${kind}"]`)
+        .getByTestId("pr-check-group-count");
+    await expect(groupCount("passed")).toHaveText("6");
+    await expect(groupCount("failed")).toHaveText("4");
 
     // AC20/AC21: awaiting review with the unapproved-reviewer suffix.
     const approvalRow = popover.getByTestId("mr-approval-row");
@@ -249,6 +251,6 @@ test.describe("GitLab MR topbar hover popover", () => {
     const popover = testPage.getByTestId("mr-topbar-popover");
     await expect(popover).toBeVisible({ timeout: 5_000 });
     await expect(popover.getByTestId("mr-pipeline-empty")).toBeVisible();
-    await expect(popover.getByTestId("mr-pipeline-progress")).toHaveCount(0);
+    await expect(popover.getByTestId("pr-check-group")).toHaveCount(0);
   });
 });

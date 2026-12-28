@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
+import { formatTime } from "@/lib/i18n/formats";
 import {
   Drawer,
   DrawerClose,
@@ -38,12 +39,49 @@ type WorkflowCompletionStatusProps = {
 
 type RefreshError = "offline" | "failed";
 
-const CHECKS_UNAVAILABLE_REASONS = new Set([
-  "check_registration_unknown",
-  "checks_unknown",
-  "provider_read_failed",
-  "required_checks_unknown",
-]);
+const conditionLabels: Record<string, string> = {
+  check_registration_unknown: "workflows:workflowCompletionRegistration",
+  workflow_approval_required: "workflows:workflowCompletionWorkflowApproval",
+  deployment_approval_required: "workflows:workflowCompletionDeploymentApproval",
+  approval_missing: "workflows:workflowCompletionReview",
+  required_check_running: "workflows:workflowCompletionRunning",
+  provider_read_failed: "workflows:workflowCompletionReadFailed",
+  checks_access_denied: "workflows:workflowCompletionAccess",
+  checks_unknown: "workflows:workflowCompletionLoadFailed",
+  required_checks_unknown: "workflows:workflowCompletionNoChecks",
+  approval_unknown: "workflows:workflowCompletionReviewUnknown",
+  required_check_held: "workflows:workflowCompletionHeld",
+  required_check_failed: "workflows:workflowCompletionFailed",
+  required_check_not_current: "workflows:workflowCompletionOutdated",
+  budget_exhausted: "workflows:workflowCompletionExhausted",
+  required_check_pending: "workflows:workflowCompletionWaiting",
+};
+
+function destinationLabel(url: string) {
+  let path = "";
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return "workflows:workflowCompletionDetails";
+  }
+  if (/^\/[^/]+\/[^/]+\/actions\/runs\/[1-9]\d*\/?$/.test(path))
+    return "workflows:workflowCompletionViewRun";
+  if (/^\/[^/]+\/[^/]+\/pull\/[1-9]\d*\/?$/.test(path)) return "workflows:workflowCompletionViewPR";
+  return "workflows:workflowCompletionDetails";
+}
+
+function useRetryDelay(summary?: TaskStatusSummaryWorkflowCompletion | null) {
+  const until =
+    summary?.state === "exhausted" && summary.retry_at ? Date.parse(summary.retry_at) : 0;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const delay = until - Date.now();
+    if (!(delay > 0)) return;
+    const timer = window.setTimeout(() => tick((n) => n + 1), delay + 1);
+    return () => window.clearTimeout(timer);
+  }, [until]);
+  return until > Date.now() ? until : null;
+}
 
 function statusLabel(
   summary: TaskStatusSummaryWorkflowCompletion | null | undefined,
@@ -56,12 +94,10 @@ function statusLabel(
   if (summary.state === "checking" || summary.state === "reserved") {
     return t("workflows:workflowCompletionChecking");
   }
-  if (CHECKS_UNAVAILABLE_REASONS.has(summary.reason ?? "")) {
-    return t("workflows:workflowCompletionAccess");
-  }
-  if (summary.kind === "wait" || summary.state === "blocked" || summary.state === "waiting") {
-    return t("workflows:workflowCompletionWaiting");
-  }
+  if (summary.kind === "wait") return t("workflows:workflowCompletionWaiting");
+  if (summary.state === "exhausted") return t("workflows:workflowCompletionExhausted");
+  const key = conditionLabels[summary.reason ?? ""];
+  if (key) return t(key);
   return t("workflows:workflowCompletionBlocked");
 }
 
@@ -208,7 +244,7 @@ function useWorkflowCompletionActions({
       });
       if (requestId !== requestSequence.current) return;
       setSnapshot((current) => ({
-        summary: result.summary ?? currentSummary,
+        summary: result.summary,
         version: result.version,
         actions: [],
         links: current?.links ?? [],
@@ -218,7 +254,7 @@ function useWorkflowCompletionActions({
       setRefreshError(currentRefreshError());
       void refresh();
     } finally {
-      setPending(false);
+      if (requestId === requestSequence.current) setPending(false);
     }
   }, [
     canRetry,
@@ -245,7 +281,7 @@ function useWorkflowCompletionActions({
         });
         if (requestId !== requestSequence.current) return;
         setSnapshot((current) => ({
-          summary: result.summary ?? currentSummary,
+          summary: result.summary,
           version: result.version,
           actions: [],
           links: current?.links ?? [],
@@ -255,7 +291,7 @@ function useWorkflowCompletionActions({
         setRefreshError(currentRefreshError());
         void refresh();
       } finally {
-        setPending(false);
+        if (requestId === requestSequence.current) setPending(false);
       }
     },
     [
@@ -274,10 +310,17 @@ function useWorkflowCompletionActions({
   return { submitRetry, submitSelection };
 }
 
+function workflowCompletionSummaryKey(
+  summary: TaskStatusSummaryWorkflowCompletion | null | undefined,
+) {
+  return JSON.stringify(summary ?? null);
+}
+
 function useWorkflowCompletionRecovery(
   taskId: string | null,
   summary: TaskStatusSummaryWorkflowCompletion | null | undefined,
 ) {
+  const summaryKey = workflowCompletionSummaryKey(summary);
   const requestSequence = useRef(0);
   const [snapshot, setSnapshot] = useState<WorkflowCompletionRecoverySnapshot | null>(null);
   const [refreshError, setRefreshError] = useState<RefreshError | null>(null);
@@ -287,6 +330,7 @@ function useWorkflowCompletionRecovery(
   const refresh = useCallback(async () => {
     if (!taskId) return;
     const requestId = ++requestSequence.current;
+    setPending(false);
     setIsLoading(true);
     try {
       const next = await getWorkflowCompletion(taskId);
@@ -305,11 +349,11 @@ function useWorkflowCompletionRecovery(
     setSnapshot(null);
     setRefreshError(null);
     setPending(false);
-    if (taskId && summary) void refresh();
+    if (taskId && summaryKey !== "null") void refresh();
     return () => {
       requestSequence.current += 1;
     };
-  }, [refresh, summary, taskId]);
+  }, [refresh, summaryKey, taskId]);
 
   useEffect(() => {
     const reconnect = () => {
@@ -319,13 +363,13 @@ function useWorkflowCompletionRecovery(
     return () => window.removeEventListener("online", reconnect);
   }, [refresh, summary]);
 
-  const currentSummary = snapshot?.summary ?? summary;
+  const currentSummary = snapshot && summary?.kind === "condition" ? snapshot.summary : summary;
   const currentVersion = snapshot?.version || currentSummary?.version;
   const actions = snapshot?.actions ?? [];
   const links = snapshot?.links ?? [];
   const hasRetry = actions.includes("retry");
   const canRetry = hasRetry && !isLoading;
-  const canSelect = actions.includes("selection") && links.length > 0;
+  const canSelect = !isLoading && !pending && actions.includes("selection") && links.length > 0;
   const { submitRetry, submitSelection } = useWorkflowCompletionActions({
     taskId,
     currentSummary,
@@ -357,9 +401,9 @@ export function WorkflowCompletionStatus({ taskId, summary }: WorkflowCompletion
   const { t } = useTranslation();
   const recovery = useWorkflowCompletionRecovery(taskId, summary);
 
-  if (!taskId || !summary) return null;
-
-  const currentSummary = recovery.currentSummary ?? summary;
+  const currentSummary = recovery.currentSummary;
+  const retryAt = useRetryDelay(currentSummary);
+  if (!taskId || !currentSummary) return null;
   const currentVersion = recovery.currentVersion ?? currentSummary.version;
 
   return (
@@ -388,7 +432,7 @@ export function WorkflowCompletionStatus({ taskId, summary }: WorkflowCompletion
               rel="noreferrer"
               target="_blank"
             >
-              {t("workflows:workflowCompletionViewPR")}
+              {t(destinationLabel(currentSummary.url))}
             </a>
           )}
           {recovery.canSelect && (
@@ -403,10 +447,11 @@ export function WorkflowCompletionStatus({ taskId, summary }: WorkflowCompletion
               type="button"
               variant="outline"
               className="h-9"
-              disabled={recovery.pending || recovery.isLoading}
+              disabled={recovery.pending || recovery.isLoading || !!retryAt}
               onClick={() => void recovery.submitRetry()}
             >
               {t("workflows:workflowCompletionRetry")}
+              {retryAt && " (" + formatTime(retryAt) + ")"}
             </Button>
           )}
         </div>

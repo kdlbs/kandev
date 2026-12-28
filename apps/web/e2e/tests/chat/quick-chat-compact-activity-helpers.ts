@@ -297,6 +297,7 @@ export function quickChatFailureInspection(phone: boolean) {
         dialog.getByTestId("tool-execute-command").filter({ hasText: "tool doctor --repair" }),
       ).toBeVisible();
       await expect(dialog.getByLabel("Command failed")).toHaveCount(2);
+      await stabilizeTranscriptLayout(page, list);
       const after = await list.evaluate((element, rowId) => {
         const target = element.querySelector<HTMLElement>(`[id="${CSS.escape(rowId)}"]`);
         if (!target) throw new Error(`Missing expanded activity row ${rowId}`);

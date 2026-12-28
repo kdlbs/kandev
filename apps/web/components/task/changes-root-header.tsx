@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { useActiveTaskRepositoryRoots } from "@/hooks/domains/session/use-task-repository-roots";
 import { RootContextMenuIfAvailable } from "./root-context-menu";
 import { ChangesPanelGroupHeader } from "./changes-panel-group-header";
-import type { RootPullRequest } from "./changes-root-pull-requests";
+import { unassignedRootPullRequestLabel, type RootPullRequest } from "./changes-root-pull-requests";
 import type { ChangesTimelineRow } from "./changes-timeline-model";
 
 function UnassignedLink({ pr }: { pr: RootPullRequest }) {
@@ -35,9 +35,7 @@ function UnassignedLink({ pr }: { pr: RootPullRequest }) {
       className="inline-flex min-w-0 items-center gap-1 min-h-6 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-xs cursor-pointer hover:underline"
     >
       <IconGitPullRequest className="size-3.5 shrink-0" />
-      <span className="truncate">
-        {pr.owner}/{pr.repo}
-      </span>
+      <span className="truncate">{unassignedRootPullRequestLabel(pr)}</span>
       <span>#{pr.pr_number}</span>
       <IconArrowUpRight className="size-3 shrink-0 text-muted-foreground" />
       {status && <span className={color}>{status}</span>}

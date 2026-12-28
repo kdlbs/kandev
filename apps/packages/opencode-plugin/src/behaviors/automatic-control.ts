@@ -123,29 +123,34 @@ export class AutomaticControl implements Behavior {
   private pending = Promise.resolve();
   constructor(private readonly runtime: ControlRuntime) {}
 
-  async start(context: BehaviorContext) {
-    this.context = context;
+  async prepare(log: BehaviorContext["log"]) {
     try {
+      const { storage, session, tool } = this.runtime;
+      const primitives = [storage.get, storage.set, storage.remove, session.interrupt];
+      if (primitives.some((primitive) => typeof primitive !== "function"))
+        throw new Error("missing control primitive");
       this.registrations.push(
-        await this.runtime.session.hook("model.request", (input) =>
-          this.check(input.sessionID, "model"),
-        ),
+        await session.hook("model.request", (input) => this.check(input.sessionID, "model")),
       );
       this.registrations.push(
-        await this.runtime.tool.hook("execute.before", (input) =>
-          this.check(input.sessionID, "tool", input.id),
-        ),
+        await tool.hook("execute.before", (input) => this.check(input.sessionID, "tool", input.id)),
       );
       this.registrations.push(
-        await this.runtime.session.hook("context", (input) => {
+        await session.hook("context", (input) => {
           if (this.binding?.nativeSessionId === input.sessionID) describeCancellation(input);
         }),
       );
-      if (context.signal.aborted) this.dispose();
+      return true;
     } catch {
-      this.dispose();
-      context.log("automatic_control_unavailable");
+      await Promise.allSettled(this.registrations.splice(0).map(async (r) => r.dispose()));
+      log("automatic_control_unavailable");
+      return false;
     }
+  }
+
+  start(context: BehaviorContext) {
+    this.context = context;
+    if (context.signal.aborted) this.dispose();
   }
 
   private async check(id: string, source: string, callID?: string) {

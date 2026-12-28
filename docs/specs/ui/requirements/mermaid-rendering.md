@@ -68,6 +68,7 @@ See the [gesture design](../system-design/mermaid-pinch-zoom.md).
 - **AC-UI-MERMAID-RENDERING-004.1:** In chat and in editable or read-only plans, dragging the lower border changes the height of that diagram. Its top edge, width, zoom percentage, and toolbar position stay fixed relative to the frame.
 - **AC-UI-MERMAID-RENDERING-004.2:** A visible grip identifies the lower border. Keyboard and touch users can adjust the height and restore the automatic height.
 - **AC-UI-MERMAID-RENDERING-004.3:** Zoom and pan preserve the chosen height. Resizing leaves plan text, revision history, and other diagrams untouched.
+- **AC-UI-MERMAID-RENDERING-004.4:** At its initial zoom and automatic height, a diagram in chat or a plan shall show its full drawing height without vertical scrolling inside the frame, regardless of viewport height. Restoring the automatic height returns to this size.
 
 ## Migrated source detail
 

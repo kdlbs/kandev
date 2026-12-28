@@ -17,7 +17,7 @@ func sidebarPageCTEs(driver string, query models.SidebarTaskViewQuery, prefs mod
 	page.args = append(page.args, query.PageSize, query.Page)
 	ctes += sidebarSelectedTreeCTEs(query, page)
 	page.args = append(page.args, page.childArgs...)
-	ctes += sidebarPageResultCTEs(query.Group)
+	ctes += sidebarPageResultCTEs(driver, query.Group)
 	return ctes, page.args
 }
 

@@ -103,6 +103,27 @@ func TestWorkflowCommit(t *testing.T) {
 		require.Equal(t, "v4", replay.Version)
 		require.NotNil(t, svc)
 
+		t.Run("manual move retires completion status", func(t *testing.T) {
+			_, err := repo.DB().Exec(`INSERT INTO workflow_steps
+				(id, workflow_id, name, position, created_at, updated_at)
+				VALUES ('next-step', 'completion-wf', 'Next', 1, ?, ?)`, policyUpdatedAt, policyUpdatedAt)
+			require.NoError(t, err)
+			moved, err := repo.GetTask(ctx, task.ID)
+			require.NoError(t, err)
+			moved.WorkflowStepID = "next-step"
+			require.NoError(t, repo.UpdateTask(ctx, moved))
+
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/tasks/"+task.ID+"/workflow-completion", nil))
+			require.Equal(t, http.StatusOK, response.Code)
+			require.JSONEq(t, `{"version":"","actions":[],"links":[]}`, response.Body.String())
+
+			stale := `{"version":"v4","operation_id":"90000000-0000-4000-8000-000000000023"}`
+			retry := httptest.NewRecorder()
+			router.ServeHTTP(retry, httptest.NewRequest(http.MethodPost, "/tasks/"+task.ID+"/workflow-completion/retry", strings.NewReader(stale)))
+			require.Equal(t, http.StatusConflict, retry.Code)
+		})
+
 		t.Run("retry rejects malformed requests", func(t *testing.T) {
 			malformedBodies := []string{
 				`{"version":"v1","operation_id":"90000000-0000-4000-8000-000000000031"} {}`,

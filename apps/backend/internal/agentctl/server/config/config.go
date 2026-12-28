@@ -453,8 +453,9 @@ type InstanceConfig struct {
 	McpProviders []string
 
 	// McpProfile is the backend-owned typed MCP tool profile.
-	McpProfile  *mcpprofile.Context
-	ProviderMCP *ProviderMCPConfig `json:"-"`
+	RichOutputPublication bool
+	McpProfile            *mcpprofile.Context
+	ProviderMCP           *ProviderMCPConfig `json:"-"`
 
 	// ProjectMCPDelivery is execution-bound evidence that the host materialized
 	// the bound built-in packages into a project configuration file. It is
@@ -923,6 +924,7 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 	if overrides.McpProviders != nil {
 		cfg.McpProviders = mcpproviders.Normalize(overrides.McpProviders)
 	}
+	cfg.RichOutputPublication = overrides.RichOutputPublication
 	if overrides.McpProfile != nil {
 		profileContext := mcpprofile.Normalize(*overrides.McpProfile)
 		cfg.McpProfile = &profileContext
@@ -1036,6 +1038,7 @@ type InstanceOverrides struct {
 	AssumeMcpHttp                bool
 	McpMode                      string
 	McpProviders                 []string
+	RichOutputPublication        bool
 	McpProfile                   *mcpprofile.Context
 	NamespacesMCPToolsByServer   bool
 	RequiresProcessKill          bool

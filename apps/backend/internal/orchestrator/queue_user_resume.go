@@ -69,3 +69,12 @@ func (s *Service) FinishUserQueueAdmission(ctx context.Context, sessionID string
 	}
 	s.releaseWakeupHoldAfterPromptAccepted(releaseCtx, sessionID, resume.WakeupHoldRevision)
 }
+
+// releaseWakeupHoldForQueueSwitch ends the hold when the user turns Auto-run on.
+// The session may not be able to dispatch yet, and later automatic drains skip
+// held sessions.
+func (s *Service) releaseWakeupHoldForQueueSwitch(ctx context.Context, sessionID string) {
+	s.FinishUserQueueAdmission(ctx, sessionID, UserQueueResume{
+		WakeupHoldRevision: s.observedWakeupHoldRevision(ctx, sessionID),
+	})
+}

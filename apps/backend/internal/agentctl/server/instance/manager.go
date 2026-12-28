@@ -457,6 +457,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		AssumeMcpHttp:                req.AssumeMcpHttp,
 		McpMode:                      req.McpMode,
 		McpProviders:                 req.McpProviders,
+		RichOutputPublication:        req.RichOutputPublication,
 		McpProfile:                   req.McpProfile,
 		NamespacesMCPToolsByServer:   req.NamespacesMCPToolsByServer,
 		RequiresProcessKill:          req.RequiresProcessKill,

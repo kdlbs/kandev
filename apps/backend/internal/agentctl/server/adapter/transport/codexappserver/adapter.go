@@ -647,6 +647,9 @@ func (a *Adapter) emitItem(params map[string]any, rootThreadID, sourceThreadID, 
 		typeName = streams.EventTypeToolUpdate
 	}
 	event := streams.AgentEvent{Type: typeName, SessionID: rootThreadID, OperationID: turnID, ParentToolCallID: parentToolCallID, ToolCallID: itemID, ToolName: name, ToolTitle: title, ToolStatus: status}
+	if itemType == "mcpToolCall" && itemID != "" {
+		applyNativeMCP(&event, item)
+	}
 	if itemID == "" {
 		event.ToolCallID = turnID + ":" + name
 	}

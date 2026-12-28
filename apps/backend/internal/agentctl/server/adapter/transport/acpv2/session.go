@@ -78,6 +78,15 @@ func (a *Adapter) openSession(ctx context.Context, id wire.SessionID, servers []
 	if err != nil {
 		return "", safeRPCError("session setup", err)
 	}
+	trusted := make(map[string]struct{})
+	for _, server := range servers {
+		if server.IsInjectedBuiltin() {
+			trusted[server.Name] = struct{}{}
+		}
+	}
+	a.mu.Lock()
+	attach.state.trustedMCP = map[string]map[string]struct{}{string(session): trusted}
+	a.mu.Unlock()
 	previous := a.commitAttachment(ctx, attach, session, options, commands, resume)
 	if previous != "" && previous != session {
 		closeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)

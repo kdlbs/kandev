@@ -713,5 +713,9 @@
   "prChangelogMediaURL": "URL da captura de ecrã ou GIF (opcional)",
   "prChangelogMediaAlt": "Descrição da imagem",
   "prChangelogCategory": "Tipo de entrada",
-  "prChangelogOrdinary": "Entrada normal"
+  "prChangelogOrdinary": "Entrada normal",
+  "review": "Rever",
+  "openOnGithub": "Abrir no GitHub",
+  "prActions": "Ações do pull request",
+  "showDetails": "Mostrar detalhes"
 }

@@ -59,6 +59,13 @@ vi.mock("../panel-primitives", () => ({
   ),
 }));
 
+vi.mock("../use-changes-ignored", () => ({
+  useChangesIgnored: () => ({
+    viewSettings: { showIgnored: false, saving: false, onShowIgnoredChange: () => {} },
+    ignored: undefined,
+  }),
+}));
+
 vi.mock("./mobile-diff-sheet", () => ({
   MobileDiffSheet: () => null,
 }));

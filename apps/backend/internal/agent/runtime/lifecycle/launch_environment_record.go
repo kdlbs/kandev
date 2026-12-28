@@ -144,9 +144,24 @@ func (m *Manager) newLaunchEnvironmentRecord(
 	return capture.finalize()
 }
 
+// shouldCaptureLaunchEnvironmentRecord reports whether the launch can deliver a
+// complete environment. Whether a Kubernetes resume starts replacement compute
+// is known only after the executor runs, so it captures a candidate.
 func shouldCaptureLaunchEnvironmentRecord(req *LaunchRequest) bool {
-	return req != nil && req.SessionID != "" && req.TaskEnvironmentID != "" &&
-		req.ACPSessionID == "" && req.PreviousExecutionID == "" && req.CandidateExecutionID == "" &&
+	if req == nil || req.SessionID == "" || req.TaskEnvironmentID == "" {
+		return false
+	}
+	return deliversCompleteEnvironment(req) || req.ExecutorType == string(models.ExecutorTypeKubernetes)
+}
+
+// deliversCompleteEnvironment reports a fresh launch, or a resume into an
+// environment the launch provisions. Any other resume can keep values from an
+// earlier launch.
+func deliversCompleteEnvironment(req *LaunchRequest) bool {
+	if req.TaskEnvironmentProvisioned {
+		return true
+	}
+	return req.ACPSessionID == "" && req.PreviousExecutionID == "" && req.CandidateExecutionID == "" &&
 		req.RecoveryAction == "" && (!req.IsPassthrough || !req.ResumePassthrough)
 }
 
@@ -203,20 +218,62 @@ func (m *Manager) persistLaunchEnvironmentRecord(
 	}
 }
 
-// persistResumedLaunchEnvironmentRecord carries an unchanged warm-resume
-// baseline to the execution that won registration without recapturing it.
-// Only a positively retained process keeps its old environment; a replacement
-// process with a previous execution ID must not inherit the old baseline. A
-// record from another execution or environment is never transferred.
+// recordLaunchEnvironment stores what the registered launch received: its own
+// record when it delivered a complete environment, otherwise the baseline of
+// the execution it resumes.
+func (m *Manager) recordLaunchEnvironment(ctx context.Context, execution *AgentExecution, req *LaunchRequest) {
+	complete := deliversCompleteEnvironment(req) || execution.provisionedEnvironment
+	if complete && req.launchEnvironmentRecord != nil {
+		m.persistLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord)
+		return
+	}
+	if req.PreviousExecutionID != "" {
+		m.persistResumedLaunchEnvironmentRecord(ctx, execution, req.PreviousExecutionID)
+	}
+}
+
+// persistResumedLaunchEnvironmentRecord carries the predecessor's baseline to
+// the execution that won a warm resume without recapturing it. A reattached
+// process keeps the environment it was given. A replacement process receives
+// current values merged over a possibly reused environment, so keys removed
+// since the earlier launch can remain: its carried baseline reports
+// differences but never verifies a match.
 func (m *Manager) persistResumedLaunchEnvironmentRecord(
 	ctx context.Context,
 	execution *AgentExecution,
 	previousExecutionID string,
 ) {
+	if execution == nil {
+		return
+	}
+	reattached := execution.startupDispositionSnapshot() == AgentStartupReattachedExisting
+	m.carryLaunchEnvironmentRecord(ctx, execution, previousExecutionID, !reattached)
+}
+
+// carryLaunchEnvironmentRecordToWorkspace keeps the session's baseline when a
+// workspace-only execution replaces the registered execution. A later agent
+// start on that execution is a new process, so the baseline cannot verify a
+// match.
+func (m *Manager) carryLaunchEnvironmentRecordToWorkspace(
+	ctx context.Context,
+	execution *AgentExecution,
+	previousExecutionID string,
+) {
+	m.carryLaunchEnvironmentRecord(ctx, execution, previousExecutionID, true)
+}
+
+// carryLaunchEnvironmentRecord moves the record of previousExecutionID in the
+// same environment to execution. A record from another execution or
+// environment is never transferred.
+func (m *Manager) carryLaunchEnvironmentRecord(
+	ctx context.Context,
+	execution *AgentExecution,
+	previousExecutionID string,
+	differencesOnly bool,
+) {
 	if execution == nil || execution.SessionID == "" || execution.ID == "" ||
 		execution.TaskEnvironmentID == "" || previousExecutionID == "" ||
-		m.launchEnvironmentStore == nil ||
-		execution.startupDispositionSnapshot() != AgentStartupReattachedExisting {
+		previousExecutionID == execution.ID || m.launchEnvironmentStore == nil {
 		return
 	}
 	record, err := m.readLaunchEnvironmentRecord(ctx, execution.SessionID)
@@ -230,6 +287,9 @@ func (m *Manager) persistResumedLaunchEnvironmentRecord(
 	}
 	carried := *record
 	carried.ExecutionID = execution.ID
+	if differencesOnly {
+		carried = carried.AsDifferencesOnly()
+	}
 	m.persistLaunchEnvironmentRecord(ctx, execution, &carried)
 }
 

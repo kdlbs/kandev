@@ -170,7 +170,9 @@ test.describe("GitLab watch controls", () => {
 
     await settings.goto(seedData.workspaceId);
     await table.getByRole("button", { name: "Check now" }).click();
-    await expect(testPage.getByText("No new issues matched", { exact: true })).toBeVisible();
+    await expect(
+      testPage.getByTestId("toast-message").getByText("No new issues matched", { exact: true }),
+    ).toBeVisible();
     await kanban.goto();
     await expect(kanban.taskCardByTitle(taskTitle)).toHaveCount(1);
     await assertNoDocumentHorizontalOverflow(testPage, "desktop issue watch settings");

@@ -29,7 +29,7 @@ import { ComposerWarning, ComposerWarningRow } from "./composer-warning";
 import { Collapsible, CollapsibleContent } from "@kandev/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { stripSystemTags } from "@/lib/utils/system-tags";
+import { stripSystemTags, stripVoiceRequest } from "@/lib/utils/system-tags";
 import {
   MergeReferenceOverflowError,
   QueueEditConflictError,
@@ -60,7 +60,7 @@ function canUserEditEntry(entry: QueuedMessage): boolean {
 function headPreviewText(entries: QueuedMessage[]): string {
   const first = entries[0];
   if (!first) return "";
-  const clean = stripSystemTags(first.content);
+  const clean = stripVoiceRequest(stripSystemTags(first.content), first.metadata?.source);
   if (clean.length <= HEAD_PREVIEW_MAX) return clean;
   return clean.slice(0, HEAD_PREVIEW_MAX).trimEnd() + "…";
 }

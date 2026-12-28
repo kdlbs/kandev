@@ -62,6 +62,10 @@ func (r *Repository) AcceptTaskUsageEvent(ctx context.Context, event *models.Tas
 			if acceptance != nil && acceptance.WasWritten {
 				event.CostSubcents = acceptance.AcceptedCost
 				event.SessionID = working.SessionID
+				// Covers counter gaps and interval recovery, which commit in the same Tx.
+				if r.usageHistoryRetainer != nil && r.usageHistoryIsEnabled() {
+					r.usageHistoryRetainer.NotifyUsageProjection()
+				}
 			}
 			return acceptance, nil
 		}

@@ -20,6 +20,28 @@ const (
 	ProviderKindOpenAICompatible = "openai_compatible"
 )
 
+// ProfileModelField names a profile model setting that can be replaced on its
+// own.
+type ProfileModelField string
+
+const (
+	ProfileModelStart    ProfileModelField = "start"
+	ProfileModelFallback ProfileModelField = "fallback"
+)
+
+// ProfileModelReplacement replaces one profile model while it still holds
+// Expected. An empty Expected fills an unset model.
+type ProfileModelReplacement struct {
+	Field           ProfileModelField
+	Expected, Model string
+	// ReadAt is the UpdatedAt of the profile that the caller checked. Any later
+	// save then stops the replacement. Zero skips this condition.
+	ReadAt time.Time
+	// UserModified marks the profile as customized, so that the startup sync does
+	// not restore the agent's default model.
+	UserModified bool
+}
+
 type Agent struct {
 	ID            string         `json:"id"`
 	Name          string         `json:"name"`

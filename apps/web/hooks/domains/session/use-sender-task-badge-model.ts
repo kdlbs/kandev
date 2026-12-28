@@ -29,7 +29,7 @@ function useSameTaskSessionTitle(
     if (!isSameTaskMessage || !sender.sessionId) return null;
     const session = state.taskSessions.items[sender.sessionId];
     if (session?.task_id !== destinationTaskId) return null;
-    return selectSessionTabTitle(state, sender.sessionId);
+    return session.name || selectSessionTabTitle(state, sender.sessionId);
   });
 }
 

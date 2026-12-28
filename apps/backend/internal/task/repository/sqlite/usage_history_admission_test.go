@@ -65,6 +65,9 @@ func TestUsageHistoryNativeAtomic(t *testing.T) {
 	if err := repo.CreateTaskUsageEvent(context.Background(), event); err != nil {
 		t.Fatalf("CreateTaskUsageEvent: %v", err)
 	}
+	if pending := len(analyticsRepo.UsageProjectionWake()); pending != 1 {
+		t.Fatalf("native acceptance left %d projection wakes, want 1", pending)
+	}
 	if err := repo.CreateTaskUsageEvent(context.Background(), event); !errors.Is(err, ErrDuplicateUsageEvent) {
 		t.Fatalf("duplicate CreateTaskUsageEvent error = %v, want ErrDuplicateUsageEvent", err)
 	}

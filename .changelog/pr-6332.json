@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Rich-output cards now stay in Task and Office chat after reload, and workflow completion guidance follows the active step and owner."
+}

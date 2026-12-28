@@ -103,7 +103,7 @@ export function ChangesTimelineViewport<Row extends ChangesTimelineRowIdentity>(
     scrollMargin,
     rangeExtractor,
   });
-  const viewportHeight = Math.max(0, virtualizer.getTotalSize() - scrollMargin);
+  const viewportHeight = virtualizer.getTotalSize();
   const visibleItems = virtualizer.getVirtualItems();
   const groupTree = buildVisibleGroupTree(visibleItems, rows, getRowGroups);
   useTimelineViewportLifecycle({

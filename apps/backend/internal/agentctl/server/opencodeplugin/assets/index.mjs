@@ -649,7 +649,7 @@ function abortableSleep(ms, signal) {
 async function startCore(context, requestedBehaviors) {
   const bootstrap = await readBootstrapFile(bootstrapOption(context.options));
   const hosted = new Set(bootstrap.behaviors.map((behavior) => behavior.id));
-  const behaviors = requestedBehaviors.filter((behavior) => hosted.has(behavior.id));
+  const hostedBehaviors = requestedBehaviors.filter((behavior) => hosted.has(behavior.id));
   const controller = new AbortController();
   const client = new BridgeClient({
     endpoint: bootstrap.endpoint,
@@ -662,6 +662,8 @@ async function startCore(context, requestedBehaviors) {
     const details = fields ? ` ${JSON.stringify(fields)}` : "";
     console.warn(`[kandev-opencode-plugin] ${event}${details}`);
   };
+  const behaviors = await prepareBehaviors(hostedBehaviors, log);
+  const held = new Set(behaviors);
   if (behaviors.length === 0) {
     log("no_negotiated_behaviors");
     throw new Error("no_negotiated_behaviors");
@@ -739,6 +741,11 @@ async function startCore(context, requestedBehaviors) {
       throw new Error("host_not_ready");
     }
     negotiated = negotiate(behaviors, hello, log);
+    for (const behavior of behaviors) {
+      if (negotiated.includes(behavior)) continue;
+      held.delete(behavior);
+      behavior.dispose?.();
+    }
     if (negotiated.length === 0) {
       log("no_negotiated_behaviors");
       throw new Error("no_negotiated_behaviors");
@@ -763,7 +770,7 @@ async function startCore(context, requestedBehaviors) {
   } catch (error) {
     controller.abort();
     await subscription.finished.catch(() => void 0);
-    for (const behavior of startedBehaviors) behavior.dispose?.();
+    for (const behavior of held) behavior.dispose?.();
     await outbox.close();
     throw error;
   }
@@ -774,6 +781,13 @@ async function startCore(context, requestedBehaviors) {
     for (const behavior of startedBehaviors) behavior.dispose?.();
     await outbox.close();
   };
+}
+async function prepareBehaviors(behaviors, log) {
+  const result = [];
+  for (const behavior of behaviors) {
+    if (!behavior.prepare || await behavior.prepare(log)) result.push(behavior);
+  }
+  return result;
 }
 function negotiate(behaviors, hello, log) {
   const enabled = new Map(hello.behaviors.map((behavior) => [behavior.id, behavior.version]));
@@ -975,31 +989,33 @@ var AutomaticControl = class {
   sequence = 0;
   activePause;
   pending = Promise.resolve();
-  async start(context) {
-    this.context = context;
+  async prepare(log) {
     try {
+      const { storage, session, tool } = this.runtime;
+      const primitives = [storage.get, storage.set, storage.remove, session.interrupt];
+      if (primitives.some((primitive) => typeof primitive !== "function"))
+        throw new Error("missing control primitive");
       this.registrations.push(
-        await this.runtime.session.hook(
-          "model.request",
-          (input) => this.check(input.sessionID, "model")
-        )
+        await session.hook("model.request", (input) => this.check(input.sessionID, "model"))
       );
       this.registrations.push(
-        await this.runtime.tool.hook(
-          "execute.before",
-          (input) => this.check(input.sessionID, "tool", input.id)
-        )
+        await tool.hook("execute.before", (input) => this.check(input.sessionID, "tool", input.id))
       );
       this.registrations.push(
-        await this.runtime.session.hook("context", (input) => {
+        await session.hook("context", (input) => {
           if (this.binding?.nativeSessionId === input.sessionID) describeCancellation(input);
         })
       );
-      if (context.signal.aborted) this.dispose();
+      return true;
     } catch {
-      this.dispose();
-      context.log("automatic_control_unavailable");
+      await Promise.allSettled(this.registrations.splice(0).map(async (r) => r.dispose()));
+      log("automatic_control_unavailable");
+      return false;
     }
+  }
+  start(context) {
+    this.context = context;
+    if (context.signal.aborted) this.dispose();
   }
   async check(id, source, callID) {
     if (this.activePause !== id && await this.runtime.storage.get("pause:" + id) !== true) return;
@@ -2408,7 +2424,7 @@ function supportsContextWindow(runtimeVersion) {
 }
 function productionBehaviors(runtimeVersion, options = {}) {
   const behaviors = [new ShellOutcomesBehavior()];
-  const control = options.runtime && runtimeVersion && ["2.4.2", "2.5.1", "2.6.3"].includes(runtimeVersion) ? new AutomaticControl(options.runtime) : void 0;
+  const control = options.runtime ? new AutomaticControl(options.runtime) : void 0;
   if (control) behaviors.push(control);
   if (runtimeVersion === void 0 || supportsScheduledTurns(runtimeVersion)) {
     behaviors.push(new ScheduledTurnsBehavior((id) => control?.paused(id) ?? false));

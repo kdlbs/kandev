@@ -76,6 +76,7 @@ const IMPLEMENT_FEATURE = "Implement feature";
 // The dockview panel id equals the root testid; sharing one constant keeps
 // the string under the lint duplicate-literal threshold.
 const TODOS_PANEL_ID = "todos-panel";
+const EMPTY_STATE_ID = "todos-panel-empty-state";
 
 describe("dockview-panel-content todos panel (desktop task workbench)", () => {
   it("renders the same checklist rows, order, and status semantics the todo indicator shows", () => {
@@ -102,10 +103,10 @@ describe("dockview-panel-content todos panel (desktop task workbench)", () => {
 
     render(<>{renderPanel(TODOS_PANEL_ID, "todos", {})}</>);
 
-    expect(screen.getByTestId("todos-panel-empty-state").textContent).toBe("No todos yet.");
+    expect(screen.getByTestId(EMPTY_STATE_ID).textContent).toBe("No todos yet.");
     // The empty state must occupy the full hosting panel like the populated
     // state (review finding, round 3), not collapse to its intrinsic height.
-    expect(screen.getByTestId("todos-panel-empty-state").classList.contains("h-full")).toBe(true);
+    expect(screen.getByTestId(EMPTY_STATE_ID).classList.contains("h-full")).toBe(true);
   });
 
   it("falls back to the latest persisted todo message when the live store has no entry for the session (a completed/reopened session)", () => {
@@ -130,7 +131,19 @@ describe("dockview-panel-content todos panel (desktop task workbench)", () => {
     const rows = screen.getAllByText(new RegExp(`${WRITE_TESTS}|${IMPLEMENT_FEATURE}`));
     expect(rows.map((row) => row.textContent)).toEqual([WRITE_TESTS, IMPLEMENT_FEATURE]);
     expect(screen.getByText("1/2 completed")).toBeTruthy();
-    expect(screen.queryByTestId("todos-panel-empty-state")).toBeNull();
+    expect(screen.queryByTestId(EMPTY_STATE_ID)).toBeNull();
+  });
+
+  it("shows the empty state after a live clear, even with an older persisted list", () => {
+    mockAppState.sessionTodos.bySessionId = { "session-1": [] };
+    mockMessages.items = [
+      { id: "m1", type: "todo", turn_id: "turn-1", metadata: { todos: [{ text: WRITE_TESTS }] } },
+    ];
+
+    render(<TodosContent />);
+
+    expect(screen.getByTestId(EMPTY_STATE_ID)).toBeTruthy();
+    expect(screen.queryByText(WRITE_TESTS)).toBeNull();
   });
 
   it("fills the hosting panel height instead of capping the checklist at the popover height", () => {

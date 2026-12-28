@@ -5,6 +5,7 @@ import (
 
 	agentacpcompat "github.com/kandev/kandev/internal/agentctl/acpcompat"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	p "github.com/kandev/kandev/internal/mcp/profile"
 )
 
@@ -87,4 +88,26 @@ func (a *Adapter) mcpToolCallFrameTrusted(sessionID string, frame mcpToolCallFra
 	_, trusted := a.builtinMCPServersBySession[sessionID][serverName]
 	a.mu.Unlock()
 	return trusted
+}
+
+// InterpretMCP applies the same provider-specific evidence rules to a merged
+// ACP update as to a v1 opening frame. The transport owns session provenance.
+func InterpretMCP(agentID, name string, meta, input map[string]any, output any, trusted map[string]struct{}) (*streams.NormalizedPayload, any) {
+	d := newACPDialect(agentID)
+	frame, ok := d.parseMCPToolCall(&name, meta, input)
+	if !ok {
+		return nil, output
+	}
+	server, _, _ := strings.Cut(frame.name, "/")
+	if agentID == agentacpcompat.AntigravityAgentID && p.BuiltinPackageForRuntimeName(server) != "" {
+		if _, ok := trusted[server]; !ok {
+			return nil, output
+		}
+	}
+	if result, ok := d.normalizeMCPToolResult(output); ok && result != nil {
+		output = result
+	}
+	payload := streams.NewMCPTool(frame.name, frame.arguments)
+	payload.SetToolName(frame.name)
+	return payload, output
 }

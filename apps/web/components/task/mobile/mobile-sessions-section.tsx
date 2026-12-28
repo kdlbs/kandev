@@ -10,6 +10,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useTaskSessions } from "@/hooks/use-task-sessions";
 import { useSessionActions } from "@/hooks/domains/session/use-session-actions";
 import { NewSessionDialog, type HandoffPreset } from "../new-session-dialog";
+import { useNamedSessionTitles } from "../use-named-session-titles";
 import { MobilePillButton } from "./mobile-pill-button";
 import { MobilePickerSheet } from "./mobile-picker-sheet";
 import { formatTaskSessionStateLabel } from "@/lib/ui/state-labels";
@@ -49,6 +50,7 @@ type SessionRow = {
 
 function buildSessionRows(
   sessions: TaskSession[],
+  titles: Record<string, string>,
   agentProfiles: AgentProfileOption[],
   primarySessionId: string | null | undefined,
   repositoryLabelsById: ReadonlyMap<string, string>,
@@ -62,9 +64,8 @@ function buildSessionRows(
     return {
       id: s.id,
       agentName: profile?.agent_name ?? null,
-      // User-supplied session name wins over the derived profile label,
-      // matching the desktop session tab title precedence.
-      agentLabel: s.name || labelParts[1] || labelParts[0] || profile?.label || t("task:agent"),
+      agentLabel:
+        titles[s.id] || labelParts[1] || labelParts[0] || profile?.label || t("task:agent"),
       repositoryLabel: s.repository_id ? (repositoryLabelsById.get(s.repository_id) ?? null) : null,
       state: (s.state as TaskSessionState | undefined) ?? null,
       foregroundActivity: s.foreground_activity ?? null,
@@ -363,10 +364,11 @@ function useSessionRows(taskId: string | null) {
     }
     return labels;
   }, [repositoriesByWorkspace, sessions]);
+  const titles = useNamedSessionTitles(sessions);
   const rows = useMemo(
-    () => buildSessionRows(sessions, agentProfiles, primarySessionId, repositoryLabelsById),
+    () => buildSessionRows(sessions, titles, agentProfiles, primarySessionId, repositoryLabelsById),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language is the locale trigger
-    [sessions, agentProfiles, primarySessionId, repositoryLabelsById, i18n.language],
+    [sessions, titles, agentProfiles, primarySessionId, repositoryLabelsById, i18n.language],
   );
   return { rows, isLoading, primarySessionId };
 }
@@ -419,7 +421,7 @@ const MobileSessionsList = memo(function MobileSessionsList({
         <Button
           size="sm"
           variant="outline"
-          className="h-7 gap-1 cursor-pointer"
+          className="h-11 gap-1 cursor-pointer"
           onClick={() => setLaunchOpen(true)}
           data-testid="mobile-launch-session"
         >

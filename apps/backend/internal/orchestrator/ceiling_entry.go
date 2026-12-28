@@ -129,7 +129,7 @@ func (s *Service) deriveCeilingEntryBinding(
 	payload map[string]interface{},
 	sessionID string,
 ) (models.CeilingWorkflowEntryBinding, bool, error) {
-	if task == nil {
+	if task == nil || boolField(payload, "ad_hoc") {
 		return models.CeilingWorkflowEntryBinding{}, false, nil
 	}
 	if binding, present, err := models.ReadCeilingWorkflowEntryBinding(payload); err != nil {
@@ -541,7 +541,7 @@ func (s *Service) enrichCeilingLaunchPayload(
 // enrichCeilingDeferralBinding performs a conditional payload-only update for
 // legacy records. Queue timestamp and all other record identity remain exactly
 // as stored. A concurrent successor wins the CAS and is returned to the caller
-// for fresh validation.
+// for fresh validation. A record another dispatcher has claimed is not written.
 //
 //nolint:cyclop,nestif,gocognit // Binding enrichment keeps compare-and-set ownership adjacent to the legacy fallback.
 func (s *Service) enrichCeilingDeferralBinding(
@@ -614,6 +614,9 @@ func (s *Service) enrichCeilingDeferralBinding(
 		}
 		if !equivalent {
 			return deferral, fmt.Errorf("%w: deferred workflow entry changed while binding", ErrCeilingLaunchSuperseded)
+		}
+		if s.ceilingDeferralClaimed(record) && !ceilingClaimOwnedByContext(ctx, task.ID, record) {
+			return deferral, ErrCeilingLaunchClaimed
 		}
 		updated := cloneCeilingRecord(record)
 		updatedPayload := cloneCeilingPayload(current.Payload)
@@ -706,7 +709,7 @@ func (s *Service) validateCeilingEntryWithDestinationState(
 	payloadStepID := stringField(deferral.Payload, metaKeyWorkflowStepID)
 	workflowEntryID := int64Field(deferral.Payload, "workflow_entry_id")
 	workflowOrigin := present || payloadStepID != "" || workflowEntryID > 0
-	if !present && routePresent && (deferral.Kind == models.CeilingLaunchStart ||
+	if !present && !boolField(deferral.Payload, "ad_hoc") && routePresent && (deferral.Kind == models.CeilingLaunchStart ||
 		(deferral.Kind == models.CeilingLaunchStartCreated && sessionIDFromCeilingPayload(deferral) != "")) {
 		workflowOrigin = true
 	}

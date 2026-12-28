@@ -283,7 +283,7 @@ func (r *Repository) agentDeliveryRetentionReceiptPageExhausted(
 	}
 	last := receipts[len(receipts)-1]
 	query, args := agentDeliveryReceiptCandidateQuery(
-		last.event.StreamID, last.event.Sequence, 1, ageCutoff, options.ReplayEvents,
+		r.db.DriverName(), last.event.StreamID, last.event.Sequence, 1, ageCutoff, options.ReplayEvents,
 	)
 	beyond, err := r.scanAgentDeliveryDiscoveryCandidates(ctx, tx, query, args)
 	if err != nil {

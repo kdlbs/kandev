@@ -572,6 +572,7 @@ const (
 
 // GenericPayload is the fallback for unrecognized tools.
 type GenericPayload struct {
+	PublicationEcho bool            `json:"publication_echo,omitempty"`
 	Name            string          `json:"name"`
 	Input           any             `json:"input,omitempty"`
 	Output          any             `json:"output,omitempty"`

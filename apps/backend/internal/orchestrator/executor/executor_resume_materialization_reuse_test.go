@@ -28,6 +28,9 @@ func TestPrepareResumeRepositorySettings_ReusesFreshMaterializationIdentity(t *t
 				if _, _, _, err := exec.prepareResumeRepositorySettings(context.Background(), task, first, fresh, ResumeOptions{}); err != nil {
 					t.Fatalf("prepare fresh workspace: %v", err)
 				}
+				if !fresh.TaskEnvironmentProvisioned {
+					t.Fatal("fresh workspace launch is not marked as provisioning its environment")
+				}
 				rows := environmentReposForLaunch(fresh, &LaunchAgentResponse{})
 				if len(rows) != 1 || rows[0].BranchSlug != "release-x" {
 					t.Fatalf("fresh inventory = %+v, want release-x", rows)
@@ -65,6 +68,9 @@ func TestPrepareResumeRepositorySettings_ReusesFreshMaterializationIdentity(t *t
 				}
 				if err != nil || selected != env || !reuse.WorkspaceReuseRequired || reuse.BranchIdentitySlug != "release-x" {
 					t.Fatalf("reuse returned err=%v env=%v reuse=%v identity=%q", err, selected, reuse.WorkspaceReuseRequired, reuse.BranchIdentitySlug)
+				}
+				if reuse.TaskEnvironmentProvisioned {
+					t.Fatal("reused environment is marked as provisioned")
 				}
 				if rows[0].BranchSlug != "release-x" || reuse.BaseBranch != "release/x" || reuse.CheckoutBranch != "" || reuse.Metadata["repository_clone_url"] != nil {
 					t.Fatal("reuse changed inventory, comparison base, or requested materialization")

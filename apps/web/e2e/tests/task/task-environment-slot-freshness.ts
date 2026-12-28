@@ -482,9 +482,15 @@ async function expectVerifiedCurrent(
   page: Page,
   panel: Awaited<ReturnType<typeof openPanel>>,
 ): Promise<void> {
-  await expect(panel.getByTestId("env-pending-status")).toHaveAttribute("data-status", "current", {
-    timeout: 15_000,
-  });
+  // An unknown read is not re-checked on its own; re-requesting it through the
+  // panel's Retry action is the path that reaches the verified current state.
+  await expect(async () => {
+    const status = panel.getByTestId("env-pending-status");
+    if ((await status.getAttribute("data-status")) === "unknown") {
+      await panel.getByRole("button", { name: "Retry", exact: true }).click();
+    }
+    await expect(status).toHaveAttribute("data-status", "current");
+  }).toPass({ timeout: 15_000 });
   await expect(page.getByTestId("env-chat-warning")).toHaveCount(0);
 }
 

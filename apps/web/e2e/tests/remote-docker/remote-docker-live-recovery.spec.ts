@@ -7,7 +7,7 @@ import type { ApiClient } from "../../helpers/api-client";
 import { execFileSync } from "node:child_process";
 import { test, expect } from "../../fixtures/remote-docker-test-base";
 import { dwell } from "../../helpers/causal-waits";
-import { openTaskSession, waitForSessionDone } from "../../helpers/session";
+import { openTaskSession, waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
 
 test.afterEach(async ({ backend }, testInfo) => {
   if (testInfo.status !== testInfo.expectedStatus) {
@@ -197,10 +197,17 @@ for (const interruption of ["disconnect", "outage", "restart", "restart-disconne
       const before = (await apiClient.getTaskSession(sessionId)).session.agent_execution_id;
       expect(before).toBeTruthy();
       const session = await openTaskSession(testPage, task.id);
-      await session.sendMessageViaButton("/sleep 45");
-      await expect
-        .poll(async () => (await apiClient.getTaskSession(sessionId)).session.state)
-        .toBe("RUNNING");
+      const started = "Remote Docker recovery turn started.";
+      const answer = "Remote Docker recovery turn completed.";
+      await session.sendMessageViaButton(
+        [
+          `e2e:message(${JSON.stringify(started + "\n\n")})`,
+          "e2e:delay(45000)",
+          `e2e:message(${JSON.stringify(answer)})`,
+        ].join("\n"),
+      );
+      // The session enters RUNNING before the remote agent receives its prompt.
+      await waitForAgentMessage(apiClient, sessionId, started, 30_000);
       if (interruption.startsWith("restart")) {
         await backend.restart();
         await expect
@@ -221,18 +228,18 @@ for (const interruption of ["disconnect", "outage", "restart", "restart-disconne
           interruption === "outage",
         );
       }
-      await expect
-        .poll(async () => JSON.stringify(await apiClient.listSessionMessages(sessionId)), {
-          timeout: 180_000,
-        })
-        .toContain("Slept for 45s.");
+      await waitForAgentMessage(apiClient, sessionId, answer, 180_000);
       await waitForSessionDone(apiClient, task.id, sessionId, "recovered turn ready");
       expect((await apiClient.getTaskSession(sessionId)).session.agent_execution_id).toBe(before);
       expect((await apiClient.getTaskEnvironment(task.id))?.container_id).toBe(containerId);
       const { messages } = await apiClient.listSessionMessages(sessionId);
-      expect(messages.filter((message) => message.content === "Slept for 45s.")).toHaveLength(1);
+      expect(
+        messages
+          .filter((message) => message.author_type === "agent")
+          .flatMap((message) => message.content.split(answer).slice(1)),
+      ).toHaveLength(1);
       await testPage.reload();
-      await expect(testPage.getByText("Slept for 45s.", { exact: true })).toHaveCount(1);
+      await expect(session.activeChat().getByText(answer, { exact: true })).toHaveCount(1);
     } finally {
       await apiClient.deleteTask(task.id);
       await releaseHelper();

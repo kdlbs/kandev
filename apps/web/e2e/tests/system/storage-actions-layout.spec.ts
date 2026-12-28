@@ -299,9 +299,18 @@ test("keeps localized Analyze status, keyboard access and member gating", async 
     await prCapture.screenshot("actions-translated", {
       caption: "Portuguese completion labels fit the side-by-side actions",
     });
-    await testPage.getByTestId("storage-review-open").focus();
-    await testPage.keyboard.press("Enter");
-    await expect(testPage.getByTestId("storage-review-dialog")).toBeVisible();
+    // The invoker is disabled while an action is pending, and StorageActionButton
+    // remounts it when that reason clears, which drops focus. Wait for the enabled
+    // control, then retry focus and the key press together until the dialog opens.
+    const reviewInvoker = testPage.getByTestId("storage-review-open");
+    const reviewDialog = testPage.getByTestId("storage-review-dialog");
+    await expect(reviewInvoker).toBeEnabled();
+    await expect(async () => {
+      if (await reviewDialog.isVisible()) return;
+      await reviewInvoker.focus();
+      await testPage.keyboard.press("Enter");
+      await expect(reviewDialog).toBeVisible({ timeout: 1_000 });
+    }).toPass();
     await testPage.keyboard.press("Escape");
     await expect(testPage.getByTestId("storage-review-dialog")).toBeHidden();
     await setStoreRole(testPage, "member");

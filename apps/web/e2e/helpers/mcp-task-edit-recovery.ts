@@ -4,6 +4,7 @@ import type { ApiClient } from "./api-client";
 import { KanbanPage } from "../pages/kanban-page";
 import { MobileKanbanPage } from "../pages/mobile-kanban-page";
 import { waitForHttp } from "./causal-waits";
+import { submitTaskWithoutAgent } from "./create-task-dialog";
 import { waitForFiniteAnimations } from "./animations";
 import { PrAssetCapture } from "./pr-asset-capture";
 
@@ -49,10 +50,7 @@ export async function checkTaskMCPRecovery(
     else await choice.press("Escape");
     const submit = async () => {
       if (phone) await dialog.getByTestId("mobile-create-without-agent").click();
-      else {
-        await dialog.getByTestId("submit-start-agent-chevron").click();
-        await page.getByTestId("submit-create-without-agent").click();
-      }
+      else await submitTaskWithoutAgent(page);
     };
     const rejected = waitForHttp(page, "PUT", new RegExp(`${endpoint}$`), {
       predicate: (response) => response.status() === 500,

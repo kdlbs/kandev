@@ -83,4 +83,10 @@ func TestResetKubernetesSandboxPreservesEnvironment(t *testing.T) {
 	require.True(t, destroyer.reset)
 	require.Empty(t, destroyer.deleted)
 	require.False(t, repo.deleted)
+	require.Equal(t, []string{"env"}, repo.recordsCleared, "the kept environment no longer matches its launch records")
+
+	repo.recordsCleared, repo.resetReleased = nil, ""
+	destroyer.err = errors.New("suspend timed out")
+	require.Error(t, svc.ResetTaskEnvironment(context.Background(), "task", ResetOptions{}))
+	require.Empty(t, repo.recordsCleared, "a failed reset keeps its launch records")
 }

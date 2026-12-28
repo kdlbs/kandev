@@ -426,6 +426,7 @@ export function WorkflowStepRulesEditor({
         <span className="inline-flex min-w-0 max-w-full items-center gap-2">
           <span className="shrink-0 text-sm">{t("workflows:stepRuleWhen")}</span>
           <CompletionConditionControl
+            steps={steps}
             step={step}
             isFinalStep={isFinalStep}
             onUpdate={onUpdate}

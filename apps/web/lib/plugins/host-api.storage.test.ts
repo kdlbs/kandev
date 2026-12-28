@@ -174,3 +174,15 @@ describe("buildHostApi — insecure origin", () => {
     expect(body.writerId.length).toBeGreaterThan(0);
   });
 });
+
+it("advertises plugin cost estimates through the authenticated plugin route", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response("[]"));
+  vi.stubGlobal("fetch", fetchMock);
+  const host = buildHostApi(NOTES_PLUGIN_ID, createAppStore());
+  expect(host.api.supportsCostEstimates).toBe(true);
+  await host.api.fetch("cost-estimates");
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringContaining("/api/plugins/kandev-plugin-notes/cost-estimates"),
+    expect.objectContaining({ credentials: "include" }),
+  );
+});

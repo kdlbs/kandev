@@ -258,3 +258,9 @@ type AgentDeliverySessionStateResult struct {
 	NewState  TaskSessionState
 	UpdatedAt time.Time
 }
+
+// DeliveryDispatch identifies a possible outstanding Queue or Send Now claim.
+type DeliveryDispatch struct {
+	SessionID string
+	AttemptID string
+}

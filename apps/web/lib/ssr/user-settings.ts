@@ -52,6 +52,8 @@ export function createDefaultUserSettings(): UserSettingsState {
     escapeCancelsAgent: false,
     chatSubmitKey: "cmd_enter",
     reviewAutoMarkOnScroll: true,
+    changesPanelShowIgnored: false,
+    filesPanelShowIgnored: true,
     confirmTaskArchive: true,
     preventAutoStartAgentOnOpen: false,
     unreadDivider: false,
@@ -317,6 +319,13 @@ function buildIdentityFields(s: UserSettingsData, current: UserSettingsState) {
   };
 }
 
+function buildIgnoredFilesFields(s: UserSettingsData, current: UserSettingsState) {
+  return {
+    changesPanelShowIgnored: s.changes_panel_show_ignored ?? current.changesPanelShowIgnored,
+    filesPanelShowIgnored: s.files_panel_show_ignored ?? current.filesPanelShowIgnored,
+  };
+}
+
 /** Maps behavior-related API fields onto state, falling back to current values. */
 function buildBehaviorFields(s: UserSettingsData, current: UserSettingsState) {
   return {
@@ -324,6 +333,7 @@ function buildBehaviorFields(s: UserSettingsData, current: UserSettingsState) {
     escapeCancelsAgent: s.escape_cancels_agent ?? current.escapeCancelsAgent,
     chatSubmitKey: s.chat_submit_key ?? current.chatSubmitKey,
     reviewAutoMarkOnScroll: s.review_auto_mark_on_scroll ?? current.reviewAutoMarkOnScroll,
+    ...buildIgnoredFilesFields(s, current),
     confirmTaskArchive: s.confirm_task_archive ?? current.confirmTaskArchive,
     preventAutoStartAgentOnOpen:
       s.prevent_auto_start_agent_on_open ?? current.preventAutoStartAgentOnOpen,

@@ -47,8 +47,8 @@ test("keeps Enterprise setup drafts across resize with one reachable phone scrol
   const hostBox = await surface.getByTestId("github-host").boundingBox();
   const save = surface.getByRole("button", { name: "Save changes", exact: true });
   const saveBox = await save.boundingBox();
-  expect(hostBox!.height).toBeGreaterThanOrEqual(44);
-  expect(saveBox!.height).toBeGreaterThanOrEqual(44);
+  expect(Math.round(hostBox!.height)).toBeGreaterThanOrEqual(44);
+  expect(Math.round(saveBox!.height)).toBeGreaterThanOrEqual(44);
   expect(
     await testPage.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,

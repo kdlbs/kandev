@@ -140,7 +140,7 @@ func TestWorkspaceProfileSlotKubernetesRecoveryCurrentBinding(t *testing.T) {
 	fixture.servers.setMissingInstance(true)
 	fixture.servers.reset()
 	_, outcomes := recoverKubernetesCandidates(t, fixture.executor, context.Background(), fixture.row)
-	require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[session.ID])
+	require.Equal(t, RecoveryOutcomeAgentStopped, outcomes[session.ID])
 	requireKubernetesRemoteFileContains(t, fixture.recoveryExecs, kubernetesAuthEnvPath, "TEAM_TOKEN='synthetic-org-token'")
 	uses, err := manager.secretStore.(secrets.SharedSecretStore).SharedSecretUsesForTask(ctx, session.TaskID)
 	require.NoError(t, err)

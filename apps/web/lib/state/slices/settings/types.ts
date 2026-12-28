@@ -484,6 +484,8 @@ export type UserSettingsState = {
   escapeCancelsAgent: boolean;
   chatSubmitKey: "enter" | "cmd_enter";
   reviewAutoMarkOnScroll: boolean;
+  changesPanelShowIgnored: boolean;
+  filesPanelShowIgnored: boolean;
   confirmTaskArchive: boolean;
   preventAutoStartAgentOnOpen: boolean;
   unreadDivider: boolean;

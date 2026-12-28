@@ -345,6 +345,7 @@ func (c *Client) doDeliveryRequestLimited(
 		return err
 	}
 	req.Header.Set(journal.DeliveryProtocolHeader, "2")
+	req.Header.Set(journal.RichOutputProjectionHeader, journal.RichOutputProjectionVersion)
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

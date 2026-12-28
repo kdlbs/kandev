@@ -130,6 +130,9 @@ func TestWsAuthHeaders(t *testing.T) {
 			if got := headers.Get(types.ProviderMCPReplacementHeader); got != "1" {
 				t.Errorf("provider replacement protocol = %q, want 1", got)
 			}
+			if got := headers.Get(journal.RichOutputProjectionHeader); got != journal.RichOutputProjectionVersion {
+				t.Errorf("rich output projection version = %q, want %q", got, journal.RichOutputProjectionVersion)
+			}
 			if headers == nil {
 				t.Fatal("headers = nil, want a populated header set")
 			}

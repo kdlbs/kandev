@@ -138,6 +138,8 @@ export function DesktopIntegrationChangeRequestStatus({
         onMouseEnter={hover.onContentEnter}
         onMouseMove={hover.onContentEnter}
         onMouseLeave={hover.onContentLeave}
+        onFocus={hover.onContentEnter}
+        onBlur={hover.onContentLeave}
         onPointerDownOutside={surface === "composer" ? chipGuard.onPointerDownOutside : undefined}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >

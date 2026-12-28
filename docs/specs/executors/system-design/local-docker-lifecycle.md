@@ -5,6 +5,7 @@ requirements:
   - REQ-EXECUTORS-LOCAL-DOCKER-001
   - REQ-EXECUTORS-LOCAL-DOCKER-002
   - REQ-EXECUTORS-LOCAL-DOCKER-003
+  - REQ-EXECUTORS-LOCAL-DOCKER-004
 ---
 
 # Local Docker container lifecycle
@@ -108,6 +109,35 @@ before `missingExecutionStopError`.
   sessions of the same task and repeated attempts converge.
 - Task cleanup deletes the row after a successful stop. A failed stop keeps it
   for the next attempt.
+
+## Helper architecture (REQ-EXECUTORS-LOCAL-DOCKER-004)
+
+`ContainerManager` bind-mounts the `agentctl` helper while it builds the
+container configuration. The local provider selects the helper per launch:
+
+- Inspect the resolved image name, including a profile override, through the
+  manager's `docker.Client`. Architecture `arm64` selects `linux/arm64`. Every
+  other value selects `linux/amd64`. This includes the empty value that the
+  containerd image store reports when a multi-platform image lacks the
+  daemon's own variant.
+- Do not use the daemon's architecture. An ARM64 daemon can run an amd64 image
+  with emulation.
+- Resolve the path with `AgentctlResolver.ResolveRemoteBinaryContext`. It keeps
+  the launch cancellation, download progress, manifest verification and
+  per-platform override variables. `KANDEV_AGENTCTL_LINUX_BINARY` remains an
+  amd64 override.
+- An inspection error ends the launch before helper resolution and container
+  creation. Kandev does not pull the image.
+
+Remote Docker supplies its own `ContainerHostFiles` and never reaches this
+inspection. It keeps the helper for the remote host's platform. Reconnecting to
+an existing container keeps the helper that the container was created with.
+
+`build-agentctl-dev` builds the `linux/arm64` helper on ARM64 hosts in addition
+to `linux/amd64`, because development builds have no release manifest to
+download from.
+
+## Compatibility
 
 No schema, protocol, UI, or authorization change. Retain the existing
 execution and session identifiers in diagnostics and exclude credentials.

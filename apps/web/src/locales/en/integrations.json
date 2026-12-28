@@ -117,7 +117,6 @@
   "otherCount_one": "{{count}} other",
   "otherCount_other": "{{count}} other",
   "overall": "Overall",
-  "passRate": "Pass rate",
   "passed": "Passed",
   "passedCount_one": "{{count}} passed",
   "passedCount_other": "{{count}} passed",
@@ -196,5 +195,15 @@
   "changeRequestCreationFailed": "Change-request creation failed",
   "resultCount_one": "Result <count>{{count}}</count>",
   "resultCount_other": "Results <count>{{count}}</count>",
-  "loadingResults": "Loading results…"
+  "loadingResults": "Loading results…",
+  "copyLink": "Copy link",
+  "linkCopied": "Link copied",
+  "unlinkFromTask": "Unlink from task",
+  "addToChat": "Add to chat",
+  "checksFailed": "Checks failed",
+  "checksRunning": "Checks running",
+  "checksPassed": "Checks passed",
+  "openExternally": "Open in browser",
+  "pullRequestActions": "Pull request actions",
+  "pullRequests": "Pull requests"
 }

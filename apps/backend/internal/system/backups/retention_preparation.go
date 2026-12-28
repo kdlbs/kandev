@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -23,6 +24,8 @@ type RetentionReceipt struct {
 	SizeBytes   int64     `json:"size_bytes"`
 	CompletedAt time.Time `json:"completed_at"`
 	SHA256      string    `json:"sha256"`
+	// UnavailableTurns counts retained turns whose content was already gone.
+	UnavailableTurns int `json:"unavailable_turns,omitempty"`
 }
 
 // CreateForRetention holds maintenance admission through snapshot verification
@@ -55,6 +58,11 @@ func (s *Service) writeSnapshot(ctx context.Context, verify, publishSources bool
 		return RetentionReceipt{}, err
 	}
 	s.sweepStaleTmpFiles()
+	if publishSources && s.RetentionSources != nil {
+		if err := s.RetentionSources.CheckRetentionSources(ctx); err != nil {
+			return RetentionReceipt{}, err
+		}
+	}
 	stage, err := os.MkdirTemp(s.backupsDir(), ".snapshot-*")
 	if err != nil {
 		return RetentionReceipt{}, err
@@ -85,17 +93,41 @@ func (s *Service) writeSnapshot(ctx context.Context, verify, publishSources bool
 	if err := ctx.Err(); err != nil {
 		return RetentionReceipt{}, err
 	}
-	finalPath := filepath.Join(s.backupsDir(), name)
-	if err := os.Rename(path, finalPath); err != nil {
-		return RetentionReceipt{}, err
-	}
+	// Publish while the snapshot is still staged, so a failure also discards
+	// the SQLite side files that reading it creates.
+	unavailable := 0
 	if publishSources && s.RetentionSources != nil {
-		if err := s.RetentionSources.PublishRetentionBackup(ctx, finalPath, digest); err != nil {
-			_ = os.Remove(finalPath)
+		unavailable, err = s.RetentionSources.PublishRetentionBackup(ctx, path, digest)
+		if err != nil {
+			return RetentionReceipt{}, err
+		}
+		// An unusable sidecar must never be listed beside its database.
+		if err := s.RetentionSources.VerifyRetentionBackup(ctx, path, digest); err != nil {
 			return RetentionReceipt{}, err
 		}
 	}
-	return RetentionReceipt{Name: name, SizeBytes: size, CompletedAt: time.Now().UTC(), SHA256: digest}, nil
+	if err := publishStaged(path, filepath.Join(s.backupsDir(), name)); err != nil {
+		return RetentionReceipt{}, err
+	}
+	return RetentionReceipt{
+		Name: name, SizeBytes: size, CompletedAt: time.Now().UTC(), SHA256: digest,
+		UnavailableTurns: unavailable,
+	}, nil
+}
+
+// publishStaged moves a staged snapshot and its optional checkpoint sidecar into
+// place. The database moves last, so a listed backup always has its sidecar.
+func publishStaged(stagedPath, finalPath string) error {
+	const sidecarSuffix = ".history"
+	err := os.Rename(stagedPath+sidecarSuffix, finalPath+sidecarSuffix)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Rename(stagedPath, finalPath); err != nil {
+		_ = os.RemoveAll(finalPath + sidecarSuffix)
+		return err
+	}
+	return nil
 }
 
 // VerifyRetentionBackup checks the persisted receipt against the current backup

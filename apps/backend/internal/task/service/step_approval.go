@@ -119,13 +119,7 @@ func (s *Service) latestTurnCompletedInCurrentEntry(ctx context.Context, session
 	if err != nil {
 		return false
 	}
-	var latest *models.Turn
-	for i := len(turns) - 1; i >= 0; i-- {
-		if turns[i] != nil && turns[i].Metadata[models.TurnMetaKeyLifecycleOnly] != true {
-			latest = turns[i]
-			break
-		}
-	}
+	latest := models.LatestAgentTurn(turns)
 	if latest == nil || latest.CompletedAt == nil ||
 		models.StringFromAny(latest.Metadata[models.TurnMetaKeyWorkflowStepIDAtStart]) != task.WorkflowStepID {
 		return false

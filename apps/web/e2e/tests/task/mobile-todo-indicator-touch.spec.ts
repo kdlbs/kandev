@@ -18,7 +18,11 @@ test("phone tap opens and dismisses session todos", async ({
   await trigger.tap();
   const content = await expectTodoDisclosure(page, "touch");
   await prCapture.screenshot("phone-todos", { caption: "Phone showing the session checklist" });
-  await trigger.tap();
+  const close = page.getByTestId("todo-indicator-drawer").getByRole("button", { name: "Close" });
+  const closeBox = await close.boundingBox();
+  expect(closeBox!.width).toBeGreaterThanOrEqual(44);
+  expect(closeBox!.height).toBeGreaterThanOrEqual(44);
+  await close.tap();
   await expect(content).toBeHidden();
   await expect(trigger).toBeFocused();
 });

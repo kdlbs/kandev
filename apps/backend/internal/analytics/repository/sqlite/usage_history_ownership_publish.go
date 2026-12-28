@@ -283,7 +283,7 @@ func (r *Repository) validateUsageOwnershipPreservedManifestTx(ctx context.Conte
 		prior.Semantics != manifest.Semantics || prior.Operation == pluginsdk.UsageOwnershipSourceRetireV1 {
 		return errors.New("preserved usage ownership metadata changed")
 	}
-	if manifest.Rank == prior.Rank && manifest.DailyCoverage == "[]" {
+	if manifest.BindingID == prior.BindingID && manifest.Rank == prior.Rank && manifest.DailyCoverage == "[]" {
 		return nil
 	}
 	return r.validateUsageOwnershipMetadataRefreshTx(ctx, tx, generation, manifest)
@@ -341,18 +341,25 @@ func ownershipPublicationCandidatesCTE() string {
 			CASE WHEN m.operation = 'replace' THEN m.generation_id ELSE (
 				SELECT prior.generation_id FROM usage_ownership_manifests prior
 				JOIN usage_ownership_generations pg ON pg.generation_id = prior.generation_id
-				WHERE prior.scope_id = m.scope_id AND prior.binding_id = m.binding_id AND prior.source_handle = m.source_handle
+				WHERE prior.scope_id = m.scope_id AND prior.source_handle = m.source_handle
+					AND prior.binding_id IN ` + ownershipBindingLineageSQL("m.binding_id") + `
 					AND prior.source_revision = m.source_revision AND prior.operation = 'replace'
 					AND pg.collector = ? AND pg.state = 'committed'
 				ORDER BY pg.published_scope_generation DESC,prior.generation_id DESC LIMIT 1
 			) END AS claim_generation_id
 		FROM usage_ownership_manifests m
 		WHERE m.generation_id = ? AND m.operation IN ('replace','preserve')
-	), active_claims AS (
-		SELECT m.scope_id,m.binding_id,m.source_handle,m.source_order_rank,m.reader_semantics_version,m.source_revision,m.daily_coverage,
-			c.claim_id,c.generation_id AS claim_generation_id,c.source_ordinal,c.key_present,c.key_digest,c.payload_digest,c.payload
+	), claim_sources AS MATERIALIZED (
+		SELECT m.*, origin.binding_id AS claim_binding_id
 		FROM resolved_sources m
-		JOIN usage_ownership_claims c ON c.scope_id = m.scope_id AND c.binding_id = m.binding_id AND c.source_handle = m.source_handle
+		JOIN usage_ownership_manifests origin ON origin.generation_id=m.claim_generation_id
+			AND origin.source_handle=m.source_handle AND origin.operation='replace'
+			AND origin.binding_id IN ` + ownershipBindingLineageSQL("m.binding_id") + `
+	), active_claims AS (
+		SELECT m.scope_id,m.binding_id,m.claim_binding_id,m.source_handle,m.source_order_rank,m.reader_semantics_version,m.source_revision,m.daily_coverage,
+			c.claim_id,c.generation_id AS claim_generation_id,c.source_ordinal,c.key_present,c.key_digest,c.payload_digest,c.payload
+		FROM claim_sources m
+		JOIN usage_ownership_claims c ON c.scope_id = m.scope_id AND c.binding_id = m.claim_binding_id AND c.source_handle = m.source_handle
 			AND c.collector = ? AND c.generation_id = m.claim_generation_id
 	)`
 }
@@ -384,7 +391,7 @@ func ownershipPublicationRankedCTE() string {
 		FROM active_claims
 	), ranked AS (
 		SELECT n.*,ROW_NUMBER() OVER (PARTITION BY n.identity_key ORDER BY n.source_order_rank,n.source_ordinal,
-			CASE WHEN prior.binding_id = n.binding_id AND prior.source_handle = n.source_handle AND prior.source_ordinal = n.source_ordinal THEN 0 ELSE 1 END,
+			CASE WHEN prior.binding_id = n.claim_binding_id AND prior.source_handle = n.source_handle AND prior.source_ordinal = n.source_ordinal THEN 0 ELSE 1 END,
 			n.binding_id,n.source_handle) AS ownership_rank
 		FROM normalized n LEFT JOIN usage_ownership_publish_previous_winners prior ON prior.identity_key = n.identity_key
 	)`

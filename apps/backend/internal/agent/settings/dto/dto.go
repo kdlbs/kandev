@@ -696,6 +696,9 @@ type DynamicModelsResponse struct {
 	Discovery          *ModelDiscoveryDTO  `json:"discovery,omitempty"`
 	ContextRevision    string              `json:"context_revision,omitempty"`
 	RuntimeInfo        *agents.RuntimeInfo `json:"runtime_info,omitempty"`
+	// CheckedAt is when the profile's own discovery ran. A cached list keeps the
+	// time of its discovery.
+	CheckedAt time.Time `json:"-"`
 }
 
 // ProfileLaunchSettingsRequest is a complete, request-only profile snapshot.

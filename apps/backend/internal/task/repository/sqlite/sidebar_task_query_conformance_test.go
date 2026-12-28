@@ -27,6 +27,7 @@ type sidebarLocalFixtureCase struct {
 	Queues        map[string][2]int                 `json:"expected_queues"`
 	Depths        map[string]int                    `json:"expected_depths"`
 	SubtaskCounts map[string]int                    `json:"expected_subtask_counts"`
+	RunningCounts map[string]int                    `json:"expected_running_subtask_counts"`
 	Continuation  string                            `json:"expected_continuation"`
 	TotalVisible  *int                              `json:"expected_total_visible"`
 }
@@ -127,6 +128,9 @@ func assertSidebarLocalConformance(t *testing.T, page *models.SidebarTaskPageRes
 		}
 		if count, ok := expected.SubtaskCounts[entry.TaskID]; ok {
 			require.Equal(t, count, entry.SubtaskCount)
+		}
+		if count, ok := expected.RunningCounts[entry.TaskID]; ok {
+			require.Equal(t, count, entry.RunningSubtaskCount, "running subtasks of %s", entry.TaskID)
 		}
 	}
 	if expected.Groups != nil {

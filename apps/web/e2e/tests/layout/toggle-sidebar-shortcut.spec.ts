@@ -57,7 +57,6 @@ type SidebarToggleFrame = {
 type SidebarToggleCapture = {
   frames: SidebarToggleFrame[];
   widthTransitionDurationMs: number;
-  transitionProperties: string[];
 };
 
 type RightPaneTarget = {
@@ -65,7 +64,7 @@ type RightPaneTarget = {
   contentSelector?: string;
 };
 
-/** Capture painted layout frames while the visible sidebar toggle changes state. */
+/** Sample painted layout frames at controlled points in the sidebar's width transition. */
 async function captureSidebarToggleFrames(
   page: Page,
   buttonLabel: "Collapse sidebar" | "Expand sidebar",
@@ -74,9 +73,7 @@ async function captureSidebarToggleFrames(
   return page.evaluate(
     async ({ label, paneTarget }) => {
       const panel = document.querySelector('[data-testid="app-sidebar"]') as HTMLElement | null;
-      const layout =
-        (document.querySelector('[data-testid="app-sidebar-layout"]') as HTMLElement | null) ??
-        panel;
+      const layout = document.querySelector<HTMLElement>('[data-testid="app-sidebar-layout"]');
       const rightPane = Array.from(
         document.querySelectorAll<HTMLElement>(`[data-testid="${paneTarget.panelTestId}"]`),
       ).find((candidate) => candidate.getBoundingClientRect().width > 0);
@@ -105,40 +102,52 @@ async function captureSidebarToggleFrames(
         };
       };
 
-      const panelStyle = getComputedStyle(panel);
-      const transitionProperties = panelStyle.transitionProperty
-        .split(",")
-        .map((property) => property.trim());
-      const transitionDurationsMs = panelStyle.transitionDuration.split(",").map((duration) => {
-        const value = Number.parseFloat(duration);
-        return duration.trim().endsWith("ms") ? value : value * 1000;
-      });
-      const widthTransitionIndex = transitionProperties.indexOf("width");
-      const widthTransitionDurationMs =
-        widthTransitionIndex < 0
-          ? 0
-          : (transitionDurationsMs[widthTransitionIndex % transitionDurationsMs.length] ?? 0);
       const frames = [readFrame()];
-      button.click();
       const expectedCollapsed = label === "Collapse sidebar" ? "true" : "false";
-      const deadline = performance.now() + 5_000;
-      const transitionPending = () =>
-        panel.dataset.collapsed !== expectedCollapsed ||
-        panel
-          .getAnimations()
-          .some((animation) => animation.pending || animation.playState === "running");
-      do {
+      const nextPaint = () =>
         // rAF callbacks run before ResizeObserver delivery and paint. Hop through
         // a timer so each measurement reflects geometry the user actually saw.
-        await new Promise<void>((resolve) => {
+        new Promise<void>((resolve) => {
           requestAnimationFrame(() => setTimeout(resolve, 0));
         });
-        frames.push(readFrame());
-        if (performance.now() > deadline) {
-          throw new Error(`Sidebar ${label} animation did not settle`);
+      const waitForToggle = async () => {
+        const deadline = performance.now() + 5_000;
+        while (panel.dataset.collapsed !== expectedCollapsed) {
+          if (performance.now() > deadline) {
+            throw new Error(`Sidebar toggle did not set data-collapsed to ${expectedCollapsed}`);
+          }
+          await nextPaint();
         }
-      } while (transitionPending());
-      return { frames, widthTransitionDurationMs, transitionProperties };
+      };
+      const animation: { width?: CSSTransition } = {};
+      const observer = new MutationObserver(() => {
+        if (panel.dataset.collapsed !== expectedCollapsed) return;
+        // Capture the real transition before a busy renderer can skip its middle frames.
+        animation.width = panel
+          .getAnimations()
+          .find(
+            (animation): animation is CSSTransition =>
+              animation instanceof CSSTransition && animation.transitionProperty === "width",
+          );
+        animation.width?.pause();
+      });
+      observer.observe(panel, { attributeFilter: ["data-collapsed"] });
+      try {
+        button.click();
+        await waitForToggle();
+        const transition = animation.width;
+        if (!transition) throw new Error("Missing sidebar width transition");
+        const widthTransitionDurationMs = Number(transition.effect?.getComputedTiming().duration);
+        for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
+          transition.currentTime = widthTransitionDurationMs * fraction;
+          await nextPaint();
+          frames.push(readFrame());
+        }
+        return { frames, widthTransitionDurationMs };
+      } finally {
+        observer.disconnect();
+        animation.width?.finish();
+      }
     },
     { label: buttonLabel, paneTarget: target },
   );
@@ -157,9 +166,10 @@ function expectStableAnimatedToggle(capture: SidebarToggleCapture): void {
   const expectStable = (label: string, read: (frame: SidebarToggleFrame) => number): void => {
     const values = frames.map(read);
     const span = Math.max(...values) - Math.min(...values);
-    expect(span, `${label} moved ${span.toFixed(2)}px across painted frames`).toBeLessThanOrEqual(
-      1,
-    );
+    expect(
+      span,
+      `${label} moved ${span.toFixed(2)}px across transition samples`,
+    ).toBeLessThanOrEqual(1);
   };
 
   expectStable("Right pane position", (frame) => frame.rightPaneLeft);
@@ -167,7 +177,6 @@ function expectStableAnimatedToggle(capture: SidebarToggleCapture): void {
   expectStable("Right pane content position", (frame) => frame.contentLeft);
   expectStable("Right pane content width", (frame) => frame.contentWidth);
 
-  expect(capture.transitionProperties).toContain("width");
   expect(capture.widthTransitionDurationMs).toBeGreaterThanOrEqual(290);
   expect(capture.widthTransitionDurationMs).toBeLessThanOrEqual(310);
 
@@ -224,7 +233,7 @@ test.describe("Toggle sidebar shortcut (global)", () => {
     await expectShortcutTogglesSidebar(testPage, testPage.getByTestId("app-sidebar"));
   });
 
-  test("animates the AppSidebar without moving Files or Changes", async ({
+  test("holds Files and Changes geometry at sampled AppSidebar transition positions", async ({
     testPage,
     apiClient,
     seedData,

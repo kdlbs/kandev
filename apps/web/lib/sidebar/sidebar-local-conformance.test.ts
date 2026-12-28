@@ -19,6 +19,7 @@ type FixtureCase = {
   expected_queues?: Record<string, [number, number]>;
   expected_depths?: Record<string, number>;
   expected_subtask_counts?: Record<string, number>;
+  expected_running_subtask_counts?: Record<string, number>;
   expected_continuation?: string;
   expected_total_visible?: number;
 };
@@ -75,6 +76,8 @@ function assertRowMetadata(page: ReturnType<typeof localSidebarPage>, fixture: F
     expect(page.entries.find((row) => row.task_id === id)?.depth ?? 0).toBe(depth);
   for (const [id, count] of Object.entries(fixture.expected_subtask_counts ?? {}))
     expect(page.entries.find((row) => row.task_id === id)?.subtask_count ?? 0).toBe(count);
+  for (const [id, count] of Object.entries(fixture.expected_running_subtask_counts ?? {}))
+    expect(page.entries.find((row) => row.task_id === id)?.running_subtask_count ?? 0).toBe(count);
 }
 
 for (const scenario of fixtures.scenarios) {

@@ -56,7 +56,10 @@ export function TurnGroupHeader({
       ? activityIcons[kind as keyof typeof activityIcons]
       : IconTools;
   return (
-    <div className="relative w-full" data-testid="activity-header-row">
+    <div
+      className="relative isolate flex w-full items-center gap-1"
+      data-testid="activity-header-row"
+    >
       <button
         type="button"
         data-testid="activity-toggle"
@@ -65,8 +68,9 @@ export function TurnGroupHeader({
         aria-expanded={isExpanded}
         onClick={onToggle}
         className={cn(
-          "group/activity flex w-full min-w-0 items-center gap-2 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-left py-1.5 rounded cursor-pointer text-muted-foreground hover:text-foreground focus-visible:text-foreground motion-safe:transition-colors",
-          elapsed && "pr-16",
+          "group/activity flex min-w-0 items-center gap-2 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-left py-1.5 rounded cursor-pointer text-muted-foreground hover:text-foreground focus-visible:text-foreground motion-safe:transition-colors",
+          // Beside the timer the button hugs its text; the pseudo-element keeps the full row active.
+          elapsed ? "pr-1 before:absolute before:inset-0 before:-z-10" : "w-full",
         )}
       >
         <ActivityIcon expanded={isExpanded}>
@@ -101,11 +105,7 @@ export function TurnGroupHeader({
           <span className="shrink-0 whitespace-nowrap text-xs">{t("task:statusCancelled")}</span>
         )}
       </button>
-      {elapsed && (
-        <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center">
-          {elapsed}
-        </span>
-      )}
+      {elapsed && <span className="pointer-events-none flex shrink-0">{elapsed}</span>}
       <span
         role={showIndicator ? "status" : undefined}
         aria-live={showIndicator ? "polite" : "off"}

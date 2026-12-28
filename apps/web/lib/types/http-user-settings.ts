@@ -292,6 +292,8 @@ export type UserSettings = {
   show_todo_list_panel_only_when_not_empty?: boolean;
   show_turn_changed_files?: boolean;
   review_auto_mark_on_scroll?: boolean;
+  changes_panel_show_ignored?: boolean;
+  files_panel_show_ignored?: boolean;
   confirm_task_archive?: boolean;
   prevent_auto_start_agent_on_open?: boolean;
   unread_divider?: boolean;
@@ -387,6 +389,8 @@ export type UserSettingsUpdatePayload = {
   show_todo_list_panel_only_when_not_empty?: boolean;
   show_turn_changed_files?: boolean;
   review_auto_mark_on_scroll?: boolean;
+  changes_panel_show_ignored?: boolean;
+  files_panel_show_ignored?: boolean;
   confirm_task_archive?: boolean;
   prevent_auto_start_agent_on_open?: boolean;
   unread_divider?: boolean;

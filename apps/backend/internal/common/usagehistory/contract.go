@@ -88,6 +88,9 @@ type NativeUsage struct {
 type Retainer interface {
 	AdmitBindingTx(context.Context, *sqlx.Tx, Binding) error
 	RetainNativeUsageTx(context.Context, *sqlx.Tx, NativeUsage) error
+	// NotifyUsageProjection hints that retained work committed. Call it only after
+	// the commit.
+	NotifyUsageProjection()
 }
 
 // CollectionSessionWriter captures source ownership with the session's creation.

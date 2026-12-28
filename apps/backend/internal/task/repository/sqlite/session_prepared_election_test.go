@@ -207,3 +207,27 @@ func TestPreparedSessionCancellationWritesNothing(t *testing.T) {
 		t.Fatalf("cancelled insert persisted sessions: %+v", sessions)
 	}
 }
+
+func TestAdHocInitialRuntimeSeed(t *testing.T) {
+	for _, name := range []string{"SQLite", "Postgres"} {
+		t.Run(name, func(t *testing.T) {
+			repo := newPreparedSessionRepo(t, name == "Postgres")
+			ctx := t.Context()
+			const taskID = "first-managed"
+			require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: taskID, Title: "Initial session", Metadata: map[string]any{
+				models.MetaKeyInitialSessionRuntimeConfig:          models.SessionRuntimeConfig{Model: "original"},
+				models.MetaKeyInitialSessionRuntimeConfigProfileID: "p",
+			}}))
+			aux := &models.TaskSession{ID: "first-tab", TaskID: taskID, AgentProfileID: "p", Metadata: (&models.PreparedSessionSeed{AdHoc: true}).ApplyToMetadata(nil)}
+			managed := &models.TaskSession{ID: "managed", TaskID: taskID, AgentProfileID: "p"}
+			require.NoError(t, repo.CreateTaskSessionWithInitialRuntimeSeed(ctx, aux))
+			require.NoError(t, repo.CreateTaskSessionWithInitialRuntimeSeed(ctx, managed))
+			for _, id := range []string{aux.ID, managed.ID} {
+				row, err := repo.GetTaskSession(ctx, id)
+				require.NoError(t, err)
+				require.Equal(t, id == managed.ID, models.IsOriginalTaskSession(row.Metadata))
+				require.Equal(t, id == managed.ID, row.Metadata[models.SessionMetaKeyRuntimeConfigOverrides] != nil)
+			}
+		})
+	}
+}

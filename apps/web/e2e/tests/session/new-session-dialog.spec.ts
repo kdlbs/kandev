@@ -4,7 +4,10 @@ import { test, expect } from "../../fixtures/test-base";
 import { waitForSessionDone } from "../../helpers/session";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
-import { expectAcceptedLaunchLifecycle } from "./new-session-acceptance-helpers";
+import {
+  expectAcceptedLaunchLifecycle,
+  expectIndependentSession,
+} from "./new-session-acceptance-helpers";
 import { createRecentUseProfiles, seedTaskSessionRecency } from "./new-session-recency-helpers";
 
 const DONE_STATES = ["COMPLETED", "WAITING_FOR_INPUT"];
@@ -448,5 +451,22 @@ test.describe("New session dialog", () => {
       testInfo,
       mobile: false,
     });
+  });
+});
+
+test("New session keeps its own request during review", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}, testInfo) => {
+  test.setTimeout(120000);
+  await expectIndependentSession({
+    page: testPage,
+    apiClient,
+    seedData,
+    mobile: false,
+    testInfo,
+    prCapture,
   });
 });

@@ -67,9 +67,7 @@ func (a *AntigravityACP) ID() string          { return AntigravityACPAgentID }
 func (a *AntigravityACP) Name() string        { return "Antigravity ACP Agent" }
 func (a *AntigravityACP) DisplayName() string { return "Antigravity" }
 func (a *AntigravityACP) Description() string {
-	return "Uses the compatible Antigravity CLI (`agy acp`) from PATH when available, otherwise the standalone antigravity-acp server " +
-		"(`agy_acp_server.par` or `agy_acp_server.exe`). Install or check the standalone ACP server in Settings. " +
-		"Each runtime uses its own Google sign-in and conversation store."
+	return "Google Antigravity CLI (agy acp) with your Google sign-in."
 }
 func (a *AntigravityACP) Enabled() bool     { return true }
 func (a *AntigravityACP) DisplayOrder() int { return 22 }
@@ -124,15 +122,6 @@ func (a *AntigravityACP) IsInstalled(ctx context.Context) (*DiscoveryResult, err
 			SupportsSessionResume: true,
 		},
 	}, nil
-}
-
-// SupportsLocalInstall reports the explicit settings installation capability.
-func (a *AntigravityACP) SupportsLocalInstall() bool { return true }
-
-// LocalInstall installs the reviewed bundle for the host platform.
-func (a *AntigravityACP) LocalInstall(ctx context.Context, progress func(string)) error {
-	_, err := antigravityruntime.Install(ctx, antigravityruntime.InstallOptions{Progress: progress})
-	return err
 }
 
 // ResolveLocalRuntime returns the complete host-local command and the

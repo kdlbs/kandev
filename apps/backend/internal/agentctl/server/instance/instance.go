@@ -230,8 +230,9 @@ type CreateRequest struct {
 	McpMode string `json:"mcp_mode,omitempty"`
 
 	// McpProviders limits task-mode review automation tools to attached providers.
-	McpProviders []string            `json:"mcp_providers,omitempty"`
-	McpProfile   *mcpprofile.Context `json:"mcp_profile,omitempty"`
+	McpProviders          []string            `json:"mcp_providers,omitempty"`
+	RichOutputPublication bool                `json:"rich_output_publication,omitempty"`
+	McpProfile            *mcpprofile.Context `json:"mcp_profile,omitempty"`
 
 	// NamespacesMCPToolsByServer enables the per-instance MCP name adapter for
 	// clients that append the injected server name to every tool.

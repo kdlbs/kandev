@@ -159,11 +159,22 @@ test.describe("PR CI bubble", () => {
     const link = async (id: string, count: number) => {
       for (let i = 0; i < count; i++) {
         number++;
+        const pending = id === task.id && i === 0;
         await apiClient.mockGitHubAssociateTaskPR({
           ...basePR(id, seedData.workspaceId, seedData.repositoryId, number),
           head_branch: `feat/change-${number}`,
-          checks_state: id === task.id && i === 0 ? "pending" : "success",
+          checks_state: pending ? "pending" : "success",
           mergeable_state: "clean",
+        });
+        await apiClient.mockGitHubSeedPRFeedback({
+          owner: "testorg",
+          repo: "testrepo",
+          pr_number: number,
+          checks: [
+            pending
+              ? { name: "CI", status: "in_progress" }
+              : { name: "CI", status: "completed", conclusion: "success" },
+          ],
         });
       }
     };

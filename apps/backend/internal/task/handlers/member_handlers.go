@@ -152,10 +152,10 @@ func (h *MemberHandlers) respondError(c *gin.Context, err error, message string)
 	switch {
 	case service.IsForbidden(err):
 		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-	case isNotFound(err):
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 	case isMemberValidationError(err):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case isNotFound(err):
+		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 	default:
 		h.logger.Error(message, zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": message})

@@ -17,7 +17,7 @@ import (
 type fakeConflictChecker struct {
 	taskID, workspaceID, executorProfileID    string
 	draft                                     *agentruntime.RepositoryBindingDraft
-	agentProfileID                            string
+	agentProfileID, executionProfileID        string
 	executorType                              string
 	conflicts                                 []*runtimeenv.ConflictError
 	sources                                   []runtimeenv.SourceDisposition
@@ -25,18 +25,19 @@ type fakeConflictChecker struct {
 	pendingSessionID                          string
 	pendingEnvironmentID, pendingExecutorType string
 	pending                                   []runtimeenv.KeyChange
-	recorded                                  bool
+	recorded, untracked                       bool
 }
 
-func (f *fakeConflictChecker) TaskEnvironmentPending(_ context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error) {
+func (f *fakeConflictChecker) TaskEnvironmentPendingStatus(_ context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) (agentruntime.TaskEnvironmentPendingResult, error) {
 	f.pendingSessionID, f.taskID, f.executorProfileID, f.agentProfileID = sessionID, req.TaskID, req.ExecutorProfileID, req.AgentProfileID
+	f.executionProfileID = req.ExecutionProfileID
 	f.pendingEnvironmentID, f.pendingExecutorType = req.TaskEnvironmentID, req.ExecutorType
-	return f.pending, f.recorded, f.err
+	return agentruntime.TaskEnvironmentPendingResult{Changes: f.pending, Recorded: f.recorded, Untracked: f.untracked}, f.err
 }
 
 func (f *fakeConflictChecker) TaskEnvironmentConflicts(_ context.Context, req agentruntime.TaskEnvironmentConflictRequest) (*agentruntime.TaskEnvironmentConflictResult, error) {
 	f.taskID, f.workspaceID, f.executorProfileID, f.draft = req.TaskID, req.WorkspaceID, req.ExecutorProfileID, req.Draft
-	f.agentProfileID = req.AgentProfileID
+	f.agentProfileID, f.executionProfileID = req.AgentProfileID, req.ExecutionProfileID
 	f.executorType = req.ExecutorType
 	return &agentruntime.TaskEnvironmentConflictResult{Conflicts: f.conflicts, Sources: f.sources}, f.err
 }
@@ -62,7 +63,7 @@ func (r fakeTaskEnvironmentReader) GetTaskSession(_ context.Context, id string) 
 		return nil, errors.New("not found")
 	}
 	return &models.TaskSession{
-		ID: id, TaskID: "task-1", ExecutorProfileID: "exec-1", AgentProfileID: "agent-1",
+		ID: id, TaskID: "task-1", ExecutorProfileID: "exec-1", AgentProfileID: "agent-1", ExecutionProfileID: "agent-2",
 		TaskEnvironmentID: r.inheritedEnvironmentID,
 	}, nil
 }
@@ -117,7 +118,7 @@ func TestTaskEnvironmentConflictsReturnsKeysAndOrigins(t *testing.T) {
 	if !reflect.DeepEqual(body.Sources, wantSources) {
 		t.Fatalf("sources = %+v, want %+v", body.Sources, wantSources)
 	}
-	if checker.taskID != "task-1" || checker.workspaceID != "ws-1" || checker.executorProfileID != "exec-1" || checker.agentProfileID != "agent-1" {
+	if checker.taskID != "task-1" || checker.workspaceID != "ws-1" || checker.executorProfileID != "exec-1" || checker.agentProfileID != "agent-1" || checker.executionProfileID != "agent-2" {
 		t.Fatalf("checker inputs = %+v", checker)
 	}
 	if checker.draft == nil || checker.draft.RepositoryID != "repo-web" || checker.draft.Bindings[0].SecretID != "s9" {
@@ -196,7 +197,7 @@ func TestTaskEnvironmentPendingReturnsKeyNamesOnly(t *testing.T) {
 	if string(response.Payload) != `{"environment":true,"recorded":true,"keys":[{"key":"API_URL","change":"changed","cause":"secret_value"},{"key":"OLD_FLAG","change":"removed"}]}` {
 		t.Fatalf("payload = %s", response.Payload)
 	}
-	if checker.pendingSessionID != "session-1" || checker.taskID != "task-1" || checker.executorProfileID != "exec-1" || checker.agentProfileID != "agent-1" {
+	if checker.pendingSessionID != "session-1" || checker.taskID != "task-1" || checker.executorProfileID != "exec-1" || checker.agentProfileID != "agent-1" || checker.executionProfileID != "agent-2" {
 		t.Fatalf("checker inputs = %+v", checker)
 	}
 }
@@ -254,5 +255,17 @@ func TestTaskEnvironmentPendingChecksAnInheritedEnvironment(t *testing.T) {
 	}
 	if checker.pendingEnvironmentID != "env-parent" || checker.pendingExecutorType != string(models.ExecutorTypeLocal) {
 		t.Fatalf("pending comparison identity = environment %q, executor %q", checker.pendingEnvironmentID, checker.pendingExecutorType)
+	}
+}
+
+func TestTaskEnvironmentPendingReportsUntrackedSession(t *testing.T) {
+	h := NewTaskEnvironmentHandlers(nil, &fakeConflictChecker{untracked: true}, fakeTaskEnvironmentReader{}, newTestLogger())
+	msg, _ := ws.NewRequest("id", ws.ActionTaskEnvironmentPending, map[string]any{"session_id": "session-1"})
+	response, err := h.wsTaskEnvironmentPending(context.Background(), msg)
+	if err != nil || response.Type != ws.MessageTypeResponse {
+		t.Fatalf("response = %+v, %v", response, err)
+	}
+	if string(response.Payload) != `{"environment":true,"recorded":false,"untracked":true,"keys":[]}` {
+		t.Fatalf("payload = %s", response.Payload)
 	}
 }

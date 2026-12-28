@@ -72,28 +72,33 @@ Honor local-only restrictions, draft-only requests and required prior approvals.
   its later deadline and obtain authority before marking ready. Never mark
   ready just to bypass a hold.
 
-## Review-first full verification
+## Label-only full verification
 
-When `KANDEV_REVIEW_FIRST_CI` is enabled for the repository, the PR starts
-with the lightweight checks. Run independent Review while those checks finish.
-Use the [quick waiter](../../pr-fixup/references/waiting.md#before-full-ci-admission)
-for feedback. Leave full verification to Delivery. Confirm the approved head,
-current base, six successful quick checks and outstanding feedback first.
+Every direct PR uses lightweight checks, including drafts and forks. The
+required direct suite contexts are `Backend quick checks`, `Frontend quick
+checks` and `E2E quick checks`, alongside the three common required checks.
+Keep the existing full-wrapper contexts reserved for the admitted suite.
+Run independent Review while quick checks finish. Use the
+[quick waiter](../../pr-fixup/references/waiting.md#before-full-ci-admission)
+for feedback. Leave full verification to Delivery. Confirm the current head,
+tested merge SHA and six successful quick checks. Resolve accepted QA and
+external findings, including independently checking reviewer edits, before
+adding the label. After a corrective push, verify renewed approval and quick
+checks on that head.
+
 If authorized and no matching request exists, request one full set by adding
 the exact `run-full-ci` label. Record the PR number and head SHA in the request.
-
-If the session cannot add labels, send the maintainer a short handoff with the
-PR URL, current head SHA and exact label. Do not claim the run was requested
-until the label event and `Review-first Full CI` run are visible. A fork run
-with `action_required` is held for maintainer approval; keep it pending and
-continue independent review work without trying to approve it or using
-privileged workflow events.
+If the session cannot add labels, give the maintainer the PR URL, current head
+SHA and exact label. Confirm the label event and `Review-first Full CI` run before
+claiming admission. A fork run with `action_required` is held for maintainer
+approval; keep it pending and continue independent review work without trying
+to approve it or using privileged workflow events.
 
 The label stays active and admits at most one automatic full set per candidate.
 Do not remove and re-add it. A later push requests Full CI for the new head, and
-it starts when the six quick checks pass, which can be before renewed review.
-Remove the label if that set should wait. Review and quick-check evidence still
-need renewal for delivery.
+it can start when the six quick checks pass before renewed review finishes.
+Remove the label if future sets should wait. Review and quick-check evidence
+still need renewal for delivery.
 
 A live `main` tip move alone requires no branch update, rebase, label cycle,
 approval renewal or CI run while the head, tested merge SHA and successful
@@ -153,7 +158,7 @@ Omit `go` only for a job-step obligation such as a build or lint. When a
 particular Go test must run, require `go` and every exact case. The collector
 queries workflow history by the immutable PR source head and verifies the
 source repository, PR and base. It checks each selected job against the
-current tested merge SHA. In review-first mode it maps reusable child jobs to
+current tested merge SHA. For label-only PR verification it maps reusable child jobs to
 their qualified names in the parent Full CI run, then selects the latest
 attempt containing each job so a successful sibling from an earlier attempt
 remains usable. A Go artifact must belong to that same run, source head and

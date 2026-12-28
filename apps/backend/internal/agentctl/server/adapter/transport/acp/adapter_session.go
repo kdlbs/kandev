@@ -600,6 +600,8 @@ func (a *Adapter) LoadSessionWithAdditionalDirectories(ctx context.Context, sess
 	}
 	priorPromptTurn := a.currentPromptTurn()
 
+	restoreCursorTodos := a.snapshotCursorTodos()
+	defer func() { restoreCursorTodos() }()
 	a.resetPendingSessionWork(priorSessionID, sessionID)
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "session.restore")
 	defer span.End()
@@ -654,6 +656,7 @@ func (a *Adapter) LoadSessionWithAdditionalDirectories(ctx context.Context, sess
 	if priorSessionID != sessionID {
 		a.clearSessionBuiltinMCPServers(priorSessionID)
 	}
+	restoreCursorTodos = func() {}
 	return nil
 }
 

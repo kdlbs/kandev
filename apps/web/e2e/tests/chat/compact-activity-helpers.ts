@@ -102,6 +102,37 @@ async function verifyLiveHeaderStates(
   return { label, prefix };
 }
 
+/** Elapsed time sits right after the action text and stays inside the row. */
+async function expectTimerBesideAction(group: Locator, state: string) {
+  const row = activityHeaderRow(group);
+  const timer = row.getByTestId("turn-elapsed-time");
+  await expect(timer).toBeVisible();
+  const { gap, overflow } = await row.evaluate((element) => {
+    const time = element.querySelector('[data-testid="turn-elapsed-time"]')!;
+    const action = element.querySelector('[data-testid="activity-toggle"]')!.lastElementChild!;
+    const timeBox = time.getBoundingClientRect();
+    return {
+      gap: timeBox.left - action.getBoundingClientRect().right,
+      overflow: timeBox.right - element.getBoundingClientRect().right,
+    };
+  });
+  await row.screenshot({ path: test.info().outputPath(state + ".png") });
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(12);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+async function expectFullRowToggles(group: Locator, phone: boolean) {
+  const row = activityHeaderRow(group);
+  const box = (await row.boundingBox())!;
+  const emptyEnd = { position: { x: box.width - 4, y: box.height / 2 } };
+  for (const expanded of ["true", "false"]) {
+    if (phone) await row.tap(emptyEnd);
+    else await row.click(emptyEnd);
+    await expect(group).toHaveAttribute("aria-expanded", expanded);
+  }
+}
+
 const WORKING = "Working...";
 
 function workingRow(chat: Locator) {
@@ -458,6 +489,9 @@ function liveActivity(phone: boolean) {
       const initial = await group.elementHandle();
       const { prefix } = await verifyLiveHeaderStates(group, phone, page, prCapture);
       await expect(workingRow(chat)).toHaveCount(0);
+      // @covers AC-UI-COMPACT-ACTIVITY-004.6
+      await expectTimerBesideAction(group, prefix + "-timer");
+      await expectFullRowToggles(group, phone);
       const elapsedDuringCall = await runningElapsedSeconds(activityHeaderRow(group));
       await activateAtViewport(group, phone, "Enter");
       await expect(chat.getByTestId("tool-execute-command")).toHaveText("ls docs");
@@ -553,6 +587,7 @@ function liveActivity(phone: boolean) {
       }));
       expect(collapsedTextMetrics.text).toBe(latestSummary);
       expect(collapsedTextMetrics.textOverflow).toBe("ellipsis");
+      await expectTimerBesideAction(group, prefix + "-timer-long");
       if (phone)
         expect(collapsedTextMetrics.scrollWidth).toBeGreaterThan(collapsedTextMetrics.clientWidth);
       await expect(group).toHaveAttribute("aria-expanded", "false");

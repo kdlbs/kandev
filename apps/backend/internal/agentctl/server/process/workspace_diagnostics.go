@@ -78,18 +78,14 @@ func (wt *WorkspaceTracker) pauseAfterAccessDenied(operationContext fsdiagnostic
 	if !wt.accessDenied.CompareAndSwap(false, true) {
 		return
 	}
-	wt.pollModeMu.Lock()
-	previous := wt.pollMode
-	wt.pollMode = PollModePaused
-	wt.pollModeMu.Unlock()
-	if previous != PollModePaused {
-		wt.wakePollLoops()
-	}
+	wt.wakePollLoops()
 	wt.logger.Warn("workspace.poll_paused_after_denial", operationContext.Fields(err)...)
 }
 
 func (wt *WorkspaceTracker) clearAccessDeniedForUserOperation(trigger string) {
 	if trigger == workspaceManualRefreshTrigger || trigger == workspaceUserSelectTrigger {
-		wt.accessDenied.Store(false)
+		if wt.accessDenied.Swap(false) {
+			wt.wakePollLoops()
+		}
 	}
 }

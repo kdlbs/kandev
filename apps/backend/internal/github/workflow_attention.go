@@ -14,11 +14,13 @@ import (
 
 const (
 	workflowConclusionActionRequired      = "action_required"
+	workflowEventPush                     = "push"
 	workflowEventPullRequest              = "pull_request"
 	workflowEventPullRequestTarget        = "pull_request_target"
 	workflowEventPullRequestReview        = "pull_request_review"
 	workflowEventPullRequestReviewComment = "pull_request_review_comment"
 	workflowStatusCompleted               = "completed"
+	workflowStatusWaiting                 = "waiting"
 )
 
 type workflowRunKey struct {
@@ -55,6 +57,7 @@ func workflowAttentionCollectorFromContext(ctx context.Context) workflowAttentio
 // ghWorkflowRun and its nested values are shared by the gh CLI and PAT
 // clients because both consume the same Actions REST response shape.
 type ghWorkflowRun struct {
+	NodeID         string                    `json:"node_id"`
 	ID             int64                     `json:"id"`
 	CheckSuiteID   int64                     `json:"check_suite_id"`
 	RunAttempt     int                       `json:"run_attempt"`
@@ -86,6 +89,10 @@ type ghWorkflowRepoOwner struct {
 }
 
 type ghWorkflowPRAssociation struct {
+	Base struct {
+		SHA  string
+		Repo struct{ ID int64 }
+	}
 	Number int `json:"number"`
 	Head   struct {
 		Ref  string                `json:"ref"`
@@ -103,7 +110,7 @@ type ghWorkflowJob struct {
 }
 
 func convertRawWorkflowRun(raw ghWorkflowRun) WorkflowRun {
-	run := WorkflowRun{
+	run := WorkflowRun{nodeID: raw.NodeID,
 		ID:           raw.ID,
 		CheckSuiteID: raw.CheckSuiteID,
 		RunAttempt:   raw.RunAttempt,
@@ -129,7 +136,7 @@ func convertRawWorkflowRun(raw ghWorkflowRun) WorkflowRun {
 		run.HeadRepoURL = repository.URL
 	}
 	for _, association := range raw.PullRequests {
-		converted := WorkflowRunPullRequest{
+		converted := WorkflowRunPullRequest{baseSHA: association.Base.SHA, baseRepoID: association.Base.Repo.ID,
 			Number:     association.Number,
 			HeadSHA:    association.Head.SHA,
 			HeadBranch: association.Head.Ref,

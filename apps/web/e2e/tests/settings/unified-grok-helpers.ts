@@ -13,9 +13,7 @@ const CURSOR_PROFILE_NAME = "Cursor work";
 const GROK_PROFILE_NAME = "Grok migrated";
 
 type FixtureHandle = {
-  root: string;
   setUpdateMode: (mode: "fail" | "update_available" | "up_to_date") => void;
-  setProtocolMode: (mode: "typed" | "legacy") => void;
   isAuthenticated: () => boolean;
   readTurns: () => Array<{
     args: string[];
@@ -36,7 +34,10 @@ type FixtureHandle = {
   cleanup: () => void;
 };
 
-async function createGrokFixture(backend: BackendContext): Promise<FixtureHandle> {
+async function createGrokFixture(
+  backend: BackendContext,
+  options: { protocolMode?: "typed" | "legacy"; authenticated?: boolean } = {},
+): Promise<FixtureHandle> {
   const root = fs.mkdtempSync(path.join(backend.tmpDir, "grok-fixture-"));
   const bin = path.join(root, "bin");
   fs.mkdirSync(bin);
@@ -52,7 +53,10 @@ async function createGrokFixture(backend: BackendContext): Promise<FixtureHandle
   fs.chmodSync(path.join(bin, "cursor-agent"), 0o755);
 
   fs.writeFileSync(path.join(root, "update-check-mode"), "fail");
-  fs.writeFileSync(path.join(root, "protocol-mode"), "typed");
+  fs.writeFileSync(path.join(root, "protocol-mode"), options.protocolMode ?? "typed");
+  if (options.authenticated) {
+    fs.writeFileSync(path.join(root, "authenticated"), "fixture-login");
+  }
 
   const release = await backend.useEnv({
     KANDEV_E2E_MOCK: "false",
@@ -73,9 +77,7 @@ async function createGrokFixture(backend: BackendContext): Promise<FixtureHandle
   };
 
   return {
-    root,
     setUpdateMode: (mode) => fs.writeFileSync(path.join(root, "update-check-mode"), mode),
-    setProtocolMode: (mode) => fs.writeFileSync(path.join(root, "protocol-mode"), mode),
     isAuthenticated: () => fs.existsSync(path.join(root, "authenticated")),
     readTurns: () => readJsonl("turns.jsonl"),
     readTerminalLaunches: () => readJsonl("terminal-launches.jsonl"),
@@ -135,7 +137,7 @@ async function checkDiscoveryAndUpdateRetry({
   const cursorCard = page.getByTestId("agent-group-cursor-acp");
   await expect(grokCard).toHaveCount(1);
   await expect(cursorCard).toHaveCount(1);
-  await expect(grokCard.getByTestId("agent-recommended-badge")).toBeVisible();
+  await expect(grokCard.getByTestId("agent-recommended-badge")).toHaveCount(0);
   await expect(cursorCard.getByTestId("agent-legacy-badge")).toBeVisible();
   await expect(page.getByTestId("agent-group-agent")).toHaveCount(0);
 
@@ -147,7 +149,7 @@ async function checkDiscoveryAndUpdateRetry({
   await expectNoHorizontalOverflow(page);
   await cursorCard.getByTestId("agent-legacy-badge").scrollIntoViewIfNeeded();
   await capture.screenshot("setup", {
-    caption: "Grok recommended above legacy Cursor with a single deduplicated entry",
+    caption: "Grok above legacy Cursor with a single deduplicated entry",
   });
 
   await activate(page.getByTestId("runtime-updates-button"));
@@ -538,12 +540,10 @@ export async function exerciseGrokLegacyProtocol({
   api: ApiClient;
   seed: SeedData;
 }) {
-  const fixture = await createGrokFixture(backend);
+  const fixture = await createGrokFixture(backend, { protocolMode: "legacy", authenticated: true });
   const createdTaskIds: string[] = [];
   const createdProfileIds: string[] = [];
   try {
-    fixture.setProtocolMode("legacy");
-    fs.writeFileSync(path.join(fixture.root, "authenticated"), "fixture-login");
     await waitForGrokStatus(backend, "ok");
     const grokAgent = await ensureAgent(api, "grok-acp");
     const profile = await api.createAgentProfile(grokAgent.id, "Grok legacy protocol", {

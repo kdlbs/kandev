@@ -101,6 +101,7 @@ function purgeEnvScopedRuntime(state: SessionRuntimeSliceState, envKey: string) 
   delete state.gitStatus.refreshByEnvironmentRepo?.[envKey];
   delete state.gitStatus.inventoryByEnvironment?.[envKey];
   delete state.workspaceRootFiles.byEnvironmentId[envKey];
+  delete state.workspaceIgnoredFiles.byEnvironmentId[envKey];
   delete state.sessionCommits.byEnvironmentId[envKey];
   delete state.sessionCommits.loading[envKey];
   delete state.sessionCommits.refetchTrigger[envKey];
@@ -168,6 +169,7 @@ export const defaultSessionRuntimeState: SessionRuntimeSliceState = {
   embeddedVscodeSupport: { bySessionId: {} },
   workspaceFilesRefresh: { bySessionId: {} },
   workspaceRootFiles: { byEnvironmentId: {} },
+  workspaceIgnoredFiles: { byEnvironmentId: {} },
   workspaceRestoration: { byEnvironmentId: {} },
   backgroundWork: {
     workloadsBySessionId: {},
@@ -460,6 +462,38 @@ function buildGitInventoryActions(set: ImmerSet) {
   };
 }
 
+function buildWorkspaceListingActions(
+  set: SliceSet<SessionRuntimeSlice>,
+): Pick<SessionRuntimeSlice, "setWorkspaceRootFiles" | "setWorkspaceIgnoredFiles"> {
+  return {
+    setWorkspaceRootFiles: (environmentId, files) =>
+      set((draft) => {
+        if (!environmentId) return;
+        draft.workspaceRootFiles.byEnvironmentId[environmentId] = files;
+      }),
+    setWorkspaceIgnoredFiles: (environmentId, listing) =>
+      set((draft) => {
+        if (!environmentId) return;
+        draft.workspaceIgnoredFiles.byEnvironmentId[environmentId] = listing;
+      }),
+  };
+}
+
+/** Removes a detached repository's cached commits and rejects reads already in flight. */
+function dropRepositoryCommits(
+  state: SessionRuntimeSliceState,
+  environmentId: string,
+  repositoryName: string,
+) {
+  const commits = state.sessionCommits.byEnvironmentId[environmentId];
+  if (commits) {
+    state.sessionCommits.byEnvironmentId[environmentId] = commits.filter(
+      (commit) => commit.repository_name !== repositoryName,
+    );
+  }
+  bumpCommitsRefetch(state, environmentId);
+}
+
 function buildGitStatusCleanupActions(set: SliceSet<SessionRuntimeSlice>) {
   return {
     clearGitStatus: (sessionId: string) =>
@@ -485,6 +519,7 @@ function buildGitStatusCleanupActions(set: SliceSet<SessionRuntimeSlice>) {
           if (draft.gitStatus.byEnvironmentId[envKey]?.repository_name === repositoryName) {
             delete draft.gitStatus.byEnvironmentId[envKey];
           }
+          dropRepositoryCommits(draft, envKey, repositoryName);
         }
       }),
   };
@@ -532,11 +567,7 @@ export const createSessionRuntimeSlice: SliceCreator<SessionRuntimeSlice> = (set
       draft.workspaceFilesRefresh.bySessionId[sessionId] =
         (draft.workspaceFilesRefresh.bySessionId[sessionId] ?? 0) + 1;
     }),
-  setWorkspaceRootFiles: (environmentId, files) =>
-    set((draft) => {
-      if (!environmentId) return;
-      draft.workspaceRootFiles.byEnvironmentId[environmentId] = files;
-    }),
+  ...buildWorkspaceListingActions(set),
   clearLegacyGitStatusEntry: (sessionId) =>
     set((draft) => {
       // Drops the single-repo (empty-repo-name) entries so a session that just

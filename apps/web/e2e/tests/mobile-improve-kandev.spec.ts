@@ -8,6 +8,109 @@ const BOOTSTRAP_PATH = /^\/api\/v1\/system\/improve-kandev\/bootstrap$/;
 const BOOTSTRAP_STATUS_PATH = /^\/api\/v1\/system\/improve-kandev\/bootstrap\/[^/]+$/;
 
 test.describe("Improve Kandev on mobile", () => {
+  test("saved skip-intro recovers after GitHub setup is completed", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    for (const workspace of (await apiClient.listWorkspaces()).workspaces.filter(
+      (item) => item.name === "Improve Kandev",
+    )) {
+      await apiClient.deleteWorkspace(workspace.id, "Improve Kandev");
+    }
+    await apiClient.createWorkspace("Improve Kandev");
+    let healthAuthentication: "available" | "not_configured" = "not_configured";
+    await testPage.route(HEALTH_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          healthy: true,
+          issues: [],
+          checks: [],
+          github_authentication: healthAuthentication,
+        }),
+      }),
+    );
+    await testPage.route(BOOTSTRAP_URL, (route) =>
+      route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({ job_id: "mobile-recovery-job" }),
+      }),
+    );
+    await testPage.route(BOOTSTRAP_STATUS_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { "Cache-Control": "no-store" },
+        body: JSON.stringify({
+          workspace_id: seedData.workspaceId,
+          repository_id: seedData.repositoryId,
+          workflow_id: seedData.workflowId,
+          issue_workflow_id: seedData.workflowId,
+          branch: "main",
+          bundle_dir: "/tmp/kandev-improve-mobile-e2e",
+          bundle_file: "/tmp/kandev-improve-mobile-e2e/diagnostic-bundle.zip",
+          github_login: "octocat",
+          has_write_access: false,
+          fork_status: "unknown",
+        }),
+      }),
+    );
+    await testPage.addInitScript(() =>
+      window.localStorage.setItem("kandev.improveKandev.skipIntro", "true"),
+    );
+    let bootstrapRequests = 0;
+    testPage.on("request", (request) => {
+      if (request.method() === "POST" && BOOTSTRAP_PATH.test(new URL(request.url()).pathname)) {
+        bootstrapRequests += 1;
+      }
+    });
+
+    await testPage.goto("/");
+    await testPage.getByTestId("app-nav-trigger").tap();
+    await testPage.getByTestId("mobile-improve-kandev-button").tap();
+
+    const dialog = testPage.getByRole("dialog", { name: "Improve Kandev" });
+    await expect(dialog.getByText("Configure a GitHub connection for a workspace.")).toBeVisible();
+    await dialog.evaluate(async (element) => {
+      const animations = element.getAnimations({ subtree: true }).filter((animation) => {
+        if (animation.playState !== "running") return false;
+        const iterations = animation.effect?.getComputedTiming().iterations;
+        return typeof iterations === "number" && Number.isFinite(iterations);
+      });
+      await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));
+    });
+    const configure = dialog.getByRole("link", { name: "Configure GitHub" });
+    await expect(configure).toBeVisible();
+    expect((await configure.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(dialog.getByTestId("improve-kandev-proceed")).toHaveCount(0);
+    expect(bootstrapRequests).toBe(0);
+    await prCapture.screenshot("phone-skip-intro-github-setup-required", {
+      caption: "Phone Improve Kandev keeps saved skip-intro behind GitHub setup",
+    });
+
+    await configure.tap();
+    await expect(testPage).toHaveURL(/\/settings\/integrations\/github$/);
+
+    healthAuthentication = "available";
+    await testPage.goto("/");
+    await testPage.getByTestId("app-nav-trigger").tap();
+    await testPage.getByTestId("mobile-improve-kandev-button").tap();
+
+    const recoveredDialog = testPage.getByTestId("create-task-dialog");
+    await expect(recoveredDialog).toBeVisible({ timeout: 10_000 });
+    await recoveredDialog.getByTestId("task-title-input").fill("Mobile GitHub setup recovery");
+    await recoveredDialog
+      .getByTestId("task-description-input")
+      .fill("Confirm Improve Kandev resumes after GitHub setup.");
+    const submit = recoveredDialog.getByTestId("submit-start-agent");
+    await expect(submit).toBeEnabled({ timeout: 10_000 });
+    await expect.poll(() => bootstrapRequests).toBe(1);
+  });
+
   test("dismisses the intro and reaches the issue-only task option without overflow", async ({
     testPage,
     apiClient,
@@ -23,7 +126,7 @@ test.describe("Improve Kandev on mobile", () => {
       route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ healthy: true, issues: [] }),
+        body: JSON.stringify({ healthy: true, issues: [], github_authentication: "available" }),
       }),
     );
     await testPage.route(BOOTSTRAP_URL, (route) =>

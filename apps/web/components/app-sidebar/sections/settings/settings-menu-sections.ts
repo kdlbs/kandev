@@ -21,6 +21,7 @@ import {
   IconShieldLock,
   IconTerminal2,
   IconSitemap,
+  IconSparkles,
   IconUsers,
   IconWand,
 } from "@tabler/icons-react";
@@ -235,7 +236,7 @@ export const SETTINGS_MENU_SECTIONS: SettingsMenuSection[] = [
         icon: IconFlask,
       },
       { href: "/settings/system/updates", labelKey: "system:navUpdates", icon: IconRefresh },
-      { href: "/settings/changelog", labelKey: "common:changelog", icon: IconRefresh },
+      { href: "/settings/changelog", labelKey: "common:changelog", icon: IconSparkles },
       { href: SYSTEM_ABOUT_SETTINGS_HREF, labelKey: "system:navAbout", icon: IconInfoCircle },
     ],
   },

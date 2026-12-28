@@ -1,3 +1,5 @@
+import type { OpenFileTab } from "@/lib/types/backend";
+import { WebSocketRequestError } from "@/lib/ws/request-error";
 import type { ActivePlugin } from "./types";
 import { pluginRegistry } from "./registry";
 import { getFileCategory, getFilePreviewKind } from "@/lib/utils/file-types";
@@ -43,6 +45,27 @@ export function previewFileState(path: string, repo?: string) {
   };
 }
 
+/** Read-only state for a file the backend refused to load because of its size. */
+export function tooLargeFileState(error: unknown, path: string, repo?: string) {
+  if (!(error instanceof WebSocketRequestError) || error.details?.reason !== "file_too_large")
+    return null;
+  const { size } = error.details;
+  // i18n-exempt: non-content hash sentinel for a file without loaded content
+  return {
+    ...previewFileState(path, repo),
+    originalHash: "too-large",
+    previewOnly: undefined,
+    tooLarge: { size: typeof size === "number" ? size : 0 },
+  };
+}
+
+/** Whether the plugin preview flow owns this file, including one too large to load. */
+export function usesPluginPreview(
+  file: Pick<OpenFileTab, "path" | "previewOnly" | "tooLarge">,
+): boolean {
+  return !!file.previewOnly || (!!file.tooLarge && fileViewerCandidates(file.path).length > 0);
+}
+
 export function canFindViewerForFileType(path: string): boolean {
   return (
     !!fileViewerExtension(path) &&
@@ -54,6 +77,13 @@ export function canFindViewerForFileType(path: string): boolean {
 
 export function canPreviewAfterTextReadFailure(path: string): boolean {
   return canFindViewerForFileType(path) || fileViewerCandidates(path).length > 0;
+}
+
+/** What to open when a text read failed, or null when the failure should be reported. */
+export function fileStateAfterReadFailure(error: unknown, path: string, repo?: string) {
+  const tooLarge = tooLargeFileState(error, path, repo);
+  if (tooLarge) return tooLarge;
+  return canPreviewAfterTextReadFailure(path) ? previewFileState(path, repo) : null;
 }
 
 const pendingViewers = new Map<Promise<void>, Set<string>>();

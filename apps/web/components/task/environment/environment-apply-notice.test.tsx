@@ -7,6 +7,7 @@ const pending: TaskEnvironmentPendingView = {
   status: "ready",
   environment: true,
   recorded: true,
+  untracked: false,
   identity: "environment-1:execution-1",
   lastKnownPending: true,
   keys: [

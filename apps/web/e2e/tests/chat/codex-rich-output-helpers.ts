@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { BackendContext } from "../../fixtures/backend";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -6,13 +6,23 @@ import { expectImageDialogContained } from "./rich-output-image-helpers";
 import { watchWs } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 
-export async function checkCodexRichOutput(
-  page: Page,
-  backend: BackendContext,
-  apiClient: ApiClient,
-  seedData: SeedData,
-  capture: (state: "preview" | "unavailable") => Promise<void>,
-) {
+type CodexRichOutputOptions = {
+  page: Page;
+  backend: BackendContext;
+  apiClient: ApiClient;
+  seedData: SeedData;
+  capture: (state: string) => Promise<void>;
+  noEcho?: boolean;
+};
+
+export async function checkCodexRichOutput({
+  page,
+  backend,
+  apiClient,
+  seedData,
+  capture,
+  noEcho = false,
+}: CodexRichOutputOptions) {
   let profileId = "";
   let taskId = "";
   try {
@@ -46,14 +56,9 @@ export async function checkCodexRichOutput(
     await session.waitForLoad();
     await subscribed;
     await session.waitForDirectInput(30_000);
-    const delivered = ws.waitForEvent("session.message.added", {
-      where: (payload) =>
-        payload.session_id === task.session_id &&
-        typeof payload.content === "string" &&
-        payload.content.includes("show_rich_output_kandev"),
-    });
-    await session.sendMessageViaButton("/e2e:codex-rich-output-update-first");
-    await delivered;
+    await session.sendMessageViaButton(
+      noEcho ? "/e2e:codex-rich-output-no-echo" : "/e2e:codex-rich-output-update-first",
+    );
     for (const reload of [false, true]) {
       if (reload) {
         await page.reload();
@@ -62,6 +67,13 @@ export async function checkCodexRichOutput(
       const report = session.activeChat().getByTestId("rich-output");
       await expect(report).toHaveCount(1, { timeout: 30_000 });
       await expect(report).toContainText("Codex update-first preview");
+      if (noEcho) {
+        const before = session.activeChat().getByText("Before publication.", { exact: true });
+        const after = session.activeChat().getByText("After publication.", { exact: true });
+        await expect(after).toBeAttached();
+        await expectOrderedPair(before, report);
+        await expectOrderedPair(report, after);
+      }
       const image = report.locator("img");
       await expect(
         report.getByTestId("rich-output-file").filter({ hasText: "Unavailable mockup" }),
@@ -70,11 +82,14 @@ export async function checkCodexRichOutput(
       await expect
         .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
         .toBe(160);
+      await capture(richOutputCaptureState(noEcho, reload));
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
     }
+    if (noEcho) return;
     await checkFailedPreview(page, session);
+    await capture("error");
     const cards = session.activeChat().getByTestId("rich-output-file");
     await cards.filter({ hasText: "Generated mockup" }).scrollIntoViewIfNeeded();
     await capture("preview");
@@ -90,6 +105,7 @@ export async function checkCodexRichOutput(
       page.viewportSize()!.width < 768
         ? await expectImageDialogContained(page)
         : dialog.getByRole("button", { name: "Close", exact: true });
+    await capture("reopened");
     await close.click();
     await expect(page.getByRole("dialog", { name: "Image preview" })).toHaveCount(0);
   } finally {
@@ -100,6 +116,21 @@ export async function checkCodexRichOutput(
       await backend.restart();
     }
   }
+}
+
+function richOutputCaptureState(noEcho: boolean, reload: boolean) {
+  if (noEcho) return reload ? "ordered-reloaded" : "ordered-live";
+  return reload ? "replay" : "task-live";
+}
+
+async function expectOrderedPair(first: Locator, last: Locator) {
+  expect(
+    await first.evaluate(
+      (node, other) =>
+        Boolean(node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING),
+      await last.elementHandle(),
+    ),
+  ).toBe(true);
 }
 
 async function checkFailedPreview(page: Page, session: SessionPage) {

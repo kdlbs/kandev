@@ -1092,6 +1092,7 @@ const (
 	Host_ListWorkflowSteps_FullMethodName                          = "/kandev.plugin.v1.Host/ListWorkflowSteps"
 	Host_ListWorkflowTransitionGroups_FullMethodName               = "/kandev.plugin.v1.Host/ListWorkflowTransitionGroups"
 	Host_ListAgentProfiles_FullMethodName                          = "/kandev.plugin.v1.Host/ListAgentProfiles"
+	Host_ReplaceAgentProfileModel_FullMethodName                   = "/kandev.plugin.v1.Host/ReplaceAgentProfileModel"
 	Host_ListExecutorProfiles_FullMethodName                       = "/kandev.plugin.v1.Host/ListExecutorProfiles"
 	Host_CheckpointExecutorResource_FullMethodName                 = "/kandev.plugin.v1.Host/CheckpointExecutorResource"
 	Host_ReportExecutorProgress_FullMethodName                     = "/kandev.plugin.v1.Host/ReportExecutorProgress"
@@ -1282,6 +1283,10 @@ type HostClient interface {
 	ListWorkflowSteps(ctx context.Context, in *ListWorkflowStepsRequest, opts ...grpc.CallOption) (*ListWorkflowStepsResponse, error)
 	ListWorkflowTransitionGroups(ctx context.Context, in *ListWorkflowTransitionGroupsRequest, opts ...grpc.CallOption) (*ListWorkflowTransitionGroupsResponse, error)
 	ListAgentProfiles(ctx context.Context, in *ListAgentProfilesRequest, opts ...grpc.CallOption) (*ListAgentProfilesResponse, error)
+	// Conditional write — capability api_write:agent_profiles. Replaces one model
+	// field of an instance-wide profile only while it holds expected_model and
+	// the profile itself offers the new model.
+	ReplaceAgentProfileModel(ctx context.Context, in *ReplaceAgentProfileModelRequest, opts ...grpc.CallOption) (*ReplaceAgentProfileModelResponse, error)
 	ListExecutorProfiles(ctx context.Context, in *ListExecutorProfilesRequest, opts ...grpc.CallOption) (*ListExecutorProfilesResponse, error)
 	// Operation-bound callbacks available only to executor-provider plugins.
 	CheckpointExecutorResource(ctx context.Context, in *CheckpointExecutorResourceRequest, opts ...grpc.CallOption) (*CheckpointExecutorResourceResponse, error)
@@ -2293,6 +2298,16 @@ func (c *hostClient) ListAgentProfiles(ctx context.Context, in *ListAgentProfile
 	return out, nil
 }
 
+func (c *hostClient) ReplaceAgentProfileModel(ctx context.Context, in *ReplaceAgentProfileModelRequest, opts ...grpc.CallOption) (*ReplaceAgentProfileModelResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReplaceAgentProfileModelResponse)
+	err := c.cc.Invoke(ctx, Host_ReplaceAgentProfileModel_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hostClient) ListExecutorProfiles(ctx context.Context, in *ListExecutorProfilesRequest, opts ...grpc.CallOption) (*ListExecutorProfilesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListExecutorProfilesResponse)
@@ -2787,6 +2802,10 @@ type HostServer interface {
 	ListWorkflowSteps(context.Context, *ListWorkflowStepsRequest) (*ListWorkflowStepsResponse, error)
 	ListWorkflowTransitionGroups(context.Context, *ListWorkflowTransitionGroupsRequest) (*ListWorkflowTransitionGroupsResponse, error)
 	ListAgentProfiles(context.Context, *ListAgentProfilesRequest) (*ListAgentProfilesResponse, error)
+	// Conditional write — capability api_write:agent_profiles. Replaces one model
+	// field of an instance-wide profile only while it holds expected_model and
+	// the profile itself offers the new model.
+	ReplaceAgentProfileModel(context.Context, *ReplaceAgentProfileModelRequest) (*ReplaceAgentProfileModelResponse, error)
 	ListExecutorProfiles(context.Context, *ListExecutorProfilesRequest) (*ListExecutorProfilesResponse, error)
 	// Operation-bound callbacks available only to executor-provider plugins.
 	CheckpointExecutorResource(context.Context, *CheckpointExecutorResourceRequest) (*CheckpointExecutorResourceResponse, error)
@@ -3160,6 +3179,9 @@ func (UnimplementedHostServer) ListWorkflowTransitionGroups(context.Context, *Li
 }
 func (UnimplementedHostServer) ListAgentProfiles(context.Context, *ListAgentProfilesRequest) (*ListAgentProfilesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListAgentProfiles not implemented")
+}
+func (UnimplementedHostServer) ReplaceAgentProfileModel(context.Context, *ReplaceAgentProfileModelRequest) (*ReplaceAgentProfileModelResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReplaceAgentProfileModel not implemented")
 }
 func (UnimplementedHostServer) ListExecutorProfiles(context.Context, *ListExecutorProfilesRequest) (*ListExecutorProfilesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListExecutorProfiles not implemented")
@@ -4919,6 +4941,24 @@ func _Host_ListAgentProfiles_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Host_ReplaceAgentProfileModel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReplaceAgentProfileModelRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).ReplaceAgentProfileModel(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_ReplaceAgentProfileModel_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).ReplaceAgentProfileModel(ctx, req.(*ReplaceAgentProfileModelRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Host_ListExecutorProfiles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListExecutorProfilesRequest)
 	if err := dec(in); err != nil {
@@ -5876,6 +5916,10 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListAgentProfiles",
 			Handler:    _Host_ListAgentProfiles_Handler,
+		},
+		{
+			MethodName: "ReplaceAgentProfileModel",
+			Handler:    _Host_ReplaceAgentProfileModel_Handler,
 		},
 		{
 			MethodName: "ListExecutorProfiles",

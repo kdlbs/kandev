@@ -4,10 +4,16 @@ import type { ApiClient } from "./api-client";
 import { SessionPage } from "../pages/session-page";
 import { waitForFiniteAnimations } from "./animations";
 
+function todoStatus(index: number) {
+  if (index < 5) return "completed";
+  if (index === 5) return "in_progress";
+  return index === 9 ? "cancelled" : "pending";
+}
+
 export async function openTodoTask(page: Page, apiClient: ApiClient, seed: SeedData) {
   const entries = Array.from({ length: 10 }, (_, index) => ({
     content: index === 0 ? "Write tests" : `Implement step ${index}`,
-    status: ["completed", "in_progress"][index] ?? "pending",
+    status: todoStatus(index),
   }));
   const task = await apiClient.createTaskWithAgent(
     seed.workspaceId,
@@ -34,18 +40,21 @@ export async function openTodoTask(page: Page, apiClient: ApiClient, seed: SeedD
   const session = new SessionPage(page);
   await session.waitForLoad();
   const trigger = session.chatStatusBar().getByTestId("todo-indicator");
-  await expect(trigger).toBeVisible();
+  await expect(trigger).toHaveText("5/9 todos");
   return trigger;
 }
 
 export async function expectTodoDisclosure(page: Page, input: "touch" | "mouse") {
   const content = page.getByTestId("todo-indicator-popover").filter({ visible: true });
   await expect(content).toBeVisible();
+  if (input === "touch") await waitForFiniteAnimations(page.getByTestId("todo-indicator-drawer"));
   await expect(content).toContainText("Write tests");
   await expect(content).toContainText("Implement step 1");
-  await expect(content).toContainText("1/10");
+  await expect(content).toContainText("5/9");
   await expect(content.getByText("Write tests", { exact: true })).toHaveClass(/line-through/);
-  const list = content.locator(".overflow-y-auto");
+  const list = content.getByRole("list");
+  await expect(content.locator("[aria-current=step]")).toHaveText("Implement step 5");
+  await expect(content.locator("[aria-current=step]")).toBeInViewport({ ratio: 1 });
   expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   const initialScroll = await list.evaluate((el) => el.scrollTop);
   expect(initialScroll).toBeGreaterThan(0);

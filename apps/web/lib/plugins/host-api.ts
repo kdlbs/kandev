@@ -533,6 +533,7 @@ export function buildHostApi(pluginId: string, storeApi: StoreApi<AppState>): Pl
     context: buildPluginContextApi(storeApi),
     api: {
       fetch: (path, init) => fetchPluginApi(pluginId, path, init),
+      supportsCostEstimates: true,
       invokeAction: <TResponse>(
         key: string,
         input?: PluginActionInput,

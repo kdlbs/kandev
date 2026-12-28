@@ -334,6 +334,10 @@ func (a *Adapter) FetchAllBackgroundTerminals(ctx context.Context, threadID stri
 		if err != nil {
 			return nil, err
 		}
+		// An omitted or null list is missing evidence. Only [] means no terminals.
+		if resp.Data == nil {
+			return nil, errors.New("provider background terminal list is missing")
+		}
 		all = append(all, resp.Data...)
 		if resp.NextCursor == nil || *resp.NextCursor == "" {
 			break

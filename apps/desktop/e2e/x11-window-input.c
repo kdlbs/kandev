@@ -83,7 +83,7 @@ static int focus_window(Display *display, Window window) {
 
 int main(int argc, char **argv) {
   if (argc < 2) {
-    fprintf(stderr, "usage: x11-window-input find [pid] | activate <pid> | quit <pid>\n");
+    fprintf(stderr, "usage: x11-window-input find [pid] | activate <pid> | clear-focus <pid> | focused <pid> | quit <pid>\n");
     return 2;
   }
 
@@ -104,6 +104,19 @@ int main(int argc, char **argv) {
     printf("%lu\n", window);
     XCloseDisplay(display);
     return 0;
+  }
+  if (strcmp(argv[1], "clear-focus") == 0) {
+    XSetInputFocus(display, PointerRoot, RevertToPointerRoot, CurrentTime);
+    XSync(display, False);
+    XCloseDisplay(display);
+    return 0;
+  }
+  if (strcmp(argv[1], "focused") == 0) {
+    Window focused;
+    int revert;
+    XGetInputFocus(display, &focused, &revert);
+    XCloseDisplay(display);
+    return focused == window ? 0 : 1;
   }
   if (!focus_window(display, window)) {
     XCloseDisplay(display);

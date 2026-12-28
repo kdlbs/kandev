@@ -73,7 +73,11 @@ func (h *Handlers) workflowOwnerInvocationIsCurrent(ctx context.Context, session
 		return false
 	}
 	turns, err := reader.ListTurnsBySession(ctx, sessionID)
-	return err == nil && len(turns) > 0 && turns[len(turns)-1] != nil && turns[len(turns)-1].ID == turnID
+	if err != nil {
+		return false
+	}
+	latest := models.LatestAgentTurn(turns)
+	return latest != nil && latest.ID == turnID
 }
 
 func (h *Handlers) currentWorkflowEntryID(ctx context.Context, task *models.Task) (int64, bool) {
@@ -155,10 +159,10 @@ func (h *Handlers) continuedInvocationTurn(ctx context.Context, bound *models.Tu
 	if err != nil {
 		return nil, err
 	}
-	if len(turns) == 0 || turns[len(turns)-1] == nil {
+	latest := models.LatestAgentTurn(turns)
+	if latest == nil {
 		return bound, nil
 	}
-	latest := turns[len(turns)-1]
 	if models.StringFromAny(latest.Metadata[models.TurnMetaKeyWorkflowInvocationTurnID]) != bound.ID ||
 		!models.SameWorkflowOwnerVisit(bound.Metadata, latest.Metadata) {
 		return bound, nil
@@ -190,12 +194,9 @@ func (h *Handlers) stepCompletionLatestLaunch(
 	if err != nil {
 		return stepCompletionLaunch{}, err
 	}
-	if len(turns) == 0 {
-		return stepCompletionLaunch{StepID: fallback}, nil
-	}
-	latest := turns[len(turns)-1]
+	latest := models.LatestAgentTurn(turns)
 	if latest == nil {
-		return stepCompletionLaunch{}, errors.New("latest turn is missing")
+		return stepCompletionLaunch{StepID: fallback}, nil
 	}
 	return stepCompletionLaunchFromTurn(latest, fallback, false)
 }

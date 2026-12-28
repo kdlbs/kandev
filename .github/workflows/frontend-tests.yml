@@ -21,6 +21,11 @@ on:
         required: false
         type: boolean
         default: false
+      reuse_locator:
+        description: Optional admitted frontend quick-check locator
+        required: false
+        type: string
+        default: ''
     outputs:
       verdict:
         description: Successful frontend verification verdict
@@ -50,6 +55,10 @@ jobs:
   # the same last-match-wins semantics GitHub applies to `paths:`.
   changes:
     name: Detect relevant changes
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     # Select before checkout. Only canonical positive percentages enable burst prerequisites.
     runs-on: >-
       ${{ vars.KANDEV_CI_EXTERNAL_ENABLED == 'true' &&
@@ -63,7 +72,7 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       run: ${{ steps.detect.outputs.run }}
-      full: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+      full: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
       timing_digest: ${{ steps.timing-snapshot.outputs.digest }}
       timing_run_id: ${{ steps.timing-snapshot.outputs.run_id }}
       timing_attempt: ${{ steps.timing-snapshot.outputs.attempt }}
@@ -71,6 +80,17 @@ jobs:
       timing_profile_producer_run_id: ${{ steps.timing-snapshot.outputs.profile_producer_run_id }}
       timing_profile_producer_attempt: ${{ steps.timing-snapshot.outputs.profile_producer_attempt }}
       timing_artifact_name: ${{ steps.timing-snapshot.outputs.artifact_name }}
+      quick_reuse_base_sha: ${{ steps.quick-reuse.outputs.base_sha }}
+      quick_reuse_image_digest: ${{ steps.quick-reuse.outputs.image_digest }}
+      reuse_frontend: ${{ steps.quick-reuse-decision.outputs.reused }}
+      quick_reuse_mode: ${{ steps.quick-reuse-decision.outputs.mode }}
+      quick_reuse_decision_attempt: ${{ steps.quick-reuse-decision.outputs.decision_attempt }}
+      quick_reuse_admission_run_id: ${{ steps.quick-reuse-decision.outputs.admission_run_id }}
+      quick_reuse_admission_attempt: ${{ steps.quick-reuse-decision.outputs.admission_attempt }}
+      quick_reuse_producer_run_id: ${{ steps.quick-reuse-decision.outputs.producer_run_id }}
+      quick_reuse_producer_job_id: ${{ steps.quick-reuse-decision.outputs.producer_job_id }}
+      quick_reuse_producer_attempt: ${{ steps.quick-reuse-decision.outputs.producer_attempt }}
+      quick_reuse_input_key: ${{ steps.quick-reuse-decision.outputs.input_key }}
 
     steps:
       - name: Checkout code
@@ -173,6 +193,45 @@ jobs:
           git diff --name-only -z "${BASE}" HEAD \
             | python3 .github/scripts/changed-paths.py
 
+      - name: Resolve quick reuse inputs
+        id: quick-reuse
+        if: >-
+          github.event_name == 'pull_request' &&
+          steps.detect.outputs.run == 'true' &&
+          fromJSON(steps.plan.outputs.plan).frontend_runner == 'ubuntu-latest'
+        run: |
+          set -euo pipefail
+          base_sha="$(git merge-base HEAD origin/main)"
+          parents="$(git show -s --format=%P HEAD)"
+          first_parent="${parents%% *}"
+          if [[ "${parents}" != "${first_parent} ${{ github.event.pull_request.head.sha }}" ]]; then
+            echo "::warning::Quick reuse is unavailable because the tested merge parents are incompatible."
+            base_sha=""
+          fi
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+          image_digest=""
+          if resolved="$(bash .github/scripts/resolve-image-digest.sh ghcr.io/kdlbs/kandev-ci:build-latest)"; then
+            image_digest="$resolved"
+          else
+            echo "::warning::Quick reuse is unavailable because the build image digest could not be resolved."
+          fi
+          echo "image_digest=$image_digest" >> "$GITHUB_OUTPUT"
+
+      - name: Validate admitted quick reuse input
+        id: quick-reuse-decision
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          QUICK_REUSE_LOCATOR: ${{ inputs.reuse_locator }}
+          INPUT_FULL_SUITE: ${{ inputs.full_suite }}
+          QUICK_REUSE_PLAN: ${{ steps.plan.outputs.plan }}
+          RUN_REQUIRED: ${{ steps.detect.outputs.run }}
+          FULL_REQUIRED: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
+          QUICK_REUSE_IMAGE_DIGEST: ${{ steps.quick-reuse.outputs.image_digest }}
+          QUICK_REUSE_BASELINE_SHA: ${{ steps.quick-reuse.outputs.base_sha }}
+        run: python3 -I .github/scripts/full-ci-gate.py --quick-reuse-consumer frontend
+
       - name: Prepare frontend timing profile cache
         if: steps.detect.outputs.run == 'true'
         run: mkdir -p .github/cache/frontend-timing-profile "${{ runner.temp }}/frontend-timing-input"
@@ -219,11 +278,14 @@ jobs:
   frontend:
     name: Run Frontend Lint and Build
     needs: [changes]
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.reuse_frontend != 'true'
     runs-on: ${{ fromJSON(needs.changes.outputs.plan).frontend_runner }}
     # Pre-baked image bundles Node 24, pnpm 9.15.9, Go, and go-licenses —
     # see .github/docker/ci-base/Dockerfile.
-    container: ghcr.io/kdlbs/kandev-ci:build-latest
+    container: >- # zizmor: ignore[unpinned-images] digest misses need fresh tag-based execution
+      ${{ needs.changes.outputs.quick_reuse_image_digest != '' &&
+          format('ghcr.io/kdlbs/kandev-ci@{0}', needs.changes.outputs.quick_reuse_image_digest) ||
+          'ghcr.io/kdlbs/kandev-ci:build-latest' }}
     defaults:
       run:
         # Container jobs default to `sh` (dash); pin to bash for `set -euo
@@ -247,6 +309,30 @@ jobs:
         env:
           EXPECTED_TESTED_REVISION: ${{ github.sha }}
         run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
+
+      - name: Verify workflow definition revision ${{ github.workflow_sha }}
+        env:
+          EXPECTED_WORKFLOW_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_WORKFLOW_SHA" = "$EXPECTED_WORKFLOW_REVISION"
+
+      - name: Resolve frontend diff baseline
+        id: frontend-baseline
+        if: github.event_name == 'pull_request'
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_BASE_SHA: ${{ needs.changes.outputs.quick_reuse_base_sha }}
+        run: |
+          set -euo pipefail
+          base_sha="$(git merge-base HEAD origin/main)"
+          parents="$(git show -s --format=%P HEAD)"
+          first_parent="${parents%% *}"
+          if [[ "$parents" == "$first_parent $PR_HEAD" && "$base_sha" == "$first_parent" && "$base_sha" == "$EXPECTED_BASE_SHA" ]]; then
+            eligible=true
+          else
+            eligible=false
+          fi
+          echo "sha=$base_sha" >> "$GITHUB_OUTPUT"
+          echo "reuse_eligible=$eligible" >> "$GITHUB_OUTPUT"
 
       - name: Resolve pnpm store path
         id: pnpm-store
@@ -305,6 +391,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          FRONTEND_BASELINE_SHA: ${{ steps.frontend-baseline.outputs.sha }}
         run: |
           set -euo pipefail
 
@@ -321,7 +408,7 @@ jobs:
           # commit the queue branch was cut from, which is already the fork
           # point, so no correction is needed there.
           if [[ "${EVENT_NAME}" == "pull_request" ]]; then
-            BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
+            BASE_SHA="${FRONTEND_BASELINE_SHA}"
           elif [[ "${EVENT_NAME}" == "merge_group" ]]; then
             BASE_SHA="${MERGE_GROUP_BASE_SHA}"
           else
@@ -404,19 +491,15 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          PULL_REQUEST_BASE_SHA: ${{ steps.frontend-baseline.outputs.sha }}
         run: |
           set -euo pipefail
 
-          # DO NOT pass --base on pull_request. The checkout is the merge ref
-          # `refs/pull/N/merge`, and `pull_request.base.sha` is the base branch tip
-          # from when the PR event fired — an ancestor of that merge ref. Handing
-          # it in made the ratchet judge every commit main landed since the PR
-          # opened as this PR's new code, failing PRs on files they never touched
-          # (#2160). The scripts' own default, `merge-base HEAD origin/main`,
-          # resolves to the merge ref's base-side parent and is correct here;
-          # origin/main is present because the checkout is fetch-depth: 0.
+          # Use the baseline resolved once for the frontend lint/build job.
+          # Passing pull_request.base.sha would include unrelated main commits;
+          # this value is the merge-ref fork point from `origin/main`.
           if [[ "${EVENT_NAME}" == "pull_request" ]]; then
-            node scripts/run-i18n-ratchet.mjs
+            node scripts/run-i18n-ratchet.mjs --base "${PULL_REQUEST_BASE_SHA}"
             exit 0
           fi
 
@@ -448,8 +531,7 @@ jobs:
       # The eslint rule is an error only on directories already converted to
       # zero, so this judges the CHANGE instead of the FILE for everywhere else —
       # added files whole, modified files only on touched lines. Same base
-      # handling as the i18n step above, and the same reason for it: DO NOT pass
-      # --base on pull_request.
+      # handling as the i18n step above, using the same resolved PR baseline.
       - name: Run E2E sleep ratchet
         shell: bash
         working-directory: apps/web
@@ -457,11 +539,12 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          PULL_REQUEST_BASE_SHA: ${{ steps.frontend-baseline.outputs.sha }}
         run: |
           set -euo pipefail
 
           if [[ "${EVENT_NAME}" == "pull_request" ]]; then
-            node scripts/check-new-e2e-sleeps.mjs
+            node scripts/check-new-e2e-sleeps.mjs --base "${PULL_REQUEST_BASE_SHA}"
             exit 0
           fi
 
@@ -480,6 +563,17 @@ jobs:
 
       - name: Build
         run: pnpm --filter @kandev/web build
+
+      - name: Quick reuse inputs v1;kind=frontend;run=${{ github.run_id }};attempt=${{ github.run_attempt }};base=${{ needs.changes.outputs.quick_reuse_base_sha }};image=${{ needs.changes.outputs.quick_reuse_image_digest }};platform=${{ runner.os }}-${{ runner.arch }};ref=${{ github.head_ref }}
+        if: >-
+          success() &&
+          github.event_name == 'pull_request' &&
+          inputs.full_suite != true &&
+          needs.changes.outputs.run == 'true' &&
+          needs.changes.outputs.full == 'false' &&
+          steps.frontend-baseline.outputs.reuse_eligible == 'true' &&
+          needs.changes.outputs.quick_reuse_image_digest != ''
+        run: test "$GITHUB_WORKFLOW_SHA" = "${{ github.sha }}"
 
   frontend_tests:
     name: Frontend Tests (${{ matrix.shard }}/2)
@@ -602,7 +696,7 @@ jobs:
   # frontend verification jobs above are correctly skipped, so the merge queue
   # always has a conclusion to read instead of a check that stays pending.
   frontend-gate:
-    name: ${{ inputs.full_suite && 'Frontend suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'Frontend quick checks' || 'Frontend Tests Passed') }}
+    name: ${{ inputs.full_suite && 'Frontend suite verdict' || (github.event_name == 'pull_request' && 'Frontend quick checks' || 'Frontend Tests Passed') }}
     runs-on: ${{ fromJSON(needs.changes.outputs.plan || '{"frontend_gate_runner":"ubuntu-latest"}').frontend_gate_runner }}
     needs: [changes, frontend, frontend_tests]
     if: ${{ !cancelled() }}
@@ -623,6 +717,7 @@ jobs:
           RUNNER_PLAN: ${{ needs.changes.outputs.plan }}
           RUN_REQUIRED: ${{ needs.changes.outputs.run }}
           FULL_REQUIRED: ${{ needs.changes.outputs.full }}
+          REUSE_FRONTEND: ${{ needs.changes.outputs.reuse_frontend }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           FRONTEND_TESTS_RESULT: ${{ needs.frontend_tests.result }}
         run: |
@@ -641,19 +736,28 @@ jobs:
           fi
           quick_expected=skipped
           full_expected=skipped
+          frontend_expected="${quick_expected}"
           if [[ "${RUN_REQUIRED}" == "true" ]]; then quick_expected=success; fi
           if [[ "${RUN_REQUIRED}" == "true" && "${FULL_REQUIRED}" == "true" ]]; then full_expected=success; fi
-          if [[ "${FRONTEND_RESULT}" != "${quick_expected}" ]]; then
-            echo "frontend: expected ${quick_expected}, got ${FRONTEND_RESULT}" >&2
+          frontend_expected="${quick_expected}"
+          if [[ "${RUN_REQUIRED}" == "true" && "${FULL_REQUIRED}" == "true" && "${REUSE_FRONTEND}" == "true" ]]; then
+            frontend_expected=skipped
+          fi
+          if [[ "${FRONTEND_RESULT}" != "${frontend_expected}" ]]; then
+            echo "frontend: expected ${frontend_expected}, got ${FRONTEND_RESULT}" >&2
             exit 1
           fi
           if [[ "${FRONTEND_TESTS_RESULT}" != "${full_expected}" ]]; then
             echo "frontend_tests: expected ${full_expected}, got ${FRONTEND_TESTS_RESULT}" >&2
             exit 1
           fi
+          if [[ "${RUN_REQUIRED}" == "true" && "${FRONTEND_RESULT}" == "success" ]] ||
+             [[ "${RUN_REQUIRED}" == "true" && "${FULL_REQUIRED}" == "true" && "${REUSE_FRONTEND}" == "true" && "${FRONTEND_RESULT}" == "skipped" ]]; then
+            echo "frontend_static_coverage=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Checkout source for local actions
-        if: needs.changes.outputs.run == 'true' && needs.frontend.result == 'success' && needs.frontend_tests.result == 'success'
+        if: needs.changes.outputs.run == 'true' && needs.frontend_tests.result == 'success' && steps.verify.outputs.frontend_static_coverage == 'true'
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           ref: ${{ github.sha }}
@@ -661,14 +765,14 @@ jobs:
           persist-credentials: false
 
       - name: Download frozen frontend timing input
-        if: needs.changes.outputs.run == 'true' && needs.frontend.result == 'success' && needs.frontend_tests.result == 'success'
+        if: needs.changes.outputs.run == 'true' && needs.frontend_tests.result == 'success' && steps.verify.outputs.frontend_static_coverage == 'true'
         uses: ./.github/actions/download-artifact-retry
         with:
           name: ${{ needs.changes.outputs.timing_artifact_name }}
           path: ${{ runner.temp }}/frontend-timing-input
 
       - name: Download frontend shard reports
-        if: needs.changes.outputs.run == 'true' && needs.frontend.result == 'success' && needs.frontend_tests.result == 'success'
+        if: needs.changes.outputs.run == 'true' && needs.frontend_tests.result == 'success' && steps.verify.outputs.frontend_static_coverage == 'true'
         uses: ./.github/actions/download-artifact-retry
         with:
           pattern: frontend-test-results-*
@@ -676,7 +780,7 @@ jobs:
           merge-multiple: false
 
       - name: Reconcile frontend shard evidence
-        if: needs.changes.outputs.run == 'true' && needs.frontend.result == 'success' && needs.frontend_tests.result == 'success'
+        if: needs.changes.outputs.run == 'true' && needs.frontend_tests.result == 'success' && steps.verify.outputs.frontend_static_coverage == 'true'
         env:
           REPORTS_DIR: ${{ runner.temp }}/frontend-reports
           SOURCE_SHA: ${{ github.sha }}
@@ -702,12 +806,16 @@ jobs:
             --profile-output "${TIMING_PROFILE_OUTPUT}"
 
       - name: Publish verified frontend timing profile
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.run == 'true' && needs.frontend.result == 'success' && needs.frontend_tests.result == 'success' && success()
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.run == 'true' && needs.frontend_tests.result == 'success' && steps.verify.outputs.frontend_static_coverage == 'true' && success()
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .github/cache/frontend-timing-profile
           key: frontend-timings-v1-${{ runner.os }}-${{ runner.arch }}-${{ needs.changes.outputs.timing_compatibility_hash }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Full CI leaf evidence v1;kind=frontend;mode=${{ needs.changes.outputs.quick_reuse_mode }};consumer_run=${{ github.run_id }};consumer_attempt=${{ github.run_attempt }};decision_attempt=${{ needs.changes.outputs.quick_reuse_decision_attempt }};admission_run=${{ needs.changes.outputs.quick_reuse_admission_run_id }};admission_attempt=${{ needs.changes.outputs.quick_reuse_admission_attempt }};producer_run=${{ needs.changes.outputs.quick_reuse_producer_run_id }};producer_job=${{ needs.changes.outputs.quick_reuse_producer_job_id }};producer_attempt=${{ needs.changes.outputs.quick_reuse_producer_attempt }};input=${{ needs.changes.outputs.quick_reuse_input_key }}
+        if: success() && inputs.full_suite == true
+        run: test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
 
       - name: Publish frontend suite verdict
         id: suite-verdict

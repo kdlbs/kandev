@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	agentsettings "github.com/kandev/kandev/internal/agent/settings/controller"
 	agentsettingsdto "github.com/kandev/kandev/internal/agent/settings/dto"
 	analyticsmodels "github.com/kandev/kandev/internal/analytics/models"
 	"github.com/kandev/kandev/internal/plugins/manifest"
@@ -193,6 +194,20 @@ type fakeAgentProfileDataSource struct {
 	profilesByID map[string]*AgentProfile
 	profileErr   error
 	profileCalls int
+	replaced     []agentsettings.ReplaceProfileModelRequest
+	replaceErr   error
+}
+
+func (f *fakeAgentProfileDataSource) ReplaceProfileModel(
+	_ context.Context, req agentsettings.ReplaceProfileModelRequest,
+) (*agentsettings.ReplaceProfileModelResult, error) {
+	f.replaced = append(f.replaced, req)
+	if f.replaceErr != nil {
+		return nil, f.replaceErr
+	}
+	return &agentsettings.ReplaceProfileModelResult{
+		Outcome: agentsettings.ProfileModelConflict, CurrentModel: "person-choice",
+	}, nil
 }
 
 func (f *fakeAgentProfileDataSource) ListAgents(context.Context) (*agentsettingsdto.ListAgentsResponse, error) {

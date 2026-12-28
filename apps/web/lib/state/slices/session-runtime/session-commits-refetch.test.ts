@@ -223,3 +223,18 @@ describe("addSessionCommit repository scope", () => {
     expect(store.getState().sessionCommits.byEnvironmentId[SESSION]).toEqual([sibling, amended]);
   });
 });
+
+describe("clearGitRepositoryStatus — cached commits", () => {
+  it("drops the removed repository's commits and requests a reread", () => {
+    const store = makeStore();
+    store.getState().registerSessionEnvironment(SESSION, "environment");
+    const kept = commit({ commit_sha: "kept", repository_name: "api" });
+    const removed = commit({ commit_sha: "removed", repository_name: "fix-b" });
+    store.getState().setSessionCommits(SESSION, [removed, kept]);
+
+    store.getState().clearGitRepositoryStatus(SESSION, "environment", "fix-b");
+
+    expect(store.getState().sessionCommits.byEnvironmentId.environment).toEqual([kept]);
+    expect(store.getState().sessionCommits.refetchTrigger.environment).toBe(1);
+  });
+});

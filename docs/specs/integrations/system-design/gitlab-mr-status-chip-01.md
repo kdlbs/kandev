@@ -40,7 +40,7 @@ that chip does not exist.
   an MR count when more than one open MR is linked, and auto-fix / auto-merge
   badges when task MR automation is enabled.
 - Hovering the chip on a fine-pointer device SHALL open the existing
-  `MRCIPopover` body (pass rate, pipeline stage groups, approval row, unresolved
+  `MRCIPopover` body (check outcome rows, pipeline stages, approval row, unresolved
   discussions, automation controls, merge action, footer). Tapping it on a
   coarse-pointer device SHALL open that same body inside a bottom-sheet drawer.
 - The chip SHALL derive its status from the one shared GitLab MR status
