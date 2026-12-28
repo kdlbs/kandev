@@ -1201,6 +1201,8 @@
   "workflowMoveSkipStepPrompt": "단계 프롬프트 건너뛰기",
   "workflowMoveSkipStepPromptHint": "단계의 프롬프트나 작업 설명을 보내지 않습니다. 일회성 지침이 있으면 그것만 보내고, 없으면 에이전트가 시작되지 않습니다.",
   "workflowMoveInstructions": "지침(선택 사항)",
+  "workflowMoveInstructionsLabel": "지침",
+  "workflowMoveInstructionsOptional": "(선택 사항)",
   "workflowMoveInstructionsPlaceholder": "수신 에이전트를 위한 지침 추가",
   "workflowMoveApply": "이동",
   "workflowMovePreviewChecking": "세션 확인 중...",

@@ -390,7 +390,8 @@ export function WorkflowMoveProceedButton({
       event.preventDefault();
       return;
     }
-    void tryProceed();
+    // The owner of onProceed already reported a refused direct move.
+    void tryProceed().catch(() => undefined);
   };
 
   const handleTouchSurfaceClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {

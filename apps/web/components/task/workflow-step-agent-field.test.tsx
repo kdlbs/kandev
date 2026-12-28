@@ -4,10 +4,16 @@ import type { WorkflowMovePreviewStepAgent } from "@/lib/api";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import { WORKFLOW_DEFAULT_AGENT_VALUE, WorkflowStepAgentField } from "./workflow-step-agent-field";
 
+const TASK_ONLY = "Only for this task";
+const PROFILE_B = "profile-b";
 const storeState = vi.hoisted(() => ({
   value: {
     kanban: { tasks: [] as Array<{ id: string; primaryExecutorProfileId?: string }> },
-    executors: { items: [] as Array<{ profiles?: Array<{ id: string }> }> },
+    kanbanMulti: { snapshots: {} },
+    taskOverview: {
+      byId: {} as Record<string, { id: string; primaryExecutorProfileId?: string }>,
+    },
+    executors: { items: [{ profiles: [{ id: "remote" }] }] },
     agentProfiles: {
       items: [
         {
@@ -44,15 +50,20 @@ vi.mock("@/components/state-provider", () => ({
     selector(storeState.value),
 }));
 vi.mock("@/hooks/domains/session/use-compatible-agent-profiles", () => ({
-  useCompatibleAgentProfiles: (profiles: AgentProfileOption[]) =>
-    profiles.filter((item) => item.enabled !== false),
+  useCompatibleAgentProfiles: (profiles: AgentProfileOption[], executor: { id: string } | null) =>
+    profiles.filter(
+      (item) => item.enabled !== false && !(executor?.id === "remote" && item.id === PROFILE_B),
+    ),
 }));
 vi.mock("@/components/task-create-dialog-options", () => ({
   useAgentProfileOptions: (profiles: AgentProfileOption[]) =>
     profiles.map((item) => ({ value: item.id, label: item.label, renderLabel: () => item.label })),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  storeState.value.taskOverview.byId = {};
+});
 
 function makeStepAgent(
   overrides: Partial<WorkflowMovePreviewStepAgent> = {},
@@ -82,7 +93,7 @@ describe("WorkflowStepAgentField", () => {
     expect(screen.getByRole("combobox", { name: "Agent" }).textContent).toContain(
       "Workflow default (Luna A)",
     );
-    expect(screen.queryByText("Only for this task")).toBeNull();
+    expect(screen.queryByText(TASK_ONLY)).toBeNull();
     fireEvent.click(screen.getByRole("combobox", { name: "Agent" }));
     expect(screen.getByRole("option", { name: "Haiku" })).toBeTruthy();
     expect(screen.queryByRole("option", { name: "Luna A" })).toBeNull();
@@ -102,19 +113,19 @@ describe("WorkflowStepAgentField", () => {
 
     fireEvent.click(screen.getByRole("combobox", { name: "Agent" }));
     fireEvent.click(screen.getByRole("option", { name: "Haiku" }));
-    expect(onChange).toHaveBeenCalledWith("profile-b");
+    expect(onChange).toHaveBeenCalledWith(PROFILE_B);
 
     cleanup();
     render(
       <WorkflowStepAgentField
         taskId="task-1"
         stepAgent={makeStepAgent()}
-        draftValue="profile-b"
+        draftValue={PROFILE_B}
         onDraftValueChange={onChange}
         isTouchSurface
       />,
     );
-    expect(screen.getByText("Only for this task")).toBeTruthy();
+    expect(screen.getByText(TASK_ONLY)).toBeTruthy();
   });
 
   it("keeps a saved choice equal to the baseline distinct and resets it via Workflow default", () => {
@@ -133,7 +144,7 @@ describe("WorkflowStepAgentField", () => {
     );
 
     expect(screen.getByRole("combobox", { name: "Agent" }).textContent).toContain("Luna A");
-    expect(screen.getByText("Only for this task")).toBeTruthy();
+    expect(screen.getByText(TASK_ONLY)).toBeTruthy();
     fireEvent.click(screen.getByRole("combobox", { name: "Agent" }));
     expect(screen.getByRole("option", { name: "Luna A" })).toBeTruthy();
     fireEvent.click(screen.getByRole("option", { name: /Workflow default/ }));
@@ -159,6 +170,45 @@ describe("WorkflowStepAgentField", () => {
       "Off can't run on this task. Pick another agent.",
     );
     expect(screen.getByRole("combobox", { name: "Agent" }).textContent).toContain("Off");
+  });
+});
+
+describe("WorkflowStepAgentField refused and incompatible agents", () => {
+  it("explains a choice the server refused even when the list still offers it", () => {
+    render(
+      <WorkflowStepAgentField
+        taskId="task-1"
+        stepAgent={makeStepAgent()}
+        draftValue={PROFILE_B}
+        onDraftValueChange={vi.fn()}
+        isTouchSurface={false}
+        rejected
+      />,
+    );
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Haiku can't run on this task. Pick another agent.",
+    );
+    expect(screen.queryByText(TASK_ONLY)).toBeNull();
+  });
+
+  it("checks compatibility for a task that is only in the overview", () => {
+    storeState.value.taskOverview.byId["task-1"] = {
+      id: "task-1",
+      primaryExecutorProfileId: "remote",
+    };
+    render(
+      <WorkflowStepAgentField
+        taskId="task-1"
+        stepAgent={makeStepAgent()}
+        draftValue={undefined}
+        onDraftValueChange={vi.fn()}
+        isTouchSurface={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Agent" }));
+    expect(screen.queryByRole("option", { name: "Haiku" })).toBeNull();
   });
 });
 

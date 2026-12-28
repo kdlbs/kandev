@@ -182,7 +182,13 @@ Execution is sequential: 01, 02, 03. No delegation is authorized.
 
 ## Verification results
 
-Implemented and verified locally on HEAD `1cb520908f23b6ec63493dcc0136c6d24c5adae9` plus uncommitted changes. Targeted Go checks passed on SQLite and a local PostgreSQL test server, including `sqlguard` and race-enabled store conformance; frontend Vitest, localization, typecheck, lint, formatting, docs/spec validation, and desktop/mobile Playwright journeys passed. Evidence and UI review captures are retained under `~/.cache/kdev-control/runs/wsp-pinning-20261228/`; broad CI, review and publication remain deferred to their owning phases.
+Verified locally on the rebased branch. The orchestrator suite, affected task,
+handler, and persistence packages, `sqlguard`, changed-scope Go lint, frontend
+Vitest, localization, typecheck, and the desktop and phone Playwright journeys
+passed. Capture, recapture, step choices, upgrade classification, and race-enabled
+store conformance also ran on PostgreSQL 17. Two usage-history toggle tests in
+`internal/backendapp` fail the same way on `main`. The work orders record the
+evidence for each scenario.
 
 ## Risks
 

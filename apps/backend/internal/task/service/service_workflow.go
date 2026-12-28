@@ -750,7 +750,7 @@ func (s *Service) MoveTaskWithOptions(
 		}
 	}
 	if opts.StepAgentProfileID != nil {
-		plan, planErr := s.prepareWorkflowStepChoice(ctx, task, workflowID, workflowStepID, opts.WorkflowChange, opts.StepAgentProfileID)
+		plan, planErr := s.prepareWorkflowStepChoice(ctx, task, workflowID, targetStep, opts.WorkflowChange, *opts.StepAgentProfileID)
 		if planErr != nil {
 			return nil, planErr
 		}

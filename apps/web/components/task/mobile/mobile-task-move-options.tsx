@@ -206,8 +206,12 @@ export function useMobileTaskMoveOptions({
       const focusRequestId = request?.workflowId
         ? focus.beginFocus(request.taskId, request.workflowId, request.targetStep.id)
         : null;
-      const moved = await moveOptions.submitMoveOptions(entryOptions, stepAgentProfileId);
-      if (!moved && focusRequestId !== null) focus.cancelFocus(focusRequestId);
+      let moved = false;
+      try {
+        moved = await moveOptions.submitMoveOptions(entryOptions, stepAgentProfileId);
+      } finally {
+        if (!moved && focusRequestId !== null) focus.cancelFocus(focusRequestId);
+      }
       if (moved && focusRequestId !== null) focus.clearFocus(focusRequestId);
       if (moved) setRequest(null);
       return moved;

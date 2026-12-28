@@ -389,3 +389,50 @@ func TestPrepareWorkflowStepChoicePreviewValidatesAndReturnsCandidateMap(t *test
 		t.Fatal("preview accepted choice combined with workflow change")
 	}
 }
+
+// The completing step has live settings without an agent. The task's pinned
+// record or saved choice decides whether it does agent work.
+func TestMoveTaskWithStepChoiceUsesTaskProfileOfCompletingStep(t *testing.T) {
+	pinned := &models.WorkflowProfileSnapshot{
+		WorkflowID: "workflow-choice",
+		Steps:      []models.WorkflowProfileSnapshotStep{{StepID: "done", ProfileID: "profile-a"}},
+	}
+	saved, err := models.SetWorkflowStepChoice(nil, "workflow-choice", "done", "profile-a", "profile-a")
+	if err != nil {
+		t.Fatalf("saved choice: %v", err)
+	}
+	for _, tc := range []struct {
+		name      string
+		snapshot  *models.WorkflowProfileSnapshot
+		overrides *models.WorkflowAgentOverrides
+		wantValid bool
+	}{
+		{name: "no agent work"},
+		{name: "pinned step profile", snapshot: pinned, wantValid: true},
+		{name: "saved choice", overrides: saved, wantValid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newWorkflowStepChoiceFixture(t)
+			ctx := context.Background()
+			task, err := fixture.repo.GetTask(ctx, "task-choice")
+			if err != nil {
+				t.Fatalf("GetTask: %v", err)
+			}
+			task.WorkflowProfileSnapshot, task.WorkflowAgentOverrides = tc.snapshot, tc.overrides
+			step, err := fixture.svc.workflowStepGetter.GetStep(ctx, "done")
+			if err != nil {
+				t.Fatalf("GetStep: %v", err)
+			}
+			plan, err := fixture.svc.prepareWorkflowStepChoice(ctx, task, "workflow-choice", step, nil, "profile-b")
+			if tc.wantValid != (err == nil) {
+				t.Fatalf("choice error = %v, want valid %v", err, tc.wantValid)
+			}
+			if !tc.wantValid {
+				return
+			}
+			if got, _ := plan.CandidateOverrides.ReplacementFor("workflow-choice", "done"); got != "profile-b" {
+				t.Fatalf("candidate choice = %q", got)
+			}
+		})
+	}
+}

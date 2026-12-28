@@ -1258,6 +1258,8 @@
   "workflowMoveSkipStepPrompt": "Śķĩƥ ţĥē śţēƥ ƥŕōḿƥţ",
   "workflowMoveSkipStepPromptHint": "Ďō ńōţ śēńď ţĥē śţēƥ'ś ƥŕōḿƥţ ōŕ ţĥē ţàśķ ďēśćŕĩƥţĩōń. Ŵĩţĥ ōńē-ţĩḿē ĩńśţŕũćţĩōńś, ōńĺŷ ţĥōśē àŕē śēńţ; ŵĩţĥōũţ ţĥēḿ, ţĥē àĝēńţ ĩś ńōţ śţàŕţēď.",
   "workflowMoveInstructions": "Ĩńśţŕũćţĩōńś (ōƥţĩōńàĺ)",
+  "workflowMoveInstructionsLabel": "Ĩńśţŕũćţĩōńś",
+  "workflowMoveInstructionsOptional": "(ōƥţĩōńàĺ)",
   "workflowMoveInstructionsPlaceholder": "Àďď ĩńśţŕũćţĩōńś ƒōŕ ţĥē ŕēćēĩvĩńĝ àĝēńţ",
   "workflowMoveApply": "Ḿōvē",
   "workflowMovePreviewChecking": "Ćĥēćķĩńĝ śēśśĩōń...",

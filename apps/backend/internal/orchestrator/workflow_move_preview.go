@@ -335,16 +335,17 @@ func (s *Service) previewStepAgentProfile(ctx context.Context, step *wfmodels.Wo
 	if profileID != "" {
 		return profileID, nil
 	}
-	pinned := workflowProfileSnapshotMatchesTask(task, step) != nil
-	if !pinned && step.WorkflowID != "" && s.workflowStepGetter != nil {
-		if _, err := s.getWorkflowMeta(ctx, step.WorkflowID); err != nil {
-			return "", err
+	if task != nil && sessionless {
+		profileID = strings.TrimSpace(models.StringFromAny(task.Metadata[models.MetaKeyAgentProfileID]))
+		if profileID != "" {
+			return profileID, nil
 		}
 	}
-	if task != nil && sessionless {
-		return strings.TrimSpace(models.StringFromAny(task.Metadata[models.MetaKeyAgentProfileID])), nil
+	if workflowProfileSnapshotForStep(task, step) != nil {
+		return "", nil
 	}
-	return "", nil
+	_, err := s.getWorkflowMeta(ctx, step.WorkflowID)
+	return "", err
 }
 
 func (s *Service) resolvePreviewWorkflowSessionTarget(

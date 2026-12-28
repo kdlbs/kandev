@@ -115,7 +115,8 @@ func newWatcherAutoStartFixture(t *testing.T, options watcherAutoStartOptions) *
 	}
 	if err := repo.CreateWorkflow(ctx, &models.Workflow{
 		ID: "watch-workflow", WorkspaceID: workspace.ID, Name: "Watch workflow",
-		CreatedAt: now, UpdatedAt: now,
+		AgentProfileID: options.workflowAgentProfileID,
+		CreatedAt:      now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}

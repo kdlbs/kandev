@@ -63,7 +63,15 @@ func seedWorkflowSnapshotFixture(t *testing.T, repo *Repository) {
 }
 
 func TestCaptureWorkflowProfileSnapshotIsWriteOnceAndPreservedByGenericUpdate(t *testing.T) {
-	repo := openWorkflowSnapshotTestRepo(t)
+	for _, tc := range workflowStepChoiceRepoCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			assertCaptureWorkflowProfileSnapshotIsWriteOnceAndPreservedByGenericUpdate(t, tc.open(t))
+		})
+	}
+}
+
+func assertCaptureWorkflowProfileSnapshotIsWriteOnceAndPreservedByGenericUpdate(t *testing.T, repo *Repository) {
+	t.Helper()
 	seedWorkflowSnapshotFixture(t, repo)
 	ctx := context.Background()
 	task := &models.Task{
@@ -81,7 +89,7 @@ func TestCaptureWorkflowProfileSnapshotIsWriteOnceAndPreservedByGenericUpdate(t 
 		t.Fatalf("new task pinning/snapshot = %q/%#v", stored.WorkflowProfilePinning, stored.WorkflowProfileSnapshot)
 	}
 
-	snapshot, err := repo.CaptureWorkflowProfileSnapshot(ctx, task.ID, false)
+	snapshot, _, err := repo.CaptureWorkflowProfileSnapshot(ctx, task.ID, false)
 	if err != nil || snapshot == nil {
 		t.Fatalf("capture snapshot = %#v, %v", snapshot, err)
 	}
@@ -96,8 +104,8 @@ func TestCaptureWorkflowProfileSnapshotIsWriteOnceAndPreservedByGenericUpdate(t 
 	if _, err := repo.DB().ExecContext(ctx, `UPDATE workflow_steps SET agent_profile_id = 'profile-new' WHERE id = 'implement'`); err != nil {
 		t.Fatalf("edit step profile: %v", err)
 	}
-	again, err := repo.CaptureWorkflowProfileSnapshot(ctx, task.ID, false)
-	if err != nil || again == nil || again.DefaultProfileID != "profile-default" ||
+	again, capturedAgain, err := repo.CaptureWorkflowProfileSnapshot(ctx, task.ID, false)
+	if err != nil || capturedAgain || again == nil || again.DefaultProfileID != "profile-default" ||
 		again.Steps[0].ProfileID != "profile-luna" {
 		t.Fatalf("second capture changed record: %#v, %v", again, err)
 	}
@@ -139,7 +147,7 @@ func TestCaptureWorkflowProfileSnapshotSkipsAdHocAndLiveTasks(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("create %s: %v", tc.id, err)
 		}
-		snapshot, err := repo.CaptureWorkflowProfileSnapshot(ctx, tc.id, tc.adHoc)
+		snapshot, _, err := repo.CaptureWorkflowProfileSnapshot(ctx, tc.id, tc.adHoc)
 		if err != nil || snapshot != nil {
 			t.Fatalf("%s capture = %#v, %v; want nil", tc.id, snapshot, err)
 		}
@@ -183,6 +191,7 @@ func TestClassifyWorkflowProfilePinningKeepsStartedTasksLive(t *testing.T) {
 	}
 	insertSession("session-unstarted", "task-unstarted", "CREATED", `{}`)
 	insertSession("session-prepared-deleted", "task-prepared-deleted", "CREATED", `{}`)
+	insertSession("session-started", "task-started", "COMPLETED", `{}`)
 	if _, err := repo.DB().ExecContext(ctx, `
 		INSERT INTO task_workflow_session_bindings (task_id, target_key, workflow_id, agent_profile_id, session_id, operation_id, updated_at)
 		VALUES ('task-prepared-deleted', 'step:implement', 'wf-snap', 'profile-luna', NULL, 'removed', ?)
@@ -216,9 +225,7 @@ func TestClassifyWorkflowProfilePinningKeepsStartedTasksLive(t *testing.T) {
 		}
 	}
 	// Replaying classification must not move already classified rows.
-	if _, err := repo.DB().ExecContext(ctx, `DELETE FROM task_sessions WHERE task_id = 'task-started'`); err != nil {
-		t.Fatalf("delete session: %v", err)
-	}
+	eraseStartEvidence(t, repo, "task-started")
 	if err := repo.classifyWorkflowProfilePinning(ctx); err != nil {
 		t.Fatalf("classify replay: %v", err)
 	}
@@ -232,7 +239,13 @@ func TestClassifyWorkflowProfilePinningKeepsStartedTasksLive(t *testing.T) {
 }
 
 func TestWorkflowChangeRecapturesPinnedTaskSnapshot(t *testing.T) {
-	repo := openWorkflowSnapshotTestRepo(t)
+	for _, tc := range workflowStepChoiceRepoCases() {
+		t.Run(tc.name, func(t *testing.T) { assertWorkflowChangeRecapturesPinnedTaskSnapshot(t, tc.open(t)) })
+	}
+}
+
+func assertWorkflowChangeRecapturesPinnedTaskSnapshot(t *testing.T, repo *Repository) {
+	t.Helper()
 	seedWorkflowSnapshotFixture(t, repo)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -242,10 +255,10 @@ func TestWorkflowChangeRecapturesPinnedTaskSnapshot(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create destination workflow: %v", err)
 	}
-	if _, err := repo.DB().ExecContext(ctx, `
+	if _, err := repo.DB().ExecContext(ctx, repo.db.Rebind(`
 		INSERT INTO workflow_steps (id, workflow_id, name, position, agent_profile_id, created_at, updated_at)
 		VALUES ('dest-step', 'wf-dest', 'Dest', 0, 'profile-dest-step', ?, ?)
-	`, now, now); err != nil {
+	`), now, now); err != nil {
 		t.Fatalf("seed destination step: %v", err)
 	}
 	task := &models.Task{
@@ -255,7 +268,7 @@ func TestWorkflowChangeRecapturesPinnedTaskSnapshot(t *testing.T) {
 	if err := repo.CreateTask(ctx, task); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if _, err := repo.CaptureWorkflowProfileSnapshot(ctx, task.ID, false); err != nil {
+	if _, _, err := repo.CaptureWorkflowProfileSnapshot(ctx, task.ID, false); err != nil {
 		t.Fatalf("capture: %v", err)
 	}
 	if err := repo.AddTaskToWorkflow(ctx, task.ID, "wf-dest", "dest-step", 0); err != nil {
@@ -288,5 +301,47 @@ func TestWorkflowChangeRecapturesPinnedTaskSnapshot(t *testing.T) {
 	}
 	if liveStored.WorkflowProfileSnapshot != nil {
 		t.Fatalf("unpinned task gained snapshot: %#v", liveStored.WorkflowProfileSnapshot)
+	}
+}
+
+func TestCaptureWorkflowProfileSnapshotLeavesTaskUnpinnedWhenWorkflowIsMissing(t *testing.T) {
+	for _, tc := range workflowStepChoiceRepoCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			assertCaptureWorkflowProfileSnapshotLeavesTaskUnpinnedWhenWorkflowIsMissing(t, tc.open(t))
+		})
+	}
+}
+
+func assertCaptureWorkflowProfileSnapshotLeavesTaskUnpinnedWhenWorkflowIsMissing(t *testing.T, repo *Repository) {
+	t.Helper()
+	seedWorkflowSnapshotFixture(t, repo)
+	ctx := context.Background()
+	task := &models.Task{
+		ID: "task-dangling", WorkspaceID: "ws-snap", WorkflowID: "wf-removed",
+		Title: "Task", State: v1.TaskStateTODO,
+	}
+	if err := repo.CreateTask(ctx, task); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	snapshot, captured, err := repo.CaptureWorkflowProfileSnapshot(ctx, task.ID, false)
+	if err != nil || captured || snapshot != nil {
+		t.Fatalf("capture without a workflow = %#v, %v, %v", snapshot, captured, err)
+	}
+}
+
+// eraseStartEvidence removes everything that shows a task started, so only the
+// stored classification can keep it live.
+func eraseStartEvidence(t *testing.T, repo *Repository, taskID string) {
+	t.Helper()
+	ctx := context.Background()
+	result, err := repo.DB().ExecContext(ctx, repo.db.Rebind(`DELETE FROM task_sessions WHERE task_id = ?`), taskID)
+	if err != nil {
+		t.Fatalf("delete session: %v", err)
+	}
+	if deleted, err := result.RowsAffected(); err != nil || deleted != 1 {
+		t.Fatalf("deleted sessions = %d, %v, want 1", deleted, err)
+	}
+	if _, err := repo.DB().ExecContext(ctx, repo.db.Rebind(`UPDATE tasks SET state = 'TODO' WHERE id = ?`), taskID); err != nil {
+		t.Fatalf("reset task state: %v", err)
 	}
 }

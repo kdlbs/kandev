@@ -29,6 +29,11 @@ vi.mock("@/hooks/use-compact-task-chrome", () => ({
   useTouchDrawer: () => touchDrawerMock.enabled,
 }));
 
+const previewMock = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/domains/kanban/use-workflow-move-preview", () => ({
+  useWorkflowMovePreview: previewMock,
+}));
+
 afterEach(() => {
   cleanup();
 });
@@ -37,6 +42,8 @@ beforeEach(() => {
   workflowMoveMock.move.mockReset();
   workflowMoveMock.move.mockResolvedValue({ disposition: "committed", response: {} });
   touchDrawerMock.enabled = false;
+  previewMock.mockReset();
+  previewMock.mockReturnValue({ status: "idle", retry: vi.fn() });
 });
 
 function task(overrides: Partial<TaskSwitcherItem> = {}): TaskSwitcherItem {
@@ -148,6 +155,33 @@ describe("TaskItemWithContextMenu — single-task move options", () => {
         workflow_step_id: "step-2",
         position: 0,
         entry_options: { instructions: "start review with tests" },
+      }),
+    );
+  });
+
+  it("offers the step agent picker for the task's own workflow", async () => {
+    previewMock.mockReturnValue({
+      status: "idle",
+      retry: vi.fn(),
+      preview: {
+        step_agent: {
+          mode: "choice",
+          baseline_profile_id: "",
+          baseline_source: "none",
+          has_saved_choice: false,
+          effective_profile_id: "",
+        },
+      },
+    });
+    renderWorkflowMoveMenu();
+    await openMoveSubmenu();
+
+    expect(await screen.findByTestId("workflow-step-agent-picker")).toBeTruthy();
+    expect(previewMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskId: "task-1",
+        workflowId: WORKFLOW_1_ID,
+        workflowStepId: "step-2",
       }),
     );
   });

@@ -50,21 +50,7 @@ func (s *Service) buildWorkflowMovePreviewStepAgent(
 		}
 	}
 	if destination.SessionTarget != nil {
-		if destination.SessionTarget.Kind == wfmodels.WorkflowSessionTargetInitial {
-			projection.Mode = WorkflowStepAgentModeFollowsInitial
-			if _, profileID, err := s.resolvePreviewInitialWorkflowSession(ctx, originalTask.ID); err == nil {
-				projection.EffectiveProfileID = profileID
-			}
-			return projection
-		}
-		projection.Mode = WorkflowStepAgentModeFollowsStep
-		projection.SourceStepID = destination.SessionTarget.StepID
-		if sourceStep, err := s.loadWorkflowStepForLifecycle(ctx, destination.SessionTarget.StepID, "step agent preview"); err == nil {
-			projection.SourceStepName = strings.TrimSpace(sourceStep.Name)
-			if profileID, err := s.previewStepAgentProfile(ctx, sourceStep, profileTask, true); err == nil {
-				projection.EffectiveProfileID = profileID
-			}
-		}
+		s.projectFollowedStepAgent(ctx, originalTask, profileTask, destination.SessionTarget, projection)
 		return projection
 	}
 	if noWork, err := s.completingEntryKeepsCurrentSession(ctx, profileTask, destination); err == nil && noWork {
@@ -79,6 +65,33 @@ func (s *Service) buildWorkflowMovePreviewStepAgent(
 		projection.BaselineSource = source
 	}
 	return projection
+}
+
+// projectFollowedStepAgent fills the projection for a destination that continues
+// another session, so it names the session's owner instead of offering a choice.
+func (s *Service) projectFollowedStepAgent(
+	ctx context.Context,
+	originalTask, profileTask *models.Task,
+	target *wfmodels.WorkflowSessionTarget,
+	projection *WorkflowMovePreviewStepAgent,
+) {
+	if target.Kind == wfmodels.WorkflowSessionTargetInitial {
+		projection.Mode = WorkflowStepAgentModeFollowsInitial
+		if _, profileID, err := s.resolvePreviewInitialWorkflowSession(ctx, originalTask.ID); err == nil {
+			projection.EffectiveProfileID = profileID
+		}
+		return
+	}
+	projection.Mode = WorkflowStepAgentModeFollowsStep
+	projection.SourceStepID = target.StepID
+	sourceStep, err := s.loadWorkflowStepForLifecycle(ctx, target.StepID, "step agent preview")
+	if err != nil {
+		return
+	}
+	projection.SourceStepName = strings.TrimSpace(sourceStep.Name)
+	if profileID, err := s.previewStepAgentProfile(ctx, sourceStep, profileTask, true); err == nil {
+		projection.EffectiveProfileID = profileID
+	}
 }
 
 func (s *Service) previewStepChoiceBaseline(
@@ -97,7 +110,7 @@ func (s *Service) previewStepChoiceBaseline(
 	if strings.TrimSpace(own) != "" {
 		return strings.TrimSpace(own), WorkflowStepAgentBaselineStep
 	}
-	if snapshot := workflowProfileSnapshotMatchesTask(baseTask, step); snapshot != nil {
+	if snapshot := workflowProfileSnapshotForStep(baseTask, step); snapshot != nil {
 		if defaultID := strings.TrimSpace(snapshot.DefaultProfileID); defaultID != "" {
 			return defaultID, WorkflowStepAgentBaselineWorkflowDefault
 		}

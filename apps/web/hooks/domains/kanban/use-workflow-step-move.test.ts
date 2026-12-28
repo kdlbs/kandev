@@ -255,7 +255,7 @@ describe("useWorkflowStepMove", () => {
     );
 
     await act(async () => {
-      await result.current.handleMove("step-b");
+      await expect(result.current.handleMove("step-b")).rejects.toBe(error);
     });
 
     expect(onMoveError).toHaveBeenCalledWith(error);
@@ -438,7 +438,7 @@ describe("useWorkflowStepMove presentation token handling", () => {
 
     await act(async () => {
       rejectMove(new Error("stale failure"));
-      await movePromise;
+      await expect(movePromise).rejects.toThrow("stale failure");
     });
 
     expect(onMoveError).not.toHaveBeenCalled();
@@ -471,7 +471,7 @@ describe("useWorkflowStepMove presentation token handling", () => {
 
     await act(async () => {
       rejectFirst(new Error("stale"));
-      await firstPromise;
+      await expect(firstPromise).rejects.toThrow("stale");
     });
 
     expect(onMoveError).not.toHaveBeenCalled();

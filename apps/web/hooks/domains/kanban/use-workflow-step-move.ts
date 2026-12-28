@@ -302,7 +302,7 @@ export function useWorkflowStepMove({
         } else {
           priorMoveTargetsRef.current.delete(requestId);
         }
-        return false;
+        throw err;
       } finally {
         if (requestId === moveRequestRef.current) setMovingToStepId(null);
       }

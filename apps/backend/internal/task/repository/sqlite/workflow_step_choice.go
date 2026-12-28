@@ -68,6 +68,8 @@ func (r *Repository) lockWorkflowRowForChoiceTx(ctx context.Context, tx *sql.Tx,
 	return err
 }
 
+// applyWorkflowStepChoiceEditTx compares the routing inputs validated before
+// the move with the locked rows, then applies the edit to the stored choices.
 func (r *Repository) applyWorkflowStepChoiceEditTx(
 	ctx context.Context, tx *sql.Tx, task *models.Task,
 	actualWorkflowID, actualSourceStepID, targetStepID string,
@@ -80,69 +82,86 @@ func (r *Repository) applyWorkflowStepChoiceEditTx(
 		task.WorkflowID != edit.WorkflowID || targetStepID != edit.TargetStepID {
 		return repoerrors.ErrWorkflowStepRoutingConflict
 	}
-	var defaultProfileID string
-	err := tx.QueryRowContext(ctx, r.db.Rebind(`
-		SELECT COALESCE(agent_profile_id, '') FROM workflows WHERE id = ?
-	`), edit.WorkflowID).Scan(&defaultProfileID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return repoerrors.ErrWorkflowStepRoutingConflict
+	if err := r.checkChoiceDestinationTx(ctx, tx, edit); err != nil {
+		return err
 	}
+	current, err := r.checkChoiceTaskTx(ctx, tx, task.ID, edit)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(defaultProfileID) != strings.TrimSpace(edit.ExpectedWorkflowDefaultID) {
-		return repoerrors.ErrWorkflowStepRoutingConflict
+	next, err := models.SetWorkflowStepChoice(
+		current, edit.WorkflowID, edit.TargetStepID, edit.SourceProfileID, edit.ChosenProfileID,
+	)
+	if err != nil {
+		return err
 	}
-	var stepProfileID string
+	task.WorkflowAgentOverrides = next
+	return nil
+}
+
+// checkChoiceDestinationTx returns a routing conflict when the destination's
+// profile, session target, or workflow default changed after validation.
+func (r *Repository) checkChoiceDestinationTx(
+	ctx context.Context, tx *sql.Tx, edit *models.WorkflowStepChoiceEdit,
+) error {
+	var defaultProfileID, stepProfileID string
 	var sessionTarget sql.NullString
-	err = tx.QueryRowContext(ctx, r.db.Rebind(`
-		SELECT COALESCE(agent_profile_id, ''), session_target
-		FROM workflow_steps WHERE id = ? AND workflow_id = ?
-	`), edit.TargetStepID, edit.WorkflowID).Scan(&stepProfileID, &sessionTarget)
+	err := tx.QueryRowContext(ctx, r.db.Rebind(`
+		SELECT COALESCE(w.agent_profile_id, ''), COALESCE(s.agent_profile_id, ''), s.session_target
+		FROM workflow_steps s
+		JOIN workflows w ON w.id = s.workflow_id
+		WHERE s.id = ? AND s.workflow_id = ?
+	`), edit.TargetStepID, edit.WorkflowID).Scan(&defaultProfileID, &stepProfileID, &sessionTarget)
 	if errors.Is(err, sql.ErrNoRows) {
 		return repoerrors.ErrWorkflowStepRoutingConflict
 	}
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(stepProfileID) != strings.TrimSpace(edit.ExpectedStepProfileID) ||
+	if strings.TrimSpace(defaultProfileID) != strings.TrimSpace(edit.ExpectedWorkflowDefaultID) ||
+		strings.TrimSpace(stepProfileID) != strings.TrimSpace(edit.ExpectedStepProfileID) ||
 		!sameJSONText(sessionTarget.String, sessionTarget.Valid, edit.ExpectedSessionTargetJSON) {
 		return repoerrors.ErrWorkflowStepRoutingConflict
 	}
+	return nil
+}
+
+// checkChoiceTaskTx returns the task's stored choices, or a routing conflict
+// when its position, pinned record, or saved destination choice changed.
+func (r *Repository) checkChoiceTaskTx(
+	ctx context.Context, tx *sql.Tx, taskID string, edit *models.WorkflowStepChoiceEdit,
+) (*models.WorkflowAgentOverrides, error) {
 	var storedSnapshot, storedOverrides sql.NullString
 	var storedWorkflowID, storedStepID string
 	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT COALESCE(workflow_id, ''), COALESCE(workflow_step_id, ''),
 			workflow_profile_snapshot, workflow_agent_overrides
 		FROM tasks WHERE id = ?
-	`), task.ID).Scan(&storedWorkflowID, &storedStepID, &storedSnapshot, &storedOverrides); err != nil {
-		return err
+	`), taskID).Scan(&storedWorkflowID, &storedStepID, &storedSnapshot, &storedOverrides); err != nil {
+		return nil, err
 	}
-	if storedWorkflowID != edit.ExpectedTaskWorkflowID || storedStepID != edit.ExpectedTaskStepID {
-		return repoerrors.ErrWorkflowStepRoutingConflict
+	if storedWorkflowID != edit.ExpectedTaskWorkflowID || storedStepID != edit.ExpectedTaskStepID ||
+		!sameSnapshot(storedSnapshot, edit.ExpectedSnapshot) {
+		return nil, repoerrors.ErrWorkflowStepRoutingConflict
 	}
-	if !sameSnapshot(storedSnapshot, edit.ExpectedSnapshot) {
-		return repoerrors.ErrWorkflowStepRoutingConflict
-	}
-	currentOverrides, err := models.DecodeWorkflowAgentOverrides(storedOverrides.String)
+	current, err := models.DecodeWorkflowAgentOverrides(storedOverrides.String)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	currentBinding, currentPresent := currentOverrides.BindingFor(edit.WorkflowID, edit.TargetStepID)
-	if currentPresent != edit.ExpectedSavedChoice ||
-		(edit.ExpectedSavedChoice &&
-			(strings.TrimSpace(currentBinding.SourceProfileID) != strings.TrimSpace(edit.ExpectedSavedSourceID) ||
-				strings.TrimSpace(currentBinding.ReplacementProfileID) != strings.TrimSpace(edit.ExpectedSavedReplacementID))) {
-		return repoerrors.ErrWorkflowStepRoutingConflict
+	if !savedChoiceMatches(current, edit) {
+		return nil, repoerrors.ErrWorkflowStepRoutingConflict
 	}
-	nextOverrides, err := models.SetWorkflowStepChoice(
-		currentOverrides, edit.WorkflowID, edit.TargetStepID, edit.SourceProfileID, edit.ChosenProfileID,
-	)
-	if err != nil {
-		return err
+	return current, nil
+}
+
+func savedChoiceMatches(current *models.WorkflowAgentOverrides, edit *models.WorkflowStepChoiceEdit) bool {
+	binding, present := current.BindingFor(edit.WorkflowID, edit.TargetStepID)
+	if present != edit.ExpectedSavedChoice {
+		return false
 	}
-	task.WorkflowAgentOverrides = nextOverrides
-	return nil
+	return !present ||
+		(strings.TrimSpace(binding.SourceProfileID) == strings.TrimSpace(edit.ExpectedSavedSourceID) &&
+			strings.TrimSpace(binding.ReplacementProfileID) == strings.TrimSpace(edit.ExpectedSavedReplacementID))
 }
 
 func sameSnapshot(stored sql.NullString, expected string) bool {

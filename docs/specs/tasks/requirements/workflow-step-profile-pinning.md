@@ -42,7 +42,8 @@ the agents or conversations of tasks already in progress.
 
 - **AC-TASKS-WORKFLOW-PROFILE-PINNING-001.1:** At the first agent start, the
   system shall record the workflow default profile and the profile of every step
-  without a session target. The starting session shall use the recorded values.
+  without a session target. The starting session shall use the recorded values
+  unless the caller named a profile for it.
 - **AC-TASKS-WORKFLOW-PROFILE-PINNING-001.2:** When a workflow's step profile or
   default profile changes, a pinned task shall keep its recorded profiles. A
   later step targeting an earlier step's session shall continue that session

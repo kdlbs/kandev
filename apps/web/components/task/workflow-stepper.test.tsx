@@ -67,6 +67,8 @@ vi.mock("./workflow-move-options", () => ({
     resetDraft: vi.fn(),
   }),
   WorkflowMoveOptionsFields: () => null,
+  draftedAgentRejected: () => false,
+  editAnswersMoveError: () => true,
   workflowMoveOptionsPayload: () => undefined,
 }));
 

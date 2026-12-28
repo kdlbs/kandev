@@ -89,8 +89,9 @@ with a Luna profile can retain a later Astra model selection when reused.
   [simplified outcome line](workflow-step-profile-pinning.md) replaces this wording
   and layout, and phone places it above Move. Long labels shall truncate with full accessible
   text. Existing Options and capability/progress content shall remain usable.
-  The next-step options popover and touch drawer shall show the same footer
-  below their Move action, using the destination and draft of that action.
+  The next-step options popover shall show the same footer below its Move
+  action, and the touch drawer above it, using the destination and draft of
+  that action.
 - **AC-TASKS-WORKFLOW-MOVE-PREVIEW-002.2:** Hover, keyboard focus, and activation
   shall expose desktop feedback. Phones and coarse pointers shall expose the
   same information and details in the step drawer, without requiring hover.

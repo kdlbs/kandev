@@ -1278,6 +1278,8 @@
   "workflowMoveSkipStepPrompt": "Ignorer le prompt de l'étape",
   "workflowMoveSkipStepPromptHint": "Ne pas envoyer le prompt de l'étape ni la description de la tâche. Avec des instructions ponctuelles, seules celles-ci sont envoyées ; sans elles, l'agent n'est pas démarré.",
   "workflowMoveInstructions": "Instructions (facultatif)",
+  "workflowMoveInstructionsLabel": "Instructions",
+  "workflowMoveInstructionsOptional": "(facultatif)",
   "workflowMoveInstructionsPlaceholder": "Ajouter des instructions pour l'agent destinataire",
   "workflowMoveApply": "Déplacer",
   "workflowMovePreviewChecking": "Vérification de la session...",

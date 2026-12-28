@@ -1171,6 +1171,8 @@
   "workflowMoveSkipStepPrompt": "Ignorar o prompt do passo",
   "workflowMoveSkipStepPromptHint": "Não enviar o prompt do passo nem a descrição da tarefa. Com instruções únicas, apenas estas são enviadas; sem elas, o agente não é iniciado.",
   "workflowMoveInstructions": "Instruções (opcional)",
+  "workflowMoveInstructionsLabel": "Instruções",
+  "workflowMoveInstructionsOptional": "(opcional)",
   "workflowMoveInstructionsPlaceholder": "Adicione instruções para o agente recetor",
   "workflowMoveApply": "Mover",
   "workflowMovePreviewChecking": "A verificar a sessão...",

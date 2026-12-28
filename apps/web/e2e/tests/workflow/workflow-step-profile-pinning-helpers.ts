@@ -111,3 +111,26 @@ export async function moveTaskWithStepAgent(
   }
   return response.json();
 }
+
+/** Every session of the task as `id:profile`, so an extra or replaced session shows. */
+export async function sessionProfiles(apiClient: ApiClient, taskId: string) {
+  const { sessions } = await apiClient.listTaskSessions(taskId);
+  return sessions.map((session) => `${session.id}:${session.agent_profile_id}`).sort();
+}
+
+export async function refuseNextMove(
+  page: import("@playwright/test").Page,
+  taskId: string,
+  code: string,
+) {
+  await page.route(
+    `**/api/v1/tasks/${taskId}/move`,
+    (route) =>
+      route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "move refused", code }),
+      }),
+    { times: 1 },
+  );
+}

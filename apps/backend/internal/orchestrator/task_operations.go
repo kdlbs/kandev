@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"runtime"
 	"sort"
@@ -1049,7 +1048,7 @@ func (s *Service) startCreatedSession(
 	}
 	defer seam2Res.releaseIfNotConsumed()
 
-	if err := s.captureWorkflowProfileSnapshot(ctx, taskID, direct); err != nil {
+	if _, _, err := s.captureWorkflowProfileSnapshot(ctx, taskID, direct); err != nil {
 		return nil, err
 	}
 
@@ -1091,41 +1090,8 @@ func (s *Service) startCreatedSession(
 		return nil, err
 	}
 
-	// If the workflow step overrode the profile, update the session record in DB
-	// so the frontend tab displays the correct agent (it reads session.agent_profile_id).
-	if effectiveProfileID != session.AgentProfileID {
-		observedState := session.State
-		s.logger.Info("updating session agent profile for workflow step override",
-			zap.String("session_id", sessionID),
-			zap.String("old_profile", session.AgentProfileID),
-			zap.String("new_profile", effectiveProfileID))
-		session.AgentProfileID = effectiveProfileID
-		// Re-resolve the agent profile snapshot so the tab shows the correct agent logo/name.
-		// Set a minimal snapshot first so stale data is never persisted if resolution fails.
-		session.AgentProfileSnapshot = map[string]interface{}{"id": effectiveProfileID}
-		if profileInfo, err := s.agentManager.ResolveAgentProfile(ctx, effectiveProfileID); err != nil {
-			s.logger.Warn("failed to resolve agent profile snapshot for workflow step override",
-				zap.String("session_id", sessionID),
-				zap.String("profile_id", effectiveProfileID),
-				zap.Error(err))
-		} else if profileInfo != nil {
-			session.AgentProfileSnapshot = map[string]interface{}{
-				"id":             profileInfo.ProfileID,
-				"name":           profileInfo.ProfileName,
-				"agent_id":       profileInfo.AgentID,
-				"agent_name":     profileInfo.AgentName,
-				"model":          profileInfo.Model,
-				"mode":           profileInfo.Mode,
-				"config_options": maps.Clone(profileInfo.ConfigOptions),
-			}
-		}
-		if err := s.persistFullTaskSessionIfCurrent(ctx, session, observedState); err != nil {
-			return nil, fmt.Errorf("persist workflow session profile: %w", err)
-		}
-		// Tag as workflow-spawned provenance only after the guarded profile
-		// write succeeds; a concurrent stop owns a rejected session.
-		s.tagSessionAsWorkflowSwitchedForSnapshot(ctx, session)
-		s.promoteSessionIfTaskHasNoPrimary(ctx, taskID, session)
+	if err := s.applyWorkflowProfileToSession(ctx, session, effectiveProfileID); err != nil {
+		return nil, err
 	}
 
 	// Transition task state: CREATED → SCHEDULING → (IN_PROGRESS via executor).
@@ -2148,10 +2114,11 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 	defer seam1Res.releaseIfNotConsumed()
 
-	if err := s.captureWorkflowProfileSnapshot(ctx, taskID, opts.AdHoc); err != nil {
+	pinned, _, err := s.captureWorkflowProfileSnapshot(ctx, taskID, opts.AdHoc)
+	if err != nil {
 		return nil, err
 	}
-	if !opts.AdHoc && (!opts.ProfileExplicit || agentProfileID == "") {
+	if pinned && (!opts.ProfileExplicit || agentProfileID == "") {
 		resolved, resolveErr := s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID)
 		if resolveErr != nil {
 			return nil, resolveErr
@@ -2161,6 +2128,9 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 			if err := s.profileExecutionResolver.ValidateProfile(ctx, preflightProfileID); err != nil {
 				return nil, err
 			}
+		}
+		if err := s.refreshStartSelection(ctx, taskID, workflowStepID, preflightProfileID, seam1Res.selection); err != nil {
+			return nil, err
 		}
 	}
 
@@ -5563,6 +5533,9 @@ func (s *Service) startAgentOnPreparedWorkspace(
 		return fmt.Errorf("failed to claim first-turn task title: %w", err)
 	}
 	if err := s.validateContextCeilingEntry(launchCtx, session.TaskID); err != nil {
+		return err
+	}
+	if err := s.pinPreparedSessionProfile(launchCtx, session); err != nil {
 		return err
 	}
 	var execution *executor.TaskExecution

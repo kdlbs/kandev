@@ -42,6 +42,7 @@ func reseedLegacyPinningTasks(t *testing.T, repo *Repository) {
 			t.Fatalf("insert legacy session %s: %v", id, err)
 		}
 	}
+	insertSession("legacy-session-started", "legacy-started", "COMPLETED", `{}`)
 	insertSession("legacy-session-prepared", "legacy-prepared", "CREATED", `{}`)
 	insertSession("legacy-session-prepared-deleted", "legacy-prepared-deleted", "CREATED", `{}`)
 	insertSession("legacy-session-started-attempt", "legacy-started-attempt", "CREATED", `{"agent_start_attempt_id":"attempt-1"}`)
@@ -82,7 +83,7 @@ func assertLegacyPinningClassifications(t *testing.T, repo *Repository) {
 		}
 	}
 	// The upgraded eligible task pins at its next admitted start.
-	snapshot, err := repo.CaptureWorkflowProfileSnapshot(ctx, "legacy-unstarted", false)
+	snapshot, _, err := repo.CaptureWorkflowProfileSnapshot(ctx, "legacy-unstarted", false)
 	if err != nil || snapshot == nil {
 		t.Fatalf("capture upgraded eligible task = %#v, %v", snapshot, err)
 	}
@@ -122,9 +123,7 @@ func TestWorkflowProfilePinningMigrationBackfillsLegacyTasksOnSQLite(t *testing.
 	}
 
 	// Replaying the migration must not change already classified rows.
-	if _, err := repo.DB().ExecContext(ctx, `DELETE FROM task_sessions WHERE task_id = 'legacy-started'`); err != nil {
-		t.Fatalf("delete classified session: %v", err)
-	}
+	eraseStartEvidence(t, repo, "legacy-started")
 	if err := repo.runMigrations(ctx); err != nil {
 		t.Fatalf("replay runMigrations: %v", err)
 	}

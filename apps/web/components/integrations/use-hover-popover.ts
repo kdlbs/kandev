@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type HoverEvent = { type?: string };
 
@@ -267,12 +267,12 @@ export function useHoverPopover({
     [clearOpen, clearClose, setOpen],
   );
 
-  useHoverOpenReset(controlledOpen, clearOpen, clearClose, [
-    overTrigger,
-    triggerFocused,
-    overContent,
-    contentFocused,
-  ]);
+  // A new array on each render would rerun the reset and cancel a pending open.
+  const regions = useMemo(
+    () => [overTrigger, triggerFocused, overContent, contentFocused],
+    [overTrigger, triggerFocused, overContent, contentFocused],
+  );
+  useHoverOpenReset(controlledOpen, clearOpen, clearClose, regions);
 
   return {
     open,

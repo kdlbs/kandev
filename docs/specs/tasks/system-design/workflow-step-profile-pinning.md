@@ -144,8 +144,9 @@ operation exits unless all hold:
 2. The requested start is not ad hoc and will run an agent.
 3. The task's eligibility is `eligible`.
 
-It then reads the workflow default and steps in that transaction and writes the
-record. A competing caller reads the winner's record. The start does not infer
+It then reads the workflow default and steps with one statement in that
+transaction and writes the record, so concurrent settings edits cannot mix two
+versions. A task whose workflow no longer exists stays unpinned. A competing caller reads the winner's record. The start does not infer
 eligibility from session history.
 
 An explicit caller profile still controls its own first session. Capture always
@@ -314,7 +315,7 @@ for the open form during refresh. Closing the surface discards the draft.
 | Malformed pinned record | Routing error; no fallback to live settings |
 | Pinned profile unavailable | Existing profile error; a step choice on the next entry can replace it |
 | Invalid step choice | Validation error; task, map, and form remain unchanged |
-| Routing inputs change during validation | Conflict error; task and map unchanged; draft kept and preview refreshed |
+| Routing inputs change during validation | Conflict error; task and map unchanged; draft kept, reason shown in the form, and preview refreshed |
 | Launch fails after a committed move | Task stays on the destination with its choice; existing retry applies |
 | Binary rollback | The old version ignores both added columns and follows live settings; it can read and route every saved choice |
 | Upgrade after a rollback | Existing pins and eligibility apply again; unclassified tasks are classified. An `eligible` task first started by the older binary pins at its next start |

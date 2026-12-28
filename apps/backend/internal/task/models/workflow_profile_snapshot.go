@@ -52,6 +52,26 @@ func (s *WorkflowProfileSnapshot) StepProfile(stepID string) (string, bool) {
 	return "", false
 }
 
+// OwnStepProfile returns the step's own profile under this record: the recorded
+// value, or liveProfileID for a step added after capture. An empty result means
+// the step inherits DefaultProfileID.
+func (s *WorkflowProfileSnapshot) OwnStepProfile(stepID, liveProfileID string) string {
+	if recorded, ok := s.StepProfile(stepID); ok {
+		return strings.TrimSpace(recorded)
+	}
+	return strings.TrimSpace(liveProfileID)
+}
+
+// WorkflowProfileSnapshotFor returns the task's record when it describes the
+// given workflow and the task is still in it, or nil for an unpinned task.
+func (t *Task) WorkflowProfileSnapshotFor(workflowID string) *WorkflowProfileSnapshot {
+	if t == nil || t.WorkflowID == "" || t.WorkflowID != workflowID ||
+		t.WorkflowProfileSnapshot == nil || t.WorkflowProfileSnapshot.WorkflowID != workflowID {
+		return nil
+	}
+	return t.WorkflowProfileSnapshot
+}
+
 // Validate trims and checks a snapshot. Empty profile IDs are valid and mean
 // inheritance; empty step IDs and duplicate steps are not.
 func (s *WorkflowProfileSnapshot) Validate() error {

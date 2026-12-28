@@ -231,6 +231,8 @@ func mapKanbanTaskState(task taskdto.TaskDTO) map[string]any {
 		"isRemoteExecutor":            task.IsRemoteExecutor,
 		"foregroundActivity":          task.ForegroundActivity,
 		"workflowStepId":              task.WorkflowStepID,
+		"workflowAgentOverrides":      task.WorkflowAgentOverrides,
+		"workflowProfileSnapshot":     task.WorkflowProfileSnapshot,
 		"identifier":                  nullString(task.Identifier),
 		"title":                       task.Title,
 		"description":                 task.Description,

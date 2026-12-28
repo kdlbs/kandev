@@ -474,6 +474,7 @@ export function getWorkflowMovePreviewRevision(
   taskId: string | null | undefined,
   workflowId: string | null | undefined,
   workflowStepId: string | null | undefined,
+  draftProfileId?: string,
 ): string {
   const tasks = matchingTasks(state, taskId);
   const workflowIds = new Set<string>();
@@ -510,6 +511,7 @@ export function getWorkflowMovePreviewRevision(
       left.source.localeCompare(right.source) || left.session.id.localeCompare(right.session.id),
   );
   const profileIds = profileIdsForRevision(tasks, steps, workflows, sessions);
+  addProfileId(profileIds, draftProfileId);
   const profiles = state.agentProfiles.items
     .filter((profile) => profileIds.has(profile.id))
     .sort((left, right) => left.id.localeCompare(right.id))
@@ -546,10 +548,12 @@ export function useWorkflowMovePreviewRevision(
   taskId: string | null | undefined,
   workflowId: string | null | undefined,
   workflowStepId: string | null | undefined,
+  draftProfileId?: string,
 ): string {
   const selector = useCallback(
-    (state: AppState) => getWorkflowMovePreviewRevision(state, taskId, workflowId, workflowStepId),
-    [taskId, workflowId, workflowStepId],
+    (state: AppState) =>
+      getWorkflowMovePreviewRevision(state, taskId, workflowId, workflowStepId, draftProfileId),
+    [taskId, workflowId, workflowStepId, draftProfileId],
   );
   return useAppStore(selector);
 }

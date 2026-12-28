@@ -1225,6 +1225,8 @@
   "workflowMoveSkipStepPrompt": "ステッププロンプトをスキップ",
   "workflowMoveSkipStepPromptHint": "ステップのプロンプトもタスク説明も送らない。一時指示がある場合はそれだけ送信され、ない場合はエージェントは起動しない。",
   "workflowMoveInstructions": "指示（任意）",
+  "workflowMoveInstructionsLabel": "指示",
+  "workflowMoveInstructionsOptional": "（任意）",
   "workflowMoveInstructionsPlaceholder": "受け取り側エージェントへの指示を追加",
   "workflowMoveApply": "移動",
   "workflowMovePreviewChecking": "セッション確認中...",

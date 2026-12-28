@@ -10,13 +10,16 @@ import type { ExecutorProfile } from "@/lib/types/http";
 import type { AppState } from "@/lib/state/store";
 import { useCompatibleAgentProfiles } from "@/hooks/domains/session/use-compatible-agent-profiles";
 import { cn } from "@/lib/utils";
+import { resolveLatestTaskProjection } from "./task-page-content-helpers";
 
 export const WORKFLOW_DEFAULT_AGENT_VALUE = "__workflow_default__";
 
 export type WorkflowStepAgentDraftValue = string | undefined;
 
 function findTaskProfileId(state: AppState, taskId: string): string | null {
-  const task = state.kanban.tasks.find((candidate) => candidate.id === taskId);
+  const task =
+    state.taskOverview.byId[taskId] ??
+    resolveLatestTaskProjection(taskId, state.kanban.tasks, state.kanbanMulti.snapshots);
   return task?.primaryExecutorProfileId ?? null;
 }
 
@@ -99,16 +102,17 @@ function buildAgentOptions(args: {
   selectedProfileId: string | null;
   workflowDefaultLabel: string;
 }): ComboboxOption[] {
-  const mapped = args.options.map((option) => {
-    const renderTriggerLabel = option.renderTriggerLabel;
-    return {
-      ...option,
-      disabled: false,
-      renderTriggerLabel: renderTriggerLabel
-        ? () => <span className="flex min-w-0 flex-1 overflow-hidden">{renderTriggerLabel()}</span>
-        : undefined,
-    } satisfies ComboboxOption;
-  });
+  const mapped = args.options.map(
+    (option) =>
+      ({
+        ...option,
+        disabled: false,
+        // The closed picker reads like its Workflow default item: a name only.
+        renderTriggerLabel: () => (
+          <span className="truncate">{args.labels.get(option.value) ?? option.label}</span>
+        ),
+      }) satisfies ComboboxOption,
+  );
   const filtered = mapped.filter((option) => {
     if (!args.baselineId || option.value !== args.baselineId) return true;
     return args.savedMatchesBaseline || option.value === args.selectedProfileId;
@@ -144,9 +148,9 @@ function stepAgentValueChangeHandler(
   };
 }
 
-function baselineLabelFor(baselineId: string, labels: Map<string, string>) {
-  if (!baselineId) return "";
-  return labels.get(baselineId) ?? baselineId;
+function profileLabelFor(profileId: string, labels: Map<string, string>) {
+  if (!profileId) return "";
+  return labels.get(profileId) ?? profileId;
 }
 
 function workflowDefaultLabelFor(t: ReturnType<typeof useTranslation>["t"], baselineLabel: string) {
@@ -162,6 +166,8 @@ export type WorkflowStepAgentFieldProps = {
   onDraftValueChange: (value: WorkflowStepAgentDraftValue) => void;
   isTouchSurface: boolean;
   disabled?: boolean;
+  /** The server refused the drafted agent for this task. */
+  rejected?: boolean;
   onPickerOpenChange?: (open: boolean) => void;
 };
 
@@ -177,13 +183,14 @@ export function WorkflowStepAgentField({
   onDraftValueChange,
   isTouchSurface,
   disabled = false,
+  rejected = false,
   onPickerOpenChange,
 }: WorkflowStepAgentFieldProps) {
   const { t } = useTranslation();
   const { profiles, compatible, options } = useTaskAgentProfiles(taskId);
   const labels = useMemo(() => buildProfileLabelMap(profiles, compatible), [profiles, compatible]);
   const baselineId = (stepAgent.baseline_profile_id ?? "").trim();
-  const baselineLabel = baselineLabelFor(baselineId, labels);
+  const baselineLabel = profileLabelFor(baselineId, labels);
   const savedMatchesBaseline = savedChoiceMatchesBaseline(draftValue, stepAgent, baselineId);
   const selectedProfileId = selectedDraftProfileId(draftValue, stepAgent);
   const workflowDefaultLabel = workflowDefaultLabelFor(t, baselineLabel);
@@ -208,17 +215,15 @@ export function WorkflowStepAgentField({
       workflowDefaultLabel,
     ],
   );
-  const selectedLabel = selectedProfileId
-    ? (labels.get(selectedProfileId) ?? selectedProfileId)
-    : "";
+  const selectedLabel = profileLabelFor(selectedProfileId ?? "", labels);
   const unavailable = Boolean(
-    selectedLabel && selectedProfileUnavailable(selectedProfileId, compatible),
+    selectedLabel && (rejected || selectedProfileUnavailable(selectedProfileId, compatible)),
   );
   const showTaskOnly = showTaskOnlyChoice(selectedProfileId, draftValue, stepAgent);
 
   return (
     <div className="grid min-w-0 gap-1.5">
-      <span className="text-xs font-medium">{t("task:workflowMoveAgentLabel")}</span>
+      <span className="font-medium">{t("task:workflowMoveAgentLabel")}</span>
       <Combobox
         options={profileOptions}
         value={selectedProfileId ?? WORKFLOW_DEFAULT_AGENT_VALUE}
@@ -227,12 +232,11 @@ export function WorkflowStepAgentField({
         ariaDescribedBy={unavailable ? "workflow-step-agent-unavailable" : undefined}
         searchPlaceholder={t("task:searchAgents")}
         emptyMessage={t("task:noAgentFound")}
-        dropdownLabel={t("task:agentProfile2")}
         disabled={disabled}
         touchTarget={isTouchSurface}
         triggerClassName={cn(
           "w-full overflow-hidden border border-input bg-background hover:bg-secondary/50 dark:hover:bg-secondary/50",
-          isTouchSurface ? "h-11" : "h-7",
+          isTouchSurface ? "h-11 text-base" : "h-7",
           unavailable && "border-destructive/60",
         )}
         testId="workflow-step-agent-picker"
@@ -241,12 +245,12 @@ export function WorkflowStepAgentField({
         onOpenChange={onPickerOpenChange}
       />
       {unavailable && (
-        <p id="workflow-step-agent-unavailable" role="alert" className="text-xs text-destructive">
+        <p id="workflow-step-agent-unavailable" role="alert" className="text-destructive">
           {t("task:workflowMoveAgentUnavailable", { agent: selectedLabel })}
         </p>
       )}
       {showTaskOnly && !unavailable && (
-        <span className="text-[11px] text-muted-foreground">
+        <span className={cn("text-muted-foreground", !isTouchSurface && "text-[11px]")}>
           {t("task:workflowMoveAgentOnlyThisTask")}
         </span>
       )}

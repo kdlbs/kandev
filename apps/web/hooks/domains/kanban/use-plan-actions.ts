@@ -106,7 +106,7 @@ export function useNextWorkflowStep(taskId: string | null) {
           variant: "error",
         });
         setMoveFromSessionId(null);
-        return false;
+        throw err;
       }
     },
     [taskId, workflowId, nextStep, activeSessionId, t, toast],
@@ -337,6 +337,8 @@ export function usePlanActions(opts: PlanActionOptions) {
     [planModeEnabled, disablePlanMode, rawProceed],
   );
 
+  // The move already reported its own failure; the plan stays open for a retry.
+  const proceedOrStay = () => proceed().catch(() => false);
   const shouldMove = (planModeEnabled || planningStep) && nextStepIsWorkStep;
   const implementationTarget = shouldMove ? proceedPreviewTarget?.workflowStepId : null;
 
@@ -344,13 +346,13 @@ export function usePlanActions(opts: PlanActionOptions) {
     if (!taskId || !resolvedSessionId) return false;
     const attachments = opts.chatInputRef?.current?.getAttachments() ?? [];
     if (!planAttachmentsAreReady(attachments)) return false;
-    if (fresh) return !fromPanel && shouldMove ? proceed() : implementPlan(true);
+    if (fresh) return !fromPanel && shouldMove ? proceedOrStay() : implementPlan(true);
     if (!placementResolved) {
       toast({ description: t("task:workflowAgentsLoadError"), variant: "error" });
       return false;
     }
     if (!shouldMove) return implementPlan(false);
-    const moved = await proceed();
+    const moved = await proceedOrStay();
     if (moved) {
       await markPlanImplementationStartedBestEffort(taskId, resolvedSessionId, setTaskPlan);
     }

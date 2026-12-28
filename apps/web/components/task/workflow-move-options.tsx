@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useState } from "react";
-import { IconChevronDown, IconInfoCircle } from "@tabler/icons-react";
+import { IconChevronRight, IconInfoCircle } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
 import {
@@ -31,7 +31,13 @@ import type {
 import { useWorkflowMovePreview } from "@/hooks/domains/kanban/use-workflow-move-preview";
 import { useWorkflowMovePreviewRevision } from "@/hooks/domains/kanban/use-workflow-move-preview-revision";
 
-import { useWorkflowMoveSubmit, workflowMoveShortcutLabel } from "./use-workflow-move-submit";
+import { isStepAgentMoveError } from "./task-move-error-message";
+import {
+  useRefreshPreviewAfterMoveError,
+  useWorkflowMoveSubmit,
+  workflowMoveShortcutLabel,
+} from "./use-workflow-move-submit";
+import { WorkflowMoveError } from "./workflow-move-error";
 import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
 import { WorkflowMovePreviewDisclosure } from "./workflow-move-preview";
 import type { WorkflowMovePreviewTarget } from "./workflow-move-preview-footer";
@@ -67,10 +73,24 @@ export function workflowMoveOptionsPayload(
   return Object.keys(payload).length > 0 ? payload : undefined;
 }
 
-export function workflowMoveStepAgentProfileId(
-  draft: WorkflowMoveOptionsDraft,
-): string | undefined {
-  return draft.stepAgentProfileId;
+/**
+ * Whether a refused move is about the agent drafted here. The picker then shows
+ * the reason; every other refusal is shown by `WorkflowMoveError`.
+ */
+export function draftedAgentRejected(draft: WorkflowMoveOptionsDraft, error: unknown): boolean {
+  return Boolean(draft.stepAgentProfileId) && isStepAgentMoveError(error);
+}
+
+/**
+ * Whether an edit can resolve the refusal on screen. Only another agent answers
+ * an agent refusal, and opening More options changes nothing that is sent.
+ */
+export function editAnswersMoveError(
+  patch: Partial<WorkflowMoveOptionsDraft>,
+  error: unknown,
+): boolean {
+  if (isStepAgentMoveError(error)) return "stepAgentProfileId" in patch;
+  return Object.keys(patch).some((key) => key !== "moreOptionsOpen");
 }
 
 /**
@@ -100,6 +120,7 @@ type WorkflowMoveOptionsFieldsProps = {
   autoFocusInstructions?: boolean;
   taskId?: string;
   previewState?: ReturnType<typeof useWorkflowMovePreview>;
+  moveError?: unknown;
   onPickerOpenChange?: (open: boolean) => void;
 };
 
@@ -129,7 +150,12 @@ function WorkflowInstructionsField({
   const { t } = useTranslation();
   return (
     <div className="grid min-w-0 gap-1.5">
-      <span className="font-medium">{t("task:workflowMoveInstructions")}</span>
+      <span className="font-medium">
+        {t("task:workflowMoveInstructionsLabel")}{" "}
+        <span className="font-normal text-muted-foreground">
+          {t("task:workflowMoveInstructionsOptional")}
+        </span>
+      </span>
       <TaskPromptReferenceEditor
         autoFocus={autoFocusInstructions}
         value={draft.instructions}
@@ -173,7 +199,7 @@ function WorkflowMoreOptions({
       <button
         type="button"
         className={cn(
-          "inline-flex items-center gap-1.5 self-start rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "inline-flex cursor-pointer items-center gap-1.5 self-start rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isTouchSurface && "min-h-11",
         )}
         aria-expanded={open}
@@ -182,9 +208,9 @@ function WorkflowMoreOptions({
         onClick={() => onDraftChange({ moreOptionsOpen: !draft.moreOptionsOpen })}
         data-testid="workflow-move-more-options"
       >
-        <IconChevronDown
+        <IconChevronRight
           aria-hidden="true"
-          className={cn("size-3.5 transition-transform", open && "rotate-180")}
+          className={cn("size-3.5 transition-transform", open && "rotate-90")}
         />
         {t("task:workflowMoveMoreOptions")}
       </button>
@@ -249,6 +275,7 @@ export function WorkflowMoveOptionsFields({
   autoFocusInstructions,
   taskId,
   previewState,
+  moveError,
   onPickerOpenChange,
 }: WorkflowMoveOptionsFieldsProps) {
   const liveStepAgent = previewState?.preview?.step_agent;
@@ -263,6 +290,7 @@ export function WorkflowMoveOptionsFields({
           draftValue={draft.stepAgentProfileId as WorkflowStepAgentDraftValue}
           onDraftValueChange={(value) => onDraftChange({ stepAgentProfileId: value })}
           isTouchSurface={isTouchSurface}
+          rejected={draftedAgentRejected(draft, moveError)}
           onPickerOpenChange={onPickerOpenChange}
         />
       )}
@@ -282,7 +310,10 @@ export function WorkflowMoveOptionsFields({
   );
 }
 
-/** Result contract for move-options submits: `false` keeps the form open. */
+/**
+ * Result contract for move-options submits. Rejecting keeps the form open and
+ * shows the reason in it; `false` keeps it open without a reason.
+ */
 export type WorkflowMoveOptionsSubmit = (
   options: WorkflowMoveEntryOptions | undefined,
   stepAgentProfileId?: string,
@@ -308,14 +339,18 @@ function useWorkflowMoveOptionsFormState({ onSubmit, isMoving }: WorkflowMoveOpt
   const { draft, patchDraft, resetDraft } = useWorkflowMoveOptionsForm();
   const submission = useWorkflowMoveSubmit(isMoving, async () => {
     const payload = workflowMoveOptionsPayload(draft);
-    const agentProfileId = workflowMoveStepAgentProfileId(draft);
+    const agentProfileId = draft.stepAgentProfileId;
     const result =
       agentProfileId !== undefined
         ? await onSubmit(payload, agentProfileId)
         : await onSubmit(payload);
     if (result !== false) resetDraft();
   });
-  return { draft, patchDraft, ...submission };
+  const editDraft = (patch: Partial<WorkflowMoveOptionsDraft>) => {
+    if (editAnswersMoveError(patch, submission.error)) submission.clearError();
+    patchDraft(patch);
+  };
+  return { draft, patchDraft: editDraft, ...submission };
 }
 
 function WorkflowMoveOptionsActions({
@@ -347,7 +382,7 @@ function WorkflowMoveOptionsActions({
       <Button
         type="button"
         size="sm"
-        className={cn(touchTargetClass, isTouchSurface && "w-full")}
+        className={cn(touchTargetClass, isTouchSurface && "w-full text-base")}
         disabled={busy}
         onClick={onSubmit}
         data-testid="workflow-move-submit"
@@ -365,8 +400,8 @@ function WorkflowMoveOptionsActions({
 
 /**
  * Complete self-contained options form: fields plus the Move submit action.
- * A submit that resolves to `false` (failed move) keeps the draft and the
- * form open so nothing the user typed is lost.
+ * A failed move keeps the draft and the form open so nothing the user typed is
+ * lost.
  */
 function WorkflowMoveOptionsPreviewedFields({
   previewTarget,
@@ -375,6 +410,7 @@ function WorkflowMoveOptionsPreviewedFields({
   isTouchSurface,
   instructionsRows,
   autoFocusInstructions,
+  moveError,
   onPickerOpenChange,
 }: {
   previewTarget: WorkflowMovePreviewTarget;
@@ -383,14 +419,16 @@ function WorkflowMoveOptionsPreviewedFields({
   isTouchSurface: boolean;
   instructionsRows?: number;
   autoFocusInstructions?: boolean;
+  moveError: unknown;
   onPickerOpenChange?: (open: boolean) => void;
 }) {
   const entryOptions = workflowMoveOptionsPayload(draft);
-  const stepAgentProfileId = workflowMoveStepAgentProfileId(draft);
+  const stepAgentProfileId = draft.stepAgentProfileId;
   const invalidationKey = useWorkflowMovePreviewRevision(
     previewTarget.taskId,
     previewTarget.workflowId,
     previewTarget.workflowStepId,
+    stepAgentProfileId,
   );
   const previewState = useWorkflowMovePreview({
     taskId: previewTarget.taskId,
@@ -401,6 +439,7 @@ function WorkflowMoveOptionsPreviewedFields({
     enabled: true,
     invalidationKey,
   });
+  useRefreshPreviewAfterMoveError(moveError, previewState.retry);
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerShown = Boolean(
     previewState.preview?.step_agent?.mode === "choice" ||
@@ -417,6 +456,7 @@ function WorkflowMoveOptionsPreviewedFields({
         autoFocusInstructions={autoFocusInstructions}
         taskId={previewTarget.taskId}
         previewState={previewState}
+        moveError={moveError}
         onPickerOpenChange={(open) => {
           setPickerOpen(open);
           onPickerOpenChange?.(open);
@@ -433,8 +473,8 @@ function WorkflowMoveOptionsPreviewedFields({
 
 /**
  * Complete self-contained options form: fields plus the Move submit action.
- * A submit that resolves to `false` (failed move) keeps the draft and the
- * form open so nothing the user typed is lost.
+ * A failed move keeps the draft and the form open so nothing the user typed is
+ * lost.
  */
 export function WorkflowMoveOptionsForm({
   previewTarget,
@@ -446,7 +486,7 @@ export function WorkflowMoveOptionsForm({
   onCancel,
   onPickerOpenChange,
 }: WorkflowMoveOptionsFormProps) {
-  const { draft, patchDraft, busy, submit, onKeyDown } = useWorkflowMoveOptionsFormState({
+  const { draft, patchDraft, busy, submit, onKeyDown, error } = useWorkflowMoveOptionsFormState({
     onSubmit,
     isMoving,
   });
@@ -460,6 +500,7 @@ export function WorkflowMoveOptionsForm({
           isTouchSurface={isTouchSurface}
           instructionsRows={instructionsRows}
           autoFocusInstructions={autoFocusInstructions}
+          moveError={error}
           onPickerOpenChange={onPickerOpenChange}
         />
       ) : (
@@ -470,6 +511,9 @@ export function WorkflowMoveOptionsForm({
           instructionsRows={instructionsRows}
           autoFocusInstructions={autoFocusInstructions}
         />
+      )}
+      {!draftedAgentRejected(draft, error) && (
+        <WorkflowMoveError error={error} isTouchSurface={isTouchSurface} />
       )}
       <WorkflowMoveOptionsActions
         busy={busy}

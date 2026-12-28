@@ -1170,6 +1170,8 @@
   "workflowMoveSkipStepPrompt": "跳过步骤提示",
   "workflowMoveSkipStepPromptHint": "不发送该步骤的提示或任务描述。若填写一次性指令，则仅发送这些指令；若未填写，则不启动代理。",
   "workflowMoveInstructions": "说明（可选）",
+  "workflowMoveInstructionsLabel": "说明",
+  "workflowMoveInstructionsOptional": "（可选）",
   "workflowMoveInstructionsPlaceholder": "为接收任务的代理添加指令",
   "workflowMoveApply": "移动",
   "workflowMovePreviewChecking": "正在检查会话...",

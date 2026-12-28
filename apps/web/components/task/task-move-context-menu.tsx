@@ -18,6 +18,7 @@ import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import type { WorkflowMoveEntryOptions, WorkflowMoveResponse } from "@/lib/api/domains/kanban-api";
 import type { WorkflowStepProgress } from "@/hooks/domains/kanban/use-workflow-step-progress";
 import { StepProgressDetails } from "./workflow-step-progress-details";
+import { getTaskMoveErrorMessage } from "./task-move-error-message";
 import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
 
 /** Move destination lists prefer 20rem and stay inside the viewport. */
@@ -85,10 +86,10 @@ export function useTaskMoveOptions({
       const error = result.error;
       toast({
         title: t("task:failedToMoveTask"),
-        description: error instanceof Error ? error.message : t("task:failedToMoveTask"),
+        description: getTaskMoveErrorMessage(error, t("task:taskMoveErrorGeneric"), t),
         variant: "error",
       });
-      return false;
+      throw error;
     }
     onMoveCommitted?.(result.response);
     closeMenu?.();
@@ -126,7 +127,8 @@ export function useTaskMoveOptions({
     submitMoveOptions,
     submitMoveOptionsForStep,
     moveImmediately: (step: TaskMoveStep) =>
-      runMove(step.id, undefined, step.workflow_id ?? workflowId),
+      // runMove already showed the reason; there is no form to keep open.
+      runMove(step.id, undefined, step.workflow_id ?? workflowId).catch(() => false),
     closeMoveOptions: () => {
       setMoveOptionsStep(null);
     },

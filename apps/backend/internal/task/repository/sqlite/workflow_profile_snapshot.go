@@ -16,8 +16,12 @@ type workflowSnapshotQueryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
+// errSnapshotWorkflowNotFound reports a task that names a workflow without a row.
+var errSnapshotWorkflowNotFound = errors.New("workflow not found while capturing profile snapshot")
+
 // buildWorkflowProfileSnapshotTx reads the workflow's current profiles inside
-// the caller's transaction so capture commits the exact settings it observed.
+// the caller's transaction. The default and the steps come from one statement
+// so a settings edit committed meanwhile cannot mix two versions of them.
 func (r *Repository) buildWorkflowProfileSnapshotTx(
 	ctx context.Context, queryer workflowSnapshotQueryer, workflowID string,
 ) (*models.WorkflowProfileSnapshot, error) {
@@ -25,49 +29,40 @@ func (r *Repository) buildWorkflowProfileSnapshotTx(
 	if workflowID == "" {
 		return nil, fmt.Errorf("workflow id is required for profile snapshot")
 	}
-	var defaultProfileID string
-	err := queryer.QueryRowContext(ctx, r.db.Rebind(`
-		SELECT COALESCE(agent_profile_id, '') FROM workflows WHERE id = ?
-	`), workflowID).Scan(&defaultProfileID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("workflow %q not found while capturing profile snapshot", workflowID)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read workflow %q default profile: %w", workflowID, err)
-	}
 	rows, err := queryer.QueryContext(ctx, r.db.Rebind(`
-		SELECT id, COALESCE(agent_profile_id, ''), session_target
-		FROM workflow_steps
-		WHERE workflow_id = ?
-		ORDER BY position, id
+		SELECT COALESCE(w.agent_profile_id, ''), COALESCE(s.id, ''),
+			COALESCE(s.agent_profile_id, ''), s.session_target
+		FROM workflows w
+		LEFT JOIN workflow_steps s ON s.workflow_id = w.id
+		WHERE w.id = ?
+		ORDER BY s.position, s.id
 	`), workflowID)
 	if err != nil {
-		return nil, fmt.Errorf("read workflow %q steps: %w", workflowID, err)
+		return nil, fmt.Errorf("read workflow %q profiles: %w", workflowID, err)
 	}
 	defer func() { _ = rows.Close() }()
-	snapshot := &models.WorkflowProfileSnapshot{
-		WorkflowID:       workflowID,
-		DefaultProfileID: strings.TrimSpace(defaultProfileID),
-	}
+	var snapshot *models.WorkflowProfileSnapshot
 	for rows.Next() {
-		var stepID, profileID string
+		var defaultProfileID, stepID, profileID string
 		var sessionTarget sql.NullString
-		if err := rows.Scan(&stepID, &profileID, &sessionTarget); err != nil {
-			return nil, fmt.Errorf("scan workflow %q step profile: %w", workflowID, err)
+		if err := rows.Scan(&defaultProfileID, &stepID, &profileID, &sessionTarget); err != nil {
+			return nil, fmt.Errorf("scan workflow %q profiles: %w", workflowID, err)
 		}
-		if sessionTarget.Valid {
-			trimmed := strings.TrimSpace(sessionTarget.String)
-			if trimmed != "" && trimmed != "null" {
-				continue
-			}
+		if snapshot == nil {
+			snapshot = &models.WorkflowProfileSnapshot{WorkflowID: workflowID, DefaultProfileID: defaultProfileID}
+		}
+		if stepID == "" || jsonColumnPresent(sessionTarget) {
+			continue
 		}
 		snapshot.Steps = append(snapshot.Steps, models.WorkflowProfileSnapshotStep{
-			StepID:    strings.TrimSpace(stepID),
-			ProfileID: strings.TrimSpace(profileID),
+			StepID: stepID, ProfileID: profileID,
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate workflow %q step profiles: %w", workflowID, err)
+		return nil, fmt.Errorf("iterate workflow %q profiles: %w", workflowID, err)
+	}
+	if snapshot == nil {
+		return nil, fmt.Errorf("%w: %s", errSnapshotWorkflowNotFound, workflowID)
 	}
 	if err := snapshot.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: %v", models.ErrInvalidWorkflowProfileSnapshot, err)
@@ -75,11 +70,12 @@ func (r *Repository) buildWorkflowProfileSnapshotTx(
 	return snapshot, nil
 }
 
-// CaptureWorkflowProfileSnapshot writes the task's pinned routing record at
-// its first admitted agent start. It is write-once: a competing caller sees
-// the committed record and returns it unchanged. An ad hoc start, Office task,
-// missing workflow, already pinned task, or task not marked eligible exits
-// without writing.
+// jsonColumnPresent reports whether a nullable JSON column holds a value.
+func jsonColumnPresent(column sql.NullString) bool {
+	text := strings.TrimSpace(column.String)
+	return column.Valid && text != "" && text != "null"
+}
+
 type workflowSnapshotCaptureState struct {
 	task           *models.Task
 	workflowID     string
@@ -123,40 +119,59 @@ func (r *Repository) loadWorkflowSnapshotCaptureStateTx(
 	return state, nil
 }
 
+// capturable reports whether an agent start may pin this task.
+func (state *workflowSnapshotCaptureState) capturable() bool {
+	return state.workflowID != "" && !state.office && !state.task.IsEphemeral &&
+		state.pinning == models.WorkflowProfilePinningEligible
+}
+
+// CaptureWorkflowProfileSnapshot writes the task's pinned routing record at
+// its first admitted agent start. It is write-once: a competing caller sees
+// the committed record and returns it unchanged. captured reports whether this
+// call wrote the record. An ad hoc start, Office task, missing workflow, or
+// task not marked eligible exits without writing.
 func (r *Repository) CaptureWorkflowProfileSnapshot(
 	ctx context.Context, taskID string, adHoc bool,
-) (*models.WorkflowProfileSnapshot, error) {
+) (snapshot *models.WorkflowProfileSnapshot, captured bool, err error) {
 	if adHoc || strings.TrimSpace(taskID) == "" {
-		return nil, nil
+		return nil, false, nil
 	}
 	tx, err := r.db.BeginTx(ctx, r.hierarchyTxOptions())
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	state, err := r.loadWorkflowSnapshotCaptureStateTx(ctx, tx, taskID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	stored := strings.TrimSpace(state.storedSnapshot)
-	if stored != "" && stored != "null" {
-		snapshot, decodeErr := models.DecodeWorkflowProfileSnapshot(stored)
-		if decodeErr != nil {
-			return nil, decodeErr
-		}
-		return snapshot, tx.Commit()
+	stored, err := models.DecodeWorkflowProfileSnapshot(state.storedSnapshot)
+	if err != nil || stored != nil || !state.capturable() {
+		return stored, false, err
 	}
-	if state.workflowID == "" || state.office || state.task.IsEphemeral ||
-		state.pinning != models.WorkflowProfilePinningEligible {
-		return nil, tx.Commit()
+	snapshot, err = r.buildWorkflowProfileSnapshotTx(ctx, tx, state.workflowID)
+	if errors.Is(err, errSnapshotWorkflowNotFound) {
+		return nil, false, nil
 	}
-	snapshot, err := r.buildWorkflowProfileSnapshotTx(ctx, tx, state.workflowID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	captured, err = r.insertWorkflowProfileSnapshotTx(ctx, tx, taskID, snapshot)
+	if err != nil || !captured {
+		return nil, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, false, err
+	}
+	return snapshot, true, nil
+}
+
+func (r *Repository) insertWorkflowProfileSnapshotTx(
+	ctx context.Context, tx *sql.Tx, taskID string, snapshot *models.WorkflowProfileSnapshot,
+) (bool, error) {
 	encoded, err := models.EncodeWorkflowProfileSnapshot(snapshot)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE tasks SET workflow_profile_snapshot = ?
@@ -164,19 +179,10 @@ func (r *Repository) CaptureWorkflowProfileSnapshot(
 		  AND COALESCE(workflow_profile_pinning, '') = ?
 	`), encoded, taskID, models.WorkflowProfilePinningEligible)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	rows, err := result.RowsAffected()
-	if err != nil {
-		return nil, err
-	}
-	if rows == 0 {
-		return nil, tx.Commit()
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	return snapshot, nil
+	return rows > 0, err
 }
 
 // recaptureWorkflowProfileSnapshotTx replaces a pinned task's record when its
@@ -190,15 +196,13 @@ func (r *Repository) recaptureWorkflowProfileSnapshotTx(
 		fromWorkflowID == toWorkflowID {
 		return nil
 	}
-	var pinned bool
 	var raw sql.NullString
 	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT workflow_profile_snapshot FROM tasks WHERE id = ?
 	`), taskID).Scan(&raw); err != nil {
 		return fmt.Errorf("read pinned profile snapshot during workflow change: %w", err)
 	}
-	pinned = raw.Valid && strings.TrimSpace(raw.String) != "" && strings.TrimSpace(raw.String) != "null"
-	if !pinned {
+	if !jsonColumnPresent(raw) {
 		return nil
 	}
 	snapshot, err := r.buildWorkflowProfileSnapshotTx(ctx, tx, toWorkflowID)
@@ -239,8 +243,8 @@ func (r *Repository) classifyWorkflowProfilePinning(ctx context.Context) error {
 		return metadataText("s.metadata", "ad_hoc") + " IN ('true', '1', 1)"
 	}
 	startAttempt := metadataText("s.metadata", "agent_start_attempt_id")
-	initialSession := metadataText("tasks.metadata", "workflow_initial_session.session_id")
-	// Session metadata is a JSON object; workflow_initial_session is nested.
+	// workflow_initial_session is nested, so metadataText cannot read it.
+	var initialSession string
 	if postgres {
 		initialSession = "COALESCE(jsonb_extract_path_text(" +
 			"CASE WHEN tasks.metadata IS NULL OR tasks.metadata = 'null' OR tasks.metadata = '' THEN '{}'::jsonb ELSE tasks.metadata::jsonb END, " +

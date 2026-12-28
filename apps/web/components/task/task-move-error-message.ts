@@ -36,6 +36,17 @@ function getTaskMoveErrorCode(error: unknown): string | null {
   return typeof code === "string" && code.trim() ? code : null;
 }
 
+const STEP_AGENT_ERROR_CODES = new Set([
+  "workflow_agent_unavailable",
+  "workflow_agent_incompatible",
+]);
+
+/** Whether the move was refused because the chosen agent cannot run on the task. */
+export function isStepAgentMoveError(error: unknown): boolean {
+  const code = getTaskMoveErrorCode(error);
+  return code !== null && STEP_AGENT_ERROR_CODES.has(code);
+}
+
 export function getTaskMoveErrorMessage(
   error: unknown,
   fallback: string,

@@ -414,6 +414,10 @@ export function WorkflowMovePreviewDisclosure({
   const { t } = useTranslation();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const retryButtonClass = isTouchSurface ? "min-h-11" : "h-7";
+  const surfaceClass = cn(
+    "grid w-full min-w-0 gap-0.5 text-center text-muted-foreground",
+    isTouchSurface ? "text-sm" : "border-t border-border/60 pt-2 text-[11px]",
+  );
   const detailsButtonClass = isTouchSurface ? "min-h-11 min-w-11 p-0" : "h-7 w-7 p-0";
 
   if (state.status === "idle") return null;
@@ -423,10 +427,7 @@ export function WorkflowMovePreviewDisclosure({
         data-testid="workflow-move-preview-loading"
         role="status"
         aria-live="polite"
-        className={cn(
-          "grid w-full min-w-0 gap-0.5 border-t border-border/60 pt-2 text-center text-[11px] text-muted-foreground",
-          className,
-        )}
+        className={cn(surfaceClass, className)}
       >
         <span className="flex min-w-0 items-center justify-center gap-1 truncate">
           <IconLoader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />
@@ -442,10 +443,7 @@ export function WorkflowMovePreviewDisclosure({
         data-testid="workflow-move-preview-error"
         role="status"
         aria-live="polite"
-        className={cn(
-          "grid w-full min-w-0 gap-0.5 border-t border-border/60 pt-2 text-center text-[11px] text-muted-foreground",
-          className,
-        )}
+        className={cn(surfaceClass, className)}
       >
         <span className="truncate">{t("task:workflowMovePreviewUnavailable")}</span>
         <Button
@@ -466,13 +464,7 @@ export function WorkflowMovePreviewDisclosure({
   const preview = state.preview;
   const summary = outcomeSummaryLine(t, preview, omitAgentName);
   return (
-    <div
-      data-testid="workflow-move-preview"
-      className={cn(
-        "grid w-full min-w-0 gap-0.5 border-t border-border/60 pt-2 text-center text-[11px] text-muted-foreground",
-        className,
-      )}
-    >
+    <div data-testid="workflow-move-preview" className={cn(surfaceClass, className)}>
       <div className="flex min-w-0 items-center justify-center gap-0">
         <div role="status" aria-live="polite" className="min-w-0 truncate" title={summary}>
           {summary}

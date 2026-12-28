@@ -1,6 +1,8 @@
 "use client";
 
-import { useWorkflowMoveSubmit, workflowMoveShortcutLabel } from "./use-workflow-move-submit";
+import { useStepMoveForm } from "./use-step-move-form";
+import { workflowMoveShortcutLabel } from "./use-workflow-move-submit";
+import { WorkflowMoveError } from "./workflow-move-error";
 import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
 
 import {
@@ -17,19 +19,13 @@ import { cn } from "@kandev/ui/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { Button } from "@kandev/ui/button";
 import { IconAdjustments, IconArrowRight } from "@tabler/icons-react";
-import {
-  WorkflowMoveOptionsFields,
-  useWorkflowMoveOptionsForm,
-  workflowMoveOptionsPayload,
-} from "./workflow-move-options";
+import { WorkflowMoveOptionsFields, draftedAgentRejected } from "./workflow-move-options";
 import { StepCapabilityIcons } from "@/components/step-capability-icons";
 import { useToolbarCollapsed } from "@/hooks/use-toolbar-collapsed";
 import {
   usePresentationToken,
   useWorkflowStepMove,
 } from "@/hooks/domains/kanban/use-workflow-step-move";
-import { useWorkflowMovePreview } from "@/hooks/domains/kanban/use-workflow-move-preview";
-import { useWorkflowMovePreviewRevision } from "@/hooks/domains/kanban/use-workflow-move-preview-revision";
 import {
   useWorkflowStepProgress,
   type WorkflowStepProgress,
@@ -415,24 +411,14 @@ function StepMoveControls({
 }) {
   const { t } = useTranslation();
   const [showOptions, setShowOptions] = useState(false);
-  const { draft, patchDraft } = useWorkflowMoveOptionsForm();
-  const entryOptions = workflowMoveOptionsPayload(draft);
-  const stepAgentProfileId = draft.stepAgentProfileId;
-  const invalidationKey = useWorkflowMovePreviewRevision(taskId, workflowId, step.id);
-  const previewState = useWorkflowMovePreview({
+  const { draft, editDraft, previewState, submission } = useStepMoveForm({
     taskId,
     workflowId,
-    workflowStepId: step.id,
-    entryOptions,
-    stepAgentProfileId,
-    enabled: previewEnabled,
-    invalidationKey,
+    stepId: step.id,
+    isMoving,
+    previewEnabled,
+    onMove,
   });
-  const submission = useWorkflowMoveSubmit(isMoving, () =>
-    stepAgentProfileId !== undefined
-      ? onMove(step.id, entryOptions, stepAgentProfileId)
-      : onMove(step.id, entryOptions),
-  );
 
   return (
     <div className="flex w-full flex-col items-stretch gap-1.5">
@@ -461,6 +447,13 @@ function StepMoveControls({
             draft.stepAgentProfileId !== undefined)
         }
       />
+      {!draftedAgentRejected(draft, submission.error) && (
+        <WorkflowMoveError
+          error={submission.error}
+          isTouchSurface={false}
+          className="max-w-64 self-center"
+        />
+      )}
       {showOptions ? (
         <div
           className="w-64 max-w-[calc(100vw-2rem)]"
@@ -469,11 +462,12 @@ function StepMoveControls({
         >
           <WorkflowMoveOptionsFields
             draft={draft}
-            onDraftChange={patchDraft}
+            onDraftChange={editDraft}
             isTouchSurface={false}
             instructionsRows={3}
             taskId={taskId ?? undefined}
             previewState={previewState}
+            moveError={submission.error}
             onPickerOpenChange={onPickerOpenChange}
           />
         </div>

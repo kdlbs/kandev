@@ -32,37 +32,44 @@ func (s *Service) PrepareWorkflowStepChoice(
 	if err != nil {
 		return nil, err
 	}
-	plan, err := s.prepareWorkflowStepChoice(ctx, task, workflowID, workflowStepID, workflowChange, rawChoice)
+	if rawChoice == nil {
+		return nil, nil
+	}
+	if s.workflowStepGetter == nil {
+		return nil, invalidWorkflowChange(WorkflowChangeErrorInvalid, "")
+	}
+	step, err := s.workflowStepGetter.GetStep(ctx, workflowStepID)
+	if err != nil {
+		return nil, invalidWorkflowChange(WorkflowChangeErrorInvalid, "")
+	}
+	plan, err := s.prepareWorkflowStepChoice(ctx, task, workflowID, step, workflowChange, *rawChoice)
 	if err != nil {
 		return nil, err
-	}
-	if plan == nil {
-		return nil, nil
 	}
 	return plan.CandidateOverrides, nil
 }
 
+// prepareWorkflowStepChoice validates a choice against the step the caller
+// already loaded, so the move's preflight and commit guard use the same one.
 func (s *Service) prepareWorkflowStepChoice(
 	ctx context.Context,
 	task *models.Task,
-	workflowID, workflowStepID string,
+	workflowID string,
+	step *wfmodels.WorkflowStep,
 	workflowChange *models.WorkflowChangeRequest,
-	rawChoice *string,
+	rawChoice string,
 ) (*workflowStepChoicePlan, error) {
-	if rawChoice == nil {
-		return nil, nil
-	}
-	workflow, step, err := s.validateStepChoiceDestination(ctx, task, workflowID, workflowStepID, workflowChange)
+	workflow, err := s.validateStepChoiceDestination(ctx, task, workflowID, step, workflowChange)
 	if err != nil {
 		return nil, err
 	}
-	chosenProfileID := strings.TrimSpace(*rawChoice)
+	chosenProfileID := strings.TrimSpace(rawChoice)
 	if chosenProfileID != "" {
 		if err := s.validateStepChoiceProfile(ctx, task, chosenProfileID); err != nil {
 			return nil, err
 		}
 	}
-	baselineProfileID, _ := s.stepChoiceBaselineProfile(ctx, task, step, workflow)
+	baselineProfileID := stepChoiceBaselineProfile(task, step, workflow)
 	if baselineProfileID == "" {
 		baselineProfileID = chosenProfileID
 	}
@@ -82,29 +89,29 @@ func (s *Service) prepareWorkflowStepChoice(
 func (s *Service) validateStepChoiceDestination(
 	ctx context.Context,
 	task *models.Task,
-	workflowID, workflowStepID string,
+	workflowID string,
+	step *wfmodels.WorkflowStep,
 	workflowChange *models.WorkflowChangeRequest,
-) (*models.Workflow, *wfmodels.WorkflowStep, error) {
-	if workflowChange != nil || task == nil || task.WorkflowID != workflowID ||
-		(task.WorkflowStepID == workflowStepID && task.WorkflowID == workflowID) {
-		return nil, nil, invalidWorkflowChange(WorkflowChangeErrorInvalid, "")
+) (*models.Workflow, error) {
+	if workflowChange != nil || !stepAcceptsChoice(task, workflowID, step) {
+		return nil, invalidWorkflowChange(WorkflowChangeErrorInvalid, "")
 	}
 	workflow, err := s.workflows.GetWorkflow(ctx, workflowID)
 	if err != nil || workflow == nil || workflow.Hidden || workflow.WorkspaceID != task.WorkspaceID {
-		return nil, nil, invalidWorkflowChange(WorkflowChangeErrorInvalid, "")
+		return nil, invalidWorkflowChange(WorkflowChangeErrorInvalid, "")
 	}
-	if s.workflowStepGetter == nil {
-		return nil, nil, invalidWorkflowChange(WorkflowChangeErrorInvalid, "")
-	}
-	step, err := s.workflowStepGetter.GetStep(ctx, workflowStepID)
-	if err != nil || step == nil || step.WorkflowID != workflowID || step.SessionTarget != nil {
-		return nil, nil, invalidWorkflowChange(WorkflowChangeErrorInvalid, "")
-	}
-	noAgentWork, err := s.workflowStepHasNoAgentWork(ctx, step)
+	noAgentWork, err := s.workflowStepHasNoAgentWork(ctx, task, step)
 	if err != nil || noAgentWork {
-		return nil, nil, invalidWorkflowChange(WorkflowChangeErrorInvalid, "")
+		return nil, invalidWorkflowChange(WorkflowChangeErrorInvalid, "")
 	}
-	return workflow, step, nil
+	return workflow, nil
+}
+
+// stepAcceptsChoice reports whether step is another step of the task's workflow
+// that selects its own agent instead of continuing a session.
+func stepAcceptsChoice(task *models.Task, workflowID string, step *wfmodels.WorkflowStep) bool {
+	return task != nil && step != nil && task.WorkflowID == workflowID &&
+		step.WorkflowID == workflowID && step.ID != task.WorkflowStepID && step.SessionTarget == nil
 }
 
 func buildWorkflowStepChoiceEdit(
@@ -185,9 +192,17 @@ func (s *Service) validateStepChoiceProfile(ctx context.Context, task *models.Ta
 	return nil
 }
 
-func (s *Service) workflowStepHasNoAgentWork(ctx context.Context, step *wfmodels.WorkflowStep) (bool, error) {
-	if step == nil || !step.CompleteTaskOnEnter || step.SessionTarget != nil ||
-		strings.TrimSpace(step.AgentProfileID) != "" || len(step.Events.OnEnter) > 0 {
+// workflowStepHasNoAgentWork reports whether entering the step only completes
+// the task. A saved choice or an own profile under the task's pinned record
+// gives the step agent work.
+func (s *Service) workflowStepHasNoAgentWork(
+	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
+) (bool, error) {
+	if !step.CompleteTaskOnEnter || step.SessionTarget != nil || len(step.Events.OnEnter) > 0 ||
+		ownStepProfile(task, step) != "" {
+		return false, nil
+	}
+	if _, chosen := task.WorkflowAgentOverrides.BindingFor(step.WorkflowID, step.ID); chosen {
 		return false, nil
 	}
 	if s.workflowStepGetter == nil {
@@ -200,40 +215,22 @@ func (s *Service) workflowStepHasNoAgentWork(ctx context.Context, step *wfmodels
 	return wfmodels.CompletesTaskOnEnter(step, next), nil
 }
 
-// stepChoiceBaselineProfile returns the Workflow default profile for a step
-// without consulting any saved or drafted task choice.
-func (s *Service) stepChoiceBaselineProfile(
-	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep, workflow *models.Workflow,
-) (string, string) {
-	if step == nil {
-		return "", "none"
+// ownStepProfile returns the step's own profile for the task: the recorded one
+// when pinned, otherwise the live one.
+func ownStepProfile(task *models.Task, step *wfmodels.WorkflowStep) string {
+	return task.WorkflowProfileSnapshotFor(step.WorkflowID).OwnStepProfile(step.ID, step.AgentProfileID)
+}
+
+// stepChoiceBaselineProfile returns the profile the step uses without any saved
+// or drafted task choice, or "" when neither the step nor the default names one.
+func stepChoiceBaselineProfile(
+	task *models.Task, step *wfmodels.WorkflowStep, workflow *models.Workflow,
+) string {
+	if own := ownStepProfile(task, step); own != "" {
+		return own
 	}
-	if task != nil && step.SessionTarget == nil && task.WorkflowID != "" &&
-		task.WorkflowID == step.WorkflowID && task.WorkflowProfileSnapshot != nil &&
-		task.WorkflowProfileSnapshot.WorkflowID == task.WorkflowID {
-		snapshot := task.WorkflowProfileSnapshot
-		if recorded, ok := snapshot.StepProfile(step.ID); ok {
-			if strings.TrimSpace(recorded) != "" {
-				return strings.TrimSpace(recorded), "step"
-			}
-			if strings.TrimSpace(snapshot.DefaultProfileID) != "" {
-				return strings.TrimSpace(snapshot.DefaultProfileID), "workflow_default"
-			}
-			return "", "none"
-		}
-		if live := strings.TrimSpace(step.AgentProfileID); live != "" {
-			return live, "step"
-		}
-		if strings.TrimSpace(snapshot.DefaultProfileID) != "" {
-			return strings.TrimSpace(snapshot.DefaultProfileID), "workflow_default"
-		}
-		return "", "none"
+	if snapshot := task.WorkflowProfileSnapshotFor(step.WorkflowID); snapshot != nil {
+		return strings.TrimSpace(snapshot.DefaultProfileID)
 	}
-	if live := strings.TrimSpace(step.AgentProfileID); live != "" {
-		return live, "step"
-	}
-	if workflow != nil && strings.TrimSpace(workflow.AgentProfileID) != "" {
-		return strings.TrimSpace(workflow.AgentProfileID), "workflow_default"
-	}
-	return "", "none"
+	return strings.TrimSpace(workflow.AgentProfileID)
 }
