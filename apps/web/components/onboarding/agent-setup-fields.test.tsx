@@ -367,22 +367,30 @@ it("keeps discovery and options when a provider is collapsed and reopened", asyn
   expect(resolveAgentModelConfigMock).toHaveBeenCalledTimes(1);
 });
 
-it("offers the catalog to administrators for a local-install agent without a copy command", () => {
-  const step = () => (
-    <StepAgents
-      availableAgents={[{ ...mockAgent, available: false, supports_local_install: true }]}
-      tools={[]}
-      agentSettings={{}}
-      loading={false}
-      onUpdateSetting={vi.fn()}
-    />
-  );
-  useIsAdmin.mockReturnValue(false);
-  const view = render(step());
-  expect(screen.queryByRole("link", { name: "Install agents" })).toBeNull();
-  useIsAdmin.mockReturnValue(true);
-  view.rerender(step());
-  expect(screen.getByRole("link", { name: "Install agents" }).getAttribute("href")).toBe(
-    "/settings/agents/browse",
-  );
-});
+it.each([false, true])(
+  "offers admins the catalog for a scriptless agent with another installed: %s",
+  (installed) => {
+    const step = () => (
+      <TooltipProvider>
+        <StepAgents
+          availableAgents={[
+            ...(installed ? [mockAgent] : []),
+            { ...mockAgent, name: "claude-acp", available: false, supports_local_install: true },
+          ]}
+          tools={[]}
+          agentSettings={{}}
+          loading={false}
+          onUpdateSetting={vi.fn()}
+        />
+      </TooltipProvider>
+    );
+    useIsAdmin.mockReturnValue(false);
+    const view = render(step());
+    expect(screen.queryByRole("link", { name: "Install agents" })).toBeNull();
+    useIsAdmin.mockReturnValue(true);
+    view.rerender(step());
+    expect(screen.getByRole("link", { name: "Install agents" }).getAttribute("href")).toBe(
+      "/settings/agents/browse",
+    );
+  },
+);

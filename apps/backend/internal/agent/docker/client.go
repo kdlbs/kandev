@@ -580,6 +580,16 @@ func (c *Client) inspectContainer(ctx context.Context, containerID string) (cont
 	return result.Container, nil
 }
 
+// ImageArchitecture returns the CPU architecture of a local image, such as
+// "amd64" or "arm64".
+func (c *Client) ImageArchitecture(ctx context.Context, imageName string) (string, error) {
+	image, err := c.cli.ImageInspect(ctx, imageName)
+	if err != nil {
+		return "", fmt.Errorf("failed to inspect image %s: %w", imageName, err)
+	}
+	return image.Architecture, nil
+}
+
 // ContainerPathExists reports whether path exists in the container. The
 // container does not have to run.
 func (c *Client) ContainerPathExists(ctx context.Context, containerID, path string) (bool, error) {

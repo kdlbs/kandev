@@ -3,7 +3,7 @@
 import {
   shouldOpenFilePreview,
   previewFileState,
-  canPreviewAfterTextReadFailure,
+  fileStateAfterReadFailure,
 } from "@/lib/plugins/file-viewer-selection";
 import { useAppStoreApi } from "@/components/state-provider";
 import { isRenameReserved, trackRenameOpen } from "./file-rename-continuity";
@@ -75,9 +75,9 @@ export function useTaskCenterFileOpen({
         if (operation.current(file)) addFileTab(file);
       } catch (error) {
         if (!canOpen()) return;
-        if (canPreviewAfterTextReadFailure(filePath)) {
-          const preview = previewFileState(filePath, repo);
-          if (operation.current(preview)) addFileTab(preview);
+        const fallback = fileStateAfterReadFailure(error, filePath, repo);
+        if (fallback) {
+          if (operation.current(fallback)) addFileTab(fallback);
           return;
         }
         toast({

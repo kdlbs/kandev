@@ -80,8 +80,8 @@ func (r *KubernetesExecutor) reconnect(
 	return &ExecutorInstance{
 		InstanceID: req.InstanceID, TaskID: req.TaskID, SessionID: req.SessionID,
 		RuntimeName: r.Name(), Client: client, WorkspacePath: kubernetesWorkspacePath,
-		ReusedWorkspace: true,
-		Metadata:        metadata, AuthToken: token, BootstrapNonce: req.BootstrapNonce,
+		ReusedWorkspace: true, ProvisionedEnvironment: pod.UID != recorded.podUID,
+		Metadata: metadata, AuthToken: token, BootstrapNonce: req.BootstrapNonce,
 	}, nil
 }
 

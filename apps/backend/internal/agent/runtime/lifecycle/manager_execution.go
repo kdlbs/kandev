@@ -548,6 +548,7 @@ func (m *Manager) startWorkspaceExecution(ctx context.Context, taskID string, in
 	if err != nil {
 		return nil, err
 	}
+	m.carryLaunchEnvironmentRecordToWorkspace(ctx, execution, info.AgentExecutionID)
 
 	// For workspace-only executions (no agent), wait for agentctl to be ready
 	// then connect the workspace stream so process output can be received.

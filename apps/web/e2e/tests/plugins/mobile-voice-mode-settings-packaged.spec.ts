@@ -90,6 +90,22 @@ test("packaged Voice settings keep the phone hierarchy and touch targets", async
   await expect(touchMode).toContainText("Tap to start or stop recording");
   await personal.getByText("Voice conversations", { exact: true }).tap();
   await expect(personal.getByTestId("voice-plugin-realtime-model")).toBeVisible();
+  const openAI = personal.getByTestId("voice-plugin-section-voice-conversations");
+  const shared = openAI.locator("#plugin-config-openai_api_key");
+  await expect(shared).toBeVisible();
+  await expect(shared).toHaveAttribute("type", "password");
+  await expect(detail.getByTestId("plugin-settings-card")).toHaveCount(0);
+  await expect(openAI.getByRole("link", { name: "Create an API key on OpenAI" })).toHaveAttribute(
+    "href",
+    "https://platform.openai.com/api-keys",
+  );
+  const endpoint = openAI.locator("#plugin-config-openai_base_url");
+  await expect(endpoint).toBeHidden();
+  await openAI.getByTestId("plugin-config-advanced").locator("summary").tap();
+  await expect(endpoint).toBeVisible();
+  await shared.fill("test-only-placeholder");
+  await expect(openAI.getByRole("status").filter({ hasText: "Save your changes" })).toBeVisible();
+  await shared.clear();
   await expect(personal.getByTestId("voice-plugin-engine")).toBeVisible();
 
   expect(await testPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

@@ -19,41 +19,40 @@ import { hasRecord, markedPendingKeys, pendingPanelStatus } from "./environment-
 import { ProfileGroup } from "./environment-profile-group";
 import { buildProfileRows } from "./environment-sources-model";
 import { EnvironmentFilterStatus, EnvironmentToolbar } from "./environment-toolbar";
+import { UnknownStatus, UntrackedStatus } from "./environment-tracking-status";
 import { EnvironmentViewContext } from "./environment-view-context";
 import {
   useTaskEnvironmentSources,
   type TaskEnvironmentSources,
 } from "./use-task-environment-sources";
 
-function PanelNotices({ sources }: { sources: TaskEnvironmentSources }) {
+function PanelNotices({
+  sessionId,
+  sources,
+}: {
+  sessionId: string;
+  sources: TaskEnvironmentSources;
+}) {
   const { t } = useTranslation();
   const pendingStatus = pendingPanelStatus(sources.pending);
   return (
     <>
       <div
-        className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground"
+        className="px-3 py-2 text-xs text-muted-foreground"
         role="status"
         data-testid="env-pending-status"
         data-status={pendingStatus}
       >
-        <span>
-          {pendingStatus === "checking" && t("task:envPanelPendingChecking")}
-          {pendingStatus === "pending" && t("task:envPanelPendingStatus")}
-          {pendingStatus === "current" && (
-            <span data-testid="env-current-environment">{t("task:envPanelCurrent")}</span>
-          )}
-          {pendingStatus === "no_environment" && (
-            <span data-testid="env-fresh-environment">{t("task:envPanelNoEnvironment")}</span>
-          )}
-          {pendingStatus === "unknown" && (
-            <span data-testid="env-pending-unavailable">
-              {t("task:envPanelPendingUnavailable")}
-            </span>
-          )}
-        </span>
-        {pendingStatus === "unknown" && (
-          <EnvironmentRetryAction onRetry={sources.retryPending} testId="env-retry-pending" />
+        {pendingStatus === "checking" && t("task:envPanelPendingChecking")}
+        {pendingStatus === "pending" && t("task:envPanelPendingStatus")}
+        {pendingStatus === "current" && (
+          <span data-testid="env-current-environment">{t("task:envPanelCurrent")}</span>
         )}
+        {pendingStatus === "no_environment" && (
+          <span data-testid="env-fresh-environment">{t("task:envPanelNoEnvironment")}</span>
+        )}
+        {pendingStatus === "untracked" && <UntrackedStatus sessionId={sessionId} />}
+        {pendingStatus === "unknown" && <UnknownStatus onRetry={sources.retryPending} />}
       </div>
       {sources.conflictsUnavailable && (
         <div
@@ -210,7 +209,7 @@ function EnvironmentPanelBody({ sessionId, panelId }: { sessionId: string; panel
         data-testid="env-panel-scroll"
       >
         <EnvironmentApplyNotice pending={sources.pending} />
-        <PanelNotices sources={sources} />
+        <PanelNotices sessionId={sessionId} sources={sources} />
         <EnvironmentViewContext.Provider value={view}>
           <EnvironmentSections sources={sources} />
         </EnvironmentViewContext.Provider>

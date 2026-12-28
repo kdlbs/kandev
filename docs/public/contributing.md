@@ -122,8 +122,12 @@ changes and run the affected journeys. See [Testing](testing.md) for commands.
 
 For a complete contribution, open a ready PR so CI and external reviews can
 run together. Use a draft for work in progress. Collect related findings and
-push corrections together. If a fork run needs approval, share its link with
-a maintainer. Confirm required jobs on the latest revision.
+push corrections together. Direct PRs run quick checks first. After review, a
+maintainer can add the persistent `run-full-ci` label; Full CI starts when all
+six required quick checks pass for the current tested merge and stays enabled
+for later pushes until the label is removed. A pull request cannot merge until
+Full CI passes. If a fork run needs approval,
+share its link with a maintainer. Confirm required jobs on the latest revision.
 
 ## Keep public behavior current
 

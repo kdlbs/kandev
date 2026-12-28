@@ -56,6 +56,7 @@ var hostCallCallerExempt = map[string]struct{}{
 	pluginv1.Host_EmitEvent_FullMethodName:                            {},
 
 	pluginv1.Host_ListAgentProfiles_FullMethodName:             {},
+	pluginv1.Host_ReplaceAgentProfileModel_FullMethodName:      {},
 	pluginv1.Host_ListExecutorProfiles_FullMethodName:          {},
 	pluginv1.Host_CheckpointExecutorResource_FullMethodName:    {},
 	pluginv1.Host_ReportExecutorProgress_FullMethodName:        {},

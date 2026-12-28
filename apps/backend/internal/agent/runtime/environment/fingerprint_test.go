@@ -276,3 +276,20 @@ func TestFingerprintIndexedGitSelectionTracksOnlyIncludedCompleteEntries(t *test
 		t.Fatalf("unknown secret count must retain eligible slots, got %+v", slots)
 	}
 }
+
+func TestDifferencesOnlyRecordUsesVersionOlderReadersReject(t *testing.T) {
+	record, err := NewLaunchRecord([]Definition{{Key: "TOKEN", Literal: "value", Origin: OriginExecutorProfile}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.ExecutionID, record.EnvironmentID = "execution-1", "environment-1"
+
+	carried := record.AsDifferencesOnly()
+	if !carried.Valid() || !carried.DifferencesOnly || carried.Version == LaunchRecordVersion {
+		t.Fatalf("carried record = %+v, want a valid record that a reader of version %d treats as absent", carried, LaunchRecordVersion)
+	}
+	carried.Version = LaunchRecordVersion
+	if carried.Valid() {
+		t.Fatal("a differences-only record was accepted in the version that certifies matches")
+	}
+}

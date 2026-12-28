@@ -204,7 +204,7 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 	}
 	assert.NotContains(t, string(encoded), `"examples"`)
 	require.NotNil(t, tool.Annotations.ReadOnlyHint)
-	assert.True(t, *tool.Annotations.ReadOnlyHint)
+	assert.False(t, *tool.Annotations.ReadOnlyHint)
 	require.NotNil(t, tool.Annotations.DestructiveHint)
 	assert.False(t, *tool.Annotations.DestructiveHint)
 }

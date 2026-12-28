@@ -43,6 +43,7 @@ redefined.
 - **Conflict:** A selected file whose destination path already exists in the workspace.
 - **Preflight:** The check that reports conflicts for a whole selection before any byte is uploaded.
 - **Resolution:** The choice a person makes for a conflicting file: replace, keep both, or skip.
+- **Editor read limit:** The 10 MB limit on file content loaded into editors, previews, and diffs.
 
 ## Requirements
 
@@ -149,7 +150,8 @@ already on, so that I do not have to hunt for the file again in the tree.
 - **AC-UI-WORKSPACE-FILE-TRANSFER-002.5:** A downloaded file keeps its original bytes and its
   original file name. Content that is not text is not corrupted by the transfer.
 - **AC-UI-WORKSPACE-FILE-TRANSFER-002.6:** The existing single-file download in the tree's
-  right-click menu keeps its current behavior and placement.
+  right-click menu keeps its current placement and file name. Its transfer follows
+  `REQ-UI-WORKSPACE-FILE-TRANSFER-005`.
 
 ### REQ-UI-WORKSPACE-FILE-TRANSFER-003: Safe and bounded transfer
 
@@ -196,15 +198,75 @@ feature cannot write outside the workspace, exhaust memory, or corrupt a file an
   responses and retained callbacks from a retired lifetime shall not affect the current selection.
   Development lifecycle cleanup followed by setup shall leave the live owner able to upload.
 
+### REQ-UI-WORKSPACE-FILE-TRANSFER-005: Download a workspace file of any size
+
+**Intent:** A person can take any file out of the workspace, including a database backup of tens of
+gigabytes, without Kandev imposing a size or duration limit.
+
+**User story:** As a person whose task produced a 30 GB backup, I want to download it from the Files
+panel, so that I do not need a terminal or separate file server.
+
+#### Acceptance criteria
+
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.1:** Downloading from the tree's right-click menu or the plugin
+  preview toolbar shall apply no Kandev file-size limit and shall deliver the file's original bytes
+  and name, including for readable absolute paths outside the workspace.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.2:** A download that keeps progressing shall not be ended by a
+  Kandev request, response, or client time limit.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.3:** Kandev's backend, workspace agent, and web page shall not
+  hold the whole file in memory or stage a second copy on disk. The browser shall show its own
+  progress and cancel controls.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.4:** While a download runs, the session shall remain usable,
+  including agent restart and replacement. Idle suspension shall not stop a workspace that is
+  serving a download.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.5:** An interrupted download shall be resumable by a client
+  that supports byte ranges when the file is unchanged. When the file's size or modification time
+  has changed, the transfer shall restart rather than join bytes from different versions.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.6:** A download that cannot start shall show an error in
+  Kandev and shall not save an error response as the file. A transfer that breaks partway shall be
+  reported by the browser as incomplete, never as a complete file.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.7:** Download shall require the same session access and permit
+  the same paths as reading a file today. File content shall always be sent as an attachment and
+  never rendered as a Kandev page.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.8:** After the desktop Save dialog opens, a later whole-file
+  request for a changed file shall fail with retry feedback before accepting its bytes at the chosen
+  destination. A resumed Range request is excluded; it restarts from the first byte as AC 005.5 requires.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.9:** If an existing helper does not support streaming,
+  legacy-size files shall still download. Larger files shall show that the helper needs to be updated.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-005.10:** After handoff, Kandev shall show a failure it observes
+  from the server or desktop shell. Browser-only failures and cancellation remain in browser download UI.
+
+### REQ-UI-WORKSPACE-FILE-TRANSFER-006: Files too large to open offer a download
+
+**Intent:** Opening a file above the editor read limit ends in a clear result with a useful action. File
+types that Kandev never opens, such as archives, keep their preview-unavailable screen at any size.
+
+**User story:** As a person who opens a very large file, I want to know that it cannot be shown and
+download it from there, so that I am not left waiting.
+
+#### Acceptance criteria
+
+- **AC-UI-WORKSPACE-FILE-TRANSFER-006.1:** When Kandev reads a file to open it and the file is above
+  the editor read limit, the screen shall show that the file is too large to open, its size, and a Download action. It shall not remain loading. This
+  applies on desktop, tablet, and phone, and when a saved layout restores the file.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-006.2:** Download on that screen shall follow
+  `REQ-UI-WORKSPACE-FILE-TRANSFER-005` and shall have a touch-sized target on phone.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-006.3:** The editor read limit shall remain 10 MB for editors,
+  previews, and diffs. A plugin viewer that handles the file type shall keep precedence.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-006.4:** A file type that Kandev does not read for display, such as
+  `.zip`, shall keep the preview-unavailable screen with its Download action at any size.
+- **AC-UI-WORKSPACE-FILE-TRANSFER-006.5:** If refreshing a clean file tab finds the file now exceeds
+  the editor read limit, show the current file size and Download action. Preserve dirty drafts.
+
 ## Out of scope
 
 - Dragging files or folders from the operating system onto the file tree. The tree's existing
   internal drag-to-move behavior is unchanged, and no external-drop branch is added to it.
 - Downloading a folder, or downloading more than one selected file, as an archive.
-- Replacing the 10 MB workspace read cap, or the streaming download endpoint that would be needed to
-  transfer a file above it.
-- The separate defect where a file above the read cap leaves the editor on its loading state
-  indefinitely.
+- Raising the 10 MB editor read limit or the upload size limit.
+- A consistent snapshot of a file that is being modified while it downloads.
+- Removing limits imposed by a user's reverse proxy, browser, or device storage.
+- A Kandev-owned progress view or download manager.
 - Uploading into anything other than the active task session's workspace.
 - Version history, restore, or any retention policy for replaced files.
 - Transferring source-file permissions from the browser or preserving destination ownership,

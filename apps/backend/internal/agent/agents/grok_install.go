@@ -9,10 +9,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
-	"time"
-
-	"github.com/kandev/kandev/internal/agent/proctree"
 )
 
 const grokInstallerURL = "https://x.ai/cli/unified/install.sh"
@@ -42,10 +38,10 @@ func (a *GrokACP) LocalInstall(ctx context.Context, progress func(string)) error
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	script := filepath.Join(dir, "install.sh")
-	if err := runGrokInstallerCommand(ctx, "curl", "-fsSL", grokInstallerURL, "-o", script); err != nil {
+	if err := runInstallerCommand(ctx, "curl", "-fsSL", grokInstallerURL, "-o", script); err != nil {
 		return fmt.Errorf("download unified Grok installer: %w", err)
 	}
-	if err := runGrokInstallerCommand(ctx, "bash", script); err != nil {
+	if err := runInstallerCommand(ctx, "bash", script); err != nil {
 		return fmt.Errorf("run unified Grok installer: %w", err)
 	}
 	installDir := filepath.Join(homeDir, ".local", "bin")
@@ -74,33 +70,4 @@ func verifyGrokOnPath(ctx context.Context, installDir string) error {
 		return nil
 	}
 	return fmt.Errorf("%s shadows the unified Grok in %s; remove the older Grok or put %s first on the PATH of the Kandev service", path, installDir, installDir)
-}
-
-func runGrokInstallerCommand(ctx context.Context, name string, args ...string) error {
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.WaitDelay = time.Second
-	proctree.Prepare(cmd)
-	var mu sync.Mutex
-	var tree proctree.Tree
-	cleanup := sync.OnceFunc(func() {
-		mu.Lock()
-		defer mu.Unlock()
-		tree.Kill(cmd)
-	})
-	cmd.Cancel = func() error { cleanup(); return nil }
-
-	mu.Lock()
-	if err := cmd.Start(); err != nil {
-		mu.Unlock()
-		return err
-	}
-	tree, err := proctree.Capture(cmd)
-	mu.Unlock()
-	if err != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return err
-	}
-	defer cleanup()
-	return cmd.Wait()
 }

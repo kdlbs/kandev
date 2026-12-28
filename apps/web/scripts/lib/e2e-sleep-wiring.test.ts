@@ -76,33 +76,19 @@ describe("sleep ratchet wiring", () => {
     expect(calls).toHaveLength(2);
   });
 
-  /**
-   * `pull_request` must NOT pass `--base`. The checkout is the merge ref and
-   * `pull_request.base.sha` is an ancestor of it, so handing it in makes every
-   * commit main landed since the PR opened read as this PR's new code (#2160
-   * did exactly this to the i18n ratchet).
-   */
-  it("does not pass --base on pull_request in CI", () => {
+  it("uses the resolved merge base for the pull_request sleep ratchet", () => {
     const workflow = read(".github/workflows/frontend-tests.yml");
-    const step = workflow.slice(workflow.indexOf("Run E2E sleep ratchet"));
-    // Match the pull_request branch structurally rather than slicing at the
-    // first `BASE_SHA=` literal: a future YAML comment mentioning that name
-    // would move the slice boundary and quietly shrink what is asserted
-    // (review finding). This is strictly tighter than the slice was — it pins
-    // the invocation, its bare form, and the early exit, in order.
-    //
-    // How the event name is read is deliberately NOT pinned. It was
-    // `"${{ github.event_name }}"` inline until the merge-queue work moved it
-    // to an `EVENT_NAME` env var, which changed nothing about the guarantee
-    // here and broke this assertion anyway. What matters is that the
-    // pull_request branch runs the ratchet bare and returns: the trailing
-    // newline after the script name is what rejects a smuggled `--base`.
+    const baseline = workflow
+      .split("- name: Resolve frontend diff baseline")[1]
+      .split("- name:")[0];
+    const step = workflow.split("- name: Run E2E sleep ratchet")[1].split("- name:")[0];
+
+    // The event's base SHA can predate the tested merge and include unrelated changes.
+    expect(baseline).toContain('base_sha="$(git merge-base HEAD origin/main)"');
+    expect(baseline).toContain('echo "sha=$base_sha" >> "$GITHUB_OUTPUT"');
+    expect(step).toContain("PULL_REQUEST_BASE_SHA: ${{ steps.frontend-baseline.outputs.sha }}");
     expect(step).toMatch(
-      new RegExp(
-        `== "pull_request" \\]\\];? then\\n` +
-          `\\s+node scripts/${RATCHET_SCRIPT}\\n` +
-          `\\s+exit 0\\n`,
-      ),
+      /== "pull_request" \]\];? then\n\s+node scripts\/check-new-e2e-sleeps\.mjs --base "\$\{PULL_REQUEST_BASE_SHA\}"\n\s+exit 0\n/,
     );
   });
 

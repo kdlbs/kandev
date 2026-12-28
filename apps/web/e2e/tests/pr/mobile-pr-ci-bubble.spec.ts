@@ -55,6 +55,12 @@ async function seedMobileCI(
     mergeable_state: conflicted ? "draft" : "clean",
     has_merge_conflicts: conflicted,
   });
+  await apiClient.mockGitHubSeedPRFeedback({
+    owner: OWNER,
+    repo: REPO,
+    pr_number: PR_NUMBER,
+    checks: [{ name: "CI", status: "completed", conclusion: "failure" }],
+  });
   await expect
     .poll(async () => {
       const response = await apiClient.listTasks(seedData.workspaceId);

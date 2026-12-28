@@ -69,6 +69,7 @@ func (s *Service) authenticateRoute(ctx context.Context, route Route) error {
 	return nil
 }
 func (s *Service) recordProbe(ctx context.Context, actor string, route Route, probeErr error) (Route, error) {
+	completedAt := time.Now().UTC()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	err := s.store.write(ctx, func(tx *sqlx.Tx) error {
@@ -79,9 +80,13 @@ func (s *Service) recordProbe(ctx context.Context, actor string, route Route, pr
 		if current.Stamp != route.Stamp {
 			return ErrConflict
 		}
+		current.Destination.LastTest = &ConnectionTest{Stamp: current.Stamp, At: completedAt}
 		result := outcomeVerified
 		current.Destination.VerifiedRoute = current.Stamp
 		if probeErr != nil {
+			failure := transportFailure(probeErr)
+			current.Destination.LastTest.Code = failure.Code
+			current.Destination.LastTest.Hop = failure.Hop
 			current.Destination.VerifiedRoute = ""
 			result = outcomeFailed
 		}

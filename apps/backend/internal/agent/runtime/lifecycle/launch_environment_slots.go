@@ -71,6 +71,7 @@ func (m *Manager) loadPendingSlotTrust(
 	}
 	if session.AgentProfileID != "" {
 		req.AgentProfileID = session.AgentProfileID
+		req.ExecutionProfileID = session.ExecutionProfileID
 	}
 	return pendingSlotTrust{
 		available:   true,

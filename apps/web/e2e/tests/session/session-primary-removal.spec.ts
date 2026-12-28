@@ -417,22 +417,20 @@ test.describe("owned removal transcript visibility", () => {
   // @covers AC-TASKS-TASK-UNREAD-DOT-001.6, AC-TASKS-TASK-UNREAD-DOT-001.17
   test("uses the post-swap primary across independent initial HTTP legs", async ({
     testPage,
-    desktopTestPage,
     apiClient,
     seedData,
   }) => {
-    await expectPrimarySwapDuringRouteAdmission(testPage, desktopTestPage, apiClient, seedData);
+    await expectPrimarySwapDuringRouteAdmission(testPage, apiClient, seedData);
     await testPage.screenshot({ path: test.info().outputPath("primary-snapshot-reconciled.png") });
   });
 
   // @covers AC-TASKS-TASK-UNREAD-DOT-001.6, AC-TASKS-TASK-UNREAD-DOT-001.17
   test("uses a primary created after the initial membership snapshot", async ({
     testPage,
-    desktopTestPage,
     apiClient,
     seedData,
   }) => {
-    await expectPrimarySwapDuringRouteAdmission(testPage, desktopTestPage, apiClient, seedData, {
+    await expectPrimarySwapDuringRouteAdmission(testPage, apiClient, seedData, {
       createAfterMembership: true,
     });
     await testPage.screenshot({ path: test.info().outputPath("created-primary-reconciled.png") });
@@ -441,11 +439,10 @@ test.describe("owned removal transcript visibility", () => {
   // @covers AC-TASKS-TASK-UNREAD-DOT-001.6, AC-TASKS-TASK-UNREAD-DOT-001.17
   test("keeps a proven conversation despite unrelated primary refresh failure", async ({
     testPage,
-    desktopTestPage,
     apiClient,
     seedData,
   }) => {
-    await expectPrimarySwapDuringRouteAdmission(testPage, desktopTestPage, apiClient, seedData, {
+    await expectPrimarySwapDuringRouteAdmission(testPage, apiClient, seedData, {
       explicitMember: true,
     });
     await testPage.screenshot({ path: test.info().outputPath("explicit-member-primary-skew.png") });

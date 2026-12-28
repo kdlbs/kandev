@@ -2,7 +2,7 @@
 
 import type { ClarificationRequestMetadata, Message, TaskPendingAction } from "@/lib/types/http";
 import type { TaskStatusSummaryActiveError } from "@/lib/types/task-status-summary";
-import { extractKandevStem } from "./messages/kandev/parse";
+import { extractKandevStem, hasExplicitMcpError } from "./messages/kandev/parse";
 
 export type SubagentTaskPayload = {
   name?: string;
@@ -30,6 +30,7 @@ export type SubagentTaskPayload = {
 };
 
 export type GenericPayload = {
+  publication_echo?: boolean;
   name?: string;
   input?: unknown;
   output?: unknown;
@@ -238,18 +239,39 @@ function legacyKandevToolCandidates(
   return [metadata?.tool_name, metadata?.title, message.content || undefined];
 }
 
-export function kandevToolStemOf(message: Message): string | null {
-  const metadata = message.metadata as ToolCallMetadata | undefined;
-  const normalizedName = metadata?.normalized?.generic?.name;
-  const normalizedStem = extractKandevStem(normalizedName);
-  if (normalizedStem) return normalizedStem;
-  if (normalizedName && /\/|__|\./.test(normalizedName)) return null;
-  const candidates = legacyKandevToolCandidates(metadata, message);
-  for (const candidate of candidates) {
+function isSuccessfulPublicationEcho(metadata?: ToolCallMetadata): boolean {
+  const generic = metadata?.normalized?.generic;
+  return Boolean(
+    generic?.publication_echo &&
+    !hasExplicitMcpError(generic.output ?? metadata?.result) &&
+    ["complete", "completed", "success"].includes(metadata?.status ?? ""),
+  );
+}
+
+function normalizedKandevToolStem(metadata?: ToolCallMetadata): string | null | undefined {
+  const name = metadata?.normalized?.generic?.name;
+  const stem = extractKandevStem(name);
+  if (stem) return stem;
+  if (name && /\/|__|\./.test(name)) return null;
+  return undefined;
+}
+
+function legacyKandevToolStem(
+  metadata: ToolCallMetadata | undefined,
+  message: Message,
+): string | null {
+  for (const candidate of legacyKandevToolCandidates(metadata, message)) {
     const stem = extractKandevStem(candidate);
     if (stem) return stem;
   }
   return null;
+}
+
+export function kandevToolStemOf(message: Message): string | null {
+  const metadata = message.metadata as ToolCallMetadata | undefined;
+  if (isSuccessfulPublicationEcho(metadata) || metadata?.normalized?.shell_exec) return null;
+  const normalizedStem = normalizedKandevToolStem(metadata);
+  return normalizedStem === undefined ? legacyKandevToolStem(metadata, message) : normalizedStem;
 }
 
 export function isRichOutputMessage(message: Message): boolean {

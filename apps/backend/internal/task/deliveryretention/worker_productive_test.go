@@ -128,3 +128,20 @@ func TestDeliveryRetentionWorkerRemainingBatchBudget(t *testing.T) {
 		t.Fatalf("bounded pass lost productive service: %+v", snapshot)
 	}
 }
+
+func TestMaintenancePressure(t *testing.T) {
+	now := time.Now()
+	yields := 0
+	repo := &productivePhaseRepository{calls: map[string]int{}, onCall: func() { now = now.Add(210 * time.Millisecond) }}
+	worker := New(repo, db.NewPool(nil, nil), Options{Now: func() time.Time { return now }, After: func(d time.Duration) <-chan time.Time {
+		yields++
+		now = now.Add(d)
+		ch := make(chan time.Time, 1)
+		ch <- now
+		return ch
+	}})
+	snapshot := worker.runPass(t.Context())
+	if yields == 0 || snapshot.Duration > passBudget || !snapshot.ContinuationPending {
+		t.Fatalf("yields %d duration %v continuation %t", yields, snapshot.Duration, snapshot.ContinuationPending)
+	}
+}

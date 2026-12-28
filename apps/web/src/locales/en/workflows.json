@@ -414,6 +414,7 @@
   "stepRuleMoveTo": "move to",
   "stepRuleConditionLabel": "Completion condition: {{condition}}",
   "stepRuleTurnEnds": "the turn ends",
+  "stepRuleSignalInactive": "Agent signal (inactive)",
   "stepRuleAgentSignals": "the agent signals completion",
   "stepRuleOpenPR": "an open PR exists",
   "stepRuleDraftPR": "a draft PR exists",

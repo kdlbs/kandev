@@ -1,14 +1,31 @@
 import type { Page, Route } from "@playwright/test";
 import type { ApiClient } from "./api-client";
 import type { SeedData } from "../fixtures/test-base";
+import { waitForSessionDone } from "./session";
 
-export function createNavigationTask(apiClient: ApiClient, seedData: SeedData, title: string) {
-  return apiClient.createTaskWithAgent(seedData.workspaceId, title, seedData.agentProfileId, {
-    description: "/e2e:simple-message",
-    workflow_id: seedData.workflowId,
-    workflow_step_id: seedData.startStepId,
-    repository_ids: [seedData.repositoryId],
-  });
+// Returns once the first turn is over: the local executor prepares every task in
+// the same checkout, so a second task created during preparation can fail on
+// git's index lock.
+export async function createNavigationTask(
+  apiClient: ApiClient,
+  seedData: SeedData,
+  title: string,
+) {
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    title,
+    seedData.agentProfileId,
+    {
+      description: "/e2e:simple-message",
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    },
+  );
+  if (task.session_id) {
+    await waitForSessionDone(apiClient, task.id, task.session_id, `${title} did not finish`);
+  }
+  return task;
 }
 
 export const NAVIGATION_PR_OWNER = "kandev-e2e";

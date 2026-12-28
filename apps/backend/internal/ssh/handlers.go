@@ -21,6 +21,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -59,6 +60,8 @@ type AgentLister interface {
 // Handler exposes /api/v1/ssh routes used by the settings UI.
 type Handler struct {
 	managedConnections ManagedConnections
+	workspaces         WorkspaceService
+	workspaceContext   context.Context
 	repo               ExecutorRunningLister
 	executorFetcher    ExecutorFetcher
 	agents             AgentLister
@@ -101,7 +104,7 @@ func RegisterRoutes(
 	reachabilityRepo ReachabilityLister,
 	reachabilityPoller ReachabilityProber,
 	managed ...ManagedConnections,
-) {
+) *Handler {
 	var agentLister AgentLister
 	if registry != nil {
 		agentLister = registry
@@ -112,6 +115,7 @@ func RegisterRoutes(
 	}
 	h.registerHTTP(router)
 	h.registerWS(dispatcher)
+	return h
 }
 
 func (h *Handler) registerHTTP(router *gin.Engine) {
@@ -121,6 +125,8 @@ func (h *Handler) registerHTTP(router *gin.Engine) {
 	// disclosure than the other routes in this group make.
 	api.GET("/identities", authn.RequireAdmin(), h.httpListIdentities)
 	api.GET("/executors/:id/sessions", h.httpListSessions)
+	api.GET("/executors/:id/workspaces", authz.RequireOrgScope(authz.ScopeOrgConfigManage), h.httpListWorkspaces)
+	api.POST("/executors/:id/workspaces/remove", authz.RequireOrgScope(authz.ScopeOrgConfigManage), h.httpRemoveWorkspace)
 	api.POST("/executors/:id/probe-agents", h.httpProbeAgents)
 	api.POST("/executors/:id/probe-shells", h.httpProbeShells)
 	api.GET("/reachability", h.httpListReachability)

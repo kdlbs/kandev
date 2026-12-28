@@ -95,6 +95,8 @@ export type FileChangeNotificationPayload = {
 export type OpenFileTab = {
   /** No editor body was loaded; use the host preview admission flow. */
   previewOnly?: boolean;
+  /** The file is above the editor read limit; no content was loaded. */
+  tooLarge?: { size: number };
   resolvedPath?: string;
   path: string;
   name: string;

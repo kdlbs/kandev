@@ -2,6 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { execSync } from "node:child_process";
 import { test, expect } from "../../fixtures/test-base";
+import { submitTaskWithoutAgent } from "../../helpers/create-task-dialog";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { KanbanPage } from "../../pages/kanban-page";
 import { makeGitEnv } from "../../helpers/git-helper";
@@ -177,8 +178,7 @@ test.describe("Local executor branch split", () => {
     const createTaskResponse = opts.testPage.waitForResponse(
       (res) => res.url().endsWith("/api/v1/tasks") && res.request().method() === "POST",
     );
-    await testPage.getByTestId("submit-start-agent-chevron").click();
-    await testPage.getByTestId("submit-create-without-agent").click();
+    await submitTaskWithoutAgent(testPage);
     await createTaskResponse;
   }
 

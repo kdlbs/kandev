@@ -5,7 +5,7 @@ requirements:
   - REQ-TASKS-CONFIRMATION-WARNING-001
   - REQ-TASKS-CONFIRMATION-SURFACE-002
   - REQ-UI-TASK-CLEANUP-CONFIRMATION-001
-updated: 2026-09-10
+updated: 2026-12-27
 ---
 
 # Task Confirmation Surface System Design
@@ -56,8 +56,7 @@ The task subject sentence stays outside that model because archive and delete
 describe different task outcomes. Single-task delete uses direct declarative
 copy naming the task and its irreversibility. Archive uses corresponding
 archive copy without describing archive as irreversible. Bulk strings retain
-locale-aware count handling. Translations land together in the five real
-catalogs: `en`, `pt-pt`, `zh-cn`, `zh-hk`, and `zh-tw`. The Traditional Chinese
+locale-aware count handling. Update every supported locale. The Traditional Chinese
 catalogs are generated through the repository's `i18n:zh-hant` workflow. The
 QA-only `pseudo` locale remains hidden in production, must stay synchronized
 with `en` under `i18n:check`, and is regenerated with `pnpm run i18n:pseudo`.
@@ -127,6 +126,32 @@ existing `ActionConfirmPopover` and `InlineConfirmActions` components, widths,
 touch density, callbacks, and focus-return behavior. Only the internal copy
 hierarchy changes: direct archive outcome, ordered effects, then supporting
 notes and the existing still-working warning.
+
+#### Single-task archive presentation
+
+For AC-UI-TASK-CLEANUP-CONFIRMATION-001.16, share the localized heading and
+body between ArchiveDescription and TaskArchiveConfirmDialog. Supply the
+heading once to the popover, dialog or phone host. Inline actions need a
+visible heading inside their description. Wrap long names, allow the body
+to scroll and preserve reachable actions. Use the existing archive action
+style on each host. Keep bulk and delete rendering separate.
+
+Use getArchiveCleanupSummary for executor semantics. For worktrees, render
+a compact localized sentence with semantic emphasis via Trans and a button
+with aria-expanded and aria-controls for the existing branch note. Match
+the worktree path by executor metadata, never translated text. Keep other
+notes visible. The disclosure belongs outside any wrapping action button.
+Prevent Enter on it from reaching default confirmation handlers, preserve
+focus on toggle and reset expansion on close or target change.
+
+For AC-UI-TASK-CLEANUP-CONFIRMATION-001.17, use the resolved positive
+useSubtaskCountState result as eligibility only. The count covers direct
+children while ArchiveTaskTree traverses descendants. Derive ArchiveOptions
+helper text, visible and accessible confirmation labels, and the submitted
+cascade boolean from the same eligible selection. Clear selection on close,
+target change or loss of eligibility. Reuse classification gating, error
+fallback, preference bypass and the existing onConfirm contract. No extra
+requests or persisted state are needed.
 
 ### Source-specific archive routing
 

@@ -17,7 +17,7 @@ import (
 // TaskEnvironmentConflictChecker reports environment keys a launch rejects.
 type TaskEnvironmentConflictChecker interface {
 	TaskEnvironmentConflicts(ctx context.Context, req agentruntime.TaskEnvironmentConflictRequest) (*agentruntime.TaskEnvironmentConflictResult, error)
-	TaskEnvironmentPending(ctx context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) ([]runtimeenv.KeyChange, bool, error)
+	TaskEnvironmentPendingStatus(ctx context.Context, sessionID string, req agentruntime.TaskEnvironmentConflictRequest) (agentruntime.TaskEnvironmentPendingResult, error)
 }
 
 // TaskEnvironmentReader resolves a session's task, workspace, executor
@@ -191,12 +191,13 @@ func (h *TaskEnvironmentHandlers) sessionEnvironmentRequest(ctx context.Context,
 		return agentruntime.TaskEnvironmentConflictRequest{}, nil, errMsg
 	}
 	return agentruntime.TaskEnvironmentConflictRequest{
-		SessionID:         session.ID,
-		ExecutorID:        session.ExecutorID,
-		TaskID:            task.ID,
-		WorkspaceID:       task.WorkspaceID,
-		ExecutorProfileID: session.ExecutorProfileID,
-		AgentProfileID:    session.AgentProfileID,
+		SessionID:          session.ID,
+		ExecutorID:         session.ExecutorID,
+		TaskID:             task.ID,
+		WorkspaceID:        task.WorkspaceID,
+		ExecutorProfileID:  session.ExecutorProfileID,
+		AgentProfileID:     session.AgentProfileID,
+		ExecutionProfileID: session.ExecutionProfileID,
 	}, session, nil
 }
 
@@ -209,9 +210,12 @@ type taskEnvironmentPendingKey struct {
 type taskEnvironmentPendingResponse struct {
 	// Environment is false when the task has no environment, such as after a
 	// reset: the next launch receives every current definition.
-	Environment bool                        `json:"environment"`
-	Recorded    bool                        `json:"recorded"`
-	Keys        []taskEnvironmentPendingKey `json:"keys"`
+	Environment bool `json:"environment"`
+	Recorded    bool `json:"recorded"`
+	// Untracked is true when the session has no usable baseline for its
+	// current execution; only a new launch can start tracking it.
+	Untracked bool                        `json:"untracked,omitempty"`
+	Keys      []taskEnvironmentPendingKey `json:"keys"`
 }
 
 // wsTaskEnvironmentPending reports keys whose definitions changed since the
@@ -247,7 +251,7 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, 
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Environment changes could not be checked", nil)
 	}
 	envReq.ExecutorType = executorType
-	changes, recorded, err := h.checker.TaskEnvironmentPending(ctx, req.SessionID, envReq)
+	pending, err := h.checker.TaskEnvironmentPendingStatus(ctx, req.SessionID, envReq)
 	if err != nil {
 		h.logger.Warn("task environment pending check failed",
 			zap.String("session_id", req.SessionID), zap.String("operation", "pending_check"))
@@ -273,8 +277,11 @@ func (h *TaskEnvironmentHandlers) wsTaskEnvironmentPending(ctx context.Context, 
 			Environment: true, Recorded: false, Keys: []taskEnvironmentPendingKey{},
 		})
 	}
-	response := taskEnvironmentPendingResponse{Environment: true, Recorded: recorded, Keys: make([]taskEnvironmentPendingKey, 0, len(changes))}
-	for _, change := range changes {
+	response := taskEnvironmentPendingResponse{
+		Environment: true, Recorded: pending.Recorded, Untracked: pending.Untracked,
+		Keys: make([]taskEnvironmentPendingKey, 0, len(pending.Changes)),
+	}
+	for _, change := range pending.Changes {
 		response.Keys = append(response.Keys, taskEnvironmentPendingKey{Key: change.Key, Change: change.Change, Cause: change.Cause})
 	}
 	return ws.NewResponse(msg.ID, msg.Action, response)

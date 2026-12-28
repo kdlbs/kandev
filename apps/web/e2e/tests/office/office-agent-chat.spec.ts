@@ -110,6 +110,7 @@ test("open the agent chat, receive a real mock reply and reopen it", async ({
   const second = {
     submission_id: "2aba504d-04b4-4346-bd5a-8d37e3c413f8",
     body: "What comes next?",
+    project_id: selectedProject,
   };
   const held = await testPage.request.post(api, { data: second });
   expect(held.status()).toBe(409);

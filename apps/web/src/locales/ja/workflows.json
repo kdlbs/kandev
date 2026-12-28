@@ -414,6 +414,7 @@
   "stepRuleMoveTo": "移動先",
   "stepRuleConditionLabel": "完了条件: {{condition}}",
   "stepRuleTurnEnds": "ターン終了時",
+  "stepRuleSignalInactive": "エージェントのシグナル（無効）",
   "stepRuleAgentSignals": "エージェントが完了を通知したとき",
   "stepRuleOpenPR": "オープン中のPRがある",
   "stepRuleDraftPR": "PRが下書きである",

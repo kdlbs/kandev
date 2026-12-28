@@ -153,3 +153,28 @@ it("opens CSV in the editor when readable and uses its installed viewer after a 
   expect(open).not.toHaveBeenCalled();
   expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: tooLarge.message }));
 });
+
+it("opens a file above the read limit as a read-only state with its size", async () => {
+  const { WebSocketRequestError } = await import("@/lib/ws/request-error");
+  requestFileContentMock.mockRejectedValueOnce(
+    new WebSocketRequestError("any wording", "VALIDATION_ERROR", {
+      reason: "file_too_large",
+      size: 32212254720,
+    }),
+  );
+  const onOpenFile = vi.fn<(tab: OpenFileTab) => void>();
+  const toast = vi.fn();
+
+  await fetchAndOpenFile(SESSION_ID, "backups/prod.dump", onOpenFile, toast, { repo: REPO });
+
+  expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      path: "backups/prod.dump",
+      repo: REPO,
+      content: "",
+      isDirty: false,
+      tooLarge: { size: 32212254720 },
+    }),
+  );
+  expect(toast).not.toHaveBeenCalled();
+});

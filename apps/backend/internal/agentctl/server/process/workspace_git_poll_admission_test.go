@@ -59,3 +59,32 @@ func TestHandleGitPollFailureProbeAdmissionCancellationDoesNotStopTracker(t *tes
 		t.Fatalf("consecutiveFailures = %d, want reset to 0 for probe admission cancellation", consecutiveFailures)
 	}
 }
+
+func TestWorkspaceScanPressure(t *testing.T) {
+	wt, _ := newSlowPollTracker(t)
+	t.Cleanup(subproc.Git().SetCapForTest(1))
+	hold, err := subproc.AcquireGit(context.Background(), subproc.GitInteractive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { _, err := wt.getUntrackedFilesID(ctx); done <- err }()
+	waiters := func() int { return int(subproc.AdmissionSnapshot().Classes[string(subproc.GitBackground)].Waiters) }
+	deadline := time.Now().Add(3 * time.Second)
+	for waiters() != 1 && time.Now().Before(deadline) {
+		runtime.Gosched()
+	}
+	cancel()
+	if err := <-done; err == nil {
+		t.Fatal("canceled caller got a result")
+	}
+	if waiters() != 1 {
+		t.Error("one waiter canceled the tracker's shared scan")
+	}
+	wt.Stop()
+	if waiters() != 0 {
+		t.Error("tracker left a queued scan")
+	}
+}

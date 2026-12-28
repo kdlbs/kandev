@@ -6,9 +6,13 @@ import {
   expectMermaidMessageUnchanged,
   expectMermaidRecovery,
   expectMermaidDiagramFitsViewport,
+  expectFullDiagramHeight,
   GLUED_MERMAID_MESSAGE,
   seedTaskWithWideMermaidMessage,
+  TALL_MERMAID_MESSAGE,
+  WIDE_PLAN_MERMAID,
 } from "./mermaid-fit-helpers";
+import { waitForTranscriptEnd } from "./reading-stability-helpers";
 
 async function expectZoomInsideFrame(region: Locator) {
   await region.scrollIntoViewIfNeeded();
@@ -63,6 +67,15 @@ async function expectManualResize(frame: Locator) {
   expect(await height()).toBeCloseTo(initial, 0);
 }
 
+async function expectShrinkAndReset(region: Locator) {
+  const grip = region.locator("..").getByRole("separator");
+  const overflow = () => region.evaluate((el) => el.scrollHeight - el.clientHeight);
+  await grip.press("ArrowUp");
+  await expect.poll(overflow).toBeGreaterThan(1);
+  await grip.press("Enter");
+  await expectFullDiagramHeight(region);
+}
+
 test.describe("Mermaid diagram fit", () => {
   test("fits wide diagrams and confines trackpad zoom to the diagram", async ({
     testPage,
@@ -107,6 +120,46 @@ test.describe("Mermaid diagram fit", () => {
     await expectManualResize(planRegion);
     expect((await apiClient.getTaskPlan(taskId))?.content).toBe(content);
     expect(await revisions()).toEqual(before);
+  });
+
+  // @covers AC-UI-MERMAID-RENDERING-004.4
+  test("shows tall diagrams at full height in chat and plans", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    const { session, taskId } = await seedTaskWithWideMermaidMessage(
+      testPage,
+      apiClient,
+      seedData,
+      "Mermaid Full Height",
+      TALL_MERMAID_MESSAGE,
+    );
+    const region = session.activeChat().locator(".mermaid-scroll-region").last();
+    await expectFullDiagramHeight(region);
+    const viewportHeight = await testPage.evaluate(() => innerHeight);
+    expect((await region.boundingBox())!.height).toBeGreaterThan(viewportHeight / 2);
+    await waitForTranscriptEnd(session.activeChat().locator(".chat-message-list"));
+    await region.screenshot({ path: test.info().outputPath("desktop-chat.png") });
+    await expectShrinkAndReset(region);
+
+    await apiClient.wsRequest("task.plan.create", {
+      task_id: taskId,
+      title: "Tall and wide diagrams",
+      content: [TALL_MERMAID_MESSAGE, WIDE_PLAN_MERMAID].join("\n\n"),
+    });
+    if (!(await session.planPanel.isVisible())) await session.togglePlanMode();
+    const frames = session.planPanel.locator(".mermaid-container");
+    await expect(frames).toHaveCount(2);
+    const planRegion = (index: number) =>
+      frames.nth(index).locator("div:has(+ .mermaid-frame-grip)");
+    await expectFullDiagramHeight(planRegion(0));
+    await expectFullDiagramHeight(planRegion(1));
+    expect(await planRegion(1).evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await frames.nth(1).screenshot({ path: test.info().outputPath("desktop-plan-wide.png") });
+    await frames.nth(0).screenshot({ path: test.info().outputPath("desktop-plan.png") });
+    await expectShrinkAndReset(planRegion(0));
   });
 
   // @covers AC-UI-MERMAID-RENDERING-005.2

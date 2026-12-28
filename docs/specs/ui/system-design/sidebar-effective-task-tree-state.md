@@ -3,6 +3,7 @@ status: current
 system: ui
 requirements:
   - REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-001
+  - REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002
 ---
 
 # Sidebar Effective Task Tree State System Design
@@ -13,8 +14,8 @@ The task system publishes authoritative task and session states. The UI derives 
 state for sidebar placement because a parent and its nested descendants render as one tree under
 one group heading.
 
-This design changes no backend API, persisted task state, saved sidebar-view schema, or row status
-presentation. It complements the task system's
+Placement changes no backend API, persisted task state, saved sidebar-view schema, or row status.
+The [group activity cue](#group-activity-cue) adds one derived page field and one row presentation. It complements the task system's
 [runtime state publication order](../../tasks/system-design/runtime-state-publication-order.md).
 
 ## Requirement mapping
@@ -22,6 +23,7 @@ presentation. It complements the task system's
 | Requirement | Design sections |
 | --- | --- |
 | `REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-001` | [Effective-state resolution](#effective-state-resolution), [Shared grouping and sorting](#shared-grouping-and-sorting), [Responsive behavior](#responsive-behavior), [Tests](#tests) |
+| `REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002` | [Group activity cue](#group-activity-cue) |
 
 ## Components and responsibilities
 
@@ -75,7 +77,42 @@ the effective tree result removes that mismatch without changing the ordering of
 tasks.
 
 Row components continue to receive the original `TaskSwitcherItem`. They do not receive or render
-the effective tree state as the row's own state.
+the effective tree state as the row's own state. The group activity cue uses a separate count.
+
+## Group activity cue
+
+**Data.** The sidebar receives bounded pages, and collapsed descendants are absent, so rows cannot
+derive this value. Each task page entry gains `running_subtask_count`, beside `subtask_count`: the
+number of included descendants, excluding the row itself, with a running session. The server counts
+them in the existing `page_subtask_walk` using `sidebarRunningFlagExpression`. This keeps filtering,
+cycle handling, and the legacy session fallback identical to running-first sorting. Evaluate the
+flag once per distinct walked task. The HTTP page and the boot payload both carry the field.
+
+The local page evaluator computes the same count when the covered task scope includes running
+state. Use a valid summary flag first, preserve the normal server query when that authority is
+missing, and reuse its session fallback. Keep known false distinct from missing data. The shared
+conformance fixture covers both paths. Phone facet grouping recomputes the count for every row in
+each section, including intermediate parents. When descendants are collapsed or on another page,
+it keeps the authoritative count available for that row.
+
+**Refresh.** A summary change that alters the running flag already refreshes the page query. Reuse
+that path; add no polling or event. Counts converge on the normal refresh cadence.
+
+**Presentation.** `TaskStateIcon` accepts `runningSubtaskCount`. After existing precedence resolves
+to the ready, turn-finished, workflow-complete, or backlog icon, a positive count selects
+`GroupWorkingTaskIcon`: a `CompositorSpin` with a yellow `IconCircleDashed` and
+`[animation-duration:3s]`, plus a static green check path on the same 24-unit grid. Backlog omits
+the check. The icon keeps the 14 px box and offset. `CompositorSpin` supplies visibility pausing
+and reduced motion. Failed and cancelled parents show a check today, so they receive the ring too;
+their labels still say failed or cancelled.
+
+The tooltip and accessible label combine the existing state label with a pluralized count.
+Only sidebar rows pass the count, so other `TaskStateIcon` consumers are unchanged.
+
+Alternatives rejected: the normal spinner hides that the parent is finished; a count beside the
+total crowds narrow rows; deriving from rendered children fails when they are collapsed.
+
+Delivered by the [sidebar group activity plan](../../../plans/sidebar-group-activity/plan.md).
 
 ## Responsive behavior
 

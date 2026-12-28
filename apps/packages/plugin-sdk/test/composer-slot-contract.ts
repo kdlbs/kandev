@@ -22,3 +22,6 @@ const ChatActions: PluginComponent<{ slotProps?: PluginComposerSlotProps }> = ({
   return null;
 };
 registry.registerComponent("chat-input-actions", ChatActions);
+
+declare const host: import("../src/index").PluginHostApi;
+if (host.api.supportsCostEstimates) void host.api.fetch("cost-estimates");

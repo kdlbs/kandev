@@ -19,10 +19,12 @@ import (
 )
 
 const (
-	toolStatusComplete  = "complete"
-	toolStatusFailed    = "failed"
-	toolStatusError     = "error"
-	agentEventReasoning = "reasoning"
+	toolStatusComplete         = "complete"
+	toolStatusFailed           = "failed"
+	toolStatusError            = "error"
+	agentEventReasoning        = "reasoning"
+	agentEventMessageStreaming = "message_streaming"
+	messageRoleUser            = "user"
 )
 
 // handleMessageChunkEvent handles a "message_chunk" agent event, accumulating and flushing on newlines.
@@ -38,7 +40,22 @@ const (
 // generation — so no concurrent generation reset can interleave with a single
 // invocation of this handler in the ordinary dispatch flow.
 func (m *Manager) handleMessageChunkEvent(execution *AgentExecution, event agentctl.AgentEvent) {
-	if event.Role == "user" || (event.Text == "" && !event.ReplaceMessageContent) {
+	if event.Role == messageRoleUser {
+		return
+	}
+	if len(event.ContentBlocks) > 0 {
+		m.handleImageMessageEvent(execution, event)
+		return
+	}
+	if event.Text == "" && !event.ReplaceMessageContent {
+		return
+	}
+	if event.RichOutput != nil {
+		if event.CanonicalProjection {
+			m.flushStreamCoalescer(execution)
+			m.publishCanonicalStreamingContent(execution, "message_streaming", event.CanonicalMessageID, event.Text, false, false, decodeCanonicalConversationReceipt(event.CanonicalConversationReceipt), "")
+			m.flushStreamCoalescer(execution)
+		}
 		return
 	}
 	m.publishStreamEvidence(execution, event)
@@ -1443,8 +1460,10 @@ func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
 	// the drain races with the first SendPrompt's receive and can steal the signal,
 	// leaving the first SendPrompt hung and the second prompt's completion event
 	// never reaching the event bus.
-	m.finishPromptCompletion(execution, event, isError, claim, failureEvidence)
+	// Record turn-end evidence first: publication runs subscribers synchronously,
+	// and one may be waiting for a cancellation that needs this evidence.
 	m.recordProviderTurnEndEvidence(execution, *event)
+	m.finishPromptCompletion(execution, event, isError, claim, failureEvidence)
 	return true
 }
 
@@ -2487,7 +2506,7 @@ func isInitialPromptWorkEvidence(event agentctl.AgentEvent) bool {
 }
 
 func initialPromptMessageHasContent(event agentctl.AgentEvent) bool {
-	return event.Role != "user" && !event.ProviderDiagnosticCandidate &&
+	return event.Role != messageRoleUser && !event.ProviderDiagnosticCandidate &&
 		(event.Text != "" || event.ReplaceMessageContent)
 }
 

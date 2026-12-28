@@ -206,6 +206,7 @@ func promoteMigrationIn(ctx context.Context, tx *sqlx.Tx, executorID string, exp
 	}
 	destination := route.Destination
 	destination.VerifiedRoute = route.Stamp
+	destination.LastTest = &ConnectionTest{Stamp: route.Stamp, At: time.Now().UTC()}
 	destination.ImportedPending = false
 	destination.RepairReason = ""
 	destination.Version++
@@ -246,6 +247,7 @@ func verifyMigrationBastionIn(ctx context.Context, tx *sqlx.Tx, bastion *Connect
 		return err
 	}
 	bastion.VerifiedRoute = route.Stamp
+	bastion.LastTest = &ConnectionTest{Stamp: route.Stamp, At: time.Now().UTC()}
 	bastion.RepairReason = ""
 	bastion.KnownHostsPending = false
 	bastion.Version++

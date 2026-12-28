@@ -40,6 +40,8 @@ export type TaskEnvironmentKeyChange = {
 export type TaskEnvironmentPending = {
   environment: boolean;
   recorded: boolean;
+  /** No usable baseline for the current execution; only a new launch can track it. */
+  untracked: boolean;
   keys: TaskEnvironmentKeyChange[];
 };
 

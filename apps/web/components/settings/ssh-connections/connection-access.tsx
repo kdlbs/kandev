@@ -4,12 +4,12 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import type { SSHRoute, SSHObservation } from "@/lib/types/http-ssh-connections";
 import type { SSHManager } from "@/hooks/domains/settings/use-ssh-connections";
-import { SettingsGroup, SettingsRow } from "../settings-group";
+import { SettingsRow } from "../settings-group";
 import { settingsActionClassName } from "../settings-control";
 import {
   canVerifyOnFirstUse,
   connectionEndpoint,
-  connectionState,
+  connectionNextStep,
 } from "./connection-presentation";
 import { ConnectionAccessLayout } from "./connection-access-layout";
 import { ConnectionTrust } from "./connection-trust";
@@ -48,8 +48,9 @@ export function ConnectionAccess({
   };
   const id = route.destination.id;
   const repairReason = route.destination.repair_reason;
-  const missingDetails = needsConnectionDetails(route, manager);
-  const setupRequired = missingDetails || needsBastionSetup(route, manager);
+  const nextStep = connectionNextStep(route, manager.identities, manager.routes);
+  const missingDetails = nextStep === "details" || nextStep === "identity";
+  const setupRequired = missingDetails || nextStep === "bastion";
   const enrollment = installationStamp === route.stamp && canInstall && !setupRequired && (
     <InstallationSurface
       account={connectionEndpoint(route.destination)}
@@ -116,56 +117,33 @@ function AccessPrerequisite({
   if (imported) description = t("settings:sshManager.binding.imported");
   if (missingDetails) description = t("settings:sshManager.ui.setupDetails");
   return (
-    <SettingsGroup title={t("settings:sshManager.ui.setupAccess")}>
-      <SettingsRow
-        label={t(
-          missingDetails ? "settings:sshManager.experience.details" : "settings:sshManager.bastion",
-        )}
-        description={
-          <span className="space-y-1">
-            {!missingDetails && bastion && (
-              <span className="block break-all">{connectionEndpoint(bastion)}</span>
-            )}
-            <span className="block">
-              {repairReason
-                ? t(`settings:sshManager.errors.${repairReason}`, { defaultValue: description })
-                : description}
-            </span>
+    <SettingsRow
+      label={t(
+        missingDetails ? "settings:sshManager.experience.details" : "settings:sshManager.bastion",
+      )}
+      description={
+        <span className="space-y-1">
+          {!missingDetails && bastion && (
+            <span className="block break-all">{connectionEndpoint(bastion)}</span>
+          )}
+          <span className="block">
+            {repairReason
+              ? t(`settings:sshManager.errors.${repairReason}`, { defaultValue: description })
+              : description}
           </span>
-        }
-        control={
-          !missingDetails && (
-            <Button
-              variant="outline"
-              className={settingsActionClassName("max-md:w-full")}
-              onClick={onBastion}
-            >
-              {t("settings:sshManager.binding.reviewBastion")}
-            </Button>
-          )
-        }
-      />
-    </SettingsGroup>
-  );
-}
-
-function needsConnectionDetails(route: SSHRoute, manager: SSHManager) {
-  const state = connectionState(
-    route,
-    manager.identities,
-    manager.failedTests?.[route.destination.id],
-  );
-  return (
-    state === "incomplete" || state === "unavailable" || Boolean(route.destination.repair_reason)
-  );
-}
-
-function needsBastionSetup(route: SSHRoute, manager: SSHManager) {
-  if (!route.bastion) return false;
-  const bastion = manager.routes?.find((item) => item.destination.id === route.bastion?.id);
-  return (
-    !bastion ||
-    connectionState(bastion, manager.identities, manager.failedTests?.[bastion.destination.id]) !==
-      "ready"
+        </span>
+      }
+      control={
+        !missingDetails && (
+          <Button
+            variant="outline"
+            className={settingsActionClassName("max-md:w-full")}
+            onClick={onBastion}
+          >
+            {t("settings:sshManager.binding.reviewBastion")}
+          </Button>
+        )
+      }
+    />
   );
 }

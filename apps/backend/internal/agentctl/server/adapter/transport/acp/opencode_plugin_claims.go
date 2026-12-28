@@ -474,6 +474,7 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	a.clearOpenCodeChildrenLocked()
 	a.nativeGeneration++
 	clear(a.retiredToolCalls)
+	clear(a.retiredToolGenerations)
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
 	clear(a.copilotShells)

@@ -3,7 +3,7 @@
 import {
   shouldOpenFilePreview,
   previewFileState,
-  canPreviewAfterTextReadFailure,
+  fileStateAfterReadFailure,
 } from "@/lib/plugins/file-viewer-selection";
 
 import { useEffect, useRef } from "react";
@@ -184,8 +184,9 @@ export async function fetchAndOpenFile(
     });
   } catch (error) {
     if (cancelled()) return;
-    if (canPreviewAfterTextReadFailure(path)) {
-      onOpenFile(previewFileState(path, repo));
+    const fallback = fileStateAfterReadFailure(error, path, repo);
+    if (fallback) {
+      onOpenFile(fallback);
       return;
     }
     const reason = error instanceof Error ? error.message : t("common:unknownError");

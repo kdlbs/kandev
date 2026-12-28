@@ -36,6 +36,7 @@ import {
 } from "./scenario";
 import { createDemoSidebarPage } from "./sidebar-runtime";
 import { createDemoStats } from "./stats";
+import { workspaceFilePath, workspaceFilesForSession } from "./workspace-runtime";
 import { answerClarification, createTask, removeTask, updateTask } from "./task-http-runtime";
 
 export function routeBootHttp(
@@ -62,6 +63,21 @@ export function routeBootHttp(
       total: 2,
     });
   return null;
+}
+
+export function routeWorkspaceDownloadHttp(
+  path: string,
+  method: string,
+  _input: Record<string, unknown>,
+  url: URL,
+): DemoHttpResponse | null {
+  const match = path.match(/^\/api\/v1\/task-sessions\/([^/]+)\/workspace\/files\/content$/);
+  if (!match || (method !== "GET" && method !== "HEAD")) return null;
+  const filePath = workspaceFilePath(Object.fromEntries(url.searchParams));
+  const content = workspaceFilesForSession(match[1])[filePath];
+  if (content === undefined) return json({ error: "file not found" }, 404);
+  if (method === "HEAD") return { status: 200 };
+  return { status: 200, body: content, bodyFormat: "text" };
 }
 
 export function routeRepositoryHttp(

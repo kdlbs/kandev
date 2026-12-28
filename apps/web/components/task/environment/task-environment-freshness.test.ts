@@ -4,11 +4,15 @@ import { createAppStore } from "@/lib/state/store";
 import {
   observeTaskEnvironmentFreshness,
   retryTaskEnvironmentFreshness,
+  taskEnvironmentIdentity,
+  taskEnvironmentRefreshTargetsIdentity,
 } from "@/lib/state/task-environment-freshness";
 import { setWebSocketClient } from "@/lib/ws/connection";
 import type { WebSocketClient } from "@/lib/ws/client";
 
 type Handler = (message: { payload: unknown }) => void;
+
+const RESUMED_EXECUTION = "execution-2";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -122,7 +126,7 @@ describe("task environment freshness recovery", () => {
             ...state.taskSessions,
             items: {
               ...state.taskSessions.items,
-              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: "execution-2" },
+              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: RESUMED_EXECUTION },
             },
           },
         }) as never,
@@ -142,11 +146,28 @@ describe("task environment freshness recovery", () => {
     await vi.waitFor(() => {
       expect(store.getState().environmentFreshnessBySession["s-1"]).toMatchObject({
         status: "ready",
-        identity: JSON.stringify(["s-1", "env-1", "execution-2"]),
+        identity: JSON.stringify(["s-1", "env-1", RESUMED_EXECUTION]),
         keys: [],
       });
     });
     stop();
+  });
+
+  it("identifies a resumed session by the execution its agentctl reports ready", () => {
+    const store = sessionStore();
+    const resumedIdentity = JSON.stringify(["s-1", "env-1", RESUMED_EXECUTION]);
+
+    store.getState().setSessionAgentctlStatus("s-1", {
+      status: "starting",
+      agentExecutionId: RESUMED_EXECUTION,
+    });
+    expect(taskEnvironmentIdentity(store.getState(), "s-1")).not.toBe(resumedIdentity);
+
+    store.getState().setSessionAgentctlStatus("s-1", {
+      status: "ready",
+      agentExecutionId: RESUMED_EXECUTION,
+    });
+    expect(taskEnvironmentIdentity(store.getState(), "s-1")).toBe(resumedIdentity);
   });
 
   it("recovers after reconnect and a later successful check", async () => {
@@ -174,6 +195,70 @@ describe("task environment freshness recovery", () => {
   });
 });
 
+const VERIFIED_CHANGE = {
+  environment: true,
+  recorded: true,
+  keys: [{ key: "API_URL", change: "added" }],
+};
+
+describe("task environment freshness after a verified change", () => {
+  async function chatModeAfter(next: unknown, saved: boolean) {
+    const request = vi.fn().mockResolvedValueOnce(VERIFIED_CHANGE);
+    if (next instanceof Error) request.mockRejectedValueOnce(next);
+    else request.mockResolvedValueOnce(next);
+    setWebSocketClient(makeClient(request).client);
+    const store = sessionStore();
+    const stop = observeTaskEnvironmentFreshness(store, "s-1", true);
+    const freshness = () => store.getState().environmentFreshnessBySession["s-1"]!;
+    await vi.waitFor(() => expect(chatFreshnessNoticeMode(freshness(), saved)).toBe("pending"));
+    await retryTaskEnvironmentFreshness(store, "s-1");
+    const mode = chatFreshnessNoticeMode(freshness(), saved);
+    stop();
+    return mode;
+  }
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.5 AC-WORKSPACES-TASK-ENV-MANAGER-010.6
+  it("drops the warning once a successful check finds no remaining difference", async () => {
+    const untracked = { environment: true, recorded: false, untracked: true, keys: [] };
+    expect(await chatModeAfter(untracked, false)).toBe("none");
+    expect(await chatModeAfter(untracked, true)).toBe("saved");
+  });
+
+  // @covers AC-WORKSPACES-TASK-ENV-MANAGER-010.2
+  it("keeps the warning when the check fails or cannot compare", async () => {
+    const unbound = { environment: true, recorded: false, keys: [] };
+    expect(await chatModeAfter(unbound, true)).toBe("unverified");
+    expect(await chatModeAfter(new Error("unavailable"), true)).toBe("unverified");
+  });
+});
+
+describe("task environment freshness for a dynamic profile", () => {
+  it("watches the selected execution profile and follows a new selection", () => {
+    const store = sessionStore();
+    const select = (executionProfileId: string) =>
+      store.setState((state) => {
+        const session = state.taskSessions.items["s-1"];
+        return {
+          taskSessions: {
+            ...state.taskSessions,
+            items: {
+              ...state.taskSessions.items,
+              "s-1": {
+                ...session,
+                agent_profile_id: "routing",
+                execution_profile_id: executionProfileId,
+              },
+            },
+          },
+        } as never;
+      });
+    select("first");
+    const first = taskEnvironmentRefreshTargetsIdentity(store.getState(), "s-1");
+    select("second");
+    expect(taskEnvironmentRefreshTargetsIdentity(store.getState(), "s-1")).not.toBe(first);
+  });
+});
+
 describe("task environment freshness observer lifecycle", () => {
   it("releases every visibility listener when an observed identity changes", async () => {
     const addListener = vi.spyOn(document, "addEventListener");
@@ -191,7 +276,7 @@ describe("task environment freshness observer lifecycle", () => {
             ...state.taskSessions,
             items: {
               ...state.taskSessions.items,
-              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: "execution-2" },
+              "s-1": { ...state.taskSessions.items["s-1"], agent_execution_id: RESUMED_EXECUTION },
             },
           },
         }) as never,

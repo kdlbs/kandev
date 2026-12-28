@@ -94,6 +94,104 @@ def gate(workflow, job):
 
 
 class GateTests(unittest.TestCase):
+    # @covers AC-CI-VERIFY-001.7
+    def test_direct_pr_always_skips_expensive_jobs(self):
+        workflow_routes = {
+            "backend-tests.yml": {
+                "quick": {"changes", "static_checks", "test"},
+                "full": {
+                    "sdk_builder", "sdk_package", "test_shards", "repository_tests",
+                    "test_ambient_env", "postgres-boot", "sidebar-resources", "postgres-18",
+                    "test-windows",
+                },
+            },
+            "frontend-tests.yml": {
+                "quick": {"changes", "frontend", "frontend-gate"},
+                "full": {"frontend_tests"},
+            },
+            "e2e-tests.yml": {
+                "quick": {"changes", "e2e-report"},
+                "full": {
+                    "helper_compile", "build", "e2e", "playwright_image", "e2e-containers",
+                    "e2e-kubernetes-compatibility", "desktop-e2e",
+                },
+            },
+        }
+        for workflow_name, routes in workflow_routes.items():
+            jobs = yaml.safe_load((WORKFLOWS / workflow_name).read_text())["jobs"]
+            expected_job_ids = routes["quick"] | routes["full"]
+            self.assertSetEqual(set(jobs), expected_job_ids, workflow_name)
+            for name in routes["full"]:
+                self.assertIn("needs.changes.outputs.full", jobs[name].get("if", ""), (workflow_name, name))
+
+            for mode in ("unset", "false", "true"):
+                variables = {} if mode == "unset" else {"KANDEV_REVIEW_FIRST_CI": mode}
+                for draft in (False, True):
+                    for fork in (False, True):
+                        for labels in ([], ["safe-to-review"]):
+                            context = {
+                                "github": {
+                                    "event_name": "pull_request",
+                                    "event": {"pull_request": {
+                                        "draft": draft,
+                                        "head": {"repo": {"full_name": (
+                                            "contributor/kandev" if fork else "kdlbs/kandev"
+                                        )}},
+                                        "labels": [{"name": label} for label in labels],
+                                    }},
+                                },
+                                "inputs": {"full_suite": False},
+                                "vars": variables,
+                            }
+                            full = actions_condition(jobs["changes"]["outputs"]["full"], context)
+                            case = (workflow_name, mode, draft, fork, labels)
+                            self.assertFalse(bool(full), case)
+
+                            context["needs"] = {
+                                "changes": {
+                                    "outputs": {
+                                        "run": "true",
+                                        "full": "true" if full else "false",
+                                        "sidebar_resources": "true",
+                                    }
+                                },
+                                "build": {"outputs": {"selection": ""}},
+                            }
+                            for name in routes["full"]:
+                                self.assertFalse(actions_condition(jobs[name]["if"], context), (case, name))
+
+                            verdict_name = {
+                                "backend-tests.yml": "test",
+                                "frontend-tests.yml": "frontend-gate",
+                                "e2e-tests.yml": "e2e-report",
+                            }[workflow_name]
+                            self.assertEqual(
+                                actions_condition(jobs[verdict_name]["name"], context),
+                                {
+                                    "backend-tests.yml": "Backend quick checks",
+                                    "frontend-tests.yml": "Frontend quick checks",
+                                    "e2e-tests.yml": "E2E quick checks",
+                                }[workflow_name],
+                                case,
+                            )
+
+        sso_jobs = yaml.safe_load(
+            (WORKFLOWS / "sso-account-lifecycle-validation.yml").read_text()
+        )["jobs"]
+        heavy_jobs = ("validate", "access-ui-browser", "prerequisite-focused")
+        for mode in ("unset", "false", "true"):
+            variables = {} if mode == "unset" else {"KANDEV_REVIEW_FIRST_CI": mode}
+            context = {
+                "github": {"event_name": "pull_request"},
+                "inputs": {"full_suite": False},
+                "vars": variables,
+            }
+            for name in heavy_jobs:
+                self.assertFalse(actions_condition(sso_jobs[name]["if"], context), (mode, name))
+
+            context["needs"] = {name: {"result": "skipped"} for name in heavy_jobs}
+            self.assertFalse(actions_condition(sso_jobs["sso-gate"]["if"], context), mode)
+
     # @covers AC-CI-VERIFY-006.1
     def test_sso_concurrency_routes(self):
         workflow = yaml.safe_load((WORKFLOWS / "sso-account-lifecycle-validation.yml").read_text())
@@ -131,7 +229,7 @@ class GateTests(unittest.TestCase):
                 "github": {"event_name": "workflow_dispatch" if route == "manual" else "pull_request"},
                 "vars": {"KANDEV_REVIEW_FIRST_CI": mode},
             }
-            required = route != "direct" or mode != "true"
+            required = route != "direct"
             for child in children:
                 self.assertEqual(actions_condition(jobs[child]["if"], context), required)
             self.assertEqual(actions_condition(verify["env"]["EXPECT_RUN"], context), required)
@@ -412,20 +510,100 @@ class GateTests(unittest.TestCase):
                  ("synchronize", None, [], False), ("reopened", None, ["run-full-ci"], True),
                  ("reopened", None, [], False))
         for action, label, labels, admits in cases:
-            context = {"vars": {"KANDEV_REVIEW_FIRST_CI": "true"}, "github": {"run_id": 9, "event": {
-                "action": action, "label": {"name": label},
-                "pull_request": {"number": 42, "head": {"sha": "abc"}, "labels": [{"name": n} for n in labels]}}}}
-            with self.subTest(action=action, label=label, labels=labels):
-                self.assertEqual(bool(actions_condition(workflow["jobs"]["admission"]["if"], context)), admits)
-                group = actions_condition(workflow["concurrency"]["group"], context)
-                self.assertEqual(group, "full-ci-42-abc" if admits else "full-ci-noop-9")
-                context["vars"] = {}
-                self.assertFalse(actions_condition(workflow["jobs"]["admission"]["if"], context))
+            for mode in ("unset", "false", "true"):
+                variables = {} if mode == "unset" else {"KANDEV_REVIEW_FIRST_CI": mode}
+                context = {"vars": variables, "github": {"run_id": 9, "event": {
+                    "action": action, "label": {"name": label},
+                    "pull_request": {"number": 42, "head": {"sha": "abc"}, "labels": [{"name": n} for n in labels]}}}}
+                with self.subTest(action=action, label=label, labels=labels, mode=mode):
+                    self.assertEqual(bool(actions_condition(workflow["jobs"]["admission"]["if"], context)), admits)
+                    group = actions_condition(workflow["concurrency"]["group"], context)
+                    self.assertEqual(group, "full-ci-42-abc" if admits else "full-ci-noop-9")
+
+    def test_cross_repository_fork_label_admission_ignores_review_first_mode(self):
+        workflow = yaml.load((WORKFLOWS / "full-ci.yml").read_text(), Loader=yaml.BaseLoader)
+        fork_repo = {
+            "full_name": "contributor/kandev",
+            "owner": {"login": "contributor"},
+        }
+        for action, label, labels, requested in (
+            ("labeled", "run-full-ci", [], True),
+            ("synchronize", None, ["run-full-ci"], True),
+            ("reopened", None, ["run-full-ci"], True),
+            ("labeled", "small", ["run-full-ci"], False),
+        ):
+            for mode in ("true", "false", ""):
+                context = {
+                    "vars": {"KANDEV_REVIEW_FIRST_CI": mode} if mode else {},
+                    "github": {"run_id": 9, "event": {
+                        "action": action,
+                        "label": {"name": label},
+                        "pull_request": {
+                            "number": 6245,
+                            "head": {"sha": "a" * 40, "repo": fork_repo},
+                            "base": {"ref": "main", "repo": {
+                                "full_name": "kdlbs/kandev", "owner": {"login": "kdlbs"}
+                            }},
+                            "labels": [{"name": name} for name in labels],
+                        },
+                    }},
+                }
+                with self.subTest(action=action, label=label, labels=labels, mode=mode):
+                    self.assertEqual(
+                        context["github"]["event"]["pull_request"]["head"]["repo"]["full_name"],
+                        "contributor/kandev",
+                    )
+                    self.assertEqual(
+                        bool(actions_condition(workflow["jobs"]["admission"]["if"], context)),
+                        requested,
+                    )
+
+    def test_cross_repository_fork_keeps_current_label_independent_of_review_first_mode(self):
+        workflow = yaml.load((WORKFLOWS / "full-ci.yml").read_text(), Loader=yaml.BaseLoader)
+        fork_repo = {
+            "id": 202,
+            "full_name": "sakur35a/kandev",
+            "owner": {"login": "sakur35a"},
+        }
+        cases = (
+            ("labeled", "run-full-ci", [], True),
+            ("labeled", "small", ["run-full-ci"], False),
+            ("synchronize", None, ["run-full-ci"], True),
+            ("synchronize", None, [], False),
+            ("reopened", None, ["run-full-ci"], True),
+            ("reopened", None, [], False),
+        )
+        for action, label, labels, requested in cases:
+            for mode in ("true", "false", ""):
+                context = {
+                    "vars": {"KANDEV_REVIEW_FIRST_CI": mode} if mode else {},
+                    "github": {"run_id": 9, "event": {
+                        "action": action,
+                        "label": {"name": label},
+                        "pull_request": {
+                            "number": 6245,
+                            "head": {"sha": "a" * 40, "repo": fork_repo},
+                            "base": {
+                                "ref": "main",
+                                "repo": {"full_name": "kdlbs/kandev", "owner": {"login": "kdlbs"}},
+                            },
+                            "labels": [{"name": name} for name in labels],
+                        },
+                    }},
+                }
+                with self.subTest(action=action, label=label, labels=labels, mode=mode):
+                    self.assertEqual(
+                        context["github"]["event"]["pull_request"]["head"]["repo"]["full_name"],
+                        "sakur35a/kandev",
+                    )
+                    self.assertEqual(bool(actions_condition(workflow["jobs"]["admission"]["if"], context)), requested)
 
     def test_preflight_controls_admission(self):
         jobs = yaml.safe_load((WORKFLOWS / "full-ci.yml").read_text())["jobs"]
         admission = jobs["admission"]
         self.assertEqual(admission["outputs"]["admit"], "${{ steps.quick.outputs.admit }}")
+        self.assertEqual(admission["outputs"]["reuse_backend"], "${{ steps.quick.outputs.reuse_backend }}")
+        self.assertEqual(admission["outputs"]["reuse_frontend"], "${{ steps.quick.outputs.reuse_frontend }}")
         quick = admission["steps"][-1]
         self.assertEqual(quick["id"], "quick")
         self.assertEqual(quick["if"], "steps.admission.outputs.admit == 'true'")
@@ -462,13 +640,14 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, accepted, result.stderr)
                 self.assertEqual(output.read_text(), f"sha={parent}\n" if accepted else "")
 
-    def test_review_first_full_ci_keeps_admission_and_suite_routes(self):
+    def test_label_only_full_ci_keeps_admission_and_suite_routes(self):
         full_ci = (WORKFLOWS / "full-ci.yml").read_text()
+        self.assertIn("name: Review-first Full CI", full_ci)
         self.assertIn("pull_request:", full_ci)
         self.assertIn("types: [labeled, synchronize, reopened]", full_ci)
         self.assertIn("github.event.action == 'labeled'", full_ci)
         self.assertIn("github.event.label.name == 'run-full-ci'", full_ci)
-        self.assertIn("vars.KANDEV_REVIEW_FIRST_CI == 'true'", full_ci)
+        self.assertNotIn("KANDEV_REVIEW_FIRST_CI", full_ci)
         self.assertNotIn("pull_request_target:", full_ci)
         self.assertNotIn(": write", full_ci)
         self.assertIn("github.event.pull_request.number", full_ci)
@@ -486,7 +665,6 @@ class GateTests(unittest.TestCase):
             self.assertIn(use, full_ci)
             caller = re.split(r"\n  [\w-]+:\n", full_ci.split(use, 1)[1])[0]
             self.assertIn("    with:\n      full_suite: true\n", caller)
-        self.assertIn("vars.KANDEV_REVIEW_FIRST_CI == 'true'", full_ci)
         self.assertIn("needs.admission.outputs.run_sso == 'true'", full_ci)
         self.assertIn("pull-requests: read", full_ci)
         self.assertNotIn("actions: write", full_ci)
@@ -525,8 +703,12 @@ class GateTests(unittest.TestCase):
         frontend = (WORKFLOWS / "frontend-tests.yml").read_text()
         e2e = (WORKFLOWS / "e2e-tests.yml").read_text()
         for workflow in (backend, frontend, e2e):
-            self.assertIn("vars.KANDEV_REVIEW_FIRST_CI != 'true'", workflow)
+            self.assertEqual(
+                yaml.safe_load(workflow)["jobs"]["changes"]["outputs"]["full"],
+                "${{ inputs.full_suite || github.event_name != 'pull_request' }}",
+            )
             self.assertIn("inputs.full_suite", workflow)
+            self.assertIn("github.event_name != 'pull_request'", workflow)
             self.assertIn("merge_group:", workflow)
             self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("inputs.full_suite ||", backend)
@@ -534,11 +716,12 @@ class GateTests(unittest.TestCase):
         self.assertIn("FULL_REQUIRED: ${{ needs.changes.outputs.full }}", backend)
         static_checks = re.split(r"\n  [\w-]+:\n", backend.split("  static_checks:\n", 1)[1])[0]
         self.assertIn("if: needs.changes.outputs.run == 'true'", static_checks)
-        self.assertNotIn("outputs.full", static_checks)
+        static_job_policy = static_checks.partition("    steps:\n")[0]
+        self.assertNotIn("outputs.full", static_job_policy)
         self.assertIn("inputs.full_suite ||", frontend)
         self.assertIn("needs.changes.outputs.full == 'true'", frontend)
         self.assertIn("steps.test-only.outputs.run || steps.detect.outputs.run", e2e)
-        self.assertIn("inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true'", e2e)
+        self.assertIn("inputs.full_suite || github.event_name != 'pull_request'", e2e)
         self.assertIn("needs.changes.outputs.full == 'true'", e2e)
 
         gate_workflow = (WORKFLOWS / "full-ci-gate.yml").read_text()
@@ -618,6 +801,7 @@ class GateTests(unittest.TestCase):
                 shadow.verify(proposal,catalog,bad,cases,shards)
 
     # @covers AC-PLATFORM-CI-PERFORMANCE-005.4
+    # @covers AC-CI-QUICK-REUSE-002.1
     def test_all_required_gates_reject_unknown_skips_failures_and_cancellations(self):
         for workflow, job in [("frontend-tests.yml", "frontend-gate"),
                               ("backend-tests.yml", "test"), ("e2e-tests.yml", "e2e-report")]:
@@ -625,6 +809,7 @@ class GateTests(unittest.TestCase):
                 source, script, env = gate(workflow, job)
                 env.update(RUN_REQUIRED="true", SIDEBAR_REQUIRED="false",
                            FULL_REQUIRED="true",
+                           REUSE_STATIC_CHECKS="false", REUSE_FRONTEND="false",
                            RUNNER_PLAN="{}", SKIP_REASON="irrelevant-paths",
                            GITHUB_STEP_SUMMARY=str(Path(directory)/"summary"),
                            GITHUB_OUTPUT=str(Path(directory)/"output"))
@@ -641,6 +826,12 @@ class GateTests(unittest.TestCase):
                                           cwd=directory, capture_output=True, text=True).returncode
 
                 self.assertEqual(run({}), 0)
+                if job == "test":
+                    self.assertNotEqual(run({"REUSE_STATIC_CHECKS": "true"}), 0)
+                    self.assertEqual(run({"REUSE_STATIC_CHECKS": "true", "STATIC_CHECKS_RESULT": "skipped"}), 0)
+                elif job == "frontend-gate":
+                    self.assertNotEqual(run({"REUSE_FRONTEND": "true"}), 0)
+                    self.assertEqual(run({"REUSE_FRONTEND": "true", "FRONTEND_RESULT": "skipped"}), 0)
                 self.assertNotEqual(run({"RUNNER_PLAN": ""}), 0)
                 for key in [k for k in env if k.endswith("_RESULT") and k != "SIDEBAR_RESOURCES_RESULT"]:
                     for outcome in ("failure", "cancelled", "skipped", ""):
@@ -673,7 +864,7 @@ class GateTests(unittest.TestCase):
         workflow = "sso-account-lifecycle-validation.yml"
         text = (WORKFLOWS / workflow).read_text()
         browser = text.split("\n  access-ui-browser:\n", 1)[1].split("\n  prerequisite-focused:\n", 1)[0]
-        self.assertIn("if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true'", browser)
+        self.assertIn("if: inputs.full_suite || github.event_name != 'pull_request'", browser)
         self.assertIn("ref: ${{ github.sha }}", browser)
         self.assertIn('test "$(git rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"', browser)
         source, script, results = gate(workflow, "sso-gate")

@@ -2795,7 +2795,11 @@ func (s *Service) WorkflowStepRequiresCompletionSignal(ctx context.Context, step
 	if err != nil || step == nil {
 		return false
 	}
-	return step.AutoAdvanceRequiresSignal
+	if !step.AutoAdvanceRequiresSignal {
+		return false
+	}
+	target, _, err := step.CompletionTarget(ctx, s.workflowStepGetter)
+	return err == nil && target != nil
 }
 
 // SetWorkflowStepGetter sets the workflow step getter for prompt building.

@@ -282,13 +282,6 @@ async function seedRoutePrimary(api: ApiClient, seed: SeedData, taskId: string) 
   return { primary, tail };
 }
 
-async function openPrimaryPreview(actor: Page, taskId: string, sessionId: string) {
-  await actor.goto(`/?taskId=${taskId}&sessionId=${sessionId}`);
-  await expect(
-    actor.getByTestId("task-preview-panel").locator('[data-testid="session-chat"]:visible'),
-  ).toHaveAttribute("data-session-id", sessionId);
-}
-
 async function selectConversationAcrossMove(
   page: Page,
   api: ApiClient,
@@ -386,7 +379,6 @@ async function selectConversationAcrossMove(
 
 export async function expectPrimarySwapDuringRouteAdmission(
   page: Page,
-  actor: Page,
   api: ApiClient,
   seed: SeedData,
   options: { createAfterMembership?: boolean; explicitMember?: boolean } = {},
@@ -423,7 +415,6 @@ export async function expectPrimarySwapDuringRouteAdmission(
     content: "Former primary conversation",
   });
   await api.setPrimarySession(previous.session_id);
-  if (prepared) await openPrimaryPreview(actor, task.task_id, prepared.primary.session_id);
   await new KanbanPage(page).goto(seed.workspaceId);
   const reads = observeReadTraffic(page);
   const gate = await holdTaskIdentityDispatch(page, task.task_id);
@@ -441,14 +432,10 @@ export async function expectPrimarySwapDuringRouteAdmission(
     if (!prepared || requested) {
       if (!prepared) expect(old.sessions.map((row) => row.id)).toEqual([previous.session_id]);
       prepared = await seedRoutePrimary(api, seed, task.task_id);
-      await openPrimaryPreview(actor, task.task_id, prepared.primary.session_id);
     }
     const { primary } = prepared;
-    const preview = actor.getByTestId("task-preview-panel");
-    await preview
-      .getByTestId(`preview-session-tab-${primary.session_id}`)
-      .click({ button: "right" });
-    await actor.getByRole("menuitem", { name: "Set as Primary", exact: true }).click();
+    // Keep both conversations unread until the route being tested admits one.
+    await api.setPrimarySession(primary.session_id);
     await expect
       .poll(
         async () =>

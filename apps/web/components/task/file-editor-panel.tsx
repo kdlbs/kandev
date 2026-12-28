@@ -3,12 +3,17 @@
 import { FileViewerOptions } from "./file-viewer-options";
 import { PluginFilePreview } from "./plugin-file-preview";
 import { usePluginRegistry } from "@/lib/plugins/registry";
-import { shouldOpenFilePreview } from "@/lib/plugins/file-viewer-selection";
+import {
+  shouldOpenFilePreview,
+  tooLargeFileState,
+  usesPluginPreview,
+} from "@/lib/plugins/file-viewer-selection";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PanelRoot, PanelBody } from "./panel-primitives";
 import { FileEditorContent, type FileEditorContentProps } from "./file-editor-content";
 import { FileImageViewer } from "./file-image-viewer";
 import { FileBinaryViewer } from "./file-binary-viewer";
+import { TooLargeFilePanel } from "./file-too-large-viewer";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useDockviewStore, type FileEditorState } from "@/lib/state/dockview-store";
 import { useFileEditors } from "@/hooks/use-file-editors";
@@ -224,6 +229,13 @@ function useFileLoader({
   // content from the wrong session/repo can never land in the buffer.
   const store = useAppStoreApi();
   const inFlightKeyRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (hasFile || !activeSessionId) return;
     const key = `${activeSessionId}\0${path}\0${repo ?? ""}`;
@@ -259,8 +271,12 @@ function useFileLoader({
             (store.getState().userSettings.markdownPreviewByDefault ?? true),
         });
       })
-      .catch(() => {
-        /* stays on loading state */
+      .catch((error) => {
+        // Other failures stay on the loading state.
+        const tooLarge = tooLargeFileState(error, path, repo);
+        const superseded = !mountedRef.current || inFlightKeyRef.current !== key;
+        if (!tooLarge || superseded || useDockviewStore.getState().openFiles.has(fileKey)) return;
+        setFileState(fileKey, tooLarge);
       })
       .finally(() => {
         if (inFlightKeyRef.current === key) inFlightKeyRef.current = null;
@@ -425,6 +441,20 @@ function LoadedFilePanel({
   repositoryName,
   editorProps,
 }: LoadedFilePanelProps) {
+  const tooLarge = useDockviewStore((s) => s.openFiles.get(fileKey)?.tooLarge);
+  if (tooLarge) {
+    return (
+      <TooLargeFilePanel
+        path={path}
+        size={tooLarge.size}
+        worktreePath={worktreePath}
+        sessionId={sessionId}
+        taskId={taskId}
+        repositoryId={repositoryId}
+        repositoryName={repositoryName}
+      />
+    );
+  }
   if (category !== "text") {
     return (
       <StaticFilePanel
@@ -634,7 +664,7 @@ export const FileEditorPanel = memo(function FileEditorPanel(props: FileEditorPa
   const key = buildRepoScopedItemId(path, repo);
   const file = useDockviewStore((s) => s.openFiles.get(key));
   const sessionId = useAppStore((s) => s.tasks.activeSessionId);
-  if (sessionId && (file?.previewOnly || (!file && shouldOpenFilePreview(path))))
+  if (sessionId && (file ? usesPluginPreview(file) : shouldOpenFilePreview(path)))
     return <PluginFilePreview path={path} repo={repo} sessionId={sessionId} />;
   return (
     <FileViewerOptions path={path} repo={repo} sessionId={sessionId}>

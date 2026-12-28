@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/workspacepath"
@@ -204,6 +205,11 @@ func (h *WorkspaceFileHandlers) wsGetFileContent(ctx context.Context, msg *ws.Me
 				zap.String("session_id", req.SessionID),
 				zap.String("path", req.Path))
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, err.Error(), nil)
+		}
+		var tooLarge *agentctltypes.FileTooLargeError
+		if errors.As(err, &tooLarge) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(),
+				map[string]any{"reason": "file_too_large", "size": tooLarge.Size})
 		}
 		h.logger.Error("failed to get file content", zap.Error(err), zap.String("session_id", req.SessionID), zap.String("path", req.Path))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, fmt.Sprintf("Failed to get file content: %v", err), nil)

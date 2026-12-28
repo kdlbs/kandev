@@ -64,7 +64,9 @@ test.describe("PR re-request review", () => {
     await session.prReRequestReviewButton(REVIEWER).click();
 
     await expect(
-      testPage.getByText(`Review re-requested from ${REVIEWER}`, { exact: true }),
+      testPage.getByTestId("toast-message").getByText(`Review re-requested from ${REVIEWER}`, {
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(session.prPendingReviewer(REVIEWER)).toContainText("Pending review");
     await expect(session.prSubmittedReview(REVIEWER)).toHaveCount(0);

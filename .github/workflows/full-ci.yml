@@ -22,7 +22,6 @@ jobs:
   admission:
     name: Admit Full CI Request
     if: >-
-      vars.KANDEV_REVIEW_FIRST_CI == 'true' &&
       ((github.event.action == 'labeled' && github.event.label.name == 'run-full-ci') || (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-full-ci')))
     runs-on: ubuntu-latest
     permissions:
@@ -33,6 +32,8 @@ jobs:
       admit: ${{ steps.quick.outputs.admit }}
       reason: ${{ steps.quick.outputs.admit == 'false' && 'quick-checks-required' || steps.admission.outputs.reason }}
       run_sso: ${{ steps.admission.outputs.run_sso }}
+      reuse_backend: ${{ steps.quick.outputs.reuse_backend }}
+      reuse_frontend: ${{ steps.quick.outputs.reuse_frontend }}
     steps:
       # The first parent of the tested merge is the base-branch commit this
       # workflow runs against. The PR's base.sha can be older than these scripts.
@@ -135,6 +136,7 @@ jobs:
     uses: ./.github/workflows/backend-tests.yml
     with:
       full_suite: true
+      reuse_locator: ${{ needs.admission.outputs.reuse_backend }}
 
   frontend:
     name: Frontend full suite
@@ -143,6 +145,7 @@ jobs:
     uses: ./.github/workflows/frontend-tests.yml
     with:
       full_suite: true
+      reuse_locator: ${{ needs.admission.outputs.reuse_frontend }}
 
   e2e:
     name: E2E full suite

@@ -57,6 +57,9 @@ func NewUserStore(pool *db.Pool) (*UserStore, error) {
 	if err := s.initSchema(); err != nil {
 		return nil, fmt.Errorf("plugin user state schema init: %w", err)
 	}
+	if err := s.initEstimates(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -206,23 +209,26 @@ func (s *UserStore) List(ctx context.Context, pluginID, userID, scope, scopeID s
 	return entries, nil
 }
 
-// DeleteAllForPlugin removes every plugin_user_state row for pluginID,
-// across every user, scope, and scope_id. Called by Service.Uninstall (AC20)
-// so a reinstalled or id-reused plugin never inherits stale per-user state.
+// DeleteAllForPlugin clears personal data on uninstall.
 func (s *UserStore) DeleteAllForPlugin(ctx context.Context, pluginID string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		DELETE FROM plugin_user_state WHERE plugin_id = ?
-	`), pluginID)
-	return err
+	return s.deletePersonal(ctx, "plugin_id", pluginID)
 }
 
-// DeleteAllForUser removes every plugin_user_state row for userID, across
-// every plugin, scope, and scope_id. Not currently wired into a user
-// deletion path — no such cascade hook exists yet in this codebase (R6) —
-// but exposed so one can call it directly when that hook is added.
+// DeleteAllForUser clears personal data before organization accounts are removed.
 func (s *UserStore) DeleteAllForUser(ctx context.Context, userID string) error {
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		DELETE FROM plugin_user_state WHERE user_id = ?
-	`), userID)
-	return err
+	return s.deletePersonal(ctx, "user_id", userID)
+}
+
+func (s *UserStore) deletePersonal(ctx context.Context, column, id string) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, table := range []string{"plugin_cost_estimates", "plugin_user_state"} {
+		if _, err := tx.ExecContext(ctx, s.db.Rebind("DELETE FROM "+table+" WHERE "+column+"=?"), id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }

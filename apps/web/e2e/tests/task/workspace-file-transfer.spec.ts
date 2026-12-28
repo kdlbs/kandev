@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, resetSeedRepositoryCheckout, test, type SeedData } from "../../fixtures/test-base";
@@ -223,6 +224,51 @@ test.describe("Workspace file transfer", () => {
     ).toBeVisible({ timeout: 15_000 });
     await session.clickTab("Files");
     await expect(session.fileTreeNode("upload-bundle")).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("offers a download for a file too large to open, also after a reload", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    // @covers AC-UI-WORKSPACE-FILE-TRANSFER-006.1
+    // @covers AC-UI-WORKSPACE-FILE-TRANSFER-006.2
+    const content = randomBytes(11 * 1024 * 1024);
+    seedRepo(backend, seedData, { "server.log": content });
+    const session = await openFilesPanel(
+      testPage,
+      apiClient,
+      seedData,
+      "wft-too-large",
+      "WFT Too Large",
+    );
+
+    const node = await session.fileTree.waitForFileTreeNode("server.log");
+    await node.click();
+    const screen = testPage.getByTestId("file-too-large");
+    const expectScreen = async () => {
+      await expect(screen.getByText("This file is too large to open")).toBeVisible();
+      await expect(screen.getByText("11.0 MB")).toBeVisible();
+    };
+    await expectScreen();
+    await testPage.reload();
+    await expectScreen();
+
+    await testPage.screenshot({ path: testInfo.outputPath("desktop.png") });
+
+    const downloadPromise = testPage.waitForEvent("download");
+    await screen.getByRole("button", { name: "Download", exact: true }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("server.log");
+    expect(fs.readFileSync(await download.path()).equals(content)).toBe(true);
+
+    await testPage.setViewportSize({ width: 900, height: 1100 });
+    await testPage.reload();
+    await session.clickTab("Files");
+    await session.fileTree.waitForFileTreeNode("server.log").then((row) => row.click());
+    await expectScreen();
+    await testPage.screenshot({ path: testInfo.outputPath("tablet.png") });
   });
 
   test("downloads an unpreviewable file from its viewer", async ({

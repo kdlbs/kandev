@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Database cleanup prepares its backup folder automatically, shows the exact removable data and required backup or shrink space, and keeps outcomes and safe retries visible after reload."
+}

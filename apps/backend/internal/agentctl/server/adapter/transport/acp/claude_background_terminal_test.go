@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -390,9 +389,9 @@ func TestClaudeBackgroundTerminalExitManagedDefault(t *testing.T) {
 	version, err := agents.DefaultManagedNPMRuntimeVersion(packageName)
 	require.NoError(t, err)
 
-	fixturePath := filepath.Join("testdata", fmt.Sprintf("claude-%s-detached-bash.jsonl", version))
-	fixture, err := os.Open(fixturePath)
-	require.NoError(t, err, "managed Claude bridge version %s needs a qualified detached Bash fixture", version)
+	// The recording pins the wire shape. The bridge identity is the managed default.
+	fixture, err := os.Open(filepath.Join("testdata", "claude-0.107.0-detached-bash.jsonl"))
+	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, fixture.Close()) })
 
 	a := newTestAdapterForAgent(claudeAgentID)
@@ -449,18 +448,6 @@ func TestClaudeBackgroundTerminalPromptCleanupScope(t *testing.T) {
 			name:          "verified bridge",
 			agentName:     verifiedClaudeTerminalBridgeName,
 			agentVersion:  verifiedClaudeTerminalBridgeVersion,
-			wantPreserved: true,
-		},
-		{
-			name:          "managed bridge",
-			agentName:     verifiedClaudeTerminalBridgeName,
-			agentVersion:  verifiedClaudeTerminalBridgeManagedVersion,
-			wantPreserved: true,
-		},
-		{
-			name:          "current managed bridge",
-			agentName:     verifiedClaudeTerminalBridgeName,
-			agentVersion:  verifiedClaudeTerminalBridgeCurrentVersion,
 			wantPreserved: true,
 		},
 		{

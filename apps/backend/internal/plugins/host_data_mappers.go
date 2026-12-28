@@ -300,6 +300,11 @@ func agentProfileDTOToSDK(p agentsettingsdto.AgentProfileDTO) pluginsdk.AgentPro
 		Name:        p.Name,
 		Model:       p.Model,
 		Mode:        p.Mode,
+
+		FallbackModel:     p.FallbackModel,
+		Kind:              p.Kind,
+		Enabled:           p.Enabled,
+		RequireExactModel: p.RequireExactModel,
 	}
 }
 

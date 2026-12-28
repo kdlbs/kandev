@@ -675,6 +675,7 @@ async function verifyTaskDetailsPanel(
   });
   if (mobile) {
     const close = detailsPanel.getByRole("button", { name: "Close", exact: true });
+    await waitForFiniteAnimations(detailsPanel);
     expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await close.tap();
   } else {

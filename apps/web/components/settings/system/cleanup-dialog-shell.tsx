@@ -30,6 +30,20 @@ export type CleanupDialogShellProps = {
   returnFocusRef?: RefObject<HTMLElement | null>;
 };
 
+function focusMobileDrawerTitle(
+  content: HTMLElement,
+  body: HTMLDivElement | null,
+  title: HTMLHeadingElement | null,
+) {
+  const focusHeading = () => {
+    content.scrollTop = 0;
+    body?.scrollTo({ top: 0 });
+    title?.focus({ preventScroll: true });
+  };
+  focusHeading();
+  window.requestAnimationFrame(focusHeading);
+}
+
 export function CleanupDialogShell({
   open,
   onOpenChange,
@@ -43,6 +57,8 @@ export function CleanupDialogShell({
 }: CleanupDialogShellProps) {
   const { isMobile } = useResponsiveBreakpoint();
   const openerRef = useRef<HTMLElement | null>(null);
+  const mobileTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const mobileBodyRef = useRef<HTMLDivElement | null>(null);
   const rememberOpener = () => {
     if (openerRef.current) return;
     if (returnFocusRef?.current) {
@@ -65,19 +81,34 @@ export function CleanupDialogShell({
       <Drawer open={open} onOpenChange={onOpenChange}>
         <DrawerContent
           data-testid={`${testIdBase}-drawer`}
-          className="h-[min(90dvh,760px)] max-h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] min-w-0 overflow-hidden p-0"
+          className="h-[min(90dvh,760px)] max-h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] min-w-0 !overflow-hidden p-0"
+          onOpenAutoFocus={(event) => {
+            rememberOpener();
+            event.preventDefault();
+            focusMobileDrawerTitle(
+              event.currentTarget as HTMLElement,
+              mobileBodyRef.current,
+              mobileTitleRef.current,
+            );
+          }}
+          onCloseAutoFocus={restoreOpener}
         >
-          <DrawerHeader className="shrink-0 border-b px-4 py-3 text-left">
-            <DrawerTitle className="text-base">{title}</DrawerTitle>
+          <DrawerHeader className="sticky top-0 z-10 shrink-0 border-b bg-background px-4 py-3 text-left">
+            <DrawerTitle ref={mobileTitleRef} tabIndex={-1} className="text-base">
+              {title}
+            </DrawerTitle>
             {description && (
               <DrawerDescription className="break-words text-xs">{description}</DrawerDescription>
             )}
           </DrawerHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+          <div
+            ref={mobileBodyRef}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+          >
             {children}
           </div>
           {footer && (
-            <div className="shrink-0 border-t px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+            <div className="sticky bottom-0 z-10 shrink-0 border-t bg-background px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
               {footer}
             </div>
           )}

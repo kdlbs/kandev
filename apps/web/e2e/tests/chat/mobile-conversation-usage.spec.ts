@@ -28,6 +28,7 @@ test("shows usage in the mobile drawer with touch-sized controls", async ({
   await expect(testPage.getByTestId("conversation-usage-trigger")).toHaveCount(1);
   await expect(trigger).toHaveAccessibleName("Usage");
   await expect(trigger).toHaveText("Usage");
+  await waitForFiniteAnimations(menu);
   const triggerBox = await trigger.boundingBox();
   expect(triggerBox).not.toBeNull();
   expect(triggerBox!.width).toBeGreaterThanOrEqual(44);
@@ -65,6 +66,7 @@ test("shows usage in the mobile drawer with touch-sized controls", async ({
   await opener.tap();
   const share = menu.getByTestId("share-task-button");
   await expect(share).toHaveText("Share");
+  await waitForFiniteAnimations(menu);
   expect((await share.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await share.tap();
   await expect(menu).toBeHidden();

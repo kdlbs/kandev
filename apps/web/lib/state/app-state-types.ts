@@ -808,6 +808,7 @@ export type AppState = KanbanSlice & {
   dismissAgentError: UIA["dismissAgentError"];
   markEnvironmentApplyPending: UIA["markEnvironmentApplyPending"];
   clearEnvironmentApplyPending: UIA["clearEnvironmentApplyPending"];
+  clearTaskEnvironmentApplyPending: UIA["clearTaskEnvironmentApplyPending"];
   setEnvironmentFreshness: UIA["setEnvironmentFreshness"];
 } & AgentProjectsSlice &
   TaskOverviewSlice &

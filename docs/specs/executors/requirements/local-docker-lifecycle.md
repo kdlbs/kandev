@@ -58,6 +58,22 @@ even when a task or session requests cleanup.
 - **AC-EXECUTORS-LOCAL-DOCKER-003.3:** A stop that does not remove the whole
   task shall not report an untracked active execution as stopped.
 
+### REQ-EXECUTORS-LOCAL-DOCKER-004: Container helper architecture
+
+- **AC-EXECUTORS-LOCAL-DOCKER-004.1:** When a new container uses an ARM64 agent
+  image on an ARM64 daemon, the task shall start with the Linux/arm64 helper
+  and without CPU emulation. This includes a Kandev development build on an
+  ARM64 host.
+- **AC-EXECUTORS-LOCAL-DOCKER-004.2:** When the image reports another
+  architecture or none, the container shall use the Linux/amd64 helper. The
+  daemon's own architecture shall not change this choice.
+- **AC-EXECUTORS-LOCAL-DOCKER-004.3:** When the image is not present on the
+  daemon, the launch shall fail with an error that names the missing image. It
+  shall neither create a container nor download a helper.
+- **AC-EXECUTORS-LOCAL-DOCKER-004.4:** When the selected helper is unavailable,
+  the launch shall fail with an error that identifies its platform. It shall
+  not substitute a helper for another architecture.
+
 ## Out of scope
 
 [Workspace selection](../../tasks/requirements/mcp-workspace-mode.md),

@@ -162,7 +162,7 @@ describe("PRMergedBanner", () => {
 
     expect(await screen.findByTestId(MERGED_ARCHIVE_CONFIRM)).toBeTruthy();
     expect(screen.getByTestId("task-confirmation-outcome").textContent).toMatch(
-      /Archive [“"]?Task One[”"]?\./i,
+      /Archive [“"]?Task One[”"]?\?/i,
     );
     expect(archiveAndSwitchMock).not.toHaveBeenCalled();
   });
@@ -253,7 +253,7 @@ describe("PRMergedBanner", () => {
 
     expect(await screen.findByTestId(MERGED_ARCHIVE_CONFIRM)).toBeTruthy();
     expect(screen.getByTestId("task-confirmation-outcome").textContent).toMatch(
-      /Archive [“"]?this task[”"]?\./i,
+      /Archive [“"]?this task[”"]?\?/i,
     );
   });
 });

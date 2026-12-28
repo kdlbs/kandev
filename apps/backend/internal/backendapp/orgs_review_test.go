@@ -7,6 +7,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/org"
+	pluginstate "github.com/kandev/kandev/internal/plugins/state"
 	"github.com/kandev/kandev/internal/secrets"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 	"github.com/stretchr/testify/require"
@@ -142,6 +143,9 @@ func TestOrganizationDeletionUsesWorkspaceLifecycle(t *testing.T) {
 	doomedCredential := &secrets.SecretWithValue{Secret: secrets.Secret{Name: "Doomed credential", Scope: secrets.ScopeGlobal, OwnerKind: secrets.OwnerKindOrg, OrgID: doomedOrg.ID, AccessPolicy: secrets.AccessPolicyOrg}, Value: "synthetic-doomed"}
 	require.NoError(t, credentials.CreateOrg(ctx, doomedCredential))
 	require.NoError(t, accounts.CreateUser(ctx, &usermodels.User{ID: "doomed-admin", Email: "doomed-admin@test.invalid", Role: "admin", Status: "active", OrgID: doomedOrg.ID}))
+	personal, err := pluginstate.NewUserStore(pool)
+	require.NoError(t, err)
+	require.NoError(t, personal.RecordEstimate(ctx, "voice", "doomed-admin", pluginstate.Estimate{ID: "event", Model: "voice"}))
 	cleanupObserved := false
 	orgSvc.SetSecretLifecycle(orgReviewTenantSecretLifecycle{SecretLifecycle: credentials, beforeDelete: func(ctx context.Context, id string) {
 		require.Equal(t, doomedOrg.ID, id)
@@ -165,6 +169,9 @@ func TestOrganizationDeletionUsesWorkspaceLifecycle(t *testing.T) {
 		t.Fatalf("delete organization: %v", err)
 	}
 	require.True(t, cleanupObserved)
+	totals, err := personal.EstimateTotals(ctx, "doomed-admin", "voice", "", "", "")
+	require.NoError(t, err)
+	require.Empty(t, totals)
 	_, err = credentials.GetOrg(ctx, doomedCredential.ID, doomedOrg.ID)
 	require.ErrorIs(t, err, secrets.ErrNotFound)
 	_, err = credentials.GetOrg(ctx, existing.ID, defaultOrg.ID)

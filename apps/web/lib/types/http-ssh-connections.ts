@@ -16,7 +16,14 @@ export type SSHIdentityDependency = {
   connection_id?: string;
   task_id?: string;
 };
+export type SSHConnectionTest = {
+  stamp: string;
+  at: string;
+  code?: string;
+  hop?: "bastion" | "destination";
+};
 export type ManagedSSHConnection = {
+  last_test?: SSHConnectionTest;
   id: string;
   name: string;
   host: string;

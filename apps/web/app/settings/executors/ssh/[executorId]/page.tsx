@@ -11,6 +11,7 @@ import { IconTerminal2 } from "@tabler/icons-react";
 import { fetchExecutor } from "@/lib/api/domains/settings-api";
 import { useSaveExecutorConnection } from "@/hooks/domains/settings/use-save-executor-connection";
 import { SSHConnectionEditor } from "@/components/settings/ssh-connections/executor-editor";
+import { SSHWorkspacesCard } from "@/components/settings/ssh-workspaces-card";
 import { SSHSessionsCard } from "@/components/settings/ssh-sessions-card";
 import { SSHReachabilityCard } from "@/components/settings/ssh-reachability-card";
 import { getExecutorLabel } from "@/lib/executor-icons";
@@ -138,6 +139,7 @@ function SSHExecutorView({
       />
       <SSHReachabilityCard executorId={executor.id} />
       <SSHSessionsCard executorId={executor.id} />
+      <SSHWorkspacesCard executorId={executor.id} executorName={executor.name} />
     </div>
   );
 }

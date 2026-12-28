@@ -87,6 +87,13 @@ func (r *Repository) migrateSessionsAddCostColumns() {
 //
 //nolint:cyclop,funlen,maintidx // Legacy flat list of ~60 independent idempotent migration steps predating startup-step instrumentation; splitting it is out of scope here.
 func (r *Repository) runMigrations(ctx context.Context) error {
+	// SQLite checks this child key for every session removed by a task cascade.
+	if !dialect.IsPostgres(r.db.DriverName()) {
+		if _, err := r.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_task_step_transitions_session
+ ON task_step_transitions(session_id) WHERE session_id IS NOT NULL`); err != nil {
+			return fmt.Errorf("index transition session references: %w", err)
+		}
+	}
 	if err := r.ensureExecutorOwnershipSchema(); err != nil {
 		return err
 	}

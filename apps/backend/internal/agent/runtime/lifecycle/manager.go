@@ -272,6 +272,8 @@ type Manager struct {
 	remoteStatusPollInterval time.Duration
 	remoteStatusMu           sync.RWMutex
 	remoteStatusBySession    map[string]*RemoteStatus
+	// Orders in-flight status observations; see beginRemoteStatusObservation.
+	remoteStatusOrder        map[string]*remoteStatusOrder
 	remoteRecoveryMu         sync.Mutex
 	remoteRecoveryPending    map[string]*remoteRecoveryRetry
 	remoteRecoveryCursor     string

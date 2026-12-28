@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -378,33 +377,4 @@ func isZeroArchiveOID(oid string) bool {
 		}
 	}
 	return true
-}
-
-type limitedFileWriter struct {
-	file      *os.File
-	remaining int64
-	truncated bool
-}
-
-func newLimitedFileWriter(file *os.File, limit int64) *limitedFileWriter {
-	return &limitedFileWriter{file: file, remaining: limit}
-}
-
-func (w *limitedFileWriter) Write(data []byte) (int, error) {
-	if w.remaining <= 0 {
-		w.truncated = true
-		return len(data), io.ErrShortWrite
-	}
-	if int64(len(data)) > w.remaining {
-		written, err := w.file.Write(data[:w.remaining])
-		w.remaining = 0
-		w.truncated = true
-		if err != nil {
-			return written, err
-		}
-		return len(data), io.ErrShortWrite
-	}
-	written, err := w.file.Write(data)
-	w.remaining -= int64(written)
-	return written, err
 }

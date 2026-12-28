@@ -158,6 +158,7 @@ func TestKubernetesSandboxResumeRotatesControlTokenForReplacementPod(t *testing.
 	require.NoError(t, err)
 	require.NotEqual(t, first.Metadata[MetadataKeyKubernetesPodUID], resumed.Metadata[MetadataKeyKubernetesPodUID])
 	require.NotEqual(t, first.AuthToken, resumed.AuthToken)
+	require.True(t, resumed.ProvisionedEnvironment, "a replacement Pod keeps nothing from the earlier launch")
 
 	record, err := f.repo.GetKubernetesEnvironment(ctx, req.TaskEnvironmentID)
 	require.NoError(t, err)
@@ -194,6 +195,7 @@ func TestKubernetesSandboxResumeRotatesControlTokenForReplacementPod(t *testing.
 		require.NoError(t, err)
 		require.Equal(t, token, attached.AuthToken)
 		require.Equal(t, resumed.Metadata[MetadataKeyKubernetesPodUID], attached.Metadata[MetadataKeyKubernetesPodUID])
+		require.False(t, attached.ProvisionedEnvironment, "the Pod already served another launch")
 	})
 }
 

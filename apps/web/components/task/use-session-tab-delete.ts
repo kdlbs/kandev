@@ -10,9 +10,9 @@ type HandleDelete = (options?: RemoveSessionOptions) => Promise<boolean>;
 export function useSessionTabDelete(
   setConfirmDelete: SetConfirmDelete,
   handleDelete: HandleDelete,
+  hasDeleteButton: boolean,
 ) {
   const [deleteOrigin, setDeleteOrigin] = useState<DeleteOrigin>(null);
-  const [isDeletingFromTab, setIsDeletingFromTab] = useState(false);
 
   const handleCloseTab = useCallback(() => {
     setDeleteOrigin("tab");
@@ -28,16 +28,12 @@ export function useSessionTabDelete(
   );
 
   const handleConfirmDelete = useCallback(async () => {
-    const isTabDelete = deleteOrigin === "tab";
-    if (isTabDelete) setIsDeletingFromTab(true);
-
     try {
-      await handleDelete({ feedback: "toast" });
+      await handleDelete({ feedback: hasDeleteButton ? "tab" : "toast" });
     } finally {
-      if (isTabDelete) setIsDeletingFromTab(false);
       setDeleteOrigin(null);
     }
-  }, [deleteOrigin, handleDelete]);
+  }, [hasDeleteButton, handleDelete]);
 
   const handleMenuDelete = useCallback(() => {
     setDeleteOrigin("menu");
@@ -50,7 +46,6 @@ export function useSessionTabDelete(
     handleDeleteDialogOpenChange,
     handleConfirmDelete,
     handleMenuDelete,
-    isDeletingFromTab,
   };
 }
 
@@ -73,8 +68,9 @@ function useSessionMenuDelete(openMenuDelete: () => void) {
 export function useSessionTabDeleteControls(
   setConfirmDelete: SetConfirmDelete,
   handleDelete: HandleDelete,
+  hasDeleteButton: boolean,
 ) {
-  const deleteState = useSessionTabDelete(setConfirmDelete, handleDelete);
+  const deleteState = useSessionTabDelete(setConfirmDelete, handleDelete, hasDeleteButton);
   const menu = useSessionMenuDelete(deleteState.handleMenuDelete);
   return { deleteState, ...menu };
 }

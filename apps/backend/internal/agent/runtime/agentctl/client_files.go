@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -181,6 +182,9 @@ func (c *Client) RequestFileContent(ctx context.Context, path, repo string) (*Fi
 	if response.Error != "" {
 		if resp.StatusCode == http.StatusNotFound {
 			return nil, fmt.Errorf("%w: file content error: %s", ErrFileNotFound, response.Error)
+		}
+		if resp.StatusCode == http.StatusRequestEntityTooLarge || isLegacyTooLargeResponse(resp.StatusCode, response.Error) {
+			return nil, &types.FileTooLargeError{Size: response.Size}
 		}
 		return nil, fmt.Errorf("file content error: %s", response.Error)
 	}
@@ -495,4 +499,13 @@ func (c *Client) CopyFiles(ctx context.Context, repo string, entries []copyfiles
 		return &response, fmt.Errorf("copy-files error: %s", response.Error)
 	}
 	return &response, nil
+}
+
+// isLegacyTooLargeResponse recognizes a helper that predates the 413 status, which
+// reported an over-limit file as a 400 with one of its messages.
+func isLegacyTooLargeResponse(status int, message string) bool {
+	if status != http.StatusBadRequest {
+		return false
+	}
+	return message == types.LegacyFileTooLargeMessage || strings.HasPrefix(message, types.FileTooLargeMessagePrefix)
 }

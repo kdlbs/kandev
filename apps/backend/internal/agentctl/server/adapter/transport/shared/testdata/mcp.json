@@ -1,0 +1,6 @@
+[
+  {"agent":"codex-acp","meta":{"is_mcp_tool_call":true},"input":{"server":"kandev-rich-output","tool":"show_rich_output_kandev","arguments":{"title":"Sign in"}}},
+  {"agent":"cursor-acp","input":{"providerIdentifier":"kandev-rich-output","toolName":"show_rich_output_kandev","args":{"title":"Sign in"}}},
+  {"agent":"grok-acp","input":{"providerIdentifier":"kandev-rich-output","toolName":"show_rich_output_kandev","args":{"title":"Sign in"}}},
+  {"agent":"antigravity-acp","name":"call_mcp_tool","input":{"ServerName":"kandev-rich-output","ToolName":"show_rich_output_kandev","Arguments":{"title":"Sign in"}}}
+]

@@ -19,6 +19,8 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	ws "github.com/kandev/kandev/pkg/websocket"
+	"github.com/stretchr/testify/require"
 )
 
 func TestLoadAgentStreamReplayAddsTransportCursor(t *testing.T) {
@@ -654,4 +656,32 @@ func TestDeliveryAPICancelsCurrentSubmission(t *testing.T) {
 	if err != nil || len(events) != 1 || !events[0].Terminal || events[0].SubmissionID != submission.ID {
 		t.Fatalf("cancel terminal = %+v, %v; want exact retained outcome", events, err)
 	}
+}
+
+func TestCompletionGuidanceSettledReplay(t *testing.T) {
+	s, m, j := newDurableDeliveryTestServer(t)
+	ctx := t.Context()
+	msg := &ws.Message{ID: "first"}
+	req := PromptRequest{Text: "Review\n\nhello", WorkflowPrefix: "Review\n\n", PromptGeneration: 1}
+	id, resp := s.admitDurablePrompt(ctx, msg, req)
+	require.Nil(t, resp)
+	for _, state := range []journal.SubmissionState{journal.SubmissionAccepted, journal.SubmissionDispatching, journal.SubmissionCompleted} {
+		_, err := j.TransitionSubmission(ctx, id, state, time.Time{})
+		require.NoError(t, err)
+	}
+	req.WorkflowPrefix = "Analysis\n\n"
+	req.Text = req.WorkflowPrefix + "hello"
+	req.PromptGeneration = 2
+	_, resp = s.admitDurablePrompt(ctx, msg, req)
+	require.NotNil(t, resp)
+	require.Contains(t, string(resp.Payload), id)
+	req.Text += " changed"
+	_, resp = s.admitDurablePrompt(ctx, msg, req)
+	require.NotNil(t, resp)
+	require.NotContains(t, string(resp.Payload), id)
+	m.TrackDeliverySubmission("next", 3)
+	gen, sub, err := m.RichOutputBinding()
+	require.NoError(t, err)
+	require.Equal(t, uint64(3), gen)
+	require.Equal(t, "next", sub)
 }
