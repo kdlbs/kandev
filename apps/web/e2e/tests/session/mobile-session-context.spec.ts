@@ -284,7 +284,11 @@ test("shows Settings navigation and touch targets at the wide-phone breakpoint",
   await testPage.setViewportSize({ width: 915, height: 412 });
   await testPage.goto("/tasks");
   await testPage.getByTestId("app-nav-trigger").tap();
-  await testPage.getByTestId("mobile-customize-sidebar-button").tap();
+  await testPage.getByTestId("mobile-sidebar-customize").tap();
+  await testPage
+    .getByTestId("mobile-sidebar-customization")
+    .getByRole("button", { name: "Sidebar layout settings" })
+    .tap();
   await expect(testPage).toHaveURL(/\/settings\/preferences\/layouts\?tab=sidebar/);
 
   const settings = testPage.getByRole("link", { name: "Settings", exact: true });

@@ -21,7 +21,7 @@ export function TaskCreateDialogMobileHeader({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex min-h-12 items-center gap-2 border-b px-1 pt-[env(safe-area-inset-top)]">
+    <div className="flex min-h-[3.125rem] items-center gap-2 border-b px-1 pt-[env(safe-area-inset-top)]">
       <DialogClose asChild>
         <Button
           type="button"
@@ -38,13 +38,15 @@ export function TaskCreateDialogMobileHeader({
       </span>
       <Button
         type="button"
-        variant="outline"
-        className="min-h-11 shrink-0 gap-2 px-3"
+        variant="ghost"
+        className="min-h-11 shrink-0 px-0 hover:bg-transparent dark:hover:bg-transparent"
         onClick={onOptionsClick}
         aria-label={t("task:options")}
       >
-        <IconAdjustmentsHorizontal className="size-4" aria-hidden />
-        {t("task:options")}
+        <span className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 dark:bg-input/30 group-hover/button:bg-input/50">
+          <IconAdjustmentsHorizontal className="size-4" aria-hidden />
+          {t("task:options")}
+        </span>
       </Button>
     </div>
   );

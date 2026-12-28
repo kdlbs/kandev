@@ -122,18 +122,13 @@ test("saved views: phone List selects the saved view for its active workspace", 
     if (!headerBox || !chipBox || !firstTaskBox) return;
     expect(chipBox.height).toBeGreaterThanOrEqual(44);
     const face = await archivedChip.evaluate((element) => {
-      const style = getComputedStyle(element);
+      const style = getComputedStyle(element, "::after");
       const bounds = element.getBoundingClientRect();
       return {
-        className: element.className,
         height: bounds.height,
-        backgroundClip: style.backgroundClip,
-        borderTop: style.borderTopWidth,
-        borderBottom: style.borderBottomWidth,
-        paddingTop: style.paddingTop,
-        paddingBottom: style.paddingBottom,
-        top: bounds.top + Number.parseFloat(style.borderTopWidth),
-        bottom: bounds.bottom - Number.parseFloat(style.borderBottomWidth),
+        background: getComputedStyle(element).backgroundColor,
+        underlineHeight: style.height,
+        bottom: bounds.bottom - Number.parseFloat(style.bottom),
         edgeHitTest: [
           [bounds.left + 1, bounds.top + bounds.height / 2],
           [bounds.right - 1, bounds.top + bounds.height / 2],
@@ -159,28 +154,18 @@ test("saved views: phone List selects the saved view for its active workspace", 
     });
     expect(face.edgeHitTest).toEqual([true, true]);
     expect(face.height).toBe(44);
-    expect(face.bottom - face.top).toBe(36);
-    expect(face.backgroundClip).toBe("padding-box");
-    expect(face.top - headerBox.y - headerBox.height).toBeGreaterThanOrEqual(8);
+    expect(face.underlineHeight).toBe("2px");
+    expect(face.background).toBe("rgba(0, 0, 0, 0)");
+    expect(chipBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
     expect(firstTaskBox.y - face.bottom).toBeGreaterThanOrEqual(8);
 
     for (const width of [767]) {
       await testPage.setViewportSize({ width, height: 852 });
       await expect(archivedChip).toBeVisible();
-      const responsiveGeometry = await archivedChip.evaluate((element) => {
-        const bounds = element.getBoundingClientRect();
-        const style = getComputedStyle(element);
-        return {
-          height: bounds.height,
-          backgroundClip: style.backgroundClip,
-          borderTop: style.borderTopWidth,
-          borderBottom: style.borderBottomWidth,
-        };
-      });
-      expect(responsiveGeometry.height).toBe(44);
-      expect(responsiveGeometry.backgroundClip).toBe("padding-box");
-      expect(responsiveGeometry.borderTop).toBe("4px");
-      expect(responsiveGeometry.borderBottom).toBe("4px");
+      await expect(archivedChip).toHaveCSS("height", "44px");
+      expect(
+        await archivedChip.evaluate((element) => getComputedStyle(element, "::after").height),
+      ).toBe("2px");
     }
     await testPage.setViewportSize({ width: 768, height: 852 });
     await expect(tabs).toHaveCount(0);

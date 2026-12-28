@@ -305,7 +305,8 @@ describe("AppNavSheet navigation", () => {
     expect(workspaceHeader.compareDocumentPosition(screen.getByRole("navigation"))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(screen.getByTestId("mobile-customize-sidebar-button")).toBeTruthy();
+    const customize = screen.getByRole("button", { name: "Customize sidebar" });
+    expect(workspaceHeader.contains(customize)).toBe(true);
     expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
   });
 

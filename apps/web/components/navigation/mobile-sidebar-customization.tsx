@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { IconArrowUp, IconArrowDown, IconX } from "@tabler/icons-react";
+import { IconArrowUp, IconArrowDown, IconLayoutList, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
 import { Switch } from "@kandev/ui/switch";
@@ -31,10 +32,12 @@ export function MobileSidebarCustomization({
   nodes,
   catalog,
   onNavigate,
+  headerTarget,
 }: {
   nodes: ProjectedSidebarNode[];
   catalog: ShortcutCatalogEntry[];
   onNavigate: () => void;
+  headerTarget?: HTMLDivElement | null;
 }) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -42,16 +45,18 @@ export function MobileSidebarCustomization({
   const { mutate, preferences, enabled, status } = useSidebarCustomization(catalog);
   const fast = useAppStore((s) => s.userSettings.sidebarFastActionsEnabled);
   const style = useAppStore((s) => s.userSettings.sidebarNewTaskStyle);
+  if (headerTarget === null) return null;
   const busy = status === "saving";
-  return (
+  const drawer = (
     <DrawerNested open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>
         <Button
           variant="outline"
-          className="min-h-11 w-full"
+          className={cn("min-h-11 w-full", headerTarget && "gap-2 px-2.5")}
           disabled={!enabled}
           data-testid="mobile-sidebar-customize"
         >
+          {headerTarget && <IconLayoutList className="size-4" aria-hidden />}
           {t("settings:sidebarCustomize")}
         </Button>
       </DrawerTrigger>
@@ -103,6 +108,7 @@ export function MobileSidebarCustomization({
       </DrawerContent>
     </DrawerNested>
   );
+  return headerTarget ? createPortal(drawer, headerTarget) : drawer;
 }
 
 function CustomizationRows({

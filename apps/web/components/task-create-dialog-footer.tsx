@@ -44,7 +44,7 @@ function UpdateButton({
     <Button
       type="button"
       variant="default"
-      className="phone-action w-full cursor-pointer gap-1.5 md:w-auto"
+      className="w-full cursor-pointer gap-1.5 max-md:min-h-11 md:w-auto"
       disabled={
         isCreatingTask ||
         !hasTitle ||
@@ -95,7 +95,7 @@ function StartTaskMobileOptions({
         <Button
           type="button"
           variant="outline"
-          className="phone-action w-full cursor-pointer gap-1.5 md:hidden"
+          className="min-h-11 w-full cursor-pointer gap-1.5 md:hidden"
           disabled={altDisabled}
           onClick={onPlanModeAction}
           data-testid="mobile-plan-mode"
@@ -107,7 +107,7 @@ function StartTaskMobileOptions({
       <Button
         type="button"
         variant="outline"
-        className="phone-action w-full cursor-pointer gap-1.5 md:hidden"
+        className="min-h-11 w-full cursor-pointer gap-1.5 md:hidden"
         disabled={altDisabled}
         onClick={onAltAction}
         data-testid="mobile-create-without-agent"
@@ -160,7 +160,7 @@ function StartTaskOverflowOptions({
           aria-label={t("kanban:moreOptions")}
           className={
             compactPhone
-              ? "phone-action ml-1 flex h-11 w-11 flex-none cursor-pointer items-center justify-center border-l border-primary-foreground/20 p-0"
+              ? "ml-1 flex size-11 flex-none cursor-pointer items-center justify-center p-0"
               : "-ml-px hidden h-full cursor-pointer rounded-l-none border-l border-primary-foreground/20 px-2 md:flex"
           }
           disabled={disabled}
@@ -222,7 +222,7 @@ function StartTaskSplitButton({
         <Button
           type="submit"
           variant="default"
-          className="phone-action min-w-0 flex-1 cursor-pointer gap-1.5 md:rounded-r-none md:border-r-0"
+          className={`min-w-0 flex-1 cursor-pointer gap-1.5 max-md:min-h-11 ${compactPhone ? "" : "md:rounded-r-none md:border-r-0"}`}
           disabled={disabled}
           data-testid="submit-start-agent"
         >
@@ -274,14 +274,14 @@ function DefaultSubmitButton({
   const { t } = useTranslation();
   const planModeStyle =
     isCreateMode && !hasDescription
-      ? "bg-blue-600 border-blue-500 text-white hover:bg-blue-700 hover:text-white"
+      ? "bg-blue-600 text-white hover:bg-blue-700 hover:text-white"
       : "";
 
   return (
     <Button
       type="submit"
       variant="default"
-      className={`phone-action w-full cursor-pointer gap-1.5 md:w-auto ${planModeStyle}`}
+      className={`w-full cursor-pointer gap-1.5 max-md:min-h-11 md:w-auto ${planModeStyle}`}
       disabled={
         disabled || isCreatingSession || isCreatingTask || (isSessionMode ? !hasDescription : false)
       }
@@ -612,7 +612,7 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
           variant="outline"
           onClick={onCancel}
           disabled={isCreatingSession || isCreatingTask}
-          className={`phone-action cursor-pointer border-0 md:w-auto md:border ${compactPhone ? "w-auto shrink-0 px-3" : "w-full"}`}
+          className={`cursor-pointer max-md:min-h-11 md:w-auto ${compactPhone ? "w-auto shrink-0 px-3" : "w-full"}`}
           data-testid="submit-cancel"
         >
           {t("common:cancel")}

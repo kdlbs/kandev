@@ -67,7 +67,7 @@ async function expectTargetStep(
 }
 
 /**
- * Verifies phone progression leads the utility row, stays contained when crowded, and moves the task.
+ * Verifies the trailing phone workflow action stays contained and moves the task.
  * @covers AC-UI-COMPOSER-ACTION-WRAP-001.2, .3, .4
  */
 test("keeps the mobile workflow action inline with the utilities and moves the task", async ({

@@ -393,7 +393,7 @@ export function MobilePanelArea({
       ref={contentRef}
       tabIndex={-1}
       data-testid="mobile-task-view-content"
-      className="flex flex-col outline-none"
+      className={`flex flex-col outline-none ${currentMobilePanel === "chat" ? "bg-card" : ""}`}
       style={{
         paddingTop: topPadding,
         paddingBottom: needsChatClearance

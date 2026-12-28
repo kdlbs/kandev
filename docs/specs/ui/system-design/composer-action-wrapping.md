@@ -12,17 +12,9 @@ owners:
 
 ## Boundary and evidence
 
-This presentation contract is owned by UI; Tasks continues to own movement,
-eligibility, preview, and options. The phone screenshot published for PR #4372
-showed the workflow action below the transcript utility icons. The 2026-10-14
-user correction places it above those icons while retaining right alignment.
-
-`ChatStatusBarActions` in
-`apps/web/components/task/chat/chat-status-bar.tsx` previously rendered
-`ChatStatusBarRightControls` before `WorkflowMoveProceedButton`. Both wrapping
-containers became `display: contents` below 768px, placing their children in
-the status tray's flex flow. An auto margin aligned the trailing action right;
-it could not place it on a preceding row.
+UI owns this presentation contract. Tasks owns movement, eligibility, preview,
+and options. The 2026-12-28 phone review places the workflow action at the
+trailing edge beside the transcript controls.
 
 ## Requirement mapping
 
@@ -32,23 +24,19 @@ it could not place it on a preceding row.
 
 ## Responsive action group
 
-Use `useResponsiveBreakpoint().isMobile`, whose boundary is 768px, to select
-the action/control order. Render one keyed workflow button and one keyed utility
-group under the same action-group parent. Phones place the button first; wider
-viewports retain utilities first. Keep component identity during resize and do
-not mount duplicate mobile/desktop workflow buttons or stateful disclosures.
+Use `useResponsiveBreakpoint().isMobile` to select the wrapping composition.
+Render one workflow button after the utility group on every viewport. The same
+components retain their identity and disclosure state during resize.
 
 Before Task 03, the phone wrappers forced both actions and utilities to full
 width. This prevented status icons from sharing a line with utilities, even
 when all targets fit. Task 03 revises containment, not workflow eligibility.
 
-Compose status items, the workflow action, and utilities under one stable layout
-owner in `ChatStatusBar`. Keep keyed instances across responsive ordering.
-On phones place the workflow action first in the same wrapping flow as status
-items and utilities; its wrapper is `display: contents`, so it no longer forces
-a full-width row. On wider screens
-retain status, utilities, and workflow order. Extract a local presentation
-component if needed to keep `ChatStatusBar` within repository size limits.
+Compose status items, utilities, and the workflow action under one layout owner
+in `ChatStatusBar`. On phones the utilities and workflow action share an
+end-aligned flex group. The group wraps below a terminal notice, and long action
+labels can wrap within the group. On wider screens, the same controls
+participate directly in the outer wrapping flow.
 
 Give the phone status group its natural width, with bounded internal wrapping.
 Give the utility group natural width, a trailing auto margin, and bounded
@@ -84,8 +72,8 @@ Keep contained label wrapping and pointer-specific disclosure behavior.
 - Exemplar: the shipped [mobile task action bar](mobile-task-action-bar.md)
   contributes readable notices, complete-control wrapping, and reachable
   utilities. `PassthroughStatusRow` supplies bounded end justification.
-- Hierarchy: one shared row (next-step action, status, terminal notice, then
-  utilities and any touch selection action), then composer input. Status and utility controls wrap downward
+- Hierarchy: status and any terminal notice, then utilities and the next-step
+  action at the right edge, followed by the composer input. Controls wrap downward
   when their complete touch targets do not fit.
 - Surface: inline tray, because progression and transcript navigation are
   frequent actions. No additional overlay is needed to locate the action.
@@ -101,10 +89,9 @@ Keep contained label wrapping and pointer-specific disclosure behavior.
 
 Revise `expectComposerActionLayout` in
 `apps/web/e2e/tests/workflow/composer-action-layout-helpers.ts`. Below 768px,
-the workflow button leads the shared row: when targets fit (`wrapped: false`),
-its vertical center matches the visible utility buttons and it ends before the
-first utility; when controls wrap, require that it overlaps no visible utility
-button. Keep it inside the toolbar content bounds. Continue measuring actual
+the workflow button follows the utilities and stays at the right edge. When
+targets fit (`wrapped: false`), its vertical center matches the utility buttons.
+Wrapped controls stay within the toolbar bounds without overlap. Measure actual
 utility bounds, not just wrapper boxes, and verify containment, 44px hit
 dimensions, center-point reachability, and document overflow. Wider wrap cases
 retain the previous trailing-line oracle and right alignment; wide desktop
@@ -131,9 +118,8 @@ disclosures, and exercise transcript navigation after wrapping.
 ## Compatibility and delivery
 
 Preserve `shouldShowProceed`, props, test IDs, callbacks, preview/options
-surfaces, and terminal-notice eligibility. Status icons move below the workflow
-action on phones to share space with utilities. No copy, API, storage, or
-localization changes are needed. The passthrough composer retains its composition.
+surfaces, and terminal-notice eligibility. The placement uses the existing
+labels and workflow state. The passthrough composer retains its composition.
 `ComposerCIStatus` remains standalone when `ComposerDisclosureContext.enabled`
 is true. Threads auto-hide visibility is a separate contract.
 

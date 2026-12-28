@@ -87,6 +87,8 @@ export function AppNavSheet(props: AppNavSheetProps) {
   const inOffice = useInOffice();
   const workspace = useActiveNavigationWorkspace();
   const [localOpen, setLocalOpen] = useState(false);
+  const [sidebarCustomizationTarget, setSidebarCustomizationTarget] =
+    useState<HTMLDivElement | null>(null);
   const open = props.open ?? localOpen;
   const setOpen = useCallback(
     (next: boolean) => {
@@ -135,7 +137,12 @@ export function AppNavSheet(props: AppNavSheetProps) {
           props.onMenuClosed?.(opener.current);
         }}
         trigger={<AppNavTrigger ref={opener} aria-expanded={open} />}
-        mobileHeader={<MobileNavigationHeader close={close} />}
+        mobileHeader={
+          <MobileNavigationHeader
+            close={close}
+            sidebarCustomizationRef={setSidebarCustomizationTarget}
+          />
+        }
       >
         <AppNavMenuContents
           isMobile={isMobile}
@@ -150,6 +157,7 @@ export function AppNavSheet(props: AppNavSheetProps) {
           pluginActions={pluginActions}
           controls={controls}
           returnFocusRef={opener}
+          sidebarCustomizationTarget={isMobile ? sidebarCustomizationTarget : undefined}
         />
       </AppNavSurface>
       {controls.dialogs}
@@ -170,6 +178,7 @@ function AppNavMenuContents({
   pluginActions,
   controls,
   returnFocusRef,
+  sidebarCustomizationTarget,
 }: {
   isMobile: boolean;
   open: boolean;
@@ -183,6 +192,7 @@ function AppNavMenuContents({
   pluginActions?: ReactNode;
   controls: ReturnType<typeof useAppNavDialogs>;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
+  sidebarCustomizationTarget?: HTMLDivElement | null;
 }) {
   return (
     <>
@@ -196,6 +206,7 @@ function AppNavMenuContents({
           <AppNavSections
             onNavigate={close}
             phoneNavigation={isMobile}
+            sidebarCustomizationTarget={sidebarCustomizationTarget}
             omitDestinations={navigationOmissions(isMobile, omitDestinations)}
             quickActions={
               <NavigationQuickActions
@@ -297,8 +308,16 @@ function NavigationWorkspacePicker({ close }: { close: () => void }) {
   );
 }
 
-function MobileNavigationHeader({ close }: { close: () => void }) {
+function MobileNavigationHeader({
+  close,
+  sidebarCustomizationRef,
+}: {
+  close: () => void;
+  sidebarCustomizationRef: (element: HTMLDivElement | null) => void;
+}) {
   const { t } = useTranslation();
+  const hasSidebarLayout = useHasSavedSidebarLayout();
+  const integratedControl = useIntegratedControl();
   return (
     <DrawerHeader className="shrink-0 border-b border-border/70 px-4 pb-3 pt-4 text-left">
       <DrawerTitle className="sr-only">{t("common:menu")}</DrawerTitle>
@@ -309,18 +328,22 @@ function MobileNavigationHeader({ close }: { close: () => void }) {
         <div className="min-w-0 flex-1">
           <NavigationWorkspacePicker close={close} />
         </div>
-        <Button
-          asChild
-          type="button"
-          variant="outline"
-          className="min-h-11 shrink-0 gap-2 px-2.5"
-          data-testid="mobile-customize-sidebar-button"
-        >
-          <Link href={SIDEBAR_LAYOUT_TAB_HREF} onClick={close}>
-            <IconLayoutList className="size-4 shrink-0" aria-hidden />
-            <span>{t("settings:sidebarCustomize")}</span>
-          </Link>
-        </Button>
+        {hasSidebarLayout && !integratedControl?.active ? (
+          <div className="shrink-0" ref={sidebarCustomizationRef} />
+        ) : (
+          <Button
+            asChild
+            type="button"
+            variant="outline"
+            className="min-h-11 shrink-0 gap-2 px-2.5"
+            data-testid="mobile-customize-sidebar-button"
+          >
+            <Link href={SIDEBAR_LAYOUT_TAB_HREF} onClick={close}>
+              <IconLayoutList className="size-4 shrink-0" aria-hidden />
+              <span>{t("settings:sidebarCustomize")}</span>
+            </Link>
+          </Button>
+        )}
         <DrawerClose asChild>
           <Button
             type="button"

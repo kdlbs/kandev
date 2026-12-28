@@ -136,6 +136,7 @@ type AppNavSectionsProps = {
   taskNavigation?: ReactNode;
   quickActions?: ReactNode;
   phoneNavigation?: boolean;
+  sidebarCustomizationTarget?: HTMLDivElement | null;
   controls: AppNavDialogControls;
 };
 
@@ -156,6 +157,7 @@ export function AppNavSections({
   taskNavigation,
   quickActions,
   phoneNavigation = false,
+  sidebarCustomizationTarget,
   controls,
 }: AppNavSectionsProps) {
   const { t } = useTranslation();
@@ -170,6 +172,7 @@ export function AppNavSections({
           omitDestinations={omitDestinations}
           quickActions={quickActions}
           homeCoversListings={phoneNavigation}
+          sidebarCustomizationTarget={sidebarCustomizationTarget}
         />
       ) : (
         !omit.has("primary") && (
