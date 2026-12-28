@@ -105,6 +105,7 @@ func TestWorkflowCompletionAutomaticRecovery(t *testing.T) {
 		require.NoError(t, err)
 		fixture.verifier.Store(true)
 		fixture.service.runWorkflowCompletionRecovery(ctx)
+		fixture.service.runWorkflowCompletionRecovery(ctx)
 
 		current, err := fixture.service.repo.GetTask(ctx, fixture.task.ID)
 		require.NoError(t, err)

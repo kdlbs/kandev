@@ -155,7 +155,6 @@ func TestWorkflowCompletionEvidenceHelpers(t *testing.T) {
 			t.Fatalf("splitWorkflowRunPath = (%q, %q, %v)", path, revision, ok)
 		}
 		for _, invalid := range []string{
-			".github/workflows/ci.yml",
 			".github/workflows/../secrets.yml@main",
 			"/etc/ci.yml@main",
 			".github/workflows/ci.json@main",

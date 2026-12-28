@@ -680,6 +680,9 @@ func (c *PATClient) ListCheckRuns(ctx context.Context, owner, repo, ref string) 
 		checkRunsRaw = append(checkRunsRaw, page.CheckRuns...)
 		endpoint = next
 	}
+	if workflowCompletionReadBudgetActive(ctx) {
+		return completionStatusContexts(ctx, c, owner, repo, ref, checkRunsRaw)
+	}
 	var statusResult struct {
 		Statuses []ghStatusContext `json:"statuses"`
 	}
@@ -737,6 +740,9 @@ func (c *PATClient) ListWorkflowRunJobs(ctx context.Context, owner, repo string,
 		next, err := c.getPaginated(ctx, endpoint, &page)
 		if err != nil {
 			return nil, err
+		}
+		if page.Jobs == nil && workflowCompletionReadBudgetActive(ctx) {
+			return nil, fmt.Errorf("GitHub omitted workflow jobs")
 		}
 		jobs = append(jobs, convertRawWorkflowJobs(page.Jobs)...)
 		endpoint = next
