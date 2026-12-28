@@ -7,7 +7,7 @@ Use one `scripts/pr-await` process. Do not run `pr-state` on a timer.
 
 ## Before full CI admission
 
-When the repository enables review-first CI, use
+For label-only direct PR verification, use
 `scripts/pr-await <PR> --mode quick-checks --format json` during Review,
 after correction pushes and before requesting full CI. After draft promotion,
 also pass `--after-ready` for the [registration window](#after-marking-ready).
@@ -23,7 +23,7 @@ confirmed. Resolve that blocker before relying on a successful status.
 Verify the actual label event, run and tested revision before acting. Never
 infer permission or trigger a duplicate run from a missing admission marker.
 
-Delivery follows the [admission procedure](../../feature-workflow/references/ci.md#review-first-full-verification).
+Delivery follows the [admission procedure](../../feature-workflow/references/ci.md#label-only-full-verification).
 Once admitted, switch to the default full waiter. Only full verification
 can establish delivery readiness.
 
@@ -70,7 +70,7 @@ continue with one default all-terminal waiter while investigating. Combine
 confirmed findings before pushing. Never treat an early exit as final
 coverage. Preserve explicit holds, deadlines and post-ready registration.
 
-For review-first CI, keep the exact `Review-first Full CI` run ID and current
+For label-only verification, keep the exact `Review-first Full CI` run ID and current
 PR head alongside the current PR merge SHA. A run's `head_sha` identifies the
 immutable PR source head; verify its `pull_requests` association identifies the
 same PR and source head. A successful `Verify tested revision <github.sha>` step

@@ -84,7 +84,7 @@ jobs:
       impact: ${{ steps.impact.outputs.impact }}
       run: ${{ steps.detect.outputs.run }}
       sidebar_resources: ${{ steps.detect.outputs.sidebar_resources }}
-      full: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+      full: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
       quick_reuse_base_sha: ${{ steps.quick-reuse.outputs.base_sha }}
       quick_reuse_image_digest: ${{ steps.quick-reuse.outputs.image_digest }}
       reuse_static_checks: ${{ steps.quick-reuse-decision.outputs.reused }}
@@ -232,7 +232,6 @@ jobs:
       - name: Resolve quick reuse inputs
         id: quick-reuse
         if: >-
-          (inputs.full_suite == true || vars.KANDEV_REVIEW_FIRST_CI == 'true') &&
           github.event_name == 'pull_request' &&
           steps.detect.outputs.run == 'true' &&
           fromJSON(steps.plan.outputs.plan).static_checks_runner == 'ubuntu-latest'
@@ -262,7 +261,7 @@ jobs:
           INPUT_FULL_SUITE: ${{ inputs.full_suite }}
           QUICK_REUSE_PLAN: ${{ steps.plan.outputs.plan }}
           RUN_REQUIRED: ${{ steps.detect.outputs.run }}
-          FULL_REQUIRED: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+          FULL_REQUIRED: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
           QUICK_REUSE_IMAGE_DIGEST: ${{ steps.quick-reuse.outputs.image_digest }}
           QUICK_REUSE_BASELINE_SHA: ${{ steps.quick-reuse.outputs.base_sha }}
         run: python3 -I .github/scripts/full-ci-gate.py --quick-reuse-consumer backend
@@ -522,7 +521,6 @@ jobs:
       - name: Quick reuse inputs v1;kind=backend;run=${{ github.run_id }};attempt=${{ github.run_attempt }};base=${{ needs.changes.outputs.quick_reuse_base_sha }};image=${{ needs.changes.outputs.quick_reuse_image_digest }};platform=${{ runner.os }}-${{ runner.arch }};ref=${{ github.head_ref }}
         if: >-
           success() &&
-          vars.KANDEV_REVIEW_FIRST_CI == 'true' &&
           github.event_name == 'pull_request' &&
           inputs.full_suite != true &&
           needs.changes.outputs.run == 'true' &&
@@ -1166,7 +1164,7 @@ jobs:
   # without appearing anywhere in the ruleset. `postgres-boot` and
   # `test-windows` were outside it before this workflow became a gate.
   test:
-    name: ${{ inputs.full_suite && 'Backend suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'Backend quick checks' || 'Run Backend Tests') }}
+    name: ${{ inputs.full_suite && 'Backend suite verdict' || (github.event_name == 'pull_request' && 'Backend quick checks' || 'Run Backend Tests') }}
     runs-on: ${{ fromJSON(needs.changes.outputs.plan || '{"test_runner":"ubuntu-latest"}').test_runner }}
     needs:
       - changes

@@ -76,8 +76,9 @@ On a mismatch disable observation, let queued observations drain and
 recheck the PR and attempt history. For any lost current work restore
 quick evidence and obtain explicit authorization before retrying Full CI.
 Never treat a proposal as permission to cancel or as proof of saved time.
-Keep the GitHub App-bound `Full CI Gate` status required on `main`
-throughout rollout and rollback while review-first CI is enabled.
+Keep the GitHub App-bound `Full CI Gate` status required on `main` alongside
+the six existing required contexts. Direct PR workflows always use the quick
+route; only `run-full-ci` admits the expensive PR suites.
 
 #### Merged direct cleanup rollout
 
@@ -145,29 +146,32 @@ If nothing starts after six green checks:
   merge, the earlier checks no longer cover it: update the PR branch.
 - A fork run held for approval needs a maintainer.
 - Otherwise check the `Find a labeled PR's waiting Full CI run` step of the
-  latest `Full CI Gate` run, then re-run the refused `Review-first Full CI`
-  run by hand. Admission decides again.
+  latest `Full CI Gate` run, then re-run the refused `Review-first Full CI` run by
+  hand. Admission decides again.
 
-#### Review-first rollout on Kandev PRs
+#### Label-only verification on Kandev PRs
 
-1. After the workflows land on `main`, leave `KANDEV_REVIEW_FIRST_CI` unset.
-   Keep all six existing required checks. Observe `Full CI Gate` alongside
-   automatic CI on real PRs; compare the source head, tested merge revision,
-   publisher and actual job results. A PR introducing the workflows cannot
-   prove default-branch publication. Record unobserved cases as outstanding.
-2. Check the effective rules and event policy. Before switching modes, require
-   `Full CI Gate` from the verified publisher in addition to existing checks.
-   Confirm it blocks unverified heads. Stop if origin or enforcement is
-   ambiguous. Do not loosen protections to make a PR mergeable.
-3. Only with maintainer authorization, enable `KANDEV_REVIEW_FIRST_CI=true`,
-   apply the feature-step instructions and follow the first reviewed PRs.
-   Check one `run-full-ci` request per reviewed candidate, quick-check names,
-   holds, retries and fresh proof after a push. Observe existing contributor
-   PRs and merge groups as they occur; do not create a fork or synthetic PR,
-   force failures, or dismiss real approvals for a test.
-4. On missing, stale or incorrect evidence, pause merges and restore automatic
-   CI first. Refresh affected branches and verify all six current checks and
-   gate results before resuming. Never remove protection as a shortcut.
+1. Keep the six existing required contexts and `Full CI Gate` required on
+   `main`. Every direct PR runs applicable quick checks regardless of draft
+   state, fork status or repository variables. The direct suite contexts are
+   `Backend quick checks`, `Frontend quick checks` and `E2E quick checks`.
+   `Run Backend Tests`, `Frontend Tests Passed` and `E2E Tests Passed` come
+   only from an admitted full set. Without one they stay unreported and
+   `Full CI Gate` stays pending, so the pull request cannot merge.
+2. After review, add the exact `run-full-ci` label to request expensive PR
+   verification. `safe-to-review` and other labels do not request Full CI.
+   Admission starts one full set once all six exact quick checks pass on the
+   current tested merge. A label added early stays active until those checks
+   finish.
+3. Keep the label for later pushes if each new candidate should receive Full
+   CI automatically. A labeled push can start Full CI as soon as its six quick
+   checks pass, before renewed review finishes. Remove the label to stop future
+   sets. A push invalidates old quick and full evidence; the new candidate must
+   pass its own six checks.
+4. A fork run held for approval needs a maintainer's ordinary GitHub approval.
+   Do not use privileged events to bypass the hold. If admission or status
+   publication is ambiguous, reconcile from the trusted `main` workflow and
+   confirm the current source head and tested merge SHA before relying on it.
 
 Use `gh api repos/kdlbs/kandev/rules/branches/main` and
 `scripts/pr-state --summary <PR>` to compare the live rules and candidate.

@@ -36,8 +36,8 @@ MERGED_CLEANUP_READBACK_MAX_POLLS = 16
 MERGED_CLEANUP_READBACK_INTERVAL_SECONDS = 2
 GITHUB_HOSTED_RUNNER_LABELS = frozenset({"ubuntu-latest", "windows-latest"})
 CLEANUP_SAFE_DEFINITION_BLOBS = {
-    ".github/workflows/backend-tests.yml": "5816d05edae858be40aa462863fd7b4736a9823c",
-    ".github/workflows/e2e-tests.yml": "ca7866a9afe60dfe7fe8ea83b83959f3e99601fc",
+    ".github/workflows/backend-tests.yml": "aa0db9e29f2af7a6a36e5b3b1ee51da46fd8e440",
+    ".github/workflows/e2e-tests.yml": "19e1d345d2fac69c1235c97f1c5f261140334de4",
     ".github/actions/plan-external-runners/action.yml": "3a5696884b9f2aa2e0fb005acb47f22b83b3bdc0",
     ".github/scripts/runner-plan.py": "439653b1c4d14523d456824432ee2464245d7c88",
     ".github/scripts/ci-shadow.py": "f0d68e116b07f920c2d2256b1045e46c3545d587",
@@ -71,7 +71,7 @@ LEGACY_QUICK_CHECKS = (
     WorkflowCheck("frontend-tests.yml", "Frontend Tests Passed"),
     WorkflowCheck("e2e-tests.yml", "E2E Tests Passed"),
 )
-REVIEW_FIRST_QUICK_CHECKS = (
+DIRECT_QUICK_CHECKS = (
     WorkflowCheck("backend-tests.yml", "Backend quick checks"),
     WorkflowCheck("frontend-tests.yml", "Frontend quick checks"),
     WorkflowCheck("e2e-tests.yml", "E2E quick checks"),
@@ -116,6 +116,9 @@ REVIEW_SIGNAL_HOLD_DESCRIPTIONS = frozenset({
     REVIEW_SIGNAL_FAILED_DESCRIPTION,
     REVIEW_SIGNAL_HOLD_UNVERIFIED_DESCRIPTION,
 })
+GITHUB_APPROVAL_PENDING_DESCRIPTION = (
+    "A maintainer must approve this GitHub Actions run to resume the quick checks."
+)
 CANDIDATE_REVISION_STEP_PREFIX = "Verify tested revision "
 WORKFLOW_DEFINITION_STEP_PREFIX = "Verify workflow definition revision "
 FULL_CI_CHILD_WORKFLOWS = (
@@ -1403,9 +1406,8 @@ def evaluate_full_ci_jobs(
     return Decision("success", "Full CI passed all applicable suites for the current candidate.", target_url)
 
 
-def checks_for_pull(review_first: bool) -> tuple[WorkflowCheck, ...]:
-    primary = REVIEW_FIRST_QUICK_CHECKS if review_first else LEGACY_QUICK_CHECKS
-    return (*primary, *COMMON_QUICK_CHECKS)
+def checks_for_pull() -> tuple[WorkflowCheck, ...]:
+    return (*DIRECT_QUICK_CHECKS, *COMMON_QUICK_CHECKS)
 
 
 def evaluate_job(
@@ -1421,6 +1423,8 @@ def evaluate_job(
 
     run = runs[0]
     target_url = run.get("html_url")
+    if run.get("conclusion") == "action_required":
+        return Decision("pending", GITHUB_APPROVAL_PENDING_DESCRIPTION, target_url)
     jobs = api.list_jobs(run)
     job = job_by_name(jobs, check.job)
     if job is None:
@@ -1531,7 +1535,7 @@ def combine_checks(decisions: list[Decision]) -> Decision:
     return Decision("success", "All required checks passed for the current candidate.")
 
 
-def evaluate_pull(api: GateApi, pull: dict[str, Any], review_first: bool) -> Decision:
+def evaluate_pull(api: GateApi, pull: dict[str, Any]) -> Decision:
     if pull.get("state") != "open":
         return Decision("pending", "The pull request is closed; no current candidate is eligible.")
     if pull.get("base", {}).get("ref") != DEFAULT_BRANCH:
@@ -1543,21 +1547,24 @@ def evaluate_pull(api: GateApi, pull: dict[str, Any], review_first: bool) -> Dec
         return Decision("pending", "Waiting for GitHub to prepare the current pull request merge revision.", pull.get("html_url"))
 
     event = "pull_request"
-    quick_checks = checks_for_pull(review_first)
+    quick_checks = checks_for_pull()
     decisions = [evaluate_job(api, check, tested_sha, event, pull) for check in quick_checks]
-    if review_first:
-        pending_quick = (
-            next((item for item in decisions if item.state == "pending"), None)
-            if not any(item.state in {"failure", "error"} for item in decisions)
-            else None
+    pending_quick = (
+        next((item for item in decisions if item.state == "pending"), None)
+        if not any(item.state in {"failure", "error"} for item in decisions)
+        else None
+    )
+    if pending_quick is not None:
+        branch_advice = (
+            "" if pending_quick.description == GITHUB_APPROVAL_PENDING_DESCRIPTION
+            else " If its run is done, update the branch."
         )
-        if pending_quick is not None:
-            return Decision(
-                "pending",
-                f"{pending_quick.description} If its run is done, update the branch.",
-                pending_quick.target_url,
-            )
-        decisions.append(evaluate_full_ci(api, pull, tested_sha))
+        return Decision(
+            "pending",
+            f"{pending_quick.description}{branch_advice}",
+            pending_quick.target_url,
+        )
+    decisions.append(evaluate_full_ci(api, pull, tested_sha))
     return combine_checks(decisions)
 
 
@@ -1577,7 +1584,6 @@ def evaluate_merge_group(api: GateApi, sha: str) -> Decision:
 def reconcile_pull(
     api: GateApi,
     number: int,
-    review_first: bool,
     expected_head_sha: str | None = None,
     *,
     cancel_obsolete_runs: bool = True,
@@ -1601,10 +1607,10 @@ def reconcile_pull(
             if forced_decision is not None:
                 decision = forced_decision
             elif allow_manual_review_recovery:
-                decision = evaluate_pull(api, pull, review_first)
+                decision = evaluate_pull(api, pull)
             else:
                 held_decision = review_signal_hold(api, head_before)
-                decision = held_decision or evaluate_pull(api, pull, review_first)
+                decision = held_decision or evaluate_pull(api, pull)
         except GateError as error:
             decision = Decision(
                 "error",
@@ -2862,7 +2868,7 @@ def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str) -> De
     if len(parents) != 2 or parents[1] != pull["head"]["sha"]:
         return stale
 
-    for check in checks_for_pull(True):
+    for check in checks_for_pull():
         decision = evaluate_job(api, check, tested_sha, "pull_request", pull)
         if decision.state != "success":
             return decision
@@ -3065,7 +3071,7 @@ def waiting_full_ci_run(api: GateApi, pull: dict[str, Any], tested_sha: str) -> 
 
 def find_waiting_run(api: GitHubApi, event_run: dict[str, Any]) -> tuple[int, int] | None:
     """Select the exact run attempt to start after a verification workflow completes."""
-    checks = checks_for_pull(True)
+    checks = checks_for_pull()
     path = workflow_path(event_run.get("path"), repository_name(api))
     names = {FULL_CI_WORKFLOW, *(check.workflow for check in checks)}
     if event_run.get("event") != "pull_request" or path not in {f".github/workflows/{name}" for name in names}:
@@ -3130,7 +3136,6 @@ def main() -> int:
     owner, repo = repository.split("/", 1)
     api = GitHubApi(owner, repo, token, os.environ.get("GITHUB_API_URL", "https://api.github.com"))
     event_name = os.environ.get("GITHUB_EVENT_NAME", "")
-    review_first = os.environ.get("KANDEV_REVIEW_FIRST_CI") == "true"
     server_url = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
     review_pull_number = review_signal_pull_number(
         os.environ.get("GITHUB_REVIEW_SIGNAL_PULL_NUMBER")
@@ -3148,7 +3153,7 @@ def main() -> int:
 
     if sys.argv[1:] == ["--find-waiting-run"]:
         event_run = event_workflow_run(event)
-        if not review_first or event_name != "workflow_run" or event_run is None:
+        if event_name != "workflow_run" or event_run is None:
             return 0
         api.strict_history = True
         found = find_waiting_run(api, event_run)
@@ -3219,7 +3224,6 @@ def main() -> int:
         decision = reconcile_pull(
             api,
             number,
-            review_first,
             expected_status_target,
             cancel_obsolete_runs=False,
         )
@@ -3256,7 +3260,6 @@ def main() -> int:
             decision = reconcile_pull(
                 api,
                 number,
-                review_first,
                 expected_status_target,
                 cancel_obsolete_runs=False,
                 forced_decision=(
@@ -3294,7 +3297,6 @@ def main() -> int:
                 decision = reconcile_pull(
                     api,
                     number,
-                    review_first,
                     expected_status_target,
                     cancel_obsolete_runs=False,
                 )
@@ -3304,7 +3306,6 @@ def main() -> int:
             decision = reconcile_pull(
                 api,
                 number,
-                review_first,
                 expected_status_target,
                 cancel_obsolete_runs=False,
                 allow_manual_review_recovery=True,

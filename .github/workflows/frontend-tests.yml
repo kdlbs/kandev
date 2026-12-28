@@ -72,7 +72,7 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       run: ${{ steps.detect.outputs.run }}
-      full: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+      full: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
       timing_digest: ${{ steps.timing-snapshot.outputs.digest }}
       timing_run_id: ${{ steps.timing-snapshot.outputs.run_id }}
       timing_attempt: ${{ steps.timing-snapshot.outputs.attempt }}
@@ -196,7 +196,6 @@ jobs:
       - name: Resolve quick reuse inputs
         id: quick-reuse
         if: >-
-          (inputs.full_suite == true || vars.KANDEV_REVIEW_FIRST_CI == 'true') &&
           github.event_name == 'pull_request' &&
           steps.detect.outputs.run == 'true' &&
           fromJSON(steps.plan.outputs.plan).frontend_runner == 'ubuntu-latest'
@@ -228,7 +227,7 @@ jobs:
           INPUT_FULL_SUITE: ${{ inputs.full_suite }}
           QUICK_REUSE_PLAN: ${{ steps.plan.outputs.plan }}
           RUN_REQUIRED: ${{ steps.detect.outputs.run }}
-          FULL_REQUIRED: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+          FULL_REQUIRED: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
           QUICK_REUSE_IMAGE_DIGEST: ${{ steps.quick-reuse.outputs.image_digest }}
           QUICK_REUSE_BASELINE_SHA: ${{ steps.quick-reuse.outputs.base_sha }}
         run: python3 -I .github/scripts/full-ci-gate.py --quick-reuse-consumer frontend
@@ -568,7 +567,6 @@ jobs:
       - name: Quick reuse inputs v1;kind=frontend;run=${{ github.run_id }};attempt=${{ github.run_attempt }};base=${{ needs.changes.outputs.quick_reuse_base_sha }};image=${{ needs.changes.outputs.quick_reuse_image_digest }};platform=${{ runner.os }}-${{ runner.arch }};ref=${{ github.head_ref }}
         if: >-
           success() &&
-          vars.KANDEV_REVIEW_FIRST_CI == 'true' &&
           github.event_name == 'pull_request' &&
           inputs.full_suite != true &&
           needs.changes.outputs.run == 'true' &&
@@ -698,7 +696,7 @@ jobs:
   # frontend verification jobs above are correctly skipped, so the merge queue
   # always has a conclusion to read instead of a check that stays pending.
   frontend-gate:
-    name: ${{ inputs.full_suite && 'Frontend suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'Frontend quick checks' || 'Frontend Tests Passed') }}
+    name: ${{ inputs.full_suite && 'Frontend suite verdict' || (github.event_name == 'pull_request' && 'Frontend quick checks' || 'Frontend Tests Passed') }}
     runs-on: ${{ fromJSON(needs.changes.outputs.plan || '{"frontend_gate_runner":"ubuntu-latest"}').frontend_gate_runner }}
     needs: [changes, frontend, frontend_tests]
     if: ${{ !cancelled() }}

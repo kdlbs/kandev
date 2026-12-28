@@ -71,7 +71,7 @@ jobs:
       impact: ${{ steps.impact.outputs.impact }}
       run: ${{ steps.test-only.outputs.run || steps.detect.outputs.run }}
       reason: ${{ steps.test-only.outputs.reason }}
-      full: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+      full: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
 
     steps:
       - name: Checkout code
@@ -1481,7 +1481,7 @@ jobs:
         run: pnpm --filter @kandev/desktop e2e
 
   e2e-report:
-    name: ${{ inputs.full_suite && 'E2E suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'E2E quick checks' || 'E2E Tests Passed') }}
+    name: ${{ inputs.full_suite && 'E2E suite verdict' || (github.event_name == 'pull_request' && 'E2E quick checks' || 'E2E Tests Passed') }}
     needs: [changes, helper_compile, build, playwright_image, e2e, e2e-containers, e2e-kubernetes-compatibility, desktop-e2e]
     if: ${{ !cancelled() }}
     outputs:
