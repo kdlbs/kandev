@@ -504,11 +504,18 @@ class GateTests(unittest.TestCase):
 
     def test_label_requests_and_pushes_to_labeled_pull_requests_run_admission(self):
         workflow = yaml.load((WORKFLOWS / "full-ci.yml").read_text(), Loader=yaml.BaseLoader)
-        self.assertEqual(workflow["on"]["pull_request"]["types"], ["labeled", "synchronize", "reopened"])
-        cases = (("labeled", "run-full-ci", ["run-full-ci"], True), ("labeled", "small", ["run-full-ci", "small"], False),
-                 ("synchronize", None, ["small", "run-full-ci"], True), ("synchronize", None, ["small"], False),
-                 ("synchronize", None, [], False), ("reopened", None, ["run-full-ci"], True),
-                 ("reopened", None, [], False))
+        self.assertEqual(workflow["on"]["pull_request"]["types"], ["opened", "labeled", "synchronize", "reopened"])
+        cases = (
+            ("opened", None, [], False),
+            ("opened", None, ["run-full-ci"], True),
+            ("labeled", "run-full-ci", ["run-full-ci"], True),
+            ("labeled", "small", ["run-full-ci", "small"], False),
+            ("synchronize", None, ["small", "run-full-ci"], True),
+            ("synchronize", None, ["small"], False),
+            ("synchronize", None, [], False),
+            ("reopened", None, ["run-full-ci"], True),
+            ("reopened", None, [], False),
+        )
         for action, label, labels, admits in cases:
             for mode in ("unset", "false", "true"):
                 variables = {} if mode == "unset" else {"KANDEV_REVIEW_FIRST_CI": mode}
@@ -642,9 +649,10 @@ class GateTests(unittest.TestCase):
 
     def test_label_only_full_ci_keeps_admission_and_suite_routes(self):
         full_ci = (WORKFLOWS / "full-ci.yml").read_text()
+        full_ci_workflow = yaml.load(full_ci, Loader=yaml.BaseLoader)
         self.assertIn("name: Full CI Request", full_ci)
         self.assertIn("pull_request:", full_ci)
-        self.assertIn("types: [labeled, synchronize, reopened]", full_ci)
+        self.assertIn("types: [opened, labeled, synchronize, reopened]", full_ci)
         self.assertIn("github.event.action == 'labeled'", full_ci)
         self.assertIn("github.event.label.name == 'run-full-ci'", full_ci)
         self.assertNotIn("KANDEV_REVIEW_FIRST_CI", full_ci)
@@ -676,11 +684,16 @@ class GateTests(unittest.TestCase):
             "Frontend Tests Passed",
             "E2E Tests Passed",
         ):
-            # Skipped label runs must not claim the existing automatic checks.
-            self.assertIn(
-                "name: ${{ needs.admission.outputs.admit == 'true' && '"
-                + terminal_name + "' || 'Not requested - " + terminal_name + "' }}",
-                full_ci,
+            gate_id = {
+                "Run Backend Tests": "backend-gate",
+                "Frontend Tests Passed": "frontend-gate",
+                "E2E Tests Passed": "e2e-gate",
+            }[terminal_name]
+            gate = full_ci_workflow["jobs"][gate_id]
+            self.assertEqual(gate["name"], terminal_name)
+            self.assertEqual(
+                gate["if"],
+                "${{ !cancelled() && needs.admission.outputs.admit == 'true' }}",
             )
         self.assertIn("backend.outputs.verdict", full_ci)
         self.assertIn("frontend.outputs.verdict", full_ci)

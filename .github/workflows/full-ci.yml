@@ -3,7 +3,7 @@ name: Full CI Request
 on:
   pull_request:
     branches: [main]
-    types: [labeled, synchronize, reopened]
+    types: [opened, labeled, synchronize, reopened]
 
 concurrency:
   group: >-
@@ -164,7 +164,7 @@ jobs:
       full_suite: true
 
   backend-gate:
-    name: ${{ needs.admission.outputs.admit == 'true' && 'Run Backend Tests' || 'Not requested - Run Backend Tests' }}
+    name: Run Backend Tests
     needs: [admission, backend, sso]
     if: ${{ !cancelled() && needs.admission.outputs.admit == 'true' }}
     runs-on: ubuntu-latest
@@ -199,7 +199,7 @@ jobs:
           esac
 
   frontend-gate:
-    name: ${{ needs.admission.outputs.admit == 'true' && 'Frontend Tests Passed' || 'Not requested - Frontend Tests Passed' }}
+    name: Frontend Tests Passed
     needs: [admission, frontend]
     if: ${{ !cancelled() && needs.admission.outputs.admit == 'true' }}
     runs-on: ubuntu-latest
@@ -221,7 +221,7 @@ jobs:
           fi
 
   e2e-gate:
-    name: ${{ needs.admission.outputs.admit == 'true' && 'E2E Tests Passed' || 'Not requested - E2E Tests Passed' }}
+    name: E2E Tests Passed
     needs: [admission, e2e]
     if: ${{ !cancelled() && needs.admission.outputs.admit == 'true' }}
     runs-on: ubuntu-latest

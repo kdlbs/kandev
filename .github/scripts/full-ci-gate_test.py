@@ -80,6 +80,7 @@ def pull(head=HEAD_A, merge=MERGE_A, repo_id=101, base=BASE_A, number=42):
         },
         "merge_commit_sha": merge,
         "changed_files": 0,
+        "labels": [],
         "html_url": "https://github.com/kdlbs/kandev/pull/42",
     }
 
@@ -1675,7 +1676,8 @@ class FullCiGateTests(unittest.TestCase):
         add_full_ci(api)
         api.runs[MODULE.FULL_CI_WORKFLOW][0]["workflow_id"] = TRUSTED_WORKFLOW_ID + 1
 
-        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+        current = dict(pull(), labels=[{"name": MODULE.FULL_CI_LABEL}])
+        result = MODULE.evaluate_full_ci(api, current, MERGE_A)
 
         self.assertEqual(result.state, "pending")
 
@@ -2996,12 +2998,47 @@ class FullCiGateTests(unittest.TestCase):
                 self.assertEqual(result.state, "failure")
                 self.assertIn(name, result.description)
 
-    # @covers AC-CI-VERIFY-002.1
-    def test_direct_quick_success_cannot_satisfy_full_suite_verdict(self):
+    # @covers AC-CI-VERIFY-001.7
+    def test_unlabeled_quick_success_passes_without_full_suite_verdict(self):
         api = FakeApi()
         add_quick_checks(api)
 
         result = MODULE.evaluate_pull(api, pull())
+
+        self.assertEqual(result.state, "success")
+
+    def test_missing_full_ci_label_state_cannot_take_the_unlabeled_route(self):
+        api = FakeApi()
+        add_quick_checks(api)
+        current = pull()
+        current.pop("labels")
+
+        result = MODULE.evaluate_pull(api, current)
+
+        self.assertEqual(result.state, "pending")
+        self.assertIn("label state", result.description)
+
+    def test_unlabeled_quick_success_does_not_hide_failed_full_run(self):
+        api = FakeApi()
+        add_quick_checks(api)
+        add_full_ci(
+            api,
+            conclusion="failure",
+            gate_conclusions={"Frontend Tests Passed": "failure"},
+        )
+
+        result = MODULE.evaluate_pull(api, pull())
+
+        self.assertEqual(result.state, "failure")
+        self.assertIn("Frontend Tests Passed", result.description)
+
+    # @covers AC-CI-VERIFY-002.1
+    def test_labeled_quick_success_cannot_satisfy_full_suite_verdict(self):
+        api = FakeApi()
+        add_quick_checks(api)
+        current = dict(pull(), labels=[{"name": MODULE.FULL_CI_LABEL}])
+
+        result = MODULE.evaluate_pull(api, current)
 
         self.assertEqual(result.state, "pending")
         self.assertIn("Full CI has not been requested for this head.", result.description)
@@ -3088,7 +3125,8 @@ class FullCiGateTests(unittest.TestCase):
         self.assertEqual(api.statuses[0][0:2], (HEAD_A, "success"))
 
     def test_late_green_run_for_old_head_cannot_pass_the_new_head(self):
-        api = FakeApi(pull_requests=[pull(HEAD_B, MERGE_B)])
+        current = dict(pull(HEAD_B, MERGE_B), labels=[{"name": MODULE.FULL_CI_LABEL}])
+        api = FakeApi(pull_requests=[current])
         add_quick_checks(api, sha=MERGE_B, head=HEAD_B)
         add_full_ci(api, sha=MERGE_A, head=HEAD_A)
 
@@ -3099,7 +3137,9 @@ class FullCiGateTests(unittest.TestCase):
         self.assertIn("not been requested", result.description)
 
     def test_head_movement_during_reconciliation_restarts_against_current_candidate(self):
-        api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_A), pull(HEAD_B, MERGE_B)])
+        old = dict(pull(HEAD_A, MERGE_A), labels=[{"name": MODULE.FULL_CI_LABEL}])
+        current = dict(pull(HEAD_B, MERGE_B), labels=[{"name": MODULE.FULL_CI_LABEL}])
+        api = FakeApi(pull_requests=[old, current])
         add_quick_checks(api, sha=MERGE_B, head=HEAD_B)
         add_full_ci(api, sha=MERGE_A, head=HEAD_A)
 
@@ -3164,8 +3204,9 @@ class FullCiGateTests(unittest.TestCase):
                     api.jobs[30] = [skipped_job(MODULE.FULL_CI_ADMISSION_JOB), skipped_job(MODULE.FULL_CI_ADMITTED_JOB)]
                 result = MODULE.evaluate_full_ci(api, dict(pull(), labels=labels), MERGE_A)
                 with self.subTest(labels=labels, runs=runs):
-                    self.assertEqual(result.state, "pending")
-                    self.assertIn("starts after the quick checks", result.description)
+                    self.assertEqual(result.state, "pending" if labels else "success")
+                    expected = "starts after the quick checks" if labels else "Full CI was not requested"
+                    self.assertIn(expected, result.description)
                     self.assertLessEqual(len(result.description), 140)
 
     def test_same_head_run_for_old_base_merge_is_not_current_full_ci_evidence(self):

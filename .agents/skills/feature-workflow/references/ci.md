@@ -77,7 +77,11 @@ Honor local-only restrictions, draft-only requests and required prior approvals.
 Every direct PR uses lightweight checks, including drafts and forks. The
 required direct suite contexts are `Backend quick checks`, `Frontend quick
 checks` and `E2E quick checks`, alongside the three common required checks.
-Keep the existing full-wrapper contexts reserved for the admitted suite.
+Keep the existing full-wrapper context names stable for branch protection.
+Before admission, those required jobs are skipped successfully as placeholders
+and do not publish suite verdicts. Full CI Gate can pass an unlabeled PR after
+all six quick checks pass; a labeled PR stays pending until full evidence
+succeeds. Only admitted wrappers publish full-suite verdicts.
 Run independent Review while quick checks finish. Use the
 [quick waiter](../../pr-fixup/references/waiting.md#before-full-ci-admission)
 for feedback. Leave full verification to Delivery. Confirm the current head,

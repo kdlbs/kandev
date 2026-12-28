@@ -78,7 +78,10 @@ quick evidence and obtain explicit authorization before retrying Full CI.
 Never treat a proposal as permission to cancel or as proof of saved time.
 Keep the GitHub App-bound `Full CI Gate` status required on `main` alongside
 the six existing required contexts. Direct PR workflows always use the quick
-route; only `run-full-ci` admits the expensive PR suites.
+route; only `run-full-ci` admits the expensive PR suites. The existing required
+full-wrapper names stay stable and appear as skipped jobs before admission;
+GitHub treats skipped jobs as successful required checks. They do not publish
+suite verdicts. Only admitted full wrappers publish those verdicts.
 
 #### Merged direct cleanup rollout
 
@@ -155,6 +158,13 @@ If nothing starts after six green checks:
    `main`. Every direct PR runs applicable quick checks regardless of draft
    state, fork status or repository variables. The direct suite contexts are
    `Backend quick checks`, `Frontend quick checks` and `E2E quick checks`.
+   `Run Backend Tests`, `Frontend Tests Passed` and `E2E Tests Passed` keep
+   their required names and are skipped as placeholders until Full CI is
+   admitted. `Full CI Request` runs on PR open, label, synchronize and reopen
+   events to report those names. Skipped jobs satisfy required contexts but
+   provide no suite verdict. Without `run-full-ci`, Full CI Gate succeeds only
+   after all six quick contexts pass. With the label, the gate waits for full
+   wrapper and child evidence.
 2. After review, add the exact `run-full-ci` label to request expensive PR
    verification. `safe-to-review` and other labels do not request Full CI.
    Admission starts one full set once all six exact quick checks pass on the

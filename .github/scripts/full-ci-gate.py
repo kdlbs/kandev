@@ -1459,8 +1459,25 @@ def evaluate_job(
 def evaluate_full_ci(
     api: GateApi, pull: dict[str, Any], tested_sha: str
 ) -> Decision:
+    labels = pull.get("labels")
+    if not isinstance(labels, list):
+        return Decision(
+            "pending",
+            "Waiting for the current Full CI label state.",
+            pull.get("html_url"),
+        )
+    requested = any(
+        isinstance(label, dict) and label.get("name") == FULL_CI_LABEL
+        for label in labels
+    )
     runs = matching_runs(api, FULL_CI_WORKFLOW, tested_sha, "pull_request", pull)
     if not runs:
+        if not requested:
+            return Decision(
+                "success",
+                "Full CI was not requested; all six quick checks passed.",
+                pull.get("html_url"),
+            )
         return Decision(
             "pending",
             f"Full CI has not been requested for this head. {NEXT_FULL_SET}",
@@ -1525,6 +1542,12 @@ def evaluate_full_ci(
             return Decision("failure", "Full CI admission marker did not succeed.", target_url)
         return evaluate_full_ci_jobs(api, pull, tested_sha, run, jobs)
 
+    if not requested:
+        return Decision(
+            "success",
+            "Full CI was not requested; all six quick checks passed.",
+            pull.get("html_url"),
+        )
     return Decision(
         "pending",
         f"Full CI has not been admitted for this head. {NEXT_FULL_SET}",
