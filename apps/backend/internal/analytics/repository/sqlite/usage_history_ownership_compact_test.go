@@ -267,3 +267,54 @@ func runUsageOwnershipExpiredSealedGenerationCanBeDiscarded(t *testing.T, postgr
 	require.NoError(t, repo.db.GetContext(ctx, &scopeGeneration, repo.db.Rebind(`SELECT scope_generation FROM usage_ownership_scope_state WHERE scope_id=?`), usageScopeID("ws-1", "org-a")))
 	require.Zero(t, scopeGeneration, "discarding the expired staging generation leaves the previous visible generation intact")
 }
+
+// The idle pass runs every second on the only writer connection, so its cost
+// must follow the number of sources, not the number of retained claims.
+func TestUsageOwnershipIdleCompactionStaysFastWithManyClaims(t *testing.T) {
+	const sourceCount, claimsPerSource = 150, 400
+	repo, tasks := currentTargetDatabaseFixture(t, false)
+	transcript := uuid.NewString()
+	require.NoError(t, tasks.UpdateSessionMetadata(t.Context(), "session-1", transcriptMetadata(transcript)))
+	ctx := usagehistory.WithWorkspaceAccess(t.Context(), []string{"ws-1"})
+	snapshot := ownershipTargetSnapshotForTest(t, repo, ctx, ownershipTestCollector)
+	target := ownershipTargetsByTranscript(t, snapshot.Targets)[transcript]
+	namespaceKey := bytes.Repeat([]byte{0x42}, pluginsdk.UsageOwnershipNamespaceKeySizeV1)
+	generation := beginOwnershipTestGeneration(t, repo, ctx, snapshot, uuid.NewString(), []ownershipTestSource{{
+		target: target, rank: 0, fingerprint: "source-v1", operation: pluginsdk.UsageOwnershipSourceReplaceV1,
+		claims: ownershipTestClaims(t, namespaceKey, []ownershipClaimInput{{key: "first", ordinal: 0, tokens: 10}}),
+	}})
+	sealOwnershipTestGeneration(t, repo, ctx, generation)
+	_, err := requireOwnershipTestPublisher(t, repo).PublishUsageOwnershipGeneration(ctx, ownershipTestCollector, generation.id)
+	require.NoError(t, err)
+
+	// Statistics gathered while the tables were small make SQLite scan every
+	// source for each currency check, as on a long-lived installation.
+	_, err = repo.db.ExecContext(ctx, `ANALYZE`)
+	require.NoError(t, err)
+
+	_, err = repo.db.ExecContext(ctx, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+		INSERT INTO usage_ownership_manifests(generation_id,scope_id,page_index,page_ordinal,binding_id,source_handle,source_order_rank,
+			source_fingerprint,reader_semantics_version,operation,expected_claim_count,expected_chunk_count,source_revision)
+		SELECT m.generation_id,m.scope_id,m.page_index,m.page_ordinal+n.i,'binding-'||n.i,'source-'||n.i,m.source_order_rank+n.i,
+			m.source_fingerprint,m.reader_semantics_version,m.operation,0,0,m.source_revision
+		FROM usage_ownership_manifests m CROSS JOIN n`, sourceCount)
+	require.NoError(t, err)
+	_, err = repo.db.ExecContext(ctx, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+		INSERT INTO usage_ownership_claims(claim_id,generation_id,scope_id,collector,binding_id,source_handle,source_order_rank,
+			reader_semantics_version,source_ordinal,key_present,payload_digest,payload,encoded_bytes)
+		SELECT m.binding_id||'-'||n.i,c.generation_id,c.scope_id,c.collector,m.binding_id,m.source_handle,m.source_order_rank,
+			c.reader_semantics_version,n.i,0,c.payload_digest,c.payload,c.encoded_bytes
+		FROM usage_ownership_claims c CROSS JOIN usage_ownership_manifests m CROSS JOIN n WHERE m.binding_id<>c.binding_id`, claimsPerSource)
+	require.NoError(t, err)
+
+	idle, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	begin := time.Now()
+	done, err := repo.collectExpiredUsageOwnershipGeneration(idle, 200)
+	t.Logf("idle compaction over %d sources with %d claims each took %s", sourceCount, claimsPerSource, time.Since(begin).Round(time.Millisecond))
+	require.NoError(t, err)
+	require.True(t, done)
+	var retained int
+	require.NoError(t, repo.db.GetContext(ctx, &retained, `SELECT COUNT(*) FROM usage_ownership_claims`))
+	require.Equal(t, sourceCount*claimsPerSource+1, retained, "an idle pass retains every current claim")
+}
