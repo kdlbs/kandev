@@ -994,7 +994,8 @@ type workspaceFencedDeleter interface {
 
 // ReserveTaskPlacement holds a task in its workspace until the returned
 // release. Work that changes the task's repositories outside a runtime takes it
-// before its first external effect and uses the returned context.
+// before its first external effect and uses the returned context. The work
+// continues when the reservation cannot be stored.
 func (s *Service) ReserveTaskPlacement(ctx context.Context, taskID, workspaceID string) (context.Context, func(), error) {
 	reserver, ok := s.tasks.(interface {
 		ReserveTaskPlacement(ctx context.Context, taskID, expectedWorkspaceID string) (context.Context, func(context.Context) error, error)
@@ -1003,6 +1004,11 @@ func (s *Service) ReserveTaskPlacement(ctx context.Context, taskID, workspaceID 
 		return ctx, func() {}, nil
 	}
 	held, release, err := reserver.ReserveTaskPlacement(ctx, taskID, workspaceID)
+	if repoerrors.ReservationUnavailable(ctx, err) {
+		s.logger.Warn("task repositories change without holding the task",
+			zap.String("task_id", taskID), zap.Error(err))
+		return ctx, func() {}, nil
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1028,21 +1034,6 @@ func (s *Service) holdTaskRepositories(
 	held, release, err := s.ReserveTaskPlacement(ctx, taskID, authorizedWorkspaceID)
 	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
 		return nil, nil, fmt.Errorf("%w: %w", repository.ErrTaskNotFound, err)
-	}
-	return held, release, err
-}
-
-// holdTaskWhilePossible is holdTaskRepositories for a change of the task's own
-// rows, which nothing would repeat later. It continues without a reservation
-// that cannot be stored.
-func (s *Service) holdTaskWhilePossible(
-	ctx context.Context, taskID, authorizedWorkspaceID string,
-) (context.Context, func(), error) {
-	held, release, err := s.holdTaskRepositories(ctx, taskID, authorizedWorkspaceID)
-	if repoerrors.ReservationUnavailable(ctx, err) {
-		s.logger.Warn("task changes without being held",
-			zap.String("task_id", taskID), zap.Error(err))
-		return ctx, func() {}, nil
 	}
 	return held, release, err
 }

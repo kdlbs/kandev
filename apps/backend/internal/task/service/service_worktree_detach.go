@@ -40,11 +40,12 @@ func (s *Service) DetachTaskRepository(ctx context.Context, taskID, taskReposito
 }
 
 // DetachTaskRepositoryFromDisk removes a root whose adopted worktree no longer
-// exists. It never records a suppression row and never touches task_prs.
-func (s *Service) DetachTaskRepositoryFromDisk(ctx context.Context, taskID, taskRepositoryID string) error {
+// exists. It never records a suppression row and never touches task_prs. The
+// workspace is the one the observation was made in, or empty for the current one.
+func (s *Service) DetachTaskRepositoryFromDisk(ctx context.Context, taskID, workspaceID, taskRepositoryID string) error {
 	unlock := s.lockWorkspaceSources(taskID)
 	defer unlock()
-	ctx, release, err := s.holdTaskRepositories(ctx, taskID, "")
+	ctx, release, err := s.holdTaskRepositories(ctx, taskID, workspaceID)
 	if err != nil {
 		return err
 	}

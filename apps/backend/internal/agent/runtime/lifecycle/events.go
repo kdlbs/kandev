@@ -612,6 +612,7 @@ func (p *EventPublisher) PublishWorktreeInventory(execution *AgentExecution, inv
 	}
 	payload := &WorktreeInventoryData{
 		TaskID:            execution.TaskID,
+		WorkspaceID:       execution.WorkspaceID,
 		SessionID:         execution.SessionID,
 		TaskEnvironmentID: execution.TaskEnvironmentID,
 		ExecutorType:      execution.ExecutorType,

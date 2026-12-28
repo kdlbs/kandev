@@ -133,7 +133,7 @@ func (s *Service) adoptObservedEntries(ctx context.Context, payload *events.Work
 			continue
 		}
 		if _, err := s.AdoptWorktree(ctx, AdoptWorktreeRequest{
-			TaskID: payload.TaskID, Path: path, Source: WorktreeAdoptionSourceDetected,
+			TaskID: payload.TaskID, Path: path, Source: WorktreeAdoptionSourceDetected, observedWorkspaceID: payload.WorkspaceID,
 		}); err != nil && !errors.Is(err, errAdoptionSuppressed) {
 			s.logger.Warn("worktree observer: adoption rejected",
 				zap.String("task_id", payload.TaskID),
@@ -181,7 +181,7 @@ func (s *Service) retireMissingAdoptedRoots(ctx context.Context, payload *events
 		if taskRepo == nil {
 			continue
 		}
-		if err := s.DetachTaskRepositoryFromDisk(ctx, payload.TaskID, taskRepo.ID); err != nil {
+		if err := s.DetachTaskRepositoryFromDisk(ctx, payload.TaskID, payload.WorkspaceID, taskRepo.ID); err != nil {
 			s.logger.Warn("worktree observer: retire missing root",
 				zap.String("task_id", payload.TaskID),
 				zap.String("path", row.WorktreePath),

@@ -28,7 +28,7 @@ func TestPublishWorktreeInventoryCarriesExecutionIdentity(t *testing.T) {
 	defer func() { _ = sub.Unsubscribe() }()
 
 	pub.PublishWorktreeInventory(&AgentExecution{
-		ID: "exec-1", TaskID: "task-1", SessionID: "sess-inventory",
+		ID: "exec-1", TaskID: "task-1", WorkspaceID: "workspace-1", SessionID: "sess-inventory",
 		TaskEnvironmentID: "env-inventory", ExecutorType: "worktree",
 	}, &agentctl.WorktreeInventory{
 		RepositoryName: "frontend",
@@ -45,7 +45,7 @@ func TestPublishWorktreeInventoryCarriesExecutionIdentity(t *testing.T) {
 		if !ok || payload == nil {
 			t.Fatalf("expected *WorktreeInventoryData, got %T", ev.Data)
 		}
-		if payload.TaskID != "task-1" || payload.SessionID != "sess-inventory" || payload.TaskEnvironmentID != "env-inventory" || payload.ExecutorType != "worktree" {
+		if payload.TaskID != "task-1" || payload.WorkspaceID != "workspace-1" || payload.SessionID != "sess-inventory" || payload.TaskEnvironmentID != "env-inventory" || payload.ExecutorType != "worktree" {
 			t.Fatalf("identity was dropped: %+v", payload)
 		}
 		if payload.RepositoryName != "frontend" || len(payload.Entries) != 1 || payload.Entries[0].Branch != "fix" {

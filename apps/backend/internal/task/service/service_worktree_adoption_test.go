@@ -364,6 +364,38 @@ func TestWorktreeObserved_DetectsThenRetiresMissingRoot(t *testing.T) {
 	}
 }
 
+// A snapshot can wait in the queue while the task moves to another workspace.
+func TestWorktreeObserved_IgnoresSnapshotOfAnotherWorkspace(t *testing.T) {
+	isolateGitEnvForTest(t)
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	_, primary, linked := setupAdoptionRepository(t)
+	task := createAdoptionTask(t, ctx, svc, repo, primary)
+	createAdoptionEnvironment(t, ctx, repo, task.ID, primary)
+	addLinkedWorktree(t, primary, linked, "fix-b")
+	commonDir := filepath.Join(primary, ".git")
+	observe := func(workspaceID, path string, want int) {
+		t.Helper()
+		inventory := observedInventory(task, commonDir, path, "fix-b")
+		inventory.WorkspaceID = workspaceID
+		svc.HandleWorkspaceWorktreesObserved(ctx, inventory)
+		rows, err := repo.ListTaskRepositories(ctx, task.ID)
+		if err != nil || len(rows) != want {
+			t.Fatalf("snapshot of %q: rows=%d err=%v, want %d", workspaceID, len(rows), err, want)
+		}
+	}
+	observe("left-workspace", linked, 1)
+	observe(task.WorkspaceID, linked, 2)
+	cmd := exec.Command("git", "worktree", "remove", "--force", linked)
+	cmd.Dir = primary
+	cmd.Env = isolatedGitEnv()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git worktree remove: %v: %s", err, out)
+	}
+	observe("left-workspace", "", 2)
+	observe(task.WorkspaceID, "", 1)
+}
+
 type recordingNestedExclusioner struct {
 	added   [][2]string
 	removed [][2]string
@@ -415,7 +447,7 @@ func TestAdoptWorktree_ExcludesNestedCheckoutFromOuterStatus(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git worktree remove: %v: %s", err, out)
 	}
-	if err := svc.DetachTaskRepositoryFromDisk(ctx, task.ID, reported.ID); err != nil {
+	if err := svc.DetachTaskRepositoryFromDisk(ctx, task.ID, "", reported.ID); err != nil {
 		t.Fatalf("DetachTaskRepositoryFromDisk: %v", err)
 	}
 	if len(exclusions.removed) != 1 || exclusions.removed[0][0] != primary || exclusions.removed[0][1] != linked {

@@ -78,9 +78,9 @@ to the moving task do not block it.
   back. A launch or recovery request reads the task before its access check and
   takes the reservation after it, so a move during the check refuses the request.
   Provider automation takes it before it reads its options, and drops an event
-  that was read in another workspace. A launch continues when the
-  reservation cannot be stored, since registration checks placement again;
-  provider automation does not. Attaching, adopting,
+  that was read in another workspace. Other work continues when the
+  reservation cannot be stored, since writers and registration check placement
+  again; provider automation does not. Attaching, adopting,
   removing or rebasing a task's repositories and creating its first branch take
   the same reservation, in the workspace their caller was authorized for, before
   they prepare anything. It also holds a task whose last repository is removed

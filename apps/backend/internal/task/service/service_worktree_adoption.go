@@ -61,6 +61,8 @@ type AdoptWorktreeRequest struct {
 	BaseBranch     string
 	CheckoutBranch string
 	Source         WorktreeAdoptionSource
+	// observedWorkspaceID is the workspace of the execution that detected it.
+	observedWorkspaceID string
 }
 
 // AdoptWorktreeResult reports the adopted attachment and the unchanged paths
@@ -107,7 +109,7 @@ func (s *Service) AdoptWorktree(ctx context.Context, req AdoptWorktreeRequest) (
 	if strings.TrimSpace(req.Path) == "" {
 		return nil, fmt.Errorf("%w: worktree_path is required", ErrWorktreeNotAdoptable)
 	}
-	workspaceID := ""
+	workspaceID := req.observedWorkspaceID
 	if source == WorktreeAdoptionSourceReported {
 		var err error
 		if workspaceID, err = s.authorizeTaskScopeWorkspace(ctx, req.TaskID, authz.ScopeRepositoryManage); err != nil {
