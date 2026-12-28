@@ -265,10 +265,11 @@ The client reads `wakeup_hold` from the session store. Replace
 
 `WakeupHold` renders in `ChatStatusBar`:
 
-- `held`: compact status row with Allow wakeups and a visible explanation that
-  jobs keep running and a new message continues the agent. Keeping the
-  explanation inline makes it available to fine-pointer, keyboard and touch
-  users without a hover-only path.
+- `held`: one status item with the shared composer status style and an amber
+  label. It opens a popover with a fine pointer, or a bottom drawer on phone and
+  coarse pointers. Both hold the explanation, Allow wakeups and any action
+  failure, so no path depends on hover. The row stays quiet because sending a
+  message already ends the hold.
 - `blocked`: full-width inline alert above the status actions, with Resume agent.
 
 The alert is inline because it explains the state of the composer below it. A modal

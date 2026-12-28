@@ -39,6 +39,11 @@ vi.mock("./file-viewer-header", () => ({
   FileViewerExternalLink: () => null,
 }));
 
+vi.mock("./file-too-large-viewer", () => ({
+  FileTooLargeViewer: ({ size }: { size: number }) => (
+    <div data-testid="file-too-large">{size}</div>
+  ),
+}));
 vi.mock("./file-image-viewer", () => ({ FileImageViewer: () => null }));
 vi.mock("./file-binary-viewer", () => ({ FileBinaryViewer: () => null }));
 
@@ -130,4 +135,21 @@ describe("FileTabContent HTML preview", () => {
       "html",
     );
   });
+});
+
+it("shows the too-large screen instead of an editor", () => {
+  render(
+    <FileTabContent
+      tab={{ ...file, content: "", originalContent: "", tooLarge: { size: 11_534_336 } }}
+      activeSession={null}
+      activeSessionId="session-1"
+      taskId="task-1"
+      isSaving={false}
+      onFileChange={vi.fn()}
+      onFileSave={vi.fn()}
+      onFileDelete={vi.fn()}
+    />,
+  );
+  expect(screen.getByTestId("file-too-large").textContent).toBe("11534336");
+  expect(screen.queryByTestId(FILE_EDITOR_CONTENT_TEST_ID)).toBeNull();
 });

@@ -506,33 +506,51 @@ func resolveNonExistentPath(path string) (string, error) {
 // If the file is not valid UTF-8, it is base64-encoded and isBinary is true.
 // If the file is a symlink, resolvedPath contains the target path relative to the workspace root.
 func (wt *WorkspaceTracker) GetFileContent(reqPath string) (string, int64, bool, string, error) {
+	var (
+		content  string
+		size     int64
+		isBinary bool
+	)
+	resolved, err := wt.withReadablePath(reqPath, func(path string) error {
+		var readErr error
+		content, size, isBinary, readErr = readFileContent(path)
+		return readErr
+	})
+	// A failed fallback read overwrites size; the error keeps the refused file's size.
+	var tooLarge *types.FileTooLargeError
+	if errors.As(err, &tooLarge) {
+		size = tooLarge.Size
+	}
+	return content, size, isBinary, resolved, err
+}
+
+// withReadablePath resolves reqPath and calls read with the file to open. It
+// returns the workspace-relative symlink target, when there is one.
+func (wt *WorkspaceTracker) withReadablePath(reqPath string, read func(path string) error) (string, error) {
 	// Try the path exactly as requested first, so a real workspace file whose
 	// name contains a colon (e.g. "notes.txt:2-3") or a literal "~" path
 	// segment still opens. Only if the literal open fails do we treat a
 	// trailing piece as an omp read selector (e.g. "foo.go:43-94", multi-range)
 	// and/or a "~"-home shorthand, strip/expand it, and retry — so agent links
 	// that embed a selector open without breaking valid filenames.
-	content, size, isBinary, resolved, err := wt.readResolvedPath(reqPath)
+	resolved, err := wt.readResolvedPath(reqPath, read)
 	if err == nil {
-		return content, size, isBinary, resolved, nil
+		return resolved, nil
 	}
 	if alt := expandHomePath(stripReadSelector(reqPath)); alt != reqPath {
-		c, s, b, r, altErr := wt.readResolvedPath(alt)
-		if altErr == nil {
-			return c, s, b, r, nil
-		}
+		altResolved, altErr := wt.readResolvedPath(alt, read)
 		// When the request used a "~" home shorthand, the literal attempt
 		// joins the tilde onto the workspace root (".../<workspace>/~/...:
 		// no such file"), which reads as a mangled path rather than a missing
 		// file. Surface the expanded-path error, which names the real home
 		// location that was actually checked.
-		if isHomeShorthand(reqPath) {
-			return c, s, b, r, altErr
+		if altErr == nil || isHomeShorthand(reqPath) {
+			return altResolved, altErr
 		}
 	}
 	// Neither the literal path nor the stripped/expanded fallback opened;
 	// surface the original (literal-path) error.
-	return content, size, isBinary, resolved, err
+	return resolved, err
 }
 
 // stripReadSelector removes a trailing omp read selector from reqPath (the line
@@ -544,15 +562,13 @@ func stripReadSelector(reqPath string) string {
 }
 
 // readResolvedPath resolves reqPath within the workspace, falling back to the
-// read-only external-absolute-path path (ADR 0016), and returns its content.
-func (wt *WorkspaceTracker) readResolvedPath(reqPath string) (string, int64, bool, string, error) {
+// read-only external-absolute-path path (ADR 0016), and calls read with it.
+func (wt *WorkspaceTracker) readResolvedPath(reqPath string, read func(path string) error) (string, error) {
 	safePath, err := wt.resolveSafePath(reqPath)
 	if err != nil {
 		if errors.Is(err, errPathTraversal) {
-			externalPath, ok := absoluteReadPath(reqPath)
-			if ok {
-				content, size, isBinary, readErr := readFileContent(externalPath)
-				return content, size, isBinary, "", readErr
+			if externalPath, ok := absoluteReadPath(reqPath); ok {
+				return "", read(externalPath)
 			}
 			// An absolute path that simply doesn't exist is not a traversal
 			// attempt — report a plain "file not found" naming the real path
@@ -561,19 +577,16 @@ func (wt *WorkspaceTracker) readResolvedPath(reqPath string) (string, int64, boo
 			// original error so they aren't mislabeled as missing.
 			if cleaned := filepath.Clean(reqPath); filepath.IsAbs(cleaned) {
 				if _, statErr := os.Stat(cleaned); errors.Is(statErr, fs.ErrNotExist) {
-					return "", 0, false, "", fmt.Errorf("%w: %w", ErrFileNotFound, statErr)
+					return "", fmt.Errorf("%w: %w", ErrFileNotFound, statErr)
 				}
 			}
-			return "", 0, false, "", err
 		}
-		return "", 0, false, "", err
+		return "", err
 	}
 
 	// Check if the original path is a symlink and compute the resolved relative path.
 	resolvedPath := wt.resolveSymlinkRelPath(reqPath)
-
-	content, size, isBinary, err := readFileContent(safePath)
-	return content, size, isBinary, resolvedPath, err
+	return resolvedPath, read(safePath)
 }
 
 // expandHomePath expands a leading "~" or "~/" to the current user's home
@@ -617,7 +630,7 @@ func readFileContent(safePath string) (string, int64, bool, error) {
 
 	// Check file size
 	if info.Size() > maxFileSize {
-		return "", info.Size(), false, fmt.Errorf("file too large (max 10MB)")
+		return "", info.Size(), false, &types.FileTooLargeError{Size: info.Size()}
 	}
 
 	// Read file content

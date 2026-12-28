@@ -61,10 +61,10 @@ provider or one view.
 
 **Intent:** Make the hold clear without interrupting the conversation.
 
-- **AC-AGENTS-WAKEUP-HOLD-004.1:** While a session is held, the composer status row shall say that wakeups are paused and shall offer Allow wakeups. It shall look the same for every agent.
-- **AC-AGENTS-WAKEUP-HOLD-004.2:** The explanation shall be available by hover, keyboard focus and touch. It shall say that jobs keep running and that a new message continues the agent.
+- **AC-AGENTS-WAKEUP-HOLD-004.1:** While a session is held, the composer status row shall show one Wakeups paused control with the size and style of its neighboring status items. Opening it shall offer Allow wakeups. It shall look the same for every agent.
+- **AC-AGENTS-WAKEUP-HOLD-004.2:** The explanation shall appear beside Allow wakeups when the control is opened by pointer, keyboard or touch. It shall say that jobs keep running and that a new message continues the agent.
 - **AC-AGENTS-WAKEUP-HOLD-004.3:** A blocked-wakeup alert shall replace the paused control, be announced to assistive technology and offer Resume agent. It shall remain after reload until the hold ends.
-- **AC-AGENTS-WAKEUP-HOLD-004.4:** Hold changes shall preserve the draft and composer focus. A pending or failed action shall keep the last confirmed state and allow a retry.
+- **AC-AGENTS-WAKEUP-HOLD-004.4:** Hold changes shall preserve the draft and composer focus. On desktop, focus shall move to the composer when the hold ends while the control is open. A pending or failed action shall keep the last confirmed state and allow a retry.
 - **AC-AGENTS-WAKEUP-HOLD-004.5:** Desktop and phone shall offer the same actions. Phone targets shall be at least 44px. Copy shall use all supported locales.
 
 ## Exclusions

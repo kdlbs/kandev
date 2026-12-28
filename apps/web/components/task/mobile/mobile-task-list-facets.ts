@@ -3,6 +3,8 @@ import { countGroupTasks, type GroupedSidebarList } from "@/lib/sidebar/apply-vi
 import { sortItemsByFacet } from "@/lib/tasks/tasks-list-options";
 import type { SidebarTaskPageEntry } from "@/lib/types/http";
 import type { TaskSwitcherItem } from "../task-switcher";
+import { sidebarDescendantCounts } from "@/lib/sidebar/sidebar-local-tree";
+import { taskIsRunning } from "@/lib/sidebar/task-tree-running";
 
 export type MobileFacetValues = Record<string, readonly TaskListFacetValue[]>;
 
@@ -56,6 +58,15 @@ export function buildMobileFacetGroupedPage(
       tasks: unassigned,
     });
   }
+  const pageChildren = new Map<string, TaskSwitcherItem[]>();
+  for (const task of tasks) {
+    if (!task.parentTaskId) continue;
+    pageChildren.set(task.parentTaskId, [...(pageChildren.get(task.parentTaskId) ?? []), task]);
+  }
+  const pageIds = new Set(tasks.map((task) => task.id));
+  const pageRoots = tasks.filter((task) => !task.parentTaskId || !pageIds.has(task.parentTaskId));
+  const pageDescendants = sidebarDescendantCounts(pageRoots, pageChildren);
+  const entryByTaskId = new Map(entries.map((entry) => [entry.task_id, entry]));
   const subTasksByParentId = new Map<string, TaskSwitcherItem[]>();
   const groups = ordered.map((section) => {
     const ids = new Set(section.tasks.map((task) => task.id));
@@ -72,10 +83,20 @@ export function buildMobileFacetGroupedPage(
     }
     const roots = section.tasks
       .filter((task) => !task.parentTaskId || !ids.has(task.parentTaskId))
-      .map((task) => ({
-        ...task,
-        subtaskCount: Math.max(0, countGroupTasks([task], groupSubTasksByParentId) - 1),
-      }));
+      .map((task) => {
+        const sectionRunning =
+          sidebarDescendantCounts([task], groupSubTasksByParentId, taskIsRunning).get(task.id) ?? 0;
+        // Collapsed or paged-out descendants are known only through the server's counts.
+        const entry = entryByTaskId.get(task.id);
+        const hidden = (entry?.subtask_count ?? 0) > (pageDescendants.get(task.id) ?? 0);
+        return {
+          ...task,
+          subtaskCount: Math.max(0, countGroupTasks([task], groupSubTasksByParentId) - 1),
+          runningSubtaskCount: hidden
+            ? Math.max(sectionRunning, entry?.running_subtask_count ?? 0)
+            : sectionRunning,
+        };
+      });
     return {
       key: section.key,
       label: section.label,

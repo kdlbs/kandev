@@ -10,6 +10,56 @@ import (
 	"github.com/kandev/kandev/internal/task/workspacesource"
 )
 
+type readOnlyWorkspaceExecutionResolver interface {
+	ResolveReadOnlyWorkspaceExecution(
+		ctx context.Context,
+		sessionID string,
+	) (*AgentExecution, bool, error)
+}
+
+// WorkspaceExecutionLookup returns a session's execution, recovering it on demand.
+type WorkspaceExecutionLookup interface {
+	GetOrEnsureExecution(ctx context.Context, sessionID string) (*AgentExecution, error)
+}
+
+// ResolveWorkspaceExecutionForRead resolves the execution that serves read-only
+// workspace operations for sessionID. The read-only resolver decides when it
+// can; otherwise the session's own execution is recovered.
+func ResolveWorkspaceExecutionForRead(
+	ctx context.Context,
+	lookup WorkspaceExecutionLookup,
+	sessionID string,
+) (*AgentExecution, error) {
+	if lookup == nil {
+		return nil, fmt.Errorf("no agent running for session %s", sessionID)
+	}
+	if resolver, ok := lookup.(readOnlyWorkspaceExecutionResolver); ok {
+		execution, handled, err := resolveHandledReadOnlyWorkspaceExecution(ctx, resolver, sessionID)
+		if handled {
+			return execution, err
+		}
+	}
+	return lookup.GetOrEnsureExecution(ctx, sessionID)
+}
+
+func resolveHandledReadOnlyWorkspaceExecution(
+	ctx context.Context,
+	resolver readOnlyWorkspaceExecutionResolver,
+	sessionID string,
+) (*AgentExecution, bool, error) {
+	execution, handled, err := resolver.ResolveReadOnlyWorkspaceExecution(ctx, sessionID)
+	if !handled {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, true, err
+	}
+	if execution == nil {
+		return nil, true, ErrSessionWorkspaceNotReady
+	}
+	return execution, true, nil
+}
+
 // ResolveReadOnlyWorkspaceExecution resolves an existing live execution for
 // read-only workspace operations. The returned handled flag reports whether the
 // resolver made the decision: when true, callers must use execution (or err)

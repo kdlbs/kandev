@@ -244,6 +244,8 @@ func (s *Server) setupRoutes() {
 		api.POST("/workspace/file-preview/read", s.handleReadFilePreview)
 		api.POST("/workspace/file-preview/cancel", s.handleCancelFilePreview)
 		api.GET("/workspace/file/content", s.handleFileContent)
+		api.GET("/workspace/file/download", s.handleFileDownload)
+		api.HEAD("/workspace/file/download", s.handleFileDownload)
 		api.GET("/workspace/file/content-at-ref", s.handleFileContentAtRef)
 		api.POST("/workspace/file/content", s.handleFileUpdate)
 		api.POST("/workspace/html-previews", s.handleWorkspacePreviewPublish)

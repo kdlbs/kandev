@@ -1,4 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import {
   cleanupWakeupHoldFixture,
   createWakeupHoldFixture,
@@ -76,6 +77,7 @@ test.describe("Wakeup hold controls", () => {
       await expectWakeupHoldState(apiClient, fixture.sessionId, "held");
       await waitForWakeupHoldPromptDone(fixture);
 
+      await testPage.getByTestId("wakeup-hold-held").click();
       await testPage.getByTestId("allow-wakeups-button").click();
       await expect(testPage.getByRole("alert")).toContainText("Change unconfirmed. Try again.");
       await expect(testPage.getByTestId("wakeup-hold-held")).toBeVisible();
@@ -111,8 +113,10 @@ test.describe("Wakeup hold controls", () => {
       await fillWakeupHoldDraft(session);
       await session.cancelAgentButton().click();
       await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "held");
-      await expect(testPage.getByTestId("wakeup-hold-held")).toBeVisible();
-      await expect(testPage.getByTestId("allow-wakeups-button")).toBeVisible();
+      const held = testPage.getByTestId("wakeup-hold-held");
+      await expect(held).toBeVisible();
+      await expect(testPage.getByTestId("allow-wakeups-button")).toHaveCount(0);
+      expect((await held.boundingBox())!.height).toBe(24);
       await expect
         .poll(async () => (await apiClient.getTaskSession(blockedFixture.sessionId)).session.state)
         .toBe("WAITING_FOR_INPUT");
@@ -266,11 +270,27 @@ test.describe("Wakeup hold controls", () => {
       await fillWakeupHoldDraft(session);
       await session.cancelAgentButton().click();
       await expectWakeupHoldState(apiClient, allowedFixture.sessionId, "held");
-      await expect(testPage.getByTestId("allow-wakeups-button")).toBeVisible();
+      const held = testPage.getByTestId("wakeup-hold-held");
+      await held.focus();
+      await testPage.keyboard.press("Enter");
+      const popover = testPage.getByTestId("wakeup-hold-popover");
+      await expect(popover).toContainText("Background jobs keep running");
+      await waitForFiniteAnimations(popover);
+      await testPage.screenshot({ path: testInfo.outputPath("desktop.png") });
+      await testPage.emulateMedia({ colorScheme: "dark" });
+      await expect(testPage.locator("html")).toHaveClass(/dark/);
+      await testPage.screenshot({ path: testInfo.outputPath("dark.png") });
+      await testPage.emulateMedia({ colorScheme: "light" });
+      await testPage.keyboard.press("Escape");
+      await expect(popover).toHaveCount(0);
+      await expect(held).toBeFocused();
 
+      await held.click();
       await testPage.getByTestId("allow-wakeups-button").click();
       await expectWakeupHoldState(apiClient, allowedFixture.sessionId, "none");
-      await expect(testPage.getByTestId("wakeup-hold-held")).toHaveCount(0);
+      await expect(held).toHaveCount(0);
+      await expect(popover).toHaveCount(0);
+      await expect(session.activeChat().locator(".tiptap.ProseMirror")).toBeFocused();
       await expect(session.activeChat().locator(".tiptap.ProseMirror")).toHaveText(
         WAKEUP_HOLD_DRAFT,
       );

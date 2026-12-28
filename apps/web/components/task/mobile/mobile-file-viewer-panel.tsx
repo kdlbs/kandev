@@ -14,6 +14,9 @@ import { HtmlPreviewContent } from "../html-preview-content";
 import { MarkdownPreviewContent } from "../markdown-preview-content";
 import { FileImageViewer } from "../file-image-viewer";
 import { FileBinaryViewer } from "../file-binary-viewer";
+import { FileTooLargeViewer } from "../file-too-large-viewer";
+import { useFileOperations } from "@/hooks/use-file-operations";
+import { usesPluginPreview } from "@/lib/plugins/file-viewer-selection";
 import { FileViewerDownloadButton } from "../file-viewer-header";
 import { getFileCategory, getFilePreviewKind, type FilePreviewKind } from "@/lib/utils/file-types";
 import { triggerFileDownload } from "@/lib/utils/file-download";
@@ -118,8 +121,18 @@ function MobileViewerBody({
   };
 }) {
   let viewerContent: ReactNode;
-  if (file.previewOnly && sessionId) {
+  if (usesPluginPreview(file) && sessionId) {
     viewerContent = <PluginFilePreview path={file.path} repo={file.repo} sessionId={sessionId} />;
+  } else if (file.tooLarge) {
+    viewerContent = (
+      <FileTooLargeViewer
+        path={file.path}
+        repo={file.repo}
+        size={file.tooLarge.size}
+        sessionId={sessionId}
+        showHeader={false}
+      />
+    );
   } else if (viewerKind === "image") {
     viewerContent = (
       <FileImageViewer path={file.path} content={file.content} worktreePath={worktreePath} />
@@ -239,7 +252,7 @@ function MobileFileViewerHeader({
             repositoryName={file.repo}
             size="touch"
           />
-          <FileViewerDownloadButton onDownload={file.previewOnly ? undefined : onDownload} />
+          <FileViewerDownloadButton onDownload={onDownload} />
           {canPreview && (
             <Button
               variant="ghost"
@@ -288,15 +301,16 @@ export function MobileFileViewerPanel({
   const viewerKind = useMemo(() => resolveViewerKind(file), [file]);
   const previewKind = getFilePreviewKind(file.path, !!file.isBinary);
   const htmlPreview = useHtmlPreviewPublisher(sessionId);
-  const onDownload = useMemo(
-    () => () =>
+  const { downloadFile } = useFileOperations(sessionId);
+  const onDownload = () => {
+    if (file.tooLarge) void downloadFile(file.path, file.repo);
+    else
       triggerFileDownload({
         fileName: file.path,
         content: file.content,
         isBinary: !!file.isBinary,
-      }),
-    [file.path, file.content, file.isBinary],
-  );
+      });
+  };
 
   const defaultPreview = useAppStore((s) => s.userSettings?.markdownPreviewByDefault ?? true);
   const initialMarkdownPreview =
@@ -334,7 +348,7 @@ export function MobileFileViewerPanel({
         previewKind={previewKind}
         renderedPreview={renderedPreview}
         htmlPreview={htmlPreview}
-        onDownload={file.previewOnly ? undefined : onDownload}
+        onDownload={usesPluginPreview(file) ? undefined : onDownload}
         onPreviewHtml={publishCurrentHtmlPreview}
         onPreviewMarkdown={() => setRenderedPreview(true)}
         onClose={onClose}

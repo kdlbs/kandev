@@ -152,7 +152,8 @@ class MermaidNodeView implements NodeView {
     const scrollWrapper = this.scrollWrapper;
     scrollWrapper.style.overflow = "auto";
 
-    scrollWrapper.style.padding = "0.5rem";
+    // The frame height leaves an empty bottom inset where a horizontal scrollbar fits.
+    scrollWrapper.style.padding = "0.5rem 0.5rem 0";
     this.unbindPinch = bindMermaidPinch(scrollWrapper, (factor) =>
       this.setScale(this.scale * factor),
     );
@@ -257,7 +258,7 @@ class MermaidNodeView implements NodeView {
   private updateSizeWrapper() {
     const dims = getSvgDimensions(this.svgContainer);
     if (dims) {
-      this.scrollWrapper.style.height = `var(--mermaid-frame-height, min(calc(${dims.h * DEFAULT_SCALE}px + 1rem), 50dvh))`;
+      this.scrollWrapper.style.height = `var(--mermaid-frame-height, calc(${dims.h * DEFAULT_SCALE}px + 1.25rem))`;
       this.svgContainer.style.width = `${dims.w}px`;
       this.svgContainer.style.height = `${dims.h}px`;
       this.sizeWrapper.style.width = `${dims.w * this.scale}px`;

@@ -24,6 +24,7 @@ import {
   waitReasonLabelKey,
   type TaskWaitReason,
 } from "@/lib/ui/waiting-reason";
+import { GroupWorkingTaskIcon } from "./group-working-task-icon";
 import { classifyTask } from "./task-classify";
 
 export type TaskStateIconProps = {
@@ -50,6 +51,8 @@ export type TaskStateIconProps = {
   quotaWait?: TaskStatusSummaryQuotaWait | null;
   /** True while an accepted archive or delete request is still in flight. */
   isPendingRemoval?: boolean;
+  /** Running subtasks beneath a resting parent; surfaces opt in by passing it. */
+  runningSubtaskCount?: number;
   accessibleLabel?: string;
   showBackgroundTooltip?: boolean;
 };
@@ -63,6 +66,11 @@ function computeIsInProgress(state?: TaskState, sessionState?: TaskSessionState)
 function computeIsPreparing(state?: TaskState, sessionState?: TaskSessionState): boolean {
   if (state === "SCHEDULING") return true;
   return sessionState === "STARTING" && classifyTask(sessionState, state) !== "review";
+}
+
+/** True when the task's own indicator is a check or the not-started circle. */
+function isRestingTask(state?: TaskState, sessionState?: TaskSessionState): boolean {
+  return !computeIsPreparing(state, sessionState) && !computeIsInProgress(state, sessionState);
 }
 
 function withAccessibleLabel(node: ReactNode, label?: string) {
@@ -317,6 +325,20 @@ function TaskStateIconContent(props: TaskStateIconProps) {
     return withAccessibleLabel(
       <InterruptedTaskIcon className="mt-[1px] h-3.5 w-3.5 shrink-0" />,
       accessibleLabel,
+    );
+  }
+  if (props.runningSubtaskCount && isRestingTask(state, sessionState)) {
+    const showCheck = sessionState === "IDLE" || classifyTask(sessionState, state) === "review";
+    return (
+      <GroupWorkingTaskIcon
+        stateLabelKey={
+          showCheck
+            ? getReviewLabelKey(state, isOnLastWorkflowStep)
+            : getTaskStateIconLabelKey(props)
+        }
+        runningSubtaskCount={props.runningSubtaskCount}
+        showCheck={showCheck}
+      />
     );
   }
   return (

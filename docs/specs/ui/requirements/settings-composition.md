@@ -39,6 +39,7 @@ It preserves [manual saving](settings-manual-save.md), [discovery](settings-disc
 - **AC-UI-SETTINGS-COMPOSITION-001.4:** The change shall preserve existing page destinations, sidebar entries, and settings-search targets. Task behavior may add the header tabs defined below.
 - **AC-UI-SETTINGS-COMPOSITION-001.5:** Equivalent content shall use the existing typography and control-size roles. Technical editors, diagnostics, and tables shall retain documented specialized layouts.
 - **AC-UI-SETTINGS-COMPOSITION-001.6:** Bordered preference groups shall have one effective padding layer. First and last rows shall retain the same outer inset in single-row and multiple-row groups.
+- **AC-UI-SETTINGS-COMPOSITION-001.7:** The Updates and Changelog entries in the settings menu shall have different icons.
 
 ### REQ-UI-SETTINGS-COMPOSITION-002: Task behavior organization
 

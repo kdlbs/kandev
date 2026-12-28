@@ -489,7 +489,7 @@ func sidebarPageSelectSQL(groupNone bool) string {
 		COALESCE(tree.parent_id, ''), COALESCE(parent.title, ''),
 		` + groupCountExpr + `, tree.depth, tree.order_path > group_start.first_order_path,
 		0, 0,
-		COALESCE(subtask_counts.subtask_count, 0),
+		COALESCE(subtask_counts.subtask_count, 0), COALESCE(subtask_counts.running_subtask_count, 0),
 		page_summary.total_tasks, page_summary.total_visible_tasks, page_summary.total_groups, page_options.page
 	FROM page_window tree
 	JOIN page_group_starts group_start ON group_start.group_order = tree.group_order

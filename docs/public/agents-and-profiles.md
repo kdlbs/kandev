@@ -182,9 +182,9 @@ When you stop a running managed agent, Kandev keeps that session idle. Backgroun
 results and scheduled prompts cannot restart it. Jobs may keep running, and
 Kandev continues to record their state and results.
 
-The chat shows **Wakeups paused** with **Allow wakeups**. Send a message to
-continue the agent, or select **Allow wakeups** if you want background results
-to start it again. This control is the same for every managed agent.
+The chat shows **Wakeups paused** above the message box. Send a message to
+continue the agent. If you want background results to start it again, select
+**Wakeups paused**, then **Allow wakeups**. This control is the same for every managed agent.
 
 If background work tries to restart a held agent, Kandev stops the agent and
 shows an alert in chat. The alert names the latest finished job when it can be
