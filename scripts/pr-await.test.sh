@@ -165,15 +165,9 @@ out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" && rc=0 || 
 quick_snapshot "$d" '.failed_checks=[{name:"Full CI Gate",conclusion:"failure"}]'
 out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" && rc=0 || rc=$?
 [[ $rc == 1 ]] && jq -e '.summary.full_ci=="failed"' <<<"$out" >/dev/null || fail "full gate failure hidden" "$out"
-for workflow in "Full CI Request" "Review-first Full CI"; do
-  quick_snapshot "$d" ".pending_checks=[{name:\"Admit Full CI Request\",workflow:\"$workflow\",status:\"in_progress\"}]"
-  out="$(run_await "$d" 12 --mode quick-checks --deadline-min 0 --quiet --format json)" && rc=0 || rc=$?
-  [[ $rc == 2 ]] && jq -e '.summary.full_ci=="request-pending"' <<<"$out" >/dev/null || fail "pending full request not reported" "$out"
-
-  quick_snapshot "$d" ".successful_checks+=[{name:\"Full CI Request Admitted\",workflow:\"$workflow\",conclusion:\"success\"}] | .pending_checks=[{name:\"E2E full suite\",workflow:\"$workflow\"}]"
-  out="$(run_await "$d" 12 --mode quick-checks --quiet)" || fail "admitted full run blocked quick checks" "$out"
-  [[ $out == *"full CI: admitted"* && $out != *"clean at this head"* ]] || fail "misleading quick result" "$out"
-done
+quick_snapshot "$d" '.successful_checks+=[{name:"Full CI Request Admitted",workflow:"Review-first Full CI",conclusion:"success"}] | .pending_checks=[{name:"E2E full suite",workflow:"Review-first Full CI"}]'
+out="$(run_await "$d" 12 --mode quick-checks --quiet)" || fail "admitted full run blocked quick checks" "$out"
+[[ $out == *"full CI: admitted"* && $out != *"clean at this head"* ]] || fail "misleading quick result" "$out"
 quick_snapshot "$d" '.approval_required_runs=[{run_id:42}]'
 out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" && rc=0 || rc=$?
 [[ $rc == 3 ]] && jq -e '.outcome=="blocked-approval" and .summary.full_ci=="approval-required"' <<<"$out" >/dev/null || fail "approval hold ignored" "$out"

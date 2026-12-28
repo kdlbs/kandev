@@ -36,18 +36,11 @@ MERGED_CLEANUP_READBACK_MAX_POLLS = 16
 MERGED_CLEANUP_READBACK_INTERVAL_SECONDS = 2
 GITHUB_HOSTED_RUNNER_LABELS = frozenset({"ubuntu-latest", "windows-latest"})
 CLEANUP_SAFE_DEFINITION_BLOBS = {
-    ".github/workflows/backend-tests.yml": (
-        "5816d05edae858be40aa462863fd7b4736a9823c",
-        "e2b4fadfc067313b72e7800baa37b03d5d0ea3ee",
-        "fe9e3d3fd61d5a4b63fc397bb39acc0ff0cae481",
-        "6f8042bca4e85b2eb188123eb2e91fe63e0c2e50",
-        "04ffe955565430ea745bda259b072fec4b85f787",
-        "aa0db9e29f2af7a6a36e5b3b1ee51da46fd8e440",
-    ),
-    ".github/workflows/e2e-tests.yml": ("19e1d345d2fac69c1235c97f1c5f261140334de4",),
-    ".github/actions/plan-external-runners/action.yml": ("3a5696884b9f2aa2e0fb005acb47f22b83b3bdc0",),
-    ".github/scripts/runner-plan.py": ("439653b1c4d14523d456824432ee2464245d7c88",),
-    ".github/scripts/ci-shadow.py": ("f0d68e116b07f920c2d2256b1045e46c3545d587",),
+    ".github/workflows/backend-tests.yml": "aa0db9e29f2af7a6a36e5b3b1ee51da46fd8e440",
+    ".github/workflows/e2e-tests.yml": "19e1d345d2fac69c1235c97f1c5f261140334de4",
+    ".github/actions/plan-external-runners/action.yml": "3a5696884b9f2aa2e0fb005acb47f22b83b3bdc0",
+    ".github/scripts/runner-plan.py": "439653b1c4d14523d456824432ee2464245d7c88",
+    ".github/scripts/ci-shadow.py": "f0d68e116b07f920c2d2256b1045e46c3545d587",
 }
 CLEANUP_SIGNATURE_QUERY = """
 query CleanupCommitSignature($owner: String!, $name: String!, $oid: GitObjectID!) {
@@ -1459,25 +1452,8 @@ def evaluate_job(
 def evaluate_full_ci(
     api: GateApi, pull: dict[str, Any], tested_sha: str
 ) -> Decision:
-    labels = pull.get("labels")
-    if not isinstance(labels, list):
-        return Decision(
-            "pending",
-            "Waiting for the current Full CI label state.",
-            pull.get("html_url"),
-        )
-    requested = any(
-        isinstance(label, dict) and label.get("name") == FULL_CI_LABEL
-        for label in labels
-    )
     runs = matching_runs(api, FULL_CI_WORKFLOW, tested_sha, "pull_request", pull)
     if not runs:
-        if not requested:
-            return Decision(
-                "success",
-                "Full CI was not requested; all six quick checks passed.",
-                pull.get("html_url"),
-            )
         return Decision(
             "pending",
             f"Full CI has not been requested for this head. {NEXT_FULL_SET}",
@@ -1542,12 +1518,6 @@ def evaluate_full_ci(
             return Decision("failure", "Full CI admission marker did not succeed.", target_url)
         return evaluate_full_ci_jobs(api, pull, tested_sha, run, jobs)
 
-    if not requested:
-        return Decision(
-            "success",
-            "Full CI was not requested; all six quick checks passed.",
-            pull.get("html_url"),
-        )
     return Decision(
         "pending",
         f"Full CI has not been admitted for this head. {NEXT_FULL_SET}",
@@ -2379,7 +2349,7 @@ def verified_cleanup_test_merge(
     ):
         return False
     return all(
-        api.get_blob_id(path, sha) in expected
+        api.get_blob_id(path, sha) == expected
         for path, expected in CLEANUP_SAFE_DEFINITION_BLOBS.items()
     )
 

@@ -6,7 +6,7 @@ on:
     types: [opened, reopened, synchronize, edited, ready_for_review, labeled, unlabeled, closed]
   workflow_run:
     workflows:
-      - Full CI Request
+      - Review-first Full CI
       - Backend Tests
       - Frontend Tests
       - E2E Tests
@@ -149,7 +149,7 @@ jobs:
           printf 'review_pull_number=%s\n' "$GITHUB_REVIEW_SIGNAL_PULL_NUMBER" >> "$GITHUB_OUTPUT"
 
       # A failed lookup must not block status publication. Re-run the PR's
-      # Full CI Request run by hand if this step reports an error.
+      # Review-first Full CI run by hand if this step reports an error.
       - name: Find a labeled PR's waiting Full CI run
         id: waiting
         if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'

@@ -70,7 +70,7 @@ continue with one default all-terminal waiter while investigating. Combine
 confirmed findings before pushing. Never treat an early exit as final
 coverage. Preserve explicit holds, deadlines and post-ready registration.
 
-For label-only verification, keep the exact `Full CI Request` run ID and current
+For label-only verification, keep the exact `Review-first Full CI` run ID and current
 PR head alongside the current PR merge SHA. A run's `head_sha` identifies the
 immutable PR source head; verify its `pull_requests` association identifies the
 same PR and source head. A successful `Verify tested revision <github.sha>` step

@@ -20,7 +20,7 @@ admission. Resolve findings, then request or reuse full CI for the approved
 candidate before starting the default waiter. Confirm the label, exact PR association, source
 head SHA and tested merge SHA before treating `Full CI Gate` as delivery
 evidence. If label access is unavailable, the maintainer handoff in
-[CI instructions](ci.md#review-first-full-verification) is the next action.
+[CI instructions](ci.md#label-only-full-verification) is the next action.
 
 Check the active workflow step, assigned reviewer and outstanding requests
 on entry. For any change to reviewed inputs, follow [renewal](renewal.md).

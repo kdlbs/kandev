@@ -77,11 +77,7 @@ Honor local-only restrictions, draft-only requests and required prior approvals.
 Every direct PR uses lightweight checks, including drafts and forks. The
 required direct suite contexts are `Backend quick checks`, `Frontend quick
 checks` and `E2E quick checks`, alongside the three common required checks.
-Keep the existing full-wrapper context names stable for branch protection.
-Before admission, those required jobs are skipped successfully as placeholders
-and do not publish suite verdicts. Full CI Gate can pass an unlabeled PR after
-all six quick checks pass; a labeled PR stays pending until full evidence
-succeeds. Only admitted wrappers publish full-suite verdicts.
+Keep the existing full-wrapper contexts reserved for the admitted suite.
 Run independent Review while quick checks finish. Use the
 [quick waiter](../../pr-fixup/references/waiting.md#before-full-ci-admission)
 for feedback. Leave full verification to Delivery. Confirm the current head,
@@ -93,7 +89,7 @@ checks on that head.
 If authorized and no matching request exists, request one full set by adding
 the exact `run-full-ci` label. Record the PR number and head SHA in the request.
 If the session cannot add labels, give the maintainer the PR URL, current head
-SHA and exact label. Confirm the label event and `Full CI Request` run before
+SHA and exact label. Confirm the label event and `Review-first Full CI` run before
 claiming admission. A fork run with `action_required` is held for maintainer
 approval; keep it pending and continue independent review work without trying
 to approve it or using privileged workflow events.
