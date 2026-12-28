@@ -100,6 +100,36 @@ func TestBuildLoginPTYServicesRegistersStopAllCleanup(t *testing.T) {
 	}
 }
 
+type loginExitRecorder struct{ refreshed chan string }
+
+func (r *loginExitRecorder) InvalidateDiscoveryCache() {}
+
+func (r *loginExitRecorder) RefreshAgentStatusAfterLogin(agentID string) { r.refreshed <- agentID }
+
+func TestBuildLoginPTYServicesRefreshesStatusOnExit(t *testing.T) {
+	recorder := &loginExitRecorder{refreshed: make(chan string, 1)}
+	loginMgr, _ := buildLoginPTYServices(testLogger(t), nil, nil, recorder, nil)
+	t.Cleanup(func() { _ = loginMgr.StopAll() })
+
+	// Dismissing the dialog stops a still-running session.
+	sess, err := loginMgr.Start("grok-acp", []string{"sh", "-c", "sleep 30"}, 80, 24)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := loginMgr.StopSession(sess.ID); err != nil {
+		t.Fatalf("StopSession: %v", err)
+	}
+
+	select {
+	case got := <-recorder.refreshed:
+		if got != "grok-acp" {
+			t.Fatalf("refreshed %q, want grok-acp", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("login exit did not refresh agent status")
+	}
+}
+
 func testLogger(t *testing.T) *logger.Logger {
 	t.Helper()
 	log, err := logger.NewFromZap(zap.NewNop())

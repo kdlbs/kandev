@@ -20,7 +20,7 @@ Agents owns runtime identity, profile compatibility and the capabilities users c
 
 #### Acceptance criteria
 
-- **AC-AGENTS-GROK-001.1:** Fresh supported hosts get unified Grok. Setup recommends Grok once even with aliases, preserves distinct legacy installations and gives actionable install or migration guidance for missing or older versions.
+- **AC-AGENTS-GROK-001.1:** Fresh supported hosts get unified Grok. Setup lists Grok once even with aliases, never marks any agent as recommended, preserves distinct legacy installations and gives actionable install or migration guidance for missing or older versions.
 - **AC-AGENTS-GROK-001.2:** A check shows the running native version and whether a newer native release exists. Failed or inconsistent checks show unknown with retry. Checking never installs software or switches channels.
 
 ### REQ-AGENTS-GROK-002: Move work without losing Cursor access
