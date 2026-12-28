@@ -137,8 +137,8 @@ func (s *HistoryService) CheckRetentionSources(ctx context.Context) error {
 	return nil
 }
 
-// RetentionContentBytes measures the on-disk size of the content a backup
-// would copy out of the source repositories.
+// RetentionContentBytes bounds the bytes a backup writes for the content it
+// copies out of the source repositories.
 func (s *HistoryService) RetentionContentBytes(ctx context.Context) (int64, error) {
 	if s == nil || s.repository == nil || !s.store.Enabled() {
 		return 0, nil
@@ -160,16 +160,56 @@ func (s *HistoryService) RetentionContentBytes(ctx context.Context) (int64, erro
 		if len(turns) == 0 {
 			continue
 		}
-		var out bytes.Buffer
-		if err := s.store.streamGit(ctx, group.gitDir, treeInput(turns), &out,
-			"rev-list", "--objects", "--disk-usage", "--missing=allow-any", "--stdin"); err != nil {
+		size, err := s.store.retainedObjectBytes(ctx, group.gitDir, turns)
+		if err != nil {
 			return 0, err
 		}
-		size, err := strconv.ParseInt(strings.TrimSpace(out.String()), 10, 64)
+		total += size
+	}
+	return total, nil
+}
+
+// packEntryHeaderBytes covers an entry's type and size header and its zlib
+// framing. Deflate expands incompressible data by about 0.1 percent.
+const packEntryHeaderBytes = 64
+
+// packEntryBytes bounds the pack bytes one object can occupy. A pack stores the
+// whole object, so the bound uses its logical size, not the size of a delta.
+func packEntryBytes(size int64) int64 {
+	return size + size>>10 + packEntryHeaderBytes
+}
+
+// retainedObjectBytes bounds the pack that would hold the turns' trees and
+// commits. git's on-disk size counts a delta-compressed object at its delta
+// size, but the backup pack holds the whole object, so the on-disk size
+// undercounts when a delta base lies outside the retained set.
+func (s *GitHistoryStore) retainedObjectBytes(ctx context.Context, gitDir string, turns []*backupTurn) (int64, error) {
+	var listed bytes.Buffer
+	if err := s.streamGit(ctx, gitDir, treeInput(turns), &listed,
+		"rev-list", "--objects", "--no-object-names", "--missing=print", "--stdin"); err != nil {
+		return 0, err
+	}
+	var input strings.Builder
+	for _, oid := range strings.Fields(listed.String()) {
+		if !strings.HasPrefix(oid, "?") {
+			input.WriteString(oid + "\n")
+		}
+	}
+	for _, turn := range turns {
+		input.WriteString(turn.startCommit + "\n" + turn.endCommit + "\n")
+	}
+	var sizes bytes.Buffer
+	if err := s.streamGit(ctx, gitDir, strings.NewReader(input.String()), &sizes,
+		"cat-file", "--batch-check=%(objectsize)"); err != nil {
+		return 0, err
+	}
+	var total int64
+	for _, field := range strings.Fields(sizes.String()) {
+		size, err := strconv.ParseInt(field, 10, 64)
 		if err != nil {
 			return 0, fmt.Errorf("%w: measure repository content: %v", ErrHistoryReadRetryable, err)
 		}
-		total += size
+		total += packEntryBytes(size)
 	}
 	return total, nil
 }
