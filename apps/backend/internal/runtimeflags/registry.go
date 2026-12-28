@@ -129,6 +129,18 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key: "features.remoteMachines", EnvVar: "KANDEV_FEATURES_REMOTE_MACHINES",
+			Kind: KindFeature, Label: "Remote machines",
+			Description: "Enables enrollment links that let machines connect outbound to Kandev with their own key, plus approval, presence, and revocation.",
+			Stability:   StabilityExperimental, RiskLevel: RiskHigh,
+			RiskDescription: "Exposes public pairing endpoints that accept claims with a shared link secret. Approved machines hold an outbound connection to this instance.",
+			RestartRequired: true, Mutable: true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.RemoteMachines },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.RemoteMachines = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:         "features.office",
 			EnvVar:      "KANDEV_FEATURES_OFFICE",
 			Kind:        KindFeature,

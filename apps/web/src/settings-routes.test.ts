@@ -19,6 +19,7 @@ import {
 import { TaskBehaviorSettings } from "@/components/settings/task-behavior-settings";
 import { LegacyExecutorSettingsRoute } from "@/components/settings/legacy-executor-settings-route";
 import { DataLogsSettings } from "@/components/settings/system/data-logs-settings";
+import { RemoteMachinesSettings } from "@/components/settings/remote-machines/remote-machines-settings";
 import { WorkspaceSettingsShell } from "@/components/settings/workspaces/workspace-settings-shell";
 import { SETTINGS_DISCOVERY_ROUTE_EXCLUSIONS } from "@/lib/settings-discovery/catalog";
 import { workspaceId, workflowId } from "@/lib/types/ids";
@@ -289,6 +290,13 @@ describe("renderSettingsRoute", () => {
       expect((route.type as { name?: string }).name).toBe("LegacyExecutorSettingsRoute");
     },
   );
+
+  it("reserves /settings/executors/remote-machines, not a profile named remote-machines", () => {
+    const route = renderSettingsRoute("/settings/executors/remote-machines");
+
+    expect(isValidElement(route)).toBe(true);
+    expect((route as ReactElement).type).toBe(RemoteMachinesSettings);
+  });
 
   it("reserves /settings/agents/browse for the install catalogue, not an agent named browse", () => {
     const route = renderSettingsRoute("/settings/agents/browse");

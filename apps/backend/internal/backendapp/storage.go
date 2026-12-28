@@ -3,6 +3,7 @@ package backendapp
 import (
 	"context"
 	"fmt"
+	"github.com/kandev/kandev/internal/remotemachines"
 	"github.com/kandev/kandev/internal/sshconnections"
 
 	"github.com/jmoiron/sqlx"
@@ -209,6 +210,10 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 		return nil, nil, nil, fmt.Errorf("SSH connection store: %w", err)
 	}
 	sshConnectionStore.ActivateMigrationMetrics()
+	remoteMachineStore, err := remotemachines.NewStore(writer, masterKeyProvider.Key())
+	if err := recordRequiredStore(ctx, tracker, "remote-machines", err); err != nil {
+		return nil, nil, nil, fmt.Errorf("remote machine store: %w", err)
+	}
 	if err := checkStartupContext(ctx, "system settings and hostname repositories"); err != nil {
 		return nil, nil, nil, err
 	}
@@ -256,6 +261,7 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 		HostnameCache:                    hostnameCache,
 		SystemSettings:                   systemSettings,
 		SSHConnections:                   sshConnectionStore,
+		RemoteMachines:                   remoteMachineStore,
 		SSHIdentityVault:                 secrets.NewSSHIdentityVault(masterKeyProvider),
 	}
 	if err := ctx.Err(); err != nil {

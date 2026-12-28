@@ -1529,7 +1529,6 @@
   "sshManager.experience.changedServer": "서버 ID가 변경되었습니다",
   "sshManager.experience.account": "원격 계정",
   "sshManager.experience.serverFingerprint": "서버 지문",
-  "sshManager.experience.copyValue": "{{label}} 복사",
   "sshManager.experience.checkAccess": "SSH 액세스 확인",
   "sshManager.experience.verifiedHelp": "이 연결은 선택한 ID로 SSH 인증을 통과했습니다.",
   "sshManager.experience.pending.observe": "서버 지문을 읽는 중…",

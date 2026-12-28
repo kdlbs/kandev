@@ -1550,7 +1550,6 @@
   "sshManager.experience.changedServer": "L'identité du serveur a changé",
   "sshManager.experience.account": "Compte distant",
   "sshManager.experience.serverFingerprint": "Empreinte du serveur",
-  "sshManager.experience.copyValue": "Copier {{label}}",
   "sshManager.experience.checkAccess": "Vérifier votre accès SSH",
   "sshManager.experience.verifiedHelp": "Cette connexion a réussi l'authentification SSH avec l'identité sélectionnée.",
   "sshManager.experience.pending.observe": "Lecture de l'empreinte du serveur…",

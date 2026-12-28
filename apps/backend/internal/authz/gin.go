@@ -14,7 +14,17 @@ import (
 // byte for byte.
 func SubjectFromGin(c *gin.Context) Subject {
 	identity, ok := authn.FromGin(c)
-	if !ok || identity.Synthetic {
+	if !ok {
+		return Subject{Unscoped: true}
+	}
+	return SubjectFromIdentity(identity)
+}
+
+// SubjectFromIdentity builds the authz subject for an authenticated caller.
+// The synthetic identity is unscoped; every other identity keeps all of its
+// organization authority, including authority mapped from single sign-on.
+func SubjectFromIdentity(identity authn.Identity) Subject {
+	if identity.Synthetic {
 		return Subject{Unscoped: true}
 	}
 	return Subject{

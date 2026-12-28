@@ -1492,8 +1492,7 @@ func registerRoutes(p routeParams) {
 			p.log.Error("Invalid web internal URL, skipping web dev handler", zap.String("url", p.webInternalURL), zap.Error(err))
 		} else {
 			p.router.NoRoute(func(c *gin.Context) {
-				path := c.Request.URL.Path
-				if strings.HasPrefix(path, "/api/") || path == websocketRoutePath || path == healthRoutePath || path == readyRoutePath {
+				if serverOnlyPath(c.Request.URL.Path) {
 					c.AbortWithStatus(http.StatusNotFound)
 					return
 				}
@@ -2334,6 +2333,8 @@ func registerSecondaryRoutes(
 		p.log.Debug("Registered remote Docker handlers (HTTP)")
 	}
 
+	registerRemoteMachineRoutes(p)
+
 	if p.services.GitHub != nil {
 		github.RegisterRoutes(p.router, p.gateway.Dispatcher, p.services.GitHub, p.log)
 		github.RegisterMockRoutes(p.router, p.services.GitHub, p.log)
@@ -2554,6 +2555,23 @@ func newSSHAgentctlResolver(p routeParams) *lifecycle.AgentctlResolver {
 		BundleDir: os.Getenv("KANDEV_BUNDLE_DIR"),
 		HomeDir:   p.homeDir,
 	})
+}
+
+// agentctlHelperSource serves the same verified agentctl helpers that SSH
+// executors upload.
+type agentctlHelperSource struct{ resolver *lifecycle.AgentctlResolver }
+
+func helperPlatform(platform string) lifecycle.SSHRemotePlatform {
+	goos, goarch, _ := strings.Cut(platform, "/")
+	return lifecycle.SSHRemotePlatform{GOOS: goos, GOARCH: goarch}
+}
+
+func (s agentctlHelperSource) ResolveHelper(ctx context.Context, platform string) (string, error) {
+	return s.resolver.ResolveRemoteBinaryContext(ctx, helperPlatform(platform), nil)
+}
+
+func (s agentctlHelperSource) PinnedHelperDigest(platform string) (string, bool, error) {
+	return s.resolver.ExpectedRemoteHelperSHA256(helperPlatform(platform))
 }
 
 // integrationWorkspacePrefixes are the workspace-scoped third-party

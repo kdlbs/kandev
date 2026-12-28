@@ -1,6 +1,5 @@
 "use client";
 
-import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import {
@@ -11,9 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@kandev/ui/dialog";
-import { Input } from "@kandev/ui/input";
-import { Label } from "@kandev/ui/label";
-import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
+import { CopyValue } from "@/components/copy-value";
 
 // The HTTP header name the backend checks — protocol, not copy, so it travels
 // as an interpolation value rather than sitting in the catalog where the
@@ -48,8 +45,16 @@ export function WebhookCreatedDialog({
             </Trans>
           </DialogDescription>
         </DialogHeader>
-        <CopyableField label={t("automations:webhookUrlLabel")} value={webhookUrl} />
-        <CopyableField label={t("automations:webhookSecretLabel")} value={webhookSecret} mono />
+        <CopyableField
+          label={t("automations:webhookUrlLabel")}
+          value={webhookUrl}
+          testId="webhook-created-url"
+        />
+        <CopyableField
+          label={t("automations:webhookSecretLabel")}
+          value={webhookSecret}
+          testId="webhook-created-secret"
+        />
         <DialogFooter>
           <Button
             onClick={onClose}
@@ -64,27 +69,12 @@ export function WebhookCreatedDialog({
   );
 }
 
-function CopyableField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
-  const { copied, copy } = useCopyToClipboard();
+function CopyableField({ label, value, testId }: { label: string; value: string; testId: string }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs">{label}</Label>
-      <div className="flex gap-2">
-        <Input
-          readOnly
-          value={value}
-          className={mono ? "font-mono text-xs" : "text-xs"}
-          onFocus={(e) => e.currentTarget.select()}
-        />
-        <Button
-          variant="outline"
-          size="sm"
-          className="cursor-pointer shrink-0"
-          onClick={() => copy(value)}
-        >
-          {copied ? <IconCheck className="h-3.5 w-3.5" /> : <IconCopy className="h-3.5 w-3.5" />}
-        </Button>
-      </div>
+      <p className="text-xs font-medium">{label}</p>
+      <CopyValue value={value} label={t("common:copyNamed", { label })} testId={testId} />
     </div>
   );
 }

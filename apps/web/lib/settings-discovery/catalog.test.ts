@@ -402,6 +402,26 @@ it.each([undefined, false, true])("gates retention discovery with Office=%s", (o
   expect(items.some((item) => item.id === "system-storage")).toBe(true);
 });
 
+it("shows remote machines only when the feature is enabled for an administrator", () => {
+  const context = {
+    t: (key: string) => key,
+    showAccount: false,
+    showUsers: false,
+    showOrganizations: false,
+    workspaces: [],
+    agents: [],
+    executors: [],
+    showRemoteMachines: false,
+  };
+  expect(resolveSettingsDiscovery(context).some((item) => item.id === "remote-machines")).toBe(
+    false,
+  );
+  context.showRemoteMachines = true;
+  const item = resolveSettingsDiscovery(context).find((item) => item.id === "remote-machines");
+  expect(item?.href).toBe("/settings/executors/remote-machines");
+  expect(item?.breadcrumb).toContain("common:executors");
+});
+
 it("shows managed SSH settings only when management is enabled for the caller", () => {
   const context = {
     t: (key: string) => key,

@@ -14,7 +14,7 @@ export function useCopyToClipboard(duration = 2000) {
   );
 
   const copy = useCallback(
-    async (text: string) => {
+    async (text: string): Promise<boolean> => {
       const success = await copyToClipboard(text);
 
       if (success) {
@@ -27,6 +27,7 @@ export function useCopyToClipboard(duration = 2000) {
       } else {
         console.error("Failed to copy to clipboard");
       }
+      return success;
     },
     [duration],
   );

@@ -13,7 +13,7 @@ export type FileBrowserHeaderProps = {
   fullPath: string;
   copied: boolean;
   expandedPathsSize: number;
-  onCopyPath: (value: string) => void | Promise<void>;
+  onCopyPath: (value: string) => unknown;
   onStartCreate?: () => void;
   onOpenFolder: (opener?: HTMLButtonElement) => void;
   isOpeningFolder?: boolean;

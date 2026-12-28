@@ -129,6 +129,7 @@ var schemaInitializers = map[string]testconformance.Scenario{
 	"automation":                automationSchema,
 	"coordinator":               coordinatorSchema,
 	"ssh-connections":           sshConnectionSchema,
+	"remote-machines":           remoteMachineSchema,
 }
 
 func schemaInitializerFor(descriptor requiredstores.Descriptor) testconformance.Scenario {

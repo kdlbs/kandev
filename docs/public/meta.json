@@ -27,6 +27,7 @@
     "agents-and-profiles",
     "executors",
     "ssh-connection-manager",
+    "remote-machines",
     "integrations",
     "automation-and-mcp",
     "builtin-mcp-packages",

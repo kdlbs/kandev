@@ -1529,7 +1529,6 @@
   "sshManager.experience.changedServer": "伺服器身分已更改",
   "sshManager.experience.account": "遠端帳戶",
   "sshManager.experience.serverFingerprint": "伺服器指紋",
-  "sshManager.experience.copyValue": "複製{{label}}",
   "sshManager.experience.checkAccess": "檢查 SSH 存取",
   "sshManager.experience.verifiedHelp": "此連線已使用所選身分通過 SSH 身分驗證。",
   "sshManager.experience.pending.observe": "正在讀取伺服器指紋…",

@@ -1,5 +1,6 @@
 "use client";
 
+import { useCanManageOrgConfig } from "@/hooks/domains/auth/use-can-manage-org-config";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,6 +18,8 @@ export function useSettingsDiscovery() {
   const sshEnabled = useFeature("sshConnectionManager");
   const isAdmin = useIsAdmin();
   const showSSHConnections = sshEnabled && isAdmin;
+  const canManageOrgConfig = useCanManageOrgConfig();
+  const showRemoteMachines = useFeature("remoteMachines") && canManageOrgConfig;
   const officeEnabled = useFeature("office");
   const authMode = useAppStore((state) => state.auth.mode);
   const role = useAppStore((state) => state.auth.user?.role);
@@ -45,6 +48,7 @@ export function useSettingsDiscovery() {
         showSSO,
         coordinatorEnabled,
         showSSHConnections,
+        showRemoteMachines,
         officeEnabled,
         workspaces,
         agents,
@@ -62,6 +66,7 @@ export function useSettingsDiscovery() {
       showOrganizations,
       showSSO,
       showSSHConnections,
+      showRemoteMachines,
       showUsers,
       t,
       workspaces,

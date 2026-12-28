@@ -806,3 +806,12 @@ const (
 	OfficeRouteAttemptAppended   = "office.route_attempt.appended"
 	OfficeRoutingSettingsUpdated = "office.routing.settings_updated"
 )
+
+// Remote machine enrollment events. RemoteMachinesChanged is content-free:
+// dashboards refetch through the guarded list API. RemoteMachineState carries
+// {machine_id, state} so the process holding a machine's control connection
+// can deliver or enforce the new state.
+const (
+	RemoteMachinesChanged = "remote_machines.changed"
+	RemoteMachineState    = "remote_machines.machine_state"
+)

@@ -3,6 +3,7 @@ package backendapp
 import (
 	"errors"
 	replaywire "github.com/kandev/kandev/internal/coordinator/replay/wire"
+	"github.com/kandev/kandev/internal/remotemachines"
 	"github.com/kandev/kandev/internal/sshconnections"
 	taskusage "github.com/kandev/kandev/internal/task/usage"
 
@@ -74,6 +75,7 @@ type Repositories struct {
 	AgentSettings                    settingsstore.Repository
 	User                             userstore.Repository
 	SSHConnections                   *sshconnections.Store
+	RemoteMachines                   *remotemachines.Store
 	SSHIdentityVault                 *secrets.SSHIdentityVault
 	// UserAccounts is the account-management view of the same user store
 	// (list/create/role/status), consumed by the auth service.
@@ -103,6 +105,7 @@ type Services struct {
 	TurnHistory              *taskchanges.HistoryService
 	DeliveryRetention        *deliveryretention.Worker
 	SSHConnections           *sshconnections.Service
+	RemoteMachines           *remotemachines.Service
 	ManagedRuntimeSelections managedruntime.SelectionStore
 	DynamicProfileResolver   *agentruntime.ProfileExecutionResolver
 	DynamicBindingResolver   *dynamicruntime.CredentialBindingResolver

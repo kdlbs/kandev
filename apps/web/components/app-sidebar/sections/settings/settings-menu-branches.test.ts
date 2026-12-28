@@ -537,3 +537,17 @@ it("offers SSH management before profiles even with no executor records", () => 
   expect(policy.href).toBe("/settings/executors/executor-policy");
   expect(executor).toEqual(buildExecutorsBranch(EXECUTORS)[0]);
 });
+
+// @covers AC-EXECUTORS-MACHINE-ENROLL-004.1
+it("lists Remote machines after SSH management only for eligible admins", () => {
+  const [ssh, remote] = buildExecutorsBranch([], {
+    sshEligible: true,
+    remoteMachinesEligible: true,
+  });
+  expect(ssh.href).toBe("/settings/executors/ssh-connections");
+  expect(remote).toMatchObject({
+    href: "/settings/executors/remote-machines",
+    label: { key: "executors:remoteMachinesTitle" },
+  });
+  expect(buildExecutorsBranch([], { sshEligible: true })).toHaveLength(1);
+});

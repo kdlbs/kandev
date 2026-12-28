@@ -17,7 +17,7 @@ func TestCatalog(t *testing.T) {
 		"plugin-instance-state": {}, "plugin-instances": {},
 		"plugin-marketplace": {}, "plugin-settings": {}, "plugin-state": {},
 		"plugin-user-state": {}, "prompts": {}, "quick-terminal": {}, "runtime-flags": {},
-		"ssh-connections": {}, "schema-meta": {}, "secrets": {}, "sentry": {}, "storage": {}, "system-settings": {},
+		"remote-machines": {}, "ssh-connections": {}, "schema-meta": {}, "secrets": {}, "sentry": {}, "storage": {}, "system-settings": {},
 		"task": {}, "task-share": {}, "telemetry-contract": {}, "terminal": {},
 		"user": {}, "utility": {}, "workflow": {}, "workflow-sync": {}, "prompt-sync": {},
 	}

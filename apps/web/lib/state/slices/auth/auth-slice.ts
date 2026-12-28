@@ -49,6 +49,7 @@ export const createAuthSlice = (set: ImmerSet): AuthSlice => ({
     set((draft) => {
       draft.auth.authenticated = false;
       draft.auth.user = null;
+      delete draft.auth.org_scopes;
       draft.sessionHostnames = {};
       draft.sessionHostnamesEpoch += 1;
     }),

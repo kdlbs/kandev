@@ -508,7 +508,8 @@
     "office-config-sync",
     "automation",
     "coordinator",
-    "ssh-connections"
+    "ssh-connections",
+    "remote-machines"
   ],
   "known_missing_required_tables": {
     "analytics": [

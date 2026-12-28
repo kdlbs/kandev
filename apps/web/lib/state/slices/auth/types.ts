@@ -39,6 +39,8 @@ export type AuthSliceState = {
     mode: AuthMode;
     authenticated: boolean;
     user: AuthUser | null;
+    /** Organization scopes the caller holds. Absent when they hold none. */
+    org_scopes?: string[];
     // External-login options for the login screen. Optional: GET
     // /api/auth/me omits it, only the anonymous boot payload carries it.
     ssoProviders?: SsoProvider[];

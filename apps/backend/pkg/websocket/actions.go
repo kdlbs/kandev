@@ -118,6 +118,9 @@ const (
 	// ActionCoordinatorUpdated forwards events.CoordinatorUpdated to a
 	// coordinator's workspace subscribers.
 	ActionCoordinatorUpdated = "coordinator.updated"
+	// ActionRemoteMachinesChanged is a content-free signal that remote machine
+	// links or machines changed; authorized clients refetch the guarded list.
+	ActionRemoteMachinesChanged = "remote_machines.changed"
 
 	ActionTaskSessionList   = "task.session.list"
 	ActionTaskSessionStatus = "task.session.status"

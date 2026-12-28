@@ -40,6 +40,7 @@ import { registerTerminalsHandlers } from "@/lib/ws/handlers/terminals";
 import { registerTurnsHandlers } from "@/lib/ws/handlers/turns";
 import { registerTurnChangesHandlers } from "@/lib/ws/handlers/turn-changes";
 import { registerSecretsHandlers } from "@/lib/ws/handlers/secrets";
+import { registerRemoteMachinesHandlers } from "@/lib/ws/handlers/remote-machines";
 import { registerPromptsHandlers } from "@/lib/ws/handlers/prompts";
 import { registerUsersHandlers } from "@/lib/ws/handlers/users";
 import { registerSessionHostnamesHandlers } from "@/lib/ws/handlers/session-hostnames";
@@ -105,6 +106,7 @@ export function registerWsHandlers(store: StoreApi<AppState>) {
     ...messages.handlers,
     ...registerNotificationsHandlers(store),
     ...registerSecretsHandlers(store),
+    ...registerRemoteMachinesHandlers(store),
     ...registerGitStatusHandlers(store),
     ...registerSystemEventsHandlers(store),
     ...registerTurnsHandlers(store, messages.scheduler),

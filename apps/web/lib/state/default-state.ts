@@ -22,6 +22,7 @@ import {
   defaultNeedsYouInboxState,
   defaultFailedInboxState,
   defaultPreviewFeedbackState,
+  defaultRemoteMachinesState,
   defaultInboxHistoryState,
   defaultAgentProjectsState,
 } from "./slices";
@@ -91,6 +92,7 @@ export const defaultState = {
   prAttention: defaultPRAttentionState.prAttention,
   failedInbox: defaultFailedInboxState.failedInbox,
   previewFeedback: defaultPreviewFeedbackState.previewFeedback,
+  remoteMachines: defaultRemoteMachinesState.remoteMachines,
   inboxHistory: defaultInboxHistoryState.inboxHistory,
   queue: defaultSessionState.queue,
   terminal: defaultSessionRuntimeState.terminal,

@@ -1529,7 +1529,6 @@
   "sshManager.experience.changedServer": "The server identity has changed",
   "sshManager.experience.account": "Remote account",
   "sshManager.experience.serverFingerprint": "Server fingerprint",
-  "sshManager.experience.copyValue": "Copy {{label}}",
   "sshManager.experience.checkAccess": "Check your SSH access",
   "sshManager.experience.verifiedHelp": "This connection passed SSH authentication with its selected identity.",
   "sshManager.experience.pending.observe": "Reading the server fingerprint…",

@@ -1,4 +1,5 @@
 import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
+import { REMOTE_MACHINES_SETTINGS_HREF } from "@/lib/settings/remote-machine-settings-routes";
 import type { SettingsDiscoveryDefinition } from "../types";
 import { GENERAL_SETTINGS_TARGETS } from "./preferences";
 
@@ -16,6 +17,16 @@ export const EXECUTOR_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = [
     parentId: "executors",
     order: 401,
     requires: "sshConnections",
+  },
+  {
+    id: "remote-machines",
+    kind: "page",
+    labelKey: "executors:remoteMachinesTitle",
+    groupId: "agents",
+    href: REMOTE_MACHINES_SETTINGS_HREF,
+    parentId: "executors",
+    order: 402,
+    requires: "remoteMachines",
   },
   {
     id: "executors",

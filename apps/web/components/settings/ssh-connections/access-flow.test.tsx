@@ -5,26 +5,7 @@ import type { SSHEnrollment, SSHRoute } from "@/lib/types/http-ssh-connections";
 import type { ManagerNavigation } from "./use-manager-navigation";
 import { ManagerDetail } from "./manager-detail";
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock("./confirmation", () => ({
-  ManagerConfirmation: ({
-    label,
-    onConfirm,
-    busy,
-  }: {
-    label: string;
-    onConfirm: () => Promise<unknown>;
-    busy: boolean;
-  }) => (
-    <button
-      disabled={busy}
-      onClick={() => {
-        void onConfirm().catch(() => undefined);
-      }}
-    >
-      {label}
-    </button>
-  ),
-}));
+
 afterEach(cleanup);
 const inspectLabel = "settings:sshManager.observe";
 const loginLabel = "settings:sshManager.test";

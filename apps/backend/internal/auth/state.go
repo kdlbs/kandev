@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/authz"
 	usermodels "github.com/kandev/kandev/internal/user/models"
 )
 
@@ -17,6 +18,9 @@ type StatePayload struct {
 	// Always true in disabled mode (synthetic single-user identity).
 	Authenticated bool             `json:"authenticated"`
 	User          *usermodels.User `json:"user,omitempty"`
+	// OrgScopes lists the caller's organization scopes, from the account role
+	// or mapped by single sign-on. It is a UI hint; every route still checks.
+	OrgScopes []string `json:"org_scopes,omitempty"`
 	// SSOProviders lists the external login buttons the pre-auth login page
 	// renders (OIDC/SAML, contributed by auth-capable plugins). Populated by
 	// the boot-payload assembler for anonymous visitors on an auth-enabled
@@ -46,6 +50,7 @@ func (s *Service) StateFor(ctx context.Context, identity *authn.Identity) StateP
 		return payload
 	}
 	payload.Authenticated = true
+	payload.OrgScopes = authz.SubjectOrgScopes(authz.SubjectFromIdentity(*identity)).Strings()
 	if s.Mode() == ModeEnabled && s.SSOMode() != "" {
 		payload.SSO = &SSOCapabilities{
 			Admin: s.SSOAdminCapability(ctx, *identity),

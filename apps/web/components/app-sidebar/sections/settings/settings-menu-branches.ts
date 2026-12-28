@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
-import { IconKey, IconShieldLock } from "@tabler/icons-react";
+import { IconKey, IconPlugConnected, IconShieldLock } from "@tabler/icons-react";
+import { REMOTE_MACHINES_SETTINGS_HREF } from "@/lib/settings/remote-machine-settings-routes";
 import { SSH_CONNECTIONS_SETTINGS_HREF } from "@/lib/settings/ssh-connection-settings-routes";
 import { getExecutorIcon } from "@/lib/executor-icons";
 import { AGENTS_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/agents";
@@ -338,9 +339,11 @@ export function buildExecutorsBranch(
   executors: ReadonlyArray<BranchExecutor>,
   {
     sshEligible = false,
+    remoteMachinesEligible = false,
     canManagePolicy = false,
   }: {
     sshEligible?: boolean;
+    remoteMachinesEligible?: boolean;
     canManagePolicy?: boolean;
   } = {},
 ): SettingsMenuNode[] {
@@ -370,6 +373,14 @@ export function buildExecutorsBranch(
       href: EXECUTOR_POLICY_SETTINGS_HREF,
       label: { key: "system:executorPolicyTitle" },
       icon: IconShieldLock,
+    });
+  }
+  if (remoteMachinesEligible) {
+    nodes.unshift({
+      key: "executors:remote-machines",
+      href: REMOTE_MACHINES_SETTINGS_HREF,
+      label: { key: "executors:remoteMachinesTitle" },
+      icon: IconPlugConnected,
     });
   }
   if (sshEligible) {

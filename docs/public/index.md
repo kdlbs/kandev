@@ -30,6 +30,7 @@ Choose the guide that matches the job in front of you:
 - [Agents and profiles](agents-and-profiles.md): configure agent CLIs, models, modes, permissions, environment, passthrough, and credentials.
 - [Executors](executors.md): choose local, worktree, Docker, SSH, or Sprites execution and understand the isolation boundary.
 - [SSH connection manager](ssh-connection-manager.md) covers key setup, bastions, remote execution and recovery.
+- [Remote machines](remote-machines.md) connects machines outbound with one expiring link, with fingerprint approval and revocation.
 - [Integrations](integrations.md): configure GitHub, GitLab, Jira, Linear, and Sentry for a workspace, and connect plugin-provided integrations such as Bitbucket and Azure DevOps.
 - [Developer tools](developer-tools.md): use quick chat, prompts, utility agents, editors, terminal, shortcuts, and notifications.
 - [Automation and MCP](automation-and-mcp.md): create scheduled or event-driven work, use task MCP, and connect an external MCP client.

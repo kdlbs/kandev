@@ -22,6 +22,7 @@ const BITBUCKET_REGISTRATION = {
 const OTHER_WORKSPACE_ID = "ws-2";
 
 const state = {
+  auth: { org_scopes: undefined as string[] | undefined },
   workspaces: {
     activeId: WORKSPACE_ID,
     items: [
@@ -190,10 +191,12 @@ describe("useSettingsMenuBranches integration visibility", () => {
   });
 });
 
-const sshAccess = vi.hoisted(() => ({ enabled: false, admin: false }));
+const sshAccess = vi.hoisted(() => ({ enabled: false, admin: false, remoteMachines: false }));
 vi.mock("@/hooks/domains/auth/use-is-admin", () => ({ useIsAdmin: () => sshAccess.admin }));
 vi.mock("@/hooks/domains/features/use-feature", () => ({
-  useFeature: (name: string) => name === "sshConnectionManager" && sshAccess.enabled,
+  useFeature: (name: string) =>
+    (name === "sshConnectionManager" && sshAccess.enabled) ||
+    (name === "remoteMachines" && sshAccess.remoteMachines),
 }));
 it("updates the SSH child when feature or administrator eligibility changes", () => {
   sshAccess.enabled = true;
@@ -214,4 +217,16 @@ it("updates the SSH child when feature or administrator eligibility changes", ()
   expect(flat.result.current).toEqual({});
   sshAccess.enabled = false;
   sshAccess.admin = false;
+});
+it("lists remote machines for a member whose sign-in maps to org.config.manage", () => {
+  sshAccess.remoteMachines = true;
+  const member = renderHook(() => useSettingsMenuBranches("accordion"));
+  expect(member.result.current["/settings/executors"]).toBeUndefined();
+  state.auth.org_scopes = ["org.config.manage"];
+  const mapped = renderHook(() => useSettingsMenuBranches("accordion"));
+  expect(mapped.result.current["/settings/executors"]?.children?.[0].href).toBe(
+    "/settings/executors/remote-machines",
+  );
+  state.auth.org_scopes = undefined;
+  sshAccess.remoteMachines = false;
 });
