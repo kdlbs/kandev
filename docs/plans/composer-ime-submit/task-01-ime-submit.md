@@ -168,78 +168,74 @@ Implemented and verified locally. The two desktop Chromium captures were inspect
     {
       "id": "composing-submit",
       "attempt": 1,
-      "revision": "9a6fbbd55 + E2E/docs working tree",
-      "digest": "f3aa8b08e16cd731341d9ddd3101d2d5b6eac8eb230e9277c3747b59c40bfb9d",
+      "revision": "4dc21c174 + E2E/docs working tree (rebased on a37e69ed4)",
+      "digest": "610ed385e9d8eb3c27efb1c0ac1d441d45f1e3d7c17ffb93c5b44eefe097013d",
       "proof_kind": "local",
-      "observed": "Before the fix the desktop spec failed because the composer stayed non-empty after one Cmd/Ctrl+Enter during composition. With the fix, mounted editor tests and the desktop Chromium spec observed one submission with the Korean draft and no inserted content.",
+      "observed": "Before the fix the desktop spec failed because the composer stayed non-empty after one Cmd/Ctrl+Enter during composition. On the final rebased tree, mounted editor tests and the desktop Chromium spec observed one submission with the Korean draft and no inserted content.",
       "commands": [
         "See Verification."
       ],
       "evidence": [
         "~/.cache/kdev-control/runs/composer-ime-submit/red-e2e.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-build.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-vitest-targeted.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-e2e.log"
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log"
       ],
       "sha256": {
         "~/.cache/kdev-control/runs/composer-ime-submit/red-e2e.log": "0f3770d9a45bfd3f0ecfebd447ae5235f278a4c1826245f5637dd1ff20d922c2",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-build.log": "0f1b3f8aeb06fdeb43b68820196835803533edaf21f5352455b954cb1acd9e8c",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-vitest-targeted.log": "66e7664f6d21b8be007c35a4ce37b3a70aa1c06a641d11b879e6c371466e0f3a",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-e2e.log": "3d87a33200b68fa0289176ff5da9e28f24ff35a9d56f9e4339878a73d5d656f9"
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log": "8d36788062cb301022b876d55f7f500b3bce5d6768b1068dcb1677204153debc",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log": "f4178ed6ff3651f50031fbb8cea0bd41a2e401e25eaf3e85cc753543fb05af8d"
       },
       "verdict": "pass"
     },
     {
       "id": "companion-single-submit",
       "attempt": 1,
-      "revision": "9a6fbbd55 + E2E/docs working tree",
-      "digest": "b136531c511552125e6a01067eff39c0e46d69f7140afdd5bc6889fedd2406d2",
+      "revision": "4dc21c174 + E2E/docs working tree (rebased on a37e69ed4)",
+      "digest": "aaa6eb75a524373a94cd82d6c4b51c85ea0099441a2df416e927da56a59d4a9e",
       "proof_kind": "local",
       "observed": "The mounted editor test and the desktop Chromium spec observed one persisted user message for the composing keydown plus its companion keydown; after keyup the mounted editor test observed a later chord submit again.",
       "commands": [
         "See Verification."
       ],
       "evidence": [
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-vitest-targeted.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-e2e.log"
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log"
       ],
       "sha256": {
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-vitest-targeted.log": "66e7664f6d21b8be007c35a4ce37b3a70aa1c06a641d11b879e6c371466e0f3a",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-e2e.log": "3d87a33200b68fa0289176ff5da9e28f24ff35a9d56f9e4339878a73d5d656f9"
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log": "8d36788062cb301022b876d55f7f500b3bce5d6768b1068dcb1677204153debc",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log": "f4178ed6ff3651f50031fbb8cea0bd41a2e401e25eaf3e85cc753543fb05af8d"
       },
       "verdict": "pass"
     },
     {
       "id": "submit-policy-compatibility",
       "attempt": 1,
-      "revision": "9a6fbbd55 + E2E/docs working tree",
-      "digest": "2d7ddd34cf19574fee8fceddb1cfb57c5d16879e5d5c89a6f51c67171e3c56cb",
+      "revision": "4dc21c174 + E2E/docs working tree (rebased on a37e69ed4)",
+      "digest": "63443a9124f6beeee7648db3062b78bc667e4ddd8481acc98144cd1e39aee116",
       "proof_kind": "local",
-      "observed": "Targeted editor and related Playwright specs passed; full web lint, typecheck, e2e build, catalog validation, spec lint, documentation coverage preflight, and whitespace checks passed. The broad chat/quick-chat suite passed 3293 tests with five unrelated locale/time failures reproducing standalone.",
+      "observed": "Targeted editor tests, nine related and new Playwright tests, full web lint, typecheck, docs catalog, spec lint, documentation coverage preflight, and whitespace checks passed on the final tree. The broad chat/quick-chat run passed 3293 tests with five unrelated locale/time failures reproducing standalone.",
       "commands": [
         "See Verification."
       ],
       "evidence": [
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-vitest-targeted.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-e2e.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-oxlint-full.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-typecheck.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-build.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/docs-catalog.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/spec-lint.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/docs-coverage-preflight.log",
-        "~/.cache/kdev-control/runs/composer-ime-submit/diff-check.log"
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-oxlint.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-typecheck.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-docs-catalog.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-spec-lint.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-docs-coverage-preflight.log",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-diff-check.log"
       ],
       "sha256": {
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-vitest-targeted.log": "66e7664f6d21b8be007c35a4ce37b3a70aa1c06a641d11b879e6c371466e0f3a",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-e2e.log": "3d87a33200b68fa0289176ff5da9e28f24ff35a9d56f9e4339878a73d5d656f9",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-oxlint-full.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-typecheck.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
-        "~/.cache/kdev-control/runs/composer-ime-submit/green-build.log": "0f1b3f8aeb06fdeb43b68820196835803533edaf21f5352455b954cb1acd9e8c",
-        "~/.cache/kdev-control/runs/composer-ime-submit/docs-catalog.log": "a63b7a6006f46ce9bee17b486b2a0647d16296ff6a40adf3fdef7ae95be7006a",
-        "~/.cache/kdev-control/runs/composer-ime-submit/spec-lint.log": "fec7d2cb45e968d6722f6de2719173ab15c0435a1f8dc3d4e35087b1e4eb11a4",
-        "~/.cache/kdev-control/runs/composer-ime-submit/docs-coverage-preflight.log": "103d90190cc2b0e500174279d7dfbd9d0fd95f40b5520c00efb9bfb3940a96cc",
-        "~/.cache/kdev-control/runs/composer-ime-submit/diff-check.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061"
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-vitest-targeted.log": "8d36788062cb301022b876d55f7f500b3bce5d6768b1068dcb1677204153debc",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-e2e.log": "f4178ed6ff3651f50031fbb8cea0bd41a2e401e25eaf3e85cc753543fb05af8d",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-oxlint.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-typecheck.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-docs-catalog.log": "3fb4613a00f7c1c72fe72819861baf01059ef294f4e85f15389204213ee4a90d",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-spec-lint.log": "fec7d2cb45e968d6722f6de2719173ab15c0435a1f8dc3d4e35087b1e4eb11a4",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-docs-coverage-preflight.log": "103d90190cc2b0e500174279d7dfbd9d0fd95f40b5520c00efb9bfb3940a96cc",
+        "~/.cache/kdev-control/runs/composer-ime-submit/final-diff-check.log": "19eaf43821a7660ec323a87c8457bf74823beb296c39f5e01aa8a683aa50f061"
       },
       "verdict": "pass"
     }

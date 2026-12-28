@@ -73,6 +73,9 @@ existing TipTap keymap and leave non-TipTap composers unchanged.
   documentation coverage preflight, and whitespace checks passed.
 - Two fresh desktop screenshots of the existing composer were captured,
   inspected, and compressed; no layout change is introduced.
+- After rebasing onto `origin/main` at `a37e69ed4`, the targeted Vitest suite
+  (76 tests), full web lint, typecheck, 9 related Playwright tests, and the
+  documentation checks passed again.
 
 ## Risks
 
