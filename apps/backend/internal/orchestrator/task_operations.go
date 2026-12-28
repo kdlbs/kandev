@@ -1049,6 +1049,10 @@ func (s *Service) startCreatedSession(
 	}
 	defer seam2Res.releaseIfNotConsumed()
 
+	if err := s.captureWorkflowProfileSnapshot(ctx, taskID, direct); err != nil {
+		return nil, err
+	}
+
 	// Reserve any pending "start it later" intent for the rest of this start.
 	// Taken here rather than just before the launch: everything below persists
 	// session state this start owns, and a gate that claims the intent during
@@ -2143,6 +2147,22 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		return nil, ErrCeilingLaunchDeferred
 	}
 	defer seam1Res.releaseIfNotConsumed()
+
+	if err := s.captureWorkflowProfileSnapshot(ctx, taskID, opts.AdHoc); err != nil {
+		return nil, err
+	}
+	if !opts.AdHoc && (!opts.ProfileExplicit || agentProfileID == "") {
+		resolved, resolveErr := s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		preflightProfileID = resolved
+		if s.profileExecutionResolver != nil {
+			if err := s.profileExecutionResolver.ValidateProfile(ctx, preflightProfileID); err != nil {
+				return nil, err
+			}
+		}
+	}
 
 	// Reserve any pending "start it later" intent for the whole of this start,
 	// taken before the session is prepared rather than just before the launch:

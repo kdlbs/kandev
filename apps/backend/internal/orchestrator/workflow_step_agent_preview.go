@@ -1,0 +1,132 @@
+package orchestrator
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/kandev/kandev/internal/task/models"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+)
+
+const (
+	WorkflowStepAgentModeChoice         = "choice"
+	WorkflowStepAgentModeFollowsInitial = "follows_initial"
+	WorkflowStepAgentModeFollowsStep    = "follows_step"
+	WorkflowStepAgentModeNone           = "none"
+
+	WorkflowStepAgentBaselineStep            = "step"
+	WorkflowStepAgentBaselineWorkflowDefault = "workflow_default"
+	WorkflowStepAgentBaselineNone            = "none"
+)
+
+// WorkflowMovePreviewStepAgent projects the destination's profile routing so
+// clients do not duplicate pinning, task choices, or session-target rules.
+type WorkflowMovePreviewStepAgent struct {
+	Mode               string `json:"mode"`
+	EffectiveProfileID string `json:"effective_profile_id,omitempty"`
+	HasSavedChoice     bool   `json:"has_saved_choice"`
+	BaselineProfileID  string `json:"baseline_profile_id,omitempty"`
+	BaselineSource     string `json:"baseline_source"`
+	SourceStepID       string `json:"source_step_id,omitempty"`
+	SourceStepName     string `json:"source_step_name,omitempty"`
+}
+
+func (s *Service) buildWorkflowMovePreviewStepAgent(
+	ctx context.Context,
+	originalTask, profileTask *models.Task,
+	destination *wfmodels.WorkflowStep,
+) *WorkflowMovePreviewStepAgent {
+	projection := &WorkflowMovePreviewStepAgent{
+		Mode:           WorkflowStepAgentModeNone,
+		BaselineSource: WorkflowStepAgentBaselineNone,
+	}
+	if destination == nil {
+		return projection
+	}
+	if originalTask != nil && originalTask.WorkflowAgentOverrides != nil {
+		if _, ok := originalTask.WorkflowAgentOverrides.BindingFor(destination.WorkflowID, destination.ID); ok {
+			projection.HasSavedChoice = true
+		}
+	}
+	if destination.SessionTarget != nil {
+		if destination.SessionTarget.Kind == wfmodels.WorkflowSessionTargetInitial {
+			projection.Mode = WorkflowStepAgentModeFollowsInitial
+			if _, profileID, err := s.resolvePreviewInitialWorkflowSession(ctx, originalTask.ID); err == nil {
+				projection.EffectiveProfileID = profileID
+			}
+			return projection
+		}
+		projection.Mode = WorkflowStepAgentModeFollowsStep
+		projection.SourceStepID = destination.SessionTarget.StepID
+		if sourceStep, err := s.loadWorkflowStepForLifecycle(ctx, destination.SessionTarget.StepID, "step agent preview"); err == nil {
+			projection.SourceStepName = strings.TrimSpace(sourceStep.Name)
+			if profileID, err := s.previewStepAgentProfile(ctx, sourceStep, profileTask, true); err == nil {
+				projection.EffectiveProfileID = profileID
+			}
+		}
+		return projection
+	}
+	if noWork, err := s.completingEntryKeepsCurrentSession(ctx, profileTask, destination); err == nil && noWork {
+		return projection
+	}
+	projection.Mode = WorkflowStepAgentModeChoice
+	if profileID, err := s.previewStepAgentProfile(ctx, destination, profileTask, false); err == nil {
+		projection.EffectiveProfileID = profileID
+	}
+	if baseline, source := s.previewStepChoiceBaseline(ctx, profileTask, destination); baseline != "" {
+		projection.BaselineProfileID = baseline
+		projection.BaselineSource = source
+	}
+	return projection
+}
+
+func (s *Service) previewStepChoiceBaseline(
+	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
+) (string, string) {
+	if step == nil || step.SessionTarget != nil {
+		return "", WorkflowStepAgentBaselineNone
+	}
+	var baseTask *models.Task
+	if task != nil {
+		copyTask := *task
+		copyTask.WorkflowAgentOverrides = nil
+		baseTask = &copyTask
+	}
+	_, _, own := s.stepProfileInputs(baseTask, step)
+	if strings.TrimSpace(own) != "" {
+		return strings.TrimSpace(own), WorkflowStepAgentBaselineStep
+	}
+	if snapshot := workflowProfileSnapshotMatchesTask(baseTask, step); snapshot != nil {
+		if defaultID := strings.TrimSpace(snapshot.DefaultProfileID); defaultID != "" {
+			return defaultID, WorkflowStepAgentBaselineWorkflowDefault
+		}
+		return "", WorkflowStepAgentBaselineNone
+	}
+	if defaultID := strings.TrimSpace(s.workflowDefaultProfile(ctx, step)); defaultID != "" {
+		return defaultID, WorkflowStepAgentBaselineWorkflowDefault
+	}
+	return "", WorkflowStepAgentBaselineNone
+}
+
+func (s *Service) previewStepChoiceOverrides(
+	ctx context.Context, task *models.Task, request WorkflowMovePreviewRequest, destination *wfmodels.WorkflowStep,
+) (*models.WorkflowAgentOverrides, error) {
+	if request.StepChoiceApplied {
+		return request.CandidateStepOverrides, nil
+	}
+	if request.StepAgentProfileID == nil {
+		return task.WorkflowAgentOverrides, nil
+	}
+	baseline, _ := s.previewStepChoiceBaseline(ctx, task, destination)
+	chosen := strings.TrimSpace(*request.StepAgentProfileID)
+	source := baseline
+	if source == "" {
+		source = chosen
+	}
+	next, err := models.SetWorkflowStepChoice(task.WorkflowAgentOverrides, request.WorkflowID, destination.ID, source, chosen)
+	if err != nil {
+		return nil, fmt.Errorf("apply preview step agent choice: %w", err)
+	}
+	return next, nil
+}

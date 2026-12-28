@@ -27,6 +27,9 @@ type WorkflowMovePreviewRequest struct {
 	EntryOptions               *workflowmove.EntryOptions
 	WorkflowChange             *models.WorkflowChangeRequest
 	CandidateWorkflowOverrides *models.WorkflowAgentOverrides
+	StepAgentProfileID         *string
+	CandidateStepOverrides     *models.WorkflowAgentOverrides
+	StepChoiceApplied          bool
 }
 
 type WorkflowMovePreviewOutcome string
@@ -93,6 +96,7 @@ type WorkflowMovePreview struct {
 	SourceDisposition WorkflowMovePreviewSourceDisposition `json:"source_disposition"`
 	Dispatch          WorkflowMovePreviewDispatch          `json:"dispatch"`
 	Notices           []WorkflowMovePreviewNotice          `json:"notices,omitempty"`
+	StepAgent         *WorkflowMovePreviewStepAgent        `json:"step_agent,omitempty"`
 }
 
 type WorkflowMovePreviewRecipient struct {
@@ -152,6 +156,7 @@ type workflowMovePreviewInput struct {
 	AgentResolver            AgentFamilyResolver
 	EntryOptions             *workflowmove.EntryOptions
 	Notices                  []WorkflowMovePreviewNotice
+	StepAgent                *WorkflowMovePreviewStepAgent
 }
 
 // PreviewWorkflowMove resolves a manual move without reserving a route,
@@ -264,6 +269,18 @@ func (s *Service) resolveWorkflowMovePreviewInput(
 		candidate.WorkflowAgentOverrides = request.CandidateWorkflowOverrides
 		profileTask = &candidate
 	}
+	if request.StepAgentProfileID != nil || request.StepChoiceApplied {
+		overrides, err := s.previewStepChoiceOverrides(ctx, task, request, destination)
+		if err != nil {
+			return workflowMovePreviewInput{}, err
+		}
+		candidate := *task
+		candidate.WorkflowID = request.WorkflowID
+		candidate.WorkflowStepID = request.WorkflowStepID
+		candidate.WorkflowAgentOverrides = overrides
+		profileTask = &candidate
+	}
+	input.StepAgent = s.buildWorkflowMovePreviewStepAgent(ctx, task, profileTask, destination)
 	s.resolveWorkflowMovePreviewRecipient(ctx, request.TaskID, profileTask, destination, &input)
 	return input, nil
 }
@@ -314,29 +331,20 @@ func (s *Service) previewStepAgentProfile(ctx context.Context, step *wfmodels.Wo
 	if step == nil || step.SessionTarget != nil {
 		return "", nil
 	}
-	if task != nil && task.WorkflowID == step.WorkflowID {
-		if replacement, ok := task.WorkflowAgentOverrides.ReplacementFor(task.WorkflowID, step.ID); ok {
-			return replacement, nil
-		}
-	}
-	if profileID := strings.TrimSpace(step.AgentProfileID); profileID != "" {
-		return profileID, nil
-	}
-	if step.WorkflowID == "" || s.workflowStepGetter == nil {
-		if task != nil && sessionless {
-			return strings.TrimSpace(models.StringFromAny(task.Metadata[models.MetaKeyAgentProfileID])), nil
-		}
-		return "", nil
-	}
-	meta, err := s.getWorkflowMeta(ctx, step.WorkflowID)
-	profileID := strings.TrimSpace(meta.AgentProfileID)
-	if profileID == "" && task != nil && sessionless {
-		profileID = strings.TrimSpace(models.StringFromAny(task.Metadata[models.MetaKeyAgentProfileID]))
-	}
+	profileID := s.resolveStepAgentProfileForTask(ctx, task, step)
 	if profileID != "" {
 		return profileID, nil
 	}
-	return "", err
+	pinned := workflowProfileSnapshotMatchesTask(task, step) != nil
+	if !pinned && step.WorkflowID != "" && s.workflowStepGetter != nil {
+		if _, err := s.getWorkflowMeta(ctx, step.WorkflowID); err != nil {
+			return "", err
+		}
+	}
+	if task != nil && sessionless {
+		return strings.TrimSpace(models.StringFromAny(task.Metadata[models.MetaKeyAgentProfileID])), nil
+	}
+	return "", nil
 }
 
 func (s *Service) resolvePreviewWorkflowSessionTarget(
@@ -434,6 +442,7 @@ func buildWorkflowMovePreview(input workflowMovePreviewInput) *WorkflowMovePrevi
 		Outcome:           WorkflowMovePreviewOutcomeUnknown,
 		SourceDisposition: WorkflowMovePreviewSourceDispositionUnknown,
 		Dispatch:          WorkflowMovePreviewDispatchUnknown,
+		StepAgent:         input.StepAgent,
 	}
 	if input.SourceSession != nil {
 		preview.SourceSessionID = input.SourceSession.ID

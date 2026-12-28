@@ -171,8 +171,9 @@ requiring its profile to be known when the workflow is authored.
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.10:** If a task skips the referenced
   step, Kandev shall create a conversation from that step's configured profile.
   It shall not execute the skipped step's prompt or actions. If the source
-  profile changes, later entries shall use its new profile with a fresh
-  conversation instead of reusing an incompatible earlier binding.
+  step's effective profile for this task changes, later entries shall use the new
+  profile with a fresh conversation instead of an incompatible earlier binding.
+  [Pinned tasks](workflow-step-profile-pinning.md) do not follow settings edits.
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.11:** Desktop and phone selectors
   shall expose the same targets, lifecycle controls, explanations, and saved
   state. A phone shall use the existing inset drawer pattern, touch targets of

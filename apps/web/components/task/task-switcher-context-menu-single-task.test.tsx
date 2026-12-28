@@ -180,8 +180,9 @@ describe("TaskItemWithContextMenu — single-task move options", () => {
     fireEvent.pointerMove(await screen.findByTestId(STEP_2_TEST_ID), {
       pointerType: "mouse",
     });
-    expect(await screen.findByTestId("workflow-move-skip-step-prompt")).toBeTruthy();
-    expect(screen.getByTestId(INSTRUCTIONS_TEST_ID)).toBeTruthy();
+    expect(await screen.findByTestId(INSTRUCTIONS_TEST_ID)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("workflow-move-more-options"));
+    expect(screen.getByTestId("workflow-move-skip-step-prompt")).toBeTruthy();
     expect(screen.getByTestId(SUBMIT_TEST_ID)).toBeTruthy();
     expect(screen.queryByTestId("task-context-step-options-step-2")).toBeNull();
   });

@@ -72,7 +72,7 @@ export function useNextWorkflowStep(taskId: string | null) {
     hasEntryAction(nextStep, "auto_start_agent") && !hasEntryAction(nextStep, "enable_plan_mode");
 
   const proceed = useCallback(
-    async (entryOptions?: WorkflowMoveEntryOptions) => {
+    async (entryOptions?: WorkflowMoveEntryOptions, stepAgentProfileId?: string) => {
       if (!taskId || !workflowId || !nextStep) return false;
       const capturedSessionId = activeSessionId;
       setMoveFromSessionId(capturedSessionId);
@@ -82,6 +82,9 @@ export function useNextWorkflowStep(taskId: string | null) {
           workflow_step_id: nextStep.id,
           position: 0,
           entry_options: entryOptions,
+          ...(stepAgentProfileId !== undefined
+            ? { step_agent_profile_id: stepAgentProfileId }
+            : {}),
         });
         // Safety: if the next step reuses the same session (no agent-profile
         // override), activeSessionId never changes and isMoving would be stuck.
@@ -324,8 +327,8 @@ export function usePlanActions(opts: PlanActionOptions) {
   // Disable plan mode only after a successful move. A failed workflow move
   // should leave the plan layout and context intact for retry.
   const proceed = useCallback(
-    async (entryOptions?: WorkflowMoveEntryOptions) => {
-      const moved = await rawProceed(entryOptions);
+    async (entryOptions?: WorkflowMoveEntryOptions, stepAgentProfileId?: string) => {
+      const moved = await rawProceed(entryOptions, stepAgentProfileId);
       if (moved && planModeEnabled) {
         disablePlanMode();
       }

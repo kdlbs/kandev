@@ -5,7 +5,7 @@ import {
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
-import { WorkflowMoveOptions } from "./workflow-move-options";
+import { WorkflowMoveDialog, WorkflowMoveOptions } from "./workflow-move-options";
 
 const touchMocks = vi.hoisted(() => ({ enabled: false }));
 
@@ -46,16 +46,18 @@ describe("WorkflowMoveOptions", () => {
   it("exposes the reset-context, skip-step-prompt, and instruction overrides", () => {
     renderOptions();
 
+    expect(screen.getByTestId(INSTRUCTIONS_TEST_ID)).toBeTruthy();
+    expect(screen.queryByTestId(RESET_TEST_ID)).toBeNull();
+    fireEvent.click(screen.getByTestId("workflow-move-more-options"));
     expect(screen.getByTestId(RESET_TEST_ID)).toBeTruthy();
     expect(screen.getByTestId(SKIP_TEST_ID)).toBeTruthy();
-    expect(screen.getByTestId(INSTRUCTIONS_TEST_ID)).toBeTruthy();
   });
 
   // @covers AC-TASKS-SAVED-PROMPT-DELIVERY-001.15
   it("exposes an accessible saved-prompt editor in the drawer", () => {
     renderOptions();
 
-    const editor = screen.getByRole("textbox", { name: "One-time instructions" });
+    const editor = screen.getByRole("textbox", { name: "Instructions (optional)" });
     expect(editor.getAttribute("contenteditable")).toBe("true");
     expect(editor.getAttribute("aria-autocomplete")).toBe("list");
   });
@@ -83,6 +85,7 @@ describe("WorkflowMoveOptions", () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     renderOptions(onSubmit);
 
+    fireEvent.click(screen.getByTestId("workflow-move-more-options"));
     fireEvent.click(screen.getByTestId(SKIP_TEST_ID));
     fireEvent.click(screen.getByTestId(SUBMIT_TEST_ID));
     await act(async () => {});
@@ -92,8 +95,16 @@ describe("WorkflowMoveOptions", () => {
 });
 
 describe("WorkflowMoveOptions presentation", () => {
-  it("closes through the cancel action", () => {
-    const { onOpenChange } = renderOptions();
+  it("closes through the cancel action on desktop dialogs", () => {
+    const onOpenChange = vi.fn();
+    render(
+      <WorkflowMoveDialog
+        open
+        onOpenChange={onOpenChange}
+        targetStepName="Review"
+        onSubmit={vi.fn()}
+      />,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
 

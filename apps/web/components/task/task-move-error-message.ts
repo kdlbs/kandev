@@ -21,6 +21,10 @@ const MOVE_ERROR_TRANSLATIONS: Record<string, string> = {
   task_completion_criteria_conflict: "task:taskMoveErrorCompletionCriteriaConflict",
   task_completion_human_confirmation_required: "task:taskMoveErrorHumanConfirmationRequired",
   task_move_workflow_conflict: "task:taskMoveErrorWorkflowConflict",
+  workflow_step_routing_conflict: "task:taskMoveErrorWorkflowRouting",
+  workflow_agent_unavailable: "task:taskMoveErrorAgentUnavailable",
+  workflow_agent_incompatible: "task:taskMoveErrorAgentIncompatible",
+  invalid_workflow_change: "task:taskMoveErrorInvalidStepAgent",
 };
 
 const GENERIC_MOVE_ERROR_TRANSLATION = "task:taskMoveErrorGeneric";

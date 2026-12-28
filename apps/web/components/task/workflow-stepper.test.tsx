@@ -321,7 +321,7 @@ describe("WorkflowStepper progress disclosure", () => {
       expect(
         screen
           .getAllByTestId("workflow-move-preview")
-          .some((preview) => preview.textContent?.includes("gpt-5.6-terra")),
+          .some((preview) => preview.textContent?.includes("Starts a new session")),
       ).toBe(true),
     );
   });
@@ -346,7 +346,7 @@ describe("WorkflowStepper progress disclosure", () => {
       expect(
         screen
           .getAllByTestId("workflow-move-preview")
-          .some((preview) => preview.textContent?.includes("gpt-5.6-terra")),
+          .some((preview) => preview.textContent?.includes("Starts a new session")),
       ).toBe(true),
     );
   });

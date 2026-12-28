@@ -71,6 +71,7 @@ export function useTaskMoveOptions({
     targetStepId: string,
     entryOptions: WorkflowMoveEntryOptions | undefined,
     targetWorkflowId = workflowId,
+    stepAgentProfileId?: string,
   ) => {
     if (!targetWorkflowId) return false;
     const result = await move(taskId, {
@@ -78,6 +79,7 @@ export function useTaskMoveOptions({
       workflow_step_id: targetStepId,
       position: 0,
       entry_options: entryOptions,
+      ...(stepAgentProfileId !== undefined ? { step_agent_profile_id: stepAgentProfileId } : {}),
     });
     if (result.disposition === "failed") {
       const error = result.error;
@@ -93,12 +95,16 @@ export function useTaskMoveOptions({
     return true;
   };
 
-  const submitMoveOptions = async (entryOptions: WorkflowMoveEntryOptions | undefined) => {
+  const submitMoveOptions = async (
+    entryOptions: WorkflowMoveEntryOptions | undefined,
+    stepAgentProfileId?: string,
+  ) => {
     if (!moveOptionsStep) return false;
     const ok = await runMove(
       moveOptionsStep.id,
       entryOptions,
       moveOptionsStep.workflow_id ?? workflowId,
+      stepAgentProfileId,
     );
     if (ok) setMoveOptionsStep(null);
     return ok;
@@ -109,7 +115,8 @@ export function useTaskMoveOptions({
   const submitMoveOptionsForStep = (
     targetStepId: string,
     entryOptions: WorkflowMoveEntryOptions | undefined,
-  ) => runMove(targetStepId, entryOptions);
+    stepAgentProfileId?: string,
+  ) => runMove(targetStepId, entryOptions, workflowId, stepAgentProfileId);
 
   return {
     moveOptionsStep,
@@ -145,6 +152,10 @@ export function TaskMoveOptionsSurface({
   if (!step) return null;
   const optionsProps = {
     focusReturnRef,
+    previewTarget:
+      step.task_id && step.workflow_id
+        ? { taskId: step.task_id, workflowId: step.workflow_id, workflowStepId: step.id }
+        : undefined,
     open: true,
     onOpenChange: (open: boolean) => {
       if (!open) onClose();
@@ -221,6 +232,7 @@ export function StepMenuItem({
   onSubmitWithOptions?: (
     stepId: string,
     entryOptions: WorkflowMoveEntryOptions | undefined,
+    stepAgentProfileId?: string,
   ) => Promise<boolean>;
   isMoving?: boolean;
   progress?: WorkflowStepProgress;
@@ -268,6 +280,44 @@ export function StepMenuItem({
   );
 }
 
+function StepSubmenuMoveForm({
+  step,
+  isMoving,
+  onSubmitWithOptions,
+}: {
+  step: TaskMoveStep;
+  isMoving?: boolean;
+  onSubmitWithOptions: (
+    stepId: string,
+    entryOptions: WorkflowMoveEntryOptions | undefined,
+    stepAgentProfileId?: string,
+  ) => Promise<boolean>;
+}) {
+  const previewTarget =
+    step.task_id && step.workflow_id
+      ? { taskId: step.task_id, workflowId: step.workflow_id, workflowStepId: step.id }
+      : undefined;
+  return (
+    // Interactive fields live inside a Radix menu popup. Stop key events at
+    // this wrapper (bubble phase, after the field handled them) so the
+    // menu's typeahead never yanks focus off the instructions field or the
+    // agent-profile combobox search while the user is typing.
+    <div className="p-2" onKeyDown={(event) => event.stopPropagation()}>
+      <WorkflowMoveOptionsForm
+        previewTarget={previewTarget}
+        isMoving={isMoving ?? false}
+        isTouchSurface={false}
+        instructionsRows={3}
+        onSubmit={(entryOptions, stepAgentProfileId) =>
+          stepAgentProfileId !== undefined
+            ? onSubmitWithOptions(step.id, entryOptions, stepAgentProfileId)
+            : onSubmitWithOptions(step.id, entryOptions)
+        }
+      />
+    </div>
+  );
+}
+
 function StepMenuSubItem({
   step,
   isCurrent,
@@ -285,6 +335,7 @@ function StepMenuSubItem({
   onSubmitWithOptions?: (
     stepId: string,
     entryOptions: WorkflowMoveEntryOptions | undefined,
+    stepAgentProfileId?: string,
   ) => Promise<boolean>;
   isMoving?: boolean;
   content: ReactNode;
@@ -333,18 +384,11 @@ function StepMenuSubItem({
         onEscapeKeyDown={keepMoveOpenForPromptSuggestions}
       >
         {onSubmitWithOptions ? (
-          // Interactive fields live inside a Radix menu popup. Stop key events at
-          // this wrapper (bubble phase, after the field handled them) so the
-          // menu's typeahead never yanks focus off the instructions field or the
-          // agent-profile combobox search while the user is typing.
-          <div className="p-2" onKeyDown={(event) => event.stopPropagation()}>
-            <WorkflowMoveOptionsForm
-              isMoving={isMoving ?? false}
-              isTouchSurface={false}
-              instructionsRows={3}
-              onSubmit={(entryOptions) => onSubmitWithOptions(step.id, entryOptions)}
-            />
-          </div>
+          <StepSubmenuMoveForm
+            step={step}
+            isMoving={isMoving}
+            onSubmitWithOptions={onSubmitWithOptions}
+          />
         ) : (
           <ContextMenuItem
             className="[@media(pointer:coarse)]:min-h-11"
@@ -413,6 +457,7 @@ export function MoveToCurrentWorkflowSubmenu({
   onSubmitWithOptions?: (
     stepId: string,
     entryOptions: WorkflowMoveEntryOptions | undefined,
+    stepAgentProfileId?: string,
   ) => Promise<boolean>;
   isMoving?: boolean;
   progressByStepId?: Readonly<Record<string, WorkflowStepProgress>>;

@@ -22,7 +22,12 @@ type StepDisclosureMoveControlsProps = {
   movePending: boolean;
   isTouchSurface: boolean;
   previewEnabled: boolean;
-  onMove: (stepId: string, entryOptions?: WorkflowMoveEntryOptions) => Promise<boolean>;
+  onMove: (
+    stepId: string,
+    entryOptions?: WorkflowMoveEntryOptions,
+    stepAgentProfileId?: string,
+  ) => Promise<boolean>;
+  onPickerOpenChange?: (open: boolean) => void;
 };
 
 export function StepDisclosureMoveControls({
@@ -35,21 +40,35 @@ export function StepDisclosureMoveControls({
   isTouchSurface,
   previewEnabled,
   onMove,
+  onPickerOpenChange,
 }: StepDisclosureMoveControlsProps) {
   const [showOptions, setShowOptions] = useState(false);
-  const { draft, patchDraft } = useWorkflowMoveOptionsForm();
+  const { draft, patchDraft, resetDraft } = useWorkflowMoveOptionsForm();
   const entryOptions = workflowMoveOptionsPayload(draft);
-  const submission = useWorkflowMoveSubmit(movePending, () => onMove(stepId, entryOptions));
+  const stepAgentProfileId = draft.stepAgentProfileId;
+  const submission = useWorkflowMoveSubmit(movePending, () =>
+    stepAgentProfileId !== undefined
+      ? onMove(stepId, entryOptions, stepAgentProfileId)
+      : onMove(stepId, entryOptions),
+  );
   const invalidationKey = useWorkflowMovePreviewRevision(taskId, workflowId, stepId);
   const previewState = useWorkflowMovePreview({
     taskId,
     workflowId,
     workflowStepId: stepId,
     entryOptions,
+    stepAgentProfileId,
     enabled: previewEnabled,
     invalidationKey,
   });
   const buttonSizeClass = isTouchSurface ? "h-11" : "h-7 [@media(pointer:coarse)]:h-11";
+
+  const toggleOptions = () => {
+    setShowOptions((value) => {
+      if (value) resetDraft();
+      return !value;
+    });
+  };
 
   return (
     <>
@@ -61,7 +80,7 @@ export function StepDisclosureMoveControls({
           movePending={submission.busy}
           showOptions={showOptions}
           buttonSizeClass={buttonSizeClass}
-          onToggleOptions={() => setShowOptions((value) => !value)}
+          onToggleOptions={toggleOptions}
           onSubmit={submission.submit}
         />
       </div>
@@ -82,6 +101,9 @@ export function StepDisclosureMoveControls({
             onDraftChange={patchDraft}
             isTouchSurface={isTouchSurface}
             instructionsRows={3}
+            taskId={taskId}
+            previewState={previewState}
+            onPickerOpenChange={onPickerOpenChange}
           />
         </div>
       )}

@@ -100,7 +100,7 @@ function TaskCommandsForTask({ task, workspaceId, data }: TaskCommandsForTaskPro
         isMoving={move.isMoving}
         onClose={move.closeMoveOptions}
         autoFocusInstructions
-        onSubmit={(options) => {
+        onSubmit={(options, stepAgentProfileId) => {
           const state = store.getState();
           if (
             state.tasks.activeTaskId !== task.id ||
@@ -108,7 +108,7 @@ function TaskCommandsForTask({ task, workspaceId, data }: TaskCommandsForTaskPro
             task.isArchived
           )
             return false;
-          return move.submitMoveOptions(options);
+          return move.submitMoveOptions(options, stepAgentProfileId);
         }}
       />
       <ChangeWorkflowDialog
