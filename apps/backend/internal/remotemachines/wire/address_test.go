@@ -17,7 +17,7 @@ func TestLinkAddressPolicy(t *testing.T) {
 		{"https://kandev.example.com/base/", "https://kandev.example.com/base", true},
 		{"http://localhost:38429", "http://localhost:38429", true},
 		{"http://127.0.0.1:8080", "http://127.0.0.1:8080", true},
-		{"http://10.8.4.12:38429", "http://10.8.4.12:38429", true},
+		{"http://10.0.0.12:38429", "http://10.0.0.12:38429", true},
 		{"http://172.17.0.1:9000", "http://172.17.0.1:9000", true},
 		{"http://192.168.1.5", "http://192.168.1.5", true},
 		{"http://100.101.102.103", "http://100.101.102.103", true},

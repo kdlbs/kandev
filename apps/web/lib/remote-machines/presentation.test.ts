@@ -30,7 +30,7 @@ describe("linkAddressProblem", () => {
     ["https://kandev.example.com/base/", null],
     ["http://localhost:38429", null],
     ["http://127.0.0.1:38429", null],
-    ["http://10.8.4.20:38429", null],
+    ["http://10.0.0.20:38429", null],
     ["http://172.31.0.1", null],
     ["http://192.168.1.5", null],
     ["http://100.64.0.9", null],
