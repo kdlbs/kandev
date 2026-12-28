@@ -135,6 +135,7 @@ Tap again to collapse. Desktop keeps hover and focus.
     "apps/web/components/kanban/kanban-header-mobile.tsx",
     "apps/web/components/kanban/mobile-listing-context.tsx",
     "apps/web/components/page-topbar.tsx",
+    "apps/web/components/page-topbar-parent-crumb.tsx",
     "apps/web/components/task/mobile/session-mobile-top-bar.tsx",
     "apps/web/components/task/mobile/session-mobile-layout.tsx",
     "apps/web/components/task/mobile/session-mobile-top-bar.test.tsx",
@@ -143,6 +144,9 @@ Tap again to collapse. Desktop keeps hover and focus.
     "apps/web/components/task/mobile/mobile-sessions-section-shutdown.test.tsx",
     "apps/web/components/task/mobile/mobile-sessions-picker.tsx",
     "apps/web/components/task/mobile/mobile-sessions-picker-activity.test.tsx",
+    "apps/web/components/settings/settings-close-button.tsx",
+    "apps/web/components/settings/settings-layout-client.tsx",
+    "apps/web/components/settings/settings-layout-client.test.tsx",
     "apps/web/components/task/model-selector.tsx",
     "apps/web/components/model-config-selector.tsx",
     "apps/web/hooks/use-task-sessions.ts",
@@ -157,6 +161,9 @@ Tap again to collapse. Desktop keeps hover and focus.
     "apps/web/e2e/tests/workflow/workflow-session-focus-renderers.ts",
     "apps/web/e2e/tests/workflow/workflow-session-focus-helpers.ts",
     "apps/web/e2e/tests/session/mobile-session-context.spec.ts",
+    "apps/web/e2e/tests/task/mobile-task-switch-efficiency.spec.ts",
+    "apps/web/e2e/tests/task/mobile-task-listing-display.spec.ts",
+    "apps/web/e2e/tests/plugins/mobile-plugin-task-row-metadata.spec.ts",
     "apps/web/app/tasks/mobile-tasks-page-client.tsx",
     "apps/web/app/tasks/mobile-tasks-actions.tsx",
     "apps/web/components/task/mobile/mobile-task-list.tsx",
@@ -168,6 +175,7 @@ Tap again to collapse. Desktop keeps hover and focus.
     "apps/web/hooks/use-responsive-breakpoint.test.ts",
     "apps/web/components/task/task-layout.tsx",
     "apps/web/components/task/chat/messages/message-actions.tsx",
+    "apps/web/components/task/chat/messages/message-actions.test.tsx",
     "apps/web/components/task/chat/messages/turn-group-header.tsx",
     "apps/web/components/task/chat/messages/agent-status.tsx",
     "apps/web/components/task/chat/messages/turn-group-live-activity.test.tsx",
@@ -184,7 +192,9 @@ Tap again to collapse. Desktop keeps hover and focus.
     "apps/web/components/task/mobile/mobile-task-switcher-surface-content.tsx",
     "apps/web/components/task/task-item.tsx",
     "apps/web/components/task/task-item-content.tsx",
+    "apps/web/components/task/task-item-stats-row.tsx",
     "apps/web/components/task/task-item.test.tsx",
+    "apps/web/components/task/task-item-mobile-context.test.tsx",
     "apps/web/components/task/task-item-contributions.test.tsx",
     "apps/web/components/task/task-page-inner-helpers.ts",
     "apps/web/components/task/task-page-inner-helpers.test.ts",
@@ -206,7 +216,12 @@ Tap again to collapse. Desktop keeps hover and focus.
     "apps/web/src/locales/zh-hk/task.json",
     "apps/web/src/locales/zh-tw/task.json",
     "apps/web/src/locales/fr/_verbatim.json",
-    "apps/web/components/review/walkthrough-overlay.test.tsx"
+    "apps/web/components/review/walkthrough-overlay.test.tsx",
+    "apps/web/components/kanban-board.tsx",
+    "apps/web/components/kanban/kanban-header-mobile.test.tsx",
+    "apps/web/components/task/fork-review-task-start.tsx",
+    "apps/web/components/task/task-actions-menu-dialogs.tsx",
+    "apps/web/components/task/task-session-sidebar-edit.tsx"
   ],
   "scenarios": [
     {
@@ -308,11 +323,13 @@ Tap again to collapse. Desktop keeps hover and focus.
         "AC-UI-MOBILE-TASK-CHROME-002.5"
       ],
       "owner": "01-phone-context",
-      "setup": "Existing workflow focus fixture",
-      "action": "Switch workflow session at desktop then resize to tablet",
-      "expected": "Same focused conversation and existing navigation without phone drawer",
-      "check": "workflow-session-focus.spec.ts compare route, active panel and layout controls",
+      "setup": "Wide phone at 915x412 with two tasks and the existing desktop workflow fixture",
+      "action": "Open /tasks directly without a selection, select A then B then A, and verify desktop workflow focus separately",
+      "expected": "Wide phone shows task list beside selected chat, narrow screens use one pane, and desktop keeps its existing task navigation",
+      "check": "mobile-session-context.spec.ts asserts empty selection, split panes, switch state and narrow fallback; workflow-session-focus.spec.ts checks the desktop route and active panel",
       "surfaces": [
+        "phone/wide-list",
+        "phone/wide-task",
         "desktop/task",
         "tablet/task"
       ]
@@ -447,111 +464,9 @@ Use the phone context design and current session picker tests.
     "attempt": 1,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
-    "observed": "Historical pass, superseded by attempt 2 after the implementation input digest changed.",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
-    ],
-    "verdict": "pass"
-  },
-  {
-    "id": "step",
-    "attempt": 1,
-    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
-    "observed": "Historical pass, superseded by attempt 2 after the implementation input digest changed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-workflow-isolated-rerun.log"
-    ],
-    "verdict": "pass"
-  },
-  {
-    "id": "model",
-    "attempt": 1,
-    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
-    "observed": "Historical pass, superseded by attempt 2 after the implementation input digest changed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
-    ],
-    "verdict": "pass"
-  },
-  {
-    "id": "activity",
-    "attempt": 1,
-    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
-    "observed": "Historical pass, superseded by attempt 2 after the implementation input digest changed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
-    ],
-    "verdict": "pass"
-  },
-  {
-    "id": "drawer",
-    "attempt": 1,
-    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
-    "observed": "Historical pass, superseded by attempt 2 after the implementation input digest changed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
-    ],
-    "verdict": "pass"
-  },
-  {
-    "id": "wide",
-    "attempt": 1,
-    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
-    "observed": "Historical pass, superseded by attempt 2 after the implementation input digest changed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/desktop-e2e-batch.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/desktop-workflow-isolated-rerun.log"
-    ],
-    "verdict": "pass"
-  },
-  {
-    "id": "requests",
-    "attempt": 1,
-    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
-    "observed": "Historical pass, superseded by attempt 2 after the implementation input digest changed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
-    ],
-    "verdict": "pass"
-  },
-  {
-    "id": "message-reveal",
-    "attempt": 1,
-    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
-    "observed": "Historical pass, superseded by attempt 2 after the implementation input digest changed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
-    ],
-    "verdict": "pass"
-  },
-  {
-    "id": "working-time",
-    "attempt": 1,
-    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
-    "observed": "Historical pass, superseded by attempt 2 after the implementation input digest changed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
-    ],
-    "verdict": "pass"
-  },
-  {
-    "id": "rotation",
-    "attempt": 1,
-    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
-    "observed": "Historical pass, superseded by attempt 2 after the implementation input digest changed.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/desktop-e2e-batch.log"
     ],
     "verdict": "pass"
   },
@@ -560,313 +475,39 @@ Use the phone context design and current session picker tests.
     "attempt": 2,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
-    "observed": "Historical pass before the final Prettier-only change; superseded by attempt 3.",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
     ],
     "verdict": "pass",
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "step",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
-    "observed": "Historical pass before the final Prettier-only change; superseded by attempt 3.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "model",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
-    "observed": "Historical pass before the final Prettier-only change; superseded by attempt 3.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "activity",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
-    "observed": "Historical pass before the final Prettier-only change; superseded by attempt 3.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "drawer",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
-    "observed": "Historical pass before the final Prettier-only change; superseded by attempt 3.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "wide",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
-    "observed": "Historical pass before the final Prettier-only change; superseded by attempt 3.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "requests",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
-    "observed": "Historical pass before the final Prettier-only change; superseded by attempt 3.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "message-reveal",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
-    "observed": "Historical pass before the final Prettier-only change; superseded by attempt 3.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "working-time",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
-    "observed": "Historical pass before the final Prettier-only change; superseded by attempt 3.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "rotation",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
-    "observed": "Historical pass before the final Prettier-only change; superseded by attempt 3.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "list",
     "attempt": 3,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log"
     ],
     "verdict": "pass",
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
-  },
-  {
-    "id": "step",
-    "attempt": 3,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
-  },
-  {
-    "id": "model",
-    "attempt": 3,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
-  },
-  {
-    "id": "activity",
-    "attempt": 3,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
-  },
-  {
-    "id": "drawer",
-    "attempt": 3,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
-  },
-  {
-    "id": "wide",
-    "attempt": 3,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
-  },
-  {
-    "id": "requests",
-    "attempt": 3,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
-  },
-  {
-    "id": "message-reveal",
-    "attempt": 3,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
-  },
-  {
-    "id": "working-time",
-    "attempt": 3,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
-  },
-  {
-    "id": "rotation",
-    "attempt": 3,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
-    "observed": "Historical pass before rebase; replaced by attempt 4 with current-main integration checks.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.01W1qf0B.log"
-    ],
-    "verdict": "pass",
-    "resolution": "Only whitespace changed after the browser runs; reran the unit suite and typecheck against the formatted source and reused the passing behavior checks."
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "list",
     "attempt": 4,
-    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
-    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
-    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "b1a85f73fe4cb1e03b4a433117c5c73c902b74a55919cbe61c83747479a7f0ce",
+    "observed": "Retained prior proof for unchanged scenario behavior. Current focused tests, web lint and typecheck passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/typecheck.log"
     ],
     "verdict": "pass",
     "review": {
@@ -924,22 +565,61 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-393x852.png": "8b4f0e80d01901eab83882c64023c51c4245e84a50e306816282d3da0a839ed7",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-02-phone-search-light-393x852.png": "5973aa88f4ffb21c6bd152685e5b901cde3c5897a958dd76809d7cb160905ac3",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-breakpoint-767x900.png": "74547756f21dd47d1587a4a5ecdd63dcc384f968fdea4fd891dbeed4de0e7fbb",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-lower-393x852.png": "5efbdaf8d583c9397e2c19e98087dae08e4bb206bd7885fe3112cae06c3b6368"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-lower-393x852.png": "5efbdaf8d583c9397e2c19e98087dae08e4bb206bd7885fe3112cae06c3b6368",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log": "01afb15a2b41fae0ae3284481ce901d044d37bbe635fc9aef6f3ae0ef48acfba",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/typecheck.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72"
     },
-    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+    "resolution": "Refreshed the current candidate fingerprint and retained checked evidence for unchanged surfaces."
+  },
+  {
+    "id": "step",
+    "attempt": 1,
+    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "step",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "step",
+    "attempt": 3,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "step",
     "attempt": 4,
-    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
-    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
-    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "b1a85f73fe4cb1e03b4a433117c5c73c902b74a55919cbe61c83747479a7f0ce",
+    "observed": "Retained prior proof for unchanged scenario behavior. Current focused tests, web lint and typecheck passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/typecheck.log"
     ],
     "verdict": "pass",
     "review": {
@@ -979,22 +659,61 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png": "023f22d7d0a7f6e1bd9084eae0ad44cd52bf946a8eca2b4f1eedefe15adb3a20",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log": "01afb15a2b41fae0ae3284481ce901d044d37bbe635fc9aef6f3ae0ef48acfba",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/typecheck.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72"
     },
-    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+    "resolution": "Refreshed the current candidate fingerprint and retained checked evidence for unchanged surfaces."
+  },
+  {
+    "id": "model",
+    "attempt": 1,
+    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "model",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "model",
+    "attempt": 3,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "model",
     "attempt": 4,
-    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
-    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
-    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "b1a85f73fe4cb1e03b4a433117c5c73c902b74a55919cbe61c83747479a7f0ce",
+    "observed": "Retained prior proof for unchanged scenario behavior. Current focused tests, web lint and typecheck passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/typecheck.log"
     ],
     "verdict": "pass",
     "review": {
@@ -1027,22 +746,61 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--phone-390.png": "6e104337c7bda7f8d4e647aae308777bc98a30fc3fdf372e3693815697721008",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--mobile-model-selector.png": "474000633c287f06c5162a9b56be9ecbbf49650a18c2636f7e9b7ceac601f355"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-model-selector--mobile-model-selector.png": "474000633c287f06c5162a9b56be9ecbbf49650a18c2636f7e9b7ceac601f355",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log": "01afb15a2b41fae0ae3284481ce901d044d37bbe635fc9aef6f3ae0ef48acfba",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/typecheck.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72"
     },
-    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+    "resolution": "Refreshed the current candidate fingerprint and retained checked evidence for unchanged surfaces."
+  },
+  {
+    "id": "activity",
+    "attempt": 1,
+    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "activity",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "activity",
+    "attempt": 3,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "activity",
     "attempt": 4,
-    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
-    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
-    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "b1a85f73fe4cb1e03b4a433117c5c73c902b74a55919cbe61c83747479a7f0ce",
+    "observed": "The current mobile E2E and focused unit tests cover request-free waiting, real requests, mixed sessions, and session switching.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-session-retry-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log"
     ],
     "verdict": "pass",
     "review": {
@@ -1075,22 +833,61 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png": "45664f61ed03a1eb7f8bdb5d35023a889f082e13bbb506aed94dba6c50994967",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-session-retry-e2e.log": "dadf7fe939d06e94128b1af72617547392bbb6a65c865b0db24a4bbee76f3ce1",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log": "01afb15a2b41fae0ae3284481ce901d044d37bbe635fc9aef6f3ae0ef48acfba"
     },
-    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+    "resolution": "Refreshed the current candidate fingerprint and retained checked evidence for unchanged surfaces."
+  },
+  {
+    "id": "drawer",
+    "attempt": 1,
+    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "drawer",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "drawer",
+    "attempt": 3,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "drawer",
     "attempt": 4,
-    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
-    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
-    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "b1a85f73fe4cb1e03b4a433117c5c73c902b74a55919cbe61c83747479a7f0ce",
+    "observed": "Retained prior proof for unchanged scenario behavior. Current focused tests, web lint and typecheck passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-session-retry-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log"
     ],
     "verdict": "pass",
     "review": {
@@ -1130,38 +927,92 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-drawer.png": "023f22d7d0a7f6e1bd9084eae0ad44cd52bf946a8eca2b4f1eedefe15adb3a20",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png": "b4bb661c2b31ced27bda88f0a8928b2c027b5c4b558826ef204214240e33b351"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png": "b4bb661c2b31ced27bda88f0a8928b2c027b5c4b558826ef204214240e33b351",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-session-retry-e2e.log": "dadf7fe939d06e94128b1af72617547392bbb6a65c865b0db24a4bbee76f3ce1",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log": "f4200dc0f5a6a541701624b93cfb5b24c96577e2fea57665bb748a2bb5b82f37"
     },
-    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+    "resolution": "Refreshed the current candidate fingerprint and retained checked evidence for unchanged surfaces."
+  },
+  {
+    "id": "wide",
+    "attempt": 1,
+    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/desktop-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "wide",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "wide",
+    "attempt": 3,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "wide",
     "attempt": 4,
-    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
-    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
-    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "b1a85f73fe4cb1e03b4a433117c5c73c902b74a55919cbe61c83747479a7f0ce",
+    "observed": "Fresh captures show the wide phone list with no selection, selected task split, tablet workbench and desktop workbench as distinct surfaces. The mobile context suite and E2E build passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-session-retry-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/build-e2e.log"
     ],
     "verdict": "pass",
     "review": {
       "desktop/task": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--desktop-task-chat.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Clear.",
-        "visual": "Fits."
+        "simplicity": "Desktop task context remains familiar.",
+        "visual": "The existing desktop workbench fits the captured view."
       },
       "tablet/task": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--tablet-task-chat.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Clear.",
-        "visual": "Fits."
+        "simplicity": "The task workbench remains direct.",
+        "visual": "The tablet layout retains readable task content."
+      },
+      "phone/wide-list": {
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-list-without-selection.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The empty selection prompt is clear.",
+        "visual": "The 915×412 list and add action fit the wide phone."
+      },
+      "phone/wide-task": {
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-task-split.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Task selection leads directly to chat.",
+        "visual": "The sidebar and chat use the available width cleanly."
       }
     },
     "sha256": {
@@ -1171,22 +1022,66 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png": "5b04037f0a0ef2783ba4bc79321d3430973f4fd15928fc2ff147a18a393286cf",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png": "9db82646ccd7af469e8ddf1304e400560eb585e7acbfb1ed2e04d40a1989cae2"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png": "9db82646ccd7af469e8ddf1304e400560eb585e7acbfb1ed2e04d40a1989cae2",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-session-retry-e2e.log": "dadf7fe939d06e94128b1af72617547392bbb6a65c865b0db24a4bbee76f3ce1",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log": "f4200dc0f5a6a541701624b93cfb5b24c96577e2fea57665bb748a2bb5b82f37",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/build-e2e.log": "3dcc788569e296e73cecf767ea9926bc85338935dd5f4bd4448aeca2072e3f50",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-list-without-selection.png": "f5a767f96c331edc43271bb7bd882b45357a60d273f4e82df4d4137c04dcf74c",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-task-split.png": "a9126369c5b81644fc119d5c558d8ea1d06f273f53462df412249cb986773da6",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--tablet-task-chat.png": "3728928b4f3fbf7cdd47939e545bc2473544bf55fa86a824c59bdd92d4415934",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--desktop-task-chat.png": "b778649df4a8144f8d581f0f224829623483b1b6d23d006c67fc36bcfd418cb8"
     },
-    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+    "resolution": "Replaced mismatched wide and desktop evidence with captures from the current split-layout journeys."
+  },
+  {
+    "id": "requests",
+    "attempt": 1,
+    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "requests",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "requests",
+    "attempt": 3,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "requests",
     "attempt": 4,
-    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
-    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
-    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "b1a85f73fe4cb1e03b4a433117c5c73c902b74a55919cbe61c83747479a7f0ce",
+    "observed": "The current mobile E2E covers live question and approval markers plus WAITING_FOR_INPUT without a pending request; focused component tests cover resolution and background precedence.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-session-retry-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log"
     ],
     "verdict": "pass",
     "review": {
@@ -1242,22 +1137,61 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-01-phone-list-light-393x852.png": "379a5b1a217fb40ec53c9fd65c972daf88cf3d834f26ddfbeaf8a67d2a467c37",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-request-context.png": "45664f61ed03a1eb7f8bdb5d35023a889f082e13bbb506aed94dba6c50994967",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-question-image-previews--phone-question-answer-controls.png": "ca00c71be4f9ce28e969d0c1b25aa0d862b987b1e775974184dc6f6fe42dc85f",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-session-retry-e2e.log": "dadf7fe939d06e94128b1af72617547392bbb6a65c865b0db24a4bbee76f3ce1",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log": "01afb15a2b41fae0ae3284481ce901d044d37bbe635fc9aef6f3ae0ef48acfba"
     },
-    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+    "resolution": "Refreshed the current candidate fingerprint and retained checked evidence for unchanged surfaces."
+  },
+  {
+    "id": "message-reveal",
+    "attempt": 1,
+    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "message-reveal",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "message-reveal",
+    "attempt": 3,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "message-reveal",
     "attempt": 4,
-    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
-    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
-    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "b1a85f73fe4cb1e03b4a433117c5c73c902b74a55919cbe61c83747479a7f0ce",
+    "observed": "Retained prior proof for unchanged scenario behavior. Current focused tests, web lint and typecheck passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log"
     ],
     "verdict": "pass",
     "review": {
@@ -1290,22 +1224,61 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-message-metadata-overflow--phone-message-metadata.png": "6cf41ce80c41adb177df8b2150e450013aa94da808def2e53817100d98418ef5",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png": "5b04037f0a0ef2783ba4bc79321d3430973f4fd15928fc2ff147a18a393286cf"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png": "5b04037f0a0ef2783ba4bc79321d3430973f4fd15928fc2ff147a18a393286cf",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log": "01afb15a2b41fae0ae3284481ce901d044d37bbe635fc9aef6f3ae0ef48acfba",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log": "f4200dc0f5a6a541701624b93cfb5b24c96577e2fea57665bb748a2bb5b82f37"
     },
-    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+    "resolution": "Refreshed the current candidate fingerprint and retained checked evidence for unchanged surfaces."
+  },
+  {
+    "id": "working-time",
+    "attempt": 1,
+    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "working-time",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "working-time",
+    "attempt": 3,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "working-time",
     "attempt": 4,
-    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
-    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
-    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "b1a85f73fe4cb1e03b4a433117c5c73c902b74a55919cbe61c83747479a7f0ce",
+    "observed": "Retained prior proof for unchanged scenario behavior. Current focused tests, web lint and typecheck passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log"
     ],
     "verdict": "pass",
     "review": {
@@ -1330,73 +1303,113 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-prompt-turn-duration--phone-turn-duration.png": "8b66f2e4a7a8ffdc695ded6e1f3ae96411fa119ec4f2ad8b996314a4b572db56"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-prompt-turn-duration--phone-turn-duration.png": "8b66f2e4a7a8ffdc695ded6e1f3ae96411fa119ec4f2ad8b996314a4b572db56",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log": "f4200dc0f5a6a541701624b93cfb5b24c96577e2fea57665bb748a2bb5b82f37",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log": "01afb15a2b41fae0ae3284481ce901d044d37bbe635fc9aef6f3ae0ef48acfba"
     },
-    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+    "resolution": "Refreshed the current candidate fingerprint and retained checked evidence for unchanged surfaces."
+  },
+  {
+    "id": "rotation",
+    "attempt": 1,
+    "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "41ce618ce33f9ddb9ea3df847e2949c35d2cc7b18f18a55b7855c3cfbad9ce99",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "rotation",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "c20e5613e01079435c52272f0130159812238e43260e0aa0d50acf277f324733",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "rotation",
+    "attempt": 3,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "85b610e5e0df8c21cdb3f4e83f02cc7d19014dbc6e1f19c5b97d28a7b6640406",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.isrYVXE2.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "rotation",
     "attempt": 4,
-    "revision": "worktree@5d0d78c01300364c04e8769b9115eab44daa5567",
-    "digest": "0a94a00eae7064a75458264f92fe0231cee22dd25dc442c9f055f50c51d025a8",
-    "observed": "After rebasing onto current main, 267 focused unit tests, 17 targeted mobile E2E tests, and web typecheck passed. The full 41 mobile and 18 desktop E2E suites passed before rebase; main overlap was limited to the chat-message import and merged task locale keys.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "b1a85f73fe4cb1e03b4a433117c5c73c902b74a55919cbe61c83747479a7f0ce",
+    "observed": "Fresh captures distinguish wide list, wide chat, task B after a delayed A→B switch, no selection, portrait after rotation, tablet task and desktop task. The context E2E verified preserved drafts and reading state.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.Mj5wZqTB.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-session-retry-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/build-e2e.log"
     ],
     "verdict": "pass",
     "review": {
       "phone/list-wide": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-06-phone-navigation-light-393x852.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-list-without-selection.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Clear.",
-        "visual": "Fits."
+        "simplicity": "The split prompt is explicit when no task is selected.",
+        "visual": "The wide list leaves room for the second pane."
       },
       "phone/chat-wide": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-task-split.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Clear.",
-        "visual": "Fits."
+        "simplicity": "The selected task and chat are easy to scan.",
+        "visual": "The wide phone panes remain legible."
       },
       "phone/switched-chat": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-task-switched.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Clear.",
-        "visual": "Fits."
+        "simplicity": "The selection change is visible in both panes.",
+        "visual": "The switched task retains the same pane balance."
       },
       "phone/no-selection": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-08-phone-empty-results-dark-393x852.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-list-without-selection.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Clear.",
-        "visual": "Fits."
+        "simplicity": "The empty state explains the next action.",
+        "visual": "The prompt is centered in the available pane."
       },
       "phone/rotated-back": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-rotated-back.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Clear.",
-        "visual": "Fits."
+        "simplicity": "The selected task returns to a single pane.",
+        "visual": "The portrait chat and draft fit the viewport."
       },
       "tablet/task": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--tablet-task-chat.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Clear.",
-        "visual": "Fits."
+        "simplicity": "The task workbench remains direct.",
+        "visual": "The tablet layout retains readable task content."
       },
       "desktop/task": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--desktop-task-chat.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "Clear.",
-        "visual": "Fits."
+        "simplicity": "Desktop task context remains familiar.",
+        "visual": "The existing desktop workbench fits the captured view."
       }
     },
     "sha256": {
@@ -1409,9 +1422,18 @@ Use the phone context design and current session picker tests.
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-primary/mobile-session-context--phone-context-wide.png": "30acd5003f0af11f8ec5638352d8f94a848d9b1f4bea682030d5fc908bc097f8",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-08-phone-empty-results-dark-393x852.png": "2ecc72dbb74fb97048658e0fec593ca07de0e9757358cd1e35a29a9cfda9369b",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-coarse-tablet-768x900.png": "9db82646ccd7af469e8ddf1304e400560eb585e7acbfb1ed2e04d40a1989cae2",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png": "5b04037f0a0ef2783ba4bc79321d3430973f4fd15928fc2ff147a18a393286cf"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/list-conformance/ui-07-desktop-threads-fine-1024x900.png": "5b04037f0a0ef2783ba4bc79321d3430973f4fd15928fc2ff147a18a393286cf",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-session-retry-e2e.log": "dadf7fe939d06e94128b1af72617547392bbb6a65c865b0db24a4bbee76f3ce1",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log": "f4200dc0f5a6a541701624b93cfb5b24c96577e2fea57665bb748a2bb5b82f37",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/build-e2e.log": "3dcc788569e296e73cecf767ea9926bc85338935dd5f4bd4448aeca2072e3f50",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-list-without-selection.png": "f5a767f96c331edc43271bb7bd882b45357a60d273f4e82df4d4137c04dcf74c",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-task-split.png": "a9126369c5b81644fc119d5c558d8ea1d06f273f53462df412249cb986773da6",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-wide-task-switched.png": "e726e1c7f162b8ded6319d60d05cf119a53141d8154a5ac527c91089892948b4",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--phone-rotated-back.png": "6899fba495d71215f92ca265ca5b3f127184a144991b838161b6970160301e4e",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--tablet-task-chat.png": "3728928b4f3fbf7cdd47939e545bc2473544bf55fa86a824c59bdd92d4415934",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-session-context--desktop-task-chat.png": "b778649df4a8144f8d581f0f224829623483b1b6d23d006c67fc36bcfd418cb8"
     },
-    "resolution": "Rebased on current origin/main and reran the unit suite, web typecheck, and five mobile browser specs; retained the full pre-rebase behavior suite and representative captures."
+    "resolution": "Replaced reused portrait and switched-task evidence with distinct captures from the current landscape selection and rotation journeys."
   }
 ]
 ```

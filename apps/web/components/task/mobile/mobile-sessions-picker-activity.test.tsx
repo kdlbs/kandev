@@ -8,6 +8,8 @@ import type { Repository, TaskSession } from "@/lib/types/http";
 const mocks = vi.hoisted(() => ({
   activeSessionId: "session-a" as string | null,
   sessions: [] as TaskSession[],
+  error: null as string | null,
+  loadSessions: vi.fn(),
   liveSessionsById: {} as Record<string, TaskSession>,
   activeModelsById: {} as Record<string, string>,
   sessionModelsById: {} as Record<string, unknown>,
@@ -25,7 +27,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/use-task-sessions", () => ({
-  useTaskSessions: () => ({ sessions: mocks.sessions, isLoading: false, isLoaded: true }),
+  useTaskSessions: () => ({
+    sessions: mocks.sessions,
+    isLoading: false,
+    isLoaded: true,
+    error: mocks.error,
+    loadSessions: mocks.loadSessions,
+  }),
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -115,12 +123,13 @@ function profile(id: string, label: string, agentName: string): AgentProfileOpti
 
 afterEach(cleanup);
 
-beforeEach(() => {
+function resetSessionPickerMocks() {
   mocks.activeSessionId = SESSION_A;
   mocks.sessions = [
     session(SESSION_A, "profile-a", START_TIME),
     session("session-b", "profile-b", SECOND_TIME),
   ];
+  mocks.error = null;
   mocks.liveSessionsById = {};
   mocks.activeModelsById = {};
   mocks.sessionModelsById = {};
@@ -137,10 +146,69 @@ beforeEach(() => {
   mocks.shutdownBySession = {};
   mocks.retryShutdown.mockReset();
   mocks.refreshShutdown.mockReset();
+  mocks.loadSessions.mockReset();
   mocks.isRestarting = false;
+}
+
+beforeEach(resetSessionPickerMocks);
+
+describe("MobileSessionsPicker request activity", () => {
+  it("does not show generic waiting when a session has no pending request", () => {
+    mocks.sessions = [
+      session(SESSION_A, "profile-a", START_TIME, {
+        state: "WAITING_FOR_INPUT",
+        pending_action: null,
+      }),
+    ];
+
+    render(<MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_A} fullWidth />);
+    fireEvent.click(screen.getByTestId(PILL_TESTID));
+
+    expect(screen.queryByTestId(SESSION_A_STATE_TESTID)).toBeNull();
+    expect(screen.queryByText("Waiting for input")).toBeNull();
+  });
+
+  it("keeps a real request and clears it when the live session resolves it", () => {
+    const pending = session(SESSION_A, "profile-a", START_TIME, {
+      state: "WAITING_FOR_INPUT",
+      pending_action: "permission",
+      updated_at: SECOND_TIME,
+    });
+    mocks.sessions = [pending];
+    mocks.liveSessionsById = { [SESSION_A]: pending };
+    const view = render(<MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_A} fullWidth />);
+    fireEvent.click(screen.getByTestId(PILL_TESTID));
+
+    expect(screen.getByTestId(SESSION_A_STATE_TESTID).textContent).toContain("Approval");
+
+    const resolved = session(SESSION_A, "profile-a", START_TIME, {
+      state: "IDLE",
+      pending_action: null,
+      updated_at: "2026-01-01T00:02:00Z",
+    });
+    mocks.sessions = [resolved];
+    mocks.liveSessionsById = { [SESSION_A]: resolved };
+    view.rerender(<MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_A} />);
+
+    expect(screen.getByTestId(SESSION_A_STATE_TESTID).textContent).toBe("Idle");
+    expect(screen.queryByText("Waiting for input")).toBeNull();
+  });
+
+  it("offers retry for a failed session list instead of showing the empty state", () => {
+    mocks.sessions = [];
+    mocks.error = "unavailable";
+
+    render(<MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_A} fullWidth />);
+    fireEvent.click(screen.getByTestId(PILL_TESTID));
+
+    expect(screen.getByTestId("mobile-sessions-load-error")).toBeTruthy();
+    expect(screen.queryByText(/no sessions yet/i)).toBeNull();
+    fireEvent.click(screen.getByTestId("mobile-sessions-retry"));
+    expect(mocks.loadSessions).toHaveBeenCalledWith(true);
+  });
 });
 
-describe("MobileSessionsPicker activity precedence", () => {
+describe("MobileSessionsPicker session details", () => {
   it("shows a named session first and the same model and effort summary as its composer", () => {
     mocks.sessions = [
       session(SESSION_A, "profile-a", START_TIME, {

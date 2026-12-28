@@ -34,7 +34,6 @@ import {
 import { PassthroughToolbar } from "../passthrough-toolbar";
 import { MobileTerminalKeybar, KEYBAR_HEIGHT_PX } from "./mobile-terminal-keybar";
 import { MobileTerminalPane } from "./mobile-terminal-pane";
-import { MobileSessionsPicker } from "./mobile-sessions-picker";
 import { BackgroundWorkMobilePanel } from "../chat/background-work/background-work-mobile-surface";
 import { EnvironmentMobileArea } from "../environment/environment-panel";
 import { SessionPanelContent } from "@kandev/ui/pannel-session";
@@ -219,9 +218,6 @@ function MobileChatPanelContent({
       />
       <LaunchQueueStatus queue={launchStatusSummary?.launch_queue} />
       <WipQueueStatus taskId={activeTaskId} />
-      <div className="flex items-center px-1 py-2">
-        <MobileSessionsPicker taskId={activeTaskId} sessionId={effectiveSessionId} fullWidth />
-      </div>
       {isPassthroughMode ? (
         <div className="flex-1 min-h-0">
           <PassthroughToolbar
@@ -1086,8 +1082,9 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
               renderInline={(body) => (
                 <div className="flex h-full min-h-0 flex-col overflow-hidden">{body}</div>
               )}
-              showInlineNewTask={false}
-              showInlineHeader={false}
+              showInlineNewTask={isWidePhone}
+              showInlineHeader={isWidePhone}
+              showInlineSearch={isWidePhone}
               fillInline
               showViewManagementActions={false}
               initiallyExpanded

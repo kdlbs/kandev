@@ -19,6 +19,7 @@ import { useMobileTaskRename } from "./use-mobile-task-rename";
 import { useSidebarTaskEdit } from "../task-session-sidebar-edit";
 import { useOptionalPortForwardingVisibility } from "../port-forwarding-visibility-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { TaskSearchInput } from "@/components/kanban/task-search-input";
 import { useSheetData, useSheetActions } from "./session-task-switcher-sheet-hooks";
 import type { MobileTaskLinking } from "./session-task-switcher-sheet";
 
@@ -168,6 +169,9 @@ type TaskSwitcherSurfaceContentProps = {
   inline?: boolean;
   showInlineNewTask?: boolean;
   showInlineHeader?: boolean;
+  showInlineSearch?: boolean;
+  inlineSearchQuery: string;
+  onInlineSearchQueryChange: (value: string) => void;
   fillInline?: boolean;
   showViewManagementActions?: boolean;
   expanded: boolean;
@@ -256,6 +260,46 @@ function taskSwitcherListClassName(inline: boolean, fillInline: boolean) {
   return "p-2";
 }
 
+type ActiveMobileTaskMoveOptions = ReturnType<typeof useMobileTaskMoveOptions> & {
+  moveOptionsStep: NonNullable<ReturnType<typeof useMobileTaskMoveOptions>["moveOptionsStep"]>;
+  request: NonNullable<ReturnType<typeof useMobileTaskMoveOptions>["request"]>;
+};
+
+function hasMobileTaskMoveOptions(
+  moveOptions: ReturnType<typeof useMobileTaskMoveOptions>,
+): moveOptions is ActiveMobileTaskMoveOptions {
+  return Boolean(moveOptions.moveOptionsStep && moveOptions.request);
+}
+
+function InlineTaskSearch({
+  visible,
+  value,
+  onChange,
+  isLoading,
+}: {
+  visible: boolean;
+  value: string;
+  onChange: (value: string) => void;
+  isLoading: boolean;
+}) {
+  const { t } = useTranslation();
+  if (!visible) return null;
+  return (
+    <div className="shrink-0 px-3 py-2" data-testid="phone-wide-task-search">
+      <TaskSearchInput
+        value={value}
+        onChange={onChange}
+        placeholder={t("kanban:searchTasksPlaceholder")}
+        isLoading={isLoading}
+        inputTestId="phone-wide-task-search-input"
+        clearButtonLabel={t("tasks:clearSearch")}
+        className="min-w-0 [&_[data-slot=input]]:h-11 [&_[data-slot=input]]:text-base"
+        clearButtonClassName="right-0 size-11"
+      />
+    </div>
+  );
+}
+
 // eslint-disable-next-line max-lines-per-function -- this surface keeps the existing mobile scroll owner intact
 export function TaskSwitcherSurfaceContent({
   open,
@@ -273,6 +317,9 @@ export function TaskSwitcherSurfaceContent({
   inline = false,
   showInlineNewTask = true,
   showInlineHeader = true,
+  showInlineSearch = false,
+  inlineSearchQuery,
+  onInlineSearchQueryChange,
   fillInline = false,
   showViewManagementActions,
   expanded,
@@ -286,7 +333,7 @@ export function TaskSwitcherSurfaceContent({
     activeTaskId: data.activeTaskId,
     stepsByWorkflowId: data.stepsByWorkflowId,
   });
-  if (moveOptions.moveOptionsStep && moveOptions.request) {
+  if (hasMobileTaskMoveOptions(moveOptions)) {
     return (
       <MobileTaskMoveOptionsSurface
         presentation={presentation}
@@ -337,6 +384,12 @@ export function TaskSwitcherSurfaceContent({
             activeTaskId={data.activeTaskId}
           />
         )}
+        <InlineTaskSearch
+          visible={inline && showInlineSearch}
+          value={inlineSearchQuery}
+          onChange={onInlineSearchQueryChange}
+          isLoading={data.tasksLoading}
+        />
         <div className="shrink-0">
           <SidebarFilterBar
             groupingSurface={inline ? "inline" : presentation}

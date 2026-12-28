@@ -1,6 +1,4 @@
 "use client";
-import { TaskCreateBuiltinPackages } from "./task-create-builtin-packages";
-
 import {
   FormEvent,
   useCallback,
@@ -36,9 +34,7 @@ import {
   InlineTaskName,
 } from "@/components/task-create-dialog-selectors";
 import { RepoChipsRow } from "@/components/task-create-dialog-repo-chips";
-import { TaskCreateAdvancedSettings } from "@/components/task-create-dialog-advanced-settings";
-import { TaskEditDialogDependencies } from "@/components/task-edit-dialog-dependencies";
-import { MCPSelectionSaveFeedback } from "@/components/mcp/mcp-selection-save-feedback";
+import { TaskCreateDialogAdvancedOptions } from "@/components/task-create-dialog-advanced-options";
 import { MCPSessionSelector } from "@/components/task/mcp-session-selector";
 import type {
   DialogFormBodyProps,
@@ -51,7 +47,7 @@ import {
 import { resetTaskCreateLastUsedSync } from "@/components/task-create-dialog-handlers";
 import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { useAppStore } from "@/components/state-provider";
-import { TaskCreateDialogPopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
+import { TaskCreateDialogPopoverContainerProvider as PopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
 import {
   createTaskCreatedHandlerRegistry,
   notifyTaskCreatedHandlers,
@@ -63,7 +59,10 @@ import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 import { useKeepFocusedTaskPromptCaretVisible } from "@/hooks/use-keep-focused-task-prompt-caret-visible";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { isRecoverySubmitBlocked } from "@/components/task-create-dialog-recovery";
-import { TaskCreateDialogMobileHeader } from "@/components/task-create-dialog-mobile-header";
+import {
+  shouldShowMobileTaskOptionsHeader,
+  TaskCreateDialogMobileHeader,
+} from "@/components/task-create-dialog-mobile-header";
 import {
   shouldUseCompactPhoneViewport,
   taskCreateDialogViewportStyle,
@@ -262,61 +261,7 @@ function DialogFormBody({
         launchPreview={props.launchPreview}
         workflowLocked={props.workflowLocked}
       />
-      <TaskCreateAdvancedSettings
-        isCreateMode={isCreateMode}
-        isEditMode={props.isEditMode}
-        isTaskStarted={isTaskStarted}
-        blockedBy={props.fs.blockedBy}
-        onBlockedByChange={props.fs.setBlockedBy}
-        parentTaskId={props.parentTaskId}
-        selectedParentTaskId={props.fs.selectedParentTaskId}
-        onSelectedParentTaskIdChange={props.fs.setSelectedParentTaskId}
-        relatedTaskIds={props.fs.relatedTaskIds ?? []}
-        onRelatedTaskIdsChange={props.fs.setRelatedTaskIds}
-        contextStepId={props.defaultStepId}
-        taskId={props.taskId}
-        priority={props.fs.priority}
-        onPriorityChange={props.fs.setPriority}
-        initialWorkspaceLayout={props.fs.initialWorkspaceLayout ?? "repository"}
-        onInitialWorkspaceLayoutChange={props.fs.setInitialWorkspaceLayout ?? (() => undefined)}
-        initialWorkspaceLayoutMode={props.initialWorkspaceLayoutMode}
-        dependenciesDisabled={props.isCreatingSession || props.isCreatingTask}
-        workflowAgentOverrideRows={props.workflowAgentOverrideRows}
-        workflowAgentOverrideOptions={props.workflowAgentOverrideOptions}
-        workflowAgentOverridesLoading={props.workflowAgentOverridesLoading}
-        workflowAgentOverridesInvalid={props.workflowAgentOverridesInvalid}
-        workflowAgentOverridesError={props.workflowAgentOverridesError}
-        onWorkflowAgentOverrideChange={props.onWorkflowAgentOverrideChange}
-        onResetWorkflowAgentOverrides={props.onResetWorkflowAgentOverrides}
-        onRetryWorkflowAgentOverrides={props.onRetryWorkflowAgentOverrides}
-        builtinPackages={
-          isCreateMode && props.workspaceId && props.fs.setBuiltinMCPPreferences ? (
-            <TaskCreateBuiltinPackages
-              key={props.workspaceId}
-              workspaceId={props.workspaceId}
-              draft={props.fs.builtinMCPPreferences}
-              onChange={props.fs.setBuiltinMCPPreferences}
-            />
-          ) : null
-        }
-        mcpDefinitions={props.mcpDefinitions}
-        mcpDefinitionsLoading={props.mcpDefinitionsLoading}
-        mcpSelectionIds={props.fs.mcpServerIds}
-        onMcpSelectionIdsChange={(ids) => {
-          props.fs.setMcpServerIds(ids);
-          props.fs.setMcpServerIdsDirty(true);
-        }}
-        mcpInheritedSelections={props.mcpInheritedSelections}
-        mobileOpen={props.mobileOptionsOpen}
-        onMobileOpenChange={props.onMobileOptionsOpenChange}
-      />
-      {props.mcpSelectionRecovery && <MCPSelectionSaveFeedback {...props.mcpSelectionRecovery} />}
-      {props.isEditMode && (
-        <TaskEditDialogDependencies
-          state={props.editDependencies}
-          disabled={props.isCreatingSession || props.isCreatingTask}
-        />
-      )}
+      <TaskCreateDialogAdvancedOptions {...props} />
     </div>
   );
 }
@@ -557,13 +502,16 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
         className="flex h-[100dvh] w-full min-w-0 max-w-full max-h-full flex-col overflow-hidden rounded-none pt-0 sm:max-w-full md:h-auto md:w-[min(900px,calc(100vw-2rem))] md:max-w-none md:max-h-[85dvh] md:overflow-visible md:rounded-lg"
         style={taskCreateDialogViewportStyle(viewport)}
       >
-        <TaskCreateDialogPopoverContainerProvider container={popoverContainer}>
+        <PopoverContainerProvider container={mobileOptionsOpen ? null : popoverContainer}>
           <TaskCreateDialogTaskCreatedContext.Provider
             value={props.open && setup.isCreateMode ? taskCreatedHandlers.register : null}
           >
             <DialogHeader className="shrink-0">
-              {isMobile && setup.isCreateMode && (
-                <TaskCreateDialogMobileHeader onOptionsClick={() => setMobileOptionsOpen(true)} />
+              {shouldShowMobileTaskOptionsHeader(isMobile, setup) && (
+                <TaskCreateDialogMobileHeader
+                  isEditMode={setup.isEditMode}
+                  onOptionsClick={() => setMobileOptionsOpen(true)}
+                />
               )}
               <DialogHeaderContent
                 isCreateMode={setup.isCreateMode}
@@ -612,7 +560,7 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
             </form>
             <TaskCreateDialogPendingDiscardModal pending={setup.submitHandlers.pendingDiscard} />
           </TaskCreateDialogTaskCreatedContext.Provider>
-        </TaskCreateDialogPopoverContainerProvider>
+        </PopoverContainerProvider>
       </DialogContent>
     </Dialog>
   );

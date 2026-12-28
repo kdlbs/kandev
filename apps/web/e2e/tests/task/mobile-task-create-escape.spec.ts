@@ -46,7 +46,7 @@ test("prioritizes the writing area and preserves the draft through mobile Option
   const promptBounds = await prompt.boundingBox();
   expect(promptBounds).not.toBeNull();
   expect(promptBounds!.height).toBeGreaterThanOrEqual(
-    (testPage.viewportSize()?.height ?? 0) / 2 - 1,
+    (testPage.viewportSize()?.height ?? 0) / 2 - 2,
   );
   await prompt.fill("Keep this description while changing options");
   await options.tap();

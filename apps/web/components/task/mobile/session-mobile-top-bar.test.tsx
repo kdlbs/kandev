@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   taskActions: undefined as unknown,
 }));
 
+const MOBILE_TASK_REQUEST_QUESTION_TEST_ID = "mobile-task-request-question";
+
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (select: (state: unknown) => unknown) =>
     select({ taskSessions: { items: { "session-1": { state: mocks.sessionState } } } }),
@@ -223,7 +225,7 @@ describe("phone task context pending requests", () => {
     );
 
     expect(screen.getByText("Review changes")).toBeTruthy();
-    expect(screen.getByTestId("mobile-task-request-question")).toBeTruthy();
+    expect(screen.getByTestId(MOBILE_TASK_REQUEST_QUESTION_TEST_ID)).toBeTruthy();
     expect(screen.getByTestId("mobile-task-picker-trigger").getAttribute("aria-label")).toMatch(
       /Question/,
     );
@@ -241,8 +243,25 @@ describe("phone task context pending requests", () => {
       />,
     );
 
-    expect(screen.queryByTestId("mobile-task-request-question")).toBeNull();
+    expect(screen.queryByTestId(MOBILE_TASK_REQUEST_QUESTION_TEST_ID)).toBeNull();
     expect(screen.getByTestId("mobile-task-request-approval")).toBeTruthy();
+  });
+
+  it("includes a selected session request in the accessible context name", () => {
+    mocks.pendingInput = { clarification: true, permission: false };
+    mocks.sessionPendingInput = { clarification: true, permission: false };
+    render(
+      <SessionMobileTopBar
+        taskTitle="Fix checkout"
+        sessionId="session-1"
+        onTaskPickerClick={vi.fn()}
+        taskPickerOpen={false}
+      />,
+    );
+
+    const trigger = screen.getByTestId("mobile-task-picker-trigger");
+    expect(trigger.getAttribute("aria-label")).toContain("Question");
+    expect(screen.queryByTestId(MOBILE_TASK_REQUEST_QUESTION_TEST_ID)).toBeNull();
   });
 
   it("keeps an additional request type when the selected session has both request types", () => {
@@ -258,7 +277,7 @@ describe("phone task context pending requests", () => {
     );
 
     expect(screen.queryByTestId("mobile-task-request-approval")).toBeNull();
-    expect(screen.getByTestId("mobile-task-request-question")).toBeTruthy();
+    expect(screen.getByTestId(MOBILE_TASK_REQUEST_QUESTION_TEST_ID)).toBeTruthy();
   });
 });
 

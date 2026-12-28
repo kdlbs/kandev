@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, memo, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, memo, type ReactNode } from "react";
 import { useTaskSheetSelectionController } from "./task-sheet-selection-context";
 export { useTaskSheetSelectionController } from "./task-sheet-selection-context";
 import type { TaskSheetSelectionController } from "./session-task-switcher-sheet-selection";
@@ -31,6 +31,7 @@ type SessionTaskSwitcherSheetProps = {
   renderInline?: (body: ReactNode) => ReactNode;
   showInlineNewTask?: boolean;
   showInlineHeader?: boolean;
+  showInlineSearch?: boolean;
   fillInline?: boolean;
   showViewManagementActions?: boolean;
   initiallyExpanded?: boolean;
@@ -54,6 +55,34 @@ export function useMobileTaskLinking(
 }
 
 export type MobileTaskLinking = ReturnType<typeof useMobileTaskLinking>;
+
+function useSessionTaskSwitcherState(
+  workspaceId: string | null,
+  presentation: "sheet" | "drawer",
+  initiallyExpanded: boolean,
+) {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
+  const [inlineSearchQuery, setInlineSearchQuery] = useState("");
+  const searchQuery = inlineSearchQuery.trim();
+  const queryOverrides = useMemo(
+    () => (searchQuery ? { query: searchQuery } : undefined),
+    [searchQuery],
+  );
+  useEffect(() => setInlineSearchQuery(""), [workspaceId]);
+  useEffect(() => {
+    if (presentation === "drawer") setExpanded(initiallyExpanded);
+  }, [initiallyExpanded, presentation]);
+  return {
+    dialogOpen,
+    setDialogOpen,
+    expanded,
+    setExpanded,
+    inlineSearchQuery,
+    setInlineSearchQuery,
+    queryOverrides,
+  };
+}
 
 function useMobileTaskQuickChat(
   workspaceId: string | null | undefined,
@@ -85,6 +114,15 @@ function useMobileSubtaskTarget(
   return { subtaskTarget, setSubtaskTarget, handleCreateSubtask };
 }
 
+function openTaskCreateDialog(
+  presentation: "sheet" | "drawer",
+  handleOpenChange: (open: boolean) => void,
+  setDialogOpen: (open: boolean) => void,
+) {
+  if (presentation === "drawer") handleOpenChange(false);
+  setDialogOpen(true);
+}
+
 export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   open,
   onOpenChange,
@@ -96,19 +134,24 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   renderInline,
   showInlineNewTask,
   showInlineHeader = true,
+  showInlineSearch = false,
   fillInline = false,
   showViewManagementActions = true,
   initiallyExpanded = true,
   selection,
 }: SessionTaskSwitcherSheetProps) {
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [expanded, setExpanded] = useState(initiallyExpanded);
-  useEffect(() => {
-    if (presentation === "drawer") setExpanded(initiallyExpanded);
-  }, [initiallyExpanded, presentation]);
+  const {
+    dialogOpen,
+    setDialogOpen,
+    expanded,
+    setExpanded,
+    inlineSearchQuery,
+    setInlineSearchQuery,
+    queryOverrides,
+  } = useSessionTaskSwitcherState(workspaceId, presentation, initiallyExpanded);
   const opener = useTaskSheetOpener(open);
   const autoFocusNewTasks = useAppStore((state) => state.userSettings.autoFocusNewTasks) !== false;
-  const data = useSheetData(workspaceId);
+  const data = useSheetData(workspaceId, showInlineSearch ? queryOverrides : undefined);
   const localSelection = useTaskSheetSelectionController();
   const selectionController = selection ?? localSelection;
   const handleOpenChange = useCallback(
@@ -145,16 +188,16 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
         onCloseAutoFocus={flagDrawer.onPickerCloseAutoFocus}
         showInlineNewTask={showInlineNewTask}
         showInlineHeader={showInlineHeader}
+        showInlineSearch={showInlineSearch}
+        inlineSearchQuery={inlineSearchQuery}
+        onInlineSearchQueryChange={setInlineSearchQuery}
         fillInline={fillInline}
         showViewManagementActions={showViewManagementActions}
         expanded={expanded}
         onExpandedChange={setExpanded}
         onQuickChat={handleQuickChat}
         onCreateSubtask={handleCreateSubtask}
-        onNewTask={() => {
-          if (presentation === "drawer") handleOpenChange(false);
-          setDialogOpen(true);
-        }}
+        onNewTask={() => openTaskCreateDialog(presentation, handleOpenChange, setDialogOpen)}
         dialogOpen={dialogOpen}
         data={data}
         actions={actions}
@@ -191,6 +234,9 @@ function SessionTaskSwitcherSurface({
   onCloseAutoFocus,
   showInlineNewTask,
   showInlineHeader,
+  showInlineSearch,
+  inlineSearchQuery,
+  onInlineSearchQueryChange,
   fillInline,
   showViewManagementActions,
   expanded,
@@ -213,6 +259,9 @@ function SessionTaskSwitcherSurface({
   onCloseAutoFocus?: (event: Event) => void;
   showInlineNewTask?: boolean;
   showInlineHeader: boolean;
+  showInlineSearch: boolean;
+  inlineSearchQuery: string;
+  onInlineSearchQueryChange: (value: string) => void;
   fillInline: boolean;
   showViewManagementActions: boolean;
   expanded: boolean;
@@ -233,6 +282,9 @@ function SessionTaskSwitcherSurface({
       inline={!!renderInline}
       showInlineNewTask={showInlineNewTask}
       showInlineHeader={showInlineHeader}
+      showInlineSearch={showInlineSearch}
+      inlineSearchQuery={inlineSearchQuery}
+      onInlineSearchQueryChange={onInlineSearchQueryChange}
       fillInline={fillInline}
       showViewManagementActions={showViewManagementActions}
       expanded={expanded}

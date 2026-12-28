@@ -13,6 +13,7 @@ import { MobileListingMenuActions } from "./mobile-listing-menu-actions";
 import type { TasksListDisplayOptions } from "./mobile-menu-task-list-options";
 import { useAppStore } from "@/components/state-provider";
 import { useEffectiveSidebarView } from "@/hooks/domains/sidebar/use-effective-sidebar-view";
+import { sidebarViewName } from "@/lib/state/slices/ui/sidebar-view-builtins";
 import type { TaskListingPage } from "@/lib/task-listing/view-navigation";
 import type { MobileListFacetSettings } from "@/lib/tasks/mobile-list-query";
 
@@ -45,6 +46,7 @@ export function KanbanHeaderMobile({
   mobileListingStatus,
   mobileListFacets,
 }: KanbanHeaderMobileProps) {
+  const { t } = useTranslation();
   const activeSidebarView = useEffectiveSidebarView(workspaceId);
   const isMenuOpen = useAppStore((state) => state.mobileKanban.isMenuOpen);
   const setMenuOpen = useAppStore((state) => state.setMobileKanbanMenuOpen);
@@ -85,7 +87,7 @@ export function KanbanHeaderMobile({
     <>
       <MobileListingTopbar
         currentPage={currentPage}
-        title={currentPage === "tasks" ? activeSidebarView.name : title}
+        title={currentPage === "tasks" ? sidebarViewName(activeSidebarView, t) : title}
         workspaceLabel={workspaceLabel}
         mobileListingStatus={mobileListingStatus}
         isMenuOpen={isMenuOpen}

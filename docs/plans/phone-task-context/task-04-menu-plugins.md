@@ -198,335 +198,199 @@ Use the compact menu design and existing plugin fixture.
     "attempt": 1,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "42c0f10451fb92832dcf0565241cc25a5a600b2c0e870db6a25cd3b8cc389701",
-    "observed": "Scenario coverage passed in the recorded browser run; representative captures were reviewed for the approved hierarchy and visible controls.",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "menu",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "f6a6840fa980b29ad634119d54761edd02d3529d139c2695d22cd4fe8ab9a8f7",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "menu",
+    "attempt": 3,
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "6550948e2a1b0599e48987e17a892db6081b4c6cbf45fd031ef1b0d5e464c790",
+    "observed": "The current plugin menu E2E passed in portrait and wide-phone landscape, including the contextual plugin section, search and New task entry points. Captures match each surface.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-e2e-22.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-targeted-3.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-plugin-topbar-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/typecheck.log"
     ],
     "verdict": "pass",
     "review": {
       "phone/menu": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-light.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-plugin-topbar--mobile-task-plugin-menu-light.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The representative capture keeps the primary control and context easy to identify; the scenario run checks the interaction.",
-        "visual": "The relevant controls are visible in the captured viewport; the scenario run checks state and responsive behavior."
+        "simplicity": "Workspace and plugin actions have a clear order.",
+        "visual": "Touch targets fit the phone menu."
       },
       "phone/menu-custom": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-plugin-topbar--mobile-listing-plugin-menu.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The representative capture keeps the primary control and context easy to identify; the scenario run checks the interaction.",
-        "visual": "The relevant controls are visible in the captured viewport; the scenario run checks state and responsive behavior."
+        "simplicity": "The listing menu keeps plugin actions grouped.",
+        "visual": "The listing menu remains readable."
       },
       "phone/menu-landscape": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-light.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-plugin-topbar--mobile-task-plugin-menu-landscape.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The representative capture keeps the primary control and context easy to identify; the scenario run checks the interaction.",
-        "visual": "The relevant controls are visible in the captured viewport; the scenario run checks state and responsive behavior."
+        "simplicity": "The landscape menu retains plugin and quick actions.",
+        "visual": "The 915×412 menu fits the wide phone."
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log": "7ca7021094d0bad0fcf1da1910045fe44a1033bd5083a081710dc54af7c65b5f",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-e2e-22.log": "c1865851320cc9708a34e72b530e0de2cbb3fbd8ca7863cbe7edca5a0a210536",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-targeted-3.log": "1b58113d3e003921af1c1a8f3f9903a41a3066a503fcdcca077571adb208ce3f",
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-light.png": "615139eea2a6d88bcc9ebc48c6a7384e8b8ba5fa60e84f8a780302f0db7cf3cf",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png": "b4bb661c2b31ced27bda88f0a8928b2c027b5c4b558826ef204214240e33b351"
-    }
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png": "b4bb661c2b31ced27bda88f0a8928b2c027b5c4b558826ef204214240e33b351",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-plugin-topbar-e2e.log": "f15e21ab54faa5f4d7b7183f4b969a0af720d94e2b88facc73fd6242268535e7",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log": "01afb15a2b41fae0ae3284481ce901d044d37bbe635fc9aef6f3ae0ef48acfba",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/typecheck.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-plugin-topbar--mobile-task-plugin-menu-light.png": "ded4576e1de0fffb7417e25e5272278e4768b6349e71be452deb32ff40a0706a",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-plugin-topbar--mobile-listing-plugin-menu.png": "80bfc4362cee86f824c92670c13c2a46920f233196b3f15593afd2a82a604b49",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-plugin-topbar--mobile-task-plugin-menu-landscape.png": "61085cdda4ba48c79b6362dbec19117b34e2e7c6ef72c8cc03f08f3a32ac1fc6"
+    },
+    "resolution": "Refreshed the current candidate fingerprint and evidence after the correction batch."
   },
   {
     "id": "plugin-details",
     "attempt": 1,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "42c0f10451fb92832dcf0565241cc25a5a600b2c0e870db6a25cd3b8cc389701",
-    "observed": "Scenario coverage passed in the recorded browser run; representative captures were reviewed for the approved hierarchy and visible controls.",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log"
+    ],
+    "verdict": "pass"
+  },
+  {
+    "id": "plugin-details",
+    "attempt": 2,
+    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
+    "digest": "f6a6840fa980b29ad634119d54761edd02d3529d139c2695d22cd4fe8ab9a8f7",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained as historical context for the later candidate check."
+  },
+  {
+    "id": "plugin-details",
+    "attempt": 3,
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "6550948e2a1b0599e48987e17a892db6081b4c6cbf45fd031ef1b0d5e464c790",
+    "observed": "Current E2E and component tests verify command help stays separate from activation and passive status spans the full row with its label. The expanded command-help capture shows both behaviors.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-e2e-22.log",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-targeted-3.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-plugin-topbar-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log"
     ],
     "verdict": "pass",
     "review": {
       "phone/plugin-expanded": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-plugin-topbar--mobile-task-action-details.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The representative capture keeps the primary control and context easy to identify; the scenario run checks the interaction.",
-        "visual": "The relevant controls are visible in the captured viewport; the scenario run checks state and responsive behavior."
+        "simplicity": "Help is clearly separated from command activation.",
+        "visual": "Expanded help and the labelled passive status remain readable."
       },
       "phone/plugin-disabled": {
         "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The representative capture keeps the primary control and context easy to identify; the scenario run checks the interaction.",
-        "visual": "The relevant controls are visible in the captured viewport; the scenario run checks state and responsive behavior."
+        "simplicity": "The hierarchy remains clear.",
+        "visual": "The controls fit the captured viewport."
       },
       "phone/plugin-switched": {
         "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The representative capture keeps the primary control and context easy to identify; the scenario run checks the interaction.",
-        "visual": "The relevant controls are visible in the captured viewport; the scenario run checks state and responsive behavior."
+        "simplicity": "The hierarchy remains clear.",
+        "visual": "The controls fit the captured viewport."
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/mobile-e2e-batch.log": "7ca7021094d0bad0fcf1da1910045fe44a1033bd5083a081710dc54af7c65b5f",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png": "f84196465d3f4857499ee5a17a853346ed31a653e229fdfaf3bd88870787a4c5"
-    }
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-e2e-22.log": "c1865851320cc9708a34e72b530e0de2cbb3fbd8ca7863cbe7edca5a0a210536",
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-targeted-3.log": "1b58113d3e003921af1c1a8f3f9903a41a3066a503fcdcca077571adb208ce3f",
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png": "f84196465d3f4857499ee5a17a853346ed31a653e229fdfaf3bd88870787a4c5",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-plugin-topbar-e2e.log": "f15e21ab54faa5f4d7b7183f4b969a0af720d94e2b88facc73fd6242268535e7",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/mobile-e2e.log": "f4200dc0f5a6a541701624b93cfb5b24c96577e2fea57665bb748a2bb5b82f37",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/focused-unit.log": "01afb15a2b41fae0ae3284481ce901d044d37bbe635fc9aef6f3ae0ef48acfba",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/mobile-plugin-topbar--mobile-task-action-details.png": "2d7c7f42ce6a59b0cb9be1fba1c3197533cf0500c9a889a160be5240d6eec1d8"
+    },
+    "resolution": "Refreshed the current candidate fingerprint and evidence after the correction batch."
   },
   {
     "id": "desktop-help",
     "attempt": 1,
     "revision": "86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "42c0f10451fb92832dcf0565241cc25a5a600b2c0e870db6a25cd3b8cc389701",
-    "observed": "Scenario coverage passed in the recorded browser run; representative captures were reviewed for the approved hierarchy and visible controls.",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/desktop-e2e-batch.log"
     ],
-    "verdict": "pass",
-    "review": {
-      "desktop/plugin-focus": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/desktop/plugin-action-ux--desktop-plugin-help.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The representative capture keeps the primary control and context easy to identify; the scenario run checks the interaction.",
-        "visual": "The relevant controls are visible in the captured viewport; the scenario run checks state and responsive behavior."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/reports/desktop-e2e-batch.log": "3b57a8c593d5c81c6b76f7ec2cafb0b81f74a5fe5e42a2c413af3f53c5132780",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/desktop/plugin-action-ux--desktop-plugin-help.png": "fbab1fe2073abdbb66d6534d2ab801e26e3bb41cf3b317c628bf8d674f638b2c"
-    }
-  },
-  {
-    "id": "menu",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "f6a6840fa980b29ad634119d54761edd02d3529d139c2695d22cd4fe8ab9a8f7",
-    "observed": "Current worktree verification passed: 267 unit tests across 19 files, 41 mobile E2E tests, 18 desktop E2E tests, and web typecheck. Representative captures remain applicable to the unchanged reviewed layouts.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "review": {
-      "phone/menu": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-light.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/menu-custom": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/menu-landscape": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-light.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log": "4476559309e419fab608f61e1bd80f991b5c87c6bdbd0fdb8c0f445cf608c376",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-light.png": "615139eea2a6d88bcc9ebc48c6a7384e8b8ba5fa60e84f8a780302f0db7cf3cf",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png": "b4bb661c2b31ced27bda88f0a8928b2c027b5c4b558826ef204214240e33b351"
-    },
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "plugin-details",
-    "attempt": 2,
-    "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
-    "digest": "f6a6840fa980b29ad634119d54761edd02d3529d139c2695d22cd4fe8ab9a8f7",
-    "observed": "Current worktree verification passed: 267 unit tests across 19 files, 41 mobile E2E tests, 18 desktop E2E tests, and web typecheck. Representative captures remain applicable to the unchanged reviewed layouts.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
-    ],
-    "verdict": "pass",
-    "review": {
-      "phone/plugin-expanded": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/plugin-disabled": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/plugin-switched": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log": "4476559309e419fab608f61e1bd80f991b5c87c6bdbd0fdb8c0f445cf608c376",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png": "f84196465d3f4857499ee5a17a853346ed31a653e229fdfaf3bd88870787a4c5"
-    },
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
+    "verdict": "pass"
   },
   {
     "id": "desktop-help",
     "attempt": 2,
     "revision": "worktree@86ce6fefd4e676662ab45f46fb5ba54d8c415885",
     "digest": "f6a6840fa980b29ad634119d54761edd02d3529d139c2695d22cd4fe8ab9a8f7",
-    "observed": "Current worktree verification passed: 267 unit tests across 19 files, 41 mobile E2E tests, 18 desktop E2E tests, and web typecheck. Representative captures remain applicable to the unchanged reviewed layouts.",
+    "observed": "Historical passing attempt retained; detailed proof is superseded by the current candidate receipt.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log"
     ],
     "verdict": "pass",
-    "review": {
-      "desktop/plugin-focus": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/desktop/plugin-action-ux--desktop-plugin-help.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.n0YXMdSI.log": "4476559309e419fab608f61e1bd80f991b5c87c6bdbd0fdb8c0f445cf608c376",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.7gSXG4dZ.log": "f7539482ae9579835b7b330d272284d518cf115c8719d80c3e363847cad2c8de",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.al7ml5zf.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/desktop/plugin-action-ux--desktop-plugin-help.png": "fbab1fe2073abdbb66d6534d2ab801e26e3bb41cf3b317c628bf8d674f638b2c"
-    },
-    "resolution": "Reran scoped checks after lint-driven component and helper extraction to refresh this input digest."
-  },
-  {
-    "id": "menu",
-    "attempt": 3,
-    "revision": "worktree@e5191f48541d8123aac996575e2c779cabb23b4c",
-    "digest": "5f561a7aa015437bbff4f011a52fd1708580d18016e7243776d06dbaff0cc4a6",
-    "observed": "Current candidate verification passed: 267 focused unit tests across 19 files, web typecheck, 22 managed mobile E2E cases, and 3 targeted capture cases.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-e2e-22.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-targeted-3.log"
-    ],
-    "verdict": "pass",
-    "review": {
-      "phone/menu": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-light.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/menu-custom": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/menu-landscape": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-light.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-e2e-22.log": "c1865851320cc9708a34e72b530e0de2cbb3fbd8ca7863cbe7edca5a0a210536",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-targeted-3.log": "1b58113d3e003921af1c1a8f3f9903a41a3066a503fcdcca077571adb208ce3f",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-light.png": "615139eea2a6d88bcc9ebc48c6a7384e8b8ba5fa60e84f8a780302f0db7cf3cf",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-listing-plugin-menu.png": "b4bb661c2b31ced27bda88f0a8928b2c027b5c4b558826ef204214240e33b351"
-    },
-    "resolution": "Declared the PR release highlight as an input. It is documentation-only, so the existing UI capture review remains applicable."
-  },
-  {
-    "id": "plugin-details",
-    "attempt": 3,
-    "revision": "worktree@e5191f48541d8123aac996575e2c779cabb23b4c",
-    "digest": "5f561a7aa015437bbff4f011a52fd1708580d18016e7243776d06dbaff0cc4a6",
-    "observed": "Current candidate verification passed: 267 focused unit tests across 19 files, web typecheck, and 22 managed mobile E2E cases covering plugin actions, status details, help, and responsive menu behavior.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-e2e-22.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-targeted-3.log"
-    ],
-    "verdict": "pass",
-    "review": {
-      "phone/plugin-expanded": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/plugin-disabled": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      },
-      "phone/plugin-switched": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png",
-        "simplicity_verdict": "pass",
-        "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
-      }
-    },
-    "sha256": {
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log": "d00165fce9010808dcf27ffdcfa808c22a556980511ae1557f44e3ee6468b00d",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-e2e-22.log": "c1865851320cc9708a34e72b530e0de2cbb3fbd8ca7863cbe7edca5a0a210536",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/mobile-capture-targeted-3.log": "1b58113d3e003921af1c1a8f3f9903a41a3066a503fcdcca077571adb208ce3f",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/mobile-support/mobile-plugin-topbar--mobile-task-plugin-menu-dark.png": "f84196465d3f4857499ee5a17a853346ed31a653e229fdfaf3bd88870787a4c5"
-    },
-    "resolution": "Declared the PR release highlight as an input. It is documentation-only, so the existing UI capture review remains applicable."
+    "resolution": "Retained as historical context for the later candidate check."
   },
   {
     "id": "desktop-help",
     "attempt": 3,
-    "revision": "worktree@e5191f48541d8123aac996575e2c779cabb23b4c",
-    "digest": "5f561a7aa015437bbff4f011a52fd1708580d18016e7243776d06dbaff0cc4a6",
-    "observed": "The release highlight does not change desktop plugin help; the scoped desktop plugin-help run remains passing, and the current desktop image inspection capture case passed.",
+    "revision": "worktree@c47a7b84725deb675729a5bb3a32d91284b2f139-correction-batch",
+    "digest": "6550948e2a1b0599e48987e17a892db6081b4c6cbf45fd031ef1b0d5e464c790",
+    "observed": "The current desktop plugin E2E passed keyboard focus return and hover help; the capture shows the current desktop plugin action surface.",
     "evidence": [
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-test.CXtQ9iya.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log",
-      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/desktop-image-capture-1.log"
+      "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/desktop-image-capture-1.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/desktop-plugin-e2e.log",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/typecheck.log"
     ],
     "verdict": "pass",
     "review": {
       "desktop/plugin-focus": {
-        "capture": "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/desktop/plugin-action-ux--desktop-plugin-help.png",
+        "capture": "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/plugin-action-ux--desktop-plugin-help.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
-        "simplicity": "The hierarchy remains clear.",
-        "visual": "The controls fit the captured viewport."
+        "simplicity": "Desktop help remains available with keyboard focus.",
+        "visual": "The desktop control fits its captured view."
       }
     },
     "sha256": {
@@ -534,9 +398,12 @@ Use the compact menu design and existing plugin fixture.
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.web-typecheck.epyhMAp6.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/kandev-run.e2e.uk8iZ4gW.log": "f6012685b642486f4d93c4c0a5717ce3daeebf5958446d9dba34110c2792f5c3",
       "/root/.cache/kdev-control/runs/phone-task-context-pr-20261227/reports/desktop-image-capture-1.log": "0b3e8f918acce2728254bef2347bd7dc044d271f04f8645f04a9fe119e94d349",
-      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/desktop/plugin-action-ux--desktop-plugin-help.png": "fbab1fe2073abdbb66d6534d2ab801e26e3bb41cf3b317c628bf8d674f638b2c"
+      "/root/.cache/kdev-control/runs/phone-task-context-impl-20261227/captures/desktop/plugin-action-ux--desktop-plugin-help.png": "fbab1fe2073abdbb66d6534d2ab801e26e3bb41cf3b317c628bf8d674f638b2c",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/desktop-plugin-e2e.log": "ba70cb2dff976cbea18dc80b4cf5449965db7d3ac49e2ed4b151b41da08001c5",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/typecheck.log": "aa7a0bd70af1ff4c8ada67e377c66a437725f039a13328baefcb88dbba13da72",
+      "/root/.cache/kdev-control/runs/review-6342-c47a7b84/candidate/final/captures/plugin-action-ux--desktop-plugin-help.png": "0a43b7fea029b6b2d8a7a2be0b9bc83c3f38a43e899450fb9459200cdb037a60"
     },
-    "resolution": "Declared the PR release highlight as an input. It is documentation-only; retained the passing desktop plugin-help proof for unchanged UI and refreshed the current desktop capture case."
+    "resolution": "Refreshed desktop help evidence against the rebuilt E2E candidate."
   }
 ]
 ```

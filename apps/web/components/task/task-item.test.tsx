@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { StateProvider } from "@/components/state-provider";
@@ -24,39 +24,10 @@ const PREPARING_SPINNER_CLASS = "text-muted-foreground/40";
 const SPIN_CLASS = "animate-spin";
 const SLOW_SPIN_CLASS = "[animation-duration:2s]";
 const TASK_ACTIONS_LABEL = "Task actions";
+const TASK_UPDATED_AT = "2026-07-24T00:00:00Z";
+const SIDEBAR_TASK_TIME_TEST_ID = "sidebar-task-time";
 
-let previousWidth = 0;
-let previousHeight = 0;
-let previousMatchMedia = window.matchMedia;
-
-beforeEach(() => {
-  previousWidth = window.innerWidth;
-  previousHeight = window.innerHeight;
-  previousMatchMedia = window.matchMedia;
-});
-
-afterEach(() => {
-  cleanup();
-  Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
-  Object.defineProperty(window, "innerHeight", { configurable: true, value: previousHeight });
-  window.matchMedia = previousMatchMedia;
-});
-
-function usePhoneViewport() {
-  Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
-  Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
-  window.matchMedia = vi.fn((query: string) => {
-    const matches = query.includes("pointer: coarse");
-    return {
-      media: query,
-      matches,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-    } as unknown as MediaQueryList;
-  });
-}
+afterEach(cleanup);
 
 function renderTaskItem(
   props: Partial<ComponentProps<typeof TaskItem>> = {},
@@ -547,14 +518,14 @@ describe("TaskItem queued prompt count badge", () => {
 describe("TaskItem activity timestamp", () => {
   it("shows activity time only when the active view sorts by activity", () => {
     const activityAt = "2026-07-20T00:00:00Z";
-    const updatedAt = "2026-07-24T00:00:00Z";
+    const updatedAt = TASK_UPDATED_AT;
     const { rerender } = renderTaskItem({
       updatedAt,
       lastActivityAt: activityAt,
       showActivityTime: true,
     });
 
-    expect(screen.getByTestId("sidebar-task-time").textContent).toBe(
+    expect(screen.getByTestId(SIDEBAR_TASK_TIME_TEST_ID).textContent).toBe(
       formatRelativeTime(activityAt),
     );
 
@@ -571,7 +542,9 @@ describe("TaskItem activity timestamp", () => {
         </TooltipProvider>
       </StateProvider>,
     );
-    expect(screen.getByTestId("sidebar-task-time").textContent).toBe(formatRelativeTime(updatedAt));
+    expect(screen.getByTestId(SIDEBAR_TASK_TIME_TEST_ID).textContent).toBe(
+      formatRelativeTime(updatedAt),
+    );
   });
 });
 
@@ -579,7 +552,7 @@ describe("TaskItem task-row presentation", () => {
   it("moves relative time to the trailing slot and hides the details row", () => {
     renderTaskItem({
       taskId: "t1",
-      updatedAt: "2026-07-24T00:00:00Z",
+      updatedAt: TASK_UPDATED_AT,
       repositoryPath: "acme/api",
       showRepository: true,
       diffStats: { additions: 2, deletions: 1 },
@@ -591,41 +564,9 @@ describe("TaskItem task-row presentation", () => {
       },
     });
 
-    expect(screen.queryByTestId("sidebar-task-time")).toBeNull();
+    expect(screen.queryByTestId(SIDEBAR_TASK_TIME_TEST_ID)).toBeNull();
     expect(screen.queryByTestId("sidebar-task-repository")).toBeNull();
     expect(screen.queryByTestId("sidebar-task-diff-stats")).toBeNull();
     expect(screen.getByTestId("sidebar-task-trailing-time")).toBeTruthy();
-  });
-});
-
-describe("TaskItem phone context", () => {
-  it("shows step and request text without turning generic waiting into an attention icon", () => {
-    usePhoneViewport();
-    renderTaskItem({
-      taskId: "phone-task",
-      state: "WAITING_FOR_INPUT",
-      sessionState: "IDLE",
-      workflowStepTitle: "Review",
-    });
-
-    expect(screen.getByTestId("mobile-task-workflow-step").textContent).toBe("Review");
-    expect(screen.getByTestId("mobile-task-activity").textContent).toBe("Idle");
-    expect(screen.queryByTestId(WAITING_FOR_INPUT_ICON_TEST_ID)).toBeNull();
-  });
-
-  it("uses a green running icon and distinct Question label when input is pending", () => {
-    usePhoneViewport();
-    renderTaskItem({
-      taskId: "phone-task",
-      sessionState: "RUNNING",
-      hasPendingClarification: true,
-      workflowStepTitle: "Review",
-    });
-
-    expect(screen.getByTestId("mobile-task-activity").textContent).toContain("Question");
-    expect(screen.getByTestId(RUNNING_ICON_TEST_ID).getAttribute("class")).toContain(
-      "text-green-500",
-    );
-    expect(screen.queryByTestId(WAITING_FOR_INPUT_ICON_TEST_ID)).toBeNull();
   });
 });

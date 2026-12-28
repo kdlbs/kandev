@@ -80,6 +80,7 @@ export type TaskEditTarget = {
   descriptionTruncated?: boolean;
   workflowStepId: string;
   state?: Task["state"];
+  priority?: TaskPriority;
   manualStartRequired?: boolean;
   repositoryId?: string;
   repositories?: TaskRepositorySnapshot[];
@@ -174,6 +175,7 @@ export type TaskCreateWorkflowStepsResult = {
 export type TaskCreateDialogInitialValues = {
   title: string;
   description?: string;
+  priority?: TaskPriority;
   /** Create-mode source preset: start without a repository in a scratch workspace. */
   noRepository?: boolean;
   /** Create-mode launch hint; the dialog resolves a capable local profile by type. */

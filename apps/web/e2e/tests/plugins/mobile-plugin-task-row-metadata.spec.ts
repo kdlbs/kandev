@@ -39,6 +39,10 @@ test.describe("Mobile plugin task row metadata", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await session.mobileSessionMenu.tap();
+    await testPage
+      .getByTestId("mobile-task-context-drawer")
+      .getByTestId("mobile-context-switch-task")
+      .tap();
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const row = sheet.getByTestId("sidebar-task-item").filter({ hasText: task.title });
     await expect(row.getByTestId("e2e-row-metadata")).toHaveAttribute("data-task-id", task.id);

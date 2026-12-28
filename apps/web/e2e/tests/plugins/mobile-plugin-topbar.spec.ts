@@ -251,6 +251,9 @@ test.describe("Mobile plugin menu actions", () => {
     await expect(details).toContainText("Marks this task as reviewed and ready for the next step.");
     await expect(detailTrigger).toHaveAttribute("aria-expanded", "true");
     await expect(detailCommand).toHaveAttribute("aria-pressed", "false");
+    await prCapture.screenshot("mobile-task-action-details", {
+      caption: "Command help expands separately from the plugin command.",
+    });
     await detailTrigger.tap();
     await expect(details).toHaveCount(0);
     await detailCommand.tap();
@@ -335,6 +338,17 @@ test.describe("Mobile plugin menu actions", () => {
       await prCapture.screenshot("mobile-listing-plugin-menu", {
         caption:
           "Listing menu with a single plugin group; resources are available through Status when enabled",
+      });
+
+      await testPage.setViewportSize({ width: 915, height: 412 });
+      await testPage.goto("/?home=overview");
+      await testPage.getByTestId("app-nav-trigger").tap();
+      const landscapeMenu = testPage.getByRole("dialog", { name: "Menu", exact: true });
+      await expect(landscapeMenu.getByTestId("mobile-plugin-nav-section")).toBeVisible();
+      await expect(landscapeMenu.getByTestId("mobile-quick-chat-button")).toBeVisible();
+      await waitForFiniteAnimations(landscapeMenu);
+      await prCapture.screenshot("mobile-task-plugin-menu-landscape", {
+        caption: "Wide phone landscape keeps plugin and quick actions in the mobile menu.",
       });
     }
   });

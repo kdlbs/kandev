@@ -23,6 +23,7 @@ import { t } from "@/lib/i18n";
 import { MobileSessionDeleteConfirmation } from "./mobile-session-delete-confirmation";
 import { SessionShutdownFeedback } from "../session-shutdown-feedback";
 import { SessionActionsMenu } from "./session-actions-menu";
+import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
 import {
   SessionRecoveryIndicator,
   useSessionRecoveryIndicator,
@@ -107,10 +108,10 @@ function latestSessionProjection(
   live: TaskSession | undefined,
 ): TaskSession {
   if (!live || membership.task_id !== taskId || live.task_id !== taskId) return membership;
-  const membershipUpdatedAt = Date.parse(membership.updated_at);
-  const liveUpdatedAt = Date.parse(live.updated_at);
-  if (!Number.isFinite(liveUpdatedAt)) return membership;
-  if (!Number.isFinite(membershipUpdatedAt) || liveUpdatedAt > membershipUpdatedAt) return live;
+  const membershipUpdatedAt = parseTurnTimestamp(membership.updated_at);
+  const liveUpdatedAt = parseTurnTimestamp(live.updated_at);
+  if (liveUpdatedAt === null) return membership;
+  if (membershipUpdatedAt === null || liveUpdatedAt > membershipUpdatedAt) return live;
   return membership;
 }
 
@@ -136,13 +137,16 @@ function sessionStateLabel(
   if (canRequestInput && pending.clarification) {
     return t("task:question");
   }
+  if (canRequestInput && foregroundActivity === "generating") {
+    return formatTaskSessionStateLabel("RUNNING");
+  }
   if (canRequestInput && foregroundActivity === "background") {
     return t(BACKGROUND_RUNNING_LABEL_KEY);
   }
   if (canRequestInput && parkedOnBackgroundWork) {
     return t(BACKGROUND_RUNNING_LABEL_KEY);
   }
-  return formatTaskSessionStateLabel(state);
+  return state === "WAITING_FOR_INPUT" ? "" : formatTaskSessionStateLabel(state);
 }
 
 function StateBadge({
@@ -163,6 +167,7 @@ function StateBadge({
   const pending = useSessionPendingInput(sessionId);
   if (!state || (recovering && !pending.permission && !pending.clarification)) return null;
   const label = sessionStateLabel(state, foregroundActivity, pending, parkedOnBackgroundWork);
+  if (!label) return null;
   return (
     <span
       data-testid={testId}
@@ -401,7 +406,7 @@ export function useSessionRows(taskId: string | null) {
     const task = s.kanban.tasks.find((t: { id: string }) => t.id === taskId);
     return task?.primarySessionId ?? null;
   });
-  const { sessions, isLoading } = useTaskSessions(taskId);
+  const { sessions, isLoading, error, loadSessions } = useTaskSessions(taskId);
   const currentSessions = useMemo(
     () =>
       sessions.map((session) =>
@@ -456,7 +461,7 @@ export function useSessionRows(taskId: string | null) {
       i18n.language,
     ],
   );
-  return { rows, isLoading, primarySessionId };
+  return { rows, isLoading, error, loadSessions, primarySessionId };
 }
 
 export const MobileSessionsList = memo(function MobileSessionsList({
@@ -472,7 +477,7 @@ export const MobileSessionsList = memo(function MobileSessionsList({
 }) {
   const { t } = useTranslation();
   const setActiveSession = useAppStore((s) => s.setActiveSession);
-  const { rows, isLoading } = useSessionRows(taskId);
+  const { rows, isLoading, error, loadSessions } = useSessionRows(taskId);
   const [launchOpen, setLaunchOpen] = useState(false);
   const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState<string | null>(null);
 
@@ -516,16 +521,12 @@ export const MobileSessionsList = memo(function MobileSessionsList({
         </Button>
       </div>
       <div className="flex flex-col gap-0.5">
-        {isLoading && rows.length === 0 && (
-          <div className="text-xs text-muted-foreground px-2 py-4 text-center">
-            {t("task:loadingSessions")}
-          </div>
-        )}
-        {!isLoading && rows.length === 0 && (
-          <div className="text-xs text-muted-foreground px-2 py-4 text-center">
-            {t("task:noSessionsYetLaunchOneTo")}
-          </div>
-        )}
+        <MobileSessionListStatus
+          isLoading={isLoading}
+          error={error}
+          rowCount={rows.length}
+          onRetry={() => void loadSessions(true)}
+        />
         {rows.map((row) => (
           <SessionRowItem
             key={row.id}
@@ -552,3 +553,53 @@ export const MobileSessionsList = memo(function MobileSessionsList({
     </div>
   );
 });
+
+function MobileSessionListStatus({
+  isLoading,
+  error,
+  rowCount,
+  onRetry,
+}: {
+  isLoading: boolean;
+  error: string | null;
+  rowCount: number;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  if (isLoading && rowCount === 0) {
+    return (
+      <div className="text-xs text-muted-foreground px-2 py-4 text-center">
+        {t("task:loadingSessions")}
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div
+        role="alert"
+        className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 px-3 py-2 text-xs text-muted-foreground"
+        data-testid="mobile-sessions-load-error"
+      >
+        <span>{t("account:failedToLoadSessions")}</span>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 shrink-0 cursor-pointer"
+          onClick={onRetry}
+          disabled={isLoading}
+          data-testid="mobile-sessions-retry"
+        >
+          {t("task:retry")}
+        </Button>
+      </div>
+    );
+  }
+  if (!isLoading && rowCount === 0) {
+    return (
+      <div className="text-xs text-muted-foreground px-2 py-4 text-center">
+        {t("task:noSessionsYetLaunchOneTo")}
+      </div>
+    );
+  }
+  return null;
+}

@@ -15,6 +15,7 @@ import type {
   TaskState,
   TaskSessionState,
 } from "@/lib/types/http";
+import { waitReasonLabelKey, type TaskWaitReason } from "@/lib/ui/waiting-reason";
 import { RemoteCloudTooltip } from "./remote-cloud-tooltip";
 import { TaskRowMetadata } from "./task-row-plugin-slots";
 import { ScrollOnOverflow } from "@kandev/ui/scroll-on-overflow";
@@ -71,6 +72,7 @@ type TaskItemContentProps = {
   sessionState?: TaskSessionState;
   foregroundActivity?: ForegroundActivity | null;
   parkedOnBackgroundWork?: boolean;
+  waitReason?: TaskWaitReason | null;
   hasPendingClarification?: boolean;
   hasPendingPermission?: boolean;
   isOnLastWorkflowStep: boolean;
@@ -86,6 +88,7 @@ function resolveMobileTaskStatus(
     | "sessionState"
     | "foregroundActivity"
     | "parkedOnBackgroundWork"
+    | "waitReason"
     | "hasPendingClarification"
     | "hasPendingPermission"
     | "isOnLastWorkflowStep"
@@ -127,6 +130,18 @@ function resolveMobileActivityStatus(
   props: MobileTaskStatusProps,
   t: ReturnType<typeof useTranslation>["t"],
 ): MobileTaskStatus | null {
+  if (props.foregroundActivity === "generating") {
+    return {
+      label: t("common:taskStateInProgress"),
+      icon: (
+        <IconCircleDashed
+          aria-hidden="true"
+          className={cn(MOBILE_STATUS_ICON_CLASS, "animate-spin")}
+        />
+      ),
+      tone: "running",
+    };
+  }
   if (props.foregroundActivity === "background" || props.parkedOnBackgroundWork) {
     return {
       label: t("task:workingInBackground"),
@@ -134,9 +149,8 @@ function resolveMobileActivityStatus(
     };
   }
   if (
-    props.foregroundActivity === "generating" ||
     props.sessionState === "RUNNING" ||
-    props.state === "IN_PROGRESS"
+    (!props.sessionState && props.state === "IN_PROGRESS" && !props.waitReason)
   ) {
     return {
       label: t("common:taskStateInProgress"),
@@ -187,6 +201,12 @@ function resolveMobilePassiveStatus(
   props: MobileTaskStatusProps,
   t: ReturnType<typeof useTranslation>["t"],
 ): MobileTaskStatus | null {
+  if (props.waitReason) {
+    return {
+      label: t(waitReasonLabelKey(props.waitReason)),
+      icon: <IconCircleDashed aria-hidden="true" className={MOBILE_STATUS_ICON_CLASS} />,
+    };
+  }
   if (props.state === "SCHEDULING" || props.sessionState === "STARTING") {
     return {
       label: t("common:taskStateScheduling"),
@@ -320,9 +340,10 @@ type TaskItemDesktopDetailsProps = Pick<
   | "queuedCount"
   | "wipQueue"
   | "launchQueue"
+  | "isMobile"
 >;
 
-function TaskItemDesktopDetails(props: TaskItemDesktopDetailsProps) {
+function TaskItemDetails(props: TaskItemDesktopDetailsProps) {
   if (!props.resolvedTaskRow.detailsEnabled) return null;
   return (
     <>
@@ -345,6 +366,7 @@ function TaskItemDesktopDetails(props: TaskItemDesktopDetailsProps) {
         showRelativeTime={props.resolvedTaskRow.showRelativeTime}
         showRepository={props.resolvedTaskRow.showRepository}
         showPullRequestNumber={props.resolvedTaskRow.showPullRequestNumber}
+        className={props.isMobile ? "flex-wrap" : undefined}
       />
     </>
   );
@@ -359,6 +381,7 @@ export function TaskItemContent(props: TaskItemContentProps) {
           sessionState: props.sessionState,
           foregroundActivity: props.foregroundActivity,
           parkedOnBackgroundWork: props.parkedOnBackgroundWork,
+          waitReason: props.waitReason,
           hasPendingClarification: props.hasPendingClarification,
           hasPendingPermission: props.hasPendingPermission,
           isOnLastWorkflowStep: props.isOnLastWorkflowStep,
@@ -376,7 +399,7 @@ export function TaskItemContent(props: TaskItemContentProps) {
           mobileStatus={mobileStatus}
         />
       )}
-      {!props.isMobile && <TaskItemDesktopDetails {...props} />}
+      <TaskItemDetails {...props} />
     </div>
   );
 }

@@ -24,8 +24,9 @@ test.describe("Create task workspace repository picker on mobile", () => {
 
     const dialog = testPage.getByTestId("create-task-dialog");
     await expect(dialog).toBeVisible();
-    await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
-    const layoutSetting = dialog.getByTestId("task-create-initial-workspace-layout-setting");
+    await dialog.getByRole("button", { name: "Options", exact: true }).tap();
+    const options = testPage.getByTestId("task-create-mobile-options");
+    const layoutSetting = options.getByTestId("task-create-initial-workspace-layout-setting");
     await expect(layoutSetting).toBeVisible();
     const info = layoutSetting.getByTestId("task-create-initial-workspace-layout-info");
     await info.tap();
@@ -37,6 +38,7 @@ test.describe("Create task workspace repository picker on mobile", () => {
     const checkbox = layoutSetting.getByTestId("task-create-initial-workspace-layout-checkbox");
     await checkbox.tap();
     await expect(checkbox).toHaveAttribute("data-state", "checked");
+    await options.getByRole("button", { name: "Done", exact: true }).tap();
     await dialog.getByTestId("task-title-input").fill("Mobile parent workspace task");
     await dialog.getByTestId("task-description-input").fill("Create beside the repository");
     await dialog.getByRole("button", { name: "Create only", exact: true }).tap();

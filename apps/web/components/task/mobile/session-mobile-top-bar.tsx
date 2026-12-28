@@ -103,6 +103,11 @@ function MobileTaskTitle({
     taskOnlyPendingInput.permission ? t("task:approval") : null,
     taskOnlyPendingInput.clarification ? t("task:question") : null,
   ].filter((label): label is string => Boolean(label));
+  const accessibleRequestLabels = [
+    sessionPendingInput.permission ? t("task:approval") : null,
+    sessionPendingInput.clarification ? t("task:question") : null,
+    ...requestLabels,
+  ].filter((label): label is string => Boolean(label));
   const title = taskTitle ?? t("task:taskDetails");
   return (
     <button
@@ -115,7 +120,7 @@ function MobileTaskTitle({
       }}
       aria-haspopup="dialog"
       aria-expanded={contextDrawerOpen}
-      aria-label={[t("task:openTaskContextFor", { title }), ...requestLabels].join(" ")}
+      aria-label={[t("task:openTaskContextFor", { title }), ...accessibleRequestLabels].join(" ")}
       data-testid="mobile-task-picker-trigger"
       data-task-context-trigger="true"
       data-task-switcher-open={taskPickerOpen ? "true" : undefined}

@@ -264,6 +264,76 @@ test.describe("Mobile chat model selector", () => {
     await expect(testPage.getByTestId("config-option-section-effort")).toBeVisible();
   });
 
+  test("keeps the saved model after a rejected change and reload", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const { task } = await seedAndOpenTask(testPage, apiClient, seedData);
+    const trigger = testPage
+      .getByTestId("mobile-chat-toolbar-left-actions")
+      .getByTestId("model-config-trigger");
+    await expect(trigger).toContainText("Mock Fast");
+
+    let rejectNextChange = true;
+    await testPage.route("**/set-model", async (route) => {
+      if (rejectNextChange) {
+        rejectNextChange = false;
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "model change unavailable" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await trigger.tap();
+    await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
+    await expect(trigger).toContainText("Mock Fast");
+    await expect
+      .poll(async () => {
+        const { sessions } = await apiClient.listTaskSessionDetails(task.id);
+        const runtime = sessions.find((item) => item.id === task.session_id)?.metadata
+          ?.runtime_config as { model?: string } | undefined;
+        return runtime?.model;
+      })
+      .toBe("mock-fast");
+
+    await testPage.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await testPage.unroute("**/set-model");
+    await trigger.tap();
+    await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
+    await expect(trigger).toContainText("Mock Smart");
+    await expect
+      .poll(async () => {
+        const { sessions } = await apiClient.listTaskSessionDetails(task.id);
+        const runtime = sessions.find((item) => item.id === task.session_id)?.metadata
+          ?.runtime_config as { model?: string } | undefined;
+        return runtime?.model;
+      })
+      .toBe("mock-smart");
+
+    const awayTask = await apiClient.createTask(seedData.workspaceId, "Away from model task", {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    });
+    await testPage.goto(`/t/${awayTask.id}`);
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.goto(`/t/${task.id}`);
+    await new SessionPage(testPage).waitForLoad();
+    await expect(trigger).toContainText("Mock Smart");
+
+    await testPage.reload();
+    await new SessionPage(testPage).waitForLoad();
+    await expect(
+      testPage.getByTestId("mobile-chat-toolbar-left-actions").getByTestId("model-config-trigger"),
+    ).toContainText("Mock Smart");
+  });
+
   test("shows compact changes and provider descriptions by touch", async ({
     testPage,
     apiClient,

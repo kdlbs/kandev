@@ -2,12 +2,15 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MobileSessionsPicker } from "./mobile-sessions-picker";
+import { MobileSessionsList } from "./mobile-sessions-section";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import { repositoryId, type Repository, type TaskSession } from "@/lib/types/http";
 
 const mocks = vi.hoisted(() => ({
   activeSessionId: "session-a" as string | null,
   sessions: [] as TaskSession[],
+  sessionLoadError: null as string | null,
+  loadSessions: vi.fn(),
   liveSessionsById: {} as Record<string, TaskSession>,
   activeModelsById: {} as Record<string, string>,
   sessionModelsById: {} as Record<string, unknown>,
@@ -25,7 +28,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/use-task-sessions", () => ({
-  useTaskSessions: () => ({ sessions: mocks.sessions, isLoading: false, isLoaded: true }),
+  useTaskSessions: () => ({
+    sessions: mocks.sessions,
+    isLoading: false,
+    isLoaded: true,
+    error: mocks.sessionLoadError,
+    loadSessions: mocks.loadSessions,
+  }),
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -146,6 +155,8 @@ beforeEach(() => {
     session(SESSION_A, "profile-a", START_TIME),
     session("session-b", "profile-b", SECOND_TIME),
   ];
+  mocks.sessionLoadError = null;
+  mocks.loadSessions.mockReset();
   mocks.liveSessionsById = {};
   mocks.activeModelsById = {};
   mocks.sessionModelsById = {};
@@ -163,6 +174,24 @@ beforeEach(() => {
   mocks.retryShutdown.mockReset();
   mocks.refreshShutdown.mockReset();
   mocks.isRestarting = false;
+});
+
+describe("MobileSessionsList load failures", () => {
+  it("keeps cached sessions visible and invokes a forced read from Retry", () => {
+    mocks.sessionLoadError = "session list unavailable";
+
+    render(
+      <MobileSessionsList taskId={TASK_ID} activeSessionId={SESSION_A} open onClose={vi.fn()} />,
+    );
+
+    expect(screen.getByRole("alert").textContent).toContain("Failed to load sessions");
+    expect(screen.getByTestId(`mobile-session-row-${SESSION_A}`)).toBeTruthy();
+    expect(screen.getByTestId(SESSION_B_ROW)).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("mobile-sessions-retry"));
+
+    expect(mocks.loadSessions).toHaveBeenCalledWith(true);
+  });
 });
 
 describe("MobileSessionsPicker selection", () => {

@@ -51,4 +51,52 @@ test.describe("Mobile chat message favorite toggle", () => {
       actionsRow.getByRole("button", { name: "Remove message from favorites" }),
     ).toBeVisible();
   });
+
+  test("reveals message actions by keyboard and dismisses them from the composer", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const task = await apiClient.createTask(seedData.workspaceId, "Mobile Message Actions", {
+      description: "mobile message keyboard disclosure fixture",
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+    });
+    const { session_id: sessionId } = await apiClient.seedTaskSession(task.id, {
+      state: "IDLE",
+    });
+    const { messageId } = await apiClient.seedSessionMessage(sessionId, {
+      type: "message",
+      content: "Keyboard action disclosure fixture",
+    });
+
+    await testPage.setViewportSize({ width: 390, height: 844 });
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+
+    const disclosure = testPage.getByTestId(`message-action-disclosure-${messageId}`);
+    const actions = testPage.getByTestId(`message-action-row-${messageId}`);
+    const copy = actions.getByRole("button", { name: "Copy message to clipboard" });
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await expect(copy).toBeHidden();
+
+    await testPage.getByTestId("mobile-task-picker-trigger").focus();
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      await testPage.keyboard.press("Tab");
+      if (await disclosure.evaluate((element) => element === document.activeElement)) break;
+    }
+    await expect(disclosure).toBeFocused();
+    await expect(disclosure).toHaveAccessibleName("More actions");
+    await testPage.keyboard.press("Enter");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect(copy).toBeVisible();
+
+    const composer = session
+      .activeChat()
+      .locator('.tiptap.ProseMirror[contenteditable="true"]')
+      .first();
+    await composer.tap();
+    await expect(copy).toBeHidden();
+  });
 });

@@ -154,9 +154,8 @@ function SettingsShell({
                 </>
               }
               // No hamburger inside Settings: `/settings` renders the menu as a
-              // page on a phone, reached through the breadcrumb's Settings crumb
-              // (a link only below md — on desktop the sidebar menu is always
-              // visible, so the crumb is static text). The home crumb leaves.
+              // page on a phone, reached through the Settings breadcrumb. The
+              // Home breadcrumb remains available as the route's exit.
               showNavTrigger={false}
               contentTestId="settings-scroll-container"
               contentClassName={`flex flex-col gap-4 overscroll-contain p-4 ${contentBottomPadding}`}

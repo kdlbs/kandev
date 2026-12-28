@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useTranslation } from "react-i18next";
 
 type MessageActionDisclosure = {
   sessionId: string | null;
@@ -19,6 +20,9 @@ export function MessageActionDisclosureProvider({
   children: ReactNode;
 }) {
   const [disclosure, setDisclosure] = useState({ sessionId, messageId: null as string | null });
+  if (disclosure.sessionId !== sessionId) {
+    setDisclosure({ sessionId, messageId: null });
+  }
   const activeMessageId = disclosure.sessionId === sessionId ? disclosure.messageId : null;
   const toggle = useCallback(
     (messageId: string) => {
@@ -30,6 +34,20 @@ export function MessageActionDisclosureProvider({
     },
     [sessionId],
   );
+
+  useEffect(() => {
+    const dismissOutside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-message-disclosure-surface]")
+      ) {
+        return;
+      }
+      setDisclosure((current) => (current.messageId ? { sessionId, messageId: null } : current));
+    };
+    document.addEventListener("pointerdown", dismissOutside, true);
+    return () => document.removeEventListener("pointerdown", dismissOutside, true);
+  }, [sessionId]);
 
   return (
     <MessageActionDisclosureContext.Provider
@@ -43,6 +61,7 @@ export function MessageActionDisclosureProvider({
 export function useMessageActionDisclosure(messageId: string) {
   const disclosure = useContext(MessageActionDisclosureContext);
   return {
+    available: disclosure !== null,
     expanded: disclosure?.messageId === messageId,
     toggle: () => disclosure?.toggle(messageId),
   };
@@ -65,6 +84,7 @@ export function MessageDisclosureSurface({
   messageId: string;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
   const disclosure = useContext(MessageActionDisclosureContext);
   if (!isMobile || !disclosure) return children;
@@ -79,6 +99,20 @@ export function MessageDisclosureSurface({
       }}
     >
       {children}
+      <button
+        type="button"
+        aria-label={t("task:moreActions")}
+        aria-expanded={disclosure.messageId === messageId}
+        aria-controls={`message-action-row-${messageId}`}
+        className="sr-only focus:not-sr-only focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-md focus:border focus:border-border focus:bg-background focus:px-3 focus:py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        data-testid={`message-action-disclosure-${messageId}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          disclosure.toggle(messageId);
+        }}
+      >
+        {t("task:moreActions")}
+      </button>
     </div>
   );
 }

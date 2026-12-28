@@ -5,7 +5,20 @@ import { Button } from "@kandev/ui/button";
 import { DialogClose } from "@kandev/ui/dialog";
 import { useTranslation } from "react-i18next";
 
-export function TaskCreateDialogMobileHeader({ onOptionsClick }: { onOptionsClick: () => void }) {
+export function shouldShowMobileTaskOptionsHeader(
+  isMobile: boolean,
+  mode: { isCreateMode: boolean; isEditMode: boolean; isTaskStarted: boolean },
+) {
+  return isMobile && (mode.isCreateMode || (mode.isEditMode && !mode.isTaskStarted));
+}
+
+export function TaskCreateDialogMobileHeader({
+  isEditMode = false,
+  onOptionsClick,
+}: {
+  isEditMode?: boolean;
+  onOptionsClick: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <div className="flex min-h-12 items-center gap-2 border-b px-1 pt-[env(safe-area-inset-top)]">
@@ -20,7 +33,9 @@ export function TaskCreateDialogMobileHeader({ onOptionsClick }: { onOptionsClic
           <IconX className="size-5" aria-hidden />
         </Button>
       </DialogClose>
-      <span className="min-w-0 flex-1 truncate text-base font-semibold">{t("task:newTask")}</span>
+      <span className="min-w-0 flex-1 truncate text-base font-semibold">
+        {isEditMode ? t("common:editTask") : t("task:newTask")}
+      </span>
       <Button
         type="button"
         variant="outline"

@@ -59,8 +59,10 @@ export async function selectWorkflowSession(
   if (!mobile) {
     await session.sessionTabBySessionId(sessionId).click();
   } else {
-    await page.getByTestId("mobile-sessions-pill").tap();
-    const row = page.getByTestId(`mobile-session-row-${sessionId}`);
+    await page.getByTestId("mobile-task-picker-trigger").tap();
+    const context = page.getByTestId("mobile-task-context-drawer");
+    await expect(context).toBeVisible();
+    const row = context.getByTestId(`mobile-session-row-${sessionId}`);
     await expect(row).toBeVisible();
     await row.tap();
   }

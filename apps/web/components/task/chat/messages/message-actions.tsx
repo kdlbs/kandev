@@ -523,7 +523,9 @@ export function MessageActions(props: MessageActionsProps) {
 
   return (
     <div
-      hidden={isMobile && !disclosure.expanded}
+      id={`message-action-row-${message.id}`}
+      hidden={isMobile && disclosure.available && !disclosure.expanded}
+      data-testid={`message-action-row-${message.id}`}
       data-message-action-row={message.id}
       data-expanded={disclosure.expanded ? "true" : "false"}
       className={cn(
