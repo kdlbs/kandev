@@ -395,10 +395,7 @@ func (s *Service) requireAssignableWorkspaceUser(ctx context.Context, userID, wo
 	if workspaceOrgID == "" {
 		return nil
 	}
-	if s.userOrgs == nil {
-		return ErrMemberUserNotFound
-	}
-	userOrgID, err := s.userOrgs(ctx, userID)
+	userOrgID, err := s.assignableUserOrg(ctx, userID)
 	if err != nil {
 		return err
 	}
@@ -406,6 +403,23 @@ func (s *Service) requireAssignableWorkspaceUser(ctx context.Context, userID, wo
 		return ErrMemberUserNotFound
 	}
 	return nil
+}
+
+// assignableUserOrg returns the account's organization, or an empty string when
+// it cannot be determined. The directory answers whether or not organizations
+// are enabled.
+func (s *Service) assignableUserOrg(ctx context.Context, userID string) (string, error) {
+	if s.userDirectory != nil {
+		statuses, err := s.userDirectory.LookupStatuses(ctx, []string{userID})
+		if err != nil {
+			return "", err
+		}
+		return statuses[userID].OrgID, nil
+	}
+	if s.userOrgs != nil {
+		return s.userOrgs(ctx, userID)
+	}
+	return "", nil
 }
 
 func (s *Service) lookupUser(ctx context.Context, userID string) (string, string, bool, error) {

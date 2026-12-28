@@ -146,6 +146,14 @@ combines them has to be one sentence a person can hold in their head.
 - **AC-WORKSPACES-ORG-UNITS-004.5:** When a user has no reach to a workspace,
   the system shall answer requests naming that workspace as not found rather
   than as forbidden.
+- **AC-WORKSPACES-ORG-UNITS-004.6:** While authentication is on, when a caller
+  with `member.manage` gives an active account of the workspace's organization a
+  direct role, the system shall record it, whether or not multi-tenancy is on.
+- **AC-WORKSPACES-ORG-UNITS-004.7:** When the target of a direct role is
+  unknown, belongs to another organization, or has no determinable organization
+  for a workspace that has one, the system shall refuse it with the same
+  user-not-found message. It shall refuse a disabled account with a message that
+  says so.
 
 ### REQ-WORKSPACES-ORG-UNITS-005: Workspace placement
 
