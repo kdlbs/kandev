@@ -17,10 +17,6 @@ system_design:
   - ../../specs/tasks/system-design/workflow-explicit-completion-signal.md
 ---
 
-
-
-
-
 # Task 01: Align completion instructions with automatic moves
 
 ## Summary
@@ -130,9 +126,7 @@ composer. On phone stack controls in the existing scrolling settings sheet.
   "scenarios": [
     {
       "id": "manual",
-      "ac": [
-        "AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.7"
-      ],
+      "ac": ["AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.7"],
       "owner": "01-completion",
       "setup": "Analysis with initial session, signal flag true and only auto start",
       "action": "Ask a question, resume, and re-enter from a gated step in Task and Office",
@@ -142,9 +136,7 @@ composer. On phone stack controls in the existing scrolling settings sheet.
     },
     {
       "id": "gated",
-      "ac": [
-        "AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.7"
-      ],
+      "ac": ["AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.7"],
       "owner": "01-completion",
       "setup": "First previous, last next, final return, missing target, blocking self, guarded fallthrough, PR/CI/approval conditions with and without gating, PR/approval/child events alone",
       "action": "End a turn, then signal from eligible, stale and waiting sessions",
@@ -154,9 +146,7 @@ composer. On phone stack controls in the existing scrolling settings sheet.
     },
     {
       "id": "policy-context",
-      "ac": [
-        "AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.9"
-      ],
+      "ac": ["AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.9"],
       "owner": "01-completion",
       "setup": "Task and Office with the seven Feature steps, renamed steps, ambiguous targets and failed lookups",
       "action": "Capture Task and Office launch, direct and queued dispatch, resume, auto-start, peer, mid-turn steer and reconnect retry, including Backlog moving to Analysis on turn start and Review returning to Analysis",
@@ -212,7 +202,7 @@ Record command output and the observed invariant for each scenario. Include
 new and changed inputs before collecting receipts. Capture and inspect each named viewport state privately. Run managed browser checks after installing dependencies once per workspace.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/workflow/models ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/sysprompt ./internal/mcp/handlers ./internal/mcp/server -run 'TestWorkflowStepAdvancesOnTurnComplete|TestCompletionGuidance|TestCompletionPolicyContext|TestCompletionPolicyDispatch|Test.*StepComplete' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/workflow/models ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/sysprompt ./internal/mcp/handlers ./internal/mcp/server ./internal/agentctl/server/api -run 'TestWorkflowStepAdvancesOnTurnComplete|TestCompletionGuidance|TestCompletionPolicyContext|TestCompletionPolicyDispatch|Test.*StepComplete' -count=1)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run components/settings/workflow-step-rules.test.ts components/settings/workflow-step-editor.test.tsx)
 (cd apps/web && pnpm e2e:run --project=chromium e2e/tests/workflow/completion-guidance.spec.ts)

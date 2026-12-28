@@ -317,8 +317,9 @@ func captureV2ToolFileEvidence(state *projection, id string, mf *streams.ModifyF
 }
 
 type mcpCallState struct {
-	generation uint64
-	retired    bool
+	generation   uint64
+	submissionID string
+	retired      bool
 }
 
 func (a *Adapter) projectTool(
@@ -329,8 +330,17 @@ func (a *Adapter) projectTool(
 		return false
 	}
 	id := entityID(session, patch.ToolCallID)
-	if call, ok := state.mcpCalls[id]; ok && (call.retired || call.generation != event.PromptGeneration) {
-		return false
+	if call, ok := state.mcpCalls[id]; ok {
+		if call.retired {
+			return false
+		}
+		if call.generation != event.PromptGeneration {
+			if event.PromptGeneration != 0 || call.generation == 0 {
+				return false
+			}
+			event.PromptGeneration = call.generation
+			event.DeliverySubmissionID = call.submissionID
+		}
 	}
 	old, known := state.tools[id]
 	conflict, evidenceCleared := applyToolPatch(&old, patch)
@@ -371,7 +381,9 @@ func (a *Adapter) projectTool(
 			state.mcpCalls = make(map[string]mcpCallState)
 		}
 		retired := isFinalToolStatus(event.ToolStatus)
-		state.mcpCalls[id] = mcpCallState{generation: event.PromptGeneration, retired: retired}
+		state.mcpCalls[id] = mcpCallState{
+			generation: event.PromptGeneration, submissionID: event.DeliverySubmissionID, retired: retired,
+		}
 		if retired {
 			delete(state.tools, id)
 		}

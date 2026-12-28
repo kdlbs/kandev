@@ -20,10 +20,6 @@ system_design:
   - ../../specs/agents/system-design/rich-output-publication.md
 ---
 
-
-
-
-
 # Task 03: Publish one durable presentation per invocation
 
 ## Summary
@@ -45,6 +41,11 @@ mode in instance configuration and on journaled publications and echoes. Use a r
 projection. Probe backend receipt support before journal admission and reject
 unsupported readers without publishing a card. Update discovery hints and
 retain legacy echo rendering.
+
+Current backend clients send the projection protocol marker on the WebSocket
+and durable HTTP delivery paths. A publication-enabled agentctl rejects an
+older backend before it can read or acknowledge publication entries; pending
+entries stay journaled for replay after a compatible backend reconnects.
 
 ## Out of scope
 
@@ -145,7 +146,14 @@ failed calls retain the existing error trigger for .4.
     "apps/backend/internal/agentctl/server/process/delivery_failure.go",
     "apps/backend/internal/agent/runtime/lifecycle/rich_output_test.go",
     "apps/backend/internal/agentctl/server/api/agent.go",
-    "apps/backend/internal/agentctl/server/api/durable_delivery_stream_test.go"
+    "apps/backend/internal/agentctl/server/api/durable_delivery_stream_test.go",
+    "apps/backend/internal/agentctl/server/api/delivery_protocol.go",
+    "apps/backend/internal/agentctl/server/api/incremental_shell_protocol_test.go",
+    "apps/backend/internal/agent/runtime/agentctl/client.go",
+    "apps/backend/internal/agent/runtime/agentctl/client_core_test.go",
+    "apps/backend/internal/agent/runtime/agentctl/client_delivery.go",
+    "apps/backend/internal/agent/runtime/agentctl/client_delivery_test.go",
+    "apps/backend/internal/agentctl/journal/delivery_protocol.go"
   ],
   "scenarios": [
     {
@@ -213,7 +221,7 @@ failed calls retain the existing error trigger for .4.
       "setup": "No echo, buffered Task text and a provider reusing its message ID",
       "action": "Publish a card then stream a delta or cumulative snapshot. Resume interrupted database projection and reload Task history.",
       "expected": "A, one card, then B and the late chunk in identical live and replay order. No earlier text row extended or duplicated.",
-      "check": "TestRichOutputPublicationOrdering, TestRichOutputPublicationWithoutEcho and TestRichOutputPublication check sequences. Both codex-rich-output specs check live and reload order.",
+      "check": "TestRichOutputPublicationOrdering, TestRichOutputPublicationOrderingAfterShrunkenSnapshot and TestRichOutputPublicationWithoutEcho check sequences, including a replacement snapshot that shrinks before a later delta. Both codex-rich-output specs check live and reload order.",
       "surfaces": [
         "desktop/ordered-live",
         "desktop/ordered-reloaded",
@@ -231,7 +239,7 @@ failed calls retain the existing error trigger for .4.
       "setup": "Old and current remote identity fixtures, enabled and disabled process configurations",
       "action": "Negotiate successive instance requests. Probe receipt support on current and unsupported backends, then inspect discovery hints, normal echoes and echoes persisted during shutdown.",
       "expected": "Legacy execution stays legacy. New mode confirms one projected row and advertises a chat write. Unsupported backends receive no card, and failure never enables echo fallback.",
-      "check": "TestRichOutputPublicationRejectsUnsupportedBackend, TestRichOutputPublicationCapabilityProbe, TestRichOutputPublicationRollout, TestRichOutputRollout, TestRichOutputEcho, TestRichOutputStopEcho and TestRichOutputToolDescriptionStaysFocusedAndDiscoverable.",
+      "check": "TestRichOutputPublicationRejectsUnsupportedBackend, TestRichOutputPublicationCapabilityProbe, TestRichOutputPublicationRollout, TestRichOutputRollout, TestRichOutputPublicationRejectsReadersWithoutProjectionSupport, TestDeliveryClientAcceptsSubmissionAndAcknowledges, TestWsAuthHeaders, TestRichOutputEcho, TestRichOutputStopEcho and TestRichOutputToolDescriptionStaysFocusedAndDiscoverable.",
       "surfaces": []
     }
   ]
@@ -251,13 +259,15 @@ new and changed inputs before collecting receipts. Capture and inspect each name
 
 ```bash
 test -n "${KANDEV_TEST_POSTGRES_DSN:?Use an isolated PostgreSQL test database}"
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process ./internal/agent/runtime/lifecycle ./internal/mcp/server ./internal/mcp/handlers ./internal/task/repository/sqlite -run 'TestRichOutputPublication|Test.*RichOutput' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process ./internal/agent/runtime/lifecycle ./internal/agent/runtime/agentctl ./internal/agentctl/server/api ./internal/mcp/server ./internal/mcp/handlers ./internal/task/repository/sqlite -run 'TestRichOutputPublication|Test.*RichOutput|TestDeliveryFailureDrainsActualTerminal|TestDeliveryOriginFailsClosedDuringDeliveryFailureDrain|TestDeliveryClientAcceptsSubmissionAndAcknowledges|TestWsAuthHeaders' -count=1)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run components/task/chat/messages/kandev-tool-message-rich-output.test.tsx)
 (cd apps/web && pnpm e2e:run --project=chromium e2e/tests/chat/codex-rich-output.spec.ts --grep "ordered publication")
 (cd apps/web && pnpm e2e:run --project=mobile-chrome e2e/tests/chat/mobile-codex-rich-output.spec.ts --grep "ordered publication")
 (cd apps/web && pnpm e2e:run --project=chromium e2e/tests/chat/codex-rich-output.spec.ts)
 (cd apps/web && pnpm e2e:run --project=mobile-chrome e2e/tests/chat/mobile-codex-rich-output.spec.ts)
+(cd apps/web && pnpm e2e:run --project=chromium e2e/tests/chat/office-publication.spec.ts)
+(cd apps/web && pnpm e2e:run --project=mobile-chrome e2e/tests/chat/mobile-office-publication.spec.ts)
 ```
 
 ## Files likely touched
@@ -321,6 +331,13 @@ test -n "${KANDEV_TEST_POSTGRES_DSN:?Use an isolated PostgreSQL test database}"
 - `apps/backend/internal/agent/runtime/lifecycle/rich_output_test.go`
 - `apps/backend/internal/agentctl/server/api/agent.go`
 - `apps/backend/internal/agentctl/server/api/durable_delivery_stream_test.go`
+- `apps/backend/internal/agentctl/server/api/delivery_protocol.go`
+- `apps/backend/internal/agentctl/server/api/incremental_shell_protocol_test.go`
+- `apps/backend/internal/agent/runtime/agentctl/client.go`
+- `apps/backend/internal/agent/runtime/agentctl/client_core_test.go`
+- `apps/backend/internal/agent/runtime/agentctl/client_delivery.go`
+- `apps/backend/internal/agent/runtime/agentctl/client_delivery_test.go`
+- `apps/backend/internal/agentctl/journal/delivery_protocol.go`
 
 ## Dependencies
 

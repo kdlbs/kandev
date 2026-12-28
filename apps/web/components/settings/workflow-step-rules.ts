@@ -64,9 +64,8 @@ export function hasCompletionMove(step: WorkflowStep) {
 
 function guardedMove(config?: Record<string, unknown>) {
   const condition = config?.if as Record<string, unknown> | undefined;
-  const guard = (config?.wait_for_quorum ?? condition?.wait_for_quorum) as
-    | Record<string, unknown>
-    | undefined;
+  const topLevelGuard = asRecord(config?.wait_for_quorum);
+  const guard = topLevelGuard ?? asRecord(condition?.wait_for_quorum);
   return Boolean(
     typeof guard?.role === "string" &&
     guard.role &&
@@ -78,10 +77,21 @@ function guardedMove(config?: Record<string, unknown>) {
 export function signalMoveEligible(step: WorkflowStep, steps: WorkflowStep[]) {
   for (const action of step.events?.on_turn_complete ?? []) {
     if (!isEligibleCompletionMove(action)) continue;
+    if (action.type === "move_to_step" && !hasExplicitMoveTarget(action.config)) continue;
     if (completionMoveTargetExists(action, step, steps)) return true;
     if (!guardedMove(action.config)) return false;
   }
   return false;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function hasExplicitMoveTarget(config?: Record<string, unknown>) {
+  return typeof config?.step_id === "string" && config.step_id.length > 0;
 }
 
 function isEligibleCompletionMove(action: unknown): action is MoveAction {

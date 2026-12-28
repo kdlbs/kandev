@@ -52,6 +52,7 @@ No changes to catalog validation or publication ownership.
     "apps/backend/internal/agentctl/server/adapter/transport/acp/codex_mcp_update_first_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/tools.go",
     "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/activity.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/activity_mcp_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/mcp_conformance_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/codexappserver/mcp_conformance_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/shared/testdata/mcp.json",
@@ -74,9 +75,7 @@ No changes to catalog validation or publication ownership.
   "scenarios": [
     {
       "id": "update-first",
-      "ac": [
-        "AC-AGENTS-RICH-OUTPUT-PUBLICATION-001.4"
-      ],
+      "ac": ["AC-AGENTS-RICH-OUTPUT-PUBLICATION-001.4"],
       "owner": "02-transport",
       "setup": "Shared provider corpus from plan matrix including Codex marked execute",
       "action": "Replay call-first, update-first, split input and result-only completion on each supported path",
@@ -86,9 +85,7 @@ No changes to catalog validation or publication ownership.
     },
     {
       "id": "isolation",
-      "ac": [
-        "AC-AGENTS-RICH-OUTPUT-PUBLICATION-001.4"
-      ],
+      "ac": ["AC-AGENTS-RICH-OUTPUT-PUBLICATION-001.4"],
       "owner": "02-transport",
       "setup": "Two sessions reuse an ID with a retired generation and untrusted lookalikes",
       "action": "Interleave cancel, replacement, late completion, genuine shell and foreign calls",
@@ -107,7 +104,7 @@ Record command output and the observed invariant for each scenario. Include
 new and changed inputs before collecting receipts. This order verifies protocol projection without a rendered layout. The publication order owns integrated chat checks.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/registry ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agentctl/server/adapter/transport/shared -run 'TestMCPConformance|TestCodexMCP|TestCodexExecuteWithoutMCPMarkerRemainsShellExecution' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/registry ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agentctl/server/adapter/transport/shared -run 'TestMCPConformance|TestCodexMCP|TestCodexExecuteWithoutMCPMarkerRemainsShellExecution|TestMCPCompletionAfterForegroundTurnUsesCapturedIdentity|TestApplyNativeMCPKeepsResultWhenFailedWithoutError' -count=1)
 ```
 
 ## Files likely touched
@@ -117,6 +114,7 @@ new and changed inputs before collecting receipts. This order verifies protocol 
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/codex_mcp_update_first_test.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/tools.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/codexappserver/activity.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/codexappserver/activity_mcp_test.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/mcp_conformance_test.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/codexappserver/mcp_conformance_test.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/shared/testdata/mcp.json`
@@ -255,9 +253,7 @@ parallel-safe
     "revision": "0d0a690d75756f251a9f974e74e52e6001ccc8e8",
     "digest": "4e362108ba80fe0df8db042fc51110bd26e7f36a677d1c24af36e51e10da8c04",
     "observed": "The rebased provider inventory includes Maki ACP as no-echo-required. Registry, ACP v1, ACP v2 and native conformance tests all pass.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/77417147/pr-transports.txt"
-    ],
+    "evidence": ["/root/.cache/kdev-control/runs/77417147/pr-transports.txt"],
     "sha256": {
       "/root/.cache/kdev-control/runs/77417147/pr-transports.txt": "8d0b74c1600239299c701dfa877526116222e1b555319cbb829c43034d833c65"
     },
@@ -270,9 +266,7 @@ parallel-safe
     "revision": "0d0a690d75756f251a9f974e74e52e6001ccc8e8",
     "digest": "4e362108ba80fe0df8db042fc51110bd26e7f36a677d1c24af36e51e10da8c04",
     "observed": "Transport conformance passes on the rebased tree with registry inventory current; provider/session isolation coverage remains green.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/77417147/pr-transports.txt"
-    ],
+    "evidence": ["/root/.cache/kdev-control/runs/77417147/pr-transports.txt"],
     "sha256": {
       "/root/.cache/kdev-control/runs/77417147/pr-transports.txt": "8d0b74c1600239299c701dfa877526116222e1b555319cbb829c43034d833c65"
     },

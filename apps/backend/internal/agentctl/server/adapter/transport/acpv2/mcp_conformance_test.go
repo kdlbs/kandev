@@ -28,6 +28,35 @@ func TestMCPConformance(t *testing.T) {
 	require.NotNil(t, g.Output)
 }
 
+func TestMCPCompletionAfterForegroundTurnUsesCapturedIdentity(t *testing.T) {
+	f := newWireFixture(t)
+	f.adapter.cfg.AgentID = "codex-acp"
+	f.initialize()
+	f.newSession(fixtureSession)
+	state := projection{}
+	start := streams.AgentEvent{PromptGeneration: 7, DeliverySubmissionID: "submission-7"}
+	startPatch := wire.ToolCallUpdate{
+		ToolCallID: "background-mcp",
+		Kind:       acp.OptionalValue("execute"),
+		Status:     acp.OptionalValue("in_progress"),
+		Meta:       acp.OptionalValue(json.RawMessage(`{"is_mcp_tool_call":true}`)),
+		RawInput:   acp.OptionalValue(json.RawMessage(`{"server":"kandev-rich-output","tool":"show_rich_output_kandev","arguments":{"title":"Sign in"}}`)),
+	}
+	require.True(t, f.adapter.projectTool(&state, fixtureSession, startPatch, nil, &start, true))
+	require.True(t, start.NormalizedPayload.IsMCPTool())
+
+	late := streams.AgentEvent{}
+	endPatch := wire.ToolCallUpdate{
+		ToolCallID: "background-mcp",
+		Status:     acp.OptionalValue("completed"),
+		RawOutput:  acp.OptionalValue(json.RawMessage(`{"result":{"content":[]}}`)),
+	}
+	require.True(t, f.adapter.projectTool(&state, fixtureSession, endPatch, nil, &late, true))
+	require.Equal(t, uint64(7), late.PromptGeneration)
+	require.Equal(t, "submission-7", late.DeliverySubmissionID)
+	require.True(t, late.NormalizedPayload.IsMCPTool())
+}
+
 func TestMCPConformanceCorpus(t *testing.T) {
 	var frames []struct {
 		Agent, Name string

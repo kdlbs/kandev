@@ -120,6 +120,8 @@ func rejectPendingPublication(request **publicationRequest, remaining *int) {
 	*remaining = 0
 }
 
+const genericToolCategoryOther = "other"
+
 func (m *Manager) prepareProviderEvent(event *streams.AgentEvent) {
 	event.RichOutput = nil
 	if !m.RichOutputEnabled() || (event.Type != streams.EventTypeToolCall && event.Type != streams.EventTypeToolUpdate) {
@@ -134,7 +136,7 @@ func (m *Manager) prepareProviderEvent(event *streams.AgentEvent) {
 	}
 	// Some transports expose only a generic category. The title may suppress
 	// a legacy presentation here, but can never authorize publication.
-	if !isRichOutputEcho(name) && !((name == "" || name == "other") && isRichOutputEcho(event.ToolTitle)) {
+	if !isRichOutputEchoEvent(name, event.ToolTitle) {
 		return
 	}
 	if event.NormalizedPayload == nil || event.NormalizedPayload.Generic() == nil {
@@ -143,6 +145,13 @@ func (m *Manager) prepareProviderEvent(event *streams.AgentEvent) {
 		event.NormalizedPayload = event.NormalizedPayload.Snapshot()
 	}
 	event.NormalizedPayload.Generic().PublicationEcho = true
+}
+
+func isRichOutputEchoEvent(name, title string) bool {
+	if isRichOutputEcho(name) {
+		return true
+	}
+	return (name == "" || name == genericToolCategoryOther) && isRichOutputEcho(title)
 }
 
 func isRichOutputEcho(name string) bool {
@@ -192,15 +201,26 @@ func (s *publicationSegments) apply(e *streams.AgentEvent) {
 	}
 	s.bind(e.DeliverySubmissionID)
 	if e.ReplaceMessageContent {
-		for n := s.frozen[id]; n > 0 && e.Text != ""; n-- {
-			_, size := utf8.DecodeRuneInString(e.Text)
-			e.Text = e.Text[size:]
+		providerLength := utf8.RuneCountInString(e.Text)
+		e.Text = trimProviderPrefix(e.Text, s.frozen[id])
+		s.lengths[id] = providerLength
+	} else {
+		providerLength := utf8.RuneCountInString(e.Text)
+		if boundary := s.frozen[id]; boundary > s.lengths[id] {
+			e.Text = trimProviderPrefix(e.Text, boundary-s.lengths[id])
 		}
-		s.lengths[id] = s.frozen[id]
+		s.lengths[id] += providerLength
 	}
-	s.lengths[id] += utf8.RuneCountInString(e.Text)
 	if s.segment != "" {
 		e.ProtocolMessageID = s.segment + "/" + id
 		e.CanonicalMessageID, e.CanonicalMessageBaseID = "", ""
 	}
+}
+
+func trimProviderPrefix(text string, runes int) string {
+	for ; runes > 0 && text != ""; runes-- {
+		_, size := utf8.DecodeRuneInString(text)
+		text = text[size:]
+	}
+	return text
 }

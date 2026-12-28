@@ -4,6 +4,7 @@ system: agents
 requirements:
   - REQ-AGENTS-RICH-OUTPUT-PUBLICATION-001
 ---
+
 # Durable rich output publication
 
 ## Boundary and mapping
@@ -35,6 +36,17 @@ and let in-flight publications finish. Confirm their receipts or replay pending
 journal entries through a compatible backend before the rollback. The probe
 protects calls made after an older backend is active; deployment ordering must
 also protect a backend switch during an in-flight call.
+
+The authenticated agentctl delivery protocol also carries
+`X-Kandev-Rich-Output-Projection: 1` on WebSocket and durable HTTP delivery
+requests. A publication-enabled agentctl rejects a missing or unsupported
+projection version with HTTP 409 before reading or acknowledging journal
+records. The backend client sends this marker on each supported delivery path.
+An older agentctl ignores the unknown header, but the backend enables
+publication only after the helper advertises the required capability. During a
+backend rollback, the marker makes an older backend fail closed against an
+already-enabled helper; journal entries remain pending for a compatible reader.
+The mode is never downgraded automatically.
 
 Keep the tool non-destructive. Set ReadOnlyHint false because publication
 writes chat, and idempotent hint false because a second client invocation

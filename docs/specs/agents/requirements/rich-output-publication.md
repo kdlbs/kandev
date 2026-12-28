@@ -5,6 +5,7 @@ created: 2026-12-27
 owners:
   - kandev
 ---
+
 # Rich output publication
 
 ## Overview
@@ -25,7 +26,7 @@ owns authoring, component limits, error disclosure and file access.
 - **AC-AGENTS-RICH-OUTPUT-PUBLICATION-001.4:** Supported agents shall retain verifiable MCP call identity, arguments and terminal status across split updates. Untrusted lookalikes, shell titles and unrelated sessions shall never create a native presentation. Rejected calls shall expose the existing error disclosure without a success card.
 
 - **AC-AGENTS-RICH-OUTPUT-PUBLICATION-001.5:** Without tool activity, text received before publication, the card and subsequent text shall appear in that order live and after reload. Later arrivals shall never extend the earlier text across the card.
-- **AC-AGENTS-RICH-OUTPUT-PUBLICATION-001.6:** Older remote runtimes and ongoing executions shall retain their original delivery behavior across upgrades. Each new compatible execution shall use one publishing path throughout reconnect and replay. A backend shall prove receipt support before publication admission; unsupported or unknown readers shall not acknowledge a card they cannot project. Before a backend rollback, new publication calls shall stop and in-flight journal entries shall drain through a compatible reader.
+- **AC-AGENTS-RICH-OUTPUT-PUBLICATION-001.6:** Older remote runtimes and ongoing executions shall retain their original delivery behavior across upgrades. Each new compatible execution shall use one publishing path throughout reconnect and replay. A backend shall prove receipt support before publication admission; unsupported or unknown readers shall not acknowledge a card they cannot project. If an older backend cannot prove rich-output projection support, it shall not consume or acknowledge publication events, and the publication shall remain recoverable until a compatible backend reconnects.
 
 ## Exclusions
 

@@ -80,6 +80,40 @@ func TestRichOutputPublicationOrdering(t *testing.T) {
 	require.Equal(t, "rich-output-card/same", events[2].ProtocolMessageID)
 }
 
+func TestRichOutputPublicationOrderingAfterShrunkenSnapshot(t *testing.T) {
+	h := newPostedMessageHarness(t, deliverylimits.MaxEventBytes)
+	m := h.manager
+	m.cfg.RichOutputPublication = true
+	m.TrackDeliverySubmission("s", 3)
+	before := textEvent("abcdef")
+	before.PromptGeneration = 3
+	before.ProtocolMessageID = "same"
+	h.send(before)
+	h.waitForBarrierEvent(before)
+
+	card := textEvent("Rich output")
+	card.CanonicalMessageID = "rich-output-card"
+	card.PromptGeneration = 3
+	card.DeliverySubmissionID = "s"
+	card.RichOutput = &streams.RichOutput{}
+	_, err := m.queuePublication(t.Context(), card)
+	require.NoError(t, err)
+
+	snapshot := before
+	snapshot.ReplaceMessageContent = true
+	snapshot.Text = "abc"
+	h.send(snapshot)
+	delta := before
+	delta.Text = "defXYZ"
+	h.send(delta)
+	events := h.stop()
+	require.Len(t, events, 4)
+	require.Equal(t, "abcdef", events[0].Text)
+	require.NotNil(t, events[1].RichOutput)
+	require.Empty(t, events[2].Text)
+	require.Equal(t, "XYZ", events[3].Text)
+}
+
 func TestRichOutputFailureSettlesPendingPublication(t *testing.T) {
 	req := &publicationRequest{done: make(chan publicationResult, 1)}
 	pending := req

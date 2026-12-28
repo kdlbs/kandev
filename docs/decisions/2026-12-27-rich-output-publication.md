@@ -19,11 +19,19 @@ ordering and deduplication. Provider activity remains diagnostic. Keep the
 and historical replay. This changes the origin of new presentations described
 in the [native output decision](2026-08-14-kandev-native-agent-rich-output.md).
 
+Publication-enabled agentctl instances require the versioned projection marker
+on authenticated delivery requests. This prevents a backend rollback from
+consuming journal entries whose rich-output field it cannot project. Entries
+remain pending until a compatible backend reconnects.
+
 ## Consequences
 
 Success implies recoverability, independent of client connection. Storage
 failure can now fail a tool call. Rollout must distinguish old executions
-from new ones and keep identities stable through retries.
+from new ones and keep identities stable through retries. A rollback to a
+backend without projection support blocks delivery for an enabled helper while
+preserving journal entries; operators must restore a compatible backend rather
+than switch that execution to legacy echo mode.
 
 ## Alternatives Considered
 

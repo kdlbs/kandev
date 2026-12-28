@@ -515,6 +515,8 @@ func applyNativeMCP(event *streams.AgentEvent, item map[string]any) {
 	event.NormalizedPayload.Generic().Output = item["result"]
 	if item["error"] != nil || item["status"] == "failed" {
 		event.ToolStatus = "failed"
-		event.NormalizedPayload.Generic().Output = item["error"]
+		if item["error"] != nil {
+			event.NormalizedPayload.Generic().Output = item["error"]
+		}
 	}
 }

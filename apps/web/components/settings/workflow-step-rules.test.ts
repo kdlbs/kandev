@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WorkflowStep } from "@/lib/types/http";
 import { workflowId } from "@/lib/types/ids";
+import type { TransitionConfig } from "@/lib/types/workflow-actions";
 import {
   completionPolicyConflict,
   signalMoveEligible,
@@ -228,11 +229,49 @@ it("continues past an unreachable guarded neighbor to a valid move", () => {
       position: 0,
       events: {
         on_turn_complete: [
-          { type, config: { wait_for_quorum: { role: "review", threshold: "all" } } },
+          {
+            type,
+            config: { if: { wait_for_quorum: { role: "review", threshold: "all" } } },
+          },
           { type: "move_to_step", config: { step_id: target.id } },
         ],
       },
     });
     expect(signalMoveEligible(step, [step, target])).toBe(true);
   }
+});
+
+it("falls back to a nested quorum guard when the top-level value is not an object", () => {
+  const target = makeStep({ id: "target", position: 1 });
+  const malformedLegacyConfig = {
+    wait_for_quorum: false,
+    if: { wait_for_quorum: { role: "reviewer", threshold: "all_approve" } },
+  } as unknown as TransitionConfig;
+  const step = makeStep({
+    events: {
+      on_turn_complete: [
+        {
+          type: "move_to_previous",
+          config: malformedLegacyConfig,
+        },
+        { type: "move_to_step", config: { step_id: target.id } },
+      ],
+    },
+  });
+
+  expect(signalMoveEligible(step, [step, target])).toBe(true);
+});
+
+it("skips an empty explicit target before checking later moves", () => {
+  const next = makeStep({ id: "next", position: 1 });
+  const step = makeStep({
+    events: {
+      on_turn_complete: [
+        { type: "move_to_step", config: { step_id: "" } },
+        { type: "move_to_next" },
+      ],
+    },
+  });
+
+  expect(signalMoveEligible(step, [step, next])).toBe(true);
 });

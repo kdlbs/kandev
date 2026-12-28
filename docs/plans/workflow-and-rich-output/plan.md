@@ -85,6 +85,23 @@ Cumulative replacements preserve the text already shown before a card.
 Task browser checks exercise the local MCP path. Office handler tests exercise
 publication and CSV resolution separately from browser tests of seeded rows.
 
+2026-12-27. PR fixup added a projection version marker to the authenticated
+agentctl delivery protocol. Current backend clients send
+`X-Kandev-Rich-Output-Projection: 1` on WebSocket and durable HTTP delivery.
+A publication-enabled helper rejects missing or unsupported markers with 409
+before it reads or acknowledges journal entries. This keeps cards recoverable
+across a backend rollback; an enabled execution waits for a compatible backend
+instead of changing to legacy echo mode. The authoritative contract and wire
+details are in the rich-output requirement, design and ADR.
+
+2026-12-27. The reviewed stale-steering-guidance race remains deferred. The
+guidance resolver reads workflow and session stores; moving those reads inside
+`promptLifecycleMu` would break the lifecycle lock-order invariant. The
+workflow completion handler revalidates the live state before admitting a
+signal, so stale text cannot authorize a transition. A future dispatch-boundary
+revision token or equivalent cached workflow revision is needed to eliminate a
+single stale instruction without reading stores under the lifecycle lock.
+
 ## Agent prompt examples
 
 Use the current workflow configuration. These examples describe the generated
@@ -93,15 +110,15 @@ the arriving prompt already says Analysis. In Review, the implementer gets
 "Another session owns this step. Do not signal completion." Event-only
 workflows name the trigger instead of telling users to move manually.
 
-| Current step | Effective policy | Example instruction |
-| --- | --- | --- |
-| Backlog | Automatic | The engine evaluates movement. Do not call `step_complete_kandev`. |
-| Analysis | Manual | Answer the user and wait for them to advance. Do not call `step_complete_kandev`. |
-| Implement | Explicit signal | When all requirements pass, call `step_complete_kandev` last. The configured destination is Open PR. |
-| Open PR | Explicit signal | Signal last after publication checks. The configured destination is Review & QA. |
-| Review & QA | Explicit signal | Signal last after approval. The configured destination is Delivery. |
-| Delivery | Explicit signal | Signal last after delivery checks. The configured destination is Done. |
-| Done | Final | No further transition is configured. Do not call `step_complete_kandev`. |
+| Current step | Effective policy | Example instruction                                                                                  |
+| ------------ | ---------------- | ---------------------------------------------------------------------------------------------------- |
+| Backlog      | Automatic        | The engine evaluates movement. Do not call `step_complete_kandev`.                                   |
+| Analysis     | Manual           | Answer the user and wait for them to advance. Do not call `step_complete_kandev`.                    |
+| Implement    | Explicit signal  | When all requirements pass, call `step_complete_kandev` last. The configured destination is Open PR. |
+| Open PR      | Explicit signal  | Signal last after publication checks. The configured destination is Review & QA.                     |
+| Review & QA  | Explicit signal  | Signal last after approval. The configured destination is Delivery.                                  |
+| Delivery     | Explicit signal  | Signal last after delivery checks. The configured destination is Done.                               |
+| Done         | Final            | No further transition is configured. Do not call `step_complete_kandev`.                             |
 
 Only step identity, policy, ownership, conditions and unambiguous routing facts
 are generated. Specific work and proof requirements come from the step prompt.
@@ -118,12 +135,12 @@ ACP v2 despite the earlier ACP v1 fix. Reuse typed evidence before execute
 fallback in acp/adapter_tools.go and acpv2/tools.go. Share only the verified
 call representation with native transports. Exercise these cases in order 02.
 
-| Provider and transport | Evidence | Expected result and proof |
-| --- | --- | --- |
-| Codex ACP v1 and v2 | Marked server, tool and arguments, update first | Same MCP payload after result-only frame in both adapters |
-| Codex app-server when enabled | Typed MCP items where emitted | Same normalized fields, no provider echo required |
-| Antigravity ACP | Session-verified server wrapper | Trusted promotion and mismatched session control |
-| Cursor and Grok ACP | Provider identifier, name and arguments | Preserve split updates and reject incomplete claims |
+| Provider and transport                                | Evidence                                           | Expected result and proof                                                        |
+| ----------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Codex ACP v1 and v2                                   | Marked server, tool and arguments, update first    | Same MCP payload after result-only frame in both adapters                        |
+| Codex app-server when enabled                         | Typed MCP items where emitted                      | Same normalized fields, no provider echo required                                |
+| Antigravity ACP                                       | Session-verified server wrapper                    | Trusted promotion and mismatched session control                                 |
+| Cursor and Grok ACP                                   | Provider identifier, name and arguments            | Preserve split updates and reject incomplete claims                              |
 | Claude, Copilot, OpenCode and other configured agents | Existing verified dialect evidence where available | Replay supported shapes, otherwise ordinary activity and server-only publication |
 
 Inventory enabled provider and transport pairs against the registry in the
