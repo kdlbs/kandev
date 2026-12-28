@@ -26,6 +26,11 @@ on:
         required: false
         type: boolean
         default: false
+      reuse_locator:
+        description: Optional admitted backend quick-check locator
+        required: false
+        type: string
+        default: ''
     outputs:
       verdict:
         description: Successful backend verification verdict
@@ -60,6 +65,10 @@ jobs:
   # the same last-match-wins semantics GitHub applies to `paths:`.
   changes:
     name: Detect relevant changes
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
     # Select before checkout. Only canonical positive percentages enable burst prerequisites.
     runs-on: >-
       ${{ vars.KANDEV_CI_EXTERNAL_ENABLED == 'true' &&
@@ -75,7 +84,18 @@ jobs:
       impact: ${{ steps.impact.outputs.impact }}
       run: ${{ steps.detect.outputs.run }}
       sidebar_resources: ${{ steps.detect.outputs.sidebar_resources }}
-      full: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+      full: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
+      quick_reuse_base_sha: ${{ steps.quick-reuse.outputs.base_sha }}
+      quick_reuse_image_digest: ${{ steps.quick-reuse.outputs.image_digest }}
+      reuse_static_checks: ${{ steps.quick-reuse-decision.outputs.reused }}
+      quick_reuse_mode: ${{ steps.quick-reuse-decision.outputs.mode }}
+      quick_reuse_decision_attempt: ${{ steps.quick-reuse-decision.outputs.decision_attempt }}
+      quick_reuse_admission_run_id: ${{ steps.quick-reuse-decision.outputs.admission_run_id }}
+      quick_reuse_admission_attempt: ${{ steps.quick-reuse-decision.outputs.admission_attempt }}
+      quick_reuse_producer_run_id: ${{ steps.quick-reuse-decision.outputs.producer_run_id }}
+      quick_reuse_producer_job_id: ${{ steps.quick-reuse-decision.outputs.producer_job_id }}
+      quick_reuse_producer_attempt: ${{ steps.quick-reuse-decision.outputs.producer_attempt }}
+      quick_reuse_input_key: ${{ steps.quick-reuse-decision.outputs.input_key }}
 
     steps:
       - name: Checkout code
@@ -209,6 +229,43 @@ jobs:
             echo "sidebar_resources=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Resolve quick reuse inputs
+        id: quick-reuse
+        if: >-
+          github.event_name == 'pull_request' &&
+          steps.detect.outputs.run == 'true' &&
+          fromJSON(steps.plan.outputs.plan).static_checks_runner == 'ubuntu-latest'
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          parents="$(git show -s --format=%P HEAD)"
+          base_sha="${parents%% *}"
+          test "$parents" = "$base_sha $PR_HEAD"
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+          image_digest=""
+          if resolved="$(bash .github/scripts/resolve-image-digest.sh ghcr.io/kdlbs/kandev-ci:build-latest)"; then
+            image_digest="$resolved"
+          else
+            echo "::warning::Quick reuse is unavailable because the build image digest could not be resolved."
+          fi
+          echo "image_digest=$image_digest" >> "$GITHUB_OUTPUT"
+
+      - name: Validate admitted quick reuse input
+        id: quick-reuse-decision
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          QUICK_REUSE_LOCATOR: ${{ inputs.reuse_locator }}
+          INPUT_FULL_SUITE: ${{ inputs.full_suite }}
+          QUICK_REUSE_PLAN: ${{ steps.plan.outputs.plan }}
+          RUN_REQUIRED: ${{ steps.detect.outputs.run }}
+          FULL_REQUIRED: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
+          QUICK_REUSE_IMAGE_DIGEST: ${{ steps.quick-reuse.outputs.image_digest }}
+          QUICK_REUSE_BASELINE_SHA: ${{ steps.quick-reuse.outputs.base_sha }}
+        run: python3 -I .github/scripts/full-ci-gate.py --quick-reuse-consumer backend
+
   sdk_builder:
     name: Plugin SDK Docker builder
     needs: changes
@@ -266,14 +323,17 @@ jobs:
   static_checks:
     name: Backend Static Checks
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.reuse_static_checks != 'true'
     runs-on: ${{ fromJSON(needs.changes.outputs.plan).static_checks_runner }}
     # Include cold builds, SDK consumers, the 20-minute lint budget, and cache cleanup.
     timeout-minutes: 35
     # Pre-baked image bundles Go, golangci-lint, go-licenses, Docker CLI, Node,
     # pnpm, and the Playwright base — see .github/docker/ci-base/Dockerfile.
     # Skips the per-run setup-go / golangci-lint download steps below.
-    container: ghcr.io/kdlbs/kandev-ci:build-latest
+    container: >- # zizmor: ignore[unpinned-images] digest misses need fresh tag-based execution
+      ${{ needs.changes.outputs.quick_reuse_image_digest != '' &&
+          format('ghcr.io/kdlbs/kandev-ci@{0}', needs.changes.outputs.quick_reuse_image_digest) ||
+          'ghcr.io/kdlbs/kandev-ci:build-latest' }}
     env:
       GOLANGCI_LINT_CACHE: /root/.cache/golangci-lint
     defaults:
@@ -330,7 +390,13 @@ jobs:
           EXPECTED_TESTED_REVISION: ${{ github.sha }}
         run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
+      - name: Verify workflow definition revision ${{ github.workflow_sha }}
+        env:
+          EXPECTED_WORKFLOW_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_WORKFLOW_SHA" = "$EXPECTED_WORKFLOW_REVISION"
+
       - name: Resolve base SHA
+        id: resolve-base
         shell: bash
         working-directory: ${{ github.workspace }}
         env:
@@ -371,6 +437,7 @@ jobs:
           fi
 
           echo "BASE_SHA=${BASE_SHA}" >> "$GITHUB_ENV"
+          echo "sha=${BASE_SHA}" >> "$GITHUB_OUTPUT"
           echo "Base SHA: ${BASE_SHA}"
 
       - name: Cache Go modules and compilation
@@ -450,6 +517,20 @@ jobs:
         run: |
           export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=${GOMAXPROCS}"
           golangci-lint run ./... --new-from-rev="${BASE_SHA}" --timeout=20m --concurrency="${GOMAXPROCS}"
+
+      - name: Quick reuse inputs v1;kind=backend;run=${{ github.run_id }};attempt=${{ github.run_attempt }};base=${{ needs.changes.outputs.quick_reuse_base_sha }};image=${{ needs.changes.outputs.quick_reuse_image_digest }};platform=${{ runner.os }}-${{ runner.arch }};ref=${{ github.head_ref }}
+        if: >-
+          success() &&
+          github.event_name == 'pull_request' &&
+          inputs.full_suite != true &&
+          needs.changes.outputs.run == 'true' &&
+          needs.changes.outputs.full == 'false' &&
+          steps.resolve-base.outputs.sha == needs.changes.outputs.quick_reuse_base_sha &&
+          needs.changes.outputs.quick_reuse_base_sha != '' &&
+          needs.changes.outputs.quick_reuse_image_digest != ''
+        env:
+          EXPECTED_BASE_SHA: ${{ needs.changes.outputs.quick_reuse_base_sha }}
+        run: test "${BASE_SHA}" = "${EXPECTED_BASE_SHA}"
 
   test_shards:
     name: Backend Tests (${{ matrix.shard }}/4)
@@ -1083,7 +1164,7 @@ jobs:
   # without appearing anywhere in the ruleset. `postgres-boot` and
   # `test-windows` were outside it before this workflow became a gate.
   test:
-    name: ${{ inputs.full_suite && 'Backend suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'Backend quick checks' || 'Run Backend Tests') }}
+    name: ${{ inputs.full_suite && 'Backend suite verdict' || (github.event_name == 'pull_request' && 'Backend quick checks' || 'Run Backend Tests') }}
     runs-on: ${{ fromJSON(needs.changes.outputs.plan || '{"test_runner":"ubuntu-latest"}').test_runner }}
     needs:
       - changes
@@ -1114,6 +1195,7 @@ jobs:
           RUNNER_PLAN: ${{ needs.changes.outputs.plan }}
           RUN_REQUIRED: ${{ needs.changes.outputs.run }}
           FULL_REQUIRED: ${{ needs.changes.outputs.full }}
+          REUSE_STATIC_CHECKS: ${{ needs.changes.outputs.reuse_static_checks }}
           SIDEBAR_REQUIRED: ${{ needs.changes.outputs.sidebar_resources }}
           SDK_PACKAGE_RESULT: ${{ needs.sdk_package.result }}
           SDK_BUILDER_RESULT: ${{ needs.sdk_builder.result }}
@@ -1143,6 +1225,10 @@ jobs:
           full_expected=skipped
           if [[ "${RUN_REQUIRED}" == "true" ]]; then quick_expected=success; fi
           if [[ "${RUN_REQUIRED}" == "true" && "${FULL_REQUIRED}" == "true" ]]; then full_expected=success; fi
+          static_expected="${quick_expected}"
+          if [[ "${RUN_REQUIRED}" == "true" && "${FULL_REQUIRED}" == "true" && "${REUSE_STATIC_CHECKS}" == "true" ]]; then
+            static_expected=skipped
+          fi
           for entry in \
             "sdk_package:${SDK_PACKAGE_RESULT}" \
             "sdk_builder:${SDK_BUILDER_RESULT}" \
@@ -1157,7 +1243,7 @@ jobs:
             name="${entry%%:*}"
             result="${entry#*:}"
             required="${full_expected}"
-            if [[ "${name}" == "static_checks" ]]; then required="${quick_expected}"; fi
+            if [[ "${name}" == "static_checks" ]]; then required="${static_expected}"; fi
             if [[ "${name}" == "sidebar-resources" ]]; then
               case "${SIDEBAR_REQUIRED}" in
                 true)
@@ -1174,6 +1260,10 @@ jobs:
             fi
           done
           echo "verdict=success" >> "$GITHUB_OUTPUT"
+
+      - name: Full CI leaf evidence v1;kind=backend;mode=${{ needs.changes.outputs.quick_reuse_mode }};consumer_run=${{ github.run_id }};consumer_attempt=${{ github.run_attempt }};decision_attempt=${{ needs.changes.outputs.quick_reuse_decision_attempt }};admission_run=${{ needs.changes.outputs.quick_reuse_admission_run_id }};admission_attempt=${{ needs.changes.outputs.quick_reuse_admission_attempt }};producer_run=${{ needs.changes.outputs.quick_reuse_producer_run_id }};producer_job=${{ needs.changes.outputs.quick_reuse_producer_job_id }};producer_attempt=${{ needs.changes.outputs.quick_reuse_producer_attempt }};input=${{ needs.changes.outputs.quick_reuse_input_key }}
+        if: success() && inputs.full_suite == true
+        run: test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
 
   postgres-boot:
     name: Backend Postgres (${{ matrix.cohort }})
@@ -1766,7 +1856,7 @@ jobs:
         run: |
           $env:GOMAXPROCS = '2'
           $env:GOMEMLIMIT = '2GiB'
-          go test -trimpath -tags fts5 -race -p 1 -count=1 -timeout=4m -v ./internal/agent/settings/store ./internal/agent/settings/controller ./internal/agent/settings/handlers ./internal/mcp/server ./internal/backendapp -run '^(TestProfileEnabledIntent(Caller|OwnCommit|Controls|DynamicCaller|DynamicRejection|Storage|HTTP|MCP|Compact)|TestUpdateAgentProfileModelIfEmptyIsConditional|TestUpdateAgentProfile_DoesNotOverwriteWorkingOwner|TestAgentProfileEnabled_RoundTrip|TestDynamicProfileCreateAndUpdatePersistsCandidates|TestSQLiteRepositoryDynamicProfileCRUDUsesOptimisticVersions)$'
+          go test -trimpath -tags fts5 -race -p 1 -count=1 -timeout=4m -v ./internal/agent/settings/store ./internal/agent/settings/controller ./internal/agent/settings/handlers ./internal/mcp/server ./internal/backendapp -run '^(TestProfileEnabledIntent(Caller|OwnCommit|Controls|DynamicCaller|DynamicRejection|Storage|HTTP|MCP|Compact)|TestReplaceAgentProfileModel|TestUpdateAgentProfile_DoesNotOverwriteWorkingOwner|TestAgentProfileEnabled_RoundTrip|TestDynamicProfileCreateAndUpdatePersistsCandidates|TestSQLiteRepositoryDynamicProfileCRUDUsesOptimisticVersions)$'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test Windows executor profile scripts

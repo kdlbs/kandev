@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Stop now finishes when you cancel a turn Claude started on its own, instead of staying in cancelling until Kandev is restarted."}

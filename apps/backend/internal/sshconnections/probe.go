@@ -141,6 +141,11 @@ func (s *Service) TestConnection(ctx context.Context, id, stamp string) (Route, 
 	if stamp == "" {
 		return Route{}, ErrConflict
 	}
+	release, err := s.acquireProbe(ctx, id)
+	if err != nil {
+		return Route{}, err
+	}
+	defer release()
 	route, err := s.readRoute(ctx, id, stamp)
 	if err != nil {
 		return Route{}, err

@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { OpenFileTab } from "@/lib/types/backend";
 import { FileTabContent } from "./file-tab-content";
+import { pluginRegistry } from "@/lib/plugins/registry";
 
 const FILE_EDITOR_CONTENT_TEST_ID = "file-editor-content";
 
@@ -39,6 +40,14 @@ vi.mock("./file-viewer-header", () => ({
   FileViewerExternalLink: () => null,
 }));
 
+vi.mock("./file-too-large-viewer", () => ({
+  FileTooLargeViewer: ({ size }: { size: number }) => (
+    <div data-testid="file-too-large">{size}</div>
+  ),
+}));
+vi.mock("./plugin-file-preview", () => ({
+  PluginFilePreview: () => <div data-testid="plugin-file-preview" />,
+}));
 vi.mock("./file-image-viewer", () => ({ FileImageViewer: () => null }));
 vi.mock("./file-binary-viewer", () => ({ FileBinaryViewer: () => null }));
 
@@ -129,5 +138,65 @@ describe("FileTabContent HTML preview", () => {
     expect(screen.getByTestId(FILE_EDITOR_CONTENT_TEST_ID).getAttribute("data-preview-kind")).toBe(
       "html",
     );
+  });
+});
+
+it("shows the too-large screen instead of an editor", () => {
+  render(
+    <FileTabContent
+      tab={{ ...file, content: "", originalContent: "", tooLarge: { size: 11_534_336 } }}
+      activeSession={null}
+      activeSessionId="session-1"
+      taskId="task-1"
+      isSaving={false}
+      onFileChange={vi.fn()}
+      onFileSave={vi.fn()}
+      onFileDelete={vi.fn()}
+    />,
+  );
+  expect(screen.getByTestId("file-too-large").textContent).toBe("11534336");
+  expect(screen.queryByTestId(FILE_EDITOR_CONTENT_TEST_ID)).toBeNull();
+});
+
+describe("FileTabContent large file viewers", () => {
+  it("replaces the too-large screen when a plugin viewer registers after the file is restored", () => {
+    const tab: OpenFileTab = {
+      path: "run.trace",
+      name: "run.trace",
+      content: "",
+      originalContent: "",
+      originalHash: "too-large",
+      isDirty: false,
+      tooLarge: { size: 20_000_000 },
+    };
+    render(
+      <FileTabContent
+        tab={tab}
+        activeSession={null}
+        activeSessionId="session-1"
+        taskId="task-1"
+        isSaving={false}
+        onFileChange={vi.fn()}
+        onFileSave={vi.fn()}
+        onFileDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("file-too-large")).toBeTruthy();
+
+    try {
+      act(() => {
+        pluginRegistry.setDeclaredFileViewers("trace", [
+          { id: "trace", title: "Trace viewer", extensions: ["trace"] },
+        ]);
+        pluginRegistry
+          .forPlugin("trace")
+          .registerFileViewer({ id: "trace", Component: () => null });
+        pluginRegistry.markPluginReady("trace", 1);
+      });
+      expect(screen.queryByTestId("file-too-large")).toBeNull();
+      expect(screen.getByTestId("plugin-file-preview")).toBeTruthy();
+    } finally {
+      pluginRegistry.unregisterPlugin("trace");
+    }
   });
 });

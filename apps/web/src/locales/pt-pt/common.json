@@ -126,6 +126,7 @@
   "configureAUtilityAgentToEnhance": "Configure um agente utilitário nas definições para ativar a melhoria com IA",
   "configureExecutorsInSettingsToControl": "Configure os executores nas Definições para controlar onde os agentes são executados.",
   "configureGithub": "Configurar o GitHub",
+  "configureGithubWorkspaceConnection": "Configure uma ligação do GitHub para um espaço de trabalho.",
   "confirm": "Confirmar",
   "contents": "Conteúdos",
   "contentSearchNeedsAnActiveTask": "A pesquisa de conteúdos precisa de uma sessão de tarefa ativa.",

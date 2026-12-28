@@ -5,6 +5,7 @@ import type { FileEditorState } from "@/lib/state/dockview-store";
 import type { FileInfo } from "@/lib/state/store";
 import type { GitStatusEntry } from "@/lib/state/slices/session-runtime/types";
 import { buildRepoScopedItemId } from "@/lib/state/dockview-panel-actions";
+import { WebSocketRequestError } from "@/lib/ws/request-error";
 
 const mockRequestFileContent = vi.fn();
 const mockGetWebSocketClient = vi.fn();
@@ -132,6 +133,80 @@ it("clears symlink identity when unchanged content becomes a regular file", asyn
     PATH,
     expect.objectContaining({ resolvedPath: undefined }),
   );
+});
+
+function tooLargeRefusal(size: number) {
+  return new WebSocketRequestError("file too large", "VALIDATION_ERROR", {
+    reason: "file_too_large",
+    size,
+  });
+}
+
+function syncArgs(overrides: Partial<Parameters<typeof syncOpenFileFromWorkspace>[0]> = {}) {
+  return {
+    isCurrent: () => true,
+    client: FAKE_CLIENT,
+    sessionId: SESSION_ID,
+    fileKey: PATH,
+    path: PATH,
+    updateFileState: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe("syncOpenFileFromWorkspace size refusals", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("moves a clean buffer that grew past the read limit to the too-large state", async () => {
+    seedOpenFile({ content: "v1", originalContent: "v1", originalHash: "h:2:v1" });
+    mockRequestFileContent.mockRejectedValueOnce(tooLargeRefusal(20_000_000));
+    const args = syncArgs();
+
+    await syncOpenFileFromWorkspace(args);
+
+    expect(args.updateFileState).toHaveBeenCalledWith(
+      PATH,
+      expect.objectContaining({ tooLarge: { size: 20_000_000 } }),
+    );
+  });
+
+  it("keeps a dirty draft when the workspace file grows past the read limit", async () => {
+    seedOpenFile({
+      content: "user-typed",
+      originalContent: "v1",
+      originalHash: "h:2:v1",
+      isDirty: true,
+    });
+    mockRequestFileContent.mockRejectedValueOnce(tooLargeRefusal(20_000_000));
+    const args = syncArgs();
+
+    await syncOpenFileFromWorkspace(args);
+
+    expect(args.updateFileState).not.toHaveBeenCalled();
+  });
+
+  it("ignores a stale refusal when a newer refresh owns the buffer", async () => {
+    seedOpenFile({ content: "v1", originalContent: "v1", originalHash: "h:2:v1" });
+    let rejectStale: (reason: unknown) => void = () => undefined;
+    mockRequestFileContent
+      .mockReturnValueOnce(new Promise((_, reject) => (rejectStale = reject)))
+      .mockResolvedValueOnce({ content: "v2", is_binary: false, resolved_path: PATH });
+    const stale = syncArgs();
+    const fresh = syncArgs();
+
+    const staleSync = syncOpenFileFromWorkspace(stale);
+    await syncOpenFileFromWorkspace(fresh);
+    rejectStale(tooLargeRefusal(20_000_000));
+    await staleSync;
+
+    expect(stale.updateFileState).not.toHaveBeenCalled();
+    expect(fresh.updateFileState).toHaveBeenCalledWith(
+      PATH,
+      expect.objectContaining({ content: "v2" }),
+    );
+  });
 });
 
 describe("syncOpenFileFromWorkspace", () => {

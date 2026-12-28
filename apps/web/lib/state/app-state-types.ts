@@ -188,6 +188,7 @@ export type AppState = KanbanSlice & {
   sessionPollMode: (typeof defaultSessionRuntimeState)["sessionPollMode"];
   embeddedVscodeSupport: (typeof defaultSessionRuntimeState)["embeddedVscodeSupport"];
   workspaceRootFiles: (typeof defaultSessionRuntimeState)["workspaceRootFiles"];
+  workspaceIgnoredFiles: (typeof defaultSessionRuntimeState)["workspaceIgnoredFiles"];
   backgroundWork: (typeof defaultSessionRuntimeState)["backgroundWork"];
 
   // GitHub slice
@@ -411,6 +412,10 @@ export type AppState = KanbanSlice & {
   clearShellOutput: (sessionId: string) => void;
   appendProcessOutput: (processId: string, data: string) => void;
   setWorkspaceRootFiles: import("./slices/session-runtime/types").SessionRuntimeSliceActions["setWorkspaceRootFiles"];
+  setWorkspaceIgnoredFiles: (
+    environmentId: string,
+    listing: import("@/lib/types/workspace-files").WorkspaceIgnoredListing,
+  ) => void;
   upsertProcessStatus: (status: ProcessStatusEntry) => void;
   clearProcessOutput: (processId: string) => void;
   setActiveProcess: (sessionId: string, processId: string) => void;
@@ -808,6 +813,7 @@ export type AppState = KanbanSlice & {
   dismissAgentError: UIA["dismissAgentError"];
   markEnvironmentApplyPending: UIA["markEnvironmentApplyPending"];
   clearEnvironmentApplyPending: UIA["clearEnvironmentApplyPending"];
+  clearTaskEnvironmentApplyPending: UIA["clearTaskEnvironmentApplyPending"];
   setEnvironmentFreshness: UIA["setEnvironmentFreshness"];
 } & AgentProjectsSlice &
   TaskOverviewSlice &

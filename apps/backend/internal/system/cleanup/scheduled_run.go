@@ -394,9 +394,10 @@ func (s *Service) applyScheduledRunPreparation(
 	}
 	if run.BackupChoice == backupChoiceBackup {
 		if run.BackupTrusted {
+			size, unavailable := backupReceiptSummary(run.BackupReceipt)
 			run.Backup = BackupResult{
 				Choice: backupChoiceBackup, State: backupStateVerified, Verified: true,
-				SizeBytes: backupReceiptSize(run.BackupReceipt),
+				SizeBytes: size, UnavailableTurns: unavailable,
 			}
 			startScheduledRemoval(run)
 			return nil
@@ -444,10 +445,10 @@ func prepareScheduledBackup(run *Run) bool {
 	if strings.TrimSpace(run.BackupReceipt) == "" {
 		return false
 	}
-	if size := backupReceiptSize(run.BackupReceipt); size > 0 {
-		run.Backup = BackupResult{Choice: backupChoiceBackup, State: backupStateVerifying, SizeBytes: size}
-	} else {
-		run.Backup = BackupResult{Choice: backupChoiceBackup, State: backupStateVerifying}
+	size, unavailable := backupReceiptSummary(run.BackupReceipt)
+	run.Backup = BackupResult{
+		Choice: backupChoiceBackup, State: backupStateVerifying,
+		SizeBytes: size, UnavailableTurns: unavailable,
 	}
 	run.Phase = phaseVerifyingBackup
 	return true

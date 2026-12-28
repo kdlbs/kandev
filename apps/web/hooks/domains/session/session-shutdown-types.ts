@@ -1,7 +1,8 @@
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
+import type { SessionShutdownEntry } from "@/lib/session/session-shutdown-state";
 
-export type SessionActionFeedback = "toast" | "inline";
+export type SessionActionFeedback = SessionShutdownEntry["feedback"];
 
 export type ToastAction = { label: string } & ({ href: string } | { onClick: () => void });
 

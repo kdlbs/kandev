@@ -68,6 +68,7 @@ async function expectNarrowFinePointer(page: Page, backendUrl: string) {
     await expectPhoneTargets(finePage);
     await finePage.getByTestId("mobile-sidebar-customize").click();
     const drawer = finePage.getByTestId("mobile-sidebar-customization");
+    await expect(drawer).toBeVisible();
     const move = drawer.getByRole("button", { name: "Move Coordinators down", exact: true });
     expect(Math.round((await move.boundingBox())?.height ?? 0)).toBeGreaterThanOrEqual(44);
     const bounds = (await drawer.boundingBox())!;
@@ -114,8 +115,10 @@ test("customizes Coordinator from the phone drawer and saves the same layout in 
 
     await page.goto("/tasks");
     await page.getByTestId("app-nav-trigger").tap();
+    await expect(page.getByTestId("app-nav-sheet")).toBeVisible();
     await page.getByTestId("mobile-sidebar-customize").tap();
     const drawer = page.getByTestId("mobile-sidebar-customization");
+    await expect(drawer).toBeVisible();
     const visibility = drawer.getByTestId("mobile-sidebar-visibility-coordinators");
     await expect(visibility).toBeChecked();
     const checkboxLabel = visibility.locator("xpath=ancestor::label[1]");
@@ -163,9 +166,11 @@ test("customizes Coordinator from the phone drawer and saves the same layout in 
 
     await page.goto("/tasks");
     await page.getByTestId("app-nav-trigger").tap();
+    await expect(page.getByTestId("app-nav-sheet")).toBeVisible();
     await expect(page.getByTestId("mobile-coordinators-section")).toHaveCount(0);
     await page.getByTestId("mobile-sidebar-customize").tap();
     const restoreDrawer = page.getByTestId("mobile-sidebar-customization");
+    await expect(restoreDrawer).toBeVisible();
     const restore = restoreDrawer.getByTestId("mobile-sidebar-visibility-coordinators");
     await expect(restore).not.toBeChecked();
     await restore.tap();

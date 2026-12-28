@@ -209,20 +209,19 @@ workflows are not usable end to end.
   `Auto-merge when ready` merges a linked MR only when it is open, not a
   draft, its pipeline succeeded, it has zero unresolved discussions, and
   GitLab's own merge-readiness verdict agrees.
-- For a single linked MR on desktop (fine-pointer), hovering the topbar
-  button opens a preview popover with everything: header actions (open the
-  MR detail panel, open in GitLab, unlink), a pass-rate bar and pipeline
-  stage groups, an approval row, an unresolved-discussions row, the
-  Automation controls, a compact merge action when the MR is fully ready,
-  and "Link another merge request" — mirroring GitHub's PR hover popover.
-  Clicking the button opens the MR detail panel directly (no intermediate
-  dropdown), also mirroring GitHub's single-PR topbar button. A task with
-  2+ linked MRs, and touch/coarse-pointer surfaces regardless of MR count,
-  keep the click-only dropdown (per-MR review/open/unlink rows, one
-  Automation block per linked MR — each labeled with that MR's number, its
-  auto-fix/auto-merge rows always visible and its nested `Review follow-up`
-  group collapsed unless one of that MR's own three lifecycle switches is
-  already on — and "Link another merge request") with no hover popover.
+- On desktop (fine-pointer), hovering the topbar button opens a preview
+  popover: a header with the MR title, open-in-GitLab and an actions menu
+  (open, copy link, unlink), one row per check outcome with its pipeline
+  stages, an approval row, an unresolved-discussions row, the Automation
+  controls, a compact merge action when the MR is fully ready, and "Link
+  another merge request". With 2+ linked MRs the popover adds one numbered
+  pill per MR; the body and the Automation controls apply to the selected MR,
+  and each pill has a context menu with the same actions. Clicking the button
+  opens the MR detail panel for a single MR, or a list of MRs to review for
+  2+. Touch/coarse-pointer surfaces keep the click-only dropdown (per-MR
+  review/open/unlink rows, one Automation block per linked MR, each labeled
+  with that MR's number, and "Link another merge request") with no hover
+  popover.
 - The Kanban card shows a merge-request badge (`IconGitMerge`, coloured by
   state/pipeline/approval) next to the existing pull-request badge when the
   task has at least one linked MR. Multiple linked MRs collapse into one badge

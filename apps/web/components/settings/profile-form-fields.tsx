@@ -92,7 +92,7 @@ function useProfileCompositionDraft({
       onChange({
         model: selection.model,
         ...(agentName === "pi-acp" && selection.configOptions.thought_level ? { mode: "" } : {}),
-        config_options: { ...(profile.config_options ?? {}), ...selection.configOptions },
+        config_options: { ...profile.config_options, ...selection.configOptions },
       });
     },
     [onChange, profile.config_options, agentName],
@@ -119,6 +119,8 @@ export type ProfileFormFieldsProps = {
   onModelConfigResolutionPendingChange?: (pending: boolean) => void;
   /** Reports the account's model list once it is verified, otherwise null. */
   onCatalogChange?: (models: ModelEntry[] | null) => void;
+  /** Requests a fresh provider catalog before applying a migration carry-over. */
+  forceInitialProbe?: boolean;
   /** Keeps the model picker empty until the draft names a model. */
   requireModelChoice?: boolean;
   capabilityProfileId?: string;
@@ -254,11 +256,13 @@ function useProfileFormModel({
   capabilityProfileId,
   onModelConfigResolutionPendingChange,
   onCatalogChange,
+  forceInitialProbe,
 }: ProfileFormFieldsProps) {
   const capabilityResult = useProfileFormCapabilities(agentName, profile, modelConfig, onChange, {
     profileId: capabilityProfileId,
     onPendingChange: onModelConfigResolutionPendingChange,
     onCatalogChange,
+    forceInitialProbe,
     savedLaunchSettings: savedProfileLaunchSettings(baselineProfile),
   });
   const composition = useProfileCompositionDraft({

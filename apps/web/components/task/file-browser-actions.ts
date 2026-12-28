@@ -3,12 +3,13 @@
 import {
   shouldOpenFilePreview,
   previewFileState,
-  canPreviewAfterTextReadFailure,
+  fileStateAfterReadFailure,
 } from "@/lib/plugins/file-viewer-selection";
 
 import { useEffect, useRef } from "react";
 import { getWebSocketClient } from "@/lib/ws/connection";
-import { requestFileTree, requestFileContent } from "@/lib/ws/workspace-files";
+import { requestFileContent } from "@/lib/ws/workspace-files";
+import { keepIgnoreFlag, requestFilesTree } from "./file-browser-ignored";
 import type { FileTreeNode, FileContentResponse, OpenFileTab } from "@/lib/types/backend";
 import { getFilesPanelScrollPosition, setFilesPanelScrollPosition } from "@/lib/local-storage";
 import type { useToast } from "@/components/toast-provider";
@@ -90,13 +91,19 @@ export async function loadNodeChildren(
       return false;
     }
     const response = await (treeState.readTree?.(node.path) ??
-      requestFileTree(client, sessionId, node.path, 1));
+      requestFilesTree(client, sessionId, node.path));
     if (!response.root || !folderRead.isCurrent()) {
       folderRead.fail();
       return false;
     }
     const updateNode = (n: FileTreeNode): FileTreeNode => {
-      if (n.path === node.path) return { ...n, children: response.root.children };
+      if (n.path === node.path) {
+        const previous = new Map(n.children?.map((child) => [child.path, child]));
+        const children = response.root.children?.map((child) =>
+          keepIgnoreFlag(previous.get(child.path), child),
+        );
+        return { ...n, children };
+      }
       return n.children ? { ...n, children: n.children.map(updateNode) } : n;
     };
     treeState.setTree((currentTree) => {
@@ -184,8 +191,9 @@ export async function fetchAndOpenFile(
     });
   } catch (error) {
     if (cancelled()) return;
-    if (canPreviewAfterTextReadFailure(path)) {
-      onOpenFile(previewFileState(path, repo));
+    const fallback = fileStateAfterReadFailure(error, path, repo);
+    if (fallback) {
+      onOpenFile(fallback);
       return;
     }
     const reason = error instanceof Error ? error.message : t("common:unknownError");

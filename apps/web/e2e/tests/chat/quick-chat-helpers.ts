@@ -198,9 +198,14 @@ export async function addQuickChatRepository(
     `[data-testid="task-repository-local-option"][data-repository-id="${repositoryId}"]`,
   );
   await expect(option).toBeVisible();
-  if (mobile) await option.tap();
-  else await option.click();
-  await expect(sourceSurface).toBeHidden();
+  // Selecting is idempotent (an already-selected repository is ignored), so retrying a lost tap is safe.
+  await expect(async () => {
+    if (await option.isVisible()) {
+      if (mobile) await option.tap();
+      else await option.click();
+    }
+    await expect(sourceSurface).toBeHidden({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 export async function addQuickChatFolder(

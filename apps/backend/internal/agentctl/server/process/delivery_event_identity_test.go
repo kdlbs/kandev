@@ -22,6 +22,29 @@ func TestLateTerminalKeepsItsSubmissionDuringSuccessorDispatch(t *testing.T) {
 	}
 }
 
+func TestCurrentRichOutputBindingUsesSuccessorAndKeepsLateAttribution(t *testing.T) {
+	manager := newAllToolManager(t, 1<<20)
+	manager.cfg.RichOutputPublication = true
+	manager.TrackDeliverySubmission("predecessor", 1)
+	manager.TrackDeliverySubmission("successor", 2)
+
+	generation, submission, err := manager.RichOutputBinding()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if generation != 2 || submission != "successor" {
+		t.Fatalf("current rich output binding = %d/%q, want successor generation 2", generation, submission)
+	}
+	if got := manager.deliverySubmissionIDForEvent(adapter.AgentEvent{
+		Type: adapter.EventTypeComplete, PromptGeneration: 1,
+	}); got != "predecessor" {
+		t.Fatalf("late predecessor terminal submission = %q", got)
+	}
+	if generation, submission, err = manager.RichOutputBinding(); err != nil || generation != 2 || submission != "successor" {
+		t.Fatalf("late predecessor terminal changed current binding to %d/%q, error %v", generation, submission, err)
+	}
+}
+
 func TestAsyncIdleCompletionDoesNotClaimActiveSubmission(t *testing.T) {
 	manager := &Manager{deliveryActiveID: "pending-prompt"}
 	manager.TrackDeliverySubmission("pending-prompt", 1)

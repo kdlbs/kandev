@@ -7,6 +7,8 @@ import type {
   SSHProbeShellsResponse,
   SSHIdentitiesResponse,
   SSHReachabilityRecord,
+  SSHWorkspaceRemoveRequest,
+  SSHWorkspaceRemoveResult,
 } from "@/lib/types/http-ssh";
 
 export async function testSSHConnection(
@@ -114,6 +116,32 @@ export async function probeSSHExecutorReachability(
         ...(options?.init ?? {}),
         method: "POST",
         headers: { ...(options?.init?.headers ?? {}), "Content-Type": "application/json" },
+      },
+    },
+  );
+}
+
+export async function scanSSHWorkspaces(executorId: string, options?: ApiRequestOptions) {
+  return fetchJson<import("@/lib/types/http-ssh").SSHWorkspaceScan>(
+    `/api/v1/ssh/executors/${encodeURIComponent(executorId)}/workspaces`,
+    options,
+  );
+}
+
+export async function removeSSHWorkspace(
+  executorId: string,
+  request: SSHWorkspaceRemoveRequest,
+  options?: ApiRequestOptions,
+) {
+  return fetchJson<SSHWorkspaceRemoveResult>(
+    `/api/v1/ssh/executors/${encodeURIComponent(executorId)}/workspaces/remove`,
+    {
+      ...options,
+      init: {
+        ...options?.init,
+        method: "POST",
+        headers: { ...options?.init?.headers, "Content-Type": "application/json" },
+        body: JSON.stringify(request),
       },
     },
   );

@@ -242,9 +242,9 @@ The panel shows source names only when the current account can read them. It mas
 
 The panel does not inspect or edit `.env` files or other workspace files. Use **Files** to browse the workspace. Managing secrets and changing profile values remain in Settings.
 
-After launch, Kandev compares the selected bindings and profile variables with the inputs recorded for that session. A verified comparison can identify added, removed, or changed keys, including a rotated secret; unrelated and overridden definitions are excluded. The launch record does not contain secret values. A warm resume keeps the original launch baseline, so saving settings, reopening chat, or resuming a warm session does not clear a verified difference.
+After launch, Kandev compares the selected bindings and profile variables with the inputs recorded for that session. A verified comparison can identify added, removed, or changed keys, including a rotated secret; unrelated and overridden definitions are excluded. The launch record does not contain secret values. A warm resume keeps the original launch baseline, so saving settings, reopening chat, or resuming a warm session does not clear a verified difference. If the resume restarted the agent, Kandev keeps reporting differences but no longer confirms that the session is up to date.
 
-While Kandev checks a session, the panel says **Checking environment status**. A verified match reports **Environment is up to date**; if no environment has been provisioned, the panel explains that the next launch will use current settings. A missing or unreadable launch record, or a failed check, reports that the status is unknown and offers **Retry**; it is never treated as current. When a change is pending, the panel shows affected key names and task chat shows a generic warning with **View environment**. The warning clears only after Kandev verifies a matching fresh launch. This status check does not change a running process or restart a session.
+While Kandev checks a session, the panel says **Checking environment status**. A verified match reports **Environment is up to date**; if no environment has been provisioned, the panel explains that the next launch will use current settings. If Kandev can't compare the session with current settings, for example because the session started before Kandev recorded launches, the panel says **Change tracking is off for this session**. Select **Why?** for the reason, or **New session** to start a tracked one. The same applies after a resume restarted the agent and no difference remains. To track changes, start a new session. Where **Executor settings** offers **Reset environment**, a reset also restarts tracking but may discard uncommitted work. A failed check reports **Environment status is unknown** and offers **Retry**. Neither state is treated as current. When a change is pending, the panel shows affected key names and task chat shows a generic warning with **View environment**. That warning clears after Kandev verifies a matching fresh launch, or when you undo the change after a resume restarted the agent and no difference remains. A failed check keeps the warning. If you save a binding and Kandev can't verify the result, chat instead says that settings changed after the agent started, and you can **Dismiss** that notice. This status check does not change a running process or restart a session.
 
 Keys that would conflict at launch are marked in the inventory. Review their source groups and remove or change conflicting definitions in the repository or profile settings before starting a fresh environment.
 
@@ -794,7 +794,7 @@ The repository workspace itself is not a normal host bind mount. For a local fil
 
 The daemon connection comes from global Kandev configuration. At present, the client uses `docker.host` and optional `docker.apiVersion`. The accepted `docker.tlsVerify` and `docker.volumeBasePath` settings are not applied by the current Docker client/container manager. Per-executor `docker_host` values are also not used by this runtime.
 
-The current container manager always selects the Linux/amd64 `agentctl` helper. Use a Linux/amd64-compatible agent image and daemon (native or correctly emulated); native ARM64 agent containers are not yet wired to the released ARM64 helper.
+Kandev selects the `agentctl` helper that matches the architecture of the agent image: Linux/arm64 for an ARM64 image, otherwise Linux/amd64. The daemon must be able to run the image, natively or with correct emulation. An ARM64 image uses only `KANDEV_AGENTCTL_LINUX_ARM64_BINARY` as a helper override. If you supplied an ARM64 helper through `KANDEV_AGENTCTL_LINUX_AMD64_BINARY` or `KANDEV_AGENTCTL_LINUX_BINARY`, switch to that variable.
 
 Kandev passes each agent definition's CPU and memory limits to Docker. These are agent implementation defaults, not executor-profile controls. Apply additional daemon, cgroup, storage, and network policy outside Kandev when required.
 
@@ -1040,11 +1040,11 @@ SSH connections are enabled by default. An administrator manages the connections
 
 1. Open **Settings > Executors > SSH connections** from the settings tree. You can also select the full-width **SSH connections** card before **Profiles** on the Executors page. The entry is available even before you create an executor profile. The **Connections** and **Identities** tabs below the manager title list saved items with their status and identifying details. The **New connection** or **New identity** action sits beside those tabs on desktop and below them on phone. Old `/settings/ssh-connections` bookmarks redirect here.
 2. Select **New connection**. Enter a name, host, port, and remote account. Select an identity, or choose **Create identity** beside its field. This saves the connection details before opening identity creation. Generate an Ed25519 key or import a private key, entering its passphrase when needed. Creation returns with the new identity selected; select **Save changes** to store that selection. **Cancel** returns without changing it.
-3. Open the saved connection. Its page shows the SSH endpoint, status, selected identity, and any bastion. Select **Edit** to change those settings. To establish trust, select **Inspect host key** and compare the fingerprint with the host console or administrator. Select **Trust this host key** only after it matches. **Server trust** displays the saved fingerprint. A matching inspection shows its result in the same section. A changed key shows the old and new fingerprints. If a retained session holds the old key, choose **New connection** for the replacement server and verify its key separately.
-   - **Test SSH access** attempts an SSH login with the selected identity. If the account rejects the key, the connection page shows the failure and available recovery actions.
-   - Open **Local configuration checks** and select **Check setup** to inspect the saved host, port, user, trusted key and identity on the Kandev host without attempting an SSH login. For a bastion, it checks both hops. Problems appear below the control, grouped by hop, with available remedies. You can inspect the host or open and close key installation and still see the report for the same connection revision.
+3. Open the saved connection. Its page shows the SSH endpoint, status, selected identity, and any bastion. Select **Edit** to change those settings. To establish trust, select **Inspect host key** and compare the fingerprint with the host console or administrator. Select **Trust this host key** only after it matches. The **Server key** row in **Access** displays the saved fingerprint. A matching inspection shows its result in the same section. A changed key shows the old and new fingerprints. If a retained session holds the old key, choose **New connection** for the replacement server and verify its key separately.
+   - **Test SSH access** attempts an SSH login with the selected identity. The connection page keeps the last completed result and its time after reload. If the account rejects the key, it shows the failure and available recovery actions. A retry replaces the result.
+   - In **Access > Local checks**, select **Check setup** to inspect the saved host, port, user, trusted key and identity on the Kandev host without attempting an SSH login. For a bastion, it checks both hops. Problems appear below the control, grouped by hop, with available remedies. You can inspect the host or open and close key installation and still see the report for the same connection revision.
 4. If the remote account needs the public key, select **Install public key** on the connection page. A dialog opens on desktop and a bottom sheet opens on phone. Choose **Use SSH password**, **Use an existing identity**, or **Copy public key**. The copy option shows the public key and manual installation instructions. For assisted installation, enter the existing access details and select **Review installation**. Check the remote account, optional bastion, server fingerprint, and public key fingerprint. Only the final **Install public key** action changes the remote account. Enrollment preserves existing keys and restrictions, does not use `sudo`, and verifies access with the selected key. Back, method changes, and leaving the form clear the password. Installation clears it before sending the request. Leaving a pending operation does not cancel remote work. An earlier failed installation is available under **Last installation attempt**. If the result is uncertain or access could not be verified, check the remote account and test access before another attempt.
-5. In the SSH executor editor, choose the ready connection, and run **Test executor** before saving. A check mark confirms SSH login and support for the remote operating system and architecture. Multiple profiles can reuse the same connection. **SSH verified** records authentication for the saved settings; it does not guarantee current reachability or executor tool readiness. Run **Test SSH access** for a fresh connection check.
+5. In the SSH executor editor, choose a saved connection and run **Test executor** before saving. Unfinished connections stay in the picker with their next step. For a trusted, untested connection, the action first checks sign-in and then the remote platform. A check mark confirms SSH login and support for the remote operating system and architecture. Multiple profiles can reuse the same connection. **SSH verified** records authentication for the saved settings; it does not guarantee current reachability or executor tool readiness. Run **Test SSH access** for a fresh connection check.
 
 If you start from an SSH executor editor, **Manage connections** keeps the entered name, connection selection, and new-profile owner while you finish connection setup. **Return to executor** keeps the original connection selection. **Use connection** selects the ready destination you are viewing. Both return actions require a fresh **Test executor** before you save the profile. If another administrator changed the profile during setup, discard the draft and reload its current settings before continuing.
 
@@ -1139,6 +1139,28 @@ CLI. If that process is absent, Resume uses the preserved workspace and the
 agent's conversation resume options. Missing authentication or uncertain
 ownership blocks replacement. If the retained helper lacks passthrough
 support, update Kandev and start a fresh session.
+
+### Inspect and remove task directories
+
+Open the SSH executor in **Settings > Executors**, then select **Scan host** under
+**Task directories on this host**. Scanning is on demand. The list shows directories
+under the configured workspace roots, known sizes, task ownership, and the last
+recorded cleanup result. An unavailable size is not zero, and a listed directory
+is not necessarily safe to remove.
+
+Archive an active task before selecting **Remove**. Confirm the directory and host
+in the dialog. Removal permanently deletes the directory, including ignored files.
+If the owner is unknown, you must also acknowledge that another Kandev installation
+may own it.
+
+Kandev checks ownership again and preserves directories with active borrowers,
+running controllers, uncommitted changes, unpushed commits, or stashed changes.
+An inconclusive check also preserves the directory. Manual removal does not change
+the profile's automatic cleanup setting or run its cleanup script.
+
+If the connection changes, review a new **Scan host** result before trying again.
+A failed rescan leaves the previous rows visible but disables removal. Windows
+hosts can be scanned, but directory removal is not available.
 
 ### Repository sources and cleanup
 

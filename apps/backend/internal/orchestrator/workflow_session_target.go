@@ -74,7 +74,7 @@ func (s *Service) resolveInitialWorkflowSession(ctx context.Context, taskID stri
 	if profileID == "" && initial != nil {
 		profileID = initial.AgentProfileID
 	}
-	if profileID == "" && len(sessions) == 0 {
+	if profileID == "" && !models.HasWorkflowSession(sessions) {
 		profileID, _ = task.Metadata[models.MetaKeyAgentProfileID].(string)
 	}
 	if profileID == "" {
@@ -197,7 +197,7 @@ func (s *Service) resolveBoundSourceWorkflowSessionWithProfile(
 	if err != nil {
 		return nil, fmt.Errorf("load session target binding %q: %w", sourceStep.ID, err)
 	}
-	if session == nil || session.TaskID != taskID || session.AgentProfileID != effectiveProfileID {
+	if session == nil || session.IsAdHoc() || session.TaskID != taskID || session.AgentProfileID != effectiveProfileID {
 		return nil, nil
 	}
 	if isTerminalSessionState(session.State) {
@@ -724,7 +724,7 @@ func (s *Service) recordWorkflowSourceBinding(
 	session *models.TaskSession,
 	entryIDs ...int64,
 ) error {
-	if step == nil || session == nil || step.AgentProfileID == "" || step.SessionTarget != nil {
+	if step == nil || session == nil || session.IsAdHoc() || step.AgentProfileID == "" || step.SessionTarget != nil {
 		return nil
 	}
 	store, ok := s.repo.(workflowSessionBindingStore)
@@ -815,4 +815,34 @@ func (s *Service) selectExplicitWorkflowStartSession(
 		return nil, resolution.profileID, nil
 	}
 	return resolution.session, resolution.profileID, nil
+}
+
+// activeWorkflowSession preserves ordinary task lookup unless the active
+// conversation was opened independently of the workflow.
+func (s *Service) activeWorkflowSession(ctx context.Context, task *models.Task, sourceStepID string) (*models.TaskSession, error) {
+	session, err := s.repo.GetActiveTaskSessionByTaskID(ctx, task.ID)
+	if err != nil || !session.IsAdHoc() {
+		return session, err
+	}
+	sessions, err := s.repo.ListTaskSessions(ctx, task.ID)
+	if err != nil {
+		return nil, err
+	}
+	return models.WorkflowRecipient(ctx, task, sourceStepID, sessions, s.repo)
+}
+
+func (s *Service) workflowSessionForTrigger(ctx context.Context, taskID string, source *wfmodels.WorkflowStep) (*models.TaskSession, error) {
+	task, err := s.loadTaskForWorkflowProfile(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	stepID := task.WorkflowStepID
+	if source != nil {
+		stepID = source.ID
+	}
+	return models.WorkflowRecipient(ctx, task, stepID, sessions, s.repo)
 }

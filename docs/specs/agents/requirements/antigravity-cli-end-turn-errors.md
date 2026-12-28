@@ -51,7 +51,7 @@ the normalized provider diagnostic, so existing routing and recovery apply.
 
 ## Out of scope
 
-- Standalone outcome rules and the 1.4.5 refusal mapping.
+- Standalone outcome rules, including how refusals are classified.
 - Routing policy, circuits and candidate order.
 
 ## Implementation plans

@@ -2148,6 +2148,7 @@ func (s *Service) startDynamicRelaunchCreatedSession(
 		prompt.text, true, prompt.planMode, true, prompt.attachments, nil, "", startCreatedSessionOptions{
 			deliveryMessageID:    prompt.deliveryMessageID,
 			preserveDirectPrompt: true,
+			adHoc:                prompt.adHoc,
 			beforeInitialPromptDispatch: func() error {
 				if !registry.holdForInitialPrompt(attempt) {
 					return ErrResumeAttemptCancelled

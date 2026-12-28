@@ -127,6 +127,26 @@ func (s *Service) reconcileDeferredCeilingTaskState(
 	}
 }
 
+// prepareCeilingDeferral resolves authority and binds legacy records before
+// either the sweep or a competing launch can decide the entry is stale.
+func (s *Service) prepareCeilingDeferral(
+	ctx context.Context, task *models.Task, deferral models.CeilingDeferral,
+) (models.CeilingDeferral, bool) {
+	if _, originErr := ceilingStoredOrigin(deferral); originErr != nil {
+		s.logger.Zap().Warn("could not resolve deferred launch authority; preserving queued intent",
+			zap.String("task_id", task.ID), zap.Error(originErr))
+		return deferral, false
+	}
+	deferral, err := s.enrichCeilingDeferralBinding(ctx, task, deferral)
+	// A successor that won the binding update, or a record another dispatcher
+	// claimed, is left for a later sweep.
+	if err != nil && !errors.Is(err, ErrCeilingLaunchSuperseded) && !errors.Is(err, ErrCeilingLaunchClaimed) {
+		s.logger.Zap().Warn("could not bind deferred workflow entry",
+			zap.String("task_id", task.ID), zap.Error(err))
+	}
+	return deferral, err == nil
+}
+
 // retryOneDeferredCeilingLaunch reads one task's deferral, evaluates AC-17b's
 // drop reasons, and otherwise dispatches to the kind's own replay.
 func (s *Service) retryOneDeferredCeilingLaunch(ctx context.Context, task *models.Task) {
@@ -158,21 +178,8 @@ func (s *Service) retryOneDeferredCeilingLaunch(ctx context.Context, task *model
 		// task's fault; leave it for the next tick to see the current state.
 		return
 	}
-	if _, originErr := ceilingStoredOrigin(deferral); originErr != nil {
-		s.logger.Zap().Warn("could not resolve deferred launch authority; preserving queued intent",
-			zap.String("task_id", task.ID), zap.Error(originErr))
-		return
-	}
-	deferral, err = s.enrichCeilingDeferralBinding(ctx, task, deferral)
-	if err != nil {
-		if errors.Is(err, ErrCeilingLaunchSuperseded) {
-			// A successor record won while this legacy record was being enriched.
-			// Leave the successor untouched for the next sweep; this pass must not
-			// retarget the old launch to it.
-			return
-		}
-		s.logger.Zap().Warn("could not bind deferred workflow entry for retry sweep",
-			zap.String("task_id", task.ID), zap.Error(err))
+	deferral, ok := s.prepareCeilingDeferral(ctx, task, deferral)
+	if !ok {
 		return
 	}
 
@@ -357,10 +364,11 @@ func (s *Service) evaluateCeilingStartDropReasons(
 // dropCeilingDeferral terminally disposes of a deferred launch that will never
 // be retried. It settles the served automation run and reports the drop to the
 // caller before it clears the record. A failed settlement retains the record
-// for a later sweep. It writes the one-shot status note only after the clear.
+// for a later sweep. It writes the one-shot status note only after the clear,
+// and reports whether the record was cleared.
 func (s *Service) dropCeilingDeferral(
 	ctx context.Context, task *models.Task, sessionID string, deferral models.CeilingDeferral, reasonCode, detail string,
-) {
+) bool {
 	s.logger.Zap().Warn("dropping a ceiling-deferred launch",
 		zap.String("task_id", task.ID),
 		zap.String("kind", string(deferral.Kind)),
@@ -374,8 +382,11 @@ func (s *Service) dropCeilingDeferral(
 		},
 		false,
 	)
-	if outcome != models.DeferredLaunchDiscardDiscarded || sessionID == "" || s.messageCreator == nil {
-		return
+	if outcome != models.DeferredLaunchDiscardDiscarded {
+		return false
+	}
+	if sessionID == "" || s.messageCreator == nil {
+		return true
 	}
 	if err := s.messageCreator.CreateSessionMessage(
 		ctx, task.ID,
@@ -387,6 +398,7 @@ func (s *Service) dropCeilingDeferral(
 		s.logger.Zap().Warn("could not write the ceiling drop card note",
 			zap.String("task_id", task.ID), zap.String("session_id", sessionID), zap.Error(err))
 	}
+	return true
 }
 
 // notifyCeilingDeferredLaunchReplayed reports an admitted replay to the caller
@@ -791,6 +803,7 @@ func (s *Service) replayCeilingLaunchStart(ctx context.Context, task *models.Tas
 		EntryOptions:         entryOptions,
 		WorkflowEntryID:      int64Field(payload, "workflow_entry_id"),
 		// Older records carry no policy key; its absent value stays false.
+		AdHoc:                         boolField(payload, "ad_hoc"),
 		PreserveWorkflowSourceBinding: boolField(payload, "preserve_workflow_source_binding"),
 		AgentRequested:                boolField(payload, "agent_requested"),
 		// Origin must round-trip rather than be re-derived from auto_start:
@@ -859,6 +872,7 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		canvasGuidanceResolved:      boolField(payload, "canvas_guidance_resolved"),
 		includeCanvasGuidance:       boolField(payload, "include_canvas_guidance"),
 		promptReferencesPrepared:    boolField(payload, "prompt_references_prepared"),
+		adHoc:                       boolField(payload, "ad_hoc"),
 		preserveDirectPrompt:        boolField(payload, "preserve_direct_prompt"),
 		ceilingEntryBinding:         entryBinding,
 		origin:                      launchOrigin(stringField(payload, "origin")),

@@ -89,8 +89,12 @@ func TestManagerProfileProbeAndModelResolutionUseScopedLaunchContext(t *testing.
 	if first.Capabilities.Status != StatusOK || first.ContextRevision == "" {
 		t.Fatalf("profile probe = %#v", first)
 	}
-	if _, err := manager.ProbeProfileCapabilities(context.Background(), "claude-acp", ProfileCapabilityRequest{Context: profileContext}); err != nil {
+	cached, err := manager.ProbeProfileCapabilities(context.Background(), "claude-acp", ProfileCapabilityRequest{Context: profileContext})
+	if err != nil {
 		t.Fatalf("cached ProbeProfileCapabilities: %v", err)
+	}
+	if probed := first.Capabilities.LastCheckedAt; probed.IsZero() || !cached.Capabilities.LastCheckedAt.Equal(probed) {
+		t.Fatalf("cached check time = %v, want the probe's %v", cached.Capabilities.LastCheckedAt, probed)
 	}
 	resolution, err := manager.ResolveModelConfig(context.Background(), "claude-acp", ModelConfigResolutionRequest{
 		Model: "codex", ProfileContext: &profileContext,

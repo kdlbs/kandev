@@ -86,11 +86,12 @@ for (const width of [393, 767]) {
         )
         .toBeGreaterThan(100);
       const beforeSwipe = await scroll.evaluate((element) => element.scrollTop);
+      const boardUrl = testPage.url();
       await swipeCard(testPage, cdp, scroll, hold);
       await expect
         .poll(() => scroll.evaluate((element) => element.scrollTop))
         .toBeGreaterThan(beforeSwipe + 40);
-      await expect(testPage).toHaveURL(/\/$/);
+      await expect(testPage).toHaveURL(boardUrl);
       expect(mutations).toEqual([]);
       const lastCard = mobile.taskCard(tasks.at(-1)!.id);
       for (let attempt = 0; attempt < 20; attempt++) {

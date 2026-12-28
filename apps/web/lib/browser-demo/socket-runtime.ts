@@ -41,6 +41,7 @@ import {
   routeWorkspaceFilesSearch,
   routeWorkspaceFileUpdate,
   routeWorkspaceRootFilesList,
+  routeWorkspaceIgnoredList,
   routeWorkspaceTreeGet,
 } from "./socket-workspace-runtime";
 
@@ -96,6 +97,7 @@ export function routeSocketRequest(
     routeSessionFileReviewReset,
     routeWorkspaceTreeGet,
     routeWorkspaceRootFilesList,
+    routeWorkspaceIgnoredList,
     routeWorkspaceFileGet,
     routeWorkspaceFilesSearch,
     routeWorkspaceFileUpdate,

@@ -15,7 +15,7 @@ import { isActiveWorkload } from "@/lib/background-work/workload-views";
 import { turnProcessGroupStopData } from "@/lib/background-work/turn-process-groups";
 import { cn } from "@/lib/utils";
 import { BackgroundWorkOverview } from "./background-work-overview";
-
+import { WorkloadActivity } from "./workload-activity";
 import { WorkloadCommandCopy } from "./workload-command-copy";
 import { runWorkloadAction } from "./workload-action";
 import {
@@ -138,6 +138,7 @@ export function BackgroundWorkMobileSurface({
       </div>
       {inspected && (
         <MobileWorkloadDetail
+          sessionId={sessionId}
           workload={inspected}
           processGroupHandle={turnProcessGroupHandlesByWorkId[inspected.work_id]}
           processGroupHoldRevision={turnProcessGroupHoldRevision}
@@ -282,6 +283,7 @@ function MobileWorkloadDetailHeader({
 }
 
 function MobileWorkloadDetail({
+  sessionId,
   workload,
   processGroupHandle,
   processGroupHoldRevision,
@@ -291,6 +293,7 @@ function MobileWorkloadDetail({
   onAction,
   onRefresh,
 }: {
+  sessionId: string | null;
   workload: WorkloadRunObservation;
   processGroupHandle?: string;
   processGroupHoldRevision?: string;
@@ -358,16 +361,22 @@ function MobileWorkloadDetail({
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         data-testid="background-work-detail-scroll"
       >
-        <MobileWorkloadOutput workload={workload} unreportedProcessGroup={unreportedProcessGroup} />
+        <MobileWorkloadOutput
+          sessionId={sessionId}
+          workload={workload}
+          unreportedProcessGroup={unreportedProcessGroup}
+        />
       </div>
     </div>
   );
 }
 
 function MobileWorkloadOutput({
+  sessionId,
   workload,
   unreportedProcessGroup,
 }: {
+  sessionId: string | null;
   workload: WorkloadRunObservation;
   unreportedProcessGroup: boolean;
 }) {
@@ -391,6 +400,7 @@ function MobileWorkloadOutput({
           </p>
         </div>
       )}
+      <WorkloadActivity sessionId={sessionId} workload={workload} touchTargets />
       <div className="bg-black/95 p-3 font-mono text-xs text-green-400">
         {workload.output_truncated && (
           <div className="mb-2 text-[10px] text-amber-400">

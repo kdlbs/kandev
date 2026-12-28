@@ -32,6 +32,8 @@ import { useFileUploadEntryPoints } from "./use-file-upload-entry-points";
 import { FileUploadStatusList } from "./file-upload-status-list";
 import { FileTreeEditorProvider } from "./file-tree-editor-menu";
 import { getVisiblePaths } from "./file-tree-utils";
+import { hasUnclassifiedNodes, ignoredPaths } from "./file-browser-ignored";
+import { useShowIgnoredPreference } from "@/hooks/domains/settings/use-show-ignored-preference";
 import { executeMoveFiles } from "./file-browser-move";
 import { useFileTreeReveal } from "./file-tree-reveal";
 import { useTaskRepositoryRootsForSession } from "@/hooks/domains/session/use-task-repository-roots";
@@ -243,7 +245,9 @@ function useSelectionInteractions({
   activeFilePath,
   onRenameFile,
   rootPaths,
+  showIgnored,
 }: {
+  showIgnored: boolean;
   sessionId: string;
   treeState: ReturnType<typeof useFileBrowserTree>;
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -252,10 +256,12 @@ function useSelectionInteractions({
   rootPaths: string[];
 }) {
   const visiblePaths = useMemo(
-    () => (treeState.tree ? getVisiblePaths(treeState.tree, treeState.expandedPaths) : []),
-    [treeState.tree, treeState.expandedPaths],
+    () =>
+      treeState.tree ? getVisiblePaths(treeState.tree, treeState.expandedPaths, showIgnored) : [],
+    [treeState.tree, treeState.expandedPaths, showIgnored],
   );
   const multiSelect = useMultiSelect({ items: visiblePaths });
+  useDeselectHidden(treeState.tree, showIgnored, multiSelect);
   const dnd = useDragAndDrop(
     treeState,
     multiSelect.selectedPaths,
@@ -306,6 +312,20 @@ function useSelectionInteractions({
   );
 
   return { multiSelect, dnd, handleClickOutside };
+}
+
+/** Hidden rows must not stay selected, or a move or delete would include them. */
+function useDeselectHidden(
+  tree: FileTreeNode | null,
+  showIgnored: boolean,
+  { selectedPaths, setSelectedPaths }: ReturnType<typeof useMultiSelect>,
+) {
+  useEffect(() => {
+    if (showIgnored || selectedPaths.size === 0) return;
+    const hidden = ignoredPaths(tree);
+    const shown = [...selectedPaths].filter((path) => !hidden.has(path));
+    if (shown.length !== selectedPaths.size) setSelectedPaths(new Set(shown));
+  }, [tree, showIgnored, selectedPaths, setSelectedPaths]);
 }
 
 function useKeyboardShortcuts(
@@ -364,8 +384,16 @@ function useFileBrowserViewModel({
     activeFilePath,
     onRenameFile,
     rootPaths,
+    showIgnored: data.showIgnored,
   });
   return { data, handlers, ...selection, repositoryRoots };
+}
+
+function searchResultProps(search: ReturnType<typeof useFileBrowserData>["search"]) {
+  return {
+    searchResults: search.searchResults,
+    ignoredSearchTruncated: search.ignoredTruncated,
+  };
 }
 
 function FileBrowserTreeContent({
@@ -417,7 +445,7 @@ function FileBrowserTreeContent({
       <FileBrowserContentArea
         sessionId={data.sessionId}
         isSearchActive={search.isSearchActive}
-        searchResults={search.searchResults}
+        {...searchResultProps(search)}
         repositoryDisplayLabels={data.repositoryDisplayLabels}
         isSessionFailed={isSessionFailed}
         sharedAgentctlReady={sharedAgentctlReady}
@@ -482,6 +510,23 @@ function isWorkspaceBlocked(status: string | null): boolean {
   return status !== null && status !== "ready";
 }
 
+function useFilesViewSettings(
+  treeState: ReturnType<typeof useFileBrowserTree>,
+  containerRef: React.RefObject<HTMLDivElement | null>,
+) {
+  useFileBrowserRootFocus(containerRef, treeState.setExpandedPaths);
+  const { showIgnored, saving, setShowIgnored } = useShowIgnoredPreference("filesPanelShowIgnored");
+  const failed = useMemo(() => hasUnclassifiedNodes(treeState.tree), [treeState.tree]);
+  return {
+    showIgnored,
+    saving,
+    onShowIgnoredChange: (checked: boolean) => void setShowIgnored(checked),
+    onRetry: failed
+      ? () => treeState.refreshChanges([{ path: "", operation: "refresh" }])
+      : undefined,
+  };
+}
+
 export function FileBrowser({
   sessionId,
   environmentId,
@@ -520,7 +565,7 @@ export function FileBrowser({
     [openPicker, handlers.activeFolderPath],
   );
   const handleUploadHere = useCallback((path: string) => openPicker("files", path), [openPicker]);
-  useFileBrowserRootFocus(containerRef, treeState.setExpandedPaths);
+  const viewSettings = useFilesViewSettings(treeState, containerRef);
   return (
     <FileTreeEditorProvider sessionId={sessionId} treeRootName={treeState.tree?.name}>
       <div
@@ -547,6 +592,7 @@ export function FileBrowser({
           onAddSources={readOnly ? undefined : onAddSources}
           addSourcesButtonRef={addSourcesButtonRef}
           addSourcesDisabledReason={addSourcesDisabledReason}
+          viewSettings={viewSettings}
         />
         <FileBrowserTreeContent
           key={`${sessionId}:${environmentId ?? ""}`}

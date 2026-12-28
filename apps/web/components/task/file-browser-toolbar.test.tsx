@@ -18,6 +18,8 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({ isMobile }),
 }));
 
+const VIEW_SETTINGS = { showIgnored: true, saving: false, onShowIgnoredChange: () => {} };
+
 afterEach(() => {
   cleanup();
   isMobile = false;
@@ -31,6 +33,7 @@ describe("FileBrowserToolbar workspace actions", () => {
     render(
       <TooltipProvider>
         <FileBrowserToolbar
+          viewSettings={VIEW_SETTINGS}
           displayPath="workspace"
           fullPath="/workspace"
           copied={false}
@@ -58,7 +61,7 @@ describe("FileBrowserToolbar workspace actions", () => {
     expect(screen.getByText(ACTIVE_AGENT_TURN_DISABLED_REASON)).toBeTruthy();
 
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-    const trigger = screen.getByRole("button", { name: "Workspace actions" });
+    const trigger = screen.getByRole("button", { name: "View settings" });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.click(trigger);
     expect(screen.queryByRole("menuitem", { name: /Add Repositories/i })).toBeNull();
@@ -77,6 +80,7 @@ describe("FileBrowserToolbar source opener", () => {
     render(
       <TooltipProvider>
         <FileBrowserToolbar
+          viewSettings={VIEW_SETTINGS}
           displayPath="workspace"
           fullPath="/workspace"
           copied={false}
@@ -110,6 +114,7 @@ describe("FileBrowserToolbar mobile source opener", () => {
     render(
       <TooltipProvider>
         <FileBrowserToolbar
+          viewSettings={VIEW_SETTINGS}
           displayPath="workspace"
           fullPath="/workspace"
           copied={false}
@@ -166,6 +171,7 @@ function CreateMenuInlineInputHarness() {
   return (
     <TooltipProvider>
       <FileBrowserToolbar
+        viewSettings={VIEW_SETTINGS}
         {...createMenuBaseProps}
         showCreateButton
         onStartCreate={() => setCreating(true)}
@@ -185,6 +191,7 @@ describe("FileBrowserToolbar source menu", () => {
     render(
       <TooltipProvider>
         <FileBrowserToolbar
+          viewSettings={VIEW_SETTINGS}
           {...createMenuBaseProps}
           showCreateButton
           onStartCreate={onStartCreate}
@@ -208,6 +215,7 @@ describe("FileBrowserToolbar source menu", () => {
     render(
       <TooltipProvider>
         <FileBrowserToolbar
+          viewSettings={VIEW_SETTINGS}
           {...createMenuBaseProps}
           showCreateButton
           onStartCreate={vi.fn()}
@@ -233,6 +241,7 @@ describe("FileBrowserToolbar create actions", () => {
     render(
       <TooltipProvider>
         <FileBrowserToolbar
+          viewSettings={VIEW_SETTINGS}
           {...createMenuBaseProps}
           showCreateButton
           onStartCreate={onStartCreate}
@@ -251,6 +260,7 @@ describe("FileBrowserToolbar create actions", () => {
     render(
       <TooltipProvider>
         <FileBrowserToolbar
+          viewSettings={VIEW_SETTINGS}
           {...createMenuBaseProps}
           showCreateButton
           onStartCreate={onStartCreate}
@@ -296,6 +306,7 @@ describe("FileBrowserToolbar create menu focus", () => {
     render(
       <TooltipProvider>
         <FileBrowserToolbar
+          viewSettings={VIEW_SETTINGS}
           {...createMenuBaseProps}
           showCreateButton
           onStartCreate={onStartCreate}
@@ -324,6 +335,7 @@ describe("FileBrowserToolbar create menu focus", () => {
     render(
       <TooltipProvider>
         <FileBrowserToolbar
+          viewSettings={VIEW_SETTINGS}
           {...createMenuBaseProps}
           showCreateButton
           onStartCreate={onStartCreate}

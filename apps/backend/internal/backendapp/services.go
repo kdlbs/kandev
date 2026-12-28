@@ -96,7 +96,7 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 	// Load custom TUI agents from DB into registry before discovery
 	loadCustomTUIAgents(context.Background(), repos, agentRegistry, log)
 
-	managedRuntimeSelections, discoveryRegistry, err := initManagedRuntimeAndDiscovery(context.Background(), repos, agentRegistry, log)
+	managedRuntimeSelections, discoveryRegistry, err := initManagedRuntimeAndDiscovery(ctx, repos, agentRegistry, log)
 	if err != nil {
 		return nil, nil, err
 	}

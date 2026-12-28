@@ -4868,8 +4868,8 @@ func TestIssue1884_StepProfileSignalGateStaysInTaskMode(t *testing.T) {
 	prompt := messages.userMessages[0].content
 	assert.Contains(t, prompt, "KANDEV MCP TOOLS")
 	assert.NotContains(t, prompt, "KANDEV OFFICE MCP TOOLS")
-	assert.Contains(t, prompt, "step_complete_kandev")
-	assert.Contains(t, prompt, "use the client's tool search/discovery with the canonical name")
+	assert.NotContains(t, prompt, "step_complete_kandev")
+	assert.NotContains(t, prompt, "use the client's tool search/discovery with the canonical name")
 
 	agentMgr.mu.Lock()
 	mcpModeCalls := append([]sessionModeCall(nil), agentMgr.mcpModeCalls...)
@@ -5571,7 +5571,7 @@ func TestStartCreatedSession_ReplacesOfficeContextForSignalGatedTask(t *testing.
 	require.Len(t, messages.userMessages, 1)
 	content := messages.userMessages[0].content
 	assert.Contains(t, content, "KANDEV MCP TOOLS")
-	assert.Contains(t, content, "step_complete_kandev")
+	assert.NotContains(t, content, "step_complete_kandev")
 	assert.NotContains(t, content, "KANDEV OFFICE MCP TOOLS")
 	assert.NotContains(t, content, "wrong-task")
 	assert.Equal(t, 1, strings.Count(content, sysprompt.TagStart))

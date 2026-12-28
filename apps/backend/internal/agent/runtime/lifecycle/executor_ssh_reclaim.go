@@ -212,6 +212,9 @@ func (r *SSHTaskDirReclaimer) Reclaim(
 	if err := validateSSHReclaimPath(canonicalRoot, canonicalTaskDir); err != nil {
 		return SSHReclaimOutcomeFailed, SSHReclaimVerdict{}, err
 	}
+	if err := r.checkNoLiveController(ctx, canonicalTaskDir); err != nil {
+		return SSHReclaimOutcomeFailed, SSHReclaimVerdict{}, err
+	}
 	checkouts, verdict := r.probeForRemoval(ctx, canonicalTaskDir)
 	if !verdict.Safe {
 		r.log("preserving remote task directory", taskDir, string(verdict.Reason), verdict.Detail)

@@ -96,12 +96,18 @@ func (wt *WorkspaceTracker) pollIntervals(mode PollMode) (filePoll, gitPoll time
 func (wt *WorkspaceTracker) GetPollMode() PollMode {
 	wt.pollModeMu.RLock()
 	defer wt.pollModeMu.RUnlock()
+	// Access denial masks demand without overwriting the latest gateway mode.
+	if wt.accessDenied.Load() {
+		return PollModePaused
+	}
 	return wt.pollMode
 }
 
 // resetSlowBackoff returns both polling loops to the base slow interval and
 // reports whether either loop's slow interval had been lengthened.
 func (wt *WorkspaceTracker) resetSlowBackoff() bool {
+	wt.monitorOverruns.Store(0)
+	wt.gitOverruns.Store(0)
 	monitorIdle := wt.slowIdleMonitorTicks.Swap(0)
 	gitIdle := wt.slowIdleGitPollTicks.Swap(0)
 	return max(monitorIdle, gitIdle) > slowBackoffStartTicks
@@ -110,7 +116,12 @@ func (wt *WorkspaceTracker) resetSlowBackoff() bool {
 // noteSlowPollIdle records one completed scan for the loop that owns
 // idleTicks: a change resets the loop to the base interval and an unchanged
 // scan lets its next slow interval grow.
-func noteSlowPollIdle(idleTicks *atomic.Uint32, changed bool) {
+func (wt *WorkspaceTracker) noteSlowPollIdle(idleTicks, overruns *atomic.Uint32, changed bool, elapsed time.Duration) {
+	if changed || elapsed <= slowPollInterval(idleTicks.Load()) || wt.GetPollMode() != PollModeSlow {
+		overruns.Store(0)
+	} else if overruns.Add(1) >= 2 {
+		idleTicks.Add(1)
+	}
 	if changed {
 		idleTicks.Store(0)
 		return
@@ -140,15 +151,13 @@ func (wt *WorkspaceTracker) SetPollMode(mode PollMode) {
 	wt.pollModePushed = true
 	wt.disarmPollModeGraceLocked()
 	backoffShortened := wt.resetSlowBackoff()
+	retrying := false
 	if mode == PollModeFast {
 		// Focus is an explicit visible-user retry after an access denial.
-		wt.accessDenied.Store(false)
-	}
-	if mode == PollModeSlow && wt.accessDenied.Load() {
-		mode = PollModePaused
+		retrying = wt.accessDenied.Swap(false)
 	}
 	prev := wt.pollMode
-	if prev == mode {
+	if prev == mode && !retrying {
 		wt.pollModeMu.Unlock()
 		if backoffShortened && mode == PollModeSlow {
 			wt.wakePollLoops()
@@ -172,6 +181,11 @@ func (wt *WorkspaceTracker) demoteUnpushedPollMode(ctx context.Context) {
 	wt.pollModeMu.Lock()
 	wt.pollModeGraceTimer = nil
 	if ctx.Err() != nil || wt.pollModePushed || wt.pollMode == PollModePaused {
+		wt.pollModeMu.Unlock()
+		return
+	}
+	if wt.accessDenied.Load() {
+		wt.pollMode = PollModePaused
 		wt.pollModeMu.Unlock()
 		return
 	}

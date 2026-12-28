@@ -6,18 +6,13 @@ import { cn } from "@/lib/utils";
 import type { Message } from "@/lib/types/http";
 import type { TodoSnapshot } from "@/components/task/chat/types";
 import { ExpandableRow } from "./expandable-row";
-import { StatusIcon, resolveStatus } from "../todo-indicator";
+import { StatusIcon } from "../todo-indicator";
+import { getTodoProgress, resolveStatus, type TodoDisplayItem } from "../todo-progress";
 import { useTranslation } from "react-i18next";
-
-type TodoItem = {
-  text: string;
-  done?: boolean;
-  status?: "pending" | "in_progress" | "completed" | "failed";
-};
 
 /** Normalizes persisted todo entries, dropping malformed or empty-text
  *  entries. Total by construction: never throws. */
-function normalizeTodos(raw: unknown): TodoItem[] {
+function normalizeTodos(raw: unknown): TodoDisplayItem[] {
   // Total by construction: malformed persisted metadata (non-array `todos`,
   // null/primitive entries, empty text) must yield an empty list, never
   // throw, matching buildTodoItems' hardening in use-processed-messages.ts.
@@ -25,7 +20,7 @@ function normalizeTodos(raw: unknown): TodoItem[] {
   return raw
     .map((item) => (typeof item === "string" ? { text: item, done: false } : item))
     .filter(
-      (item): item is TodoItem =>
+      (item): item is TodoDisplayItem =>
         typeof item === "object" &&
         item !== null &&
         typeof item.text === "string" &&
@@ -34,7 +29,7 @@ function normalizeTodos(raw: unknown): TodoItem[] {
 }
 
 /** Extracts the message's current todo items via normalizeTodos. */
-function parseTodos(comment: Message): TodoItem[] {
+function parseTodos(comment: Message): TodoDisplayItem[] {
   const metadata = comment.metadata;
   const todos =
     metadata !== null && typeof metadata === "object" && "todos" in metadata
@@ -60,11 +55,6 @@ function parseSnapshots(comment: Message): TodoSnapshot[] {
   );
 }
 
-/** Number of todo items in the completed state. */
-function countCompleted(items: TodoItem[]): number {
-  return items.filter((t) => resolveStatus(t) === "completed").length;
-}
-
 /** Collapsible history of earlier todo snapshots for one message. */
 function SnapshotHistory({ snapshots }: { snapshots: TodoSnapshot[] }) {
   const { t } = useTranslation();
@@ -88,15 +78,13 @@ function SnapshotHistory({ snapshots }: { snapshots: TodoSnapshot[] }) {
         <div className="mt-1.5 space-y-1 text-[11px] text-muted-foreground/80">
           {snapshots.map((snap, i) => {
             const items = normalizeTodos(snap.todos);
-            const done = countCompleted(items);
-            // Todos may not be ordered with completed-first, so find the first
-            // non-completed entry rather than indexing by the completed count.
-            const nextItem = items.find((t) => resolveStatus(t) !== "completed");
+            const { completed, total, currentIndex } = getTodoProgress(items);
+            const nextItem = items[currentIndex];
             return (
               <div key={i} className="flex items-baseline gap-2">
                 <span className="font-mono shrink-0">#{i + 1}</span>
                 <span className="shrink-0">
-                  {done}/{items.length}
+                  {completed}/{total}
                 </span>
                 {nextItem && (
                   <span className="truncate text-muted-foreground/60">- {nextItem.text}</span>
@@ -126,7 +114,7 @@ export function TodoMessage({
 
   if (!todoItems.length) return null;
 
-  const completed = countCompleted(todoItems);
+  const { completed, total } = getTodoProgress(todoItems);
   const currentTask = todoItems.find((t) => resolveStatus(t) === "in_progress");
   const totalUpdates = snapshots.length + 1;
 
@@ -139,7 +127,7 @@ export function TodoMessage({
             {t("task:updatedTodos")}
           </span>
           <span className="text-muted-foreground text-[11px] shrink-0">
-            ({completed}/{todoItems.length})
+            ({completed}/{total})
           </span>
           {totalUpdates > 1 && (
             <span className="text-muted-foreground/60 text-[10px] shrink-0 bg-muted/60 px-1.5 rounded">

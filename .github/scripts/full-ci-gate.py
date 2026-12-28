@@ -3,15 +3,21 @@
 
 from __future__ import annotations
 
+import base64
+import copy
+import hashlib
+import http.client
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -20,6 +26,38 @@ DEFAULT_BRANCH = "main"
 GITHUB_ACTIONS_APP = "github-actions"
 PAGE_SIZE = 100
 MAX_PAGES = 20
+MAX_QUICK_REUSE_QUERIES = 256
+CANONICAL_REPOSITORY = "kdlbs/kandev"
+CANONICAL_REPOSITORY_ID = 1131388506
+MERGED_CLEANUP_WORKFLOWS = ("backend-tests.yml", "e2e-tests.yml")
+MERGED_CLEANUP_MAX_AGE = timedelta(minutes=60)
+MERGED_CLEANUP_MAX_RUNS = 100
+MERGED_CLEANUP_READBACK_MAX_POLLS = 16
+MERGED_CLEANUP_READBACK_INTERVAL_SECONDS = 2
+GITHUB_HOSTED_RUNNER_LABELS = frozenset({"ubuntu-latest", "windows-latest"})
+CLEANUP_SAFE_DEFINITION_BLOBS = {
+    ".github/workflows/backend-tests.yml": "aa0db9e29f2af7a6a36e5b3b1ee51da46fd8e440",
+    ".github/workflows/e2e-tests.yml": "19e1d345d2fac69c1235c97f1c5f261140334de4",
+    ".github/actions/plan-external-runners/action.yml": "3a5696884b9f2aa2e0fb005acb47f22b83b3bdc0",
+    ".github/scripts/runner-plan.py": "439653b1c4d14523d456824432ee2464245d7c88",
+    ".github/scripts/ci-shadow.py": "f0d68e116b07f920c2d2256b1045e46c3545d587",
+}
+CLEANUP_SIGNATURE_QUERY = """
+query CleanupCommitSignature($owner: String!, $name: String!, $oid: GitObjectID!) {
+  repository(owner: $owner, name: $name) {
+    object(oid: $oid) {
+      ... on Commit {
+        oid
+        signature {
+          isValid
+          state
+          signer { login }
+        }
+      }
+    }
+  }
+}
+"""
 
 
 @dataclass(frozen=True)
@@ -33,7 +71,7 @@ LEGACY_QUICK_CHECKS = (
     WorkflowCheck("frontend-tests.yml", "Frontend Tests Passed"),
     WorkflowCheck("e2e-tests.yml", "E2E Tests Passed"),
 )
-REVIEW_FIRST_QUICK_CHECKS = (
+DIRECT_QUICK_CHECKS = (
     WorkflowCheck("backend-tests.yml", "Backend quick checks"),
     WorkflowCheck("frontend-tests.yml", "Frontend quick checks"),
     WorkflowCheck("e2e-tests.yml", "E2E quick checks"),
@@ -78,6 +116,9 @@ REVIEW_SIGNAL_HOLD_DESCRIPTIONS = frozenset({
     REVIEW_SIGNAL_FAILED_DESCRIPTION,
     REVIEW_SIGNAL_HOLD_UNVERIFIED_DESCRIPTION,
 })
+GITHUB_APPROVAL_PENDING_DESCRIPTION = (
+    "A maintainer must approve this GitHub Actions run to resume the quick checks."
+)
 CANDIDATE_REVISION_STEP_PREFIX = "Verify tested revision "
 WORKFLOW_DEFINITION_STEP_PREFIX = "Verify workflow definition revision "
 FULL_CI_CHILD_WORKFLOWS = (
@@ -92,6 +133,33 @@ FULL_CI_CHILD_VERDICTS = (
     "E2E full suite / E2E suite verdict",
     "SSO full suite / SSO suite verdict",
 )
+QUICK_REUSE_INPUT_PREFIX = "Quick reuse inputs v1;"
+QUICK_REUSE_DEFINITIONS = (
+    ".github/workflows/full-ci.yml",
+)
+QUICK_REUSE_PRODUCERS = {
+    "backend": ("backend-tests.yml", "Backend Static Checks", "Backend quick checks"),
+    "frontend": ("frontend-tests.yml", "Run Frontend Lint and Build", "Frontend quick checks"),
+}
+QUICK_REUSE_LOCATOR_FIELDS = frozenset({
+    "version", "kind", "workflow", "workflow_id", "run_id", "job_id", "attempt",
+    "input_key", "destination_repository_id", "source_repository_id", "pull_number",
+    "source_ref", "source_sha", "tested_sha", "base_branch", "diff_base_sha",
+    "image_digest", "platform", "workflow_blob", "caller_blob",
+})
+FULL_CI_LEAF_WORKFLOWS = {
+    "backend": {
+        "workflow": "backend-tests.yml",
+        "call_input": "reuse_locator: ${{ needs.admission.outputs.reuse_backend }}",
+        "reuse_condition": "needs.changes.outputs.reuse_static_checks != 'true'",
+    },
+    "frontend": {
+        "workflow": "frontend-tests.yml",
+        "call_input": "reuse_locator: ${{ needs.admission.outputs.reuse_frontend }}",
+        "reuse_condition": "needs.changes.outputs.reuse_frontend != 'true'",
+    },
+}
+FULL_CI_LEAF_EVIDENCE_PREFIX = "Full CI leaf evidence v1;"
 WORKFLOW_REVIEW_ASSOCIATIONS = frozenset({"COLLABORATOR", "MEMBER", "OWNER"})
 SSO_SELECTION_STEP = "Verify backend and applicable SSO verdicts"
 SSO_PATHS = (
@@ -146,12 +214,43 @@ class Decision:
     target_url: str | None = None
 
 
+@dataclass(frozen=True)
+class MergedCleanupTarget:
+    workflow: str
+    workflow_id: int
+    run: dict[str, Any]
+    tested_sha: str
+    pull_snapshot: tuple[Any, ...]
+    queued_jobs: int
+    occupied_runner_minutes: float
+
+    @property
+    def run_id(self) -> int:
+        return self.run["id"]
+
+    @property
+    def attempt(self) -> int:
+        return self.run["run_attempt"]
+
+
 class GateError(RuntimeError):
     pass
 
 
+class GitHubHttpError(GateError):
+    def __init__(self, status_code: int, method: str, path: str, detail: str) -> None:
+        self.status_code = status_code
+        super().__init__(f"GitHub API {method} {path} returned {status_code}: {detail}")
+
+
 class GateApi(Protocol):
     def get_pull(self, number: int) -> dict[str, Any]: ...
+
+    def get_commit(self, sha: str) -> dict[str, Any]: ...
+
+    def get_file_blob(self, path: str, ref: str) -> dict[str, Any]: ...
+
+    def get_file_content(self, path: str, ref: str) -> str: ...
 
     def list_pull_requests_for_commit(self, sha: str) -> list[dict[str, Any]]: ...
     def list_open_pulls(self, owner: str, branch: str) -> list[dict[str, Any]]: ...
@@ -287,6 +386,352 @@ def matching_runs(
             continue
         matches.append(run)
     return sorted(matches, key=lambda item: (item.get("run_started_at") or item.get("created_at") or "", item.get("id", 0)), reverse=True)
+
+
+def quick_reuse_run_order(runs: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    ids = [run.get("id") for run in runs]
+    if not all(positive_id(value) for value in ids) or len(set(ids)) != len(ids):
+        return None
+    run_numbers = [run.get("run_number") for run in runs]
+    if all(positive_id(value) for value in run_numbers):
+        return sorted(runs, key=lambda run: (run["run_number"], run["id"]), reverse=True)
+    created = [run.get("created_at") for run in runs]
+    if not all(isinstance(value, str) and github_time(value) is not None for value in created):
+        return None
+    return sorted(runs, key=lambda run: (run["created_at"], run["id"]), reverse=True)
+
+
+def quick_reuse_marker(job: dict[str, Any], kind: str) -> dict[str, str] | None:
+    steps = job.get("steps")
+    if not isinstance(steps, list):
+        return None
+    markers = [
+        step for step in steps
+        if isinstance(step, dict)
+        and isinstance(step.get("name"), str)
+        and step["name"].startswith(QUICK_REUSE_INPUT_PREFIX)
+    ]
+    if len(markers) != 1:
+        return None
+    marker = markers[0]
+    if marker.get("status") != "completed" or marker.get("conclusion") != "success":
+        return None
+    match = re.fullmatch(
+        r"Quick reuse inputs v1;kind=(backend|frontend);run=([1-9][0-9]*);"
+        r"attempt=([1-9][0-9]*);base=([0-9a-f]{40});"
+        r"image=(sha256:[0-9a-f]{64});platform=([^;]+);ref=([^\r\n]+)",
+        marker["name"],
+    )
+    if match is None or match.group(1) != kind:
+        return None
+    return {
+        "run_id": match.group(2),
+        "attempt": match.group(3),
+        "base": match.group(4),
+        "image": match.group(5),
+        "platform": match.group(6),
+        "ref": match.group(7),
+    }
+
+
+def quick_reuse_locator(
+    api: GateApi, pull: dict[str, Any], tested_sha: str, kind: str
+) -> dict[str, Any] | None:
+    contract = QUICK_REUSE_PRODUCERS.get(kind)
+    if contract is None:
+        return None
+    workflow, leaf_name, verdict_name = contract
+    head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    base = pull.get("base") if isinstance(pull.get("base"), dict) else {}
+    head_repo = head.get("repo") if isinstance(head.get("repo"), dict) else {}
+    base_repo = base.get("repo") if isinstance(base.get("repo"), dict) else {}
+    source_sha = head.get("sha")
+    destination_repository = repository_name(api)
+    if (
+        not exact_sha(tested_sha)
+        or pull.get("state") != "open"
+        or pull.get("merge_commit_sha") != tested_sha
+        or base.get("ref") != DEFAULT_BRANCH
+        or not positive_id(pull.get("number"))
+        or not positive_id(head_repo.get("id"))
+        or not positive_id(base_repo.get("id"))
+        or (destination_repository is not None and base_repo.get("full_name") != destination_repository)
+        or not exact_sha(source_sha)
+        or not isinstance(head.get("ref"), str)
+        or not head.get("ref")
+    ):
+        return None
+
+    merge = api.get_commit(tested_sha)
+    parents = merge.get("parents")
+    if (
+        not isinstance(parents, list)
+        or len(parents) != 2
+        or not all(isinstance(parent, dict) and exact_sha(parent.get("sha")) for parent in parents)
+        or parents[1]["sha"] != source_sha
+    ):
+        return None
+    base_sha = parents[0]["sha"]
+
+    workflow_paths = (*QUICK_REUSE_DEFINITIONS, f".github/workflows/{workflow}")
+    blobs: dict[str, str] = {}
+    for path in workflow_paths:
+        candidate = api.get_file_blob(path, tested_sha)
+        baseline = api.get_file_blob(path, base_sha)
+        if candidate["sha"] != baseline["sha"]:
+            return None
+        blobs[path] = candidate["sha"]
+
+    old_strict = getattr(api, "strict_history", None)
+    if old_strict is not None:
+        api.strict_history = True
+    try:
+        runs = matching_runs(api, workflow, tested_sha, "pull_request", pull)
+        ordered = quick_reuse_run_order(runs)
+        if not ordered:
+            return None
+        run = ordered[0]
+        run_id = run.get("id")
+        run_attempt = run.get("run_attempt")
+        if (
+            run.get("status") != "completed"
+            or run.get("conclusion") != "success"
+            or not positive_id(run_attempt)
+            or run_attempt > 20
+        ):
+            return None
+        jobs = api.list_jobs(run)
+        latest_runs = quick_reuse_run_order(
+            matching_runs(api, workflow, tested_sha, "pull_request", pull)
+        )
+        if not latest_runs:
+            return None
+        latest_run = latest_runs[0]
+        if (
+            latest_run.get("id") != run_id
+            or latest_run.get("run_attempt") != run_attempt
+            or latest_run.get("status") != "completed"
+            or latest_run.get("conclusion") != "success"
+        ):
+            return None
+    finally:
+        if old_strict is not None:
+            api.strict_history = old_strict
+
+    verdict = job_by_name(jobs, verdict_name)
+    leaf = job_by_name(jobs, leaf_name)
+    if verdict is None or leaf is None:
+        return None
+    for candidate in (verdict, leaf):
+        candidate_attempt = candidate.get("run_attempt")
+        if (
+            candidate.get("run_id") != run_id
+            or not positive_id(candidate_attempt)
+            or candidate_attempt > run_attempt
+            or candidate.get("head_sha") != source_sha
+            or candidate.get("status") != "completed"
+            or candidate.get("conclusion") != "success"
+            or candidate_revision_state(candidate, tested_sha) != "passed"
+        ):
+            return None
+
+    job_id = leaf.get("id")
+    job_attempt = leaf.get("run_attempt")
+    labels = leaf.get("labels")
+    if (
+        not positive_id(job_id)
+        or not positive_id(job_attempt)
+        or job_attempt > run_attempt
+        or not isinstance(labels, list)
+        or labels != ["ubuntu-latest"]
+        or workflow_definition_revision_state(leaf, tested_sha) != "passed"
+    ):
+        return None
+    marker = quick_reuse_marker(leaf, kind)
+    if marker is None or (
+        marker["run_id"] != str(run_id)
+        or marker["attempt"] != str(job_attempt)
+        or marker["base"] != base_sha
+        or marker["ref"] != head.get("ref")
+        or marker["platform"] != "Linux-X64"
+    ):
+        return None
+
+    input_identity = {
+        "version": 1,
+        "kind": kind,
+        "destination_repository_id": base_repo["id"],
+        "source_repository_id": head_repo["id"],
+        "pull_number": pull["number"],
+        "source_ref": head["ref"],
+        "source_sha": source_sha,
+        "tested_sha": tested_sha,
+        "base_branch": base["ref"],
+        "diff_base_sha": base_sha,
+        "image_digest": marker["image"],
+        "platform": marker["platform"],
+        "workflow": workflow,
+        "workflow_id": run["workflow_id"],
+        "workflow_blob": blobs[f".github/workflows/{workflow}"],
+        "caller_blob": blobs[".github/workflows/full-ci.yml"],
+    }
+    key = hashlib.sha256(
+        json.dumps(input_identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return {
+        "version": 1,
+        "kind": kind,
+        "workflow": workflow,
+        "workflow_id": run["workflow_id"],
+        "run_id": run_id,
+        "job_id": job_id,
+        "attempt": job_attempt,
+        "input_key": f"sha256:{key}",
+        "destination_repository_id": base_repo["id"],
+        "source_repository_id": head_repo["id"],
+        "pull_number": pull["number"],
+        "source_ref": head["ref"],
+        "source_sha": source_sha,
+        "tested_sha": tested_sha,
+        "base_branch": base["ref"],
+        "diff_base_sha": base_sha,
+        "image_digest": marker["image"],
+        "platform": marker["platform"],
+        "workflow_blob": blobs[f".github/workflows/{workflow}"],
+        "caller_blob": blobs[".github/workflows/full-ci.yml"],
+    }
+
+
+def bind_quick_reuse_locator(
+    locator: dict[str, Any] | None, run_id: int, attempt: int
+) -> dict[str, Any] | None:
+    if locator is None or not positive_id(run_id) or not positive_id(attempt):
+        return None
+    return {**locator, "admission_run_id": run_id, "admission_attempt": attempt}
+
+
+def quick_reuse_consumer_decision(
+    *,
+    kind: str,
+    locator_json: str,
+    full_suite: bool,
+    event_name: str,
+    workflow_ref: str,
+    repository: str,
+    event: dict[str, Any],
+    run_required: str,
+    full_required: str,
+    plan_runner: str,
+    runner_os: str,
+    runner_arch: str,
+    image_digest: str,
+    baseline_sha: str,
+    tested_sha: str,
+    merge_parents: list[str],
+    run_id: int,
+    run_attempt: int,
+) -> dict[str, str]:
+    """Fail open to fresh execution unless every admitted input still matches."""
+    output = {
+        "mode": "fresh",
+        "reused": "false",
+        "decision_attempt": str(run_attempt) if positive_id(run_attempt) else "",
+        "admission_run_id": "",
+        "admission_attempt": "",
+        "producer_run_id": "",
+        "producer_job_id": "",
+        "producer_attempt": "",
+        "input_key": "",
+    }
+    if not full_suite or full_required != "true":
+        return output
+    if run_required == "false":
+        output["mode"] = "path-exempt"
+        return output
+    if run_required != "true":
+        return output
+
+    try:
+        locator = json.loads(locator_json)
+    except (TypeError, json.JSONDecodeError):
+        return output
+    contract = QUICK_REUSE_PRODUCERS.get(kind)
+    pull = event.get("pull_request") if isinstance(event, dict) else None
+    if not isinstance(pull, dict) or contract is None:
+        return output
+    head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    base = pull.get("base") if isinstance(pull.get("base"), dict) else {}
+    source_repo = head.get("repo") if isinstance(head.get("repo"), dict) else {}
+    base_repo = base.get("repo") if isinstance(base.get("repo"), dict) else {}
+    workflow = contract[0]
+    pull_number = pull.get("number")
+    expected_ref = (
+        f"{repository}/.github/workflows/{FULL_CI_WORKFLOW}"
+        f"@refs/pull/{pull_number}/merge"
+    )
+    if (
+        not isinstance(locator, dict)
+        or set(locator) != QUICK_REUSE_LOCATOR_FIELDS | {"admission_run_id", "admission_attempt"}
+        or type(locator.get("version")) is not int
+        or locator.get("version") != 1
+        or locator.get("kind") != kind
+        or locator.get("workflow") != workflow
+        or not positive_id(locator.get("workflow_id"))
+        or not positive_id(locator.get("run_id"))
+        or not positive_id(locator.get("job_id"))
+        or not positive_id(locator.get("attempt"))
+        or not positive_id(locator.get("admission_run_id"))
+        or not positive_id(locator.get("admission_attempt"))
+        or not positive_id(run_id)
+        or not positive_id(run_attempt)
+        or locator.get("admission_run_id") != run_id
+        or locator.get("admission_attempt") > run_attempt
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", str(locator.get("input_key", "")))
+        or not exact_sha(locator.get("workflow_blob"))
+        or not exact_sha(locator.get("caller_blob"))
+        or repository != base_repo.get("full_name")
+        or event_name != "pull_request"
+        or pull.get("state") != "open"
+        or base.get("ref") != DEFAULT_BRANCH
+        or type(pull_number) is not int
+        or not positive_id(source_repo.get("id"))
+        or not positive_id(base_repo.get("id"))
+        or not exact_sha(head.get("sha"))
+        or not isinstance(head.get("ref"), str)
+        or not head.get("ref")
+        or not exact_sha(tested_sha)
+        or pull.get("merge_commit_sha") != tested_sha
+        or merge_parents != [baseline_sha, head.get("sha")]
+        or not exact_sha(baseline_sha)
+        or workflow_ref != expected_ref
+        or plan_runner != "ubuntu-latest"
+        or runner_os != "Linux"
+        or runner_arch != "X64"
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", image_digest)
+        or locator.get("destination_repository_id") != base_repo.get("id")
+        or locator.get("source_repository_id") != source_repo.get("id")
+        or locator.get("pull_number") != pull_number
+        or locator.get("source_ref") != head.get("ref")
+        or locator.get("source_sha") != head.get("sha")
+        or locator.get("tested_sha") != tested_sha
+        or locator.get("base_branch") != base.get("ref")
+        or locator.get("diff_base_sha") != baseline_sha
+        or locator.get("image_digest") != image_digest
+        or locator.get("platform") != "Linux-X64"
+    ):
+        return output
+
+    output.update(
+        mode="reused",
+        reused="true",
+        admission_run_id=str(locator["admission_run_id"]),
+        admission_attempt=str(locator["admission_attempt"]),
+        producer_run_id=str(locator["run_id"]),
+        producer_job_id=str(locator["job_id"]),
+        producer_attempt=str(locator["attempt"]),
+        input_key=locator["input_key"],
+    )
+    return output
 
 
 def associated_pr_numbers(api: GateApi, run: dict[str, Any], pull: dict[str, Any]) -> set[int]:
@@ -651,6 +1096,190 @@ def referenced_workflow_inventory_decision(
     return None
 
 
+def full_ci_leaf_job_name(kind: str) -> str:
+    if kind == "backend":
+        return "Backend full suite / Backend Static Checks"
+    if kind == "frontend":
+        return "Frontend full suite / Run Frontend Lint and Build"
+    raise GateError("unknown Full CI static leaf")
+
+
+def full_ci_leaf_verdict_name(kind: str) -> str:
+    if kind == "backend":
+        return FULL_CI_CHILD_VERDICTS[0]
+    if kind == "frontend":
+        return FULL_CI_CHILD_VERDICTS[1]
+    raise GateError("unknown Full CI static leaf")
+
+
+def full_ci_leaf_changes_job_name(kind: str) -> str:
+    prefix = "Backend full suite" if kind == "backend" else "Frontend full suite"
+    return f"{prefix} / Detect relevant changes"
+
+
+def full_ci_leaf_definition_supports_evidence(
+    api: GateApi, tested_sha: str, kind: str
+) -> bool:
+    contract = FULL_CI_LEAF_WORKFLOWS.get(kind)
+    if contract is None:
+        return False
+    child = api.get_file_content(f".github/workflows/{contract['workflow']}", tested_sha)
+    return f"{FULL_CI_LEAF_EVIDENCE_PREFIX}kind={kind};" in child
+
+
+def full_ci_leaf_definition_supports_reuse(
+    api: GateApi, tested_sha: str, kind: str
+) -> bool:
+    contract = FULL_CI_LEAF_WORKFLOWS.get(kind)
+    if contract is None:
+        return False
+    caller = api.get_file_content(f".github/workflows/{FULL_CI_WORKFLOW}", tested_sha)
+    child = api.get_file_content(f".github/workflows/{contract['workflow']}", tested_sha)
+    return (
+        contract["call_input"] in caller
+        and f"{FULL_CI_LEAF_EVIDENCE_PREFIX}kind={kind};" in child
+        and contract["reuse_condition"] in child
+    )
+
+
+def parse_full_ci_leaf_evidence(step: dict[str, Any], kind: str) -> dict[str, str] | None:
+    name = step.get("name")
+    if not isinstance(name, str):
+        return None
+    pattern = (
+        rf"{re.escape(FULL_CI_LEAF_EVIDENCE_PREFIX)}kind={kind};"
+        r"mode=(fresh|path-exempt|reused);"
+        r"consumer_run=([1-9][0-9]*);consumer_attempt=([1-9][0-9]*);"
+        r"decision_attempt=([1-9][0-9]*);"
+        r"admission_run=([1-9][0-9]*|);admission_attempt=([1-9][0-9]*|);"
+        r"producer_run=([1-9][0-9]*|);producer_job=([1-9][0-9]*|);"
+        r"producer_attempt=([1-9][0-9]*|);input=(sha256:[0-9a-f]{64}|)"
+    )
+    match = re.fullmatch(pattern, name)
+    if match is None:
+        return None
+    keys = (
+        "mode", "consumer_run", "consumer_attempt", "decision_attempt",
+        "admission_run", "admission_attempt", "producer_run", "producer_job",
+        "producer_attempt", "input_key",
+    )
+    return dict(zip(keys, match.groups()))
+
+
+def verify_full_ci_leaf_evidence(
+    api: GateApi,
+    pull: dict[str, Any],
+    tested_sha: str,
+    run: dict[str, Any],
+    jobs: list[dict[str, Any]],
+    kind: str,
+) -> Decision | None:
+    target_url = run.get("html_url")
+    verdict_name = full_ci_leaf_verdict_name(kind)
+    leaf_name = full_ci_leaf_job_name(kind)
+    changes_name = full_ci_leaf_changes_job_name(kind)
+    verdict = job_by_name(jobs, verdict_name)
+    leaf = job_by_name(jobs, leaf_name)
+    changes = job_by_name(jobs, changes_name)
+    if verdict is None:
+        return None
+    steps = verdict.get("steps")
+    if not isinstance(steps, list):
+        steps = []
+    matching_markers = [
+        step for step in steps
+        if isinstance(step, dict)
+        and isinstance(step.get("name"), str)
+        and step["name"].startswith(f"{FULL_CI_LEAF_EVIDENCE_PREFIX}kind={kind};")
+    ]
+    if not matching_markers and leaf is not None and leaf.get("conclusion") == "success":
+        return None
+    if not matching_markers:
+        try:
+            supported = full_ci_leaf_definition_supports_evidence(api, tested_sha, kind)
+        except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError) as error:
+            return Decision("error", f"Full CI could not verify {kind} leaf evidence support: {error}.", target_url)
+        if not supported:
+            return None
+        return Decision(
+            "error",
+            f"{verdict_name} is missing the versioned {kind} leaf evidence marker.",
+            target_url,
+        )
+    if len(matching_markers) != 1:
+        return Decision("error", f"{verdict_name} has duplicate {kind} leaf evidence markers.", target_url)
+    marker_step = matching_markers[0]
+    if marker_step.get("status") != "completed" or marker_step.get("conclusion") != "success":
+        return Decision("failure", f"{verdict_name} did not complete its {kind} leaf evidence marker.", target_url)
+    try:
+        supported = full_ci_leaf_definition_supports_evidence(api, tested_sha, kind)
+    except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError) as error:
+        return Decision("error", f"Full CI could not verify {kind} leaf evidence support: {error}.", target_url)
+    if not supported:
+        return Decision("error", f"Full CI {kind} leaf evidence is not implemented by its trusted definition.", target_url)
+    marker = parse_full_ci_leaf_evidence(marker_step, kind)
+    if marker is None:
+        return Decision("error", f"{verdict_name} has malformed {kind} leaf evidence.", target_url)
+    run_id = run.get("id")
+    if (
+        leaf is None
+        or changes is None
+        or verdict.get("run_id") != run_id
+        or changes.get("run_id") != run_id
+        or changes.get("status") != "completed"
+        or changes.get("conclusion") != "success"
+        or marker["consumer_run"] != str(run_id)
+        or marker["consumer_attempt"] != str(verdict.get("run_attempt"))
+        or marker["decision_attempt"] != str(changes.get("run_attempt"))
+    ):
+        return Decision("error", f"{verdict_name} has inconsistent {kind} leaf attempt ownership.", target_url)
+    mode = marker["mode"]
+    if mode == "fresh":
+        if any(marker[field] for field in (
+            "admission_run", "admission_attempt", "producer_run", "producer_job",
+            "producer_attempt", "input_key",
+        )) or leaf.get("status") != "completed" or leaf.get("conclusion") != "success":
+            return Decision("error", f"{verdict_name} claims fresh {kind} coverage without an executed leaf.", target_url)
+        return None
+    if mode == "path-exempt":
+        if any(marker[field] for field in (
+            "admission_run", "admission_attempt", "producer_run", "producer_job",
+            "producer_attempt", "input_key",
+        )) or leaf.get("status") != "completed" or leaf.get("conclusion") != "skipped":
+            return Decision("error", f"{verdict_name} claims a {kind} path exemption without a skipped leaf.", target_url)
+        return None
+    try:
+        reuse_supported = full_ci_leaf_definition_supports_reuse(api, tested_sha, kind)
+    except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError) as error:
+        return Decision("error", f"Full CI could not verify {kind} reuse support: {error}.", target_url)
+    if not reuse_supported:
+        return Decision("error", f"Full CI {kind} reuse is not implemented by its trusted definition.", target_url)
+    if leaf.get("status") != "completed" or leaf.get("conclusion") != "skipped":
+        return Decision("error", f"{verdict_name} claims reused {kind} coverage without a skipped leaf.", target_url)
+    admission = job_by_name(jobs, FULL_CI_ADMISSION_JOB)
+    if (
+        admission is None
+        or admission.get("run_id") != run_id
+        or admission.get("status") != "completed"
+        or admission.get("conclusion") != "success"
+        or marker["admission_run"] != str(run_id)
+        or marker["admission_attempt"] != str(admission.get("run_attempt"))
+    ):
+        return Decision("error", f"{verdict_name} does not identify its successful admission output attempt.", target_url)
+    try:
+        current = quick_reuse_locator(api, pull, tested_sha, kind)
+    except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError) as error:
+        return Decision("error", f"Full CI could not recheck {kind} quick evidence: {error}.", target_url)
+    if current is None or (
+        marker["producer_run"] != str(current["run_id"])
+        or marker["producer_job"] != str(current["job_id"])
+        or marker["producer_attempt"] != str(current["attempt"])
+        or marker["input_key"] != current["input_key"]
+    ):
+        return Decision("pending", f"{verdict_name} reuse proof no longer matches current {kind} quick evidence.", target_url)
+    return None
+
+
 def evaluate_full_ci_jobs(
     api: GateApi,
     pull: dict[str, Any],
@@ -686,6 +1315,24 @@ def evaluate_full_ci_jobs(
         )
         if gate_result:
             return gate_result
+
+    previous_budget = getattr(api, "request_budget", None)
+    if hasattr(api, "request_budget"):
+        api.request_budget = (
+            MAX_QUICK_REUSE_QUERIES
+            if previous_budget is None
+            else min(previous_budget, MAX_QUICK_REUSE_QUERIES)
+        )
+    try:
+        for kind in ("backend", "frontend"):
+            reuse_result = verify_full_ci_leaf_evidence(
+                api, pull, tested_sha, run, jobs, kind
+            )
+            if reuse_result:
+                return reuse_result
+    finally:
+        if hasattr(api, "request_budget"):
+            api.request_budget = previous_budget
 
     if sso_required is not False:
         workflow_result = referenced_workflow_decision(
@@ -759,9 +1406,8 @@ def evaluate_full_ci_jobs(
     return Decision("success", "Full CI passed all applicable suites for the current candidate.", target_url)
 
 
-def checks_for_pull(review_first: bool) -> tuple[WorkflowCheck, ...]:
-    primary = REVIEW_FIRST_QUICK_CHECKS if review_first else LEGACY_QUICK_CHECKS
-    return (*primary, *COMMON_QUICK_CHECKS)
+def checks_for_pull() -> tuple[WorkflowCheck, ...]:
+    return (*DIRECT_QUICK_CHECKS, *COMMON_QUICK_CHECKS)
 
 
 def evaluate_job(
@@ -777,6 +1423,8 @@ def evaluate_job(
 
     run = runs[0]
     target_url = run.get("html_url")
+    if run.get("conclusion") == "action_required":
+        return Decision("pending", GITHUB_APPROVAL_PENDING_DESCRIPTION, target_url)
     jobs = api.list_jobs(run)
     job = job_by_name(jobs, check.job)
     if job is None:
@@ -887,7 +1535,7 @@ def combine_checks(decisions: list[Decision]) -> Decision:
     return Decision("success", "All required checks passed for the current candidate.")
 
 
-def evaluate_pull(api: GateApi, pull: dict[str, Any], review_first: bool) -> Decision:
+def evaluate_pull(api: GateApi, pull: dict[str, Any]) -> Decision:
     if pull.get("state") != "open":
         return Decision("pending", "The pull request is closed; no current candidate is eligible.")
     if pull.get("base", {}).get("ref") != DEFAULT_BRANCH:
@@ -899,21 +1547,24 @@ def evaluate_pull(api: GateApi, pull: dict[str, Any], review_first: bool) -> Dec
         return Decision("pending", "Waiting for GitHub to prepare the current pull request merge revision.", pull.get("html_url"))
 
     event = "pull_request"
-    quick_checks = checks_for_pull(review_first)
+    quick_checks = checks_for_pull()
     decisions = [evaluate_job(api, check, tested_sha, event, pull) for check in quick_checks]
-    if review_first:
-        pending_quick = (
-            next((item for item in decisions if item.state == "pending"), None)
-            if not any(item.state in {"failure", "error"} for item in decisions)
-            else None
+    pending_quick = (
+        next((item for item in decisions if item.state == "pending"), None)
+        if not any(item.state in {"failure", "error"} for item in decisions)
+        else None
+    )
+    if pending_quick is not None:
+        branch_advice = (
+            "" if pending_quick.description == GITHUB_APPROVAL_PENDING_DESCRIPTION
+            else " If its run is done, update the branch."
         )
-        if pending_quick is not None:
-            return Decision(
-                "pending",
-                f"{pending_quick.description} If its run is done, update the branch.",
-                pending_quick.target_url,
-            )
-        decisions.append(evaluate_full_ci(api, pull, tested_sha))
+        return Decision(
+            "pending",
+            f"{pending_quick.description}{branch_advice}",
+            pending_quick.target_url,
+        )
+    decisions.append(evaluate_full_ci(api, pull, tested_sha))
     return combine_checks(decisions)
 
 
@@ -933,7 +1584,6 @@ def evaluate_merge_group(api: GateApi, sha: str) -> Decision:
 def reconcile_pull(
     api: GateApi,
     number: int,
-    review_first: bool,
     expected_head_sha: str | None = None,
     *,
     cancel_obsolete_runs: bool = True,
@@ -957,10 +1607,10 @@ def reconcile_pull(
             if forced_decision is not None:
                 decision = forced_decision
             elif allow_manual_review_recovery:
-                decision = evaluate_pull(api, pull, review_first)
+                decision = evaluate_pull(api, pull)
             else:
                 held_decision = review_signal_hold(api, head_before)
-                decision = held_decision or evaluate_pull(api, pull, review_first)
+                decision = held_decision or evaluate_pull(api, pull)
         except GateError as error:
             decision = Decision(
                 "error",
@@ -1016,6 +1666,8 @@ def reconcile_group(api: GateApi, sha: str) -> Decision:
 
 class GitHubApi:
     def __init__(self, owner: str, repo: str, token: str, api_url: str) -> None:
+        self.owner_name = owner
+        self.repo_name = repo
         self.owner = urllib.parse.quote(owner, safe="")
         self.repo = urllib.parse.quote(repo, safe="")
         self.repository = f"{owner}/{repo}"
@@ -1023,6 +1675,7 @@ class GitHubApi:
         self.api_url = api_url.rstrip("/")
         self.workflow_ids: dict[str, int] = {}
         self.strict_history = False
+        self.request_budget: int | None = None
 
     def request(
         self,
@@ -1031,6 +1684,10 @@ class GitHubApi:
         params: dict[str, Any] | None = None,
         body: dict[str, Any] | None = None,
     ) -> Any:
+        if self.request_budget is not None:
+            if self.request_budget <= 0:
+                raise GateError("Quick reuse evidence exceeded its bounded API query budget")
+            self.request_budget -= 1
         query = urllib.parse.urlencode(params or {})
         url = f"{self.api_url}{path}" + (f"?{query}" if query else "")
         payload = json.dumps(body).encode() if body is not None else None
@@ -1050,10 +1707,15 @@ class GitHubApi:
             with urllib.request.urlopen(request, timeout=30) as response:
                 raw = response.read()
         except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", errors="replace")[:500]
-            raise GateError(f"GitHub API {method} {path} returned {error.code}: {detail}") from error
+            try:
+                detail = error.read().decode("utf-8", errors="replace")[:500]
+            except (OSError, http.client.HTTPException) as body_error:
+                detail = f"error response body unavailable: {body_error}"
+            raise GitHubHttpError(error.code, method, path, detail) from error
         except urllib.error.URLError as error:
             raise GateError(f"GitHub API request failed for {path}: {error.reason}") from error
+        except (OSError, http.client.HTTPException) as error:
+            raise GateError(f"GitHub API request failed for {path}: {error}") from error
         if not raw:
             return None
         try:
@@ -1069,6 +1731,64 @@ class GitHubApi:
         if not isinstance(result, dict):
             raise GateError("GitHub returned an invalid pull request")
         return result
+
+    def get_commit(self, sha: str) -> dict[str, Any]:
+        if not exact_sha(sha):
+            raise GateError("cannot read a commit with an invalid SHA")
+        result = self.request("GET", self.repository_path(f"/git/commits/{sha}"))
+        if not isinstance(result, dict):
+            raise GateError("GitHub returned an invalid commit")
+        return result
+
+    def get_file_blob(self, path: str, ref: str) -> dict[str, Any]:
+        if not path.startswith(".github/workflows/") or not exact_sha(ref):
+            raise GateError("cannot read workflow metadata for an invalid path or revision")
+        encoded_path = "/".join(urllib.parse.quote(part, safe="") for part in path.split("/"))
+        result = self.request(
+            "GET", self.repository_path(f"/contents/{encoded_path}"), {"ref": ref}
+        )
+        if (
+            not isinstance(result, dict)
+            or result.get("type") != "file"
+            or result.get("path") != path
+            or not exact_sha(result.get("sha"))
+            or type(result.get("size")) is not int
+            or not 1 <= result["size"] <= 100_000
+        ):
+            raise GateError(f"GitHub returned invalid workflow metadata for {path}")
+        return result
+
+    def get_file_content(self, path: str, ref: str) -> str:
+        if not path.startswith(".github/workflows/") or not exact_sha(ref):
+            raise GateError("cannot read workflow content for an invalid path or revision")
+        encoded_path = "/".join(urllib.parse.quote(part, safe="") for part in path.split("/"))
+        result = self.request(
+            "GET", self.repository_path(f"/contents/{encoded_path}"), {"ref": ref}
+        )
+        if (
+            not isinstance(result, dict)
+            or result.get("type") != "file"
+            or result.get("path") != path
+            or not exact_sha(result.get("sha"))
+            or type(result.get("size")) is not int
+            or not 1 <= result["size"] <= 100_000
+            or result.get("encoding") != "base64"
+            or not isinstance(result.get("content"), str)
+        ):
+            raise GateError(f"GitHub returned invalid workflow content for {path}")
+        try:
+            encoded = re.sub(r"[ \t\r\n]", "", result["content"])
+            content = base64.b64decode(encoded, validate=True)
+        except ValueError as error:
+            raise GateError(f"GitHub returned invalid workflow content for {path}") from error
+        blob_header = f"blob {len(content)}\0".encode("ascii")
+        digest = hashlib.sha1(blob_header + content, usedforsecurity=False).hexdigest()
+        if len(content) != result["size"] or digest != result["sha"]:
+            raise GateError(f"GitHub returned mismatched workflow content for {path}")
+        try:
+            return content.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise GateError(f"GitHub returned non-text workflow content for {path}") from error
 
     def list_pull_requests_for_commit(self, sha: str) -> list[dict[str, Any]]:
         path_sha = urllib.parse.quote(sha, safe="")
@@ -1096,6 +1816,115 @@ class GitHubApi:
             raise GateError(f"GitHub returned an invalid trusted workflow identity for {workflow}")
         self.workflow_ids[workflow] = result["id"]
         return result["id"]
+
+    def list_merged_cleanup_runs(self, workflow: str, branch: str, status: str) -> list[dict[str, Any]]:
+        path = self.repository_path(
+            f"/actions/workflows/{urllib.parse.quote(workflow, safe='')}/runs"
+        )
+        return self.list_pages(
+            path,
+            {"event": "pull_request", "branch": branch, "status": status},
+            array_key="workflow_runs",
+            strict=True,
+        )
+
+    def get_workflow_run(self, run_id: int) -> dict[str, Any]:
+        if not positive_id(run_id):
+            raise GateError("cannot read an invalid workflow run ID")
+        result = self.request("GET", self.repository_path(f"/actions/runs/{run_id}"))
+        if not isinstance(result, dict):
+            raise GateError("GitHub returned an invalid workflow run")
+        return result
+
+    def list_jobs_for_attempt(self, run_id: int, attempt: int) -> list[dict[str, Any]]:
+        if not positive_id(run_id) or not positive_id(attempt) or attempt > 20:
+            raise GateError("cannot read an invalid workflow attempt")
+        path = self.repository_path(f"/actions/runs/{run_id}/attempts/{attempt}/jobs")
+        jobs = self.list_pages(path, {}, array_key="jobs", strict=True)
+        ids = [job.get("id") for job in jobs]
+        if not all(positive_id(job_id) for job_id in ids) or len(set(ids)) != len(ids):
+            raise GateError("GitHub returned invalid or repeated attempt jobs")
+        return jobs
+
+    def list_open_pull_requests_for_head(self, owner: str, branch: str) -> list[dict[str, Any]]:
+        if not owner or not branch:
+            raise GateError("cannot check an invalid source branch")
+        return self.list_pages(
+            self.repository_path("/pulls"),
+            {"state": "open", "head": f"{owner}:{branch}"},
+        )
+
+    def get_source_repository(self, repository_id: int) -> dict[str, Any]:
+        if not positive_id(repository_id):
+            raise GateError("cannot read an invalid source repository ID")
+        result = self.request("GET", f"/repositories/{repository_id}")
+        if not isinstance(result, dict):
+            raise GateError("GitHub returned an invalid source repository")
+        return result
+
+    def get_source_branch_sha(self, owner: str, repo: str, branch: str) -> str:
+        owner_path = urllib.parse.quote(owner, safe="")
+        repo_path = urllib.parse.quote(repo, safe="")
+        branch_path = urllib.parse.quote(branch, safe="")
+        result = self.request(
+            "GET", f"/repos/{owner_path}/{repo_path}/branches/{branch_path}"
+        )
+        sha = ((result.get("commit") or {}).get("sha") if isinstance(result, dict) else None)
+        if not exact_sha(sha):
+            raise GateError("GitHub returned an invalid source branch head")
+        return sha
+
+    def get_commit(self, sha: str) -> dict[str, Any]:
+        if not exact_sha(sha):
+            raise GateError("cannot read an invalid commit SHA")
+        result = self.request("GET", self.repository_path(f"/commits/{sha}"))
+        if not isinstance(result, dict) or result.get("sha") != sha:
+            raise GateError("GitHub returned an invalid commit")
+        return result
+
+    def is_commit_on_main(self, sha: str) -> bool:
+        if not exact_sha(sha):
+            return False
+        result = self.request(
+            "GET", self.repository_path(f"/compare/{sha}...{DEFAULT_BRANCH}")
+        )
+        return (
+            isinstance(result, dict)
+            and result.get("status") in ("ahead", "identical")
+            and (result.get("base_commit") or {}).get("sha") == sha
+        )
+
+    def get_blob_id(self, path: str, sha: str) -> str:
+        if path not in CLEANUP_SAFE_DEFINITION_BLOBS or not exact_sha(sha):
+            raise GateError("cannot read an unaudited workflow definition")
+        encoded_path = urllib.parse.quote(path, safe="/")
+        result = self.request(
+            "GET", self.repository_path(f"/contents/{encoded_path}"), {"ref": sha}
+        )
+        blob = result.get("sha") if isinstance(result, dict) and result.get("type") == "file" else None
+        if not exact_sha(blob):
+            raise GateError("GitHub returned an invalid workflow definition blob")
+        return blob
+
+    def get_commit_signature(self, sha: str) -> dict[str, Any]:
+        if not exact_sha(sha):
+            raise GateError("cannot attribute an invalid commit signature")
+        result = self.request(
+            "POST",
+            "/graphql",
+            body={
+                "query": CLEANUP_SIGNATURE_QUERY,
+                "variables": {"owner": self.owner_name, "name": self.repo_name, "oid": sha},
+            },
+        )
+        if not isinstance(result, dict) or result.get("errors"):
+            raise GateError("GitHub could not attribute the tested merge signature")
+        repository = (result.get("data") or {}).get("repository")
+        commit = (repository or {}).get("object") if isinstance(repository, dict) else None
+        if not isinstance(commit, dict) or commit.get("oid") != sha:
+            raise GateError("GitHub returned an invalid tested merge signature")
+        signature = commit.get("signature")
+        return signature if isinstance(signature, dict) else {}
 
     def list_pull_request_files(self, number: int) -> list[dict[str, Any]]:
         return self.list_pages(self.repository_path(f"/pulls/{number}/files"), {})
@@ -1320,6 +2149,460 @@ def observe_obsolete(api: GitHubApi, event: dict[str, Any]) -> list[tuple[int, i
         print(f"Observe only PR {number} {workflow} head {run['head_sha']} "
               f"run {run['id']} attempt {run['run_attempt']}")
     return [(run["id"], run["run_attempt"]) for _, run in selected]
+
+
+def merged_cleanup_snapshot(pull: dict[str, Any]) -> tuple[Any, ...]:
+    base = pull.get("base") if isinstance(pull.get("base"), dict) else {}
+    head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    base_repo = base.get("repo") if isinstance(base.get("repo"), dict) else {}
+    head_repo = head.get("repo") if isinstance(head.get("repo"), dict) else {}
+    owner = head_repo.get("owner") if isinstance(head_repo.get("owner"), dict) else {}
+    return (
+        pull.get("number"), pull.get("state"), base.get("ref"), base.get("sha"),
+        base_repo.get("id"), base_repo.get("full_name"), head.get("ref"), head.get("sha"),
+        head_repo.get("id"), head_repo.get("full_name"), owner.get("login"),
+        pull.get("closed_at"), pull.get("merged"), pull.get("merged_at"),
+        pull.get("merge_commit_sha"),
+    )
+
+
+def cleanup_time(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def merged_cleanup_context(
+    api: GitHubApi, event: dict[str, Any], now: datetime
+) -> tuple[dict[str, Any], datetime, str, str] | None:
+    event_pull = event.get("pull_request")
+    if event.get("action") != "closed" or not isinstance(event_pull, dict):
+        return None
+    number = event_pull.get("number")
+    if not positive_id(number) or api.repository != CANONICAL_REPOSITORY:
+        return None
+    pull = api.get_pull(number)
+    if merged_cleanup_snapshot(event_pull) != merged_cleanup_snapshot(pull):
+        return None
+
+    base = pull.get("base") if isinstance(pull.get("base"), dict) else {}
+    head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    base_repo = base.get("repo") if isinstance(base.get("repo"), dict) else {}
+    head_repo = head.get("repo") if isinstance(head.get("repo"), dict) else {}
+    owner = head_repo.get("owner") if isinstance(head_repo.get("owner"), dict) else {}
+    owner_name = owner.get("login")
+    source_name = head_repo.get("name")
+    merged_at = cleanup_time(pull.get("merged_at"))
+    closed_at = cleanup_time(pull.get("closed_at"))
+    if (
+        pull.get("state") != "closed"
+        or pull.get("merged") is not True
+        or base.get("ref") != DEFAULT_BRANCH
+        or base_repo.get("id") != CANONICAL_REPOSITORY_ID
+        or base_repo.get("full_name") != CANONICAL_REPOSITORY
+        or not exact_sha(base.get("sha"))
+        or not exact_sha(head.get("sha"))
+        or not positive_id(head_repo.get("id"))
+        or not isinstance(head.get("ref"), str) or not head["ref"]
+        or not isinstance(owner_name, str) or not owner_name
+        or not isinstance(source_name, str) or not source_name
+        or head_repo.get("full_name") != f"{owner_name}/{source_name}"
+        or not exact_sha(pull.get("merge_commit_sha"))
+        or merged_at is None or closed_at is None
+        or closed_at < merged_at
+        or now.tzinfo is None
+        or now.astimezone(timezone.utc) < merged_at
+        or now.astimezone(timezone.utc) - merged_at > MERGED_CLEANUP_MAX_AGE
+    ):
+        return None
+
+    merge_commit = api.get_commit(pull["merge_commit_sha"])
+    parents = merge_commit.get("parents") if isinstance(merge_commit.get("parents"), list) else []
+    if not parents or not isinstance(parents[0], dict) or parents[0].get("sha") != base["sha"]:
+        return None
+    if not api.is_commit_on_main(pull["merge_commit_sha"]):
+        return None
+
+    try:
+        source_repo = api.get_source_repository(head_repo["id"])
+    except GitHubHttpError as error:
+        if error.status_code != 404:
+            raise
+        cleanup_context_receipt(number, "source-repository-unavailable")
+        return None
+    source_owner = source_repo.get("owner") if isinstance(source_repo.get("owner"), dict) else {}
+    if (
+        source_repo.get("id") != head_repo["id"]
+        or source_repo.get("name") != source_name
+        or source_repo.get("full_name") != f"{owner_name}/{source_name}"
+        or source_owner.get("login") != owner_name
+        or source_repo.get("archived") is not False
+    ):
+        return None
+    try:
+        source_sha = api.get_source_branch_sha(owner_name, source_name, head.get("ref"))
+    except GitHubHttpError as error:
+        if error.status_code != 404:
+            raise
+        cleanup_context_receipt(number, "source-branch-unavailable")
+        return None
+    if source_sha != head.get("sha") or api.list_open_pull_requests_for_head(owner_name, head.get("ref")):
+        return None
+    return pull, merged_at, owner_name, source_name
+
+
+def cleanup_run_identity(run: dict[str, Any]) -> str:
+    fields = (
+        "id", "run_attempt", "event", "workflow_id", "path", "head_sha", "head_branch",
+        "head_repository", "repository", "pull_requests", "created_at", "run_started_at",
+    )
+    return json.dumps({key: run.get(key) for key in fields}, sort_keys=True, separators=(",", ":"))
+
+
+def cleanup_jobs_are_hosted(jobs: list[dict[str, Any]]) -> bool:
+    if not jobs:
+        return False
+    seen = set()
+    for job in jobs:
+        if not isinstance(job, dict) or not positive_id(job.get("id")) or job["id"] in seen:
+            return False
+        seen.add(job["id"])
+        status = job.get("status")
+        if status == "completed":
+            continue
+        if status not in ("queued", "pending", "in_progress"):
+            return False
+        labels = job.get("labels")
+        if (
+            not isinstance(labels, list)
+            or len(labels) != 1
+            or not all(isinstance(label, str) for label in labels)
+            or not set(labels).issubset(GITHUB_HOSTED_RUNNER_LABELS)
+        ):
+            return False
+        runner_name = job.get("runner_name")
+        assigned = isinstance(runner_name, str) and bool(runner_name)
+        if runner_name is not None and not isinstance(runner_name, str):
+            return False
+        if assigned:
+            if job.get("runner_group_name") != "GitHub Actions" or job.get("runner_group_id") != 0:
+                return False
+        elif job.get("runner_group_name") not in (None, "") or job.get("runner_group_id") not in (None, 0):
+            return False
+    return True
+
+
+def tested_revision_from_jobs(jobs: list[dict[str, Any]]) -> str | None:
+    revisions = []
+    for job in jobs:
+        steps = job.get("steps") if isinstance(job, dict) else None
+        if steps is None:
+            continue
+        if not isinstance(steps, list):
+            return None
+        for step in steps:
+            if not isinstance(step, dict):
+                return None
+            name = step.get("name")
+            if isinstance(name, str) and name.startswith(CANDIDATE_REVISION_STEP_PREFIX):
+                revision = name.removeprefix(CANDIDATE_REVISION_STEP_PREFIX)
+                if (
+                    not exact_sha(revision)
+                    or step.get("status") != "completed"
+                    or step.get("conclusion") != "success"
+                ):
+                    return None
+                revisions.append(revision)
+    unique = set(revisions)
+    return next(iter(unique)) if len(unique) == 1 else None
+
+
+def verified_cleanup_test_merge(
+    api: GitHubApi, sha: str, base_sha: str, head_sha: str
+) -> bool:
+    if not exact_sha(sha):
+        return False
+    commit = api.get_commit(sha)
+    parents = commit.get("parents") if isinstance(commit.get("parents"), list) else []
+    parent_shas = [parent.get("sha") for parent in parents if isinstance(parent, dict)]
+    verification = (commit.get("commit") or {}).get("verification")
+    if (
+        commit.get("sha") != sha
+        or parent_shas != [base_sha, head_sha]
+        or not isinstance(verification, dict)
+        or verification.get("verified") is not True
+        or verification.get("reason") != "valid"
+    ):
+        return False
+    signature = api.get_commit_signature(sha)
+    signer = signature.get("signer") if isinstance(signature.get("signer"), dict) else {}
+    if (
+        signature.get("isValid") is not True
+        or signature.get("state") != "VALID"
+        or signer.get("login") != "web-flow"
+    ):
+        return False
+    return all(
+        api.get_blob_id(path, sha) == expected
+        for path, expected in CLEANUP_SAFE_DEFINITION_BLOBS.items()
+    )
+
+
+def cleanup_job_accounting(
+    jobs: list[dict[str, Any]], merged_at: datetime, through: datetime
+) -> tuple[int, float | None]:
+    queued = 0
+    occupied_seconds = 0.0
+    unknown_occupancy = False
+    through = through.astimezone(timezone.utc)
+    for job in jobs:
+        status = job.get("status")
+        runner = job.get("runner_name")
+        assigned = isinstance(runner, str) and bool(runner)
+        if status in ("queued", "pending"):
+            queued += 1
+            continue
+        if status not in ("in_progress", "completed") or not assigned:
+            continue
+        started = cleanup_time(job.get("started_at"))
+        completed = cleanup_time(job.get("completed_at")) if status == "completed" else through
+        if started is None or completed is None:
+            unknown_occupancy = True
+            continue
+        start = max(started, merged_at)
+        end = min(completed, through)
+        if end > start:
+            occupied_seconds += (end - start).total_seconds()
+    occupied_minutes = None if unknown_occupancy else round(occupied_seconds / 60, 1)
+    return queued, occupied_minutes
+
+
+def cleanup_receipt(
+    decision: str, number: int, workflow: str, run_id: int, attempt: int, reason: str,
+    *, queued_jobs: int | None = None, occupied_runner_minutes: float | None = None,
+) -> None:
+    value: dict[str, Any] = {
+        "attempt": attempt,
+        "decision": decision,
+        "pr": number,
+        "reason": reason,
+        "run": run_id,
+        "workflow": workflow,
+    }
+    if queued_jobs is not None:
+        value["queued_jobs"] = queued_jobs
+        value["occupied_runner_minutes_after_merge"] = occupied_runner_minutes
+    print(json.dumps(value, separators=(",", ":"), sort_keys=True))
+
+
+def cleanup_context_receipt(number: int, reason: str) -> None:
+    value = {
+        "decision": "excluded",
+        "pr": number,
+        "reason": reason,
+        "workflow": "merged-direct",
+    }
+    print(json.dumps(value, separators=(",", ":"), sort_keys=True))
+
+
+def merged_direct_target_reason(
+    api: GitHubApi,
+    pull: dict[str, Any],
+    merged_at: datetime,
+    workflow: str,
+    workflow_id: int,
+    run: dict[str, Any],
+    now: datetime,
+) -> tuple[str | None, str | None, list[dict[str, Any]]]:
+    if run.get("status") not in ("queued", "pending", "in_progress"):
+        return "terminal", None, []
+    if run.get("head_sha") != pull["head"]["sha"]:
+        return "superseded-head", None, []
+    started = cleanup_time(run.get("run_started_at"))
+    created = cleanup_time(run.get("created_at"))
+    if created is None or started is None or created >= merged_at or started >= merged_at:
+        return "post-merge-attempt", None, []
+    if not cleanup_candidate(api, pull, workflow, workflow_id, run):
+        return "run-identity", None, []
+    jobs = api.list_jobs_for_attempt(run["id"], run["run_attempt"])
+    if not cleanup_jobs_are_hosted(jobs):
+        return "runner-provenance", None, jobs
+    tested_sha = tested_revision_from_jobs(jobs)
+    if tested_sha is None:
+        return "tested-revision", None, jobs
+    if not verified_cleanup_test_merge(api, tested_sha, pull["base"]["sha"], pull["head"]["sha"]):
+        return "definition-provenance", None, jobs
+    return None, tested_sha, jobs
+
+
+def select_merged_direct_targets(
+    api: GitHubApi, event: dict[str, Any], now: datetime
+) -> list[MergedCleanupTarget]:
+    context = merged_cleanup_context(api, event, now)
+    if context is None:
+        return []
+    pull, merged_at, _source_owner, _source_name = context
+    number = pull["number"]
+    seen: set[int] = set()
+    inventory: list[tuple[str, int, dict[str, Any]]] = []
+    for workflow in MERGED_CLEANUP_WORKFLOWS:
+        workflow_id = api.get_workflow_id(workflow)
+        for status in ("queued", "pending", "in_progress"):
+            for run in api.list_merged_cleanup_runs(workflow, pull["head"]["ref"], status):
+                run_id = run.get("id")
+                if not positive_id(run_id) or run_id in seen or run.get("status") != status:
+                    raise GateError("Invalid or changing merged cleanup inventory")
+                seen.add(run_id)
+                if len(seen) > MERGED_CLEANUP_MAX_RUNS:
+                    raise GateError("Merged cleanup inventory exceeded the bounded candidate limit")
+                inventory.append((workflow, workflow_id, run))
+
+    selected = []
+    for workflow, workflow_id, run in inventory:
+        reason, tested_sha, jobs = merged_direct_target_reason(
+            api, pull, merged_at, workflow, workflow_id, run, now
+        )
+        if reason is not None or tested_sha is None:
+            cleanup_receipt("excluded", number, workflow, run["id"], run.get("run_attempt", 0), reason or "unknown")
+            continue
+        queued_jobs, occupied = cleanup_job_accounting(jobs, merged_at, now)
+        target = MergedCleanupTarget(
+            workflow=workflow,
+            workflow_id=workflow_id,
+            run=copy.deepcopy(run),
+            tested_sha=tested_sha,
+            pull_snapshot=merged_cleanup_snapshot(pull),
+            queued_jobs=queued_jobs,
+            occupied_runner_minutes=occupied,
+        )
+        selected.append(target)
+        cleanup_receipt(
+            "proposed", number, workflow, target.run_id, target.attempt, "verified",
+            queued_jobs=queued_jobs, occupied_runner_minutes=occupied,
+        )
+    return selected
+
+
+def recheck_merged_direct_target(
+    api: GitHubApi, event: dict[str, Any], target: MergedCleanupTarget, now: datetime
+) -> tuple[bool, str]:
+    context = merged_cleanup_context(api, event, now)
+    if context is None:
+        return False, "pull-or-provenance-drift"
+    pull, merged_at, _source_owner, _source_name = context
+    if merged_cleanup_snapshot(pull) != target.pull_snapshot:
+        return False, "pull-drift"
+    reason, tested_sha, _jobs = merged_direct_target_reason(
+        api, pull, merged_at, target.workflow, target.workflow_id, target.run, now
+    )
+    if reason is not None or tested_sha != target.tested_sha:
+        return False, reason or "tested-revision-drift"
+
+    final_context = merged_cleanup_context(api, event, now)
+    if final_context is None:
+        return False, "pull-or-provenance-drift"
+    final_pull, _final_merged_at, _source_owner, _source_name = final_context
+    if merged_cleanup_snapshot(final_pull) != target.pull_snapshot:
+        return False, "pull-drift"
+
+    latest = api.get_workflow_run(target.run_id)
+    if cleanup_run_identity(latest) != cleanup_run_identity(target.run):
+        return False, "attempt-drift"
+    if latest.get("status") not in ("queued", "pending", "in_progress"):
+        return False, "attempt-terminal"
+    return True, "verified"
+
+
+def merged_cleanup_readback(
+    api: GitHubApi, event: dict[str, Any], target: MergedCleanupTarget
+) -> str:
+    event_pull = event.get("pull_request")
+    if not isinstance(event_pull, dict) or not positive_id(event_pull.get("number")):
+        return "pull-unavailable"
+    pull = api.get_pull(event_pull["number"])
+    latest = api.get_workflow_run(target.run_id)
+    if merged_cleanup_snapshot(pull) != target.pull_snapshot:
+        return "pull-drift"
+    if cleanup_run_identity(latest) != cleanup_run_identity(target.run):
+        return "attempt-drift"
+    if latest.get("status") != "completed":
+        return "unconfirmed"
+    jobs = api.list_jobs_for_attempt(target.run_id, target.attempt)
+    if (
+        latest.get("status") == "completed"
+        and latest.get("conclusion") == "cancelled"
+        and jobs
+        and all(isinstance(job, dict) and job.get("status") == "completed" for job in jobs)
+    ):
+        return "confirmed"
+    if latest.get("status") == "completed":
+        return "conflict"
+    return "unconfirmed"
+
+
+def cancel_merged_direct_targets(
+    api: GitHubApi, event: dict[str, Any], now: datetime | None = None
+) -> None:
+    def current_time() -> datetime:
+        return now if now is not None else datetime.now(timezone.utc)
+
+    targets = select_merged_direct_targets(api, event, current_time())
+    for target in targets:
+        ready, reason = recheck_merged_direct_target(api, event, target, current_time())
+        if not ready:
+            cleanup_receipt(
+                "skipped", target.pull_snapshot[0], target.workflow, target.run_id,
+                target.attempt, reason,
+            )
+            break
+
+        request_error: GateError | None = None
+        try:
+            api.cancel_workflow_run(target.run_id)
+        except GateError as error:
+            request_error = error
+
+        max_polls = MERGED_CLEANUP_READBACK_MAX_POLLS
+        if isinstance(request_error, GitHubHttpError) and request_error.status_code == 409:
+            max_polls = 1
+        readback = "readback-unavailable"
+        for poll in range(max_polls):
+            try:
+                readback = merged_cleanup_readback(api, event, target)
+            except GateError:
+                readback = "readback-unavailable"
+            if readback != "unconfirmed":
+                break
+            if poll + 1 < max_polls:
+                time.sleep(MERGED_CLEANUP_READBACK_INTERVAL_SECONDS)
+        if readback == "confirmed":
+            cleanup_receipt(
+                "confirmed", target.pull_snapshot[0], target.workflow, target.run_id,
+                target.attempt, "terminal-cancelled",
+            )
+            continue
+
+        if isinstance(request_error, GitHubHttpError) and request_error.status_code == 409:
+            outcome = "conflict"
+        elif request_error is not None or readback in (
+            "attempt-drift", "pull-drift", "readback-unavailable", "pull-unavailable"
+        ):
+            outcome = "unknown"
+        elif readback == "conflict":
+            outcome = "conflict"
+        else:
+            outcome = "requested"
+        cleanup_receipt(
+            outcome, target.pull_snapshot[0], target.workflow, target.run_id,
+            target.attempt, readback,
+        )
+        break
 
 
 def find_pull_numbers(api: GateApi, run: dict[str, Any]) -> list[int]:
@@ -1562,6 +2845,19 @@ def current_request(api: GitHubApi, event_pull: dict[str, Any], tested_sha: str)
     )
 
 
+def current_request_without_optional_budget(
+    api: GateApi, event_pull: dict[str, Any], tested_sha: str
+) -> bool:
+    if not hasattr(api, "request_budget"):
+        return current_request(api, event_pull, tested_sha)
+    previous_budget = api.request_budget
+    api.request_budget = None
+    try:
+        return current_request(api, event_pull, tested_sha)
+    finally:
+        api.request_budget = previous_budget
+
+
 def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str) -> Decision:
     stale = Decision("pending", "Candidate or label changed. Confirm the current revision and its quick checks.")
     if not exact_sha(tested_sha) or not current_request(api, pull, tested_sha):
@@ -1572,7 +2868,7 @@ def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str) -> De
     if len(parents) != 2 or parents[1] != pull["head"]["sha"]:
         return stale
 
-    for check in checks_for_pull(True):
+    for check in checks_for_pull():
         decision = evaluate_job(api, check, tested_sha, "pull_request", pull)
         if decision.state != "success":
             return decision
@@ -1582,19 +2878,172 @@ def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str) -> De
 
 
 def report_admission(api: GitHubApi, event: dict[str, Any]) -> None:
+    pull = event.get("pull_request") if isinstance(event.get("pull_request"), dict) else {}
+    tested_sha = os.environ.get("GITHUB_SHA", "")
     try:
-        decision = quick_admission(api, event["pull_request"], os.environ["GITHUB_SHA"])
+        decision = quick_admission(api, pull, tested_sha)
     except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
         decision = Decision("pending", "Quick-check evidence is unavailable or ambiguous. Inspect the run history.")
     admitted = decision.state == "success"
+    locators: dict[str, dict[str, Any] | None] = {"backend": None, "frontend": None}
+    has_query_budget = hasattr(api, "request_budget")
+    previous_query_budget = getattr(api, "request_budget", None)
+    admission_run_id = parse_positive_id(os.environ.get("GITHUB_RUN_ID"))
+    admission_attempt = parse_positive_id(os.environ.get("GITHUB_RUN_ATTEMPT"))
+    if admitted and has_query_budget:
+        api.request_budget = MAX_QUICK_REUSE_QUERIES
+    try:
+        if admitted:
+            for kind in locators:
+                try:
+                    locators[kind] = bind_quick_reuse_locator(
+                        quick_reuse_locator(api, pull, tested_sha, kind),
+                        admission_run_id,
+                        admission_attempt,
+                    )
+                except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
+                    locators[kind] = None
+            try:
+                if not current_request_without_optional_budget(api, pull, tested_sha):
+                    decision = Decision("pending", "Candidate or label changed while optional reuse evidence was being read.")
+                    admitted = False
+                    locators = {"backend": None, "frontend": None}
+                else:
+                    for kind, original in tuple(locators.items()):
+                        if original is None:
+                            continue
+                        try:
+                            current = bind_quick_reuse_locator(
+                                quick_reuse_locator(api, pull, tested_sha, kind),
+                                admission_run_id,
+                                admission_attempt,
+                            )
+                        except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
+                            current = None
+                        if current != original:
+                            locators[kind] = None
+                    if admitted and not current_request_without_optional_budget(api, pull, tested_sha):
+                        decision = Decision("pending", "Candidate or label changed while optional reuse evidence was being read.")
+                        admitted = False
+                        locators = {"backend": None, "frontend": None}
+            except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
+                decision = Decision("pending", "Candidate changed or could not be rechecked before admission completed.")
+                admitted = False
+                locators = {"backend": None, "frontend": None}
+    finally:
+        if has_query_budget:
+            api.request_budget = previous_query_budget
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
         print(f"admit={'true' if admitted else 'false'}", file=output)
+        for kind, locator in locators.items():
+            encoded = json.dumps(locator, separators=(",", ":")) if locator is not None else ""
+            print(f"reuse_{kind}={encoded}", file=output)
     message = decision.description
     if not admitted:
         message += (" Full CI starts by itself once all six quick checks pass, while run-full-ci stays on the PR."
                     " If passed checks cover an older test merge, update the PR branch.")
     print(message)
     write_summary(Decision(decision.state, message, decision.target_url), "Full CI quick prerequisites")
+
+
+def parse_positive_id(value: Any) -> int | None:
+    if isinstance(value, str) and value.isdecimal():
+        value = int(value)
+    return value if positive_id(value) else None
+
+
+def fresh_quick_reuse_decision(decision: dict[str, str]) -> dict[str, str]:
+    return {
+        **decision,
+        "mode": "fresh",
+        "reused": "false",
+        "admission_run_id": "",
+        "admission_attempt": "",
+        "producer_run_id": "",
+        "producer_job_id": "",
+        "producer_attempt": "",
+        "input_key": "",
+    }
+
+
+def revalidate_quick_reuse_decision(
+    api: GateApi,
+    kind: str,
+    event: dict[str, Any],
+    tested_sha: str,
+    decision: dict[str, str],
+) -> dict[str, str]:
+    if decision.get("mode") != "reused":
+        return decision
+    event_pull = event.get("pull_request") if isinstance(event.get("pull_request"), dict) else {}
+    has_query_budget = hasattr(api, "request_budget")
+    previous_budget = getattr(api, "request_budget", None)
+    try:
+        if not current_request_without_optional_budget(api, event_pull, tested_sha):
+            return fresh_quick_reuse_decision(decision)
+        if has_query_budget:
+            api.request_budget = MAX_QUICK_REUSE_QUERIES
+        current = quick_reuse_locator(api, event_pull, tested_sha, kind)
+        if current is None or (
+            decision["producer_run_id"] != str(current.get("run_id"))
+            or decision["producer_job_id"] != str(current.get("job_id"))
+            or decision["producer_attempt"] != str(current.get("attempt"))
+            or decision["input_key"] != current.get("input_key")
+        ):
+            return fresh_quick_reuse_decision(decision)
+        if not current_request_without_optional_budget(api, event_pull, tested_sha):
+            return fresh_quick_reuse_decision(decision)
+        return decision
+    except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
+        return fresh_quick_reuse_decision(decision)
+    finally:
+        if has_query_budget:
+            api.request_budget = previous_budget
+
+
+def report_quick_reuse_consumer(api: GateApi, kind: str, event: dict[str, Any]) -> None:
+    tested_sha = os.environ.get("GITHUB_SHA", "")
+    try:
+        merge_parents = subprocess.check_output(
+            ["git", "show", "-s", "--format=%P", "HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip().split()
+    except (OSError, subprocess.SubprocessError):
+        merge_parents = []
+    try:
+        plan = json.loads(os.environ.get("QUICK_REUSE_PLAN", ""))
+    except json.JSONDecodeError:
+        plan = {}
+    runner_key = "static_checks_runner" if kind == "backend" else "frontend_runner"
+    decision = quick_reuse_consumer_decision(
+        kind=kind,
+        locator_json=os.environ.get("QUICK_REUSE_LOCATOR", ""),
+        full_suite=os.environ.get("INPUT_FULL_SUITE") == "true",
+        event_name=os.environ.get("GITHUB_EVENT_NAME", ""),
+        workflow_ref=os.environ.get("GITHUB_WORKFLOW_REF", ""),
+        repository=os.environ.get("GITHUB_REPOSITORY", ""),
+        event=event,
+        run_required=os.environ.get("RUN_REQUIRED", ""),
+        full_required=os.environ.get("FULL_REQUIRED", ""),
+        plan_runner=plan.get(runner_key) if isinstance(plan, dict) else "",
+        runner_os=os.environ.get("RUNNER_OS", ""),
+        runner_arch=os.environ.get("RUNNER_ARCH", ""),
+        image_digest=os.environ.get("QUICK_REUSE_IMAGE_DIGEST", ""),
+        baseline_sha=os.environ.get("QUICK_REUSE_BASELINE_SHA", ""),
+        tested_sha=tested_sha,
+        merge_parents=merge_parents,
+        run_id=parse_positive_id(os.environ.get("GITHUB_RUN_ID")) or 0,
+        run_attempt=parse_positive_id(os.environ.get("GITHUB_RUN_ATTEMPT")) or 0,
+    )
+    decision = revalidate_quick_reuse_decision(api, kind, event, tested_sha, decision)
+    if not os.environ.get("GITHUB_OUTPUT"):
+        raise GateError("GitHub output path is unavailable")
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        for key, value in decision.items():
+            print(f"{key}={value}", file=output)
+    if decision["mode"] == "fresh" and os.environ.get("INPUT_FULL_SUITE") == "true":
+        print("Quick reuse miss: this full suite will execute the static leaf.")
 
 
 def waiting_full_ci_run(api: GateApi, pull: dict[str, Any], tested_sha: str) -> dict[str, Any] | None:
@@ -1622,7 +3071,7 @@ def waiting_full_ci_run(api: GateApi, pull: dict[str, Any], tested_sha: str) -> 
 
 def find_waiting_run(api: GitHubApi, event_run: dict[str, Any]) -> tuple[int, int] | None:
     """Select the exact run attempt to start after a verification workflow completes."""
-    checks = checks_for_pull(True)
+    checks = checks_for_pull()
     path = workflow_path(event_run.get("path"), repository_name(api))
     names = {FULL_CI_WORKFLOW, *(check.workflow for check in checks)}
     if event_run.get("event") != "pull_request" or path not in {f".github/workflows/{name}" for name in names}:
@@ -1660,6 +3109,22 @@ def find_waiting_run(api: GitHubApi, event_run: dict[str, Any]) -> tuple[int, in
 
 def main() -> int:
     event_path = os.environ.get("GITHUB_EVENT_PATH")
+    if len(sys.argv) == 3 and sys.argv[1] == "--quick-reuse-consumer":
+        if not event_path or sys.argv[2] not in QUICK_REUSE_PRODUCERS:
+            raise GateError("missing GitHub event or quick reuse kind")
+        repository = os.environ.get("GITHUB_REPOSITORY", "")
+        token = os.environ.get("GITHUB_TOKEN")
+        if "/" not in repository or not token:
+            raise GateError("missing GitHub repository or token context")
+        try:
+            event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise GateError("GitHub event payload is unavailable or invalid") from error
+        owner, repo = repository.split("/", 1)
+        api = GitHubApi(owner, repo, token, os.environ.get("GITHUB_API_URL", "https://api.github.com"))
+        report_quick_reuse_consumer(api, sys.argv[2], event)
+        return 0
+
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("GITHUB_TOKEN")
     if not event_path or "/" not in repository or not token:
@@ -1671,7 +3136,6 @@ def main() -> int:
     owner, repo = repository.split("/", 1)
     api = GitHubApi(owner, repo, token, os.environ.get("GITHUB_API_URL", "https://api.github.com"))
     event_name = os.environ.get("GITHUB_EVENT_NAME", "")
-    review_first = os.environ.get("KANDEV_REVIEW_FIRST_CI") == "true"
     server_url = os.environ.get("GITHUB_SERVER_URL", "https://github.com").rstrip("/")
     review_pull_number = review_signal_pull_number(
         os.environ.get("GITHUB_REVIEW_SIGNAL_PULL_NUMBER")
@@ -1689,7 +3153,7 @@ def main() -> int:
 
     if sys.argv[1:] == ["--find-waiting-run"]:
         event_run = event_workflow_run(event)
-        if not review_first or event_name != "workflow_run" or event_run is None:
+        if event_name != "workflow_run" or event_run is None:
             return 0
         api.strict_history = True
         found = find_waiting_run(api, event_run)
@@ -1702,6 +3166,23 @@ def main() -> int:
         if event_name != "pull_request_target" or os.environ.get("KANDEV_PR_CLEANUP") != "observe":
             raise GateError("PR cleanup observation is disabled")
         observe_obsolete(api, event)
+        return 0
+
+    if sys.argv[1:] == ["--cancel-merged-direct"]:
+        pull_event = event.get("pull_request")
+        event_base = pull_event.get("base") if isinstance(pull_event, dict) else None
+        if (
+            event_name != "pull_request_target"
+            or event.get("action") != "closed"
+            or os.environ.get("KANDEV_PR_CLEANUP") != "merged-direct"
+            or not isinstance(pull_event, dict)
+            or not isinstance(event_base, dict)
+            or pull_event.get("merged") is not True
+            or event_base.get("ref") != DEFAULT_BRANCH
+        ):
+            raise GateError("merged direct cleanup is disabled or the close event is ineligible")
+        api.strict_history = True
+        cancel_merged_direct_targets(api, event)
         return 0
 
     if sys.argv[1:] == ["--cancel-obsolete"]:
@@ -1743,7 +3224,6 @@ def main() -> int:
         decision = reconcile_pull(
             api,
             number,
-            review_first,
             expected_status_target,
             cancel_obsolete_runs=False,
         )
@@ -1780,7 +3260,6 @@ def main() -> int:
             decision = reconcile_pull(
                 api,
                 number,
-                review_first,
                 expected_status_target,
                 cancel_obsolete_runs=False,
                 forced_decision=(
@@ -1818,7 +3297,6 @@ def main() -> int:
                 decision = reconcile_pull(
                     api,
                     number,
-                    review_first,
                     expected_status_target,
                     cancel_obsolete_runs=False,
                 )
@@ -1828,7 +3306,6 @@ def main() -> int:
             decision = reconcile_pull(
                 api,
                 number,
-                review_first,
                 expected_status_target,
                 cancel_obsolete_runs=False,
                 allow_manual_review_recovery=True,

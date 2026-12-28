@@ -6,8 +6,10 @@ import {
   expectMermaidMessageUnchanged,
   expectMermaidRecovery,
   expectMermaidDiagramFitsViewport,
+  expectFullDiagramHeight,
   GLUED_MERMAID_MESSAGE,
   seedTaskWithWideMermaidMessage,
+  TALL_MERMAID_MESSAGE,
 } from "./mermaid-fit-helpers";
 
 test.describe("Mobile Mermaid diagram fit", () => {
@@ -53,6 +55,27 @@ test.describe("Mobile Mermaid diagram fit", () => {
     } finally {
       await cdp.detach();
     }
+  });
+
+  // @covers AC-UI-MERMAID-RENDERING-004.4
+  test("shows tall diagrams at full height in mobile chat", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    const { session } = await seedTaskWithWideMermaidMessage(
+      testPage,
+      apiClient,
+      seedData,
+      "Mermaid Full Height Mobile",
+      TALL_MERMAID_MESSAGE,
+    );
+    const region = session.activeChat().locator(".mermaid-scroll-region").last();
+    await expectFullDiagramHeight(region);
+    const viewportHeight = await testPage.evaluate(() => innerHeight);
+    expect((await region.boundingBox())!.height).toBeGreaterThan(viewportHeight / 2);
+    await region.screenshot({ path: test.info().outputPath("phone-chat.png") });
   });
 
   // @covers AC-UI-MERMAID-RENDERING-001.2, AC-UI-MERMAID-RENDERING-001.5

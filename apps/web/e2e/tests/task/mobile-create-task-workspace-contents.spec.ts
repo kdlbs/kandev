@@ -154,7 +154,7 @@ test("mobile task creation restores local and remote chips after dismissing", as
   await sheet.getByTestId("mobile-repository-add").tap();
   const localRepository = testPage
     .getByTestId("task-repository-local-option")
-    .filter({ hasText: "E2E Repo" });
+    .and(testPage.locator(`[data-repository-id="${seedData.repositoryId}"]`));
   await expect(localRepository).toBeVisible({ timeout: 15_000 });
   await localRepository.tap();
 

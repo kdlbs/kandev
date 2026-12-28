@@ -262,6 +262,7 @@ func (w *Worker) runPass(ctx context.Context) Snapshot {
 	deadline := started.Add(passBudget)
 	snapshot := Snapshot{OldestEligibleAgeSeconds: -1}
 	phases := []string{"retention", "orphans", "retirements"}
+	slowBatches := 0
 	for len(phases) > 0 {
 		if ctx.Err() != nil {
 			break
@@ -274,11 +275,23 @@ func (w *Worker) runPass(ctx context.Context) Snapshot {
 		phase := phases[0]
 		phases = phases[1:]
 		before := committedRetentionWork(snapshot)
+		discoveryBefore := snapshot.DiscoveryBatches
+		batchStart := w.opts.Now()
 		if !w.runPassBatch(ctx, phase, remaining, &snapshot) {
 			break
 		}
 		if committedRetentionWork(snapshot) > before {
 			phases = append(phases, phase)
+			// Yield only after relinquishing both the writer and maintenance lease.
+			if snapshot.DiscoveryBatches == discoveryBefore && w.opts.Now().Sub(batchStart) >= batchBudget*4/5 {
+				slowBatches++
+			} else {
+				slowBatches = 0
+			}
+			const yield = 25 * time.Millisecond
+			if slowBatches >= 2 && deadline.Sub(w.opts.Now()) >= batchBudget+yield && !wait(ctx, w.opts.After, yield) {
+				break
+			}
 		}
 	}
 	snapshot.Duration = w.opts.Now().Sub(started)

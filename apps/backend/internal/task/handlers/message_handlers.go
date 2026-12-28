@@ -316,7 +316,6 @@ func (h *MessageHandlers) injectMessageContext(
 	content string,
 	trustedPromptContext string,
 ) string {
-	requiresSignal := h.orchestrator != nil && h.orchestrator.StepRequiresCompletionSignal(ctx, req.TaskID)
 	referenceContext := orchestrator.EntityReferenceContext(req.EntityReferences)
 	var pullRequestTargetContext string
 	content, pullRequestTargetContext = sysprompt.InjectPullRequestTargetContext(
@@ -325,9 +324,8 @@ func (h *MessageHandlers) injectMessageContext(
 	if task.IsFromOffice {
 		return sysprompt.InjectOfficeContextWithPackages(
 			req.TaskID, req.TaskSessionID, content, sysprompt.OfficeContextOptions{
-				RequiresCompletionSignal: requiresSignal,
-				IncludePostMessageTool:   h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID),
-				BuiltinPackages:          req.builtinPackages,
+				IncludePostMessageTool: h.resolvePostMessageGuidance(ctx, req.TaskID, req.TaskSessionID),
+				BuiltinPackages:        req.builtinPackages,
 			},
 			referenceContext, trustedPromptContext, pullRequestTargetContext,
 		)
@@ -341,7 +339,6 @@ func (h *MessageHandlers) injectMessageContext(
 	includeWorktreeAdoption, _ := h.resolveWorktreeAdoptionGuidance(ctx, req.TaskID, req.TaskSessionID)
 	return sysprompt.InjectKandevContextWithOptions(req.TaskID, req.TaskSessionID, content, sysprompt.KandevContextOptions{
 		BuiltinPackages:                  req.builtinPackages,
-		RequiresCompletionSignal:         requiresSignal,
 		IncludeCoordinatorTaskControls:   !configMode,
 		IncludeTaskTitleTool:             !configMode && titleOwner,
 		IncludeCanvasGuidance:            includeCanvasGuidance,
@@ -1563,8 +1560,11 @@ func (h *MessageHandlers) resolveSessionAfterTurnStart(
 		h.enrichWorkspaceRecovery(ctx, reloaded, &sessionDTO)
 		return &dto.GetTaskSessionResponse{Session: sessionDTO}, nil
 	}
+	if reloaded.IsAdHoc() {
+		return nil, errors.New("submitted auxiliary session completed during on_turn_start")
+	}
 	primary, err := h.service.GetPrimarySession(ctx, taskID)
-	if err != nil || primary == nil {
+	if err != nil || primary == nil || primary.IsAdHoc() {
 		if err != nil {
 			h.logger.Warn("failed to load primary session after on_turn_start switch",
 				zap.String("task_id", taskID),

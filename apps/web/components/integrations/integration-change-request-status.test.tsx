@@ -6,6 +6,8 @@ import type { IntegrationChangeRequestStatusItem } from "./integration-change-re
 const mocks = vi.hoisted(() => ({ touch: false }));
 const STATUS_POPOVER_TEST_ID = "integration-change-request-status-popover";
 
+vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+
 vi.mock("@/hooks/use-compact-task-chrome", () => ({
   useTouchDrawer: () => mocks.touch,
 }));
@@ -57,6 +59,14 @@ function statusItem(overrides: Partial<IntegrationChangeRequestStatusItem> = {})
     onOpenReview,
     onUnlink,
   };
+}
+
+async function unlinkFromMenu() {
+  fireEvent.keyDown(screen.getByTestId("pr-popover-menu"), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Unlink pull request #42" }));
+  // The menu runs unlink after it has closed, which takes one timer turn.
+  if (vi.isFakeTimers()) act(() => vi.advanceTimersByTime(1));
+  await act(() => (vi.isFakeTimers() ? Promise.resolve() : new Promise((r) => setTimeout(r, 1))));
 }
 
 function renderStatus(overrides: Partial<IntegrationChangeRequestStatusItem> = {}) {
@@ -146,7 +156,7 @@ describe("IntegrationChangeRequestStatus", () => {
     fireEvent.mouseEnter(trigger);
     act(() => vi.advanceTimersByTime(150));
 
-    fireEvent.click(screen.getByRole("button", { name: "Unlink pull request #42" }));
+    await unlinkFromMenu();
     await act(async () => Promise.resolve());
 
     expect(onUnlink).toHaveBeenCalledOnce();
@@ -165,7 +175,7 @@ describe("IntegrationChangeRequestStatus", () => {
     fireEvent.mouseEnter(trigger);
     act(() => vi.advanceTimersByTime(150));
 
-    fireEvent.click(screen.getByRole("button", { name: "Unlink pull request #42" }));
+    await unlinkFromMenu();
     await act(async () => Promise.resolve());
     expect(unlinkSignal).toBeInstanceOf(AbortSignal);
 
@@ -221,16 +231,28 @@ describe("IntegrationChangeRequestStatus touch and multi-review parity", () => {
     expect(onOpenReview).toHaveBeenCalledOnce();
   });
 
+  it("stays open while focus is in its actions menu and the pointer has left", () => {
+    vi.useFakeTimers();
+    renderStatus();
+    const trigger = screen.getByRole("button", { name: /#42 Provider-neutral change/ });
+    fireEvent.mouseEnter(trigger);
+    act(() => vi.advanceTimersByTime(150));
+    fireEvent.keyDown(screen.getByTestId("pr-popover-menu"), { key: "Enter" });
+    fireEvent.mouseLeave(screen.getByTestId(STATUS_POPOVER_TEST_ID));
+    fireEvent.mouseLeave(trigger);
+    act(() => vi.advanceTimersByTime(500));
+
+    expect(screen.getByRole("menuitem", { name: "Unlink pull request #42" })).toBeTruthy();
+  });
+
   it("keeps unlink touch-sized inside the mobile status drawer", async () => {
     mocks.touch = true;
     const { onUnlink } = renderComposerStatus();
     fireEvent.click(screen.getByRole("button", { name: /#42 Provider-neutral change/ }));
     await screen.findByTestId("integration-change-request-status-drawer");
 
-    const unlink = screen.getByRole("button", { name: "Unlink pull request #42" });
-    expect(unlink.className).toContain("h-11");
-    fireEvent.click(unlink);
-    await act(async () => Promise.resolve());
+    expect(screen.getByTestId("pr-popover-menu").className).toContain("max-md:min-h-12");
+    await unlinkFromMenu();
 
     expect(onUnlink).toHaveBeenCalledOnce();
   });
@@ -252,7 +274,13 @@ describe("IntegrationChangeRequestStatus touch and multi-review parity", () => {
     fireEvent.mouseEnter(trigger);
     act(() => vi.advanceTimersByTime(150));
     expect(screen.getByTestId("integration-change-request-status-popover")).toBeTruthy();
+    // One pill per change, opening on the failing one.
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.getByRole("tab", { name: /#43/ }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("Lint")).toBeTruthy();
+    expect(screen.queryByText("Tests")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /#42/ }));
+    expect(screen.getByText("Tests")).toBeTruthy();
     expect(first.onRefresh).toHaveBeenCalledOnce();
     expect(second.onRefresh).toHaveBeenCalledOnce();
     fireEvent.mouseLeave(trigger);

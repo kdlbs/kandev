@@ -157,6 +157,7 @@ func saveConnectionIn(ctx context.Context, tx *sqlx.Tx, c *Connection, expected 
 	c.Fingerprint = old.Fingerprint
 	c.PublicKey = old.PublicKey
 	c.VerifiedRoute = old.VerifiedRoute
+	c.LastTest = old.LastTest
 	c.ImportedPending = old.ImportedPending
 	c.KnownHostsPending = old.KnownHostsPending
 	c.RepairReason = old.RepairReason

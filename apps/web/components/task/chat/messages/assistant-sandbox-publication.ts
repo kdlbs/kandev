@@ -87,7 +87,7 @@ function hasBuiltInEnvelope(input: unknown): boolean {
 
 function hasPositiveBuiltInIdentity(metadata: ToolCallMetadata): boolean {
   const generic = metadata.normalized?.generic;
-  if (!generic || hasConflictingProvider(generic.input)) return false;
+  if (!generic || generic.publication_echo || hasConflictingProvider(generic.input)) return false;
   const normalizedName = typeof generic.name === "string" ? generic.name.trim() : "";
   if (normalizedName !== "" && normalizedName !== "other") {
     return extractKandevStem(normalizedName) === "show_rich_output";

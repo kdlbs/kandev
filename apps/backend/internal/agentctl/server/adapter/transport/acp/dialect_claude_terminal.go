@@ -16,11 +16,9 @@ import (
 // has been verified from the floor onward may interpret a null exit as job
 // termination.
 const (
-	verifiedClaudeTerminalBridgeName           = "@agentclientprotocol/claude-agent-acp"
-	verifiedClaudeTerminalBridgeVersion        = "0.97.0"
-	verifiedClaudeTerminalBridgeFloorVersion   = "0.107.0"
-	verifiedClaudeTerminalBridgeManagedVersion = "0.107.0"
-	verifiedClaudeTerminalBridgeCurrentVersion = "0.109.0"
+	verifiedClaudeTerminalBridgeName         = "@agentclientprotocol/claude-agent-acp"
+	verifiedClaudeTerminalBridgeVersion      = "0.97.0"
+	verifiedClaudeTerminalBridgeFloorVersion = "0.107.0"
 )
 
 var verifiedClaudeTerminalBridgeFloor = semver.MustParse(verifiedClaudeTerminalBridgeFloorVersion)

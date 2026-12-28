@@ -1,7 +1,7 @@
 import { expect, test } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
 import { useRegularMode } from "../../helpers/regular-mode";
-import { openCreateTaskDialog } from "../../helpers/create-task-dialog";
+import { openCreateTaskDialog, submitTaskWithoutAgent } from "../../helpers/create-task-dialog";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 import { waitForSessionDone } from "../../helpers/session";
@@ -498,8 +498,7 @@ test.describe("task-specific workflow agent overrides", () => {
         .click();
       await expect(row.getByTestId("agent-profile-selector")).toContainText(fixture.profileB.name);
 
-      await dialog.getByTestId("submit-start-agent-chevron").click();
-      await testPage.getByTestId("submit-create-without-agent").click();
+      await submitTaskWithoutAgent(testPage);
       await expect(dialog).not.toBeVisible({ timeout: 15_000 });
 
       const createdTaskId = taskIdFromUrl(testPage.url());
@@ -596,8 +595,7 @@ test.describe("task-specific workflow agent overrides", () => {
         .getByRole("option", { name: new RegExp(escapeRegExp(fixture.profileB.name)) })
         .click();
 
-      await dialog.getByTestId("submit-start-agent-chevron").click();
-      await testPage.getByTestId("submit-create-without-agent").click();
+      await submitTaskWithoutAgent(testPage);
       await expect(dialog).not.toBeVisible({ timeout: 15_000 });
 
       const createdTaskId = taskIdFromUrl(testPage.url());

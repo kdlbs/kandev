@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { CardContent } from "@kandev/ui/card";
@@ -23,6 +23,7 @@ import { CleanupRunPanel } from "./cleanup-run-panel";
 import { CleanupScheduleSection } from "./cleanup-schedule";
 import { CleanupStorageSummary } from "./cleanup-storage-summary";
 import { DatabaseDetailsDialog } from "./database-details";
+import { canAnalyzeDraft } from "./cleanup-model";
 import {
   cleanupCancelId,
   useCleanupWorkspace,
@@ -100,24 +101,58 @@ function isAwaitingAcceptedRun(
   );
 }
 
-function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
-  const { status, draft, outcome, offline, reviewButtonRef } = workspace;
-  const supported = status?.supported === true;
-  const awaitingRun = isAwaitingAcceptedRun(cleanup, status);
+function retryAnalysisIsDisabled(cleanup: DatabaseCleanupController, workspace: Workspace) {
+  const { status, offline, outcome, draft } = workspace;
+  if (!status?.supported) return true;
+  return (
+    offline ||
+    cleanup.pending ||
+    outcome.kind === "running" ||
+    outcome.kind === "awaiting" ||
+    status.active?.state === "running" ||
+    !canAnalyzeDraft(draft, status.capabilities)
+  );
+}
+
+/** An accepted run that has not reported yet must not show the previous result. */
+function reportedRunStatus(status: Workspace["status"], awaiting: boolean) {
+  if (!awaiting || !status || status.run?.state === "running") return status;
+  return { ...status, run: undefined, run_lookup: undefined };
+}
+
+function AdminRunSections({ cleanup, workspace }: AdminSectionsProps) {
+  const { status, offline, outcome } = workspace;
+  const awaiting = isAwaitingAcceptedRun(cleanup, status);
+  const shown = reportedRunStatus(status, awaiting);
+  const hasRun = Boolean(shown?.run || (shown?.run_lookup && !shown.run_lookup.retained));
   return (
     <>
-      {workspace.actionError && (
+      {workspace.actionError && !workspace.reviewOpen && (
         <ActionError message={workspace.actionError} onRefresh={() => void workspace.refresh()} />
       )}
-      <CleanupRunPanel
-        status={status}
-        pending={cleanup.pending}
-        offline={offline}
-        awaiting={awaitingRun}
-        onCancel={(id) => void cleanup.cancel(id).catch(() => undefined)}
-        onRetryShrink={(id) => void cleanup.shrink(id).catch(() => undefined)}
-        onAnalyzeAgain={workspace.analyze}
-      />
+      {(awaiting || hasRun) && (
+        <CleanupRunPanel
+          status={shown}
+          awaiting={awaiting}
+          pending={cleanup.pending}
+          offline={offline}
+          busy={outcome.kind === "running" || outcome.kind === "awaiting" || awaiting}
+          retryAnalysisDisabled={retryAnalysisIsDisabled(cleanup, workspace)}
+          showRetryAction={outcome.kind !== "ready"}
+          onCancel={(id) => void cleanup.cancel(id).catch(() => undefined)}
+          onRetryShrink={(id) => void cleanup.shrink(id).catch(() => undefined)}
+          onAnalyzeAgain={workspace.analyze}
+        />
+      )}
+    </>
+  );
+}
+
+function AdminCleanupControls({ cleanup, workspace }: AdminSectionsProps) {
+  const { status, draft, outcome, offline, reviewButtonRef } = workspace;
+  const supported = status?.supported === true;
+  return (
+    <>
       {status && supported && (
         <CleanupAnalysisPanel
           status={status}
@@ -127,6 +162,7 @@ function AdminSections({ cleanup, workspace }: AdminSectionsProps) {
           admin
           offline={offline}
           pending={cleanup.pending}
+          runAccepted={isAwaitingAcceptedRun(cleanup, status)}
           analysisCancelId={cleanupCancelId(
             outcome,
             status,
@@ -163,6 +199,24 @@ function useCleanupAliases() {
   );
 }
 
+function useCleanupRunRegion(workspace: Workspace, cleanup: DatabaseCleanupController) {
+  const runId = workspace.status?.run?.id;
+  const runState = workspace.status?.run?.state;
+  const visible =
+    Boolean(workspace.status?.run) ||
+    Boolean(workspace.status?.run_lookup && !workspace.status.run_lookup.retained) ||
+    (cleanup.acceptedKind === "run" && cleanup.acceptedOperationId !== null) ||
+    workspace.outcome.kind === "awaiting" ||
+    Boolean(workspace.actionError);
+
+  useEffect(() => {
+    if (!runId || !runState) return;
+    workspace.runSectionRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+  }, [runId, runState, workspace.runSectionRef]);
+
+  return visible;
+}
+
 export type DatabaseCleanupViewProps = {
   cleanup: DatabaseCleanupController;
   stats: DatabaseStatsQueryResult;
@@ -176,9 +230,11 @@ export function DatabaseCleanupView({
   isAdmin,
   onManageBackups,
 }: DatabaseCleanupViewProps) {
+  const { t } = useTranslation();
   const workspace = useCleanupWorkspace(cleanup, stats);
   const aliasRef = useCleanupAliases();
   const loading = cleanup.isLoading || (stats.isLoading && !workspace.status && !stats.database);
+  const runRegionVisible = useCleanupRunRegion(workspace, cleanup);
   return (
     <SettingsCard
       ref={aliasRef}
@@ -186,7 +242,18 @@ export function DatabaseCleanupView({
       data-testid="database-cleanup-card"
       className="min-w-0"
     >
-      <CardContent className="min-w-0 space-y-4">
+      <CardContent className="min-w-0 space-y-0 divide-y [&>*]:py-4 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
+        {isAdmin && runRegionVisible && (
+          <div
+            ref={workspace.runSectionRef}
+            role="region"
+            tabIndex={-1}
+            aria-label={t("system:databaseCleanup.run.receipt")}
+            className="scroll-mt-20 space-y-3"
+          >
+            <AdminRunSections cleanup={cleanup} workspace={workspace} />
+          </div>
+        )}
         <CleanupStorageSummary
           status={workspace.status}
           stats={stats}
@@ -199,7 +266,7 @@ export function DatabaseCleanupView({
           onManageBackups={onManageBackups}
         />
         {!isAdmin && <MemberSections status={workspace.status} />}
-        {isAdmin && <AdminSections cleanup={cleanup} workspace={workspace} />}
+        {isAdmin && <AdminCleanupControls cleanup={cleanup} workspace={workspace} />}
       </CardContent>
       <DatabaseDetailsDialog
         open={workspace.detailsOpen}

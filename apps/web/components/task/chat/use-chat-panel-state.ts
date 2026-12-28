@@ -47,6 +47,7 @@ import { usePlanCommentMigration } from "@/hooks/domains/comments/use-plan-comme
 import { usePreviewFeedback } from "@/hooks/domains/comments/use-preview-feedback";
 import { useTaskDescriptionEligibility } from "./use-task-description-eligibility";
 import { hasPendingClarification } from "./types";
+import type { TodoStatus } from "./todo-progress";
 
 const EMPTY_CONTEXT_FILES: ContextFile[] = [];
 const PLAN_CONTEXT_PATH = "plan:context";
@@ -463,8 +464,6 @@ function useSessionData(
   };
 }
 
-type TodoStatus = "pending" | "in_progress" | "completed" | "failed";
-
 export function useSessionTodoItems(
   resolvedSessionId: string | null,
   messageTodos: Array<{ text: string; done?: boolean }>,
@@ -473,7 +472,8 @@ export function useSessionTodoItems(
     resolvedSessionId ? s.sessionTodos.bySessionId[resolvedSessionId] : undefined,
   );
   return useMemo(() => {
-    if (storeTodos && storeTodos.length > 0) {
+    // A live empty list is a cleared list, so it wins over persisted messages.
+    if (storeTodos) {
       return storeTodos.map((e: { description: string; status: string }) => ({
         text: e.description,
         done: e.status === "completed",

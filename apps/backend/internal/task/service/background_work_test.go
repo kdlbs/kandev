@@ -22,8 +22,9 @@ func TestBackgroundWorkOutputMergeUsesJSONDeliveredUTF8Offsets(t *testing.T) {
 		Offset: 0,
 	}
 	first = jsonRoundTripWorkloadOutput(t, first)
-	output, offset, duplicate := mergeChunkIntoOutput("", 0, first.Chunk, first.Offset)
+	output, offset, duplicate, gap := mergeChunkIntoOutput("", 0, first.Chunk, first.Offset)
 	require.False(t, duplicate)
+	require.False(t, gap)
 	require.Equal(t, "\uFFFDA", output)
 	require.Equal(t, int64(len(output)), offset)
 
@@ -31,8 +32,9 @@ func TestBackgroundWorkOutputMergeUsesJSONDeliveredUTF8Offsets(t *testing.T) {
 		Chunk:  "B",
 		Offset: offset,
 	})
-	output, offset, duplicate = mergeChunkIntoOutput(output, offset, second.Chunk, second.Offset)
+	output, offset, duplicate, gap = mergeChunkIntoOutput(output, offset, second.Chunk, second.Offset)
 	require.False(t, duplicate)
+	require.False(t, gap)
 	require.Equal(t, "\uFFFDAB", output)
 	require.Equal(t, int64(len(output)), offset)
 }
@@ -83,7 +85,7 @@ func TestBackgroundWorkOutputBounds(t *testing.T) {
 	err := svc.AppendBackgroundWorkloadOutput(ctx, streams.WorkloadOutputChunk{
 		WorkID: workID,
 		Chunk:  chunk1,
-		Offset: int64(len(chunk1)),
+		Offset: 0,
 	}, sessionID)
 	if err != nil {
 		t.Fatalf("AppendBackgroundWorkloadOutput chunk 1: %v", err)
@@ -92,7 +94,7 @@ func TestBackgroundWorkOutputBounds(t *testing.T) {
 	err = svc.AppendBackgroundWorkloadOutput(ctx, streams.WorkloadOutputChunk{
 		WorkID: workID,
 		Chunk:  chunk2,
-		Offset: int64(len(chunk1) + len(chunk2)),
+		Offset: int64(len(chunk1)),
 	}, sessionID)
 	if err != nil {
 		t.Fatalf("AppendBackgroundWorkloadOutput chunk 2: %v", err)
@@ -116,6 +118,46 @@ func TestBackgroundWorkOutputBounds(t *testing.T) {
 	if !strings.HasSuffix(got.Output, chunk2) {
 		t.Fatalf("expected output to end with chunk2")
 	}
+}
+
+func TestBackgroundWorkOutputMarksMissingOffsetAsTruncated(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	const sessionID, taskID, workID = "gap-session", "gap-task", "gap-work"
+
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "gap-ws", Name: "Gap WS"}))
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: taskID, WorkspaceID: "gap-ws", Title: "Gap"}))
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{ID: sessionID, TaskID: taskID}))
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, streams.WorkloadRunObservation{
+		WorkID: workID, Kind: streams.WorkloadKindSubagent, State: streams.RunStateRunning,
+	}, taskID, sessionID))
+
+	require.NoError(t, svc.AppendBackgroundWorkloadOutput(ctx, streams.WorkloadOutputChunk{
+		WorkID: workID, Chunk: "later", Offset: 5,
+	}, sessionID))
+	got, err := svc.GetBackgroundWorkload(ctx, sessionID, workID)
+	require.NoError(t, err)
+	require.Equal(t, "later", got.Output)
+	require.Equal(t, int64(10), got.OutputOffset)
+	require.True(t, got.OutputTruncated, "a forward offset gap means earlier output was lost")
+}
+
+func TestMarkBackgroundWorkloadOutputTruncated(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	const sessionID, taskID, workID = "marker-session", "marker-task", "marker-work"
+
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "marker-ws", Name: "Marker WS"}))
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: taskID, WorkspaceID: "marker-ws", Title: "Marker"}))
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{ID: sessionID, TaskID: taskID}))
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, streams.WorkloadRunObservation{
+		WorkID: workID, Kind: streams.WorkloadKindSubagent, State: streams.RunStateRunning,
+	}, taskID, sessionID))
+
+	require.NoError(t, svc.MarkBackgroundWorkloadOutputTruncated(ctx, sessionID, workID))
+	got, err := svc.GetBackgroundWorkload(ctx, sessionID, workID)
+	require.NoError(t, err)
+	require.True(t, got.OutputTruncated)
 }
 
 func TestBackgroundWorkServiceObservations(t *testing.T) {

@@ -19,6 +19,14 @@ import (
 
 const instanceComparisonGitShimModeEnv = "KANDEV_TEST_INSTANCE_COMPARISON_GIT_SHIM_MODE"
 
+// instanceComparisonGitShimBlock is how long the Git shim holds the comparison
+// probe. A CreateInstance that waited for the probe would take at least this long.
+const instanceComparisonGitShimBlock = 15 * time.Second
+
+// instanceComparisonReturnBound caps CreateInstance startup. It leaves room for
+// race-instrumented tracker startup and stays below instanceComparisonGitShimBlock.
+const instanceComparisonReturnBound = 10 * time.Second
+
 func init() {
 	if os.Getenv(instanceComparisonGitShimModeEnv) == "instance" {
 		runInstanceComparisonGitShim()
@@ -70,10 +78,10 @@ func TestCreateInstanceDoesNotWaitForComparisonTarget(t *testing.T) {
 		if result.err != nil {
 			t.Fatalf("CreateInstance: %v", result.err)
 		}
-		if elapsed := time.Since(started); elapsed >= 5*time.Second {
+		if elapsed := time.Since(started); elapsed >= instanceComparisonReturnBound {
 			t.Fatalf("CreateInstance took %v, want it to return before comparison-target Git work completes", elapsed)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(instanceComparisonReturnBound):
 		t.Fatal("CreateInstance waited for comparison-target Git work")
 	}
 	if result.response == nil {
@@ -160,7 +168,7 @@ func runInstanceComparisonGitShim() {
 		if marker := os.Getenv("KANDEV_TEST_COMPARISON_STARTED"); marker != "" {
 			_ = os.WriteFile(marker, nil, 0o600)
 		}
-		time.Sleep(15 * time.Second)
+		time.Sleep(instanceComparisonGitShimBlock)
 		os.Exit(1)
 	case "rev-parse --verify":
 		_, _ = os.Stdout.WriteString("0123456789abcdef0123456789abcdef01234567\n")

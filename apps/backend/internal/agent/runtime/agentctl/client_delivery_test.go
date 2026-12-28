@@ -127,6 +127,9 @@ func TestDeliveryClientUsesDurableStatusAndReplayCursors(t *testing.T) {
 
 func TestDeliveryClientAcceptsSubmissionAndAcknowledges(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get(journal.RichOutputProjectionHeader); got != journal.RichOutputProjectionVersion {
+			t.Errorf("rich output projection version = %q, want %q", got, journal.RichOutputProjectionVersion)
+		}
 		switch r.URL.Path {
 		case "/api/v1/agent/submissions":
 			if r.Method != http.MethodPost {

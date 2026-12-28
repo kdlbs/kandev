@@ -143,6 +143,8 @@ var workflowCompletionStates = map[string]bool{
 }
 
 var workflowCompletionReasons = map[string]bool{
+	"workflow_approval_required": true, "deployment_approval_required": true,
+	"required_check_running": true, "checks_access_denied": true,
 	"approval_missing": true, "approval_unknown": true, "candidate_ambiguous": true,
 	"candidate_not_open": true, "candidate_state_mismatch": true, "candidate_state_unknown": true,
 	"candidate_unknown": true, "check_registration_unknown": true, "checks_unknown": true,

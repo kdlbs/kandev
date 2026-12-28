@@ -323,6 +323,8 @@ ANSI renderer accepts formatting only, not executable HTML, terminal title or
 clipboard escape side effects. Reuse `shell-output-disclosure.tsx` patterns;
 do not instantiate an interactive xterm session for a log-only stream.
 
+Subagent details follow the [child activity contract](subagent-provider-lifecycle.md#child-activity-in-job-details).
+
 Usage is a read-only projection from the existing ledger keyed by verified child
 thread/turn bindings. Extend the task usage query to filter those bindings when
 needed. Do not sum cumulative snapshots or add child totals to an already

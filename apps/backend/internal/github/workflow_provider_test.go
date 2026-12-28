@@ -57,7 +57,7 @@ func TestWorkflowProvider(t *testing.T) {
 			require.NoError(t, err)
 			result := EvaluateCompletionEvidence(CompletionPredicateInput{State: "open", RequiredCI: true}, evidence)
 			require.False(t, result.Satisfied)
-			require.Equal(t, "checks_unknown", result.Reason)
+			require.Equal(t, "checks_access_denied", result.Reason)
 		})
 
 		t.Run("approval without stable author identity remains unknown", func(t *testing.T) {
@@ -309,7 +309,7 @@ func TestWorkflowProvider(t *testing.T) {
 			require.True(t, result.Satisfied, "result=%+v evidence=%+v", result, evidence)
 			require.True(t, evidence.CheckRegistrationProven)
 			require.Equal(t, []CompletionCheckEvidence{{
-				Name: "external-build", Status: checkStatusCompleted, Conclusion: checkStatusSuccess, Required: true, Current: true,
+				checkID: 321, Name: "external-build", Status: checkStatusCompleted, Conclusion: checkStatusSuccess, Required: true, Current: true,
 				Link: "https://github.com/acme/widget/status/321",
 			}}, evidence.Checks)
 		})

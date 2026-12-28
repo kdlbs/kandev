@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -78,7 +79,7 @@ func (r *Repository) selectAgentDeliveryCompactionCandidates(ctx context.Context
 	return candidates, err
 }
 
-func agentDeliveryReceiptCandidateQuery(lastStreamID string, lastSequence int64, limit int, ageCutoff time.Time, replayEvents int) (string, []any) {
+func agentDeliveryReceiptCandidateQuery(driver, lastStreamID string, lastSequence int64, limit int, ageCutoff time.Time, replayEvents int) (string, []any) {
 	// Receipts that are still inside the replay window, or that sit outside
 	// the tracked cursor span, cannot retire yet. This is a superset
 	// pre-filter: contiguous-prefix order and firstTerminalSequence remain
@@ -95,13 +96,23 @@ func agentDeliveryReceiptCandidateQuery(lastStreamID string, lastSequence int64,
 		filters = append(filters, "(i.stream_id,i.sequence) > (?,?)")
 		args = append(args, lastStreamID, lastSequence)
 	}
-	return agentDeliveryReceiptDiscoveryQuery(filters, args, limit, "i.stream_id,i.sequence")
+	return agentDeliveryReceiptDiscoveryQuery(driver, filters, args, limit)
 }
 
-func agentDeliveryReceiptDiscoveryQuery(filters []string, args []any, limit int, order string) (string, []any) {
+func agentDeliveryReceiptDiscoveryQuery(driver string, filters []string, args []any, limit int) (string, []any) {
+	from := `agent_delivery_inbox i
+	 JOIN agent_delivery_cursors c ON c.stream_id = i.stream_id`
+	order := "i.stream_id,i.sequence"
+	if driver == dialect.SQLite3 {
+		// CROSS JOIN fixes the loop order regardless of planner statistics. The
+		// cursor rowid marks each stream as distinct, so rows arrive in order
+		// and the scan stops at LIMIT without a sort.
+		from = `agent_delivery_cursors c
+	 CROSS JOIN agent_delivery_inbox i ON c.stream_id = i.stream_id`
+		order = "c.stream_id,c.rowid,i.sequence"
+	}
 	query := `SELECT i.stream_id,i.sequence,i.session_id,i.projected_at
-	 FROM agent_delivery_inbox i
-	 JOIN agent_delivery_cursors c ON c.stream_id = i.stream_id
+	 FROM ` + from + `
 	 WHERE ` + strings.Join(filters, " AND ") + ` ORDER BY ` + order + ` LIMIT ?`
 	return query, append(args, limit)
 }
@@ -110,12 +121,12 @@ func (r *Repository) selectAgentDeliveryReceiptCandidates(ctx context.Context, t
 	if limit <= 0 {
 		return nil, false, nil
 	}
-	query, args := agentDeliveryReceiptCandidateQuery(progress.lastStreamID, progress.lastSequence, limit, ageCutoff, replayEvents)
+	query, args := agentDeliveryReceiptCandidateQuery(r.db.DriverName(), progress.lastStreamID, progress.lastSequence, limit, ageCutoff, replayEvents)
 	candidates, err := r.scanAgentDeliveryDiscoveryCandidates(ctx, tx, query, args)
 	if err != nil || len(candidates) > 0 || progress.lastStreamID == "" {
 		return candidates, false, err
 	}
-	query, args = agentDeliveryReceiptCandidateQuery("", 0, limit, ageCutoff, replayEvents)
+	query, args = agentDeliveryReceiptCandidateQuery(r.db.DriverName(), "", 0, limit, ageCutoff, replayEvents)
 	candidates, err = r.scanAgentDeliveryDiscoveryCandidates(ctx, tx, query, args)
 	return candidates, true, err
 }

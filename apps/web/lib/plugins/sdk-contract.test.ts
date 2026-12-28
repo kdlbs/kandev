@@ -372,6 +372,12 @@ describe("plugin settings SDK contract", () => {
 
     expect(rowPropsAreCanonical).toBe(true);
     expect(personalPropsAreCanonical).toBe(true);
+    const adminProps: PublicPluginPersonalSettingsSlotProps = {
+      ...personalConsumerProps,
+      isAdministrator: true,
+      installationForm: { ref: () => {}, dirty: false, savedRevision: 0 },
+    };
+    expect(adminProps.installationForm?.dirty).toBe(false);
     expect(rowConsumerProps.controlId).toBe("setting-control");
     expect(personalConsumerProps.shortcutLink("toggle")?.href).toContain("toggle");
   });

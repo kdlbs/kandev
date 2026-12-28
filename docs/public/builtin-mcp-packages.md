@@ -86,7 +86,7 @@ Terminals, previews, and editor connections remain available during the update.
 
 On Linux, macOS, and Windows, a compatible helper can update these providers automatically.
 
-- Codex app-server 0.166.0, 0.169.0, 0.172.0 and 0.174.0.
+- Codex app-server, when it can report its background terminals and Kandev can confirm that the session is idle.
 - ACP agents that support restoring the same conversation and accept all selected servers over HTTP.
   This includes compatible Claude sessions.
 - Cursor and Pi sessions that can reload the same conversation and use Kandev’s project settings.

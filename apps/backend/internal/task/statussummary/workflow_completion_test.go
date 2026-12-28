@@ -11,6 +11,11 @@ import (
 )
 
 func TestWorkflowCompletionSummary(t *testing.T) {
+	for _, reason := range []string{"workflow_approval_required", "deployment_approval_required", "checks_access_denied", "required_check_running"} {
+		summary := WorkflowCompletionSummaryFromEvaluation(&models.WorkflowCompletionEvaluation{Version: 1, State: models.WorkflowCompletionStateBlocked, Reason: reason})
+		require.Equal(t, reason, summary.Reason)
+		require.NoError(t, validateWorkflowCompletion(summary))
+	}
 	t.Run("commit-2", func(t *testing.T) {
 		t.Run("ready state omits empty reason and action", func(t *testing.T) {
 			summary := WorkflowCompletionSummaryFromEvaluation(&models.WorkflowCompletionEvaluation{

@@ -83,8 +83,13 @@ Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long check
    Pass on explicit user limits separately. An uncommitted candidate or
    unrun hosted CI describes current state only.
 
-Own repairs to blocked builds and QA environments. For other findings,
-combine accepted corrections and recheck affected paths once. If authorized
+Own repairs to blocked builds and QA environments. Independently inspect
+any [reviewer patch](review.md#localized-corrections) against its base and
+exercise the affected behavior on the integrated candidate. Reject stale
+or unsafe edits and report why. Return the patch verdict and proof with
+the tested identity. Combine accepted patches, behavior fixes, quick-check
+failures and external feedback. Refresh affected and invalidated evidence
+once on stable inputs, preserving earlier attempts and valid results. If authorized
 to update the open PR during Review, use normal hooks, push one batch and
 report the verified new head. Never race a reviewer editing the checkout.
 Reproduce review findings first. Add regression coverage when appropriate

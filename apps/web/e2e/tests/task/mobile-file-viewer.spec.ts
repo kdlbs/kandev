@@ -6,6 +6,7 @@ import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 // Regression guard: tapping a file in the Files → All files tab must replace
 // the Files panel with the file viewer, NOT navigate to the Changes panel.
 import { type Page } from "@playwright/test";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
@@ -683,4 +684,35 @@ test.describe("Mobile file viewer panel", () => {
     // No pending entry → no scroll-to-line dispatch → scroller stays at the top.
     expect(await cmScroller.evaluate((element) => element.scrollTop)).toBe(0);
   });
+});
+
+test("a file too large to open offers a touch-sized download", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+}, testInfo) => {
+  // @covers AC-UI-WORKSPACE-FILE-TRANSFER-006.1
+  // @covers AC-UI-WORKSPACE-FILE-TRANSFER-006.2
+  const { session, filePath } = await setupMobileFileViewerTest({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+    taskTitle: "Mobile Too Large File",
+    options: { extension: "log", content: randomBytes(11 * 1024 * 1024) },
+  });
+  await switchMobileTaskView(testPage, "Files");
+  const node = await session.fileTree.waitForFileTreeNode(filePath, 15_000);
+  await node.tap();
+
+  const screen = testPage.getByTestId("file-too-large");
+  await expect(screen.getByText("This file is too large to open")).toBeVisible();
+  await expect(screen.getByText("11.0 MB")).toBeVisible();
+  const button = screen.getByRole("button", { name: "Download", exact: true });
+  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await testPage.screenshot({ path: testInfo.outputPath("phone.png") });
+  const downloadPromise = testPage.waitForEvent("download");
+  await button.tap();
+  expect((await downloadPromise).suggestedFilename()).toBe(filePath);
 });

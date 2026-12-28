@@ -3,27 +3,16 @@
 import {
   memo,
   useEffect,
+  useRef,
   useState,
   type ComponentPropsWithoutRef,
+  type KeyboardEvent,
   type MouseEvent,
   type Ref,
 } from "react";
-import Link from "@/components/routing/app-link";
-import {
-  IconBrandGitlab,
-  IconExternalLink,
-  IconGitMerge,
-  IconPlus,
-  IconUnlink,
-} from "@tabler/icons-react";
+import { IconBrandGitlab } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@kandev/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuTrigger } from "@kandev/ui/dropdown-menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@kandev/ui/popover";
 import {
   useGitLabAvailable,
@@ -36,7 +25,9 @@ import { useAppStore } from "@/components/state-provider";
 import type { TaskMR } from "@/lib/types/gitlab";
 import type { Repository } from "@/lib/types/http";
 import { TaskMRLinkDialog } from "./task-mr-link-dialog";
-import { MRAutomationControls } from "./mr-automation-controls";
+import { MRDropdownList } from "./mr-topbar-dropdown";
+import { MultiMRCIPopover } from "./multi-mr-ci-popover";
+import { CHANGE_REQUEST_CI_DESKTOP_SCROLL_CLASS } from "@/components/integrations/change-request-ci-anatomy";
 import { MRCIPopover } from "./mr-ci-popover";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import type { ReviewPanelOptions } from "@/lib/state/dockview-panel-actions";
@@ -50,11 +41,7 @@ import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 const MR_POPOVER_OPEN_DELAY_MS = 150;
 const MR_POPOVER_CLOSE_DELAY_MS = 150;
 
-/**
- * Hover-driven popover lifecycle for the single-MR case, mirroring GitHub's
- * PRMultiButton (C7). A multi-MR aggregate popover is out of scope (§9) —
- * hovering a 2+ MR trigger only ever opens the click-driven dropdown.
- */
+/** Hover-driven popover lifecycle shared by the top bar button and the chip. */
 export function useMRPopoverInteractions() {
   const usesTouchDrawer = useTouchDrawer();
   const hover = useHoverPopover({
@@ -189,73 +176,6 @@ function MRMenuTriggerButton({
   );
 }
 
-function MRDropdownList({
-  taskId,
-  mrs,
-  canLink,
-  onOpenReview,
-  onUnlink,
-  onLink,
-  onReviewSelected,
-}: {
-  taskId: string;
-  mrs: TaskMR[];
-  canLink: boolean;
-  onOpenReview: (mr: TaskMR) => void;
-  onUnlink: (associationId: string) => void;
-  onLink: () => void;
-  /** Called after a review selection so a hosting menu can close. */
-  onReviewSelected?: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <DropdownMenuContent align="end" className="w-72">
-      {mrs.map((mr) => (
-        <div key={mr.id}>
-          <DropdownMenuItem
-            className="cursor-pointer"
-            onSelect={() => {
-              onOpenReview(mr);
-              onReviewSelected?.();
-            }}
-          >
-            <IconGitMerge className="h-4 w-4" />
-            <span className="min-w-0 truncate">
-              {t("gitlab:review")} {mr.project_path}!{mr.mr_iid}
-            </span>
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild className="cursor-pointer">
-            <Link href={mr.mr_url} target="_blank" rel="noopener noreferrer">
-              <IconExternalLink className="h-4 w-4" /> {t("gitlab:openInGitlab")}
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            className="cursor-pointer text-destructive focus:text-destructive"
-            onSelect={() => onUnlink(mr.id)}
-          >
-            <IconUnlink className="h-4 w-4" />
-            {t("gitlab:unlink")}
-            {mr.mr_iid}
-          </DropdownMenuItem>
-          {/* The automation switches are per-MR, so each linked MR gets its
-              own group here rather than one shared group for the task. */}
-          <DropdownMenuSeparator />
-          <MRAutomationControls taskId={taskId} mr={mr} />
-        </div>
-      ))}
-      {canLink ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="cursor-pointer" onSelect={onLink}>
-            <IconPlus className="h-4 w-4" />
-            {t("gitlab:linkAnotherMergeRequest")}
-          </DropdownMenuItem>
-        </>
-      ) : null}
-    </DropdownMenuContent>
-  );
-}
-
 function useMRDesktopReviewOpener(mobile: boolean) {
   const addMRPanel = useDockviewStore((state) => state.addMRPanel);
   const dockviewReady = useDockviewStore((state) => state.api !== null);
@@ -300,6 +220,174 @@ function useMRDesktopReviewOpener(mobile: boolean) {
   };
 }
 
+/** Several MRs on desktop: hover shows the tabbed popover, click lists the reviews. */
+function MRMultiDesktopButton({
+  taskId,
+  mrs,
+  canLink,
+  compact,
+  mobile,
+  onLink,
+  onUnlink,
+  onReviewSelected,
+  onOpenReview,
+  dropdownModal,
+}: {
+  taskId: string;
+  mrs: TaskMR[];
+  canLink: boolean;
+  compact: boolean;
+  mobile: boolean;
+  onLink: () => void;
+  onUnlink: (associationId: string) => void;
+  onReviewSelected?: () => void;
+  onOpenReview: (mr: TaskMR) => void;
+  dropdownModal?: boolean;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const hover = useMRPopoverInteractions();
+  const focusPopoverTab = useRef(false);
+  const onMenuOpenChange = (open: boolean) => {
+    setMenuOpen(open);
+    if (open) hover.onOpenChange(false);
+  };
+  // Enter and Space open the tabbed popover with focus on its selected tab, so
+  // keyboard users reach Unlink and Automation. ArrowDown still opens the
+  // review list. Handled on the trigger prop, so Radix skips its own toggle.
+  const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    focusPopoverTab.current = true;
+    hover.onOpenChange(true);
+  };
+  return (
+    <DropdownMenu modal={dropdownModal} open={menuOpen} onOpenChange={onMenuOpenChange}>
+      <Popover open={hover.open && !menuOpen} onOpenChange={hover.onOpenChange}>
+        <PopoverAnchor asChild>
+          <DropdownMenuTrigger asChild onKeyDown={onTriggerKeyDown}>
+            <MRMenuTriggerButton
+              single={null}
+              count={mrs.length}
+              compact={compact}
+              mobile={mobile}
+              hoverHandlers={hover}
+            />
+          </DropdownMenuTrigger>
+        </PopoverAnchor>
+        <PopoverContent
+          data-testid="mr-topbar-popover"
+          align="end"
+          sideOffset={4}
+          className={`w-96 ${CHANGE_REQUEST_CI_DESKTOP_SCROLL_CLASS}`}
+          onMouseEnter={hover.onContentEnter}
+          onMouseMove={hover.onContentEnter}
+          onMouseLeave={hover.onContentLeave}
+          onFocus={hover.onContentEnter}
+          onBlur={hover.onContentLeave}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            if (!focusPopoverTab.current) return;
+            focusPopoverTab.current = false;
+            document
+              .querySelector<HTMLElement>(
+                '[data-testid="mr-topbar-popover"] [role="tab"][aria-selected="true"]',
+              )
+              ?.focus();
+          }}
+        >
+          <MultiMRCIPopover
+            mrs={mrs}
+            taskId={taskId}
+            enabled={hover.open}
+            canLink={canLink}
+            onOpenDetailPanel={onOpenReview}
+            onLink={onLink}
+            onUnlink={onUnlink}
+          />
+        </PopoverContent>
+      </Popover>
+      <MRDropdownList
+        taskId={taskId}
+        mrs={mrs}
+        canLink={canLink}
+        onOpenReview={onOpenReview}
+        onUnlink={onUnlink}
+        onLink={onLink}
+        onReviewSelected={onReviewSelected}
+        reviewOnly
+      />
+    </DropdownMenu>
+  );
+}
+
+/**
+ * Single MR on desktop: click opens the review panel directly, hover shows the
+ * popover with link actions, CI and review summary, automation and merge.
+ */
+function MRSingleDesktopButton({
+  taskId,
+  mr,
+  canLink,
+  compact,
+  mobile,
+  onLink,
+  onUnlink,
+  onReviewSelected,
+  onOpenReview,
+}: {
+  taskId: string;
+  mr: TaskMR;
+  canLink: boolean;
+  compact: boolean;
+  mobile: boolean;
+  onLink: () => void;
+  onUnlink: (associationId: string) => void;
+  onReviewSelected?: () => void;
+  onOpenReview: (mr: TaskMR) => void;
+}) {
+  const hover = useMRPopoverInteractions();
+  return (
+    <Popover open={hover.open} onOpenChange={hover.onOpenChange}>
+      <PopoverAnchor asChild>
+        <MRMenuTriggerButton
+          single={mr}
+          count={1}
+          compact={compact}
+          mobile={mobile}
+          hoverHandlers={hover}
+          onClick={() => {
+            hover.onOpenChange(false);
+            onOpenReview(mr);
+            onReviewSelected?.();
+          }}
+        />
+      </PopoverAnchor>
+      <PopoverContent
+        data-testid="mr-topbar-popover"
+        align="end"
+        sideOffset={4}
+        className="w-80"
+        onMouseEnter={hover.onContentEnter}
+        onMouseMove={hover.onContentEnter}
+        onMouseLeave={hover.onContentLeave}
+        onFocus={hover.onContentEnter}
+        onBlur={hover.onContentLeave}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        <MRCIPopover
+          mr={mr}
+          taskId={taskId}
+          enabled={hover.open}
+          canLink={canLink}
+          onOpenDetailPanel={() => onOpenReview(mr)}
+          onLink={onLink}
+          onUnlink={() => onUnlink(mr.id)}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function MRMenuButton({
   taskId,
   mrs,
@@ -325,58 +413,38 @@ function MRMenuButton({
   const single = mrs.length === 1 ? mrs[0] : null;
   const openReview = useMRDesktopReviewOpener(mobile);
   const [menuOpen, setMenuOpen] = useState(false);
-  const {
-    usesTouchDrawer,
-    open: popoverOpen,
-    onOpenChange: onPopoverOpenChange,
-    onTriggerEnter,
-    onTriggerLeave,
-    onContentEnter,
-    onContentLeave,
-  } = useMRPopoverInteractions();
+  const usesTouchDrawer = useTouchDrawer();
+
+  if (!single && !usesTouchDrawer) {
+    return (
+      <MRMultiDesktopButton
+        taskId={taskId}
+        mrs={mrs}
+        canLink={canLink}
+        compact={compact}
+        mobile={mobile}
+        onLink={onLink}
+        onUnlink={onUnlink}
+        onReviewSelected={onReviewSelected}
+        onOpenReview={openReview}
+        dropdownModal={dropdownModal}
+      />
+    );
+  }
 
   if (single && !usesTouchDrawer) {
-    // Single MR, desktop: click opens the MR detail panel directly (mirrors
-    // GitHub's PRSingleButton) — no intermediate dropdown. Hovering shows a
-    // popover with everything else: link/open-in-GitLab/unlink, CI + review
-    // summary, automation controls, and a merge action when ready.
     return (
-      <Popover open={popoverOpen} onOpenChange={onPopoverOpenChange}>
-        <PopoverAnchor asChild>
-          <MRMenuTriggerButton
-            single={single}
-            count={mrs.length}
-            compact={compact}
-            mobile={mobile}
-            hoverHandlers={{ onTriggerEnter, onTriggerLeave }}
-            onClick={() => {
-              onPopoverOpenChange(false);
-              openReview(single);
-              onReviewSelected?.();
-            }}
-          />
-        </PopoverAnchor>
-        <PopoverContent
-          data-testid="mr-topbar-popover"
-          align="end"
-          sideOffset={4}
-          className="w-80"
-          onMouseEnter={onContentEnter}
-          onMouseMove={onContentEnter}
-          onMouseLeave={onContentLeave}
-          onOpenAutoFocus={(e) => e.preventDefault()}
-        >
-          <MRCIPopover
-            mr={single}
-            taskId={taskId}
-            enabled={popoverOpen}
-            canLink={canLink}
-            onOpenDetailPanel={() => openReview(single)}
-            onLink={onLink}
-            onUnlink={() => onUnlink(single.id)}
-          />
-        </PopoverContent>
-      </Popover>
+      <MRSingleDesktopButton
+        taskId={taskId}
+        mr={single}
+        canLink={canLink}
+        compact={compact}
+        mobile={mobile}
+        onLink={onLink}
+        onUnlink={onUnlink}
+        onReviewSelected={onReviewSelected}
+        onOpenReview={openReview}
+      />
     );
   }
 

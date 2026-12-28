@@ -417,3 +417,29 @@ func TestWakeupHold_ReleasesOnlyWhenPromptIsAccepted(t *testing.T) {
 		t.Fatal("accepted prompt did not release its wakeup hold")
 	}
 }
+
+// Turning Auto-run on is the user continuing the session. When the queue cannot
+// dispatch yet, the hold must not strand it behind later automatic drains.
+func TestWakeupHold_EnablingQueueAutoRunReleasesHold(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{isAgentRunning: true})
+	taskID, sessionID := "task-held-switch", "session-held-switch"
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateStarting)
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyWakeupHold,
+		&models.WakeupHold{Revision: "hold-switch", State: models.WakeupHoldStateHeld}))
+	_, err := svc.messageQueue.QueueMessage(ctx, sessionID, taskID, "queued", "", messagequeue.QueuedByUser, false, nil)
+	require.NoError(t, err)
+	require.NoError(t, svc.messageQueue.SetAutoRun(ctx, sessionID, false))
+	identity, err := svc.messageQueue.ResolveSessionIdentity(ctx, taskID, sessionID)
+	require.NoError(t, err)
+
+	autoRun, dispatched, err := svc.SetQueueAutoRunForSession(ctx, identity, true)
+	require.NoError(t, err)
+	require.True(t, autoRun)
+	require.False(t, dispatched, "a starting session cannot dispatch yet")
+
+	blocked, err := svc.wakeupHoldBlocksAutomaticContinuation(ctx, sessionID)
+	require.NoError(t, err)
+	require.False(t, blocked, "the later automatic drain must be able to run the queued message")
+}

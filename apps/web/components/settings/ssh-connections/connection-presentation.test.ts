@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { SSHIdentity, SSHRoute } from "@/lib/types/http-ssh-connections";
-import { connectionState, connectionDiscriminator } from "./connection-presentation";
+import {
+  connectionState,
+  connectionDiscriminator,
+  connectionNextStep,
+} from "./connection-presentation";
 const identities: SSHIdentity[] = [
   {
     id: "key",
@@ -82,6 +86,54 @@ describe("connection presentation", () => {
 });
 
 it("gives a failed fresh probe priority over a saved successful stamp", () => {
-  expect(connectionState(route, identities, "stamp")).toBe("attention");
-  expect(connectionState(route, identities, "older-stamp")).toBe("ready");
+  const failed = {
+    ...route,
+    destination: {
+      ...route.destination,
+      last_test: {
+        stamp: route.stamp,
+        at: "2026-12-27T18:00:00Z",
+        code: "ssh_authentication_rejected",
+        hop: "destination" as const,
+      },
+    },
+  };
+  expect(connectionState(failed, identities)).toBe("attention");
+  expect(connectionNextStep(failed, identities, [failed])).toBe("test");
+  expect(
+    connectionState(
+      {
+        ...failed,
+        stamp: "new-stamp",
+        destination: { ...failed.destination, verified_route: "new-stamp" },
+      },
+      identities,
+    ),
+  ).toBe("ready");
+});
+
+// @covers AC-EXECUTORS-SSH-SETUP-001.2, 001.3
+it("identifies the prerequisite before allowing a first sign-in", () => {
+  const untested = { ...route, destination: { ...route.destination, verified_route: "" } };
+  expect(connectionNextStep(untested, identities, [untested])).toBe("test");
+  expect(connectionNextStep(route, identities, [route])).toBe("ready");
+  expect(connectionNextStep(untested, [], [untested])).toBe("identity");
+  expect(
+    connectionNextStep(
+      { ...untested, destination: { ...untested.destination, host: "" } },
+      identities,
+      [],
+    ),
+  ).toBe("details");
+  expect(
+    connectionNextStep(
+      { ...untested, destination: { ...untested.destination, fingerprint: "" } },
+      identities,
+      [],
+    ),
+  ).toBe("trust");
+  const viaBastion = { ...untested, bastion: { ...route.destination, id: "jump" } };
+  expect(connectionNextStep(viaBastion, identities, [untested])).toBe("bastion");
+  const jump = { ...route, destination: viaBastion.bastion };
+  expect(connectionNextStep(viaBastion, identities, [untested, jump])).toBe("test");
 });

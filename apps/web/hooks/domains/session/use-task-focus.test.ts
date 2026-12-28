@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { renderHook, cleanup } from "@testing-library/react";
 
 const mockFocusSession = vi.fn();
 const mockUnsubscribe = vi.fn();
@@ -17,6 +17,8 @@ vi.mock("@/lib/ws/connection", () => ({
 }));
 
 import { useTaskFocus } from "./use-task-focus";
+
+afterEach(cleanup);
 
 describe("useTaskFocus", () => {
   beforeEach(() => {
@@ -62,4 +64,30 @@ describe("useTaskFocus", () => {
     expect(mockFocusSession).toHaveBeenCalledTimes(2);
     expect(mockFocusSession).toHaveBeenLastCalledWith("sess-2");
   });
+});
+
+it("releases hidden views and reconnects only when visible", () => {
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  mockConnectionStatus = "connected";
+  vi.clearAllMocks();
+  mockFocusSession.mockReturnValue(mockUnsubscribe);
+  const { rerender, unmount } = renderHook(() => useTaskFocus("session"));
+  try {
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    mockConnectionStatus = "connecting";
+    rerender();
+    mockConnectionStatus = "connected";
+    rerender();
+    expect(mockFocusSession).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(mockFocusSession).toHaveBeenCalledTimes(2);
+  } finally {
+    unmount();
+    visibility.mockRestore();
+  }
+  expect(mockUnsubscribe).toHaveBeenCalledTimes(2);
 });

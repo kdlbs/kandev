@@ -117,6 +117,7 @@ export async function checkTouchPicker(page: Page, session: SessionPage, selecte
   await advanced.tap();
   await expect(advanced).toHaveAttribute("aria-expanded", "true");
   await trigger.tap();
+  await waitForFiniteAnimations(picker);
   await expect(picker.getByTestId(`mcp-choice-${selectedId}`).getByRole("checkbox")).toBeChecked();
   await close.tap();
   await expect(picker).toBeHidden();

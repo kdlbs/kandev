@@ -53,6 +53,11 @@ export function ConnectionDetails({
             createIdentity={onCreateIdentity ? () => createRelated(onCreateIdentity) : undefined}
             createBastion={onCreateBastion ? () => createRelated(onCreateBastion) : undefined}
           />
+          {!route && (
+            <p className="mt-4 text-sm text-muted-foreground">
+              {t("settings:sshManager.setup.afterSave")}
+            </p>
+          )}
           {unavailableIdentity && (
             <p role="alert" className="mt-3 text-sm text-destructive">
               {t("settings:sshManager.recordUnavailable")}

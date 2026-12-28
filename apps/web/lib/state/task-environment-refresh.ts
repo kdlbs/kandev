@@ -7,6 +7,8 @@ export type RefreshTargets = {
   repositoryIds?: string[];
   executorProfileId?: string;
   agentProfileId?: string;
+  /** The profile a dynamic agent profile selected. */
+  executionProfileId?: string;
 };
 
 const RELOAD_DELAY_MS = 300;
@@ -73,12 +75,15 @@ export function subscribeEnvironmentRefresh(
   };
   const executor = forProfile(targets.executorProfileId);
   const agent = forProfile(targets.agentProfileId);
+  const execution = forProfile(targets.executionProfileId);
   const unsubscribes = [
     client.on("repository.updated", forRepository),
     client.on("executor.profile.updated", executor),
     client.on("executor.profile.deleted", executor),
     client.on("agent.profile.updated", agent),
     client.on("agent.profile.deleted", agent),
+    client.on("agent.profile.updated", execution),
+    client.on("agent.profile.deleted", execution),
     client.on("secret.changed", forSecret),
   ];
   return () => {

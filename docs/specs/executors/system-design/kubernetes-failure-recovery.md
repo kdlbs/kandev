@@ -42,6 +42,17 @@ pattern. Startup authentication and managed-NPM failures carry the bootstrap
 stop reason, so resumed startup retains resources while fresh-launch rollback
 remains destructive.
 
+## Startup after recoverable teardown
+
+For AC-EXECUTORS-K8S-FAILURE-RECOVERY-001.2, a verified Pod can retain its
+workspace after the session agent has been removed. Query the recorded instance
+through the authenticated controller with GetInstanceExact, including after
+token refresh. Only an explicit instance-not-found response proves the instance
+is gone. A generic HTTP 404, missing Pod or PVC, or failed request leaves the
+recovery guard in place. For a waiting session with no delivery recovery
+source or a settled delivery, use the existing owner-checked repair
+before releasing the guard. Resume reuses the retained workspace.
+
 ## Concurrency and failure handling
 
 Retain the exact `(session, execution)` teardown claim and stale-event guards.

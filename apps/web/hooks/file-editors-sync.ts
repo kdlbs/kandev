@@ -6,6 +6,7 @@ import { useDockviewStore } from "@/lib/state/dockview-store";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { requestFileContent } from "@/lib/ws/workspace-files";
 import { calculateHash } from "@/lib/utils/file-diff";
+import { tooLargeFileState } from "@/lib/plugins/file-viewer-selection";
 import { updatePanelAfterSave } from "./use-file-save-delete";
 import type { FileInfo } from "@/lib/state/store";
 import type { GitStatusEntry } from "@/lib/state/slices/session-runtime/types";
@@ -102,11 +103,29 @@ export async function syncOpenFileFromWorkspace(args: SyncOpenFileArgs): Promise
     if (!owner.readCurrent()) return;
     const remoteHash = await calculateHash(response.content);
     publishWorkspaceContent(args, response, remoteHash, owner.readCurrent);
-  } catch {
-    // Ignore sync failures; user can continue editing.
+  } catch (error) {
+    // Other failures are ignored; the user can continue editing.
+    publishTooLargeRefresh(args, owner, error);
   } finally {
     owner.release();
   }
+}
+
+/** Moves a clean buffer that grew past the read limit to the too-large state; drafts keep their content. */
+function publishTooLargeRefresh(
+  { fileKey, path, repo, updateFileState }: SyncOpenFileArgs,
+  owner: NonNullable<ReturnType<typeof captureRefreshOwner>>,
+  error: unknown,
+) {
+  const refusal = tooLargeFileState(error, path, repo);
+  const latest = owner.readCurrent();
+  if (!refusal || !latest || latest.isDirty) return;
+  updateFileState(fileKey, {
+    tooLarge: refusal.tooLarge,
+    originalHash: refusal.originalHash,
+    content: "",
+    originalContent: "",
+  });
 }
 
 function publishWorkspaceContent(
@@ -168,6 +187,7 @@ function publishWorkspaceContent(
     originalHash: remoteHash,
     isDirty: false,
     isBinary: response.is_binary,
+    tooLarge: undefined,
     hasRemoteUpdate: false,
     remoteContent: undefined,
     remoteOriginalHash: undefined,

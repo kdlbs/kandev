@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useSessionMessages } from "@/hooks/domains/session/use-session-messages";
 import { buildTodoItems } from "@/hooks/use-processed-messages";
-import { TodoIndicatorContent, resolveStatus } from "./chat/todo-indicator";
+import { TodoIndicatorContent } from "./chat/todo-indicator";
 import { useSessionTodoItems } from "./chat/use-chat-panel-state";
 import { useNativeHistory } from "./chat/projected-chat";
 import type { Message } from "@/lib/types/http";
@@ -55,11 +55,9 @@ function TodosPanel({ sessionId, messages }: { sessionId: string | null; message
     );
   }
 
-  const completed = todos.filter((todo) => resolveStatus(todo) === "completed").length;
-  const progress = Math.round((completed / todos.length) * 100);
   return (
-    <div data-testid="todos-panel" className="flex h-full min-h-0 flex-col p-3">
-      <TodoIndicatorContent todos={todos} completed={completed} progress={progress} fillHeight />
+    <div data-testid="todos-panel" className="flex h-full min-h-0 flex-col">
+      <TodoIndicatorContent todos={todos} fillHeight />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { waitFor, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type {
   GitLabMRDiscussion,
   GitLabMRFeedback,
@@ -34,6 +34,9 @@ vi.mock("@/hooks/domains/gitlab/use-mr-feedback", () => ({
 // files; this suite only verifies the popover composes them, via stubs.
 vi.mock("./mr-automation-controls", () => ({
   MRAutomationControls: () => <div data-testid="mr-automation-controls-stub" />,
+}));
+vi.mock("@/components/toast-provider", () => ({
+  useToast: () => ({ toast: vi.fn() }),
 }));
 vi.mock("./mr-merge-button", () => ({
   MRMergeButton: () => <div data-testid="mr-merge-button-stub" />,
@@ -128,6 +131,12 @@ function makeFeedback(overrides: Partial<GitLabMRFeedback> = {}): GitLabMRFeedba
 
 const APPROVAL_ROW_TEST_ID = "mr-approval-row";
 
+function groupCount(kind: string): string | null | undefined {
+  return document.querySelector(
+    `[data-testid="pr-check-group"][data-kind="${kind}"] [data-testid="pr-check-group-count"]`,
+  )?.textContent;
+}
+
 beforeEach(() => {
   feedbackMocks.feedback = null;
   feedbackMocks.loading = false;
@@ -137,7 +146,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("MRCIPopover — pipeline (AC18/AC19)", () => {
-  it("AC18: renders the pass-rate bar at the live job breakdown once feedback loads", () => {
+  it("AC18: shows one row per job outcome once feedback loads", () => {
     feedbackMocks.feedback = makeFeedback({
       pipelines: [
         {
@@ -158,22 +167,22 @@ describe("MRCIPopover — pipeline (AC18/AC19)", () => {
       ],
     });
     renderPopover(makeMR({ pipeline_jobs_total: 10, pipeline_jobs_pass: 6 }));
-    const bar = screen.getByTestId("mr-pipeline-progress");
-    expect(bar.textContent).toContain("6/10");
-    expect(bar.textContent).toContain("60%");
-    const segment = bar.querySelector('[data-segment="passed"]') as HTMLElement;
-    expect(segment.style.width).toBe("60%");
+    expect(groupCount("passed")).toBe("6");
+    expect(groupCount("failed")).toBe("4");
+    expect(screen.getByTestId("pr-workflow-row").textContent).toContain("6/10");
   });
 
   it("AC18: falls back to TaskMR's aggregate counts before feedback loads", () => {
-    renderPopover(makeMR({ pipeline_jobs_total: 10, pipeline_jobs_pass: 6 }));
-    const bar = screen.getByTestId("mr-pipeline-progress");
-    expect(bar.textContent).toContain("6/10");
+    renderPopover(
+      makeMR({ pipeline_jobs_total: 10, pipeline_jobs_pass: 6, pipeline_state: "failure" }),
+    );
+    expect(groupCount("passed")).toBe("6");
+    expect(groupCount("failed")).toBe("4");
   });
 
-  it("AC19: renders the empty state instead of the progress bar when there are zero jobs", () => {
+  it("AC19: renders the empty state instead of check rows when there are zero jobs", () => {
     renderPopover(makeMR({ pipeline_jobs_total: 0, pipeline_jobs_pass: 0 }));
-    expect(screen.queryByTestId("mr-pipeline-progress")).toBeNull();
+    expect(screen.queryByTestId("pr-check-group")).toBeNull();
     expect(screen.getByTestId("mr-pipeline-empty")).toBeTruthy();
   });
 });
@@ -258,11 +267,12 @@ describe("MRCIPopover — header actions, automation, and link-another", () => {
     expect(link.getAttribute("target")).toBe("_blank");
   });
 
-  it("calls onUnlink when the header's unlink button is clicked", () => {
+  it("calls onUnlink from the header actions menu", async () => {
     const onUnlink = vi.fn();
     renderPopover(makeMR(), { onUnlink });
-    fireEvent.click(screen.getByRole("button", { name: /unlink/i }));
-    expect(onUnlink).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByTestId("mr-popover-menu"), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Unlink !7" }));
+    await waitFor(() => expect(onUnlink).toHaveBeenCalledTimes(1));
   });
 
   it("calls onOpenDetailPanel when the title is clicked", () => {

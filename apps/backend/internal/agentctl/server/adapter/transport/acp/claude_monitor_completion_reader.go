@@ -19,13 +19,12 @@ import (
 const (
 	claudeNativeVersion = "2.1.323"
 
-	claudeMonitorPollInterval        = 100 * time.Millisecond
-	claudeMonitorMaxRecordBytes      = 256 * 1024
-	claudeMonitorMaxReadBytes        = 1024 * 1024
-	claudeMonitorMaxPendingRecords   = 64
-	claudeMonitorMaxCompletionMarks  = 1024
-	claudeMonitorEvidenceBridgeName  = verifiedClaudeTerminalBridgeName
-	claudeMonitorEvidenceBridgeBuild = verifiedClaudeTerminalBridgeCurrentVersion
+	claudeMonitorPollInterval       = 100 * time.Millisecond
+	claudeMonitorMaxRecordBytes     = 256 * 1024
+	claudeMonitorMaxReadBytes       = 1024 * 1024
+	claudeMonitorMaxPendingRecords  = 64
+	claudeMonitorMaxCompletionMarks = 1024
+	claudeMonitorEvidenceBridgeName = verifiedClaudeTerminalBridgeName
 )
 
 var (

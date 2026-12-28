@@ -118,9 +118,25 @@ func (s *Service) OpenExecutorForManagement(ctx context.Context, id string) (*ss
 	return s.OpenExecutorProbe(ctx, id)
 }
 
+// OpenExecutorForManagementAt reserves the scanned route in the transaction
+// that resolves the executor and acquires its probe reference.
+func (s *Service) OpenExecutorForManagementAt(ctx context.Context, id, stamp string) (*ssh.Client, *sshtransport.SSHTarget, func(), error) {
+	if _, err := s.authorize(ctx); err != nil {
+		return nil, nil, func() {}, err
+	}
+	if stamp == "" {
+		return nil, nil, func() {}, ErrInvalidRoute
+	}
+	return s.openExecutorProbeAt(ctx, id, stamp)
+}
+
 // OpenExecutorProbe checks saved transport without promoting a pending import.
 // The caller owns the executor inventory or has already authorized management.
 func (s *Service) OpenExecutorProbe(ctx context.Context, id string) (*ssh.Client, *sshtransport.SSHTarget, func(), error) {
+	return s.openExecutorProbeAt(ctx, id, "")
+}
+
+func (s *Service) openExecutorProbeAt(ctx context.Context, id, expectedStamp string) (*ssh.Client, *sshtransport.SSHTarget, func(), error) {
 	if !s.enabled {
 		return nil, nil, func() {}, ErrDisabled
 	}
@@ -136,7 +152,7 @@ func (s *Service) OpenExecutorProbe(ctx context.Context, id string) (*ssh.Client
 		if err != nil {
 			return Route{}, err
 		}
-		if config["ssh_connection_stamp"] != route.Stamp {
+		if config["ssh_connection_stamp"] != route.Stamp || (expectedStamp != "" && expectedStamp != route.Stamp) {
 			return Route{}, ErrConflict
 		}
 		return route, nil

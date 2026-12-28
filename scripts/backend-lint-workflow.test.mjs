@@ -54,16 +54,19 @@ test("manual backend lint compares with the default branch, preserving other eve
   const repository = fixture(t);
   for (const event of ["workflow_dispatch", "push", "merge_group"]) {
     const environmentFile = join(repository.directory, `environment-${event}`);
+    const outputFile = join(repository.directory, `output-${event}`);
+    writeFileSync(outputFile, "");
     execFileSync("bash", ["-c", script("Resolve base SHA")], {
       cwd: repository.directory,
       env: {
-        ...env, EVENT_NAME: event, BASE_REF: "main", GITHUB_ENV: environmentFile,
+        ...env, EVENT_NAME: event, BASE_REF: "main", GITHUB_ENV: environmentFile, GITHUB_OUTPUT: outputFile,
         PUSH_BEFORE: event === "push" ? repository.base : "",
         MERGE_GROUP_BASE_SHA: repository.base,
       },
       stdio: "pipe",
     });
     assert.match(readFileSync(environmentFile, "utf8"), new RegExp(`^BASE_SHA=${repository.base}$`, "m"), event);
+    assert.equal(readFileSync(outputFile, "utf8"), `sha=${repository.base}\n`, event);
   }
   assert.match(step("Resolve base SHA"), /BASE_REF: \$\{\{ github\.base_ref \|\| github\.event\.repository\.default_branch \}\}/);
 });
@@ -107,9 +110,15 @@ test("PR checkout uses the same lint baseline and changed files at depth two", (
   for (const depth of [0, 2, 1]) {
     const cwd = join(directory, "clone-" + depth);
     git("clone", ...(depth ? ["--depth", String(depth)] : []), "-b", "pr-merge", "file://" + origin, cwd);
-    const run = (name, overrides = {}) => spawnSync("bash", ["-c", script(name)], {
-      cwd, env: { ...vars, GITHUB_ENV: join(cwd, "result"), ...overrides }, encoding: "utf8",
-    });
+    const run = (name, overrides = {}) => {
+      const outputFile = join(cwd, "result-output");
+      writeFileSync(outputFile, "");
+      const result = spawnSync("bash", ["-c", script(name)], {
+        cwd, env: { ...vars, GITHUB_ENV: join(cwd, "result"), GITHUB_OUTPUT: outputFile, ...overrides }, encoding: "utf8",
+      });
+      result.outputFile = outputFile;
+      return result;
+    };
     const check = run("Validate PR history");
     assert.notEqual(run("Validate PR history", { GITHUB_SHA: head }).status, 0);
     if (depth === 1) {
@@ -124,6 +133,7 @@ test("PR checkout uses the same lint baseline and changed files at depth two", (
     const result = run("Resolve base SHA");
     assert.equal(result.status, 0, result.stderr);
     assert.equal(readFileSync(join(cwd, "result"), "utf8").trim(), "BASE_SHA=" + parent);
+    assert.equal(readFileSync(result.outputFile, "utf8"), `sha=${parent}\n`);
     assert.equal(git("-C", cwd, "diff", "--name-only", parent + "...HEAD"), "apps/backend/feature.go");
     const count = Number(git("-C", cwd, "rev-list", "--count", "HEAD"));
     assert.equal(count, depth === 2 ? 3 : 5);

@@ -3,6 +3,7 @@
 import { memo } from "react";
 import type { Message } from "@/lib/types/http";
 import { RichBlocks } from "@/components/task/chat/messages/rich-blocks";
+import { hasVisibleRichContent } from "@/components/task/chat/types";
 import { MessageActions } from "@/components/task/chat/messages/message-actions";
 import { useChatTextMotion } from "../chat-motion";
 import { MemoizedMarkdown } from "@/components/shared/memoized-markdown";
@@ -49,6 +50,8 @@ export const AgentMessageContent = memo(function AgentMessageContent({
     assistantSandboxContent(showRaw, comment.content),
   );
   const Markdown = isProseMessage ? ChatPrMarkdown : MemoizedMarkdown;
+  const fallbackContent =
+    showRichBlocks && hasVisibleRichContent(comment.metadata) ? "" : t("task:empty");
   return (
     <div className="flex items-start gap-2 sm:gap-3 w-full group">
       <div
@@ -73,7 +76,7 @@ export const AgentMessageContent = memo(function AgentMessageContent({
                 <Markdown
                   components={agentTaskReferenceComponents}
                   animateText={animateText}
-                  content={comment.content || t("task:empty")}
+                  content={comment.content || fallbackContent}
                   taskId={comment.task_id}
                   worktreePath={worktreePath}
                   onOpenFile={onOpenFile}

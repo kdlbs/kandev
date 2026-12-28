@@ -428,6 +428,7 @@ func TestFetchProfileDynamicModelsUsesSavedLaunchSettings(t *testing.T) {
 		t.Fatal("profile refresh flag was not forwarded")
 	}
 	want := hostutility.ProfileProbeContext{
+		ReuseScope:    "user-1",
 		Scope:         "user-1:" + profile.ID,
 		Env:           map[string]string{"CODEX_PATH": "/profile/codex"},
 		CLIFlags:      []string{"--profile-catalog=saved"},
@@ -466,6 +467,7 @@ func TestFetchProfileDynamicModelsUsesCompleteDraftSnapshot(t *testing.T) {
 		t.Fatalf("FetchProfileDynamicModels draft: %v", err)
 	}
 	want := hostutility.ProfileProbeContext{
+		ReuseScope:    "user-2",
 		Scope:         "user-2:draft:codex-acp",
 		Env:           map[string]string{"CODEX_PATH": "/draft/codex"},
 		CLIFlags:      []string{"--profile-catalog=draft"},

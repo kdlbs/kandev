@@ -361,6 +361,7 @@ function classifyOperation(
   if (operation.state === "running") return "running";
   if (operation.state === "failed") return "failed";
   if (operation.state === "cancelled") return "cancelled";
+  if (base.consumed && !selectionMatchesOperation(draft, operation)) return "selection_changed";
   if (base.consumed) return "consumed";
   if (flags.expired) return "expired";
   if (flags.stale) return "stale";
@@ -408,6 +409,21 @@ export function summarizeSelection(draft: CleanupSelection, t: TFunction): strin
     age: ageText,
     categories: names,
   });
+}
+
+/** Describes how the draft differs from the defaults, or null when it does not. */
+export function optionsSummary(draft: CleanupSelection, t: TFunction): string | null {
+  const defaults = createCleanupDraft();
+  const parts: string[] = [];
+  if (draft.scope !== defaults.scope) parts.push(scopeLabel(draft.scope, t));
+  const enabled = enabledCategoryIds(draft);
+  if (enabled.join() !== enabledCategoryIds(defaults).join()) {
+    parts.push(t("system:databaseCleanup.optionsTypes", { count: enabled.length }));
+  }
+  if (draft.categories.some((category) => category.age)) {
+    parts.push(t("system:databaseCleanup.customAges"));
+  }
+  return parts.length > 0 ? parts.join(", ") : null;
 }
 
 export function scheduleDraft(schedule: CleanupScheduleView | undefined): CleanupSelection {

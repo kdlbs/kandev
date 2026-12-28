@@ -541,11 +541,6 @@ func (r *SpritesExecutor) createAgentInstance(
 	if err := r.prepareSpritePush(ctx, token, sprite, backend, req); err != nil {
 		return nil, err
 	}
-	reqJSON, err := json.Marshal(instanceReq)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal instance request: %w", err)
-	}
-
 	stepCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -553,6 +548,12 @@ func (r *SpritesExecutor) createAgentInstance(
 		return r.runSpriteCommandOutput(ctx, token, sprite, backend, "curl", "-sf", fmt.Sprintf("http://localhost:%d/identity", r.agentctlPort))
 	}); err != nil {
 		return nil, err
+	}
+
+	instanceReq.RichOutputPublication = req.RichOutputPublication
+	reqJSON, err := json.Marshal(instanceReq)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal instance request: %w", err)
 	}
 
 	out, err := r.runSpriteCommandInput(stepCtx, token, sprite, backend, "sh", bytes.NewReader(reqJSON), "-c",

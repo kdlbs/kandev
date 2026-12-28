@@ -31,7 +31,7 @@ provider or one view.
 
 - **AC-AGENTS-WAKEUP-HOLD-001.1:** When a user successfully stops a running turn in a managed session, the system shall hold that session for any agent, whether or not background work was detected.
 - **AC-AGENTS-WAKEUP-HOLD-001.2:** While a session is held, a background result or scheduled prompt shall not produce a turn, a workflow transition or a completion notification. Running jobs shall continue, and their state and results shall still be recorded.
-- **AC-AGENTS-WAKEUP-HOLD-001.3:** When Kandev accepts a new prompt for the session, or the user selects Allow wakeups, the hold shall end. A new user message that Kandev queues while Auto-run is ON shall also end the hold that existed when the message arrived. An unattended queue drain shall not end it. A rejected prompt shall leave it in place.
+- **AC-AGENTS-WAKEUP-HOLD-001.3:** When Kandev accepts a new prompt for the session, or the user selects Allow wakeups, the hold shall end. A new user message that Kandev queues while Auto-run is ON shall also end the hold that existed when the message arrived. Turning queue Auto-run ON shall also end the existing hold, even when the session cannot dispatch yet. An unattended queue drain shall not end it. A rejected prompt shall leave it in place.
 - **AC-AGENTS-WAKEUP-HOLD-001.4:** The hold shall survive page reload, backend restart, runtime reconnection and idle suspension. Agent output retained during a disconnection shall not end it.
 - **AC-AGENTS-WAKEUP-HOLD-001.5:** Natural completion, Send Now, internal interruptions and Stop on an idle session shall not create a hold. A hold shall not affect another session.
 - **AC-AGENTS-WAKEUP-HOLD-001.6:** Late output from the stopped turn, and output attributed to a subagent that is still running, shall update history only. It shall not count as a wakeup.
@@ -61,10 +61,10 @@ provider or one view.
 
 **Intent:** Make the hold clear without interrupting the conversation.
 
-- **AC-AGENTS-WAKEUP-HOLD-004.1:** While a session is held, the composer status row shall say that wakeups are paused and shall offer Allow wakeups. It shall look the same for every agent.
-- **AC-AGENTS-WAKEUP-HOLD-004.2:** The explanation shall be available by hover, keyboard focus and touch. It shall say that jobs keep running and that a new message continues the agent.
+- **AC-AGENTS-WAKEUP-HOLD-004.1:** While a session is held, the composer status row shall show one Wakeups paused control with the size and style of its neighboring status items. Opening it shall offer Allow wakeups. It shall look the same for every agent.
+- **AC-AGENTS-WAKEUP-HOLD-004.2:** The explanation shall appear beside Allow wakeups when the control is opened by pointer, keyboard or touch. It shall say that jobs keep running and that a new message continues the agent.
 - **AC-AGENTS-WAKEUP-HOLD-004.3:** A blocked-wakeup alert shall replace the paused control, be announced to assistive technology and offer Resume agent. It shall remain after reload until the hold ends.
-- **AC-AGENTS-WAKEUP-HOLD-004.4:** Hold changes shall preserve the draft and composer focus. A pending or failed action shall keep the last confirmed state and allow a retry.
+- **AC-AGENTS-WAKEUP-HOLD-004.4:** Hold changes shall preserve the draft and composer focus. On desktop, focus shall move to the composer when the hold ends while the control is open. A pending or failed action shall keep the last confirmed state and allow a retry.
 - **AC-AGENTS-WAKEUP-HOLD-004.5:** Desktop and phone shall offer the same actions. Phone targets shall be at least 44px. Copy shall use all supported locales.
 
 ## Exclusions

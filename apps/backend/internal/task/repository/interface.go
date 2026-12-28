@@ -302,7 +302,7 @@ type TaskCompletionGateRepository interface {
 // WorkflowCompletionRepository owns durable evidence status and scoped retry
 // or linked-candidate selection receipts for protected automatic exits.
 type WorkflowCompletionRepository interface {
-	GetWorkflowCompletionEvaluation(ctx context.Context, taskID string) (*models.WorkflowCompletionEvaluation, error)
+	GetCurrentWorkflowCompletionEvaluation(ctx context.Context, taskID string) (*models.WorkflowCompletionEvaluation, error)
 	ListWorkflowCompletionLinks(ctx context.Context, taskID, workspaceID string) ([]models.WorkflowCompletionLinkChoice, error)
 	RequestWorkflowCompletion(ctx context.Context, request models.WorkflowCompletionRequest) (*models.WorkflowCompletionRequestResult, error)
 }
@@ -849,8 +849,9 @@ type AgentDeliveryRetirementRepository interface {
 // exact terminal submissions after ordered projection. Implementations retain
 // non-completed effects until queue-claim cleanup succeeds.
 type AgentDeliverySettlementRepository interface {
-	SettleAgentDeliveryTerminal(ctx context.Context, streamID string, sequence int64, outcome models.DeliverySubmissionState, settledAt time.Time) (bool, error)
+	SettleAgentDeliveryTerminalWithChanges(ctx context.Context, streamID string, sequence int64, outcome models.DeliverySubmissionState, settledAt time.Time) (settled, blocksChanged bool, err error)
 	ListPendingAgentDeliverySettlements(ctx context.Context, sessionID string) ([]*models.AgentDeliveryEffect, error)
+	ListStartupAgentDeliverySettlements(ctx context.Context, claims map[models.DeliveryDispatch]struct{}) ([]*models.AgentDeliveryEffect, error)
 	CompleteAgentDeliveryTerminalSettlement(ctx context.Context, effectKey string, completedAt time.Time) (bool, error)
 	// CorrectSettledAgentDeliverySessionState conditionally repairs a stale
 	// STARTING or RUNNING session from one exact settled terminal. All terminal,
@@ -1330,4 +1331,12 @@ type BackgroundWorkRepository interface {
 	ReserveBackgroundActionReceipt(ctx context.Context, receipt *models.BackgroundActionReceipt) error
 	RecordBackgroundActionReceipt(ctx context.Context, receipt *models.BackgroundActionReceipt) error
 	GetBackgroundActionReceipt(ctx context.Context, sessionID, operationID string) (*models.BackgroundActionReceipt, error)
+}
+
+// SSHWorkspaceRemovalRepository retains provenance until remote removal is confirmed.
+type SSHWorkspaceRemovalRepository interface {
+	CreateSSHWorkspaceRemoval(context.Context, *models.SSHWorkspaceRemoval) error
+	ListSSHWorkspaceRemovals(context.Context, models.SSHWorkspaceRemovalHost) ([]*models.SSHWorkspaceRemoval, error)
+	MarkSSHWorkspaceRemovalDeleting(context.Context, string) error
+	DeleteSSHWorkspaceRemoval(context.Context, string) error
 }

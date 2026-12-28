@@ -189,7 +189,8 @@ function auxiliaryResponse(path: string) {
       consecutive_failures: 0,
     });
   if (path === "/api/v1/ssh/identities") return json({ identities: [] });
-  if (path === "/api/v1/ssh/managed/identities") return json([]);
+  if (path === "/api/v1/ssh/managed/identities")
+    return json([{ id: "key", label: "Key", kind: "managed", public_key: "", version: 1 }]);
   if (path === "/api/v1/ssh/managed/connections") return json(managedConnections);
   return null;
 }

@@ -112,7 +112,7 @@ export const demoPRFeedback: PRFeedback = {
     {
       id: 802,
       author: "kandev-demo",
-      author_avatar: "https://github.com/identicons/kandev-demo.png",
+      author_avatar: "",
       author_is_bot: false,
       body: "Done. The event now records the coarse region returned by the privacy filter.",
       path: "src/audit/record-event.ts",

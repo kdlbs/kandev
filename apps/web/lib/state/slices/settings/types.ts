@@ -469,6 +469,10 @@ export type UserSettingsState = {
   kanbanViewMode: string | null;
   startupPage: StartupPage;
   workflowId: string | null;
+  /** Persisted workflow selection; empty means all workflows. */
+  workflowFilterIds: string[];
+  /** Workspace the persisted selections belong to, as stored by the server. */
+  selectionWorkspaceId: string | null;
   repositoryIds: string[];
   tasksListSort: TasksListSortPreference;
   tasksListGroup: TasksListGroupPreference;
@@ -480,6 +484,8 @@ export type UserSettingsState = {
   escapeCancelsAgent: boolean;
   chatSubmitKey: "enter" | "cmd_enter";
   reviewAutoMarkOnScroll: boolean;
+  changesPanelShowIgnored: boolean;
+  filesPanelShowIgnored: boolean;
   confirmTaskArchive: boolean;
   preventAutoStartAgentOnOpen: boolean;
   unreadDivider: boolean;

@@ -92,7 +92,7 @@ locale catalogs and generate Traditional Chinese with the repository helper.
 
 ## Version 2 contract
 
-Keep the tool name, read-only annotation, and task/Office profile visibility.
+Keep Task/Office visibility. Publishing writes chat. Set ReadOnlyHint false.
 New calls require this closed envelope:
 
 ```json
@@ -198,11 +198,10 @@ validators and compile through Kandev's portable-root validator.
 
 ## Persistence and CSV snapshots
 
-Retain existing message metadata as the durable source: input at
+Replay input at
 `metadata.normalized.generic.input` and result at
-`metadata.normalized.generic.output`. There is no new table or message rewrite.
-Inline version 2 presentations replay from accepted arguments and return the
-existing short text acknowledgement.
+`metadata.normalized.generic.output`. New [publications](rich-output-publication.md) own these fields.
+Legacy rows replay unchanged.
 
 Before reading any source, validate the entire composition. For each CSV Chart,
 resolve once through the existing session-authorized workspace read. Reuse the

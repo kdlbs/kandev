@@ -75,7 +75,7 @@ func BuiltinToolActions(name string) []string {
 		return nil
 	}
 	if name == "show_rich_output_kandev" {
-		return []string{ws.ActionWorkspaceFileContentGet}
+		return []string{ws.ActionWorkspaceFileContentGet, ws.ActionMCPRichOutputReceipt}
 	}
 	actions := []string{"mcp." + strings.TrimSuffix(name, "_kandev")}
 	switch name {

@@ -330,7 +330,6 @@
   "mrAutomationAutoFixPromptResetFailed": "无法重置自动修复提示词。",
   "mrPopoverOpenInGitlab": "在 GitLab 中打开 !{{mriid}}",
   "mrPopoverUnlink": "取消关联 !{{mriid}}",
-  "mrPopoverPassRate": "通过率",
   "mrPopoverNoPipeline": "尚未启动流水线",
   "mrPopoverApproved": "已批准",
   "mrPopoverAwaitingReview": "等待审查",
@@ -386,5 +385,6 @@
   "presetAuthored": "我创建的",
   "presetCreated": "我创建的",
   "presetReviewRequested": "请求我评审",
-  "replacementTokenRequiredForHost": "请输入新 GitLab 主机的个人访问令牌。"
+  "replacementTokenRequiredForHost": "请输入新 GitLab 主机的个人访问令牌。",
+  "mrActions": "合并请求操作"
 }

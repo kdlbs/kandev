@@ -258,7 +258,8 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		BackupRequirement: func(ctx context.Context) (int64, error) {
 			return cleanupBackupRequirement(ctx, databasePath, dataDir)
 		},
-		ShrinkReserve: 64 << 20,
+		BackupContentBytes: backupContentBytes(wiring.HistoryBackup),
+		ShrinkReserve:      64 << 20,
 		Log: func(ctx context.Context, message string, err error) {
 			if log != nil {
 				log.Error(message, zap.Error(err))
@@ -482,6 +483,13 @@ func provideDataRetention(pool *db.Pool, snapshots *backups.Service, eventBus bu
 		Report:       func(ctx context.Context, op *dataretention.Operation) { reportDataRetention(ctx, eventBus, log, op) },
 		Log:          retentionLogger(log),
 	})
+}
+
+func backupContentBytes(sources backups.RetentionSources) func(context.Context) (int64, error) {
+	if sources == nil {
+		return nil
+	}
+	return sources.RetentionContentBytes
 }
 
 func cleanupBackupRequirement(ctx context.Context, databasePath, dataDir string) (int64, error) {

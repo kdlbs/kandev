@@ -40,16 +40,12 @@ type AntigravityFailure struct {
 	Status            string
 	Reason            string
 	Message           string
-	// QuotaExhausted is an explicit provider quota token. It is distinct from
-	// QuotaRefusal, which is only set for a qualified typed refusal.
+	// QuotaExhausted is an explicit provider quota token.
 	QuotaExhausted bool
-	// QuotaRefusal is set only when a qualified native release returned the
-	// typed refusal stop reason for this turn.
-	QuotaRefusal bool
-	ResetHint    *time.Time
-	ResetDelay   time.Duration
-	OccurredAt   time.Time
-	Phase        Phase
+	ResetHint      *time.Time
+	ResetDelay     time.Duration
+	OccurredAt     time.Time
+	Phase          Phase
 }
 
 // ClassifyAntigravity maps structured Antigravity evidence to the existing
@@ -145,7 +141,7 @@ func antigravityEvidence(in AntigravityFailure) (Code, Confidence, string) {
 
 func antigravityEvidenceConfidence(in AntigravityFailure) Confidence {
 	if in.Status != "" || in.Reason != "" || in.HTTPStatus != 0 ||
-		in.QuotaExhausted || in.QuotaRefusal {
+		in.QuotaExhausted {
 		return ConfHigh
 	}
 	return ConfMedium
@@ -214,7 +210,7 @@ func antigravityModelAccessEvidence(in AntigravityFailure, status, reason, messa
 }
 
 func antigravityQuotaEvidence(in AntigravityFailure, status, reason, message string) bool {
-	if in.QuotaExhausted || in.QuotaRefusal {
+	if in.QuotaExhausted {
 		return true
 	}
 	if antigravityTokenMatches(status,

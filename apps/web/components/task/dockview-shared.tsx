@@ -1,5 +1,6 @@
 "use client";
 
+import { selectSessionPanelTitle } from "./session-tab-title";
 import { TaskGraphPanel } from "@/components/task-graph/task-graph-panel";
 import React, { useCallback, useEffect } from "react";
 import {
@@ -178,20 +179,9 @@ export { ContextMenuTab };
 /** Push the session's agent label (or "Agent" fallback) as the panel title;
  *  the label is only applied when `isSessionTab` is set. */
 function useChatSessionTitle(panelId: string, sessionId: string | null, isSessionTab: boolean) {
-  const agentLabel = useAppStore((state) => {
-    if (!sessionId) return null;
-    const session = state.taskSessions.items[sessionId];
-    // User-supplied session name wins over the derived profile label,
-    // matching the session tab title precedence (resolveSessionTabTitle).
-    if (session?.name) return session.name;
-    if (!session?.agent_profile_id) return null;
-    const profile = state.agentProfiles.items.find(
-      (p: { id: string }) => p.id === session.agent_profile_id,
-    );
-    if (!profile) return null;
-    const parts = profile.label.split(" \u2022 ");
-    return parts[1] || parts[0] || profile.label;
-  });
+  const agentLabel = useAppStore((state) =>
+    sessionId ? selectSessionPanelTitle(state, sessionId) : null,
+  );
   useEffect(() => {
     let label = "Agent";
     if (isSessionTab && agentLabel) {

@@ -14,7 +14,7 @@ const retainedIdentityMismatchReason = "delivery_identity_mismatch"
 
 func (m *Manager) recoverRetainedJournal(ctx context.Context, lease *agentctl.RuntimeLease, control *agentctl.ControlClient, requested AgentDeliveryRecoveryIdentity, identity DeliveryReconciliationIdentity) DeliveryReconciliationResult {
 	fail := func(reason string, err error) DeliveryReconciliationResult {
-		return deliveryRecoveryResult(identity, DeliveryReconciliationBlocked, reason, err)
+		return classifyRecoveryFailure(identity, DeliveryReconciliationBlocked, reason, err)
 	}
 	delivery := m.streamManager.deliveryRepository()
 	if delivery == nil {
