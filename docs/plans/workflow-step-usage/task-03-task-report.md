@@ -262,7 +262,7 @@ Task 01, Task 02.
     "attempt": 1,
     "observed": "Visit, return, usage and time totals matched hand-computed values.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "bcc2f2b0dfad659df012442f3fddd30710141527648d946072051cb42b4aeb7d",
+    "digest": "1748658a42d45da4677a48ad07352bf869d04d307fe4a6538766ee11dbad0d96",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task03.log"
@@ -276,7 +276,7 @@ Task 01, Task 02.
     "attempt": 1,
     "observed": "Task report matched accepted usage totals and turn counts.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "bcc2f2b0dfad659df012442f3fddd30710141527648d946072051cb42b4aeb7d",
+    "digest": "1748658a42d45da4677a48ad07352bf869d04d307fe4a6538766ee11dbad0d96",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task03.log"
@@ -290,7 +290,7 @@ Task 01, Task 02.
     "attempt": 1,
     "observed": "P95 2.1 ms SQLite and 4.1 ms PostgreSQL for 156 rows per task, bound 300 ms.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "bcc2f2b0dfad659df012442f3fddd30710141527648d946072051cb42b4aeb7d",
+    "digest": "1748658a42d45da4677a48ad07352bf869d04d307fe4a6538766ee11dbad0d96",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/bench-task.log"
@@ -304,7 +304,7 @@ Task 01, Task 02.
     "attempt": 1,
     "observed": "Legacy and unrecorded closing times stayed unknown or partial and drew no interval to now.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "bcc2f2b0dfad659df012442f3fddd30710141527648d946072051cb42b4aeb7d",
+    "digest": "1748658a42d45da4677a48ad07352bf869d04d307fe4a6538766ee11dbad0d96",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task03.log"
@@ -318,7 +318,7 @@ Task 01, Task 02.
     "attempt": 1,
     "observed": "Totals were unchanged by session deletion on SQLite and PostgreSQL.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "bcc2f2b0dfad659df012442f3fddd30710141527648d946072051cb42b4aeb7d",
+    "digest": "1748658a42d45da4677a48ad07352bf869d04d307fe4a6538766ee11dbad0d96",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task03.log"
@@ -332,7 +332,7 @@ Task 01, Task 02.
     "attempt": 1,
     "observed": "Moves, additions, adjustments, chained moves and undo reconciled.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "bcc2f2b0dfad659df012442f3fddd30710141527648d946072051cb42b4aeb7d",
+    "digest": "1748658a42d45da4677a48ad07352bf869d04d307fe4a6538766ee11dbad0d96",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task03.log"
@@ -346,7 +346,7 @@ Task 01, Task 02.
     "attempt": 1,
     "observed": "Local names resolved, including stamp-only steps; foreign steps stayed generic.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "bcc2f2b0dfad659df012442f3fddd30710141527648d946072051cb42b4aeb7d",
+    "digest": "1748658a42d45da4677a48ad07352bf869d04d307fe4a6538766ee11dbad0d96",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task03.log"
@@ -360,7 +360,7 @@ Task 01, Task 02.
     "attempt": 1,
     "observed": "Visit pages kept totals and returned older visits.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "bcc2f2b0dfad659df012442f3fddd30710141527648d946072051cb42b4aeb7d",
+    "digest": "1748658a42d45da4677a48ad07352bf869d04d307fe4a6538766ee11dbad0d96",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task03.log"

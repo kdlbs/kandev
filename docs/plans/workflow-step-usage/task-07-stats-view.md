@@ -244,7 +244,7 @@ Task 05, Task 06.
     "attempt": 1,
     "observed": "Stats filters, metrics, drill-down and task link worked on desktop and phone.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "737e35e82584ce314b3dd5ac26ecd4328a5beffcbf5b86030ab1120072562861",
+    "digest": "0e2cbd79a8756983352bb08664df4a58a913d8429888714a6d0f065515bf2bea",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/e2e-stats.log",

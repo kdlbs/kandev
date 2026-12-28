@@ -307,7 +307,7 @@ Task 03.
     "attempt": 1,
     "observed": "Desktop Workflow tab showed both visits, totals and partial cost.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "2016becccd47670ff76d9968bd1d0c8ad092abf302adeae1e72902960b0bdd85",
+    "digest": "414b7ac2cc37d44a3b7e015938de87c82b433b34d3eab20881e0e34b32af496a",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/e2e-chromium.log"
@@ -347,7 +347,7 @@ Task 03.
     "attempt": 1,
     "observed": "Phone drawer showed visits with 44 px targets and no sideways scroll.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "2016becccd47670ff76d9968bd1d0c8ad092abf302adeae1e72902960b0bdd85",
+    "digest": "414b7ac2cc37d44a3b7e015938de87c82b433b34d3eab20881e0e34b32af496a",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/e2e-mobile.log"
@@ -378,7 +378,7 @@ Task 03.
     "attempt": 1,
     "observed": "Stale and late responses did not replace the current task view.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "2016becccd47670ff76d9968bd1d0c8ad092abf302adeae1e72902960b0bdd85",
+    "digest": "414b7ac2cc37d44a3b7e015938de87c82b433b34d3eab20881e0e34b32af496a",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/vitest.log"
@@ -392,7 +392,7 @@ Task 03.
     "attempt": 1,
     "observed": "Totals refreshed after a socket reconnect.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "2016becccd47670ff76d9968bd1d0c8ad092abf302adeae1e72902960b0bdd85",
+    "digest": "414b7ac2cc37d44a3b7e015938de87c82b433b34d3eab20881e0e34b32af496a",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/e2e-chromium.log"
@@ -416,7 +416,7 @@ Task 03.
     "attempt": 1,
     "observed": "A failed refresh kept values and Retry recovered.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "2016becccd47670ff76d9968bd1d0c8ad092abf302adeae1e72902960b0bdd85",
+    "digest": "414b7ac2cc37d44a3b7e015938de87c82b433b34d3eab20881e0e34b32af496a",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/e2e-chromium.log"
@@ -440,7 +440,7 @@ Task 03.
     "attempt": 1,
     "observed": "Empty and no-turn states were explained.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "2016becccd47670ff76d9968bd1d0c8ad092abf302adeae1e72902960b0bdd85",
+    "digest": "414b7ac2cc37d44a3b7e015938de87c82b433b34d3eab20881e0e34b32af496a",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/e2e-chromium.log"
@@ -472,7 +472,7 @@ Task 03.
     "attempt": 1,
     "observed": "Conversation usage display tests passed with the tabbed view.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "2016becccd47670ff76d9968bd1d0c8ad092abf302adeae1e72902960b0bdd85",
+    "digest": "414b7ac2cc37d44a3b7e015938de87c82b433b34d3eab20881e0e34b32af496a",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/vitest.log"

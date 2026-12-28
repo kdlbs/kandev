@@ -168,7 +168,7 @@ None.
     "attempt": 1,
     "observed": "All closed-status writers are pinned; closures, kind changes and reopenings were recorded.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "b1c6678a77cafb4a7bf917e8b76caf99d6019b2474d3fdf5be53be38d066b88f",
+    "digest": "8a804043c7f7cd5b8cfbf7cc7988ede79f57029c5c1d3e44780ebe735fbb4d3a",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task02.log"
@@ -182,7 +182,7 @@ None.
     "attempt": 1,
     "observed": "Permission and clarification pauses opened and closed as expected.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "b1c6678a77cafb4a7bf917e8b76caf99d6019b2474d3fdf5be53be38d066b88f",
+    "digest": "8a804043c7f7cd5b8cfbf7cc7988ede79f57029c5c1d3e44780ebe735fbb4d3a",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task02.log"
@@ -196,7 +196,7 @@ None.
     "attempt": 1,
     "observed": "Counted turn and child intervals were retained in the deletion transaction.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "b1c6678a77cafb4a7bf917e8b76caf99d6019b2474d3fdf5be53be38d066b88f",
+    "digest": "8a804043c7f7cd5b8cfbf7cc7988ede79f57029c5c1d3e44780ebe735fbb4d3a",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task02.log"

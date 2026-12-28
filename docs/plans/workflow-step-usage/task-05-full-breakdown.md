@@ -209,7 +209,7 @@ Task 04.
     "attempt": 1,
     "observed": "Panel opened from the popover and a link, with timeline, details and older visits.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "56195eba539e9153be0286e19f5e47f55dae87f9d6d0322a2f701d41773a74a6",
+    "digest": "052a0ac7887c037fc1ac3ca10cb50aecdf41bf94f488a577e7bc45c42ca35b1d",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/e2e-chromium.log"
@@ -240,7 +240,7 @@ Task 04.
     "attempt": 1,
     "observed": "Full-height view showed Steps and Timeline with a Back button.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "56195eba539e9153be0286e19f5e47f55dae87f9d6d0322a2f701d41773a74a6",
+    "digest": "052a0ac7887c037fc1ac3ca10cb50aecdf41bf94f488a577e7bc45c42ca35b1d",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/e2e-mobile.log"

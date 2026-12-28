@@ -179,7 +179,7 @@ None.
     "attempt": 1,
     "observed": "Late, duplicate and child usage kept the originating turn visit.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "a76d70f2ba11cf2c72e496f582e8a1fe1610ad3df0f986ad28b9b98cf0864a62",
+    "digest": "6fc5ddb3b33c17ca41287468319293f3af9ed7b768b450e00f0371b7e0969b1c",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task01.log"
@@ -193,7 +193,7 @@ None.
     "attempt": 1,
     "observed": "Stamped step and visit remained after session deletion.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "a76d70f2ba11cf2c72e496f582e8a1fe1610ad3df0f986ad28b9b98cf0864a62",
+    "digest": "6fc5ddb3b33c17ca41287468319293f3af9ed7b768b450e00f0371b7e0969b1c",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task01.log"
@@ -207,7 +207,7 @@ None.
     "attempt": 1,
     "observed": "Corrections saved the destination turn stamp outside the digests.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "a76d70f2ba11cf2c72e496f582e8a1fe1610ad3df0f986ad28b9b98cf0864a62",
+    "digest": "6fc5ddb3b33c17ca41287468319293f3af9ed7b768b450e00f0371b7e0969b1c",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task01.log"
@@ -221,7 +221,7 @@ None.
     "attempt": 1,
     "observed": "Transitions kept source workspace and names.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "a76d70f2ba11cf2c72e496f582e8a1fe1610ad3df0f986ad28b9b98cf0864a62",
+    "digest": "6fc5ddb3b33c17ca41287468319293f3af9ed7b768b450e00f0371b7e0969b1c",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task01.log"

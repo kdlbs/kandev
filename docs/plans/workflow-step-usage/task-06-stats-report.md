@@ -197,7 +197,7 @@ Task 03.
     "attempt": 1,
     "observed": "30-day P95 at most 1.3 s on SQLite and PostgreSQL, bound 2 s; 5000 tasks, 150k turns, 600k usage events, 342 MB, about 710 MB allocated per unfiltered report; plans logged. The dataset holds no child or pause rows.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "df83478f5360de4fb4b5837994ef2aea500bd39a04ff6591d0711c781f475e02",
+    "digest": "b247dcdde9a982aff328e01963502ad9b1c98635880f07cf17b005a06233e313",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/bench-stats.log"
@@ -211,7 +211,7 @@ Task 03.
     "attempt": 1,
     "observed": "Totals, medians, P90 and cohort cost matched hand-computed values.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "df83478f5360de4fb4b5837994ef2aea500bd39a04ff6591d0711c781f475e02",
+    "digest": "b247dcdde9a982aff328e01963502ad9b1c98635880f07cf17b005a06233e313",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task06.log"
@@ -225,7 +225,7 @@ Task 03.
     "attempt": 1,
     "observed": "No foreign names, IDs or unrelated amounts appeared.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "df83478f5360de4fb4b5837994ef2aea500bd39a04ff6591d0711c781f475e02",
+    "digest": "b247dcdde9a982aff328e01963502ad9b1c98635880f07cf17b005a06233e313",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task06.log"
@@ -239,7 +239,7 @@ Task 03.
     "attempt": 1,
     "observed": "Clipped waiting and older activity beyond 200 visits were included.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "df83478f5360de4fb4b5837994ef2aea500bd39a04ff6591d0711c781f475e02",
+    "digest": "b247dcdde9a982aff328e01963502ad9b1c98635880f07cf17b005a06233e313",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task06.log"
@@ -253,7 +253,7 @@ Task 03.
     "attempt": 1,
     "observed": "Task pages summed to the filtered step row.",
     "revision": "9b4f51cd9b plus uncommitted changes",
-    "digest": "df83478f5360de4fb4b5837994ef2aea500bd39a04ff6591d0711c781f475e02",
+    "digest": "b247dcdde9a982aff328e01963502ad9b1c98635880f07cf17b005a06233e313",
     "verdict": "pass",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/workflow-step-usage/task06.log"
