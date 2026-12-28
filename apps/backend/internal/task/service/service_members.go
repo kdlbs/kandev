@@ -49,6 +49,9 @@ type UserDirectory interface {
 	// LookupStatus returns the user's status ("active"/"disabled") and role,
 	// or ok=false when no such user exists.
 	LookupStatus(ctx context.Context, userID string) (status string, role string, ok bool, err error)
+	// LookupAccount resolves one account's status, role and organization. ok is
+	// false when the account does not exist; any other read failure is an error.
+	LookupAccount(ctx context.Context, userID string) (account UserAccountStatus, ok bool, err error)
 	// LookupStatuses resolves status, role and organization for every known
 	// requested account in one bulk read. Missing IDs are absent from the map.
 	LookupStatuses(ctx context.Context, userIDs []string) (map[string]UserAccountStatus, error)
@@ -386,26 +389,37 @@ func (s *Service) requireAssignableUser(ctx context.Context, userID string) erro
 }
 
 // requireAssignableWorkspaceUser additionally enforces the tenant boundary.
-// A mismatch is reported as not found so a crafted user ID cannot reveal an
-// account in another organization.
+// The organization is compared before any account state is reported: a
+// mismatch is not found, so a crafted user ID cannot reveal an account in
+// another organization.
 func (s *Service) requireAssignableWorkspaceUser(ctx context.Context, userID, workspaceOrgID string) error {
-	if err := s.requireAssignableUser(ctx, userID); err != nil {
-		return err
+	if workspaceOrgID != "" {
+		userOrgID, err := s.assignableUserOrg(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if userOrgID != workspaceOrgID {
+			return ErrMemberUserNotFound
+		}
 	}
-	if workspaceOrgID == "" {
-		return nil
+	return s.requireAssignableUser(ctx, userID)
+}
+
+// assignableUserOrg returns the account's organization, or an empty string when
+// it cannot be determined. The directory answers whether or not organizations
+// are enabled.
+func (s *Service) assignableUserOrg(ctx context.Context, userID string) (string, error) {
+	if s.userDirectory != nil {
+		account, found, err := s.userDirectory.LookupAccount(ctx, userID)
+		if err != nil || !found {
+			return "", err
+		}
+		return account.OrgID, nil
 	}
-	if s.userOrgs == nil {
-		return ErrMemberUserNotFound
+	if s.userOrgs != nil {
+		return s.userOrgs(ctx, userID)
 	}
-	userOrgID, err := s.userOrgs(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if userOrgID != workspaceOrgID {
-		return ErrMemberUserNotFound
-	}
-	return nil
+	return "", nil
 }
 
 func (s *Service) lookupUser(ctx context.Context, userID string) (string, string, bool, error) {
