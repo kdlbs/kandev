@@ -1,3 +1,4 @@
+import { isShownNode, keepIgnoreFlag } from "./file-browser-ignored";
 import type { FileTreeNode } from "@/lib/types/backend";
 
 const naturalNameCollator = new Intl.Collator(undefined, { numeric: true });
@@ -25,14 +26,21 @@ export function sortRootChildren(tree: FileTreeNode | null): FileTreeNode[] {
  */
 export function mergeTreeNodes(existing: FileTreeNode, incoming: FileTreeNode): FileTreeNode {
   if (!incoming.children) return { ...existing, ...incoming, children: existing.children };
-  if (!existing.children) return incoming;
+  // A folder read carries no flags for the folder itself, so keep the listed ones.
+  if (!existing.children) return { ...existing, ...incoming };
   const existingByPath = new Map(existing.children.map((c) => [c.path, c]));
   const mergedChildren = incoming.children.map((inChild) => {
     const exChild = existingByPath.get(inChild.path);
+    const next = keepIgnoreFlag(exChild, inChild);
     if (exChild && exChild.is_dir && inChild.is_dir) {
-      return mergeTreeNodes(exChild, inChild);
+      // The listing is authoritative for a child's flags, including their absence.
+      return {
+        ...mergeTreeNodes(exChild, next),
+        is_ignored: next.is_ignored,
+        ignore_unknown: next.ignore_unknown,
+      };
     }
-    return inChild;
+    return next;
   });
   return { ...existing, ...incoming, children: mergedChildren };
 }
@@ -102,9 +110,14 @@ export function renameNodeInTree(
 }
 
 /** Collect visible (expanded) node paths in DFS order for multi-select range computation. */
-export function getVisiblePaths(tree: FileTreeNode, expandedPaths: ReadonlySet<string>): string[] {
+export function getVisiblePaths(
+  tree: FileTreeNode,
+  expandedPaths: ReadonlySet<string>,
+  showIgnored = true,
+): string[] {
   const result: string[] = [];
   function walk(node: FileTreeNode) {
+    if (node !== tree && !isShownNode(node, showIgnored)) return;
     // Skip the root node itself (it represents the workspace root)
     if (node !== tree) result.push(node.path);
     if (node.is_dir && (node === tree || expandedPaths.has(node.path)) && node.children) {

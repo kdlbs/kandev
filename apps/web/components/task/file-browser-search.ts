@@ -1,21 +1,92 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent, SetStateAction } from "react";
+import type { ChangeEvent, MutableRefObject, SetStateAction } from "react";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { searchWorkspaceFiles } from "@/lib/ws/workspace-files";
 import type { FileTreeCacheBinding } from "./file-browser-tree-cache";
 
-type SearchState = { active: boolean; query: string; results: string[] | null; searching: boolean };
+type SearchState = {
+  active: boolean;
+  query: string;
+  results: string[] | null;
+  searching: boolean;
+  ignoredTruncated: boolean;
+};
 const emptySearch = (): SearchState => ({
   active: false,
   query: "",
   results: null,
   searching: false,
+  ignoredTruncated: false,
 });
+
+type SearchOwner = { generation: number; timer: ReturnType<typeof setTimeout> | null };
+
+/** Debounced search that only publishes results for the newest query of the current owner. */
+function useSearchRunner({
+  sessionId,
+  owner,
+  ownerRef,
+  binding,
+  includeIgnored,
+  invalidate,
+  publish,
+}: {
+  sessionId: string;
+  owner: SearchOwner;
+  ownerRef: MutableRefObject<SearchOwner>;
+  binding?: FileTreeCacheBinding;
+  includeIgnored: boolean;
+  invalidate: () => void;
+  publish: (patch: Partial<SearchState>, generation?: number) => void;
+}) {
+  return useCallback(
+    (value: string) => {
+      invalidate();
+      const generation = owner.generation;
+      publish({
+        query: value,
+        searching: Boolean(value.trim()),
+        ...(value.trim() ? {} : { results: null, ignoredTruncated: false }),
+      });
+      if (!value.trim()) return;
+      const isCurrent = () =>
+        ownerRef.current === owner &&
+        owner.generation === generation &&
+        (!binding || binding.isCurrent());
+      owner.timer = setTimeout(async () => {
+        if (!isCurrent()) return;
+        owner.timer = null;
+        try {
+          const client = getWebSocketClient();
+          if (!client) return;
+          const response = await searchWorkspaceFiles(client, sessionId, value, 50, {
+            includeIgnored,
+          });
+          publish(
+            {
+              results: response.files || [],
+              ignoredTruncated: Boolean(response.ignored_truncated),
+            },
+            generation,
+          );
+        } catch (error) {
+          if (!isCurrent()) return;
+          console.error("Failed to search files:", error);
+          publish({ results: [], ignoredTruncated: false }, generation);
+        } finally {
+          publish({ searching: false }, generation);
+        }
+      }, 300);
+    },
+    [invalidate, owner, ownerRef, publish, binding, sessionId, includeIgnored],
+  );
+}
 
 export function useFileBrowserSearch(
   sessionId: string,
   binding?: FileTreeCacheBinding,
   resetKey?: string,
+  includeIgnored = false,
 ) {
   const owner = useMemo(
     () => ({
@@ -68,40 +139,26 @@ export function useFileBrowserSearch(
     },
     [handleCloseSearch, publish],
   );
+  const runSearch = useSearchRunner({
+    sessionId,
+    owner,
+    ownerRef,
+    binding,
+    includeIgnored,
+    invalidate,
+    publish,
+  });
   const handleSearchChange = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      const value = event.target.value;
-      invalidate();
-      const generation = owner.generation;
-      publish({
-        query: value,
-        searching: Boolean(value.trim()),
-        ...(value.trim() ? {} : { results: null }),
-      });
-      if (!value.trim()) return;
-      const isCurrent = () =>
-        ownerRef.current === owner &&
-        owner.generation === generation &&
-        (!binding || binding.isCurrent());
-      owner.timer = setTimeout(async () => {
-        if (!isCurrent()) return;
-        owner.timer = null;
-        try {
-          const client = getWebSocketClient();
-          if (!client) return;
-          const response = await searchWorkspaceFiles(client, sessionId, value, 50);
-          publish({ results: response.files || [] }, generation);
-        } catch (error) {
-          if (!isCurrent()) return;
-          console.error("Failed to search files:", error);
-          publish({ results: [] }, generation);
-        } finally {
-          publish({ searching: false }, generation);
-        }
-      }, 300);
-    },
-    [invalidate, owner, publish, binding, sessionId],
+    (event: ChangeEvent<HTMLInputElement>) => runSearch(event.target.value),
+    [runSearch],
   );
+
+  const searchedIgnoredRef = useRef(includeIgnored);
+  useEffect(() => {
+    if (searchedIgnoredRef.current === includeIgnored) return;
+    searchedIgnoredRef.current = includeIgnored;
+    if (stateRef.current.query.trim()) runSearch(stateRef.current.query);
+  }, [includeIgnored, runSearch]);
 
   return {
     isSearchActive: state.active,
@@ -109,6 +166,7 @@ export function useFileBrowserSearch(
     localSearchQuery: state.query,
     searchResults: state.results,
     isSearching: state.searching,
+    ignoredTruncated: state.ignoredTruncated,
     searchInputRef,
     handleSearchChange,
     handleCloseSearch,

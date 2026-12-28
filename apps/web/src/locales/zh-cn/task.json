@@ -1755,7 +1755,6 @@
   "restoring": "正在恢复…",
   "restoringThisTaskSMaterializedWorkspace": "恢复此任务的具体化工作区失败。启动前请重新配置工作区。",
   "resume": "恢复",
-  "resumeAgent": "恢复智能体",
   "resumeSession": "恢复会话",
   "resumeTree": "恢复任务树",
   "resumingSession": "正在恢复会话",
@@ -2288,7 +2287,6 @@
   "working4": "工作中…",
   "workingIn": "工作于 <1>{{path}}</1>",
   "workingInBackground": "在后台工作",
-  "workspaceActions": "工作区操作",
   "workspaceCount_one": "{{count}} 个工作区",
   "workspaceCount_other": "{{count}} 个工作区",
   "workspaceIsStillStarting": "工作区仍在启动。",
@@ -3913,5 +3911,14 @@
   "providerWaitTryNow": "立即重试",
   "providerWaitTrying": "正在重试",
   "providerWaitRetryFailed": "无法重试。请检查您的连接。",
-  "envPanelChatSavedNotice": "你在此智能体启动后更改了环境设置。在替换环境之前，智能体可能无法获得这些设置。替换环境可能会丢失未提交的工作。"
+  "envPanelChatSavedNotice": "你在此智能体启动后更改了环境设置。在替换环境之前，智能体可能无法获得这些设置。替换环境可能会丢失未提交的工作。",
+  "viewSettings": "视图设置",
+  "viewSettingsHeading": "视图",
+  "showIgnoredFiles": "显示已忽略的文件",
+  "retryIgnoredFiles": "重试获取已忽略文件状态",
+  "ignoredFilesSaveFailed": "无法保存设置",
+  "gitIgnored": "已被 Git 忽略",
+  "ignoredSearchTruncated": "部分已忽略的文件未被搜索",
+  "ignoredFolderLoadFailed": "加载失败，选择后重试。",
+  "ignoredListTruncated": "已忽略文件列表不完整。"
 }

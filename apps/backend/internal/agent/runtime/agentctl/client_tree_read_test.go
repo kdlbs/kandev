@@ -25,7 +25,7 @@ func TestRequestFileTreeReadFailureAndEmptyDirectory(t *testing.T) {
 				t.Fatal(err)
 			}
 			server, _ := captureServer(t, jsonResponder(status, string(encoded)))
-			reply, err := newHTTPOnlyClient(server.URL).RequestFileTree(context.Background(), "src", 1)
+			reply, err := newHTTPOnlyClient(server.URL).RequestFileTree(context.Background(), "src", 1, false)
 			if failed {
 				if err == nil || reply != nil {
 					t.Fatalf("failed read = (%+v, %v), want rejected reply", reply, err)

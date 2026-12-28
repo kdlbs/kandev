@@ -114,6 +114,8 @@ func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserS
 		EscapeCancelsAgent:                req.EscapeCancelsAgent,
 		ChatSubmitKey:                     req.ChatSubmitKey,
 		ReviewAutoMarkOnScroll:            req.ReviewAutoMarkOnScroll,
+		ChangesPanelShowIgnored:           req.ChangesPanelShowIgnored,
+		FilesPanelShowIgnored:             req.FilesPanelShowIgnored,
 		ConfirmTaskArchive:                req.ConfirmTaskArchive,
 		PreventAutoStartAgentOnOpen:       req.PreventAutoStartAgentOnOpen,
 		UnreadDivider:                     req.UnreadDivider,

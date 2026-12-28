@@ -73,6 +73,7 @@ import {
   useChangesInlineCommitDetails,
   useChangesPanelContextIdentity,
 } from "./use-changes-inline-commit-details";
+import type { ChangesIgnoredSource } from "./use-ignored-folders";
 
 function useChangesPanelStoreData() {
   const { t } = useTranslation();
@@ -192,6 +193,8 @@ export type ChangesPanelBodyProps = {
   contextKey: string;
   /** Deferred path query from the shared Changes search bar. */
   fileQuery?: string;
+  /** Set while the panel shows ignored files. */
+  ignored?: ChangesIgnoredSource;
 };
 
 function usePerRepoCallbacks(

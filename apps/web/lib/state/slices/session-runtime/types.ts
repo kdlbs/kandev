@@ -16,7 +16,10 @@ import type { PrepareStepInfo } from "./prepare-step-info";
 export type { PrepareStepInfo } from "./prepare-step-info";
 import type { ModelCatalog } from "@kandev/types/model-catalog";
 import type { UserShellScope } from "@/lib/state/user-shell-scope";
-import type { WorkspaceRootFilesResponse } from "@/lib/types/workspace-files";
+import type {
+  WorkspaceIgnoredListing,
+  WorkspaceRootFilesResponse,
+} from "@/lib/types/workspace-files";
 import type * as ConfigurationFeedback from "./session-configuration-feedback";
 
 export type TerminalState = {
@@ -210,6 +213,10 @@ export type GitStatusRefreshState = {
   tracker_epoch?: number;
   snapshot_revision?: number;
   timestamp?: string;
+};
+
+export type WorkspaceIgnoredFilesState = {
+  byEnvironmentId: Record<string, WorkspaceIgnoredListing>;
 };
 
 export type WorkspaceRootFilesState = {
@@ -642,6 +649,7 @@ export type SessionRuntimeSliceState = ConfigurationFeedback.ConfigurationFeedba
   embeddedVscodeSupport: EmbeddedVscodeSupportState;
   workspaceFilesRefresh: { bySessionId: Record<string, number> };
   workspaceRootFiles: WorkspaceRootFilesState;
+  workspaceIgnoredFiles: WorkspaceIgnoredFilesState;
   workspaceRestoration: WorkspaceRestorationState;
   backgroundWork: BackgroundWorkState;
 };
@@ -675,6 +683,7 @@ export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeed
   ) => void;
   bumpWorkspaceFilesRefresh: (sessionId: string) => void;
   setWorkspaceRootFiles: (environmentId: string, files: WorkspaceRootFilesResponse) => void;
+  setWorkspaceIgnoredFiles: (environmentId: string, listing: WorkspaceIgnoredListing) => void;
   /** Drops the pre-multi-repo (empty-repo-name) git-status entries so a
    *  freshly-multi-branch session doesn't surface a stale snapshot from the
    *  workspace tracker that was replaced on the backend during rescan. */

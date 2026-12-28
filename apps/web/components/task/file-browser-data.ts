@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useIgnoredRefreshSignal } from "@/hooks/domains/session/use-ignored-refresh-signal";
 import { useSession } from "@/hooks/domains/session/use-session";
 import { useWorkspaceRestoration } from "@/hooks/domains/session/use-workspace-restoration";
 import { useRepository } from "@/hooks/domains/workspace/use-repository";
@@ -53,6 +54,32 @@ function useFileBrowserResetKey(
   });
 }
 
+/**
+ * Reread the tree after writes the workspace monitor cannot see, and when ignored
+ * entries become visible again.
+ */
+export function useIgnoredRefresh(
+  sessionId: string,
+  tree: ReturnType<typeof useFileBrowserTree>,
+  showIgnored: boolean,
+) {
+  const signal = useIgnoredRefreshSignal(sessionId);
+  const seen = useRef({ signal, showIgnored });
+  const pending = useRef(false);
+  const { isLoadingTree, refreshChanges } = tree;
+  const hasTree = tree.tree !== null;
+
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { signal, showIgnored };
+    if (before.signal !== signal || (showIgnored && !before.showIgnored)) pending.current = true;
+    // A request during the initial load waits until there is a tree to merge into.
+    if (!pending.current || isLoadingTree || !hasTree) return;
+    pending.current = false;
+    refreshChanges([{ path: "", operation: "refresh" }]);
+  }, [signal, showIgnored, isLoadingTree, hasTree, refreshChanges]);
+}
+
 export function useFileBrowserData(sessionId: string, environmentId: string | null | undefined) {
   const { session, isFailed: isSessionFailed, errorMessage: sessionError } = useSession(sessionId);
   const workspaceRestoration = useWorkspaceRestoration(session?.task_id, sessionId, environmentId);
@@ -73,18 +100,17 @@ export function useFileBrowserData(sessionId: string, environmentId: string | nu
   const { copied, copy: copyPath } = useCopyToClipboard(1000);
   const resetKey = useFileBrowserResetKey(sessionId, environmentId, inventoryRevision);
   const cacheBinding = useFileTreeCacheBinding(environmentId ?? sessionId, resetKey);
-  const search = useFileBrowserSearch(sessionId, cacheBinding, resetKey);
+  const showIgnored = useAppStore((state) => state.userSettings.filesPanelShowIgnored);
+  const search = useFileBrowserSearch(sessionId, cacheBinding, resetKey, showIgnored);
   const requireSiblingReadiness = isSessionFailed && workspaceRestoration.status !== "ready";
   const sharedAgentctlReady = useEnvironmentAgentctlReady(sessionId, environmentId, {
     requireSibling: requireSiblingReadiness,
   });
-  const treeState = useFileBrowserTree(
-    sessionId,
-    resetKey,
-    cacheBinding,
-    environmentId,
+  const treeState = useFileBrowserTree(sessionId, resetKey, cacheBinding, environmentId, {
     requireSiblingReadiness,
-  );
+    showIgnored,
+  });
+  useIgnoredRefresh(sessionId, treeState, showIgnored);
   const isTreeLoaded = !treeState.isLoadingTree && treeState.tree !== null;
   const fileStatuses = useMemo(
     () =>
@@ -106,6 +132,7 @@ export function useFileBrowserData(sessionId: string, environmentId: string | nu
     copied,
     copyPath,
     search,
+    showIgnored,
     treeState,
     workspaceRestoration,
     repositoryDisplayLabels,

@@ -2391,7 +2391,6 @@
   "working4": "Ŵōŕķĩńĝ…",
   "workingIn": "Ŵōŕķĩńĝ ĩń <1>{{path}}</1>",
   "workingInBackground": "Ŵōŕķĩńĝ ĩń ƀàćķĝŕōũńď",
-  "workspaceActions": "Ŵōŕķśƥàćē àćţĩōńś",
   "workspaceCount_one": "{{count}} ŵōŕķśƥàćē",
   "workspaceCount_other": "{{count}} ŵōŕķśƥàćēś",
   "workspaceIsStillStarting": "Ŵōŕķśƥàćē ĩś śţĩĺĺ śţàŕţĩńĝ.",
@@ -3912,5 +3911,14 @@
   "providerWaitTryNow": "Ţŕŷ ńōŵ",
   "providerWaitTrying": "Ţŕŷĩńĝ",
   "providerWaitRetryFailed": "Ćōũĺď ńōţ ţŕŷ àĝàĩń. Ćĥēćķ ŷōũŕ ćōńńēćţĩōń.",
-  "envPanelChatSavedNotice": "Ŷōũ ćĥàńĝēď ēńvĩŕōńḿēńţ śēţţĩńĝś àƒţēŕ ţĥĩś àĝēńţ śţàŕţēď. Ĩţ ḿàŷ ńōţ ĥàvē ţĥēḿ ũńţĩĺ ţĥē ēńvĩŕōńḿēńţ ĩś ŕēƥĺàćēď. Ŕēƥĺàćĩńĝ ţĥē ēńvĩŕōńḿēńţ ḿàŷ ďĩśćàŕď ũńćōḿḿĩţţēď ŵōŕķ."
+  "envPanelChatSavedNotice": "Ŷōũ ćĥàńĝēď ēńvĩŕōńḿēńţ śēţţĩńĝś àƒţēŕ ţĥĩś àĝēńţ śţàŕţēď. Ĩţ ḿàŷ ńōţ ĥàvē ţĥēḿ ũńţĩĺ ţĥē ēńvĩŕōńḿēńţ ĩś ŕēƥĺàćēď. Ŕēƥĺàćĩńĝ ţĥē ēńvĩŕōńḿēńţ ḿàŷ ďĩśćàŕď ũńćōḿḿĩţţēď ŵōŕķ.",
+  "viewSettings": "Vĩēŵ śēţţĩńĝś",
+  "viewSettingsHeading": "Vĩēŵ",
+  "showIgnoredFiles": "Śĥōŵ ĩĝńōŕēď ƒĩĺēś",
+  "retryIgnoredFiles": "Ŕēţŕŷ ĩĝńōŕēď ƒĩĺē śţàţũś",
+  "ignoredFilesSaveFailed": "Ćōũĺď ńōţ śàvē ţĥē śēţţĩńĝ",
+  "gitIgnored": "ĩĝńōŕēď ƀŷ Ĝĩţ",
+  "ignoredSearchTruncated": "Śōḿē ĩĝńōŕēď ƒĩĺēś ŵēŕē ńōţ śēàŕćĥēď",
+  "ignoredFolderLoadFailed": "Ćōũĺď ńōţ ĺōàď. Śēĺēćţ ţō ŕēţŕŷ.",
+  "ignoredListTruncated": "Ţĥē ĺĩśţ ōƒ ĩĝńōŕēď ƒĩĺēś ĩś ĩńćōḿƥĺēţē."
 }

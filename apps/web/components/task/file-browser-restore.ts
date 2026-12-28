@@ -1,5 +1,5 @@
 import { getWebSocketClient } from "@/lib/ws/connection";
-import { requestFileTree } from "@/lib/ws/workspace-files";
+import { requestFilesTree } from "./file-browser-ignored";
 import type { FileTreeNode, FileTreeResponse } from "@/lib/types/backend";
 import { isWorkspaceTreePath } from "@/lib/workspace-file-path";
 import { findNodeByPath, mergeTreeNodes } from "./file-tree-utils";
@@ -137,7 +137,7 @@ export async function fetchRestoredTree({
   paths,
   isCurrentLoad,
   onTree,
-  readPath = (path) => requestFileTree(client, owner.sessionId, path, 1),
+  readPath = (path) => requestFilesTree(client, owner.sessionId, path),
 }: {
   client: NonNullable<ReturnType<typeof getWebSocketClient>>;
   owner: TreeLoadOwner;

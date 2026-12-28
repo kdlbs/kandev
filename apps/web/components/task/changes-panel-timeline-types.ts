@@ -1,3 +1,4 @@
+import type { ChangesIgnoredItem } from "./changes-ignored-model";
 import type { ChangesPanelBodyProps } from "./changes-panel-data";
 
 export type ChangesPanelTimelineContentProps = Pick<
@@ -55,6 +56,7 @@ export type ChangesPanelTimelineContentProps = Pick<
   | "inlineCommitDetailVersion"
   | "contextKey"
   | "fileQuery"
+  | "ignored"
 > & {
   scrollElement: HTMLDivElement | null;
   beforeLayoutKey: string;
@@ -64,6 +66,9 @@ export type ChangesPanelTimelineContentProps = Pick<
   unstagedRepositoryCounts?: Record<string, number>;
   stagedRepositoryCounts?: Record<string, number>;
   prRepositoryCounts?: Record<string, number>;
+  /** Loaded and already filtered ignored rows. */
+  ignoredItems?: ChangesIgnoredItem[];
+  onToggleIgnored?: (item: ChangesIgnoredItem) => void;
 };
 
 export type WorkingTreeProps = Pick<
@@ -96,4 +101,6 @@ export type WorkingTreeProps = Pick<
   | "onRepoUnstageAll"
   | "onRepoCommit"
   | "repoDisplayName"
+  | "ignoredItems"
+  | "onToggleIgnored"
 >;

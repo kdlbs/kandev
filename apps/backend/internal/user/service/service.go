@@ -80,6 +80,8 @@ type UpdateUserSettingsRequest struct {
 	EscapeCancelsAgent                *bool
 	ChatSubmitKey                     *string
 	ReviewAutoMarkOnScroll            *bool
+	ChangesPanelShowIgnored           *bool
+	FilesPanelShowIgnored             *bool
 	ConfirmTaskArchive                *bool
 	PreventAutoStartAgentOnOpen       *bool
 	UnreadDivider                     *bool
@@ -855,6 +857,12 @@ func applyTaskActionPreferences(settings *models.UserSettings, req *UpdateUserSe
 	if req.ReviewAutoMarkOnScroll != nil {
 		settings.ReviewAutoMarkOnScroll = *req.ReviewAutoMarkOnScroll
 	}
+	if req.ChangesPanelShowIgnored != nil {
+		settings.ChangesPanelShowIgnored = *req.ChangesPanelShowIgnored
+	}
+	if req.FilesPanelShowIgnored != nil {
+		settings.FilesPanelShowIgnored = *req.FilesPanelShowIgnored
+	}
 	if req.ConfirmTaskArchive != nil {
 		settings.ConfirmTaskArchive = *req.ConfirmTaskArchive
 	}
@@ -1378,6 +1386,8 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"escape_cancels_agent":                     settings.EscapeCancelsAgent,
 		"chat_submit_key":                          settings.ChatSubmitKey,
 		"review_auto_mark_on_scroll":               settings.ReviewAutoMarkOnScroll,
+		"changes_panel_show_ignored":               settings.ChangesPanelShowIgnored,
+		"files_panel_show_ignored":                 settings.FilesPanelShowIgnored,
 		"confirm_task_archive":                     settings.ConfirmTaskArchive,
 		"prevent_auto_start_agent_on_open":         settings.PreventAutoStartAgentOnOpen,
 		"unread_divider":                           settings.UnreadDivider,

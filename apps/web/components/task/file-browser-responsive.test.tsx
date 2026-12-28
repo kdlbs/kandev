@@ -38,10 +38,14 @@ vi.mock("@/components/state-provider", () => ({
       workspaceFilesRefresh: { bySessionId: {} },
       worktrees: { items: {} },
       repositories: { itemsByWorkspaceId: {} },
+      userSettings: { filesPanelShowIgnored: true },
     }),
   useAppStoreApi: () => ({
     getState: () => ({ workspaceRestoration: { byEnvironmentId: {} } }),
   }),
+}));
+vi.mock("@/hooks/domains/settings/use-show-ignored-preference", () => ({
+  useShowIgnoredPreference: () => ({ showIgnored: true, saving: false, setShowIgnored: vi.fn() }),
 }));
 vi.mock("@/hooks/use-open-session-folder", () => ({
   useOpenSessionFolder: () => ({ open: vi.fn() }),
