@@ -2,7 +2,8 @@
 id: "01-projection"
 specification_version: 1
 title: "Expose a scoped Files projection"
-status: pending
+status: paused
+pause_reason: "Files provider implementation is paused until it is authorized again."
 wave: 1
 depends_on: []
 finishes_after: []
