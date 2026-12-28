@@ -286,6 +286,10 @@ type backgroundWorkOutputGapRecorder interface {
 // selection and promotion rules.
 type FeederPullReconciler interface {
 	ReconcileFeederPulls(ctx context.Context, workflowID, feederStepID string) error
+	// AdmitUnblockedTask pulls for a task whose dependencies have resolved. It
+	// reports whether the caller must still launch the task's recorded start;
+	// false means that admission into its destination step starts it.
+	AdmitUnblockedTask(ctx context.Context, taskID string) (startInPlace bool, err error)
 }
 
 type taskQueuePromotionPublisher interface {
@@ -2867,6 +2871,7 @@ func (s *Service) initWorkflowEngine() {
 	}
 	store := newWorkflowStore(s.repo, s.workflowStepGetter, s.agentManager, s.publishTaskUpdated, s.logger, &s.operationLedger, s.publishTaskMoved, s.publishTaskQueuePromoted, s.publishTaskStateChanged, s.stepHistoryRecorder)
 	store.setGuardedTransitionLifecycle(s.applyGuardedTransitionLifecycle)
+	store.blockedPullCandidates = s.blockedPullCandidates
 	callbacks := buildWorkflowCallbacks(s)
 	s.workflowStore = store
 	// AC-24/24a: the engine's own structured "guard did not fire" log needs

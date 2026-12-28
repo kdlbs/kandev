@@ -8,6 +8,7 @@ import (
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -22,6 +23,9 @@ type TaskDependencyReader interface {
 	// ListPendingDependencyLaunches returns tasks that will start on their own
 	// once their dependencies resolve. Used by startup reconciliation.
 	ListPendingDependencyLaunches(ctx context.Context) ([]taskservice.PendingDependencyLaunch, error)
+	// ListBlockedPullCandidates returns the tasks that a pull into step must
+	// pass over because they have an unresolved dependency.
+	ListBlockedPullCandidates(ctx context.Context, step *wfmodels.WorkflowStep) ([]string, error)
 }
 
 // SetTaskDependencyReader wires dependency reads for the auto-start gate and
@@ -58,6 +62,14 @@ func (s *Service) dependencyBlocksAutoStart(ctx context.Context, taskID, eventNa
 			zap.String("task_id", taskID), zap.String("blocked_reason", reason))
 	}
 	return isBlocked, false
+}
+
+// blockedPullCandidates lists the tasks that a pull into step must pass over.
+func (s *Service) blockedPullCandidates(ctx context.Context, step *wfmodels.WorkflowStep) ([]string, error) {
+	if s.dependencyReader == nil {
+		return nil, nil
+	}
+	return s.dependencyReader.ListBlockedPullCandidates(ctx, step)
 }
 
 // handleTaskDependenciesForTerminalState reacts to a task reaching a terminal
@@ -102,15 +114,32 @@ func (s *Service) evaluateDependentAfterPredecessorChange(
 		}
 		return
 	}
-	// Every predecessor resolved successfully. Publish, then enter the SAME
-	// auto-start chokepoint every other automated launch uses, so the existing
-	// deferred-launch claim keeps this to one session even if WIP promotion
-	// reaches the task at the same moment.
+	// Every predecessor resolved successfully. Publish, then admit and start.
 	s.publishDependenciesResolved(ctx, dependentID, predecessorID)
-	task, err := s.repo.GetTask(ctx, dependentID)
+	s.startUnblockedTask(ctx, dependentID, events.TaskDependenciesResolved)
+}
+
+// startUnblockedTask admits a task that waits for a WIP slot and launches its
+// start-when-unblocked intent unless admission does so. It enters the SAME
+// auto-start chokepoint every other automated launch uses, so the existing
+// deferred-launch claim keeps this to one session even if WIP promotion
+// reaches the task at the same moment.
+func (s *Service) startUnblockedTask(ctx context.Context, taskID, eventName string) {
+	if s.feederPulls != nil {
+		startInPlace, err := s.feederPulls.AdmitUnblockedTask(ctx, taskID)
+		if err != nil {
+			s.logger.Warn(eventName+": failed to admit unblocked task",
+				zap.String("task_id", taskID), zap.Error(err))
+			return
+		}
+		if !startInPlace {
+			return
+		}
+	}
+	task, err := s.repo.GetTask(ctx, taskID)
 	if err != nil || task == nil {
-		s.logger.Warn("dependency resolution: failed to load unblocked task",
-			zap.String("task_id", dependentID), zap.Error(err))
+		s.logger.Warn(eventName+": failed to load unblocked task",
+			zap.String("task_id", taskID), zap.Error(err))
 		return
 	}
 	// Resolution starts a task only when it recorded a start-when-unblocked
@@ -119,11 +148,11 @@ func (s *Service) evaluateDependentAfterPredecessorChange(
 	// though nobody asked for a start — the chokepoint's step-based auto-start
 	// is meant for a task ENTERING that step, not for one already sitting in it.
 	if !taskservice.HasStartWhenUnblockedIntent(task) {
-		s.logger.Debug("dependency resolution: no start-when-unblocked intent; leaving task unstarted",
+		s.logger.Debug(eventName+": no start-when-unblocked intent; leaving task unstarted",
 			zap.String("task_id", task.ID))
 		return
 	}
-	s.autoStartTaskForStep(ctx, task.ID, task.WorkflowStepID, events.TaskDependenciesResolved, 0, false)
+	s.autoStartTaskForStep(ctx, task.ID, task.WorkflowStepID, eventName, 0, false)
 }
 
 // publishDependenciesResolved announces that a task's last unresolved
@@ -192,6 +221,6 @@ func (s *Service) reconcileDependencyLaunchesOnStartup(ctx context.Context) {
 		}
 		s.logger.Info("startup: launching task whose dependencies resolved while down",
 			zap.String("task_id", candidate.TaskID))
-		s.autoStartTaskForStep(ctx, candidate.TaskID, candidate.WorkflowStepID, "startup.dependencies_resolved", 0, false)
+		s.startUnblockedTask(ctx, candidate.TaskID, "startup.dependencies_resolved")
 	}
 }

@@ -438,6 +438,10 @@ func (r *erroringDependencyReader) DependencyGate(context.Context, string) (bool
 	return false, "", r.err
 }
 
+func (r *erroringDependencyReader) ListBlockedPullCandidates(context.Context, *wfmodels.WorkflowStep) ([]string, error) {
+	return nil, nil
+}
+
 func (r *erroringDependencyReader) ListDependentTaskIDs(context.Context, string) ([]string, error) {
 	return nil, nil
 }

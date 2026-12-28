@@ -1122,6 +1122,11 @@ While a task is blocked, no automated path starts it. That covers workflow
 and dependency resolution itself. You can still press **Start agent**
 yourself; a manual start is an explicit override, not an error.
 
+A blocked task does not take a WIP slot on its own. When a step with a WIP limit
+pulls work, it skips blocked tasks and takes the next task that can start.
+Skipped tasks keep their place and are pulled once their dependencies complete.
+If you move a blocked task into the step yourself, it takes a slot if one is free.
+
 ### Chains that run themselves
 
 A task created with dependencies and an agent start request does not launch
@@ -1733,7 +1738,7 @@ retained resources exist. Older cleanup code cannot enforce that protection.
 - **A task moves unexpectedly:** inspect **On Turn Start**, **On Turn Complete**, child completion, entry actions, and the destination step's entry actions.
 - **A task stays after a cancel:** check for a pending clarification, the cancelled-turn completion policy, an absent or blocked transition, a queued WIP card, or an invalid target left by an older definition.
 - **Move rejected:** check the target WIP limit and whether the task is already counted there.
-- **Pull does nothing:** configure a nonzero WIP limit, remove cycles, and confirm feeder candidates are not running or starting.
+- **Pull does nothing:** configure a nonzero WIP limit, remove cycles, and confirm feeder candidates are not running, starting, or blocked by a dependency.
 - **Child completion does not move the parent:** confirm every active direct child is terminal and the parent still has a session in `CREATED`, `STARTING`, `RUNNING`, or `WAITING_FOR_INPUT`.
 - **Completion signal appears ignored:** it is asynchronous; also check whether a user message canceled it or whether the task already left the step.
 - **Remote source cannot clone or fetch:** verify provider credentials and access to every repository and base branch.

@@ -98,7 +98,7 @@ running agents unattended.
 | `task_blockers` table + BFS cycle detection (`office/dashboard.AddTaskBlocker`) | The dependency edge store and cycle validator, promoted from Office-only to a core task relationship. |
 | Deferred launch intent (`tasks.metadata.deferred_launch`, claimed atomically) | Storage and idempotent consumption of "start automatically when unblocked". |
 | Automated launch guards | `autoStartTaskForStep` gates ordinary moves, watchers and resolution. `launchStart` downgrades blocked auto-starts, including `session.ensure`, to workspace preparation. |
-| WIP admission and queue promotion ([`tasks/wip-limit-pull-system`](wip-limit-pull-system.md)) | Decides whether an unblocked, auto-start-intent task launches now or on promotion. |
+| WIP admission and queue promotion ([`tasks/wip-limit-pull-system`](wip-limit-pull-system.md)) | Skips blocked tasks; decides whether an unblocked, auto-start-intent task launches now or on promotion. |
 
 Feeder (`task.moved`) and same-step (`task.queue_promoted`) promotions check
 `dependencyBlocksAutoStart` before claiming. A real block keeps admission and
@@ -340,8 +340,8 @@ Transitions and their actors:
 | unblocked | blocked | a resolved predecessor is reopened to a non-terminal state | user, system |
 
 On the `blocked -> unblocked` transition caused by successful resolution, and
-only then, Kandev publishes `task.dependencies_resolved` and evaluates
-auto-start:
+only then, Kandev publishes `task.dependencies_resolved`, pulls for the task,
+and evaluates auto-start:
 
 ```text
 task.dependencies_resolved
@@ -434,8 +434,8 @@ Gating:
   view sends `session.ensure`, **THEN** no agent starts. The move creates no
   session; focus may create only a workspace-ready `CREATED` session.
 - **GIVEN** B depends on an unfinished A and B is queued for a WIP-limited
-  auto-start step, **WHEN** capacity opens and B is promoted, **THEN** B is
-  admitted, its queued badge clears, and no session is created.
+  auto-start step, **WHEN** capacity opens, **THEN** B stays queued
+  and no session is created.
 - **GIVEN** B depends on an unfinished A, **WHEN** the user clicks Start on B,
   **THEN** B starts, because manual start is an explicit override.
 

@@ -114,6 +114,32 @@ func (r *Repository) ListTasksBlockedBy(ctx context.Context, blockerTaskID strin
 	return ids, nil
 }
 
+// ListBlockedTaskIDsInSteps returns the active tasks in the given workflow steps
+// that have at least one predecessor in any state other than COMPLETED. It is
+// the set form of the per-task dependency gate: an edge whose predecessor row
+// no longer exists does not block.
+func (r *Repository) ListBlockedTaskIDsInSteps(ctx context.Context, stepIDs []string) ([]string, error) {
+	ids := []string{}
+	if len(stepIDs) == 0 {
+		return ids, nil
+	}
+	query, args, err := sqlx.In(`
+		SELECT DISTINCT t.id
+		FROM tasks t
+		JOIN task_blockers b ON b.task_id = t.id
+		JOIN tasks p ON p.id = b.blocker_task_id
+		WHERE t.workflow_step_id IN (?)
+		  AND t.archived_at IS NULL
+		  AND COALESCE(p.state, '') <> ?`, stepIDs, taskStateCompleted)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.ro.SelectContext(ctx, &ids, r.ro.Rebind(query), args...); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 // ListBlockersForTasks returns a map of task ID → list of blocker IDs for a set
 // of tasks, ordered by edge creation time ascending and tiebroken by blocker
 // task id ascending, so depends_on has a total, repeatable order. Input is

@@ -167,6 +167,9 @@ type workflowStore struct {
 	guardedLifecycle    guardedTransitionLifecycle
 	ledger              *operationLedger
 	stepCache           *stepSpecCache
+	// blockedPullCandidates lists the tasks that a pull into a step must pass
+	// over because of an unresolved dependency.
+	blockedPullCandidates func(context.Context, *wfmodels.WorkflowStep) ([]string, error)
 }
 
 func newWorkflowStore(
@@ -772,6 +775,17 @@ func (s *workflowStore) pullNextTaskOnVacate(ctx context.Context, vacatedStepID,
 		return
 	}
 	skipped := map[string]struct{}{excludeTaskID: {}}
+	if s.blockedPullCandidates != nil {
+		blocked, err := s.blockedPullCandidates(ctx, vacatedStep)
+		if err != nil {
+			s.logger.Warn("cannot pull feeder task: failed to read dependencies",
+				zap.String("step_id", vacatedStep.ID), zap.Error(err))
+			return
+		}
+		for _, taskID := range blocked {
+			skipped[taskID] = struct{}{}
+		}
+	}
 	for vacatedStep.WIPLimit <= 0 || occupants < vacatedStep.WIPLimit {
 		pulled := s.pullOneFeederTask(ctx, pullRepo, limitedRepo, vacatedStep, occupants, skipped)
 		if !pulled {

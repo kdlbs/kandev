@@ -245,7 +245,7 @@ If workspace restoration fails, the affected panel shows **Workspace unavailable
 
 Select **Resume** in the completed conversation when you want the agent to continue. Workspace restoration and **Resume** are separate actions.
 
-Pull candidates are selected by board position, then priority, queue time, creation time, and ID. A candidate that cannot be moved is skipped. Pulling runs for every limited step; a feeder is only needed for overflow created outside the destination step.
+Pull candidates are selected by board position, then priority, queue time, creation time, and ID. A candidate that cannot be moved is skipped. A step with a WIP limit also skips tasks with unfinished dependencies; they keep their place and are pulled once their dependencies complete. Pulling runs for every limited step; a feeder is only needed for overflow created outside the destination step.
 
 ### Complete prompts while editing
 

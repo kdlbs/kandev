@@ -1152,7 +1152,16 @@ func (s *Service) pullNextTaskOnVacate(ctx context.Context, vacatedStepID, exclu
 	if !ok || (vacatedStep.WIPLimit > 0 && occupants >= vacatedStep.WIPLimit) {
 		return
 	}
+	blocked, err := s.ListBlockedPullCandidates(ctx, vacatedStep)
+	if err != nil {
+		s.logger.Warn("cannot reconcile queued task: failed to read dependencies",
+			zap.String("step_id", vacatedStep.ID), zap.Error(err))
+		return
+	}
 	skipped := map[string]struct{}{excludeTaskID: {}}
+	for _, taskID := range blocked {
+		skipped[taskID] = struct{}{}
+	}
 	for vacatedStep.WIPLimit <= 0 || occupants < vacatedStep.WIPLimit {
 		pulled := s.promoteNextQueuedTask(ctx, vacatedStep, occupants, skipped)
 		if !pulled {
