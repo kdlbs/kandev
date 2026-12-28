@@ -11,6 +11,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
+	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
@@ -129,13 +130,59 @@ func TestReplacementProbeErrorIsUnknown(t *testing.T) {
 		providerStart: time.Now().Add(-time.Second),
 	})
 	previousProbe := probeReplacementBackgroundWorkloads
-	probeReplacementBackgroundWorkloads = func(int, time.Time, string) (probe.Result, error) {
+	probeReplacementBackgroundWorkloads = func(*process.Manager, time.Time) (probe.Result, error) {
 		return probe.ResultUnknown, errors.New("process evidence unavailable")
 	}
 	t.Cleanup(func() { probeReplacementBackgroundWorkloads = previousProbe })
 
 	request, _ := ws.NewRequest("probe-error", "agent.replacement.probe", map[string]string{"session_id": "session"})
 	assertBackgroundProbeResult(t, server.handleWSReplacementProbe(context.Background(), request), "unknown")
+}
+
+type pendingWorkReplacementAdapter struct {
+	replacementProbeAdapter
+	busyChecks int
+}
+
+func (a *pendingWorkReplacementAdapter) ProviderMCPReplacementSupported() bool { return true }
+
+func (a *pendingWorkReplacementAdapter) ProviderMCPReplacementReady(context.Context) error {
+	if a.busyChecks == 0 {
+		return nil
+	}
+	a.busyChecks--
+	return errors.New("provider work is active")
+}
+
+func TestReplacementProbeIncludesAdapterPendingWork(t *testing.T) {
+	previousProbe := probeReplacementBackgroundWorkloads
+	probeReplacementBackgroundWorkloads = func(*process.Manager, time.Time) (probe.Result, error) {
+		return probe.ResultSettled, nil
+	}
+	t.Cleanup(func() { probeReplacementBackgroundWorkloads = previousProbe })
+	for _, tc := range []struct {
+		name       string
+		busyChecks int
+		want       string
+	}{
+		{name: "scheduled wakeup without a process", busyChecks: 1 << 20, want: "live"},
+		{name: "prompt cleanup finishes", busyChecks: 1, want: "settled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newProviderReplacementServer(t)
+			server.cfg.SessionID = "session"
+			server.procMgr.SetAdapterForTest(&pendingWorkReplacementAdapter{
+				replacementProbeAdapter: replacementProbeAdapter{
+					AgentAdapter:  server.procMgr.GetAdapter(),
+					sessionID:     "native-session",
+					providerStart: time.Now().Add(-time.Second),
+				},
+				busyChecks: tc.busyChecks,
+			})
+			request, _ := ws.NewRequest("pending-work", "agent.replacement.probe", map[string]string{"session_id": "session"})
+			assertBackgroundProbeResult(t, server.handleWSReplacementProbe(context.Background(), request), tc.want)
+		})
+	}
 }
 
 func TestReplacementProbeWorkloadPeer(t *testing.T) {

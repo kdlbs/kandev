@@ -486,7 +486,6 @@ func (a *Adapter) cancelAllAsyncTurnCompletes() {
 	for sessionID := range a.turnStartedAt {
 		delete(a.turnStartedAt, sessionID)
 	}
-	clear(a.providerSettlementStartedAt)
 	a.asyncTurnMu.Unlock()
 	a.retireUnverifiedOpenCodeBackgroundLaunches(retirements)
 }

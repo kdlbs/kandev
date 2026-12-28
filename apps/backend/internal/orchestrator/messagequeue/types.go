@@ -73,6 +73,11 @@ const MetadataStepHandoff = "step_handoff"
 // identity for queued user messages.
 const MetadataContextFiles = "context_files"
 
+// MetadataWorkflowEndpointHeld marks an automated step prompt that waits
+// because its conversation has no completion endpoint. Head selection skips it;
+// only an explicit send or a released hold dispatches it.
+const MetadataWorkflowEndpointHeld = "workflow_endpoint_held"
+
 // MetadataLifecycleDurable marks lifecycle entries that remain in persistent
 // queue storage until the executor accepts their prompt.
 const MetadataLifecycleDurable = "lifecycle_durable_until_accepted"
@@ -421,6 +426,15 @@ func queueOrderLess(a, b *QueuedMessage) bool {
 // owner records the exact accepted turn or explicitly acknowledges delivery.
 func (m *QueuedMessage) IsDurableDelivery() bool {
 	return m != nil && (m.IsDurableLifecycle() || m.IsDurablePlanComment() || isManagedInputQueueEntry(m))
+}
+
+// IsWorkflowEndpointHeld reports whether head selection must skip this entry.
+func (m *QueuedMessage) IsWorkflowEndpointHeld() bool {
+	if m == nil {
+		return false
+	}
+	held, _ := m.Metadata[MetadataWorkflowEndpointHeld].(bool)
+	return held
 }
 
 // IsReservedInFlight reports whether this row was retained for an in-flight

@@ -15,10 +15,23 @@ test.describe("Load-only workflow completion", () => {
     testPage,
     apiClient,
     seedData,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(240_000);
-    const scenario = await startLoadOnlyMoveScenario(apiClient, seedData, testPage);
-    await finishLoadOnlyMoveScenario(apiClient, scenario);
+    const releaseFiles = {
+      implementation: testInfo.outputPath("load-only-implement-release"),
+      review: testInfo.outputPath("load-only-review-release"),
+    };
+    await mkdir(dirname(releaseFiles.implementation), { recursive: true });
+    try {
+      const scenario = await startLoadOnlyMoveScenario(apiClient, seedData, testPage, releaseFiles);
+      await finishLoadOnlyMoveScenario(apiClient, scenario);
+    } finally {
+      await Promise.all(
+        Object.values(releaseFiles).map((file) =>
+          writeFile(file, "release", "utf8").catch(() => undefined),
+        ),
+      );
+    }
   });
 
   test("keeps earlier work alive through prompts and replaces the process after it settles", async ({

@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
@@ -662,7 +663,7 @@ func TestSetWorkflowInvocationIDKeepsUnsupportedConversationUsable(t *testing.T)
 			err := mgr.SetWorkflowInvocationID(t.Context(), execution.ID, "next")
 			var unattached *WorkflowEndpointUnattachedError
 			require.ErrorAs(t, err, &unattached)
-			require.Equal(t, workflowEndpointReasonUnsupported, unattached.Reason)
+			require.Equal(t, models.WorkflowEndpointReasonUnsupported, unattached.Reason)
 			require.Equal(t, "previous", execution.workflowInvocationAttachedID())
 			require.Empty(t, execution.workflowInvocationIDValue())
 			require.Equal(t, "acp-session-1", execution.ACPSessionID())
@@ -671,22 +672,31 @@ func TestSetWorkflowInvocationIDKeepsUnsupportedConversationUsable(t *testing.T)
 }
 
 // @covers AC-TASKS-STEP-AUTHORITY-001.2
-func TestWorkflowInvocationBindingModeRestoresLoadOnlyAgentOnFreshTransport(t *testing.T) {
-	mgr := newTestManager(t)
-	mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{
-		ProfileID: "profile-1", AgentName: "auggie",
-	}}
-	client, _, cleanup := newSessionMCPClient(t, false, false, true)
-	t.Cleanup(cleanup)
-	execution := newSessionMCPExecution(client)
-	agentConfig, err := mgr.getAgentConfigForExecution(execution)
-	require.NoError(t, err)
+func TestWorkflowInvocationBindingModeForLoadOnlyAgent(t *testing.T) {
+	for _, tc := range []struct {
+		name, agentName string
+		freshTransport  bool
+	}{
+		{name: "cached MCP endpoint needs a new process", agentName: "auggie", freshTransport: true},
+		{name: "live load keeps the process", agentName: "opencode-acp"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := newTestManager(t)
+			mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{
+				ProfileID: "profile-1", AgentName: tc.agentName,
+			}}
+			client, _, cleanup := newSessionMCPClient(t, false, false, true)
+			t.Cleanup(cleanup)
+			agentConfig, err := mgr.getAgentConfigForExecution(newSessionMCPExecution(client))
+			require.NoError(t, err)
 
-	freshTransport, liveLoad, err := workflowInvocationBindingMode(client, agentConfig)
+			freshTransport, liveLoad, err := workflowInvocationBindingMode(client, agentConfig)
 
-	require.NoError(t, err)
-	require.True(t, freshTransport, "native session/load must use an isolated process when it cannot replace a live MCP endpoint")
-	require.False(t, liveLoad)
+			require.NoError(t, err)
+			require.Equal(t, tc.freshTransport, freshTransport)
+			require.Equal(t, !tc.freshTransport, liveLoad)
+		})
+	}
 }
 
 // @covers AC-TASKS-STEP-AUTHORITY-001.2
@@ -740,9 +750,9 @@ func TestSetWorkflowInvocationIDKeepsBackgroundWork(t *testing.T) {
 		probeError string
 		wantReason string
 	}{
-		{name: "live", result: "live", wantReason: workflowEndpointReasonBackgroundWork},
-		{name: "unknown", result: "unknown", wantReason: workflowEndpointReasonUnverified},
-		{name: "probe error", probeError: "probe failed", wantReason: workflowEndpointReasonUnverified},
+		{name: "live", result: "live", wantReason: models.WorkflowEndpointReasonBackgroundWork},
+		{name: "unknown", result: "unknown", wantReason: models.WorkflowEndpointReasonUnverified},
+		{name: "probe error", probeError: "probe failed", wantReason: models.WorkflowEndpointReasonUnverified},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mgr, execution, mock, client := newLoadOnlyWorkflowBindingFixture(t, true, false)

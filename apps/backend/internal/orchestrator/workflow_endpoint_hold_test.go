@@ -123,7 +123,7 @@ func TestUnattachedEndpointDispatch(t *testing.T) {
 	require.Len(t, queue.Entries, 1)
 	heldPrompt := queue.Entries[0]
 	require.Equal(t, "automated step prompt", heldPrompt.Content)
-	require.True(t, isWorkflowEndpointHeldPrompt(&heldPrompt))
+	require.True(t, heldPrompt.IsWorkflowEndpointHeld())
 	require.Equal(t, "unsupported", heldPrompt.Metadata[metaKeyWorkflowEndpointUnattachedReason])
 	require.Empty(t, manager.capturedPrompts, "an unattached step prompt must not reach the provider")
 	freshSession, err := repo.GetTaskSession(ctx, sessionID)

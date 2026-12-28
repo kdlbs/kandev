@@ -4,7 +4,7 @@ import { startWorkflowEndpointHoldScenario } from "./workflow-endpoint-hold.help
 import type { ApiClient } from "../../helpers/api-client";
 
 const HOLD_NOTICE =
-  "Step prompt on hold. This agent can't signal completion in a reused conversation. Send it anyway, move the task, or continue in a new conversation.";
+  "Step prompt on hold. Kandev couldn't confirm that this agent can signal completion in the reused conversation. Send it anyway, move the task, or continue in a new conversation.";
 
 async function waitForAgentMarker(apiClient: ApiClient, sessionId: string, marker: string) {
   await expect
@@ -85,6 +85,9 @@ test("holds an unattached reused prompt until Send Now reconnects the completion
 
   await session.sendMessage(`e2e:message(${JSON.stringify(scenario.directReplyMarker)})`);
   await waitForAgentMarker(apiClient, scenario.sessionId, scenario.directReplyMarker);
+  await expect(
+    session.activeChat().getByText(scenario.directReplyMarker, { exact: true }),
+  ).toBeVisible();
   expect((await apiClient.getTask(scenario.taskId)).workflow_step_id).toBe(scenario.heldStepId);
   await expect.poll(async () => (await apiClient.getQueueStatus(identity)).entries.length).toBe(1);
 
@@ -97,8 +100,12 @@ test("holds an unattached reused prompt until Send Now reconnects the completion
   await heldRow.getByTestId("queue-entry-send-now").click();
 
   await waitForAgentMarker(apiClient, scenario.sessionId, scenario.heldPromptMarker);
+  await expect(
+    session.activeChat().getByText(scenario.heldPromptMarker, { exact: true }),
+  ).toBeVisible();
   await waitForWorkflowStep(apiClient, scenario.taskId, scenario.sessionId, scenario.doneStepId);
   await expect.poll(async () => (await apiClient.getQueueStatus(identity)).entries.length).toBe(0);
+  await expect(heldRow).toHaveCount(0);
   const history = await apiClient.listWorkflowHistory(scenario.sessionId);
   expect(
     (history.history ?? []).filter((item) => item.to_step_id === scenario.doneStepId),

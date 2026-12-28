@@ -9,7 +9,6 @@ import {
 export type WorkflowEndpointHoldScenario = {
   taskId: string;
   sessionId: string;
-  workflowId: string;
   heldStepId: string;
   doneStepId: string;
   heldPromptMarker: string;
@@ -124,7 +123,6 @@ export async function startWorkflowEndpointHoldScenario(
   return {
     taskId: task.id,
     sessionId,
-    workflowId: workflow.id,
     heldStepId: held.id,
     doneStepId: done.id,
     heldPromptMarker,

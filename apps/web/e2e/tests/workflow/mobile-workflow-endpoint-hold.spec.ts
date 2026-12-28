@@ -5,7 +5,7 @@ import { SessionPage } from "../../pages/session-page";
 import { startWorkflowEndpointHoldScenario } from "./workflow-endpoint-hold.helpers";
 
 const HOLD_NOTICE =
-  "Step prompt on hold. This agent can't signal completion in a reused conversation. Send it anyway, move the task, or continue in a new conversation.";
+  "Step prompt on hold. Kandev couldn't confirm that this agent can signal completion in the reused conversation. Send it anyway, move the task, or continue in a new conversation.";
 
 async function waitForAgentMarker(apiClient: ApiClient, sessionId: string, marker: string) {
   await expect
@@ -48,6 +48,9 @@ test("keeps the hold notice readable and lets a person send or move the task", a
 
   await session.sendMessageViaButton(`e2e:message(${JSON.stringify(scenario.directReplyMarker)})`);
   await waitForAgentMarker(apiClient, scenario.sessionId, scenario.directReplyMarker);
+  await expect(
+    session.activeChat().getByText(scenario.directReplyMarker, { exact: true }),
+  ).toBeVisible();
   expect((await apiClient.getTask(scenario.taskId)).workflow_step_id).toBe(scenario.heldStepId);
 
   const chat = session.activeChat();
@@ -57,10 +60,12 @@ test("keeps the hold notice readable and lets a person send or move the task", a
   await expect(heldRow).toBeVisible();
   await heldRow.getByTestId("queue-entry-send-now").tap();
   await waitForAgentMarker(apiClient, scenario.sessionId, scenario.heldPromptMarker);
+  await expect(chat.getByText(scenario.heldPromptMarker, { exact: true })).toBeVisible();
+  await expect(heldRow).toHaveCount(0);
   expect((await apiClient.getTask(scenario.taskId)).workflow_step_id).toBe(scenario.heldStepId);
   await assertNoDocumentHorizontalOverflow(testPage, "workflow endpoint hold queue on phone");
 
-  await apiClient.moveTask(scenario.taskId, scenario.workflowId, scenario.doneStepId);
+  await session.moveToWorkflowStep({ id: scenario.doneStepId, name: "Done" });
   await expect
     .poll(async () => (await apiClient.getTask(scenario.taskId)).workflow_step_id)
     .toBe(scenario.doneStepId);

@@ -265,30 +265,25 @@ describe("StatusMessage workflow review skips", () => {
 });
 
 describe("StatusMessage workflow endpoint holds", () => {
-  it("renders the persisted warning with localized copy", () => {
+  it.each([
+    ["unsupported", /can't signal completion in a reused conversation/],
+    ["background_work", /still has background work\. Kandev tries again/],
+    ["unverified", /couldn't confirm that this agent can signal completion/],
+  ])("explains a prompt held for %s", (reason, copy) => {
     const comment: Message = {
       id: "workflow-endpoint-hold-1",
       session_id: toSessionId("session-1"),
       task_id: toTaskId("task-1"),
       author_type: "agent",
-      content: "Step prompt on hold.",
+      content: "Backend fallback content that must not be rendered.",
       type: "status",
       created_at: STATUS_CREATED_AT,
-      metadata: {
-        kind: "workflow_endpoint_unattached",
-        variant: "warning",
-        reason: "unsupported",
-      },
+      metadata: { kind: "workflow_endpoint_unattached", variant: "warning", reason },
     };
 
     render(<StatusMessage comment={comment} />);
 
-    expect(
-      screen.getByText(
-        "Step prompt on hold. This agent can't signal completion in a reused conversation. Send it anyway, move the task, or continue in a new conversation.",
-      ),
-    ).toBeTruthy();
-    expect(screen.getByText(/can't signal completion/i).className).toContain("text-amber");
+    expect(screen.getByText(copy).className).toContain("text-amber");
   });
 });
 

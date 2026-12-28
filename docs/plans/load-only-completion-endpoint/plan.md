@@ -126,11 +126,11 @@ Required: one warning row in the conversation that wraps without horizontal scro
 | Criterion | Evidence |
 | --- | --- |
 | 001.2 reuse | `TestSetWorkflowInvocationIDRestoresLoadOnlyAgent` |
-| 001.2 restart safety | `TestReplacementProbeCoversEarlierTurns`, `TestSetWorkflowInvocationIDKeepsBackgroundWork` |
+| 001.2 restart safety | `TestReplacementProbeCoversEarlierTurns`, `TestReplacementProbeIncludesAdapterPendingWork`, `TestSetWorkflowInvocationIDKeepsBackgroundWork` |
 | 001.2 proof and failed restore | `TestSetWorkflowInvocationIDRequiresHandshake`, `TestSetWorkflowInvocationIDFailedRestore` |
-| 001.2 automatic dispatch | `TestUnattachedEndpointDispatch`, `TestHeldPromptPersistence` |
-| 001.2 held turn | `TestHeldTurnHasNoAuthority`, `TestStepCompleteHeldTurn` |
-| 001.2 recovery message | `TestStepCompleteUnattachedOwner` |
+| 001.2 automatic dispatch | `TestUnattachedEndpointDispatch`, `TestHeldPromptPersistence`, `TestDurableEntryBehindHeldPromptIsReservedAndRetained`, `TestHeldPromptKeepsOneCopyOfMergedHandoff`, `TestSendAllSkipsHeldPromptFromEarlierEntry`, `TestReleaseWorkflowEndpointHolds`, `TestQueuedHoldRetriesOnceAndLetsPersonMessageRun` |
+| 001.2 held turn | `TestStepCompleteHeldTurn`, `TestHeldPromptKeepsAdoptedTurnOpen` |
+| 001.2 recovery message | `TestStepCompleteUnattachedOwner`, `TestStepCompleteUnattachedOwnerCallsThroughEarlierRoute` |
 | 001.3 unchanged | Existing `TestSelfStarted*` tests |
 
 ## E2E tests
@@ -152,6 +152,10 @@ All current Task 01 and Task 02 implementation scenarios pass. Focused backend l
 Proof and hashes are recorded in the Results sections of both work orders. The exact focused commands are listed under each work order's Verification section.
 
 The implementation handoff passed with `action=complete` using `python3 scripts/plan.py handoff docs/plans/load-only-completion-endpoint --phase implement --base origin/main --check-format --summary`. Base: `0e3c13eb2518fa490d981ca6df9f2521a14beea8`. Candidate identity: `c43ebcab58cf1b18b6b8001425415c3895fed19922a6f0fc888979aa2ea7da11`.
+
+### PR review fixup
+
+The receipts in both work orders predate the review fixup. The fixup changed the replacement probe, live-load selection, runtime settings after an unverified load, held-prompt queue order and retry, adopted-turn ownership, Send Now selection, refusal guidance and the notice text. The complete `internal/orchestrator` and `internal/orchestrator/messagequeue` suites passed after it, as did the focused lifecycle, agentctl, handler and web checks. The PR description lists the commands.
 
 ## Risks
 

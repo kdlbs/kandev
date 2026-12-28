@@ -180,6 +180,7 @@ Run the commands in order.
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'TurnStart|WorkBaseline' ./internal/agentctl/server/adapter/transport/acp)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'WorkflowInvocation' ./internal/mcp/server)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'WorkflowInvocation|SessionMCP|Restart' ./internal/agent/runtime/lifecycle)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'ReplacementBackgroundWorkloads|ProviderProbe|ProviderWorkload|SessionLoadFlags' ./internal/agent/runtime/agentctl ./internal/agentctl/server/process/probe ./cmd/mock-agent)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/workflow/workflow-load-only-completion.spec.ts)
 git diff --check

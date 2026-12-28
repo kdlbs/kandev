@@ -28,12 +28,6 @@ const (
 
 var errWorkflowReattachmentUnsupported = errors.New("runtime cannot reattach a turn-scoped workflow endpoint")
 
-const (
-	workflowEndpointReasonUnsupported    = "unsupported"
-	workflowEndpointReasonBackgroundWork = "background_work"
-	workflowEndpointReasonUnverified     = "unverified"
-)
-
 // WorkflowEndpointUnattachedError reports why a routed prompt cannot use a
 // turn-scoped workflow endpoint. The executor may still deliver the prompt;
 // task policy decides whether to hold it.
@@ -43,10 +37,6 @@ type WorkflowEndpointUnattachedError struct {
 
 func (e *WorkflowEndpointUnattachedError) Error() string {
 	return fmt.Sprintf("workflow completion endpoint is unattached: %s", e.Reason)
-}
-
-func (e *WorkflowEndpointUnattachedError) WorkflowEndpointUnattachedReason() string {
-	return e.Reason
 }
 
 // RequestSessionMCPReconfiguration schedules an MCP update for an existing
@@ -246,9 +236,9 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 		result, probeErr := client.ProbeReplacementBackgroundWorkloads(probeCtx, execution.SessionID)
 		cancel()
 		if probeErr != nil || result != agentctl.ProbeResultSettled {
-			reason := workflowEndpointReasonUnverified
+			reason := models.WorkflowEndpointReasonUnverified
 			if probeErr == nil && result == agentctl.ProbeResultLive {
-				reason = workflowEndpointReasonBackgroundWork
+				reason = models.WorkflowEndpointReasonBackgroundWork
 			}
 			return &WorkflowEndpointUnattachedError{Reason: reason}
 		}
@@ -291,7 +281,7 @@ func workflowInvocationBindingMode(client *agentctl.Client, agentConfig agents.A
 		}
 		return true, false, nil
 	}
-	if runtime != nil && runtime.SessionConfig.NativeSessionResume &&
+	if runtime != nil && runtime.SessionConfig.NativeSessionResume && !liveLoad &&
 		!client.SupportsSessionResume() && client.SupportsSessionLoad() {
 		return true, false, nil
 	}
@@ -366,11 +356,8 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		execution.ProjectWritableRoots,
 	)
 	if err != nil {
-		var unattached *WorkflowEndpointUnattachedError
-		if !errors.As(err, &unattached) {
-			m.updateExecutionError(execution.ID, "failed to resume native conversation on fresh transport: "+err.Error())
-			m.setFreshTransportFailureStatus(ctx, execution.ID)
-		}
+		m.updateExecutionError(execution.ID, "failed to resume native conversation on fresh transport: "+err.Error())
+		m.setFreshTransportFailureStatus(ctx, execution.ID)
 		return fmt.Errorf("reattach workflow completion endpoint on fresh transport: %w", err)
 	}
 	if result.SessionID != acpSessionID {
@@ -383,6 +370,9 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		return err
 	}
 	m.recordAcceptedMCPSetupOperation(operation.context(ctx), execution, operation.setup, operation.revision, result.AttachmentAttemptID)
+	if result.WorkflowEndpointUnverified {
+		return &WorkflowEndpointUnattachedError{Reason: models.WorkflowEndpointReasonUnverified}
+	}
 	execution.markWorkflowInvocationAttached(turnID)
 	return nil
 }

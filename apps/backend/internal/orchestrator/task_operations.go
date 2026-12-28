@@ -8339,48 +8339,7 @@ func (s *Service) runPromptTurn(
 		resumeAttempt,
 	)
 	if bindErr != nil {
-		var unattached *lifecycle.WorkflowEndpointUnattachedError
-		if errors.As(bindErr, &unattached) && options.workflowEndpointHold != nil {
-			if holdErr := options.workflowEndpointHold(promptCtx, unattached.Reason); holdErr == nil {
-				turnIDs := make([]string, 0, 2)
-				if options.workflowEndpointHoldTurnID != "" {
-					turnIDs = append(turnIDs, options.workflowEndpointHoldTurnID)
-				}
-				if rollback.turnID != "" {
-					turnIDs = append(turnIDs, rollback.turnID)
-				}
-				if len(turnIDs) > 0 {
-					closer, ok := s.turnService.(interface {
-						MarkTurnLifecycleOnlyAndComplete(context.Context, string, string, string) error
-					})
-					if !ok {
-						return nil, s.failPromptDispatch(ctx, taskID, sessionID, foregroundDispatch, rollback, options, resumeAttempt,
-							errors.New("turn service cannot close held workflow turns"))
-					}
-					seen := make(map[string]struct{}, len(turnIDs))
-					for _, turnID := range turnIDs {
-						if _, ok := seen[turnID]; ok {
-							continue
-						}
-						seen[turnID] = struct{}{}
-						if err := closer.MarkTurnLifecycleOnlyAndComplete(
-							context.WithoutCancel(promptCtx), sessionID, turnID, unattached.Reason,
-						); err != nil {
-							return nil, s.failPromptDispatch(ctx, taskID, sessionID, foregroundDispatch, rollback, options, resumeAttempt,
-								fmt.Errorf("hold workflow turn %q lifecycle: %w", turnID, err))
-						}
-						s.activeTurns.CompareAndDelete(sessionID, turnID)
-					}
-				}
-				heldRollback := rollback
-				heldRollback.turnID = ""
-				heldRollback.createdTurn = false
-				return nil, s.failPromptDispatch(
-					ctx, taskID, sessionID, foregroundDispatch, heldRollback, options, resumeAttempt,
-					errWorkflowEndpointPromptHeld,
-				)
-			}
-		}
+		rollback, bindErr = s.holdPromptForUnattachedEndpoint(promptCtx, sessionID, rollback, options, bindErr)
 		return nil, s.failPromptDispatch(ctx, taskID, sessionID, foregroundDispatch, rollback, options, resumeAttempt, bindErr)
 	}
 	activityExecutionID, _ := s.agentManager.GetExecutionIDForSession(promptCtx, sessionID)
@@ -8755,14 +8714,6 @@ func (s *Service) failPromptDispatch(
 	resumeAttempt *resumeAttempt,
 	err error,
 ) error {
-	if errors.Is(err, errWorkflowEndpointPromptHeld) {
-		s.cleanupCancelledResumeAttempt(resumeAttempt)
-		failureCtx, cancel := options.failureContext(ctx)
-		defer cancel()
-		s.rollbackForegroundDispatchOnFailure(failureCtx, taskID, sessionID, foregroundDispatch)
-		s.rollbackPromptClaim(failureCtx, taskID, sessionID, rollback)
-		return err
-	}
 	s.cleanupCancelledResumeAttempt(resumeAttempt)
 	failureCtx, cancel := options.failureContext(ctx)
 	defer cancel()
@@ -8959,6 +8910,9 @@ func (s *Service) preparePromptDispatchCallback(
 	if err := s.bindPromptTurnID(promptCtx, session, rollback.turnID); err != nil {
 		var unattached *lifecycle.WorkflowEndpointUnattachedError
 		if !errors.As(err, &unattached) || options.workflowEndpointHold != nil {
+			return nil, nil, err
+		}
+		if err := s.recordUnattachedWorkflowEndpoint(promptCtx, sessionID, rollback.turnID, unattached.Reason); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -9180,15 +9134,6 @@ func (s *Service) bindPromptTurnID(ctx context.Context, session *models.TaskSess
 		return fmt.Errorf("load prompt turn before dispatch: %w", err)
 	}
 	if err := executor.BindWorkflowInvocationForTurn(ctx, s.agentManager, session.AgentExecutionID, turn); err != nil {
-		var unattached *lifecycle.WorkflowEndpointUnattachedError
-		if errors.As(err, &unattached) {
-			if patchErr := s.turnService.PatchTurnMetadata(ctx, session.ID, turnID, map[string]interface{}{
-				models.TurnMetaKeyWorkflowEndpointUnattachedReason: unattached.Reason,
-			}); patchErr != nil {
-				return fmt.Errorf("record unattached workflow endpoint reason: %w", patchErr)
-			}
-			return err
-		}
 		return fmt.Errorf("bind workflow invocation endpoint: %w", err)
 	}
 	return nil

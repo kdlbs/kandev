@@ -20,7 +20,7 @@ Use what the client negotiated on this connection, in this order:
 
 1. Agents declared to cache their MCP connection resume on a fresh transport process and require `session/resume`.
 2. Clients that advertise `session/resume` reattach in place. So do clients that advertise `session/load` when the agent declares that a running process accepts it.
-3. Clients that advertise only `session/load` restore the same conversation on a fresh transport process, if the agent declares native restore. This includes operator-registered ACP agents.
+3. Clients that advertise only `session/load` restore the same conversation on a fresh transport process, if the agent declares native restore and a running process does not accept a load. This includes operator-registered ACP agents.
 4. Any other client gets no endpoint. The reason is `unsupported`.
 
 ## Restart safety on path 3
@@ -28,13 +28,15 @@ Use what the client negotiated on this connection, in this order:
 Stop the process only with positive evidence that nothing it started is still running.
 
 - Measure from the first prompt dispatched to this agent process, or from session attachment if there was none. Never measure from the latest prompt. Work from an earlier turn would then look settled while it still runs.
+- Keep that baseline for the life of the process. Loading the same conversation again must not move it.
+- Treat an active prompt, a scheduled wakeup or unresolved background work in the adapter as live. Those can exist without a process. The adapter releases a finished prompt shortly after it reports completion, so wait up to 500 ms for it to become idle.
 - Use the provider workload probe. It covers descendants and detached processes that carry this process's marker, and it returns unknown when it cannot read that marker. It has Linux, macOS and Windows implementations.
 - Restart only on `settled`. Live, unknown, timed out and failed probes, and an agentctl without this probe, all keep the process. The reason is `background_work` for a live result and `unverified` for the others.
 - Use a separate agentctl action for this probe. An older agentctl must reject it, not answer for the latest turn only.
 
 ## Attachment proof on path 3
 
-A successful `session/load` is not enough. Agentctl waits up to 10 seconds for an MCP `initialize` on the new route and reports the result with the load response. Without it the reason is `unverified`. If the prompt is then sent, its route stays valid. A client that connects later in that turn names the right turn and passes the normal checks. If the prompt is held, see [held turns](#held-turns).
+A successful `session/load` is not enough. Agentctl waits up to 10 seconds for an MCP `initialize` on the new route and reports the result with the load response. Without it the reason is `unverified`. The conversation is loaded in both cases, so restore its model, mode and options before returning the reason. If the prompt is then sent, its route stays valid. A client that connects later in that turn names the right turn and passes the normal checks. If the prompt is held, see [held turns](#held-turns).
 
 If the restore fails after the stop, do not send the prompt, create a new conversation or record the endpoint as attached. Use the existing session recovery.
 
@@ -47,11 +49,13 @@ If the restore fails after the stop, do not send the prompt, create a new conver
 
 A step without the signal advances from the stamped turn end, so it does not need the endpoint.
 
-A held prompt stays in the session queue and is not retried in a loop. Saving it must not drain the queue or resume the session, even if the execution has disappeared. It gets another attempt when the queue next drains after a turn, and Send Now sends it as a person's prompt. A held prompt never blocks a direct message. Classify by who created the queue entry. The launch origin is not enough, because queued messages from people are also dispatched as automatic.
+A held prompt stays in the session queue and is not retried in a loop. Queue head selection skips it, so it never blocks a direct message or the entries behind it, and those entries keep their normal delivery guarantees. Saving it must not resume the session, even if the execution has disappeared. If the prompt absorbed a queued handoff, the saved prompt is the only copy.
 
-Write one notice in the conversation for each held prompt and reason. Store a stable reason code and let the web client translate it.
+When a turn ends without a workflow transition, release a `background_work` hold for one new attempt, because that work can finish. `unsupported` and `unverified` holds wait for a person. Another automatic restart would not change those results. Send Now sends any held prompt as a person's prompt. Classify by who created the queue entry. The launch origin is not enough, because queued messages from people are also dispatched as automatic.
 
-Save the workflow entry with the held prompt. Check it before every later dispatch, including Send Now. If the task has left that entry, or entered the same step again, discard the prompt without sending it.
+Write one notice in the conversation for each held prompt and reason. Store a stable reason code. The web client uses it to choose the translated text, because only `background_work` is temporary.
+
+Save the workflow entry with the held prompt. Check it before every later dispatch, including Send Now. If the task has left that entry, or entered the same step again, discard the prompt without sending it. The end of a turn also releases such a prompt, so that dispatch can discard it. When Send Now combines several entries, check each one and leave out those from an earlier entry.
 
 ### Held turns
 

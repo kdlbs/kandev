@@ -7618,12 +7618,7 @@ func (s *Service) recordAutoStartMessage(
 	if s.messageCreator == nil || (prompt == "" && len(attachments) == 0) {
 		return false, "", false
 	}
-	turnID := s.getActiveTurnID(sessionID)
-	createdTurn := turnID == ""
-	if turnID == "" {
-		s.startTurnForSession(ctx, sessionID)
-		turnID = s.getActiveTurnID(sessionID)
-	}
+	turnID, createdTurn := s.turnForAutoStartMessage(ctx, sessionID)
 	// auto_start tags this seed prompt as automation-originated so the
 	// github cleanup filter (HasUserAuthoredMessage) skips it — without
 	// this tag, a workflow auto-start fired on a PR-watch task makes the
@@ -7640,9 +7635,21 @@ func (s *Service) recordAutoStartMessage(
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return false, turnID, createdTurn && turnID != ""
+		return false, turnID, createdTurn
 	}
-	return true, turnID, createdTurn && turnID != ""
+	return true, turnID, createdTurn
+}
+
+// turnForAutoStartMessage returns the session's turn and whether this call
+// created it. getActiveTurnID also creates a missing turn but does not report it.
+func (s *Service) turnForAutoStartMessage(ctx context.Context, sessionID string) (string, bool) {
+	activeTurnID, err := s.peekActiveTurnID(ctx, sessionID)
+	if err == nil && activeTurnID == "" && s.reservedPromptTurnID(sessionID) == "" {
+		if turnID, created := s.startTurnForSessionWithOwnership(ctx, sessionID); turnID != "" {
+			return turnID, created
+		}
+	}
+	return s.getActiveTurnID(sessionID), false
 }
 
 // queueAutoStartPromptIfRunning queues the workflow auto-start prompt only
@@ -7828,7 +7835,7 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 		meta[metaKeyWorkflowStartPromptEntry] = workflowStartPromptEntryMetadataValue(*entry)
 	}
 	if holdReason != "" {
-		meta[metaKeyWorkflowEndpointHeld] = true
+		meta[messagequeue.MetadataWorkflowEndpointHeld] = true
 		meta[metaKeyWorkflowEndpointUnattachedReason] = holdReason
 	}
 	var queued *messagequeue.QueuedMessage

@@ -2942,7 +2942,7 @@ func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws
 		}
 		return h.handleDuplicateStepComplete(ctx, msg, req.TaskID, req.SessionID, launchStepID, session, models.SignalFromReceipt(*receipt))
 	}
-	if unattachedMessage := h.workflowEndpointUnattachedMessageForCurrentOwner(ctx, task, req.SessionID, launch); unattachedMessage != "" {
+	if unattachedMessage := h.workflowEndpointUnattachedMessage(ctx, task, req.SessionID, launch); unattachedMessage != "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, unattachedMessage, nil)
 	}
 	// A terminal session cannot accept a new signal; no future turn-end can

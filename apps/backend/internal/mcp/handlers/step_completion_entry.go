@@ -28,6 +28,7 @@ const (
 	stepCompletionOwnerUnavailableMessage = "This workflow entry has no verified completion owner yet. End this turn and ask the user to retry routing or move the task manually."
 	stepCompletionEndpointUnsupported     = "This conversation cannot signal workflow completion. Move the task manually or continue in a new conversation."
 	stepCompletionEndpointBackgroundWork  = "This conversation is doing background work and cannot signal workflow completion yet. Wait for the work to finish or continue in a new conversation."
+	stepCompletionEndpointUnverified      = "The workflow completion connection for this conversation could not be confirmed. End this turn and ask the user to prompt again or move the task manually."
 )
 
 func (h *Handlers) stepCompletionOwnerMessage(ctx context.Context, task *models.Task, sessionID string, launch stepCompletionLaunch) string {
@@ -61,7 +62,7 @@ func (h *Handlers) stepCompletionRoutedOwnerMessage(
 	if route.DestinationID != sessionID {
 		return stepCompletionOwnerRequiredMessage
 	}
-	if message, recorded := h.workflowEndpointUnattachedOwnerMessage(ctx, task, sessionID, launch, route); recorded {
+	if message := h.workflowEndpointUnattachedMessage(ctx, task, sessionID, launch); message != "" {
 		return message
 	}
 	if !h.workflowOwnerInvocationIsCurrent(ctx, sessionID, launch.TurnID) {
@@ -70,74 +71,79 @@ func (h *Handlers) stepCompletionRoutedOwnerMessage(
 	return ""
 }
 
-func (h *Handlers) workflowEndpointUnattachedOwnerMessage(
-	ctx context.Context,
-	task *models.Task,
-	sessionID string,
-	launch stepCompletionLaunch,
-	route models.WorkflowSessionRoute,
-) (string, bool) {
-	if task == nil || route.DestinationID != sessionID || launch.TurnID == "" {
-		return "", false
-	}
-	reader, ok := h.sessionRepo.(stepCompletionInvocationTurnReader)
-	if !ok {
-		return stepCompletionOwnerUnavailableMessage, true
-	}
-	turn, err := reader.GetTurn(ctx, launch.TurnID)
-	if err != nil || turn == nil || turn.TaskSessionID != sessionID || turn.TaskID != task.ID {
-		return stepCompletionOwnerUnavailableMessage, true
-	}
-	reason := models.StringFromAny(turn.Metadata[models.TurnMetaKeyWorkflowEndpointUnattachedReason])
-	switch reason {
-	case "unsupported":
-		return stepCompletionEndpointUnsupported, true
-	case "background_work":
-		return stepCompletionEndpointBackgroundWork, true
-	case "unverified":
-		if launch.InvocationBound && launch.InvocationConnected {
-			return "", false
-		}
-		return stepCompletionOwnerUnavailableMessage, true
-	case "":
-		return "", false
-	default:
-		return stepCompletionOwnerUnavailableMessage, true
-	}
-}
-
-func (h *Handlers) workflowEndpointUnattachedMessageForCurrentOwner(
+// workflowEndpointUnattachedMessage explains why the committed owner cannot
+// signal when its latest turn was sent without a completion endpoint. An
+// unattached conversation still calls through an older turn's route, so the
+// reason comes from the latest turn and not from the caller's turn.
+func (h *Handlers) workflowEndpointUnattachedMessage(
 	ctx context.Context,
 	task *models.Task,
 	sessionID string,
 	launch stepCompletionLaunch,
 ) string {
-	if task == nil || task.WorkflowStepID == "" {
+	latest := h.latestCurrentOwnerTurn(ctx, task, sessionID)
+	if latest == nil {
 		return ""
+	}
+	switch models.StringFromAny(latest.Metadata[models.TurnMetaKeyWorkflowEndpointUnattachedReason]) {
+	case "":
+		return ""
+	case models.WorkflowEndpointReasonUnsupported:
+		return stepCompletionEndpointUnsupported
+	case models.WorkflowEndpointReasonBackgroundWork:
+		return stepCompletionEndpointBackgroundWork
+	case models.WorkflowEndpointReasonUnverified:
+		if launch.TurnID == latest.ID && launch.InvocationBound && launch.InvocationConnected {
+			return ""
+		}
+		return stepCompletionEndpointUnverified
+	default:
+		return stepCompletionOwnerUnavailableMessage
+	}
+}
+
+// latestCurrentOwnerTurn returns the session's latest agent turn when the
+// session is the committed owner and that turn belongs to the current entry.
+func (h *Handlers) latestCurrentOwnerTurn(ctx context.Context, task *models.Task, sessionID string) *models.Turn {
+	if task == nil || task.WorkflowStepID == "" {
+		return nil
 	}
 	route, routed := models.LoadWorkflowSessionRoute(task.Metadata)
 	if !routed || route.Phase != "committed" || route.DestinationStepID != task.WorkflowStepID ||
-		route.DestinationID != sessionID {
-		return ""
+		route.DestinationID != sessionID || !route.OwnerEntryIDSet {
+		return nil
 	}
-	message, _ := h.workflowEndpointUnattachedOwnerMessage(ctx, task, sessionID, launch, route)
-	return message
+	latest := h.latestAgentTurn(ctx, sessionID)
+	if latest == nil {
+		return nil
+	}
+	launch, err := stepCompletionLaunchFromTurn(latest, "", true)
+	if err != nil || launch.StepID != task.WorkflowStepID || launch.Entry == nil ||
+		*launch.Entry != route.OwnerEntryID || launch.OwnerEpoch != route.OwnerEpoch {
+		return nil
+	}
+	return latest
 }
 
 func (h *Handlers) workflowOwnerInvocationIsCurrent(ctx context.Context, sessionID, turnID string) bool {
 	if turnID == "" {
 		return false
 	}
+	latest := h.latestAgentTurn(ctx, sessionID)
+	return latest != nil && latest.ID == turnID
+}
+
+// latestAgentTurn returns nil when the turns cannot be read.
+func (h *Handlers) latestAgentTurn(ctx context.Context, sessionID string) *models.Turn {
 	reader, ok := h.sessionRepo.(stepCompletionTurnReader)
 	if !ok {
-		return false
+		return nil
 	}
 	turns, err := reader.ListTurnsBySession(ctx, sessionID)
 	if err != nil {
-		return false
+		return nil
 	}
-	latest := models.LatestAgentTurn(turns)
-	return latest != nil && latest.ID == turnID
+	return models.LatestAgentTurn(turns)
 }
 
 func (h *Handlers) currentWorkflowEntryID(ctx context.Context, task *models.Task) (int64, bool) {

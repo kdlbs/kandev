@@ -273,6 +273,9 @@ func (s *Service) loadSendNowSelection(
 	if err != nil {
 		return "", "", nil, err
 	}
+	if scope == QueueSendNowScopeAll {
+		entries = s.withoutSupersededWorkflowEntries(ctx, entries)
+	}
 	if err := messagequeue.ValidateSendNowEntries(entries); err != nil {
 		return "", "", nil, err
 	}
@@ -338,6 +341,53 @@ func (s *Service) dispatchSendNowSelection(
 		return 0, ErrSendNowQueueChanged
 	}
 	return len(entries), nil
+}
+
+// withoutSupersededWorkflowEntries keeps prompts from an earlier workflow entry
+// out of a combined send. They stay queued, and normal dispatch discards them.
+// When every entry is superseded, the selection is unchanged so that the send
+// itself discards them.
+func (s *Service) withoutSupersededWorkflowEntries(
+	ctx context.Context,
+	entries []messagequeue.QueuedMessage,
+) []messagequeue.QueuedMessage {
+	current := make([]messagequeue.QueuedMessage, 0, len(entries))
+	for i := range entries {
+		if !s.queuedWorkflowEntryIsSuperseded(ctx, &entries[i]) {
+			current = append(current, entries[i])
+		}
+	}
+	if len(current) == 0 {
+		return entries
+	}
+	return current
+}
+
+// validateSendNowWorkflowEntries checks every source of a claim, because the
+// combined dispatch keeps the metadata of only the oldest one.
+func (s *Service) validateSendNowWorkflowEntries(ctx context.Context, claim *messagequeue.SendNowClaim) error {
+	superseded := 0
+	var supersededErr error
+	for i := range claim.Sources {
+		source := &claim.Sources[i]
+		entry, err := queuedWorkflowStartPromptEntry(source)
+		if err != nil {
+			return err
+		}
+		err = s.validateWorkflowStartPromptEntry(ctx, source.TaskID, entry)
+		if errors.Is(err, errWorkflowStartPromptEntrySuperseded) {
+			superseded++
+			supersededErr = err
+			continue
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if superseded > 0 && superseded < len(claim.Sources) {
+		return ErrSendNowQueueChanged
+	}
+	return supersededErr
 }
 
 func selectSendNowEntries(status *messagequeue.QueueStatus, scope, entryID string) ([]messagequeue.QueuedMessage, []string, error) {
@@ -667,14 +717,8 @@ func (s *Service) claimSendNowExecution(sessionID, dispatchID string) error {
 
 //nolint:nestif // Send Now keeps transcript, ceiling, and created-session ownership in one dispatch boundary.
 func (s *Service) promptSendNowClaim(ctx context.Context, claim *messagequeue.SendNowClaim) (bool, error) {
-	entry, entryErr := queuedWorkflowStartPromptEntry(&claim.Dispatch)
-	if entryErr != nil {
-		return false, entryErr
-	}
-	if entry != nil {
-		if err := s.validateWorkflowStartPromptEntry(ctx, claim.Dispatch.TaskID, entry); err != nil {
-			return false, err
-		}
+	if err := s.validateSendNowWorkflowEntries(ctx, claim); err != nil {
+		return false, err
 	}
 	if isServerWorkflowWaitWake(&claim.Dispatch) {
 		stale, err := s.queuedWorkflowWaitWakeIsStale(ctx, claim.Identity, &claim.Dispatch)

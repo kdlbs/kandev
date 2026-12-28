@@ -1554,6 +1554,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		return
 	}
 
+	s.releaseWorkflowEndpointHolds(ctx, data.SessionID)
 	// Check for queued messages when no workflow transition occurred. Uses
 	// the Locked variant directly: the guard above is held for this
 	// entire function now, not just this final step.
@@ -2192,7 +2193,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 		)
 		return
 	}
-	if isWorkflowEndpointHeldPrompt(queuedMsg) {
+	if queuedMsg.IsWorkflowEndpointHeld() {
 		allowFollowupDrain = false
 		s.finishQueuedMessageExecution(
 			promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
@@ -2371,7 +2372,8 @@ func (s *Service) executeQueuedMessageWithReservation(
 		options)
 	var turnStartRestart *queuedTurnStartRestartError
 	if errors.Is(err, errWorkflowEndpointPromptHeld) {
-		allowFollowupDrain = false
+		// Head selection skips the held row, so entries behind it can run.
+		s.markQueuedDispatchDrainPending(reservedSessionID)
 		s.finishQueuedMessageExecution(
 			promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
 			lifecyclePrompt, userMessageRecorded, deliveryAttempted, err,

@@ -10,6 +10,10 @@ import (
 func TestProviderWorkloadWaitsForRelease(t *testing.T) {
 	releaseFile := filepath.Join(t.TempDir(), "release")
 	done := make(chan struct{})
+	t.Cleanup(func() {
+		_ = os.WriteFile(releaseFile, nil, 0o600)
+		<-done
+	})
 	go func() {
 		waitForProviderWorkloadRelease(releaseFile)
 		close(done)

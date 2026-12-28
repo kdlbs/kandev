@@ -118,7 +118,7 @@ Required: one warning row that wraps on phone without horizontal scrolling. The 
       "cadence": "early",
       "setup": "Return each unattached reason for a routed prompt, on a step with and without the completion signal.",
       "action": "Dispatch a step start, a wait result, a queued message from a person, a direct message and Send Now on a held prompt.",
-      "expected": "With the signal, only the step start and wait result are held. Each stays queued once with one notice, and no further attempt runs until the queue drains after a turn. A direct message is sent while a prompt is held. Without the signal, everything is sent. Sent prompts record the reason on their turn.",
+      "expected": "With the signal, only the step start and wait result are held. Each stays queued once with one notice, and only a background-work hold gets another attempt, once after each turn. A direct message is sent while a prompt is held. Without the signal, everything is sent. Sent prompts record the reason on their turn.",
       "check": "TestUnattachedEndpointDispatch",
       "surfaces": []
     },
@@ -131,7 +131,7 @@ Required: one warning row that wraps on phone without horizontal scrolling. The 
       "setup": "Close owner turn T1 without a signal in the current entry. Hold an unverified prompt on turn T2, once as a step start and once from the queue, with its message recorded on T2. Include a prompt that joined a turn in which the agent already ran.",
       "action": "Signal and register a wait through T2's route, then signal through T1's route. In a second run, send the held prompt with Send Now as T3, then signal through T2 and T3.",
       "expected": "T2 is closed and lifecycle-only, keeps its message, and both of its calls are refused with nothing stored. The joined turn is unchanged. T1's late signal is accepted as before the hold. In the second run T3 is a new turn with a new route, T2 is still refused and only T3 completes the step.",
-      "check": "TestHeldTurnHasNoAuthority and TestStepCompleteHeldTurn",
+      "check": "TestStepCompleteHeldTurn and TestHeldPromptKeepsAdoptedTurnOpen",
       "surfaces": []
     },
     {
@@ -140,7 +140,7 @@ Required: one warning row that wraps on phone without horizontal scrolling. The 
       "owner": "02-unattached-dispatch",
       "setup": "Hold a step start with a live execution, and again with an execution that disappears before the prompt is saved. Include a start whose admission check no longer passes.",
       "action": "Watch for a drain or resume. Then move the task to another step by hand, or away and back, and drain the queue or use Send Now.",
-      "expected": "Saving starts no drain, resume or launch. A failed admission check saves nothing. After the move, the held prompt is discarded and never sent, and the new step's own prompt is unaffected.",
+      "expected": "Saving starts no resume or launch. A failed admission check saves nothing. After the move, the held prompt is discarded and never sent, and the new step's own prompt is unaffected.",
       "check": "TestHeldPromptPersistence",
       "surfaces": []
     },
@@ -161,7 +161,7 @@ Required: one warning row that wraps on phone without horizontal scrolling. The 
       "setup": "Commit a route whose latest turn carries each reason, and one whose latest turn carries none. Include an owner that still holds an endpoint from an earlier step.",
       "action": "Signal as the owner and as a peer. Repeat with a missing turn reader, a failed turn listing and no turns.",
       "expected": "The owner gets the guidance for the recorded reason. Unsupported never suggests waiting. No reason, and each lookup failure, keeps the existing unavailable message. The peer gets the owner message. No signal, receipt or wait changes in any case.",
-      "check": "TestStepCompleteUnattachedOwner and TestSelfStartedOwnerRefusals",
+      "check": "TestStepCompleteUnattachedOwner, TestStepCompleteUnattachedOwnerCallsThroughEarlierRoute and TestSelfStartedOwnerRefusals",
       "surfaces": []
     },
     {
@@ -186,6 +186,7 @@ Run the commands in order.
 
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'UnattachedEndpoint|HeldTurn|HeldPrompt|WorkflowWait|AutoStart|SendNow|QueuedMessage|BuiltinIntent' ./internal/orchestrator)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'Held|WorkflowEndpoint' ./internal/orchestrator/messagequeue)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'StepComplet|SelfStarted|ResumedOwner|WorkflowOwner|WorkflowWait' ./internal/mcp/handlers)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'ProvisionalTurn|HeldTurn' ./internal/task/repository/sqlite ./internal/task/service)
 (cd apps && pnpm install --frozen-lockfile)

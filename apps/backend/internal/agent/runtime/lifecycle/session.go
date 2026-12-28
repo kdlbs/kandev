@@ -187,6 +187,9 @@ type InitializeResult struct {
 	AgentName           string
 	AgentVersion        string
 	SessionID           string
+	// WorkflowEndpointUnverified reports that the conversation loaded, but the
+	// agent did not connect to the required workflow endpoint.
+	WorkflowEndpointUnverified bool
 }
 
 // InitializeSession initializes an ACP session with the agent.
@@ -366,9 +369,12 @@ func (sm *SessionManager) initializeSessionWithSettingsPolicy(
 	if err != nil {
 		return nil, err
 	}
-	execution.markWorkflowInvocationAttached(execution.workflowInvocationIDValue())
+	if !sessionID.WorkflowEndpointUnverified {
+		execution.markWorkflowInvocationAttached(execution.workflowInvocationIDValue())
+	}
 
 	result.SessionID = sessionID.SessionID
+	result.WorkflowEndpointUnverified = sessionID.WorkflowEndpointUnverified
 	result.AttachmentAttemptID = sessionID.AttachmentAttemptID
 	return result, nil
 }
@@ -418,8 +424,9 @@ func (sm *SessionManager) publishNegotiatedDeliveryMode(
 }
 
 type sessionMCPResult struct {
-	SessionID           string
-	AttachmentAttemptID string
+	SessionID                  string
+	AttachmentAttemptID        string
+	WorkflowEndpointUnverified bool
 }
 
 // createOrLoadSession creates a new session or loads an existing one based on agent config.
@@ -598,15 +605,17 @@ func (sm *SessionManager) loadSession(
 		}
 		return sessionMCPResult{}, fmt.Errorf("session/load failed: %w", err)
 	}
-	if streams.WorkflowEndpointHandshakeRequiredFromContext(ctx) && !loadResult.WorkflowEndpointConnected {
-		return sessionMCPResult{}, &WorkflowEndpointUnattachedError{Reason: workflowEndpointReasonUnverified}
-	}
 
 	sm.logger.Info("ACP session restored successfully",
 		zap.String("agent_type", agentConfig.ID()),
 		zap.String("session_id", sessionID))
 
-	return sessionMCPResult{SessionID: sessionID, AttachmentAttemptID: loadResult.AttachmentAttemptID}, nil
+	return sessionMCPResult{
+		SessionID:           sessionID,
+		AttachmentAttemptID: loadResult.AttachmentAttemptID,
+		WorkflowEndpointUnverified: streams.WorkflowEndpointHandshakeRequiredFromContext(ctx) &&
+			!loadResult.WorkflowEndpointConnected,
+	}, nil
 }
 
 // createNewSession creates a new session via ACP session/new

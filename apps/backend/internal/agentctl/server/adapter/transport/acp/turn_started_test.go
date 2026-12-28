@@ -141,6 +141,12 @@ func TestRecordedProviderSettlementStartCoversEarlierTurns(t *testing.T) {
 	if !recorded || !got.Equal(baseline) {
 		t.Fatalf("provider baseline after later turns = %v, want the stable attachment baseline %v (recorded = %v)", got, baseline, recorded)
 	}
+
+	a.cancelAllAsyncTurnCompletes()
+	got, recorded = recorder.RecordedProviderSettlementStart("sess-concurrency-test")
+	if !recorded || !got.Equal(baseline) {
+		t.Fatalf("provider baseline after a same-process session reset = %v, want %v (recorded = %v)", got, baseline, recorded)
+	}
 }
 
 // D3 / §"agentctl clears [the recorded turn start] on session teardown".

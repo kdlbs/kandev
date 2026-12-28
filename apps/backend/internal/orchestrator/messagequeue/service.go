@@ -982,15 +982,8 @@ func (s *Service) editLeaseBlocksHead(ctx context.Context, sessionID string) (bo
 	if err != nil {
 		return false, err
 	}
-	s.editLeaseMu.Lock()
-	defer s.editLeaseMu.Unlock()
-	now := time.Now().UTC()
-	for _, entry := range entries {
-		key := s.editLeaseKey(sessionID, entry.ID)
-		s.expireEditLeaseLocked(key, now)
-		return s.editLeases[key] != nil, nil
-	}
-	return false, nil
+	head := dispatchableHead(entries)
+	return head != nil && s.editLeaseBlocksEntryLocked(sessionID, head.ID), nil
 }
 
 func (s *Service) editLeaseBlocksEntryLocked(sessionID, entryID string) bool {
@@ -2303,32 +2296,6 @@ func (s *Service) ReserveQueuedWithAutoRun(ctx context.Context, sessionID string
 			autoRun, err = s.repo.GetAutoRun(admittedCtx, sessionID)
 			return err
 		}
-		entries, listErr := s.repo.ListBySession(admittedCtx, sessionID)
-		if listErr != nil {
-			return listErr
-		}
-		if len(entries) > 0 && workflowEndpointHeldQueueEntry(&entries[0]) {
-			autoRun, err = s.repo.GetAutoRun(admittedCtx, sessionID)
-			if err != nil || !autoRun {
-				return err
-			}
-			for i := 1; i < len(entries); i++ {
-				entry := &entries[i]
-				if workflowEndpointHeldQueueEntry(entry) {
-					continue
-				}
-				if entry.IsDurableLifecycle() || entry.IsReservedInFlight() {
-					return nil
-				}
-				if s.editLeaseBlocksEntryLocked(sessionID, entry.ID) {
-					return nil
-				}
-				msg, err = s.repo.TakeByID(admittedCtx, sessionID, entry.ID)
-				autoRun = true
-				return err
-			}
-			return nil
-		}
 		msg, autoRun, err = s.repo.ReserveHeadIfAutoRun(admittedCtx, sessionID)
 		return err
 	})
@@ -2346,31 +2313,7 @@ func (s *Service) ReserveQueuedWithAutoRunForSession(ctx context.Context, identi
 	var msg *QueuedMessage
 	var autoRun bool
 	err := s.WithSessionAdmission(ctx, identity.SessionID, func(admittedCtx context.Context) error {
-		entries, err := s.repo.ListBySession(admittedCtx, identity.SessionID)
-		if err != nil {
-			return err
-		}
-		if len(entries) > 0 && workflowEndpointHeldQueueEntry(&entries[0]) {
-			autoRun, err = s.repo.GetAutoRun(admittedCtx, identity.SessionID)
-			if err != nil || !autoRun {
-				return err
-			}
-			for i := 1; i < len(entries); i++ {
-				entry := &entries[i]
-				if workflowEndpointHeldQueueEntry(entry) {
-					continue
-				}
-				if entry.IsDurableLifecycle() || entry.IsReservedInFlight() {
-					return nil
-				}
-				if s.editLeaseBlocksEntryLocked(identity.SessionID, entry.ID) {
-					return nil
-				}
-				msg, err = s.repo.TakeByIDForSession(admittedCtx, identity, entry.ID)
-				return err
-			}
-			return nil
-		}
+		var err error
 		msg, autoRun, err = s.repo.ReserveHeadIfAutoRunForSession(admittedCtx, identity)
 		return err
 	})
@@ -2780,7 +2723,7 @@ func (s *Service) TakeQueued(ctx context.Context, sessionID string) (*QueuedMess
 		if err != nil {
 			return err
 		}
-		if len(entries) > 0 && entries[0].IsReservedInFlight() {
+		if head := dispatchableHead(entries); head == nil || head.IsReservedInFlight() {
 			return nil
 		}
 		blocked, err := s.editLeaseBlocksHead(admittedCtx, sessionID)
@@ -2824,37 +2767,14 @@ func (s *Service) TakeQueuedIfAutoRun(ctx context.Context, sessionID string) (*Q
 		if err != nil {
 			return err
 		}
-		if len(entries) == 0 {
+		head := dispatchableHead(entries)
+		if head == nil || head.IsDurableLifecycle() || head.IsReservedInFlight() {
 			return nil
 		}
-		selected := &entries[0]
-		if workflowEndpointHeldQueueEntry(selected) {
-			selected = nil
-			for i := 1; i < len(entries); i++ {
-				entry := &entries[i]
-				if workflowEndpointHeldQueueEntry(entry) {
-					continue
-				}
-				if entry.IsDurableLifecycle() || entry.IsReservedInFlight() {
-					return nil
-				}
-				selected = entry
-				break
-			}
-			if selected == nil {
-				return nil
-			}
-		} else if selected.IsDurableLifecycle() || selected.IsReservedInFlight() {
+		if s.editLeaseBlocksEntryLocked(sessionID, head.ID) {
 			return nil
 		}
-		if s.editLeaseBlocksEntryLocked(sessionID, selected.ID) {
-			return nil
-		}
-		if selected.ID == entries[0].ID {
-			msg, err = s.repo.TakeHead(admittedCtx, sessionID)
-		} else {
-			msg, err = s.repo.TakeByID(admittedCtx, sessionID, selected.ID)
-		}
+		msg, err = s.repo.TakeHead(admittedCtx, sessionID)
 		if err == nil && msg != nil {
 			s.editLeaseMu.Lock()
 			s.deleteEditStateLocked(s.editLeaseKey(sessionID, msg.ID))
@@ -2877,12 +2797,15 @@ func (s *Service) TakeQueuedIfAutoRun(ctx context.Context, sessionID string) (*Q
 	return msg, true
 }
 
-func workflowEndpointHeldQueueEntry(entry *QueuedMessage) bool {
-	if entry == nil || entry.Metadata == nil {
-		return false
+// dispatchableHead returns the first entry of an ordered queue listing that is
+// not on hold.
+func dispatchableHead(entries []QueuedMessage) *QueuedMessage {
+	for i := range entries {
+		if !entries[i].IsWorkflowEndpointHeld() {
+			return &entries[i]
+		}
 	}
-	held, _ := entry.Metadata["workflow_endpoint_held"].(bool)
-	return held
+	return nil
 }
 
 // TakeQueuedEntry atomically removes and returns the entry identified by

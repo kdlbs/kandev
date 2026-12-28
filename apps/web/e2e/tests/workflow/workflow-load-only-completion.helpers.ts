@@ -20,6 +20,7 @@ export type LoadOnlyMoveScenario = {
   implementationDone: string;
   reviewOwnerReady: string;
   peerSignalMarker: string;
+  reviewReleaseFile: string;
 };
 
 export type LoadOnlyWorkScenario = {
@@ -172,6 +173,7 @@ export async function startLoadOnlyMoveScenario(
   apiClient: ApiClient,
   seedData: SeedData,
   page: Page,
+  releaseFiles: { implementation: string; review: string },
 ): Promise<LoadOnlyMoveScenario> {
   const setup = await createMoveWorkflow(apiClient, seedData);
   const planReady = "Load-only Plan initial turn ready";
@@ -183,7 +185,7 @@ export async function startLoadOnlyMoveScenario(
   });
   await apiClient.updateWorkflowStep(setup.implementation.id, {
     prompt: [
-      "e2e:delay(7000)",
+      `e2e:await_file(${JSON.stringify(releaseFiles.implementation)})`,
       `e2e:message(${JSON.stringify(implementationDone)})`,
       'e2e:mcp:kandev:step_complete_kandev({"summary":"Implementation complete"})',
     ].join("\n"),
@@ -238,10 +240,11 @@ export async function startLoadOnlyMoveScenario(
       prompt: peerPrompt,
     })})`,
     `e2e:message(${JSON.stringify(reviewOwnerReady)})`,
-    "e2e:delay(10000)",
+    `e2e:await_file(${JSON.stringify(releaseFiles.review)})`,
     'e2e:mcp:kandev:step_complete_kandev({"summary":"Review complete"})',
   ].join("\n");
   await apiClient.updateWorkflowStep(setup.review.id, { prompt: reviewPrompt });
+  await writeFile(releaseFiles.implementation, "release", "utf8");
 
   return {
     taskId: task.id,
@@ -254,6 +257,7 @@ export async function startLoadOnlyMoveScenario(
     implementationDone,
     reviewOwnerReady,
     peerSignalMarker,
+    reviewReleaseFile: releaseFiles.review,
   };
 }
 
@@ -295,6 +299,7 @@ export async function finishLoadOnlyMoveScenario(
     )
     .toBe(true);
   expect((await apiClient.getTask(scenario.taskId)).workflow_step_id).toBe(scenario.reviewStepId);
+  await writeFile(scenario.reviewReleaseFile, "release", "utf8");
   await waitForTaskStep(apiClient, scenario.taskId, scenario.doneStepId);
 
   const [planHistory, reviewHistory, implementationHistory] = await Promise.all([

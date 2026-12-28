@@ -3995,7 +3995,7 @@ func (m *Manager) SetWorkflowInvocationID(ctx context.Context, executionID, turn
 	if err := m.rebindWorkflowInvocation(ctx, execution, turnID); err != nil {
 		if errors.Is(err, errWorkflowReattachmentUnsupported) {
 			execution.setWorkflowInvocationID("")
-			return m.workflowEndpointUnattached(execution, workflowEndpointReasonUnsupported)
+			return m.workflowEndpointUnattached(execution, models.WorkflowEndpointReasonUnsupported)
 		}
 		var unattached *WorkflowEndpointUnattachedError
 		if errors.As(err, &unattached) {

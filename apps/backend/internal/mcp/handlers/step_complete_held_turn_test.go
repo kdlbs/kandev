@@ -10,15 +10,6 @@ import (
 )
 
 func TestStepCompleteHeldTurn(t *testing.T) {
-	runHeldTurnCompletionChecks(t)
-}
-
-func TestHeldTurnHasNoAuthority(t *testing.T) {
-	runHeldTurnCompletionChecks(t)
-}
-
-func runHeldTurnCompletionChecks(t *testing.T) {
-	t.Helper()
 	f := newSelfStartedFixture(t)
 	_, err := f.repo.DB().Exec(`UPDATE task_session_turns SET completed_at = NULL WHERE id = ?`, selfStartedPrompt)
 	require.NoError(t, err)
@@ -37,7 +28,7 @@ func runHeldTurnCompletionChecks(t *testing.T) {
 
 	refused := f.signal(t, "session", "held-turn")
 	require.Equal(t, "VALIDATION_ERROR", refused["code"])
-	require.Contains(t, refused["message"], "cannot signal workflow completion")
+	require.Equal(t, stepCompletionOwnerUnavailableMessage, refused["message"])
 	require.Equal(t, "stale", f.wait(t, "session", "held-turn")["status"])
 	f.requireUntouched(t)
 
@@ -58,7 +49,7 @@ func runHeldTurnCompletionChecks(t *testing.T) {
 	require.Equal(t, true, accepted["accepted"], "Send Now gets a fresh completion owner: %v", accepted)
 	refused = f.signal(t, "session", "held-turn")
 	require.Equal(t, "VALIDATION_ERROR", refused["code"])
-	require.Contains(t, refused["message"], "Wait for the work to finish")
+	require.Equal(t, stepCompletionOwnerUnavailableMessage, refused["message"])
 	session, err = f.repo.GetTaskSession(t.Context(), "session")
 	require.NoError(t, err)
 	signal, ok = models.LoadPendingStepSignal(session.Metadata)

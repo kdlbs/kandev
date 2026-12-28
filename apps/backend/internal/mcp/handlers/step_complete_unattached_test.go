@@ -13,14 +13,6 @@ import (
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
-type failSecondWorkflowTurnLookup struct {
-	*sqliterepo.Repository
-}
-
-func (r *failSecondWorkflowTurnLookup) GetTurn(ctx context.Context, turnID string) (*models.Turn, error) {
-	return nil, errors.New("turn lookup failed")
-}
-
 type failWorkflowTurnListing struct {
 	*sqliterepo.Repository
 }
@@ -45,7 +37,7 @@ func TestStepCompleteUnattachedOwner(t *testing.T) {
 	}{
 		{name: "unsupported", reason: "unsupported", message: stepCompletionEndpointUnsupported},
 		{name: "background work", reason: "background_work", message: stepCompletionEndpointBackgroundWork},
-		{name: "unverified", reason: "unverified", message: stepCompletionOwnerUnavailableMessage},
+		{name: "unverified", reason: "unverified", message: stepCompletionEndpointUnverified},
 		{name: "unknown", reason: "future_reason", message: stepCompletionOwnerUnavailableMessage},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -81,29 +73,37 @@ func TestStepCompleteAcceptsLateVerifiedWorkflowEndpoint(t *testing.T) {
 	require.Equal(t, turnID, signal.SourceTurnID)
 }
 
-func TestStepCompleteUnattachedOwnerLookupFailuresStayUnavailable(t *testing.T) {
-	t.Run("turn lookup", func(t *testing.T) {
+func TestStepCompleteUnattachedOwnerCallsThroughEarlierRoute(t *testing.T) {
+	for _, connected := range []bool{false, true} {
 		f := newSelfStartedFixture(t)
-		setWorkflowEndpointReason(t, f, "unsupported")
-		task, err := f.repo.GetTask(t.Context(), "task")
+		createStepCompleteRecoveryTurn(t, f.repo, "unattached-turn", "task", "session")
+		_, _, err := f.repo.PatchTurnMetadata(t.Context(), "session", "unattached-turn", map[string]interface{}{
+			models.TurnMetaKeyWorkflowEndpointUnattachedReason: models.WorkflowEndpointReasonUnverified,
+		})
 		require.NoError(t, err)
-		launch, err := f.handlers.stepCompletionLaunchStep(t.Context(), "session", task.WorkflowStepID, selfStartedPrompt)
+		response, err := f.handlers.handleStepComplete(t.Context(), makeWSMessage(t, ws.ActionMCPStepComplete, map[string]any{
+			"task_id": "task", "session_id": "session", "workflow_invocation_id": selfStartedPrompt,
+			"workflow_invocation_connected": connected, "summary": "call through the previous route",
+		}))
 		require.NoError(t, err)
-		f.handlers.sessionRepo = &failSecondWorkflowTurnLookup{Repository: f.repo}
-		require.Equal(t, stepCompletionOwnerUnavailableMessage,
-			f.handlers.stepCompletionOwnerMessage(t.Context(), task, "session", launch))
-	})
+		var payload map[string]any
+		require.NoError(t, json.Unmarshal(response.Payload, &payload))
+		require.Equal(t, "VALIDATION_ERROR", payload["code"])
+		require.Equal(t, stepCompletionEndpointUnverified, payload["message"])
+		f.requireUntouched(t)
+	}
+}
 
-	t.Run("turn listing", func(t *testing.T) {
-		f := newSelfStartedFixture(t)
-		task, err := f.repo.GetTask(t.Context(), "task")
-		require.NoError(t, err)
-		launch, err := f.handlers.stepCompletionLaunchStep(t.Context(), "session", task.WorkflowStepID, selfStartedPrompt)
-		require.NoError(t, err)
-		f.handlers.sessionRepo = &failWorkflowTurnListing{Repository: f.repo}
-		require.Equal(t, stepCompletionOwnerUnavailableMessage,
-			f.handlers.stepCompletionOwnerMessage(t.Context(), task, "session", launch))
-	})
+func TestStepCompleteTurnListingFailureStaysUnavailable(t *testing.T) {
+	f := newSelfStartedFixture(t)
+	setWorkflowEndpointReason(t, f, "unsupported")
+	task, err := f.repo.GetTask(t.Context(), "task")
+	require.NoError(t, err)
+	launch, err := f.handlers.stepCompletionLaunchStep(t.Context(), "session", task.WorkflowStepID, selfStartedPrompt)
+	require.NoError(t, err)
+	f.handlers.sessionRepo = &failWorkflowTurnListing{Repository: f.repo}
+	require.Equal(t, stepCompletionOwnerUnavailableMessage,
+		f.handlers.stepCompletionOwnerMessage(t.Context(), task, "session", launch))
 }
 
 func TestStepCompleteUnattachedPeerKeepsOwnerMessage(t *testing.T) {
