@@ -282,6 +282,26 @@ test("a behavior version mismatch leaves the behavior inactive", async () => {
   }
 });
 
+test("a behavior is offered only after it prepares, and is disposed when unused", async () => {
+  const bridge = await startFakeBridge({ behaviorVersions: { "shell-outcomes": 2 } });
+  const events = makeEventSource();
+  const context = makeContext({ bootstrapFile: bridge.bootstrapFile, eventSource: events.stream });
+  let disposed = 0;
+  const unready = Object.assign(new ShellOutcomesBehavior(), { prepare: async () => false });
+  const declined = Object.assign(new ShellOutcomesBehavior(), {
+    prepare: async () => true,
+    dispose: () => (disposed += 1),
+  });
+  try {
+    await assert.rejects(() => startCore(context, [unready]), /no_negotiated_behaviors/);
+    assert.equal(bridge.state.hellos.length, 0);
+    await assert.rejects(() => startCore(context, [declined]), /no_negotiated_behaviors/);
+    assert.equal(disposed, 1);
+  } finally {
+    await bridge.close();
+  }
+});
+
 async function until(predicate, timeoutMs = 3000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {

@@ -901,7 +901,7 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 		copilotRuntimeQualified(a.agentInfo.Version))
 	promptQueueing := agentAdvertisesPromptQueueing(resp.AgentCapabilities)
 	promptSuggestionSupport, suggestionEvidence := claudePromptSuggestionSupport(
-		a.agentInfo.Name, a.agentInfo.Version, resp.AgentCapabilities,
+		a.agentInfo.Name, resp.AgentCapabilities,
 	)
 
 	span.SetAttributes(

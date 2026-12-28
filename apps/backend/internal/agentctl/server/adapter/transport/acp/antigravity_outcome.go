@@ -29,6 +29,7 @@ const (
 	antigravityRefusalStopReason    = "refusal"
 	antigravityCancelledStopReason  = "cancelled"
 	antigravitySQLiteTextType       = "text"
+	antigravityRefusalUnexplained   = "Antigravity refused and gave no reason"
 )
 
 // antigravityOutcomeState describes how far the bounded native journal probe
@@ -134,10 +135,15 @@ func (a *Adapter) checkAntigravityOutcome(
 		failure, _ := a.checkAntigravityJournalOutcome(boundary, true)
 		return failure, ""
 	}
-	if a.antigravityQuotaRefusal(stopReason) {
-		return a.antigravityRefusalFailure(), ""
+	failure, reason := a.checkAntigravityJournalOutcome(boundary, false)
+	if stopReason != antigravityRefusalStopReason || failure != nil || reason != "" {
+		return failure, reason
 	}
-	return a.checkAntigravityJournalOutcome(boundary, false)
+	// A refusal never succeeds. Only a journal can show that no reason was given.
+	if _, err := os.Lstat(boundary.store.root); err != nil {
+		return nil, antigravityNativeUnavailable
+	}
+	return a.antigravityUnexplainedRefusal(), ""
 }
 
 // checkAntigravityJournalOutcome reads the error step appended after the
@@ -253,22 +259,12 @@ func (a *Adapter) antigravityAuthMethodsCached() bool {
 	return len(a.availableAuthMethods) > 0
 }
 
-func (a *Adapter) antigravityQuotaRefusal(stopReason string) bool {
-	if stopReason != antigravityRefusalStopReason {
-		return false
-	}
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.agentInfo != nil && a.agentInfo.Version == acpcompat.AntigravityQuotaRefusalVersion
-}
-
-func (a *Adapter) antigravityRefusalFailure() *antigravityNativeFailure {
+func (a *Adapter) antigravityUnexplainedRefusal() *antigravityNativeFailure {
 	failure := routingerr.ClassifyAntigravity(routingerr.AntigravityFailure{
-		QuotaRefusal: true,
-		OccurredAt:   time.Now().UTC(),
-		Phase:        routingerr.PhasePromptSend,
+		OccurredAt: time.Now().UTC(),
+		Phase:      routingerr.PhasePromptSend,
 	})
-	return a.antigravityFailure(streams.ProviderErrorSourceAntigravityNative, failure, "")
+	return a.antigravityFailure(streams.ProviderErrorSourceAntigravityNative, failure, antigravityRefusalUnexplained)
 }
 
 func (a *Adapter) antigravityFailureFromErrorStep(step *antigravityErrorStep) *antigravityNativeFailure {
