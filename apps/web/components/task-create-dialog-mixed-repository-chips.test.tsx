@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@kandev/ui/tooltip";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { DialogFormState, TaskWorkspaceSelection } from "./task-create-dialog-types";
 import type { Repository } from "@/lib/types/http";
@@ -151,18 +152,60 @@ function renderMixed(
     repositoryLocked?: boolean;
     branchLocked?: boolean;
     onRepositorySelectionRemoved?: (remaining: TaskWorkspaceSelection[]) => void;
+    onAllWorkspaceSourcesRemoved?: () => void;
   } = {},
 ) {
-  const props = {
-    fs,
-    repositories: fs.repositories as unknown as Repository[],
-    workspaceId: "workspace-1",
-    isLocalExecutor: true,
-    onRowRepositoryChange: vi.fn(),
-    onRowBranchChange: vi.fn(),
-    ...options,
-  } as React.ComponentProps<typeof MixedRepositoryChips>;
-  return render(<MixedRepositoryChips {...props} />);
+  const buildProps = () =>
+    ({
+      fs,
+      repositories: fs.repositories as unknown as Repository[],
+      workspaceId: "workspace-1",
+      isLocalExecutor: true,
+      onRowRepositoryChange: vi.fn(),
+      onRowBranchChange: vi.fn(),
+      ...options,
+    }) as React.ComponentProps<typeof MixedRepositoryChips>;
+  const result = render(
+    <TooltipProvider>
+      <MixedRepositoryChips {...buildProps()} />
+    </TooltipProvider>,
+  );
+  return {
+    ...result,
+    rerenderMixed: () =>
+      result.rerender(
+        <TooltipProvider>
+          <MixedRepositoryChips {...buildProps()} />
+        </TooltipProvider>,
+      ),
+  };
+}
+
+const localSelection: TaskWorkspaceSelection = {
+  kind: "local",
+  key: "local-1",
+  repositoryId: "repo-1",
+  branch: "main",
+};
+const folderSelection: TaskWorkspaceSelection = {
+  kind: "folder",
+  key: "folder-1",
+  localPath: "/work/assets",
+};
+const CLEAR_ALL_TESTID = "clear-all-repositories";
+const MOBILE_CLEAR_ALL_TESTID = "mobile-repository-clear-all";
+const MOBILE_SHEET_TESTID = "mobile-repository-sheet";
+const MOBILE_ADD_ROW_TESTID = "mobile-repository-add";
+
+function makeClearableFs(selections: TaskWorkspaceSelection[]) {
+  const fs = makeFs();
+  fs.repositorySelections = selections;
+  fs.repositories = selections.filter(
+    (selection): selection is Extract<TaskWorkspaceSelection, { kind: "local" }> =>
+      selection.kind === "local",
+  );
+  fs.clearRepositorySelections = vi.fn();
+  return fs;
 }
 
 function managerButton() {
@@ -240,13 +283,11 @@ describe("MixedRepositoryChips on touch drawers", () => {
     renderMixed();
 
     fireEvent.click(managerButton());
-    expect(screen.getByTestId("mobile-repository-sheet")).toBeTruthy();
+    expect(screen.getByTestId(MOBILE_SHEET_TESTID)).toBeTruthy();
     expect(screen.getByTestId("mixed-local-row")).toBeTruthy();
-    expect(screen.getByTestId("mobile-repository-add").textContent).toBe(
-      "Add repository or folder",
-    );
+    expect(screen.getByTestId(MOBILE_ADD_ROW_TESTID).textContent).toBe("Add repository or folder");
 
-    fireEvent.click(screen.getByTestId("mobile-repository-add"));
+    fireEvent.click(screen.getByTestId(MOBILE_ADD_ROW_TESTID));
     expect(screen.getByTestId("workspace-source-menu-options")).toBeTruthy();
     expect(screen.getByTestId("task-repository-picker")).toBeTruthy();
     expect(screen.getByTestId("mobile-repository-back")).toBeTruthy();
@@ -256,7 +297,7 @@ describe("MixedRepositoryChips on touch drawers", () => {
     expect(screen.queryByTestId("task-repository-picker")).toBeNull();
 
     fireEvent.click(screen.getByTestId("mobile-repository-done"));
-    expect(screen.queryByTestId("mobile-repository-sheet")).toBeNull();
+    expect(screen.queryByTestId(MOBILE_SHEET_TESTID)).toBeNull();
   });
 
   it("selects the no-repository state when the final row is removed", () => {
@@ -299,7 +340,7 @@ describe("MixedRepositoryChips on touch drawers", () => {
 
     expect(screen.getByTestId("mixed-local-row")).toBeTruthy();
     expect(screen.queryByTestId("mixed-local-remove")).toBeNull();
-    expect(screen.queryByTestId("mobile-repository-add")).toBeNull();
+    expect(screen.queryByTestId(MOBILE_ADD_ROW_TESTID)).toBeNull();
   });
 });
 
@@ -325,5 +366,122 @@ describe("local repository selections", () => {
     expect(
       buildLocalRepositorySelection({ repositoryId: "repo-1", defaultBranch: "develop" }, false),
     ).toEqual({ kind: "local", repositoryId: "repo-1", branch: "develop" });
+  });
+});
+
+describe("desktop clear-all control", () => {
+  beforeEach(() => {
+    touchDrawer.enabled = false;
+  });
+
+  // @covers AC-TASKS-CLEAR-REPOSITORIES-001.1
+  it("renders only with two or more unlocked rows", () => {
+    const scratch = makeClearableFs([]);
+    scratch.noRepository = true;
+    const scratchView = renderMixed(scratch);
+    expect(screen.queryByTestId(CLEAR_ALL_TESTID)).toBeNull();
+    scratchView.unmount();
+
+    const single = renderMixed(makeClearableFs([localSelection]));
+    expect(screen.queryByTestId(CLEAR_ALL_TESTID)).toBeNull();
+    single.unmount();
+
+    const mixed = renderMixed(makeClearableFs([localSelection, folderSelection]));
+    const control = screen.getByTestId(CLEAR_ALL_TESTID);
+    expect(control.textContent).toContain("Clear all");
+    mixed.unmount();
+
+    const locked = renderMixed(makeClearableFs([localSelection, folderSelection]), {
+      repositoryLocked: true,
+    });
+    expect(screen.queryByTestId(CLEAR_ALL_TESTID)).toBeNull();
+    locked.unmount();
+  });
+
+  // @covers AC-TASKS-CLEAR-REPOSITORIES-002.1
+  it("stays hidden when the state shape carries no clear action", () => {
+    const fs = makeFs();
+    fs.repositorySelections = [localSelection, folderSelection];
+    renderMixed(fs);
+    expect(screen.queryByTestId(CLEAR_ALL_TESTID)).toBeNull();
+  });
+
+  // @covers AC-TASKS-CLEAR-REPOSITORIES-001.2
+  it("clears every source, enters scratch, and moves focus to Add", () => {
+    const fs = makeClearableFs([localSelection, folderSelection]);
+    const onAllWorkspaceSourcesRemoved = vi.fn();
+    const { rerenderMixed } = renderMixed(fs, { onAllWorkspaceSourcesRemoved });
+
+    fireEvent.click(screen.getByTestId(CLEAR_ALL_TESTID));
+
+    expect(fs.clearRepositorySelections).toHaveBeenCalledTimes(1);
+    expect(fs.setNoRepository).toHaveBeenCalledWith(true);
+    expect(onAllWorkspaceSourcesRemoved).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(screen.getByTestId("add-repository"));
+
+    fs.repositorySelections = [];
+    fs.noRepository = true;
+    rerenderMixed();
+
+    expect(screen.queryByTestId(CLEAR_ALL_TESTID)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("add-repository"));
+  });
+});
+
+describe("phone sheet clear-all row", () => {
+  // @covers AC-TASKS-CLEAR-REPOSITORIES-002.2
+  it("renders in the sheet only with two or more unlocked rows", () => {
+    const scratch = makeClearableFs([]);
+    scratch.noRepository = true;
+    const scratchView = renderMixed(scratch);
+    fireEvent.click(managerButton());
+    expect(screen.getByTestId(MOBILE_SHEET_TESTID)).toBeTruthy();
+    expect(screen.queryByTestId(MOBILE_CLEAR_ALL_TESTID)).toBeNull();
+    scratchView.unmount();
+
+    const single = renderMixed(makeClearableFs([localSelection]));
+    fireEvent.click(managerButton());
+    expect(screen.getByTestId(MOBILE_SHEET_TESTID)).toBeTruthy();
+    expect(screen.queryByTestId(MOBILE_CLEAR_ALL_TESTID)).toBeNull();
+    single.unmount();
+
+    const mixed = renderMixed(makeClearableFs([localSelection, folderSelection]));
+    fireEvent.click(managerButton());
+    const row = screen.getByTestId(MOBILE_CLEAR_ALL_TESTID);
+    expect(row.textContent).toContain("Clear all");
+    expect(row.className).toContain("min-h-11");
+    mixed.unmount();
+
+    const locked = renderMixed(makeClearableFs([localSelection, folderSelection]), {
+      repositoryLocked: true,
+    });
+    fireEvent.click(managerButton());
+    expect(screen.queryByTestId(MOBILE_CLEAR_ALL_TESTID)).toBeNull();
+    locked.unmount();
+  });
+
+  // @covers AC-TASKS-CLEAR-REPOSITORIES-002.3
+  it("clears every source from the sheet, keeps it open, and moves focus to Add", () => {
+    const fs = makeClearableFs([localSelection, folderSelection]);
+    const onAllWorkspaceSourcesRemoved = vi.fn();
+    const { rerenderMixed } = renderMixed(fs, { onAllWorkspaceSourcesRemoved });
+    fireEvent.click(managerButton());
+
+    fireEvent.click(screen.getByTestId(MOBILE_CLEAR_ALL_TESTID));
+
+    expect(fs.clearRepositorySelections).toHaveBeenCalledTimes(1);
+    expect(fs.setNoRepository).toHaveBeenCalledWith(true);
+    expect(onAllWorkspaceSourcesRemoved).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId(MOBILE_SHEET_TESTID)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTestId(MOBILE_ADD_ROW_TESTID));
+
+    fs.repositorySelections = [];
+    fs.noRepository = true;
+    rerenderMixed();
+
+    expect(screen.queryByTestId(MOBILE_CLEAR_ALL_TESTID)).toBeNull();
+    expect(screen.getByTestId(MOBILE_SHEET_TESTID)).toBeTruthy();
+    expect(managerButton().textContent).toBe("Add repository or folder");
+    expect(document.activeElement).toBe(screen.getByTestId(MOBILE_ADD_ROW_TESTID));
   });
 });

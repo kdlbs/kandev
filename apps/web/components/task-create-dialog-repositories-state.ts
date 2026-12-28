@@ -41,6 +41,7 @@ export type RepositorySelectionAction =
   | { type: "set-remote"; rows: SelectionUpdater<TaskRemoteRepoRow> }
   | { type: "set-folders"; rows: SelectionUpdater<TaskWorkspaceFolderSelection> }
   | { type: "set-dirty"; dirty: boolean }
+  | { type: "clear" }
   | { type: "hydrate"; selections: TaskWorkspaceSelection[] }
   | { type: "reset"; selections: TaskWorkspaceSelection[]; markTouched?: boolean };
 
@@ -63,6 +64,11 @@ export function repositorySelectionReducer(
   action: RepositorySelectionAction,
 ): RepositorySelectionState {
   if (action.type === "set-dirty") return { ...state, dirty: action.dirty };
+  if (action.type === "clear") {
+    // A clear is a deliberate user edit: touched fences late hydration and
+    // autopick defaults, dirty marks the draft as changed from the loaded one.
+    return { selections: [], touched: true, dirty: true };
+  }
   if (action.type === "hydrate") {
     return state.touched ? state : { selections: action.selections, touched: false, dirty: false };
   }
@@ -344,6 +350,12 @@ function useRepositorySelectionStateActions(dispatch: Dispatch<RepositorySelecti
     (selections: TaskWorkspaceSelection[]) => dispatch({ type: "hydrate", selections }),
     [dispatch],
   );
+  /**
+   * Empties the selection list as a user edit. The touched flag fences late
+   * defaults (last-used hydration, repository autopick) away from a draft the
+   * user deliberately cleared.
+   */
+  const clearRepositorySelections = useCallback(() => dispatch({ type: "clear" }), [dispatch]);
   return {
     setRepositories,
     hydrateRepositories,
@@ -353,6 +365,7 @@ function useRepositorySelectionStateActions(dispatch: Dispatch<RepositorySelecti
     resetRepositorySelections,
     applyRepositorySelections,
     hydrateRepositorySelections,
+    clearRepositorySelections,
   };
 }
 

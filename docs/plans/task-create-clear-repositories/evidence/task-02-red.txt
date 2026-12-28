@@ -1,0 +1,486 @@
+
+> @kandev/web@0.1.0 pretest /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+> node scripts/generate-release-notes.mjs && node scripts/generate-changelog.mjs
+
+[release-notes] extracted notes for v0.102.0
+[changelog] parsed 132 version entries
+
+> @kandev/web@0.1.0 test /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+> vitest run components/task-create-dialog-mixed-repository-chips.test.tsx
+
+
+ RUN  v4.1.11 /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+
+ ❯ |browser-locales| components/task-create-dialog-mixed-repository-chips.test.tsx (16 tests | 2 failed) 80ms
+     × renders in the sheet only with two or more unlocked rows 12ms
+     × clears every source from the sheet, keeps it open, and moves focus to Add 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |browser-locales| components/task-create-dialog-mixed-repository-chips.test.tsx > phone sheet clear-all row > renders in the sheet only with two or more unlocked rows
+TestingLibraryElementError: Unable to find an element by: [data-testid="mobile-repository-clear-all"]
+
+Ignored nodes: comments, script, style, [data-testid="toast-announcer"]
+[36m<body>[39m
+  [36m<div />[39m
+  [36m<div />[39m
+  [36m<div>[39m
+    [36m<button[39m
+      [33maria-expanded[39m=[32m"true"[39m
+      [33maria-haspopup[39m=[32m"dialog"[39m
+      [33maria-label[39m=[32m"Repository, Workspace contents (2)"[39m
+      [33mclass[39m=[32m"phone-action inline-flex min-h-11 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-md bg-muted/50 px-2.5 text-sm font-medium hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-ring"[39m
+      [33mdata-testid[39m=[32m"mobile-repository-manager"[39m
+      [33mdata-variant[39m=[32m"outline"[39m
+      [33mtype[39m=[32m"button"[39m
+    [36m>[39m
+      [36m<svg[39m
+        [33maria-hidden[39m=[32m"true"[39m
+        [33mclass[39m=[32m"tabler-icon tabler-icon-code size-4 shrink-0 text-muted-foreground"[39m
+        [33mfill[39m=[32m"none"[39m
+        [33mheight[39m=[32m"24"[39m
+        [33mstroke[39m=[32m"currentColor"[39m
+        [33mstroke-linecap[39m=[32m"round"[39m
+        [33mstroke-linejoin[39m=[32m"round"[39m
+        [33mstroke-width[39m=[32m"2"[39m
+        [33mviewBox[39m=[32m"0 0 24 24"[39m
+        [33mwidth[39m=[32m"24"[39m
+        [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+      [36m>[39m
+        [36m<path[39m
+          [33md[39m=[32m"M7 8l-4 4l4 4"[39m
+        [36m/>[39m
+        [36m<path[39m
+          [33md[39m=[32m"M17 8l4 4l-4 4"[39m
+        [36m/>[39m
+        [36m<path[39m
+          [33md[39m=[32m"M14 4l-4 16"[39m
+        [36m/>[39m
+      [36m</svg>[39m
+      [36m<span[39m
+        [33mclass[39m=[32m"truncate"[39m
+      [36m>[39m
+        [0mRepository[0m
+      [36m</span>[39m
+      [36m<span[39m
+        [33mclass[39m=[32m"shrink-0 rounded bg-foreground/10 px-1.5 tabular-nums"[39m
+      [36m>[39m
+        [0m+[0m
+        [0m1[0m
+      [36m</span>[39m
+      [36m<svg[39m
+        [33maria-hidden[39m=[32m"true"[39m
+        [33mclass[39m=[32m"tabler-icon tabler-icon-chevron-down size-4 shrink-0 text-muted-foreground"[39m
+        [33mfill[39m=[32m"none"[39m
+        [33mheight[39m=[32m"24"[39m
+        [33mstroke[39m=[32m"currentColor"[39m
+        [33mstroke-linecap[39m=[32m"round"[39m
+        [33mstroke-linejoin[39m=[32m"round"[39m
+        [33mstroke-width[39m=[32m"2"[39m
+        [33mviewBox[39m=[32m"0 0 24 24"[39m
+        [33mwidth[39m=[32m"24"[39m
+        [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+      [36m>[39m
+        [36m<path[39m
+          [33md[39m=[32m"M6 9l6 6l6 -6"[39m
+        [36m/>[39m
+      [36m</svg>[39m
+    [36m</button>[39m
+    [36m<div[39m
+      [33mdata-testid[39m=[32m"mobile-repository-sheet"[39m
+    [36m>[39m
+      [36m<h2>[39m
+        [0mWorkspace contents (2)[0m
+      [36m</h2>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"focus-visible:border-ring focus-visible:ring-ring/35 aria-invalid:border-destructive aria-invalid:ring-destructive/25 rounded-md border border-transparent bg-clip-padding font-medium focus-visible:ring-[2px] aria-invalid:ring-[2px] inline-flex items-center justify-center whitespace-nowrap transition-colors disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:pointer-events-none shrink-0 [&_svg]:shrink-0 outline-none group/button select-none hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground h-7 max-md:h-11 [@media(pointer:coarse)]:h-11 max-md:min-h-[44px] [@media(any-pointer:coarse)]:min-h-[44px] gap-1 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5 min-h-11 cursor-pointer px-2 text-xs"[39m
+        [33mdata-size[39m=[32m"default"[39m
+        [33mdata-slot[39m=[32m"button"[39m
+        [33mdata-testid[39m=[32m"mobile-repository-done"[39m
+        [33mdata-variant[39m=[32m"ghost"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mDone[0m
+      [36m</button>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"flex flex-col gap-2"[39m
+        [33mdata-testid[39m=[32m"mobile-repository-management"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"mobile-source-list flex flex-col divide-y divide-border/70 rounded-lg border bg-muted/40"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"flex max-w-full flex-col items-start gap-1"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mdata-testid[39m=[32m"mixed-local-row"[39m
+            [36m>[39m
+              [0mlocal-1[0m
+              [36m<button[39m
+                [33mdata-testid[39m=[32m"mixed-local-remove"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m/>[39m
+            [36m</div>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 text-xs text-foreground border-border/60 bg-primary/10"[39m
+            [33mdata-slot[39m=[32m"folder-row"[39m
+            [33mdata-testid[39m=[32m"workspace-folder-selection"[39m
+            [33mtitle[39m=[32m"/work/assets"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"tabler-icon tabler-icon-folder size-3.5 shrink-0 text-muted-foreground"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"24"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"24"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [36m<span[39m
+              [33mclass[39m=[32m"max-w-[220px] truncate"[39m
+            [36m>[39m
+              [0massets[0m
+            [36m</span>[39m
+            [36m<button[39m
+              [33maria-label[39m=[32m"Remove folder"[39m
+              [33mclass[39m=[32m"focus-visible:border-ring focus-visible:ring-ring/35 aria-invalid:border-destructive aria-invalid:ring-destructive/25 border border-transparent bg-clip-padding text-xs/relaxed font-medium focus-visible:ring-[2px] aria-invalid:ring-[2px] inline-flex cursor-pointer items-center justify-center whitespace-nowrap transition-colors disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 outline-none group/button select-none hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground max-md:size-11 max-md:min-h-[44px] max-md:min-w-[44px] [@media(any-pointer:coarse)]:min-h-[44px] [@media(any-pointer:coarse)]:min-w-[44px] [&_svg:not([class*='size-'])]:size-3.5 size-6 shrink-0 rounded-sm p-0 [@media(pointer:coarse)]:size-9"[39m
+              [33mdata-size[39m=[32m"icon"[39m
+              [33mdata-slot[39m=[32m"button"[39m
+              [33mdata-testid[39m=[32m"remove-workspace-folder"[39m
+              [33mdata-variant[39m=[32m"ghost"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"tabler-icon tabler-icon-x size-3.5"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"24"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"24"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M18 6l-12 12"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M6 6l12 12"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"flex min-h-12 w-full cursor-pointer items-center gap-2 rounded-b-lg px-2.5 py-2 text-left text-sm font-medium text-primary dark:text-blue-300 hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"[39m
+            [33mdata-testid[39m=[32m"mobile-repository-add"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"tabler-icon tabler-icon-plus size-4 shrink-0"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"24"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"24"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 5l0 14"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M5 12l14 0"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [36m<span[39m
+              [33mclass[39m=[32m"min-w-0 flex-1 wrap-anywhere"[39m
+            [36m>[39m
+              [0mAdd repository or folder[0m
+            [36m</span>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"tabler-icon tabler-icon-chevron-right mx-1 size-4 shrink-0 text-muted-foreground rtl:rotate-180"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"24"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"24"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M9 6l6 6l-6 6"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</button>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ components/task-create-dialog-mixed-repository-chips.test.tsx:450:24
+    448|     const mixed = renderMixed(makeClearableFs([localSelection, folderS…
+    449|     fireEvent.click(managerButton());
+    450|     const row = screen.getByTestId(MOBILE_CLEAR_ALL_TESTID);
+       |                        ^
+    451|     expect(row.textContent).toContain("Clear all");
+    452|     expect(row.className).toContain("min-h-11");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  |browser-locales| components/task-create-dialog-mixed-repository-chips.test.tsx > phone sheet clear-all row > clears every source from the sheet, keeps it open, and moves focus to Add
+TestingLibraryElementError: Unable to find an element by: [data-testid="mobile-repository-clear-all"]
+
+Ignored nodes: comments, script, style, [data-testid="toast-announcer"]
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<button[39m
+      [33maria-expanded[39m=[32m"true"[39m
+      [33maria-haspopup[39m=[32m"dialog"[39m
+      [33maria-label[39m=[32m"Repository, Workspace contents (2)"[39m
+      [33mclass[39m=[32m"phone-action inline-flex min-h-11 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-md bg-muted/50 px-2.5 text-sm font-medium hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-ring"[39m
+      [33mdata-testid[39m=[32m"mobile-repository-manager"[39m
+      [33mdata-variant[39m=[32m"outline"[39m
+      [33mtype[39m=[32m"button"[39m
+    [36m>[39m
+      [36m<svg[39m
+        [33maria-hidden[39m=[32m"true"[39m
+        [33mclass[39m=[32m"tabler-icon tabler-icon-code size-4 shrink-0 text-muted-foreground"[39m
+        [33mfill[39m=[32m"none"[39m
+        [33mheight[39m=[32m"24"[39m
+        [33mstroke[39m=[32m"currentColor"[39m
+        [33mstroke-linecap[39m=[32m"round"[39m
+        [33mstroke-linejoin[39m=[32m"round"[39m
+        [33mstroke-width[39m=[32m"2"[39m
+        [33mviewBox[39m=[32m"0 0 24 24"[39m
+        [33mwidth[39m=[32m"24"[39m
+        [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+      [36m>[39m
+        [36m<path[39m
+          [33md[39m=[32m"M7 8l-4 4l4 4"[39m
+        [36m/>[39m
+        [36m<path[39m
+          [33md[39m=[32m"M17 8l4 4l-4 4"[39m
+        [36m/>[39m
+        [36m<path[39m
+          [33md[39m=[32m"M14 4l-4 16"[39m
+        [36m/>[39m
+      [36m</svg>[39m
+      [36m<span[39m
+        [33mclass[39m=[32m"truncate"[39m
+      [36m>[39m
+        [0mRepository[0m
+      [36m</span>[39m
+      [36m<span[39m
+        [33mclass[39m=[32m"shrink-0 rounded bg-foreground/10 px-1.5 tabular-nums"[39m
+      [36m>[39m
+        [0m+[0m
+        [0m1[0m
+      [36m</span>[39m
+      [36m<svg[39m
+        [33maria-hidden[39m=[32m"true"[39m
+        [33mclass[39m=[32m"tabler-icon tabler-icon-chevron-down size-4 shrink-0 text-muted-foreground"[39m
+        [33mfill[39m=[32m"none"[39m
+        [33mheight[39m=[32m"24"[39m
+        [33mstroke[39m=[32m"currentColor"[39m
+        [33mstroke-linecap[39m=[32m"round"[39m
+        [33mstroke-linejoin[39m=[32m"round"[39m
+        [33mstroke-width[39m=[32m"2"[39m
+        [33mviewBox[39m=[32m"0 0 24 24"[39m
+        [33mwidth[39m=[32m"24"[39m
+        [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+      [36m>[39m
+        [36m<path[39m
+          [33md[39m=[32m"M6 9l6 6l6 -6"[39m
+        [36m/>[39m
+      [36m</svg>[39m
+    [36m</button>[39m
+    [36m<div[39m
+      [33mdata-testid[39m=[32m"mobile-repository-sheet"[39m
+    [36m>[39m
+      [36m<h2>[39m
+        [0mWorkspace contents (2)[0m
+      [36m</h2>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"focus-visible:border-ring focus-visible:ring-ring/35 aria-invalid:border-destructive aria-invalid:ring-destructive/25 rounded-md border border-transparent bg-clip-padding font-medium focus-visible:ring-[2px] aria-invalid:ring-[2px] inline-flex items-center justify-center whitespace-nowrap transition-colors disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:pointer-events-none shrink-0 [&_svg]:shrink-0 outline-none group/button select-none hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground h-7 max-md:h-11 [@media(pointer:coarse)]:h-11 max-md:min-h-[44px] [@media(any-pointer:coarse)]:min-h-[44px] gap-1 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5 min-h-11 cursor-pointer px-2 text-xs"[39m
+        [33mdata-size[39m=[32m"default"[39m
+        [33mdata-slot[39m=[32m"button"[39m
+        [33mdata-testid[39m=[32m"mobile-repository-done"[39m
+        [33mdata-variant[39m=[32m"ghost"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mDone[0m
+      [36m</button>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"flex flex-col gap-2"[39m
+        [33mdata-testid[39m=[32m"mobile-repository-management"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"mobile-source-list flex flex-col divide-y divide-border/70 rounded-lg border bg-muted/40"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"flex max-w-full flex-col items-start gap-1"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mdata-testid[39m=[32m"mixed-local-row"[39m
+            [36m>[39m
+              [0mlocal-1[0m
+              [36m<button[39m
+                [33mdata-testid[39m=[32m"mixed-local-remove"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m/>[39m
+            [36m</div>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 text-xs text-foreground border-border/60 bg-primary/10"[39m
+            [33mdata-slot[39m=[32m"folder-row"[39m
+            [33mdata-testid[39m=[32m"workspace-folder-selection"[39m
+            [33mtitle[39m=[32m"/work/assets"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"tabler-icon tabler-icon-folder size-3.5 shrink-0 text-muted-foreground"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"24"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"24"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [36m<span[39m
+              [33mclass[39m=[32m"max-w-[220px] truncate"[39m
+            [36m>[39m
+              [0massets[0m
+            [36m</span>[39m
+            [36m<button[39m
+              [33maria-label[39m=[32m"Remove folder"[39m
+              [33mclass[39m=[32m"focus-visible:border-ring focus-visible:ring-ring/35 aria-invalid:border-destructive aria-invalid:ring-destructive/25 border border-transparent bg-clip-padding text-xs/relaxed font-medium focus-visible:ring-[2px] aria-invalid:ring-[2px] inline-flex cursor-pointer items-center justify-center whitespace-nowrap transition-colors disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 outline-none group/button select-none hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground max-md:size-11 max-md:min-h-[44px] max-md:min-w-[44px] [@media(any-pointer:coarse)]:min-h-[44px] [@media(any-pointer:coarse)]:min-w-[44px] [&_svg:not([class*='size-'])]:size-3.5 size-6 shrink-0 rounded-sm p-0 [@media(pointer:coarse)]:size-9"[39m
+              [33mdata-size[39m=[32m"icon"[39m
+              [33mdata-slot[39m=[32m"button"[39m
+              [33mdata-testid[39m=[32m"remove-workspace-folder"[39m
+              [33mdata-variant[39m=[32m"ghost"[39m
+              [33mtype[39m=[32m"button"[39m
+            [36m>[39m
+              [36m<svg[39m
+                [33maria-hidden[39m=[32m"true"[39m
+                [33mclass[39m=[32m"tabler-icon tabler-icon-x size-3.5"[39m
+                [33mfill[39m=[32m"none"[39m
+                [33mheight[39m=[32m"24"[39m
+                [33mstroke[39m=[32m"currentColor"[39m
+                [33mstroke-linecap[39m=[32m"round"[39m
+                [33mstroke-linejoin[39m=[32m"round"[39m
+                [33mstroke-width[39m=[32m"2"[39m
+                [33mviewBox[39m=[32m"0 0 24 24"[39m
+                [33mwidth[39m=[32m"24"[39m
+                [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+              [36m>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M18 6l-12 12"[39m
+                [36m/>[39m
+                [36m<path[39m
+                  [33md[39m=[32m"M6 6l12 12"[39m
+                [36m/>[39m
+              [36m</svg>[39m
+            [36m</button>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"flex min-h-12 w-full cursor-pointer items-center gap-2 rounded-b-lg px-2.5 py-2 text-left text-sm font-medium text-primary dark:text-blue-300 hover:bg-muted active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"[39m
+            [33mdata-testid[39m=[32m"mobile-repository-add"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"tabler-icon tabler-icon-plus size-4 shrink-0"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"24"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"24"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M12 5l0 14"[39m
+              [36m/>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M5 12l14 0"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+            [36m<span[39m
+              [33mclass[39m=[32m"min-w-0 flex-1 wrap-anywhere"[39m
+            [36m>[39m
+              [0mAdd repository or folder[0m
+            [36m</span>[39m
+            [36m<svg[39m
+              [33maria-hidden[39m=[32m"true"[39m
+              [33mclass[39m=[32m"tabler-icon tabler-icon-chevron-right mx-1 size-4 shrink-0 text-muted-foreground rtl:rotate-180"[39m
+              [33mfill[39m=[32m"none"[39m
+              [33mheight[39m=[32m"24"[39m
+              [33mstroke[39m=[32m"currentColor"[39m
+              [33mstroke-linecap[39m=[32m"round"[39m
+              [33mstroke-linejoin[39m=[32m"round"[39m
+              [33mstroke-width[39m=[32m"2"[39m
+              [33mviewBox[39m=[32m"0 0 24 24"[39m
+              [33mwidth[39m=[32m"24"[39m
+              [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+            [36m>[39m
+              [36m<path[39m
+                [33md[39m=[32m"M9 6l6 6l-6 6"[39m
+              [36m/>[39m
+            [36m</svg>[39m
+          [36m</button>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ components/task-create-dialog-mixed-repository-chips.test.tsx:470:28
+    468|     fireEvent.click(managerButton());
+    469|
+    470|     fireEvent.click(screen.getByTestId(MOBILE_CLEAR_ALL_TESTID));
+       |                            ^
+    471|
+    472|     expect(fs.clearRepositorySelections).toHaveBeenCalledTimes(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 14 passed (16)
+   Start at  16:25:48
+   Duration  1.83s (transform 50.93s, setup 688ms, import 876ms, tests 80ms, environment 108ms)
+
+ ELIFECYCLE  Test failed. See above for more details.

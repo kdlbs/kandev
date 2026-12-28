@@ -1,0 +1,19 @@
+
+> @kandev/web@0.1.0 pretest /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+> node scripts/generate-release-notes.mjs && node scripts/generate-changelog.mjs
+
+[release-notes] extracted notes for v0.102.0
+[changelog] parsed 132 version entries
+
+> @kandev/web@0.1.0 test /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+> vitest run components/task-create-dialog-mixed-repository-chips.test.tsx
+
+
+ RUN  v4.1.11 /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  16 passed (16)
+   Start at  16:38:41
+   Duration  2.06s (transform 54.63s, setup 701ms, import 1.11s, tests 82ms, environment 102ms)
+

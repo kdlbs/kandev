@@ -37,6 +37,7 @@ type MixedRepositoryActionsArgs = {
   fs: MixedRepositoryChipsState;
   selectionCount: number;
   isLocalExecutor: boolean;
+  repositoryLocked?: boolean;
   onCreateRepository?: (key: string) => void;
   onFolderSelectionAdded?: (wasEmpty: boolean) => void;
   onRepositorySelectionAdded?: (wasFolderOnly: boolean) => void;
@@ -49,6 +50,7 @@ export function useMixedRepositoryActions({
   accessible,
   selectionCount,
   isLocalExecutor,
+  repositoryLocked,
   onCreateRepository,
   onFolderSelectionAdded,
   onRepositorySelectionAdded,
@@ -71,7 +73,35 @@ export function useMixedRepositoryActions({
     onAllWorkspaceSourcesRemoved,
     onRepositorySelectionRemoved,
   );
-  return { ...appendActions, ...removeActions };
+  const clearAll = useRepositoryClearAll(
+    fs,
+    selectionCount,
+    repositoryLocked,
+    onAllWorkspaceSourcesRemoved,
+  );
+  return { ...appendActions, ...removeActions, clearAll };
+}
+
+/**
+ * Clears the whole draft in the same sequence the final-row removal uses:
+ * empty the selections, enter scratch, then run the all-sources-removed
+ * executor adjustment. Only offered when the state shape carries the clear
+ * action, the sources are unlocked, and two or more rows can be cleared.
+ */
+function useRepositoryClearAll(
+  fs: MixedRepositoryChipsState,
+  selectionCount: number,
+  repositoryLocked: boolean | undefined,
+  onAllWorkspaceSourcesRemoved?: () => void,
+) {
+  const clearSelections = fs.clearRepositorySelections;
+  const clearAll = useCallback(() => {
+    fs.clearRepositorySelections?.();
+    fs.setNoRepository(true);
+    onAllWorkspaceSourcesRemoved?.();
+  }, [fs, onAllWorkspaceSourcesRemoved]);
+  const eligible = Boolean(clearSelections) && !repositoryLocked && selectionCount >= 2;
+  return eligible ? clearAll : undefined;
 }
 
 type RepositoryAppendActionsArgs = Omit<MixedRepositoryActionsArgs, "onAllWorkspaceSourcesRemoved">;

@@ -372,6 +372,11 @@ test.describe("Create task mixed repository selection", () => {
     await add.click();
     const sourceOptions = testPage.getByTestId("workspace-source-menu-options");
     await expect(sourceOptions).toBeVisible();
+    const sourceMenu = testPage.getByTestId("workspace-source-menu");
+    // The source menu opens with a scale animation; a measurement taken on
+    // the first frame reports a collapsed height. Wait for the open
+    // animation to settle before checking control sizes.
+    await waitForFiniteAnimations(sourceMenu);
     for (const id of [
       "task-repository-picker-input",
       "task-repository-source-filter",
@@ -389,7 +394,6 @@ test.describe("Create task mixed repository selection", () => {
     await expect(add).toBeFocused();
 
     await add.click();
-    const sourceMenu = testPage.getByTestId("workspace-source-menu");
     await expect(sourceMenu).toBeVisible();
     await expectPromptKeepsFocusAfterOutsideDismissal({
       page: testPage,
@@ -402,6 +406,64 @@ test.describe("Create task mixed repository selection", () => {
     await expect(prompt).toHaveText(`${outsideDismissalDraft} Z`);
     await expect(sourceMenu).toBeHidden();
     await expect(prompt).toBeFocused();
+  });
+
+  // @covers AC-TASKS-CLEAR-REPOSITORIES-001.1, AC-TASKS-CLEAR-REPOSITORIES-001.2, AC-TASKS-CLEAR-REPOSITORIES-002.3
+  test("clears a multi-row draft in one action", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+    prCapture,
+  }) => {
+    test.setTimeout(90_000);
+    let extraRepository: { id: string } | undefined;
+    try {
+      extraRepository = await createLocalTarget(
+        apiClient,
+        backend.tmpDir,
+        seedData.workspaceId,
+        "Clear All Local Target",
+        "clear-all-local-target",
+      );
+
+      const kanban = new KanbanPage(testPage);
+      await kanban.goto();
+      await kanban.createTaskButton.first().click();
+      const dialog = testPage.getByTestId("create-task-dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByTestId("repo-chip")).toHaveCount(1);
+      const clearAll = dialog.getByTestId("clear-all-repositories");
+      await expect(clearAll).toBeHidden();
+
+      await openTaskRepositoryPicker(testPage, { provider: "local" });
+      await testPage
+        .getByTestId("task-repository-local-option")
+        .filter({ hasText: "Clear All Local Target" })
+        .click();
+      await expect(dialog.getByTestId("repo-chip")).toHaveCount(2);
+      await expect(clearAll).toBeVisible();
+      await waitForFiniteAnimations(dialog);
+      await prCapture.screenshot("desktop-clear-all-repositories", {
+        caption: "The clear-all control appears next to the Add control with two rows.",
+      });
+
+      await clearAll.click();
+
+      await expect(dialog.getByTestId("repo-chip")).toHaveCount(0);
+      await expect(dialog.getByTestId("remote-repo-chip")).toHaveCount(0);
+      await expect(clearAll).toBeHidden();
+      const add = dialog.getByTestId("add-repository");
+      await expect(add).toBeVisible();
+      await expect(add).toContainText("Add Repository/Folder");
+      await expect(add).toBeFocused();
+      await expect(dialog).toContainText("An empty scratch workspace will be created.");
+      await prCapture.screenshot("desktop-clear-all-cleared", {
+        caption: "After Clear all the draft is an empty scratch workspace and Add keeps focus.",
+      });
+    } finally {
+      if (extraRepository) await apiClient.deleteRepository(extraRepository.id);
+    }
   });
 });
 

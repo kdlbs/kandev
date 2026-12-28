@@ -31,16 +31,15 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 
 - [HTTP repository IDs](requirements/http-task-repository-selection.md)
 - [Initial task brief](requirements/initial-task-brief.md)
-
 - [Bounded Session History Storage](requirements/bounded-session-history.md)
 - [Task completion, conversation follow-ups, and workspace access](requirements/task-completion.md)
-
 - [Agent-Generated Task Titles](requirements/agent-generated-titles.md)
 - [Additional Session Workspace Reuse](requirements/additional-session-workspace-reuse.md)
 - [Task Archive Confirmation](requirements/archive-confirmation.md)
 - [Task removal navigation](requirements/removal-navigation.md)
 - [Attach Workspace Sources](requirements/attach-workspace-sources.md)
 - [Mixed repository selection](requirements/mixed-repository-selection.md)
+- [Clear All Task Repositories](requirements/task-create-clear-repositories.md)
 - [Task Autopilot Mode](requirements/autopilot-mode.md)
 - [Blocked Task Escalation](requirements/blocked-task-escalation.md)
 - [Board priority sort and filter](requirements/board-priority-sort-filter.md)
@@ -156,14 +155,13 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 - [HTTP repository IDs](system-design/http-task-repository-selection.md)
 - [Bounded Session History Storage](system-design/bounded-session-history.md)
 - [Initial task brief](system-design/initial-task-brief.md)
-
 - [Task completion, conversation follow-ups, and workspace access](system-design/task-completion.md)
-
 - [Additional Session Workspace Reuse](system-design/additional-session-workspace-reuse.md)
 - [Environment-Owned Git Status](system-design/environment-owned-git-status.md)
 - [Workspace root files](system-design/workspace-root-files.md)
 - [Attach Workspace Sources](system-design/attach-workspace-sources.md)
 - [Mixed repository selection](system-design/mixed-repository-selection.md)
+- [Clear All Task Repositories](system-design/task-create-clear-repositories.md)
 - [Command-panel archived task results](system-design/command-panel-archived-task-results.md)
 - [Detached Workspace Continuity](system-design/detached-workspace-continuity.md)
 - [Quick Chat Agent Titles](system-design/quick-chat-agent-titles.md)
@@ -236,7 +234,7 @@ Files with migration wrappers still need extraction.
 
 ## Related systems
 
-- [Agents](../agents): supplies agent identity and execution profiles.
+- [Agents](../agents)
 - [Office](../office): builds autonomous workflows on task primitives.
-- [UI](../ui): owns presentation-only task surfaces.
-- [Workspaces](../workspaces): owns repositories and task worktrees.
+- [UI](../ui)
+- [Workspaces](../workspaces)

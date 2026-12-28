@@ -131,6 +131,49 @@ describe("repositorySelectionReducer", () => {
   });
 });
 
+describe("repositorySelectionReducer clear action", () => {
+  it("clears every selection as a deliberate user edit", () => {
+    const initial = {
+      selections: [
+        local(LOCAL_SELECTION_KEY, LOCAL_REPOSITORY_ID),
+        remote(REMOTE_SELECTION_KEY, REMOTE_REPOSITORY_URL),
+        { kind: "folder" as const, key: "folder-1", localPath: "/work/assets" },
+      ],
+      touched: false,
+      dirty: false,
+    };
+
+    expect(repositorySelectionReducer(initial, { type: "clear" })).toEqual({
+      selections: [],
+      touched: true,
+      dirty: true,
+    });
+  });
+
+  it("keeps a cleared draft empty when a late default lands", () => {
+    const cleared = repositorySelectionReducer(
+      {
+        selections: [local(LOCAL_SELECTION_KEY, LOCAL_REPOSITORY_ID)],
+        touched: false,
+        dirty: false,
+      },
+      { type: "clear" },
+    );
+
+    const lateHydrate = repositorySelectionReducer(cleared, {
+      type: "hydrate",
+      selections: [remote(REMOTE_SELECTION_KEY, REMOTE_REPOSITORY_URL)],
+    });
+    const lateLocal = repositorySelectionReducer(cleared, {
+      type: "hydrate-local",
+      rows: [{ key: "row-0", repositoryId: LOCAL_REPOSITORY_ID, branch: "" }],
+    });
+
+    expect(lateHydrate).toBe(cleared);
+    expect(lateLocal).toBe(cleared);
+  });
+});
+
 describe("repositorySelectionReducer row reconciliation", () => {
   it("updates rows by key without reordering interleaved selections", () => {
     const initial = {
@@ -184,5 +227,45 @@ describe("useRepositorySelectionState", () => {
         branch: "main",
       }),
     ]);
+  });
+
+  it("clears the draft and keeps late defaults out", () => {
+    const { result } = renderHook(() => useRepositorySelectionState());
+
+    act(() => {
+      result.current.appendRepositorySelection({
+        kind: "local",
+        localPath: "/work/kandev",
+        branch: "main",
+      });
+      result.current.appendRepositorySelection({
+        kind: "remote",
+        url: "https://github.com/acme/remote",
+        branch: "main",
+        source: "picker",
+      });
+    });
+    expect(result.current.repositorySelections).toHaveLength(2);
+
+    act(() => {
+      result.current.clearRepositorySelections();
+    });
+
+    expect(result.current.repositorySelections).toEqual([]);
+    expect(result.current.repositorySelectionsTouched).toBe(true);
+
+    act(() => {
+      result.current.hydrateRepositorySelections([
+        {
+          kind: "remote",
+          key: "late-1",
+          url: "https://github.com/acme/late",
+          branch: "main",
+          source: "picker",
+        },
+      ]);
+    });
+
+    expect(result.current.repositorySelections).toEqual([]);
   });
 });

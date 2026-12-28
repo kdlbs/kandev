@@ -1,0 +1,344 @@
+
+> @kandev/web@0.1.0 pretest /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+> node scripts/generate-release-notes.mjs && node scripts/generate-changelog.mjs
+
+[release-notes] extracted notes for v0.102.0
+[changelog] parsed 132 version entries
+
+> @kandev/web@0.1.0 test /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+> vitest run components/task-create-dialog-repository-selection.test.ts components/task-create-dialog-mixed-repository-chips.test.tsx
+
+
+ RUN  v4.1.11 /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+
+ ❯ |browser-locales| components/task-create-dialog-repository-selection.test.ts (11 tests | 3 failed) 12ms
+     × clears every selection as a deliberate user edit 2ms
+     × keeps a cleared draft empty when a late default lands 0ms
+     × clears the draft and keeps late defaults out 1ms
+ ❯ |browser-locales| components/task-create-dialog-mixed-repository-chips.test.tsx (14 tests | 2 failed) 79ms
+     × renders only with two or more unlocked rows 8ms
+     × clears every source, enters scratch, and moves focus to Add 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |browser-locales| components/task-create-dialog-mixed-repository-chips.test.tsx > desktop clear-all control > renders only with two or more unlocked rows
+TestingLibraryElementError: Unable to find an element by: [data-testid="clear-all-repositories"]
+
+Ignored nodes: comments, script, style, [data-testid="toast-announcer"]
+[36m<body>[39m
+  [36m<div />[39m
+  [36m<div />[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"flex min-h-9 flex-wrap items-center gap-2 w-full"[39m
+      [33mdata-testid[39m=[32m"mixed-repository-chips"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"flex max-w-full flex-col items-start gap-1"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mdata-testid[39m=[32m"mixed-local-row"[39m
+        [36m>[39m
+          [0mlocal-1[0m
+          [36m<button[39m
+            [33mdata-testid[39m=[32m"mixed-local-remove"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m/>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 text-xs text-foreground border-border/60 bg-primary/10"[39m
+        [33mdata-slot[39m=[32m"folder-row"[39m
+        [33mdata-testid[39m=[32m"workspace-folder-selection"[39m
+        [33mtitle[39m=[32m"/work/assets"[39m
+      [36m>[39m
+        [36m<svg[39m
+          [33maria-hidden[39m=[32m"true"[39m
+          [33mclass[39m=[32m"tabler-icon tabler-icon-folder size-3.5 shrink-0 text-muted-foreground"[39m
+          [33mfill[39m=[32m"none"[39m
+          [33mheight[39m=[32m"24"[39m
+          [33mstroke[39m=[32m"currentColor"[39m
+          [33mstroke-linecap[39m=[32m"round"[39m
+          [33mstroke-linejoin[39m=[32m"round"[39m
+          [33mstroke-width[39m=[32m"2"[39m
+          [33mviewBox[39m=[32m"0 0 24 24"[39m
+          [33mwidth[39m=[32m"24"[39m
+          [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+        [36m>[39m
+          [36m<path[39m
+            [33md[39m=[32m"M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2"[39m
+          [36m/>[39m
+        [36m</svg>[39m
+        [36m<span[39m
+          [33mclass[39m=[32m"max-w-[220px] truncate"[39m
+        [36m>[39m
+          [0massets[0m
+        [36m</span>[39m
+        [36m<button[39m
+          [33maria-label[39m=[32m"Remove folder"[39m
+          [33mclass[39m=[32m"focus-visible:border-ring focus-visible:ring-ring/35 aria-invalid:border-destructive aria-invalid:ring-destructive/25 border border-transparent bg-clip-padding text-xs/relaxed font-medium focus-visible:ring-[2px] aria-invalid:ring-[2px] inline-flex cursor-pointer items-center justify-center whitespace-nowrap transition-colors disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 outline-none group/button select-none hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground max-md:size-11 max-md:min-h-[44px] max-md:min-w-[44px] [@media(any-pointer:coarse)]:min-h-[44px] [@media(any-pointer:coarse)]:min-w-[44px] [&_svg:not([class*='size-'])]:size-3.5 size-6 shrink-0 rounded-sm p-0 [@media(pointer:coarse)]:size-9"[39m
+          [33mdata-size[39m=[32m"icon"[39m
+          [33mdata-slot[39m=[32m"button"[39m
+          [33mdata-testid[39m=[32m"remove-workspace-folder"[39m
+          [33mdata-variant[39m=[32m"ghost"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"tabler-icon tabler-icon-x size-3.5"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"24"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"24"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M18 6l-12 12"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M6 6l12 12"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<button[39m
+        [33maria-controls[39m=[32m"radix-_r_7_"[39m
+        [33maria-expanded[39m=[32m"false"[39m
+        [33maria-haspopup[39m=[32m"dialog"[39m
+        [33maria-label[39m=[32m"Add"[39m
+        [33mclass[39m=[32m"inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground sm:min-h-7 sm:text-[11px]"[39m
+        [33mdata-slot[39m=[32m"popover-trigger"[39m
+        [33mdata-state[39m=[32m"closed"[39m
+        [33mdata-testid[39m=[32m"add-repository"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [36m<svg[39m
+          [33maria-hidden[39m=[32m"true"[39m
+          [33mclass[39m=[32m"tabler-icon tabler-icon-plus size-3.5"[39m
+          [33mfill[39m=[32m"none"[39m
+          [33mheight[39m=[32m"24"[39m
+          [33mstroke[39m=[32m"currentColor"[39m
+          [33mstroke-linecap[39m=[32m"round"[39m
+          [33mstroke-linejoin[39m=[32m"round"[39m
+          [33mstroke-width[39m=[32m"2"[39m
+          [33mviewBox[39m=[32m"0 0 24 24"[39m
+          [33mwidth[39m=[32m"24"[39m
+          [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+        [36m>[39m
+          [36m<path[39m
+            [33md[39m=[32m"M12 5l0 14"[39m
+          [36m/>[39m
+          [36m<path[39m
+            [33md[39m=[32m"M5 12l14 0"[39m
+          [36m/>[39m
+        [36m</svg>[39m
+        [36m<span>[39m
+          [0mAdd[0m
+        [36m</span>[39m
+      [36m</button>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ components/task-create-dialog-mixed-repository-chips.test.tsx:388:28
+    386|
+    387|     const mixed = renderMixed(makeClearableFs([localSelection, folderS…
+    388|     const control = screen.getByTestId("clear-all-repositories");
+       |                            ^
+    389|     expect(control.textContent).toContain("Clear all");
+    390|     mixed.unmount();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  |browser-locales| components/task-create-dialog-mixed-repository-chips.test.tsx > desktop clear-all control > clears every source, enters scratch, and moves focus to Add
+TestingLibraryElementError: Unable to find an element by: [data-testid="clear-all-repositories"]
+
+Ignored nodes: comments, script, style, [data-testid="toast-announcer"]
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"flex min-h-9 flex-wrap items-center gap-2 w-full"[39m
+      [33mdata-testid[39m=[32m"mixed-repository-chips"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"flex max-w-full flex-col items-start gap-1"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mdata-testid[39m=[32m"mixed-local-row"[39m
+        [36m>[39m
+          [0mlocal-1[0m
+          [36m<button[39m
+            [33mdata-testid[39m=[32m"mixed-local-remove"[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m/>[39m
+        [36m</div>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 text-xs text-foreground border-border/60 bg-primary/10"[39m
+        [33mdata-slot[39m=[32m"folder-row"[39m
+        [33mdata-testid[39m=[32m"workspace-folder-selection"[39m
+        [33mtitle[39m=[32m"/work/assets"[39m
+      [36m>[39m
+        [36m<svg[39m
+          [33maria-hidden[39m=[32m"true"[39m
+          [33mclass[39m=[32m"tabler-icon tabler-icon-folder size-3.5 shrink-0 text-muted-foreground"[39m
+          [33mfill[39m=[32m"none"[39m
+          [33mheight[39m=[32m"24"[39m
+          [33mstroke[39m=[32m"currentColor"[39m
+          [33mstroke-linecap[39m=[32m"round"[39m
+          [33mstroke-linejoin[39m=[32m"round"[39m
+          [33mstroke-width[39m=[32m"2"[39m
+          [33mviewBox[39m=[32m"0 0 24 24"[39m
+          [33mwidth[39m=[32m"24"[39m
+          [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+        [36m>[39m
+          [36m<path[39m
+            [33md[39m=[32m"M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2"[39m
+          [36m/>[39m
+        [36m</svg>[39m
+        [36m<span[39m
+          [33mclass[39m=[32m"max-w-[220px] truncate"[39m
+        [36m>[39m
+          [0massets[0m
+        [36m</span>[39m
+        [36m<button[39m
+          [33maria-label[39m=[32m"Remove folder"[39m
+          [33mclass[39m=[32m"focus-visible:border-ring focus-visible:ring-ring/35 aria-invalid:border-destructive aria-invalid:ring-destructive/25 border border-transparent bg-clip-padding text-xs/relaxed font-medium focus-visible:ring-[2px] aria-invalid:ring-[2px] inline-flex cursor-pointer items-center justify-center whitespace-nowrap transition-colors disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 outline-none group/button select-none hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground max-md:size-11 max-md:min-h-[44px] max-md:min-w-[44px] [@media(any-pointer:coarse)]:min-h-[44px] [@media(any-pointer:coarse)]:min-w-[44px] [&_svg:not([class*='size-'])]:size-3.5 size-6 shrink-0 rounded-sm p-0 [@media(pointer:coarse)]:size-9"[39m
+          [33mdata-size[39m=[32m"icon"[39m
+          [33mdata-slot[39m=[32m"button"[39m
+          [33mdata-testid[39m=[32m"remove-workspace-folder"[39m
+          [33mdata-variant[39m=[32m"ghost"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [36m<svg[39m
+            [33maria-hidden[39m=[32m"true"[39m
+            [33mclass[39m=[32m"tabler-icon tabler-icon-x size-3.5"[39m
+            [33mfill[39m=[32m"none"[39m
+            [33mheight[39m=[32m"24"[39m
+            [33mstroke[39m=[32m"currentColor"[39m
+            [33mstroke-linecap[39m=[32m"round"[39m
+            [33mstroke-linejoin[39m=[32m"round"[39m
+            [33mstroke-width[39m=[32m"2"[39m
+            [33mviewBox[39m=[32m"0 0 24 24"[39m
+            [33mwidth[39m=[32m"24"[39m
+            [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+          [36m>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M18 6l-12 12"[39m
+            [36m/>[39m
+            [36m<path[39m
+              [33md[39m=[32m"M6 6l12 12"[39m
+            [36m/>[39m
+          [36m</svg>[39m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<button[39m
+        [33maria-controls[39m=[32m"radix-_r_9_"[39m
+        [33maria-expanded[39m=[32m"false"[39m
+        [33maria-haspopup[39m=[32m"dialog"[39m
+        [33maria-label[39m=[32m"Add"[39m
+        [33mclass[39m=[32m"inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground sm:min-h-7 sm:text-[11px]"[39m
+        [33mdata-slot[39m=[32m"popover-trigger"[39m
+        [33mdata-state[39m=[32m"closed"[39m
+        [33mdata-testid[39m=[32m"add-repository"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [36m<svg[39m
+          [33maria-hidden[39m=[32m"true"[39m
+          [33mclass[39m=[32m"tabler-icon tabler-icon-plus size-3.5"[39m
+          [33mfill[39m=[32m"none"[39m
+          [33mheight[39m=[32m"24"[39m
+          [33mstroke[39m=[32m"currentColor"[39m
+          [33mstroke-linecap[39m=[32m"round"[39m
+          [33mstroke-linejoin[39m=[32m"round"[39m
+          [33mstroke-width[39m=[32m"2"[39m
+          [33mviewBox[39m=[32m"0 0 24 24"[39m
+          [33mwidth[39m=[32m"24"[39m
+          [33mxmlns[39m=[32m"http://www.w3.org/2000/svg"[39m
+        [36m>[39m
+          [36m<path[39m
+            [33md[39m=[32m"M12 5l0 14"[39m
+          [36m/>[39m
+          [36m<path[39m
+            [33md[39m=[32m"M5 12l14 0"[39m
+          [36m/>[39m
+        [36m</svg>[39m
+        [36m<span>[39m
+          [0mAdd[0m
+        [36m</span>[39m
+      [36m</button>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ ../node_modules/.pnpm/@testing-library+dom@10.4.1/node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ components/task-create-dialog-mixed-repository-chips.test.tsx:413:28
+    411|     const { rerenderMixed } = renderMixed(fs, { onAllWorkspaceSourcesR…
+    412|
+    413|     fireEvent.click(screen.getByTestId("clear-all-repositories"));
+       |                            ^
+    414|
+    415|     expect(fs.clearRepositorySelections).toHaveBeenCalledTimes(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  |browser-locales| components/task-create-dialog-repository-selection.test.ts > repositorySelectionReducer > clears every selection as a deliberate user edit
+TypeError: Cannot read properties of undefined (reading 'map')
+ ❯ replaceKind components/task-create-dialog-repositories-state.ts:135:34
+    133|   markChanged = true,
+    134| ): RepositorySelectionState {
+    135|   const rowsByKey = new Map(rows.map((row) => [row.key, row]));
+       |                                  ^
+    136|   const existingKeys = new Set(
+    137|     state.selections
+ ❯ repositorySelectionReducer components/task-create-dialog-repositories-state.ts:122:10
+ ❯ components/task-create-dialog-repository-selection.test.ts:82:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  |browser-locales| components/task-create-dialog-repository-selection.test.ts > repositorySelectionReducer > keeps a cleared draft empty when a late default lands
+TypeError: Cannot read properties of undefined (reading 'map')
+ ❯ replaceKind components/task-create-dialog-repositories-state.ts:135:34
+    133|   markChanged = true,
+    134| ): RepositorySelectionState {
+    135|   const rowsByKey = new Map(rows.map((row) => [row.key, row]));
+       |                                  ^
+    136|   const existingKeys = new Set(
+    137|     state.selections
+ ❯ repositorySelectionReducer components/task-create-dialog-repositories-state.ts:122:10
+ ❯ components/task-create-dialog-repository-selection.test.ts:90:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  |browser-locales| components/task-create-dialog-repository-selection.test.ts > useRepositorySelectionState > clears the draft and keeps late defaults out
+TypeError: result.current.clearRepositorySelections is not a function
+ ❯ components/task-create-dialog-repository-selection.test.ts:249:22
+    247|
+    248|     act(() => {
+    249|       result.current.clearRepositorySelections();
+       |                      ^
+    250|     });
+    251|
+ ❯ ../node_modules/.pnpm/@testing-library+react@16.3.2_@testing-library+dom@10.4.1_@types+react-dom@19.2.3_@types+reac_zhrd63malegru4k6h7yq7c6unq/node_modules/@testing-library/react/dist/act-compat.js:47:24
+ ❯ process.env.NODE_ENV.exports.act ../node_modules/.pnpm/react@19.2.3/node_modules/react/cjs/react.development.js:814:22
+ ❯ ../node_modules/.pnpm/@testing-library+react@16.3.2_@testing-library+dom@10.4.1_@types+react-dom@19.2.3_@types+reac_zhrd63malegru4k6h7yq7c6unq/node_modules/@testing-library/react/dist/act-compat.js:46:25
+ ❯ components/task-create-dialog-repository-selection.test.ts:248:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  5 failed | 20 passed (25)
+   Start at  16:18:20
+   Duration  1.81s (transform 135.70s, setup 1.15s, import 966ms, tests 90ms, environment 271ms)
+
+ ELIFECYCLE  Test failed. See above for more details.
