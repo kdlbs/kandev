@@ -100,6 +100,50 @@ test.describe("Chat composer IME submit", () => {
     });
   });
 
+  test("flushes composition text that has not reached editor state yet", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    const { session, sessionId } = await seedComposerSession(
+      testPage,
+      apiClient,
+      seedData,
+      "Composer IME pending composition text",
+    );
+    const chat = session.activeChat();
+    const editor = await session.composerReady();
+    const draft = "안녕하세요";
+    await editor.fill("안녕");
+    await startComposition(editor);
+    const modifier = SUBMIT_MODIFIER === "Meta" ? { metaKey: true } : { ctrlKey: true };
+
+    await editor.evaluate(
+      (element, { nextText, modifierInit }) => {
+        const text = element.querySelector("p")?.firstChild;
+        if (!text) throw new Error("expected paragraph text node");
+        text.nodeValue = nextText;
+        element.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            code: "Enter",
+            bubbles: true,
+            cancelable: true,
+            isComposing: true,
+            ...modifierInit,
+          }),
+        );
+      },
+      { nextText: draft, modifierInit: modifier },
+    );
+
+    await expect(editor).toBeEmpty({ timeout: 15_000 });
+    await expect.poll(() => countUserMessages(apiClient, sessionId, draft)).toBe(1);
+    await session.waitForChatIdle({ timeout: 30_000, requireEditable: true });
+    await expect(chat.getByTestId("user-message-bubble").filter({ hasText: draft })).toHaveCount(1);
+  });
+
   test("suppresses the companion keydown emitted for the same physical press", async ({
     testPage,
     apiClient,

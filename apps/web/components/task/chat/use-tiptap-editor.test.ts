@@ -278,6 +278,26 @@ describe("submit keymap in a mounted editor", () => {
     expect(editor.getText()).toBe("안녕");
   });
 
+  it("flushes pending composition DOM text before submitting", () => {
+    const { editor, onSubmit } = mountSubmitEditor();
+    let submittedText = "";
+    onSubmit.mockImplementation(() => {
+      submittedText = editor.getText();
+    });
+    editor.view.dom.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+
+    // The IME can update the composing DOM and deliver Cmd+Enter before
+    // ProseMirror's MutationObserver microtask applies that text to state.
+    const paragraph = editor.view.dom.querySelector("p");
+    if (!paragraph?.firstChild) throw new Error("expected paragraph text node");
+    paragraph.firstChild.nodeValue = "안녕하세요";
+    const event = dispatchKey(editor, { metaKey: true, isComposing: true });
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+    expect(submittedText).toBe("안녕하세요");
+  });
+
   it("submits on a composing keydown reported with legacy keyCode 229", () => {
     const { editor, onSubmit } = mountSubmitEditor();
     editor.view.dom.dispatchEvent(new Event("compositionstart", { bubbles: true }));

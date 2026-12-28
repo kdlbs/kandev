@@ -30,6 +30,13 @@ function isEnterKey(event: Pick<KeyboardEvent, "key" | "code">): boolean {
   return event.key === "Enter" || event.code === "Enter" || event.code === "NumpadEnter";
 }
 
+/** ProseMirror exposes the DOM observer without a public type; flush applies
+ *  any pending IME DOM mutations before the chord reads the draft. */
+function flushPendingEditorChanges(view: object): void {
+  const { domObserver } = view as { domObserver?: { flush?: () => void } };
+  domObserver?.flush?.();
+}
+
 /** Tests whether a keydown is the composer's Ctrl/Cmd+Enter chord. `code`
  *  covers IME keydowns whose `key` is reported as "Process" while composing. */
 export function isSubmitModEnter(
@@ -112,6 +119,10 @@ export function createSubmitKeymapExtension(refs: SubmitKeymapRefs) {
                 event.preventDefault();
                 if (decision === "submit") {
                   swallowCompanionKeydown = true;
+                  // handleDOMEvents runs before ProseMirror's keydown handler
+                  // flushes pending DOM changes. Flush so the submitted draft
+                  // includes composition text that has not reached state yet.
+                  flushPendingEditorChanges(editor.view);
                   submitWithPromptSuggestion(editor, () => onSubmitRef.current?.());
                 }
                 return true;
