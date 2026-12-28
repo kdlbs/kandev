@@ -1,6 +1,6 @@
 ---
 created: 2026-12-28
-status: in_progress
+status: done
 requirements:
   - REQ-INTEGRATIONS-GITHUB-CONNECTION-AVAILABILITY-001
 system_design:
@@ -129,7 +129,7 @@ No E2E test: nothing rendered changes, and the service boundary proves the hang.
 ## Work orders
 
 - [x] [Task 01: Make PR result application lock-safe](task-01-lock-safe-status-apply.md)
-- [ ] [Task 02: Persist feedback outside the shared read](task-02-feedback-persistence.md)
+- [x] [Task 02: Persist feedback outside the shared read](task-02-feedback-persistence.md)
 
 ## Verification results
 

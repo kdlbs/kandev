@@ -281,7 +281,8 @@ None.
   "sha256": {
    "~/.cache/kdev-control/runs/gh6394/fix-task01.log": "070f9dc25d3693d3d53f8d6d9d7f53d3d3b02d386783e4b5ce2392db381da129"
   },
-  "verdict": "pass"
+  "verdict": "pass",
+  "resolution": "PR review changed tests and guidance, which made attempt 1 stale. Reran the checks on the revised files."
  },
  {
   "id": "concurrent-status-lock-order",
@@ -295,7 +296,8 @@ None.
   "sha256": {
    "~/.cache/kdev-control/runs/gh6394/fix-task01.log": "070f9dc25d3693d3d53f8d6d9d7f53d3d3b02d386783e4b5ce2392db381da129"
   },
-  "verdict": "pass"
+  "verdict": "pass",
+  "resolution": "PR review changed tests and guidance, which made attempt 1 stale. Reran the checks on the revised files."
  },
  {
   "id": "slow-lookup-order",
@@ -309,7 +311,8 @@ None.
   "sha256": {
    "~/.cache/kdev-control/runs/gh6394/fix-task01.log": "070f9dc25d3693d3d53f8d6d9d7f53d3d3b02d386783e4b5ce2392db381da129"
   },
-  "verdict": "pass"
+  "verdict": "pass",
+  "resolution": "PR review changed tests and guidance, which made attempt 1 stale. Reran the checks on the revised files."
  },
  {
   "id": "shared-stripe",
@@ -323,7 +326,8 @@ None.
   "sha256": {
    "~/.cache/kdev-control/runs/gh6394/fix-task01.log": "070f9dc25d3693d3d53f8d6d9d7f53d3d3b02d386783e4b5ce2392db381da129"
   },
-  "verdict": "pass"
+  "verdict": "pass",
+  "resolution": "PR review changed tests and guidance, which made attempt 1 stale. Reran the checks on the revised files."
  },
  {
   "id": "released-lease",
@@ -337,7 +341,8 @@ None.
   "sha256": {
    "~/.cache/kdev-control/runs/gh6394/fix-task01.log": "070f9dc25d3693d3d53f8d6d9d7f53d3d3b02d386783e4b5ce2392db381da129"
   },
-  "verdict": "pass"
+  "verdict": "pass",
+  "resolution": "PR review changed tests and guidance, which made attempt 1 stale. Reran the checks on the revised files."
  }
 ]
 ```

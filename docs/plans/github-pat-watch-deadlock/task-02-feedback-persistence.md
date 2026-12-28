@@ -2,7 +2,7 @@
 id: "02-feedback-persistence"
 specification_version: 1
 title: "Persist feedback outside the shared read"
-status: in_progress
+status: done
 wave: 2
 depends_on: ["01-lock-safe-status-apply"]
 finishes_after: []
@@ -48,6 +48,8 @@ shared read returns.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6397.json",
+    "apps/backend/internal/github/AGENTS.md",
     "apps/backend/internal/github/service_automation_auth.go",
     "apps/backend/internal/github/service_enterprise_hosts.go",
     "apps/backend/internal/github/service_pr.go",
@@ -198,6 +200,96 @@ Task 01. The PAT lock-holder case needs credential re-entry.
    "~/.cache/kdev-control/runs/gh6394/package.log": "06c5bb512dd32e950506ea256239796549babb8c244185e3689e3109adfc88bf"
   },
   "verdict": "pass"
+ },
+ {
+  "id": "feedback-self-join",
+  "attempt": 2,
+  "revision": "a5fc0f3d19",
+  "digest": "2fb2e9d655ed9b8be80bbeb3bf1751624c742c354b86849623c46c58e567fe6f",
+  "observed": "PAT and CLI outer and nested reads returned with one provider call. Both blocked before the fix. Rechecked after PR review changes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix-task02.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix-task02.log": "831ea176e26c2486f3b9f2cedfdd228de30de5ab7fe550b457679deeb8297806"
+  },
+  "verdict": "pass",
+  "resolution": "PR review changed tests and guidance, which made attempt 1 stale. Reran the checks on the revised files."
+ },
+ {
+  "id": "feedback-lock-holder",
+  "attempt": 2,
+  "revision": "a5fc0f3d19",
+  "digest": "2fb2e9d655ed9b8be80bbeb3bf1751624c742c354b86849623c46c58e567fe6f",
+  "observed": "PAT and CLI lock holder and fetching reader both finished. Both blocked before the fix. Rechecked after PR review changes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix-task02.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix-task02.log": "831ea176e26c2486f3b9f2cedfdd228de30de5ab7fe550b457679deeb8297806"
+  },
+  "verdict": "pass",
+  "resolution": "PR review changed tests and guidance, which made attempt 1 stale. Reran the checks on the revised files."
+ },
+ {
+  "id": "feedback-raw-persistence",
+  "attempt": 2,
+  "revision": "a5fc0f3d19",
+  "digest": "2fb2e9d655ed9b8be80bbeb3bf1751624c742c354b86849623c46c58e567fe6f",
+  "observed": "One provider call, one write per linked row, resolved reason for every reader and raw reason on the row without evidence. Persisting in every reader produced 10 writes and failed. Rechecked after PR review changes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix-task02.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix-task02.log": "831ea176e26c2486f3b9f2cedfdd228de30de5ab7fe550b457679deeb8297806"
+  },
+  "verdict": "pass",
+  "resolution": "PR review changed tests and guidance, which made attempt 1 stale. Reran the checks on the revised files."
+ },
+ {
+  "id": "feedback-self-join",
+  "attempt": 3,
+  "revision": "5e5b07a635",
+  "digest": "7533f34ada140c027c06800a6ca77758dbd7e6891f2448a116f21b031fbca20a",
+  "observed": "PAT and CLI outer and nested reads returned with one provider call. Both blocked before the fix. Rechecked after PR review changes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix2-task02.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix2-task02.log": "255c5baf1d646c020936dd2ba0a8131a07cebaec994b40df1907bd78973886f8"
+  },
+  "verdict": "pass",
+  "resolution": "Declared the guidance and changelog files as inputs, then reran the checks."
+ },
+ {
+  "id": "feedback-lock-holder",
+  "attempt": 3,
+  "revision": "5e5b07a635",
+  "digest": "7533f34ada140c027c06800a6ca77758dbd7e6891f2448a116f21b031fbca20a",
+  "observed": "PAT and CLI lock holder and fetching reader both finished. Both blocked before the fix. Rechecked after PR review changes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix2-task02.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix2-task02.log": "255c5baf1d646c020936dd2ba0a8131a07cebaec994b40df1907bd78973886f8"
+  },
+  "verdict": "pass",
+  "resolution": "Declared the guidance and changelog files as inputs, then reran the checks."
+ },
+ {
+  "id": "feedback-raw-persistence",
+  "attempt": 3,
+  "revision": "5e5b07a635",
+  "digest": "7533f34ada140c027c06800a6ca77758dbd7e6891f2448a116f21b031fbca20a",
+  "observed": "One provider call, one write per linked row, resolved reason for every reader and raw reason on the row without evidence. Persisting in every reader produced 10 writes and failed. Rechecked after PR review changes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/gh6394/fix2-task02.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/gh6394/fix2-task02.log": "255c5baf1d646c020936dd2ba0a8131a07cebaec994b40df1907bd78973886f8"
+  },
+  "verdict": "pass",
+  "resolution": "Declared the guidance and changelog files as inputs, then reran the checks."
  }
 ]
 ```
