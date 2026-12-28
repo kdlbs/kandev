@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 2,
+  "summary": "Database cleanup can now finish on large instances: each repository's history is backed up once, so cleanup no longer fails partway through. Backups made by this version cannot be restored by older Kandev builds, and shrink refuses to start when there is not enough free space for its backup.",
+  "category": "breaking"
+}
