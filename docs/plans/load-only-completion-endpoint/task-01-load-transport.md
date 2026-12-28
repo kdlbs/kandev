@@ -579,6 +579,121 @@ None.
     },
     "verdict": "pass",
     "resolution": "Reran both load-only browser cases after formatting the declared shared E2E helper."
+  },
+  {
+    "id": "earlier-work",
+    "attempt": 4,
+    "revision": "1215732064e403eee3fe63686473b10384b4da0d",
+    "digest": "c954491066af4f568f36c08fd22982ba6cebbaf692a49a5a6abdd71f803d3cc5",
+    "observed": "The replacement probe kept earlier-turn work live and returned settled only after it ended; the ACP turn-start and baseline regressions passed on the rebased candidate.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/01-api.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/02-acp.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/01-api.log": "d5ece64d814de6095ce2514b0d0c225d8d3ff5c09c314863e2c0b1cf9766ba91",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/02-acp.log": "e56515ad729a8a77c9a720005f0d5b6bee137f30052cf85ce84d7c9dc3c5ee24"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed replacement-probe and ACP evidence after rebasing onto current origin/main."
+  },
+  {
+    "id": "load-only-attach",
+    "attempt": 4,
+    "revision": "1215732064e403eee3fe63686473b10384b4da0d",
+    "digest": "c954491066af4f568f36c08fd22982ba6cebbaf692a49a5a6abdd71f803d3cc5",
+    "observed": "Two consecutive routed turns restored through session/load, retained the native conversation, and attached only after handshake; the load-only mock client tests passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/04-lifecycle.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/06-mock-agent.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/04-lifecycle.log": "527f491905950a2862aedab0392b0b217d3e2ea2417ddf6af1676c1ef3209de9",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/06-mock-agent.log": "71fcbbd65a2a927a0d04f4d8255bba7b7ea90dabe043f94e16adb15d05ba424c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed load-only lifecycle and mock-agent evidence on the rebased candidate."
+  },
+  {
+    "id": "probe-gate",
+    "attempt": 6,
+    "revision": "1215732064e403eee3fe63686473b10384b4da0d",
+    "digest": "c954491066af4f568f36c08fd22982ba6cebbaf692a49a5a6abdd71f803d3cc5",
+    "observed": "API, lifecycle, and Linux provider-workload probe checks passed; live, unknown, and settled results kept the restart gate fail-closed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/01-api.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/04-lifecycle.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/05-process-probe.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/01-api.log": "d5ece64d814de6095ce2514b0d0c225d8d3ff5c09c314863e2c0b1cf9766ba91",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/04-lifecycle.log": "527f491905950a2862aedab0392b0b217d3e2ea2417ddf6af1676c1ef3209de9",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/05-process-probe.log": "685698b449b6d4bc0177915c280c04350204a85e07e1b343172f7f4b32d3c55f"
+    },
+    "verdict": "pass",
+    "resolution": "Revalidated probe gates and provider-workload detection on current inputs."
+  },
+  {
+    "id": "handshake",
+    "attempt": 4,
+    "revision": "1215732064e403eee3fe63686473b10384b4da0d",
+    "digest": "c954491066af4f568f36c08fd22982ba6cebbaf692a49a5a6abdd71f803d3cc5",
+    "observed": "The MCP server and lifecycle checks confirmed a load without initialization remained unverified, the old route did not prove the new turn, and a late current-route handshake resolved to its bound turn.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/03-mcp-server.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/04-lifecycle.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/03-mcp-server.log": "33117ced90f420e141c616574646112628e5bca4562e432c9a9fc00ce6231a8c",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/04-lifecycle.log": "527f491905950a2862aedab0392b0b217d3e2ea2417ddf6af1676c1ef3209de9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed MCP route-token and lifecycle handshake checks after rebasing."
+  },
+  {
+    "id": "failed-restore",
+    "attempt": 4,
+    "revision": "1215732064e403eee3fe63686473b10384b4da0d",
+    "digest": "c954491066af4f568f36c08fd22982ba6cebbaf692a49a5a6abdd71f803d3cc5",
+    "observed": "A failed restore did not dispatch the prompt or create a new native conversation and kept the existing recovery state.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/04-lifecycle.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/04-lifecycle.log": "527f491905950a2862aedab0392b0b217d3e2ea2417ddf6af1676c1ef3209de9"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the lifecycle failure-path check on the rebased candidate."
+  },
+  {
+    "id": "task-moves",
+    "attempt": 4,
+    "revision": "1215732064e403eee3fe63686473b10384b4da0d",
+    "digest": "c954491066af4f568f36c08fd22982ba6cebbaf692a49a5a6abdd71f803d3cc5",
+    "observed": "The managed Chromium journey moved Plan, Implement, and Review from their owned reused conversations exactly once.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/21-desktop-build-e2e.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/21-desktop-build-e2e.log": "50b30b5e8401b9675f3110803a3f7da1c87eaf30064ba24495dc4fc0cb9dd7b6"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the managed load-only workflow journey after rebasing; the desktop build and browser run passed."
+  },
+  {
+    "id": "work-survives",
+    "attempt": 4,
+    "revision": "1215732064e403eee3fe63686473b10384b4da0d",
+    "digest": "c954491066af4f568f36c08fd22982ba6cebbaf692a49a5a6abdd71f803d3cc5",
+    "observed": "Manual turns were accepted while earlier provider work stayed live; after settlement, the next prompt ran in a new process and advanced the task.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/21-desktop-build-e2e.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased/21-desktop-build-e2e.log": "50b30b5e8401b9675f3110803a3f7da1c87eaf30064ba24495dc4fc0cb9dd7b6"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the background-work browser journey on the rebased candidate."
   }
 ]
 ```
