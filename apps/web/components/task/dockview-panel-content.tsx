@@ -1,5 +1,6 @@
 "use client";
 
+import { selectSessionPanelTitle } from "./session-tab-title";
 import { TaskGraphPanel } from "@/components/task-graph/task-graph-panel";
 import React, { useCallback, useEffect } from "react";
 import { MRDetailPanelComponent } from "@/components/gitlab/mr-detail-panel";
@@ -50,24 +51,13 @@ export function resolveChatPanelTitle(
   return agentLabel || translate("task:panelAgent");
 }
 
-/** Derive the chat session's label (user session name, then profile label)
+/** Derive the chat session's live tab label
  *  and push it as the panel title, re-running on locale changes. */
 function useChatSessionTitle(panelId: string, sessionId: string | null) {
   const { t } = useTranslation();
-  const agentLabel = useAppStore((state) => {
-    if (!sessionId) return null;
-    const session = state.taskSessions.items[sessionId];
-    // User-supplied session name wins over the derived profile label,
-    // matching the session tab title precedence (resolveSessionTabTitle).
-    if (session?.name) return session.name;
-    if (!session?.agent_profile_id) return null;
-    const profile = state.agentProfiles.items.find(
-      (p: { id: string }) => p.id === session.agent_profile_id,
-    );
-    if (!profile) return null;
-    const parts = profile.label.split(" \u2022 ");
-    return parts[1] || parts[0] || profile.label;
-  });
+  const agentLabel = useAppStore((state) =>
+    sessionId ? selectSessionPanelTitle(state, sessionId) : null,
+  );
   // `t` is a dependency: a locale switch changes the title with no change to
   // the panel or the label, and without it the tab keeps the old language.
   useEffect(() => {
