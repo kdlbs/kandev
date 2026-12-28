@@ -73,7 +73,8 @@ existing mixed-repository E2E specs.
     "apps/web/components/task-create-dialog-mobile-mixed-repository-surface.tsx",
     "apps/web/components/task-create-dialog-mixed-repository-chips.test.tsx",
     "apps/web/e2e/tests/task/create-task-mixed-repositories.spec.ts",
-    "apps/web/e2e/tests/task/mobile-create-task-mixed-repositories.spec.ts"
+    "apps/web/e2e/tests/task/mobile-create-task-mixed-repositories.spec.ts",
+    ".changelog/pr-6357.json"
   ],
   "scenarios": [
     {
@@ -189,7 +190,9 @@ RED-first sequence below. Surface reviews use the managed E2E captures of the
 same rows; the command logs are retained with their SHA-256 hashes.
 Attempt 2 re-verifies every scenario at the review-fix revision that exits
 Remote mode on Clear all; the refreshed journey logs and captures are
-retained alongside.
+retained alongside. Attempt 3 records the package-only fix that declares the
+changelog input: the focused suites re-ran green and the attempt-2 journey
+logs remain valid because no code changed after attempt 2.
 
 ```json
 [
@@ -348,6 +351,84 @@ retained alongside.
         "visual_verdict": "pass",
         "simplicity": "Unchanged from attempt 1: the emptied sheet keeps the single Add row and the Done action.",
         "visual": "Unchanged from attempt 1: the sheet stays open at phone size with the documented row geometry."
+      }
+    }
+  },
+  {
+    "id": "phone-sheet-clear-row",
+    "attempt": 3,
+    "revision": "bd124b523b52e58bc54d98d72dc44db521a2316f",
+    "resolution": "Package-only fix: the work orders now declare .changelog/pr-6357.json as an input so the implementation handoff sees every changed file. No product code changed since attempt 2.",
+    "observed": "The focused component re-run at this revision passes 57/57 (task-02-package-fix-focused.txt) including the phone sheet row cases; the post-fix capture is unchanged.",
+    "digest": "a63bd22cc8abf3a591e7d512f4981ec0df8038a945944a78fa22f687a787dd21",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/task-create-clear-repositories/evidence/task-02-package-fix-focused.txt",
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-row.png"
+    ],
+    "sha256": {
+      "docs/plans/task-create-clear-repositories/evidence/task-02-package-fix-focused.txt": "ca95d859a89a6347eb8ff95de09771c1891d01d9b377beb1a1d5c8e6ce360d9f",
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-row.png": "0bac9b1ca81ccf3a7ebb9d5df324f030ecb9fc68f3646a820403e3e4ada63ca0"
+    },
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-row.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Unchanged from attempt 2: one full-width row above the Add row reusing the shared clear action.",
+        "visual": "Unchanged from attempt 2: muted palette and 44px min-h-11 geometry matching the Add row."
+      }
+    }
+  },
+  {
+    "id": "desktop-e2e-clear-journey",
+    "attempt": 3,
+    "revision": "bd124b523b52e58bc54d98d72dc44db521a2316f",
+    "resolution": "Package-only fix: the work orders now declare .changelog/pr-6357.json as an input. No product code changed since attempt 2, so the attempt-2 managed journey log stays the valid proof.",
+    "observed": "The diff since the attempt-2 revision touches only docs/plans files, so the 4/4 desktop journey log (task-02-review-fix-desktop-e2e.txt) remains authoritative; the focused component re-run passes 57/57 at this revision.",
+    "digest": "a63bd22cc8abf3a591e7d512f4981ec0df8038a945944a78fa22f687a787dd21",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-desktop-e2e.txt",
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-desktop-cleared.png"
+    ],
+    "sha256": {
+      "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-desktop-e2e.txt": "6891b7dbc3232bbe34708dc1e19b5696eb38abcddd10549f0725c1b34e6658f3",
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-desktop-cleared.png": "b1a9d2df4d6ef70d1ebd483996551b6deee648ad7a59019788169e6dc21123ed"
+    },
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-desktop-cleared.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Unchanged from attempt 2: after the clear the row collapses to the existing Add control and scratch hint.",
+        "visual": "Unchanged from attempt 2: the empty scratch state keeps the documented bottom hint and Add control size."
+      }
+    }
+  },
+  {
+    "id": "phone-e2e-clear-journey",
+    "attempt": 3,
+    "revision": "bd124b523b52e58bc54d98d72dc44db521a2316f",
+    "resolution": "Package-only fix: the work orders now declare .changelog/pr-6357.json as an input. No product code changed since attempt 2, so the attempt-2 managed journey log stays the valid proof.",
+    "observed": "The diff since the attempt-2 revision touches only docs/plans files, so the 3/3 mobile-chrome journey log (task-02-review-fix-mobile-e2e.txt) remains authoritative; the focused component re-run passes 57/57 at this revision.",
+    "digest": "a63bd22cc8abf3a591e7d512f4981ec0df8038a945944a78fa22f687a787dd21",
+    "verdict": "pass",
+    "evidence": [
+      "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-mobile-e2e.txt",
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-cleared.png"
+    ],
+    "sha256": {
+      "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-mobile-e2e.txt": "f7d355b32f85ee8c3d1473b02a9a1be7e3be1f8c33114ff62b44713c696224c0",
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-cleared.png": "835ce3f3380ca6cff4345e393e5b4e6f66f96700ac47ce4337930657a0c49671"
+    },
+    "review": {
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-cleared.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Unchanged from attempt 2: the emptied sheet keeps the single Add row and the Done action.",
+        "visual": "Unchanged from attempt 2: the sheet stays open at phone size with the documented row geometry."
       }
     }
   }

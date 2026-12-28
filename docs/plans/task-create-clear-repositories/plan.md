@@ -130,6 +130,10 @@ planned or authorized.
   cannot refill a cleared draft. RED first (hook regression plus the desktop
   binding), then 46/46 focused, full desktop E2E 4/4 and mobile-chrome E2E
   3/3, typecheck, lint, and i18n:check green at the fix revision.
+- Package fix (attempt 3): the work orders declare `.changelog/pr-6357.json`
+  as an input so the implementation handoff sees every changed file. No
+  product code changed after attempt 2; the focused suites re-ran 57/57
+  green and the attempt-2 journey logs remain the valid proof.
 
 ## Risks
 
