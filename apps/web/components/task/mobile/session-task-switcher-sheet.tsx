@@ -6,7 +6,7 @@ export { useTaskSheetSelectionController } from "./task-sheet-selection-context"
 import type { TaskSheetSelectionController } from "./session-task-switcher-sheet-selection";
 import { TaskPickerSurface, useTaskSheetOpener } from "./task-picker-surface";
 import { TaskSwitcherSurfaceContent } from "./mobile-task-switcher-surface-content";
-import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { useAppStoreApi } from "@/components/state-provider";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
 import { useSidebarLinkActions } from "../task-session-sidebar-link-actions";
 import { useSidebarTaskLinking } from "../task-session-sidebar-task-linking";
@@ -35,6 +35,7 @@ type SessionTaskSwitcherSheetProps = {
   fillInline?: boolean;
   showViewManagementActions?: boolean;
   initiallyExpanded?: boolean;
+  readTasks?: boolean;
   selection?: TaskSheetSelectionController;
 };
 
@@ -138,6 +139,7 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   fillInline = false,
   showViewManagementActions = true,
   initiallyExpanded = true,
+  readTasks = true,
   selection,
 }: SessionTaskSwitcherSheetProps) {
   const {
@@ -150,8 +152,7 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
     queryOverrides,
   } = useSessionTaskSwitcherState(workspaceId, presentation, initiallyExpanded);
   const opener = useTaskSheetOpener(open);
-  const autoFocusNewTasks = useAppStore((state) => state.userSettings.autoFocusNewTasks) !== false;
-  const data = useSheetData(workspaceId, showInlineSearch ? queryOverrides : undefined);
+  const data = useSheetData(workspaceId, showInlineSearch ? queryOverrides : undefined, readTasks);
   const localSelection = useTaskSheetSelectionController();
   const selectionController = selection ?? localSelection;
   const handleOpenChange = useCallback(
@@ -207,7 +208,6 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
       />
       <SessionTaskSwitcherDialogHost
         presentation={presentation}
-        autoFocusNewTasks={autoFocusNewTasks}
         opener={opener}
         dialogOpen={dialogOpen}
         onDialogOpenChange={setDialogOpen}

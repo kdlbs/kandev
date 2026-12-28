@@ -263,7 +263,11 @@ test.describe("Create task dependency selector on mobile", () => {
     await dependency.tap();
     const picker = testPage.getByTestId("task-create-dependencies-popover");
     await expect(picker).toBeVisible();
-    await picker.getByPlaceholder(/Search tasks/).fill(predecessor.title);
+    await picker.getByPlaceholder(/Search tasks/).fill("Mobile unstarted edit");
+    await expect(
+      picker.getByTestId(`task-create-dependency-option-${predecessor.id}`),
+    ).toBeVisible();
+    await expect(picker.getByTestId(`task-create-dependency-option-${target.id}`)).toHaveCount(0);
     await picker.getByTestId(`task-create-dependency-option-${predecessor.id}`).tap();
     await expect(dependency).toContainText(predecessor.title);
     await prCapture.screenshot("mobile-task-edit-options-dependencies", {

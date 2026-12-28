@@ -3,6 +3,11 @@ import { SessionPage } from "../../pages/session-page";
 import { holdTaskEnrichmentRead } from "../../helpers/task-navigation-efficiency";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import {
+  savePhoneWorkspaceView,
+  SIDEBAR_QUERY_PATH,
+  waitForSidebarQuery,
+} from "../task/mobile-list-helpers";
 import path from "node:path";
 
 test("keeps task context and chat state through phone drawer and landscape transitions", async ({
@@ -175,6 +180,42 @@ test("shows a long phone session list at its scroll end", async ({
   });
 });
 
+test("starts sidebar reads only when the wide phone list becomes visible", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const task = await apiClient.createTask(seedData.workspaceId, "Portrait sidebar read gate", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  await savePhoneWorkspaceView(apiClient, seedData.workspaceId, {
+    id: "phone-archived-view",
+    name: "Archived",
+    filters: [{ id: "archived-filter", dimension: "archived", op: "is", value: true }],
+    sort: { key: "state", direction: "asc" },
+    group: "none",
+    group_indent: true,
+    collapsed_groups: [],
+  });
+  const portraitReads: string[] = [];
+  testPage.on("request", (request) => {
+    if (testPage.viewportSize()!.width < 768 && SIDEBAR_QUERY_PATH.test(request.url())) {
+      portraitReads.push(request.url());
+    }
+  });
+  await testPage.setViewportSize({ width: 390, height: 844 });
+  await testPage.goto(`/t/${task.id}`);
+  await new SessionPage(testPage).waitForLoad();
+  await expect(testPage.getByTestId("phone-wide-task-list")).toBeHidden();
+
+  const sidebarRead = waitForSidebarQuery(testPage, () => true);
+  await testPage.setViewportSize({ width: 915, height: 412 });
+  await expect(testPage.getByTestId("phone-wide-task-list")).toBeVisible();
+  expect((await sidebarRead).ok()).toBe(true);
+  expect(portraitReads).toEqual([]);
+});
+
 test("keeps the wide-phone list, task selection, and separate drafts in one split", async ({
   testPage,
   apiClient,
@@ -222,6 +263,13 @@ test("keeps the wide-phone list, task selection, and separate drafts in one spli
   await expect(list.getByTestId("sidebar-task-item").filter({ hasText: taskA.title })).toHaveCount(
     0,
   );
+  await testPage.setViewportSize({ width: 390, height: 844 });
+  await expect(list).toBeHidden();
+  await testPage.setViewportSize({ width: 915, height: 412 });
+  await expect(search).toHaveValue(taskB.title);
+  await expect(
+    list.getByTestId("sidebar-task-item").filter({ hasText: taskB.title }),
+  ).toBeVisible();
   await search.fill("");
 
   const draft = () =>

@@ -1084,7 +1084,8 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
               )}
               showInlineNewTask={isWidePhone}
               showInlineHeader={isWidePhone}
-              showInlineSearch={isWidePhone}
+              showInlineSearch
+              readTasks={isWidePhone}
               fillInline
               showViewManagementActions={false}
               initiallyExpanded
