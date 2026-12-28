@@ -32,6 +32,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/tracing"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/processidentity"
+	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/common/tcpstdio"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -90,6 +91,10 @@ func runMain() int {
 		return runKandevCLI(os.Args[2:])
 	}
 
+	if err := subproc.PreventSessionBusAutolaunch(); err != nil {
+		fmt.Fprintf(os.Stderr, "failed to configure session bus address: %v\n", err)
+		return 1
+	}
 	cleanupGitHubCLIShim, err := prepareGitHubCLIShim()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

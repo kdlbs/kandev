@@ -15,6 +15,29 @@ const (
 	ghSessionBusAssignmentPrefix  = ghSessionBusAddressEnv + "="
 )
 
+// suppliedSessionBusAddress is the address PreventSessionBusAutolaunch chose
+// without an explicit setting. It is written once, before any child starts.
+var suppliedSessionBusAddress string
+
+// PreventSessionBusAutolaunch gives this process an explicit session bus address.
+// Every child it starts inherits the address, so an agent's own D-Bus clients
+// cannot launch a daemon that outlives them. Call it before starting children.
+func PreventSessionBusAutolaunch() error {
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	current := os.Getenv(ghSessionBusAddressEnv)
+	address := selectGHSessionBusAddress(os.Environ(), ghRuntimeDirectory())
+	if address == current {
+		return nil
+	}
+	if err := os.Setenv(ghSessionBusAddressEnv, address); err != nil {
+		return err
+	}
+	suppliedSessionBusAddress = address
+	return nil
+}
+
 // prepareGHCommand keeps managed GitHub CLI requests from launching a session bus.
 func prepareGHCommand(cmd *exec.Cmd) {
 	if cmd == nil || runtime.GOOS != "linux" {
@@ -22,8 +45,18 @@ func prepareGHCommand(cmd *exec.Cmd) {
 	}
 
 	env := cmd.Environ()
-	address := selectGHSessionBusAddress(env, ghRuntimeDirectory())
+	address := managedGHSessionBusAddress(env, ghRuntimeDirectory())
 	cmd.Env = replaceEnvironmentAssignment(env, ghSessionBusAddressEnv+"="+address)
+}
+
+// managedGHSessionBusAddress repeats discovery when the inherited address is only
+// this process's own default, so a bus that appears later is still found.
+func managedGHSessionBusAddress(env []string, runtimeDir string) string {
+	if address, ok := environmentValue(env, ghSessionBusAddressEnv); ok &&
+		address != "" && address == suppliedSessionBusAddress {
+		env = nil
+	}
+	return selectGHSessionBusAddress(env, runtimeDir)
 }
 
 func ghRuntimeDirectory() string {
