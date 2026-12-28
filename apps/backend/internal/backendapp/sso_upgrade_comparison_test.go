@@ -2,7 +2,6 @@ package backendapp
 
 import (
 	"fmt"
-	"maps"
 	"reflect"
 	"slices"
 	"sort"
@@ -591,8 +590,8 @@ func normalizeSSOAction(value string) string {
 	}
 }
 
-// Full repository startup creates new MCP, usage, and environment setup tables
-// after the pinned control revision. Auth-store-only retries keep their prior schema.
+// Full repository startup may create these empty tables after the pinned
+// control revision. Auth-store-only retries keep their prior schema.
 func compareSSOCandidateTableSet(expected, current *ssoSnapshot, revision string, additions map[string]bool) error {
 	environmentTables, err := ssoEnvironmentSetupTableAdditions(expected, current)
 	if err != nil {
@@ -600,14 +599,11 @@ func compareSSOCandidateTableSet(expected, current *ssoSnapshot, revision string
 	}
 	additions = mergeSSOTableSets(additions, environmentTables)
 	if revision == ssoUpgradeControlRevision {
-		full := maps.Clone(ssoCandidateFullStartupTables)
-		for name := range full {
-			if len(current.Tables[name].Rows) != 0 {
-				return fmt.Errorf("new full-startup table %s must be empty", name)
-			}
+		fullStartupTables, err := ssoCandidateFullStartupTableAdditions(expected, current)
+		if err != nil {
+			return err
 		}
-		maps.Copy(full, additions)
-		additions = full
+		additions = mergeSSOTableSets(additions, fullStartupTables)
 	}
 	return compareSSOTableSet(expected.Tables, current.Tables, additions)
 }
@@ -922,20 +918,24 @@ func TestSSOUpgradeCandidateTablesOnlyAppearEmptyOnFullBoot(t *testing.T) {
 	authOnly := withAuth(prior)
 	require.NoError(t, verify(prior, authOnly, "prior"))
 	candidate := withAuth(control)
+	require.NoError(t, verify(control, candidate, ssoUpgradeControlRevision))
 	fullStartupTables := sortedSSOKeys(ssoCandidateFullStartupTables)
 	for _, name := range fullStartupTables {
-		require.Error(t, verify(control, candidate, ssoUpgradeControlRevision))
-		candidate.Tables[name] = ssoTableData{}
+		fullStartup := cloneSSOSnapshot(candidate)
+		fullStartup.Tables[name] = ssoTableData{}
+		require.NoError(t, verify(control, fullStartup, ssoUpgradeControlRevision))
+		dirty := cloneSSOSnapshot(candidate)
+		dirty.Tables[name] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+		require.ErrorContains(t, verify(control, dirty, ssoUpgradeControlRevision),
+			"new full-startup table "+name+" must be empty")
 		wrongAuth := cloneSSOSnapshot(authOnly)
 		wrongAuth.Tables[name] = ssoTableData{}
 		require.Error(t, verify(prior, wrongAuth, "prior"))
 	}
-	require.NoError(t, verify(control, candidate, ssoUpgradeControlRevision))
-	for _, name := range fullStartupTables {
-		dirty := cloneSSOSnapshot(candidate)
-		dirty.Tables[name] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
-		require.ErrorContains(t, verify(control, dirty, ssoUpgradeControlRevision), name)
-	}
 	candidate.Tables["unknown"] = ssoTableData{}
 	require.Error(t, verify(control, candidate, ssoUpgradeControlRevision))
+
+	existing := cloneSSOSnapshot(control)
+	existing.Tables["plugin_cost_estimates"] = ssoTableData{}
+	require.NoError(t, verify(existing, withAuth(existing), ssoUpgradeControlRevision))
 }

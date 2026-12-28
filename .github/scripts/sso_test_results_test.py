@@ -450,6 +450,7 @@ class UnitGrantResultsTests(unittest.TestCase):
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/unexpected-schema",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/environment_setup_tables_are_allowed_only_as_a_complete_empty_set",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/new_full-startup_table_is_allowed_only_when_empty",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/valid",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/wrong-backfill",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/missing-audit-index",

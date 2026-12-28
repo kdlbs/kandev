@@ -162,6 +162,31 @@ func ssoOrdinaryProfileForOrder(order string, baseline *ssoSnapshot) (int, int, 
 	return authVersion, grantVersion, tables, columns
 }
 
+func ssoOrdinaryProfileStartupAdditions(
+	order string, expected, current *ssoSnapshot,
+) (map[string]bool, map[string]map[string]ssoColumnExpectation, error) {
+	if order == "03" {
+		return ssoOrder03FullStartupAdditions(expected, current)
+	}
+	tables, err := ssoCandidateFullStartupTableAdditions(expected, current)
+	return tables, nil, err
+}
+
+func TestSSOOrdinaryProfileStartupAdditions(t *testing.T) {
+	expected := &ssoSnapshot{Tables: map[string]ssoTableData{"existing": {}}}
+	current := cloneSSOSnapshot(expected)
+	current.Tables["plugin_cost_estimates"] = ssoTableData{}
+
+	tables, columns, err := ssoOrdinaryProfileStartupAdditions("04", expected, current)
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{"plugin_cost_estimates": true}, tables)
+	require.Nil(t, columns)
+
+	current.Tables["plugin_cost_estimates"] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+	_, _, err = ssoOrdinaryProfileStartupAdditions("04", expected, current)
+	require.ErrorContains(t, err, "new full-startup table plugin_cost_estimates must be empty")
+}
+
 func cloneSSOColumnExpectations(source map[string]map[string]ssoColumnExpectation) map[string]map[string]ssoColumnExpectation {
 	cloned := make(map[string]map[string]ssoColumnExpectation, len(source))
 	for table, columns := range source {
@@ -180,10 +205,10 @@ func (h *ssoUpgradeHarness) assertOrdinarySSOUpgradeMatches(
 ) {
 	t.Helper()
 	current := target.snapshot(t)
+	tables, columns, err := ssoOrdinaryProfileStartupAdditions(h.order, expected, current)
+	require.NoError(t, err)
+	addedTables = mergeSSOTableSets(addedTables, tables)
 	if h.order == "03" {
-		tables, columns, err := ssoOrder03FullStartupAdditions(expected, current)
-		require.NoError(t, err)
-		addedTables = mergeSSOTableSets(addedTables, tables)
 		addedColumns = columns
 	}
 	require.NoError(t, compareSSOUpgradeSnapshots(ssoSnapshotWithoutLocalBackupReceipt(expected),
