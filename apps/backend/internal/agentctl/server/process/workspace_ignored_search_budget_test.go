@@ -36,3 +36,17 @@ func TestIgnoredFilesSearchSharesOneBudgetAcrossRepositories(t *testing.T) {
 	assert.True(t, walk.truncated)
 	assert.Empty(t, walk.candidates)
 }
+
+// @covers AC-UI-IGNORED-FILES-VISIBILITY-003.3
+func TestIgnoredFilesSearchStartsNoScopeAfterTheFileCap(t *testing.T) {
+	previous := maxIgnoredSearchFiles
+	maxIgnoredSearchFiles = 1
+	t.Cleanup(func() { maxIgnoredSearchFiles = previous })
+	walk := &ignoredSearchWalk{candidates: []fileSearchCandidate{{path: "one/a.log"}}}
+
+	// A tracker without a checkout fails loudly if Git is started for it.
+	walk.searchScopes(context.Background(), []ignoreScope{{dir: "two"}})
+
+	assert.True(t, walk.truncated)
+	assert.Len(t, walk.candidates, 1)
+}

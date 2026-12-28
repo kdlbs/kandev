@@ -75,10 +75,10 @@ export function useIgnoredFolders(source: ChangesIgnoredSource | undefined) {
       requestFilesTree(client, sessionId, folder).then(
         (response) => {
           const children = response.root?.children ?? [];
+          if (tickets.current.get(folder) !== ticket) return;
           loaded.current.add(folder);
           publish(() => ({ children }));
-          if (tickets.current.get(folder) === ticket)
-            setExpanded((current) => withoutRemoved(current, folder, children));
+          setExpanded((current) => withoutRemoved(current, folder, children));
         },
         () => {
           publish((previous) => ({ children: previous?.children, status: "error" }));

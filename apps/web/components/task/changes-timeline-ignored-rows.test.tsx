@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import type { WorkspaceIgnoredListing } from "@/lib/types/workspace-files";
@@ -50,6 +50,8 @@ const folder = (...names: string[]) => ({
   },
 });
 
+const ARIA_EXPANDED = "aria-expanded";
+
 function Tree({ version, onOpen }: { version: number; onOpen: () => void }) {
   const noop = () => {};
   const folders = useIgnoredFolders({ sessionId: "session", listing: listing(version) });
@@ -90,14 +92,14 @@ describe("ignored folders in Changes", () => {
     const onOpen = vi.fn();
     const view = render(<Tree version={1} onOpen={onOpen} />);
     const toggle = () => screen.getByTestId("ignored-dir-out");
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(toggle().getAttribute(ARIA_EXPANDED)).toBe("false");
     expect(screen.queryByTestId("repo-group-action")).toBeNull();
 
     fireEvent.click(toggle());
     await screen.findByRole("alert");
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(toggle().getAttribute(ARIA_EXPANDED)).toBe("false");
     fireEvent.click(toggle());
-    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(toggle().getAttribute(ARIA_EXPANDED)).toBe("true");
     fireEvent.click(await screen.findByTestId("ignored-file-out-shot.png"));
     expect(onOpen).toHaveBeenCalledWith("out/shot.png", "repo");
 
@@ -105,5 +107,24 @@ describe("ignored folders in Changes", () => {
     view.rerender(<Tree version={2} onOpen={onOpen} />);
     await screen.findByTestId("ignored-file-out-next.png");
     await waitFor(() => expect(screen.queryByTestId("ignored-file-out-shot.png")).toBeNull());
+  });
+
+  it("ignores a superseded success when the newer first read fails", async () => {
+    let resolveFirst!: (value: ReturnType<typeof folder>) => void;
+    let rejectSecond!: (error: Error) => void;
+    mocks.requestTree.mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)));
+    mocks.requestTree.mockReturnValueOnce(new Promise((_, reject) => (rejectSecond = reject)));
+    render(<Tree version={1} onOpen={vi.fn()} />);
+    const toggle = () => screen.getByTestId("ignored-dir-out");
+
+    fireEvent.click(toggle());
+    fireEvent.click(toggle());
+    fireEvent.click(toggle());
+    await act(async () => resolveFirst(folder("stale.png")));
+    await act(async () => rejectSecond(new Error("offline")));
+
+    expect(toggle().getAttribute(ARIA_EXPANDED)).toBe("false");
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.queryByTestId("ignored-file-out-stale.png")).toBeNull();
   });
 });

@@ -293,6 +293,10 @@ func (w *ignoredSearchWalk) searchScopes(ctx context.Context, scopes []ignoreSco
 		if w.exhausted(ctx) {
 			return
 		}
+		if len(w.candidates) >= maxIgnoredSearchFiles {
+			w.truncated = true
+			return
+		}
 		records, err := scope.tracker.listIgnored(ctx)
 		if err != nil {
 			scope.tracker.logger.Warn("failed to search ignored files", zap.Error(err))

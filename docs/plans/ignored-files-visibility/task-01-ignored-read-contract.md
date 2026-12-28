@@ -289,6 +289,66 @@ None
   },
   "verdict": "pass",
   "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "listing",
+  "attempt": 3,
+  "revision": "e0e09d574c+dirty",
+  "digest": "3a599380bcde74ae285b8049d68079549d9a15168a093c6870eca06511ed5a79",
+  "observed": "TestIgnoredFilesListing passes",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-4.log": "f4dda29d9faa408f240e9f229eb03e17003e49c12cbfcf9deb4a4e66c5e9684d"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "tree-flags",
+  "attempt": 3,
+  "revision": "e0e09d574c+dirty",
+  "digest": "3a599380bcde74ae285b8049d68079549d9a15168a093c6870eca06511ed5a79",
+  "observed": "TestIgnoredFilesTree passes",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-4.log": "f4dda29d9faa408f240e9f229eb03e17003e49c12cbfcf9deb4a4e66c5e9684d"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "partial-failure",
+  "attempt": 3,
+  "revision": "e0e09d574c+dirty",
+  "digest": "3a599380bcde74ae285b8049d68079549d9a15168a093c6870eca06511ed5a79",
+  "observed": "TestIgnoredFilesPartialFailure passes",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-4.log": "f4dda29d9faa408f240e9f229eb03e17003e49c12cbfcf9deb4a4e66c5e9684d"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "search",
+  "attempt": 3,
+  "revision": "e0e09d574c+dirty",
+  "digest": "3a599380bcde74ae285b8049d68079549d9a15168a093c6870eca06511ed5a79",
+  "observed": "TestIgnoredFilesSearch passes",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/01-go-4.log": "f4dda29d9faa408f240e9f229eb03e17003e49c12cbfcf9deb4a4e66c5e9684d"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
  }
 ]
 ```

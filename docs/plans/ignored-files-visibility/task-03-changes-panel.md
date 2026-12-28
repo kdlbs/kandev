@@ -421,6 +421,81 @@ Task 02 supplies the settings menu and preferences.
   },
   "verdict": "pass",
   "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "row-model",
+  "attempt": 3,
+  "revision": "e0e09d574c+dirty",
+  "digest": "c309e0610376c842c600caf44d5b0e54b76d33588988c4e87bd53798874f7d56",
+  "observed": "Changes model tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-4.log": "6aff558d7bc0911b57f23c8325c58c9f700958658ef69782df621059daeccf8c"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "rows",
+  "attempt": 3,
+  "revision": "e0e09d574c+dirty",
+  "digest": "c309e0610376c842c600caf44d5b0e54b76d33588988c4e87bd53798874f7d56",
+  "observed": "Ignored row tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-4.log": "6aff558d7bc0911b57f23c8325c58c9f700958658ef69782df621059daeccf8c"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "toolbar",
+  "attempt": 3,
+  "revision": "e0e09d574c+dirty",
+  "digest": "c309e0610376c842c600caf44d5b0e54b76d33588988c4e87bd53798874f7d56",
+  "observed": "Header and phone panel tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-4.log": "6aff558d7bc0911b57f23c8325c58c9f700958658ef69782df621059daeccf8c"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "refresh",
+  "attempt": 3,
+  "revision": "e0e09d574c+dirty",
+  "digest": "c309e0610376c842c600caf44d5b0e54b76d33588988c4e87bd53798874f7d56",
+  "observed": "Ignored listing hook tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-4.log": "6aff558d7bc0911b57f23c8325c58c9f700958658ef69782df621059daeccf8c"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
+ },
+ {
+  "id": "failure",
+  "attempt": 3,
+  "revision": "e0e09d574c+dirty",
+  "digest": "c309e0610376c842c600caf44d5b0e54b76d33588988c4e87bd53798874f7d56",
+  "observed": "Hook and header failure tests pass",
+  "evidence": [
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-4.log"
+  ],
+  "sha256": {
+   "/home/worker/.cache/kdev-control/runs/ignored-files/03-web-4.log": "6aff558d7bc0911b57f23c8325c58c9f700958658ef69782df621059daeccf8c"
+  },
+  "verdict": "pass",
+  "resolution": "Rerun after review corrections changed the inputs."
  }
 ]
 ```
