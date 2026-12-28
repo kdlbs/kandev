@@ -43,6 +43,8 @@ func TestDirectRoleMembershipWithMultiTenancyOff(t *testing.T) {
 		{"guest-collaborator", "guest", "active", directRoleOrg},
 		{"member-maintainer", "member", "active", directRoleOrg},
 		{"disabled", "member", "disabled", directRoleOrg},
+		{"disabled-other-org", "member", "disabled", "org-other"},
+		{"disabled-no-org", "member", "disabled", ""},
 		{"other-org", "member", "active", "org-other"},
 		{"no-org", "member", "active", ""},
 	} {
@@ -88,6 +90,10 @@ func TestDirectRoleMembershipWithMultiTenancyOff(t *testing.T) {
 
 			response := send(http.MethodPut, membersPath+grant.userID, `{"role":"`+grant.role+`"}`)
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			member, err := repos.Task.GetWorkspaceMember(ctx, shared.ID, grant.userID)
+			require.NoError(t, err)
+			require.NotNil(t, member)
+			assert.Equal(t, grant.role, member.Role)
 
 			_, err = services.Task.GetWorkspace(memberCtx, shared.ID)
 			assert.NoError(t, err)
@@ -101,6 +107,8 @@ func TestDirectRoleMembershipWithMultiTenancyOff(t *testing.T) {
 		{"other-org", `{"error":"user not found"}`},
 		{"no-org", `{"error":"user not found"}`},
 		{"disabled", `{"error":"user account is disabled"}`},
+		{"disabled-other-org", `{"error":"user not found"}`},
+		{"disabled-no-org", `{"error":"user not found"}`},
 	} {
 		t.Run("refuses "+refusal.userID, func(t *testing.T) {
 			response := send(http.MethodPut, membersPath+refusal.userID, `{"role":"viewer"}`)
@@ -116,6 +124,9 @@ func TestDirectRoleMembershipWithMultiTenancyOff(t *testing.T) {
 		response := send(http.MethodPost, "/api/v1/workspaces/"+shared.ID+"/transfer-ownership",
 			`{"user_id":"member-maintainer"}`)
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		workspace, err := repos.Task.GetWorkspace(ctx, shared.ID)
+		require.NoError(t, err)
+		assert.Equal(t, "member-maintainer", workspace.OwnerID)
 	})
 
 	t.Run("names an executor owner", func(t *testing.T) {

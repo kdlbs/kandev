@@ -386,23 +386,20 @@ func (s *Service) requireAssignableUser(ctx context.Context, userID string) erro
 }
 
 // requireAssignableWorkspaceUser additionally enforces the tenant boundary.
-// A mismatch is reported as not found so a crafted user ID cannot reveal an
-// account in another organization.
+// The organization is compared before any account state is reported: a
+// mismatch is not found, so a crafted user ID cannot reveal an account in
+// another organization.
 func (s *Service) requireAssignableWorkspaceUser(ctx context.Context, userID, workspaceOrgID string) error {
-	if err := s.requireAssignableUser(ctx, userID); err != nil {
-		return err
+	if workspaceOrgID != "" {
+		userOrgID, err := s.assignableUserOrg(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if userOrgID != workspaceOrgID {
+			return ErrMemberUserNotFound
+		}
 	}
-	if workspaceOrgID == "" {
-		return nil
-	}
-	userOrgID, err := s.assignableUserOrg(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if userOrgID != workspaceOrgID {
-		return ErrMemberUserNotFound
-	}
-	return nil
+	return s.requireAssignableUser(ctx, userID)
 }
 
 // assignableUserOrg returns the account's organization, or an empty string when
