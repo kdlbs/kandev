@@ -24,12 +24,13 @@ const (
 	snapshotSQLiteJournalSuffix         = "-journal"
 	// Reserve room for SQLite's sibling journal within NAME_MAX.
 	snapshotFilenameMaxBytes            = snapshotFilesystemComponentMaxBytes - len(snapshotSQLiteJournalSuffix)
-	snapshotFilenamePrefix              = "kandev-"
+	snapshotFilenamePrefix              = "kandev-upgrade-"
+	snapshotDatabaseIDHexChars          = 64
 	snapshotFilenameSeparator           = "-"
 	snapshotFilenameTimestampFormat     = "20060102T150405Z"
 	snapshotFilenameSuffix              = ".db"
 	snapshotVersionDigestHexChars       = 12
-	snapshotFilenameFixedBytes          = len(snapshotFilenamePrefix) + len(snapshotFilenameSeparator) + len(snapshotFilenameTimestampFormat) + len(snapshotFilenameSuffix)
+	snapshotFilenameFixedBytes          = len(snapshotFilenamePrefix) + snapshotDatabaseIDHexChars + 2*len(snapshotFilenameSeparator) + len(snapshotFilenameTimestampFormat) + len(snapshotFilenameSuffix)
 	snapshotVersionComponentMaxBytes    = snapshotFilenameMaxBytes - snapshotFilenameFixedBytes
 	snapshotVersionDigestSuffixMaxBytes = len(snapshotFilenameSeparator) + snapshotVersionDigestHexChars
 	snapshotVersionReadablePrefixBytes  = snapshotVersionComponentMaxBytes - snapshotVersionDigestSuffixMaxBytes
@@ -45,16 +46,31 @@ const (
 	staleBootStagingAge = 6 * time.Hour
 )
 
+// sqliteDatabaseID identifies the configured database path without exposing it
+// in backup filenames. A moved or renamed database starts a new backup lineage.
+func sqliteDatabaseID(dbPath string) (string, error) {
+	absolutePath, err := filepath.Abs(dbPath)
+	if err != nil {
+		return "", fmt.Errorf("resolve SQLite database path: %w", err)
+	}
+	digest := sha256.Sum256([]byte(filepath.Clean(absolutePath)))
+	return hex.EncodeToString(digest[:]), nil
+}
+
+func automaticBackupPrefix(databaseID string) string {
+	return snapshotFilenamePrefix + databaseID + snapshotFilenameSeparator
+}
+
 // snapshotPath returns the absolute path for a new backup file.
 // fromVersion defaults to "pre-meta" when empty.
-func snapshotPath(backupDir, fromVersion string) string {
+func snapshotPath(backupDir, fromVersion, databaseID string) string {
 	v := fromVersion
 	if v == "" {
 		v = "pre-meta"
 	}
 	v = snapshotVersionComponent(v)
 	ts := time.Now().UTC().Format(snapshotFilenameTimestampFormat)
-	name := snapshotFilenamePrefix + v + snapshotFilenameSeparator + ts + snapshotFilenameSuffix
+	name := automaticBackupPrefix(databaseID) + v + snapshotFilenameSeparator + ts + snapshotFilenameSuffix
 	return filepath.Join(backupDir, name)
 }
 
@@ -219,20 +235,34 @@ func CopySQLiteSnapshotContext(ctx context.Context, source *sqlx.DB, path string
 	return info.Size(), nil
 }
 
-// PruneBackups is the exported alias of pruneBackups, intended for callers
-// outside this package (e.g. internal/system/backups retention tests) that
-// need to verify the auto-snapshot retention policy without copy-pasting
-// the implementation.
+// PruneBackups applies the generic Kandev backup retention policy. Production
+// backup flows should use PruneBackupsWithPrefix to retain only their own files.
 func PruneBackups(dir string, keep int) error {
 	return pruneBackups(dir, keep)
 }
 
-// pruneBackups retains only the keep newest backup files (sorted by mtime)
-// inside dir, deleting everything older. Files are matched by the
-// "kandev-*.db" glob pattern. Non-matching files in the directory are not
-// touched. Errors on individual deletes are silently ignored so a stale
+// PruneBackupsWithPrefix removes the oldest matching Kandev backups beyond
+// keep while leaving backup files owned by other maintenance flows untouched.
+func PruneBackupsWithPrefix(dir, prefix string, keep int) error {
+	if !strings.HasPrefix(prefix, "kandev-") || !strings.HasSuffix(prefix, "-") {
+		return fmt.Errorf("invalid backup filename prefix %q", prefix)
+	}
+	return pruneBackupsWithPrefix(dir, keep, prefix)
+}
+
+func pruneUpgradeBackups(dir string, keep int, databaseID string) error {
+	return pruneBackupsWithPrefix(dir, keep, automaticBackupPrefix(databaseID))
+}
+
+// pruneBackups retains only the keep newest files matching the generic Kandev
+// prefix (sorted by mtime), deleting everything older. Non-matching files are
+// not touched. Errors on individual deletes are silently ignored so a stale
 // permission issue on one file does not block the rest.
 func pruneBackups(dir string, keep int) error {
+	return pruneBackupsWithPrefix(dir, keep, "kandev-")
+}
+
+func pruneBackupsWithPrefix(dir string, keep int, prefix string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return fmt.Errorf("read backup dir %s: %w", dir, err)
@@ -247,7 +277,7 @@ func pruneBackups(dir string, keep int) error {
 		if e.IsDir() {
 			continue
 		}
-		if !strings.HasPrefix(e.Name(), "kandev-") || !strings.HasSuffix(e.Name(), ".db") {
+		if !strings.HasPrefix(e.Name(), prefix) || !strings.HasSuffix(e.Name(), ".db") {
 			continue
 		}
 		info, err := e.Info()

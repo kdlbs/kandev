@@ -22,14 +22,23 @@ const (
 	preMigrationBackupReuseAge   = 24 * time.Hour
 )
 
+// PreMigrationBackupReceiptKey names the upgrade-backup receipt invalidated by
+// Factory Reset before it drops user tables.
+const PreMigrationBackupReceiptKey = preMigrationBackupReceiptKey
+
 type preMigrationBackupReceipt struct {
 	FileName    string    `json:"file_name"`
+	DatabaseID  string    `json:"database_id"`
 	SizeBytes   int64     `json:"size_bytes"`
 	CompletedAt time.Time `json:"completed_at"`
 }
 
 func ensurePreMigrationBackup(ctx context.Context, writer *sqlx.DB, dbPath, backupDir, storedVersion, version string, log *logger.Logger) (*os.File, error) {
-	reusedPath, age, reason, receiptErr := reusablePreMigrationBackup(writer, backupDir, time.Now().UTC())
+	databaseID, err := sqliteDatabaseID(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	reusedPath, age, reason, receiptErr := reusablePreMigrationBackup(writer, backupDir, databaseID, time.Now().UTC())
 	if reusedPath != "" {
 		if log != nil {
 			log.Info("pre-migration backup reused", zap.String("path", reusedPath), zap.Duration("age", age))
@@ -50,12 +59,12 @@ func ensurePreMigrationBackup(ctx context.Context, writer *sqlx.DB, dbPath, back
 		return nil, fmt.Errorf("create backup dir: %w", err)
 	}
 	startup.BeginStep(ctx, startup.StepDatabaseBackup)
-	backup, err := createPreMigrationBackup(ctx, writer, dbPath, backupDir, storedVersion)
+	backup, err := createPreMigrationBackup(ctx, writer, dbPath, backupDir, storedVersion, databaseID)
 	startup.EndStep(ctx, startup.StepDatabaseBackup)
 	if err != nil {
 		return backup.sourceHandle, err
 	}
-	if err := writePreMigrationBackupReceipt(writer, backup.path, backup.size, time.Now().UTC()); err != nil {
+	if err := writePreMigrationBackupReceipt(writer, backup.path, databaseID, backup.size, time.Now().UTC()); err != nil {
 		if log != nil {
 			log.Warn("pre-migration backup receipt write failed", zap.String("path", backup.path), zap.Error(err))
 		}
@@ -72,11 +81,11 @@ func ensurePreMigrationBackup(ctx context.Context, writer *sqlx.DB, dbPath, back
 			zap.Duration("duration", time.Since(started)),
 		)
 	}
-	_ = pruneBackups(backupDir, 2)
+	_ = pruneUpgradeBackups(backupDir, 2, databaseID)
 	return backup.sourceHandle, nil
 }
 
-func reusablePreMigrationBackup(writer *sqlx.DB, backupDir string, now time.Time) (string, time.Duration, string, error) {
+func reusablePreMigrationBackup(writer *sqlx.DB, backupDir, databaseID string, now time.Time) (string, time.Duration, string, error) {
 	value, err := readKey(writer, preMigrationBackupReceiptKey)
 	if err != nil {
 		return "", 0, "receipt_read_failed", err
@@ -90,6 +99,9 @@ func reusablePreMigrationBackup(writer *sqlx.DB, backupDir string, now time.Time
 	}
 	if !validPreMigrationBackupName(receipt.FileName) || receipt.SizeBytes <= 0 || receipt.CompletedAt.IsZero() {
 		return "", 0, "receipt_invalid", nil
+	}
+	if !receiptMatchesDatabase(receipt, databaseID) {
+		return "", 0, "receipt_database_mismatch", nil
 	}
 	age := now.Sub(receipt.CompletedAt)
 	if age < 0 {
@@ -118,6 +130,10 @@ func reusablePreMigrationBackup(writer *sqlx.DB, backupDir string, now time.Time
 	return path, age, "", nil
 }
 
+func receiptMatchesDatabase(receipt preMigrationBackupReceipt, databaseID string) bool {
+	return receipt.DatabaseID == databaseID && strings.HasPrefix(receipt.FileName, automaticBackupPrefix(databaseID))
+}
+
 func validPreMigrationBackupName(name string) bool {
 	return filepath.Base(name) == name &&
 		!strings.ContainsAny(name, `/\`) &&
@@ -126,9 +142,10 @@ func validPreMigrationBackupName(name string) bool {
 		len(name) > len(snapshotFilenamePrefix)+len(snapshotFilenameSuffix)
 }
 
-func writePreMigrationBackupReceipt(writer *sqlx.DB, path string, size int64, completedAt time.Time) error {
+func writePreMigrationBackupReceipt(writer *sqlx.DB, path, databaseID string, size int64, completedAt time.Time) error {
 	receipt := preMigrationBackupReceipt{
 		FileName:    filepath.Base(path),
+		DatabaseID:  databaseID,
 		SizeBytes:   size,
 		CompletedAt: completedAt.UTC(),
 	}

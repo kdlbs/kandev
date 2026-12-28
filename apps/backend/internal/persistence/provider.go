@@ -2,7 +2,6 @@ package persistence
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -72,17 +71,16 @@ func provideSQLite(ctx context.Context, cfg *config.Config, log *logger.Logger, 
 	}
 	reader := sqlx.NewDb(readerConn, "sqlite3")
 
-	pool := db.NewPool(writer, reader)
 	var sourceHandle *os.File
-	closePool := func() error {
-		poolErr := pool.Close()
+	pool := db.NewPoolWithCloseHook(writer, reader, func() error {
 		if sourceHandle == nil {
-			return poolErr
+			return nil
 		}
 		closeErr := sourceHandle.Close()
 		sourceHandle = nil
-		return errors.Join(poolErr, closeErr)
-	}
+		return closeErr
+	})
+	closePool := pool.Close
 
 	// --- meta + backup window ---
 	// Runs before any repository touches the DB so the snapshot is a clean
@@ -140,8 +138,8 @@ func provideSQLite(ctx context.Context, cfg *config.Config, log *logger.Logger, 
 	return pool, cleanup, nil
 }
 
-func createPreMigrationBackup(ctx context.Context, writer *sqlx.DB, dbPath, backupDir, storedVersion string) (preMigrationBackupResult, error) {
-	result := preMigrationBackupResult{path: snapshotPath(backupDir, storedVersion)}
+func createPreMigrationBackup(ctx context.Context, writer *sqlx.DB, dbPath, backupDir, storedVersion, databaseID string) (preMigrationBackupResult, error) {
+	result := preMigrationBackupResult{path: snapshotPath(backupDir, storedVersion, databaseID)}
 	stagingDir, err := os.MkdirTemp(backupDir, bootStagingDirPrefix+"*")
 	if err != nil {
 		return result, fmt.Errorf("create private backup staging directory: %w", err)

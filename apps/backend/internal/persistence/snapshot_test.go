@@ -141,6 +141,39 @@ func TestPruneBackups_BelowThreshold(t *testing.T) {
 	}
 }
 
+func TestPruneBackupsWithPrefixKeepsOtherBackupTypes(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	names := []string{
+		"kandev-pre-maintenance-old.db",
+		"kandev-pre-maintenance-new.db",
+		"kandev-upgrade-database-v1.db",
+		"kandev-pre-reset-20261228.db",
+	}
+	for index, name := range names {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("backup"), 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+		mtime := now.Add(time.Duration(index-4) * time.Hour)
+		if err := os.Chtimes(path, mtime, mtime); err != nil {
+			t.Fatalf("chtimes %s: %v", name, err)
+		}
+	}
+
+	if err := PruneBackupsWithPrefix(dir, "kandev-pre-maintenance-", 1); err != nil {
+		t.Fatalf("prune maintenance backups: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, names[0])); !os.IsNotExist(err) {
+		t.Fatalf("old maintenance backup stat error = %v, want not-exist", err)
+	}
+	for _, name := range names[1:] {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("other or newest backup %q was removed: %v", name, err)
+		}
+	}
+}
+
 // seedBootStaging creates a boot backup staging directory holding one staged
 // file and backdates both by age.
 func seedBootStaging(t *testing.T, backupDir, name string, age time.Duration) string {

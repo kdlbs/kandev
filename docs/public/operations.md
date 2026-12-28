@@ -695,8 +695,17 @@ deletion is needed. Large backlogs take multiple passes; unresolved recovery evi
 and canonical history remain protected.
 
 **Preserve a verified pre-pruning backup before the pruning upgrade.** Removed transport payloads cannot be restored within the live database.
-SQLite version changes create a consistent page-copy snapshot before migration and verify its integrity. Backup copying does not rebuild the database or reclaim free pages; explicit physical compaction remains separate.
-Automatic rotation retains only the newest two snapshots. Copy the verified pre-pruning snapshot outside that directory.
+SQLite upgrade backups are verified when created and can be reused for 24 hours,
+even after the live database changes. The selected snapshot can be nearly 24
+hours old when an upgrade starts. Restoring it discards all database changes
+since it was created, including changes accepted after the upgrade. Take a
+manual backup before a risky upgrade. For the retention rollout, create and
+verify a separate snapshot of the exact pre-pruning database state; the
+automatic upgrade backup does not guarantee that point. Backup copying does
+not rebuild the database or reclaim free pages; explicit physical compaction
+remains separate.
+Automatic upgrade rotation is scoped to the configured database. Copy the
+verified pre-pruning snapshot outside the backup directory.
 PostgreSQL has no automatic upgrade snapshot. Create a `pg_dump` before the upgrade and verify restoration into an isolated database.
 
 The rollout uses two releases. Release N provides format-1 readers, writers, checkpoints, and deletion fences without a collector.

@@ -128,6 +128,110 @@ func TestProvideReusesRecentUpgradeBackup(t *testing.T) {
 	}
 }
 
+func TestProvideReuseReceiptIsScopedToDatabaseInSharedBackupDirectory(t *testing.T) {
+	dir := t.TempDir()
+	backupDir := filepath.Join(dir, "backups")
+	firstPath := filepath.Join(dir, "first.db")
+	secondPath := filepath.Join(dir, "second.db")
+	firstDatabaseID, err := sqliteDatabaseID(firstPath)
+	if err != nil {
+		t.Fatalf("identify first database: %v", err)
+	}
+	seedV0DB(t, firstPath)
+	seedV0DB(t, secondPath)
+
+	firstConfig := &config.Config{HomeDir: dir}
+	firstConfig.Database.Path = firstPath
+	firstConfig.Source = config.ConfigSource{Values: map[string]config.SettingSource{
+		"database.path": config.SourceConfiguration,
+	}}
+	firstLog, _ := backupReuseTestLogger(t)
+	_, firstCleanup, err := Provide(firstConfig, firstLog, "v-first-1")
+	if err != nil {
+		t.Fatalf("first database initial Provide: %v", err)
+	}
+	if err := firstCleanup(); err != nil {
+		t.Fatalf("first database initial cleanup: %v", err)
+	}
+
+	firstWriter := fileSQLiteDB(t, firstPath)
+	if err := WriteVersion(firstWriter, "v-first-1"); err != nil {
+		t.Fatalf("record first database version: %v", err)
+	}
+	firstReceiptValue, err := readKey(firstWriter, preMigrationBackupReceiptKey)
+	if err != nil {
+		t.Fatalf("read first database receipt: %v", err)
+	}
+	if err := firstWriter.Close(); err != nil {
+		t.Fatalf("close first database writer: %v", err)
+	}
+	var firstReceipt preMigrationBackupReceipt
+	if err := json.Unmarshal([]byte(firstReceiptValue), &firstReceipt); err != nil {
+		t.Fatalf("decode first database receipt: %v", err)
+	}
+	firstBackupPath := filepath.Join(backupDir, firstReceipt.FileName)
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(firstBackupPath, old, old); err != nil {
+		t.Fatalf("age first database backup: %v", err)
+	}
+
+	secondWriter := fileSQLiteDB(t, secondPath)
+	if err := EnsureMetaTable(secondWriter); err != nil {
+		t.Fatalf("ensure second database metadata: %v", err)
+	}
+	if err := WriteVersion(secondWriter, "v-second-1"); err != nil {
+		t.Fatalf("seed second database version: %v", err)
+	}
+	if err := secondWriter.Close(); err != nil {
+		t.Fatalf("close second database seed writer: %v", err)
+	}
+	secondConfig := &config.Config{HomeDir: dir}
+	secondConfig.Database.Path = secondPath
+	secondConfig.Source = config.ConfigSource{Values: map[string]config.SettingSource{
+		"database.path": config.SourceConfiguration,
+	}}
+	secondLog, _ := backupReuseTestLogger(t)
+	_, secondCleanup, err := Provide(secondConfig, secondLog, "v-second-2")
+	if err != nil {
+		t.Fatalf("second database initial Provide: %v", err)
+	}
+	if err := secondCleanup(); err != nil {
+		t.Fatalf("second database initial cleanup: %v", err)
+	}
+
+	secondWriter = fileSQLiteDB(t, secondPath)
+	if err := WriteVersion(secondWriter, "v-second-2"); err != nil {
+		t.Fatalf("record second database version: %v", err)
+	}
+	if err := clearPreMigrationBackupReceipt(secondWriter); err != nil {
+		t.Fatalf("clear second database receipt: %v", err)
+	}
+	if err := secondWriter.Close(); err != nil {
+		t.Fatalf("close second database writer: %v", err)
+	}
+	secondLog, _ = backupReuseTestLogger(t)
+	_, secondCleanup, err = Provide(secondConfig, secondLog, "v-second-3")
+	if err != nil {
+		t.Fatalf("second database replacement Provide: %v", err)
+	}
+	if err := secondCleanup(); err != nil {
+		t.Fatalf("second database replacement cleanup: %v", err)
+	}
+
+	if _, err := os.Stat(firstBackupPath); err != nil {
+		t.Fatalf("second database rotation removed first database backup: %v", err)
+	}
+	firstWriter = fileSQLiteDB(t, firstPath)
+	defer func() { _ = firstWriter.Close() }()
+	got, _, reason, err := reusablePreMigrationBackup(firstWriter, backupDir, firstDatabaseID, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("check first database receipt after second database rotation: %v", err)
+	}
+	if got != firstBackupPath {
+		t.Fatalf("first database reusable backup = %q, reason=%q; want %q", got, reason, firstBackupPath)
+	}
+}
+
 // @covers AC-PLATFORM-SQLITE-SNAPSHOT-001.6
 func TestProvideReusesBackupAfterUnrecordedVersion(t *testing.T) {
 	dir := t.TempDir()
@@ -389,6 +493,9 @@ func TestReusablePreMigrationBackupEligibility(t *testing.T) {
 		{name: "path-like name", mutate: func(_ *testing.T, _ string, receipt *preMigrationBackupReceipt) {
 			receipt.FileName = "../kandev-valid.db"
 		}, wantReason: "receipt_invalid"},
+		{name: "another database receipt", mutate: func(_ *testing.T, _ string, receipt *preMigrationBackupReceipt) {
+			receipt.DatabaseID = strings.Repeat("b", snapshotDatabaseIDHexChars)
+		}, wantReason: "receipt_database_mismatch"},
 		{name: "missing backup", mutate: func(t *testing.T, path string, _ *preMigrationBackupReceipt) {
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
@@ -420,10 +527,15 @@ func TestReusablePreMigrationBackupEligibility(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
 			backupDir := filepath.Join(dir, "backups")
+			databasePath := filepath.Join(dir, "state.db")
+			databaseID, err := sqliteDatabaseID(databasePath)
+			if err != nil {
+				t.Fatalf("identify test database: %v", err)
+			}
 			if err := os.MkdirAll(backupDir, 0o755); err != nil {
 				t.Fatalf("mkdir backup dir: %v", err)
 			}
-			backupPath := filepath.Join(backupDir, "kandev-valid.db")
+			backupPath := filepath.Join(backupDir, automaticBackupPrefix(databaseID)+"valid.db")
 			backup := fileSQLiteDB(t, backupPath)
 			backup.MustExec(`CREATE TABLE tasks (id TEXT PRIMARY KEY)`)
 			if err := backup.Close(); err != nil {
@@ -433,11 +545,11 @@ func TestReusablePreMigrationBackupEligibility(t *testing.T) {
 			if err != nil {
 				t.Fatalf("stat backup fixture: %v", err)
 			}
-			receipt := preMigrationBackupReceipt{FileName: filepath.Base(backupPath), SizeBytes: info.Size(), CompletedAt: now.Add(-time.Hour)}
+			receipt := preMigrationBackupReceipt{FileName: filepath.Base(backupPath), DatabaseID: databaseID, SizeBytes: info.Size(), CompletedAt: now.Add(-time.Hour)}
 			if test.mutate != nil {
 				test.mutate(t, backupPath, &receipt)
 			}
-			writer := fileSQLiteDB(t, filepath.Join(dir, "state.db"))
+			writer := fileSQLiteDB(t, databasePath)
 			defer func() { _ = writer.Close() }()
 			if err := ensureMetaTable(writer); err != nil {
 				t.Fatalf("ensure meta table: %v", err)
@@ -456,7 +568,7 @@ func TestReusablePreMigrationBackupEligibility(t *testing.T) {
 				}
 			}
 
-			path, age, reason, err := reusablePreMigrationBackup(writer, backupDir, now)
+			path, age, reason, err := reusablePreMigrationBackup(writer, backupDir, databaseID, now)
 			if test.wantReuse {
 				if err != nil || path != backupPath || age != time.Hour || reason != "" {
 					t.Fatalf("reuse result = (%q, %s, %q, %v), want eligible backup", path, age, reason, err)
@@ -484,7 +596,12 @@ func TestReusablePreMigrationBackupEligibility(t *testing.T) {
 
 // @covers AC-PLATFORM-SQLITE-SNAPSHOT-001.6
 func TestWritePreMigrationBackupReceiptClearsStaleValueOnFailure(t *testing.T) {
-	writer := fileSQLiteDB(t, filepath.Join(t.TempDir(), "state.db"))
+	databasePath := filepath.Join(t.TempDir(), "state.db")
+	databaseID, err := sqliteDatabaseID(databasePath)
+	if err != nil {
+		t.Fatalf("identify test database: %v", err)
+	}
+	writer := fileSQLiteDB(t, databasePath)
 	defer func() { _ = writer.Close() }()
 	if err := ensureMetaTable(writer); err != nil {
 		t.Fatalf("ensure meta table: %v", err)
@@ -494,7 +611,7 @@ func TestWritePreMigrationBackupReceiptClearsStaleValueOnFailure(t *testing.T) {
 	}
 	writer.MustExec(`CREATE TRIGGER reject_backup_receipt BEFORE INSERT ON kandev_meta
 		WHEN NEW.key = 'pre_migration_backup' BEGIN SELECT RAISE(FAIL, 'receipt disabled'); END`)
-	err := writePreMigrationBackupReceipt(writer, filepath.Join(t.TempDir(), "kandev-new.db"), 100, time.Now())
+	err = writePreMigrationBackupReceipt(writer, filepath.Join(t.TempDir(), automaticBackupPrefix(databaseID)+"new.db"), databaseID, 100, time.Now())
 	if err == nil {
 		t.Fatal("receipt write succeeded despite trigger")
 	}

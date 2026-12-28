@@ -28,7 +28,11 @@ func TestPreMigrationBackupCopiesWithoutRebuilding(t *testing.T) {
 	if free == 0 {
 		t.Fatal("fixture has no free pages")
 	}
-	backup, err := createPreMigrationBackup(context.Background(), src, sourcePath, dir, "old")
+	databaseID, err := sqliteDatabaseID(sourcePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup, err := createPreMigrationBackup(context.Background(), src, sourcePath, dir, "old", databaseID)
 	if err != nil {
 		t.Fatal(err)
 	}

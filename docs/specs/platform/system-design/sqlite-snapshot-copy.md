@@ -68,8 +68,10 @@ adoption, and other consumers keep their existing checks. Upgrade backups use th
 comparison below. Preserve
 0600 artifacts, private staging, atomic no-replace installation, cleanup and backup
 rotation. Copy success alone cannot release startup's migration/readiness gate.
-No new schema, settings, runtime flag or backup format is needed. Existing startup
-phase reporting continues; do not invent percentages or ETA from file size.
+No new database schema, settings or runtime flag is needed. The receipt carries a
+database path identity and automatic backup filenames are scoped to that identity;
+the SQLite backup payload remains unchanged. Existing startup phase reporting
+continues; do not invent percentages or ETA from file size.
 
 ## Upgrade backup comparison
 
@@ -96,8 +98,9 @@ integrity_check. A mismatch is an error, never a reason to fall back.
 
 POSIX releases every process lock on a file when any descriptor for it closes.
 Closing a raw source handle while the pool is open would silently drop SQLite's
-locks. Return the source handle to the provider and close it only after the pool
-closes, on both success and error paths.
+locks. The `db.Pool` owns the source handle through its close hook and closes it
+once, after both writer and reader pools close. This also covers Restore, which
+closes the pool directly without calling provider cleanup.
 
 The existing `database.backup` step covers copy and comparison. The completion log
 adds `copy_duration`, `verify_duration` and `verification` (`compare` or
@@ -106,24 +109,39 @@ adds `copy_duration`, `verify_duration` and `verification` (`compare` or
 ## Upgrade backup reuse
 
 After installation and before migrations, write one `kandev_meta` row with key
-`pre_migration_backup`. Its JSON value holds the backup file name, `size_bytes` and
-`completed_at` in UTC. A failed write logs a warning, so the next upgrade makes a
-new backup. The row is absent from its own snapshot, which is harmless: a restored
-database can only refer to an older backup.
+`pre_migration_backup`. Its JSON value holds the backup file name, a hash of the
+configured database path, `size_bytes` and `completed_at` in UTC. A failed write
+logs a warning, so the next upgrade makes a new backup. The row is absent from its
+own snapshot, which is harmless: a restored database can only refer to an older
+backup.
 
 When `shouldBackup` is true, reuse requires all of these conditions:
 
-- The row parses, and its name is a plain `kandev-*.db` base name.
+- The row parses, identifies this configured database, and its name is a plain
+  `kandev-upgrade-<database-id>-*.db` base name.
 - `completed_at` is not in the future and is less than 24 hours old.
 - The file in the current backup directory is regular and has the recorded size.
 - `inspectSQLiteBackupCandidateLightweight` succeeds through an immutable
   read-only connection, so eligibility checks do not create WAL or SHM sidecars
   in the backups directory.
 
-Otherwise create a backup. Log the reason without failing startup. On reuse, skip
-the backup phase and pruning, leave the row unchanged and log
+Otherwise create a backup. Log the reason without failing startup. Reuse does not
+compare the backup with the current database; later writes are absent from that
+restore point. It can be nearly 24 hours old when an upgrade starts, so rolling
+back can lose up to 24 hours of pre-upgrade work. Restoring it later also
+discards every change made since the snapshot, including work accepted after the
+upgrade. Operators should take a manual backup before a risky upgrade. Factory
+Reset clears the receipt before dropping user tables so a later upgrade
+snapshots the rebuilt database. Automatic backup filenames and rotation are
+scoped to the configured database path, so another database sharing the sibling
+directory cannot prune this database's eligible backup.
+
+On reuse, skip the backup phase and pruning, leave the row unchanged and log
 `pre-migration backup reused` with path and age. The 24-hour window is a constant.
 It is measured from the original backup, so consecutive upgrades cannot extend it.
+
+Maintenance backup pruning matches its own `kandev-pre-maintenance-` prefix and
+does not prune automatic upgrade or Factory Reset snapshots.
 
 ## Stored version compatibility
 
@@ -132,8 +150,10 @@ Historical local builds can contain namespaced Git descriptions such as
 `pluginsdk/v0.1.0-16-gbe9d2485554`. Persistence must accept these values without
 changing the metadata or skipping the required upgrade backup.
 
-`snapshotPath` formats the version as one portable filename component before
-it joins the component to the backup directory. Preserve ASCII letters,
+`snapshotPath` prefixes automatic snapshots with `kandev-upgrade-`, the full
+database path identity hash, the sanitized version component and a UTC timestamp.
+It formats the version as one portable filename component before it joins the
+component to the backup directory. Preserve ASCII letters,
 digits, dots, underscores, hyphens and plus signs. Replace every other
 character with an underscore. The empty version keeps the `pre-meta` fallback.
 Reserve eight bytes for SQLite's `-journal` sidecar suffix. Bound the database
@@ -143,7 +163,8 @@ For an oversized version component, keep
 a readable prefix and append a short SHA-256 digest of the original version.
 The stored value remains unchanged, and atomic no-replace publication still
 protects against any collision.
-The `kandev-` prefix, UTC timestamp and `.db` suffix remain unchanged.
+The `kandev-upgrade-<database-id>-` prefix, UTC timestamp and `.db` suffix remain
+unchanged. Rotation selects only files with the current database identity.
 
 The result remains a direct child of the backup directory on Linux, macOS
 and Windows. A separator or traversal-shaped version cannot create a nested

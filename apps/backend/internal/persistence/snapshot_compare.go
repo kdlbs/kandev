@@ -1,6 +1,7 @@
 package persistence
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -104,6 +105,9 @@ func compareSQLiteCopy(ctx context.Context, sourcePath, copyPath string, pageSiz
 		if err := readSQLiteComparisonBlock(copyFile, copyBlock[:length], offset); err != nil {
 			return source, fmt.Errorf("read SQLite comparison copy at byte %d: %w", offset, err)
 		}
+		if bytes.Equal(sourceBlock[:length], copyBlock[:length]) {
+			continue
+		}
 		if mismatch := firstSQLiteCopyDifference(sourceBlock[:length], copyBlock[:length], offset, pageSize); mismatch >= 0 {
 			return source, fmt.Errorf("SQLite snapshot differs from source at byte %d", mismatch)
 		}
@@ -150,8 +154,8 @@ func sqliteCopyDifferenceExempt(position, lockPageStart, lockPageEnd int64) bool
 		position >= lockPageStart && position < lockPageEnd
 }
 
-// createPreMigrationBackup's caller owns sourceHandle until after the SQLite
-// pool closes; the rest of the result records the copy and verification split.
+// createPreMigrationBackup transfers sourceHandle to the pool close hook, which
+// releases it after both SQLite connection pools close.
 type preMigrationBackupResult struct {
 	path           string
 	size           int64
