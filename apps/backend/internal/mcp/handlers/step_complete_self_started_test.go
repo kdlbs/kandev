@@ -212,6 +212,7 @@ func TestSelfStartedOwnerRefusals(t *testing.T) {
 		now := time.Now().UTC()
 		require.NoError(t, f.repo.CreateTaskSession(t.Context(), &models.TaskSession{
 			ID: "peer", TaskID: "task", State: models.TaskSessionStateRunning, StartedAt: now, UpdatedAt: now,
+			Metadata: map[string]any{models.SessionMetaKeyAdHoc: true},
 		}))
 		f.wake(t, "text")
 		require.Equal(t, ws.ErrorCodeInternalError, f.signal(t, "peer", selfStartedPrompt)["code"])

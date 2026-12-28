@@ -25,6 +25,7 @@ var ErrInvalidInitialPromptSubmission = errors.New("invalid initial prompt submi
 // task's first prompt after a startup failure. Attachment bytes and inline data
 // are intentionally excluded.
 type InitialPromptSubmission struct {
+	DirectPrompt             bool                   `json:"direct_prompt,omitempty"`
 	Version                  int                    `json:"version"`
 	Content                  string                 `json:"content"`
 	PlanMode                 bool                   `json:"plan_mode"`

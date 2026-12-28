@@ -215,3 +215,29 @@ func assertTurnStartProfileFailurePreserved(
 	projected.mu.Unlock()
 	require.NotContains(t, reviewWrites, v1.TaskStateReview, "failed profile preparation must not publish a Review projection")
 }
+
+func TestAdHocTurnStart(t *testing.T) {
+	for _, engine := range []bool{false, true} {
+		f := newSpawnBindingFixture(t)
+		helper := adHocPeer(t, f)
+		f.source.Events.OnTurnStart = []wfmodels.OnTurnStartAction{{Type: wfmodels.OnTurnStartMoveToNext}}
+		delivered := managedPromptDelivery(t, f)
+		if engine {
+			f.svc.SetWorkflowStepGetter(f.stepGetter)
+		} else {
+			f.svc.workflowEngine = nil
+		}
+		_, err := f.svc.processOnTurnStartAdmission(t.Context(), "t1", helper.ID, true)
+		require.NoError(t, err)
+		requireManagedPrompt(t, delivered)
+		task, err := f.repo.GetTask(t.Context(), "t1")
+		require.NoError(t, err)
+		require.Equal(t, "step-b", task.WorkflowStepID)
+		route, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+		require.True(t, ok)
+		require.Equal(t, f.current.ID, route.DestinationID)
+		session, err := f.repo.GetTaskSession(t.Context(), helper.ID)
+		require.NoError(t, err)
+		require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	}
+}

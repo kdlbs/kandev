@@ -752,6 +752,10 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 			)
 			return
 		}
+		if currentSession.IsAdHoc() && targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
+			s.launchProcessOnEnter(withoutWorkflowProfileSwitchGuard(context.WithoutCancel(ctx)), taskID, currentSession, targetStep, task.Description, task.WorkflowStepTransitionID, fromStep, nil)
+			return
+		}
 		effectiveSession, _, prepareErr := s.prepareWorkflowStepSession(
 			ctx, taskID, currentSession, targetStep, fromStep,
 		)
@@ -768,7 +772,9 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 			)
 			return
 		}
-		markWorkflowTurnStartRecipient(ctx, effectiveSession.ID)
+		if !currentSession.IsAdHoc() {
+			markWorkflowTurnStartRecipient(ctx, effectiveSession.ID)
+		}
 		s.reportWorkflowTurnStartPreparationError(
 			ctx,
 			taskID,
@@ -1349,7 +1355,7 @@ func (s *Service) handleTaskQueuePromotedWithAutoStartOnCreateClaimed(ctx contex
 		restoreCreateIntent()
 		return
 	}
-	session, sessionErr := s.repo.GetActiveTaskSessionByTaskID(ctx, task.ID)
+	session, sessionErr := s.activeWorkflowSession(ctx, task, queuePromotionSourceStep(task))
 	if errors.Is(sessionErr, models.ErrTaskSessionNotFound) {
 		// Queued tasks deliberately have no session until promotion. Continue
 		// into the no-session destination-entry path so deferred auto-start can run.
@@ -1881,7 +1887,7 @@ func (s *Service) recoverTaskLifecycleAttempt(ctx context.Context, taskID string
 
 func (s *Service) recoverQueuedMoveExit(ctx context.Context, task *models.Task) bool {
 	sourceStepID := queuedMoveExitSourceStep(task)
-	session, err := s.repo.GetActiveTaskSessionByTaskID(ctx, task.ID)
+	session, err := s.activeWorkflowSession(ctx, task, sourceStepID)
 	if sourceStepID == "" || err != nil || session == nil || s.workflowStepGetter == nil {
 		return false
 	}
@@ -1904,7 +1910,7 @@ func (s *Service) recoverManualMoveLifecycle(ctx context.Context, task *models.T
 	if sourceStepID == "" {
 		return false
 	}
-	session, err := s.repo.GetActiveTaskSessionByTaskID(ctx, task.ID)
+	session, err := s.activeWorkflowSession(ctx, task, sourceStepID)
 	if err != nil {
 		return false
 	}
@@ -2408,7 +2414,7 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 			}
 			return
 		}
-		if len(sessions) > 0 {
+		if models.HasWorkflowSession(sessions) {
 			s.completeAutoStartOnCreate(ctx, task.ID, eventName)
 			return
 		}
@@ -4482,6 +4488,16 @@ func (s *Service) prepareWorkflowStepSession(
 		return nil, false, fmt.Errorf("workflow step is nil")
 	}
 	ctx = withWorkflowMetaCache(ctx)
+	if session.IsAdHoc() {
+		managed, err := s.workflowSessionForTrigger(ctx, taskID, sourceStep)
+		if err != nil {
+			return nil, false, err
+		}
+		if managed == nil {
+			return nil, false, fmt.Errorf("no managed conversation available for step %s", step.ID)
+		}
+		session = managed
+	}
 	if step.SessionTarget != nil {
 		return s.prepareExplicitWorkflowSession(ctx, taskID, session, step, sourceStep, entryIDs...)
 	}
@@ -5006,6 +5022,25 @@ func (s *Service) processOnEnterWithCompletion(
 	ctx = context.WithoutCancel(ctx)
 	// One GetWorkflowMeta read shared by profile resolution and prompt build.
 	ctx = withWorkflowMetaCache(ctx)
+	if session.IsAdHoc() {
+		managed, err := s.workflowSessionForTrigger(ctx, taskID, sourceStep)
+		if err != nil {
+			s.logger.Warn("failed to resolve workflow recipient", zap.Error(err))
+			complete(false)
+			return
+		}
+		if managed == nil {
+			task, loadErr := s.repo.GetTask(ctx, taskID)
+			if loadErr != nil || task == nil || task.WorkflowStepID != step.ID || !s.workflowEntryDispatchIsCurrentForSession(ctx, taskID, "", step, transitionID) {
+				complete(false)
+				return
+			}
+			s.autoStartTaskForLoadedStep(ctx, task, step, events.TaskMoved, false, transitionID, false)
+			complete(false)
+			return
+		}
+		session = managed
+	}
 	if !s.workflowEntryDispatchIsCurrentForSession(ctx, taskID, session.ID, step, transitionID) {
 		complete(false)
 		return
@@ -8293,6 +8328,13 @@ func (s *Service) resolveSessionMCPSupport(ctx context.Context, session *models.
 // This is called before transitioning to the next step. Only side-effect actions
 // are supported (no transitions — those are decided by on_turn_complete).
 func (s *Service) processOnExit(ctx context.Context, taskID string, session *models.TaskSession, step *wfmodels.WorkflowStep) {
+	if session.IsAdHoc() {
+		managed, err := s.workflowSessionForTrigger(ctx, taskID, step)
+		if err != nil || managed == nil {
+			return
+		}
+		session = managed
+	}
 	if len(step.Events.OnExit) == 0 {
 		return
 	}
@@ -9359,13 +9401,12 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		s.processOnExit(ctx, taskID, session, fromStep)
 	}
 
-	// A ResultHolder is only attached when this transition will actually
-	// trigger on_enter (triggerOnEnter) — an on_turn_start transition never
-	// reaches launchProcessOnEnter below, and a guarded decision is dispatched
-	// through the repository's session-independent step-entry path.
+	// An independent Chat send stays on its own tab. If it moves the task
+	// into an auto-start step, dispatch separately using the committed entry.
+	independentStart := mode == transitionLifecycleOnTurnStart && session.IsAdHoc() && targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent)
 	var stepEntry *stepentry.AllocationResult
 	applyCtx := ctx
-	if mode == transitionLifecycleWithOnEnter {
+	if mode == transitionLifecycleWithOnEnter || independentStart {
 		stepEntry = &stepentry.AllocationResult{}
 		applyCtx = stepentry.WithResultHolder(applyCtx, stepEntry)
 	}
@@ -9459,6 +9500,10 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		return true
 	}
 	if mode == transitionLifecycleOnTurnStart {
+		if independentStart {
+			s.launchProcessOnEnter(withoutWorkflowProfileSwitchGuard(context.WithoutCancel(ctx)), taskID, session, targetStep, taskDescription, stepEntry.TransitionID, fromStep, onEnterComplete)
+			return true
+		}
 		// on_turn_start transitions: user is about to send a message, no
 		// on_enter needed. We still need to switch the agent profile if the
 		// target step requires a different one — the next prompt should go
@@ -9475,7 +9520,9 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 			s.reportWorkflowTurnStartPreparationError(ctx, taskID, session.ID, err)
 			return false
 		}
-		markWorkflowTurnStartRecipient(ctx, effectiveSession.ID)
+		if !session.IsAdHoc() {
+			markWorkflowTurnStartRecipient(ctx, effectiveSession.ID)
+		}
 		if err := s.prepareWorkflowTurnStartSessionState(ctx, taskID, effectiveSession.ID); err != nil {
 			s.reportWorkflowTurnStartPreparationError(ctx, taskID, effectiveSession.ID, err)
 			return false

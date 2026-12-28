@@ -2220,6 +2220,15 @@ func (s *Service) executeQueuedMessageWithReservation(
 	var preparedPromptContent *string
 	moveInstructions, _ := queuedMsg.Metadata[metaKeyWorkflowMoveInstructions].(bool)
 	if isQueuedWorkflowAutoStart(queuedMsg) || moveInstructions {
+		recipient, loadErr := s.repo.GetTaskSession(promptCtx, queuedMsg.SessionID)
+		if loadErr != nil || recipient == nil || recipient.IsAdHoc() {
+			allowFollowupDrain = false
+			if loadErr == nil {
+				loadErr = messagequeue.ErrSessionIdentityMismatch
+			}
+			s.finishQueuedMessageExecution(promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation, lifecyclePrompt, false, false, loadErr)
+			return
+		}
 		passthrough := (s.agentManager != nil && s.agentManager.IsPassthroughSession(promptCtx, queuedMsg.SessionID)) ||
 			s.resolveIsPassthroughForLaunch(promptCtx, queuedMsg.SessionID)
 		// Resolve workflow aliases at the drain boundary, before persistence.

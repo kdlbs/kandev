@@ -506,7 +506,7 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 	// This ensures sessions created via the kanban card (which doesn't send workflow_step_id)
 	// inherit the task's step and participate in workflow events.
 	dbTask, dbTaskErr := s.repo.GetTask(ctx, taskID)
-	if workflowStepID == "" {
+	if workflowStepID == "" && ctx.Value(adHocPrepareKey{}) != true {
 		if dbTaskErr != nil {
 			s.logger.Warn("failed to fetch task for workflow step fallback",
 				zap.String("task_id", taskID),
@@ -691,8 +691,10 @@ func withInitialPromptPreview(ctx context.Context, preview *models.InitialPrompt
 // preparedSessionSeedFromContext snapshots the initial prompt state before
 // session persistence. Validation happens here so a malformed submission
 // cannot reach the session transaction.
+type adHocPrepareKey struct{}
+
 func preparedSessionSeedFromContext(ctx context.Context) (*models.PreparedSessionSeed, error) {
-	seed := &models.PreparedSessionSeed{}
+	seed := &models.PreparedSessionSeed{AdHoc: ctx.Value(adHocPrepareKey{}) == true}
 	if preview, ok := ctx.Value(initialPromptPreviewContextKey{}).(*models.InitialPromptPreview); ok {
 		seed.InitialPromptPreview = preview
 	}
@@ -887,6 +889,7 @@ func (s *Service) startCreatedSessionWithComposedPromptAndLifecycleOwnership(
 }
 
 type startCreatedSessionOptions struct {
+	adHoc                          bool
 	lifecycleLockHeld              bool
 	onQuickChatStartAttemptClaimed func(string)
 	refuseIfAgentRunning           bool
@@ -1032,6 +1035,10 @@ func (s *Service) startCreatedSession(
 	}
 
 	startPayload := seam2StartCreatedPayload(sessionID, agentProfileID, prompt, skipMessageRecord, planMode, autoStart, attachments, references, promptReferenceContext, options)
+	direct := session.IsAdHoc() || options.adHoc
+	if direct {
+		startPayload["ad_hoc"] = true
+	}
 	startPayload = s.enrichCeilingLaunchPayload(ctx, taskID, sessionID, startPayload)
 	seam2Res, deferred, err := s.admitOrDeferSeam2(ctx, taskID, sessionID, ceilingClaimedReplayOrigin(ctx, taskID, origin), startPayload)
 	if err != nil {
@@ -1061,7 +1068,9 @@ func (s *Service) startCreatedSession(
 	// inherits the workflow's default agent. resolveEffectiveAgentProfile keeps
 	// the caller profile only when neither a step override nor a workflow
 	// default applies; either of those overrides a non-empty caller.
-	effectiveProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, "", effectiveProfileID)
+	if !direct {
+		effectiveProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, "", effectiveProfileID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1129,7 +1138,7 @@ func (s *Service) startCreatedSession(
 	}
 
 	effectivePrompt := prompt
-	if effectivePrompt == "" && !options.skipTaskDescriptionFallback {
+	if !direct && effectivePrompt == "" && !options.skipTaskDescriptionFallback {
 		effectivePrompt = task.Description
 	}
 
@@ -1150,6 +1159,9 @@ func (s *Service) startCreatedSession(
 		return nil, fmt.Errorf("failed to reload session: %w", err)
 	}
 	if session.State == models.TaskSessionStateCompleted {
+		if direct {
+			return nil, executor.ErrSessionStateChangedBeforeStart
+		}
 		activeSession, activeErr := s.repo.GetActiveTaskSessionByTaskID(ctx, taskID)
 		if activeErr != nil || activeSession == nil {
 			return nil, fmt.Errorf("session was switched but no active session found: %w", activeErr)
@@ -1193,9 +1205,13 @@ func (s *Service) startCreatedSession(
 	}
 	planModeActive := planMode
 	if !options.promptAlreadyComposed {
+		promptStepID := dbTask.WorkflowStepID
+		if direct {
+			promptStepID = ""
+		}
 		var generatedPromptReferenceContext string
 		effectivePrompt, planModeActive, generatedPromptReferenceContext = s.applyWorkflowAndPlanModeWithPromptContextOptions(
-			ctx, effectivePrompt, taskID, sessionID, dbTask.WorkflowStepID,
+			ctx, effectivePrompt, taskID, sessionID, promptStepID,
 			planMode, task.IsEphemeral, session.IsPassthrough, workflowPromptOptions{
 				trustedPromptContext:     promptReferenceContext,
 				promptReferencesPrepared: options.promptReferencesPrepared,
@@ -1254,7 +1270,7 @@ func (s *Service) startCreatedSession(
 		retryPrompt = options.retryPrompt
 	}
 	s.rememberTurnPromptWithAccepted(
-		sessionID, retryPrompt, "", planMode, attachments, options.deliveryMessageID, nil,
+		sessionID, retryPrompt, "", planMode, attachments, options.deliveryMessageID, nil, direct,
 	)
 
 	mcpMode := ""
@@ -1826,6 +1842,7 @@ func (s *Service) StartTaskWithLaunchContext(
 // some callers supply. Keeping them in one struct avoids growing startTask's
 // already long positional parameter list for every new orthogonal concern.
 type startTaskOptions struct {
+	AdHoc                bool
 	reusePreparedPrimary bool
 	// onAccepted reports that every synchronous check passed and the session
 	// exists. Later errors are recorded on that session.
@@ -1999,10 +2016,20 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	if retryLaunchInContext(ctx) == nil && s.automationOwnsRetrySession(ctx, taskID, "") {
 		return nil, automation.ErrRetryLaunchUncertain
 	}
-	if retryLaunchInContext(ctx) != nil {
+	opts.AdHoc = opts.AdHoc || opts.PreserveWorkflowSourceBinding
+	if opts.AdHoc {
+		opts.ProfileExplicit = true
+		ctx = context.WithValue(ctx, adHocPrepareKey{}, true)
+	}
+	var directSubmission *models.InitialPromptSubmission
+	if retryLaunchInContext(ctx) != nil || (opts.AdHoc && (prompt != "" || len(attachments) > 0)) {
 		submission, err := models.NewInitialPromptSubmission(prompt, planMode, attachments)
 		if err != nil {
 			return nil, err
+		}
+		if opts.AdHoc {
+			submission.DirectPrompt = true
+			directSubmission = submission
 		}
 		ctx = withInitialPromptSubmission(ctx, submission)
 	}
@@ -2046,7 +2073,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	// exactly as supplied, in which case the step's pin is never consulted and
 	// must not gate this preflight either.
 	preflightProfileID := agentProfileID
-	if !opts.ProfileExplicit || agentProfileID == "" {
+	if !opts.AdHoc && (!opts.ProfileExplicit || agentProfileID == "") {
 		var err error
 		preflightProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID)
 		if err != nil {
@@ -2151,7 +2178,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	// bound to its current step. Resolve that canonical step before profile
 	// selection and launch-layer session configuration so a start-step rule is
 	// applied before the first prompt as well.
-	if workflowSessionConfigStepID == "" {
+	if workflowSessionConfigStepID == "" && !opts.AdHoc {
 		if dbTask, taskErr := s.repo.GetTask(ctx, taskID); taskErr != nil {
 			s.logger.Warn("failed to fetch task for workflow step fallback",
 				zap.String("task_id", taskID), zap.Error(taskErr))
@@ -2271,7 +2298,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 
 	// A move that skips the step prompt also skips the task description fallback.
 	effectivePrompt := prompt
-	if effectivePrompt == "" && (opts.EntryOptions == nil || !opts.EntryOptions.SkipStepPrompt) {
+	if !opts.AdHoc && effectivePrompt == "" && (opts.EntryOptions == nil || !opts.EntryOptions.SkipStepPrompt) {
 		effectivePrompt = task.Description
 	}
 
@@ -2340,6 +2367,15 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 			return nil, err
 		}
 		defer releasePrepared()
+		if sessionID != "" && directSubmission != nil {
+			stored, claimErr := s.repo.SetSessionMetadataKeyIfAbsent(ctx, sessionID, models.SessionMetaKeyInitialPromptSubmission, directSubmission)
+			if claimErr != nil {
+				return nil, claimErr
+			}
+			if !stored {
+				sessionID = ""
+			}
+		}
 		reusedSpawnPrimary = sessionID != "" && opts.PreserveWorkflowSourceBinding
 	}
 	if sessionID == "" {
@@ -2535,7 +2571,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 
 	// Cache the raw prompt so a transient-provider-error (529) retry can
 	// re-drive this first turn — initial launches bypass PromptTask.
-	s.rememberTurnPrompt(sessionID, prompt, "", planMode, attachments)
+	s.rememberTurnPromptWithAccepted(sessionID, prompt, "", planMode, attachments, "", nil, opts.AdHoc)
 
 	// Bind runtime credentials to this session before dispatch; a failed refresh
 	// settles the owned turn and session without launching the captured token.
@@ -2565,6 +2601,20 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 	if err := s.configureRetryInitialLaunch(ctx, sessionID, initialTurnID, &launchOptions); err != nil {
 		return nil, failPreparedLaunch(err)
+	}
+	if directSubmission != nil && retryLaunchInContext(ctx) == nil {
+		before, accepted, callbackErr := s.initialSubmissionDispatchCallbacks(ctx, taskID, sessionID, prompt, planMode, attachments)
+		if callbackErr != nil || before == nil {
+			if initialTurnCreated {
+				s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, initialTurnID)
+			}
+			if callbackErr == nil {
+				callbackErr = ErrInitialSubmissionAcceptanceUncertain
+			}
+			return nil, failPreparedLaunch(callbackErr)
+		}
+		launchOptions.BeforeInitialPromptDispatch = func(_ context.Context, id, _ string, _ []v1.MessageAttachment) error { return before(id) }
+		launchOptions.OnInitialPromptAccepted = accepted
 	}
 	if opts.onAccepted != nil {
 		if err := opts.onAccepted(sessionID, agentProfileID); err != nil {
@@ -8554,7 +8604,7 @@ func (s *Service) prepareModelSwitchGuard(
 		}
 		s.rememberTurnPromptWithAccepted(
 			sessionID, retryPrompt, model, planMode, attachments,
-			options.deliveryMessageID, options.onAccepted,
+			options.deliveryMessageID, options.onAccepted, session.IsAdHoc(),
 		)
 	}
 	requiresModelSwitch := modelSwitchRequired(session, model)

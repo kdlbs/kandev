@@ -86,6 +86,9 @@ func (s *Service) legacyInitialSubmissionSource(
 	ctx context.Context,
 	session *models.TaskSession,
 ) (*models.InitialPromptSubmission, bool, error) {
+	if session.IsAdHoc() {
+		return nil, false, nil
+	}
 	preview, found, err := loadInitialPromptPreview(session.Metadata)
 	if err != nil {
 		return nil, false, ErrInitialSubmissionUnavailable
@@ -203,7 +206,7 @@ func loadInitialPromptPreview(metadata map[string]interface{}) (*models.InitialP
 
 func sameInitialSubmissionSource(left, right *models.InitialPromptSubmission) bool {
 	if left == nil || right == nil || left.Version != right.Version || left.Content != right.Content ||
-		left.PlanMode != right.PlanMode || left.InlineAttachmentCount != right.InlineAttachmentCount ||
+		left.DirectPrompt != right.DirectPrompt || left.PlanMode != right.PlanMode || left.InlineAttachmentCount != right.InlineAttachmentCount ||
 		len(left.Attachments) != len(right.Attachments) {
 		return false
 	}
@@ -306,6 +309,9 @@ func (s *Service) initialSubmissionDispatchCallbacks(
 		return nil, nil, nil
 	}
 	candidate, candidateErr := models.NewInitialPromptSubmission(prompt, planMode, attachments)
+	if candidate != nil {
+		candidate.DirectPrompt = submission.DirectPrompt
+	}
 	if candidateErr != nil || !sameInitialSubmissionSource(submission, candidate) {
 		return nil, nil, nil
 	}

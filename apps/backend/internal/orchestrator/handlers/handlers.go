@@ -160,6 +160,12 @@ func (h *Handlers) wsLaunchSession(ctx context.Context, msg *ws.Message) (*ws.Me
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "task_id is required", nil)
 	}
 
+	if req.AdHoc {
+		var fields map[string]json.RawMessage
+		if err := msg.ParsePayload(&fields); err != nil || fields["recovery_action"] != nil || req.ValidateAdHoc() != nil {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, orchestrator.ErrInvalidAdHocLaunch.Error(), nil)
+		}
+	}
 	resp, err := h.service.LaunchSession(ctx, &req)
 	if err != nil {
 		if code := policy.ErrorCode(err); code != "" {

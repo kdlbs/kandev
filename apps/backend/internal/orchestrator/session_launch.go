@@ -204,6 +204,7 @@ type continuationCheckpoint struct {
 
 // LaunchSessionRequest is the unified request for session.launch.
 type LaunchSessionRequest struct {
+	AdHoc bool `json:"ad_hoc,omitempty"`
 	// reusePreparedPrimary is reserved for the recorded dependency launch consumer.
 	reusePreparedPrimary   bool
 	transientLaunchFailure *transientLaunchFailureIdentity
@@ -458,6 +459,20 @@ func IsWorkflowSwitchLaunchSuperseded(err error) bool {
 	return executor.IsSessionStateSwitched(err)
 }
 
+var ErrInvalidAdHocLaunch = errors.New("ad_hoc requires a user start or prepare without session, workflow or recovery options")
+
+func (req *LaunchSessionRequest) ValidateAdHoc() error {
+	if !req.AdHoc {
+		return nil
+	}
+	intent := ResolveIntent(req)
+	if (intent != IntentStart && intent != IntentPrepare) || req.SessionID != "" || req.WorkflowStepID != "" ||
+		req.AutoStart || req.RecoveryAction != "" || (req.ActivationSource != "" && req.ActivationSource != LaunchActivationSourceUserAction) {
+		return ErrInvalidAdHocLaunch
+	}
+	return nil
+}
+
 func (s *Service) prepareLaunchRequest(
 	ctx context.Context,
 	req *LaunchSessionRequest,
@@ -467,6 +482,9 @@ func (s *Service) prepareLaunchRequest(
 	}
 	ctx = worktree.WithRecoveryLifecycleContext(ctx, s.recoveryLifecycleContext())
 	req.Prompt = strings.TrimSpace(req.Prompt)
+	if err := req.ValidateAdHoc(); err != nil {
+		return nil, "", err
+	}
 	if err := validateLaunchActivationSource(req.ActivationSource); err != nil {
 		return nil, "", err
 	}
@@ -1093,7 +1111,10 @@ func (s *Service) launchPrepare(ctx context.Context, req *LaunchSessionRequest) 
 	ctx = models.WithExplicitManualCreation(ctx, manualTaskID)
 	prepareCtx := withInitialPromptPreview(ctx, req.InitialPromptPreview)
 	prepareCtx = withInitialPromptSubmission(prepareCtx, req.InitialPromptSubmission)
-	if s.shouldUpgradePassthroughPrepare(ctx, req) {
+	if req.AdHoc {
+		prepareCtx = context.WithValue(prepareCtx, adHocPrepareKey{}, true)
+	}
+	if !req.AdHoc && s.shouldUpgradePassthroughPrepare(ctx, req) {
 		return s.launchStart(prepareCtx, req)
 	}
 	sessionID, err := s.PrepareTaskSession(
@@ -1170,6 +1191,7 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 		req.ExecutorProfileID, req.Priority, req.Prompt,
 		req.WorkflowStepID, req.PlanMode, autoStart, req.Attachments,
 		startTaskOptions{
+			AdHoc:                         req.AdHoc,
 			ProfileExplicit:               req.ProfileExplicit,
 			SpawnOrigin:                   req.SpawnOrigin,
 			Origin:                        agentLaunchOrigin(req),
