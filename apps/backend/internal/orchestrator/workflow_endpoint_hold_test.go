@@ -65,9 +65,13 @@ func newWorkflowEndpointHoldFixture(t *testing.T) (
 
 	step := &wfmodels.WorkflowStep{
 		ID: stepID, WorkflowID: "wf1", Name: "Held step", AutoAdvanceRequiresSignal: true,
+		Events: wfmodels.StepEvents{OnTurnComplete: []wfmodels.OnTurnCompleteAction{{Type: wfmodels.OnTurnCompleteMoveToNext}}},
 	}
 	steps := newMockStepGetter()
 	steps.steps[stepID] = step
+	steps.steps["workflow-endpoint-hold-next"] = &wfmodels.WorkflowStep{
+		ID: "workflow-endpoint-hold-next", WorkflowID: "wf1", Position: 1,
+	}
 	tasks := newMockTaskRepo()
 	tasks.tasks[taskID] = &v1.Task{
 		ID: taskID, WorkflowID: "wf1", WorkspaceID: "ws1", Title: "Workflow endpoint hold",
