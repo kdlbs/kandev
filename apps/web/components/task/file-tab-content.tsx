@@ -13,6 +13,7 @@ import { getFileCategory, getFilePreviewKind } from "@/lib/utils/file-types";
 import { getSessionWorkspacePath } from "@/lib/session-workspace-path";
 import { FileViewerExternalLink } from "./file-viewer-header";
 import { getFileTabKey } from "./task-center-panel-file-tabs";
+import { usePluginRegistry } from "@/lib/plugins/registry";
 
 function resolveTabCategory(
   tab: OpenFileTab,
@@ -48,6 +49,8 @@ export function FileTabContent({
   onFileDelete: (path: string, repo?: string) => void;
   onTogglePreview?: () => void;
 }) {
+  // Subscribe so a viewer that registers after restoration replaces the too-large screen.
+  usePluginRegistry();
   const category = resolveTabCategory(tab);
   const previewKind = getFilePreviewKind(tab.path, !!tab.isBinary);
   const workspacePath = getSessionWorkspacePath(activeSession);

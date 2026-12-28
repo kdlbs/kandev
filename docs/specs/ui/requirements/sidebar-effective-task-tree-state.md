@@ -80,6 +80,9 @@ collapsed group does not look finished.
 - **AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.6:** Desktop and phone sidebars shall show the same
   cue without changing row height or alignment. With reduced motion the ring shall be static, and
   hidden rows shall pause it under the persistent status motion contract.
+- **AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-002.7:** Phone plugin groups shall apply the same
+  activity rule to nested parent rows. If running state is unknown in local data, the cue shall
+  use authoritative server results rather than counting the unknown task as stopped.
 
 ## Out of scope
 

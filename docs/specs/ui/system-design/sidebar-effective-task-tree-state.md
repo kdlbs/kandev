@@ -88,10 +88,12 @@ them in the existing `page_subtask_walk` using `sidebarRunningFlagExpression`. T
 cycle handling, and the legacy session fallback identical to running-first sorting. Evaluate the
 flag once per distinct walked task. The HTTP page and the boot payload both carry the field.
 
-The local page evaluator computes the same count from its complete task scope. The shared
-conformance fixture covers both. A missing value means zero. Phone facet grouping recomputes
-the count for its own sections, as it does for `subtaskCount`. When descendants are collapsed or on
-another page, it keeps the server count so the cue does not disappear.
+The local page evaluator computes the same count when the covered task scope includes running
+state. Use a valid summary flag first, preserve the normal server query when that authority is
+missing, and reuse its session fallback. Keep known false distinct from missing data. The shared
+conformance fixture covers both paths. Phone facet grouping recomputes the count for every row in
+each section, including intermediate parents. When descendants are collapsed or on another page,
+it keeps the authoritative count available for that row.
 
 **Refresh.** A summary change that alters the running flag already refreshes the page query. Reuse
 that path; add no polling or event. Counts converge on the normal refresh cadence.

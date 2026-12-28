@@ -9,26 +9,53 @@ import {
   checkWorkspaceFileDownload,
   workspaceFileDownloadUrl,
 } from "@/lib/api/domains/workspace-file-api";
+import { ApiError } from "@/lib/api/client";
 import { fileBasename, triggerUrlDownload } from "@/lib/utils/file-download";
+import { downloadBoundedWorkspaceFile } from "@/lib/utils/workspace-file-fallback-download";
+import { tooLargeFileState } from "@/lib/plugins/file-viewer-selection";
 import { useToast } from "@/components/toast-provider";
 import { useAppStoreApi } from "@/components/state-provider";
 import { captureTabletFileDeletion } from "@/lib/state/tablet-file-authority";
 
 const ERROR_VARIANT = "error" as const;
 
-/** Hand one workspace file to the browser's download manager, unless it cannot start. */
+export type WorkspaceDownloadOutcome = "started" | "read" | "too-large" | "failed";
+
+/**
+ * Hand one workspace file to the browser's download manager. The checked ETag pins
+ * the version the browser downloads. A helper that predates the streaming route
+ * gets the bounded read instead, and an over-limit file reports the helper update.
+ */
 export async function downloadWorkspaceFile(
   sessionId: string,
   path: string,
   repo?: string,
-): Promise<boolean> {
+): Promise<WorkspaceDownloadOutcome> {
+  let version: string | null;
   try {
-    await checkWorkspaceFileDownload(sessionId, path, repo);
-  } catch {
-    return false;
+    ({ version } = await checkWorkspaceFileDownload(sessionId, path, repo));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 501)
+      return readBoundedWorkspaceFile(sessionId, path, repo);
+    return "failed";
   }
-  triggerUrlDownload(workspaceFileDownloadUrl(sessionId, path, repo), fileBasename(path));
-  return true;
+  triggerUrlDownload(workspaceFileDownloadUrl(sessionId, path, repo, version), fileBasename(path));
+  return "started";
+}
+
+async function readBoundedWorkspaceFile(
+  sessionId: string,
+  path: string,
+  repo?: string,
+): Promise<"read" | "too-large" | "failed"> {
+  const client = getWebSocketClient();
+  if (!client) return "failed";
+  try {
+    await downloadBoundedWorkspaceFile(client, sessionId, path, repo);
+    return "read";
+  } catch (error) {
+    return tooLargeFileState(error, path, repo) ? "too-large" : "failed";
+  }
 }
 
 export function useFileOperations(
@@ -76,15 +103,19 @@ export function useFileOperations(
   const handleDownloadFile = useCallback(
     async (path: string, repo?: string): Promise<boolean> => {
       if (!sessionId) return false;
-      const started = await downloadWorkspaceFile(sessionId, path, repo);
-      if (!started) {
+      const outcome = await downloadWorkspaceFile(sessionId, path, repo);
+      if (outcome === "failed" || outcome === "too-large") {
         toast({
           title: t("task:failedToDownloadFile"),
-          description: t("task:downloadCouldNotStart"),
+          description: t(
+            outcome === "too-large"
+              ? "task:downloadNeedsHelperUpdate"
+              : "task:downloadCouldNotStart",
+          ),
           variant: ERROR_VARIANT,
         });
       }
-      return started;
+      return outcome === "started" || outcome === "read";
     },
     [sessionId, t, toast],
   );

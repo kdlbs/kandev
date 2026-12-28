@@ -4,6 +4,7 @@ import {
   checkWorkspaceFileDownload,
   preflightWorkspaceUpload,
   uploadWorkspaceFile,
+  workspaceFileDownloadUrl,
 } from "./workspace-file-api";
 
 const originalFetch = global.fetch;
@@ -168,5 +169,23 @@ describe("checkWorkspaceFileDownload", () => {
     await expect(checkWorkspaceFileDownload("sess-1", "gone")).rejects.toMatchObject({
       status: 404,
     });
+  });
+});
+
+describe("workspace file download version", () => {
+  it("returns the ETag of the representation it checked", async () => {
+    global.fetch = vi.fn(
+      async () => new Response(null, { status: 200, headers: { ETag: '"v1"' } }),
+    ) as typeof global.fetch;
+
+    await expect(checkWorkspaceFileDownload("sess-1", "dump.sql")).resolves.toEqual({
+      version: '"v1"',
+    });
+  });
+
+  it("carries the checked version in the download URL", () => {
+    expect(workspaceFileDownloadUrl("sess-1", "dump.sql", undefined, '"v1"')).toMatch(
+      /[?&]version=%22v1%22$/,
+    );
   });
 });
