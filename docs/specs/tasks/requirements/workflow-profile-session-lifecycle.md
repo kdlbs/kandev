@@ -173,7 +173,8 @@ requiring its profile to be known when the workflow is authored.
   It shall not execute the skipped step's prompt or actions. If the source
   step's effective profile for this task changes, later entries shall use the new
   profile with a fresh conversation instead of an incompatible earlier binding.
-  [Pinned tasks](workflow-step-profile-pinning.md) do not follow settings edits.
+  On a [pinned task](workflow-step-profile-pinning.md), settings edits do not
+  change the profiles recorded in its pin.
 - **AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.11:** Desktop and phone selectors
   shall expose the same targets, lifecycle controls, explanations, and saved
   state. A phone shall use the existing inset drawer pattern, touch targets of
