@@ -101,21 +101,6 @@ function isAwaitingAcceptedRun(
   );
 }
 
-function hasTerminalRunResult(status: DatabaseCleanupStatus | null): boolean {
-  const run = status?.run;
-  return Boolean(run && run.state !== "running");
-}
-
-function hasCurrentRunResult(status: DatabaseCleanupStatus | null): boolean {
-  const run = status?.run;
-  if (!run) return false;
-  if (run.state === "running") return true;
-  let analysis = status.active?.kind === "analysis" ? status.active : undefined;
-  if (!analysis && status.last?.kind === "analysis") analysis = status.last;
-  if (!analysis) return true;
-  return run.preview_id === (analysis.preview_id ?? analysis.id);
-}
-
 function retryAnalysisIsDisabled(cleanup: DatabaseCleanupController, workspace: Workspace) {
   const { status, offline, outcome, draft } = workspace;
   if (!status?.supported) return true;
@@ -129,114 +114,36 @@ function retryAnalysisIsDisabled(cleanup: DatabaseCleanupController, workspace: 
   );
 }
 
-type CleanupRunSectionsProps = {
-  section: "active" | "last";
-  cleanup: DatabaseCleanupController;
-  status: DatabaseCleanupStatus | null;
-  offline: boolean;
-  collapseResult?: boolean;
-  busy?: boolean;
-  retryAnalysisDisabled?: boolean;
-  showRetryAction?: boolean;
-  onAnalyzeAgain: () => void;
-};
-
-type CleanupRunSectionState = {
-  awaitingRun: boolean;
-  activeStatus: DatabaseCleanupStatus | null;
-  hasLastResult: boolean;
-};
-
-function cleanupRunSectionState(
-  cleanup: DatabaseCleanupController,
-  status: DatabaseCleanupStatus | null,
-): CleanupRunSectionState {
-  const awaitingRun = isAwaitingAcceptedRun(cleanup, status);
-  const running = status?.run?.state === "running";
-  const activeStatus =
-    awaitingRun && !running && status
-      ? { ...status, run: undefined, run_lookup: undefined }
-      : status;
-  const hasLastResult =
-    !running && Boolean(status?.run || (status?.run_lookup && !status.run_lookup.retained));
-  return { awaitingRun, activeStatus, hasLastResult };
-}
-
-function CleanupRunSections({
-  section,
-  cleanup,
-  status,
-  offline,
-  collapseResult = false,
-  busy = false,
-  retryAnalysisDisabled = false,
-  showRetryAction = true,
-  onAnalyzeAgain,
-}: CleanupRunSectionsProps) {
-  const state = cleanupRunSectionState(cleanup, status);
-  const panelActions = {
-    pending: cleanup.pending,
-    offline,
-    onCancel: (id: string) => void cleanup.cancel(id).catch(() => undefined),
-    onRetryShrink: (id: string) => void cleanup.shrink(id).catch(() => undefined),
-    onAnalyzeAgain,
-  };
-  if (section === "active") {
-    const active = state.awaitingRun || status?.run?.state === "running";
-    if (!active) return null;
-    return (
-      <CleanupRunPanel
-        status={state.activeStatus}
-        awaiting={state.awaitingRun}
-        busy={busy || state.awaitingRun}
-        {...panelActions}
-      />
-    );
-  }
-  if (!state.hasLastResult) return null;
-  return (
-    <CleanupRunPanel
-      status={status}
-      awaiting={false}
-      secondary
-      collapseResult={collapseResult || state.awaitingRun}
-      busy={busy || state.awaitingRun}
-      retryAnalysisDisabled={retryAnalysisDisabled}
-      showRetryAction={showRetryAction}
-      {...panelActions}
-    />
-  );
+/** An accepted run that has not reported yet must not show the previous result. */
+function reportedRunStatus(status: Workspace["status"], awaiting: boolean) {
+  if (!awaiting || !status || status.run?.state === "running") return status;
+  return { ...status, run: undefined, run_lookup: undefined };
 }
 
 function AdminRunSections({ cleanup, workspace }: AdminSectionsProps) {
   const { status, offline, outcome } = workspace;
-  const hasRunResult = hasTerminalRunResult(status);
-  const analysisBusy = outcome.kind === "running" || outcome.kind === "awaiting";
-  const retryAnalysisDisabled = retryAnalysisIsDisabled(cleanup, workspace);
+  const awaiting = isAwaitingAcceptedRun(cleanup, status);
+  const shown = reportedRunStatus(status, awaiting);
+  const hasRun = Boolean(shown?.run || (shown?.run_lookup && !shown.run_lookup.retained));
   return (
     <>
       {workspace.actionError && !workspace.reviewOpen && (
         <ActionError message={workspace.actionError} onRefresh={() => void workspace.refresh()} />
       )}
-      <CleanupRunSections
-        section="active"
-        cleanup={cleanup}
-        status={status}
-        offline={offline}
-        busy={analysisBusy}
-        onAnalyzeAgain={workspace.analyze}
-      />
-      <CleanupRunSections
-        section="last"
-        cleanup={cleanup}
-        status={status}
-        offline={offline}
-        busy={analysisBusy}
-        retryAnalysisDisabled={retryAnalysisDisabled}
-        collapseResult={analysisBusy}
-        showRetryAction={hasRunResult && outcome.kind !== "ready"}
-        onAnalyzeAgain={workspace.analyze}
-      />
+      {(awaiting || hasRun) && (
+        <CleanupRunPanel
+          status={shown}
+          awaiting={awaiting}
+          pending={cleanup.pending}
+          offline={offline}
+          busy={outcome.kind === "running" || outcome.kind === "awaiting" || awaiting}
+          retryAnalysisDisabled={retryAnalysisIsDisabled(cleanup, workspace)}
+          showRetryAction={outcome.kind !== "ready"}
+          onCancel={(id) => void cleanup.cancel(id).catch(() => undefined)}
+          onRetryShrink={(id) => void cleanup.shrink(id).catch(() => undefined)}
+          onAnalyzeAgain={workspace.analyze}
+        />
+      )}
     </>
   );
 }
@@ -255,8 +162,7 @@ function AdminCleanupControls({ cleanup, workspace }: AdminSectionsProps) {
           admin
           offline={offline}
           pending={cleanup.pending}
-          hasRunResult={hasCurrentRunResult(status) || isAwaitingAcceptedRun(cleanup, status)}
-          hasTerminalRun={hasTerminalRunResult(status) || isAwaitingAcceptedRun(cleanup, status)}
+          runAccepted={isAwaitingAcceptedRun(cleanup, status)}
           analysisCancelId={cleanupCancelId(
             outcome,
             status,
@@ -336,14 +242,14 @@ export function DatabaseCleanupView({
       data-testid="database-cleanup-card"
       className="min-w-0"
     >
-      <CardContent className="min-w-0 space-y-4">
+      <CardContent className="min-w-0 space-y-0 divide-y [&>*]:py-4 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
         {isAdmin && runRegionVisible && (
           <div
             ref={workspace.runSectionRef}
             role="region"
             tabIndex={-1}
             aria-label={t("system:databaseCleanup.run.receipt")}
-            className="scroll-mt-20"
+            className="scroll-mt-20 space-y-3"
           >
             <AdminRunSections cleanup={cleanup} workspace={workspace} />
           </div>

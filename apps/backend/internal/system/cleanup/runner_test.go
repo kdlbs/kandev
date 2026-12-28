@@ -281,6 +281,23 @@ func TestApprovalReplay(t *testing.T) {
 		requireReduced(t, f, "space-task-msg-a", false)
 	})
 
+	// @covers AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.3
+	t.Run("repository content counts against backup space", func(t *testing.T) {
+		f := newCleanupFixture(t)
+		seedRunMessages(t, f, now, "content-task", "content one")
+		ctrl := newRunTestController()
+		options := ctrl.options()
+		options.BackupContentBytes = func(context.Context) (int64, error) { return ctrl.free, nil }
+		svc := startRunService(t, f, options, now)
+		previewID := approveToolSelection(t, svc, 30)
+		created, err := svc.Run(ctx, RunRequest{PreviewID: previewID, RequestID: "content-req", BackupChoice: "backup"}, "admin-1")
+		require.NoError(t, err)
+		view := waitRun(t, svc, created.ID, 10*time.Second)
+		require.Equal(t, "insufficient_space", view.Error)
+		require.Zero(t, ctrl.backupCalls)
+		requireReduced(t, f, "content-task-msg-a", false)
+	})
+
 	t.Run("changed candidate and new message are never admitted", func(t *testing.T) {
 		f := newCleanupFixture(t)
 		firstID, sessionID := seedRunMessages(t, f, now, "stale-task", "stale one", "stale two")

@@ -19,6 +19,7 @@ import {
   settingsControlClassName,
 } from "@/components/settings/settings-control";
 import { CleanupDialogShell } from "./cleanup-dialog-shell";
+import { CleanupStorageExtras } from "./cleanup-storage-summary";
 
 export type SizeWarning = ReturnType<typeof useDatabaseSizeWarning>;
 const NEVER_KEY = "system:databaseNever";
@@ -411,6 +412,7 @@ function DatabaseDetailsBody({
           {stats.error}
         </p>
       )}
+      <CleanupStorageExtras status={status} stats={stats} />
       <DatabaseFacts database={database} stats={stats} />
       <SourcesSection status={status} stats={stats} onRefreshStorage={onRefreshStorage} />
       {database && (
