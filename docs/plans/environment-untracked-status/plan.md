@@ -159,6 +159,10 @@ that worktree and standalone executors do not offer.
   older backend cannot report them as current, and an answer for an execution
   replaced mid-check is inconclusive.
 
+- UI follow-up: the untracked and unknown states are one status line each. The
+  explanation moved behind Why? (popover, or drawer on touch layouts), and the
+  untracked line offers New session.
+
 ## ASCII UI preview
 
 Structural requirements: no Retry in untracked; Dismiss only in saved mode;
@@ -176,15 +180,11 @@ Before
 After
 +------------------------------------------------------------------+
 |                       [ext Workspace secrets]  [ext Global secrets]  |
-| Kandev can't compare this session's environment with your       |
-| current settings, so it can't tell whether the agent has your   |
-| latest changes. To track changes, start a new session. If       |
-| Executor settings offers Reset environment, resetting also works |
-| but may discard uncommitted work.                                |
+| (eye-off) Change tracking is off for this session. Why? [+ New session] |
 | Launch environment (i)                                           |
 ```
 
-The failed-check state (`unknown`) keeps its current copy and Retry.
+The failed-check state (`unknown`) uses the same line layout with Why? and Retry.
 
 UI-02: Chat notice after saving a binding, no verified comparison (desktop)
 

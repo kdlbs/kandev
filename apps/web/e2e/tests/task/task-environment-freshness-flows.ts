@@ -497,8 +497,17 @@ export async function runFreshnessIdentityJourney(
 
 async function expectUntracked(panel: Locator, status: Locator): Promise<void> {
   await expect(status).toHaveAttribute("data-status", "untracked");
-  await expect(panel.getByTestId("env-pending-untracked")).toContainText("Reset environment");
+  await expect(panel.getByTestId("env-pending-untracked")).toHaveText(
+    "Change tracking is off for this session.",
+  );
+  await expect(panel.getByTestId("env-new-session")).toBeVisible();
   await expect(panel.getByTestId("env-retry-pending")).toHaveCount(0);
+  const page = panel.page();
+  const details = page.getByTestId("env-status-details");
+  await panel.getByTestId("env-status-why").click();
+  await expect(details).toContainText("Reset environment");
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
 }
 
 async function expectSettingsLinkLabels(panel: Locator): Promise<void> {
