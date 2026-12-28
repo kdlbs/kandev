@@ -56,6 +56,8 @@ The script says which helper it downloads and shows its progress. It downloads `
 3. Asks you to confirm. Answer `n` and nothing is sent.
 4. Waits for approval while the machine is pending.
 
+If Kandev rejects the secret, the helper asks for it again without another download. Press Ctrl+C at either prompt to leave without connecting.
+
 Any number of machines can use the same link at the same time, including machines with the same host name. Each helper run creates a new key in memory, so each run appears as its own machine.
 
 The helper runs with the privileges of the account that started it. Run it from the account and directory you want Kandev to reach.
@@ -104,8 +106,8 @@ Closing the browser does not affect any machine.
 - **The command prints nothing.** The machine cannot reach the Kandev address, so the script never arrives. Open the address from that machine, and check its network, VPN, and firewall.
 - **The helper download failed.** The script stops when it cannot connect within 15 seconds or the download stalls for 60 seconds. Check that the machine can reach the address in the message, then run the command again.
 - **Kandev cannot read a link's secret.** The key file that protects stored secrets was lost or replaced. Close the link and create a new one. Approved machines are not affected.
-- **The helper says enrollment was rejected.** The secret is wrong, or the link has expired or closed. Kandev gives the same answer in every case. Check the secret, or create a new link.
-- **The helper says there were too many rejected attempts.** Kandev limits failed claims per address and per link. Wait a minute and try again.
+- **The helper says enrollment was rejected.** The secret is wrong, or the link has expired or closed. Kandev gives the same answer in every case. Check the secret and type it again, or create a new link.
+- **The helper says there were too many rejected attempts.** Kandev limits failed claims per address and per link. Wait a minute, then type the secret again.
 - **The script reports an unsupported platform.** Only Linux and macOS on amd64 and arm64 are supported.
 - **The helper refuses the address.** The link uses plain HTTP to a public address. Create a link with an HTTPS address.
 - **The helper says the server answered with a redirect.** The helper never follows redirects, so the secret goes only to the link's address. Create a link with the address Kandev answers on directly, for example `https://` instead of `http://`.

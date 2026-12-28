@@ -127,6 +127,15 @@ verifies what it runs.
   show progress. When it cannot connect within 15 seconds, or the download
   stalls for 60 seconds, the script shall name the Kandev address, say how to
   recover, and exit with a nonzero status.
+- **AC-EXECUTORS-MACHINE-ENROLL-002.7:** When Kandev rejects a secret that the
+  person typed at a terminal, the helper shall say so and ask for the secret
+  again, without another download or confirmation and with the same fingerprint.
+  When Kandev reports too many rejected attempts, the helper shall say to wait a
+  minute and then ask again. When the secret does not come from a terminal, the
+  helper shall exit with a nonzero status after the first rejection.
+- **AC-EXECUTORS-MACHINE-ENROLL-002.8:** When the person presses Ctrl+C at the
+  secret or confirmation prompt, the helper shall exit at once, submit no
+  further claim, and leave the terminal echoing typed text.
 
 ### REQ-EXECUTORS-MACHINE-ENROLL-003: Independent claims
 

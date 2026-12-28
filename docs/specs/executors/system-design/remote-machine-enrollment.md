@@ -204,12 +204,20 @@ as `ssh-reconcile`. The helper:
    It never reads the secret from arguments or the environment.
 5. Asks `Connect this machine? [y/N]`. Any answer other than `y` exits 0
    without a network call.
-6. Retries the claim with the same body after transport errors and `5xx`
-   responses, up to five attempts. It stops with status 1 on the generic
-   rejection, on `429`, on any other `4xx`, and on any `3xx`: the claim client
-   never follows a redirect, so the secret goes only to the link's address.
+6. Submits the claim. After transport errors and `5xx` responses it retries the
+   same body, up to five attempts. On the generic rejection or `429`, a helper
+   whose stdin is a TTY prints the reason and returns to step 4, then submits
+   again without step 5. It keeps its key and `claim_id`, because a rejected
+   claim leaves no row. Without a TTY it stops with status 1. It also stops with
+   status 1 on any other `4xx` and on any `3xx`: the claim client never follows
+   a redirect, so the secret goes only to the link's address.
 7. Opens the control connection and prints each state change. On SIGINT or
    SIGTERM it sends `goodbye`, closes the connection, and exits 0.
+
+Both prompts wait for input or for SIGINT or SIGTERM, whichever comes first. A
+signal prints `Not connected.` and exits 0. The helper records the terminal
+state before the first prompt and restores it on every exit, because
+`term.ReadPassword` turns echo off while it waits.
 
 The key exists only in process memory, and nothing is written to disk.
 
@@ -331,6 +339,7 @@ restart needs no recovery step: helpers reconnect with their existing
 | --- | --- |
 | Helper digest mismatch | The script exits 1 before it executes anything. |
 | Claim transport error | The helper retries the same claim, which is idempotent by `claim_id`. |
+| Wrong secret typed at a terminal | The helper asks again. The server cannot say whether the secret is wrong or the link has ended, so the message names both. |
 | Backend restart | Connections drop. Helpers reconnect, and state survives in the database. |
 | Approval after expiry or closure | Returns `409` with `expired`. The UI shows the refreshed state. |
 | Revocation while connected | The state event wakes the reconciler, which closes the socket with 4403. Reconnects fail the state check with 4403. |

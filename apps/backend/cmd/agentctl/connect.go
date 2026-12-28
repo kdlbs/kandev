@@ -37,13 +37,19 @@ const (
 	controlDialTimeout  = 15 * time.Second
 	controlWriteTimeout = 5 * time.Second
 	unknownValue        = "unknown"
+
+	// submitClaim outcomes that are not exit codes.
+	claimAccepted = -1
+	claimRefused  = -2
 )
 
 // connectOptions makes the helper testable without a terminal or signals.
 type connectOptions struct {
-	linkURL    string
-	in         io.Reader
-	out        io.Writer
+	linkURL string
+	in      io.Reader
+	out     io.Writer
+	// readSecret reads without echo. It is set only when a person at a terminal
+	// can answer, so it also decides whether a refused secret is asked for again.
 	readSecret func() (string, error)
 	minBackoff time.Duration
 	maxBackoff time.Duration
@@ -70,6 +76,10 @@ func runConnectCommand(args []string) int {
 	defer stop()
 	opts := connectOptions{linkURL: args[0], in: os.Stdin, out: os.Stdout}
 	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) {
+		// An interrupted password read leaves echo off.
+		if state, err := term.GetState(fd); err == nil {
+			defer func() { _ = term.Restore(fd, state) }()
+		}
 		opts.readSecret = func() (string, error) {
 			secret, err := term.ReadPassword(fd)
 			_, _ = fmt.Fprintln(os.Stdout)
@@ -96,21 +106,34 @@ func runConnect(ctx context.Context, opts connectOptions) int {
 		return 1
 	}
 	h.printSummary()
-	secret, err := h.secret()
-	if err != nil {
-		h.printf("kandev: could not read the enrollment secret: %v\n", err)
-		return 1
+	confirmed := false
+	for {
+		h.claim.Secret, err = h.secret(ctx)
+		if ctx.Err() != nil {
+			h.printf("\nNot connected.\n")
+			return 0
+		}
+		if err != nil {
+			h.printf("kandev: could not read the enrollment secret: %v\n", err)
+			return 1
+		}
+		if !confirmed && !h.confirmed(ctx) {
+			h.printf("Not connected.\n")
+			return 0
+		}
+		confirmed = true
+		resp, code := h.submitClaim(ctx)
+		if code == claimAccepted {
+			return h.controlLoop(ctx, resp)
+		}
+		if code != claimRefused {
+			return code
+		}
+		if opts.readSecret == nil {
+			return 1
+		}
+		h.printf("Enter the secret again, or press Ctrl+C to stop.\n")
 	}
-	if !h.confirmed() {
-		h.printf("Not connected.\n")
-		return 0
-	}
-	h.claim.Secret = secret
-	resp, code := h.submitClaim(ctx)
-	if code >= 0 {
-		return code
-	}
-	return h.controlLoop(ctx, resp)
 }
 
 func newHelperSession(opts connectOptions) (*helperSession, error) {
@@ -163,27 +186,57 @@ func (h *helperSession) printSummary() {
 	h.printf("Approve it in Kandev only if the fingerprint there matches the one above.\n")
 }
 
-func (h *helperSession) secret() (string, error) {
+func (h *helperSession) secret(ctx context.Context) (string, error) {
 	h.printf("Enrollment secret: ")
 	if h.opts.readSecret != nil {
-		return h.opts.readSecret()
+		return readPrompt(ctx, h.opts.readSecret)
 	}
-	line, err := h.lines.ReadString('\n')
+	line, err := readPrompt(ctx, h.readLine)
 	h.printf("\n")
 	if err != nil && line == "" {
 		return "", err
 	}
-	return strings.TrimSpace(line), nil
+	return line, nil
 }
 
-func (h *helperSession) confirmed() bool {
+func (h *helperSession) confirmed(ctx context.Context) bool {
 	h.printf("Connect this machine to %s? [y/N]: ", h.pairingURL)
-	line, _ := h.lines.ReadString('\n')
-	answer := strings.ToLower(strings.TrimSpace(line))
+	line, _ := readPrompt(ctx, h.readLine)
+	if ctx.Err() != nil {
+		h.printf("\n")
+		return false
+	}
+	answer := strings.ToLower(line)
 	return answer == "y" || answer == "yes"
 }
 
-// submitClaim returns an exit code >= 0 when the helper must stop.
+func (h *helperSession) readLine() (string, error) {
+	line, err := h.lines.ReadString('\n')
+	return strings.TrimSpace(line), err
+}
+
+// readPrompt waits for the read or for the context. A blocked terminal read
+// cannot be cancelled, so after an interrupt the caller must exit the process.
+func readPrompt(ctx context.Context, read func() (string, error)) (string, error) {
+	type answer struct {
+		text string
+		err  error
+	}
+	answers := make(chan answer, 1)
+	go func() {
+		text, err := read()
+		answers <- answer{text, err}
+	}()
+	select {
+	case a := <-answers:
+		return a.text, a.err
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+// submitClaim returns claimAccepted, claimRefused when another secret may
+// succeed, or an exit code when the helper must stop.
 func (h *helperSession) submitClaim(ctx context.Context) (wire.ClaimResponse, int) {
 	body, _ := json.Marshal(h.claim)
 	backoff := h.opts.minBackoff
@@ -195,16 +248,16 @@ func (h *helperSession) submitClaim(ctx context.Context) (wire.ClaimResponse, in
 				h.printf("kandev: refusing an insecure control address %q\n", resp.ControlURL)
 				return resp, 1
 			}
-			return resp, -1
+			return resp, claimAccepted
 		case status >= 300 && status < 400:
 			h.printf("kandev: the server answered with a redirect (HTTP %d). Enrollment does not follow redirects; check the link address.\n", status)
 			return resp, 1
 		case status == http.StatusUnauthorized:
 			h.printf("kandev: enrollment was rejected. Check the secret, or ask for a new link.\n")
-			return resp, 1
+			return resp, claimRefused
 		case status == http.StatusTooManyRequests:
-			h.printf("kandev: too many rejected attempts. Wait a minute and try again.\n")
-			return resp, 1
+			h.printf("kandev: too many rejected attempts. Wait a minute, then try again.\n")
+			return resp, claimRefused
 		case status == http.StatusConflict || (status >= 400 && status < 500):
 			h.printf("kandev: the claim could not be recorded (HTTP %d). Run the command again.\n", status)
 			return resp, 1
