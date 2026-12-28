@@ -164,6 +164,38 @@ environment and is unrelated to this change.
   "sha256": {
    "apps/backend/internal/orchestrator/background_permission_test.go": "79ba77c025da38e9ab15baeb79c978db18b4ca0ce36e9d6345636af3c6dd5605"
   }
+ },
+ {
+  "id": "ownership",
+  "attempt": 2,
+  "revision": "fdb743dcc2 plus the lint correction",
+  "digest": "79f90d5786c0cdad72c5c47bb860d47bf21af3216d3ac0b493c2f5e891a363b6",
+  "command": "go test -race ./internal/agentctl/server/adapter/transport/acpv2 -run 'TestWire(Background|Wake|Permission|Elicitation|UnsolicitedNotification)' -count=3",
+  "observed": "The race run passed again with the same ownership and lifetime outcomes.",
+  "evidence": [
+   "apps/backend/internal/agentctl/server/adapter/transport/acpv2/child_interactions_test.go"
+  ],
+  "verdict": "pass",
+  "sha256": {
+   "apps/backend/internal/agentctl/server/adapter/transport/acpv2/child_interactions_test.go": "b6bcfdb3e074645d7e9cce6825103ae69cf399a7ed6553210c92cd14110667fd"
+  },
+  "resolution": "Flattened the turn lookup reported by nestif without changing its behavior."
+ },
+ {
+  "id": "turn",
+  "attempt": 2,
+  "revision": "fdb743dcc2 plus the lint correction",
+  "digest": "79f90d5786c0cdad72c5c47bb860d47bf21af3216d3ac0b493c2f5e891a363b6",
+  "command": "go test ./internal/orchestrator -run 'Permission|Wake|Unattended|Background' -count=1",
+  "observed": "Both turn attribution cases and the existing permission, wake and unattended tests passed after the correction.",
+  "evidence": [
+   "apps/backend/internal/orchestrator/background_permission_test.go"
+  ],
+  "verdict": "pass",
+  "sha256": {
+   "apps/backend/internal/orchestrator/background_permission_test.go": "79ba77c025da38e9ab15baeb79c978db18b4ca0ce36e9d6345636af3c6dd5605"
+  },
+  "resolution": "Flattened the turn lookup reported by nestif without changing its behavior."
  }
 ]
 ```

@@ -369,17 +369,19 @@ type currentConversationTurnReader interface {
 // completed or not, which is where pending actions are read from.
 func (s *Service) permissionRequestTurnID(ctx context.Context, data watcher.PermissionRequestData) (string, error) {
 	if data.Background && !s.sessionHasForegroundTurn(ctx, data.TaskSessionID) {
-		if reader, ok := s.repo.(currentConversationTurnReader); ok {
-			turnID, err := reader.CurrentClarificationTurnID(ctx, data.TaskSessionID)
-			if err != nil {
-				return "", err
-			}
-			if turnID != "" {
-				return turnID, nil
-			}
+		if turnID, err := s.currentConversationTurnID(ctx, data.TaskSessionID); err != nil || turnID != "" {
+			return turnID, err
 		}
 	}
 	return s.getActiveTurnIDForOrigin(ctx, data.TaskSessionID, data.DeliveryStreamID, data.DeliverySequence)
+}
+
+func (s *Service) currentConversationTurnID(ctx context.Context, sessionID string) (string, error) {
+	reader, ok := s.repo.(currentConversationTurnReader)
+	if !ok {
+		return "", nil
+	}
+	return reader.CurrentClarificationTurnID(ctx, sessionID)
 }
 
 // sessionHasForegroundTurn reports whether a turn is open or reserved. An
