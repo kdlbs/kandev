@@ -114,8 +114,7 @@
       "hint_key",
       "hint_attempts",
       "hint_at",
-      "pending_terminal_refresh",
-      "ended_at"
+      "pending_terminal_refresh"
     ],
     "auth_sessions": [
       "sso_browser_sha256",
