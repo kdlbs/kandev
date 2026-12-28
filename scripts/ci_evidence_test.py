@@ -233,6 +233,7 @@ class CiEvidenceTests(unittest.TestCase):
         self.assertEqual(result[0]["reuse_input_key"], locator["input_key"])
         select_producer.assert_called_once()
 
+    # @covers AC-CI-QUICK-REUSE-001.3
     def test_wrapped_workflow_content_is_read_by_the_reuse_collector(self):
         locator = {
             "version": 1,

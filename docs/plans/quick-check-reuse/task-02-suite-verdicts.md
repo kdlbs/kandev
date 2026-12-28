@@ -883,6 +883,80 @@ and exact hosted step receipt rules.
       "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log": "15c2fe74cba632ddcf72cd29b1c6b31c87390ad2c71ef14aceec9bc31fd34652"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "full-reuse-keeps-reports",
+    "attempt": 11,
+    "revision": "d19fa3292c0338b32583ee77240938b28377bb87+dirty",
+    "digest": "e80e4dbf1f74b3dea55b965cc9d6803989c51c72c734b4414af3ce357481ffd6",
+    "resolution": "Added the required acceptance-criterion coverage annotation to the restored collector test. Only that test comment changed after attempt 10; the focused collector test passed again on the current PR head.",
+    "observed": "Suite gate passed 24 tests; backend/frontend workflow contracts passed 35/17; frontend timing passed 9. The collector test annotation changes no runtime or workflow behavior.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-gates-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/backend-contract-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-contract-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-timings-current.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-gates-current.log": "bab4dba6f90be425c19c5cd7143ead66d8c0771d2807464f44aa8d3363ccef33",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/backend-contract-current.log": "eb44b27b9bec1f714dc36cc19b332676c0ae25f49ccaac05779557743d717503",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-contract-current.log": "166f7694d618f5e9a0c932b96472c2ea1e435786e179ddfb9b9c577c9b045f44",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/frontend-timings-current.log": "0b24f7bf5a358ff058576785c327ea8884ec1a7418183fc2f79a06df8dfb84ba"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "publisher-recheck-reuse",
+    "attempt": 11,
+    "revision": "d19fa3292c0338b32583ee77240938b28377bb87+dirty",
+    "digest": "e80e4dbf1f74b3dea55b965cc9d6803989c51c72c734b4414af3ce357481ffd6",
+    "resolution": "Added the required acceptance-criterion coverage annotation to the restored collector test. Only that test comment changed after attempt 10; the focused collector test passed again on the current PR head.",
+    "observed": "The full CI gate passed 172 tests, including mid-read supersession and retry freshness controls. The criterion annotation changes no publisher input or behavior.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log": "15c2fe74cba632ddcf72cd29b1c6b31c87390ad2c71ef14aceec9bc31fd34652"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-compatibility-and-rollback",
+    "attempt": 11,
+    "revision": "d19fa3292c0338b32583ee77240938b28377bb87+dirty",
+    "digest": "e80e4dbf1f74b3dea55b965cc9d6803989c51c72c734b4414af3ce357481ffd6",
+    "resolution": "Added the required acceptance-criterion coverage annotation to the restored collector test. Only that test comment changed after attempt 10; the focused collector test passed again on the current PR head.",
+    "observed": "The full gate and suite gate passed 172/24 tests, covering stale/failed/retried evidence and fresh rollback controls. Documentation and full specification validation passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-gates-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/docs-validate-current.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/spec-lint-current.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log": "15c2fe74cba632ddcf72cd29b1c6b31c87390ad2c71ef14aceec9bc31fd34652",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-gates-current.log": "bab4dba6f90be425c19c5cd7143ead66d8c0771d2807464f44aa8d3363ccef33",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/docs-validate-current.log": "520772dd7b4b82799744e76974f1023a0a3ec840d1412c01fe9d35c9bb79d7bd",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/spec-lint-current.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "reuse-exact-step-collector",
+    "attempt": 11,
+    "revision": "d19fa3292c0338b32583ee77240938b28377bb87+dirty",
+    "digest": "e80e4dbf1f74b3dea55b965cc9d6803989c51c72c734b4414af3ce357481ffd6",
+    "resolution": "Added the required acceptance-criterion coverage annotation to the restored collector test. Only that test comment changed after attempt 10; the focused collector test passed again on the current PR head.",
+    "observed": "The exact-step collector passed 31 tests after adding the criterion annotation, including wrapped Contents API Base64 readback; the full gate passed 172 tests.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-evidence-review-fix.log",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/ci-evidence-review-fix.log": "f7f91ef7590eca781d993d10f5aadc8b27b9f847ad7c049c4731935d68ee500a",
+      "/root/.cache/kdev-control/runs/quick-reuse-followup-20261227/full-ci-gate-current.log": "15c2fe74cba632ddcf72cd29b1c6b31c87390ad2c71ef14aceec9bc31fd34652"
+    },
+    "verdict": "pass"
   }
 ]
 ```

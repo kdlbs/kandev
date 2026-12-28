@@ -243,7 +243,9 @@ readback regression and the reviewed design requirements for child
 revalidation, bounded optional lookup, fresh fallback and rollback.
 
 On candidate `1e8d79b7952b25e94c2a69dc7a4d69dc46fc3f70`, the full CI gate
-passed 172 tests, suite gate 24, and exact evidence collector 31. Backend,
+passed 172 tests and suite gate 24. After adding the acceptance-criterion
+annotation raised in PR review, the exact evidence collector passed 31 tests
+on PR head `d19fa3292c0338b32583ee77240938b28377bb87`. Backend,
 frontend and external workflow contracts passed 35/17/8, frontend timing
 passed 9, and action pinning passed 11. Workflow validation, documentation
 validation and full specification lint passed. The ACP adapter change on
