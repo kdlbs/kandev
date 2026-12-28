@@ -249,6 +249,43 @@ describe("selectSessionTabTitle", () => {
   });
 });
 
+describe("selectSessionTabTitle provider-restored policies", () => {
+  it("uses the provider-restored model instead of saved overrides", () => {
+    const state = stateFor({
+      name: REVIEW_NAME,
+      metadata: {
+        runtime_config_overrides: { model: PERSISTED_MODEL_ID },
+        acp_model_state: {
+          settings_policy: "provider_restored",
+          current_model_id: "restored-model",
+          models: [
+            { model_id: PERSISTED_MODEL_ID, name: PERSISTED_MODEL_NAME },
+            { model_id: "restored-model", name: "Restored Model" },
+          ],
+        },
+      },
+    });
+
+    expect(selectSessionTabTitle(state, SESSION_ID)).toBe(`Restored Model · ${REVIEW_NAME}`);
+  });
+
+  it("does not revive a saved override when the provider-restored model is unknown", () => {
+    const state = stateFor({
+      name: REVIEW_NAME,
+      metadata: {
+        runtime_config_overrides: { model: PERSISTED_MODEL_ID },
+        acp_model_state: {
+          settings_policy: "provider_restored",
+          current_model_id: "",
+          models: [{ model_id: PERSISTED_MODEL_ID, name: PERSISTED_MODEL_NAME }],
+        },
+      },
+    });
+
+    expect(selectSessionTabTitle(state, SESSION_ID)).toBe(REVIEW_NAME);
+  });
+});
+
 describe("resolveSessionTabTitle fallbacks", () => {
   it("excludes non-model config selections from the title", () => {
     expect(

@@ -33,7 +33,7 @@ Available tools:
 {rich_output_section}
 {walkthrough_section}
 - create_task_kandev: Create explicitly requested persistent work; related follow-up uses parent_id="self".
-- spawn_session_kandev: Start an explicitly requested additional session/tab. If naming it, describe its purpose without a model prefix.
+- spawn_session_kandev: On request only; use purpose-only names.
 - message_task_kandev: Send a prompt to an existing task session.{coordinator_task_control_section}
 - list_task_sessions_kandev: List a task's sessions and IDs.
 

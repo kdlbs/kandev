@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { dwell } from "../../helpers/causal-waits";
+import { dwell, waitForHttp } from "../../helpers/causal-waits";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { attachGatewayTrafficCapture } from "../../helpers/ws-traffic";
 import {
@@ -51,13 +51,22 @@ test("mobile: canonical Unicode session names survive native picker selection", 
     .getByTestId("mobile-chat-toolbar-left-actions")
     .getByTestId("model-config-trigger");
   await trigger.tap();
+  const modelChange = waitForHttp(
+    testPage,
+    "POST",
+    new RegExp(`/api/v1/task-sessions/${task.session_id}/set-(?:model|config-option)$`),
+  );
   await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
+  await modelChange;
   await expect(trigger).toContainText("Mock Smart");
   await testPage.keyboard.press("Escape");
   await expect(testPage.getByRole("dialog")).toHaveCount(0);
   await waitForFiniteAnimations(testPage.locator("body"));
   await expect(pill).toContainText("Mock Smart · " + initial);
   await testPage.screenshot({ path: test.info().outputPath("active.png") });
+  await testPage.reload();
+  await new SessionPage(testPage).waitForLoad();
+  await expect(pill).toContainText("Mock Smart · " + initial);
   await pill.tap();
   const primaryRow = testPage.getByTestId(`mobile-session-row-${task.session_id}`);
   const secondaryRow = testPage.getByTestId(`mobile-session-row-${secondary.session_id}`);

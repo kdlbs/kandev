@@ -1,4 +1,4 @@
-import { dwell, watchWs } from "../../helpers/causal-waits";
+import { dwell, waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { visitOtherBrowserTab } from "../../helpers/external-focus";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
@@ -58,7 +58,13 @@ test("switches the live model without renaming either session", async ({
   const unchanged = await other.innerText();
   await expect(tab).toContainText("Mock Fast · Mobile UX alternatives");
   await testPage.getByRole("button", { name: "Session model settings" }).click();
+  const modelChange = waitForHttp(
+    testPage,
+    "POST",
+    new RegExp(`/api/v1/task-sessions/${task.session_id}/set-(?:model|config-option)$`),
+  );
   await testPage.getByRole("option", { name: /Mock Smart/ }).click();
+  await modelChange;
   await testPage.keyboard.press("Escape");
   const expected = "Mock Smart · Mobile UX alternatives";
   await expect(tab).toContainText(expected);

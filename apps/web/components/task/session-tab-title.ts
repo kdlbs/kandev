@@ -6,7 +6,7 @@ import {
   type ModelSelectorOption,
 } from "@/components/model-config-selector";
 import type { AppState } from "@/lib/state/store";
-import { sessionModelsEntryFromTaskSession } from "@/lib/state/slices/session-runtime/session-model-hydration";
+import { buildSessionModelsState as buildPolicyAwareSessionModelsState } from "@/lib/state/slices/session-runtime/model-hydration";
 
 type ResolveSessionTabTitleArgs = {
   customName?: string | null;
@@ -80,6 +80,14 @@ function profileSnapshotModel(session: AppState["taskSessions"]["items"][string]
     : null;
 }
 
+function persistedSessionModelsForNamedSession(
+  session: AppState["taskSessions"]["items"][string],
+  sessionId: string,
+) {
+  if (!session.name) return undefined;
+  return buildPolicyAwareSessionModelsState(session).sessionModels?.bySessionId[sessionId];
+}
+
 /** Selects the same live label used by task session tabs for one loaded session. */
 export function selectSessionTabTitle(
   state: AppState,
@@ -89,9 +97,7 @@ export function selectSessionTabTitle(
   if (!session) return null;
 
   const liveSessionModels = state.sessionModels.bySessionId[sessionId];
-  const persistedSessionModels = session.name
-    ? sessionModelsEntryFromTaskSession(session)
-    : undefined;
+  const persistedSessionModels = persistedSessionModelsForNamedSession(session, sessionId);
   const sessionModels = liveSessionModels ?? persistedSessionModels;
   const activeModelId = state.activeModel.bySessionId[sessionId] || null;
 

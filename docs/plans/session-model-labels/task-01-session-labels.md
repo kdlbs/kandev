@@ -89,6 +89,7 @@ Keep status visible and preserve the full accessible name on clipped labels.
     "apps/backend/internal/mcp/server/server.go",
     "apps/backend/internal/mcp/handlers/spawn_session_test.go",
     "apps/backend/internal/mcp/server/spawn_session_tool_test.go",
+    "apps/backend/internal/sysprompt/mcp_discovery_test.go",
     "apps/backend/config/prompts/kandev-context.md"
   ],
   "scenarios": [
@@ -149,7 +150,7 @@ Keep status visible and preserve the full accessible name on clipped labels.
       "setup": "Load spawn tool schema and compact prompt",
       "action": "Inspect name instructions and exercise existing named spawn",
       "expected": "Both describe purpose-only names and supplied names remain accepted",
-      "check": "Go schema test, prompt inspection and named launch regression",
+      "check": "Go schema and prompt-budget tests, prompt inspection and named launch regression",
       "surfaces": []
     }
   ]
@@ -169,6 +170,7 @@ formatter and guidance checks. Inspect the compact spawn line for consistency.
 (cd apps/web && pnpm exec oxlint components/task/session-tab-title.ts components/task/session-tab-title.test.ts components/task/preview-session-tabs.test.tsx components/task/mobile/mobile-sessions-section.test.tsx components/task/session-reopen-menu.tsx components/task/session-reopen-menu.test.tsx components/task/dockview-shared.tsx components/task/dockview-panel-content.tsx components/task/task-chat-panel.tsx e2e/tests/session/session-tab-rename.spec.ts)
 (cd apps/web && pnpm run typecheck)
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/mcp/server ./internal/mcp/handlers -run 'Test(Handle)?SpawnSession')
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/sysprompt -run 'TestKandevContextTemplate_IsCompactEnoughForEveryTask|TestKandevContext_RenderedSizesDeliverRecordedCompaction')
 rg 'spawn_session_kandev' apps/backend/config/prompts/kandev-context.md
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project chromium tests/session/session-tab-rename.spec.ts tests/kanban/preview-session-tabs.spec.ts
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/session/mobile-session-unicode-name.spec.ts
@@ -714,7 +716,7 @@ agent fixtures and rename tests.
       "~/.cache/kdev-control/runs/session-labels-fd549329/reopen-menu.png"
     ],
     "verdict": "pass",
-    "resolution": "The only later change was a lint-only refactor in the title unit test; the desktop E2E and product sources were unchanged.",
+    "resolution": "This prior pass predates the PR fixup's causal model-change wait; attempt 7 covers the corrected desktop E2E.",
     "sha256": {
       "~/.cache/kdev-control/runs/session-labels-fd549329/current-desktop-e2e.log": "372bd11b808e68902dfd17c0151385d608155c32d5d84cff6168c1a9bb96cb5e",
       "~/.cache/kdev-control/runs/session-labels-fd549329/switched.png": "b3c9cadb44e3bb51651046b230118746d8ba6c5e673d3485371646c94b425cda",
@@ -773,7 +775,7 @@ agent fixtures and rename tests.
       "~/.cache/kdev-control/runs/session-labels-fd549329/unicode-session-phone-current.png"
     ],
     "verdict": "pass",
-    "resolution": "The only later change was a lint-only refactor in the title unit test; the mobile E2E and product sources were unchanged.",
+    "resolution": "This prior pass predates the PR fixup's causal model-change wait and reload assertion; attempt 6 covers the updated phone E2E.",
     "sha256": {
       "~/.cache/kdev-control/runs/session-labels-fd549329/current-phone-e2e.log": "c98493970ada6741eea1bd4d7693b2f56e39df78db206615db1f311f36449364",
       "~/.cache/kdev-control/runs/session-labels-fd549329/active-current.png": "1835f8344c07e31a81691b7604fac0e287fedd01fc29753916bbf88935c1e863",
@@ -807,11 +809,84 @@ agent fixtures and rename tests.
       "~/.cache/kdev-control/runs/session-labels-fd549329/current-prompt.log"
     ],
     "verdict": "pass",
-    "resolution": "The only later change was a lint-only refactor in the title unit test; the backend guidance and schema tests were unchanged.",
+    "resolution": "This prior pass covered schema and wording but omitted prompt-size tests; attempt 6 records both budget checks.",
     "sha256": {
       "~/.cache/kdev-control/runs/session-labels-fd549329/current-go.log": "af009bc47b53bbafc1acc4be8599849ae0adf8324b2b61975aef6426b7399240",
       "~/.cache/kdev-control/runs/session-labels-fd549329/current-prompt.log": "9bbea397e777a9a44710881fe8e73764efa6610f163d3d3afd956e90f1bb6129"
     }
+  },
+  {
+    "id": "resolve",
+    "attempt": 7,
+    "revision": "39dd75e48a1b54d095801ee7918b74ceb369bb3c + PR fixup working tree",
+    "digest": "b727ba6a408e7c5775372b6c013b5315eb54d4219f41956b4bd09e1f3254e0e1",
+    "observed": "The focused frontend suite passed 97 tests. Provider-restored metadata uses the provider model, ignores a saved override when the current ID is empty, and live store state stays authoritative. Typecheck passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-frontend-unit.log",
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-typecheck.log"
+    ],
+    "verdict": "pass",
+    "resolution": "The navigation fallback now uses the same policy-aware projection as session hydration.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-frontend-unit.log": "027b952f51f56ba138e70223ddf0d4fee79a5c252f744684ccdb44b1e9df0b79",
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-typecheck.log": "f0763481044d25481100f29efd0dd062e49efe08593640a29e295d2aae191b24"
+    }
+  },
+  {
+    "id": "switch",
+    "attempt": 7,
+    "revision": "39dd75e48a1b54d095801ee7918b74ceb369bb3c + PR fixup working tree",
+    "digest": "b727ba6a408e7c5775372b6c013b5315eb54d4219f41956b4bd09e1f3254e0e1",
+    "observed": "Ten Chromium E2E cases passed. The test waits for the model-change response before checking the title and verifies labels after reload.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-desktop-e2e.log"
+    ],
+    "verdict": "pass",
+    "resolution": "The model-change response is now a causal gate for the title assertion.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-desktop-e2e.log": "4c200d8d7e825562134c5cf84b481cd71f3e925bcb3aa47fa7f044ec136e6f0d"
+    }
+  },
+  {
+    "id": "phone",
+    "attempt": 6,
+    "revision": "39dd75e48a1b54d095801ee7918b74ceb369bb3c + PR fixup working tree",
+    "digest": "b727ba6a408e7c5775372b6c013b5315eb54d4219f41956b4bd09e1f3254e0e1",
+    "observed": "One mobile Chromium case passed at 360px. It waits for the model-change response and verifies the active pill and session row after reload.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-phone-e2e.log"
+    ],
+    "verdict": "pass",
+    "resolution": "The mobile model label is now checked against persisted state after a page reload.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-phone-e2e.log": "09194b9d655469b10e3200ef244a2a070fc88a18f1761f72bcf258dbe130c9f2"
+    }
+  },
+  {
+    "id": "guidance",
+    "attempt": 6,
+    "revision": "39dd75e48a1b54d095801ee7918b74ceb369bb3c + PR fixup working tree",
+    "digest": "b727ba6a408e7c5775372b6c013b5315eb54d4219f41956b4bd09e1f3254e0e1",
+    "observed": "Spawn schema tests passed. Both prompt budget tests passed with a 2,788-byte template and 5,047-byte ordinary rendered prompt, within the 2,800 and 5,064 byte limits.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-spawn-tests.log",
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-prompt-budget.log"
+    ],
+    "verdict": "pass",
+    "resolution": "The compact prompt now uses a shorter purpose-only naming instruction and the work order covers both prompt budgets.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-spawn-tests.log": "7c833634c76ba744ea107f4e0eccf08f101494bf8735b8f655591ff9b8dd783b",
+      "~/.cache/kdev-control/runs/session-labels-fd549329/pr-fixup-prompt-budget.log": "17041a52c24b52ace0e8b3559c18ab1007880512b10c835cb047ef5257e33bbf"
+    }
   }
 ]
 ```
+
+## PR fixup base check
+
+At fixup intake, the PR head was `39dd75e48a1b54d095801ee7918b74ceb369bb3c`,
+the recorded base was `239e4319da85858de251588806d26590bbc7a733`, and live `main`
+was `b9efeb3b2f00756df7952d5b18d15c96116e5a5a`. Both recorded-base and live-base
+`merge-tree` checks were conflict-free. Both sides changed `server.go`, but the
+base changed `step_complete_kandev` guidance while this PR changes the separate
+`spawn_session_kandev` name guidance; no shared contract is affected.

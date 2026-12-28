@@ -85,7 +85,7 @@ Use mobile-chrome `mobile-session-unicode-name.spec.ts` for picker parity.
 
 ## Verification results
 
-All commands in the work order passed. The final run covered 101 focused frontend tests, both Go packages, 10 Chromium journeys and one emulated phone journey. The reviewer-requested empty live model ID edge case is covered by a focused regression test. Type checking, changed-file lint, specification validation and diff checks passed. The browser runs used the mock agent. See the work order for captures and retry details.
+The original work-order commands passed but omitted the prompt-size tests. PR review reproduced both limits (2,859/2,800 template bytes and 5,119/5,064 rendered bytes). The fixup uses the policy-aware hydration projection, shortens spawn naming guidance, and adds both budget tests to the work order. The focused frontend suite (97 tests), typecheck, lint, formatting, Go schema and prompt-budget tests, 10 Chromium journeys and one mobile journey now pass. See the work order for exact fixup evidence.
 
 ## Risks
 
