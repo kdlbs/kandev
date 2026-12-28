@@ -21,9 +21,11 @@ const ID = {
   categoryJobDetails: "database-cleanup-category-cleanup_jobs",
   storageRetry: "database-cleanup-storage-retry",
   storageError: "database-cleanup-storage-error",
+  options: "database-cleanup-options-toggle",
 };
 const RUN_RECEIPT = "cleanup-run-receipt";
 const RETRY_ANALYSIS = "cleanup-run-retry-analysis";
+const RUN_DETAILS = "cleanup-run-details";
 
 function expectDisabled(testId: string, expected = true) {
   const element = screen.getByTestId(testId) as HTMLButtonElement;
@@ -59,21 +61,21 @@ afterEach(() => {
 });
 
 describe("single current estimate", () => {
-  it("shows the latest receipt immediately and collapses it while new analysis runs", () => {
+  it("shows the latest outcome above the next step and keeps its receipt under details", () => {
     const status = readyCleanupStatus({
       run: terminalRun({ preview_id: "preview-1" }),
     });
     const { controller, rerenderView } = renderView({ cleanup: { status } });
 
     const analysis = screen.getByTestId("database-cleanup-analysis");
-    const previousResult = screen.getByTestId("database-cleanup-last-result");
-    expect(
-      previousResult.compareDocumentPosition(analysis) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect((previousResult as HTMLDetailsElement).open).toBe(true);
-    expect(screen.getByTestId(RUN_RECEIPT)).toBeTruthy();
+    const outcome = screen.getByTestId("database-cleanup-run");
+    expect(outcome.compareDocumentPosition(analysis) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const details = screen.getByTestId(RUN_DETAILS) as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(screen.getByTestId(RUN_RECEIPT).closest("details")).toBe(details);
     expect(screen.queryByTestId(ID.review)).toBeNull();
-    expect(screen.getByTestId(RUN_RECEIPT).closest("details")).toBe(previousResult);
 
     controller.status = readyCleanupStatus({
       run: terminalRun({ preview_id: "preview-1" }),
@@ -89,13 +91,8 @@ describe("single current estimate", () => {
       }),
     });
     rerenderView();
-    expect((screen.getByTestId("database-cleanup-last-result") as HTMLDetailsElement).open).toBe(
-      false,
-    );
-    expect(screen.getByTestId("database-cleanup-analysis-state").textContent).toContain(
-      "Analyzing",
-    );
-    expect(screen.getByTestId(RUN_RECEIPT).closest("details")?.open).toBe(false);
+    expect(screen.getByTestId(ID.analysisState).textContent).toBe("Checking...");
+    expect(screen.getByTestId("cleanup-run-phase")).toBeTruthy();
 
     controller.status = readyCleanupStatus({
       run: terminalRun({ preview_id: "preview-1" }),
@@ -103,9 +100,7 @@ describe("single current estimate", () => {
       preview_id: "preview-2",
     });
     rerenderView();
-    expect((screen.getByTestId("database-cleanup-last-result") as HTMLDetailsElement).open).toBe(
-      true,
-    );
+    expectDisabled(ID.review, false);
     expect(screen.queryByTestId(RETRY_ANALYSIS)).toBeNull();
   });
 });
@@ -147,15 +142,14 @@ describe("cleanup estimate edits", () => {
       cleanup: { status: readyCleanupStatus() },
     });
     expect(screen.getByTestId("database-cleanup-selected-estimate").textContent).toContain(
-      "removable content",
+      "can be removed",
     );
     expectDisabled(ID.review, false);
 
+    fireEvent.click(screen.getByTestId(ID.options));
     fireEvent.click(screen.getByTestId(ID.categoryJobDetails));
-    expect(screen.getByTestId(ID.analysisState).textContent).toBe(
-      "Selection changed. Analyze again.",
-    );
-    expectDisabled(ID.review);
+    expect(screen.getByTestId(ID.analysisState).textContent).toBe("Options changed.");
+    expect(screen.queryByTestId(ID.review)).toBeNull();
     fireEvent.click(screen.getByTestId(ID.analyze));
     expect(current.analyze).toHaveBeenCalledTimes(1);
     const submitted = vi.mocked(current.analyze).mock.calls[0][0];
@@ -170,10 +164,8 @@ describe("cleanup estimate edits", () => {
       preview_id: "preview-late",
     });
     rerenderView();
-    expect(screen.getByTestId(ID.analysisState).textContent).toBe(
-      "Selection changed. Analyze again.",
-    );
-    expectDisabled(ID.review);
+    expect(screen.getByTestId(ID.analysisState).textContent).toBe("Options changed.");
+    expect(screen.queryByTestId(ID.review)).toBeNull();
     expect(screen.queryByTestId("database-cleanup-category-estimate-tool_payloads")).toBeNull();
   });
 
@@ -189,21 +181,19 @@ describe("cleanup estimate edits", () => {
       cleanup: { status: readyCleanupStatus({ run: shrinkFailedRun }) },
     });
 
-    expect(screen.queryByTestId(ID.analyze)).toBeNull();
     expect(screen.getByTestId("cleanup-run-retry-shrink")).toBeTruthy();
-    expectDisabled(RETRY_ANALYSIS, false);
+    expect(screen.queryByTestId(RETRY_ANALYSIS)).toBeNull();
+    expectDisabled(ID.analyze, false);
+    fireEvent.click(screen.getByTestId(ID.options));
     fireEvent.click(screen.getByTestId(ID.categoryJobDetails));
 
-    expect(screen.getByTestId(ID.analysisState).textContent).toBe(
-      "Selection changed. Analyze again.",
-    );
-    expect(screen.queryByTestId(ID.analyze)).toBeNull();
-    expectDisabled(RETRY_ANALYSIS, false);
+    expect(screen.getByTestId(ID.analysisState).textContent).toBe("Options changed.");
+    expectDisabled(ID.analyze, false);
     expect(screen.getByTestId("cleanup-run-retry-shrink")).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("database-cleanup-category-tool_payloads"));
     fireEvent.click(screen.getByTestId("database-cleanup-category-historical_diffs"));
-    expectDisabled(RETRY_ANALYSIS);
+    expectDisabled(ID.analyze);
     rerenderView();
     expect(screen.getByTestId("cleanup-run-retry-shrink")).toBeTruthy();
   });
@@ -229,8 +219,8 @@ describe("single current estimate: progress", () => {
       }),
     });
     renderView({ cleanup: current });
-    expect(screen.getByTestId("database-cleanup-analysis-checked").textContent).toBe("12 checked");
-    expectDisabled(ID.review);
+    expect(screen.getByTestId("database-cleanup-analysis-checked").textContent).toBe("12 items");
+    expect(screen.queryByTestId(ID.review)).toBeNull();
     fireEvent.click(screen.getByTestId("database-cleanup-cancel-analysis"));
     expect(current.cancel).toHaveBeenCalledWith("preview-2");
   });
@@ -250,10 +240,10 @@ describe("single current estimate: estimate states", () => {
         }),
       },
     });
-    expect(screen.getByTestId(ID.analysisState).textContent).toContain(
-      "Partial analysis: 482 checked",
+    expect(screen.getByTestId(ID.analysisState).textContent).toBe(
+      "Only part of the data was checked.",
     );
-    expectDisabled(ID.review);
+    expect(screen.queryByTestId(ID.review)).toBeNull();
 
     const empty = readyCleanupOperation({
       categories: [
@@ -270,11 +260,9 @@ describe("single current estimate: estimate states", () => {
       </CleanupTestProviders>,
     );
     expect(screen.getByTestId(ID.analysisState).textContent).toBe(
-      "No matching details. Change the period or scope.",
+      "Nothing to remove. Try a shorter period.",
     );
-    fireEvent.click(screen.getByTestId("database-cleanup-change-period"));
-    expect(document.activeElement).toBe(screen.getByTestId("database-cleanup-period"));
-    expectDisabled(ID.review);
+    expect(screen.queryByTestId(ID.review)).toBeNull();
 
     controller.status = readyCleanupStatus({ preview_stale: true });
     rerender(
@@ -282,9 +270,7 @@ describe("single current estimate: estimate states", () => {
         <DatabaseCleanupView cleanup={controller} stats={stats} isAdmin onManageBackups={vi.fn()} />
       </CleanupTestProviders>,
     );
-    expect(screen.getByTestId(ID.analysisState).textContent).toBe(
-      "This estimate is stale. Analyze again.",
-    );
+    expect(screen.getByTestId(ID.analysisState).textContent).toBe("This estimate is out of date.");
 
     controller.status = readyCleanupStatus({
       last: readyCleanupOperation({ expires_at: "2020-01-01T00:00:00Z" }),
@@ -294,9 +280,7 @@ describe("single current estimate: estimate states", () => {
         <DatabaseCleanupView cleanup={controller} stats={stats} isAdmin onManageBackups={vi.fn()} />
       </CleanupTestProviders>,
     );
-    expect(screen.getByTestId(ID.analysisState).textContent).toBe(
-      "This estimate expired. Analyze again.",
-    );
+    expect(screen.getByTestId(ID.analysisState).textContent).toBe("This estimate is out of date.");
   });
 });
 
@@ -313,9 +297,7 @@ describe("single current estimate: transport states", () => {
         }),
       },
     });
-    expect(screen.getByTestId(ID.analysisState).textContent).toBe(
-      "Analysis failed. Retry analysis.",
-    );
+    expect(screen.getByTestId(ID.analysisState).textContent).toBe("The check failed.");
     expectDisabled(ID.analyze, false);
     fireEvent.click(screen.getByTestId(ID.analyze));
     expect(controller.analyze).toHaveBeenCalledTimes(1);
@@ -326,9 +308,10 @@ describe("single current estimate: transport states", () => {
         <DatabaseCleanupView cleanup={controller} stats={stats} isAdmin onManageBackups={vi.fn()} />
       </CleanupTestProviders>,
     );
-    expect(screen.getByTestId(ID.analysisState).textContent).toContain("estimate was used");
+    // A used estimate offers a new check and nothing to explain.
     expect(screen.queryByTestId(ID.review)).toBeNull();
-    expect(screen.getByTestId("cleanup-run-retry-analysis")).toBeTruthy();
+    expectDisabled(ID.analyze, false);
+    expect(screen.queryByTestId(RETRY_ANALYSIS)).toBeNull();
     expect(screen.queryByTestId("database-cleanup-category-estimate-tool_payloads")).toBeNull();
 
     controller.status = readyCleanupStatus();
@@ -361,5 +344,33 @@ describe("single current estimate: transport states", () => {
     expect(screen.getByTestId(ID.storageError)).toBeTruthy();
     fireEvent.click(screen.getByTestId(ID.storageRetry));
     await waitFor(() => expect(controller.refresh).toHaveBeenCalled());
+  });
+});
+
+describe("backup with missing history", () => {
+  const backup = {
+    choice: "backup" as const,
+    state: "verified",
+    verified: true,
+    size_bytes: 8192,
+    unavailable_turns: 3,
+  };
+
+  it.each([
+    ["success", {}],
+    ["partial", { state: "partial" as const, phase: "cancelled", applied_rows: 3 }],
+    [
+      "failed shrink",
+      {
+        state: "partial" as const,
+        phase: "shrink_failed",
+        shrink: { state: "failed", requested: true, error: "insufficient_space" },
+      },
+    ],
+  ])("states the omission in the backup receipt after %s", (_name, overrides) => {
+    renderView({
+      cleanup: { status: cleanupStatus({ run: terminalRun({ ...overrides, backup }) }) },
+    });
+    expect(screen.getByTestId("cleanup-run-backup").textContent).toContain("3 old diffs");
   });
 });

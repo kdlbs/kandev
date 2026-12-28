@@ -411,6 +411,21 @@ export function summarizeSelection(draft: CleanupSelection, t: TFunction): strin
   });
 }
 
+/** Describes how the draft differs from the defaults, or null when it does not. */
+export function optionsSummary(draft: CleanupSelection, t: TFunction): string | null {
+  const defaults = createCleanupDraft();
+  const parts: string[] = [];
+  if (draft.scope !== defaults.scope) parts.push(scopeLabel(draft.scope, t));
+  const enabled = enabledCategoryIds(draft);
+  if (enabled.join() !== enabledCategoryIds(defaults).join()) {
+    parts.push(t("system:databaseCleanup.optionsTypes", { count: enabled.length }));
+  }
+  if (draft.categories.some((category) => category.age)) {
+    parts.push(t("system:databaseCleanup.customAges"));
+  }
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
 export function scheduleDraft(schedule: CleanupScheduleView | undefined): CleanupSelection {
   if (!schedule?.enabled || !schedule.scope || !schedule.age) return createCleanupDraft();
   return normalizeDraft({

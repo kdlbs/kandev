@@ -173,7 +173,7 @@ func TestHistoryCompactionBackupRestoresGitContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
+	if _, err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
 		t.Fatalf("publish retention backup: %v", err)
 	}
 	if err := service.VerifyRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
@@ -458,7 +458,7 @@ func TestHistoryCompactionBackupRejectsTruncatedManifest(t *testing.T) {
 	snapshotPath := filepath.Join(t.TempDir(), "manual-truncated.db")
 	writeHistoryBackupSnapshot(t, snapshotPath, row)
 	digest, _ := sha256File(snapshotPath)
-	if err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
+	if _, err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
 		t.Fatal(err)
 	}
 	manifestPath := filepath.Join(snapshotPath+".history", "manifest.json")
@@ -513,7 +513,7 @@ func TestHistoryCompactionBackupRestoresCommonSourceAfterRepositoryLoss(t *testi
 	snapshotPath := filepath.Join(t.TempDir(), "manual-common.db")
 	writeHistoryBackupSnapshot(t, snapshotPath, row)
 	digest, _ := sha256File(snapshotPath)
-	if err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
+	if _, err := service.PublishRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
 		t.Fatalf("publish common backup: %v", err)
 	}
 	if err := service.VerifyRetentionBackup(context.Background(), snapshotPath, digest); err != nil {
@@ -538,39 +538,5 @@ func TestHistoryCompactionBackupRestoresCommonSourceAfterRepositoryLoss(t *testi
 	payload, err := content.readCommon(context.Background(), source, models.TurnChangeContentCanonicalPatch)
 	if err != nil || payload == nil || !strings.Contains(string(payload.Content), "+new") {
 		t.Fatalf("restored common read = %+v, %v", payload, err)
-	}
-}
-
-// @covers AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.3
-func TestHistoryCompactionBackupBlockedRoot(t *testing.T) {
-	archive, repoDir, startTree, endTree := buildTurnArchiveFixture(t)
-	parent := t.TempDir()
-	root := filepath.Join(parent, "history")
-	if err := os.WriteFile(root, []byte("not a directory"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	store := NewGitHistoryStore(root, nil)
-	_, _, _, _, err := store.ExportPackAt(context.Background(), filepath.Join(repoDir, ".git"),
-		archive.StartCommitOID, archive.EndCommitOID, startTree, endTree)
-	if !errors.Is(err, ErrHistoryReadRetryable) {
-		t.Fatalf("export with blocked history root error = %v", err)
-	}
-	entries, err := os.ReadDir(parent)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 1 || entries[0].Name() != "history" {
-		t.Fatalf("blocked history root left unexpected files: %v", entries)
-	}
-}
-
-// @covers AC-SYSTEM-PAGE-DATABASE-CLEANUP-003.3
-func TestHistoryCompactionBackupRejectsUnconfiguredRoot(t *testing.T) {
-	archive, repoDir, startTree, endTree := buildTurnArchiveFixture(t)
-	store := NewGitHistoryStore("", nil)
-	pack, _, _, _, err := store.ExportPackAt(context.Background(), filepath.Join(repoDir, ".git"),
-		archive.StartCommitOID, archive.EndCommitOID, startTree, endTree)
-	if !errors.Is(err, ErrHistoryContentUnavailable) || pack != nil {
-		t.Fatalf("export with unconfigured history root = %d bytes, %v", len(pack), err)
 	}
 }

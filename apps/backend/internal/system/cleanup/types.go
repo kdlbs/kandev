@@ -337,6 +337,8 @@ type BackupResult struct {
 	SizeBytes   int64      `json:"size_bytes,omitempty"`
 	CompletedAt *time.Time `json:"completed_at,omitempty"`
 	Error       string     `json:"error,omitempty"`
+	// UnavailableTurns counts old diffs already missing when the backup ran.
+	UnavailableTurns int `json:"unavailable_turns,omitempty"`
 }
 
 // ShrinkResult records optional database file reclamation independently of
