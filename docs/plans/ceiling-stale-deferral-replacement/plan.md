@@ -1,6 +1,6 @@
 ---
 created: 2026-12-28
-status: in_progress
+status: done
 requirements:
   - REQ-AGENTS-SESSION-CEILING-001
 system_design:
@@ -21,13 +21,13 @@ then drops the `resume` because the route changed. Nothing remains queued.
 
 ## Scope
 
-Replace a stored launch only when entry validation proves it stale. Keep the
+Replace a stored launch only when the retry sweep would drop it. Keep the
 first-launch rule for valid and uncertain records. Queue order, capacity policy,
 the auto-start failure handler, UI, and public APIs stay unchanged.
 
 ## Work orders
 
-- [ ] [Task 01: Replace a stale stored launch](task-01-replace-stale-deferral.md)
+- [x] [Task 01: Replace a stale stored launch](task-01-replace-stale-deferral.md)
 
 ## Risks
 

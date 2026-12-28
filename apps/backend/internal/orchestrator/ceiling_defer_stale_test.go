@@ -33,6 +33,7 @@ type staleDeferFixture struct {
 	repo     *sqliterepo.Repository
 	steps    *mockStepGetter
 	launches int
+	prompts  []string
 }
 
 func newStaleDeferFixture(t *testing.T) *staleDeferFixture {
@@ -49,8 +50,9 @@ func newStaleDeferFixture(t *testing.T) *staleDeferFixture {
 	tasks := newMockTaskRepo()
 	seedMockTaskState(tasks, staleDeferTask, v1.TaskStateReview)
 	agentMgr := &mockAgentManager{repoForExecutionLookup: f.repo}
-	agentMgr.launchAgentFunc = func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+	agentMgr.launchAgentFunc = func(_ context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
 		f.launches++
+		f.prompts = append(f.prompts, req.TaskDescription)
 		return &executor.LaunchAgentResponse{AgentExecutionID: "agent"}, nil
 	}
 	f.svc = createTestServiceWithScheduler(f.repo, f.steps, tasks, agentMgr)
@@ -157,6 +159,7 @@ func TestCeilingRefusalReplacesStaleDeferralAndLaunchesOnce(t *testing.T) {
 	f.svc.drainDeferredCeilingLaunches(ctx)
 	f.svc.drainDeferredCeilingLaunches(ctx)
 	require.Equal(t, 1, f.launches)
+	require.Contains(t, f.prompts[0], staleDeferImplPrompt)
 	require.Empty(t, deferredLaunchOf(t, f.svc, staleDeferTask))
 }
 
@@ -266,4 +269,70 @@ func TestCeilingRefusalBoundsQueueChurn(t *testing.T) {
 	require.LessOrEqual(t, repo.reads, 2*deferredLaunchCASRetryBudget)
 	require.ErrorIs(t, err, ErrCeilingLaunchConflict)
 	require.Equal(t, models.CeilingLaunchResume, f.stored(t).Kind)
+}
+
+// The sweep drops this record although its route is unchanged, so a refused
+// launch must be able to take the slot too.
+// @covers AC-AGENTS-SESSION-CEILING-001.16
+func TestCeilingRefusalReplacesDeferralTheSweepWouldDrop(t *testing.T) {
+	ctx := context.Background()
+	f := newStaleDeferFixture(t)
+	gate, err := f.repo.GetTaskSession(ctx, staleDeferGateSess)
+	require.NoError(t, err)
+	require.NoError(t, f.repo.DeleteTaskSession(ctx, gate))
+
+	require.NoError(t, f.svc.deferCeilingRefusal(ctx, staleDeferTask, staleDeferImplSess, models.CeilingLaunchStartCreated,
+		map[string]interface{}{metaKeySessionID: staleDeferImplSess, "prompt": staleDeferImplPrompt},
+		ceilingReasonRefused, 1, true, 1))
+
+	require.Equal(t, models.CeilingLaunchStartCreated, f.stored(t).Kind)
+}
+
+type losingCeilingRepo struct{ sessionExecutorStore }
+
+func (losingCeilingRepo) SetTaskDeferredLaunchIfUnchanged(
+	context.Context, string, interface{}, map[string]interface{},
+) (bool, bool, error) {
+	return false, true, nil
+}
+
+// A conflict tells the caller that another launch is queued. Lost writes on an
+// empty slot queue nothing.
+func TestCeilingRefusalLostWritesAreNotAConflict(t *testing.T) {
+	ctx := context.Background()
+	f := newStaleDeferFixture(t)
+	require.True(t, f.svc.clearCeilingDeferredRecord(ctx, staleDeferTask))
+	f.svc.repo = losingCeilingRepo{sessionExecutorStore: f.repo}
+
+	err := f.svc.deferCeilingRefusal(ctx, staleDeferTask, staleDeferImplSess, models.CeilingLaunchStartCreated,
+		map[string]interface{}{metaKeySessionID: staleDeferImplSess}, ceilingReasonRefused, 1, true, 1)
+
+	require.ErrorContains(t, err, ceilingReasonDeferWriteFailed)
+	require.NotErrorIs(t, err, ErrCeilingLaunchConflict)
+}
+
+// A dispatcher settles by the exact record it claimed, so only that claim owner
+// may add the workflow binding.
+func TestCeilingBindingLeavesAnotherDispatchersClaimIntact(t *testing.T) {
+	ctx := context.Background()
+	f := newStaleDeferFixture(t)
+	legacy := f.stored(t)
+	delete(legacy.Payload, models.CeilingLaunchEntryBindingKey)
+	legacy.Payload[metaKeyWorkflowStepID] = staleDeferGateStep
+	f.store(t, legacy)
+	task, err := f.repo.GetTask(ctx, staleDeferTask)
+	require.NoError(t, err)
+	claim, _, err := f.svc.claimCeilingDeferredLaunch(ctx, staleDeferTask, staleDeferGateSess, ceilingClaimOwnerReplay)
+	require.NoError(t, err)
+	require.NotNil(t, claim)
+	before := f.stored(t)
+
+	_, err = f.svc.enrichCeilingDeferralBinding(ctx, task, before)
+	require.ErrorIs(t, err, ErrCeilingLaunchClaimed)
+	require.Equal(t, before, f.stored(t))
+
+	bound, err := f.svc.enrichCeilingDeferralBinding(withCeilingDispatchClaim(ctx, claim), task, before)
+	require.NoError(t, err)
+	require.Contains(t, bound.Payload, models.CeilingLaunchEntryBindingKey)
+	require.Equal(t, bound, f.stored(t))
 }

@@ -52,8 +52,8 @@ func (s *Service) publishTaskUpdatedByID(ctx context.Context, taskID string) {
 // population, populationKnown and ceiling describe this refusal for the AC-49
 // card carrier; sessionID is empty for seam 1, which AC-49 excludes entirely.
 //
-// A different launch already queued for the task wins unless its workflow entry
-// is terminally stale. A stale record is settled first, then the refusal is
+// A different launch already queued for the task wins unless the retry sweep
+// would drop it. A stale record is settled first, then the refusal is
 // recorded in the slot it held.
 func (s *Service) deferCeilingRefusal(
 	ctx context.Context, taskID, sessionID string, kind models.CeilingLaunchKind, payload map[string]interface{},
@@ -186,14 +186,14 @@ func (s *Service) deferCeilingRefusal(
 		}
 		return nil
 	}
-	return fmt.Errorf("%w: could not persist deferred launch for task %s after %d attempts",
-		ErrCeilingLaunchConflict, taskID, deferredLaunchCASRetryBudget)
+	return fmt.Errorf("%s: could not persist deferred launch for task %s after %d attempts",
+		ceilingReasonDeferWriteFailed, taskID, deferredLaunchCASRetryBudget)
 }
 
-// settleStaleCeilingDeferral disposes of a stored launch whose workflow entry
-// can never become valid again. It reports whether that record left the queue
-// slot, so the caller can read the slot again. Uncertain validation, a live
-// dispatch claim, a failed settlement, and a valid entry all keep the record.
+// settleStaleCeilingDeferral disposes of a stored launch that the retry sweep
+// would drop. It reports whether that record left the queue slot, so the caller
+// can read the slot again. Uncertain reads, a live dispatch claim, a failed
+// settlement, and a launch that can still run all keep the record.
 //
 // Settlement calls into automation and Office, so it must run outside the
 // admission lock. A caller that already owns the lock keeps the conflict and
@@ -210,8 +210,8 @@ func (s *Service) settleStaleCeilingDeferral(ctx context.Context, taskID string,
 	if !ok {
 		return false
 	}
-	disposition, detail, err := s.validateCeilingEntry(ctx, task, stored)
-	if err != nil || (disposition != ceilingEntrySuperseded && disposition != ceilingEntryPermanentlyUnavailable) {
+	reasonCode, detail, drop := s.evaluateCeilingDropReasons(ctx, task, stored)
+	if !drop {
 		return false
 	}
 	claim, matches, err := s.claimExactCeilingDeferral(ctx, taskID, stored, ceilingClaimOwnerSuccessor)
@@ -227,7 +227,7 @@ func (s *Service) settleStaleCeilingDeferral(ctx context.Context, taskID string,
 	}
 	defer claim.releaseIfHeld(ctx)
 	return s.dropCeilingDeferral(withCeilingDispatchClaim(ctx, claim), task,
-		sessionIDFromCeilingPayload(claim.deferral), claim.deferral, ceilingReasonSuperseded, detail)
+		sessionIDFromCeilingPayload(claim.deferral), claim.deferral, reasonCode, detail)
 }
 
 // reconcileQueuedTaskState repairs legacy task rows as soon as the durable

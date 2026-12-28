@@ -152,11 +152,10 @@ bounded instance capacity, so that one installation does not overload its host.
   ownership for a same-session handoff or message turn, which shall not consume
   another slot.
 - **AC-AGENTS-SESSION-CEILING-001.16:** When the ceiling refuses a launch and
-  the task already holds a different deferred launch whose workflow entry is
-  superseded or can never become valid, the system shall settle and drop the
-  stored launch, then defer the new one. If the stored entry is valid or cannot
-  be read, another dispatcher holds its claim, or its settlement fails, the
-  stored record shall stay and the second caller shall receive the conflict in
+  the task already holds a different deferred launch that the retry sweep would
+  drop, the system shall settle and drop the stored launch, then defer the new
+  one. If the stored launch can still run or cannot be read, another dispatcher
+  holds its claim, or its settlement fails, the stored record shall stay and the second caller shall receive the conflict in
   AC-AGENTS-SESSION-CEILING-001.4.
 
 ### REQ-AGENTS-SESSION-CEILING-002: Configure automatic session capacity

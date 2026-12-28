@@ -138,8 +138,9 @@ func (s *Service) prepareCeilingDeferral(
 		return deferral, false
 	}
 	deferral, err := s.enrichCeilingDeferralBinding(ctx, task, deferral)
-	// A successor that won the binding update belongs to a later sweep.
-	if err != nil && !errors.Is(err, ErrCeilingLaunchSuperseded) {
+	// A successor that won the binding update, or a record another dispatcher
+	// claimed, is left for a later sweep.
+	if err != nil && !errors.Is(err, ErrCeilingLaunchSuperseded) && !errors.Is(err, ErrCeilingLaunchClaimed) {
 		s.logger.Zap().Warn("could not bind deferred workflow entry",
 			zap.String("task_id", task.ID), zap.Error(err))
 	}
