@@ -809,6 +809,125 @@ None.
     },
     "verdict": "pass",
     "resolution": "Reran the background-work browser journey against the latest-main candidate."
+  },
+  {
+    "id": "earlier-work",
+    "attempt": 6,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "85a3e6393c604a442895aa763980bf4f5e3623162a856d7ee2f41fead738c18d",
+    "observed": "The replacement probe kept earlier-turn work live and returned settled only after it ended; the ACP work-baseline regressions also passed on the current candidate.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/01-api.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/02-acp.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/01-api.log": "5ffbf1f18ac8f4350f148ae63badab13799dadcfa774c9efc2cd700f9657c973",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/02-acp.log": "1f5d8ec0575327234556818bc4074f464e4b7b34333da4842509fdd3e66c93ac"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased current-main candidate."
+  },
+  {
+    "id": "load-only-attach",
+    "attempt": 6,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "85a3e6393c604a442895aa763980bf4f5e3623162a856d7ee2f41fead738c18d",
+    "observed": "The ACP transport and lifecycle regressions passed for load-only reattachment, preserving the existing conversation across consecutive turns.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/02-acp.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/04-lifecycle.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/02-acp.log": "1f5d8ec0575327234556818bc4074f464e4b7b34333da4842509fdd3e66c93ac",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/04-lifecycle.log": "e248ed438474a04473684e813f42e00814cbd19cc74957dd689df0580c0dbc27"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased current-main candidate."
+  },
+  {
+    "id": "probe-gate",
+    "attempt": 8,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "85a3e6393c604a442895aa763980bf4f5e3623162a856d7ee2f41fead738c18d",
+    "observed": "The API, provider process probe, mock-agent, and workflow-contract regressions passed; Windows and macOS provider probe workflow contracts remain covered.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/01-api.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/05-process-probe.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/06-mock-agent.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/18-workflow-contract.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/01-api.log": "5ffbf1f18ac8f4350f148ae63badab13799dadcfa774c9efc2cd700f9657c973",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/05-process-probe.log": "08789684858deff25dc8659df34ceb718b9bb6d26b894cbc43afa80994913cec",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/06-mock-agent.log": "595b430be6199f32d564e17fc841f435cf71ede79d72256b1b40ad5f0fa0a01d",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/18-workflow-contract.log": "be87256d9268ac759f0a5c6d3395f5a7a7d8dfc2f8d4423632e6a1e809b4d309"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased current-main candidate."
+  },
+  {
+    "id": "handshake",
+    "attempt": 6,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "85a3e6393c604a442895aa763980bf4f5e3623162a856d7ee2f41fead738c18d",
+    "observed": "MCP invocation and lifecycle handshake regressions passed, covering late connection and endpoint ownership on the current candidate.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/03-mcp-server.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/04-lifecycle.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/03-mcp-server.log": "33117ced90f420e141c616574646112628e5bca4562e432c9a9fc00ce6231a8c",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/04-lifecycle.log": "e248ed438474a04473684e813f42e00814cbd19cc74957dd689df0580c0dbc27"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased current-main candidate."
+  },
+  {
+    "id": "failed-restore",
+    "attempt": 6,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "85a3e6393c604a442895aa763980bf4f5e3623162a856d7ee2f41fead738c18d",
+    "observed": "Lifecycle and ACP regressions passed for failed native restore, preserving the existing recovery path without creating a replacement conversation.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/02-acp.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/04-lifecycle.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/02-acp.log": "1f5d8ec0575327234556818bc4074f464e4b7b34333da4842509fdd3e66c93ac",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/04-lifecycle.log": "e248ed438474a04473684e813f42e00814cbd19cc74957dd689df0580c0dbc27"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased current-main candidate."
+  },
+  {
+    "id": "task-moves",
+    "attempt": 6,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "85a3e6393c604a442895aa763980bf4f5e3623162a856d7ee2f41fead738c18d",
+    "observed": "The managed Chromium build and workflow journey passed: Plan, Implement, and Review moved from their owned reused conversations exactly once.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/run-quiet/kandev-run.e2e.1p7AwEqt.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/run-quiet/kandev-run.e2e.1p7AwEqt.log": "b7319a2c204e4f5a5ec913aa38b71c3a194b9150ba6a125d996a536a5b681b5e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased current-main candidate."
+  },
+  {
+    "id": "work-survives",
+    "attempt": 6,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "85a3e6393c604a442895aa763980bf4f5e3623162a856d7ee2f41fead738c18d",
+    "observed": "The managed Chromium background-work journey passed: earlier work survived prompts B and C, then a later prompt completed the step.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/run-quiet/kandev-run.e2e.1p7AwEqt.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/run-quiet/kandev-run.e2e.1p7AwEqt.log": "b7319a2c204e4f5a5ec913aa38b71c3a194b9150ba6a125d996a536a5b681b5e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased current-main candidate."
   }
 ]
 ```

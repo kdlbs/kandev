@@ -621,6 +621,152 @@ git diff --check
         "simulated_provider": "mock-agent"
       }
     }
+  },
+  {
+    "id": "dispatch-rules",
+    "attempt": 4,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "28d0a84dbfcda1f239ce000e226e6b7907f076a28e0e39f87629294019e2f657",
+    "observed": "Automated step-start and wait prompts were held once without an attachable endpoint; person-authored direct and queued messages still dispatched, and no-signal steps kept existing behavior.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/07-orchestrator.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/07-orchestrator.log": "2ad956933e93605a96abd31cec089780b87bcef368b57157ec305ca8b8d0d100"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased current-main candidate."
+  },
+  {
+    "id": "held-turn",
+    "attempt": 4,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "28d0a84dbfcda1f239ce000e226e6b7907f076a28e0e39f87629294019e2f657",
+    "observed": "Held turns remained lifecycle-only, refused completion without a receipt, preserved the previous owner’s late-call rights, and Send Now opened a new turn that moved the task once.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/08-handlers.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/09-turn-repository.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/10-turn-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/08-handlers.log": "ec4d4ea2f01b29756b85e52da661c1a0a023ce067638be6898bd21dd63c19199",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/09-turn-repository.log": "149da975d62558e859ea83b6f70ca0cf02d6bf53b37ca9df0af8677752f31fe8",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/10-turn-service.log": "3e81d2ce94ae27db337187dc7b77d4ab4ea1b7da9f561e6156ccfb9ded14af19"
+    },
+    "verdict": "pass",
+    "resolution": "The first combined turn-storage command hit ENOSPC in the shared /tmp tmpfs after SQLite passed. Re-running the service regression with an invocation-owned GOTMPDIR on the filesystem with free space passed."
+  },
+  {
+    "id": "held-persistence",
+    "attempt": 4,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "28d0a84dbfcda1f239ce000e226e6b7907f076a28e0e39f87629294019e2f657",
+    "observed": "Persisting an unattached prompt did not drain, resume, or launch; failed admission saved nothing, and a prompt held on an earlier step visit was discarded after the move.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/07-orchestrator.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/07-orchestrator.log": "2ad956933e93605a96abd31cec089780b87bcef368b57157ec305ca8b8d0d100"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased current-main candidate."
+  },
+  {
+    "id": "late-client",
+    "attempt": 4,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "28d0a84dbfcda1f239ce000e226e6b7907f076a28e0e39f87629294019e2f657",
+    "observed": "The managed desktop mock client connected after Send Now, delivered the held prompt, and advanced the task once; current MCP and lifecycle handshake checks passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/run-quiet/kandev-run.e2e.1p7AwEqt.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/03-mcp-server.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/04-lifecycle.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/run-quiet/kandev-run.e2e.1p7AwEqt.log": "b7319a2c204e4f5a5ec913aa38b71c3a194b9150ba6a125d996a536a5b681b5e",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/03-mcp-server.log": "33117ced90f420e141c616574646112628e5bca4562e432c9a9fc00ce6231a8c",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/04-lifecycle.log": "e248ed438474a04473684e813f42e00814cbd19cc74957dd689df0580c0dbc27"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed this scenario on the rebased current-main candidate."
+  },
+  {
+    "id": "refusal",
+    "attempt": 4,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "28d0a84dbfcda1f239ce000e226e6b7907f076a28e0e39f87629294019e2f657",
+    "observed": "Permanent, temporary, and unknown unattached reasons returned owner guidance; missing or failed turn lookups preserved the generic response, peers received the owner message, and no refusal stored a signal.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/08-handlers.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/09-turn-repository.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/10-turn-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/08-handlers.log": "ec4d4ea2f01b29756b85e52da661c1a0a023ce067638be6898bd21dd63c19199",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/09-turn-repository.log": "149da975d62558e859ea83b6f70ca0cf02d6bf53b37ca9df0af8677752f31fe8",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/10-turn-service.log": "3e81d2ce94ae27db337187dc7b77d4ab4ea1b7da9f561e6156ccfb9ded14af19"
+    },
+    "verdict": "pass",
+    "resolution": "The first combined turn-storage command hit ENOSPC in /tmp after SQLite passed. The isolated service regression passed with invocation-owned scratch on the filesystem with free space."
+  },
+  {
+    "id": "held-notice",
+    "attempt": 4,
+    "revision": "e541225cf8d1492f0ef2f62483d41df0b24d5877",
+    "digest": "28d0a84dbfcda1f239ce000e226e6b7907f076a28e0e39f87629294019e2f657",
+    "observed": "Fresh managed desktop and phone journeys passed; the status-message test passed (31 tests), i18n and documentation checks passed, and the inspected captures showed the held notice and queued prompt without overflow.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/run-quiet/kandev-run.e2e.1p7AwEqt.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/run-quiet/kandev-run.e2e.ePfGboYV.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/11-status-vitest.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/16-status-vitest-retry.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/17-status-vitest-polling.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/12-i18n.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/13-doc-catalog.log",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/14-spec-lint.log",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/workflow-endpoint-hold--desktop-held-prompt.png",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/mobile-workflow-endpoint-hold--phone-held-prompt.png"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/run-quiet/kandev-run.e2e.1p7AwEqt.log": "b7319a2c204e4f5a5ec913aa38b71c3a194b9150ba6a125d996a536a5b681b5e",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/run-quiet/kandev-run.e2e.ePfGboYV.log": "13a197f85e5958cb8e8ee5d93b8d5cb0a54c3a50e79879391a0e0512bee40592",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/11-status-vitest.log": "ce6763806ef21da5f6d8a05b047566414a0d9a23d46e6f6409b4d726dbbe21dd",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/16-status-vitest-retry.log": "ce6763806ef21da5f6d8a05b047566414a0d9a23d46e6f6409b4d726dbbe21dd",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/17-status-vitest-polling.log": "0bb2dcb0f9582d1f57fcc3aa42596b2b55be18b49d96188d9288908c36084c53",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/12-i18n.log": "f69a616e525dadd39d4e8eadec077002e324a7aa1f30e64a73b1b85957994dd5",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/13-doc-catalog.log": "96dc6626102a60d03fa42659e01ed85c8b6a832e74305dbb119e9a7cadeeebf1",
+      "/home/worker/.cache/kdev-control/runs/task-e39af770-open-pr/rebased-final/14-spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/workflow-endpoint-hold--desktop-held-prompt.png": "fdf461245de8d69378db5989876bb49644ef984390fe8412f0b90cb024d88c42",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/mobile-workflow-endpoint-hold--phone-held-prompt.png": "437f810ecf7ccfa8475dfcab2bc9d78428b120468faf6065836fd1cef10b9bac"
+    },
+    "verdict": "pass",
+    "resolution": "The first two Vitest attempts hit the shared host inotify instance ceiling (500 visible instances against a limit of 512). The focused test passed with CHOKIDAR_USEPOLLING=1 and one worker.",
+    "review": {
+      "desktop/held": {
+        "capture": "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/workflow-endpoint-hold--desktop-held-prompt.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The warning gives the recovery choices beside the held workflow; the queue count and composer remain available.",
+        "visual_verdict": "pass",
+        "visual": "At 1280 x 720 CSS pixels, the orange warning wraps cleanly and does not crowd the composer or surrounding controls.",
+        "viewport": "1280 x 720 CSS pixels; Chromium desktop project",
+        "state": "Held prompt with one queued item after reload",
+        "steps": "Opened the held task after reload and captured the persistent notice and queued count; the same journey exercised a direct message and Send Now.",
+        "proof_environment": "Local managed Playwright host run",
+        "simulated_provider": "mock-agent"
+      },
+      "phone/held": {
+        "capture": "/home/worker/.kandev/tasks/https-github-com-kdl_logag36w/kdlbs-kandev/apps/web/.pr-assets/mobile-workflow-endpoint-hold--phone-held-prompt.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The notice gives the recovery choices in the conversation, and the queue chip and composer remain reachable on the phone.",
+        "visual_verdict": "pass",
+        "visual": "At the Pixel 5 project viewport of 393 x 727 CSS pixels, the warning wraps to four readable lines with no horizontal overflow.",
+        "viewport": "393 x 727 CSS pixels; Pixel 5 mobile-chrome project",
+        "state": "Held prompt before reload",
+        "steps": "Opened the task and captured the notice; verified no horizontal overflow; reloaded, sent a direct message using the touch send button, opened the queue by touch, and sent the held prompt.",
+        "proof_environment": "Local managed Playwright host run",
+        "simulated_provider": "mock-agent"
+      }
+    }
   }
 ]
 ```
