@@ -88,6 +88,7 @@ keep their own actions. Show no disclosure for a readout without details.
     "apps/web/e2e/helpers/plugin-fixture.ts",
     "apps/web/e2e/tests/layout/mobile-unified-navigation.spec.ts",
     "apps/web/e2e/tests/plugins/mobile-plugin-topbar.spec.ts",
+    "apps/web/e2e/tests/plugins/mobile-plugin-action-ux.spec.ts",
     "apps/web/e2e/tests/plugins/plugin-action-ux.spec.ts",
     "apps/backend/cmd/plugin-fixture/fixture-package/ui/bundle.js",
     "apps/web/components/app-sidebar/app-sidebar.tsx",

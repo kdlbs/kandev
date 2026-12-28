@@ -155,6 +155,8 @@ Tap again to collapse. Desktop keeps hover and focus.
     "apps/web/lib/ui/state-labels.ts",
     "apps/web/e2e/fixtures/test-base.ts",
     "apps/web/e2e/tests/task/mobile-list-saved-views.spec.ts",
+    "apps/web/e2e/tests/task/mobile-sidebar-group-activity.spec.ts",
+    "apps/web/e2e/tests/task/sidebar-group-activity-helpers.ts",
     "apps/web/e2e/tests/task/mobile-list-helpers.ts",
     "apps/web/e2e/tests/workflow/mobile-workflow-session-focus.spec.ts",
     "apps/web/e2e/tests/workflow/workflow-session-focus.spec.ts",
@@ -228,7 +230,8 @@ Tap again to collapse. Desktop keeps hover and focus.
     "apps/web/components/kanban/kanban-header-mobile.test.tsx",
     "apps/web/components/task/fork-review-task-start.tsx",
     "apps/web/components/task/task-actions-menu-dialogs.tsx",
-    "apps/web/components/task/task-session-sidebar-edit.tsx"
+    "apps/web/components/task/task-session-sidebar-edit.tsx",
+    ".changelog/pr-6342.json"
   ],
   "scenarios": [
     {

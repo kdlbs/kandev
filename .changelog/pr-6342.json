@@ -1,4 +1,1 @@
-{
-  "schemaVersion": 2,
-  "summary": "You can now manage tasks and chat on phones with a clearer task context, full-screen creation, responsive selectors, and simpler image controls."
-}
+{"schemaVersion": 2, "summary": "On a phone, switch tasks and sessions from compact controls, keep chat state while rotating, and create tasks in a full-screen editor."}
