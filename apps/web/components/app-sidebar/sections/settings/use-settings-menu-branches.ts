@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useFeature } from "@/hooks/domains/features/use-feature";
+import { useCanManageOrgConfig } from "@/hooks/domains/auth/use-can-manage-org-config";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 
 import { useAppStore } from "@/components/state-provider";
@@ -61,7 +62,8 @@ export function useSettingsMenuBranches(
   const sshEnabled = useFeature("sshConnectionManager");
   const admin = useIsAdmin();
   const sshEligible = sshEnabled && admin;
-  const remoteMachinesEligible = useFeature("remoteMachines") && admin;
+  const canManageOrgConfig = useCanManageOrgConfig();
+  const remoteMachinesEligible = useFeature("remoteMachines") && canManageOrgConfig;
   const isTree = isTreeSettingsMenuMode(mode);
   const workspaces = useAppStore((s) => s.workspaces.items);
   const agents = useAppStore((s) => s.settingsAgents.items);

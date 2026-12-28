@@ -14,6 +14,7 @@ export type AuthState = {
   mode: AuthMode;
   authenticated: boolean;
   user?: AuthUser;
+  org_scopes?: string[];
   sso?: { admin: boolean; mode?: string };
 };
 

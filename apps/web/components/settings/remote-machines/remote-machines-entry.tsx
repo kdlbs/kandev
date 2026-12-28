@@ -3,15 +3,15 @@ import { useTranslation } from "react-i18next";
 import { IconPlugConnected } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { useFeature } from "@/hooks/domains/features/use-feature";
-import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
+import { useCanManageOrgConfig } from "@/hooks/domains/auth/use-can-manage-org-config";
 import { useRemoteMachines } from "@/hooks/domains/settings/use-remote-machines";
 import { REMOTE_MACHINES_SETTINGS_HREF } from "@/lib/settings/remote-machine-settings-routes";
 import { SettingsPageEntry } from "../settings-page-entry";
 
 export function RemoteMachinesEntry() {
   const enabled = useFeature("remoteMachines");
-  const admin = useIsAdmin();
-  if (!enabled || !admin) return null;
+  const canManage = useCanManageOrgConfig();
+  if (!enabled || !canManage) return null;
   return <RemoteMachinesEntryLink />;
 }
 

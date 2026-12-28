@@ -83,6 +83,19 @@ describe("RemoteMachinesEntry", () => {
     expect(screen.queryByTestId("remote-machines-entry")).toBeNull();
     expect(api.listRemoteMachines).not.toHaveBeenCalled();
   });
+
+  it("is shown to a member whose sign-in maps to org.config.manage", async () => {
+    access.admin = false;
+    const initialState = {
+      auth: { mode: "enabled", authenticated: true, org_scopes: ["org.config.manage"] },
+    } as never;
+    render(
+      <StateProvider initialState={initialState}>
+        <RemoteMachinesEntry />
+      </StateProvider>,
+    );
+    expect(await screen.findByTestId("remote-machines-entry")).toBeTruthy();
+  });
 });
 
 describe("NewLinkDialog", () => {

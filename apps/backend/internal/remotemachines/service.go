@@ -103,8 +103,7 @@ func (s *Service) authorize(ctx context.Context) (actor, error) {
 	if !ok {
 		return actor{}, ErrForbidden
 	}
-	subject := authz.Subject{UserID: identity.UserID, OrgID: identity.OrgID, OrgRole: authz.NormalizeOrgRole(string(identity.Role)), Unscoped: identity.Synthetic}
-	if !authz.SubjectOrgScopes(subject).Has(authz.ScopeOrgConfigManage) {
+	if !authz.SubjectOrgScopes(authz.SubjectFromIdentity(identity)).Has(authz.ScopeOrgConfigManage) {
 		return actor{}, ErrForbidden
 	}
 	if identity.Synthetic {

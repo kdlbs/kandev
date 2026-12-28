@@ -6,7 +6,7 @@ import { Button } from "@kandev/ui/button";
 import { Separator } from "@kandev/ui/separator";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
-import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
+import { useCanManageOrgConfig } from "@/hooks/domains/auth/use-can-manage-org-config";
 import { useRemoteMachines } from "@/hooks/domains/settings/use-remote-machines";
 import {
   closeRemoteMachineLink,
@@ -26,9 +26,9 @@ import { NewLinkDialog } from "./new-link-dialog";
 
 export function RemoteMachinesSettings() {
   const enabled = useFeature("remoteMachines");
-  const admin = useIsAdmin();
+  const canManage = useCanManageOrgConfig();
   const { t } = useTranslation();
-  if (!enabled || !admin) return <p>{t("executors:remoteMachinesUnavailable")}</p>;
+  if (!enabled || !canManage) return <p>{t("executors:remoteMachinesUnavailable")}</p>;
   return <RemoteMachinesContent />;
 }
 

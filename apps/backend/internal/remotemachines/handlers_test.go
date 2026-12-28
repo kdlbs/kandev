@@ -60,6 +60,15 @@ func TestAdminRoutesRequireOrgConfigManage(t *testing.T) {
 	}
 }
 
+// @covers AC-EXECUTORS-MACHINE-ENROLL-004.1
+func TestAdminRoutesAcceptMappedOrgAdmin(t *testing.T) {
+	env := newTestEnv(t, openSQLiteStore(t))
+	router := routerAs(env, &authn.Identity{UserID: "u-3", OrgID: "org-1", Role: authn.RoleMember, MappedOrgAdmin: true})
+	if rec := doJSON(t, router, http.MethodGet, "/api/v1/remote-machines", nil); rec.Code != http.StatusOK {
+		t.Fatalf("mapped organization administrator list = %d %s, want 200", rec.Code, rec.Body)
+	}
+}
+
 func TestAdminRoutesLifecycle(t *testing.T) {
 	env := newTestEnv(t, openSQLiteStore(t))
 	router := routerAs(env, &authn.Identity{Synthetic: true, Role: authn.RoleAdmin})

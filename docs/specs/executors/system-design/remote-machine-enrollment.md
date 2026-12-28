@@ -89,6 +89,11 @@ catalogue in this batch.
 | `POST /api/v1/remote-machines/machines/{id}/{approve,deny,revoke}` | Changes one machine's state. A disallowed transition returns `409` with the current state. |
 | `DELETE /api/v1/remote-machines/machines/{id}` | Dismisses a machine in a terminal state by setting `dismissed_at`. |
 
+The routes and the service build the same subject from the caller's identity, so
+an administrator account and organization authority mapped by single sign-on both
+qualify. The settings entry follows the caller's `org_scopes`
+([roles and scopes](../../auth/requirements/roles-and-scopes.md)).
+
 Links belong to the caller's organization. Creating a link requires a workspace
 in that organization, and the list returns only that organization's links and
 machines. `expires_in_seconds` must be between 15 minutes and 7 days. The UI offers
