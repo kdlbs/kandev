@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Kandev no longer marks System Health unhealthy when no GitHub connection is configured; Improve Kandev still guides you to connect GitHub when a contribution needs it."
+}

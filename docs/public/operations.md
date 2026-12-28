@@ -137,6 +137,14 @@ curl -fsS http://127.0.0.1:38429/api/v1/system/health
 
 This diagnostic checks the Git executable, GitHub authentication/rate limits, agent discovery, and Linux inotify pressure. It returns a JSON `healthy` field and issue list, but normally uses HTTP 200 even when `healthy` is false; do not substitute it for `/health` in a status-only probe.
 
+GitHub is optional. No configured GitHub connection contributes no Health
+issue; invalid, suspended, or revoked configured connections and provider
+status failures remain visible. Actions that need GitHub still ask for setup
+when they run, and workspace-specific authorization remains in effect.
+After updating Kandev, reload any existing browser tabs before opening Improve
+Kandev. An older loaded page can interpret the issue-free response as ready
+until it loads the current setup check; backend authorization remains in force.
+
 Required local persistence has a separate authenticated diagnostic endpoint:
 
 ```bash
@@ -1167,7 +1175,7 @@ drawer mirrors it as the saved left sequence followed by the saved right sequenc
 | --------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/health` cannot connect                                  | Process-manager and launcher output                                | Confirm port ownership, database reachability, writable Kandev home, and required executables; then restart once                                                                                                                                              |
 | `/ready` stays at 503 while `/health` is 200              | Backend startup logs                                               | Process is alive but still wiring routes, seeding the agent registry, or mounting test-harness routes; give it more time before restarting                                                                                                                    |
-| Status page says unhealthy while `/ready` is 200          | `/api/v1/system/health` issue IDs                                  | Fix Git, GitHub, agent discovery, or Linux inotify warning; readiness and application diagnostics have different meanings                                                                                                                                     |
+| Status page says unhealthy while `/ready` is 200          | `/api/v1/system/health` issue IDs                                  | Fix Git, configured GitHub connection, agent discovery, or Linux inotify warning; no GitHub connection configured is not itself unhealthy. Readiness and application diagnostics have different meanings                                                        |
 | Stats returns `analytics_busy`                             | Stats response code and `Retry-After` header                         | Wait for the bounded retry or select **Retry** in the failed section. If pressure continues, reduce concurrent Stats loads and inspect backend logs                                                                                                             |
 | Stateful reads return `persistence_unavailable`            | `/api/v1/system/diagnostics/persistence`                           | Check the affected store and database health. This is a required-store failure, so resolve it before treating the incident as temporary analytics pressure                                                                                                        |
 | Backups page reports a 15-second create timeout           | Reload the backup list and inspect the `backup-create` job/log     | Large `VACUUM INTO` jobs can still finish; avoid double-clicking and ensure free disk                                                                                                                                                                         |

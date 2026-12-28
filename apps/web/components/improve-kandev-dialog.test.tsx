@@ -130,10 +130,8 @@ describe("ImproveKandevDialog bootstrap job status", () => {
     mocks.bootstrap.mockReturnValue(new Promise(() => {}));
     renderDialog();
 
-    await act(async () => {
-      await Promise.resolve();
-      await vi.advanceTimersByTimeAsync(30_000);
-    });
+    await flushMicrotasks();
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
 
     expect(mocks.bootstrap).toHaveBeenCalledWith(
       "ws-active",
@@ -180,8 +178,8 @@ describe("ImproveKandevDialog bootstrap job status", () => {
     mocks.bootstrapStatus.mockReturnValue(new Promise(() => {}));
     renderDialog();
 
+    await flushMicrotasks();
     await act(async () => {
-      await Promise.resolve();
       await vi.advanceTimersByTimeAsync(1_000);
     });
     expect(mocks.bootstrapStatus).toHaveBeenCalledWith("job-timeout", expect.anything());
@@ -361,6 +359,33 @@ async function waitForProceedEnabled() {
 }
 
 describe("ImproveKandevDialog GitHub gate", () => {
+  it("keeps saved skip-intro behind explicit GitHub setup readiness", async () => {
+    setStoreWorkspaces([ACTIVE_WORKSPACE, IMPROVE_WORKSPACE]);
+    window.localStorage.setItem(IMPROVE_KANDEV_SKIP_INTRO_KEY, "true");
+    let resolveHealth!: (response: {
+      healthy: boolean;
+      issues: ReturnType<typeof githubIssue>[];
+      github_authentication: string;
+    }) => void;
+    mocks.health.mockReturnValue(
+      new Promise((resolve) => {
+        resolveHealth = resolve;
+      }),
+    );
+    renderDialog();
+
+    await act(async () => Promise.resolve());
+    expect(mocks.bootstrap).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveHealth({ healthy: true, issues: [], github_authentication: "not_configured" });
+    });
+
+    await screen.findByText("Configure GitHub");
+    expect(screen.queryByTestId("create-mode-view")).toBeNull();
+    expect(mocks.bootstrap).not.toHaveBeenCalled();
+  });
+
   // The gate must ask "is there any GitHub credential at all", not "is every
   // workspace's connection healthy". A user on GitHub in one workspace and
   // another code host elsewhere carries this issue permanently, and it used to
@@ -509,3 +534,11 @@ it("preserves background creation metadata for Improve navigation callers", asyn
   act(() => mocks.created?.({ id: "new-task" }, "create", { autoFocus: false }));
   expect(onSuccess).toHaveBeenCalledWith({ id: "new-task" }, { autoFocus: false });
 });
+
+async function flushMicrotasks() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
