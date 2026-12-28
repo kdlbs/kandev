@@ -681,6 +681,12 @@ type AgentProfile struct {
 	Name        string
 	Model       string
 	Mode        string
+	// FallbackModel is the model a session switches to when Model is unavailable.
+	FallbackModel string
+	// Kind is "concrete" or "dynamic". A dynamic profile has no model of its own.
+	Kind              string
+	Enabled           bool
+	RequireExactModel bool
 }
 
 // ExecutorProfile is the Go-native mirror of kandev.plugin.v1.ExecutorProfile.
@@ -731,6 +737,11 @@ func (a AgentProfile) toProto() *pluginv1.AgentProfile {
 		Name:        a.Name,
 		Model:       a.Model,
 		Mode:        a.Mode,
+
+		FallbackModel:     a.FallbackModel,
+		Kind:              a.Kind,
+		Enabled:           a.Enabled,
+		RequireExactModel: a.RequireExactModel,
 	}
 }
 
@@ -745,6 +756,11 @@ func agentProfileFromProto(p *pluginv1.AgentProfile) AgentProfile {
 		Name:        p.GetName(),
 		Model:       p.GetModel(),
 		Mode:        p.GetMode(),
+
+		FallbackModel:     p.GetFallbackModel(),
+		Kind:              p.GetKind(),
+		Enabled:           p.GetEnabled(),
+		RequireExactModel: p.GetRequireExactModel(),
 	}
 }
 
