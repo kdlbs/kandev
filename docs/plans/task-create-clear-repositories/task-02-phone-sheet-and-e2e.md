@@ -207,11 +207,11 @@ retained alongside.
     "sha256": {
       "docs/plans/task-create-clear-repositories/evidence/task-02-red.txt": "9ea6c1045e7e1199d10fd4e50c05f06f3f5ef59b310ab4a0ab33f4d6ccca2407",
       "docs/plans/task-create-clear-repositories/evidence/task-02-component-tests.txt": "11d7d6a62016f35a425d52fdbdd4afe9b4be6c24b3ef4b97cff8ccf34e46f7cb",
-      "docs/plans/task-create-clear-repositories/evidence/mobile-clear-all-row.png": "ab3c0b9f0f2178693fd6b6b6610025437ca8354fce2c40be94c0daccd75c8bee"
+      "~/.cache/kdev-control/runs/run-fixup-6357/mobile-clear-all-row.png": "ab3c0b9f0f2178693fd6b6b6610025437ca8354fce2c40be94c0daccd75c8bee"
     },
     "review": {
       "phone": {
-        "capture": "docs/plans/task-create-clear-repositories/evidence/mobile-clear-all-row.png",
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/mobile-clear-all-row.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "One full-width row above the Add row reusing the shared clear action; no confirmation step or extra chrome.",
@@ -228,17 +228,17 @@ retained alongside.
     "verdict": "pass",
     "evidence": [
       "docs/plans/task-create-clear-repositories/evidence/task-02-desktop-e2e.txt",
-      "docs/plans/task-create-clear-repositories/evidence/desktop-clear-all-visible.png",
-      "docs/plans/task-create-clear-repositories/evidence/desktop-clear-all-cleared.png"
+      "~/.cache/kdev-control/runs/run-fixup-6357/desktop-clear-all-visible.png",
+      "~/.cache/kdev-control/runs/run-fixup-6357/desktop-clear-all-cleared.png"
     ],
     "sha256": {
       "docs/plans/task-create-clear-repositories/evidence/task-02-desktop-e2e.txt": "4055c171f988cd6410c24b277efe75feb580900d53f3980b4cb351dbc626feb3",
-      "docs/plans/task-create-clear-repositories/evidence/desktop-clear-all-visible.png": "9ab635572491ca77618f6c297b45b56a80cc423ed9584f2d58bf62b9e472e8ab",
-      "docs/plans/task-create-clear-repositories/evidence/desktop-clear-all-cleared.png": "4086f0d436fadff878ed0d3530c888391adcf83ad1ef2095bb3c5a1996a66a8f"
+      "~/.cache/kdev-control/runs/run-fixup-6357/desktop-clear-all-visible.png": "9ab635572491ca77618f6c297b45b56a80cc423ed9584f2d58bf62b9e472e8ab",
+      "~/.cache/kdev-control/runs/run-fixup-6357/desktop-clear-all-cleared.png": "4086f0d436fadff878ed0d3530c888391adcf83ad1ef2095bb3c5a1996a66a8f"
     },
     "review": {
       "desktop": {
-        "capture": "docs/plans/task-create-clear-repositories/evidence/desktop-clear-all-cleared.png",
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/desktop-clear-all-cleared.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "After the clear the row collapses to the existing Add control and scratch hint; no new chrome appears.",
@@ -255,17 +255,17 @@ retained alongside.
     "verdict": "pass",
     "evidence": [
       "docs/plans/task-create-clear-repositories/evidence/task-02-mobile-e2e.txt",
-      "docs/plans/task-create-clear-repositories/evidence/mobile-clear-all-row.png",
-      "docs/plans/task-create-clear-repositories/evidence/mobile-clear-all-cleared.png"
+      "~/.cache/kdev-control/runs/run-fixup-6357/mobile-clear-all-row.png",
+      "~/.cache/kdev-control/runs/run-fixup-6357/mobile-clear-all-cleared.png"
     ],
     "sha256": {
       "docs/plans/task-create-clear-repositories/evidence/task-02-mobile-e2e.txt": "cd3bb010d68feb5d6d83af3c93a5d842cab1b673002bb53fe558e88cf103a570",
-      "docs/plans/task-create-clear-repositories/evidence/mobile-clear-all-row.png": "ab3c0b9f0f2178693fd6b6b6610025437ca8354fce2c40be94c0daccd75c8bee",
-      "docs/plans/task-create-clear-repositories/evidence/mobile-clear-all-cleared.png": "b5c406da3c73735396c0ab23581fae646f21300ce106994e737d944f4af5fb53"
+      "~/.cache/kdev-control/runs/run-fixup-6357/mobile-clear-all-row.png": "ab3c0b9f0f2178693fd6b6b6610025437ca8354fce2c40be94c0daccd75c8bee",
+      "~/.cache/kdev-control/runs/run-fixup-6357/mobile-clear-all-cleared.png": "b5c406da3c73735396c0ab23581fae646f21300ce106994e737d944f4af5fb53"
     },
     "review": {
       "phone": {
-        "capture": "docs/plans/task-create-clear-repositories/evidence/mobile-clear-all-cleared.png",
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/mobile-clear-all-cleared.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "Tapping Clear all empties the sheet in place; the sheet stays open and no confirmation step is added.",
@@ -283,15 +283,15 @@ retained alongside.
     "verdict": "pass",
     "evidence": [
       "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-focused.txt",
-      "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-row.png"
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-row.png"
     ],
     "sha256": {
       "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-focused.txt": "004ea8f779c4a38ebd35e47ce1f5e1ac4e2d496b68ee7b3fc61a3b1479903dcf",
-      "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-row.png": "0bac9b1ca81ccf3a7ebb9d5df324f030ecb9fc68f3646a820403e3e4ada63ca0"
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-row.png": "0bac9b1ca81ccf3a7ebb9d5df324f030ecb9fc68f3646a820403e3e4ada63ca0"
     },
     "review": {
       "phone": {
-        "capture": "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-row.png",
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-row.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "Unchanged from attempt 1: one full-width row above the Add row reusing the shared clear action.",
@@ -309,15 +309,15 @@ retained alongside.
     "verdict": "pass",
     "evidence": [
       "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-desktop-e2e.txt",
-      "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-cleared.png"
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-desktop-cleared.png"
     ],
     "sha256": {
       "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-desktop-e2e.txt": "6891b7dbc3232bbe34708dc1e19b5696eb38abcddd10549f0725c1b34e6658f3",
-      "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-cleared.png": "b1a9d2df4d6ef70d1ebd483996551b6deee648ad7a59019788169e6dc21123ed"
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-desktop-cleared.png": "b1a9d2df4d6ef70d1ebd483996551b6deee648ad7a59019788169e6dc21123ed"
     },
     "review": {
       "desktop": {
-        "capture": "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-cleared.png",
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-desktop-cleared.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "Unchanged from attempt 1: after the clear the row collapses to the existing Add control and scratch hint.",
@@ -335,15 +335,15 @@ retained alongside.
     "verdict": "pass",
     "evidence": [
       "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-mobile-e2e.txt",
-      "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-cleared.png"
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-cleared.png"
     ],
     "sha256": {
       "docs/plans/task-create-clear-repositories/evidence/task-02-review-fix-mobile-e2e.txt": "f7d355b32f85ee8c3d1473b02a9a1be7e3be1f8c33114ff62b44713c696224c0",
-      "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-cleared.png": "835ce3f3380ca6cff4345e393e5b4e6f66f96700ac47ce4337930657a0c49671"
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-cleared.png": "835ce3f3380ca6cff4345e393e5b4e6f66f96700ac47ce4337930657a0c49671"
     },
     "review": {
       "phone": {
-        "capture": "docs/plans/task-create-clear-repositories/evidence/review-fix-mobile-cleared.png",
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-mobile-cleared.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "Unchanged from attempt 1: the emptied sheet keeps the single Add row and the Done action.",

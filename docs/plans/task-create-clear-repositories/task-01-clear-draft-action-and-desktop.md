@@ -255,11 +255,11 @@ retained alongside.
     "sha256": {
       "docs/plans/task-create-clear-repositories/evidence/task-01-red.txt": "c11bc1cc5307ad5a666239c9d8d2414f8f0dd4afb62c61393916268905c50c8c",
       "docs/plans/task-create-clear-repositories/evidence/task-01-focused-tests.txt": "c109a128fffc933299dd43fc74f38a1a1370c7e7d57b8bd0090c7dcf3444b651",
-      "docs/plans/task-create-clear-repositories/evidence/desktop-clear-all-visible.png": "9ab635572491ca77618f6c297b45b56a80cc423ed9584f2d58bf62b9e472e8ab"
+      "~/.cache/kdev-control/runs/run-fixup-6357/desktop-clear-all-visible.png": "9ab635572491ca77618f6c297b45b56a80cc423ed9584f2d58bf62b9e472e8ab"
     },
     "review": {
       "desktop": {
-        "capture": "docs/plans/task-create-clear-repositories/evidence/desktop-clear-all-visible.png",
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/desktop-clear-all-visible.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "One labeled control next to Add; no confirmation, undo, or extra chrome.",
@@ -309,16 +309,16 @@ retained alongside.
     "evidence": [
       "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-red.txt",
       "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-focused.txt",
-      "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-visible.png"
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-desktop-visible.png"
     ],
     "sha256": {
       "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-red.txt": "ace26bb21f7f13161624f01076f8f14089eab7bebe03d1d45b8313843443a626",
       "docs/plans/task-create-clear-repositories/evidence/task-01-review-fix-focused.txt": "004ea8f779c4a38ebd35e47ce1f5e1ac4e2d496b68ee7b3fc61a3b1479903dcf",
-      "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-visible.png": "67b299d335251426ce350a2679d9dc49370e7fb68b026b3ea6d1f93e02cfb80c"
+      "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-desktop-visible.png": "67b299d335251426ce350a2679d9dc49370e7fb68b026b3ea6d1f93e02cfb80c"
     },
     "review": {
       "desktop": {
-        "capture": "docs/plans/task-create-clear-repositories/evidence/review-fix-desktop-visible.png",
+        "capture": "~/.cache/kdev-control/runs/run-fixup-6357/review-fix-desktop-visible.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "Unchanged from attempt 1: one labeled control next to Add; no confirmation, undo, or extra chrome.",
