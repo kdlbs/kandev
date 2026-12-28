@@ -1,0 +1,222 @@
+---
+id: "01-fix-changes-layout"
+specification_version: 1
+title: "Correct Changes section spacing and PR placement"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-UI-CHANGES-ROOTS-001
+acceptance_criteria:
+  - AC-UI-CHANGES-ROOTS-001.2
+  - AC-UI-CHANGES-ROOTS-001.5
+system_design:
+  - ../../specs/ui/system-design/changes-repository-sections.md
+---
+
+# Task 01 – Correct Changes section spacing and PR placement
+
+## Summary
+
+Reserve the correct height before Outside repositories and show each provider
+PR once in the Changes panel. The shared panel body supplies both fixes on
+desktop and phone.
+
+## In scope
+
+- Timeline height calculation, PR presentation grouping and regression checks.
+
+## Out of scope
+
+- Backend associations, PR creation policy, commit history reconstruction,
+  repository attachment lifecycle and unrelated UI layout.
+
+## Acceptance
+
+- With the task-wide PR list visible, the final rendered timeline row ends
+  above the workspace files section. Both sets of controls take input after
+  repository collapse and re-expansion.
+- One PR has one display location with known status and a valid target.
+  Several real PRs and several real checkouts remain independently reachable.
+- The appearance or relocation of a badge leaves branch-scoped Create PR
+  availability governed by the existing checkout association.
+
+## ASCII UI preview
+
+### UI-01 Changes with a task-wide PR and workspace files
+
+```text
+Pull requests
+  other/project #33
+> project              #12 #13
+v second checkout
+  Commits (2)
+v Outside repositories
+  reports/
+```
+
+The toolbar is fixed above one shared scroller. The phone entry point is Views
+then Changes, with existing touch targets and overflow controls. See the
+[before and after preview](plan.md#ui-01-changes-with-a-task-wide-pr-and-workspace-files)
+for AC-UI-CHANGES-ROOTS-001.2 and .5.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/task/changes-root-pull-requests.ts",
+    "apps/web/components/task/changes-root-pull-requests.test.ts",
+    "apps/web/components/task/changes-panel-data.tsx",
+    "apps/web/components/task/changes-panel-helpers.test.ts",
+    "apps/web/components/task/changes-panel-body.tsx",
+    "apps/web/components/task/changes-timeline-working-tree.tsx",
+    "apps/web/components/task/changes-timeline-viewport.tsx",
+    "apps/web/components/task/mobile/mobile-changes-panel.tsx",
+    "apps/web/e2e/tests/git/workspace-root-files.helpers.ts",
+    "apps/web/e2e/tests/git/workspace-root-files.spec.ts",
+    "apps/web/e2e/tests/git/mobile-workspace-root-files.spec.ts",
+    "apps/web/e2e/playwright.config.ts",
+    "apps/pnpm-lock.yaml"
+  ],
+  "scenarios": [
+    {
+      "id": "canonical-pr-placement",
+      "ac": ["AC-UI-CHANGES-ROOTS-001.2"],
+      "owner": "01-fix-changes-layout",
+      "setup": "Seed one provider PR across two repository IDs, a repeated pending URL, and a distinct PR with a matching number.",
+      "action": "Derive header groups with a unique head-branch match and with competing checkout candidates.",
+      "expected": "One confirmed badge lands on the single matching root or in the task-wide list when ambiguous. Independent PRs remain visible and branch-scoped actions use their original associations.",
+      "check": "Vitest changes-root-pull-requests.test.ts and changes-panel-helpers.test.ts, asserting display groups, canonical links and URLs used for branch actions.",
+      "surfaces": []
+    },
+    {
+      "id": "timeline-section-boundary",
+      "ac": ["AC-UI-CHANGES-ROOTS-001.2", "AC-UI-CHANGES-ROOTS-001.5"],
+      "owner": "01-fix-changes-layout",
+      "setup": "Seed a multi-checkout task with an outside file, recent commits in the final checkout, an unmatched task PR and a scoped PR.",
+      "action": "Open Changes, wait for the top link and repository rows, scroll to the end and collapse and expand the last checkout.",
+      "expected": "The outside-files section begins below the last timeline row in both states. The unmatched PR is a task-level link, the scoped PR stays on its checkout, and the outside file opens independently.",
+      "check": "Managed Playwright in chromium and mobile-chrome. Compare element bounds in the same scroll owner and exercise the file control. Inspect the rendered states against UI-01.",
+      "surfaces": ["desktop/changes-dock", "phone/changes"]
+    }
+  ]
+}
+```
+
+## Verification
+
+Use the two existing workspace-root-files browser specs and the shared fixture.
+The new case `keeps the last repository above outside files` must see the
+unmatched PR before measuring. Compare the section top against the bottom of
+the final rendered repository row and confirm that the outside file opens.
+Keep the normal commit and root collapses in the fixture. The baseline regression
+must fail on that geometry and the grouping regression must fail on repeated
+PR presence. Capture one rendered state per viewport in the run evidence.
+
+Run from the repository root.
+
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm exec vitest run components/task/changes-panel-helpers.test.ts components/task/changes-root-pull-requests.test.ts)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium tests/git/workspace-root-files.spec.ts -- --grep 'keeps the last repository above outside files')
+(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome tests/git/mobile-workspace-root-files.spec.ts -- --grep 'keeps the last repository above outside files')
+git diff --check
+```
+
+The managed runs build the affected application and reuse checked outputs on
+stable inputs. Run them sequentially on the shared host. Broader coverage is
+handled by normal PR CI after publication.
+
+## Files likely touched
+
+- `apps/web/components/task/changes-timeline-viewport.tsx`
+- `apps/web/components/task/changes-root-pull-requests.ts`
+- `apps/web/components/task/changes-panel-data.tsx`
+- `apps/web/components/task/changes-panel-helpers.test.ts`
+- `apps/web/components/task/changes-root-pull-requests.test.ts`
+- `apps/web/e2e/tests/git/workspace-root-files.spec.ts`
+- `apps/web/e2e/tests/git/mobile-workspace-root-files.spec.ts`
+- `apps/web/e2e/tests/git/workspace-root-files.helpers.ts`
+
+## Dependencies
+
+None. The layout and grouping corrections share one rendered verification journey.
+
+## Risks
+
+Distinct hosts can use the same project and PR number. A single global group per
+number would hide links. Check the original URL and verified host in the grouping
+regression. A dedicated unmatched link guarantees positive scroll margin in the
+browser regression.
+
+## Parallelism
+
+Sequential.
+
+## Inputs
+
+- [Changes by repository requirements](../../specs/ui/requirements/changes-repository-sections.md)
+- [Changes by repository design](../../specs/ui/system-design/changes-repository-sections.md)
+- [Bounded Changes rendering](../../specs/ui/system-design/bounded-changes-rendering.md)
+- [Workspace root files design](../../specs/tasks/system-design/workspace-root-files.md)
+
+## Results
+
+```json
+[
+  {
+    "id": "canonical-pr-placement",
+    "attempt": 1,
+    "revision": "54634b9a5260fe437c326025fc08a8fb5cdcfbef + working tree",
+    "digest": "4fc05453c1ec215a83c8cdbcaa59f97ee7e7d7ec7492eebd45fd6616c44280dd",
+    "observed": "The baseline grouping regression reproduced a repeated provider PR across checkout IDs. Final grouping displays one PR, keeps its original checkout associations for branch actions, preserves same-number PRs across hosts and repositories, and de-duplicates pending links. Both focused Vitest suites passed (42 tests).",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.vitest.H87InT4D.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.vitest.H87InT4D.log": "db07e583021bdf2529834024d02f1a9173dd8ccfd6bf2ff5c38739a93fa00531"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "timeline-section-boundary",
+    "attempt": 1,
+    "revision": "54634b9a5260fe437c326025fc08a8fb5cdcfbef + working tree",
+    "digest": "4fc05453c1ec215a83c8cdbcaa59f97ee7e7d7ec7492eebd45fd6616c44280dd",
+    "observed": "The baseline gap was -40px on desktop and -60px on phone. With a visible task-wide PR and a checkout-scoped PR, the final row stayed above Outside repositories through collapse and re-expansion, both links appeared once in the correct sections, and the outside file opened on each viewport. Both managed browser scenarios passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.e2e.dQXmYuub.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.e2e.2unLX80M.log",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/desktop-changes-boundary.png",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/phone-changes-boundary.png"
+    ],
+    "review": {
+      "desktop/changes-dock": {
+        "capture": "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/desktop-changes-boundary.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task-wide and checkout PR links remain in their intended sections, and collapse and file-open controls work without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "The final commit row and Outside repositories heading have a clear visible gap with no overlap."
+      },
+      "phone/changes": {
+        "capture": "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/phone-changes-boundary.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both PR links and outside-file controls remain reachable in the existing Changes view after collapsing and reopening the checkout.",
+        "visual_verdict": "pass",
+        "visual": "The final commit row and Outside repositories heading are separated, and the file rows remain readable below them."
+      }
+    },
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.e2e.dQXmYuub.log": "7f0fce9be90706f7d4db2b43adcd4cae4f268e6675d8c7c79f53d9a596008498",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/kandev-run.e2e.2unLX80M.log": "cb37a4d3b891886073d7a39c75b80d161bdde3af753fb31dd2dd70a1e77814c0",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/desktop-changes-boundary.png": "cd219851567b467e7e116a57f59f35d8078d6836a2ec0f144840ae9047322113",
+      "/home/worker/.cache/kdev-control/runs/changes-panel-pr-placement-2026-12-28/phone-changes-boundary.png": "706faa38b83414095791940822377ee8167b311f4534135345c2f11b89657762"
+    },
+    "verdict": "pass"
+  }
+]
+```

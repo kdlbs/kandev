@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   createWorkspaceRootFilesFixture,
+  addRecentCheckoutCommit,
   deepRootDirectoryPath,
   deepRootFileContent,
   deepRootFilePath,
@@ -12,12 +13,88 @@ import {
   expectWorkspaceRootFileContents,
   moveRootFileToSecondRepository,
   setChangesPanelLayout,
+  seedChangesPanelBoundaryPRs,
+  measureOutsideFilesGap,
   WORKSPACE_ROOT_NESTED_FILE_CONTENT,
   WORKSPACE_ROOT_NESTED_FILE_PATH,
   workspaceRootFileMarker,
   writeWorkspaceRootFileAndWait,
 } from "./workspace-root-files.helpers";
 import { watchWs } from "../../helpers/causal-waits";
+
+// @covers AC-UI-CHANGES-ROOTS-001.2 AC-UI-CHANGES-ROOTS-001.5
+test("keeps the last repository above outside files", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+  prCapture,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const watcher = watchWs(testPage);
+  const { session, taskId, sessionId, repoPaths, gitEnv, repositoryIds } =
+    await createWorkspaceRootFilesFixture({
+      testPage,
+      apiClient,
+      seedData,
+      backend,
+      watcher,
+    });
+  const headBranch = addRecentCheckoutCommit(repoPaths[1]!, gitEnv);
+  const { taskWideURL, scopedURL } = await seedChangesPanelBoundaryPRs({
+    apiClient,
+    taskId,
+    workspaceId: seedData.workspaceId,
+    scopedRepositoryId: repositoryIds[1]!,
+    headBranch,
+  });
+  await expect.poll(() => apiClient.listTaskPRs(taskId)).toHaveLength(2);
+  await testPage.reload();
+  await session.waitForLoad();
+  await session.waitForChatIdle();
+  await setChangesPanelLayout(testPage, "tree");
+  const initialListing = watcher.waitForResponse("workspace.root_files.list", {
+    requestWhere: (payload) => payload.session_id === sessionId,
+  });
+  await switchMobileTaskView(testPage, /Changes$/);
+  await initialListing;
+
+  const panel = testPage.getByTestId("mobile-changes-panel");
+  const rootFiles = panel.getByTestId("changes-workspace-root-files");
+  const taskWideLink = panel.locator(`a[href="${taskWideURL}"]`);
+  const timeline = panel.getByTestId("changes-timeline-viewport");
+  await expect(rootFiles).toBeVisible();
+  await expect(taskWideLink).toHaveCount(1);
+  await expect(taskWideLink).toBeVisible();
+  await expect(timeline.locator(`a[href="${scopedURL}"]`)).toHaveCount(1);
+  const lastRepository = panel.getByTestId("changes-repo-header").last();
+  await expect(lastRepository).toBeVisible();
+  await expect(lastRepository).toHaveAttribute("aria-expanded", "true");
+
+  const expandedGap = await measureOutsideFilesGap(panel);
+  await testPage.screenshot({ path: testInfo.outputPath("changes-boundary-expanded.png") });
+  await prCapture.screenshot("changes-boundary", {
+    caption: "Phone Changes panel with the final commit above Outside repositories.",
+  });
+  expect(expandedGap).not.toBeNull();
+  expect(expandedGap!).toBeGreaterThanOrEqual(0);
+
+  await lastRepository.tap();
+  await expect(lastRepository).toHaveAttribute("aria-expanded", "false");
+  const collapsedGap = await measureOutsideFilesGap(panel);
+  expect(collapsedGap).not.toBeNull();
+  expect(collapsedGap!).toBeGreaterThanOrEqual(0);
+
+  await lastRepository.tap();
+  await expect(lastRepository).toHaveAttribute("aria-expanded", "true");
+  const restoredGap = await measureOutsideFilesGap(panel);
+  expect(restoredGap).not.toBeNull();
+  expect(restoredGap!).toBeGreaterThanOrEqual(0);
+  await rootFiles.getByRole("button", { name: "dashboard.json" }).tap();
+  const viewer = testPage.getByTestId("mobile-file-viewer-panel");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByText(workspaceRootFileMarker, { exact: true })).toBeVisible();
+});
 
 test("opens and moves workspace root files on a phone without staging or overwriting", async ({
   testPage,

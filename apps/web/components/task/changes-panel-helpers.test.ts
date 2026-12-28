@@ -465,7 +465,7 @@ describe("computeReviewProgress scalability", () => {
 });
 
 describe("groupRootPullRequests", () => {
-  it("only fills missing links for known roots with pending URLs", () => {
+  it("fills unique pending links and leaves ambiguous pending ownership unassigned", () => {
     const roots = [
       { repositoryId: "a", trackerName: "one" },
       { repositoryId: "b", trackerName: "two" },
@@ -474,7 +474,8 @@ describe("groupRootPullRequests", () => {
     const url = "https://github.com/o/s/pull/23";
     const links = groupRootPullRequests([pr], roots, true, { one: url, two: url, unknown: url });
     expect(links.get("one")).toEqual([pr]);
-    expect(links.get("two")?.[0].pr_number).toBe(23);
+    expect(links.get(null)?.[0].pr_number).toBe(23);
+    expect(links.has("two")).toBe(false);
     expect(links.has("unknown")).toBe(false);
   });
   it("uses the empty key only for single-root legacy PRs", () => {

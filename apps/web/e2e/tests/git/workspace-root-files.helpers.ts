@@ -5,7 +5,7 @@ import { expect, type SeedData } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
 import type { BackendContext } from "../../fixtures/backend";
 import type { ApiClient } from "../../helpers/api-client";
-import { makeGitEnv } from "../../helpers/git-helper";
+import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
 import type { WsWatcher } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 
@@ -112,7 +112,95 @@ export async function createWorkspaceRootFilesFixture({
     content: `${WORKSPACE_ROOT_NESTED_FILE_CONTENT}\n`,
     waitForListing: false,
   });
-  return { session, sessionId: task.session_id, repoPaths, gitEnv, workspaceRoot };
+  return {
+    session,
+    taskId: task.id,
+    sessionId: task.session_id,
+    repoPaths,
+    repositoryIds: [seedData.repositoryId, extraRepo.id],
+    gitEnv,
+    workspaceRoot,
+  };
+}
+
+export function addRecentCheckoutCommit(repoPath: string, gitEnv: NodeJS.ProcessEnv) {
+  const git = new GitHelper(repoPath, gitEnv);
+  git.createFile("timeline-boundary.txt", "timeline boundary marker\n");
+  git.stageFile("timeline-boundary.txt");
+  git.commit("Changes panel boundary commit");
+  return git.exec("git branch --show-current").trim();
+}
+
+export async function seedChangesPanelBoundaryPRs({
+  apiClient,
+  taskId,
+  workspaceId,
+  scopedRepositoryId,
+  headBranch,
+}: {
+  apiClient: ApiClient;
+  taskId: string;
+  workspaceId: string;
+  scopedRepositoryId: string;
+  headBranch: string;
+}) {
+  const taskWideURL = "https://github.com/changes-panel-e2e/outside-files/pull/7331";
+  const scopedURL = "https://github.com/changes-panel-e2e/checkout-files/pull/7332";
+  await apiClient.mockGitHubAssociateTaskPR({
+    task_id: taskId,
+    workspace_id: workspaceId,
+    owner: "changes-panel-e2e",
+    repo: "outside-files",
+    pr_number: 7331,
+    pr_url: taskWideURL,
+    pr_title: "Task-wide pull request",
+    head_branch: "feature/outside-files",
+    base_branch: "main",
+    author_login: "e2e",
+    state: "open",
+  });
+  await apiClient.mockGitHubAssociateTaskPR({
+    task_id: taskId,
+    workspace_id: workspaceId,
+    repository_id: scopedRepositoryId,
+    owner: "changes-panel-e2e",
+    repo: "checkout-files",
+    pr_number: 7332,
+    pr_url: scopedURL,
+    pr_title: "Checkout pull request",
+    head_branch: headBranch,
+    base_branch: "main",
+    author_login: "e2e",
+    state: "open",
+  });
+  return { taskWideURL, scopedURL };
+}
+
+export async function measureOutsideFilesGap(panel: Locator) {
+  const rootFiles = panel.getByTestId("changes-workspace-root-files");
+  await rootFiles.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      rootFiles.evaluate((outsideFiles) => {
+        const owner = outsideFiles.closest('[data-testid="changes-panel-scroll-owner"]');
+        const viewport = owner?.querySelector('[data-testid="changes-timeline-viewport"]');
+        return Boolean(viewport?.querySelector("[data-changes-timeline-row]"));
+      }),
+    )
+    .toBe(true);
+  return rootFiles.evaluate((outsideFiles) => {
+    const owner = outsideFiles.closest('[data-testid="changes-panel-scroll-owner"]');
+    const viewport = owner?.querySelector('[data-testid="changes-timeline-viewport"]');
+    const rows = Array.from(
+      viewport?.querySelectorAll<HTMLElement>("[data-changes-timeline-row][data-index]") ?? [],
+    );
+    const lastRow = rows.reduce<HTMLElement | null>((last, row) => {
+      if (!last) return row;
+      return Number(row.dataset.index) > Number(last.dataset.index) ? row : last;
+    }, null);
+    if (!lastRow) return null;
+    return outsideFiles.getBoundingClientRect().top - lastRow.getBoundingClientRect().bottom;
+  });
 }
 
 export function expectCheckoutsClean(repoPaths: string[], gitEnv: NodeJS.ProcessEnv) {
