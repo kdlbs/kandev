@@ -15,7 +15,8 @@ import { WorkspaceUnavailable } from "./workspace-unavailable";
 import { ROOT_FOCUS_EVENT } from "./root-context-menu";
 import { ChangesPanelRootFiles } from "./changes-panel-root-files";
 import { useFilteredTimelineProps } from "./changes-panel-file-filter";
-import { filterIgnoredItems, toIgnoredItem } from "./changes-ignored-model";
+import { filterIgnoredItems } from "./changes-ignored-model";
+import { useIgnoredFolders } from "./use-ignored-folders";
 import type { WorkspaceIgnoredListing } from "@/lib/types/workspace-files";
 
 function ComparisonTargetNotice({
@@ -116,11 +117,6 @@ function IgnoredListNotice({ listing }: { listing: WorkspaceIgnoredListing | und
   );
 }
 
-function summarizeIgnored(source: ChangesPanelBodyProps["ignored"], query: string) {
-  const items = (source?.listing?.entries ?? []).map(toIgnoredItem);
-  return { present: items.length > 0, matches: filterIgnoredItems(items, query).length > 0 };
-}
-
 function NothingToShow(
   props: Pick<ChangesPanelBodyProps, "gitStatus" | "commitsInitialLoading"> & {
     hasWorkspaceRootFiles: boolean;
@@ -139,11 +135,13 @@ function ChangesPanelTimeline(
     },
 ) {
   const query = props.fileQuery?.trim() ?? "";
-  const ignored = summarizeIgnored(props.ignored, query);
-  const hasAnything = props.hasAnything || ignored.present;
+  // One filtered list drives both the rows and the empty state.
+  const folders = useIgnoredFolders(props.ignored);
+  const ignoredItems = filterIgnoredItems(folders.items, query);
+  const hasAnything = props.hasAnything || folders.items.length > 0;
   const noMatches =
     Boolean(query) &&
-    !ignored.matches &&
+    ignoredItems.length === 0 &&
     !props.hasUnstaged &&
     !props.hasStaged &&
     !props.hasPRFiles &&
@@ -155,7 +153,11 @@ function ChangesPanelTimeline(
   // closing search restores the user's collapsed sections and directories.
   return (
     <>
-      <ChangesPanelTimelineContent {...props} />
+      <ChangesPanelTimelineContent
+        {...props}
+        ignoredItems={ignoredItems}
+        onToggleIgnored={folders.toggle}
+      />
       <IgnoredListNotice listing={props.ignored?.listing} />
       {noMatches ? <NoMatchingFiles query={query} /> : null}
     </>
@@ -238,6 +240,7 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
               />
             )}
             <ChangesPanelTimeline
+              key={props.contextKey}
               {...props}
               {...filteredTimelineProps}
               hasWorkspaceRootFiles={hasWorkspaceRootFiles}

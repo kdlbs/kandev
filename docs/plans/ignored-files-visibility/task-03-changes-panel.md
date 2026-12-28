@@ -2,7 +2,7 @@
 id: "03-changes-panel"
 specification_version: 1
 title: "Show ignored files in Changes"
-status: done
+status: in_progress
 wave: 3
 depends_on:
   - "02-files-panel"
@@ -96,6 +96,7 @@ Excerpt of UI-04, phone sheet:
     "apps/web/hooks/domains/session/use-workspace-ignored-files.ts",
     "apps/web/hooks/domains/session/use-workspace-ignored-files.test.ts",
     "apps/web/components/task/changes-panel-header.tsx",
+    "apps/web/components/task/changes-panel-body-ignored-filter.test.tsx",
     "apps/web/components/task/changes-panel-header.test.tsx",
     "apps/web/components/task/changes-panel-header-actions.tsx",
     "apps/web/components/task/changes-panel-body.tsx",

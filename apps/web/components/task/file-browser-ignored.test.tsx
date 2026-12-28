@@ -53,7 +53,7 @@ function mount(showIgnored: boolean) {
   return renderHook(
     ({ show }) => {
       const tree = useFileBrowserTree(SESSION, "env", undefined, undefined, { showIgnored: show });
-      useIgnoredRefresh(SESSION, tree);
+      useIgnoredRefresh(SESSION, tree, show);
       return tree;
     },
     { initialProps: { show: showIgnored } },
@@ -121,6 +121,27 @@ describe("Files ignored entries", () => {
       expect(hook.result.current.visibleRows.map((row) => row.path)).toEqual(["late.png"]),
     );
     expect(mocks.request).toHaveBeenCalledTimes(2);
+  });
+
+  // @covers AC-UI-IGNORED-FILES-VISIBILITY-004.1
+  it("rereads when the choice is turned on, including during the initial load", async () => {
+    let finish!: (value: { root: FileTreeNode }) => void;
+    mocks.request.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    mocks.request.mockResolvedValue({ root: root([file("new.png", true)]) });
+    const hook = mount(false);
+
+    act(() => hook.rerender({ show: true }));
+    await act(async () => finish({ root: root([file("early.ts")]) }));
+
+    await waitFor(() =>
+      expect(hook.result.current.visibleRows.map((row) => row.path)).toEqual(["new.png"]),
+    );
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+
+    act(() => hook.rerender({ show: false }));
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+    act(() => hook.rerender({ show: true }));
+    await waitFor(() => expect(mocks.request).toHaveBeenCalledTimes(3));
   });
 
   it("keeps a folder's own flag when its contents load for the first time", () => {

@@ -54,19 +54,30 @@ function useFileBrowserResetKey(
   });
 }
 
-/** Reread the tree after writes the workspace monitor cannot see. */
-export function useIgnoredRefresh(sessionId: string, tree: ReturnType<typeof useFileBrowserTree>) {
+/**
+ * Reread the tree after writes the workspace monitor cannot see, and when ignored
+ * entries become visible again.
+ */
+export function useIgnoredRefresh(
+  sessionId: string,
+  tree: ReturnType<typeof useFileBrowserTree>,
+  showIgnored: boolean,
+) {
   const signal = useIgnoredRefreshSignal(sessionId);
-  const handled = useRef(signal);
+  const seen = useRef({ signal, showIgnored });
+  const pending = useRef(false);
   const { isLoadingTree, refreshChanges } = tree;
   const hasTree = tree.tree !== null;
 
   useEffect(() => {
-    // A signal during the initial load waits until there is a tree to merge into.
-    if (handled.current === signal || isLoadingTree || !hasTree) return;
-    handled.current = signal;
+    const before = seen.current;
+    seen.current = { signal, showIgnored };
+    if (before.signal !== signal || (showIgnored && !before.showIgnored)) pending.current = true;
+    // A request during the initial load waits until there is a tree to merge into.
+    if (!pending.current || isLoadingTree || !hasTree) return;
+    pending.current = false;
     refreshChanges([{ path: "", operation: "refresh" }]);
-  }, [signal, isLoadingTree, hasTree, refreshChanges]);
+  }, [signal, showIgnored, isLoadingTree, hasTree, refreshChanges]);
 }
 
 export function useFileBrowserData(sessionId: string, environmentId: string | null | undefined) {
@@ -99,7 +110,7 @@ export function useFileBrowserData(sessionId: string, environmentId: string | nu
     requireSiblingReadiness,
     showIgnored,
   });
-  useIgnoredRefresh(sessionId, treeState);
+  useIgnoredRefresh(sessionId, treeState, showIgnored);
   const isTreeLoaded = !treeState.isLoadingTree && treeState.tree !== null;
   const fileStatuses = useMemo(
     () =>

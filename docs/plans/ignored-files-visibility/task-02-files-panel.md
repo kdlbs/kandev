@@ -2,7 +2,7 @@
 id: "02-files-panel"
 specification_version: 1
 title: "Add the choice to Files"
-status: done
+status: in_progress
 wave: 2
 depends_on:
   - "01-ignored-read-contract"

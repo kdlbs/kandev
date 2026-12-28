@@ -67,4 +67,50 @@ describe("useWorkspaceIgnoredFiles", () => {
     act(() => hook.result.current.refresh());
     await waitFor(() => expect(paths(hook)).toEqual(["three", "two"]));
   });
+
+  it("keeps a failed repository's truncation marker until it reads completely", async () => {
+    mocks.list.mockResolvedValue({
+      entries: [entry("a", "one"), entry("b", "two")],
+      truncated_repositories: ["b"],
+    });
+    const hook = mount();
+    connect(hook);
+    await waitFor(() => expect(paths(hook)).toEqual(["one", "two"]));
+
+    mocks.list.mockResolvedValue({ entries: [entry("a", "three")], failed_repositories: ["b"] });
+    act(() => hook.result.current.refresh());
+    await waitFor(() => expect(paths(hook)).toEqual(["three", "two"]));
+    expect(hook.result.current.listing?.truncated_repositories).toEqual(["b"]);
+
+    mocks.list.mockResolvedValue({ entries: [entry("b", "four")] });
+    act(() => hook.result.current.refresh());
+    await waitFor(() => expect(paths(hook)).toEqual(["four"]));
+    expect(hook.result.current.listing?.truncated_repositories ?? []).toEqual([]);
+  });
+
+  // @covers AC-UI-IGNORED-FILES-VISIBILITY-004.1
+  it("does not reuse a read held from before the choice was turned off", async () => {
+    let release!: (value: WorkspaceIgnoredFilesResponse) => void;
+    mocks.list.mockResolvedValue({ entries: [entry("a", "first.png")] });
+    const hook = renderHook(
+      ({ enabled }) => ({
+        store: useAppStoreApi(),
+        ...useWorkspaceIgnoredFiles("other", enabled),
+      }),
+      { wrapper, initialProps: { enabled: true } },
+    );
+    const shown = () => hook.result.current.listing?.entries.map((item) => item.path);
+    act(() => hook.result.current.store.getState().setConnectionStatus("connected"));
+    await waitFor(() => expect(shown()).toEqual(["first.png"]));
+    mocks.list.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
+    mocks.list.mockResolvedValue({ entries: [entry("a", "new.png")] });
+    act(() => hook.result.current.refresh());
+
+    hook.rerender({ enabled: false });
+    hook.rerender({ enabled: true });
+    await waitFor(() => expect(shown()).toEqual(["new.png"]));
+    await act(async () => release({ entries: [entry("a", "old.png")] }));
+
+    expect(shown()).toEqual(["new.png"]);
+  });
 });

@@ -276,17 +276,10 @@ func (m *Manager) SearchWorkspaceFiles(
 
 func (m *Manager) ignoredSearchCandidates(ctx context.Context) ([]fileSearchCandidate, bool) {
 	walk := &ignoredSearchWalk{}
-	for _, scope := range m.gitTrackers() {
-		records, err := scope.tracker.listIgnored(ctx)
-		if err != nil {
-			scope.tracker.logger.Warn("failed to search ignored files", zap.Error(err))
-			walk.truncated = true
-			continue
-		}
-		walkCtx, cancel := context.WithTimeout(ctx, ignoredSearchTimeout)
-		walk.scan(walkCtx, scope, records)
-		cancel()
-	}
+	// One budget covers listing and walking in every repository.
+	ctx, cancel := context.WithTimeout(ctx, ignoredSearchTimeout)
+	defer cancel()
+	walk.searchScopes(ctx, m.gitTrackers())
 	return walk.candidates, walk.truncated
 }
 
@@ -295,8 +288,32 @@ type ignoredSearchWalk struct {
 	truncated  bool
 }
 
+func (w *ignoredSearchWalk) searchScopes(ctx context.Context, scopes []ignoreScope) {
+	for _, scope := range scopes {
+		if w.exhausted(ctx) {
+			return
+		}
+		records, err := scope.tracker.listIgnored(ctx)
+		if err != nil {
+			scope.tracker.logger.Warn("failed to search ignored files", zap.Error(err))
+			w.truncated = true
+			continue
+		}
+		w.scan(ctx, scope, records)
+	}
+}
+
+// exhausted reports, and records, that the search budget is spent.
+func (w *ignoredSearchWalk) exhausted(ctx context.Context) bool {
+	if ctx.Err() == nil {
+		return false
+	}
+	w.truncated = true
+	return true
+}
+
 func (w *ignoredSearchWalk) add(ctx context.Context, scope ignoreScope, repoPath string) error {
-	if ctx.Err() != nil || len(w.candidates) >= maxIgnoredSearchFiles {
+	if w.exhausted(ctx) || len(w.candidates) >= maxIgnoredSearchFiles {
 		w.truncated = true
 		return errIgnoredSearchBound
 	}
@@ -311,6 +328,9 @@ func (w *ignoredSearchWalk) add(ctx context.Context, scope ignoreScope, repoPath
 
 func (w *ignoredSearchWalk) scan(ctx context.Context, scope ignoreScope, records []ignoredRecord) {
 	for _, record := range records {
+		if w.exhausted(ctx) {
+			return
+		}
 		if insideDependencyOrBuildDir(record) {
 			continue
 		}
@@ -338,6 +358,9 @@ func insideDependencyOrBuildDir(record ignoredRecord) bool {
 func (w *ignoredSearchWalk) walkDir(ctx context.Context, scope ignoreScope, dir string) error {
 	root := scope.tracker.workDir
 	return filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(path string, entry fs.DirEntry, err error) error {
+		if w.exhausted(ctx) {
+			return errIgnoredSearchBound
+		}
 		if err != nil {
 			return nil // an unreadable entry does not stop the search
 		}

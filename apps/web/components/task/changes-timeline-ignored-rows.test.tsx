@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import type { WorkspaceIgnoredListing } from "@/lib/types/workspace-files";
 import { ChangesWorkingTree } from "./changes-timeline-working-tree";
+import { useIgnoredFolders } from "./use-ignored-folders";
 
 const mocks = vi.hoisted(() => ({ requestTree: vi.fn() }));
 
@@ -51,6 +52,7 @@ const folder = (...names: string[]) => ({
 
 function Tree({ version, onOpen }: { version: number; onOpen: () => void }) {
   const noop = () => {};
+  const folders = useIgnoredFolders({ sessionId: "session", listing: listing(version) });
   return (
     <TooltipProvider>
       <ChangesWorkingTree
@@ -58,7 +60,8 @@ function Tree({ version, onOpen }: { version: number; onOpen: () => void }) {
         hasStaged={false}
         unstagedFiles={[]}
         stagedFiles={[]}
-        ignored={{ sessionId: "session", listing: listing(version) }}
+        ignoredItems={folders.items}
+        onToggleIgnored={folders.toggle}
         pendingStageFiles={new Set()}
         onOpenDiff={noop}
         onEditFile={onOpen}
@@ -92,7 +95,9 @@ describe("ignored folders in Changes", () => {
 
     fireEvent.click(toggle());
     await screen.findByRole("alert");
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle());
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(await screen.findByTestId("ignored-file-out-shot.png"));
     expect(onOpen).toHaveBeenCalledWith("out/shot.png", "repo");
 

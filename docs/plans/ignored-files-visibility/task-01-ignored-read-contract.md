@@ -2,7 +2,7 @@
 id: "01-ignored-read-contract"
 specification_version: 1
 title: "Serve ignored entries"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -52,6 +52,7 @@ flag on tree and search reads. Existing callers see no change.
   "inputs": [
     "apps/backend/internal/agentctl/server/process/workspace_ignored_files.go",
     "apps/backend/internal/agentctl/server/process/workspace_ignored_files_test.go",
+    "apps/backend/internal/agentctl/server/process/workspace_ignored_search_budget_test.go",
     "apps/backend/internal/agentctl/server/process/workspace_files.go",
     "apps/backend/internal/agentctl/server/process/workspace_files_test.go",
     "apps/backend/internal/agentctl/server/api/server.go",

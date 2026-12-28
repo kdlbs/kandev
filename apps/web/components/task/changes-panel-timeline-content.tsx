@@ -71,8 +71,8 @@ function WorkingTreeSections({
       rootLinks={props.rootLinks}
       rootOrder={props.rootOrder}
       filtering={!!props.fileQuery?.trim()}
-      ignored={props.ignored}
-      fileQuery={props.fileQuery}
+      ignoredItems={props.ignoredItems}
+      onToggleIgnored={props.onToggleIgnored}
       hasUnstaged={props.hasUnstaged}
       hasStaged={props.hasStaged}
       unstagedFiles={props.unstagedFiles}

@@ -2,7 +2,7 @@
 id: "04-journey-and-docs"
 specification_version: 1
 title: "Prove the journey and update docs"
-status: done
+status: in_progress
 wave: 4
 depends_on:
   - "01-ignored-read-contract"

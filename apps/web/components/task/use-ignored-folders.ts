@@ -22,8 +22,11 @@ function flattenItems(
   const result: ChangesIgnoredItem[] = [];
   for (const item of items) {
     const open = item.isDir && expanded.has(item.treePath);
-    const folder = open ? contents.get(item.treePath) : undefined;
-    result.push(open ? { ...item, expanded: true, status: folder?.status } : item);
+    const read = item.isDir ? contents.get(item.treePath) : undefined;
+    const folder = open ? read : undefined;
+    // A failed first read leaves the folder closed and still reports the failure.
+    const status = open || read?.status === "error" ? read?.status : undefined;
+    result.push({ ...item, expanded: open, status });
     if (!folder?.children) continue;
     const children = folder.children.map((child) => ({
       repositoryName: item.repositoryName,
@@ -54,6 +57,7 @@ export function useIgnoredFolders(source: ChangesIgnoredSource | undefined) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [contents, setContents] = useState<Map<string, FolderContents>>(() => new Map());
   const tickets = useRef(new Map<string, number>());
+  const loaded = useRef(new Set<string>());
   const sessionId = source?.sessionId;
   const listing = source?.listing;
 
@@ -71,11 +75,16 @@ export function useIgnoredFolders(source: ChangesIgnoredSource | undefined) {
       requestFilesTree(client, sessionId, folder).then(
         (response) => {
           const children = response.root?.children ?? [];
+          loaded.current.add(folder);
           publish(() => ({ children }));
           if (tickets.current.get(folder) === ticket)
             setExpanded((current) => withoutRemoved(current, folder, children));
         },
-        () => publish((previous) => ({ children: previous?.children, status: "error" })),
+        () => {
+          publish((previous) => ({ children: previous?.children, status: "error" }));
+          if (tickets.current.get(folder) !== ticket || loaded.current.has(folder)) return;
+          setExpanded((current) => new Set([...current].filter((path) => path !== folder)));
+        },
       );
     },
     [sessionId],
@@ -84,8 +93,7 @@ export function useIgnoredFolders(source: ChangesIgnoredSource | undefined) {
   const toggle = useCallback(
     (item: ChangesIgnoredItem) => {
       const folder = item.treePath;
-      // A failed read retries in place instead of closing the folder.
-      const close = expanded.has(folder) && item.status !== "error";
+      const close = expanded.has(folder);
       setExpanded((current) => {
         const next = new Set(current);
         if (close) next.delete(folder);

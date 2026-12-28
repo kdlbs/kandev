@@ -24,8 +24,12 @@ function mergeListing(
 ): WorkspaceIgnoredListing {
   const failed = new Set(response.failed_repositories ?? []);
   const kept = previous?.entries.filter((entry) => failed.has(entry.repository_name)) ?? [];
+  const keptTruncated = previous?.truncated_repositories?.filter((name) => failed.has(name)) ?? [];
   return {
     ...response,
+    truncated_repositories: [
+      ...new Set([...(response.truncated_repositories ?? []), ...keptTruncated]),
+    ],
     entries: [...(response.entries ?? []), ...kept],
     version: (previous?.version ?? 0) + 1,
   };
@@ -81,6 +85,11 @@ export function useWorkspaceIgnoredFiles(sessionId: string | null, enabled: bool
     if (!active || !sessionId || !environmentId) return;
     fetchIgnoredFiles(store, environmentId, sessionId);
   }, [active, store, environmentId, sessionId]);
+
+  // A read started before the choice was turned off must not answer the next one.
+  useEffect(() => {
+    if (!enabled && environmentId) inFlight.delete(environmentId);
+  }, [enabled, environmentId]);
 
   useEffect(() => {
     if (!active || !sessionId || !environmentId) return;

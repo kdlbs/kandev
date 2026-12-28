@@ -15,8 +15,7 @@ import { FileSectionActions } from "./changes-panel-repo-groups";
 import { splitChangesFilePath } from "./changes-file-tree-model";
 import { TreeDirRow } from "./changes-panel-tree";
 import { IgnoredDirectoryRow, IgnoredFileRow } from "./changes-panel-ignored-row";
-import { filterIgnoredItems, type ChangesIgnoredItem } from "./changes-ignored-model";
-import { useIgnoredFolders, type ChangesIgnoredSource } from "./use-ignored-folders";
+import type { ChangesIgnoredItem } from "./changes-ignored-model";
 import type { ChangedFile } from "./changes-panel-helpers";
 import type { RootPullRequest } from "./changes-root-pull-requests";
 import {
@@ -76,8 +75,9 @@ type ChangesWorkingTreeProps = {
   contextKey?: string;
   focusRequest?: ChangesTimelineFocusRequest;
   historyRows?: ChangesHistoryTimelineRow[];
-  ignored?: ChangesIgnoredSource;
-  fileQuery?: string;
+  /** Loaded and already filtered ignored rows. */
+  ignoredItems?: ChangesIgnoredItem[];
+  onToggleIgnored?: (item: ChangesIgnoredItem) => void;
   renderHistoryRow?: (row: ChangesHistoryTimelineRow) => React.ReactNode;
 };
 
@@ -93,18 +93,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
   const touchMode = isMobile || !isFinePointer;
   const disclosure = useWorkingTreeDisclosureState();
   const selection = useWorkingTreeSelection(props);
-  const folders = useIgnoredFolders(props.ignored);
-  const ignored = useMemo(
-    () => filterIgnoredItems(folders.items, props.fileQuery ?? ""),
-    [folders.items, props.fileQuery],
-  );
-  const rows = useWorkingTreeRows(
-    { ...props, ignoredItems: ignored },
-    layout,
-    disclosure,
-    selection,
-    isMobile,
-  );
+  const rows = useWorkingTreeRows(props, layout, disclosure, selection, isMobile);
   const groupByRoot = rows[0]?.kind === "repository";
   const unassigned = props.filtering ? undefined : props.rootLinks?.get(null);
   const { focusRequest, historyRows } = props;
@@ -153,7 +142,7 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
             ...selection,
             ...disclosure,
             renderHistoryRow: props.renderHistoryRow,
-            toggleIgnoredFolder: folders.toggle,
+            toggleIgnoredFolder: props.onToggleIgnored,
           })
         }
       />
@@ -235,8 +224,8 @@ function useWorkingTreeSelection(props: ChangesWorkingTreeProps): WorkingTreeSel
 function buildWorkingTreeSections(
   props: ChangesWorkingTreeProps,
   selection: Pick<WorkingTreeSelectionState, "unstagedSelectedKeys" | "stagedSelectedKeys">,
-  ignored: ChangesIgnoredItem[],
 ): ChangesTimelineSectionInput[] {
+  const ignored = props.ignoredItems ?? [];
   const sections: ChangesTimelineSectionInput[] = [];
   if (props.hasStaged) {
     sections.push({
@@ -263,7 +252,7 @@ function buildWorkingTreeSections(
 }
 
 function useWorkingTreeRows(
-  props: ChangesWorkingTreeProps & { ignoredItems: ChangesIgnoredItem[] },
+  props: ChangesWorkingTreeProps,
   layout: string,
   disclosure: WorkingTreeDisclosureState,
   selection: WorkingTreeSelectionState,
@@ -274,7 +263,7 @@ function useWorkingTreeRows(
       buildChangesTimelineRows({
         compactFolders,
         layout: layout === "tree" ? "tree" : "flat",
-        sections: buildWorkingTreeSections(props, selection, props.ignoredItems),
+        sections: buildWorkingTreeSections(props, selection),
         collapsedSections: disclosure.collapsedSections,
         history: props.historyRows ?? [],
         links: props.rootLinks,
@@ -360,7 +349,7 @@ type ChangesTimelineRowRenderArgs = {
   toggleRepository: WorkingTreeDisclosureState["toggleRepository"];
   toggleDirectory: WorkingTreeDisclosureState["toggleDirectory"];
   renderHistoryRow?: (row: ChangesHistoryTimelineRow) => React.ReactNode;
-  toggleIgnoredFolder: (item: ChangesIgnoredItem) => void;
+  toggleIgnoredFolder?: (item: ChangesIgnoredItem) => void;
 };
 
 function renderChangesTimelineRow(args: ChangesTimelineRowRenderArgs) {
@@ -380,7 +369,7 @@ function renderChangesTimelineRow(args: ChangesTimelineRowRenderArgs) {
         <IgnoredDirectoryRow
           {...row}
           touchMode={args.touchMode}
-          onToggle={args.toggleIgnoredFolder}
+          onToggle={args.toggleIgnoredFolder ?? (() => {})}
         />
       );
     case "ignored-file":
