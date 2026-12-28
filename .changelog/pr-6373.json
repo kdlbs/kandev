@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Claude prompt suggestions and OpenCode wakeup pause now work with current agent releases. If you turned on Suggest next prompt, Claude makes one extra model request per turn again."}
