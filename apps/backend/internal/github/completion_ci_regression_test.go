@@ -125,3 +125,56 @@ func TestWorkflowCompletionCIRequiresStableBaseAndPromotionEvidence(t *testing.T
 		require.True(t, result.Satisfied, "result=%+v evidence=%+v", result, evidence)
 	})
 }
+
+func TestWorkflowCompletionAppBoundRegistration(t *testing.T) {
+	now := time.Now()
+	status := CheckRun{ID: 5, AppID: 15368, Name: "Gate", Source: checkSourceStatusContext, CommitRef: "head", StartedAt: &now, CompletedAt: &now, Status: "completed"}
+	rule := RequiredStatusCheck{Context: "Gate", AppID: 15368}
+	require.True(t, workflowCompletionCheckMatchesRequired(status, rule))
+	require.True(t, currentCommitStatusIsProven(&PR{HeadSHA: "head"}, status, rule))
+	status.AppID++
+	require.False(t, workflowCompletionCheckMatchesRequired(status, rule))
+}
+
+func TestWorkflowCompletionProviderReplay(t *testing.T) {
+	path, rev, ok := splitWorkflowRunPath(".github/workflows/full-ci.yml")
+	require.True(t, ok)
+	require.Equal(t, ".github/workflows/full-ci.yml", path)
+	require.Empty(t, rev)
+	def, err := ParseWorkflowTriggerDefinition([]byte("on:\n  pull_request:\n    types: [labeled, synchronize, reopened]\n"))
+	require.NoError(t, err)
+	input := workflowTriggerInput(def, "pull_request")
+	input.ReadyEpochStartedAt = input.Run.CreatedAt.Add(time.Hour)
+	require.True(t, EvaluateWorkflowTriggerEvidence(input).Registered)
+}
+
+func TestWorkflowCompletionJobOutcomes(t *testing.T) {
+	for _, tc := range []struct{ status, conclusion, reason string }{{"in_progress", "", "required_check_running"}, {"queued", "", "required_check_pending"}, {"completed", "failure", "required_check_failed"}} {
+		result := evaluateRequiredChecks(CompletionProviderEvidence{CheckInventoryComplete: true, CheckRegistrationKnown: true, CheckRegistrationProven: true, Checks: []CompletionCheckEvidence{{Required: true, Current: true, Status: tc.status, Conclusion: tc.conclusion}}})
+		require.Equal(t, tc.reason, result.Reason)
+	}
+}
+
+func TestWorkflowCompletionApprovalHolds(t *testing.T) {
+	run := workflowTriggerInput(WorkflowTriggerDefinition{}, "pull_request").Run
+	run.HeadRepoOwner = "fork"
+	run.HeadRepoName = "widget"
+	run.Conclusion = "action_required"
+	run.Path = ".github/workflows/ci.yml@0123456789012345678901234567890123456789"
+	run.HTMLURL = "https://github.com/acme/widget/actions/runs/501"
+	pr := &PR{RepoOwner: "acme", RepoName: "widget", CreatedAt: run.CreatedAt.Add(-time.Hour), HeadSHA: run.HeadSHA, HeadRepoID: 22, HeadBranch: run.HeadBranch, BaseRepoID: 42, Number: 42}
+	candidate := &TaskPR{Owner: "acme", Repo: "widget", GitHubHost: "github.com"}
+	client := &workflowCompletionCIClient{MockClient: NewMockClient(), timeline: &completionTimelineExecutor{responses: []string{`{"data":{"repository":{"pullRequest":{"timelineItems":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}}`}}}
+	client.AddWorkflowRunJobs("acme", "widget", 501, 1, []WorkflowJob{})
+	rule := RequiredWorkflow{Path: ".github/workflows/ci.yml", RepositoryID: 42, SHA: "0123456789012345678901234567890123456789"}
+	inputs := workflowCompletionCIInputs{inventory: WorkflowCompletionRuleInventory{RequiredWorkflows: []RequiredWorkflow{rule}}, workflowRuns: []WorkflowRun{run}}
+	checks, _, err := readRequiredWorkflowCompletionChecks(context.Background(), client, candidate, pr, inputs)
+	require.NoError(t, err)
+	result := evaluateRequiredChecks(CompletionProviderEvidence{CheckInventoryComplete: true, Checks: checks})
+	require.Equal(t, "workflow_approval_required", result.Reason)
+	require.Equal(t, run.HTMLURL, result.Link)
+	rule.SHA = replayHead
+	require.False(t, pinnedForkHold(pr, run, rule, checks[0].file))
+	run.PullRequests = nil
+	require.False(t, pinnedForkHold(pr, run, inputs.inventory.RequiredWorkflows[0], checks[0].file))
+}

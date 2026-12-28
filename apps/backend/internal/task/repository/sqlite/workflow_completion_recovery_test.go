@@ -99,6 +99,14 @@ func TestWorkflowCompletionRecoveryListsDueIntentsAcrossRestart(t *testing.T) {
 	noDue, err := restarted.ListDueWorkflowCompletionIntents(ctx, time.Now().UTC(), 16)
 	require.NoError(t, err)
 	require.Empty(t, noDue)
+	request := models.WorkflowCompletionRequest{TaskID: task.ID, WorkspaceID: task.WorkspaceID, OperationID: "exhausted-retry", PayloadDigest: "exhausted-digest", ExpectedVersion: reservedRequest.Evaluation.Version}
+	_, err = restarted.RequestWorkflowCompletion(ctx, request)
+	require.ErrorIs(t, err, ErrWorkflowCompletionRateLimited)
+	_, err = restarted.DBX().ExecContext(ctx, `UPDATE task_workflow_completions SET started_at = ?, retry_at = ? WHERE task_id = ?`, now.Add(-time.Hour), now.Add(-time.Minute), task.ID)
+	require.NoError(t, err)
+	result, err := restarted.RequestWorkflowCompletion(ctx, request)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowCompletionStateReserved, result.Evaluation.State)
 }
 
 func TestWorkflowCompletionRecoveryCheckingLeaseExpiryAndLateResultRejection(t *testing.T) {

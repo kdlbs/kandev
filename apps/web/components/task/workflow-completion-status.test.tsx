@@ -24,13 +24,13 @@ vi.mock("react-i18next", () => ({
         "workflows:workflowCompletionReady": "Checks passed",
         "workflows:workflowCompletionExpected": "Expected",
         "workflows:workflowCompletionObserved": "Observed",
-        "workflows:workflowCompletionRetry": "Check again",
+        "workflows:workflowCompletionRetry": RETRY_LABEL,
         "workflows:workflowCompletionSelectLink": "Choose linked pull request",
         "workflows:workflowCompletionLinkDialog": "Choose linked pull request",
         "workflows:workflowCompletionClose": "Close",
         "workflows:workflowCompletionOffline": "Reconnect to check again",
         "workflows:workflowCompletionRefreshFailed": "Could not refresh workflow completion",
-        "workflows:workflowCompletionAccess": "Cannot read checks. Ask a maintainer for access.",
+        "workflows:workflowCompletionAccess": "GitHub permission missing",
       })[key] ?? key,
   }),
 }));
@@ -40,6 +40,7 @@ vi.mock("@/hooks/use-compact-task-chrome", () => ({ useTouchDrawer: () => false 
 const getSnapshot = vi.mocked(getWorkflowCompletion);
 const retry = vi.mocked(retryWorkflowCompletion);
 const selectLink = vi.mocked(selectWorkflowCompletionLink);
+const RETRY_LABEL = "Check again";
 const NEW_EXPECTED_STATE = "New expected state";
 
 function summary(
@@ -84,7 +85,7 @@ describe("WorkflowCompletionStatus", () => {
     expect(await screen.findByTestId("task-workflow-completion-status")).toBeTruthy();
     expect(screen.getByText("A ready PR with required checks passing.")).toBeTruthy();
     expect(screen.getByText("PR #42 is open; checks are still running.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    fireEvent.click(screen.getByRole("button", { name: RETRY_LABEL }));
 
     await waitFor(() => expect(retry).toHaveBeenCalledWith("task-1", { version: "v4" }));
     await screen.findByText("Checks passed");
@@ -178,7 +179,7 @@ describe("WorkflowCompletionStatus pending recovery", () => {
     render(<WorkflowCompletionStatus taskId="task-1" summary={summary()} />);
 
     const button = (await screen.findByRole("button", {
-      name: "Check again",
+      name: RETRY_LABEL,
     })) as HTMLButtonElement;
     await waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
@@ -187,4 +188,69 @@ describe("WorkflowCompletionStatus pending recovery", () => {
     await waitFor(() => expect(button.disabled).toBe(false));
     expect(button.disabled).toBe(false);
   });
+});
+
+it.each([
+  ["check_registration_unknown", "workflowCompletionRegistration"],
+  ["workflow_approval_required", "workflowCompletionWorkflowApproval"],
+  ["deployment_approval_required", "workflowCompletionDeploymentApproval"],
+  ["approval_missing", "workflowCompletionReview"],
+  ["required_check_running", "workflowCompletionRunning"],
+  ["provider_read_failed", "workflowCompletionReadFailed"],
+  ["checks_unknown", "workflowCompletionLoadFailed"],
+  ["required_checks_unknown", "workflowCompletionNoChecks"],
+  ["approval_unknown", "workflowCompletionReviewUnknown"],
+  ["required_check_held", "workflowCompletionHeld"],
+  ["required_check_failed", "workflowCompletionFailed"],
+  ["required_check_not_current", "workflowCompletionOutdated"],
+])("explains %s and clears stale evidence after reconnect", async (reason, key) => {
+  const current = summary({ reason, url: "https://github.com/acme/widget/actions/runs/99" });
+  getSnapshot
+    .mockResolvedValueOnce({ summary: current, version: "v4", actions: ["retry"], links: [] })
+    .mockResolvedValue({ version: "v5", actions: [], links: [] });
+  render(<WorkflowCompletionStatus taskId="task-1" summary={current} />);
+  await screen.findByText(RETRY_LABEL);
+  expect(screen.getByText("workflows:" + key)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "workflows:workflowCompletionViewRun" })).toBeTruthy();
+  fireEvent(window, new Event("online"));
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+});
+
+it("keeps an independent wait when a condition read is empty", async () => {
+  getSnapshot.mockResolvedValue({ version: "", actions: [], links: [] });
+  const wait = summary({
+    kind: "wait",
+    state: "waiting",
+    reason: "waiting_for_event",
+    version: "wait:123",
+  });
+  await act(async () => {
+    render(<WorkflowCompletionStatus taskId="task-1" summary={wait} />);
+  });
+  expect(screen.getByText("Waiting for required checks")).toBeTruthy();
+});
+
+it("shows permission advice only for the confirmed denial and respects exhausted retry timing", async () => {
+  const denied = summary({
+    reason: "checks_access_denied",
+    url: "https://github.com/acme/widget/pull/42",
+  });
+  const exhausted = summary({
+    state: "exhausted",
+    version: "v5",
+    reason: "budget_exhausted",
+    retry_at: new Date(Date.now() + 60000).toISOString(),
+  });
+  getSnapshot
+    .mockResolvedValueOnce({ summary: denied, version: "v4", actions: ["retry"], links: [] })
+    .mockResolvedValueOnce({ summary: exhausted, version: "v5", actions: ["retry"], links: [] });
+  const view = render(<WorkflowCompletionStatus taskId="task-1" summary={denied} />);
+  await screen.findByText(RETRY_LABEL);
+  expect(screen.getByText("GitHub permission missing")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "workflows:workflowCompletionViewPR" })).toBeTruthy();
+  view.rerender(<WorkflowCompletionStatus taskId="task-1" summary={exhausted} />);
+  await screen.findByText("workflows:workflowCompletionExhausted");
+  expect(
+    ((await screen.findByRole("button", { name: /Check again/ })) as HTMLButtonElement).disabled,
+  ).toBe(true);
 });
