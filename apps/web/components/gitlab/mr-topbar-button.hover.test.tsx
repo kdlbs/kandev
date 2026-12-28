@@ -206,3 +206,33 @@ describe("MRTopbarButton hover preview", () => {
     expect(screen.getByTestId(POPOVER_STUB_TESTID).textContent).toBe("popover for !2");
   });
 });
+
+describe("MRTopbarButton keyboard activation", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    touchMocks.usesTouchDrawer = false;
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("Enter opens the tabbed popover with focus on the selected tab, so keyboard users reach its actions", () => {
+    touchMocks.usesTouchDrawer = false;
+    gitlabMocks.mrs = [singleMR({ id: "a", mr_iid: 1 }), singleMR({ id: "b", mr_iid: 2 })];
+    render(createElement(MRTopbarButton));
+    const trigger = screen.getByTestId(TRIGGER_TESTID);
+
+    act(() => {
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: "Enter" });
+    });
+    const selected = screen
+      .getAllByRole("tab")
+      .find((tab) => tab.getAttribute("aria-selected") === "true");
+    expect(selected?.textContent).toBe("!1");
+    expect(document.activeElement).toBe(selected);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});

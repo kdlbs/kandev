@@ -3,8 +3,10 @@
 import {
   memo,
   useEffect,
+  useRef,
   useState,
   type ComponentPropsWithoutRef,
+  type KeyboardEvent,
   type MouseEvent,
   type Ref,
 } from "react";
@@ -244,15 +246,25 @@ function MRMultiDesktopButton({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const hover = useMRPopoverInteractions();
+  const focusPopoverTab = useRef(false);
   const onMenuOpenChange = (open: boolean) => {
     setMenuOpen(open);
     if (open) hover.onOpenChange(false);
+  };
+  // Enter and Space open the tabbed popover with focus on its selected tab, so
+  // keyboard users reach Unlink and Automation. ArrowDown still opens the
+  // review list. Handled on the trigger prop, so Radix skips its own toggle.
+  const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    focusPopoverTab.current = true;
+    hover.onOpenChange(true);
   };
   return (
     <DropdownMenu modal={dropdownModal} open={menuOpen} onOpenChange={onMenuOpenChange}>
       <Popover open={hover.open && !menuOpen} onOpenChange={hover.onOpenChange}>
         <PopoverAnchor asChild>
-          <DropdownMenuTrigger asChild>
+          <DropdownMenuTrigger asChild onKeyDown={onTriggerKeyDown}>
             <MRMenuTriggerButton
               single={null}
               count={mrs.length}
@@ -272,7 +284,16 @@ function MRMultiDesktopButton({
           onMouseLeave={hover.onContentLeave}
           onFocus={hover.onContentEnter}
           onBlur={hover.onContentLeave}
-          onOpenAutoFocus={(e) => e.preventDefault()}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            if (!focusPopoverTab.current) return;
+            focusPopoverTab.current = false;
+            document
+              .querySelector<HTMLElement>(
+                '[data-testid="mr-topbar-popover"] [role="tab"][aria-selected="true"]',
+              )
+              ?.focus();
+          }}
         >
           <MultiMRCIPopover
             mrs={mrs}

@@ -5,6 +5,13 @@ status: done
 wave: 1
 depends_on: []
 plan: "plan.md"
+requirements:
+  - REQ-INTEGRATIONS-GITLAB-MR-STATUS-CHIP-001
+acceptance_criteria:
+  - AC-INTEGRATIONS-GITLAB-MR-STATUS-CHIP-001.3
+  - AC-INTEGRATIONS-GITLAB-MR-STATUS-CHIP-001.7
+system_design:
+  - ../../specs/integrations/system-design/gitlab-mr-status-chip-01.md
 ---
 
 # Shared Popover Anatomy

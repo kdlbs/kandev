@@ -5,6 +5,19 @@ status: done
 wave: 1
 depends_on: []
 plan: "plan.md"
+requirements:
+  - REQ-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001
+  - REQ-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002
+acceptance_criteria:
+  - AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.2
+  - AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.9
+  - AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.10
+  - AC-INTEGRATIONS-GITHUB-PR-DISCLOSURE-001.11
+  - AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2
+  - AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3
+system_design:
+  - ../../specs/integrations/system-design/github-pr-status-disclosure.md
+  - ../../specs/integrations/system-design/github-multi-pr-status-presentation.md
 ---
 
 # Popover Rows and PR Actions

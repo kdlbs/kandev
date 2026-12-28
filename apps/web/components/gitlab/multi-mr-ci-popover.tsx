@@ -34,15 +34,16 @@ export function MultiMRCIPopover({
 }) {
   const { t } = useTranslation();
   const uid = useId();
-  const [overrideId, setOverrideId] = useState<string | null>(null);
-  const selected =
-    mrs.find((mr) => mr.id === overrideId) ??
-    mrs.find((mr) => mr.id === defaultId) ??
-    selectChipMR(mrs) ??
-    mrs[0];
-  if (!selected) return null;
+  // Pinned when the popover mounts and changed only by a tab. A pinned MR
+  // that disappears renders no body rather than another MR, so Merge and
+  // Unlink can never act on an MR the user did not see under the pointer.
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => defaultId ?? (selectChipMR(mrs) ?? mrs[0])?.id ?? null,
+  );
+  const selected = mrs.find((mr) => mr.id === selectedId);
+  if (!selected && mrs.length <= 1) return null;
 
-  const body = (
+  const body = selected ? (
     <MRCIPopover
       key={selected.id}
       mr={selected}
@@ -53,7 +54,7 @@ export function MultiMRCIPopover({
       onLink={onLink}
       onUnlink={() => onUnlink(selected.id)}
     />
-  );
+  ) : null;
   if (mrs.length === 1) return body;
 
   const tabs: ChangeRequestTab[] = mrs.map((mr) => {
@@ -78,20 +79,22 @@ export function MultiMRCIPopover({
     <div data-testid="mr-multi-popover" className="flex flex-col gap-2">
       <ChangeRequestTabs
         tabs={tabs}
-        selectedKey={mrKey(selected)}
-        onSelect={(key) => setOverrideId(mrs.find((mr) => mrKey(mr) === key)?.id ?? null)}
+        selectedKey={selected ? mrKey(selected) : ""}
+        onSelect={(key) => setSelectedId(mrs.find((mr) => mrKey(mr) === key)?.id ?? null)}
         uid={uid}
         panelId={panelId}
         ariaLabel={t("gitlab:mergeRequests")}
         testId="mr-multi-popover-tabs"
       />
-      <div
-        role="tabpanel"
-        id={panelId}
-        aria-labelledby={changeRequestTabDomId(uid, mrKey(selected))}
-      >
-        {body}
-      </div>
+      {selected ? (
+        <div
+          role="tabpanel"
+          id={panelId}
+          aria-labelledby={changeRequestTabDomId(uid, mrKey(selected))}
+        >
+          {body}
+        </div>
+      ) : null}
     </div>
   );
 }
