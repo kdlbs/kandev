@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { getTaskMRAutomation, updateTaskMRAutomation } from "@/lib/api/domains/gitlab-api";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
@@ -375,13 +375,21 @@ export function useTaskMRAutomationOptions(taskId: string | null) {
     [setError, setLoading, setOptions, setSaving, storeApi, taskId],
   );
 
+  const generation = useAppStore((state) =>
+    taskId ? (state.taskMRAutomation.generation?.[taskId] ?? 0) : 0,
+  );
+  const loaded = useRef({ taskId, generation });
   useEffect(() => {
     // A refresh cannot commit while a save is pending.
-    if (!taskId || options || loading || saving || error) return;
+    if (!taskId || loading || saving) return;
+    // A move makes whatever arrived since obsolete, also a late push or error.
+    const moved = loaded.current.taskId === taskId && loaded.current.generation !== generation;
+    loaded.current = { taskId, generation };
+    if (!moved && (options || error)) return;
     void refresh().catch(() => {
       // Error state is stored for the UI; callers can retry via refresh.
     });
-  }, [error, loading, options, refresh, saving, taskId]);
+  }, [error, generation, loading, options, refresh, saving, taskId]);
 
   // Clears the per-task auto-fix prompt override, restoring the default
   // (editable) template — an explicit empty string, not undefined, since

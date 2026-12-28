@@ -588,8 +588,15 @@ describe("useTaskMRAutomationOptions after a workspace move", () => {
       forgetTaskAutomation(result.current.store, "task-1");
     });
     expect(api.getTaskMRAutomation).toHaveBeenCalledTimes(1);
+    // A push from before the move fills the cache in the meantime.
+    act(() => {
+      const state = result.current.store.getState();
+      state.setTaskMRAutomationOptions("task-1", baseOptions({ automation_revision: 1 }));
+      state.markTaskMRAutomationExternalUpdate("task-1");
+    });
+    api.getTaskMRAutomation.mockResolvedValue(baseOptions({ automation_revision: 2 }));
     await act(async () => save.resolve(baseOptions()));
-    await waitFor(() => expect(result.current.hook.options).not.toBeNull());
+    await waitFor(() => expect(result.current.hook.options?.automation_revision).toBe(2));
     expect(api.getTaskMRAutomation).toHaveBeenCalledTimes(2);
   });
 

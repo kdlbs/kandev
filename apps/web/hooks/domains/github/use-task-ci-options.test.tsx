@@ -257,4 +257,25 @@ describe("useTaskCIAutomationOptions after a workspace move", () => {
     await waitFor(() => expect(result.current.hook.options?.auto_fix_enabled).toBe(true));
     expect(result.current.hook.error).toBeNull();
   });
+
+  it("keeps the cached options of another task that never moved", async () => {
+    apiMocks.getOptionsMock.mockImplementation(async (taskId: string) =>
+      makeOptions({ task_id: taskId }),
+    );
+    const { result, rerender } = renderHook(
+      ({ taskId }) => ({ hook: useTaskCIAutomationOptions(taskId), store: useAppStoreApi() }),
+      { wrapper, initialProps: { taskId: "task-1" } },
+    );
+    await waitFor(() => expect(result.current.hook.options).not.toBeNull());
+    act(() => forgetTaskAutomation(result.current.store, "task-1"));
+    await waitFor(() => expect(result.current.hook.options).not.toBeNull());
+    act(() =>
+      result.current.store
+        .getState()
+        .setTaskCIAutomationOptions("task-2", makeOptions({ task_id: "task-2" })),
+    );
+    rerender({ taskId: "task-2" });
+    expect(result.current.hook.options?.task_id).toBe("task-2");
+    expect(apiMocks.getOptionsMock).toHaveBeenCalledTimes(2);
+  });
 });

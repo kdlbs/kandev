@@ -22,6 +22,7 @@ export function forgetTaskAutomation(store: StoreApi<AppState>, taskId: string):
         byTaskId: omitTask(mr.byTaskId, taskId),
         errors: omitTask(mr.errors, taskId),
         externalGeneration: nextGeneration(mr.externalGeneration, taskId),
+        generation: nextGeneration(mr.generation, taskId),
       },
     };
   });
