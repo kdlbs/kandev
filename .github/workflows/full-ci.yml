@@ -1,4 +1,4 @@
-name: Review-first Full CI
+name: Full CI Request
 
 on:
   pull_request:
@@ -22,7 +22,6 @@ jobs:
   admission:
     name: Admit Full CI Request
     if: >-
-      vars.KANDEV_REVIEW_FIRST_CI == 'true' &&
       ((github.event.action == 'labeled' && github.event.label.name == 'run-full-ci') || (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-full-ci')))
     runs-on: ubuntu-latest
     permissions:

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: ci
 created: 2026-12-26
 owners:
@@ -16,8 +16,8 @@ Contributors need routine review feedback without starting the SSO integration m
 
 ### REQ-CI-SSO-001: Scoped and measurable verification
 
-- **AC-CI-SSO-001.1:** A routine review-first PR shall consume zero SSO matrix, browser, focused-selector, or build-preparation runner minutes. A fresh authorized Full CI request shall require SSO when impact matches or cannot be determined. Applicable automatic legacy and manual runs shall retain full coverage. A failed, cancelled, incomplete, or stale applicable SSO result shall confer no Full CI success.
-- **AC-CI-SSO-001.2:** A matched comparison shall show lower full SSO elapsed time and aggregate runner minutes, with runner-queue and workflow-concurrency delays reported independently. Report the time from the review-first PR event to the six quick results separately from time after Full CI admission. The goals are under 10 minutes for routine review checks and under 25 minutes for admitted full SSO including its verdict. These are performance goals. All required checks still apply above either goal.
+- **AC-CI-SSO-001.1:** Every direct PR shall consume zero SSO matrix, browser, focused-selector, or build-preparation runner minutes, independent of `KANDEV_REVIEW_FIRST_CI`. When the three direct SSO jobs are all skipped, the SSO verdict job shall also be skipped without runner allocation. A fresh authorized Full CI request shall require SSO when impact matches or cannot be determined. Applicable automatic non-PR and manual runs shall retain full coverage. A failed, cancelled, incomplete, or stale applicable SSO result shall confer no Full CI success.
+- **AC-CI-SSO-001.2:** A matched comparison shall show lower full SSO elapsed time and aggregate runner minutes, with runner-queue and workflow-concurrency delays reported independently. Report the time from the direct PR event to the six quick results separately from time after Full CI admission. The goals are under 10 minutes for routine review checks and under 25 minutes for admitted full SSO including its verdict. These are performance goals. All required checks still apply above either goal.
 
 ### REQ-CI-SSO-002: Complete and attributable evidence
 

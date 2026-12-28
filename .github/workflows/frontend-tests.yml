@@ -72,7 +72,7 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       run: ${{ steps.detect.outputs.run }}
-      full: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+      full: ${{ inputs.full_suite || github.event_name != 'pull_request' }}
       timing_digest: ${{ steps.timing-snapshot.outputs.digest }}
       timing_run_id: ${{ steps.timing-snapshot.outputs.run_id }}
       timing_attempt: ${{ steps.timing-snapshot.outputs.attempt }}
@@ -698,7 +698,7 @@ jobs:
   # frontend verification jobs above are correctly skipped, so the merge queue
   # always has a conclusion to read instead of a check that stays pending.
   frontend-gate:
-    name: ${{ inputs.full_suite && 'Frontend suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'Frontend quick checks' || 'Frontend Tests Passed') }}
+    name: ${{ inputs.full_suite && 'Frontend suite verdict' || (github.event_name == 'pull_request' && 'Frontend quick checks' || 'Frontend Tests Passed') }}
     runs-on: ${{ fromJSON(needs.changes.outputs.plan || '{"frontend_gate_runner":"ubuntu-latest"}').frontend_gate_runner }}
     needs: [changes, frontend, frontend_tests]
     if: ${{ !cancelled() }}

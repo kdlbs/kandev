@@ -59,7 +59,7 @@ LEGACY_CHECK_FIXTURE = (
     ("lint-action-pinning.yml", "All action refs are SHA-pinned"),
     ("lint-harness-files.yml", "Harness files pass lint"),
 )
-REVIEW_FIRST_CHECK_FIXTURE = (
+DIRECT_CHECK_FIXTURE = (
     ("backend-tests.yml", "Backend quick checks"),
     ("frontend-tests.yml", "Frontend quick checks"),
     ("e2e-tests.yml", "E2E quick checks"),
@@ -437,7 +437,7 @@ class MergedCleanupApi(FakeApi):
             raise MODULE.GateError("unexpected tested revision")
         if path in self.blob_overrides:
             return self.blob_overrides[path]
-        return MODULE.CLEANUP_SAFE_DEFINITION_BLOBS[path]
+        return MODULE.CLEANUP_SAFE_DEFINITION_BLOBS[path][0]
 
     def expected_blob_mismatch(self, path):
         self.blob_overrides[path] = "unknown-definition"
@@ -499,6 +499,41 @@ class MergedCleanupTestCases:
         for records in api.workflow_runs.values():
             records[0]["status"] = "completed"
         self.assertEqual(self.selected_ids(api, event, now), [])
+
+    def test_cleanup_updated_workflow_blob_selects_positive_candidate(self):
+        backend_blobs = (
+            "e2b4fadfc067313b72e7800baa37b03d5d0ea3ee",
+            MODULE.CLEANUP_SAFE_DEFINITION_BLOBS[".github/workflows/backend-tests.yml"][-1],
+        )
+        for backend_blob in backend_blobs:
+            with self.subTest(backend_blob=backend_blob):
+                api = MergedCleanupApi()
+                api.blob_overrides[".github/workflows/backend-tests.yml"] = backend_blob
+                event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+                now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+
+                self.assertCountEqual(
+                    self.selected_ids(api, event, now),
+                    [(52096526200, 2), (52096525990, 2)],
+                )
+                self.assertEqual(api.cancel_calls, [])
+
+    def test_cleanup_rejects_stale_workflow_blob_pin(self):
+        cases = (
+            (".github/workflows/backend-tests.yml", "bc24bac431cda827ab5b218ae103c27e1f8adbc7"),
+            (".github/workflows/backend-tests.yml", "56fd41b2120893e9fcc5ab06bcd5abf2032bf4fd"),
+            (".github/workflows/e2e-tests.yml", "ca7866a9afe60dfe7fe8ea83b83959f3e99601fc"),
+        )
+        for path, stale_blob in cases:
+            with self.subTest(path=path):
+                api = MergedCleanupApi()
+                api.blob_overrides[path] = stale_blob
+                event = {"action": "closed", "pull_request": copy.deepcopy(api.current)}
+                now = datetime(2026, 12, 27, 11, 25, tzinfo=timezone.utc)
+
+                self.assertEqual(self.selected_ids(api, event, now), [])
+                MODULE.cancel_merged_direct_targets(api, event, now)
+                self.assertEqual(api.cancel_calls, [])
 
     def test_cleanup_accounting_separates_runner_time_from_queue(self):
         merged_at = datetime(2026, 12, 27, 11, 24, 39, tzinfo=timezone.utc)
@@ -926,8 +961,14 @@ class MergedCleanupTestCases:
                 cancel.assert_called_once()
 
 
-def add_quick_checks(api, sha=MERGE_A, event="pull_request", head=HEAD_A, review_first=False, base=BASE_A):
-    checks = REVIEW_FIRST_CHECK_FIXTURE if event == "pull_request" and review_first else LEGACY_CHECK_FIXTURE
+def add_quick_checks(
+    api,
+    sha=MERGE_A,
+    event="pull_request",
+    head=HEAD_A,
+    base=BASE_A,
+):
+    checks = DIRECT_CHECK_FIXTURE if event == "pull_request" else LEGACY_CHECK_FIXTURE
     for index, (workflow, name) in enumerate(checks, start=10):
         value = run(workflow, sha, event=event, head=head, run_id=index, base=base)
         api.runs.setdefault(workflow, []).append(value)
@@ -973,14 +1014,14 @@ class CleanupTests(MergedCleanupTestCases, unittest.TestCase):
 
     def test_cleanup_definition_pins_match_exact_workflow_blobs(self):
         root = Path(__file__).parents[2]
-        for path, expected in MODULE.CLEANUP_SAFE_DEFINITION_BLOBS.items():
+        for path, accepted in MODULE.CLEANUP_SAFE_DEFINITION_BLOBS.items():
             content = (root / path).read_bytes()
             blob = hashlib.sha1(
                 f"blob {len(content)}\0".encode("ascii") + content,
                 usedforsecurity=False,
             ).hexdigest()
             with self.subTest(path=path):
-                self.assertEqual(blob, expected)
+                self.assertIn(blob, accepted)
 
     def candidate(self, workflow="full-ci.yml", head=HEAD_B, association_head=None, **changes):
         item = run(workflow, MERGE_B, head=head, association_head=association_head,
@@ -1112,16 +1153,16 @@ class CleanupTests(MergedCleanupTestCases, unittest.TestCase):
         self.assertEqual(self.observe(), [])
         self.final = None
         publisher = FakeApi()
-        add_quick_checks(publisher, review_first=True)
+        add_quick_checks(publisher)
         add_full_ci(publisher)
         hold = MODULE.Decision("pending", MODULE.REVIEW_SIGNAL_FAILED_DESCRIPTION)
-        MODULE.reconcile_pull(publisher, 42, True, forced_decision=hold)
+        MODULE.reconcile_pull(publisher, 42, forced_decision=hold)
         self.rows[0].update(status="completed", conclusion="cancelled")
         self.assertEqual(self.observe(), [])
         publisher.runs["full-ci.yml"].append(self.rows[0])
-        MODULE.reconcile_pull(publisher, 42, True, HEAD_A, cancel_obsolete_runs=False)
+        MODULE.reconcile_pull(publisher, 42, HEAD_A, cancel_obsolete_runs=False)
         self.assertEqual(publisher.statuses[-1][1:3], ("pending", hold.description))
-        MODULE.reconcile_pull(publisher, 42, True, HEAD_A, allow_manual_review_recovery=True)
+        MODULE.reconcile_pull(publisher, 42, HEAD_A, allow_manual_review_recovery=True)
         self.assertEqual(publisher.statuses[-1][:2], (HEAD_A, "success"))
         self.assertEqual(publisher.cancelled_runs, [])
 
@@ -1147,7 +1188,7 @@ class AdmissionTests(unittest.TestCase):
     def setUp(self):
         self.pull = dict(pull(), draft=True, labels=[{"name": "run-full-ci"}])
         self.api = FakeApi([self.pull])
-        add_quick_checks(self.api, review_first=True)
+        add_quick_checks(self.api)
         self.api.repository_path = lambda path: path
         self.api.request = self.get
         self.parents = [BASE_A, HEAD_A]
@@ -1338,7 +1379,7 @@ class AdmissionTests(unittest.TestCase):
         current["head"]["repo"] = repo
         api = FakeApi(pull_requests=[current])
         api.list_pull_requests_for_commit = lambda sha: []
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(api)
         for runs in api.runs.values():
             for value in runs:
@@ -1347,7 +1388,7 @@ class AdmissionTests(unittest.TestCase):
         finished = api.runs["backend-tests.yml"][0]
 
         self.assertEqual(MODULE.find_pull_numbers(api, finished), [42])
-        self.assertEqual(MODULE.reconcile_pull(api, 42, review_first=True).state, "success")
+        self.assertEqual(MODULE.reconcile_pull(api, 42).state, "success")
 
     def test_admission_mode_accepts_requests_and_pushes(self):
         cases = (("labeled", "run-full-ci", True), ("synchronize", None, True), ("reopened", None, True),
@@ -1383,13 +1424,13 @@ class StarterTests(unittest.TestCase):
         self.pull["head"]["repo"] = repo
         self.api = FakeApi([self.pull])
         self.api.list_open_pulls = lambda owner, branch: [self.pull] if (owner, branch) == ("contributor", "topic") else []
-        add_quick_checks(self.api, review_first=True)
+        add_quick_checks(self.api)
         self.quick_passed("00:10:00")
         self.waiting = self.full_run(30, "00:01:00")
         self.event = dict(self.api.runs["backend-tests.yml"][0], head_repository=repo)
 
     def quick_passed(self, clock):
-        for workflow, _ in REVIEW_FIRST_CHECK_FIXTURE:
+        for workflow, _ in DIRECT_CHECK_FIXTURE:
             self.api.runs[workflow][0]["updated_at"] = f"2026-12-24T{clock}Z"
 
     def full_run(self, run_id, started, marker="skipped", admission="success", tested_sha=MERGE_A, **changes):
@@ -1478,10 +1519,9 @@ class StarterTests(unittest.TestCase):
             event.write_text(json.dumps({"workflow_run": self.event}))
             env = {"GITHUB_EVENT_PATH": str(event), "GITHUB_REPOSITORY": "kdlbs/kandev", "GITHUB_OUTPUT": str(output),
                    "GITHUB_TOKEN": "token", "GITHUB_EVENT_NAME": "workflow_run"}
-            for enabled, found, expected in (("true", (30, 2), "start_run_id=30\nstart_attempt=2\n"),
-                                             ("true", None, ""), ("", (30, 2), "")):
+            for found, expected in (((30, 2), "start_run_id=30\nstart_attempt=2\n"), (None, "")):
                 output.write_text("")
-                with patch.dict(os.environ, env, KANDEV_REVIEW_FIRST_CI=enabled), \
+                with patch.dict(os.environ, env), \
                         patch.object(MODULE.sys, "argv", ["gate", "--find-waiting-run"]), \
                         patch.object(MODULE, "find_waiting_run", return_value=found):
                     self.assertEqual(MODULE.main(), 0)
@@ -1491,10 +1531,10 @@ class StarterTests(unittest.TestCase):
 class FullCiGateTests(unittest.TestCase):
     def test_full_candidate_pass_requires_current_quick_and_suite_evidence(self):
         api = FakeApi()
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(api)
 
-        result = MODULE.reconcile_pull(api, 42, review_first=True)
+        result = MODULE.reconcile_pull(api, 42)
 
         self.assertEqual(result.state, "success")
         self.assertEqual(api.statuses[0][0:2], (HEAD_A, "success"))
@@ -1502,8 +1542,8 @@ class FullCiGateTests(unittest.TestCase):
 
     def test_newest_failed_quick_run_cannot_reuse_older_success(self):
         api = FakeApi()
-        add_quick_checks(api, review_first=True)
-        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        add_quick_checks(api)
+        check = MODULE.DIRECT_QUICK_CHECKS[0]
         latest = run(
             check.workflow,
             MERGE_A,
@@ -2308,7 +2348,7 @@ class FullCiGateTests(unittest.TestCase):
             "filename": ".github/workflows/full-ci.yml",
             "status": "modified",
         }])
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(api, sso_required=True)
 
         with tempfile.TemporaryDirectory() as directory:
@@ -2323,7 +2363,6 @@ class FullCiGateTests(unittest.TestCase):
                 "GITHUB_REVIEW_SIGNAL_HEAD_SHA": HEAD_A,
                 "GITHUB_RUN_ID": "77",
                 "GITHUB_SERVER_URL": "https://github.com",
-                "KANDEV_REVIEW_FIRST_CI": "true",
                 "GITHUB_STEP_SUMMARY": "",
             }
 
@@ -2408,7 +2447,7 @@ class FullCiGateTests(unittest.TestCase):
     def test_refresh_burst(self):
         def replay(replace_pending):
             api = FakeApi()
-            add_quick_checks(api, review_first=True)
+            add_quick_checks(api)
             add_full_ci(api)
             writes = api.create_status
             pending = []
@@ -2424,7 +2463,7 @@ class FullCiGateTests(unittest.TestCase):
                 writes(*args)
 
             def publish(**options):
-                MODULE.reconcile_pull(api, 42, True, HEAD_A, cancel_obsolete_runs=False, **options)
+                MODULE.reconcile_pull(api, 42, HEAD_A, cancel_obsolete_runs=False, **options)
 
             with patch.object(api, "create_status", side_effect=race):
                 publish()
@@ -2439,10 +2478,10 @@ class FullCiGateTests(unittest.TestCase):
         self.assertEqual(survivors, [101, 102])
         self.assertEqual([state for _, state, *_ in api.statuses], ["success", "failure", "failure"])
         hold = MODULE.Decision("pending", MODULE.REVIEW_SIGNAL_FAILED_DESCRIPTION)
-        MODULE.reconcile_pull(api, 42, True, HEAD_A, forced_decision=hold)
+        MODULE.reconcile_pull(api, 42, HEAD_A, forced_decision=hold)
         api.runs["frontend-tests.yml"][0]["conclusion"] = "success"
-        MODULE.reconcile_pull(api, 42, True, HEAD_A)
-        MODULE.reconcile_pull(api, 42, True, HEAD_A, allow_manual_review_recovery=True)
+        MODULE.reconcile_pull(api, 42, HEAD_A)
+        MODULE.reconcile_pull(api, 42, HEAD_A, allow_manual_review_recovery=True)
         self.assertEqual([state for _, state, *_ in api.statuses[-3:]], ["pending", "pending", "success"])
 
     # @covers AC-CI-VERIFY-005.1
@@ -2456,7 +2495,7 @@ class FullCiGateTests(unittest.TestCase):
         api.pull_reviews = [
             pull_review(101, 2, "maintainer-a", "APPROVED", "2026-12-25T00:00:00Z"),
         ]
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(api, sso_required=True)
 
         with tempfile.TemporaryDirectory() as directory:
@@ -2471,7 +2510,6 @@ class FullCiGateTests(unittest.TestCase):
                 "GITHUB_REVIEW_SIGNAL_HEAD_SHA": HEAD_A,
                 "GITHUB_RUN_ID": "77",
                 "GITHUB_SERVER_URL": "https://github.com",
-                "KANDEV_REVIEW_FIRST_CI": "true",
                 "GITHUB_STEP_SUMMARY": "",
             }
 
@@ -2513,7 +2551,7 @@ class FullCiGateTests(unittest.TestCase):
         api.pull_reviews = [
             pull_review(101, 2, "maintainer-a", "APPROVED", "2026-12-25T00:00:00Z"),
         ]
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(api, sso_required=True)
 
         with tempfile.TemporaryDirectory() as directory:
@@ -2528,7 +2566,6 @@ class FullCiGateTests(unittest.TestCase):
                 "GITHUB_REVIEW_SIGNAL_HEAD_SHA": HEAD_A,
                 "GITHUB_RUN_ID": "77",
                 "GITHUB_SERVER_URL": "https://github.com",
-                "KANDEV_REVIEW_FIRST_CI": "true",
                 "GITHUB_STEP_SUMMARY": "",
             }
             event_path.write_text(json.dumps({
@@ -2891,20 +2928,30 @@ class FullCiGateTests(unittest.TestCase):
         for workflow, name in checks:
             with self.subTest(workflow=workflow):
                 api = FakeApi()
-                add_quick_checks(api, review_first=True)
+                add_quick_checks(api)
                 run_id = api.runs[workflow][0]["id"]
                 api.jobs[run_id] = [job(name, "failure")]
 
-                result = MODULE.evaluate_pull(api, pull(), review_first=True)
+                result = MODULE.evaluate_pull(api, pull())
 
                 self.assertEqual(result.state, "failure")
                 self.assertIn(name, result.description)
 
-    def test_review_first_and_merge_group_use_their_independent_job_inventories(self):
+    # @covers AC-CI-VERIFY-002.1
+    def test_direct_quick_success_cannot_satisfy_full_suite_verdict(self):
         api = FakeApi()
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
+
+        result = MODULE.evaluate_pull(api, pull())
+
+        self.assertEqual(result.state, "pending")
+        self.assertIn("Full CI has not been requested for this head.", result.description)
+
+    def test_label_only_and_merge_group_use_their_independent_job_inventories(self):
+        api = FakeApi()
+        add_quick_checks(api)
         add_full_ci(api)
-        self.assertEqual(MODULE.evaluate_pull(api, pull(), review_first=True).state, "success")
+        self.assertEqual(MODULE.evaluate_pull(api, pull()).state, "success")
 
         group_api = FakeApi()
         add_quick_checks(group_api, sha=GROUP, event="merge_group")
@@ -2937,7 +2984,7 @@ class FullCiGateTests(unittest.TestCase):
             'test "$GITHUB_WORKFLOW_SHA" = "$EXPECTED_WORKFLOW_REVISION"',
             full_ci,
         )
-        for filename, name in REVIEW_FIRST_CHECK_FIXTURE[:3]:
+        for filename, name in DIRECT_CHECK_FIXTURE[:3]:
             content = (root / ".github" / "workflows" / filename).read_text(encoding="utf-8")
             with self.subTest(quick_check=name):
                 self.assertIn(name, content)
@@ -2956,21 +3003,37 @@ class FullCiGateTests(unittest.TestCase):
         self.assertIn("GITHUB_STATUS_TARGET_SHA: ${{ needs.resolve.outputs.target_sha }}", workflow)
         self.assertNotIn("github.run_id) }}", workflow)
 
-    def test_legacy_mode_requires_all_six_automatic_checks(self):
+    def test_label_only_gate_requires_all_six_direct_quick_checks_and_full_suite(self):
+        self.assertEqual(
+            tuple(check.job for check in MODULE.checks_for_pull()),
+            (
+                "Backend quick checks",
+                "Frontend quick checks",
+                "E2E quick checks",
+                "Architecture boundaries do not regress",
+                "All action refs are SHA-pinned",
+                "Harness files pass lint",
+            ),
+        )
+        self.assertEqual(
+            MODULE.FULL_SUITE_JOBS,
+            ("Run Backend Tests", "Frontend Tests Passed", "E2E Tests Passed"),
+        )
         api = FakeApi()
         add_quick_checks(api)
+        add_full_ci(api)
 
-        result = MODULE.reconcile_pull(api, 42, review_first=False)
+        result = MODULE.reconcile_pull(api, 42)
 
         self.assertEqual(result.state, "success")
         self.assertEqual(api.statuses[0][0:2], (HEAD_A, "success"))
 
     def test_late_green_run_for_old_head_cannot_pass_the_new_head(self):
         api = FakeApi(pull_requests=[pull(HEAD_B, MERGE_B)])
-        add_quick_checks(api, sha=MERGE_B, head=HEAD_B, review_first=True)
+        add_quick_checks(api, sha=MERGE_B, head=HEAD_B)
         add_full_ci(api, sha=MERGE_A, head=HEAD_A)
 
-        result = MODULE.reconcile_pull(api, 42, review_first=True)
+        result = MODULE.reconcile_pull(api, 42)
 
         self.assertEqual(result.state, "pending")
         self.assertEqual(api.statuses[0][0:2], (HEAD_B, "pending"))
@@ -2978,10 +3041,10 @@ class FullCiGateTests(unittest.TestCase):
 
     def test_head_movement_during_reconciliation_restarts_against_current_candidate(self):
         api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_A), pull(HEAD_B, MERGE_B)])
-        add_quick_checks(api, sha=MERGE_B, head=HEAD_B, review_first=True)
+        add_quick_checks(api, sha=MERGE_B, head=HEAD_B)
         add_full_ci(api, sha=MERGE_A, head=HEAD_A)
 
-        result = MODULE.reconcile_pull(api, 42, review_first=True)
+        result = MODULE.reconcile_pull(api, 42)
 
         self.assertEqual(result.state, "pending")
         self.assertEqual(api.statuses[0][0:2], (HEAD_B, "pending"))
@@ -3028,7 +3091,7 @@ class FullCiGateTests(unittest.TestCase):
             value["head_branch"] = "topic"
         api.runs[MODULE.FULL_CI_WORKFLOW] = [old_same_pr, other_pr, current_run, wrong_fork]
 
-        result = MODULE.reconcile_pull(api, 42, review_first=True)
+        result = MODULE.reconcile_pull(api, 42)
 
         self.assertEqual(result.state, "pending")
         self.assertEqual(api.cancelled_runs, [41])
@@ -3059,34 +3122,34 @@ class FullCiGateTests(unittest.TestCase):
         """@covers AC-CI-VERIFY-002.1"""
         api = FakeApi()
         api.live_base_sha = BASE_B
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(api)
 
-        result = MODULE.evaluate_pull(api, pull(), review_first=True)
+        result = MODULE.evaluate_pull(api, pull())
 
         self.assertEqual(result.state, "success")
 
     def test_regenerated_merge_sha_names_the_pending_check_without_branch_advice(self):
         """@covers AC-CI-VERIFY-002.1"""
         api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_B, base=BASE_B)])
-        add_quick_checks(api, sha=MERGE_A, head=HEAD_A, base=BASE_B, review_first=True)
+        add_quick_checks(api, sha=MERGE_A, head=HEAD_A, base=BASE_B)
         add_full_ci(api, sha=MERGE_B, head=HEAD_A, base=BASE_B)
 
-        result = MODULE.evaluate_pull(api, pull(HEAD_A, MERGE_B, base=BASE_B), review_first=True)
+        result = MODULE.evaluate_pull(api, pull(HEAD_A, MERGE_B, base=BASE_B))
 
         self.assertEqual(result.state, "pending")
-        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        check = MODULE.DIRECT_QUICK_CHECKS[0]
         self.assertIn(f"{check.job} has not verified the tested candidate revision.", result.description)
         self.assertIn("If its run is done, update the branch.", result.description)
         for advice in ("main", "run-full-ci"):
             self.assertNotIn(advice, result.description)
-        for name in (item.job for item in MODULE.checks_for_pull(True)):
+        for name in (item.job for item in MODULE.checks_for_pull()):
             longest = result.description.replace(check.job, name)
             self.assertLessEqual(len(longest), 140, longest)
 
     def test_ambiguous_direct_workflow_associations_cannot_satisfy_a_check(self):
         api = FakeApi()
-        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        check = MODULE.DIRECT_QUICK_CHECKS[0]
         value = run(check.workflow, MERGE_A, run_id=71)
         value["pull_requests"].append(run(check.workflow, MERGE_A, number=43, run_id=72)["pull_requests"][0])
         api.runs[check.workflow] = [value]
@@ -3100,7 +3163,7 @@ class FullCiGateTests(unittest.TestCase):
         current = pull()
         second = pull(number=43)
         api = FakeApi(pull_requests=[current, second])
-        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        check = MODULE.DIRECT_QUICK_CHECKS[0]
         value = run(check.workflow, MERGE_A, run_id=73)
         value["pull_requests"] = []
         api.runs[check.workflow] = [value]
@@ -3112,16 +3175,16 @@ class FullCiGateTests(unittest.TestCase):
 
     def test_manual_reconciliation_does_not_accept_ambiguous_run_association(self):
         api = FakeApi()
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(api)
-        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        check = MODULE.DIRECT_QUICK_CHECKS[0]
         run_id = api.runs[check.workflow][0]["id"]
         api.runs[check.workflow][0]["pull_requests"].append(
             run(check.workflow, MERGE_A, number=43, run_id=74)["pull_requests"][0]
         )
         api.jobs[run_id] = [job(check.job)]
 
-        result = MODULE.reconcile_pull(api, 42, review_first=True)
+        result = MODULE.reconcile_pull(api, 42)
 
         self.assertEqual(result.state, "pending")
         self.assertEqual(api.statuses[0][0:2], (HEAD_A, "pending"))
@@ -3130,7 +3193,7 @@ class FullCiGateTests(unittest.TestCase):
         current_api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_A), pull(HEAD_A, MERGE_A)])
 
         current = MODULE.reconcile_pull(
-            current_api, 42, review_first=True, expected_head_sha=HEAD_A
+            current_api, 42, expected_head_sha=HEAD_A
         )
 
         self.assertEqual(current.state, "pending")
@@ -3138,7 +3201,7 @@ class FullCiGateTests(unittest.TestCase):
 
         api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_A), pull(HEAD_B, MERGE_B)])
 
-        result = MODULE.reconcile_pull(api, 42, review_first=True, expected_head_sha=HEAD_A)
+        result = MODULE.reconcile_pull(api, 42, expected_head_sha=HEAD_A)
 
         self.assertIsNone(result)
         self.assertEqual(api.statuses, [])
@@ -3185,10 +3248,10 @@ class FullCiGateTests(unittest.TestCase):
 
     def test_queued_or_held_full_run_stays_pending(self):
         api = FakeApi()
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(api, status="queued", conclusion=None)
 
-        result = MODULE.reconcile_pull(api, 42, review_first=True)
+        result = MODULE.reconcile_pull(api, 42)
 
         self.assertEqual(result.state, "pending")
         self.assertIn("admission is still being decided", result.description)
@@ -3197,26 +3260,26 @@ class FullCiGateTests(unittest.TestCase):
     def test_cancelled_required_workflow_replaces_green_status(self):
         for workflow in ("backend-tests.yml", "frontend-tests.yml", "e2e-tests.yml", "full-ci.yml"):
             api = FakeApi()
-            add_quick_checks(api, review_first=True)
+            add_quick_checks(api)
             add_full_ci(api)
-            self.assertEqual(MODULE.reconcile_pull(api, 42, True).state, "success")
+            self.assertEqual(MODULE.reconcile_pull(api, 42).state, "success")
             api.runs[workflow][0]["conclusion"] = "cancelled"
-            MODULE.reconcile_pull(api, 42, True)
+            MODULE.reconcile_pull(api, 42)
             self.assertEqual(api.statuses[-1][:2], (HEAD_A, "failure"))
 
     def test_skipped_required_gate_is_a_failure(self):
         api = FakeApi()
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(api, gate_conclusions={"Frontend Tests Passed": "skipped"})
 
-        result = MODULE.evaluate_pull(api, pull(), review_first=True)
+        result = MODULE.evaluate_pull(api, pull())
 
         self.assertEqual(result.state, "failure")
         self.assertIn("skipped", result.description)
 
     def test_cancelled_suite_never_passes(self):
         api = FakeApi()
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(
             api,
             status="completed",
@@ -3224,7 +3287,7 @@ class FullCiGateTests(unittest.TestCase):
             gate_conclusions={name: "cancelled" for name in MODULE.FULL_SUITE_JOBS},
         )
 
-        result = MODULE.evaluate_pull(api, pull(), review_first=True)
+        result = MODULE.evaluate_pull(api, pull())
 
         self.assertEqual(result.state, "failure")
         self.assertIn("cancelled", result.description)
@@ -3362,7 +3425,7 @@ class FullCiGateTests(unittest.TestCase):
                     noop_after_request=noop_after_request,
                 ):
                     api = FakeApi()
-                    add_quick_checks(api, review_first=True)
+                    add_quick_checks(api)
                     if noop_after_request:
                         add_full_ci(api, run_id=30)
                         add_unrelated_label_noop(api, run_id=31, conclusion=aggregate_conclusion)
@@ -3376,7 +3439,7 @@ class FullCiGateTests(unittest.TestCase):
 
     def test_cancelled_all_skipped_unrelated_label_run_does_not_replace_valid_evidence(self):
         api = FakeApi()
-        add_quick_checks(api, review_first=True)
+        add_quick_checks(api)
         add_full_ci(api, run_id=30)
         add_full_ci(api, conclusion="cancelled", run_id=31)
         api.jobs[31] = [
@@ -3580,7 +3643,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
         return locator, producer, producer_leaf, [admission, admitted, changes, full_leaf, verdict]
 
     def add_reused_full_ci_candidate(self, fresh_kinds=(), sso_required=False):
-        add_quick_checks(self.api, review_first=True)
+        add_quick_checks(self.api)
         producers = {
             "backend": self.add_backend_producer(),
             "frontend": self.add_frontend_producer(),
@@ -3847,7 +3910,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
         self.assertEqual(outputs["reused"], "true")
         self.assertEqual(outputs["producer_job_id"], str(locator["job_id"]))
 
-    def test_consumer_cli_accepts_workflow_context_for_each_leaf_and_suite_mode(self):
+    def test_consumer_cli_accepts_direct_and_full_workflow_context_for_each_leaf(self):
         for kind in ("backend", "frontend"):
             for full_suite in ("false", "true"):
                 with self.subTest(kind=kind, full_suite=full_suite), tempfile.TemporaryDirectory() as root:
@@ -3858,6 +3921,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
                         encoding="utf-8",
                     )
                     runner_key = "static_checks_runner" if kind == "backend" else "frontend_runner"
+                    workflow_file = f"{kind}-tests.yml" if full_suite == "false" else "full-ci.yml"
                     environment = {
                         "GITHUB_EVENT_PATH": str(event_path),
                         "GITHUB_REPOSITORY": "kdlbs/kandev",
@@ -3865,7 +3929,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
                         "GITHUB_API_URL": "https://api.github.com",
                         "GITHUB_EVENT_NAME": "pull_request",
                         "GITHUB_WORKFLOW_REF": (
-                            "kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge"
+                            f"kdlbs/kandev/.github/workflows/{workflow_file}@refs/pull/42/merge"
                         ),
                         "GITHUB_SHA": MERGE_A,
                         "GITHUB_RUN_ID": "90",
@@ -4257,7 +4321,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
     def test_reconciled_full_ci_can_publish_both_reused_leaves(self):
         self.add_reused_full_ci_candidate()
 
-        result = MODULE.reconcile_pull(self.api, 42, review_first=True)
+        result = MODULE.reconcile_pull(self.api, 42)
 
         self.assertEqual(result.state, "success")
         self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "success"))
@@ -4267,7 +4331,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
 
         with self.backend_read_transition(2, self.fail_newer_backend_run):
             result = MODULE.reconcile_pull(
-                self.api, 42, review_first=True, cancel_obsolete_runs=False
+                self.api, 42, cancel_obsolete_runs=False
             )
 
         self.assertIsNotNone(result)
@@ -4279,7 +4343,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
 
         with self.backend_read_transition(2, self.fail_backend_retry):
             result = MODULE.reconcile_pull(
-                self.api, 42, review_first=True, cancel_obsolete_runs=False
+                self.api, 42, cancel_obsolete_runs=False
             )
 
         self.assertIsNotNone(result)
@@ -4292,7 +4356,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
         producers = self.add_reused_full_ci_candidate()
         producers["backend"][1]["conclusion"] = "failure"
 
-        result = MODULE.reconcile_pull(self.api, 42, review_first=True)
+        result = MODULE.reconcile_pull(self.api, 42)
 
         self.assertEqual(result.state, "pending")
         self.assertIn("reuse proof no longer matches current backend quick evidence", result.description)
@@ -4301,7 +4365,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
     def test_reconciled_full_ci_keeps_an_unavailable_leaf_fresh(self):
         self.add_reused_full_ci_candidate(fresh_kinds={"backend"})
 
-        result = MODULE.reconcile_pull(self.api, 42, review_first=True)
+        result = MODULE.reconcile_pull(self.api, 42)
 
         self.assertEqual(result.state, "success")
         self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "success"))
@@ -4315,7 +4379,7 @@ class QuickReuseEvidenceTests(unittest.TestCase):
         }]
         self.add_reused_full_ci_candidate(sso_required=True)
 
-        result = MODULE.reconcile_pull(self.api, 42, review_first=True)
+        result = MODULE.reconcile_pull(self.api, 42)
 
         self.assertEqual(result.state, "success")
         self.assertEqual(self.api.statuses[-1][0:2], (HEAD_A, "success"))
