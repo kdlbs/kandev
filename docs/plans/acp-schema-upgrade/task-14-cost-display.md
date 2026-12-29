@@ -2,7 +2,7 @@
 id: "14-cost-display"
 specification_version: 1
 title: "Verify conversation cost on desktop and phone"
-status: pending
+status: done
 wave: 11
 depends_on: ["13-model-usage"]
 plan: "plan.md"
@@ -78,4 +78,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+No new display code was needed. The existing conversation cost view reads the ledger sources this delivery writes. A live desktop and phone check is still open in [order 10](task-10-qualification.md).

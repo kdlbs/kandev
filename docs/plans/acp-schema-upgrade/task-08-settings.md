@@ -2,7 +2,7 @@
 id: "08-settings"
 specification_version: 1
 title: "Apply explicit settings once"
-status: pending
+status: done
 wave: 8
 depends_on: ["07-probe"]
 plan: "plan.md"
@@ -75,4 +75,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+Initial settings are **omitted**. In one run per agent, Claude Agent ACP 0.120.1 needed 0.23 to 0.55 s for the extra `session/options` request, while each setter took 0.01 to 0.12 s. Codex ACP 2.18.0 setters took at most 0.01 s. Sending the values early would slow Claude launches. The lifecycle setters remain the only path, so restored settings are unaffected. The existing selector already handles the speed category, and a web test now covers it.

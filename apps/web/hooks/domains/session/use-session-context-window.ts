@@ -56,7 +56,17 @@ export function useSessionContextWindow(
       source,
       timestamp,
     };
-  }, [size, used, remaining, efficiency, state, compactionCount, compactionReporting, source, timestamp]);
+  }, [
+    size,
+    used,
+    remaining,
+    efficiency,
+    state,
+    compactionCount,
+    compactionReporting,
+    source,
+    timestamp,
+  ]);
 
   const session = useAppStore((state) =>
     sessionId ? state.taskSessions.items[sessionId] : undefined,

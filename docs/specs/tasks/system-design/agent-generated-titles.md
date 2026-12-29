@@ -12,7 +12,7 @@ owners:
 
 ## Adopt owner-provided ACP task titles
 
-REQ-TASKS-AGENT-GENERATED-TITLES-002 is planned in the [ACP upgrade](../../../plans/acp-schema-upgrade/plan.md).
+REQ-TASKS-AGENT-GENERATED-TITLES-002 is enabled for Claude Agent ACP from 0.120.1 and OpenCode from 2.6.7. The prompt and tool stay for every agent, and the first accepted title wins. No agent is approved for suppressing them. See the [results and evidence](../../../plans/acp-schema-upgrade/task-15-owner-titles.md#results).
 
 Apply the [refining decision](../../../decisions/2026-12-29-acp-owner-task-titles.md). Reuse the initial-turn owner claim and validate the session generation and live root provenance in the orchestrator. Gate ordinary Quick Chat on its first user request even when its process starts early. v1 and v2 must preserve explicit title presence and replay provenance through the stream. Omission leaves provider metadata unchanged, null clears only provider metadata. Suppress local set_title acknowledgements and normalized echoes as task candidates. When origin is ambiguous after an explicit rename, prefer the existing fallback.
 

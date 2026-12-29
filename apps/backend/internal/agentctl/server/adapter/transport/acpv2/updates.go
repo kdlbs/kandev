@@ -2,11 +2,7 @@ package acpv2
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -40,88 +36,7 @@ type projection struct {
 	unsolicitedActivity      bool
 	unsolicitedOtherActivity bool
 	usage                    map[wire.SessionID]*usageProjection
-}
-
-type usageProjection struct {
-	usedSet  bool
-	used     uint64
-	sizeSet  bool
-	size     uint64
-	observed bool
-
-	costValid    bool
-	costSubcents int64
-	costCurrency string
-	costPatched  bool
-	costNeedsGap bool
-}
-
-func (u *usageProjection) apply(update *wire.UsageUpdate) bool {
-	if update == nil {
-		return false
-	}
-	changed := false
-	if update.Used.IsSet() {
-		changed = true
-		if update.Used.IsNull() {
-			u.usedSet, u.used = false, 0
-		} else if value, ok := update.Used.Get(); ok {
-			u.usedSet, u.used = true, value
-		}
-	}
-	if update.Size.IsSet() {
-		changed = true
-		if update.Size.IsNull() {
-			u.sizeSet, u.size = false, 0
-		} else if value, ok := update.Size.Get(); ok {
-			u.sizeSet, u.size = true, value
-		}
-	}
-	if update.Cost.IsSet() {
-		if update.Cost.IsNull() {
-			u.costValid, u.costSubcents, u.costCurrency = false, 0, ""
-			u.costPatched = false
-			u.costNeedsGap = true
-		} else if cost, ok := update.Cost.Get(); ok {
-			u.applyCost(cost)
-		}
-	} else if update.CostInvalid {
-		u.costValid, u.costSubcents, u.costCurrency = false, 0, ""
-		u.costPatched = false
-		u.costNeedsGap = true
-	}
-	if changed {
-		u.observed = true
-	}
-	return changed
-}
-
-func (u *usageProjection) applyCost(cost wire.Cost) {
-	if !strings.EqualFold(cost.Currency, "USD") {
-		return
-	}
-	subcents, ok := quantizeACPUSDNumber(cost.Amount)
-	if !ok {
-		u.costValid, u.costSubcents, u.costCurrency = false, 0, ""
-		u.costPatched = false
-		u.costNeedsGap = true
-		return
-	}
-	u.costValid = true
-	u.costSubcents = subcents
-	u.costCurrency = "USD"
-	u.costPatched = true
-	u.costNeedsGap = false
-}
-
-func (u *usageProjection) state() string {
-	if u == nil || !u.sizeSet || u.size == 0 {
-		return streams.ContextWindowStateSizeUnknown
-	}
-	if !u.usedSet {
-		return streams.ContextWindowStateUsedUnknown
-	}
-	return streams.ContextWindowStateKnown
+	tokens                   turnTokens
 }
 
 type promptIdentity struct {
@@ -261,12 +176,7 @@ func (a *Adapter) projectRootUpdate(
 	case *wire.AvailableCommandsUpdate:
 		a.projectCommands(value.AvailableCommands, batch)
 	case *wire.SessionInfoUpdate:
-		title, _ := value.Title.Get()
-		updatedAt, _ := value.UpdatedAt.Get()
-		batch.add(streams.AgentEvent{
-			Type: streams.EventTypeSessionInfo, SessionID: string(a.session),
-			SessionTitle: title, SessionUpdatedAt: updatedAt,
-		})
+		a.projectSessionInfo(value, batch)
 	case *wire.UsageUpdate:
 		a.projectUsage(value, batch)
 	case *wire.PlanUpdate:
@@ -275,6 +185,22 @@ func (a *Adapter) projectRootUpdate(
 		return false
 	}
 	return true
+}
+
+// projectSessionInfo skips metadata-only updates, which carry nothing Kandev
+// stores.
+func (a *Adapter) projectSessionInfo(update *wire.SessionInfoUpdate, batch *eventBatch) {
+	if !update.Title.IsSet() && !update.UpdatedAt.IsSet() {
+		return
+	}
+	title, _ := update.Title.Get()
+	updatedAt, _ := update.UpdatedAt.Get()
+	batch.add(streams.AgentEvent{
+		Type: streams.EventTypeSessionInfo, SessionID: string(a.session),
+		SessionTitle: title, SessionUpdatedAt: updatedAt,
+		TaskTitleCandidate: title != "" && !a.titleForwarded && a.info != nil &&
+			shared.NativeTaskTitleQualified(a.cfg.AgentID, a.info.Info.Version),
+	})
 }
 
 func (a *Adapter) projectRootState(update *wire.StateUpdate, batch *eventBatch, live, requireFreshCycle bool) {
@@ -287,6 +213,7 @@ func (a *Adapter) projectRootState(update *wire.StateUpdate, batch *eventBatch, 
 		a.syncChildScopesLocked(update)
 	}
 	if live && a.turn == nil {
+		a.state.tokens.observeState(update)
 		a.observeUnsolicitedRootState(update, batch, requireFreshCycle)
 	}
 	if live && update.State == wire.StateIdle {
@@ -474,7 +401,7 @@ func (a *Adapter) settleUnsolicitedNotification(
 		event.ProviderError = a.stateProviderErrorLocked(update)
 		event.Error = streams.ACPForegroundFailureMessage
 	}
-	event.Usage = a.terminalUsageLocked(a.session)
+	event.Usage, event.CurrentModelID = a.terminalObservationLocked(a.session, nil)
 	batch.add(event)
 }
 
@@ -688,21 +615,8 @@ func (a *Adapter) observeForeground(update *wire.StateUpdate, batch *eventBatch)
 		return
 	}
 	reason, _ := update.StopReason.Get()
-	if len(update.Meta) > 0 {
-		model, hasQuota, ambiguous := codexQuotaModel(update.Meta)
-		if hasQuota {
-			if ambiguous {
-				turn.codexModelConflict = true
-			} else {
-				if turn.codexModel != "" && turn.codexModel != model {
-					turn.codexModelConflict = true
-				}
-				turn.codexModel = model
-			}
-		}
-	}
-	if update.State == wire.StateIdle && len(update.Meta) > 0 {
-		turn.idleMeta = update.Meta
+	if !turn.terminal {
+		turn.tokens.observeState(update)
 	}
 	wasTerminal := turn.terminal
 	turn.observeState(string(update.State), string(reason))
@@ -714,83 +628,6 @@ func (a *Adapter) observeForeground(update *wire.StateUpdate, batch *eventBatch)
 		a.signalTurnStarted(turn)
 	}
 	a.settleTurn(turn, batch)
-}
-
-func (a *Adapter) mergeUsage(state *projection, session wire.SessionID, update *wire.UsageUpdate) bool {
-	if state == nil || update == nil || session == "" {
-		return false
-	}
-	if state.usage == nil {
-		state.usage = make(map[wire.SessionID]*usageProjection)
-	}
-	current := state.usage[session]
-	if current == nil {
-		current = &usageProjection{}
-		state.usage[session] = current
-	}
-	return current.apply(update)
-}
-
-func (a *Adapter) projectUsage(update *wire.UsageUpdate, batch *eventBatch) {
-	countChanged := a.mergeUsage(&a.state, a.session, update)
-	if a.turn == nil && a.genuinelyIdleForUsageLocked() {
-		if usage := a.state.usage[a.session]; usage != nil && usage.costPatched && usage.costValid {
-			counter := a.sessionUsage[a.session]
-			if counter == nil {
-				counter = &sessionUsageCounter{startMode: "fresh"}
-				a.sessionUsage[a.session] = counter
-			}
-			counter.baselinePresent = true
-			if usage.costSubcents > counter.baselineSubcents {
-				counter.baselineSubcents = usage.costSubcents
-			}
-			usage.costPatched = false
-		}
-	}
-	if countChanged {
-		a.emitUsageMeasurement(&a.state, a.session, batch)
-	}
-}
-
-// genuinelyIdleForUsageLocked distinguishes an idle session from an
-// unsolicited agent-started turn, which also has no foreground promptTurn.
-func (a *Adapter) genuinelyIdleForUsageLocked() bool {
-	if a.turn != nil || a.scope != nil {
-		return false
-	}
-	return !a.state.unsolicitedRunning && !a.state.unsolicitedActivity && !a.state.unsolicitedOtherActivity
-}
-
-func (a *Adapter) emitUsageMeasurement(state *projection, session wire.SessionID, batch *eventBatch) {
-	if state == nil || batch == nil {
-		return
-	}
-	usage := state.usage[session]
-	if usage == nil || !usage.observed {
-		return
-	}
-	if a.turn != nil && session == a.session {
-		a.markNativeContextWindow(string(a.session), a.turn.generation)
-	}
-	stateName := usage.state()
-	event := streams.AgentEvent{
-		Type:               streams.EventTypeContextWindow,
-		SessionID:          string(session),
-		ContextWindowState: stateName,
-	}
-	switch stateName {
-	case streams.ContextWindowStateKnown:
-		used := min(usage.used, usage.size)
-		event.ContextWindowUsed = int64(used)
-		event.ContextWindowSize = int64(usage.size)
-		event.ContextWindowRemaining = int64(usage.size - used)
-		event.ContextEfficiency = float64(used) / float64(usage.size) * 100
-	case streams.ContextWindowStateUsedUnknown:
-		event.ContextWindowSize = int64(usage.size)
-	default:
-		event.ContextWindowState = streams.ContextWindowStateSizeUnknown
-	}
-	batch.add(event)
 }
 
 func (a *Adapter) projectPlan(plan wire.Plan, batch *eventBatch) {
@@ -808,101 +645,4 @@ func (a *Adapter) projectPlan(plan wire.Plan, batch *eventBatch) {
 		return
 	}
 	batch.add(event)
-}
-
-// quantizeACPUSDNumber converts a decimal USD json number into subcents by
-// truncating once, matching the legacy ACP adapter precision.
-func quantizeACPUSDNumber(amount json.Number) (int64, bool) {
-	value, err := strconv.ParseFloat(amount.String(), 64)
-	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
-		return 0, false
-	}
-	const scale = 10000.0
-	if value >= float64(math.MaxInt64)/scale {
-		return 0, false
-	}
-	subcents := math.Trunc(value * scale)
-	if subcents >= float64(math.MaxInt64) {
-		return 0, false
-	}
-	return int64(subcents), true
-}
-
-func (a *Adapter) usageCounterIdentity(sessionID, currency string) (string, string, bool) {
-	if a == nil || a.cfg == nil || strings.TrimSpace(sessionID) == "" {
-		return "", "", false
-	}
-	account := strings.TrimSpace(a.cfg.UsageAccountID)
-	epoch := strings.TrimSpace(a.cfg.UsageCounterEpoch)
-	if account == "" || epoch == "" {
-		return "", "", false
-	}
-	if strings.TrimSpace(currency) == "" {
-		currency = "USD"
-	}
-	return fmt.Sprintf("%s:acct:%s:acp:%s:epoch:%s:usd_cost:%s",
-		a.cfg.AgentID, account, sessionID, epoch, currency), epoch, true
-}
-
-type sessionUsageCounter struct {
-	startMode        string
-	baselinePresent  bool
-	baselineSubcents int64
-}
-
-// terminalUsageLocked consumes the session's patched reported cost and returns
-// the terminal usage observation. The caller must hold a.mu.
-func (a *Adapter) terminalUsageLocked(session wire.SessionID) *streams.PromptUsage {
-	usage := a.state.usage[session]
-	if usage == nil || !usage.costPatched && !usage.costNeedsGap {
-		return nil
-	}
-	result := &streams.PromptUsage{}
-	counter := a.sessionUsage[session]
-	startMode := "fresh"
-	if counter != nil && counter.startMode != "" {
-		startMode = counter.startMode
-	}
-	counterKey, epoch, verified := a.usageCounterIdentity(string(session), "USD")
-	if usage.costNeedsGap {
-		usage.costNeedsGap = false
-		usage.costPatched = false
-		if verified {
-			result.CounterGapReason = "missing_counter_endpoint"
-			result.CounterKey, result.CounterMode = counterKey, "cumulative"
-			result.CostCurrency, result.CounterEpoch = "USD", epoch
-		} else {
-			result.CounterGapReason = "missing_counter_identity"
-		}
-		return result
-	}
-	if !usage.costPatched {
-		return nil
-	}
-	usage.costPatched = false
-	if !usage.costValid {
-		return nil
-	}
-	if !verified {
-		result.CounterGapReason = "missing_counter_identity"
-		return result
-	}
-	result.ProviderReportedCostSubcents = usage.costSubcents
-	result.ProviderReportedCostPresent = true
-	result.ProviderReportedCostCumulativeSubcents = usage.costSubcents
-	result.ProviderReportedCostCumulativePresent = true
-	result.CostCurrency = "USD"
-	result.CounterKey = counterKey
-	result.CounterMode = "cumulative"
-	result.CounterEpoch = epoch
-	result.CounterStartMode = startMode
-	if counter != nil {
-		result.CounterBaselinePresent = counter.baselinePresent
-		result.CounterBaselineSubcents = counter.baselineSubcents
-	}
-	result.UsageTransport = "acp"
-	result.UsageLifecycle = "live"
-	sum := sha256.Sum256([]byte("acp-usage-session:" + string(session)))
-	result.CorrelationID = "acp-" + hex.EncodeToString(sum[:8])
-	return result
 }

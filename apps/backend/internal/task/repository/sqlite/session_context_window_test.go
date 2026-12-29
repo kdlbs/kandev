@@ -283,3 +283,40 @@ func TestUpdateSessionContextWindowPluginObservationAfterReset(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, session.Metadata[models.SessionMetaKeyContextCompactionCount])
 }
+
+// requireUnknownContextWindowKeepsBaseline runs on both database engines.
+func requireUnknownContextWindowKeepsBaseline(t *testing.T, repo *Repository, sessionID string) {
+	t.Helper()
+	ctx := context.Background()
+	update := func(sample map[string]interface{}) int64 {
+		t.Helper()
+		count, err := repo.UpdateSessionContextWindow(ctx, sessionID, sample)
+		require.NoError(t, err)
+		return count
+	}
+	start := update(contextWindowSample(120000, false))
+	for _, unknown := range []map[string]interface{}{
+		{"source": "acp", "state": "used_unknown", "size": int64(200000)},
+		{"source": "acp", "state": "size_unknown"},
+	} {
+		require.Equal(t, start, update(unknown), "an unknown reading is not a compaction")
+		session, err := repo.GetTaskSession(ctx, sessionID)
+		require.NoError(t, err)
+		window, ok := session.Metadata[models.SessionMetaKeyContextWindow].(map[string]interface{})
+		require.True(t, ok)
+		require.Equal(t, unknown["state"], window["state"])
+		require.NotContains(t, window, "used", "a cleared reading must not survive a reload")
+	}
+	require.Equal(t, start, update(contextWindowSample(130000, false)), "growth across the gap is not a compaction")
+	update(map[string]interface{}{"source": "acp", "state": "size_unknown"})
+	require.Equal(t, start+1, update(contextWindowSample(50000, false)), "a drop across the gap is one compaction")
+
+	_, err := repo.UpdateSessionContextWindow(ctx, sessionID, map[string]interface{}{"state": "known"})
+	require.Error(t, err, "a known reading needs a count")
+}
+
+func TestUpdateSessionContextWindowUnknownKeepsBaseline(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	seedForMsgTest(t, repo, "task-unknown-ctx", "session-unknown-ctx", "turn-unknown-ctx")
+	requireUnknownContextWindowKeepsBaseline(t, repo, "session-unknown-ctx")
+}

@@ -2,7 +2,7 @@
 id: "15-owner-titles"
 specification_version: 1
 title: "Adopt native task titles with one owner"
-status: pending
+status: done
 wave: 13
 depends_on: ["16-context-routing"]
 plan: "plan.md"
@@ -90,4 +90,11 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+Built for Claude Agent ACP from 0.120.1 and OpenCode from 2.6.7. Codex, Grok and Antigravity keep the tool as their only automatic source.
+
+- The prompt and tool stay for every agent. The first accepted title wins, so suppression was not needed and is not included.
+- Only the pending owner session can name the task, and never while history loads or after a local label was sent.
+- System tags and copies of a prompt prefix leave the handoff pending.
+- An accepted title renames generated branches through the same operation as the tool.
+
+Qualification used titles in local logs and one direct run per provider, not a controlled comparison through Kandev. The disable variables are in the [compatibility contract](compatibility.md#operator-controls).

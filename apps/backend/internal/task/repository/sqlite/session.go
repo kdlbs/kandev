@@ -4076,8 +4076,8 @@ func (r *Repository) SetSessionMetadataKeyIfState(
 }
 
 // UpdateSessionContextWindow stores a context-window sample and atomically
-// advances inferred compaction state. Plugin observations update the visible
-// reading without changing the native compaction baseline or inferred count.
+// advances inferred compaction state. Plugin observations and unknown readings
+// update the visible window without changing the native compaction baseline or inferred count.
 func (r *Repository) UpdateSessionContextWindow(
 	ctx context.Context,
 	sessionID string,
@@ -4087,15 +4087,18 @@ func (r *Repository) UpdateSessionContextWindow(
 	if err != nil {
 		return 0, fmt.Errorf("failed to serialize context window: %w", err)
 	}
-	used, err := contextWindowUsed(contextWindow)
-	if err != nil {
-		return 0, err
+	unknown := contextWindowUsedUnknown(contextWindow)
+	var used int64
+	if !unknown {
+		if used, err = contextWindowUsed(contextWindow); err != nil {
+			return 0, err
+		}
 	}
 	disabled := contextWindowCompactionInferenceDisabled(contextWindow)
-	pluginObservation := contextWindowPluginObservation(contextWindow)
+	keepBaseline := unknown || contextWindowPluginObservation(contextWindow)
 	now := time.Now().UTC()
 	query, args := contextWindowUpdateStatement(
-		r.db.DriverName(), string(windowJSON), disabled, pluginObservation, used, now, sessionID,
+		r.db.DriverName(), string(windowJSON), disabled, keepBaseline, used, now, sessionID,
 	)
 	var count int64
 	row := r.db.QueryRowxContext(ctx, r.db.Rebind(query), args...)

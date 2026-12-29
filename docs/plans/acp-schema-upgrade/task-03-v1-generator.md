@@ -2,7 +2,7 @@
 id: "03-v1-generator"
 specification_version: 1
 title: "Regenerate compatible v1 bindings"
-status: pending
+status: done
 wave: 2
 depends_on: ["01-usage-wire", "18-compatibility"]
 plan: "plan.md"
@@ -76,4 +76,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+SDK `d8f5fe1`. Regenerating v1.39.1 is byte-identical. The SDK suite, generator suite and examples pass.

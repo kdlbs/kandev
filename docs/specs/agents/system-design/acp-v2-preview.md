@@ -401,7 +401,7 @@ define the wire behavior.
 
 ## Preserve context usage across patches and replay
 
-Planned for REQ-AGENTS-ACP-V2-005. See the [delivery plan](../../../plans/acp-schema-upgrade/plan.md).
+Delivered for REQ-AGENTS-ACP-V2-005. See the [delivery plan](../../../plans/acp-schema-upgrade/plan.md).
 
 Use Optional counts on the wire and omit unset fields. Decode optional cost independently, keeping valid cost available to SDK clients. Stage independent cost patches for the [costs-owned ledger path](../../costs/system-design/conversation-usage.md). Preserve explicit zero, clears and invalidity separately. Merge counts in the per-session projection shared by stageUpdate and live updates. Stage without emitting. At commitAttachment install the staged state, emit its measurement once if observed and then process queued live events in order. Discard failed staging, including post-marker events specific to the failed attachment. Preserve the prior active session. Never carry another session’s capacity into a new attachment.
 

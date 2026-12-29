@@ -2,7 +2,7 @@
 id: "16-context-routing"
 specification_version: 1
 title: "Qualify append-mode system instructions before title adoption"
-status: pending
+status: done
 wave: 12
 depends_on: ["14-cost-display"]
 plan: "plan.md"
@@ -75,4 +75,12 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+**Omitted.** The wrapped prompt stays on every route and no setup request carries `systemPrompt`.
+
+One run each of Claude Agent ACP 0.120.1 and Codex ACP 2.18.0 followed an appended instruction on turns 1 and 2, and after resume in a new process without sending it again. A changed instruction sent on resume was not followed.
+
+Reasons to omit:
+
+- The Kandev block mixes stable rules with step and first-turn instructions, so it would need splitting first.
+- Tool adherence with the real block and changes between turns are untested.
+- The main visible gain is better Codex titles, which the title tool already covers.

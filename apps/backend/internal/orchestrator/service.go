@@ -1066,6 +1066,9 @@ type Service struct {
 	// installations that do not configure an agent runtime.
 	titleBranchRuntime titleBranchRuntime
 
+	// pendingTaskTitles adopts qualified provider titles as task titles.
+	pendingTaskTitles pendingTaskTitleSetter
+
 	// Workflow step getter for prompt building
 	workflowStepGetter WorkflowStepGetter
 

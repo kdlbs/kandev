@@ -2,7 +2,7 @@
 id: "05-preview-wire"
 specification_version: 1
 title: "Complete the beta.9 SDK client"
-status: pending
+status: done
 wave: 3
 depends_on: ["03-v1-generator"]
 plan: "plan.md"
@@ -76,4 +76,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+SDK `d8f5fe1`. Beta.9 client, callbacks and strict fallback pass the SDK suite.

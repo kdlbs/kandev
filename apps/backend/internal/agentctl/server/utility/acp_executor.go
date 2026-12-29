@@ -1261,23 +1261,8 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	zcodeMethod := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
 	configOnly := model == "" && mode == "" && len(requestedConfigOptions) == 0 && zcodeMethod == ""
 	if configOnly && initResp.AgentCapabilities.SessionCapabilities.Options != nil {
-		optionsResp, optionsErr := conn.SessionOptions(ctx, acp.SessionOptionsRequest{Cwd: workDir})
-		if optionsErr == nil && len(optionsResp.ConfigOptions) > 0 {
-			out := buildInitProbeFields(agentID, initResp)
-			applySessionProbeFields(out, acp.NewSessionResponse{
-				ConfigOptions: optionsResp.ConfigOptions,
-			}, agentID)
-			// Keep the session/new discovery path whenever the options snapshot
-			// lacks model discovery; session/new may expose legacy models/modes.
-			if out.CurrentModelID != "" || len(out.Models) > 0 {
-				return out, nil
-			}
-		}
-		if optionsErr != nil {
-			var reqErr *acp.RequestError
-			if !errors.As(optionsErr, &reqErr) || reqErr.Code != -32601 {
-				return nil, describeACPFailure(ctx, "session/options", optionsErr)
-			}
+		if out, ok := e.probeSessionOptions(ctx, conn, workDir, agentID, initResp); ok {
+			return out, nil
 		}
 	}
 
@@ -1352,6 +1337,26 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	applySessionProbeFields(out, sessionResp, agentID)
 	out.Commands = updates.commandsSnapshot()
 	return out, nil
+}
+
+// probeSessionOptions reads settings without opening a session. It reports false
+// when the call fails or the options do not cover both models and modes, because
+// an agent may advertise either one only through session/new.
+func (e *ACPInferenceExecutor) probeSessionOptions(
+	ctx context.Context,
+	conn *acp.ClientSideConnection,
+	workDir, agentID string,
+	initResp acp.InitializeResponse,
+) (*ProbeResponse, bool) {
+	resp, err := conn.SessionOptions(ctx, acp.SessionOptionsRequest{Cwd: workDir})
+	if err != nil {
+		e.logger.Debug("session/options probe failed, opening a session instead",
+			zap.String("agent_id", agentID), zap.Error(err))
+		return nil, false
+	}
+	out := buildInitProbeFields(agentID, initResp)
+	applySessionProbeFields(out, acp.NewSessionResponse{ConfigOptions: resp.ConfigOptions}, agentID)
+	return out, len(out.Models) > 0 && len(out.Modes) > 0
 }
 
 // buildInitProbeFields populates agent info, protocol version, capabilities and

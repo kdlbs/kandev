@@ -194,6 +194,41 @@ describe("TokenUsageDisplay", () => {
   });
 });
 
+describe("TokenUsageDisplay reported state", () => {
+  it("shows usage as unmeasured when the agent withdraws its reading", () => {
+    vi.mocked(useSessionContextWindow).mockReturnValue({
+      size: 200_000,
+      used: 56_047,
+      remaining: 143_953,
+      efficiency: 28,
+      state: "used_unknown",
+      compactionCount: 0,
+    });
+
+    render(<TokenUsageDisplay sessionId="sess-1" />);
+
+    expect(
+      screen.getByRole("button", { name: "Context window: usage not measured" }),
+    ).toBeDefined();
+    expect(screen.getByTestId("context-window-usage").textContent).not.toContain("28%");
+  });
+
+  it("renders nothing while the agent reports an unknown capacity", () => {
+    vi.mocked(useSessionContextWindow).mockReturnValue({
+      size: 200_000,
+      used: 56_047,
+      remaining: 143_953,
+      efficiency: 28,
+      state: "size_unknown",
+      compactionCount: 0,
+    });
+
+    const { container } = render(<TokenUsageDisplay sessionId="sess-1" />);
+
+    expect(container.firstChild).toBeNull();
+  });
+});
+
 describe("TokenUsageDisplay context source", () => {
   it("labels agent-reported ACP data", () => {
     vi.mocked(useSessionContextWindow).mockReturnValue({

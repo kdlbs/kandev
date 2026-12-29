@@ -14,7 +14,7 @@ owners:
 ## Data flow
 
 
-REQ-COSTS-CONVERSATION-USAGE-008 is planned in the [ACP upgrade](../../../plans/acp-schema-upgrade/plan.md).
+REQ-COSTS-CONVERSATION-USAGE-008 is delivered by the [ACP upgrade](../../../plans/acp-schema-upgrade/plan.md).
 
 Reuse the [task ledger](../../task-cost-ledger/spec.md), including its immutable events, counter baseline and existing admission identity. Factor the v1 addCumulativeCounterUsage logic and shared.DeriveUsageIdentity for both adapters. Keep transport, lifecycle, scoped opaque counter key, epoch, currency, verified start mode and explicit baseline. Associate each sample with the native session and attachment generation. Never key a counter solely by model. Convert decimal USD to checked subcents using the existing monetary conversion.
 

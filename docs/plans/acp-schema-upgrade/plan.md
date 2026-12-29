@@ -1,6 +1,6 @@
 ---
 created: 2026-12-29
-status: draft
+status: in_progress
 requirements:
   - REQ-AGENTS-ACP-V2-005
   - REQ-AGENTS-ACP-SESSION-EVENTS-010
@@ -117,31 +117,40 @@ The two lists show review order within each PR. Start A before S2. C uses the co
 
 ### SDK
 
-- [ ] [01 usage wire](task-01-usage-wire.md)
-- [ ] [03 v1 generator](task-03-v1-generator.md)
-- [ ] [05 preview wire](task-05-preview-wire.md)
-- [ ] [12 draft wire](task-12-draft-wire.md)
+- [x] [01 usage wire](task-01-usage-wire.md)
+- [x] [03 v1 generator](task-03-v1-generator.md)
+- [x] [05 preview wire](task-05-preview-wire.md)
+- [x] [12 draft wire](task-12-draft-wire.md)
 
 ### Kandev
 
-- [ ] [18 compatibility baseline](task-18-compatibility.md)
-- [ ] [17 v1 accounting](task-17-v1-accounting.md)
-- [ ] [02 context state](task-02-context-state.md)
-- [ ] [04 v1 adoption](task-04-v1-adoption.md)
-- [ ] [06 preview adoption](task-06-preview-adoption.md)
-- [ ] [11 reported cost](task-11-reported-cost.md)
-- [ ] [07 probe](task-07-probe.md)
-- [ ] [08 settings](task-08-settings.md)
-- [ ] [09 titles](task-09-titles.md)
-- [ ] [13 model usage](task-13-model-usage.md)
-- [ ] [14 cost display](task-14-cost-display.md)
-- [ ] [16 context routing](task-16-context-routing.md)
-- [ ] [15 owner titles](task-15-owner-titles.md)
+- [x] [18 compatibility baseline](task-18-compatibility.md)
+- [x] [17 v1 accounting](task-17-v1-accounting.md)
+- [x] [02 context state](task-02-context-state.md)
+- [x] [04 v1 adoption](task-04-v1-adoption.md)
+- [x] [06 preview adoption](task-06-preview-adoption.md)
+- [x] [11 reported cost](task-11-reported-cost.md)
+- [x] [07 probe](task-07-probe.md)
+- [x] [08 settings](task-08-settings.md)
+- [x] [09 titles](task-09-titles.md)
+- [x] [13 model usage](task-13-model-usage.md)
+- [x] [14 cost display](task-14-cost-display.md)
+- [x] [16 context routing](task-16-context-routing.md)
+- [x] [15 owner titles](task-15-owner-titles.md)
 - [ ] [10 qualification](task-10-qualification.md)
 
 ## Verification results
 
-Planning only. Execution evidence belongs in each order.
+All orders except [10 qualification](task-10-qualification.md) are finished. Each order records its own evidence.
+
+| Order | Outcome |
+| --- | --- |
+| 08 | Initial settings omitted. They would slow launches. |
+| 13 | Enabled for qualified Claude and Codex versions. |
+| 15 | Enabled for qualified Claude and OpenCode versions. The tool stays for every agent. |
+| 16 | Omitted. The wrapped prompt stays on every route. |
+
+The SDK branch must be pushed before CI can resolve the pinned revision.
 
 ## Risks
 

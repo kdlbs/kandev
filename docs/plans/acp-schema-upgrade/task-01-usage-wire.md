@@ -2,7 +2,7 @@
 id: "01-usage-wire"
 specification_version: 1
 title: "Decode independent usage patches"
-status: pending
+status: done
 wave: 1
 depends_on: []
 plan: "plan.md"
@@ -66,4 +66,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+SDK `d8f5fe1`. Counts are optional patches and cost decodes on its own. The SDK suite passes. Unknown extra fields still fail strict decoding.

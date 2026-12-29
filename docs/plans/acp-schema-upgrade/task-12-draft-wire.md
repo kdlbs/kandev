@@ -2,7 +2,7 @@
 id: "12-draft-wire"
 specification_version: 1
 title: "Decode the draft model usage update independently"
-status: pending
+status: done
 wave: 4
 depends_on: ["05-preview-wire"]
 plan: "plan.md"
@@ -66,4 +66,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+SDK `d8f5fe1`. The decoder accepted all 7,038 real reports found in local logs, which were not copied. An unknown extra field still turns the report into an unknown update. This is deliberate.

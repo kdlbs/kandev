@@ -7158,18 +7158,7 @@ func (s *Service) RenameSession(ctx context.Context, sessionID, name string) err
 	updatedAt := time.Now().UTC()
 	s.publishTaskSessionStateChanged(ctx, session.TaskID, sessionID,
 		session.State, session.State, session.ErrorMessage, &updatedAt, session)
-	if name != "" && s.agentManager != nil {
-		if setter, ok := s.agentManager.(interface {
-			SetSessionTitleBySessionID(context.Context, string, string) (string, error)
-		}); ok {
-			if _, err := setter.SetSessionTitleBySessionID(ctx, sessionID, name); err != nil {
-				if s.logger != nil {
-					s.logger.Debug("local session rename did not forward to provider",
-						zap.String("session_id", sessionID), zap.Error(err))
-				}
-			}
-		}
-	}
+	s.forwardSessionTitle(ctx, sessionID, name)
 	return nil
 }
 

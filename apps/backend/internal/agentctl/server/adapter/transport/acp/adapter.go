@@ -205,8 +205,9 @@ type Adapter struct {
 	nativeRetryFencedSessionID string
 
 	// Agent info (populated after Initialize)
-	agentInfo    *AgentInfo
-	capabilities acp.AgentCapabilities
+	agentInfo      *AgentInfo
+	titleForwarded bool
+	capabilities   acp.AgentCapabilities
 
 	// authStatus is the transient provider authentication snapshot used by the
 	// dedicated operator sign-in instance. It never contains durable state.

@@ -549,6 +549,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		ConfigBaselineCandidate:          event.ConfigBaselineCandidate,
 		OriginalConfigCandidate:          event.OriginalConfigCandidate,
 		SessionTitle:                     event.SessionTitle,
+		TaskTitleCandidate:               event.TaskTitleCandidate,
 		SessionUpdatedAt:                 event.SessionUpdatedAt,
 		SessionMeta:                      event.SessionMeta,
 		Usage:                            event.Usage,

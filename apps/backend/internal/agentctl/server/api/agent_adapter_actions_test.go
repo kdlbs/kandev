@@ -55,6 +55,7 @@ type capableAgentAdapter struct {
 	modeID       string
 	modelID      string
 	methodID     string
+	title        string
 	resetServers []types.McpServer
 	resetErr     error
 	failWith     error
@@ -189,6 +190,11 @@ func (a *capableAgentAdapter) Authenticate(_ context.Context, methodID string) e
 	return a.failWith
 }
 
+func (a *capableAgentAdapter) SetSessionTitle(_ context.Context, sessionID, title string) (string, error) {
+	a.title = sessionID + "=" + title
+	return strings.ToLower(title), a.failWith
+}
+
 func (a *capableAgentAdapter) GetSessionModelState() *streams.SessionModelState {
 	return a.modelState
 }
@@ -278,6 +284,20 @@ func adapterActionCases() []adapterActionCase {
 			assertReceived: func(t *testing.T, a *capableAgentAdapter) {
 				if a.methodID != "oauth" {
 					t.Errorf("method_id = %q, want %q", a.methodID, "oauth")
+				}
+			},
+		},
+		{
+			name:    "set_title",
+			action:  "agent.session.set_title",
+			payload: map[string]string{"session_id": "s1", "title": "My tab"},
+			invoke: func(s *Server, msg *ws.Message) *ws.Message {
+				return s.handleAgentStreamRequest(context.Background(), msg)
+			},
+			unsupported: "agent does not support session titles",
+			assertReceived: func(t *testing.T, a *capableAgentAdapter) {
+				if a.title != "s1=My tab" {
+					t.Errorf("title = %q, want %q", a.title, "s1=My tab")
 				}
 			},
 		},

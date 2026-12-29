@@ -2,7 +2,7 @@
 id: "09-titles"
 specification_version: 1
 title: "Forward explicit local labels once"
-status: pending
+status: done
 wave: 9
 depends_on: ["08-settings"]
 plan: "plan.md"
@@ -65,4 +65,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+Review of the first version found that the production orchestrator adapter did not expose the rename call, so no label ever reached an agent. The adapter now forwards it and a compile-time check pins the method. The local name is saved first. Forwarding waits at most 2 s and never changes the local result. Tests cover the orchestrator, agentctl client and route, and both transports.

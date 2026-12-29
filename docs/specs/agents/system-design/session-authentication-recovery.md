@@ -245,7 +245,7 @@ methods unchanged. Preserve read errors and the ordering barrier for requests.
 
 ## Keep auth status advisory
 
-Planned for REQ-AGENTS-SESSION-AUTHENTICATION-002. See the [delivery plan](../../../plans/acp-schema-upgrade/plan.md).
+Delivered for REQ-AGENTS-SESSION-AUTHENTICATION-002. See the [delivery plan](../../../plans/acp-schema-upgrade/plan.md).
 
 Keep the original notification-only scope in Kandev. No polling, account cache or recovery consumer is needed. The SDK offers opt-in status calls and callbacks for external clients. For each pin dispatch a known notification with no handler as success before payload decoding. Preserve request direction checks. In v1 known methods bypass the vendor allowlist, so implement this rule in generated dispatch. Test the task client and both shared utility connection sites. In v2 keep the reader filter until equivalent SDK handling is proven in the same adoption change. Retain the early advisory guard if still needed.
 

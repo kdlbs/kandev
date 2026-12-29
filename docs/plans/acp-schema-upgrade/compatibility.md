@@ -12,6 +12,36 @@ Record the current fork pin `6e5770a2bfe2`, Kandev source revision, provider or 
 - Cover prompt replies, stop reasons, typed errors, result metadata, legacy usage and model fields, permissions, optional elicitation and cancellation, raw callbacks, vendor requests and notifications. Include Auggie top-level models and session/set_model, Cursor cursor/task, auth advisories and Copilot opt-ins.
 - Replay through both adapters and scripted stdio processes. Snapshot ordered normalized events, capability decisions, outbound frames, errors and terminal outcomes. Canonicalize maps, times and generated IDs only. Preserve relationships, tag presence, nulls, numeric precision, message order, redaction and request direction. Test ledger effects separately with order 17.
 
+## Recorded baseline
+
+`apps/backend/internal/agentctl/server/adapter/transport/compatibility` replays 22 v1 and 10 v2 scripted sessions through both adapters. It compares outbound frames, events and call results, and uses no SDK types, so the same test runs on any pin.
+
+| Item | Value |
+| --- | --- |
+| Kandev source | `d21a0236f1` |
+| SDK pin | `6e5770a2bfe2` |
+| `baseline.json` SHA-256 | `2dca3dde2cf4e5d8597d55b89447e8697711e272bf0ffc9b85a6164e5eb9462d` |
+| `corpus.json` SHA-256 | `be1bb89488c0d9907519cde43ea69396ac3b5db8590bc3654b7a543719c04976` |
+
+Only the working directory and error times are replaced before comparison. Never record `baseline.json` again. `approved.json` holds the full new output for each intended difference:
+
+| Fixture | Order | Change |
+| --- | --- | --- |
+| `v1-usage-grok` | 17 | Cached input leaves ordinary input, and reasoning becomes a detail of output. |
+| `v1-usage-antigravity` | 17 | Reasoning becomes a detail of output. |
+| `v2-session-state` | 02, 09, 11 | The title, context state and cumulative USD cost are now forwarded. |
+
+The corpus covers the adapters. Launch negotiation and the v1 fallback process stay with the lifecycle and process tests.
+
+## Operator controls
+
+Set a variable to `1` in the environment of `agentctl` to disable a feature. A local installation passes the backend environment on. Add an agent suffix to limit it to one agent, for example `_CLAUDE_ACP`. Restart the affected agents afterwards.
+
+| Variable | Disables |
+| --- | --- |
+| `KANDEV_DISABLE_ACP_V2_TOKEN_USAGE` | Per-call token reports. Reported USD and context stay. |
+| `KANDEV_DISABLE_ACP_NATIVE_TASK_TITLE` | Naming a task from the agent's own title. The title tool stays. |
+
 ## Fork checklist
 
 For [03](task-03-v1-generator.md) and [05](task-05-preview-wire.md) report one result per row. Run the SDK suite, generator tests and the group C and H Kandev checks. The numbers follow [FORK.md at the baseline](https://github.com/kdlbs/acp-go-sdk/blob/6e5770a2bfe2/FORK.md). SDK changes to any row must update FORK.md in the same PR.

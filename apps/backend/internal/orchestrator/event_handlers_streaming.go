@@ -5498,6 +5498,9 @@ func (s *Service) handleSessionInfoEvent(ctx context.Context, payload *lifecycle
 			zap.String("current_acp_session_id", currentACPSessionID))
 		return
 	}
+	if payload.Data != nil {
+		s.adoptNativeTaskTitle(ctx, payload.TaskID, payload.SessionID, payload.Data.SessionTitle, payload.Data.TaskTitleCandidate)
+	}
 	info, err := s.mergedACPSessionInfo(ctx, payload.SessionID, payload.Data)
 	if err != nil {
 		s.logger.Warn("failed to read existing ACP session info",

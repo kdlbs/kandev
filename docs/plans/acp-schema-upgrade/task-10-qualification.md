@@ -2,7 +2,7 @@
 id: "10-qualification"
 specification_version: 1
 title: "Guard pins and qualify both versions"
-status: pending
+status: in_progress
 wave: 14
 depends_on: ["15-owner-titles"]
 plan: "plan.md"
@@ -60,7 +60,7 @@ Draft features other than the scoped v2 token_usage collector.
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["apps/backend/go.mod", "apps/backend/go.sum", "apps/backend/cmd/mock-agent/acp_preview.go", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "qualification", "ac": ["AC-AGENTS-ACP-V2-005.1", "AC-AGENTS-ACP-V2-005.2", "AC-AGENTS-ACP-V2-005.3", "AC-AGENTS-ACP-V2-005.4", "AC-AGENTS-ACP-SESSION-EVENTS-010.1", "AC-AGENTS-ACP-SESSION-EVENTS-010.2", "AC-AGENTS-ACP-SESSION-EVENTS-010.3", "AC-AGENTS-ACP-SESSION-EVENTS-010.4", "AC-AGENTS-SESSION-AUTHENTICATION-002.1", "AC-AGENTS-SESSION-AUTHENTICATION-002.2", "AC-AGENTS-SESSION-AUTHENTICATION-001.5"], "owner": "10-qualification", "setup": "Clean module resolution with no local replacement overrides and the manifest peer matrix. Include the version-specific v1 usage fixtures and the controlled context matrix.", "action": "Run the release matrix, compare against pinned metadata and perform authorized live smoke checks.", "expected": "Mandatory checks pass, disabled paths preserve existing behavior and missing live evidence is listed. No unexplained drift or enabled regression.", "check": "(cd ../kdlbs-acp-go-sdk && go test ./... && (cd cmd/generate && go test ./...) && go build ./example/...)\n(cd apps/backend && go test -race ./internal/agentctl/server/acp ./internal/agentctl/server/utility ./internal/agentctl/server/adapter/transport/acp)\n(cd apps/backend && go test -race ./internal/agentctl/server/adapter/transport/acpv2)\n(cd apps/backend && GOWORK=off go test ./cmd/mock-agent ./internal/agent/runtime/lifecycle ./internal/orchestrator/watcher ./internal/orchestrator)\n(cd apps/backend && GOWORK=off go test -count=1 -race ./internal/agent/registry ./internal/agent/runtime/lifecycle ./internal/agentctl/server/acp ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/utility -run \"ACPCompatibility|LegacyRestart|ACPPreviewProcessPeer|ExtensionNotification|AuthStatusNotification|ReplayFixture|Backpressure|Usage\")", "surfaces": []}, {"id": "rollback-readers", "owner": "10-qualification", "ac": ["AC-COSTS-CONVERSATION-USAGE-008.3"], "setup": "Disposable SQLite and PostgreSQL stores seeded by the previous Kandev build.", "action": "Write representative usage with the candidate, reopen and write with the prior build, then re-upgrade.", "expected": "Both readers agree on saved totals. No counter regression, duplicate spend or incompatible metadata.", "check": "Record the old and candidate binaries, engine versions, migration state, reads, writes and before/after rollup comparisons in H.", "surfaces": []}]}
+{"version": 1, "inputs": ["apps/backend/go.mod", "apps/backend/go.sum", "apps/backend/cmd/mock-agent/acp_preview.go", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "qualification", "ac": ["AC-AGENTS-ACP-V2-005.1", "AC-AGENTS-ACP-V2-005.2", "AC-AGENTS-ACP-V2-005.3", "AC-AGENTS-ACP-V2-005.4", "AC-AGENTS-ACP-SESSION-EVENTS-010.1", "AC-AGENTS-ACP-SESSION-EVENTS-010.2", "AC-AGENTS-ACP-SESSION-EVENTS-010.3", "AC-AGENTS-ACP-SESSION-EVENTS-010.4", "AC-AGENTS-SESSION-AUTHENTICATION-002.1", "AC-AGENTS-SESSION-AUTHENTICATION-002.2", "AC-AGENTS-SESSION-AUTHENTICATION-001.5"], "owner": "10-qualification", "setup": "Clean module resolution with no local replacement overrides and the manifest peer matrix. Include the version-specific v1 usage fixtures and the controlled context matrix.", "action": "Run the release matrix, compare against pinned metadata and perform authorized live smoke checks.", "expected": "Mandatory checks pass, disabled paths preserve existing behavior and missing live evidence is listed. No unexplained drift or enabled regression.", "check": "(cd ../kdlbs-acp-go-sdk && go test ./... && (cd cmd/generate && go test ./...) && go build ./example/...)\n(cd apps/backend && go test -race ./internal/agentctl/server/acp ./internal/agentctl/server/utility ./internal/agentctl/server/adapter/transport/acp)\n(cd apps/backend && go test -race ./internal/agentctl/server/adapter/transport/acpv2)\n(cd apps/backend && GOWORK=off go test ./cmd/mock-agent ./internal/agent/runtime/lifecycle ./internal/orchestrator/watcher ./internal/orchestrator)\n(cd apps/backend && GOWORK=off go test -count=1 -race ./internal/agent/registry ./internal/agent/runtime/lifecycle ./internal/agentctl/server/acp ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/compatibility ./internal/agentctl/server/utility -run \"ACPCompatibility|LegacyRestart|ACPPreviewProcessPeer|ExtensionNotification|AuthStatusNotification|ReplayFixture|Backpressure|Usage\")", "surfaces": []}, {"id": "rollback-readers", "owner": "10-qualification", "ac": ["AC-COSTS-CONVERSATION-USAGE-008.3"], "setup": "Disposable SQLite and PostgreSQL stores seeded by the previous Kandev build.", "action": "Write representative usage with the candidate, reopen and write with the prior build, then re-upgrade.", "expected": "Both readers agree on saved totals. No counter regression, duplicate spend or incompatible metadata.", "check": "Record the old and candidate binaries, engine versions, migration state, reads, writes and before/after rollup comparisons in H.", "surfaces": []}]}
 ```
 
 ## Verification
@@ -74,7 +74,7 @@ Run from the Kandev root. Confirm the named regression runs before recording the
 (cd apps/backend && go test -race ./internal/agentctl/server/acp ./internal/agentctl/server/utility ./internal/agentctl/server/adapter/transport/acp)
 (cd apps/backend && go test -race ./internal/agentctl/server/adapter/transport/acpv2)
 (cd apps/backend && GOWORK=off go test ./cmd/mock-agent ./internal/agent/runtime/lifecycle ./internal/orchestrator/watcher ./internal/orchestrator)
-(cd apps/backend && GOWORK=off go test -count=1 -race ./internal/agent/registry ./internal/agent/runtime/lifecycle ./internal/agentctl/server/acp ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/utility -run "ACPCompatibility|LegacyRestart|ACPPreviewProcessPeer|ExtensionNotification|AuthStatusNotification|ReplayFixture|Backpressure|Usage")
+(cd apps/backend && GOWORK=off go test -count=1 -race ./internal/agent/registry ./internal/agent/runtime/lifecycle ./internal/agentctl/server/acp ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/compatibility ./internal/agentctl/server/utility -run "ACPCompatibility|LegacyRestart|ACPPreviewProcessPeer|ExtensionNotification|AuthStatusNotification|ReplayFixture|Backpressure|Usage")
 ```
 
 ## Files likely touched
@@ -99,4 +99,14 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+Done:
+
+- Compatibility replay on the original and candidate pins, with a deliberate mismatch that failed as expected.
+- Rollback on SQLite and PostgreSQL 17. The candidate wrote reported, suppressed and unknown-context records. The pre-PR build read them, replayed them and added its own. The candidate then reopened the store. Spend was 100, 250 and 300 subcents at the three steps, with no duplicate row.
+- One direct run each of Claude Agent ACP 0.120.1 and Codex ACP 2.18.0, without Kandev.
+
+Open:
+
+- Push the SDK branch. The pinned revision does not resolve from a clean module cache until then, so CI cannot build this branch.
+- Run Claude, Codex, OpenCode, Grok and Antigravity through Kandev itself, on desktop and phone.
+- Repin to the merged SDK revision and rerun full CI.

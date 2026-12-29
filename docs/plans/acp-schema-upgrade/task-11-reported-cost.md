@@ -2,7 +2,7 @@
 id: "11-reported-cost"
 specification_version: 1
 title: "Record reported cost on v2 terminal events"
-status: pending
+status: done
 wave: 6
 depends_on: ["02-context-state", "04-v1-adoption", "06-preview-adoption"]
 plan: "plan.md"
@@ -76,4 +76,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+Terminal events carry reported cost. Review found lost cost on agent-started turns and a non-USD amount that kept the previous value. Both are fixed: the turn settles with its usage, and a non-USD report marks a gap. The resume case records only the difference.

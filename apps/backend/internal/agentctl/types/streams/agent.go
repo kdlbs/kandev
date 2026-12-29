@@ -776,6 +776,10 @@ type AgentEvent struct {
 	// SessionTitle is the agent-provided human-readable ACP session title.
 	SessionTitle string `json:"session_title,omitempty"`
 
+	// TaskTitleCandidate marks a live SessionTitle from an agent whose titles are
+	// qualified to name the task. It never marks an echo of a local rename.
+	TaskTitleCandidate bool `json:"task_title_candidate,omitempty"`
+
 	// SessionUpdatedAt is the provider-reported ISO 8601 last activity timestamp.
 	SessionUpdatedAt string `json:"session_updated_at,omitempty"`
 

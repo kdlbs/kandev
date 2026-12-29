@@ -2,7 +2,7 @@
 id: "17-v1-accounting"
 specification_version: 1
 title: "Verify v1 token accounting by provider"
-status: pending
+status: done
 wave: 2
 depends_on: ["18-compatibility"]
 plan: "plan.md"
@@ -34,7 +34,7 @@ New v1 draft negotiation, historical rewrites and a second displayed price.
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_grok.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_grok_test.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_antigravity.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/antigravity_usage_test.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_opencode.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/meta_convert.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_usage.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/usage_test.go", "apps/backend/internal/task/usage/build_test.go", "apps/backend/internal/task/usage/writer_integration_test.go", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "v1-accounting", "ac": ["AC-COSTS-TOKEN-USAGE-007.1", "AC-COSTS-TOKEN-USAGE-007.2"], "owner": "17-v1-accounting", "setup": "Grok metadata-only model and inclusive cache, Antigravity inclusive reasoning plus a disjoint legacy fixture, OpenCode disjoint parts with USD zero and missing USD controls.", "action": "Check the complete conversion and pricing path for the three v1 providers. Correct only proven mismatches and keep source provenance.", "expected": "Grok totals 18,870 and prices 16,254 ordinary input plus 2,560 cached and 56 output. Antigravity totals 11,606 and prices 59 output once. OpenCode preserves explicit zero without an added estimate.", "check": "(cd apps/backend && go test -race ./internal/agentctl/server/adapter/transport/acp ./internal/task/usage ./internal/task/repository/sqlite -run \"Grok|Antigravity|OpenCode|Usage|Cost\")\n(cd apps/backend && GOWORK=off go test -count=1 -race ./internal/agent/registry ./internal/agent/runtime/lifecycle ./internal/agentctl/server/acp ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/utility -run \"ACPCompatibility|LegacyRestart|ACPPreviewProcessPeer|ExtensionNotification|AuthStatusNotification|ReplayFixture|Backpressure|Usage\")", "surfaces": []}]}
+{"version": 1, "inputs": ["apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_grok.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_grok_test.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_antigravity.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/antigravity_usage_test.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_opencode.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/meta_convert.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_usage.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/usage_test.go", "apps/backend/internal/task/usage/build_test.go", "apps/backend/internal/task/usage/writer_integration_test.go", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "v1-accounting", "ac": ["AC-COSTS-TOKEN-USAGE-007.1", "AC-COSTS-TOKEN-USAGE-007.2"], "owner": "17-v1-accounting", "setup": "Grok metadata-only model and inclusive cache, Antigravity inclusive reasoning plus a disjoint legacy fixture, OpenCode disjoint parts with USD zero and missing USD controls.", "action": "Check the complete conversion and pricing path for the three v1 providers. Correct only proven mismatches and keep source provenance.", "expected": "Grok totals 18,870 and prices 16,254 ordinary input plus 2,560 cached and 56 output. Antigravity totals 11,606 and prices 59 output once. OpenCode preserves explicit zero without an added estimate.", "check": "(cd apps/backend && go test -race ./internal/agentctl/server/adapter/transport/acp ./internal/task/usage ./internal/task/repository/sqlite -run \"Grok|Antigravity|OpenCode|Usage|Cost\")\n(cd apps/backend && GOWORK=off go test -count=1 -race ./internal/agent/registry ./internal/agent/runtime/lifecycle ./internal/agentctl/server/acp ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/compatibility ./internal/agentctl/server/utility -run \"ACPCompatibility|LegacyRestart|ACPPreviewProcessPeer|ExtensionNotification|AuthStatusNotification|ReplayFixture|Backpressure|Usage\")", "surfaces": []}]}
 ```
 
 ## Verification
@@ -43,7 +43,7 @@ Run from the Kandev root. Confirm the named regression runs before recording the
 
 ```bash
 (cd apps/backend && go test -race ./internal/agentctl/server/adapter/transport/acp ./internal/task/usage ./internal/task/repository/sqlite -run "Grok|Antigravity|OpenCode|Usage|Cost")
-(cd apps/backend && GOWORK=off go test -count=1 -race ./internal/agent/registry ./internal/agent/runtime/lifecycle ./internal/agentctl/server/acp ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/utility -run "ACPCompatibility|LegacyRestart|ACPPreviewProcessPeer|ExtensionNotification|AuthStatusNotification|ReplayFixture|Backpressure|Usage")
+(cd apps/backend && GOWORK=off go test -count=1 -race ./internal/agent/registry ./internal/agent/runtime/lifecycle ./internal/agentctl/server/acp ./internal/agentctl/server/process ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/compatibility ./internal/agentctl/server/utility -run "ACPCompatibility|LegacyRestart|ACPPreviewProcessPeer|ExtensionNotification|AuthStatusNotification|ReplayFixture|Backpressure|Usage")
 ```
 
 ## Files likely touched
@@ -73,4 +73,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+The approved cases are `v1-usage-grok` and `v1-usage-antigravity`. Review found that Grok reasoning was added on top of output. The reported total now decides whether cache and reasoning are already included. OpenCode output is unchanged, including its explicit zero.

@@ -2,7 +2,7 @@
 id: "07-probe"
 specification_version: 1
 title: "Limit options discovery to eligible probes"
-status: pending
+status: done
 wave: 7
 depends_on: ["11-reported-cost"]
 plan: "plan.md"
@@ -62,4 +62,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-Pending implementation.
+Review found two probe failures. A failed `session/options` call ended discovery, and an answer without modes hid them. Both now open a session as before. A complete answer opens none.

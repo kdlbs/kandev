@@ -271,7 +271,8 @@ func safeRPCError(operation string, err error) error {
 }
 
 // SetSessionTitle forwards an explicit local label to the connected capable
-// agent. It never starts a process and does not emit an echo.
+// agent. It never starts a process and does not emit an echo. Later provider
+// titles may repeat the label, so they no longer qualify to name the task.
 func (a *Adapter) SetSessionTitle(ctx context.Context, sessionID, title string) (string, error) {
 	a.mu.Lock()
 	client, session, info, blocked := a.client, a.session, a.info, a.blocked
@@ -285,6 +286,9 @@ func (a *Adapter) SetSessionTitle(ctx context.Context, sessionID, title string) 
 	if session == "" || sessionID == "" || string(session) != sessionID {
 		return "", errors.New("ACP v2 session changed before title update")
 	}
+	a.mu.Lock()
+	a.titleForwarded = true
+	a.mu.Unlock()
 	reply, err := client.SetSessionTitle(ctx, wire.SetSessionTitleRequest{SessionID: session, Title: title})
 	if err != nil {
 		return "", safeRPCError("session set title", err)

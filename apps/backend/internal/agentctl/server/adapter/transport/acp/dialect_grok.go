@@ -147,6 +147,9 @@ func grokContextWindow(
 	return contextWindowSample{used: sample.Used, size: sample.Size}, ok
 }
 
+// normalizeGrokPromptUsage converts Grok counts to the disjoint ledger columns.
+// The reported total decides which counts input and output already contain.
+// Without a matching total, cache belongs to input and reasoning to output.
 func normalizeGrokPromptUsage(
 	usage *streams.PromptUsage,
 	meta map[string]any,
@@ -154,16 +157,41 @@ func normalizeGrokPromptUsage(
 	if usage == nil {
 		return nil
 	}
-	// Grok reports inputTokens inclusive of cached tokens. Convert to the
-	// disjoint ledger columns once, only when the cached components fit.
+	reasoning := usage.ThoughtTokens
+	if reasoning == 0 {
+		reasoning = acpcompat.GrokReasoningTokens(meta)
+	}
 	cached := usage.CachedReadTokens + usage.CachedWriteTokens
-	if cached > 0 && cached <= usage.InputTokens {
+	cacheInInput, reasoningInOutput := grokIncludedCounts(usage, cached, reasoning)
+	if cacheInInput {
 		usage.InputTokens -= cached
 	}
-	if usage.ThoughtTokens == 0 {
-		usage.ThoughtTokens = acpcompat.GrokReasoningTokens(meta)
+	usage.ThoughtTokens = reasoning
+	if reasoningInOutput {
+		usage.ThoughtTokens = 0
+		if reasoning > 0 {
+			usage.ReasoningOutputTokens = &reasoning
+		}
 	}
 	return usage
+}
+
+func grokIncludedCounts(usage *streams.PromptUsage, cached, reasoning int64) (cacheInInput, reasoningInOutput bool) {
+	cacheFits := cached <= usage.InputTokens
+	reasoningFits := usage.OutputTokensPresent && reasoning <= usage.OutputTokens
+	base := usage.InputTokens + usage.OutputTokens
+	switch usage.TotalTokens {
+	case base:
+		return cacheFits, reasoningFits
+	case base + reasoning:
+		return cacheFits, false
+	case base + cached:
+		return false, reasoningFits
+	case base + cached + reasoning:
+		return false, false
+	default:
+		return cacheFits, reasoningFits
+	}
 }
 
 func toCompatModels(models []modelInfo) []acpcompat.Model {

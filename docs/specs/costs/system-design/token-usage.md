@@ -361,7 +361,7 @@ This document describes intended behavior. Feature tests and benchmarks remain p
 
 ## Normalize draft ACP v2 model calls
 
-REQ-COSTS-TOKEN-USAGE-006 is planned in the [ACP upgrade](../../../plans/acp-schema-upgrade/plan.md).
+REQ-COSTS-TOKEN-USAGE-006 is delivered by the [ACP upgrade](../../../plans/acp-schema-upgrade/plan.md).
 
 This narrow collector extends the [ledger contract](../../task-cost-ledger/spec.md). Keep beta.9 pinned and add a separately versioned draft decoder against upstream 5ae7a2a5. Unknown or invalid shapes return the SDK raw unknown variant. Do not log bodies. A single adapter intake switch can disable draft collection without removing the wire decoder. v2 needs no capability. Keep v1 clientCapabilities.session.tokenUsage absent and preserve legacy prompt usage. Ignore unsolicited v1 draft frames. Never add cumulativeUsage.
 
@@ -373,7 +373,7 @@ Use disjoint ledger columns. For input 100 including reads 30 and writes 10, out
 
 ## Normalize legacy ACP usage by dialect
 
-REQ-COSTS-TOKEN-USAGE-007 is planned in the [ACP upgrade](../../../plans/acp-schema-upgrade/plan.md).
+REQ-COSTS-TOKEN-USAGE-007 is delivered by the [ACP upgrade](../../../plans/acp-schema-upgrade/plan.md).
 
 Retain the provider wire total before conversion. Reproduce the sampled responses with synthetic fixtures through meta_convert, the dialect, the ledger writer and rollups before changing code. Gate by dialect and verified wire shape. Use checked arithmetic and avoid guessing when totals contradict components.
 
