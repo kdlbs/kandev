@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/common/securityutil"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/fsdiagnostics"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
@@ -24,7 +24,7 @@ import (
 // taint tracker treats that pattern as a sanitiser barrier in a way it
 // did not recognise when the same check sat behind a helper function.
 // Matches the regex `securityutil.IsValidBranchName` uses; behaviour is
-// unchanged.
+// The companion invisible-character check applies at each sink.
 var safeBranchRefPattern = regexp.MustCompile(`^[\p{L}0-9][\p{L}\p{M}0-9._/-]*$`)
 
 const (

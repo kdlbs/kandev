@@ -75,4 +75,4 @@ results, so verify their contents against distinct histories.
 
 ## Verification results
 
-Focused Go tests and backend build passed.
+The initial ref-policy result was invalid because its test did not compile. Both focused test groups passed after correction.

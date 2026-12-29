@@ -62,6 +62,7 @@ new providers, launch policy, UI and permission changes.
   "inputs": [
     "apps/backend/internal/common/securityutil/git.go",
     "apps/backend/internal/common/securityutil/git_test.go",
+    "apps/backend/internal/common/securityutil/git_unicode_test.go",
     "apps/backend/internal/gitlab/service_remote_contribution.go",
     "apps/backend/internal/gitlab/service_remote_contribution_test.go",
     "apps/backend/internal/github/service_remote_contribution.go",
@@ -69,10 +70,12 @@ new providers, launch policy, UI and permission changes.
     "apps/backend/internal/task/models/remote_contribution.go",
     "apps/backend/internal/mcp/handlers/handlers.go",
     "apps/backend/internal/mcp/handlers/handlers_test.go",
+    "apps/backend/internal/mcp/handlers/handlers_unicode_contribution_test.go",
     "apps/backend/internal/worktree/manager_contribution.go",
     "apps/backend/internal/worktree/manager_remote_contribution_test.go",
     "apps/backend/internal/agentctl/server/api/git.go",
     "apps/backend/internal/agentctl/server/api/git_handlers_test.go",
+    "apps/backend/internal/agentctl/server/api/git_unicode_target_test.go",
     "apps/backend/internal/agentctl/server/api/workspace_base_branches.go",
     "apps/backend/internal/agentctl/server/api/workspace_base_branches_test.go",
     "apps/backend/internal/agentctl/server/process/workspace_git_status.go",
@@ -129,36 +132,40 @@ target silently. Compare exact bytes and distinct commits in the assertions.
 
 ## Results
 
+The initial ref-policy receipt was invalid. The test file omitted the strings import,
+and the command failure was overlooked when a subsequent shell command passed.
+The failed log is retained at ~/.cache/kdev-control/runs/issue-6420/ref-failed.log. Both groups passed after the correction.
+
 ```json
 [
   {
     "id": "ref-policy",
     "attempt": 1,
-    "revision": "d21a0236f18839d186c6bda8d22ced8cd6a82ea8+dirty",
-    "digest": "22e95a38ffd5bc7219b4b52ec7bcb79ae05e13a9006790da02b3b59c46f43b17",
-    "observed": "Unicode branch names and safety checks passed, including GitLab and GitHub contribution binding.",
+    "revision": "dfc1c7d83b41ac161622d36d34d722fcc3a021c3+dirty",
+    "digest": "9d341757b030fed1f501b59059f982fbb858d7a8244fcfa25837c5e7b9755cc1",
+    "observed": "Unicode branch safety and GitLab and GitHub resolution tests passed after correcting the missing import.",
     "evidence": [
-      "/home/worker/.cache/kdev-control/runs/issue-6420/ref.log"
+      "/home/worker/.cache/kdev-control/runs/issue-6420/ref-corrected.log"
     ],
     "review": {},
     "verdict": "pass",
     "sha256": {
-      "/home/worker/.cache/kdev-control/runs/issue-6420/ref.log": "d674b2a67ecad8d2743d87f76ae6c01073ac51c49458e50800ddc147b5023faa"
+      "/home/worker/.cache/kdev-control/runs/issue-6420/ref-corrected.log": "3015b962ba939b6c0660482e998c2651411804c6ae4b1be0b8eb0af5a0033555"
     }
   },
   {
     "id": "create-and-checkout",
     "attempt": 1,
-    "revision": "d21a0236f18839d186c6bda8d22ced8cd6a82ea8+dirty",
-    "digest": "22e95a38ffd5bc7219b4b52ec7bcb79ae05e13a9006790da02b3b59c46f43b17",
-    "observed": "MCP retry and persisted binding, real worktree checkout, target comparison, and invisible target rejection passed.",
+    "revision": "dfc1c7d83b41ac161622d36d34d722fcc3a021c3+dirty",
+    "digest": "9d341757b030fed1f501b59059f982fbb858d7a8244fcfa25837c5e7b9755cc1",
+    "observed": "MCP retry, persisted binding, worktree checkout, target comparison and invisible target rejection tests passed.",
     "evidence": [
-      "/home/worker/.cache/kdev-control/runs/issue-6420/integration.log"
+      "/home/worker/.cache/kdev-control/runs/issue-6420/integration-corrected.log"
     ],
     "review": {},
     "verdict": "pass",
     "sha256": {
-      "/home/worker/.cache/kdev-control/runs/issue-6420/integration.log": "b15db99f5e06f3330c4a5a5b915a4abe400e8335d0d3d65aa65fe8a10e7403c9"
+      "/home/worker/.cache/kdev-control/runs/issue-6420/integration-corrected.log": "e37ab20191c84424db06a14d3317cc5bdd9fcf7741de86b6d360be59d331929f"
     }
   }
 ]

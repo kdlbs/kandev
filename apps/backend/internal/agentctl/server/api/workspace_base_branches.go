@@ -1,11 +1,11 @@
 package api
 
 import (
-	"github.com/kandev/kandev/internal/common/securityutil"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"go.uber.org/zap"
 )
 
