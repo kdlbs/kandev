@@ -44,7 +44,7 @@ Block migrations on any mismatch and keep the full check as the fallback.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/cmd/mock-agent/SCENARIOS.md","apps/backend/cmd/mock-agent/main.go","apps/backend/cmd/mock-agent/provider_workload_test.go","apps/backend/internal/agent/agents/mock.go","apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration.go","apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_capacity_continuation.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_test.go","apps/backend/internal/db/pool.go","apps/backend/internal/db/sqlguard/exemptions.json","apps/backend/internal/persistence/pool_close_linux_test.go","apps/backend/internal/persistence/provider.go","apps/backend/internal/persistence/snapshot_compare.go","apps/backend/internal/persistence/snapshot_compare_locks_unix_test.go","apps/backend/internal/persistence/snapshot_compare_test.go","apps/backend/internal/persistence/snapshot_copy_test.go","apps/web/e2e/tests/chat/copilot-interrupted-tool-notice-helpers.ts","apps/web/e2e/tests/workflow/workflow-agent-switch-helpers.ts","apps/web/e2e/tests/workflow/workflow-load-only-completion.helpers.ts","docs/decisions/2026-10-12-separate-sqlite-backups-from-compaction.md","docs/decisions/2026-12-28-faster-upgrade-backups.md"],"scenarios":[{"id":"compare-match","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.3","AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"WAL database with committed rows and free pages","action":"provide with a new version","expected":"published copy opens; log reports compare","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-mismatch","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.3","AC-PLATFORM-SQLITE-SNAPSHOT-001.5","AC-PLATFORM-STARTUP-LIFECYCLE-001.7"],"owner":"01-compare-backup","setup":"valid staged copy with one changed data byte, then a truncated copy","action":"verify before publication","expected":"startup error; no published backup; source unchanged","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"},{"id":"compare-exemptions","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"sparse files over 1 GiB that differ only in header counters or the lock-byte page; then a difference in the adjacent page","action":"compare","expected":"exempt differences pass; adjacent difference fails","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-fallback","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"second connection holds a read snapshot during checkpoint","action":"provide with a new version","expected":"integrity_check verifies the copy","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-cancel","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"context canceled between comparison blocks and before backup preparation","action":"compare and cancel backup creation","expected":"prompt error; owned staging removed","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-locks","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"source file lock held on a POSIX host while comparison returns its descriptor; then direct pool close","action":"probe from a child process while the pool is open and verify descriptor release after pool.Close()","expected":"lock remains blocked while the pool is open; descriptor closes only after both connection pools close","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"}]}
+{"version":1,"inputs":["apps/backend/cmd/mock-agent/SCENARIOS.md","apps/backend/cmd/mock-agent/main.go","apps/backend/cmd/mock-agent/provider_workload_test.go","apps/backend/internal/agent/agents/mock.go","apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration.go","apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_capacity_continuation.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_test.go","apps/backend/internal/db/pool.go","apps/backend/internal/db/sqlguard/exemptions.json","apps/backend/internal/persistence/pool_close_linux_test.go","apps/backend/internal/persistence/provider.go","apps/backend/internal/persistence/snapshot_compare.go","apps/backend/internal/persistence/snapshot_compare_locks_unix_test.go","apps/backend/internal/persistence/snapshot_compare_test.go","apps/backend/internal/persistence/snapshot_copy_test.go","apps/web/components/task/chat/message-list-native-scroll.ts","apps/web/components/task/chat/message-list-native.test.tsx","apps/web/e2e/helpers/session-route-admission.ts","apps/web/e2e/tests/chat/copilot-interrupted-tool-notice-helpers.ts","apps/web/e2e/tests/chat/panel-return.ts","apps/web/e2e/tests/task/change-workflow.spec.ts","apps/web/e2e/tests/task/create-task-workflow-agent-overrides.spec.ts","apps/web/e2e/tests/task/mobile-create-task-workflow-agent-overrides.spec.ts","apps/web/e2e/tests/task/task-workflow-agent-overrides-helpers.ts","apps/web/e2e/tests/workflow/workflow-agent-switch-helpers.ts","apps/web/e2e/tests/workflow/workflow-load-only-completion.helpers.ts","docs/decisions/2026-10-12-separate-sqlite-backups-from-compaction.md","docs/decisions/2026-12-28-faster-upgrade-backups.md"],"scenarios":[{"id":"compare-match","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.3","AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"WAL database with committed rows and free pages","action":"provide with a new version","expected":"published copy opens; log reports compare","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-mismatch","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.3","AC-PLATFORM-SQLITE-SNAPSHOT-001.5","AC-PLATFORM-STARTUP-LIFECYCLE-001.7"],"owner":"01-compare-backup","setup":"valid staged copy with one changed data byte, then a truncated copy","action":"verify before publication","expected":"startup error; no published backup; source unchanged","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"},{"id":"compare-exemptions","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"sparse files over 1 GiB that differ only in header counters or the lock-byte page; then a difference in the adjacent page","action":"compare","expected":"exempt differences pass; adjacent difference fails","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-fallback","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"second connection holds a read snapshot during checkpoint","action":"provide with a new version","expected":"integrity_check verifies the copy","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-cancel","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"context canceled between comparison blocks and before backup preparation","action":"compare and cancel backup creation","expected":"prompt error; owned staging removed","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-locks","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"source file lock held on a POSIX host while comparison returns its descriptor; then direct pool close","action":"probe from a child process while the pool is open and verify descriptor release after pool.Close()","expected":"lock remains blocked while the pool is open; descriptor closes only after both connection pools close","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"}]}
 ```
 
 ## CI follow-up for PR #6363
@@ -57,6 +57,12 @@ Backlog turn before reusing its conversation for Review. Preserve live child
 jobs and provider-restored settings when reattachment would reset them.
 Use the load-only profile for Copilot interruption tests so the pending
 question is replayed before the warning on desktop and phone.
+
+After the workflow and Chat updates on main, verify the model in the move
+preview details and expand More options to skip an entry prompt. Test Chat
+placement before paint during a panel return, including a missed message
+that arrives before the history refresh finishes. Keep the one-pixel limit
+and verify the reading position with follow paused and disabled.
 
 Verify with the lifecycle workflow binding tests, mock provider tests and
 the failed desktop, phone and container cases with retries disabled. Check
@@ -790,6 +796,198 @@ None.
     "verdict": "pass",
     "resolution": "Rechecked the comparison suite after selecting load-only replay for the Copilot fixture.",
     "attempt": 7
+  },
+  {
+    "id": "compare-match",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "faa36108325b22f5947ff3d3b0c051047b91e1cf04ecd23ea04be4057e963b7d",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "The current persistence suite and the targeted comparison tests passed; the matching WAL fixture published and opened a readable backup with comparison verification.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log": "f7ad8b36c52db7631967a878759293282a0874733271c0c7bfd78a70d9d53468"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after the workflow and chat panel corrections.",
+    "attempt": 8
+  },
+  {
+    "id": "compare-mismatch",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "faa36108325b22f5947ff3d3b0c051047b91e1cf04ecd23ea04be4057e963b7d",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "Changed data and a truncated staged copy were rejected before publication; source content remained unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log": "f7ad8b36c52db7631967a878759293282a0874733271c0c7bfd78a70d9d53468"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after the workflow and chat panel corrections.",
+    "attempt": 8
+  },
+  {
+    "id": "compare-exemptions",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "faa36108325b22f5947ff3d3b0c051047b91e1cf04ecd23ea04be4057e963b7d",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "Sparse files over 1 GiB passed only for header counters and the lock-byte page; an adjacent-page difference failed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log": "f7ad8b36c52db7631967a878759293282a0874733271c0c7bfd78a70d9d53468"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after the workflow and chat panel corrections.",
+    "attempt": 8
+  },
+  {
+    "id": "compare-fallback",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "faa36108325b22f5947ff3d3b0c051047b91e1cf04ecd23ea04be4057e963b7d",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "A busy WAL checkpoint used full integrity_check verification for the backup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log": "f7ad8b36c52db7631967a878759293282a0874733271c0c7bfd78a70d9d53468"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after the workflow and chat panel corrections.",
+    "attempt": 8
+  },
+  {
+    "id": "compare-cancel",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "faa36108325b22f5947ff3d3b0c051047b91e1cf04ecd23ea04be4057e963b7d",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "Cancellation during comparison and before preparation returned promptly and removed owned staging.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log": "f7ad8b36c52db7631967a878759293282a0874733271c0c7bfd78a70d9d53468"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after the workflow and chat panel corrections.",
+    "attempt": 8
+  },
+  {
+    "id": "compare-locks",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "faa36108325b22f5947ff3d3b0c051047b91e1cf04ecd23ea04be4057e963b7d",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "The direct-pool-close regression passed: pool.Close() released the retained comparison source handle after both SQLite connection pools closed; the POSIX lock test remained green while the pool was open.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proof.log": "f7ad8b36c52db7631967a878759293282a0874733271c0c7bfd78a70d9d53468"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after the workflow and chat panel corrections.",
+    "attempt": 8
+  },
+  {
+    "id": "compare-match",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "a9e25ca92531365bbc140c89bab92e0257925099cb56df472814ea2b9ed6b5fa",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "The current persistence suite and the targeted comparison tests passed; the matching WAL fixture published and opened a readable backup with comparison verification.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log": "a662616e140c1ad0dc3e583dfef26aec46a60b2093c39ec3371e3d8b6ddc1c46"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after extracting the scroll expectation helper.",
+    "attempt": 9
+  },
+  {
+    "id": "compare-mismatch",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "a9e25ca92531365bbc140c89bab92e0257925099cb56df472814ea2b9ed6b5fa",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "Changed data and a truncated staged copy were rejected before publication; source content remained unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log": "a662616e140c1ad0dc3e583dfef26aec46a60b2093c39ec3371e3d8b6ddc1c46"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after extracting the scroll expectation helper.",
+    "attempt": 9
+  },
+  {
+    "id": "compare-exemptions",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "a9e25ca92531365bbc140c89bab92e0257925099cb56df472814ea2b9ed6b5fa",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "Sparse files over 1 GiB passed only for header counters and the lock-byte page; an adjacent-page difference failed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log": "a662616e140c1ad0dc3e583dfef26aec46a60b2093c39ec3371e3d8b6ddc1c46"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after extracting the scroll expectation helper.",
+    "attempt": 9
+  },
+  {
+    "id": "compare-fallback",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "a9e25ca92531365bbc140c89bab92e0257925099cb56df472814ea2b9ed6b5fa",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "A busy WAL checkpoint used full integrity_check verification for the backup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log": "a662616e140c1ad0dc3e583dfef26aec46a60b2093c39ec3371e3d8b6ddc1c46"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after extracting the scroll expectation helper.",
+    "attempt": 9
+  },
+  {
+    "id": "compare-cancel",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "a9e25ca92531365bbc140c89bab92e0257925099cb56df472814ea2b9ed6b5fa",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "Cancellation during comparison and before preparation returned promptly and removed owned staging.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log": "a662616e140c1ad0dc3e583dfef26aec46a60b2093c39ec3371e3d8b6ddc1c46"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after extracting the scroll expectation helper.",
+    "attempt": 9
+  },
+  {
+    "id": "compare-locks",
+    "revision": "local-dirty:dd21276139c130a1a555e6e4fcce02d82e2ec06f",
+    "digest": "a9e25ca92531365bbc140c89bab92e0257925099cb56df472814ea2b9ed6b5fa",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "The direct-pool-close regression passed: pool.Close() released the retained comparison source handle after both SQLite connection pools closed; the POSIX lock test remained green while the pool was open.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/w2proofb.log": "a662616e140c1ad0dc3e583dfef26aec46a60b2093c39ec3371e3d8b6ddc1c46"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked comparison after extracting the scroll expectation helper.",
+    "attempt": 9
   }
 ]
 ```

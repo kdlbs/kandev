@@ -231,7 +231,7 @@ test.describe("Change workflow", () => {
       .toBe(true);
     await expect(testPage.getByTestId("workflow-move-preview")).toBeVisible();
     const preview = testPage.getByTestId("workflow-move-preview");
-    await expect(preview).toContainText("New session");
+    await expect(preview).toContainText("Starts a new session");
     await preview.getByTestId("workflow-move-preview-details-toggle").click();
     const previewDetails = testPage.getByTestId("workflow-move-preview-details");
     await expect(previewDetails).toContainText(fixture.profileB.name);

@@ -97,13 +97,22 @@ async function startProbe(list: Locator) {
         const last = rows.findLast((row) => row.getBoundingClientRect().top < bounds.bottom)?.id;
         samples.push({ gap: el.scrollHeight - el.scrollTop - el.clientHeight, last });
       }
-      frame = requestAnimationFrame(sample);
     };
-    sample();
+    // Animation callbacks precede layout. Sample every frame after the chat's
+    // resize handlers have placed the transcript, still before paint.
+    let observer: ResizeObserver | undefined;
+    const requestSample = () => {
+      observer?.disconnect();
+      observer = new ResizeObserver(sample);
+      observer.observe(el);
+      frame = requestAnimationFrame(requestSample);
+    };
+    frame = requestAnimationFrame(requestSample);
     return {
       snapshot: () => samples.slice(),
       stop: () => {
         cancelAnimationFrame(frame);
+        observer?.disconnect();
         return samples.slice();
       },
     };

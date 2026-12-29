@@ -579,6 +579,13 @@ function interruptActivation(mode: string, root: Element, metrics: NativeScrollM
 }
 
 const SECOND_RETURN = "two returns";
+function activationScrollTop(mode: string) {
+  if (mode === "target") return 0;
+  if (mode === "paused unread" || mode === "paused") return 970;
+  if (mode === "disabled") return 1000;
+  return 1600;
+}
+
 function activationPanel(mode: string, metrics: NativeScrollMetrics) {
   const items = [transcriptMessage("tab")];
   const messages: Message[] = [];
@@ -586,10 +593,11 @@ function activationPanel(mode: string, metrics: NativeScrollMetrics) {
     current: ReturnType<typeof useNativeScrollManagement>["pauseForInspection"] | null;
   };
   const latestRef: { current: (() => boolean) | null } = { current: null };
-  const panel = (visible: boolean) => (
+  const panel = (visible: boolean, refreshing = false) => (
     <NativeScrollManagementHarness
       realPanel
-      messages={messages}
+      messages={refreshing ? [{ id: "missed" } as Message] : messages}
+      historyRefreshPending={refreshing}
       items={items}
       sessionId="tab"
       metrics={metrics}
@@ -660,7 +668,9 @@ function panelFrames() {
         target: root,
         contentRect: { width: 400, height },
       } as ResizeObserverEntry;
-      for (const [notify, nodes] of [...observers])
+      // An observer registered by a callback belongs to the next delivery.
+      const currentObservers = [...observers];
+      for (const [notify, nodes] of currentObservers)
         if (nodes.has(root)) notify([entry], {} as ResizeObserver);
     });
 
@@ -2051,6 +2061,7 @@ describe("useNativeScrollManagement transcript pagination", () => {
   it.each([
     "early resize",
     "loading rows",
+    "refreshing history",
     "late resize",
     "zero height",
     "paused",
@@ -2098,14 +2109,16 @@ describe("useNativeScrollManagement transcript pagination", () => {
         resize(400);
         expect(sharedSentinelCalls.at(-1)?.[2]).toBe(false);
       }
-      const target =
-        new Map([
-          ["target", 0],
-          ["paused unread", 970],
-          ["disabled", 1000],
-          ["paused", 970],
-        ]).get(mode) ?? 1600;
+      const target = activationScrollTop(mode);
       expect(metrics.scrollTop).toBe(target);
+      if (mode === "refreshing history") {
+        tick();
+        tick();
+        metrics.scrollHeight += 57;
+        rerender(panel(true, true));
+        expect(metrics.scrollTop).toBe(1657);
+        return;
+      }
       if (mode === "loading rows") {
         metrics.scrollHeight += 32;
         rerender(panel(true));

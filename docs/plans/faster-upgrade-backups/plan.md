@@ -142,6 +142,18 @@ go test -trimpath -tags fts5 ./internal/agentctl/server/adapter/transport/acp ./
 go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./cmd/mock-agent -count=1
 ```
 
+### PR #6363 workflow and panel return checks
+
+Full CI run 52524485794 exposed six failures reproduced locally without retries.
+The workflow tests now use More options and inspect the planned and actual
+models in Details. The chat probe checks the one-pixel limit after layout
+before paint. A regression test reproduced a 57-pixel gap when missed messages
+arrived during history refresh. After the fix, all 191 tests in
+`message-list-native.test.tsx` and `timeline-inspection.test.tsx` passed.
+Both panel return cases passed three consecutive runs without retries.
+The final managed Playwright run passed eight desktop cases and the mobile
+workflow override case with retries disabled.
+
 ### Backup verification
 
 Implementation checks passed on the integrated candidate:
