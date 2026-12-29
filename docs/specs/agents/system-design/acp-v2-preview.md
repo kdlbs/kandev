@@ -293,6 +293,9 @@ observed so the first terminal frame remains a tool-call announcement.
 - A matching terminal exit records its outcome and any exit code after
   foreground idle or delisting. Reuse the terminal's bounded retained output
   when publishing the observation.
+- A Claude shell can exit before any list names it. Its exit still settles the
+  launched job under the
+  [exit-before-listing rule](claude-background-shell-terminal-evidence.md#exit-before-listing-0022-and-0106).
 
 ### Turn-boundary baseline
 
