@@ -2521,9 +2521,15 @@ pre.shiki-placeholder code {
     border-radius: calc(var(--control-corner) + 1px) /
       calc(var(--control-corner) + var(--control-inset, 0.375rem));
     background-clip: padding-box;
+    /* Keep Tailwind's shadow variables in the list, or unlayered rules would
+       replace shadow-* utilities. */
     box-shadow:
       inset 0 0 0 1px var(--control-stroke),
-      var(--tw-ring-shadow);
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000);
   }
   .control-face-icon:where(:not(.fixed, [data-day])) {
     border-inline: var(--control-inset, 0.375rem) solid transparent;
