@@ -344,6 +344,12 @@ type NativeInterruptConfirmer interface {
 	CancelWithEvidence(ctx context.Context) (nativeInterruptionConfirmed bool, err error)
 }
 
+// BackgroundRequestBlocker refuses later requests from the background subagents
+// that are running now, until the next prompt.
+type BackgroundRequestBlocker interface {
+	BlockBackgroundRequests()
+}
+
 // ProviderTurnEndEvidenceReporter reports whether this adapter can emit
 // explicit, normalized terminal evidence for an agent-started turn.
 type ProviderTurnEndEvidenceReporter interface {

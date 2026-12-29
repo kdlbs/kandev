@@ -13,6 +13,7 @@ import type {
   TaskState,
   TaskSessionState,
   WorkflowAgentOverrides,
+  WorkflowProfileSnapshot,
 } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 
@@ -34,6 +35,7 @@ export type TaskLike = {
   workflow_id?: string;
   workflow_step_id?: string;
   workflow_agent_overrides?: WorkflowAgentOverrides;
+  workflow_profile_snapshot?: WorkflowProfileSnapshot;
   title?: string;
   identifier?: string;
   description?: string | null;
@@ -313,6 +315,7 @@ export function toKanbanTask(source: TaskLike, options?: KanbanTaskProjectionOpt
     workflowId: source.workflow_id,
     workflowStepId: source.workflow_step_id ?? "",
     workflowAgentOverrides: source.workflow_agent_overrides,
+    workflowProfileSnapshot: source.workflow_profile_snapshot,
     title: source.title ?? "",
     identifier: source.identifier ?? undefined,
     description: source.description ?? undefined,

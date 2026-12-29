@@ -13,6 +13,7 @@ import type {
   WorkflowSessionTarget,
   WorkflowAgentOverrides,
   WorkflowCompletionConditions,
+  WorkflowProfileSnapshot,
 } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { BeginTaskRemovalInput, TaskRemovalState } from "@/lib/state/task-removal";
@@ -108,6 +109,7 @@ export type KanbanState = {
     workflowId: string;
     workflowStepId: string;
     workflowAgentOverrides?: WorkflowAgentOverrides;
+    workflowProfileSnapshot?: WorkflowProfileSnapshot;
     title: string;
     /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
     identifier?: string;

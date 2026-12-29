@@ -52,6 +52,7 @@ func promptIdentityFromEvent(event *streams.AgentEvent) promptIdentity {
 }
 
 type childReference struct {
+	parent             wire.SessionID
 	toolCallID         string
 	origin             promptIdentity
 	hasLaunchReference bool
@@ -97,6 +98,12 @@ func (a *Adapter) logRawUpdate(notification wire.UpdateSessionNotification) {
 }
 
 func (a *Adapter) stageUpdate(attach *sessionAttachment, notification wire.UpdateSessionNotification) {
+	// The attached session stays live until the replacement commits. A state
+	// replayed for the same session is history and carries no authority.
+	if state, ok := notification.Update.Value.(*wire.StateUpdate); ok && notification.SessionID == a.session &&
+		(attach.session != a.session || attach.replayed) {
+		a.syncChildScopesLocked(state)
+	}
 	if attach.session == "" || attach.replayed {
 		attach.live = append(attach.live, notification)
 		return
@@ -172,6 +179,9 @@ func (a *Adapter) projectRootState(update *wire.StateUpdate, batch *eventBatch, 
 	a.state.backgroundComplete = live && completeBackgroundList(update)
 	a.projectBackgroundSnapshot(&a.state, a.session, update, batch)
 	a.observeForeground(update, batch)
+	if live {
+		a.syncChildScopesLocked(update)
+	}
 	if live && a.turn == nil {
 		a.observeUnsolicitedRootState(update, batch, requireFreshCycle)
 	}

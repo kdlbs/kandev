@@ -6,6 +6,7 @@ import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { dwell, watchWs } from "../../helpers/causal-waits";
+import { checkTouchReturn } from "./panel-return";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { waitForStableActiveSession } from "../../helpers/session-store";
@@ -882,3 +883,7 @@ for (const mode of ["animated", "instant", "reduced"] as const) {
     await checkThinkingPosition(testPage, apiClient, seedData, true, mode);
   });
 }
+
+test("panel return touch recovery", async ({ testPage, apiClient, seedData }) => {
+  await checkTouchReturn(testPage, apiClient, seedData);
+});

@@ -146,6 +146,10 @@ type PermissionRequest struct {
 	// runs; it is never inferred from question prose or option count.
 	HumanInput bool `json:"human_input,omitempty"`
 
+	// Background marks a request from a subagent that works independently of
+	// the foreground turn.
+	Background bool `json:"-"`
+
 	// ActionType categorizes the action requiring approval.
 	// Use ActionType* constants: "command", "file_write", "network", "mcp_tool", etc.
 	ActionType string `json:"action_type,omitempty"`

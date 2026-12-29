@@ -133,6 +133,7 @@ func (r *Repository) ListWorkflowTransitionGroups(ctx context.Context, workspace
 type stepTransitionTx interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 // readTaskStepInTx reads the task's current (workflow_id, workflow_step_id)
@@ -285,6 +286,9 @@ func (r *Repository) recordStepTransition(ctx context.Context, tx stepTransition
 	// ("is the writer alive"), not a commit-confirmed row-for-row audit
 	// trail; the ledger table itself is that audit trail.
 	steptelemetry.RecordLedgerRow(r.log, attribution.Trigger)
+	if err := r.recaptureWorkflowProfileSnapshotTx(ctx, tx, in.taskID, in.fromWorkflowID, in.toWorkflowID); err != nil {
+		return 0, err
+	}
 	return id, nil
 }
 

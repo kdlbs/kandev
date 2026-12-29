@@ -21,27 +21,23 @@ import { COMPOSER_STATUS_ACTION_CLASS } from "../composer-status-item";
 
 type WakeupHoldControlProps = {
   sessionId: string;
+  hasRunningJobs: boolean;
   onRequestComposerFocus?: () => void;
 };
 
-export function WakeupHoldControl({ sessionId, onRequestComposerFocus }: WakeupHoldControlProps) {
+export function WakeupHoldControl(props: WakeupHoldControlProps) {
+  const { sessionId } = props;
   const rawHold = useAppStore(
     (state) => state.taskSessions.items[sessionId]?.metadata?.wakeup_hold,
   );
   const hold = readWakeupHold(rawHold);
   if (!hold || hold.state === "arming") return null;
-  return (
-    <WakeupHoldContent
-      key={`${sessionId}:${hold.revision}`}
-      sessionId={sessionId}
-      hold={hold}
-      onRequestComposerFocus={onRequestComposerFocus}
-    />
-  );
+  return <WakeupHoldContent key={`${sessionId}:${hold.revision}`} {...props} hold={hold} />;
 }
 
 function WakeupHoldContent({
   sessionId,
+  hasRunningJobs,
   hold,
   onRequestComposerFocus,
 }: WakeupHoldControlProps & {
@@ -49,25 +45,26 @@ function WakeupHoldContent({
 }) {
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const touch = isMobile || !isFinePointer;
-  const { pending, failure, apply } = useWakeupHoldAction(sessionId, hold);
-  const runAction = () => void apply(hold.state === "held" ? "allow" : "resume");
+  const ownsFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (hasRunningJobs || hold.state !== "held") return;
+    if (ownsFocus.current && !touch && document.activeElement === document.body) {
+      onRequestComposerFocus?.();
+    }
+    ownsFocus.current = false;
+  }, [hasRunningJobs, hold.state, touch, onRequestComposerFocus]);
+
+  if (hold.state === "held" && !hasRunningJobs) return null;
   return hold.state === "held" ? (
     <HeldWakeupChip
+      ownsFocus={ownsFocus}
       sessionId={sessionId}
       touch={touch}
-      pending={pending}
-      failure={failure}
-      onAllow={runAction}
+      hold={hold}
       onRequestComposerFocus={onRequestComposerFocus}
     />
   ) : (
-    <BlockedWakeupNotice
-      hold={hold}
-      touch={touch}
-      pending={pending}
-      failure={failure}
-      onResume={runAction}
-    />
+    <BlockedWakeupNotice hold={hold} touch={touch} sessionId={sessionId} />
   );
 }
 
@@ -78,11 +75,32 @@ type HeldWakeupActionProps = {
   onAllow: () => void;
 };
 
+type WakeupActionProps = {
+  sessionId: string;
+  hold: NonNullable<ReturnType<typeof readWakeupHold>>;
+  touch: boolean;
+};
+
 function HeldWakeupChip({
   sessionId,
   onRequestComposerFocus,
-  ...action
-}: HeldWakeupActionProps & WakeupHoldControlProps) {
+  ownsFocus,
+  hold,
+  touch,
+}: WakeupActionProps & {
+  onRequestComposerFocus?: () => void;
+  ownsFocus: React.RefObject<boolean>;
+}) {
+  const { pending, failure, apply } = useWakeupHoldAction(sessionId, hold);
+  const action = { touch, pending, failure, onAllow: () => void apply("allow") };
+  const focusHandlers = {
+    onFocus: () => {
+      ownsFocus.current = true;
+    },
+    onBlur: () => {
+      ownsFocus.current = false;
+    },
+  };
   const store = useAppStoreApi();
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -90,8 +108,8 @@ function HeldWakeupChip({
   // Touch is excluded because focusing the composer opens the on-screen keyboard.
   const handOffFocus = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => {
-    handOffFocus.current = open && !action.touch ? onRequestComposerFocus : undefined;
-  }, [open, action.touch, onRequestComposerFocus]);
+    handOffFocus.current = open && !touch ? onRequestComposerFocus : undefined;
+  }, [open, touch, onRequestComposerFocus]);
   useLayoutEffect(
     () => () => {
       // A session switch or a hidden panel unmounts the chip without ending the hold.
@@ -104,6 +122,7 @@ function HeldWakeupChip({
   const trigger = (
     <button
       type="button"
+      {...focusHandlers}
       data-testid="wakeup-hold-held"
       className={cn(
         COMPOSER_STATUS_ACTION_CLASS,
@@ -118,7 +137,7 @@ function HeldWakeupChip({
   const title = t("task:wakeupHoldPaused");
   const help = t("task:wakeupHoldPausedHelp");
 
-  if (action.touch) {
+  if (touch) {
     return (
       <Drawer autoFocus open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
@@ -143,6 +162,7 @@ function HeldWakeupChip({
         sideOffset={6}
         collisionPadding={8}
         aria-label={title}
+        {...focusHandlers}
         data-testid="wakeup-hold-popover"
         className="max-w-[calc(100vw-1rem)] gap-2.5 p-3"
       >
@@ -177,19 +197,8 @@ function HeldWakeupAction({ touch, pending, failure, onAllow }: HeldWakeupAction
   );
 }
 
-function BlockedWakeupNotice({
-  hold,
-  touch,
-  pending,
-  failure,
-  onResume,
-}: {
-  hold: NonNullable<ReturnType<typeof readWakeupHold>>;
-  touch: boolean;
-  pending: boolean;
-  failure: "failed" | "uncertain" | null;
-  onResume: () => void;
-}) {
+function BlockedWakeupNotice({ sessionId, hold, touch }: WakeupActionProps) {
+  const { pending, failure, apply } = useWakeupHoldAction(sessionId, hold);
   const { t } = useTranslation();
   return (
     <section
@@ -222,7 +231,7 @@ function BlockedWakeupNotice({
         aria-busy={pending}
         disabled={pending}
         data-testid="resume-agent-button"
-        onClick={onResume}
+        onClick={() => void apply("resume")}
       >
         {t(hold.resume_requested ? "task:wakeupHoldCheckResumeStatus" : "task:resumeAgent")}
       </button>

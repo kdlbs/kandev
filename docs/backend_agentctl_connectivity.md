@@ -79,6 +79,7 @@ Request actions:
 - `agent.permissions.list` — list immutable safe snapshots of live permission requests
 - `agent.permissions.resolve` — select one exact provider-offered option for one request generation
 - `agent.permissions.cancel` — cancel one exact request generation for internal UI/runtime flows
+- `agent.background.block_requests` — refuse later requests from the background subagents running now, until the next prompt; no effect for adapters that do not track them
 - `agent.permissions.respond` — legacy response action retained for compatible internal callers
 
 The list/resolve contract keeps Kandev's generated `request_id` separate from the provider's

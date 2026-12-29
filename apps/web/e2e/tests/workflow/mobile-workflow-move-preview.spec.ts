@@ -157,7 +157,7 @@ test.describe("mobile: workflow move preview", () => {
       await expect(row).toBeVisible();
       const preview = row.getByTestId("workflow-move-preview");
       await expect(preview).toBeVisible({ timeout: 15_000 });
-      await expect(preview).toContainText("Reuse current session");
+      await expect(preview).toContainText("Continues the current session");
       await expect(preview).toContainText("mock-fast");
       expect(
         requestCount - requestsBeforeOpeningDisclosure,
@@ -188,6 +188,8 @@ test.describe("mobile: workflow move preview", () => {
       requestPhase = "opening-options";
       await detailsToggle.tap();
       requestPhase = "options-open";
+      await expect(row.getByTestId("workflow-move-preview-details")).toHaveCount(0);
+      await row.getByTestId("workflow-move-preview-details-toggle").tap();
       await expect(row.getByTestId("workflow-move-preview-details")).toBeVisible();
       await dwell(
         tabletTestPage,

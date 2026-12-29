@@ -36,7 +36,6 @@ import { PRMergedBanner, PRClosedBanner } from "./pr-archive-banners";
 import { AutopilotChatChip, useTaskAutopilot } from "./task-autopilot-chat-chip";
 import { AgentGoalChip } from "./agent-goal-chip";
 import { BackgroundWorkChip } from "./background-work/background-work-chip";
-import { WakeupHoldControl } from "./background-work/wakeup-hold";
 import { shouldShowProceed } from "./types";
 import { getAgentGoal } from "@/lib/agent-goal";
 import { useComposerDisclosureContext } from "./composer-disclosure";
@@ -130,7 +129,10 @@ export type ChatStatusBarProps = {
   sessionState: string | null;
   previewTarget?: WorkflowMovePreviewTarget;
   nextStepName: string | null;
-  onProceed: (options?: WorkflowMoveEntryOptions) => boolean | void | Promise<boolean | void>;
+  onProceed: (
+    options?: WorkflowMoveEntryOptions,
+    stepAgentProfileId?: string,
+  ) => boolean | void | Promise<boolean | void>;
   isAgentBusy: boolean;
   hasPendingClarification: boolean;
   isMoving: boolean;
@@ -445,9 +447,6 @@ export function ChatStatusBar({
           detailActive={detailActive}
           onRequestComposerFocus={onFocusComposer}
         />
-        {sessionId && detailActive && (
-          <WakeupHoldControl sessionId={sessionId} onRequestComposerFocus={onFocusComposer} />
-        )}
         {queueChip}
       </ChatStatusBarActions>
     </div>

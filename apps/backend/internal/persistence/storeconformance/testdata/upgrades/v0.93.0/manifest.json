@@ -145,6 +145,10 @@
       "to_workspace_id",
       "to_workflow_name",
       "to_workflow_step_name"
+    ],
+    "tasks": [
+      "workflow_profile_snapshot",
+      "workflow_profile_pinning"
     ]
   },
   "fixtures": [

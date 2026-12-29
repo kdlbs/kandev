@@ -3433,14 +3433,38 @@ func (s *Service) workflowDefaultProfile(ctx context.Context, step *wfmodels.Wor
 	return meta.AgentProfileID
 }
 
+// workflowProfileSnapshotForStep returns the task's pinned record when it routes
+// the step. Steps with a session target never consult it.
+func workflowProfileSnapshotForStep(task *models.Task, step *wfmodels.WorkflowStep) *models.WorkflowProfileSnapshot {
+	if step == nil || step.SessionTarget != nil {
+		return nil
+	}
+	return task.WorkflowProfileSnapshotFor(step.WorkflowID)
+}
+
 // stepProfileInputs returns the task's fixed-step replacement and the step's
-// own agent profile. replaced reports whether the task carries a replacement
-// for the step at all, which an empty replacement still settles.
+// effective own agent profile. replaced reports whether the task carries a
+// replacement for the step at all, which an empty replacement still settles.
+// For a pinned task the own profile comes from the recorded step, or the live
+// profile for a step added after capture.
 func (s *Service) stepProfileInputs(task *models.Task, step *wfmodels.WorkflowStep) (replacement string, replaced bool, own string) {
-	if task != nil && step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
+	if task == nil || step == nil {
+		return "", false, ""
+	}
+	if step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
 		replacement, replaced = task.WorkflowAgentOverrides.ReplacementFor(task.WorkflowID, step.ID)
 	}
-	return replacement, replaced, step.AgentProfileID
+	return replacement, replaced, workflowProfileSnapshotForStep(task, step).OwnStepProfile(step.ID, step.AgentProfileID)
+}
+
+// workflowDefaultProfileForTask resolves the workflow default for routing. A
+// pinned task uses its recorded default instead of reading live settings for
+// the steps present at capture; a new step still inherits the pinned default.
+func (s *Service) workflowDefaultProfileForTask(ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep) string {
+	if snapshot := workflowProfileSnapshotForStep(task, step); snapshot != nil {
+		return strings.TrimSpace(snapshot.DefaultProfileID)
+	}
+	return s.workflowDefaultProfile(ctx, step)
 }
 
 // completingEntryKeepsCurrentSession reports whether entering a completing
@@ -3453,10 +3477,10 @@ func (s *Service) completingEntryKeepsCurrentSession(
 	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
 ) (bool, error) {
 	if task == nil || step == nil || !step.CompleteTaskOnEnter ||
-		step.SessionTarget != nil || step.AgentProfileID != "" || len(step.Events.OnEnter) > 0 {
+		step.SessionTarget != nil || len(step.Events.OnEnter) > 0 {
 		return false, nil
 	}
-	if _, replaced, _ := s.stepProfileInputs(task, step); replaced {
+	if replacement, replaced, own := s.stepProfileInputs(task, step); replaced || own != "" || replacement != "" {
 		return false, nil
 	}
 	return s.workflowStepCompletesTaskOnEnter(ctx, step)
@@ -3481,16 +3505,51 @@ func (s *Service) workflowStepCompletesTaskOnEnter(
 	return wfmodels.CompletesTaskOnEnter(step, nextStep), nil
 }
 
-// resolveStepAgentProfileForTask applies a task's fixed-step substitution
-// before the ordinary workflow profile resolution. Explicit session targets
-// remain authoritative and therefore never consult this map.
+// Sources of a resolved step profile, reported in routing logs.
+const (
+	stepProfileSourceNone          = "none"
+	stepProfileSourceChoice        = "choice"
+	stepProfileSourcePinnedStep    = "pinned_step"
+	stepProfileSourcePinnedDefault = "pinned_default"
+	stepProfileSourceLive          = "live"
+)
+
+// resolveStepAgentProfileForTask applies the single routing order shared by
+// every task-aware path: explicit task choice, pinned step or pinned default,
+// then live settings for unpinned tasks and steps added after capture.
+// Explicit session targets remain authoritative and never consult this order.
 func (s *Service) resolveStepAgentProfileForTask(ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep) string {
-	if task != nil && step != nil && step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
-		if replacement, ok := task.WorkflowAgentOverrides.ReplacementFor(task.WorkflowID, step.ID); ok {
-			return replacement
-		}
+	profileID, source := s.resolveStepAgentProfileForTaskWithSource(ctx, task, step)
+	if s.logger != nil && task != nil && step != nil {
+		s.logger.Debug("resolved workflow step agent profile",
+			zap.String("task_id", task.ID),
+			zap.String("step_id", step.ID),
+			zap.String("source", source))
 	}
-	return s.resolveStepAgentProfile(ctx, step)
+	return profileID
+}
+
+func (s *Service) resolveStepAgentProfileForTaskWithSource(
+	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
+) (string, string) {
+	if step == nil || step.SessionTarget != nil {
+		return "", stepProfileSourceNone
+	}
+	if replacement, replaced, _ := s.stepProfileInputs(task, step); replaced {
+		return replacement, stepProfileSourceChoice
+	}
+	snapshot := workflowProfileSnapshotForStep(task, step)
+	if snapshot == nil {
+		return s.resolveStepAgentProfile(ctx, step), stepProfileSourceLive
+	}
+	own := snapshot.OwnStepProfile(step.ID, step.AgentProfileID)
+	if own == "" {
+		return strings.TrimSpace(snapshot.DefaultProfileID), stepProfileSourcePinnedDefault
+	}
+	if _, recorded := snapshot.StepProfile(step.ID); !recorded {
+		return own, stepProfileSourceLive
+	}
+	return own, stepProfileSourcePinnedStep
 }
 
 func (s *Service) resolveStepAgentProfileForTaskID(ctx context.Context, taskID string, step *wfmodels.WorkflowStep) (string, error) {

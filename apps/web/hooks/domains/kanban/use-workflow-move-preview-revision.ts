@@ -91,6 +91,18 @@ function projectWorkflowAgentOverrides(task: PreviewRevisionTask) {
   };
 }
 
+function projectWorkflowProfileSnapshot(task: PreviewRevisionTask) {
+  const snapshot = task.workflowProfileSnapshot;
+  if (!snapshot) return undefined;
+  return {
+    workflow_id: snapshot.workflow_id,
+    default_profile_id: snapshot.default_profile_id ?? "",
+    steps: [...(snapshot.steps ?? [])]
+      .sort((left, right) => left.step_id.localeCompare(right.step_id))
+      .map((step) => ({ step_id: step.step_id, profile_id: step.profile_id ?? "" })),
+  };
+}
+
 function projectTask(task: PreviewRevisionTask) {
   return {
     id: task.id,
@@ -102,6 +114,7 @@ function projectTask(task: PreviewRevisionTask) {
     archived: task.isArchived === true,
     metadata: projectRecord(task.metadata, TASK_METADATA_KEYS),
     workflow_agent_overrides: projectWorkflowAgentOverrides(task),
+    workflow_profile_snapshot: projectWorkflowProfileSnapshot(task),
   };
 }
 
@@ -278,6 +291,11 @@ function addProfileId(profileIds: Set<string>, profileId: unknown) {
 function addTaskProfileIds(profileIds: Set<string>, task: PreviewRevisionTask) {
   addProfileId(profileIds, task.metadata?.agent_profile_id);
   addProfileId(profileIds, profileIdFromMetadata(task.metadata?.workflow_initial_session));
+  const snapshot = task.workflowProfileSnapshot;
+  if (snapshot && snapshot.workflow_id === task.workflowId) {
+    addProfileId(profileIds, snapshot.default_profile_id);
+    (snapshot.steps ?? []).forEach((step) => addProfileId(profileIds, step.profile_id));
+  }
   const overrides = task.workflowAgentOverrides;
   if (
     !overrides ||
@@ -456,6 +474,7 @@ export function getWorkflowMovePreviewRevision(
   taskId: string | null | undefined,
   workflowId: string | null | undefined,
   workflowStepId: string | null | undefined,
+  draftProfileId?: string,
 ): string {
   const tasks = matchingTasks(state, taskId);
   const workflowIds = new Set<string>();
@@ -492,6 +511,7 @@ export function getWorkflowMovePreviewRevision(
       left.source.localeCompare(right.source) || left.session.id.localeCompare(right.session.id),
   );
   const profileIds = profileIdsForRevision(tasks, steps, workflows, sessions);
+  addProfileId(profileIds, draftProfileId);
   const profiles = state.agentProfiles.items
     .filter((profile) => profileIds.has(profile.id))
     .sort((left, right) => left.id.localeCompare(right.id))
@@ -528,10 +548,12 @@ export function useWorkflowMovePreviewRevision(
   taskId: string | null | undefined,
   workflowId: string | null | undefined,
   workflowStepId: string | null | undefined,
+  draftProfileId?: string,
 ): string {
   const selector = useCallback(
-    (state: AppState) => getWorkflowMovePreviewRevision(state, taskId, workflowId, workflowStepId),
-    [taskId, workflowId, workflowStepId],
+    (state: AppState) =>
+      getWorkflowMovePreviewRevision(state, taskId, workflowId, workflowStepId, draftProfileId),
+    [taskId, workflowId, workflowStepId, draftProfileId],
   );
   return useAppStore(selector);
 }

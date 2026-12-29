@@ -1,12 +1,15 @@
 import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import {
+  cancelWithoutJobs,
+  exerciseLastJob,
   cleanupWakeupHoldFixture,
   createWakeupHoldFixture,
   createWakeupHoldSignalFiles,
   expectWakeupHoldState,
   fillWakeupHoldDraft,
   openWakeupHoldFixture,
+  recordHoldJob,
   releaseWakeupHoldFixture,
   waitForWakeupHoldPromptDone,
   waitForWakeupHoldFixture,
@@ -73,6 +76,7 @@ test.describe("Wakeup hold controls", () => {
 
     try {
       const session = await openWakeupHoldFixture(testPage, fixture);
+      await recordHoldJob(apiClient, fixture.sessionId, "retry");
       await session.cancelAgentButton().click();
       await expectWakeupHoldState(apiClient, fixture.sessionId, "held");
       await waitForWakeupHoldPromptDone(fixture);
@@ -111,15 +115,7 @@ test.describe("Wakeup hold controls", () => {
     try {
       let session = await openWakeupHoldFixture(testPage, blockedFixture);
       await fillWakeupHoldDraft(session);
-      await session.cancelAgentButton().click();
-      await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "held");
-      const held = testPage.getByTestId("wakeup-hold-held");
-      await expect(held).toBeVisible();
-      await expect(testPage.getByTestId("allow-wakeups-button")).toHaveCount(0);
-      expect((await held.boundingBox())!.height).toBe(24);
-      await expect
-        .poll(async () => (await apiClient.getTaskSession(blockedFixture.sessionId)).session.state)
-        .toBe("WAITING_FOR_INPUT");
+      await cancelWithoutJobs(testPage, apiClient, blockedFixture.sessionId, session);
       await waitForWakeupHoldPromptDone(blockedFixture);
       await expect(session.activeChat()).toContainText("Turn cancelled by user");
       await expect(session.activeChat().locator(".tiptap.ProseMirror")).toHaveText(
@@ -268,9 +264,12 @@ test.describe("Wakeup hold controls", () => {
     try {
       const session = await openWakeupHoldFixture(testPage, allowedFixture);
       await fillWakeupHoldDraft(session);
-      await session.cancelAgentButton().click();
-      await expectWakeupHoldState(apiClient, allowedFixture.sessionId, "held");
+      await exerciseLastJob(testPage, apiClient, allowedFixture.sessionId, session, {
+        capture: prCapture,
+        phone: false,
+      });
       const held = testPage.getByTestId("wakeup-hold-held");
+      expect((await held.boundingBox())!.height).toBe(24);
       await held.focus();
       await testPage.keyboard.press("Enter");
       const popover = testPage.getByTestId("wakeup-hold-popover");

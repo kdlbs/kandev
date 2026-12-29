@@ -106,6 +106,7 @@ export function snapshotToState(snapshot: WorkflowSnapshot): Partial<AppState> {
         workflowStepId,
         identifier: task.identifier,
         workflowAgentOverrides: task.workflow_agent_overrides,
+        workflowProfileSnapshot: task.workflow_profile_snapshot,
         title: task.title,
         description: task.description ?? undefined,
         projection: task.projection === "summary" ? "summary" : "full",

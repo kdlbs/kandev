@@ -25,6 +25,7 @@ import { useDockviewStore } from "@/lib/state/dockview-store";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { COMPOSER_STATUS_ACTION_CLASS } from "../composer-status-item";
 import { BackgroundWorkMobileSurface } from "./background-work-mobile-surface";
+import { WakeupHoldControl } from "./wakeup-hold";
 import { RunningWorkSummary } from "./background-work-summary";
 
 type BackgroundWorkChipProps = {
@@ -68,15 +69,31 @@ const BackgroundWorkTrigger = forwardRef<HTMLButtonElement, TriggerButtonProps>(
   },
 );
 
-function SessionBackgroundWork({
+function SessionBackgroundWork(props: BackgroundWorkChipProps) {
+  const { sessionId, detailActive = true, onRequestComposerFocus } = props;
+  const work = useBackgroundWork(sessionId, { detailActive });
+  return (
+    <>
+      <BackgroundWorkSummary {...props} work={work} />
+      {sessionId && detailActive && (
+        <WakeupHoldControl
+          sessionId={sessionId}
+          hasRunningJobs={work.runningWorkloads.length > 0}
+          onRequestComposerFocus={onRequestComposerFocus}
+        />
+      )}
+    </>
+  );
+}
+
+function BackgroundWorkSummary({
   processDetected,
   sessionId,
-  detailActive = true,
   onRequestComposerFocus,
-}: BackgroundWorkChipProps) {
+  work,
+}: BackgroundWorkChipProps & { work: ReturnType<typeof useBackgroundWork> }) {
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const usesDrawer = isMobile || !isFinePointer;
-  const work = useBackgroundWork(sessionId, { detailActive });
   const count = work.runningWorkloads.length;
   const [open, setOpen] = useState(false);
   const [returnWorkId, setReturnWorkId] = useState<string | undefined>(undefined);

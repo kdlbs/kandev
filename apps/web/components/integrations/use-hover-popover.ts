@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type HoverEvent = { type?: string };
 
@@ -133,6 +133,43 @@ function useHoverRegionHandlers({
   return { onTriggerEnter, onTriggerLeave, onContentEnter, onContentLeave };
 }
 
+function useHoverHoldCallbacks(
+  heldOpen: { current: number },
+  clearClose: () => void,
+  scheduleClose: () => void,
+) {
+  const holdOpen = useCallback(() => {
+    heldOpen.current += 1;
+    clearClose();
+  }, [heldOpen, clearClose]);
+  const releaseOpen = useCallback(() => {
+    heldOpen.current = Math.max(0, heldOpen.current - 1);
+    if (heldOpen.current === 0) scheduleClose();
+  }, [heldOpen, scheduleClose]);
+  return { holdOpen, releaseOpen };
+}
+
+function useHoverOpenReset(
+  controlledOpen: boolean | undefined,
+  clearOpen: () => void,
+  clearClose: () => void,
+  regions: Array<{ current: boolean }>,
+) {
+  useEffect(() => {
+    if (controlledOpen !== false) return;
+    clearRegionPresence(...regions);
+    clearOpen();
+    clearClose();
+  }, [controlledOpen, clearOpen, clearClose, regions]);
+  useEffect(
+    () => () => {
+      clearOpen();
+      clearClose();
+    },
+    [clearOpen, clearClose],
+  );
+}
+
 /**
  * Provider-neutral hover lifecycle for portalled popovers.
  *
@@ -162,6 +199,7 @@ export function useHoverPopover({
   const triggerFocused = useRef(false);
   const overContent = useRef(false);
   const contentFocused = useRef(false);
+  const heldOpen = useRef(0);
 
   const clearOpen = useCallback(() => {
     if (openTimer.current) {
@@ -182,7 +220,10 @@ export function useHoverPopover({
     clearClose();
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null;
-      if (!hasRegionPresence(overTrigger, triggerFocused, overContent, contentFocused)) {
+      if (
+        heldOpen.current === 0 &&
+        !hasRegionPresence(overTrigger, triggerFocused, overContent, contentFocused)
+      ) {
         setOpen(false);
       }
     }, closeDelayMs);
@@ -209,6 +250,8 @@ export function useHoverPopover({
     },
   );
 
+  const { holdOpen, releaseOpen } = useHoverHoldCallbacks(heldOpen, clearClose, scheduleClose);
+
   const onOpenChange = useCallback(
     (next: boolean) => {
       if (next) {
@@ -224,20 +267,12 @@ export function useHoverPopover({
     [clearOpen, clearClose, setOpen],
   );
 
-  useEffect(() => {
-    if (controlledOpen !== false) return;
-    clearRegionPresence(overTrigger, triggerFocused, overContent, contentFocused);
-    clearOpen();
-    clearClose();
-  }, [controlledOpen, clearOpen, clearClose]);
-
-  useEffect(
-    () => () => {
-      clearOpen();
-      clearClose();
-    },
-    [clearOpen, clearClose],
+  // A new array on each render would rerun the reset and cancel a pending open.
+  const regions = useMemo(
+    () => [overTrigger, triggerFocused, overContent, contentFocused],
+    [overTrigger, triggerFocused, overContent, contentFocused],
   );
+  useHoverOpenReset(controlledOpen, clearOpen, clearClose, regions);
 
   return {
     open,
@@ -246,5 +281,7 @@ export function useHoverPopover({
     onTriggerLeave,
     onContentEnter,
     onContentLeave,
+    holdOpen,
+    releaseOpen,
   };
 }

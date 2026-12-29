@@ -253,8 +253,9 @@ func TestStartTask_CurrentStepPromptRetainsDirectPromptWhenStoredStepLookupFails
 	messages := &mockMessageCreator{}
 	service.messageCreator = messages
 	lookupErr := errors.New("temporary workflow step lookup failure")
-	// The project admission and Office checks must succeed before the omitted-step lookup.
-	const currentStepRead = 5
+	// Project admission, profile capture and resolution, and the Office check
+	// must succeed before the omitted-step lookup.
+	const currentStepRead = 8
 	failingRepo := &currentStepPromptLookupFailureRepository{
 		Repository: repo, failOnRead: currentStepRead, err: lookupErr,
 	}

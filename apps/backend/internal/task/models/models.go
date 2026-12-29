@@ -1628,12 +1628,19 @@ type Task struct {
 	// WorkflowAgentOverrides is scoped to WorkflowID and expands the grouped
 	// create choice into fixed step bindings. It is nil for ordinary tasks.
 	WorkflowAgentOverrides *WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
-	Title                  string                  `json:"title"`
-	Description            string                  `json:"description"`
-	FlagNote               string                  `json:"flag_note"`
-	State                  v1.TaskState            `json:"state"`
-	Priority               string                  `json:"priority"`
-	Position               int                     `json:"position"` // Order within workflow step
+	// WorkflowProfileSnapshot is the task-owned routing record captured at the
+	// first admitted agent start. Nil means the task stays on live settings.
+	WorkflowProfileSnapshot *WorkflowProfileSnapshot `json:"workflow_profile_snapshot,omitempty"`
+	// WorkflowProfilePinning is the durable capture eligibility: "eligible",
+	// "live", or empty for an unclassified legacy row. It is internal state and
+	// never serialized to clients.
+	WorkflowProfilePinning string       `json:"-"`
+	Title                  string       `json:"title"`
+	Description            string       `json:"description"`
+	FlagNote               string       `json:"flag_note"`
+	State                  v1.TaskState `json:"state"`
+	Priority               string       `json:"priority"`
+	Position               int          `json:"position"` // Order within workflow step
 	// WIPAdmitted indicates whether this task consumes an active slot in its
 	// current workflow step. Queued tasks remain visible but do not consume the
 	// destination step's WIP capacity.

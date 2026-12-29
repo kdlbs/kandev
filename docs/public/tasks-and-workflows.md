@@ -113,8 +113,8 @@ Workflow position and runtime state differ. Moving a task changes its step. It d
 
 **Before a move:**
 
-- The preview shows the session, effective model, context reset, and prompt options for the destination.
-- Use the info button or expand the step row for full transition details. The condensed top bar shows **Move here** beside each eligible step.
+- The preview shows one outcome line for the session behavior and effective agent. Open the info control for session, profile, model, and dispatch details; expanding move options does not open those details.
+- The condensed top bar shows **Move here** beside each eligible step. Open its options for the task-only agent choice and one-time entry details.
 - The preview can change while a turn runs or another session becomes available. **Move here** checks routing, permissions, WIP, and session state again.
 
 **After a move:**
@@ -133,11 +133,22 @@ Normal **Move here** and next-step actions use the destination step's saved defa
 
 | Option               | Effect                                                                                                                         |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Agent**            | Chooses another compatible agent for this task's destination step. This choice stays with the task.                            |
 | **Reset context**    | Adds a reset. It cannot remove a reset required by the destination step.                                                       |
 | **Instructions**     | Adds one instruction block after the destination prompt.                                                                       |
 | **Skip step prompt** | Suppresses the destination prompt and task-description fallback. Without instructions, the task moves without starting a turn. |
 
-For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, choose **Workflow step**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps your instructions so you can retry. On touch devices, move options open in a bottom drawer.
+The **Agent** picker appears for a step that selects its own agent or uses the workflow default. It lists **Workflow default** first with the task's baseline profile, then compatible profiles; incompatible profiles are omitted. Choosing another profile marks it **Only for this task**. The first item resets a saved choice; an untouched picker keeps one. A step that continues another session has no picker because its session target is authoritative. **Instructions** sits below the picker. **Reset context** and **Skip step prompt** open under **More options**. These three apply only to that entry.
+
+### Pinned workflow agents
+
+At a task's first admitted agent start, Kandev records the workflow default profile and the profile of each fixed-profile step. Later edits to agent profiles in workflow settings do not change the agents of tasks that already started. Prompt edits, step order, automation, session targets, and step start or end behavior still reach those tasks; a step added later uses its current profile, then the pinned default.
+
+Tasks that have not started an agent keep following current workflow settings. This includes backlog tasks, tasks waiting for capacity, and tasks that started before profile pinning was installed. Office tasks also follow current settings.
+
+When a pinned profile is deleted, disabled, or incompatible with the task's executor, Kandev reports a profile error instead of silently using another agent. Choose a compatible **Agent** for that destination step while moving, or change the task's workflow. Choosing a new profile creates a task-only choice, and later steps that continue that session reuse the chosen profile. On a pinned task, changing workflows records the destination workflow's current profiles.
+
+For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, choose **Workflow step**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps the form open with your choices and shows the reason, so you can retry. On touch devices, move options open in a bottom drawer.
 
 Moves keep the normal reachability, authorization, WIP, archive, workspace, and active-session rules. A move waits for a running agent to finish, and its options survive queueing and backend restarts. Instructions require an active target session or a destination that auto-starts an agent. Pull-request draft and review status use the PR step's automation. For the agent tool contract, see [Automation and MCP](automation-and-mcp.md#task-mcp).
 

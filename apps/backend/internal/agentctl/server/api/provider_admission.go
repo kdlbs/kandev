@@ -14,6 +14,7 @@ const agentActionCancel = "agent.cancel"
 const providerReasonKey = "reason"
 const agentActionBackgroundProbe = "agent.background.probe"
 const agentActionReplacementProbe = "agent.replacement.probe"
+const agentActionBackgroundBlock = "agent.background.block_requests"
 
 func (s *Server) providerAdmissionMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -30,7 +31,7 @@ func (s *Server) providerAdmissionMiddleware() gin.HandlerFunc {
 func providerActionNeedsAdmission(action string) bool {
 	switch action {
 	case agentActionStderr, agentActionListPermissions, "agent.permissions.cancel", agentActionCancel,
-		agentActionBackgroundProbe, agentActionReplacementProbe, "agent.auth.status":
+		agentActionBackgroundProbe, agentActionReplacementProbe, agentActionBackgroundBlock, "agent.auth.status":
 		return false
 	default:
 		return true
