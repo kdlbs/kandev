@@ -5,7 +5,7 @@ import type { ApiClient } from "./api-client";
 import type { SeedData } from "../fixtures/test-base";
 import { SessionPage } from "../pages/session-page";
 import { openComposerMCP, openMCPComposerCustomization } from "./mcp-composer";
-import type { MCPSessionApplyState } from "../../lib/types/http-mcp";
+import type { MCPSelectionResponse, MCPSessionApplyState } from "../../lib/types/http-mcp";
 import { expectMCPSectionHierarchy } from "./mcp-customization-hierarchy";
 import { expectMCPInheritanceBadges } from "./mcp-inheritance-badges";
 import { expectMCPCustomizationScrolling } from "./mcp-customization-scrolling";
@@ -106,6 +106,9 @@ export async function checkMCPStatusClarity({
     }
     await openComposerMCP(page);
     const explorer = page.getByTestId("mcp-server-explorer");
+    await expect(explorer.getByTestId("mcp-server-row-kandev")).toContainText(
+      "Tools loaded for this agent.",
+    );
     await expect(explorer.getByTestId("mcp-server-row-clarity-1")).toContainText("Not available");
     await expect(explorer.getByTestId("mcp-server-row-clarity-1")).toContainText(
       "This agent does not support HTTP MCP servers.",
@@ -160,7 +163,12 @@ export async function checkMCPStatusClarity({
     await expect(explorer.getByRole("checkbox")).toBeChecked();
     await explorer.getByTestId("mcp-explorer-close").click();
 
-    await checkSavedReports(page, session, task.session_id, mobile);
+    const savedSelection = await apiClient.getMCPSelections(
+      "task_session",
+      task.session_id,
+      seedData.workspaceId,
+    );
+    await checkSavedReports(page, session, savedSelection, mobile);
   } finally {
     for (const previous of previousOrigins.reverse())
       await apiClient.replaceMCPSelections(
@@ -210,28 +218,29 @@ async function checkWrappedTooltipAlignment(tooltip: Locator) {
 async function checkSavedReports(
   page: Page,
   session: SessionPage,
-  sessionId: string,
+  savedSelection: MCPSelectionResponse,
   mobile: boolean,
 ) {
   const trigger = page.getByTestId("mcp-status-trigger");
   const explorer = page.getByTestId("mcp-server-explorer");
+  const unverifiedServer = explorer.getByTestId("mcp-server-row-clarity-0");
+  const sessionId = savedSelection.owner_id;
   // Controlled application reports cover states this mock cannot naturally emit.
   let reportState: MCPSessionApplyState = "pending_idle";
   const url = `**/api/v1/task-sessions/${sessionId}/mcp-selections*`;
   const handler = async (route: Route) => {
     if (route.request().method() !== "GET") return route.continue();
     const apply_state = reportState;
-    const response = await route.fetch();
-    const body = await response.json();
-    body.mcp_state = {
-      desired_revision: 3,
-      applied_revision: apply_state === "applied" ? 3 : 1,
-      apply_state,
-    };
     await route.fulfill({
-      response,
-      json: body,
-      headers: { ...response.headers(), "x-kandev-e2e-report": apply_state },
+      json: {
+        ...savedSelection,
+        mcp_state: {
+          desired_revision: 3,
+          applied_revision: apply_state === "applied" ? 3 : 1,
+          apply_state,
+        },
+      },
+      headers: { "x-kandev-e2e-report": apply_state },
     });
   };
   await page.route(url, handler);
@@ -300,13 +309,14 @@ async function checkSavedReports(
         await expect(explorer).toContainText(HEADLINES[apply_state]);
       }
       await expect(explorer).toContainText("Current agent");
-      // The mock reuses its MCP client after reconnect and reports only delivery
-      // for the new attempt. Active evidence was checked before customization.
-      await expect(explorer.getByTestId("mcp-server-row-kandev")).toContainText(
+      // The inherited third-party server has no observed tool connection.
+      await expect(unverifiedServer).toContainText(
         "Configuration sent to the agent. The connection has not been verified.",
       );
-      await expectNeutralMCPEvidence(explorer.getByTestId("mcp-server-row-kandev"));
-      if (apply_state === "pending_idle") await captureNeutralMCPEvidence(page, mobile);
+      await expectNeutralMCPEvidence(unverifiedServer);
+      if (apply_state === "pending_idle") {
+        await captureNeutralMCPEvidence(page, mobile, unverifiedServer);
+      }
       await explorer.getByTestId("mcp-explorer-close").click();
       if (!mobile) await expect(trigger).toBeFocused();
     }
