@@ -255,7 +255,7 @@ git diff --check
     "id": "pull-skips-blocked",
     "attempt": 3,
     "revision": "303351a2ab + review fixes working tree",
-    "digest": "",
+    "digest": "6e0552d596277e0a1b7db7bb6db7dcfb5457b68b400a1b4e1ad7487c72fa417f",
     "proof_kind": "local",
     "observed": "The focused queue, feeder, manual move and transactional recheck tests pass after the pull refactoring. The HTTP probe was not repeated.",
     "commands": [
@@ -274,7 +274,7 @@ git diff --check
     "id": "resolution-admits",
     "attempt": 3,
     "revision": "303351a2ab + review fixes working tree",
-    "digest": "",
+    "digest": "6e0552d596277e0a1b7db7bb6db7dcfb5457b68b400a1b4e1ad7487c72fa417f",
     "proof_kind": "local",
     "observed": "The chain, saved start, concurrency and startup tests pass after the pull refactoring. The HTTP probe was not repeated.",
     "commands": [
@@ -293,7 +293,7 @@ git diff --check
     "id": "dependency-pull-edge-cases",
     "attempt": 2,
     "revision": "303351a2ab + review fixes working tree",
-    "digest": "",
+    "digest": "6e0552d596277e0a1b7db7bb6db7dcfb5457b68b400a1b4e1ad7487c72fa417f",
     "proof_kind": "local",
     "observed": "A failed dependency read inside a pull and a failed admission without a saved start are retried. A manually unblocked task leaves an auto-start feeder through both pull paths. All three cases failed before the fix.",
     "commands": [
