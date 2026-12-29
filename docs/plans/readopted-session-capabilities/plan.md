@@ -90,8 +90,10 @@ AC-TASKS-STEP-AUTHORITY-001.2: `apps/web/e2e/tests/workflow/workflow-readopted-c
 - Agentctl API and client checks passed.
 - A Chromium setup attempt timed out because the fixture had not saved the step prompt. After the fixture saved it through the step update endpoint, the restart journey passed with one automatic completion transition.
 
+- Review follow-up verified the first turn completed before restarting, exercised the workflow move from the browser, and confirmed Done again after reload. The authenticated API test also checked explicit declines and both positive capability flags.
+
 ## Risks
 
-- An agentctl process that survives an upgrade to this fix does not report the values. Its prompts stay held, now as `unverified`, until its agent is relaunched.
+- An agentctl process that survives an upgrade to this fix does not report the values. Its automatic prompts can be held as `unverified`. Relaunching updates the agentctl for later attachment attempts. Use Send Now or move the task manually to recover from an existing hold.
 - Load-only agents now restart their process on the first routed prompt after re-adoption. The existing workload probe still prevents a restart while work is live.
 - The E2E case depends on agent survival, which is off by default and unavailable on Windows.

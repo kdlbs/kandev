@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "../../fixtures/test-base";
+import type { ApiClient } from "../../helpers/api-client";
 import { getMockAgentId } from "../../helpers/mock-agent";
 import { SessionPage } from "../../pages/session-page";
 import { waitForWorkflowProfileSession } from "./workflow-agent-switch-helpers";
@@ -23,6 +24,23 @@ async function readPromptTrace(path: string, marker: string) {
   );
   if (!prompt) throw new Error(`Mock ACP trace has no prompt for ${marker}`);
   return prompt;
+}
+
+async function waitForCompletedReply(apiClient: ApiClient, sessionId: string, marker: string) {
+  await expect
+    .poll(
+      async () => {
+        const { messages } = await apiClient.listSessionMessages(sessionId);
+        const turnId = messages.find(
+          (message) => message.author_type === "agent" && message.content.includes(marker),
+        )?.turn_id;
+        if (!turnId) return false;
+        const { turns } = await apiClient.listSessionTurns(sessionId);
+        return turns.some((turn) => turn.id === turnId && Boolean(turn.completed_at));
+      },
+      { timeout: 30_000, message: "Initial prompt should finish before restarting the backend" },
+    )
+    .toBe(true);
 }
 
 test("a routed step completes from a surviving load-only conversation after backend restart", async ({
@@ -85,7 +103,7 @@ test("a routed step completes from a surviving load-only conversation after back
     await session.waitForLoad();
     const initialMarker = "Conversation before backend restart";
     await session.sendMessage(`e2e:message(${JSON.stringify(initialMarker)})`);
-    await session.waitForChatIdle({ timeout: 30_000, requireEditable: true });
+    await waitForCompletedReply(apiClient, sessionId, initialMarker);
     const before = await readPromptTrace(tracePath, initialMarker);
     const getExecutionId = async () =>
       (await apiClient.listTaskSessions(task.id)).sessions.find((item) => item.id === sessionId)
@@ -97,7 +115,9 @@ test("a routed step completes from a surviving load-only conversation after back
     expect(await waitForWorkflowProfileSession(apiClient, task.id, profile.id)).toBe(sessionId);
     expect(await getExecutionId()).toBe(executionId);
     expect(() => process.kill(Number(before.process_id), 0)).not.toThrow();
-    await apiClient.moveTask(task.id, workflow.id, working.id);
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.moveToWorkflowStep({ ...working, name: "Working" });
 
     await expect
       .poll(async () => (await apiClient.getTask(task.id)).workflow_step_id, { timeout: 45_000 })
@@ -107,6 +127,9 @@ test("a routed step completes from a surviving load-only conversation after back
     expect(after.session_id).toBe(before.session_id);
     const { history } = await apiClient.listWorkflowHistory(sessionId);
     expect(history?.filter((item) => item.to_step_id === done.id)).toHaveLength(1);
+    await expect(session.stepperStep("Done")).toBeVisible();
+    await testPage.reload();
+    await expect(session.stepperStep("Done")).toBeVisible();
   } finally {
     if (sessionId) {
       await apiClient

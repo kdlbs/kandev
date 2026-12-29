@@ -114,8 +114,8 @@ Before choosing a reattachment path, read the negotiated session capabilities fr
       "ac": ["AC-TASKS-STEP-AUTHORITY-001.2"],
       "owner": "01-read-capabilities",
       "setup": "Enable agent survival. Create Backlog, Working and Done steps. Working targets the initial session and requires the completion signal to move to Done. Finish a prompt in Backlog, then record the native conversation ID and the agent's process ID from the mock ACP trace.",
-      "action": "Restart the backend. Wait until the session is ready. Verify the execution ID against the API and check that the original process is alive. Move the task from Backlog to Working through the API.",
-      "expected": "The Working prompt is dispatched with no hold notice. It reports a new process ID, and the session keeps the recorded native conversation ID. The agent's signal causes exactly one automatic transition, from Working to Done. The manual move is not counted.",
+      "action": "Restart the backend. Wait until the session is ready. Verify the execution ID against the API and check that the original process is alive. Reload the browser after restart and use its workflow control to move the task from Backlog to Working.",
+      "expected": "The Working prompt is dispatched with no hold notice. It reports a new process ID, and the session keeps the recorded native conversation ID. The agent's signal causes exactly one automatic transition, from Working to Done. The browser shows Done before and after reload.",
       "check": "workflow-readopted-completion.spec.ts in the chromium project",
       "surfaces": []
     }
@@ -246,6 +246,96 @@ None.
       "~/.cache/kdev-control/runs/readopted-session-capabilities/chromium.log": "11fe63d495dd881c8932f702dc6f0b685de02207de96726c802b49a89b1cd87b"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "readopted-attach",
+    "attempt": 2,
+    "revision": "e9f295c311e7b2e807a6376d99517c24583e7870 with review corrections",
+    "digest": "dc3651b2850dd22bea3d7f94094adf49d1d31b63be9387f6dd0fb34f0a9ebcd2",
+    "observed": "Load-only rebound on a fresh process after probing. Resume attached two turns in place using one association read.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/lifecycle-fixup.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/lifecycle-fixup.log": "57aced8a37017279ecb98361a31c565f7300ac791162a34937225ab6f30fe292"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the affected checks after the review corrections."
+  },
+  {
+    "id": "unknown-capabilities",
+    "attempt": 2,
+    "revision": "e9f295c311e7b2e807a6376d99517c24583e7870 with review corrections",
+    "digest": "dc3651b2850dd22bea3d7f94094adf49d1d31b63be9387f6dd0fb34f0a9ebcd2",
+    "observed": "Missing, mismatched and unavailable evidence produced unverified. Verified retries attached without restarting.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/lifecycle-fixup.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/lifecycle-fixup.log": "57aced8a37017279ecb98361a31c565f7300ac791162a34937225ab6f30fe292"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the affected checks after the review corrections."
+  },
+  {
+    "id": "no-path",
+    "attempt": 2,
+    "revision": "e9f295c311e7b2e807a6376d99517c24583e7870 with review corrections",
+    "digest": "dc3651b2850dd22bea3d7f94094adf49d1d31b63be9387f6dd0fb34f0a9ebcd2",
+    "observed": "Known declines and incompatible Codex and Droid runtime policies produced unsupported without a stop.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/lifecycle-fixup.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/lifecycle-fixup.log": "57aced8a37017279ecb98361a31c565f7300ac791162a34937225ab6f30fe292"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the affected checks after the review corrections."
+  },
+  {
+    "id": "read-count",
+    "attempt": 2,
+    "revision": "e9f295c311e7b2e807a6376d99517c24583e7870 with review corrections",
+    "digest": "dc3651b2850dd22bea3d7f94094adf49d1d31b63be9387f6dd0fb34f0a9ebcd2",
+    "observed": "Verified flags were cached, incomplete evidence was fetched again, and initialized clients retained their normal path.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/lifecycle-fixup.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/lifecycle-fixup.log": "57aced8a37017279ecb98361a31c565f7300ac791162a34937225ab6f30fe292"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the affected checks after the review corrections."
+  },
+  {
+    "id": "agentctl-report",
+    "attempt": 2,
+    "revision": "e9f295c311e7b2e807a6376d99517c24583e7870 with review corrections",
+    "digest": "dc3651b2850dd22bea3d7f94094adf49d1d31b63be9387f6dd0fb34f0a9ebcd2",
+    "observed": "The authenticated router preserved explicit false, omitted unavailable flags and rejected a mixed adapter snapshot. Also verified explicit provider false/false and negotiated load.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/api-fixup.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/api-fixup.log": "944e3f1cfb210e2234ed5ce4e32b0b840986a4a529237a19454d9263d39177d3"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the affected checks after the review corrections."
+  },
+  {
+    "id": "restart-journey",
+    "attempt": 2,
+    "revision": "e9f295c311e7b2e807a6376d99517c24583e7870 with review corrections",
+    "digest": "dc3651b2850dd22bea3d7f94094adf49d1d31b63be9387f6dd0fb34f0a9ebcd2",
+    "observed": "The initial process survived backend restart. The routed prompt loaded the original native session on a replacement process and caused one completion transition. The browser showed Done before and after reload.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/chromium-fixup.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/readopted-session-capabilities/chromium-fixup.log": "ab8422759d3a7cec2692e6057034593abb1ff0d97f098b56bedd78f7963a9acd"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the affected checks after the review corrections."
   }
 ]
 ```

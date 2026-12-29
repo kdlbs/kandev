@@ -60,11 +60,14 @@ func TestAgentSessionAssociationRoundTripsThroughAuthenticatedClient(t *testing.
 			adapter adapter.AgentAdapter
 			want    string
 		}{
-			{"negotiated", &associationCapabilityAdapter{promptErrorAdapter: promptErrorAdapter{sessionID: "native-1"}}, "true/false"},
-			{"declined", &promptErrorAdapter{sessionID: "native-1"}, "false/false"},
+			{"negotiated resume", &associationCapabilityAdapter{promptErrorAdapter: promptErrorAdapter{sessionID: "native-1"}, resume: true}, "true/false"},
+			{"negotiated load", &associationCapabilityAdapter{promptErrorAdapter: promptErrorAdapter{sessionID: "native-1"}, load: true}, "false/true"},
+			{"negotiated decline", &associationCapabilityAdapter{promptErrorAdapter: promptErrorAdapter{sessionID: "native-1"}}, "false/false"},
+			{"no capability provider", &promptErrorAdapter{sessionID: "native-1"}, "false/false"},
 			{"no native session", &associationCapabilityAdapter{}, "absent"},
 			{"replaced during read", &associationCapabilityAdapter{
 				promptErrorAdapter: promptErrorAdapter{sessionID: "native-1"},
+				resume:             true,
 				onRead:             func() { procMgr.SetAdapterForTest(&promptErrorAdapter{sessionID: "native-2"}) },
 			}, "absent"},
 		} {
@@ -103,6 +106,8 @@ func TestAgentSessionAssociationRoundTripsThroughAuthenticatedClient(t *testing.
 
 type associationCapabilityAdapter struct {
 	promptErrorAdapter
+	resume bool
+	load   bool
 	onRead func()
 }
 
@@ -110,7 +115,7 @@ func (a *associationCapabilityAdapter) SupportsSessionResume() bool {
 	if a.onRead != nil {
 		a.onRead()
 	}
-	return true
+	return a.resume
 }
 
-func (*associationCapabilityAdapter) SupportsSessionLoad() bool { return false }
+func (a *associationCapabilityAdapter) SupportsSessionLoad() bool { return a.load }
