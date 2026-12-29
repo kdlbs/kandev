@@ -29,6 +29,8 @@ No profile key reaches that value.
 
 - `docker_memory_limit` from the profile editor to the container request.
 - Renaming the card from "Storage limits" to "Container limits".
+- Editor validation for all four limits, and hints that name each default
+  (AC-EXECUTORS-STORAGE-001.10).
 - The public executor reference.
 
 ### Out of scope
@@ -64,34 +66,25 @@ without changing behavior.
 
 ## ASCII UI preview
 
-UI-01: Desktop profile editor (AC-EXECUTORS-STORAGE-001.8). Entry: Settings >
-Executors > a Docker profile. The card title was "Storage limits".
+UI-01: Desktop profile editor (AC-EXECUTORS-STORAGE-001.8, 001.10). Entry:
+Settings > Executors > a Docker profile. The card title was "Storage limits".
 
 ```text
 Container limits
-Memory limit             [       ]    Example: 10g      <- new
-Temporary storage (/tmp) [       ]    Example: 2g
-Maximum log file size    [       ]    Example: 100m
-Maximum log files        [       ]    Example: 3
-Blank fields use agent, Docker, or image defaults. Applies to new containers.
+Memory limit             [ lots          ]
+                         Enter a size such as 10g.          <- invalid
+In-memory /tmp size      [ Image default ]
+                         For example 2g
+Maximum log file size    [ Docker default]
+                         For example 100m
+Maximum log files        [ Docker default]
+                         For example 3. Needs a maximum log file size.
 
-                         [Reset]   [Save changes]
+       Fix the container limits to save.  [Reset]  [Save changes: disabled]
 ```
 
-UI-02: Phone profile editor, same page.
-
-```text
-Container limits
-Memory limit
-[ Example: 10g             ]    <- new
-In-memory temporary storage (/tmp)
-[ Example: 2g              ]
-...
-[Reset]    [Save changes]
-```
-
-The page scrolls; Reset and Save changes stay in the existing floating region.
-Field order, blank behavior and reachability are required. Spacing is illustrative.
+UI-02: The phone editor stacks each label, field and hint in the same order.
+The page scrolls; Reset and Save stay in the existing floating region.
 
 ## Tests
 
@@ -100,6 +93,7 @@ Field order, blank behavior and reachability are required. Spacing is illustrati
 | 001.4, 001.9 | `container_storage_bounds_test.go`: `TestBuildDockerContainerConfigCarriesStorageBounds`, `TestBuildDockerContainerConfigRejectsInvalidSizes`, `TestBuildContainerConfigMemoryLimit` |
 | 001.4 (task cannot override) | `executor_state_docker_storage_test.go` |
 | 001.8 | `serialize-executor-config.test.ts`, `executor-profile-reset.test.tsx` |
+| 001.10 | `docker-storage-validation.test.ts`, `profile-edit-form-helpers.test.ts`, both E2E specs |
 | 001.3 | Unchanged reconnect path; existing Docker reconnect tests |
 
 ## E2E tests

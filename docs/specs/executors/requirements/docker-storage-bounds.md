@@ -52,6 +52,11 @@ lets them manage disk use and choose where temporary files are stored.
   absent value keeps the agent definition's limit. A nonblank value that Kandev
   cannot read as a positive byte size shall fail a fresh launch with an error
   that identifies the setting.
+- **AC-EXECUTORS-STORAGE-001.10:** While a profile editor holds a value the
+  launch cannot use (a size that is not a positive byte size, or a log file
+  count that is not a whole number of at least 1), the field shall say what to
+  enter and saving shall be unavailable. A blank field shall show which default
+  applies and give an example value.
 
 ## Exclusions
 

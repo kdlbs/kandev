@@ -24,7 +24,14 @@ test.describe("Docker profile storage limits", () => {
         await expect(memoryLimit).toHaveValue("");
         await expect(tmpSize).toBeVisible();
         await expect(tmpSize).toHaveValue("");
+        await memoryLimit.fill("lots");
+        await expect(memoryLimit).toHaveAttribute("aria-invalid", "true");
+        await expect(testPage.locator("#docker-memory-limit-help")).toContainText("10g");
+        await expect(
+          testPage.getByTestId("settings-floating-save").getByRole("button", { name: /save/i }),
+        ).toBeDisabled();
         await memoryLimit.fill("10g");
+        await expect(memoryLimit).toHaveAttribute("aria-invalid", "false");
         await tmpSize.fill("2g");
         await logMaxSize.fill("100m");
         await logMaxFiles.fill("3");
@@ -53,7 +60,7 @@ test.describe("Docker profile storage limits", () => {
           .locator('[data-settings-dirty-level="card"]')
           .filter({ has: memoryLimit });
         await limitsCard.scrollIntoViewIfNeeded();
-        await prCapture.screenshot("docker-container-limits", {
+        await prCapture.screenshot(`docker-container-limits-${type}`, {
           caption: "Container limits card saves and reloads memory, /tmp and log limits",
           locator: limitsCard,
         });

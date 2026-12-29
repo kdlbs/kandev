@@ -37,6 +37,10 @@ test.describe("Docker profile storage limits on mobile", () => {
         await expect(memoryLimit).toHaveValue("10g");
         await expect(tmpSize).toHaveValue("2g");
 
+        await memoryLimit.fill("lots");
+        await expect(memoryLimit).toHaveAttribute("aria-invalid", "true");
+        await expect(floatingSave.getByRole("button", { name: /save/i })).toBeDisabled();
+        await expectNoHorizontalOverflow(testPage);
         await memoryLimit.fill("12g");
         await logMaxSize.fill("150m");
         const save = floatingSave.getByRole("button", { name: "Save changes" });
@@ -61,7 +65,7 @@ test.describe("Docker profile storage limits on mobile", () => {
           .locator('[data-settings-dirty-level="card"]')
           .filter({ has: memoryLimit });
         await limitsCard.scrollIntoViewIfNeeded();
-        await prCapture.screenshot("mobile-docker-container-limits", {
+        await prCapture.screenshot(`mobile-docker-container-limits-${type}`, {
           caption: "Phone Container limits card saves memory, /tmp and log limits without overflow",
           locator: limitsCard,
         });

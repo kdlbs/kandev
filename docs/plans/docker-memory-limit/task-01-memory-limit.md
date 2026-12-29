@@ -14,6 +14,7 @@ acceptance_criteria:
   - AC-EXECUTORS-STORAGE-001.4
   - AC-EXECUTORS-STORAGE-001.8
   - AC-EXECUTORS-STORAGE-001.9
+  - AC-EXECUTORS-STORAGE-001.10
 system_design:
   - ../../specs/executors/system-design/docker-storage-bounds.md
 ---
@@ -30,6 +31,7 @@ containers. Carry the setting from the profile editor to the container request.
 
 - Backend key, parsing, authority and container request.
 - Form state, serializer, card, copy in all locales, and the public reference.
+- Field validation that blocks saving, and default and example hints.
 - The test gaps listed in the [plan](plan.md#technical-approach).
 
 ## Out of scope
@@ -46,33 +48,18 @@ containers. Carry the setting from the profile editor to the container request.
 ## ASCII UI preview
 
 UI-01 and UI-02 from the [plan](plan.md#ascii-ui-preview)
-(AC-EXECUTORS-STORAGE-001.8):
+(AC-EXECUTORS-STORAGE-001.8, 001.10):
 
 ```text
-Container limits
-Memory limit             [       ]    Example: 10g      <- new
-Temporary storage (/tmp) [       ]    Example: 2g
-Maximum log file size    [       ]    Example: 100m
-Maximum log files        [       ]    Example: 3
-Blank fields use agent, Docker, or image defaults. Applies to new containers.
-
-                         [Reset]   [Save changes]
-```
-
-```text
-Container limits
-Memory limit
-[ Example: 10g             ]    <- new
-In-memory temporary storage (/tmp)
-[ Example: 2g              ]
-...
-[Reset]    [Save changes]
+Memory limit   [ lots          ]
+               Enter a size such as 10g.
+               Fix the container limits to save.  [Reset] [Save: disabled]
 ```
 
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/container.go","apps/backend/internal/agent/runtime/lifecycle/docker_launch.go","apps/backend/internal/agent/runtime/lifecycle/executor_backend.go","apps/backend/internal/agent/runtime/lifecycle/container_storage_bounds_test.go","apps/backend/internal/orchestrator/executor/executor_state.go","apps/backend/internal/orchestrator/executor/executor_state_docker_storage_test.go","apps/web/components/settings/plugin-executor-credentials.ts","apps/web/components/settings/profile-edit/docker-storage-limits-card.tsx","apps/web/components/settings/profile-edit/profile-runtime-sections.tsx","apps/web/components/settings/profile-edit/serialize-executor-config.ts","apps/web/components/settings/profile-edit/serialize-executor-config.test.ts","apps/web/components/settings/profile-edit/use-docker-storage-form-state.ts","apps/web/components/settings/profile-edit/use-llm-proxy-bindings-state.test.tsx","apps/web/components/settings/profile-edit/executor-profile-reset.test.tsx","apps/web/e2e/tests/settings/docker-storage-limits.spec.ts","apps/web/e2e/tests/settings/mobile-docker-storage-limits.spec.ts","apps/web/e2e/tests/settings/docker-storage-limits-helpers.ts","apps/web/src/locales/en/executors.json","apps/web/src/locales/fr/executors.json","apps/web/src/locales/ja/executors.json","apps/web/src/locales/ko/executors.json","apps/web/src/locales/pseudo/executors.json","apps/web/src/locales/pt-pt/executors.json","apps/web/src/locales/zh-cn/executors.json","apps/web/src/locales/zh-hk/executors.json","apps/web/src/locales/zh-tw/executors.json","docs/public/executors.md"],"scenarios":[{"id":"launch-limit","ac":["AC-EXECUTORS-STORAGE-001.4","AC-EXECUTORS-STORAGE-001.9"],"owner":"01-memory-limit","setup":"Local Docker and Remote Docker launch metadata","action":"build container requests with 10g, blank, invalid, zero and negative values, and with a task-supplied value","expected":"10 GiB, the agent limit, errors naming the setting, and no task override","check":"Go tests in lifecycle and orchestrator/executor","surfaces":[]},{"id":"reconnect-limit","ac":["AC-EXECUTORS-STORAGE-001.3"],"owner":"01-memory-limit","setup":"retained container","action":"run the existing Docker reconnect tests","expected":"the container is reused without a new create request","check":"existing lifecycle reconnect tests","surfaces":[]},{"id":"profile-editor","ac":["AC-EXECUTORS-STORAGE-001.8"],"owner":"01-memory-limit","setup":"both Docker profile types with an unrelated config key","action":"set, reset, save, reload and clear the memory limit","expected":"stored config matches each action and the unrelated key survives","check":"managed Playwright, chromium and mobile-chrome","surfaces":["desktop/card","phone/card"]}]}
+{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/container.go","apps/backend/internal/agent/runtime/lifecycle/docker_launch.go","apps/backend/internal/agent/runtime/lifecycle/executor_backend.go","apps/backend/internal/agent/runtime/lifecycle/container_storage_bounds_test.go","apps/backend/internal/orchestrator/executor/executor_state.go","apps/backend/internal/orchestrator/executor/executor_state_docker_storage_test.go","apps/web/components/settings/plugin-executor-credentials.ts","apps/web/components/settings/profile-edit/docker-storage-limits-card.tsx","apps/web/components/settings/profile-edit/docker-storage-validation.ts","apps/web/components/settings/profile-edit/docker-storage-validation.test.ts","apps/web/components/settings/profile-edit/profile-edit-form-helpers.ts","apps/web/components/settings/profile-edit/profile-edit-form-helpers.test.ts","apps/web/components/settings/profile-edit/profile-runtime-sections.tsx","apps/web/components/settings/profile-edit/serialize-executor-config.ts","apps/web/components/settings/profile-edit/serialize-executor-config.test.ts","apps/web/components/settings/profile-edit/use-docker-storage-form-state.ts","apps/web/components/settings/profile-edit/use-llm-proxy-bindings-state.test.tsx","apps/web/components/settings/profile-edit/executor-profile-reset.test.tsx","apps/web/e2e/tests/settings/docker-storage-limits.spec.ts","apps/web/e2e/tests/settings/mobile-docker-storage-limits.spec.ts","apps/web/e2e/tests/settings/docker-storage-limits-helpers.ts","apps/web/src/locales/en/executors.json","apps/web/src/locales/fr/executors.json","apps/web/src/locales/ja/executors.json","apps/web/src/locales/ko/executors.json","apps/web/src/locales/pseudo/executors.json","apps/web/src/locales/pt-pt/executors.json","apps/web/src/locales/zh-cn/executors.json","apps/web/src/locales/zh-hk/executors.json","apps/web/src/locales/zh-tw/executors.json","docs/public/executors.md"],"scenarios":[{"id":"launch-limit","ac":["AC-EXECUTORS-STORAGE-001.4","AC-EXECUTORS-STORAGE-001.9"],"owner":"01-memory-limit","setup":"Local Docker and Remote Docker launch metadata","action":"build container requests with 10g, blank, invalid, zero and negative values, and with a task-supplied value","expected":"10 GiB, the agent limit, errors naming the setting, and no task override","check":"Go tests in lifecycle and orchestrator/executor","surfaces":[]},{"id":"reconnect-limit","ac":["AC-EXECUTORS-STORAGE-001.3"],"owner":"01-memory-limit","setup":"retained container","action":"run the existing Docker reconnect tests","expected":"the container is reused without a new create request","check":"existing lifecycle reconnect tests","surfaces":[]},{"id":"profile-editor","ac":["AC-EXECUTORS-STORAGE-001.8","AC-EXECUTORS-STORAGE-001.10"],"owner":"01-memory-limit","setup":"both Docker profile types with an unrelated config key","action":"enter an invalid value, then set, reset, save, reload and clear the memory limit","expected":"an invalid value blocks saving with a message; stored config matches each action and the unrelated key survives","check":"managed Playwright, chromium and mobile-chrome","surfaces":["desktop/card","phone/card"]}]}
 ```
 
 ## Verification

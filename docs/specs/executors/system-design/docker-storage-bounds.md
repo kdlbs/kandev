@@ -53,8 +53,14 @@ persistent and profile-authoritative metadata keys, so a task cannot set it.
 Use the canonical Local Docker and Remote Docker profile editor. Add one
 Container limits card after Container networks. Use the existing Settings save
 and discard actions. Trim the four inputs, omit cleared keys, and preserve
-unrelated values in the profile. Use examples to show the expected values and
-explain that the settings apply to new containers.
+unrelated values in the profile. A blank field names the default that applies and shows an
+example below it. The card description states that the limits apply to new
+containers.
+
+The editor checks sizes with the same grammar the backend parses them with, and
+requires a whole number of at least 1 for the file count. An invalid field shows
+its own message and blocks the settings save. The check is a convenience: the
+backend still validates at launch.
 
 Use the existing settings page as the scroll owner. The same field order,
 state, and save action apply on phone. Use full-width fields and the existing
@@ -68,5 +74,6 @@ area. The existing Remote Docker connection setup leads to this profile editor.
 | --- | --- |
 | AC-EXECUTORS-STORAGE-001.3 through .7 and .9 | Fresh launch |
 | AC-EXECUTORS-STORAGE-001.8 | Profile editor |
+| AC-EXECUTORS-STORAGE-001.10 | Profile editor |
 
 [Requirements](../requirements/docker-storage-bounds.md) · [Fix plan](../../../plans/docker-executor-storage-opt-in/plan.md) · [Memory limit plan](../../../plans/docker-memory-limit/plan.md) · [Public reference](../../../public/executors.md#docker-log-and-temporary-storage-limits)

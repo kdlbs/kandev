@@ -99,12 +99,12 @@ Container limit values apply when Kandev creates a Docker container. Existing co
 
 By default, Kandev uses the selected agent definition's memory limit and does not set a logging driver or rotation options. Docker uses the driver and defaults configured for its daemon. Kandev does not add a `/tmp` mount, so the image keeps its own `/tmp` contents and settings.
 
-To set limits, open a Local Docker or Remote Docker profile. Enter values in **Container limits**, then save the profile. Leave a field blank to use the agent, Docker, or image default.
+To set limits, open a Local Docker or Remote Docker profile. Enter values in **Container limits**, then save the profile. Leave a field blank to use the agent, Docker, or image default. The editor does not save a size that is not positive (such as `0` or `lots`) or a file count below 1.
 
 | Profile field | Example | Effect |
 | --- | --- | --- |
 | Memory limit | `10g` | Sets the container memory limit instead of the selected agent definition's limit. |
-| Temporary storage (`/tmp`) | `2g` | Mounts an executable tmpfs at `/tmp` with mode `1777`, `nosuid`, and `nodev`. |
+| In-memory `/tmp` size | `2g` | Mounts an executable tmpfs at `/tmp` with mode `1777`, `nosuid`, and `nodev`. |
 | Maximum log file size | `100m` | Sends Docker the `max-size` log option. |
 | Maximum log files | `3` | Sends Docker the `max-file` log option. |
 
