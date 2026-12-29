@@ -40,8 +40,9 @@ and documentation with the backend.
 - No backend runtime change: Remote Docker workspace projection, retained
   workspace verification, and multi-repository launch behavior already exist.
 - No change to `local` or `local_pc` gating.
-- No change to Remote Docker source rules: host folders and local-only checkout
-  paths remain unsupported for a remote executor.
+- No change to Remote Docker source rules: host folders remain unsupported for a
+  remote executor. A local Git repository still needs a cloneable origin
+  ([kdlbs/kandev#3778](https://github.com/kdlbs/kandev/issues/3778)).
 
 ## Acceptance
 
@@ -65,13 +66,15 @@ pnpm run i18n:check
 
 - RED/GREEN unit evidence: the updated guard test fails against the old guard
   with `multiRepoUnavailableRemoteDocker` and passes with the new supported set.
-- Full-stack Playwright coverage for this UI behavior change remains a follow-up
-  in an environment with the managed runner and backend build prerequisites.
+- Full-stack Playwright coverage is in
+  `apps/web/e2e/tests/remote-docker/remote-docker-multi-repo.spec.ts`. Its
+  managed-runner run is outstanding.
 
 ## Files touched
 
 - `apps/web/components/task-create-dialog-multi-repo-guard.ts`
 - `apps/web/components/task-create-dialog-multi-repo-guard.test.ts`
+- `apps/web/e2e/tests/remote-docker/remote-docker-multi-repo.spec.ts`
 - `apps/web/src/locales/*/common.json`
 - `docs/public/coordination.md`
 - `docs/public/executors.md`

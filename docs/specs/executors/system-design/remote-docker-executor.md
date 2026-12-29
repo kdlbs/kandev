@@ -280,8 +280,10 @@ is not adequate when the daemon is a network hop away.
 ## Source rules
 
 `remote_docker` already reports `RequiresCloneURL() == true`. Source validation
-rejects local Git repositories and arbitrary folders for this executor type,
-matching the documented remote-executor rules.
+rejects arbitrary folders for this executor type. A local Git repository needs a
+cloneable origin. Task creation does not yet reject one without it, so the task
+fails while its prepare script runs
+([kdlbs/kandev#3778](https://github.com/kdlbs/kandev/issues/3778)).
 
 ## Multi-repository tasks
 
@@ -300,7 +302,7 @@ executor set contains `worktree`, `local_docker`, `remote_docker`, `ssh`,
 `sprites`, and `k8s`, so multi-repository drafts keep Remote Docker profiles
 selectable. Local and Local PC remain gated because their initial launch path
 cannot project sibling repositories. The source rules above still exclude host
-folders and local checkout paths.
+folders.
 
 ## Test strategy
 
