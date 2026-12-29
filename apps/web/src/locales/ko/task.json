@@ -785,6 +785,7 @@
   "exitCodeUnavailable": "종료 코드를 사용할 수 없음",
   "exitCodeValue": "종료 코드: {{exitCode}}",
   "exitInspectMode": "검사 모드 종료",
+  "expand": "펼치기",
   "expandLastPrompt": "마지막 프롬프트 펼치기",
   "expandPlan": "계획 펼치기",
   "expandReview": "리뷰 펼치기",

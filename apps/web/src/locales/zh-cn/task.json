@@ -784,6 +784,7 @@
   "exitCodeUnavailable": "退出码不可用",
   "exitCodeValue": "退出码：{{exitCode}}",
   "exitInspectMode": "退出检查模式",
+  "expand": "展开",
   "expandLastPrompt": "展开上一条提示词",
   "expandPlan": "展开计划",
   "expandReview": "展开审阅",

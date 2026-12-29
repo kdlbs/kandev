@@ -805,6 +805,7 @@
   "exitCodeUnavailable": "終了コードは利用できません",
   "exitCodeValue": "終了コード: {{exitCode}}",
   "exitInspectMode": "終了インスペクトモード",
+  "expand": "展開",
   "expandLastPrompt": "最後のプロンプトを展開",
   "expandPlan": "プランを展開",
   "expandReview": "レビューを展開",

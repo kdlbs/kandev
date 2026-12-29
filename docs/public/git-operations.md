@@ -656,7 +656,9 @@ The group follows the Tree or List layout selected for Changes. Tree groups file
 
 Hidden directories, `node_modules`, nested Git repositories, and checkout contents are omitted. Kandev lists up to 500 files. When the limit is reached, the section notes that more files are hidden.
 
-Select a file to open it in the editor. The row menu also offers **Open** and **Move to repository**.
+Select a file to open it in the editor. Right-click a file, or open its row menu, to copy its relative or full path, download it, move it to a repository, or delete it. Right-click a folder or the group heading to copy its path and to expand or collapse folders.
+
+Deleting a file asks for confirmation. These files are not in Git, so Kandev cannot restore a deleted file.
 
 To move a file:
 

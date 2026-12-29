@@ -129,7 +129,8 @@ function ChangesWorkingTreeContext({ props }: { props: ChangesWorkingTreeProps }
         contextKey={props.contextKey}
         focusRequest={props.focusRequest}
         scrollMargin={scrollMargin}
-        bottomPadding={12}
+        // A trailing repository header is collapsed; the next group header follows it flush.
+        bottomPadding={rows.at(-1)?.kind === "repository" ? 0 : 12}
         estimateSize={estimateSize}
         getGroups={(row) => getTimelineGroups(row, groupByRoot)}
         renderRow={(row) =>
