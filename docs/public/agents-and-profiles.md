@@ -192,6 +192,8 @@ shows **Agent stopped** above the message box. Open **Details** for the latest
 finished job, any tool that started before the wakeup was blocked, and whether
 the conversation can resume. A job name is context, not proof it caused the wakeup.
 Select **Resume agent** to continue with one visible message describing the result.
+If Details says the conversation cannot resume, your next message starts a new
+agent conversation.
 
 Close the notice to hide it without resuming the agent or stopping background
 jobs. Dismissal survives reload in this browser when browser storage is available.

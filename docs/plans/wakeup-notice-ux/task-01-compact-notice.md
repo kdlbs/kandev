@@ -299,6 +299,71 @@ Playwright fixtures. Reuse shipped held-wakeup phone Drawer.
         "visual": "Neutral compact presentation, readable text and contained controls."
       }
     }
+  },
+  {
+    "id": "notice-recovery",
+    "attempt": 3,
+    "revision": "b915adfa5ab48d407de4c07fddf39e96a7e70239 (dirty task inputs)",
+    "digest": "d9d5cfdee3bf8760ecf9ccefa09d18ebe0e101ab8f0c98f56ca46b9229857831",
+    "observed": "Scheduled wakeup details now use one cause-specific explanation; public recovery guidance describes the conditional new-conversation path. Focused component tests, typecheck, lint and published docs validation pass.",
+    "evidence": [
+      ".artifacts/evidence/pr-6445-review-copy-followup.txt"
+    ],
+    "sha256": {
+      ".artifacts/evidence/pr-6445-review-copy-followup.txt": "84d2cceca89f544bc1de47df8c436468332154ec16b41d2d7efc6ee543ae9b29",
+      ".artifacts/evidence/wakeup-hold--blocked-desktop.png": "5da08b4b54918012c452ca03a655929e2586561aff0af2fa96cd07c7f24fc0ec",
+      ".artifacts/evidence/wakeup-hold--notice-details-desktop.png": "349128051e6fc2405ee613cb8f8615117f4823e2bb095384cec873ed36d2d707",
+      ".artifacts/evidence/wakeup-hold--notice-dismissed-desktop.png": "e21439e1f0ef24fdfd4151e189f0b6f8608f2617e1477b25a5e41787e061ae6c",
+      ".artifacts/evidence/mobile-wakeup-hold--blocked-phone.png": "b21847a5ec3e6a91a80ad393efdc55aee7b0fe4d762452b2da7364c665f7ba7a",
+      ".artifacts/evidence/mobile-wakeup-hold--notice-details-phone.png": "5052935b3bb03281d984d08cfed7ed3f5e910cea1b9902c38f75a45e8fa72bab",
+      ".artifacts/evidence/mobile-wakeup-hold--notice-dismissed-phone.png": "93d133788a37eeb00a6a4aee3969eeeed8b951da180aef3fa594fa642670ecc9"
+    },
+    "verdict": "pass",
+    "resolution": "Addressed top-level CodeRabbit review findings after the first fixup push.",
+    "review": {
+      "desktop/banner": {
+        "capture": ".artifacts/evidence/wakeup-hold--blocked-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      },
+      "desktop/details": {
+        "capture": ".artifacts/evidence/wakeup-hold--notice-details-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      },
+      "desktop/dismissed": {
+        "capture": ".artifacts/evidence/wakeup-hold--notice-dismissed-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      },
+      "phone/banner": {
+        "capture": ".artifacts/evidence/mobile-wakeup-hold--blocked-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      },
+      "phone/details": {
+        "capture": ".artifacts/evidence/mobile-wakeup-hold--notice-details-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      },
+      "phone/dismissed": {
+        "capture": ".artifacts/evidence/mobile-wakeup-hold--notice-dismissed-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      }
+    }
   }
 ]
 ```

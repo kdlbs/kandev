@@ -211,21 +211,22 @@ describe("WakeupHoldControl", () => {
   });
 });
 
-describe("WakeupHoldControl persisted and phone states", () => {
-  it("labels scheduled wakeups separately from finished jobs", () => {
-    mocks.hold = blockedHold({
-      blocked: {
-        cause: "scheduled_prompt",
-        title: "Scheduled wakeup",
-      },
-    });
-    render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Details" }));
-    expect(screen.getByText("A scheduled wakeup was withheld.")).toBeTruthy();
-    expect(screen.queryByText("Scheduled wakeup", { exact: true })).toBeNull();
+it("labels scheduled wakeups separately from finished jobs", () => {
+  mocks.hold = blockedHold({
+    blocked: {
+      cause: "scheduled_prompt",
+      title: "Scheduled wakeup",
+    },
   });
+  render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
 
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  expect(screen.getByText("A scheduled wakeup was withheld.")).toBeTruthy();
+  expect(screen.queryByText(/Background work tried to continue/)).toBeNull();
+  expect(screen.queryByText("Scheduled wakeup", { exact: true })).toBeNull();
+});
+
+describe("WakeupHoldControl persisted and phone states", () => {
   it("keeps resume status checking available for a persisted claim", async () => {
     mocks.hold = blockedHold({
       resume_requested: true,

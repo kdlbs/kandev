@@ -52,19 +52,14 @@ export function BlockedWakeupNotice({
     }
   }, [dismissed]);
   const resume = (
-    <Button
-      variant="outline"
-      data-testid="resume-agent-button"
-      disabled={action.pending}
-      aria-busy={action.pending}
-      className="text-primary"
-      onClick={() => {
+    <ResumeWakeupButton
+      pending={action.pending}
+      resumeRequested={!!hold.resume_requested}
+      onResume={() => {
         resumeFromDetails.current = dismissed && open && !touch;
         void action.apply("resume");
       }}
-    >
-      {t(hold.resume_requested ? "task:wakeupHoldCheckResumeStatus" : "task:resumeAgent")}
-    </Button>
+    />
   );
   const recovery = (
     <>
@@ -83,7 +78,13 @@ export function BlockedWakeupNotice({
     </Button>
   );
   const details = (
-    <BlockedDetailsSurface touch={touch} open={open} onOpenChange={setOpen} trigger={trigger}>
+    <BlockedDetailsSurface
+      touch={touch}
+      open={open}
+      onOpenChange={setOpen}
+      trigger={trigger}
+      scheduled={hold.blocked?.cause === "scheduled_prompt"}
+    >
       <BlockedWakeupDetails blocked={hold.blocked} />
       {dismissed && !action.failure && (
         <>
@@ -114,6 +115,30 @@ export function BlockedWakeupNotice({
         setDismissed(true);
       }}
     />
+  );
+}
+
+function ResumeWakeupButton({
+  pending,
+  resumeRequested,
+  onResume,
+}: {
+  pending: boolean;
+  resumeRequested: boolean;
+  onResume: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Button
+      variant="outline"
+      data-testid="resume-agent-button"
+      disabled={pending}
+      aria-busy={pending}
+      className="text-primary"
+      onClick={onResume}
+    >
+      {t(resumeRequested ? "task:wakeupHoldCheckResumeStatus" : "task:resumeAgent")}
+    </Button>
   );
 }
 
@@ -194,16 +219,18 @@ function BlockedDetailsSurface({
   onOpenChange,
   trigger,
   children,
+  scheduled,
 }: {
   touch: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trigger: ReactNode;
   children: ReactNode;
+  scheduled: boolean;
 }) {
   const { t } = useTranslation();
   const title = t("task:wakeupHoldBlockedTitle");
-  const help = t("task:wakeupHoldBlockedHelp");
+  const help = t(scheduled ? "task:wakeupHoldScheduledPrompt" : "task:wakeupHoldBlockedHelp");
   if (touch)
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
@@ -263,9 +290,7 @@ function BlockedWakeupJob({
   blocked: NonNullable<ReturnType<typeof readWakeupHold>>["blocked"];
 }) {
   const { t } = useTranslation();
-  if (blocked?.cause === "scheduled_prompt") {
-    return <p className="text-muted-foreground">{t("task:wakeupHoldScheduledPrompt")}</p>;
-  }
+  if (blocked?.cause === "scheduled_prompt") return null;
   if (blocked?.title?.trim()) {
     return (
       <>
