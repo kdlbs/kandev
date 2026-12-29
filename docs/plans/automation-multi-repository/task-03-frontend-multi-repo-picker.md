@@ -207,13 +207,3 @@ finished contract.
 Summary of changes, confirmation the `grep -rnP '\brepositorySelection\b'`
 check returned no matches, exact test/typecheck command output, and a note
 updating `plan.md`'s Wave 2 checkbox and this file's `status` to `done`.
-
-## Amendments
-
-- **2026-12-29:** Remote Docker was added to the shared guard's supported executor
-  set, together with `k8s`, which the guard already supported. The Inputs and
-  Acceptance sections above record the original delivery scope; the current
-  supported set is `worktree`, `local_docker`, `remote_docker`, `ssh`, `sprites`,
-  and `k8s`, and only `local` and `local_pc` remain gated. See
-  `AC-EXECUTORS-REMOTE-DOCKER-001.20` and
-  `AC-OFFICE-AUTOMATIONS-SETTINGS-001.4`.
