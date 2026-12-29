@@ -3841,6 +3841,34 @@ func promotionQueuePredicate(sameStep bool) string {
 		  AND (queued_for_step_id = ? OR queued_for_step_id = '' OR queued_for_step_id IS NULL)`
 }
 
+// recordPromotionTransition writes the ledger row of a promotion and copies its
+// identity to the task. A same-step promotion records no transition.
+func (r *Repository) recordPromotionTransition(
+	ctx context.Context, tx *sql.Tx, task *models.Task,
+	fromWorkflowID, fromStepID, destinationStepID string,
+) (int64, error) {
+	transitionID, err := r.recordStepTransition(ctx, tx, stepTransitionInput{
+		taskID:             task.ID,
+		fromWorkflowID:     fromWorkflowID,
+		fromWorkflowStepID: fromStepID,
+		toWorkflowID:       task.WorkflowID,
+		toWorkflowStepID:   task.WorkflowStepID,
+		occurredAt:         task.UpdatedAt,
+	})
+	if err != nil {
+		return 0, err
+	}
+	task.WorkflowStepTransitionID = transitionID
+	if err := r.pinCrossStepPromotionEntry(ctx, tx, task, fromStepID, destinationStepID, transitionID); err != nil {
+		return 0, err
+	}
+	task.FromWorkflowID, task.FromStepID = "", ""
+	if transitionID != 0 {
+		task.FromWorkflowID, task.FromStepID = fromWorkflowID, fromStepID
+	}
+	return transitionID, nil
+}
+
 func (r *Repository) promoteQueuedTaskIfWorkflowStepHasCapacity(
 	ctx context.Context, task *models.Task,
 	fromStepID, destinationStepID string,
@@ -3898,25 +3926,9 @@ func (r *Repository) promoteQueuedTaskIfWorkflowStepHasCapacity(
 	if err := recordClosure(); err != nil {
 		return false, err
 	}
-	transitionID, err := r.recordStepTransition(ctx, tx, stepTransitionInput{
-		taskID:             task.ID,
-		fromWorkflowID:     fromWorkflowID,
-		fromWorkflowStepID: fromStepID,
-		toWorkflowID:       task.WorkflowID,
-		toWorkflowStepID:   task.WorkflowStepID,
-		occurredAt:         task.UpdatedAt,
-	})
+	transitionID, err := r.recordPromotionTransition(ctx, tx, task, fromWorkflowID, fromStepID, destinationStepID)
 	if err != nil {
 		return false, err
-	}
-	task.WorkflowStepTransitionID = transitionID
-	if err := r.pinCrossStepPromotionEntry(ctx, tx, task, fromStepID, destinationStepID, transitionID); err != nil {
-		return false, err
-	}
-	entryID := formatEntryID(transitionID)
-	task.FromWorkflowID, task.FromStepID = "", ""
-	if transitionID != 0 {
-		task.FromWorkflowID, task.FromStepID = fromWorkflowID, fromStepID
 	}
 	if err := syncRunnerInTx(ctx, tx, r.db.Rebind, task.WorkflowStepID, task.ID, task.AssigneeAgentProfileID); err != nil {
 		return false, err
@@ -3924,7 +3936,7 @@ func (r *Repository) promoteQueuedTaskIfWorkflowStepHasCapacity(
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
-	r.dispatchStepEntry(ctx, task.ID, task.WorkflowID, task.WorkflowStepID, entryID, 0)
+	r.dispatchStepEntry(ctx, task.ID, task.WorkflowID, task.WorkflowStepID, formatEntryID(transitionID), 0)
 	return true, nil
 }
 

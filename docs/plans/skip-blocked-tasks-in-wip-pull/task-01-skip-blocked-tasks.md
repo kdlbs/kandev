@@ -71,6 +71,7 @@ system_design:
     "apps/backend/internal/task/models/public_metadata_test.go",
     "apps/backend/internal/task/repository/sqlite/step_transition_writers_pin_test.go",
     "apps/backend/internal/task/repository/sqlite/task.go",
+    "apps/backend/internal/task/repository/sqlite/task_closure_writers_pin_test.go",
     "apps/backend/internal/task/service/service_dependencies.go",
     "apps/backend/internal/task/service/service_tasks.go",
     "apps/backend/internal/task/service/service_workflow.go",
@@ -307,6 +308,63 @@ git diff --check
     },
     "verdict": "pass",
     "resolution": "Repeated the focused tests after the review fixes."
+  },
+  {
+    "id": "pull-skips-blocked",
+    "attempt": 4,
+    "revision": "rebased on 0615f7a456 + working tree",
+    "digest": "c11cbc3e9ae279208f8ff14cb1e99d7ce090ce26c9d80b7e483bfc5052a434f1",
+    "proof_kind": "local",
+    "observed": "The focused tests pass on the rebased branch, including the promotion and closure writer checks. The HTTP probe was not repeated.",
+    "commands": [
+      "See Verification."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr6400-rebase/regressions.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr6400-rebase/regressions.log": "4ed12f459267e5fd7931760b48858356e6659514410a148c81a1fda2247c39bd"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the focused tests after the rebase."
+  },
+  {
+    "id": "resolution-admits",
+    "attempt": 4,
+    "revision": "rebased on 0615f7a456 + working tree",
+    "digest": "c11cbc3e9ae279208f8ff14cb1e99d7ce090ce26c9d80b7e483bfc5052a434f1",
+    "proof_kind": "local",
+    "observed": "The focused tests pass on the rebased branch, including the promotion and closure writer checks. The HTTP probe was not repeated.",
+    "commands": [
+      "See Verification."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr6400-rebase/regressions.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr6400-rebase/regressions.log": "4ed12f459267e5fd7931760b48858356e6659514410a148c81a1fda2247c39bd"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the focused tests after the rebase."
+  },
+  {
+    "id": "dependency-pull-edge-cases",
+    "attempt": 3,
+    "revision": "rebased on 0615f7a456 + working tree",
+    "digest": "c11cbc3e9ae279208f8ff14cb1e99d7ce090ce26c9d80b7e483bfc5052a434f1",
+    "proof_kind": "local",
+    "observed": "The focused tests pass on the rebased branch, including the promotion and closure writer checks. The HTTP probe was not repeated.",
+    "commands": [
+      "See Verification."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr6400-rebase/regressions.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr6400-rebase/regressions.log": "4ed12f459267e5fd7931760b48858356e6659514410a148c81a1fda2247c39bd"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the focused tests after the rebase."
   }
 ]
 ```
