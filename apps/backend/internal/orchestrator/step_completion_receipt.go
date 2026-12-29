@@ -6,6 +6,7 @@ import (
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	"go.uber.org/zap"
 )
 
@@ -50,4 +51,42 @@ func (s *Service) markStepCompletionBlocked(ctx context.Context, taskID, fromSte
 			zap.String("session_id", guard.SessionID),
 			zap.Error(err))
 	}
+}
+
+// recordMissingSignalOutcome settles the delivery of a turn that ended on a
+// signal-gated step without a matching completion signal. The turn caused no automatic
+// transition. A later signal is evaluated without this turn's delivery effect,
+// so the receipt cannot suppress it.
+//
+// The effect is keyed by turn. It is recorded only for a closed turn, because
+// an open turn can still be completed by a native asynchronous terminal.
+func (s *Service) recordMissingSignalOutcome(
+	ctx context.Context,
+	task *models.Task,
+	session *models.TaskSession,
+	step *wfmodels.WorkflowStep,
+) {
+	effect := workflowEffectFromContext(ctx)
+	if !isBoundAgentDeliveryWorkflowEffect(effect) || effect.SessionID != session.ID ||
+		!s.deliveryTurnClosed(ctx, effect) || s.workflowEntryPromptPendingForStep(ctx, task, step.ID) {
+		return
+	}
+	guarded := workflowEffectFromContext(withWorkflowPolicy(ctx, task, step.UpdatedAt))
+	s.recordDeliveryWorkflowNoOp(ctx, task, guarded, models.DeliveryWorkflowOutcomeNoAutomaticTransition)
+}
+
+func (s *Service) deliveryTurnClosed(ctx context.Context, effect *models.AgentDeliveryEffect) bool {
+	if s.turnService == nil {
+		return false
+	}
+	turn, err := s.turnService.GetTurn(ctx, effect.TurnID)
+	return err == nil && turn != nil && turn.CompletedAt != nil && turn.TaskSessionID == effect.SessionID
+}
+
+// hasPendingStepSignal reports a stored signal for stepID. When matching
+// returns no signal although one is stored, the step entry could not be read
+// and the signal is unverified.
+func hasPendingStepSignal(session *models.TaskSession, stepID string) bool {
+	signal, ok := models.LoadPendingStepSignal(session.Metadata)
+	return ok && signal.StepID == stepID
 }

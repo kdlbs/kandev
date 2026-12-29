@@ -9108,6 +9108,10 @@ func (s *Service) prepareEngineTurnCompletion(
 	}
 	ctx, ownerAllowed := s.withWorkflowSessionOwnerGuardForCompletion(ctx, task, session, currentStep)
 	if !ownerAllowed {
+		if cause != turnCompletionCauseUserCancellation && s.workflowOwnerLacksSignal(ctx, task, session, currentStep) &&
+			!s.sessionHasPendingClarification(ctx, session.ID) {
+			s.recordMissingSignalOutcome(ctx, task, session, currentStep)
+		}
 		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
 		return currentStep, false, ctx
 	}
@@ -9165,6 +9169,9 @@ func (s *Service) allowEngineSignalCompletion(
 			zap.String("task_id", taskID),
 			zap.String("session_id", session.ID),
 			zap.String("step_id", currentStep.ID))
+		if signal != nil || !hasPendingStepSignal(session, currentStep.ID) {
+			s.recordMissingSignalOutcome(ctx, task, session, currentStep)
+		}
 		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
 		return false
 	}
