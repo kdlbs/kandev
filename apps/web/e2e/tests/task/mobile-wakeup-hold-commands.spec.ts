@@ -125,6 +125,7 @@ test("phone can stop only the unreported command while the held session stays id
     await session.expectTerminalHasText("terminal-after-stop");
     await switchMobileTaskView(testPage, "Chat");
     await expect(session.activeChat()).toContainText("Background shell is waiting to finish.");
+    await expect(testPage.getByTestId("wakeup-hold-held")).toBeVisible();
     await expectNoHorizontalOverflow(testPage);
   } finally {
     await cleanupWakeupHoldFixture(fixture);

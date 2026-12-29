@@ -36,7 +36,6 @@ import { PRMergedBanner, PRClosedBanner } from "./pr-archive-banners";
 import { AutopilotChatChip, useTaskAutopilot } from "./task-autopilot-chat-chip";
 import { AgentGoalChip } from "./agent-goal-chip";
 import { BackgroundWorkChip } from "./background-work/background-work-chip";
-import { WakeupHoldControl } from "./background-work/wakeup-hold";
 import { shouldShowProceed } from "./types";
 import { getAgentGoal } from "@/lib/agent-goal";
 import { useComposerDisclosureContext } from "./composer-disclosure";
@@ -448,9 +447,6 @@ export function ChatStatusBar({
           detailActive={detailActive}
           onRequestComposerFocus={onFocusComposer}
         />
-        {sessionId && detailActive && (
-          <WakeupHoldControl sessionId={sessionId} onRequestComposerFocus={onFocusComposer} />
-        )}
         {queueChip}
       </ChatStatusBarActions>
     </div>
