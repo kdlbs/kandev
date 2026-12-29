@@ -49,7 +49,7 @@ cold resume and workspace-only reconstruction. Sessions that already fail with
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/env_preparer.go","apps/backend/internal/agent/runtime/lifecycle/env_preparer_worktree.go","apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/native_workspace_launch_test.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/lifecycle/workspace_profile_slots_promotion.go","apps/backend/internal/agent/runtime/lifecycle/workspace_source_layout.go","apps/backend/internal/backendapp/adapters.go","apps/backend/internal/backendapp/adapters_test.go","apps/backend/internal/orchestrator/executor/executor.go","apps/backend/internal/orchestrator/executor/executor_environment_reuse.go","apps/backend/internal/orchestrator/executor/executor_execute.go","apps/backend/internal/orchestrator/executor/executor_resume.go","apps/backend/internal/orchestrator/executor/executor_resume_native_workspace_test.go","apps/backend/internal/task/models/native_workspace.go","apps/backend/internal/task/models/native_workspace_test.go","apps/backend/internal/task/service/service_turns.go","apps/backend/internal/task/service/workspace_info_native_workspace_test.go"],"scenarios":[{"id":"resolver","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"root, first-worktree, later-worktree, adopted, foreign and missing recorded directories; agent project and non-Worktree environments","action":"resolve the native workspace","expected":"only the owned root and first worktree are selected","check":"go test task/models","surfaces":[]},{"id":"cold-resume","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"two-repository environment with a stale repository layout, with its path at the root and then at the first worktree; generations at the root and at the first worktree","action":"resume each session twice","expected":"each request carries the recorded path and matching layout, and the stored layout is unchanged","check":"go test orchestrator/executor","surfaces":[]},{"id":"process-directory","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"real preparer with two retained worktrees, a stale layout and a tasks base path that changed after creation","action":"launch with the selected path, then with a missing and a non-containing path","expected":"the executor create request uses the selected path; both invalid paths return workspace_incompatible and create no process","check":"go test agent/runtime/lifecycle","surfaces":[]},{"id":"promotion","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"workspace-only executions in the selected directory and in another one","action":"launch the resume","expected":"the first is promoted and the second is recreated in the selected directory","check":"go test agent/runtime/lifecycle","surfaces":[]},{"id":"bypass","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"table of fresh start, context continuation, agent project, local and container executors, and an adopted checkout","action":"resume each session","expected":"no native path is sent and the requested layout and path match the behavior before the change","check":"go test orchestrator/executor","surfaces":[]},{"id":"siblings","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"one environment shared by sessions recorded at the root and the first worktree and by one without a generation","action":"resume them alternately for two rounds","expected":"recorded sessions keep their own directory, the other session keeps its stored-layout directory, and the stored layout never changes","check":"go test orchestrator/executor","surfaces":[]},{"id":"workspace-reopen","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"persisted generation whose directory differs from the environment path","action":"read workspace info for the session","expected":"the path and layout match the recorded directory and all repositories remain listed","check":"go test task/service with SQLite","surfaces":[]},{"id":"branch-replacement","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","surfaces":[],"setup":"a deleted checkout and branch, separately recorded at the repository and task root","action":"resume with branch replacement authorized","expected":"the replacement checkout supplies the repository directory, and preparation recreates the recorded root for a task-root session","check":"TestResumeBranchReplacementNativeWorkspace and TestLaunchBranchReplacementNativeWorkspace"},{"id":"sibling-path-collision","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","surfaces":[],"setup":"the first worktree contains a directory with the second repository's name","action":"resume in the first worktree using projected workspace info","expected":"admission validates the actual sibling checkout and starts the runtime in the first worktree","check":"TestLaunchUsesNativeWorkspacePath/retained_first_checkout"},{"id":"adopted-sibling","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"a first-worktree recording and a sibling with a valid adoption receipt","action":"admit native launch from the first worktree","expected":"the sibling adoption is validated against the owned task root and launch admission succeeds","check":"TestNativeWorkspaceAdmissionAcceptsAdoptedSibling","surfaces":[]}]}
+{"version":1,"inputs":[".changelog/pr-6416.json","apps/backend/internal/backendapp/adapters_native_workspace_test.go","apps/backend/internal/agent/runtime/lifecycle/env_preparer.go","apps/backend/internal/agent/runtime/lifecycle/env_preparer_worktree.go","apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/native_workspace_launch_test.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/lifecycle/workspace_profile_slots_promotion.go","apps/backend/internal/agent/runtime/lifecycle/workspace_source_layout.go","apps/backend/internal/backendapp/adapters.go","apps/backend/internal/backendapp/adapters_test.go","apps/backend/internal/orchestrator/executor/executor.go","apps/backend/internal/orchestrator/executor/executor_environment_reuse.go","apps/backend/internal/orchestrator/executor/executor_execute.go","apps/backend/internal/orchestrator/executor/executor_resume.go","apps/backend/internal/orchestrator/executor/executor_resume_native_workspace_test.go","apps/backend/internal/task/models/native_workspace.go","apps/backend/internal/task/models/native_workspace_test.go","apps/backend/internal/task/service/service_turns.go","apps/backend/internal/task/service/workspace_info_native_workspace_test.go"],"scenarios":[{"id":"resolver","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"root, first-worktree, later-worktree, adopted, foreign and missing recorded directories; agent project and non-Worktree environments","action":"resolve the native workspace","expected":"only the owned root and first worktree are selected","check":"go test task/models","surfaces":[]},{"id":"cold-resume","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"two-repository environment with a stale repository layout, with its path at the root and then at the first worktree; generations at the root and at the first worktree","action":"resume each session twice","expected":"each request carries the recorded path and matching layout, and the stored layout is unchanged","check":"go test orchestrator/executor","surfaces":[]},{"id":"process-directory","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"real preparer with two retained worktrees, a stale layout and a tasks base path that changed after creation","action":"launch with the selected path, then with a missing and a non-containing path","expected":"the executor create request uses the selected path; both invalid paths return workspace_incompatible and create no process","check":"go test agent/runtime/lifecycle","surfaces":[]},{"id":"promotion","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"workspace-only executions in the selected directory and in another one","action":"launch the resume","expected":"the first is promoted and the second is recreated in the selected directory","check":"go test agent/runtime/lifecycle","surfaces":[]},{"id":"bypass","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"table of fresh start, context continuation, agent project, local and container executors, and an adopted checkout","action":"resume each session","expected":"no native path is sent and the requested layout and path match the behavior before the change","check":"go test orchestrator/executor","surfaces":[]},{"id":"siblings","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"one environment shared by sessions recorded at the root and the first worktree and by one without a generation","action":"resume them alternately for two rounds","expected":"recorded sessions keep their own directory, the other session keeps its stored-layout directory, and the stored layout never changes","check":"go test orchestrator/executor","surfaces":[]},{"id":"workspace-reopen","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"persisted generation whose directory differs from the environment path","action":"read workspace info for the session","expected":"the path and layout match the recorded directory and all repositories remain listed","check":"go test task/service with SQLite","surfaces":[]},{"id":"branch-replacement","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","surfaces":[],"setup":"a deleted checkout and branch, separately recorded at the repository and task root","action":"resume with branch replacement authorized","expected":"the replacement checkout supplies the repository directory, and preparation recreates the recorded root for a task-root session","check":"TestResumeBranchReplacementNativeWorkspace and TestLaunchBranchReplacementNativeWorkspace"},{"id":"sibling-path-collision","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","surfaces":[],"setup":"the first worktree contains a directory with the second repository's name","action":"resume in the first worktree using projected workspace info","expected":"admission validates the actual sibling checkout and starts the runtime in the first worktree","check":"TestLaunchUsesNativeWorkspacePath/retained_first_checkout"},{"id":"adopted-sibling","ac":["AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3"],"owner":"01-resume-recorded-workspace","setup":"a first-worktree recording and a sibling with a valid adoption receipt","action":"admit native launch from the first worktree","expected":"the sibling adoption is validated against the owned task root and launch admission succeeds","check":"TestNativeWorkspaceAdmissionAcceptsAdoptedSibling","surfaces":[]}]}
 ```
 
 ## Verification
@@ -786,6 +786,156 @@ The focused race checks passed after the adopted sibling correction. Earlier ver
     "attempt": 3,
     "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
     "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "A valid sibling adoption receipt was rejected before the fix. Admission now validates the adopted checkout against the owned task root and accepts the first-worktree launch.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "resolver",
+    "attempt": 6,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "1440f2af86e7b3b1cba674d231655ff5664b574998d4d4ebe808a481a25b6739",
+    "observed": "Selected the owned root and first worktree. Unsupported or foreign paths returned no selection.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "cold-resume",
+    "attempt": 6,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "1440f2af86e7b3b1cba674d231655ff5664b574998d4d4ebe808a481a25b6739",
+    "observed": "Cold resume forwarded the recorded directory to lifecycle and persisted the workspace without changing the shared layout.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "process-directory",
+    "attempt": 6,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "1440f2af86e7b3b1cba674d231655ff5664b574998d4d4ebe808a481a25b6739",
+    "observed": "The real Worktree preparer passed the recorded directory to runtime creation even with a different tasks base. Invalid paths stopped before runtime creation.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "promotion",
+    "attempt": 6,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "1440f2af86e7b3b1cba674d231655ff5664b574998d4d4ebe808a481a25b6739",
+    "observed": "Reused the workspace-only helper with the matching directory and replaced the helper in a different directory.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "bypass",
+    "attempt": 6,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "1440f2af86e7b3b1cba674d231655ff5664b574998d4d4ebe808a481a25b6739",
+    "observed": "The production request builder bypassed the recorded directory for fresh starts, context continuation, agent projects, non-Worktree executors, workspace-only launches and adopted checkouts.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "siblings",
+    "attempt": 6,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "1440f2af86e7b3b1cba674d231655ff5664b574998d4d4ebe808a481a25b6739",
+    "observed": "Alternating synchronous ResumeSession launches persisted the intended directory for each recorded sibling and the normal directory for the sibling without a generation, without changing the shared layout.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "workspace-reopen",
+    "attempt": 6,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "1440f2af86e7b3b1cba674d231655ff5664b574998d4d4ebe808a481a25b6739",
+    "observed": "SQLite workspace reconstruction projected the recorded directory and layout while keeping both repositories.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "branch-replacement",
+    "attempt": 5,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "1440f2af86e7b3b1cba674d231655ff5664b574998d4d4ebe808a481a25b6739",
+    "observed": "An authorized replacement with a missing checkout and branch used the new repository path or recreated the recorded task root.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "sibling-path-collision",
+    "attempt": 5,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "1440f2af86e7b3b1cba674d231655ff5664b574998d4d4ebe808a481a25b6739",
+    "observed": "Workspace admission used the real sibling checkout despite a directory of the same name inside the first worktree.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "adopted-sibling",
+    "attempt": 4,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "1440f2af86e7b3b1cba674d231655ff5664b574998d4d4ebe808a481a25b6739",
     "observed": "A valid sibling adoption receipt was rejected before the fix. Admission now validates the adopted checkout against the owned task root and accepts the first-worktree launch.",
     "evidence": [
       ".kandev/native-workspace/verification-fixup.jsonl"

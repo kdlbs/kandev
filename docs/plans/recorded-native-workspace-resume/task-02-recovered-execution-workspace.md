@@ -46,7 +46,7 @@ the new conversation in the wrong directory. Use the recorded directory instead.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_lifecycle.go","apps/backend/internal/agent/runtime/lifecycle/recovered_native_workspace_test.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/task/models/native_workspace.go","apps/backend/internal/task/service/service_turns.go","apps/backend/internal/task/service/workspace_info_native_workspace_test.go"],"scenarios":[{"id":"readopted-directory","ac":["AC-EXECUTORS-SURVIVAL-002.3"],"owner":"02-recovered-execution-workspace","setup":"surviving instance whose record names the first worktree and whose generation names the task root","action":"recover the execution, then reset its context","expected":"the execution and the reset request both use the recorded task root","check":"go test lifecycle","surfaces":[]},{"id":"readopted-first-worktree","ac":["AC-EXECUTORS-SURVIVAL-002.3"],"owner":"02-recovered-execution-workspace","setup":"surviving instance whose generation names the first worktree of a promoted environment","action":"recover the execution","expected":"the execution uses the first worktree","check":"go test lifecycle","surfaces":[]},{"id":"recovery-fallback","ac":["AC-EXECUTORS-SURVIVAL-002.3"],"owner":"02-recovered-execution-workspace","setup":"records with no generation or an unsupported recorded directory, and a container execution","action":"recover each execution","expected":"each keeps the path source it uses today","check":"go test lifecycle","surfaces":[]}]}
+{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/native_workspace_recovery_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_lifecycle.go","apps/backend/internal/agent/runtime/lifecycle/recovered_native_workspace_test.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/task/models/native_workspace.go","apps/backend/internal/task/service/service_turns.go","apps/backend/internal/task/service/workspace_info_native_workspace_test.go"],"scenarios":[{"id":"readopted-directory","ac":["AC-EXECUTORS-SURVIVAL-002.3"],"owner":"02-recovered-execution-workspace","setup":"surviving instance whose record names the first worktree and whose generation names the task root","action":"recover the execution, then reset its context","expected":"the execution and the reset request both use the recorded task root","check":"go test lifecycle","surfaces":[]},{"id":"readopted-first-worktree","ac":["AC-EXECUTORS-SURVIVAL-002.3"],"owner":"02-recovered-execution-workspace","setup":"surviving instance whose generation names the first worktree of a promoted environment","action":"recover the execution","expected":"the execution uses the first worktree","check":"go test lifecycle","surfaces":[]},{"id":"recovery-fallback","ac":["AC-EXECUTORS-SURVIVAL-002.3"],"owner":"02-recovered-execution-workspace","setup":"records with no generation or an unsupported recorded directory, and a container execution","action":"recover each execution","expected":"each keeps the path source it uses today","check":"go test lifecycle","surfaces":[]}]}
 ```
 
 ## Verification
@@ -304,6 +304,51 @@ The focused race checks passed after the adopted sibling correction. Earlier ver
     "attempt": 5,
     "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
     "digest": "32a84908e2c057f12fc65a34f5ef719c664f7ee4d9fcba9b38b2d236d213eed4",
+    "observed": "Recovery preserved the prior path source when no workspace was selected.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "readopted-directory",
+    "attempt": 6,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "8dbca8e17f144152c306f7455bba8c538cf0afd7566a83fa292ff96118f7e27c",
+    "observed": "The reconstructed execution and the ACP context reset request used the recorded task root.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "readopted-first-worktree",
+    "attempt": 6,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "8dbca8e17f144152c306f7455bba8c538cf0afd7566a83fa292ff96118f7e27c",
+    "observed": "Recovery used the recorded first worktree.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "recovery-fallback",
+    "attempt": 6,
+    "revision": "5bb6b76413e596cc31e27fed154b27d7e74e2d86",
+    "digest": "8dbca8e17f144152c306f7455bba8c538cf0afd7566a83fa292ff96118f7e27c",
     "observed": "Recovery preserved the prior path source when no workspace was selected.",
     "evidence": [
       ".kandev/native-workspace/verification-fixup.jsonl"
