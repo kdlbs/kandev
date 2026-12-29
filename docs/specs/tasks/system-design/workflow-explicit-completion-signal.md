@@ -368,11 +368,22 @@ compares it with the compiled `on_turn_complete` actions.
 
 ## Effective completion guidance
 
-REQ-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001 .7 to .9 governs guidance.
+REQ-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001 .7 through .10 governs guidance.
 Keep .3 and resolveStepCompletionAdvances configuration-only for compatibility.
 AdvancesOnTurnComplete alone cannot prove reachability. Preserve explicit
 call validation, receipts, clarification and cancellation guards, independent
 completion effects and the existing step ownership checks.
+
+### Separate work from progression
+
+In `sysprompt.CompletionContext`, put the scope before the mode switch so
+the owner signal return and unavailable fallback both receive it. For example,
+"Follow the user's request regardless of the current step. This guidance
+replaces earlier generated workflow progression rules only." Keep step names
+as context. For manual Analysis, append "Manual progression. The user controls
+step changes. Do not call step_complete_kandev." Omit instructions to answer
+and wait. An implementation request can proceed in Analysis without moving
+the task. Doing that work alone does not satisfy a signal gate.
 
 ### Resolve before rendering
 
@@ -401,7 +412,7 @@ reports unavailable policy without guessing. No change to transition execution.
 - Otherwise use final for a confirmed IsFinalStep with no onward action,
   including a dangling last-step next move. Use manual elsewhere, including
   a first-step previous move with no alternative. Final position does not
-  declare task success. A manual step waits for user navigation.
+  declare task success. The user controls manual movement.
 - Before directing a signal, apply the same route, session, entry, owner epoch
   and invocation checks as stepCompletionOwnerMessage through a shared read-only
   helper. Preserve the existing unassigned-step rules. A known mismatch says
