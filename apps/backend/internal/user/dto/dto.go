@@ -258,8 +258,9 @@ type UpdateUserSettingsRequest struct {
 }
 
 type SystemMetricsDisplaySettingsPatch struct {
-	ShowInTopbar *bool `json:"show_in_topbar,omitempty"`
-	Simplified   *bool `json:"simplified,omitempty"`
+	ShowInTopbar      *bool   `json:"show_in_topbar,omitempty"`
+	Simplified        *bool   `json:"simplified,omitempty"`
+	SessionVisibility *string `json:"session_visibility,omitempty"`
 }
 
 // NullableSidebarDraft preserves the JSON PATCH distinction between an omitted

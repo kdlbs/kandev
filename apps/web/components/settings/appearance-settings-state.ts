@@ -1,5 +1,6 @@
 import type { SettingsMenuMode } from "@/lib/settings/settings-menu-mode";
 import type { Theme } from "@/lib/settings/types";
+import type { SessionResourceVisibility } from "@/lib/types/session-resources";
 import type { UserSettingsState } from "@/lib/state/slices/settings/types";
 import type { UserSettingsUpdatePayload } from "@/lib/types/http";
 
@@ -15,6 +16,7 @@ export type AppearanceState = {
   sidebarHoverDelayMs: string;
   showMetrics: boolean;
   simplifiedMetrics: boolean;
+  sessionVisibility: SessionResourceVisibility;
 };
 
 export function createAppearanceSavedState(
@@ -45,6 +47,7 @@ export function createAppearanceSavedState(
     startupPage: userSettings.startupPage,
     showMetrics: userSettings.systemMetricsDisplay.showInTopbar,
     simplifiedMetrics: userSettings.systemMetricsDisplay.simplified,
+    sessionVisibility: userSettings.systemMetricsDisplay.sessionVisibility ?? "active",
   };
 }
 
@@ -78,6 +81,9 @@ export function buildAppearanceUserSettingsPatch(
   if (submitted.simplifiedMetrics !== saved.simplifiedMetrics) {
     metrics.simplified = submitted.simplifiedMetrics;
   }
+  if (submitted.sessionVisibility !== saved.sessionVisibility) {
+    metrics.session_visibility = submitted.sessionVisibility;
+  }
   if (Object.keys(metrics).length > 0) {
     patch.system_metrics_display = metrics;
   }
@@ -106,6 +112,7 @@ export function rebaseAppearanceDraft(
     appStatusBarEnabled: rebase("appStatusBarEnabled"),
     showMetrics: rebase("showMetrics"),
     simplifiedMetrics: rebase("simplifiedMetrics"),
+    sessionVisibility: rebase("sessionVisibility"),
   };
 }
 
@@ -122,6 +129,7 @@ export function appearanceRevision(state: AppearanceState): string {
     state.appStatusBarEnabled,
     state.showMetrics,
     state.simplifiedMetrics,
+    state.sessionVisibility,
   ]);
 }
 

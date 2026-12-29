@@ -1,0 +1,72 @@
+/**
+ * One connection holds one resource demand. Components take leases here and the
+ * union is sent as a single replace request, so a released session stops being
+ * sampled even when other components still watch their own.
+ */
+export type ResourceDemandLease = {
+  sessionId: string;
+  /** Include process rows. Honored only while one session is demanded. */
+  detail?: boolean;
+  /** Keep the fast sampling rate while the user is inspecting. */
+  active?: boolean;
+};
+
+export type ResourceDemandPayload = {
+  generation: number;
+  session_ids: string[];
+  detail: boolean;
+  active: boolean;
+};
+
+export class ResourceDemandRegistry {
+  private readonly leases = new Map<symbol, ResourceDemandLease>();
+  private generation = 0;
+  private sent = "";
+
+  constructor(
+    private readonly send: (payload: ResourceDemandPayload) => void,
+    private readonly isConnected: () => boolean,
+  ) {}
+
+  acquire(lease: ResourceDemandLease): () => void {
+    const key = Symbol(lease.sessionId);
+    this.leases.set(key, lease);
+    this.flush(false);
+    return () => {
+      if (this.leases.delete(key)) this.flush(false);
+    };
+  }
+
+  has(sessionId: string) {
+    for (const lease of this.leases.values()) {
+      if (lease.sessionId === sessionId) return true;
+    }
+    return false;
+  }
+
+  /** Sends the current demand again: after a reconnect, or to sample promptly. */
+  resend() {
+    this.flush(true);
+  }
+
+  private flush(force: boolean) {
+    // A new socket starts with no demand, so there is nothing to queue offline.
+    if (!this.isConnected()) {
+      this.sent = "";
+      return;
+    }
+    const leases = [...this.leases.values()];
+    const sessionIds = [...new Set(leases.map((lease) => lease.sessionId))].sort();
+    const next = {
+      session_ids: sessionIds,
+      detail: sessionIds.length === 1 && leases.some((lease) => lease.detail),
+      active: leases.some((lease) => lease.active),
+    };
+    const revision = sessionIds.length === 0 ? "" : JSON.stringify(next);
+    const unchanged = revision === this.sent;
+    if (unchanged && (!force || revision === "")) return;
+    this.sent = revision;
+    this.generation += 1;
+    this.send({ generation: this.generation, ...next });
+  }
+}

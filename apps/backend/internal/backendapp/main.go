@@ -152,6 +152,7 @@ import (
 	// System pages (status / database / backups / logs / updates / about)
 	systemsvc "github.com/kandev/kandev/internal/system"
 	systeminfo "github.com/kandev/kandev/internal/system/info"
+	"github.com/kandev/kandev/internal/system/metrics"
 	"github.com/kandev/kandev/internal/system/sessioncapacity"
 	storagepkg "github.com/kandev/kandev/internal/system/storage"
 	"github.com/kandev/kandev/internal/system/storage/tempartifacts"
@@ -1808,6 +1809,12 @@ func startGatewayAndServe(
 		systemSvc.Metrics.SetExecutionProvider(lifecycleMetricProvider{manager: lifecycleMgr})
 		services.Task.SetRemoteExecutionMetricsReader(systemSvc.Metrics)
 	}
+	resourceStream := metrics.NewResourceStream(
+		sessionResourceReader{executions: lifecycleMgr, workloads: repos.Task},
+		gateway.Hub.DeliverResource,
+	)
+	gateway.Hub.SetResourceInterestTracker(resourceStream)
+	addCleanup(func() error { resourceStream.Close(); return nil })
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)
 		// E2E mode must not replay cached release alerts into unrelated tests.

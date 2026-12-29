@@ -345,11 +345,16 @@ describe("buildCoreFields", () => {
     expect(parseSystemMetricsDisplay({ show_in_topbar: true, simplified: true } as never)).toEqual({
       showInTopbar: true,
       simplified: true,
+      sessionVisibility: "active",
     });
     expect(parseSystemMetricsDisplay(undefined)).toEqual({
       showInTopbar: false,
       simplified: false,
+      sessionVisibility: "active",
     });
+    expect(
+      parseSystemMetricsDisplay({ session_visibility: "off" } as never).sessionVisibility,
+    ).toBe("off");
   });
 
   it("maps portable app status bar order", () => {

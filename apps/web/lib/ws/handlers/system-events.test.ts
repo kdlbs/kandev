@@ -1,3 +1,4 @@
+import { getMetricsHistory } from "@/lib/system-metric-history";
 import { describe, expect, it } from "vitest";
 import { createAppStore } from "@/lib/state/store";
 import { SYSTEM_AGENT_RUNTIME_STATUS_CHANGED } from "@/lib/types/backend";
@@ -76,4 +77,34 @@ describe("registerSystemEventsHandlers", () => {
 
     expect(store.getState().agentRuntime).toEqual(current);
   });
+});
+
+it("records accepted machine samples without retaining rejected frames", () => {
+  const store = createAppStore();
+  const handlers = registerSystemEventsHandlers(store);
+  const emit = (timestamp: string, value: number) =>
+    handlers["system.metrics.updated"]?.({
+      type: "notification",
+      action: "system.metrics.updated",
+      payload: {
+        timestamp,
+        interval_seconds: 1,
+        sources: [
+          {
+            id: "host",
+            kind: "backend",
+            label: "Host",
+            metrics: [{ id: "cpu_percent", label: "CPU", available: true, value }],
+          },
+        ],
+      },
+    });
+  const timestamp = "2026-12-29T17:00:02Z";
+  emit(timestamp, 20);
+  emit("2026-12-29T17:00:01Z", 50);
+  expect(getMetricsHistory(store).series(null, "cpu", Date.parse(timestamp), 60_000, 30)).toEqual([
+    { time: Date.parse(timestamp), value: 20 },
+  ]);
+  store.getState().clearAuthenticated();
+  expect(getMetricsHistory(store).allocatedBytes).toBe(0);
 });

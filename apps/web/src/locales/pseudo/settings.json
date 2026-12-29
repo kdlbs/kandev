@@ -448,7 +448,7 @@
   "makeTheSelectedSplit40Pixels2": "Ḿàķē ţĥē śēĺēćţēď śƥĺĩţ 40 ƥĩxēĺś ŵĩďēŕ.",
   "makeTheSelectedSplit40Pixels3": "Ḿàķē ţĥē śēĺēćţēď śƥĺĩţ 40 ƥĩxēĺś śĥōŕţēŕ.",
   "makeTheSelectedSplit40Pixels4": "Ḿàķē ţĥē śēĺēćţēď śƥĺĩţ 40 ƥĩxēĺś ţàĺĺēŕ.",
-  "makesAgentctlValuesAvailableToPlugins": "Ḿàķēś ēxēćũţĩōń ḿēţŕĩćś àvàĩĺàƀĺē ţō ţĥē śţàţũś ƀàŕ, ţàśķ ēńvĩŕōńḿēńţ ƥàńēĺ, ƥĺũĝĩńś àńď ōţĥēŕ ćōńśũḿēŕś. Ďĩśƥĺàŷ ĩś ćōńţŕōĺĺēď śēƥàŕàţēĺŷ.",
+  "makesAgentctlValuesAvailableToPlugins": "Ćōĺĺēćţś ḿàćĥĩńē ŕēàďĩńĝś ƒŕōḿ àĺĺ ŕēḿōţē ēńvĩŕōńḿēńţś ƒōŕ ţĥē śţàţũś ƀàŕ, ţàśķ ēńvĩŕōńḿēńţ ƥàńēĺ àńď ƥĺũĝĩńś. Śēśśĩōń ḿēţēŕś àńď Ţàśķ Ḿàńàĝēŕ ŵōŕķ śēƥàŕàţēĺŷ.",
   "manageApiKeysAndCredentialsSecrets": "Śēćŕēţś àŕē ēńćŕŷƥţēď àţ ŕēśţ. Śàvĩńĝ à śēćŕēţ śţōŕēś ĩţ ƀũţ ďōēś ńōţ àďď ĩţ ţō à śēśśĩōń ēńvĩŕōńḿēńţ. Ɓĩńď ĩţ ĩń àń àĝēńţ ƥŕōƒĩĺē, ēxēćũţōŕ ƥŕōƒĩĺē, ōŕ ŕēƥōśĩţōŕŷ ēńvĩŕōńḿēńţ ţō ḿàķē ĩţ àvàĩĺàƀĺē.",
   "globalScope": "Ĝĺōƀàĺ",
   "modelWithValue": "Ḿōďēĺ: {{model}}",
@@ -1810,5 +1810,10 @@
   "sshManager.setup.afterSave": "Śàvē ţĥĩś ćōńńēćţĩōń, vēŕĩƒŷ ţĥē śēŕvēŕ ķēŷ, ţĥēń ţēśţ śĩĝń-ĩń.",
   "sshManager.setup.nameRequired": "Ēńţēŕ à ćōńńēćţĩōń ńàḿē ƒĩŕśţ.",
   "sshManager.setup.identityTestHelp": "Ţēśţ ţĥĩś ĩďēńţĩţŷ ƀŷ śĩĝńĩńĝ ĩń ţĥŕōũĝĥ à ćōńńēćţĩōń.",
-  "sshManager.setup.agentSocket": "ŚŚĤ àĝēńţ śōćķēţ ƥàţĥ"
+  "sshManager.setup.agentSocket": "ŚŚĤ àĝēńţ śōćķēţ ƥàţĥ",
+  "sessionResources": "Śēśśĩōń ŕēśōũŕćēś",
+  "sessionResourcesDescription": "ĆƤŨ àńď ḿēḿōŕŷ ƀēśĩďē ţĥē ćōḿƥōśēŕ ƒōŕ ţĥē śēśśĩōń ŷōũ àŕē vĩēŵĩńĝ.",
+  "sessionResourcesWhenActive": "Ŵĥēń àćţĩvē",
+  "sessionResourcesAlways": "Àĺŵàŷś",
+  "sessionResourcesOff": "Ōƒƒ"
 }

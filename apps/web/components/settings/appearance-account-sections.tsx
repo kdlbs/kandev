@@ -112,6 +112,9 @@ export function AppearanceAccountSections({
           simplified={draft.simplifiedMetrics}
           isSimplifiedDirty={draft.simplifiedMetrics !== saved.simplifiedMetrics}
           onSimplifiedChange={(simplifiedMetrics) => updateDraft({ simplifiedMetrics })}
+          sessionVisibility={draft.sessionVisibility}
+          isSessionVisibilityDirty={draft.sessionVisibility !== saved.sessionVisibility}
+          onSessionVisibilityChange={(sessionVisibility) => updateDraft({ sessionVisibility })}
         />
       </SettingsSection>
     </>

@@ -122,7 +122,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     changesPanelLayout: "tree",
     lastSeenDisplay: "absolute",
     messageTimeDisplay: "relative",
-    systemMetricsDisplay: { showInTopbar: false, simplified: false },
+    systemMetricsDisplay: { showInTopbar: false, simplified: false, sessionVisibility: "active" },
     appStatusBarEnabled: false,
     sidebarFastActionsEnabled: false,
     sidebarNewTaskStyle: "simple",
@@ -192,6 +192,7 @@ export function parseSystemMetricsDisplay(value: UserSettingsData["system_metric
   return {
     showInTopbar: value?.show_in_topbar ?? false,
     simplified: value?.simplified ?? false,
+    sessionVisibility: value?.session_visibility ?? "active",
   };
 }
 

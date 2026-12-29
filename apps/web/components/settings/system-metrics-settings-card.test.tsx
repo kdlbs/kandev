@@ -34,6 +34,8 @@ describe("SystemMetricsSettingsCard", () => {
           simplified={false}
           isSimplifiedDirty
           onSimplifiedChange={onSimplifiedChange}
+          sessionVisibility="active"
+          onSessionVisibilityChange={vi.fn()}
         />
       </SettingsSaveProvider>,
     );
@@ -62,6 +64,8 @@ describe("SystemMetricsSettingsCard", () => {
           onShowInTopbarChange={vi.fn()}
           simplified={false}
           onSimplifiedChange={vi.fn()}
+          sessionVisibility="active"
+          onSessionVisibilityChange={vi.fn()}
         />
       </SettingsSaveProvider>,
     );

@@ -1,0 +1,60 @@
+---
+status: draft
+system: platform
+created: 2026-12-29
+owners:
+  - kandev
+---
+
+# Session resources and Task Manager
+
+## Overview
+
+A developer waiting for a build needs to see whether it is doing work, which command is responsible and where it runs. Platform owns cross-executor observations. [Remote session metrics](remote-session-metrics.md) governs machine selection. A session reading covers attributed work only. An executor reading describes its visible machine or container.
+
+## Requirements
+
+### REQ-PLATFORM-RESOURCES-001: Scoped usage
+
+**Intent:** Distinguish work by execution even when tasks share a machine.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-RESOURCES-001.1:** A session shall count its agent, foreground commands and attributable background descendants once each. Show CPU in cores, resident memory and separate disk read and write rates where supported. Show a safe executable name when no command is uniquely matched. Only enable output for an authorized, current workload with output. Identify incomplete attribution and distinguish unavailable from measured zero.
+- **AC-PLATFORM-RESOURCES-001.2:** Only authorized viewers shall receive task and process details. Switching sessions, losing access, disconnection, ambiguous identity or loss of scoped collection permission shall clear affected readings immediately on detection. Restore only fresh matching readings. Never substitute host data.
+- **AC-PLATFORM-RESOURCES-001.3:** Concurrent viewers shall share sampling. Closing one view shall preserve other viewers' updates. The last release shall stop that demand without starting or stopping any workload.
+- **AC-PLATFORM-RESOURCES-001.4:** Outside the dialog only a visible focused session with session display enabled shall request attributed samples. Without focus only the displayed host monitor may request readings. Hidden tabs shall release demand. Switching focus shall immediately release old interest. Session resources alone shall govern passive local and remote process sampling. When active shall show qualifying remote work and Always shall show live remote readings even when execution environment collection is off. Off shall stop passive sampling for this viewer.
+- **AC-PLATFORM-RESOURCES-001.5:** Regardless of either preference, opening Tasks shall temporarily request accessible running summaries on the visible page, including remote tasks with execution environment collection off. Processes and Performance shall replace that demand with the selected session or machine respectively. Closing shall restore eligible focus interest without changing saved settings. Disabled remote status readings shall remain disabled throughout.
+
+### REQ-PLATFORM-RESOURCES-002: Recent activity
+
+**Intent:** Make trends available on demand with predictable cost.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-RESOURCES-002.1:** History shall stay within the current browser session and the last 15 minutes. Show gaps across interruptions, clear on reload or account change and never request historical samples on hover. Discard older inactive sources when the cache is full.
+
+### REQ-PLATFORM-RESOURCES-003: Focused session visibility
+
+**Intent:** Save space when quiet while revealing pressure from a busy build or a memory-heavy idle process.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-RESOURCES-003.1:** Appearance shall retain When active, Always or Off per user across reloads independently of host display. Always shall reserve the live session control even while waiting. Off shall remove its space and release its interest.
+- **AC-PLATFORM-RESOURCES-003.2:** When active shall reveal borderless CPU and RAM labels followed by small rings next to background jobs on qualifying CPU, memory or disk activity, even without background jobs. Idle agent processes, configured MCP servers and their descendants shall not reveal the meters from memory alone, even under pressure. Include their usage in displayed totals and reveal qualifying CPU or disk activity from them. Quiet work shall leave no empty gap after cooldown. Job controls shall remain independent.
+- **AC-PLATFORM-RESOURCES-003.3:** Hover or keyboard focus shall expose session trends, values, units, read/write rates and busiest known commands. Touch shall offer equivalent details. Activation shall lead to that session's processes. Background jobs shall offer Resources when the meters are hidden.
+
+### REQ-PLATFORM-RESOURCES-004: Native resource inspection
+
+**Intent:** Identify resource consumers across local and remote tasks without installing a plugin.
+
+#### Acceptance criteria
+
+- **AC-PLATFORM-RESOURCES-004.1:** Top bar and status surfaces shall preserve source, visibility, ordering and density preferences. Hover or focus shall reveal freshness, trends, available capacity, storage and activity. Turning off execution environment collection shall clear remote machine readings on status surfaces while preserving authorized focused session and dialog readings. Appearance shall identify the status bar, task environment panel and plugins as consumers of remote machine readings and explain that session meters and Task Manager work separately. Activation shall open one native Tasks view. Phone shall offer equivalent access from Status.
+- **AC-PLATFORM-RESOURCES-004.2:** Tasks shall list accessible tasks together, identify executors, sort by usage, hide or restore idle work, expand sessions and commands and allow opening a task. Keep search and a global environment selector absent. The native shortcut shall coexist with existing plugin installations without duplicate actions. A conflicting effective native shortcut shall win. Distinct remaps shall open their respective actions.
+- **AC-PLATFORM-RESOURCES-004.3:** Processes shall follow the chosen session with its process tree, PID, rates, elapsed time and available output. Performance shall identify that execution and show available machine trends over 1, 5 or 15 minutes. Require a session choice for mixed executors. Show waiting until counters have a baseline. Explain unavailable sources, link disabled status collection to Appearance when permitted and recover in place.
+- **AC-PLATFORM-RESOURCES-004.4:** Keyboard and touch users shall reach every view and return to the opener. When access changes or a session disappears during a Tasks refresh, recover the remaining authorized rows automatically. If recovery fails, offer manual retry without identifying the denied session. Empty, loading and offline states shall stay navigable on desktop, tablet and phone without page overflow.
+
+## Out of scope
+
+Arbitrary process termination, unrelated machine process lists, historical replay after reload, changing plugin installations and provider billing.

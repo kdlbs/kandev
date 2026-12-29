@@ -49,3 +49,8 @@ func ParseTurnProcessGroupStopData(data string) (string, bool) {
 	handle = strings.TrimSpace(handle)
 	return handle, ok && handle != ""
 }
+
+// ResourceCountersRequest asks agentctl for the processes one execution owns.
+type ResourceCountersRequest struct {
+	Candidates []TurnProcessGroupMatchCandidate `json:"candidates,omitempty"`
+}

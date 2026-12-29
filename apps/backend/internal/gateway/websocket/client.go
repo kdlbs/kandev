@@ -62,6 +62,7 @@ type Client struct {
 	userSubscriptions         map[string]bool // User IDs this client is subscribed to
 	runSubscriptions          map[string]bool // Office run IDs this client is subscribed to (for run.event.appended)
 	systemMetricsSubscribed   bool
+	resourceSessions          []string
 	mu                        sync.RWMutex
 	closed                    bool
 	logger                    *logger.Logger
@@ -311,6 +312,9 @@ func (c *Client) handleMessage(msg *ws.Message) {
 		return
 	case ws.ActionSystemMetricsUnsubscribe:
 		c.handleSystemMetricsUnsubscribe(msg)
+		return
+	case ws.ActionSystemResourcesReplace:
+		c.handleSystemResourcesReplace(msg)
 		return
 	}
 

@@ -202,6 +202,8 @@ func systemMetricsDisplayPatch(patch *dto.SystemMetricsDisplaySettingsPatch) *se
 	return &service.SystemMetricsDisplaySettingsPatch{
 		ShowInTopbar: patch.ShowInTopbar,
 		Simplified:   patch.Simplified,
+
+		SessionVisibility: patch.SessionVisibility,
 	}
 }
 

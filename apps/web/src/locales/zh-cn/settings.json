@@ -451,7 +451,7 @@
   "makeTheSelectedSplit40Pixels2": "使所选拆分区域加宽 40 像素。",
   "makeTheSelectedSplit40Pixels3": "使所选拆分区域缩短 40 像素。",
   "makeTheSelectedSplit40Pixels4": "使所选拆分区域增高 40 像素。",
-  "makesAgentctlValuesAvailableToPlugins": "让状态栏、任务环境面板、插件和其他使用方获取执行环境指标。显示由单独设置控制。",
+  "makesAgentctlValuesAvailableToPlugins": "为状态栏、任务环境面板和插件收集所有远程环境的机器指标。会话指标和任务管理器单独运行。",
   "manageApiKeysAndCredentialsSecrets": "密钥在静态存储时会加密。保存密钥只会存储它，不会将其添加到会话环境。要使用密钥，请将其绑定到智能体配置、执行器配置或仓库环境。",
   "globalScope": "全局",
   "modelWithValue": "模型：{{model}}",
@@ -1810,5 +1810,10 @@
   "sshManager.setup.afterSave": "保存此连接，验证服务器密钥，然后测试登录。",
   "sshManager.setup.nameRequired": "请先输入连接名称。",
   "sshManager.setup.identityTestHelp": "通过连接登录来测试此身份。",
-  "sshManager.setup.agentSocket": "SSH 代理套接字路径"
+  "sshManager.setup.agentSocket": "SSH 代理套接字路径",
+  "sessionResources": "会话资源",
+  "sessionResourcesDescription": "在输入框旁显示当前查看会话的 CPU 和内存。",
+  "sessionResourcesWhenActive": "活动时",
+  "sessionResourcesAlways": "始终",
+  "sessionResourcesOff": "关闭"
 }

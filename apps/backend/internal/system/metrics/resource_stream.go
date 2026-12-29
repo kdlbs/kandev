@@ -1,0 +1,373 @@
+package metrics
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+)
+
+// ErrResourceSessionNotRunning means the session has no live execution.
+var ErrResourceSessionNotRunning = errors.New("session is not running")
+
+const (
+	ResourceReasonNotRunning  = "not_running"
+	ResourceReasonUnavailable = "unavailable"
+
+	resourceActiveInterval  = 2 * time.Second
+	resourceQuietInterval   = 10 * time.Second
+	resourceMinimumInterval = time.Second
+	resourceReadTimeout     = 5 * time.Second
+	resourceReadConcurrency = 4
+
+	// Workload usage at or above these keeps a focused session at the active rate.
+	resourceActiveCPUCores    = 0.1
+	resourceActiveIOBytes     = 1 << 20
+	resourceActiveMemoryBytes = 256 << 20
+)
+
+// ResourceReading is one authorized read of a session's live execution.
+type ResourceReading struct {
+	TaskID      string
+	ExecutionID string
+	Counters    *ResourceTreeCounters
+}
+
+// ResourceReader resolves a session to its live execution and reads it. It must
+// never start an executor.
+type ResourceReader interface {
+	ReadSessionResources(ctx context.Context, sessionID string) (ResourceReading, error)
+}
+
+// ResourceDeliverer sends a frame to one connection after rechecking access.
+type ResourceDeliverer func(clientID, sessionID string, frame ResourceFrame)
+
+// ResourceDemand is one connection's complete current interest.
+type ResourceDemand struct {
+	Generation uint64   `json:"generation"`
+	SessionIDs []string `json:"session_ids"`
+	// Detail includes process rows. It is limited to a single session.
+	Detail bool `json:"detail"`
+	// Active keeps the fast rate while the user is inspecting.
+	Active bool `json:"active"`
+}
+
+// ResourceTotals holds nil for any value that is not measured yet.
+type ResourceTotals struct {
+	CPUCores            *float64 `json:"cpu_cores"`
+	MemoryBytes         *uint64  `json:"memory_bytes"`
+	ReadBytesPerSecond  *float64 `json:"read_bytes_per_second"`
+	WriteBytesPerSecond *float64 `json:"write_bytes_per_second"`
+}
+
+// ResourceProcessRow is one process in a detail frame.
+type ResourceProcessRow struct {
+	PID        int     `json:"pid"`
+	ParentPID  int     `json:"parent_pid,omitempty"`
+	Birth      int64   `json:"birth"`
+	Name       string  `json:"name"`
+	WorkID     string  `json:"work_id,omitempty"`
+	AgeSeconds float64 `json:"age_seconds"`
+	Overhead   bool    `json:"overhead"`
+	ResourceTotals
+}
+
+// ResourceFrame is one session sample sent to a browser connection.
+type ResourceFrame struct {
+	Generation      uint64    `json:"generation"`
+	SessionID       string    `json:"session_id"`
+	TaskID          string    `json:"task_id,omitempty"`
+	ExecutionID     string    `json:"execution_id,omitempty"`
+	ObservedAt      time.Time `json:"observed_at"`
+	IntervalSeconds float64   `json:"interval_seconds"`
+	Available       bool      `json:"available"`
+	Reason          string    `json:"reason,omitempty"`
+	Partial         bool      `json:"partial"`
+	MemoryBasis     string    `json:"memory_basis,omitempty"`
+	CPUCores        *float64  `json:"cpu_capacity_cores,omitempty"`
+	MemoryLimit     *uint64   `json:"memory_limit_bytes,omitempty"`
+	// Totals cover every owned process. Workload excludes agent overhead.
+	Totals    ResourceTotals       `json:"totals"`
+	Workload  ResourceTotals       `json:"workload"`
+	Processes []ResourceProcessRow `json:"processes,omitempty"`
+}
+
+type resourceLoop struct {
+	cancel context.CancelFunc
+	wake   chan struct{}
+}
+
+// ResourceStream shares one sampling loop per session across its viewers and
+// stops it when the last viewer releases.
+type ResourceStream struct {
+	reader  ResourceReader
+	deliver ResourceDeliverer
+	reads   chan struct{}
+
+	mu      sync.Mutex
+	demands map[string]ResourceDemand
+	loops   map[string]*resourceLoop
+
+	activeInterval  time.Duration
+	quietInterval   time.Duration
+	minimumInterval time.Duration
+}
+
+func NewResourceStream(reader ResourceReader, deliver ResourceDeliverer) *ResourceStream {
+	return &ResourceStream{
+		reader:          reader,
+		deliver:         deliver,
+		reads:           make(chan struct{}, resourceReadConcurrency),
+		demands:         make(map[string]ResourceDemand),
+		loops:           make(map[string]*resourceLoop),
+		activeInterval:  resourceActiveInterval,
+		quietInterval:   resourceQuietInterval,
+		minimumInterval: resourceMinimumInterval,
+	}
+}
+
+// Replace sets a connection's interest and samples the named sessions promptly.
+func (s *ResourceStream) Replace(clientID string, demand ResourceDemand) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if current, ok := s.demands[clientID]; ok && demand.Generation < current.Generation {
+		return
+	}
+	s.demands[clientID] = demand
+	s.reconcileLocked()
+	for _, sessionID := range demand.SessionIDs {
+		if loop := s.loops[sessionID]; loop != nil {
+			select {
+			case loop.wake <- struct{}{}:
+			default:
+			}
+		}
+	}
+}
+
+// Release drops everything a connection asked for.
+func (s *ResourceStream) Release(clientID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.demands, clientID)
+	s.reconcileLocked()
+}
+
+// Close stops every loop.
+func (s *ResourceStream) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.demands)
+	s.reconcileLocked()
+}
+
+func (s *ResourceStream) reconcileLocked() {
+	wanted := make(map[string]bool)
+	for _, demand := range s.demands {
+		for _, sessionID := range demand.SessionIDs {
+			wanted[sessionID] = true
+		}
+	}
+	for sessionID, loop := range s.loops {
+		if !wanted[sessionID] {
+			loop.cancel()
+			delete(s.loops, sessionID)
+		}
+	}
+	for sessionID := range wanted {
+		if s.loops[sessionID] != nil {
+			continue
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		loop := &resourceLoop{cancel: cancel, wake: make(chan struct{}, 1)}
+		s.loops[sessionID] = loop
+		go s.run(ctx, sessionID, loop.wake)
+	}
+}
+
+type resourceBaseline struct {
+	executionID string
+	counters    ResourceTreeCounters
+	at          time.Time
+}
+
+func (s *ResourceStream) run(ctx context.Context, sessionID string, wake <-chan struct{}) {
+	var baseline *resourceBaseline
+	for {
+		started := time.Now()
+		frame, next := s.sample(ctx, sessionID, baseline)
+		baseline = next
+		if ctx.Err() != nil {
+			return
+		}
+		interval := s.publish(ctx, frame)
+		timer := time.NewTimer(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		case <-wake:
+			timer.Stop()
+			// A shorter window would make the rates noise.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(s.minimumInterval - time.Since(started)):
+			}
+		}
+	}
+}
+
+func (s *ResourceStream) sample(
+	ctx context.Context,
+	sessionID string,
+	baseline *resourceBaseline,
+) (ResourceFrame, *resourceBaseline) {
+	frame := ResourceFrame{SessionID: sessionID}
+	select {
+	case s.reads <- struct{}{}:
+	case <-ctx.Done():
+		return frame, nil
+	}
+	readCtx, cancel := context.WithTimeout(ctx, resourceReadTimeout)
+	reading, err := s.reader.ReadSessionResources(readCtx, sessionID)
+	cancel()
+	<-s.reads
+
+	now := time.Now()
+	frame.ObservedAt = now.UTC()
+	if err != nil || reading.Counters == nil {
+		frame.Reason = ResourceReasonUnavailable
+		if errors.Is(err, ErrResourceSessionNotRunning) {
+			frame.Reason = ResourceReasonNotRunning
+		}
+		return frame, nil
+	}
+	counters := *reading.Counters
+	frame.TaskID, frame.ExecutionID = reading.TaskID, reading.ExecutionID
+	frame.Available = true
+	frame.Partial = counters.Partial
+	frame.MemoryBasis = counters.MemoryBasis
+	frame.CPUCores, frame.MemoryLimit = counters.CPUCores, counters.MemoryLimitBytes
+
+	var previous ResourceTreeCounters
+	var elapsed time.Duration
+	if baseline != nil && baseline.executionID == reading.ExecutionID {
+		previous, elapsed = baseline.counters, now.Sub(baseline.at)
+	}
+	for _, rate := range ProcessResourceRates(previous, counters, elapsed) {
+		row := resourceRow(rate)
+		frame.Totals.add(row.ResourceTotals)
+		if !row.Overhead {
+			frame.Workload.add(row.ResourceTotals)
+		}
+		frame.Processes = append(frame.Processes, row)
+	}
+	// A measured tree with no workload has zero workload, not an unknown one.
+	frame.Workload.zeroFrom(frame.Totals)
+	return frame, &resourceBaseline{executionID: reading.ExecutionID, counters: counters, at: now}
+}
+
+// publish sends the frame to each interested connection and returns the delay
+// until the next sample.
+func (s *ResourceStream) publish(ctx context.Context, frame ResourceFrame) time.Duration {
+	type target struct {
+		clientID string
+		demand   ResourceDemand
+	}
+	s.mu.Lock()
+	var targets []target
+	inspecting := false
+	for clientID, demand := range s.demands {
+		for _, sessionID := range demand.SessionIDs {
+			if sessionID == frame.SessionID {
+				targets = append(targets, target{clientID, demand})
+				inspecting = inspecting || demand.Active || demand.Detail
+			}
+		}
+	}
+	s.mu.Unlock()
+
+	interval := s.quietInterval
+	switch {
+	case frame.Available && frame.Totals.CPUCores == nil:
+		// Rates need a second reading.
+		interval = s.minimumInterval
+	case inspecting || frame.Workload.busy():
+		interval = s.activeInterval
+	}
+	frame.IntervalSeconds = interval.Seconds()
+	processes := frame.Processes
+	for _, target := range targets {
+		if ctx.Err() != nil {
+			break
+		}
+		out := frame
+		out.Generation = target.demand.Generation
+		out.Processes = nil
+		if target.demand.Detail {
+			out.Processes = processes
+		}
+		s.deliver(target.clientID, frame.SessionID, out)
+	}
+	return interval
+}
+
+func resourceRow(rate ProcessResourceRate) ResourceProcessRow {
+	p := rate.Process
+	return ResourceProcessRow{
+		PID: p.PID, ParentPID: p.ParentPID, Birth: p.Birth, Name: p.Name, WorkID: p.WorkID,
+		AgeSeconds: p.AgeSeconds, Overhead: p.Overhead,
+		ResourceTotals: ResourceTotals{
+			CPUCores: rate.CPUCores, MemoryBytes: p.ResidentBytes,
+			ReadBytesPerSecond: rate.ReadBytesPerSecond, WriteBytesPerSecond: rate.WriteBytesPerSecond,
+		},
+	}
+}
+
+func (t *ResourceTotals) add(row ResourceTotals) {
+	t.CPUCores = addMeasured(t.CPUCores, row.CPUCores)
+	t.MemoryBytes = addMeasured(t.MemoryBytes, row.MemoryBytes)
+	t.ReadBytesPerSecond = addMeasured(t.ReadBytesPerSecond, row.ReadBytesPerSecond)
+	t.WriteBytesPerSecond = addMeasured(t.WriteBytesPerSecond, row.WriteBytesPerSecond)
+}
+
+func (t *ResourceTotals) zeroFrom(measured ResourceTotals) {
+	if t.CPUCores == nil && measured.CPUCores != nil {
+		t.CPUCores = new(float64(0))
+	}
+	if t.MemoryBytes == nil && measured.MemoryBytes != nil {
+		t.MemoryBytes = new(uint64(0))
+	}
+	if t.ReadBytesPerSecond == nil && measured.ReadBytesPerSecond != nil {
+		t.ReadBytesPerSecond = new(float64(0))
+	}
+	if t.WriteBytesPerSecond == nil && measured.WriteBytesPerSecond != nil {
+		t.WriteBytesPerSecond = new(float64(0))
+	}
+}
+
+func (t ResourceTotals) busy() bool {
+	io := 0.0
+	if t.ReadBytesPerSecond != nil {
+		io += *t.ReadBytesPerSecond
+	}
+	if t.WriteBytesPerSecond != nil {
+		io += *t.WriteBytesPerSecond
+	}
+	return io >= resourceActiveIOBytes ||
+		(t.CPUCores != nil && *t.CPUCores >= resourceActiveCPUCores) ||
+		(t.MemoryBytes != nil && *t.MemoryBytes >= resourceActiveMemoryBytes)
+}
+
+func addMeasured[T float64 | uint64](sum, value *T) *T {
+	if value == nil {
+		return sum
+	}
+	total := *value
+	if sum != nil {
+		total += *sum
+	}
+	return &total
+}

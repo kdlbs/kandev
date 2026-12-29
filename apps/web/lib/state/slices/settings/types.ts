@@ -1,3 +1,4 @@
+import type { SessionResourceVisibility } from "@/lib/types/session-resources";
 import type { SidebarWorkspaceStateApi } from "@/lib/types/http-user-settings";
 import type {
   Agent,
@@ -542,7 +543,12 @@ export type UserSettingsState = {
   changesPanelLayout: "flat" | "tree";
   lastSeenDisplay: LastSeenDisplay;
   messageTimeDisplay: MessageTimeDisplay;
-  systemMetricsDisplay: { showInTopbar: boolean; simplified: boolean };
+  systemMetricsDisplay: {
+    showInTopbar: boolean;
+    simplified: boolean;
+    /** Composer session meters. Missing means "active". */
+    sessionVisibility?: SessionResourceVisibility;
+  };
   appStatusBarEnabled: boolean;
   sidebarFastActionsEnabled: boolean;
   sidebarNewTaskStyle: "simple" | "compact";

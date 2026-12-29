@@ -10,6 +10,7 @@ import type { ConnectionStatus } from "@/lib/types/connection";
 import { generateUUID } from "@/lib/utils";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import { dispatchToPluginWsHandlers } from "@/lib/ws/plugin-bridge";
+import { ResourceDemandRegistry } from "@/lib/ws/resource-demand";
 import { createDeliveryProfileCollector } from "@/lib/ws/delivery-profile";
 import {
   isWebSocketRequestTimeoutError,
@@ -426,6 +427,16 @@ export class WebSocketClient {
   private runSubscriptionReady = new Set<string>();
   private runSubscriptionReadyListeners = new Map<string, Map<symbol, () => void>>();
   private systemMetricsSubscriptionCount = 0;
+  readonly resources = new ResourceDemandRegistry(
+    (payload) =>
+      this.send({
+        id: generateUUID(),
+        type: "request",
+        action: "system.resources.replace",
+        payload,
+      }),
+    () => this.status === "connected",
+  );
 
   constructor(
     private url: string,
@@ -1791,6 +1802,7 @@ export class WebSocketClient {
         payload: {},
       });
     }
+    this.resources.resend();
   }
 
   private flushQueue() {

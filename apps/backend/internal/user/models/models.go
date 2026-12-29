@@ -253,7 +253,16 @@ type UserSettings struct {
 type SystemMetricsDisplaySettings struct {
 	ShowInTopbar bool `json:"show_in_topbar"`
 	Simplified   bool `json:"simplified"`
+	// SessionVisibility controls the composer's session meters. Empty means
+	// SessionVisibilityActive.
+	SessionVisibility string `json:"session_visibility,omitempty"`
 }
+
+const (
+	SessionVisibilityActive = "active"
+	SessionVisibilityAlways = "always"
+	SessionVisibilityOff    = "off"
+)
 
 type AppStatusBarOrder struct {
 	LeftItemIDs  []string `json:"left_item_ids"`

@@ -491,6 +491,7 @@ type Manager struct {
 	// agentProcessIdentity is the running agent child's process-group identity,
 	// reported in the delivery descriptor for per-session termination proof.
 	agentProcessIdentity atomic.Pointer[processidentity.Identity]
+	resourceProofs       resourceProofs
 }
 
 // ErrManagerStopping indicates that process admission is closed for teardown.

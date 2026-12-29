@@ -448,7 +448,7 @@
   "makeTheSelectedSplit40Pixels2": "선택한 분할을 40픽셀 넓힙니다.",
   "makeTheSelectedSplit40Pixels3": "선택한 분할을 40픽셀 낮춥니다.",
   "makeTheSelectedSplit40Pixels4": "선택한 분할을 40픽셀 높입니다.",
-  "makesAgentctlValuesAvailableToPlugins": "실행 환경 지표를 상태 표시줄, 작업 환경 패널, 플러그인 및 기타 사용처에서 사용할 수 있게 합니다. 표시는 별도로 설정합니다.",
+  "makesAgentctlValuesAvailableToPlugins": "상태 표시줄, 작업 환경 패널, 플러그인을 위해 모든 원격 환경의 머신 지표를 수집합니다. 세션 미터와 작업 관리자는 별도로 동작합니다.",
   "manageApiKeysAndCredentialsSecrets": "비밀은 저장 시 암호화됩니다. 비밀을 저장해도 세션 환경에는 추가되지 않습니다. 사용하려면 에이전트 프로필, 실행기 프로필 또는 리포지토리 환경에 바인딩하세요.",
   "globalScope": "전역",
   "modelWithValue": "모델: {{model}}",
@@ -1810,5 +1810,10 @@
   "sshManager.setup.afterSave": "이 연결을 저장하고 서버 키를 확인한 다음 로그인을 테스트하세요.",
   "sshManager.setup.nameRequired": "먼저 연결 이름을 입력하세요.",
   "sshManager.setup.identityTestHelp": "연결을 통해 로그인하여 이 인증 정보를 테스트하세요.",
-  "sshManager.setup.agentSocket": "SSH 에이전트 소켓 경로"
+  "sshManager.setup.agentSocket": "SSH 에이전트 소켓 경로",
+  "sessionResources": "세션 리소스",
+  "sessionResourcesDescription": "보고 있는 세션의 CPU와 메모리를 입력창 옆에 표시합니다.",
+  "sessionResourcesWhenActive": "활동 시",
+  "sessionResourcesAlways": "항상",
+  "sessionResourcesOff": "끔"
 }

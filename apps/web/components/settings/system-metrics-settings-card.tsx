@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { Checkbox } from "@kandev/ui/checkbox";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Switch } from "@kandev/ui/switch";
 import { fetchSystemMetricsSettings, updateSystemMetricsSettings } from "@/lib/api";
+import type { SessionResourceVisibility } from "@/lib/types/session-resources";
 import type { SystemMetricId, SystemMetricsGlobalSettings } from "@/lib/types/system";
 import { useSettingsSaveContributor } from "./settings-save-provider";
 import { useSettingsTargetRegistration } from "./settings-target-provider";
@@ -27,6 +29,40 @@ const DEFAULT_METRICS_SETTINGS: SystemMetricsGlobalSettings = {
   collect_execution: false,
 };
 
+type DisplayPreferencesProps = {
+  showInTopbar: boolean;
+  isShowInTopbarDirty?: boolean;
+  onShowInTopbarChange: (checked: boolean) => void;
+  simplified: boolean;
+  isSimplifiedDirty?: boolean;
+  onSimplifiedChange: (checked: boolean) => void;
+  sessionVisibility: SessionResourceVisibility;
+  isSessionVisibilityDirty?: boolean;
+  onSessionVisibilityChange: (value: SessionResourceVisibility) => void;
+};
+
+function DisplayPreferences(props: DisplayPreferencesProps) {
+  return (
+    <>
+      <SessionVisibilitySelect
+        value={props.sessionVisibility}
+        isDirty={Boolean(props.isSessionVisibilityDirty)}
+        onValueChange={props.onSessionVisibilityChange}
+      />
+      <MetricsDisplayToggle
+        checked={props.showInTopbar}
+        isDirty={Boolean(props.isShowInTopbarDirty)}
+        onCheckedChange={props.onShowInTopbarChange}
+      />
+      <SimplifiedMetricsToggle
+        checked={props.simplified}
+        isDirty={Boolean(props.isSimplifiedDirty)}
+        onCheckedChange={props.onSimplifiedChange}
+      />
+    </>
+  );
+}
+
 export function SystemMetricsSettingsCard({
   showInTopbar,
   isShowInTopbarDirty,
@@ -34,14 +70,10 @@ export function SystemMetricsSettingsCard({
   simplified,
   isSimplifiedDirty,
   onSimplifiedChange,
-}: {
-  showInTopbar: boolean;
-  isShowInTopbarDirty?: boolean;
-  onShowInTopbarChange: (checked: boolean) => void;
-  simplified: boolean;
-  isSimplifiedDirty?: boolean;
-  onSimplifiedChange: (checked: boolean) => void;
-}) {
+  sessionVisibility,
+  isSessionVisibilityDirty,
+  onSessionVisibilityChange,
+}: DisplayPreferencesProps) {
   const { t } = useTranslation();
   const registerTarget = useSettingsTargetRegistration(GENERAL_SETTINGS_TARGETS.resourceMetrics);
   const [settings, setSettings] = useState<SystemMetricsGlobalSettings>(DEFAULT_METRICS_SETTINGS);
@@ -95,20 +127,26 @@ export function SystemMetricsSettingsCard({
       ref={registerTarget}
       className="space-y-5 py-3"
       data-testid="system-metrics-settings-card"
-      data-settings-dirty={isDirty || Boolean(isShowInTopbarDirty) || Boolean(isSimplifiedDirty)}
+      data-settings-dirty={[
+        isDirty,
+        isShowInTopbarDirty,
+        isSimplifiedDirty,
+        isSessionVisibilityDirty,
+      ].some(Boolean)}
     >
       <p className="max-w-3xl text-sm text-muted-foreground">
         {t("settings:usefulWhenKandevIsSelfHosted")}
       </p>
-      <MetricsDisplayToggle
-        checked={showInTopbar}
-        isDirty={Boolean(isShowInTopbarDirty)}
-        onCheckedChange={onShowInTopbarChange}
-      />
-      <SimplifiedMetricsToggle
-        checked={simplified}
-        isDirty={Boolean(isSimplifiedDirty)}
-        onCheckedChange={onSimplifiedChange}
+      <DisplayPreferences
+        showInTopbar={showInTopbar}
+        isShowInTopbarDirty={isShowInTopbarDirty}
+        onShowInTopbarChange={onShowInTopbarChange}
+        simplified={simplified}
+        isSimplifiedDirty={isSimplifiedDirty}
+        onSimplifiedChange={onSimplifiedChange}
+        sessionVisibility={sessionVisibility}
+        isSessionVisibilityDirty={isSessionVisibilityDirty}
+        onSessionVisibilityChange={onSessionVisibilityChange}
       />
       <MetricsSamplerControls
         settings={settings}
@@ -124,6 +162,51 @@ export function SystemMetricsSettingsCard({
         disabled={!loaded}
         onCheckedChange={(checked) => setSettings({ ...settings, collect_execution: checked })}
       />
+    </div>
+  );
+}
+
+const SESSION_VISIBILITY_OPTIONS: Array<{ value: SessionResourceVisibility; labelKey: string }> = [
+  { value: "active", labelKey: "settings:sessionResourcesWhenActive" },
+  { value: "always", labelKey: "settings:sessionResourcesAlways" },
+  { value: "off", labelKey: "settings:sessionResourcesOff" },
+];
+
+function SessionVisibilitySelect({
+  value,
+  isDirty,
+  onValueChange,
+}: {
+  value: SessionResourceVisibility;
+  isDirty: boolean;
+  onValueChange: (value: SessionResourceVisibility) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="space-y-1">
+        <Label htmlFor="session-resource-visibility">{t("settings:sessionResources")}</Label>
+        <p className="text-xs text-muted-foreground">{t("settings:sessionResourcesDescription")}</p>
+      </div>
+      <Select
+        value={value}
+        onValueChange={(next) => onValueChange(next as SessionResourceVisibility)}
+      >
+        <SelectTrigger
+          id="session-resource-visibility"
+          className="w-44 cursor-pointer"
+          data-settings-dirty={isDirty}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {SESSION_VISIBILITY_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value} className="cursor-pointer">
+              {t(option.labelKey)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

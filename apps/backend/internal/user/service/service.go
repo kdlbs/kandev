@@ -151,8 +151,9 @@ type UpdateUserSettingsRequest struct {
 }
 
 type SystemMetricsDisplaySettingsPatch struct {
-	ShowInTopbar *bool
-	Simplified   *bool
+	ShowInTopbar      *bool
+	Simplified        *bool
+	SessionVisibility *string
 }
 
 // NewService builds the user settings service with its repository, event bus,
@@ -526,7 +527,9 @@ func applyBasicSettings(settings *models.UserSettings, req *UpdateUserSettingsRe
 	if err := applyAgentTabCloseBehavior(settings, req.AgentTabCloseBehavior); err != nil {
 		return err
 	}
-	applySystemMetricsDisplay(settings, req.SystemMetricsDisplay)
+	if err := applySystemMetricsDisplay(settings, req.SystemMetricsDisplay); err != nil {
+		return err
+	}
 	if req.AppStatusBarEnabled != nil {
 		settings.AppStatusBarEnabled = *req.AppStatusBarEnabled
 	}
@@ -945,9 +948,17 @@ func applyKeyboardShortcuts(settings *models.UserSettings, value *map[string]int
 }
 
 // applySystemMetricsDisplay applies the topbar metrics display patch.
-func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetricsDisplaySettingsPatch) {
+func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetricsDisplaySettingsPatch) error {
 	if value == nil {
-		return
+		return nil
+	}
+	if value.SessionVisibility != nil {
+		switch *value.SessionVisibility {
+		case models.SessionVisibilityActive, models.SessionVisibilityAlways, models.SessionVisibilityOff:
+			settings.SystemMetricsDisplay.SessionVisibility = *value.SessionVisibility
+		default:
+			return fmt.Errorf("%w: session_visibility must be 'active', 'always' or 'off'", ErrValidation)
+		}
 	}
 	if value.ShowInTopbar != nil {
 		settings.SystemMetricsDisplay.ShowInTopbar = *value.ShowInTopbar
@@ -955,6 +966,7 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 	if value.Simplified != nil {
 		settings.SystemMetricsDisplay.Simplified = *value.Simplified
 	}
+	return nil
 }
 
 // applyTerminalFontPreferences applies the terminal font family and validates

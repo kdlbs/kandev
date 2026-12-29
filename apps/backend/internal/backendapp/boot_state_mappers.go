@@ -109,6 +109,8 @@ func mapUserSettingsPreferenceState(settings userdto.UserSettingsDTO) map[string
 		"systemMetricsDisplay": map[string]any{
 			"showInTopbar": settings.SystemMetricsDisplay.ShowInTopbar,
 			"simplified":   settings.SystemMetricsDisplay.Simplified,
+
+			"sessionVisibility": sessionVisibility(settings.SystemMetricsDisplay.SessionVisibility),
 		},
 		"appStatusBarEnabled":               settings.AppStatusBarEnabled,
 		"sidebarFastActionsEnabled":         settings.SidebarFastActionsEnabled,
@@ -406,4 +408,11 @@ func mapQuickChatLastUsedByWorkspace(values map[string]usermodels.QuickChatLastU
 		}
 	}
 	return mapped
+}
+
+func sessionVisibility(value string) string {
+	if value == "" {
+		return usermodels.SessionVisibilityActive
+	}
+	return value
 }

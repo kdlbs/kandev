@@ -451,7 +451,7 @@
   "makeTheSelectedSplit40Pixels2": "使所選拆分區域加寬 40 像素。",
   "makeTheSelectedSplit40Pixels3": "使所選拆分區域縮短 40 像素。",
   "makeTheSelectedSplit40Pixels4": "使所選拆分區域增高 40 像素。",
-  "makesAgentctlValuesAvailableToPlugins": "讓狀態欄、任務環境面板、外掛程式和其他使用方擷取執行環境指標。顯示由單獨設定控制。",
+  "makesAgentctlValuesAvailableToPlugins": "為狀態欄、任務環境面板和外掛程式收集所有遠端環境的機器指標。工作階段指標和任務管理員會獨立運作。",
   "manageApiKeysAndCredentialsSecrets": "密鑰在靜態存儲時會加密。儲存密鑰只會存儲它，不會將其新增到工作階段環境。要使用密鑰，請將其綁定到代理程式設定檔、執行器設定檔或儲存庫環境。",
   "globalScope": "全局",
   "modelWithValue": "模型：{{model}}",
@@ -1810,5 +1810,10 @@
   "sshManager.setup.afterSave": "儲存此連接，驗證伺服器密鑰，然後測試登入。",
   "sshManager.setup.nameRequired": "請先輸入連接名稱。",
   "sshManager.setup.identityTestHelp": "通過連接登入來測試此身份。",
-  "sshManager.setup.agentSocket": "SSH 代理套接字路徑"
+  "sshManager.setup.agentSocket": "SSH 代理套接字路徑",
+  "sessionResources": "工作階段資源",
+  "sessionResourcesDescription": "在輸入框旁顯示目前檢視工作階段的 CPU 和記憶體。",
+  "sessionResourcesWhenActive": "活動時",
+  "sessionResourcesAlways": "一律顯示",
+  "sessionResourcesOff": "關閉"
 }
