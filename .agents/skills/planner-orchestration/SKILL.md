@@ -181,7 +181,7 @@ example for each viewport. Omit review only for nonvisual scenarios.
 Before pausing put one fenced JSON object under Resume with nonempty text
 fields `progress`, `files`, `evidence`, `remaining`, `next` and set
 `pause_reason` in frontmatter. On resume recheck evidence and authority.
-Record lowercase SHA-256 hex for every evidence and capture path in the latest passing result. Use repo-relative files or private files under `~/.cache/kdev-control/runs/`.
+Record lowercase SHA-256 hex for every evidence and capture path in the latest passing result. Use repo-relative files or private files under the [temporary files folder](../../../TOOLING-GUIDANCE.md#temporary-files).
 Treat missing, expired or unreviewed captures and uncertain impact as gaps.
 For approved Review evidence follow [report-aware closure](../../../docs/specs/guide/plans-and-work-orders.md#report-aware-closure).
 Keep the approved report outside the checkout. Preserve the reviewed attempts.

@@ -20,6 +20,8 @@ import {
   validateMap,
 } from "./kdev-control.mjs";
 
+delete process.env.KANDEV_TASK_ARTIFACTS_DIR;
+
 test("preserves unsuccessful attempts without retaining payloads or credentials", (t) => {
   const output = mkdtempSync(join(tmpdir(), "proof-"));
   t.after(() => rmSync(output, { recursive: true, force: true }));
@@ -114,7 +116,7 @@ test(
     t.after(() => rmSync(home, { recursive: true, force: true }));
     mkdirSync(join(home, "scripts"));
     const cli = join(home, "scripts/kdev-control.mjs");
-    for (const script of ["kdev-control.mjs", "kdev-verification.mjs"])
+    for (const script of ["kdev-control.mjs", "kdev-verification.mjs", "task-artifacts.mjs"])
       copyFileSync(
         join(import.meta.dirname, script),
         join(home, "scripts", script),
@@ -176,7 +178,7 @@ test("failed launch releases its checkout and leaves unrelated processes alone",
   t.after(() => rmSync(home, { recursive: true, force: true }));
   mkdirSync(join(home, "scripts"));
   const cli = join(home, "scripts/kdev-control.mjs");
-  for (const script of ["kdev-control.mjs", "kdev-verification.mjs"])
+  for (const script of ["kdev-control.mjs", "kdev-verification.mjs", "task-artifacts.mjs"])
     copyFileSync(
       new URL("./" + script, import.meta.url),
       join(home, "scripts", script),

@@ -8,6 +8,7 @@ import {
   realpathSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   statSync,
   renameSync,
@@ -20,6 +21,7 @@ import { join, sep, delimiter, basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { withContentionRecovery } from "./kdev-verification.mjs";
+import { legacyRunsRoot, runsRoot } from "./task-artifacts.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const key = createHash("sha256").update(root).digest("hex").slice(0, 16);
@@ -166,6 +168,46 @@ function verifyOwner(stopping = false) {
   for (const file of ["backend.pid", "web.pid"])
     if (!owned(Number(read(file)), read("owner")))
       throw Error("Missing isolated " + file);
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== "ESRCH";
+  }
+}
+
+function ownerRunning(owner) {
+  const marker = "KDEV_CONTROL_OWNER=" + owner;
+  if (process.platform === "darwin")
+    return execFileSync("ps", ["eww", "-A", "-o", "command="], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    })
+      .split(/\s+/)
+      .includes(marker);
+  return readdirSync("/proc")
+    .filter((entry) => /^\d+$/.test(entry))
+    .some((entry) => {
+      try {
+        return readFileSync("/proc/" + entry + "/environ", "utf8")
+          .split("\0")
+          .includes(marker);
+      } catch {
+        return false;
+      }
+    });
+}
+
+// An interrupted instance has lost its starter and every process it launched.
+export function abandoned(folder = dir) {
+  const file = (name) => join(folder, name);
+  if (windows || !existsSync(file("starter.pid")) || !existsSync(file("owner")))
+    return false;
+  if (alive(Number(readFileSync(file("starter.pid"), "utf8")))) return false;
+  return !ownerRunning(readFileSync(file("owner"), "utf8").trim());
 }
 
 async function stop() {
@@ -346,7 +388,7 @@ async function doctor(seed = false, signal) {
 }
 
 function runDirectory() {
-  const parent = join(dir, "..", "runs");
+  const parent = runsRoot();
   mkdirSync(parent, { recursive: true, mode: 0o700 });
   return mkdtempSync(join(parent, "run-"));
 }
@@ -385,10 +427,12 @@ async function start(flag) {
       ))
   )
     throw Error("Expected registered KANDEV_FEATURES_NAME=true|false");
+  if (abandoned()) await stop();
   mkdirSync(join(dir, ".."), { recursive: true, mode: 0o700 });
   mkdirSync(dir, { mode: 0o700 });
   const owner = randomUUID();
   writeFileSync(join(dir, "owner"), owner);
+  writeFileSync(join(dir, "starter.pid"), String(process.pid));
   const abort = new AbortController();
   let stage = "launcher";
   let launcher;
@@ -866,8 +910,10 @@ async function verification(args) {
   switch (args[0]) {
     case "report": {
       const folder = realpathSync(args[1]);
-      const runs = realpathSync(join(dir, "..", "runs"));
-      if (dirname(folder) !== runs || !basename(folder).startsWith("run-"))
+      const runs = [runsRoot(), legacyRunsRoot()]
+        .filter(existsSync)
+        .map((path) => realpathSync(path));
+      if (!runs.includes(dirname(folder)) || !basename(folder).startsWith("run-"))
         throw Error("Select a private run directory");
       const summary = JSON.parse(
         readFileSync(join(folder, "summary.json"), "utf8"),

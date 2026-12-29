@@ -1,0 +1,76 @@
+---
+id: 01-artifact-folder
+specification_version: 1
+title: Publish and use the task artifact folder
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: plan.md
+requirements: [REQ-TASKS-ARTIFACTS-001]
+acceptance_criteria: ["AC-TASKS-ARTIFACTS-001.1", "AC-TASKS-ARTIFACTS-001.2", "AC-TASKS-ARTIFACTS-001.3", "AC-TASKS-ARTIFACTS-001.8", "AC-TASKS-ARTIFACTS-001.9", "AC-TASKS-ARTIFACTS-001.10"]
+system_design: [../../specs/tasks/system-design/task-artifacts.md]
+---
+
+# Task 01: Publish and use the task artifact folder
+
+## Summary
+
+Worktree agents receive the folder, repository tools and guidance use it, and
+interrupted isolated instances are reclaimed.
+
+## In scope
+
+Launch environment, path resolvers, evidence writers and validators, stale
+instance reclaim, skills, documentation and CI wiring.
+
+## Out of scope
+
+Deletion cleanup, temp variables and other executors.
+
+## Acceptance
+
+- Only worktree launches carry the variable.
+- Tools follow the set, unset and invalid cases.
+
+## Scenarios
+
+```json
+{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/task_artifacts_env.go","apps/backend/internal/agent/runtime/lifecycle/task_artifacts_env_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_startup.go","apps/backend/internal/agent/runtime/lifecycle/environment_resolution.go","apps/backend/internal/agent/runtime/lifecycle/manager_passthrough.go","apps/backend/internal/system/storage/workspaces/marker.go","scripts/task-artifacts.mjs","scripts/task_artifacts.py","scripts/task-artifacts.test.mjs","scripts/task_artifacts.test.py","scripts/handoff_fixture.py","TOOLING-GUIDANCE.md","docs/decisions/2026-12-29-task-artifact-ownership.md","docs/public/operations.md",".agents/skills/control-kandev/SKILL.md",".agents/skills/planner-orchestration/SKILL.md",".agents/skills/feature-workflow/references/review-report.md","docs/specs/guide/plans-and-work-orders.md","scripts/kdev-control.mjs","scripts/kdev-control.test.mjs","scripts/review-capture.mjs","scripts/review-handoff.py","scripts/review-handoff.test.py","scripts/plan.py","scripts/plan.test.py","scripts/runtime-efficiency.py","scripts/verification-tools.test.py",".github/workflows/lint-harness-files.yml"],"scenarios":[{"id":"launch-env","ac":["AC-TASKS-ARTIFACTS-001.1","AC-TASKS-ARTIFACTS-001.9"],"owner":"01-artifact-folder","setup":"marked task root with a checkout","action":"build launch environments","expected":"only worktree launches carry the sibling folder","check":"go test ./internal/agent/runtime/lifecycle -run TaskArtifacts","surfaces":[]},{"id":"tool-paths","ac":["AC-TASKS-ARTIFACTS-001.2","AC-TASKS-ARTIFACTS-001.3","AC-TASKS-ARTIFACTS-001.8","AC-TASKS-ARTIFACTS-001.10"],"owner":"01-artifact-folder","setup":"valid, unset and invalid folders and a dead instance","action":"run resolvers, writers and validators","expected":"writes follow the rule and only a dead instance is reclaimed","check":"node --test scripts/task-artifacts.test.mjs scripts/kdev-control.test.mjs; python3 scripts/task_artifacts.test.py; python3 scripts/plan.test.py; python3 scripts/review-handoff.test.py","surfaces":[]}]}
+```
+
+## Verification
+
+```bash
+(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run TaskArtifacts)
+node --test scripts/task-artifacts.test.mjs scripts/kdev-control.test.mjs
+python3 scripts/task_artifacts.test.py
+python3 scripts/plan.test.py
+python3 scripts/review-handoff.test.py
+```
+
+## Files likely touched
+
+The scenario inputs, skill files and public documentation.
+
+## Dependencies
+
+None.
+
+## Risks
+
+A bad path must not fall back to a global write.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+Requirements, system design and existing script tests.
+
+## Results
+
+```json
+[{"id": "launch-env", "attempt": 1, "revision": "1373a115a3+dirty", "digest": "d58582e0a078da4b80955d215da3c4058c2a7e4f111c0bd8dd9816efc3147853", "observed": "Only marked worktree launches carry the folder; no new lifecycle failures", "evidence": ["/Users/cfl12/.cache/kdev-control/runs/task-artifacts-impl/launch-env.txt"], "sha256": {"/Users/cfl12/.cache/kdev-control/runs/task-artifacts-impl/launch-env.txt": "c942d45313da9e55add93d4348c81bac59bd5d772e53cc20adbe4841e23e2dd5"}, "verdict": "pass"}, {"id": "tool-paths", "attempt": 1, "revision": "1373a115a3+dirty", "digest": "d58582e0a078da4b80955d215da3c4058c2a7e4f111c0bd8dd9816efc3147853", "observed": "Path rule and reclaim tests pass; two maintenance tests fail on main too", "evidence": ["/Users/cfl12/.cache/kdev-control/runs/task-artifacts-impl/tool-paths.txt"], "sha256": {"/Users/cfl12/.cache/kdev-control/runs/task-artifacts-impl/tool-paths.txt": "5bbeda27a5cec7f84965bd897009db372728c6468ba8ce5ce7e2c79fb1075247"}, "verdict": "pass"}, {"id": "launch-env", "attempt": 2, "revision": "1373a115a3+dirty", "digest": "ef7590cf515df43874a901c3bbff11f2d016cab302034dd98bbaeeee5ca57dc7", "observed": "Scenario tests pass; remaining failures also occur without this change", "evidence": ["/Users/cfl12/.cache/kdev-control/runs/task-artifacts-impl/launch-env-2.txt"], "sha256": {"/Users/cfl12/.cache/kdev-control/runs/task-artifacts-impl/launch-env-2.txt": "4573b027586e08629cebacfa19084cb85ba4741c16454f89a5caaebb5fdf8f9c"}, "verdict": "pass", "resolution": "Verification commands were added to the order, so the checks were rerun"}, {"id": "tool-paths", "attempt": 2, "revision": "1373a115a3+dirty", "digest": "ef7590cf515df43874a901c3bbff11f2d016cab302034dd98bbaeeee5ca57dc7", "observed": "Scenario tests pass; remaining failures also occur without this change", "evidence": ["/Users/cfl12/.cache/kdev-control/runs/task-artifacts-impl/tool-paths-2.txt"], "sha256": {"/Users/cfl12/.cache/kdev-control/runs/task-artifacts-impl/tool-paths-2.txt": "74dcb3ff793ff0c59a6c1cdb431ac14e5494976f050aae88e557788ac2fe018a"}, "verdict": "pass", "resolution": "Verification commands were added to the order, so the checks were rerun"}]
+```

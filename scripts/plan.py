@@ -15,6 +15,9 @@ try:
 except ImportError:
     sys.exit("Install PyYAML (python3-yaml) to read plan frontmatter.")
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import task_artifacts
+
 
 class PlanLoader(yaml.SafeLoader):
     def construct_mapping(self, node, deep=False):
@@ -111,7 +114,7 @@ def file_digest(path):
 
 def proof_gap(name, hashes):
     path = Path(name).expanduser().absolute()
-    roots = (Path.cwd(), Path.home() / ".cache/kdev-control/runs")
+    roots = (Path.cwd(), *task_artifacts.proof_roots())
     if ".." in path.parts or not any(path.is_relative_to(root) for root in roots):
         return f"unsafe proof {name}"
     try:
