@@ -12,7 +12,7 @@ import (
 
 func (a *Adapter) sessionClientCapabilities() acp.ClientCapabilities {
 	caps := clientCapabilitiesForAgent(a.agentID, a.cfg.ProviderGatewayAuth != nil,
-		a.copilotNativeSessionEvents, a.cfg.SessionNotices)
+		a.copilotNativeSessionEvents, a.cfg.SessionNotices, a.cfg.Extra["allow_archived_thread_restore"] == "true")
 	if a.cfg != nil && a.agentID == openCodeAgentID {
 		caps.Meta[openCodeChildSessionCapabilityKey] = true
 	}
