@@ -89,7 +89,7 @@ type CredentialResolver struct {
 	legacy               legacyCredentialFactory
 	legacyGit            legacyTransportCredentialFactory
 	ghToken              ghAccountTokenResolver
-	workspacePATReadLock func(workspaceID string) func()
+	workspacePATReadLock func(ctx context.Context, workspaceID string) func()
 	now                  func() time.Time
 	rateCoordinator      *RateCoordinator
 
@@ -135,7 +135,7 @@ func (r *CredentialResolver) SetRateCoordinator(coordinator *RateCoordinator) {
 	}
 }
 
-func (r *CredentialResolver) SetWorkspacePATReadLock(lock func(workspaceID string) func()) {
+func (r *CredentialResolver) SetWorkspacePATReadLock(lock func(ctx context.Context, workspaceID string) func()) {
 	if r != nil {
 		r.workspacePATReadLock = lock
 	}
@@ -279,7 +279,7 @@ func (r *CredentialResolver) resolveAutomation(
 		}
 	}()
 	if connection.Source == ConnectionSourcePAT && r.workspacePATReadLock != nil {
-		releaseReadLock = r.workspacePATReadLock(req.WorkspaceID)
+		releaseReadLock = r.workspacePATReadLock(ctx, req.WorkspaceID)
 		current, err := r.connections.GetWorkspaceConnection(ctx, req.WorkspaceID)
 		if err != nil {
 			return nil, fmt.Errorf("load GitHub workspace connection: %w", err)
