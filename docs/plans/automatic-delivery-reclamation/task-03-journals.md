@@ -52,6 +52,8 @@ Filesystem sweeps, journal deletion, deadline extensions, remote detach and chan
     "apps/backend/internal/agentctl/server/instance/manager.go",
     "apps/backend/internal/agentctl/server/instance/manager_journal_reclaim_test.go",
     "apps/backend/internal/agentctl/server/instance/manager_shutdown_test.go",
+    "apps/backend/internal/agentctl/server/process/delivery_journal_set_aside_test.go",
+    "apps/backend/internal/agentctl/server/process/delivery_journal_start.go",
     "apps/backend/internal/agentctl/server/process/journal_reclaim.go",
     "apps/backend/internal/agentctl/server/process/journal_reclaim_test.go",
     "apps/backend/internal/agentctl/server/process/manager.go"
@@ -112,6 +114,8 @@ go test -trimpath -race ./internal/agentctl/server/process -run '^TestManager(Jo
 - `apps/backend/internal/agentctl/server/instance/manager.go`
 - `apps/backend/internal/agentctl/server/instance/manager_journal_reclaim_test.go`
 - `apps/backend/internal/agentctl/server/instance/manager_shutdown_test.go`
+- `apps/backend/internal/agentctl/server/process/delivery_journal_set_aside_test.go`
+- `apps/backend/internal/agentctl/server/process/delivery_journal_start.go`
 - `apps/backend/internal/agentctl/server/process/journal_reclaim.go`
 - `apps/backend/internal/agentctl/server/process/journal_reclaim_test.go`
 - `apps/backend/internal/agentctl/server/process/manager.go`
