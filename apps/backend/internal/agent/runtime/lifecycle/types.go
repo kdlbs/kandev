@@ -2163,6 +2163,8 @@ type LaunchRequest struct {
 	// LocalRuntimeEnv pins a validated host-local helper after environment merge.
 	LocalRuntimeEnv map[string]string
 	WorkspaceLayout string
+	// NativeWorkspacePath is the recorded directory selected for this launch.
+	NativeWorkspacePath string
 	// AdditionalSkillSlugs are materialized for this launch in addition to the
 	// durable profile selection.
 	AdditionalSkillSlugs []string
@@ -2503,7 +2505,10 @@ type WorkspaceInfo struct {
 	DetachedLocalWorkspacePath string
 	// WorkspaceLayout classifies WorkspacePath so repository-relative source
 	// destinations can be resolved after a restart. Empty is legacy data.
-	WorkspaceLayout        string
+	WorkspaceLayout string
+	// NativeWorkspaceSelected identifies a path from the committed generation.
+	NativeWorkspaceSelected bool
+
 	WorkspaceFolders       []WorkspaceFolderSpec
 	WorkspaceRepositories  []WorkspaceRepositorySpec
 	DetachedWorkspaceRoots []string

@@ -71,6 +71,7 @@ This draft defines proposed behavior. It does not claim that the current impleme
 
 - **AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.1:** When the workspace changes, Kandev must compare the original agent-visible directory and native-state reference against tested harness capabilities before native resume.
 - **AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.2:** When a harness cannot resume in the target directory, Kandev must offer explicit context continuation there. Branch replacement must remain a separate native-only action.
+- **AC-AGENTS-HARNESS-SESSION-CONTINUITY-004.3:** When the directory recorded for the current native conversation is the task's own Worktree root or its first repository worktree, native resume shall run the harness in that directory, even when the environment's path or stored layout names the other one. If that directory cannot be used, Kandev shall block the resume with a typed reason instead of starting elsewhere. Any other recorded directory, including one left by an explicit move to another checkout, shall keep the existing workspace resolution. An explicit resume on a new branch may use the replacement checkout when the original checkout and branch are gone.
 
 ### REQ-AGENTS-HARNESS-SESSION-CONTINUITY-005: Visible continuity
 

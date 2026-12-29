@@ -1237,7 +1237,7 @@ func (m *Manager) launchResolveWorkspacePath(ctx context.Context, req *LaunchReq
 }
 
 func shouldPrepareEnvironment(req *LaunchRequest) bool {
-	if req == nil || req.ACPSessionID == "" {
+	if req == nil || req.ACPSessionID == "" || req.NativeWorkspacePath != "" {
 		return true
 	}
 	return req.UseWorktree && req.RepositoryPath != ""
@@ -2049,6 +2049,7 @@ func buildEnvPrepareRequest(req *LaunchRequest, workspacePath string, execName e
 		ExecutorType:               execName,
 		WorkspacePath:              workspacePath,
 		WorkspaceLayout:            req.WorkspaceLayout,
+		NativeWorkspacePath:        req.NativeWorkspacePath,
 		WorkspaceRelativePath:      req.WorkspaceRelativePath,
 		RepositoryPath:             req.RepositoryPath,
 		RepositoryID:               req.RepositoryID,
@@ -2331,6 +2332,9 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	}
 	if err := m.ensureLaunchTaskNotArchived(ctx, req.TaskID); err != nil {
 		return nil, err
+	}
+	if req.NativeWorkspacePath != "" && !req.AllowBranchReplacement && !nativeWorkspaceDirectoryExists(req.NativeWorkspacePath) {
+		return nil, nativeWorkspaceIncompatible()
 	}
 	// AC-EXECUTORS-SURVIVAL-002.8/002.16: refuse rather than queue or block a
 	// launch for a session whose recovery guard is currently held. Checked
@@ -2943,6 +2947,11 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			reqWithWorktree.Metadata = metadata
 		}
 	}
+	if req.NativeWorkspacePath != "" && prepResult == nil {
+		err := nativeWorkspaceIncompatible()
+		publishPrepareCompletion(false, err)
+		return nil, err
+	}
 	if managedSources {
 		workspacePath, err = m.prepareManagedWorkspaceSources(ctx, &reqWithWorktree, prepResult, workspacePath)
 		if err != nil {
@@ -2955,6 +2964,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			publishPrepareCompletion(false, err)
 			return nil, err
 		}
+	}
+
+	if req.NativeWorkspacePath != "" && workspacePath != req.NativeWorkspacePath {
+		err := nativeWorkspaceIncompatible()
+		publishPrepareCompletion(false, err)
+		return nil, err
 	}
 
 	// 6b. Deploy per-profile skills + custom prompt (ADR 0005 Wave A).
@@ -3261,12 +3276,16 @@ func validateLaunchWorkspaceAdmissionWithAdoption(ctx context.Context, req *Laun
 }
 
 func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, repository WorkspaceRepositorySpec, workspacePath string, repositories []WorkspaceRepositorySpec, index int) error {
-	candidates := workspaceRepositoryValidationCandidates(workspacePath, req.WorkspaceLayout, repositories, index)
+	candidates := launchRepositoryValidationCandidates(ctx, manager, req, workspacePath, repositories, index)
 	if localSecondaryRepository(req.ExecutorType, workspacePath, repositories, index) {
 		if err := validateLocalSecondaryCheckout(ctx, candidates[0], repository); err != nil {
 			return launchRepositoryValidationError(repository, err)
 		}
 		return nil
+	}
+	adoptionRoot := workspacePath
+	if index > 0 && req.NativeWorkspacePath != "" && req.WorkspaceLayout == workspaceLayoutRepository {
+		adoptionRoot = filepath.Dir(req.NativeWorkspacePath)
 	}
 	var validationErr error
 	for _, candidate := range candidates {
@@ -3275,7 +3294,7 @@ func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Ma
 			return nil
 		}
 		if manager != nil && req.ExecutorType == string(models.ExecutorTypeWorktree) {
-			adopted, err := validateAdoptedLaunchWorkspace(ctx, manager, req, repository, workspacePath)
+			adopted, err := validateAdoptedLaunchWorkspace(ctx, manager, req, repository, adoptionRoot)
 			if err != nil || adopted {
 				return err
 			}
@@ -3286,6 +3305,21 @@ func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Ma
 		}
 	}
 	return launchRepositoryValidationError(repository, validationErr)
+}
+
+func launchRepositoryValidationCandidates(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, workspacePath string, repositories []WorkspaceRepositorySpec, index int) []string {
+	if req.NativeWorkspacePath != "" && req.WorkspaceLayout == workspaceLayoutRepository {
+		if index == 0 {
+			return []string{req.NativeWorkspacePath}
+		}
+		if id := repositories[index].WorktreeID; manager != nil && id != "" {
+			if wt, err := manager.GetByID(ctx, id); err == nil && wt != nil && wt.Path != "" {
+				return []string{wt.Path}
+			}
+		}
+		return workspaceRepositoryValidationCandidates(filepath.Dir(req.NativeWorkspacePath), workspaceLayoutTaskRoot, repositories, index)
+	}
+	return workspaceRepositoryValidationCandidates(workspacePath, req.WorkspaceLayout, repositories, index)
 }
 
 func launchRepositoryValidationError(repository WorkspaceRepositorySpec, err error) error {
