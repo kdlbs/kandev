@@ -227,6 +227,10 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	if err != nil {
 		return err
 	}
+	if capabilityErr := ensureWorkflowSessionCapabilities(ctx, execution, client); capabilityErr != nil {
+		m.logger.Debug("could not verify negotiated session capabilities", zap.String("session_id", execution.SessionID), zap.Error(capabilityErr))
+		return &WorkflowEndpointUnattachedError{Reason: models.WorkflowEndpointReasonUnverified}
+	}
 	freshTransport, liveLoad, err := workflowInvocationBindingMode(client, agentConfig)
 	if err != nil {
 		return err
@@ -270,6 +274,34 @@ func (m *Manager) workflowEndpointUnattached(execution *AgentExecution, reason s
 	m.logger.Warn("workflow completion endpoint is unattached",
 		zap.String("session_id", execution.SessionID), zap.String("reason", reason))
 	return &WorkflowEndpointUnattachedError{Reason: reason}
+}
+
+func ensureWorkflowSessionCapabilities(ctx context.Context, execution *AgentExecution, client *agentctl.Client) error {
+	if client.SessionCapabilitiesKnown() {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	association, err := client.GetAgentSessionAssociation(ctx)
+	if err != nil {
+		return err
+	}
+	if association.AgentStatus != agentProcessStatusRunning {
+		return errors.New("agent session association does not report a running agent")
+	}
+	if err := validateExistingAgentIdentity(execution, association); err != nil {
+		return err
+	}
+	if execution.DeliveryIncarnationID != "" || execution.DeliveryHarnessGeneration != 0 {
+		if err := validateExistingAgentGeneration(execution, association); err != nil {
+			return err
+		}
+	}
+	if association.SupportsSessionResume == nil || association.SupportsSessionLoad == nil {
+		return errors.New("agent session association did not report negotiated capabilities")
+	}
+	client.RememberSessionCapabilities(*association.SupportsSessionResume, *association.SupportsSessionLoad)
+	return nil
 }
 
 func workflowInvocationBindingMode(client *agentctl.Client, agentConfig agents.Agent) (freshTransport, liveLoad bool, err error) {
