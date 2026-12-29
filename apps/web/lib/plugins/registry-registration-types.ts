@@ -1,6 +1,5 @@
 import type { ComponentType } from "react";
 import type {
-  ChangesViewRegistration,
   IntegrationSettingsRegistration,
   NavItem,
   PluginRouteOptions,
@@ -84,10 +83,6 @@ export interface PluginTaskFilterRegistration extends TaskFilterRegistration {
 /** Task-list facet registration paired with the plugin that owns it. */
 export interface PluginTaskListFacetRegistration extends TaskListFacetRegistration {
   pluginId: string;
-}
-
-export interface PluginChangesViewRegistration extends ChangesViewRegistration {
-  readonly pluginId: string;
 }
 
 export function pluginTaskListFacetRegistrationKey(

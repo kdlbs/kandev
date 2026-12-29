@@ -36,7 +36,8 @@ and [SDK release policy](../../../decisions/2026-10-09-published-plugin-sdk.md).
 Add the optional component via an intersection on `PluginUIApi` outside
 the mapped conditional so undefined cannot erase prop inference. Export
 `PluginActionMenuProps` and reuse that type in the host. Keep SDK runtime-free.
-The additive SDK 0.12.0 candidate has no assigned host release or minimum.
+ActionMenu is planned for a future SDK release. Its host release and minimum
+version are pending.
 Check the Stable SDK record and set the manifest floor before distribution.
 Deprecate in SDK docs with a
 replacement and migration before incompatible removal (minor bump before
