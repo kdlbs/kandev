@@ -12,6 +12,8 @@ import (
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 )
 
+const commandWaitFixtureExplicitJob = "explicit"
+
 // The mock ACP binary has no OpenCode plugin API. Inject only the observations
 // exercised by packaged conformance at the agent stream boundary.
 func handleCommandWaitFixture(repo *sqliterepo.Repository, eventBus bus.EventBus) gin.HandlerFunc {
@@ -51,7 +53,7 @@ func handleCommandWaitFixture(repo *sqliterepo.Repository, eventBus bus.EventBus
 
 func isCommandWaitFixtureJob(job string) bool {
 	switch job {
-	case "timeout", "explicit", "manual", string(streams.WorkloadActionStop):
+	case "timeout", commandWaitFixtureExplicitJob, "manual", string(streams.WorkloadActionStop):
 		return true
 	default:
 		return false
@@ -69,7 +71,7 @@ func setCommandWaitFixturePhase(obs *streams.WorkloadRunObservation, phase, job 
 		now := time.Now().UTC()
 		obs.FinishedAt = &now
 		obs.State = streams.RunStateCompleted
-		if job == "explicit" {
+		if job == commandWaitFixtureExplicitJob {
 			obs.State = streams.RunStateFailed
 		}
 	default:
@@ -82,7 +84,7 @@ func commandWaitFixtureTitle(job string) string {
 	switch job {
 	case "timeout":
 		return "Run backend tests"
-	case "explicit":
+	case commandWaitFixtureExplicitJob:
 		return "Build web app"
 	default:
 		return "Shell"

@@ -123,21 +123,7 @@ func advanceCommandFact(f *models.CommandFact, obs streams.WorkloadRunObservatio
 	} else if f.Phase == obs.CommandWait || f.Phase == streams.CommandWaitConsumed || f.Phase == streams.CommandWaitCancelled {
 		return false
 	}
-	switch obs.CommandWait {
-	case streams.CommandWaitLive, streams.CommandWaitLost:
-		if f.Outcome != "" {
-			return false
-		}
-		f.Deadline = 0
-	case streams.CommandWaitExited, streams.CommandWaitConsumed, streams.CommandWaitCancelled:
-		if !obs.State.IsTerminal() || (f.Outcome != "" && f.Outcome != string(obs.State)) {
-			return false
-		}
-		if f.Outcome == "" {
-			f.Deadline = 0
-		}
-		f.Outcome = string(obs.State)
-	default:
+	if !applyCommandWaitTransition(f, obs.CommandWait, obs.State) {
 		return false
 	}
 	if obs.CommandWait == streams.CommandWaitLive {
@@ -145,5 +131,26 @@ func advanceCommandFact(f *models.CommandFact, obs streams.WorkloadRunObservatio
 	}
 	f.Phase = obs.CommandWait
 	f.Observed = now
+	return true
+}
+
+func applyCommandWaitTransition(f *models.CommandFact, wait string, state streams.RunState) bool {
+	switch wait {
+	case streams.CommandWaitLive, streams.CommandWaitLost:
+		if f.Outcome != "" {
+			return false
+		}
+		f.Deadline = 0
+	case streams.CommandWaitExited, streams.CommandWaitConsumed, streams.CommandWaitCancelled:
+		if !state.IsTerminal() || (f.Outcome != "" && f.Outcome != string(state)) {
+			return false
+		}
+		if f.Outcome == "" {
+			f.Deadline = 0
+		}
+		f.Outcome = string(state)
+	default:
+		return false
+	}
 	return true
 }
