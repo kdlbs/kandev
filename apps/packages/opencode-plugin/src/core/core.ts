@@ -136,7 +136,11 @@ export async function startCore(
     await subscription.started;
     const hello = await withSubscription(
       client.hello(
-        behaviors.map((behavior) => ({ id: behavior.id, version: behavior.version })),
+        behaviors.map((behavior) => ({
+          id: behavior.id,
+          version: behavior.version,
+          ...(behavior.commandWait ? { commandWait: true } : {}),
+        })),
         controller.signal,
       ),
       subscription.failed,

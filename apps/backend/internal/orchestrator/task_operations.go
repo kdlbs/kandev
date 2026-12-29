@@ -6535,6 +6535,7 @@ func (s *Service) StopSession(ctx context.Context, sessionID string, reason stri
 		if errors.Is(err, lifecycle.ErrNoExecutionForSession) {
 			if settled, settleErr := s.settleExecutionLessSessionStop(ctx, sessionID); settled || settleErr != nil {
 				if settled && settleErr == nil {
+					s.refreshCommands(ctx, sessionID, "retire")
 					s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 				}
 				return settleErr
@@ -6542,6 +6543,7 @@ func (s *Service) StopSession(ctx context.Context, sessionID string, reason stri
 		}
 		return err
 	}
+	s.refreshCommands(ctx, sessionID, "retire")
 	s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	s.settleOpenBackgroundWork(ctx, sessionID)
@@ -8975,12 +8977,15 @@ func (s *Service) preparePromptDispatchAcceptance(
 	interruptionSnapshot := s.captureInterruptedTaskWarning(
 		ctx, taskID, session, acceptedExecutionID, acceptedAttemptID, rollback.turnID,
 	)
-	if options.onAccepted == nil && !interruptionSnapshot.captured &&
+	if !options.userInitiatedPrompt && options.onAccepted == nil && !interruptionSnapshot.captured &&
 		!options.retireInitialSubmissionReplay && options.promptAccepted == nil && heldRevision == "" &&
 		options.resumeStopID == "" {
 		return outcome, acceptedExecutionID
 	}
 	outcome.onAccepted = func(executionID, turnID string) {
+		if options.userInitiatedPrompt {
+			s.refreshCommands(context.WithoutCancel(ctx), sessionID, "manual")
+		}
 		s.clearLowDiskResumeAfterPromptAcceptance(
 			context.WithoutCancel(ctx), sessionID, options.userInitiatedPrompt,
 		)
@@ -12595,6 +12600,9 @@ func (s *Service) runExplicitCancellation(requestCtx context.Context, sessionID 
 	operationCtx, cancel := context.WithTimeout(context.WithoutCancel(requestCtx), cancellationOperationTTL)
 	defer cancel()
 	err := s.runExplicitCancellationOwned(operationCtx, sessionID, operation)
+	if err == nil {
+		s.refreshCommands(operationCtx, sessionID, "retire")
+	}
 	finishCtx, cancelFinish := context.WithTimeout(context.WithoutCancel(operationCtx), cancellationOperationTTL)
 	defer cancelFinish()
 	s.finishCancellationWithActions(finishCtx, sessionID, operation, err)

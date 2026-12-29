@@ -39,12 +39,15 @@ func (s *Service) handleBackgroundWorkUpdatedEvent(ctx context.Context, payload 
 	obs.SessionID = sessionID
 	if obs.OriginTurnID == "" {
 		obs.OriginTurnID = payload.Data.TurnID
-		if obs.OriginTurnID == "" {
+		if obs.OriginTurnID == "" && obs.CommandWait == "" {
 			obs.OriginTurnID = s.nonCreatingActiveTurnID(ctx, sessionID)
 		}
 	}
 	s.stampBackgroundWorkSourceEvidence(payload, &obs)
 	published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, sessionID)
+	if changed && obs.CommandWait != "" {
+		s.refreshCommands(ctx, sessionID, "event")
+	}
 	if s.eventBus != nil && changed {
 		subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
 		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &published))
@@ -644,6 +647,7 @@ func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID stri
 	if !s.backgroundWorkProcessGone(ctx, sessionID, stoppedExecutionID) {
 		return false
 	}
+	s.refreshCommands(ctx, sessionID, "lost")
 	settled, err := settler.SettleOpenBackgroundWorkloads(ctx, sessionID)
 	if err != nil {
 		s.logger.Warn("failed to settle open background work",

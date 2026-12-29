@@ -8,6 +8,13 @@ owners:
 
 # Kandev integration plugin for OpenCode v2
 
+The [qualified command wait extension](../../disambiguate-waiting/system-design/command-wait.md)
+supersedes the terminal-only, explicit background input and liveness limits
+below for negotiated ACP 1 shell claims. A foreground timeout can supply a
+candidate. Live status additionally requires the native snapshot. All other
+paths retain the baseline contract below.
+
+
 ## Overview
 
 Kandev supplies one integration plugin when it launches an eligible OpenCode v2

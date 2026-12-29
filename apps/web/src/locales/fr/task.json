@@ -4066,5 +4066,14 @@
   "gitIgnored": "ignoré par Git",
   "ignoredSearchTruncated": "Certains fichiers ignorés n'ont pas été parcourus",
   "ignoredFolderLoadFailed": "Échec du chargement. Sélectionnez pour réessayer.",
-  "ignoredListTruncated": "La liste des fichiers ignorés est incomplète."
+  "ignoredListTruncated": "La liste des fichiers ignorés est incomplète.",
+  "commandWaitLive": "Commande en cours ({{active}})",
+  "commandWaitAwaiting": "En attente de la reprise d’OpenCode",
+  "commandWaitInspect": "Vérifier les résultats",
+  "commandWaitLost": "État de la commande non confirmé",
+  "commandWaitUnknown": "État de la commande inconnu",
+  "commandWaitElapsed": "Durée écoulée {{duration}}",
+  "commandWaitConfirmed": "Dernière confirmation à {{time}}",
+  "commandWaitOutcomes": "Terminées {{completed}} · En échec {{failed}} · Interrompues {{interrupted}}",
+  "commandWaitGuidance": "Consultez les résultats dans l’historique des tâches en arrière-plan avant de continuer manuellement."
 }

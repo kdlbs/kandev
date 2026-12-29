@@ -3920,5 +3920,14 @@
   "gitIgnored": "ignored by Git",
   "ignoredSearchTruncated": "Some ignored files were not searched",
   "ignoredFolderLoadFailed": "Could not load. Select to retry.",
-  "ignoredListTruncated": "The list of ignored files is incomplete."
+  "ignoredListTruncated": "The list of ignored files is incomplete.",
+  "commandWaitLive": "Waiting for command ({{active}})",
+  "commandWaitAwaiting": "Waiting for OpenCode to resume",
+  "commandWaitInspect": "Check command results",
+  "commandWaitLost": "Command status unconfirmed",
+  "commandWaitUnknown": "Command status unknown",
+  "commandWaitElapsed": "Elapsed {{duration}}",
+  "commandWaitConfirmed": "Last confirmed at {{time}}",
+  "commandWaitOutcomes": "Completed {{completed}} · Failed {{failed}} · Interrupted {{interrupted}}",
+  "commandWaitGuidance": "Check the results in Background history before continuing manually."
 }

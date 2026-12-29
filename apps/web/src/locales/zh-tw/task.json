@@ -3920,5 +3920,14 @@
   "gitIgnored": "已被 Git 忽略",
   "ignoredSearchTruncated": "部分已忽略的檔案未被搜尋",
   "ignoredFolderLoadFailed": "載入失敗，選取後重試。",
-  "ignoredListTruncated": "已忽略檔案清單不完整。"
+  "ignoredListTruncated": "已忽略檔案清單不完整。",
+  "commandWaitLive": "等待命令完成 ({{active}})",
+  "commandWaitAwaiting": "等待 OpenCode 恢復",
+  "commandWaitInspect": "檢查命令結果",
+  "commandWaitLost": "命令狀態未確認",
+  "commandWaitUnknown": "命令狀態未知",
+  "commandWaitElapsed": "已用時間 {{duration}}",
+  "commandWaitConfirmed": "上次確認時間 {{time}}",
+  "commandWaitOutcomes": "已完成 {{completed}} · 失敗 {{failed}} · 已中斷 {{interrupted}}",
+  "commandWaitGuidance": "請先在後檯歷史記錄中檢查結果，再手動繼續。"
 }

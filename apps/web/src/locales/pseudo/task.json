@@ -3920,5 +3920,14 @@
   "gitIgnored": "ĩĝńōŕēď ƀŷ Ĝĩţ",
   "ignoredSearchTruncated": "Śōḿē ĩĝńōŕēď ƒĩĺēś ŵēŕē ńōţ śēàŕćĥēď",
   "ignoredFolderLoadFailed": "Ćōũĺď ńōţ ĺōàď. Śēĺēćţ ţō ŕēţŕŷ.",
-  "ignoredListTruncated": "Ţĥē ĺĩśţ ōƒ ĩĝńōŕēď ƒĩĺēś ĩś ĩńćōḿƥĺēţē."
+  "ignoredListTruncated": "Ţĥē ĺĩśţ ōƒ ĩĝńōŕēď ƒĩĺēś ĩś ĩńćōḿƥĺēţē.",
+  "commandWaitLive": "Ŵàĩţĩńĝ ƒōŕ ćōḿḿàńď ({{active}})",
+  "commandWaitAwaiting": "Ŵàĩţĩńĝ ƒōŕ ŌƥēńĆōďē ţō ŕēśũḿē",
+  "commandWaitInspect": "Ćĥēćķ ćōḿḿàńď ŕēśũĺţś",
+  "commandWaitLost": "Ćōḿḿàńď śţàţũś ũńćōńƒĩŕḿēď",
+  "commandWaitUnknown": "Ćōḿḿàńď śţàţũś ũńķńōŵń",
+  "commandWaitElapsed": "Ēĺàƥśēď {{duration}}",
+  "commandWaitConfirmed": "Ĺàśţ ćōńƒĩŕḿēď àţ {{time}}",
+  "commandWaitOutcomes": "Ćōḿƥĺēţēď {{completed}} · Ƒàĩĺēď {{failed}} · Ĩńţēŕŕũƥţēď {{interrupted}}",
+  "commandWaitGuidance": "Ćĥēćķ ţĥē ŕēśũĺţś ĩń Ɓàćķĝŕōũńď ĥĩśţōŕŷ ƀēƒōŕē ćōńţĩńũĩńĝ ḿàńũàĺĺŷ."
 }

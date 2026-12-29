@@ -131,6 +131,7 @@ func (r *Repository) ListWorkflowTransitionGroups(ctx context.Context, workspace
 // stepTransitionTx is satisfied by both *sql.Tx and *sqlx.Tx, the two
 // transaction types the mutation paths in this package use.
 type stepTransitionTx interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
@@ -270,6 +271,14 @@ func (r *Repository) recordStepTransition(ctx context.Context, tx stepTransition
 		id, err = result.LastInsertId()
 		if err != nil {
 			return 0, err
+		}
+	}
+
+	if attribution.Trigger == steptelemetry.TriggerEngineTransition && attribution.SessionID != "" {
+		if turn := models.WorkflowCompletionTurnIDFromContext(ctx, in.taskID, attribution.SessionID); turn != "" {
+			if err := r.carryCommandCompletion(ctx, tx, in, id, attribution.SessionID, turn); err != nil {
+				return 0, err
+			}
 		}
 	}
 

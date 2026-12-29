@@ -1,0 +1,286 @@
+package orchestrator
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"go.uber.org/zap"
+
+	"github.com/kandev/kandev/internal/task/models"
+)
+
+type commandStore interface {
+	workflowTaskStepEntryReader
+	CommandWaitSessions(context.Context) ([]string, error)
+	CommandWaitRuns(context.Context, string) ([]models.BackgroundRun, error)
+	UpdateCommandFact(context.Context, models.BackgroundRun, models.CommandFact) (bool, error)
+}
+
+type commandSession struct {
+	taskID   atomic.Value
+	failures int
+	pending  string
+	mu       sync.Mutex
+	timer    *time.Timer
+}
+
+// CommandActivitySnapshot reads all four fields at one parked revision.
+func (s *Service) CommandActivitySnapshot(id string) (bool, uint64, bool, *models.CommandWait) {
+	s.parkedMu.Lock()
+	defer s.parkedMu.Unlock()
+	st := s.parkedStates[id]
+	if st == nil {
+		return false, 0, false, nil
+	}
+	return st.parked, st.revision, st.process, st.command
+}
+
+func commandSummary(facts []models.CommandFact, now int64) *models.CommandWait {
+	p := &models.CommandWait{}
+	lost := false
+	var earliest int64
+	for _, f := range facts {
+		switch f.Phase {
+		case "live":
+			p.Active++
+			if p.Started == 0 || p.Started > f.Started {
+				p.Started = f.Started
+			}
+		case "lost":
+			lost = true
+		case "exited", "cancelled":
+			switch f.Outcome {
+			case "completed":
+				p.Completed++
+			case "failed":
+				p.Failed++
+			default:
+				p.Interrupted++
+			}
+		default:
+			continue
+		}
+		if earliest == 0 || f.Started < earliest {
+			earliest = f.Started
+		}
+		p.Observed = max(p.Observed, f.Observed)
+		p.Deadline = max(p.Deadline, f.Deadline)
+	}
+	if p.Active == 0 {
+		p.Started = earliest
+	}
+	switch {
+	case p.Active > 0:
+		p.Phase = "live"
+		p.Deadline = 0
+	case lost:
+		p.Phase = "lost"
+		if now >= p.Deadline {
+			p.Phase = "unknown"
+		}
+	case p.Completed+p.Failed+p.Interrupted > 0:
+		p.Phase = "awaiting"
+		if now >= p.Deadline {
+			p.Phase = "inspect"
+		}
+	default:
+		return nil
+	}
+	return p
+}
+
+func (s *Service) restoreCommandWaits(ctx context.Context) {
+	store, ok := s.repo.(commandStore)
+	if !ok {
+		return
+	}
+	ids, err := store.CommandWaitSessions(ctx)
+	if err != nil {
+		s.logger.Warn("command wait recovery failed", zap.Error(err))
+		return
+	}
+	for _, id := range ids {
+		s.refreshCommands(ctx, id, "restart")
+	}
+}
+
+func (s *Service) refreshCommands(ctx context.Context, id, reason string) {
+	_, ok := s.repo.(commandStore)
+	if !ok || id == "" {
+		return
+	}
+	for {
+		slot, exists := s.commandSessions.Load(id)
+		if !exists {
+			if reason != "restart" && reason != "event" {
+				return
+			}
+			slot, _ = s.commandSessions.LoadOrStore(id, &commandSession{})
+		}
+		c := slot.(*commandSession)
+		c.mu.Lock()
+		if current, _ := s.commandSessions.Load(id); current != c {
+			c.mu.Unlock()
+			continue
+		}
+		defer c.mu.Unlock()
+		if c.timer != nil {
+			c.timer.Stop()
+			c.timer = nil
+		}
+		if shouldReplaceCommandReason(c.pending, reason) {
+			c.pending = reason
+		}
+		readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if !s.refreshCommandSession(readCtx, id, c) {
+			c.failures = min(c.failures+1, 5)
+			c.timer = time.AfterFunc(time.Second<<(c.failures-1), func() { s.refreshCommands(context.Background(), id, "retry") })
+		}
+		return
+	}
+}
+
+// Preserve a failed ownership change across timer or publication retries.
+func shouldReplaceCommandReason(pending, next string) bool {
+	if next == "retry" {
+		return false
+	}
+	switch pending {
+	case "retire":
+		return false
+	case "manual":
+		return next == "retire"
+	case "restart", "lost":
+		return next == "retire" || next == "manual"
+	default:
+		return true
+	}
+}
+
+func (s *Service) refreshCommandSession(ctx context.Context, id string, c *commandSession) bool {
+	session, err := s.repo.GetTaskSession(ctx, id)
+	if errors.Is(err, models.ErrTaskSessionNotFound) || (session == nil && err == nil) {
+		s.commandSessions.CompareAndDelete(id, c)
+		return true
+	}
+	if err != nil || session == nil {
+		return false
+	}
+	c.taskID.Store(session.TaskID)
+	reason := c.pending
+	now := time.Now().UnixMilli()
+	idle := session.State == models.TaskSessionStateWaitingForInput && !sessionHasWakeupHold(session) && reason != "leave" && reason != "manual" && reason != "retire"
+	if idle {
+		idle = !s.sessionHasPendingClarification(ctx, id) && !s.sessionHasLivePendingPermission(ctx, id)
+	}
+	facts, ok := readCommandFacts(ctx, s.repo.(commandStore), session, reason, idle, now)
+	if !ok {
+		return false
+	}
+	c.pending = ""
+	c.failures = 0
+	var next *models.CommandWait
+	if idle {
+		next = commandSummary(facts, now)
+	}
+	if next != nil && next.Deadline > now {
+		c.timer = time.AfterFunc(time.Until(time.UnixMilli(next.Deadline)), func() { s.refreshCommands(context.Background(), id, "expiry") })
+	}
+	s.projectCommands(ctx, session, next)
+	if len(facts) == 0 {
+		s.commandSessions.CompareAndDelete(id, c)
+	}
+	return true
+}
+
+func readCommandFacts(ctx context.Context, store commandStore, session *models.TaskSession, reason string, idle bool, now int64) ([]models.CommandFact, bool) {
+	runs, err := store.CommandWaitRuns(ctx, session.ID)
+	if err != nil {
+		return nil, false
+	}
+	_, step, entry, err := store.GetTaskWorkflowStepEntry(ctx, session.TaskID)
+	if err != nil {
+		return nil, false
+	}
+	var facts []models.CommandFact
+	for _, run := range runs {
+		f, ok := run.CommandFact()
+		if !ok || f.Phase == "retired" || f.Phase == "consumed" {
+			continue
+		}
+		old := f
+		// Workflow transitions carry unfinished shells across entries. Only the
+		// owning completion transaction can carry an already finished result.
+		if f.Outcome == "" {
+			f.Step, f.Entry = step, entry
+		}
+		switch {
+		case reason == "retire" || session.State == models.TaskSessionStateCancelled || session.State == models.TaskSessionStateCompleted || f.Step != step || f.Entry != entry:
+			f.Phase = "retired"
+		case reason == "manual":
+			f.Phase = "retired"
+			if f.Outcome == "" {
+				f.Phase = "manual"
+				f.Observed = max(now, f.Observed)
+			}
+			f.Deadline = 0
+		case f.Phase == "manual":
+		case (reason == "restart" || reason == "lost") && f.Phase == "live":
+			f.Phase = "lost"
+			f.Deadline = now + 60000
+		case f.Phase == "cancelled" && f.Deadline == 0:
+			f.Deadline = now
+		case (idle || f.Phase == "lost") && f.Phase != "live" && f.Deadline == 0:
+			f.Deadline = now + 60000
+		}
+		if old != f {
+			saved, err := store.UpdateCommandFact(ctx, run, f)
+			if err != nil || !saved {
+				return nil, false
+			}
+		}
+		if f.Phase != "retired" {
+			facts = append(facts, f)
+		}
+	}
+	return facts, true
+}
+
+func (s *Service) projectCommands(ctx context.Context, session *models.TaskSession, next *models.CommandWait) {
+	attested := s.ObservedDetachedLaunch(session.ID)
+	s.parkedMu.Lock()
+	st := s.parkedStateLocked(session.ID)
+	if st.command == next || (next != nil && st.command != nil && *next == *st.command) {
+		s.parkedMu.Unlock()
+		return
+	}
+	st.command = next
+	st.evidenceVersion++
+	parked, revision, changed := recomputeParkedLocked(st, attested, "", false, session.State)
+	if !changed {
+		st.revision++
+		revision = st.revision
+	}
+	t := parkedProjectionTransition{parked: parked, revision: revision, process: st.process}
+	t.taskParked, t.taskRevision, t.taskChanged = s.recomputeTaskParkedLocked(session.TaskID, session.ID, parked)
+	s.parkedMu.Unlock()
+	s.publishParkedTransition(ctx, session.TaskID, session.ID, t)
+	if t.taskChanged {
+		s.publishTaskParkedTransition(ctx, session.TaskID, t.taskParked, t.taskRevision)
+	}
+}
+
+func (s *Service) stopCommandTimer(id string) {
+	if slot, ok := s.commandSessions.LoadAndDelete(id); ok {
+		c := slot.(*commandSession)
+		c.mu.Lock()
+		if c.timer != nil {
+			c.timer.Stop()
+		}
+		c.mu.Unlock()
+	}
+}

@@ -143,7 +143,7 @@ Provider support differs, and Kandev shows only what the connected runtime verif
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
 - **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. A launch alone enters History as **Unknown**. When the plugin verifies an active shell, the composer shows **Waiting for command**. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Oh My Pi (`omp`)** reports `bash`, `eval`, and `task` calls that it moves to the background. See [Oh My Pi background jobs](#oh-my-pi-background-jobs).
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
@@ -208,6 +208,21 @@ where the process table cannot be read.
 
 #### OpenCode terminal outcomes
 
+On managed OpenCode 2.6.7 with ACP 1, **Waiting for command** means the
+agent has yielded while a verified command keeps running. This includes
+commands that pass their foreground timeout. Open the status above the
+composer to see the count, elapsed time for the oldest active command,
+last confirmation and results. Confirmation reports a provider observation,
+even when a build produces no output.
+
+After the final command exits, Kandev waits for OpenCode to resume. If
+nothing resumes within a minute, open **Background history** and check
+the results before continuing manually. Check there too if the connection
+is lost. An unconfirmed command may still be running. Kandev never retries
+it for you. Questions and permissions still take priority. Turn-finished
+notifications still follow your notification settings.
+
+
 Kandev can supply a small integration plugin to eligible OpenCode v2 task
 launches. The plugin observes native shell terminal events through a private
 loopback callback, so an owned job can move from unknown to completed, failed,
@@ -258,7 +273,7 @@ Requirements and behavior:
 - A terminal result can arrive after the foreground prompt. Intermediate
   activity can still show unknown. Output streaming and process controls remain
   unavailable. OpenCode decides when to send a follow-up.
-- A job with no terminal evidence stays unknown. The plugin does not replay
+- A job with no live or terminal evidence stays unknown. The plugin does not replay
   events lost while OpenCode or the executor was stopped.
 
 Codex questions sent through Kandev's `ask_user_question_kandev` MCP tool or through the native app-server `item/tool/requestUserInput` method use the normal clarification UI. Native options and permitted free-text answers map back to Codex's answer format. Secret questions fail closed because Kandev's clarification flow stores answers in the conversation. If Codex resolves a pending request, Kandev closes the corresponding clarification.

@@ -45,8 +45,11 @@ func TestOpenCodePluginClaimsAreClearedOnSessionTransition(t *testing.T) {
 
 	adapter.mu.Lock()
 	adapter.sessionID = "ses-second"
-	adapter.advanceNativeGenerationLocked("ses-second")
+	events := adapter.advanceNativeGenerationLocked("ses-second")
 	adapter.mu.Unlock()
+	require.Len(t, events, 1)
+	require.Equal(t, "reset", events[0].BackgroundWork.CommandWait)
+	require.Equal(t, uint64(1), events[0].BackgroundWork.CommandGeneration)
 	require.Empty(t, adapter.OpenCodePluginClaims(), "a superseded native session must drop its claims")
 }
 
@@ -201,4 +204,29 @@ func TestOpenCodePluginStaleRetirementKeepsReplacementClaim(t *testing.T) {
 		Observation:      streams.WorkloadRunObservation{WorkID: "shell-replacement"},
 	})
 	require.Len(t, adapter.OpenCodePluginClaims(), 1, "a stale acknowledgement must not remove a replacement claim")
+}
+
+func TestOpenCodeCommandWaitTimeout(t *testing.T) {
+	a := openCodeBackgroundAdapter(t, true)
+	a.sessionID = "root"
+	a.nativeGeneration = 1
+	call, result := openCodeLaunchFrames("call", "shell", "secret")
+	call.RawInput = map[string]any{"command": "secret", "timeout": 600000}
+	a.convertToolCallUpdate("root", call)
+	a.convertToolCallResultUpdate("root", result)
+	claims := a.OpenCodePluginClaims()
+	require.Len(t, claims, 1)
+	require.Empty(t, claims[0].Title)
+	behavior := opencodeplugin.ShellOutcomesBehavior{}
+	for _, phase := range []string{"live", "exited", "consumed"} {
+		payload := `{"kind":"shell.terminal","shellId":"shell","status":"exited","exitCode":0,"startedAt":1,"completedAt":3,"wait":"` + phase + `"}`
+		if phase == "live" {
+			payload = `{"kind":"shell.live","shellId":"shell","startedAt":1,"wait":"live"}`
+		}
+		admitted, err := behavior.Admit(a.OpenCodePluginClaims(), opencodeplugin.ObservationEnvelope{NativeSessionID: "root", NativeGeneration: 1, Payload: []byte(payload)})
+		require.NoError(t, err)
+		require.True(t, a.ValidateOpenCodePluginAdmission(admitted))
+		a.RetireOpenCodePluginClaim(admitted)
+	}
+	require.Empty(t, a.OpenCodePluginClaims())
 }

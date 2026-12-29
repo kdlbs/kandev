@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -84,15 +85,16 @@ test(
     const sessionID = await client.start(workspace);
     let claimed = false;
     const claimWatcher = setInterval(() => {
-      if (claimed || !client.lastShellID) return;
+      if (claimed || client.launches.size !== 1) return;
+      const [[sourceCallId, shellId]] = client.launches;
       claimed = true;
       bridge.setClaim({
-        shellId: client.lastShellID,
+        shellId,
         nativeSessionId: sessionID,
         nativeGeneration: 1,
-        workId: client.lastShellID,
-        runId: client.lastShellID,
-        sourceCallId: "call-conformance-shell",
+        workId: shellId,
+        runId: shellId,
+        sourceCallId,
         title: "sleep 1; exit 3",
         promptGeneration: 1,
         submissionId: "submission-conformance",
@@ -152,7 +154,15 @@ async function prepareFixture(t, control = false) {
   await writeFile(
     join(userPluginDir, "index.mjs"),
     control
-      ? await readFile(new URL("./helpers/automatic-control.mjs", import.meta.url), "utf8")
+      ? await readFile(
+          new URL(
+            control === "command-wait"
+              ? "./helpers/command-wait.mjs"
+              : "./helpers/automatic-control.mjs",
+            import.meta.url,
+          ),
+          "utf8",
+        )
       : `
 import { appendFileSync } from "node:fs";
 export default {
@@ -201,11 +211,187 @@ export default {
 
 // The incident release and the managed pin. Run this on every pin change.
 const managedVersion = JSON.parse(
-  await readFile(
+  readFileSync(
     join(repoRoot, "apps/backend/internal/agent/agents/managed_npm_runtime_versions.json"),
     "utf8",
   ),
 )["@opencode/cli"];
+// @covers AC-DW-COMMAND-001.1, AC-DW-COMMAND-001.3
+for (const shared of [false, true])
+  test(
+    "managed command wait evidence " + (shared ? "shared" : "automatic"),
+    { skip: !optIn },
+    async (t) => {
+      const cli = await resolveCLI(t, managedVersion);
+      const { root, home, workspace, configPath, model } = await prepareFixture(t, "command-wait");
+      const bridge = await startBridge();
+      t.after(() => bridge.close());
+      const bootstrapFile = join(root, "bootstrap.json");
+      const artifactHash = sha256(await readFile(join(artifactDir, "index.mjs")));
+      await writeFile(
+        bootstrapFile,
+        JSON.stringify({
+          protocolVersion: 1,
+          endpoint: bridge.endpoint,
+          credential: bridge.credential,
+          leaseId: bridge.leaseId,
+          artifactHash,
+          behaviors: [{ id: "shell-outcomes", version: 1 }],
+        }),
+        { mode: 0o600 },
+      );
+      const child = spawn(cli, ["acp"], {
+        cwd: workspace,
+        env: isolatedEnv(home, root, configPath, {
+          OPENCODE_CONFIG_CONTENT: JSON.stringify({
+            plugins: [{ package: artifactDir, options: { bootstrapFile } }],
+          }),
+        }),
+        stdio: ["pipe", "pipe", "ignore"],
+        detached: process.platform !== "win32",
+      });
+      const client = new ACPClient(child, t);
+      t.after(async () => {
+        await stopChild(child, client);
+        await rm(root, { recursive: true, force: true });
+      });
+      const session = await client.start(workspace, managedVersion, undefined, 2);
+      t.diagnostic("ACP 2 offered, selected " + client.protocolVersion);
+      const facts = async () =>
+        (await readFile(join(root, "facts"), "utf8"))
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+          .filter((f) => f.session === session || f.type === "shell.exited");
+      const settled = (n) =>
+        waitUntil(
+          async () =>
+            (await facts()).filter((f) => f.type === "session.execution.succeeded").length === n,
+          "root execution settlement",
+        );
+      await client.prompt(session, "Run command wait fixture.");
+      await settled(1);
+      const launches = [...client.launches];
+      assert.equal(launches.length, 2);
+
+      const shells = launches.map(([, id]) => id);
+      assert.equal(new Set(shells).size, 2);
+      const initial = await facts();
+      assert.deepEqual(new Set(initial.find((f) => f.type === "idle").live), new Set(shells));
+      assert.deepEqual(
+        new Set(initial.filter((f) => f.type === "shell.created").map((f) => f.shell)),
+        new Set(shells),
+      );
+      bridge.setClaims(
+        launches.map(([sourceCallId, shellId]) => ({
+          sourceCallId,
+          waitVersion: 1,
+          shellId,
+          nativeSessionId: session,
+          nativeGeneration: 1,
+          workId: shellId,
+          runId: shellId,
+          promptGeneration: 1,
+        })),
+      );
+      await waitUntil(() => bridge.state.events.length === 2, "two live snapshots", 5000);
+      assert.deepEqual(new Set(bridge.state.events.map((e) => e.payload.shellId)), new Set(shells));
+      assert.ok(bridge.state.events.every((e) => e.payload.wait === "live"));
+      await client.prompt(session, "Unrelated prompt");
+      await settled(2);
+      assert.ok(!(await facts()).some((f) => f.job));
+      if (shared) {
+        model.state.block = true;
+        const manual = client.prompt(session, "Manual work in progress");
+        await waitUntil(() => model.state.unblock, "manual execution");
+        for (const n of [2, 1]) await writeFile(join(workspace, "release" + n), "");
+        await waitUntil(
+          async () => (await facts()).filter((f) => f.job).length === 2,
+          "both enqueues",
+        );
+        model.state.unblock();
+        await manual;
+        await settled(3);
+      }
+      for (const [index, n] of [2, 1].entries()) {
+        if (!shared) {
+          await writeFile(join(workspace, "release" + n), "");
+          await settled(3 + index);
+        }
+        const byPhase = (phase) =>
+          bridge.state.events.map((e) => e.payload).filter((p) => p.wait === phase);
+        await waitUntil(() => byPhase("consumed").length >= index + 1, "notice consumption");
+        const shell = byPhase("exited")[index].shellId;
+        assert.ok(shells.includes(shell));
+        assert.equal(byPhase("exited")[index].exitCode, 0);
+        assert.ok(byPhase("consumed").some((p) => p.shellId === shell));
+        const events = await facts();
+        assert.ok(events.some((f) => f.type === "shell.exited" && f.shell === shell));
+        const notice = events.find(
+          (f) => f.type === "session.inbox.enqueued" && f.shell === shell && f.job,
+        );
+        assert.ok(notice?.inbox);
+        const delivery = events.find(
+          (f) => f.type === "session.inbox.delivered" && f.inbox === notice.inbox,
+        );
+        assert.ok(delivery);
+        assert.ok(notice.sequence < delivery.sequence);
+        assert.equal(
+          events.filter((f) => f.type === "session.inbox.delivered" && f.inbox === notice.inbox)
+            .length,
+          1,
+        );
+        let active = false;
+        let starts = 0;
+        for (const event of events) {
+          if (event.type === "session.execution.started") {
+            assert.equal(active, false);
+            active = true;
+            starts++;
+          } else if (event.type.startsWith("session.execution.")) {
+            assert.equal(active, true);
+            active = false;
+          } else if (event === delivery) {
+            assert.ok(active);
+            assert.equal(starts, shared ? 3 : 3 + index);
+          }
+        }
+        assert.equal(active, false);
+        assert.equal(events.findLast((f) => f.type === "idle").live.length, shared ? 0 : 1 - index);
+        t.diagnostic(
+          JSON.stringify({
+            version: managedVersion,
+            artifactHash,
+            shared,
+            starts,
+            delivered: index + 1,
+          }),
+        );
+      }
+      assert.equal(new Set(bridge.state.events.map((e) => e.payload.shellId)).size, 2);
+      assert.equal(bridge.state.events.filter((e) => e.payload.wait === "exited").length, 2);
+      assert.equal(bridge.state.events.filter((e) => e.payload.wait === "consumed").length, 2);
+      // A later manual execution includes historical shell metadata too.
+      const boundary = (await facts()).length;
+      await client.prompt(session, "Inspect history only.");
+      await settled(shared ? 4 : 5);
+      const history = await facts();
+      const unrelated = history.slice(boundary);
+      assert.deepEqual(
+        new Set(unrelated.find((f) => f.type === "context").shells),
+        new Set(shells),
+      );
+      const notices = new Set(history.filter((f) => f.job).map((f) => f.inbox));
+      assert.equal(notices.size, 2);
+      assert.ok(
+        !unrelated.some((f) => f.type === "session.inbox.delivered" && notices.has(f.inbox)),
+      );
+      t.diagnostic(
+        "Unrelated execution retained both historical shell results without consuming either notice.",
+      );
+    },
+  );
+
 for (const [label, version] of [
   ["packaged OpenCode 2.5.1", "2.5.1"],
   ["packaged managed OpenCode", managedVersion],
@@ -336,8 +522,8 @@ for (const [label, version] of [
   });
 }
 
-function backgroundCalls() {
-  return [1, 2, 3].map((n) => ({
+function backgroundCalls(commandWait) {
+  return (commandWait ? [1, 2] : [1, 2, 3]).map((n) => ({
     index: n - 1,
     id: "call-shell-" + n,
     type: "function",
@@ -345,7 +531,7 @@ function backgroundCalls() {
       name: "shell",
       arguments: JSON.stringify({
         command: `for i in $(seq 1 300); do test -e release${n} && exit 0; sleep 0.1; done; exit 1`,
-        background: true,
+        ...(commandWait && n === 1 ? { timeout: 300 } : { background: true }),
       }),
     },
   }));
@@ -359,17 +545,30 @@ class ACPClient {
     this.pending = new Map();
     this.sessionID = "";
     this.toolCallIDs = new Set();
-    this.lastShellID = "";
+    this.launches = new Map();
     this.readline = createInterface({ input: child.stdout });
     this.readline.on("line", (line) => this.handleLine(line));
   }
 
-  async start(workspace, version = CLI_VERSION, restore) {
-    const init = await this.request("initialize", {
-      protocolVersion: 1,
-      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: "kandev-conformance", version: "1.0.0" },
-    });
+  async start(workspace, version = CLI_VERSION, restore, offer = 1) {
+    const init = await this.request(
+      "initialize",
+      offer === 2
+        ? {
+            protocolVersion: 2,
+            info: { name: "kandev-conformance", version: "1.0.0" },
+            capabilities: { elicitation: { form: {} } },
+          }
+        : {
+            protocolVersion: 1,
+            clientCapabilities: {
+              fs: { readTextFile: false, writeTextFile: false },
+              terminal: false,
+            },
+            clientInfo: { name: "kandev-conformance", version: "1.0.0" },
+          },
+    );
+    this.protocolVersion = init.protocolVersion;
     assert.equal(init.agentInfo?.version, version);
     if (restore) {
       await this.request("session/load", { cwd: workspace, mcpServers: [], sessionId: restore });
@@ -425,11 +624,20 @@ class ACPClient {
     }
     if (message.method === "session/update") {
       const update = message.params?.update ?? {};
+      if (message.params.sessionId !== this.sessionID) return;
       if (update.sessionUpdate === "tool_call") this.toolCallIDs.add(update.toolCallId);
       if (update.sessionUpdate === "tool_call_update" && update.toolCallId) {
-        const raw = JSON.stringify(update);
-        const match = raw.match(/shell ID: (sh_[A-Za-z0-9]+)/) || raw.match(/"shellID":"([^"]+)"/);
-        if (match) this.lastShellID = match[1];
+        const meta = update.rawOutput?.metadata;
+        if (
+          update.status === "completed" &&
+          meta?.status === "running" &&
+          typeof meta.shellID === "string" &&
+          meta.shellID.length > 0 &&
+          (meta.shellId === undefined || meta.shellId === meta.shellID) &&
+          this.toolCallIDs.has(update.toolCallId)
+        ) {
+          this.launches.set(update.toolCallId, meta.shellID);
+        }
       }
     }
   }
@@ -461,6 +669,8 @@ class ACPClient {
 }
 
 async function resolveCLI(t, version = CLI_VERSION) {
+  if (version === managedVersion && process.env.KANDEV_OPENCODE_MANAGED_CLI)
+    return process.env.KANDEV_OPENCODE_MANAGED_CLI;
   if (version === CLI_VERSION && process.env.KANDEV_OPENCODE_CONFORMANCE_CLI)
     return process.env.KANDEV_OPENCODE_CONFORMANCE_CLI;
   const root = await mkdtemp(join(tmpdir(), "kandev-opencode-cli-"));
@@ -526,6 +736,11 @@ function isolatedEnv(home, root, configPath, extra = {}) {
     XDG_STATE_HOME: join(home, ".local", "state"),
     npm_config_cache: join(root, ".npm-cache"),
     OPENAI_API_KEY: "conformance-local-key",
+    // Keep cold isolated homes independent of model catalog and file index downloads.
+    OPENCODE_DISABLE_FFF: "1",
+    OPENCODE_DISABLE_FILEWATCHER: "1",
+    OPENCODE_DISABLE_FREE_MODELS: "1",
+    OPENCODE_DISABLE_MODELS_FETCH: "1",
     OPENCODE_CONFIG: configPath,
     OPENCODE_DB: join(root, "opencode.db"),
     NO_COLOR: "1",
@@ -561,6 +776,10 @@ async function startModelStub(control) {
         (m) => m.role === "user" && JSON.stringify(m).includes("<background-result"),
       );
 
+    if (state.block && body.tools?.length) {
+      state.block = false;
+      await new Promise((resolve) => (state.unblock = resolve));
+    }
     if (state.race && body.tools?.length) {
       state.race = false;
       state.finishTool = () => {
@@ -584,7 +803,7 @@ async function startModelStub(control) {
       };
       return;
     }
-    if (wake && !state.held) {
+    if (wake && control !== "command-wait" && !state.held) {
       state.held = true;
       response.on("close", () => (state.closed = true));
       return;
@@ -592,7 +811,13 @@ async function startModelStub(control) {
     const launch =
       body.tools?.length &&
       body.messages.some(
-        (m) => m.role === "user" && JSON.stringify(m).includes("Run three background commands."),
+        (m) =>
+          m.role === "user" &&
+          JSON.stringify(m).includes(
+            control === "command-wait"
+              ? "Run command wait fixture."
+              : "Run three background commands.",
+          ),
       );
     if (!hasToolResult && (!control || (launch && !wake))) {
       const toolCall = {
@@ -607,7 +832,9 @@ async function startModelStub(control) {
         response.writeHead(200, { "content-type": "text/event-stream" });
         writeStreamChunk(response, body.model, {
           role: "assistant",
-          tool_calls: control ? backgroundCalls() : [{ index: 0, ...toolCall }],
+          tool_calls: control
+            ? backgroundCalls(control === "command-wait")
+            : [{ index: 0, ...toolCall }],
         });
         writeStreamChunk(response, body.model, {}, "tool_calls");
         response.end("data: [DONE]\n\n");
@@ -759,7 +986,10 @@ async function startBridge(behavior = "shell-outcomes") {
       );
     },
     setClaim(claim) {
-      state.claims = [claim];
+      this.setClaims([claim]);
+    },
+    setClaims(claims) {
+      state.claims = claims;
       state.revision += 1;
       notify();
     },

@@ -949,8 +949,9 @@ type Service struct {
 	// (spec: Data model -> Parked projection). One critical section covers
 	// the boolean, its revision, and the last probe sample together (D1),
 	// mirroring CancellationPendingSnapshot (task_operations.go).
-	parkedMu     sync.Mutex
-	parkedStates map[string]*parkedSessionState
+	commandSessions sync.Map
+	parkedMu        sync.Mutex
+	parkedStates    map[string]*parkedSessionState
 
 	// taskParkedStates is the task-level parked_on_background_work OR-aggregate
 	// (spec: Data model -> Task-level projection), keyed by task ID. Guarded by
@@ -3760,6 +3761,7 @@ func (s *Service) Start(ctx context.Context) (startErr error) {
 	}
 	s.reconcileExecutorSessionsOnStartup(ctx)
 	s.settleOrphanedBackgroundWorkOnStartup(ctx)
+	s.restoreCommandWaits(ctx)
 	s.reconcileCIAutoFixAttemptsOnStartup(ctx)
 	if err := s.startWatcherAndScheduler(ctx); err != nil {
 		s.setNotRunning()

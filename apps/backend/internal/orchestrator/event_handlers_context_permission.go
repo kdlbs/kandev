@@ -200,6 +200,7 @@ func (s *Service) handlePermissionRequest(ctx context.Context, data watcher.Perm
 		zap.String("pending_id", data.PendingID),
 		zap.String("title", data.Title))
 
+	defer s.refreshCommands(ctx, data.TaskSessionID, "input")
 	if !permissionRequestCanBeHandled(data) {
 		return
 	}

@@ -11,6 +11,13 @@ requirements:
 
 # OpenCode background-work continuity
 
+The [qualified command wait extension](../../disambiguate-waiting/system-design/command-wait.md)
+supersedes the terminal-only, explicit background input and liveness limits
+below for negotiated ACP 1 shell claims. A foreground timeout can supply a
+candidate. Live status additionally requires the native snapshot. All other
+paths retain the baseline contract below.
+
+
 ## Purpose and boundaries
 
 Agents owns OpenCode workload identity and its protocol observations. This design

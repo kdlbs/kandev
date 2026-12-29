@@ -941,6 +941,7 @@ export type TaskSession = ActiveSubagentCountFields & {
    * Outranked by pending-input and any live foreground_activity.
    */
   parked_on_background_work?: boolean;
+  command_wait?: CommandWait | null;
   parked_on_process?: boolean;
   /**
    * Process-local transition generation for parked_on_background_work; used
@@ -1564,3 +1565,14 @@ export function stepHasOnEnterAction(
   return step.events?.on_enter?.some((a) => a.type === actionType) ?? false;
 }
 export * from "./http-usage-history";
+
+export interface CommandWait {
+  phase: "live" | "awaiting" | "inspect" | "lost" | "unknown";
+  active: number;
+  started: number;
+  observed: number;
+  completed: number;
+  failed: number;
+  interrupted: number;
+  deadline?: number;
+}

@@ -3920,5 +3920,14 @@
   "gitIgnored": "Git에서 무시됨",
   "ignoredSearchTruncated": "일부 무시된 파일은 검색되지 않았습니다",
   "ignoredFolderLoadFailed": "불러오지 못했습니다. 선택하여 다시 시도하세요.",
-  "ignoredListTruncated": "무시된 파일 목록이 일부만 표시됩니다."
+  "ignoredListTruncated": "무시된 파일 목록이 일부만 표시됩니다.",
+  "commandWaitLive": "명령 완료 대기 중 ({{active}})",
+  "commandWaitAwaiting": "OpenCode 재개 대기 중",
+  "commandWaitInspect": "명령 결과 확인",
+  "commandWaitLost": "명령 상태 미확인",
+  "commandWaitUnknown": "명령 상태 알 수 없음",
+  "commandWaitElapsed": "경과 시간 {{duration}}",
+  "commandWaitConfirmed": "마지막 확인 {{time}}",
+  "commandWaitOutcomes": "완료 {{completed}} · 실패 {{failed}} · 중단 {{interrupted}}",
+  "commandWaitGuidance": "직접 계속하기 전에 백그라운드 기록에서 결과를 확인하세요."
 }

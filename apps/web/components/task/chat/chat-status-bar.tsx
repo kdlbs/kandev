@@ -331,15 +331,20 @@ function chatStatusBarClassName(compactKeyboardDocked: boolean) {
   );
 }
 
-function useProcessDetected(sessionId: string | null) {
-  return useAppStore((state) => {
-    const session = sessionId ? state.taskSessions.items[sessionId] : undefined;
+function useBackgroundStatus(sessionId: string | null, hasQuestion: boolean) {
+  const commandWait = useAppStore((state) => {
+    const row = sessionId ? state.taskSessions.items[sessionId] : undefined;
+    return row?.state === "WAITING_FOR_INPUT" && !hasQuestion ? row.command_wait : null;
+  });
+  const processDetected = useAppStore((state) => {
+    const row = sessionId ? state.taskSessions.items[sessionId] : undefined;
     return (
-      session?.state === "WAITING_FOR_INPUT" &&
-      session.parked_on_process === true &&
-      session.parked_on_background_work === true
+      row?.state === "WAITING_FOR_INPUT" &&
+      row.parked_on_process === true &&
+      row.parked_on_background_work === true
     );
   });
+  return { commandWait, processDetected };
 }
 
 // A Todos panel is removed while the setting is off, and it lists the
@@ -385,7 +390,7 @@ export function ChatStatusBar({
   const showThreadsLink = useIsDeckThread(taskId, sessionId);
   const canOpenTodosPanel = useCanOpenTodosPanel(sessionId);
   const activeGoal = useActiveAgentGoal(sessionId);
-  const processDetected = useProcessDetected(sessionId);
+  const backgroundStatus = useBackgroundStatus(sessionId, hasPendingClarification);
   const { canShare, showConversationUsage, showRightControls } = getRightControlVisibility({
     taskId,
     sessionId,
@@ -440,7 +445,7 @@ export function ChatStatusBar({
         {!separateCI && <ComposerCIStatus taskId={taskId} sessionId={sessionId} />}
         {activeGoal && <AgentGoalChip key={sessionId ?? "none"} goal={activeGoal} />}
         <BackgroundWorkChip
-          processDetected={processDetected}
+          {...backgroundStatus}
           sessionId={sessionId}
           detailActive={detailActive}
           onRequestComposerFocus={onFocusComposer}

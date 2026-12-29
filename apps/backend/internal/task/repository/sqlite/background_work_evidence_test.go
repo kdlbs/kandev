@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/steptelemetry"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/testutil"
@@ -350,4 +351,57 @@ func TestBackgroundWorkPairWriteRejectsStaleRevision(t *testing.T) {
 	storedRun, err := repo.GetBackgroundRun(ctx, sessionID, "run")
 	require.NoError(t, err)
 	require.Equal(t, "completed", storedRun.State, "the stale writer must not update the paired run")
+}
+
+func TestCommandWaitRecovery(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			repo := newRepoForSessionTests(t)
+			if driver == "postgres" {
+				database := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+				_, err := database.Exec("CREATE TABLE kandev_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')")
+				require.NoError(t, err)
+				repo, err = NewWithDB(database, database, nil)
+				require.NoError(t, err)
+			}
+			ctx := context.Background()
+			_, err := repo.db.Exec("ALTER TABLE task_session_background_runs DROP COLUMN command_wait_json")
+			require.NoError(t, err)
+			require.NoError(t, repo.initBackgroundWorkSchema())
+			require.NoError(t, repo.initBackgroundWorkSchema())
+			seedSessionForTurns(t, repo, "task", "session")
+			raw := `{"version":1,"phase":"exited","turn":"origin","outcome":"completed","deadline":60000}`
+			run := &models.BackgroundRun{ID: "job", WorkloadID: "job", SessionID: "session", State: "completed", CommandWaitJSON: &raw}
+			require.NoError(t, repo.UpsertBackgroundRun(ctx, run))
+			run.CommandWaitJSON = nil
+			require.NoError(t, repo.UpsertBackgroundRun(ctx, run))
+			saved, err := repo.GetBackgroundRun(ctx, "session", "job")
+			require.NoError(t, err)
+			require.Equal(t, raw, *saved.CommandWaitJSON)
+			ids, err := repo.CommandWaitSessions(ctx)
+			require.NoError(t, err)
+			require.Contains(t, ids, "session")
+			moveCtx := models.WithWorkflowCompletionTurnID(ctx, "task", "session", "origin")
+			moveCtx = steptelemetry.WithAttribution(moveCtx, steptelemetry.Attribution{Trigger: steptelemetry.TriggerEngineTransition, SessionID: "session", ActorKind: steptelemetry.ActorAgent})
+			tx, err := repo.db.BeginTxx(ctx, nil)
+			require.NoError(t, err)
+			defer tx.Rollback()
+			entry, err := repo.recordStepTransition(moveCtx, tx, stepTransitionInput{taskID: "task", toWorkflowStepID: "review", occurredAt: time.Now().UTC()})
+			require.NoError(t, err)
+			require.NoError(t, tx.Commit())
+			saved, err = repo.GetBackgroundRun(ctx, "session", "job")
+			require.NoError(t, err)
+			fact, valid := saved.CommandFact()
+			require.True(t, valid)
+			require.Equal(t, entry, fact.Entry)
+			require.Equal(t, "review", fact.Step)
+			require.EqualValues(t, 60000, fact.Deadline)
+			ok, err := repo.UpdateCommandFact(ctx, *saved, models.CommandFact{Version: 1, Phase: "retired"})
+			require.NoError(t, err)
+			require.True(t, ok)
+			ids, err = repo.CommandWaitSessions(ctx)
+			require.NoError(t, err)
+			require.NotContains(t, ids, "session")
+		})
+	}
 }

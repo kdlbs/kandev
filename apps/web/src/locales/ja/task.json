@@ -3920,5 +3920,14 @@
   "gitIgnored": "Git により無視",
   "ignoredSearchTruncated": "一部の無視されたファイルは検索されていません",
   "ignoredFolderLoadFailed": "読み込めませんでした。選択して再試行してください。",
-  "ignoredListTruncated": "無視されたファイルの一覧は一部のみです。"
+  "ignoredListTruncated": "無視されたファイルの一覧は一部のみです。",
+  "commandWaitLive": "コマンドの完了待ち（{{active}}）",
+  "commandWaitAwaiting": "OpenCode の再開待ち",
+  "commandWaitInspect": "コマンドの結果を確認",
+  "commandWaitLost": "コマンドの状態は未確認です",
+  "commandWaitUnknown": "コマンドの状態は不明です",
+  "commandWaitElapsed": "経過時間 {{duration}}",
+  "commandWaitConfirmed": "最終確認 {{time}}",
+  "commandWaitOutcomes": "完了 {{completed}} · 失敗 {{failed}} · 中断 {{interrupted}}",
+  "commandWaitGuidance": "手動で続行する前に、バックグラウンド履歴で結果を確認してください。"
 }
