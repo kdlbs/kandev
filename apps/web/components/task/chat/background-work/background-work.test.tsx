@@ -4,6 +4,8 @@ import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { BackgroundWorkChip } from "./background-work-chip";
 import { BackgroundWorkMobilePanel } from "./background-work-mobile-surface";
 
+vi.mock("@/components/state-provider", () => ({ useAppStore: () => undefined }));
+
 const copyToClipboardMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard: copyToClipboardMock }));
 

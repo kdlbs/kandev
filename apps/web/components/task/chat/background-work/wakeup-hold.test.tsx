@@ -32,6 +32,7 @@ vi.mock("@/lib/api/domains/background-work-api", () => ({
   executeBackgroundAction: mocks.executeAction,
 }));
 
+const HELD_ID = "wakeup-hold-held";
 const SESSION_ID = "session-1";
 const WAKEUPS_ACTION = "wakeups";
 const ALLOW_WAKEUPS_LABEL = "Allow wakeups";
@@ -59,21 +60,67 @@ function blockedHold(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe("WakeupHoldControl", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.hold = heldHold();
-    mocks.isMobile = false;
-    mocks.isFinePointer = true;
-    mocks.executeAction.mockResolvedValue({
-      success: true,
-      work_id: SESSION_ID,
-      run_id: "held-1",
-      action: WAKEUPS_ACTION,
-    });
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.hold = heldHold();
+  mocks.isMobile = false;
+  mocks.isFinePointer = true;
+  mocks.executeAction.mockResolvedValue({
+    success: true,
+    work_id: SESSION_ID,
+    run_id: "held-1",
+    action: WAKEUPS_ACTION,
   });
+});
 
-  afterEach(cleanup);
+afterEach(cleanup);
+
+it.each(["failed", "pending"])(
+  "discards a %s Allow action when the last job ends",
+  async (state) => {
+    const request = Promise.withResolvers<{ success: boolean }>();
+    mocks.executeAction.mockReturnValueOnce(request.promise);
+    const control = <WakeupHoldControl sessionId={SESSION_ID} hasRunningJobs />;
+    const { rerender } = render(control);
+    const allow = openHeldControl();
+    fireEvent.click(allow);
+    if (state === "failed") {
+      request.resolve({ success: false });
+      await screen.findByRole("alert");
+    } else {
+      expect(allow.hasAttribute("disabled")).toBe(true);
+    }
+    rerender(<WakeupHoldControl sessionId={SESSION_ID} hasRunningJobs={false} />);
+    rerender(control);
+    expect(openHeldControl().hasAttribute("disabled")).toBe(false);
+    request.resolve({ success: false });
+    await request.promise;
+    expect(screen.queryByRole("alert")).toBeNull();
+  },
+);
+
+it("does not focus the composer when a focused touch control disappears", () => {
+  mocks.isFinePointer = false;
+  const focus = vi.fn();
+  const props = { sessionId: SESSION_ID, onRequestComposerFocus: focus };
+  const { rerender } = render(<WakeupHoldControl {...props} hasRunningJobs />);
+  screen.getByTestId(HELD_ID).focus();
+  rerender(<WakeupHoldControl {...props} hasRunningJobs={false} />);
+  expect(focus).not.toHaveBeenCalled();
+});
+
+describe("WakeupHoldControl", () => {
+  it("hides the paused control without releasing the hold when the last job ends", () => {
+    const { rerender } = render(<WakeupHoldControl sessionId={SESSION_ID} hasRunningJobs />);
+    openHeldControl();
+    rerender(<WakeupHoldControl sessionId={SESSION_ID} hasRunningJobs={false} />);
+    expect(screen.queryByTestId(HELD_ID)).toBeNull();
+    expect(screen.queryByTestId("wakeup-hold-popover")).toBeNull();
+    expect(mocks.executeAction).not.toHaveBeenCalled();
+    rerender(<WakeupHoldControl sessionId={SESSION_ID} hasRunningJobs />);
+    expect(screen.getByTestId(HELD_ID)).toBeTruthy();
+    expect(screen.queryByTestId("wakeup-hold-popover")).toBeNull();
+  });
 
   it("allows wakeups for the current held revision and prevents a duplicate click", async () => {
     const pending = Promise.withResolvers<{
@@ -83,7 +130,7 @@ describe("WakeupHoldControl", () => {
       action: typeof WAKEUPS_ACTION;
     }>();
     mocks.executeAction.mockReturnValue(pending.promise);
-    render(<WakeupHoldControl sessionId={SESSION_ID} />);
+    render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
 
     expect(screen.queryByText(/Background jobs keep running/)).toBeNull();
     const allow = openHeldControl();
@@ -106,7 +153,7 @@ describe("WakeupHoldControl", () => {
       action: WAKEUPS_ACTION,
     });
     await waitFor(() => expect(allow.hasAttribute("disabled")).toBe(false));
-    expect(screen.getByTestId("wakeup-hold-held")).toBeTruthy();
+    expect(screen.getByTestId(HELD_ID)).toBeTruthy();
   });
 
   it("shows failed action feedback without changing the last confirmed held state", async () => {
@@ -118,11 +165,11 @@ describe("WakeupHoldControl", () => {
         run_id: "held-1",
         action: WAKEUPS_ACTION,
       });
-    render(<WakeupHoldControl sessionId={SESSION_ID} />);
+    render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
 
     fireEvent.click(openHeldControl());
     expect(await screen.findByText("Change unconfirmed. Try again.")).toBeTruthy();
-    expect(screen.getByTestId("wakeup-hold-held")).toBeTruthy();
+    expect(screen.getByTestId(HELD_ID)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: ALLOW_WAKEUPS_LABEL }));
     await waitFor(() => expect(screen.queryByText("Change unconfirmed. Try again.")).toBeNull());
     expect(mocks.executeAction).toHaveBeenCalledTimes(2);
@@ -130,7 +177,7 @@ describe("WakeupHoldControl", () => {
 
   it("announces blocked wakeups, details the job, and resumes with one visible message", async () => {
     mocks.hold = blockedHold();
-    render(<WakeupHoldControl sessionId={SESSION_ID} />);
+    render(<WakeupHoldControl hasRunningJobs={false} sessionId={SESSION_ID} />);
 
     const notice = screen.getByTestId("wakeup-hold-blocked");
     expect(notice.getAttribute("role")).toBe("alert");
@@ -153,20 +200,6 @@ describe("WakeupHoldControl", () => {
 });
 
 describe("WakeupHoldControl persisted and phone states", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.hold = heldHold();
-    mocks.isMobile = false;
-    mocks.isFinePointer = true;
-    mocks.executeAction.mockResolvedValue({
-      success: true,
-      work_id: SESSION_ID,
-      run_id: "held-1",
-      action: WAKEUPS_ACTION,
-    });
-  });
-  afterEach(cleanup);
-
   it("labels scheduled wakeups separately from finished jobs", () => {
     mocks.hold = blockedHold({
       blocked: {
@@ -174,7 +207,7 @@ describe("WakeupHoldControl persisted and phone states", () => {
         title: "Scheduled wakeup",
       },
     });
-    render(<WakeupHoldControl sessionId={SESSION_ID} />);
+    render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
 
     expect(screen.getByText("A scheduled wakeup was withheld.")).toBeTruthy();
     expect(screen.queryByText("Scheduled wakeup", { exact: true })).toBeNull();
@@ -185,7 +218,7 @@ describe("WakeupHoldControl persisted and phone states", () => {
       resume_requested: true,
       blocked: { resumable: false },
     });
-    render(<WakeupHoldControl sessionId={SESSION_ID} />);
+    render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
 
     expect(screen.getByText("Kandev could not identify the job.")).toBeTruthy();
     expect(screen.getByText("Your next message starts a new agent conversation.")).toBeTruthy();
@@ -205,7 +238,7 @@ describe("WakeupHoldControl persisted and phone states", () => {
   it("opens a drawer with a touch-sized action on phones", () => {
     mocks.isMobile = true;
     mocks.isFinePointer = false;
-    render(<WakeupHoldControl sessionId={SESSION_ID} />);
+    render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
 
     const allow = openHeldControl();
     expect(screen.getByTestId("wakeup-hold-drawer").contains(allow)).toBe(true);
@@ -218,14 +251,22 @@ describe("WakeupHoldControl persisted and phone states", () => {
   ])("handles composer focus when the hold ends with the popover %s", (_name, open, calls) => {
     const onRequestComposerFocus = vi.fn();
     const control = (
-      <WakeupHoldControl sessionId={SESSION_ID} onRequestComposerFocus={onRequestComposerFocus} />
+      <WakeupHoldControl
+        hasRunningJobs
+        sessionId={SESSION_ID}
+        onRequestComposerFocus={onRequestComposerFocus}
+      />
     );
     const { rerender } = render(<div>{control}</div>);
     if (open) openHeldControl();
     mocks.hold = null;
     rerender(
       <div>
-        <WakeupHoldControl sessionId={SESSION_ID} onRequestComposerFocus={onRequestComposerFocus} />
+        <WakeupHoldControl
+          hasRunningJobs
+          sessionId={SESSION_ID}
+          onRequestComposerFocus={onRequestComposerFocus}
+        />
       </div>,
     );
     expect(onRequestComposerFocus).toHaveBeenCalledTimes(calls);
@@ -234,7 +275,11 @@ describe("WakeupHoldControl persisted and phone states", () => {
   it("leaves focus alone when the open popover unmounts while the hold remains", () => {
     const onRequestComposerFocus = vi.fn();
     const { unmount } = render(
-      <WakeupHoldControl sessionId={SESSION_ID} onRequestComposerFocus={onRequestComposerFocus} />,
+      <WakeupHoldControl
+        hasRunningJobs
+        sessionId={SESSION_ID}
+        onRequestComposerFocus={onRequestComposerFocus}
+      />,
     );
     openHeldControl();
     unmount();
@@ -242,13 +287,13 @@ describe("WakeupHoldControl persisted and phone states", () => {
   });
 
   it("does not render malformed or arming hold metadata", () => {
-    const { rerender } = render(<WakeupHoldControl sessionId={SESSION_ID} />);
+    const { rerender } = render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
     mocks.hold = { revision: "arming-1", state: "arming" };
-    rerender(<WakeupHoldControl sessionId={SESSION_ID} />);
-    expect(screen.queryByTestId("wakeup-hold-held")).toBeNull();
+    rerender(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
+    expect(screen.queryByTestId(HELD_ID)).toBeNull();
     expect(screen.queryByTestId("wakeup-hold-blocked")).toBeNull();
     mocks.hold = { revision: "", state: "held" };
-    rerender(<WakeupHoldControl sessionId={SESSION_ID} />);
+    rerender(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
