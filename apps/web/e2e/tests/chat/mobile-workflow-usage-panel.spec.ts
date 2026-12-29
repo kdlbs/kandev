@@ -62,3 +62,22 @@ test("shows the full breakdown as a full-height phone view with a Back button", 
   await back.tap();
   await expect(surface).toBeHidden();
 });
+
+test("offers Usage on an archived phone task with no session", async ({
+  apiClient,
+  seedData,
+  testPage,
+}) => {
+  const task = await apiClient.createTask(seedData.workspaceId, "Empty phone workflow usage", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.steps[0].id,
+  });
+  await apiClient.archiveTask(task.id);
+  await testPage.goto(`/t/${task.id}`);
+  await testPage.getByTestId("app-nav-trigger").tap();
+  await testPage.getByTestId("app-nav-sheet").getByTestId("conversation-usage-trigger").tap();
+  const drawer = testPage.getByTestId("conversation-usage-drawer");
+  await drawer.getByRole("tab", { name: "Workflow" }).tap();
+  await expect(drawer.getByTestId("workflow-usage-empty")).toBeVisible();
+  expect((await apiClient.listTaskSessions(task.id)).sessions).toHaveLength(0);
+});

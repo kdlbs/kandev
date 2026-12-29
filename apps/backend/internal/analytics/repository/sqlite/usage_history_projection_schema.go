@@ -18,6 +18,7 @@ func (r *Repository) ensureUsageProjectionSchema(ctx context.Context) error {
 	}
 	for _, statement := range []string{
 		`ALTER TABLE usage_projection_generations ADD COLUMN work_version BIGINT NOT NULL DEFAULT 0`,
+		`ALTER TABLE usage_projection_generations ADD COLUMN selection_version INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE usage_projection_work ADD COLUMN publish_group TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE usage_projection_log ADD COLUMN publication_group TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE usage_canonical_facts ADD COLUMN collected_at TIMESTAMP`,

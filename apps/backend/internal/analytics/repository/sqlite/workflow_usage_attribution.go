@@ -32,6 +32,10 @@ func indexWorkflowTurns(turns []stepusage.Turn) workflowTurnIndex {
 // attribute places an aggregate only where every turn it can cover agrees. It
 // never shares an amount between steps or assumes the task's current step.
 func (index workflowTurnIndex) attribute(m models.SessionUsageMeasurement) (stamp stepusage.Stamp, profile string) {
+	// An undated amount proves no turn.
+	if m.CoverageStart == nil && m.CoverageEnd == nil {
+		return stamp, profile
+	}
 	found := false
 	for _, turn := range index[m.SessionID] {
 		if !turnTouchesCoverage(turn, m.CoverageStart, m.CoverageEnd) {

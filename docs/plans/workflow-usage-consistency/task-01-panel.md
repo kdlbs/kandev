@@ -293,6 +293,62 @@ Two desktop and one phone Chromium tests passed. Desktop verified keyboard entry
       }
     },
     "resolution": "Rerun after shared usage views changed and main was merged."
+  },
+  {
+    "id": "panel-entry",
+    "attempt": 3,
+    "revision": "00641867311b6d83c7f43831ad1a26bd5cea8b55-dirty",
+    "digest": "91f250de660bf98d7fdca89150a0bf622f644f3fc1790bdd508a3a0727cdf097",
+    "observed": "2026-12-29T15:09:57Z",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "evidence": [
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/desktop-review.log",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/phone-review.log"
+    ],
+    "sha256": {
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/desktop-review.log": "bbdba74121d10659c7f31dcd8935d70d288eef6e0f360550989619b8276b18ce",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/phone-review.log": "f8e37a1660f129e705a94e02d7a46f20e919be19786b930ddb0e1d9e5a21a109",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/review/workflow-usage-panel--workflow-usage-plus-menu.png": "3803bb37268dd90bbd71ee188c3242d2a92e638eaa1a42acbae5b1682d4d2448",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/review/workflow-usage-panel--workflow-usage-panel-empty.png": "69a2161b03a0e3a4a9e1decfce5841b0daedf75660dd0b4398a21c4e471be9da",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/review/mobile-workflow-usage-panel--workflow-usage-phone-drawer.png": "4b3d261297615a2fe56d3dbd845c4ce1394e58bf816e187e31ca437b58d786ea",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/review/mobile-workflow-usage-panel--workflow-usage-phone-panel.png": "4fe5d3cace7af2d44121d3190763d0bee8879851b451ed1022306ac487c767e5"
+    },
+    "review": {
+      "desktop/plus-menu": {
+        "capture": "apps/web/.pr-assets-history/workflow-usage-panel-proof/review/workflow-usage-panel--workflow-usage-plus-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing plus menu opens one report from either tab group and restores keyboard focus when dismissed.",
+        "visual_verdict": "pass",
+        "visual": "The menu row is readable, uses the chart icon and sits immediately after Plan."
+      },
+      "desktop/panel-empty": {
+        "capture": "apps/web/.pr-assets-history/workflow-usage-panel-proof/review/workflow-usage-panel--workflow-usage-panel-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same menu opens a report on a task verified to have zero sessions.",
+        "visual_verdict": "pass",
+        "visual": "The no-work message fits inside the panel and the plus button retains its focus outline."
+      },
+      "phone/usage-drawer": {
+        "capture": "apps/web/.pr-assets-history/workflow-usage-panel-proof/review/mobile-workflow-usage-panel--workflow-usage-phone-drawer.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Usage opens from task navigation and Full breakdown is available in the existing drawer.",
+        "visual_verdict": "pass",
+        "visual": "The totals and Full breakdown action fit the phone viewport."
+      },
+      "phone/full-breakdown": {
+        "capture": "apps/web/.pr-assets-history/workflow-usage-panel-proof/review/mobile-workflow-usage-panel--workflow-usage-phone-panel.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The full view keeps a single Back action and the existing step controls.",
+        "visual_verdict": "pass",
+        "visual": "The captured breakdown fits the viewport and the test checks touch target size and containment."
+      }
+    },
+    "resolution": "PR review follow-up changed the phone task navigation. Panel specs passed again on rebuilt desktop and phone, and the new captures were reviewed."
   }
 ]
 ```
+
+Review follow-up on 2026-12-29: the phone menu now offers Usage for a task with no
+session. `mobile-workflow-usage-panel.spec.ts` covers an archived task with zero
+sessions on a phone, and it passed with the other phone usage specs.

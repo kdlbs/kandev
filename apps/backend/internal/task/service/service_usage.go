@@ -21,8 +21,8 @@ var (
 const nativeUsageSource = "native"
 
 type SelectedUsageReader interface {
-	ReadSelectedSessionUsage(ctx context.Context, workspaceID, taskID, sessionID string) (*models.TaskUsageTotals, error)
-	ReadSelectedTaskWorkflowUsage(ctx context.Context, workspaceID, taskID string, now time.Time) (*stepusage.Report, error)
+	ReadSelectedSessionUsage(ctx context.Context, workspaceID, taskID, sessionID string) (*models.TaskUsageTotals, bool, error)
+	ReadSelectedTaskWorkflowUsage(ctx context.Context, workspaceID, taskID string, now time.Time) (*stepusage.Report, bool, error)
 }
 
 func (s *Service) SetSelectedWorkflowUsage(reader SelectedUsageReader) {
@@ -65,8 +65,10 @@ func (s *Service) GetTaskWorkflowUsage(ctx context.Context, taskID string) (*ste
 		workspaceID = task.WorkspaceID
 	}
 	now := time.Now().UTC()
+	pending := false
 	if s.selectedWorkflowUsage != nil {
-		report, err := s.selectedWorkflowUsage.ReadSelectedTaskWorkflowUsage(ctx, workspaceID, taskID, now)
+		report, expected, err := s.selectedWorkflowUsage.ReadSelectedTaskWorkflowUsage(ctx, workspaceID, taskID, now)
+		pending = expected
 		if errors.Is(err, stepusage.ErrMismatch) {
 			steptelemetry.RecordStepUsageMismatch(s.logger, "task", err)
 		}
@@ -88,7 +90,7 @@ func (s *Service) GetTaskWorkflowUsage(ctx context.Context, taskID string) (*ste
 		return nil, err
 	}
 	report.UsageSource = nativeUsageSource
-	report.UsagePending = s.selectedWorkflowUsage != nil
+	report.UsagePending = pending
 	steptelemetry.RecordStepUsageUnresolved(report.UnresolvedRows())
 	return &report, nil
 }
@@ -121,8 +123,10 @@ func (s *Service) GetTaskSessionUsageDisplay(ctx context.Context, taskID, sessio
 		}
 		workspaceID = task.WorkspaceID
 	}
+	pending := false
 	if s.selectedWorkflowUsage != nil {
-		totals, err := s.selectedWorkflowUsage.ReadSelectedSessionUsage(ctx, workspaceID, taskID, sessionID)
+		totals, expected, err := s.selectedWorkflowUsage.ReadSelectedSessionUsage(ctx, workspaceID, taskID, sessionID)
+		pending = expected
 		if totals != nil || err != nil {
 			return totals, err
 		}
@@ -132,7 +136,7 @@ func (s *Service) GetTaskSessionUsageDisplay(ctx context.Context, taskID, sessio
 		return nil, err
 	}
 	native.Display = &models.UsageDisplayMetadata{
-		Source: nativeUsageSource, Pending: s.selectedWorkflowUsage != nil, TokensKnown: native.EventCount > 0,
+		Source: nativeUsageSource, Pending: pending, TokensKnown: native.EventCount > 0,
 		CostKnown:   native.EventCount > native.UnpricedEventCount,
 		CostPartial: native.UnpricedEventCount > 0 && native.EventCount > native.UnpricedEventCount,
 	}

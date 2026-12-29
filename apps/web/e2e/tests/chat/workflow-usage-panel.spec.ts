@@ -1,3 +1,4 @@
+import { waitForHttp } from "../../helpers/causal-waits";
 import { expect, test } from "./native-workflow-usage-fixture";
 import {
   addChildUsageAndPause,
@@ -127,7 +128,9 @@ test("opens Workflow usage on an archived task with no session or usage", async 
   await testPage.goto(`/t/${task.id}`);
   const addPanel = testPage.getByTestId("dockview-add-panel-btn").first();
   await addPanel.press("Enter");
+  const read = waitForHttp(testPage, "GET", new RegExp(`/api/v1/tasks/${task.id}/usage/workflow$`));
   await testPage.getByRole("menuitem", { name: "Workflow usage", exact: true }).press("Enter");
+  await read;
   await expect(testPage.getByTestId("workflow-usage-empty")).toBeVisible();
   await expect(testPage.getByText("Couldn't start a session")).toHaveCount(0);
   expect((await apiClient.listTaskSessions(task.id)).sessions).toHaveLength(0);

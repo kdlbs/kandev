@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -75,7 +76,8 @@ func (r *Repository) registerUsageProjectionScopes(ctx context.Context, limit in
 func (r *Repository) nextUsageProjection(ctx context.Context) (string, string, error) {
 	queries := []string{
 		`SELECT s.scope_id, '' FROM usage_projection_scopes s JOIN usage_scopes u ON u.scope_id=s.scope_id JOIN usage_projection_generations g
-		 ON g.scope_id=s.scope_id AND g.generation=s.active_generation WHERE g.work_version <> u.work_version AND NOT EXISTS (
+		 ON g.scope_id=s.scope_id AND g.generation=s.active_generation
+		 WHERE (g.work_version <> u.work_version OR g.selection_version < ` + strconv.Itoa(usageSelectionVersion) + `) AND NOT EXISTS (
 		 SELECT 1 FROM usage_projection_generations b WHERE b.scope_id=s.scope_id AND b.state IN ('scan','replay')) ORDER BY s.updated_at LIMIT 1`,
 		`SELECT s.scope_id, s.active_generation FROM usage_projection_scopes s JOIN usage_projection_generations g
 		 ON g.scope_id = s.scope_id AND g.generation = s.active_generation WHERE s.commit_sequence > g.replay_sequence

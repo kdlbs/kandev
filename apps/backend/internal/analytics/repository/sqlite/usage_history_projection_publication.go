@@ -148,3 +148,19 @@ func collectUsagePublicationTargets(ctx context.Context, tx *sqlx.Tx, work usage
 	}
 	return nil
 }
+
+// cutoverUsagePublicationTargets lists every owner whose readable totals can
+// change when readers move from one generation to the next.
+func cutoverUsagePublicationTargets(ctx context.Context, tx *sqlx.Tx, callback usagePublishedCallback, scope, previous, next string) (*usagePublishedTargets, error) {
+	var targets []usagePublishedTarget
+	err := tx.SelectContext(ctx, &targets, tx.Rebind(`SELECT DISTINCT task_id, COALESCE(session_id,'') AS session_id
+		FROM usage_canonical_facts WHERE scope_id=? AND generation IN (?,?) AND task_id<>''`), scope, previous, next)
+	if err != nil {
+		return nil, err
+	}
+	publication := &usagePublishedTargets{callback: callback, targets: make(map[usagePublishedTarget]struct{}, len(targets))}
+	for _, target := range targets {
+		publication.targets[target] = struct{}{}
+	}
+	return publication, nil
+}

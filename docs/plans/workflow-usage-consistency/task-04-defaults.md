@@ -124,6 +124,9 @@ Full combined preview: [plan](plan.md#ascii-ui-preview).
     "apps/backend/internal/task/repository/sqlite/step_usage_read.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_canonical.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_segments_native.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_segments_preference.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_segments_preference_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/workflow_usage_attribution.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_segments_quality.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_segments_selection.go",
     "apps/backend/internal/analytics/repository/sqlite/workflow_usage.go",
@@ -223,7 +226,7 @@ Full combined preview: [plan](plan.md#ascii-ui-preview).
         "AC-COSTS-USAGE-CONSISTENCY-001.6"
       ],
       "owner": "04-defaults",
-      "setup": "Candidate packaged plugin on isolated SQLite and PostgreSQL instances with synthetic bound transcripts; record core SHA, plugin SHA, dirty diff and package SHA256",
+      "setup": "Candidate packaged plugin with a one-minute collection interval on isolated SQLite and PostgreSQL instances with synthetic bound transcripts; record core SHA, plugin SHA, dirty diff and package SHA256",
       "action": "Upgrade/restart; with Workflow usage open, append usage and hover/tap, then append again and wait for a one-minute interval without hover; observe saving/publication, open report, reload, repeat, interrupt saving, retry, opt out, finish a session without hover",
       "expected": "Open report updates after the hover and again after the interval, with no reload; saved plugin amount matches conversation and whole-task workflow; cost appears on the active step; Unattributed holds only unproved usage; no duplicate; recovery and opt-out persist; no broad scan",
       "check": "Extend usage-history-startup desktop/mobile specs using actual installed package; independent database/canonical readback; UI review and screenshots",
@@ -263,12 +266,15 @@ test -s "$SESSION_COST_PACKAGE"
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/runtimeflags ./internal/common/config ./internal/profiles)
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/backendapp -run 'TestUsageHistoryStartup')
 (cd apps/web && pnpm exec vitest run lib/state/slices/features/features-contract.test.ts)
-(cd apps/web && pnpm e2e:run -- --project=chromium e2e/tests/layout/usage-history-startup.spec.ts)
-(cd apps/web && pnpm e2e:run -- --project=mobile-chrome e2e/tests/layout/mobile-usage-history-startup.spec.ts)
+(cd apps/web && pnpm e2e:run --host --project=chromium e2e/tests/layout/usage-history-startup.spec.ts)
+(cd apps/web && pnpm e2e:run --host --project=mobile-chrome e2e/tests/layout/mobile-usage-history-startup.spec.ts)
 node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
 git diff --check
 ```
+
+The E2E commands run on the host because the Docker runner does not forward
+`SESSION_COST_PACKAGE`. A skipped installed-plugin case is a failure.
 
 The most consequential failure is overlapping native and plugin usage appearing
 twice after a concurrent refresh/restart. The selected-usage and installed-flow

@@ -46,13 +46,70 @@ func TestWorkflowUsageSelectedMetricsKeepIndependentAttribution(t *testing.T) {
 	require.False(t, report.Unattributed.Usage.HasTokens())
 }
 
+func TestSelectedUsageWithoutAPriceStaysUnpriced(t *testing.T) {
+	at := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+	source := &models.UsageMetricSource{Source: "plugin:session-cost"}
+	priced := models.UsageCanonicalFact{
+		Measurement: models.SessionUsageMeasurement{TotalTokens: models.Int64(10), CostSubcents: models.Int64(20), Currency: "USD", CoverageStart: &at,
+			Coverage: models.UsageCoverageComplete, CostCoverage: models.UsageCoverageComplete},
+		TokenSource: source, CostSource: source,
+	}
+	unpriced := models.UsageCanonicalFact{
+		Measurement: models.SessionUsageMeasurement{TotalTokens: models.Int64(30), CoverageStart: &at},
+		TokenSource: source,
+	}
+	events := selectedWorkflowEvents(stepusage.Input{}, []models.UsageCanonicalFact{priced, unpriced})
+	report := stepusage.Build(stepusage.Input{Events: events}, stepusage.Options{})
+	require.EqualValues(t, 20, report.Totals.Usage.CostSum)
+	require.True(t, report.Totals.Usage.Cost().IsPartial())
+}
+
+func TestAggregateOverlappingTheWindowStartIsKeptAsPartial(t *testing.T) {
+	start := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	from := start.Add(12 * time.Hour)
+	events := clampSelectedEvents([]stepusage.Event{
+		{OccurredAt: start, CostAbsent: true, Tokens: stepusage.Tokens{Total: 5}},
+		{OccurredAt: from.Add(time.Hour), CostAbsent: true, Tokens: stepusage.Tokens{Total: 7}},
+	}, from)
+	report := stepusage.Build(stepusage.Input{Events: events}, stepusage.Options{Window: stepusage.Window{From: from}})
+	require.EqualValues(t, 12, report.Totals.Usage.Tokens.Total)
+	require.True(t, events[0].TokensPartial)
+	require.False(t, events[1].TokensPartial)
+}
+
+func TestSelectionRuleChangeRebuildsPublishedUsageAndNotifies(t *testing.T) {
+	for _, postgres := range []bool{false, true} {
+		t.Run(fmt.Sprintf("postgres=%t", postgres), func(t *testing.T) {
+			repo := segmentContractFixture(t, postgres)
+			repo.SetStepUsageSource(tasksqlite.OpenStepUsageSnapshot)
+			var notified int
+			repo.SetUsagePublishedCallback(func(context.Context, string, string) { notified++ })
+			binding := segmentBinding(t, repo, "session-cost", "session-1")
+			reportSegmentBatch(t, repo, "session-cost", disjointReviewDay(t, binding, "plugin-day", "daily", "2026-01-02", 122))
+			finishFixtureRetention(t, repo)
+			completeFixtureProjection(t, repo)
+			require.Positive(t, notified, "the first publication changes what open views read")
+
+			var previous, current string
+			require.NoError(t, repo.db.Get(&previous, `SELECT active_generation FROM usage_projection_scopes`))
+			_, err := repo.db.Exec(`UPDATE usage_projection_generations SET selection_version=0`)
+			require.NoError(t, err)
+			notified = 0
+			completeFixtureProjection(t, repo)
+			require.NoError(t, repo.db.Get(&current, `SELECT active_generation FROM usage_projection_scopes`))
+			require.NotEqual(t, previous, current)
+			require.Positive(t, notified)
+		})
+	}
+}
+
 func TestReadSelectedTaskWorkflowUsagePublishedPlugin(t *testing.T) {
 	for _, postgres := range []bool{false, true} {
 		t.Run(fmt.Sprintf("postgres=%t", postgres), func(t *testing.T) {
 			repo := segmentContractFixture(t, postgres)
 			repo.SetStepUsageSource(tasksqlite.OpenStepUsageSnapshot)
 			now := time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC)
-			report, err := repo.ReadSelectedTaskWorkflowUsage(t.Context(), "ws-1", "task-1", now)
+			report, _, err := repo.ReadSelectedTaskWorkflowUsage(t.Context(), "ws-1", "task-1", now)
 			require.NoError(t, err)
 			require.Nil(t, report)
 
@@ -62,7 +119,7 @@ func TestReadSelectedTaskWorkflowUsagePublishedPlugin(t *testing.T) {
 			finishFixtureRetention(t, repo)
 			completeFixtureProjection(t, repo)
 
-			report, err = repo.ReadSelectedTaskWorkflowUsage(t.Context(), "ws-1", "task-1", now)
+			report, _, err = repo.ReadSelectedTaskWorkflowUsage(t.Context(), "ws-1", "task-1", now)
 			require.NoError(t, err)
 			require.NotNil(t, report)
 			require.Equal(t, "selected", report.UsageSource)
@@ -71,7 +128,7 @@ func TestReadSelectedTaskWorkflowUsagePublishedPlugin(t *testing.T) {
 			require.NotNil(t, report.Unattributed)
 			require.Equal(t, report.Totals.Usage.CostSum, report.Unattributed.Usage.CostSum)
 
-			session, err := repo.ReadSelectedSessionUsage(t.Context(), "ws-1", "task-1", "session-1")
+			session, _, err := repo.ReadSelectedSessionUsage(t.Context(), "ws-1", "task-1", "session-1")
 			require.NoError(t, err)
 			require.NotNil(t, session)
 			require.True(t, session.Display.CostKnown)
@@ -91,7 +148,7 @@ func TestReadSelectedTaskWorkflowUsagePublishedPlugin(t *testing.T) {
 				if task != "task-1" || session != "session-1" {
 					return
 				}
-				current, err := repo.ReadSelectedSessionUsage(ctx, "ws-1", task, session)
+				current, _, err := repo.ReadSelectedSessionUsage(ctx, "ws-1", task, session)
 				require.NoError(t, err)
 				require.NotNil(t, current)
 				notified = notified || current.CostSubcents == *item.Cost.Amount
@@ -104,10 +161,10 @@ func TestReadSelectedTaskWorkflowUsagePublishedPlugin(t *testing.T) {
 			completeFixtureProjection(t, repo)
 			require.True(t, notified, "the notification can read the newly committed amount")
 
-			_, err = repo.ReadSelectedTaskWorkflowUsage(t.Context(), "different-workspace", "task-1", now)
+			_, _, err = repo.ReadSelectedTaskWorkflowUsage(t.Context(), "different-workspace", "task-1", now)
 			require.ErrorIs(t, err, repoerrors.ErrTaskNotFound)
 			repo.SetUsageHistoryEnabled(false)
-			report, err = repo.ReadSelectedTaskWorkflowUsage(t.Context(), "ws-1", "task-1", now)
+			report, _, err = repo.ReadSelectedTaskWorkflowUsage(t.Context(), "ws-1", "task-1", now)
 			require.NoError(t, err)
 			require.Nil(t, report)
 		})

@@ -142,6 +142,10 @@ known only when the transition also matches. Usage follows the step stamped on t
 turn, including when the task moves during that turn, as native usage does.
 Anything else is Unattributed. Never use elapsed-time shares or the current step.
 
+A merged range cannot show whether a message fell between turns. Before this stage
+is built, give each contribution its own time or choose a split rule that keeps a
+merged record inside one recorded turn. A merged range alone proves no step.
+
 Store the result in an additive split table keyed by scope and published item
 revision, written and removed in the same transaction as its aggregate. Canonical
 selection stays unchanged. The selected reader uses the split only when that plugin
@@ -201,14 +205,13 @@ If a later turn loses the evidence, normal bounded collection resumes and reread
 session. Explicit historical import is unchanged. An older Host omits the field, so
 the plugin keeps transcript collection.
 
-The current segmented selector does not follow this table. A plugin day window always
-beats native points, including a reported cost. When model or provider labels differ,
-`usageSegmentNativeOverlapTx` finds no overlap and both amounts are counted. Decide
-overlap from proven transcript and window, not labels. Compare totals across all
-models in that window; labels only describe the selected rows. Apply the correction
-in the shared selector so that Stats and task views agree, and rebuild affected
-projections through the existing bounded projection work. Native usage outside the
-plugin window and unproven transcript identities keep their current treatment.
+The shared selector implements this table for one proven transcript and window,
+including when model or provider labels differ. A finished turn that overlaps the
+window without a native event counts as unreported. A transcript with cost and no
+tokens is replaced only by a complete agent report. Each ready projection records
+the selection rule version; an older version starts one shadow rebuild while the
+previous generation stays readable, and cutover notifies open views. Native usage
+outside the plugin window and unproven transcript identities keep their treatment.
 
 Keep raw native ledger endpoints, immutable events, correction/undo, session
 rollups and Office accounting contracts intact. Add a scoped display-summary

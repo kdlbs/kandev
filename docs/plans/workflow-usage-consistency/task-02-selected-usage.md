@@ -100,6 +100,9 @@ Full combined preview: [plan](plan.md#ascii-ui-preview).
   "inputs": [
     "apps/backend/internal/task/dto/step_usage_availability_test.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_segments_native.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_segments_preference.go",
+    "apps/backend/internal/analytics/repository/sqlite/usage_history_segments_preference_test.go",
+    "apps/backend/internal/analytics/repository/sqlite/workflow_usage_attribution.go",
     "apps/backend/internal/analytics/repository/sqlite/usage_history_metric_applicability_integration_test.go",
     "apps/web/lib/utils/workflow-usage.test.ts",
     "apps/web/components/task/usage/workflow-usage-visit.tsx",
@@ -228,7 +231,7 @@ TDD test-value gate before extending tests. Newly named tests below are planned,
 not existing proof. Existing tests should be extended where sufficient.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/stepusage ./internal/task/service ./internal/analytics/repository/sqlite -run 'Test.*(SelectedWorkflowUsage|WorkflowUsage|TaskWorkflowUsage|UsageCoverage|UsageHistorySegments)')
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/stepusage ./internal/task/service ./internal/analytics/repository/sqlite -run 'Test.*(SelectedWorkflowUsage|WorkflowUsage|TaskWorkflowUsage|UsageCoverage|UsageHistorySegments|UsageHistoryAgentReported|SavedPluginUsage|SelectedUsage|SelectionRule)')
 (cd apps/web && pnpm exec vitest run components/task/chat/conversation-usage-display.test.tsx lib/utils/workflow-usage.test.ts)
 (cd apps/web && pnpm e2e:run -- --project=chromium e2e/tests/chat/workflow-usage.spec.ts)
 (cd apps/web && pnpm e2e:run -- --project=mobile-chrome e2e/tests/chat/mobile-workflow-usage.spec.ts)
@@ -306,3 +309,11 @@ same saved cost in the session summary, task workflow and workspace contributor.
 The full installed Session Cost scenario, including rebuild and restart, passed on desktop
 and phone. Workflow showed the saved $0.02 on the step that ran the turn.
 Scenario receipts stay open until the remaining filter, date and performance cases run.
+
+Review follow-up on 2026-12-29: fixed undated attribution, unpriced saved usage,
+aggregates that overlap the range start, overlapping unreported turns, cost-only
+transcripts, projection rebuild and cutover notification, and the native fallback's
+pending state. Analytics, stepusage and persistence tests passed on SQLite and
+PostgreSQL 18. Usage E2E passed on phone (the empty case on a focused rerun). On
+desktop, seven passed; the `conversation-usage.spec.ts` popover case fails on a
+lingering chart tooltip, also with the merge-base popover components.

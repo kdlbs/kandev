@@ -38,6 +38,11 @@ func TestSavedPluginUsageLandsOnlyOnAProvenStep(t *testing.T) {
 		{"turn running over midnight", []stepusage.Turn{turn("s", "analysis", 1, -1, true)}, stepusage.Stamp{StepID: "analysis", TransitionID: 1}},
 		{"unclosed turn ends at the next one", []stepusage.Turn{turn("s", "analysis", 1, -5, true), turn("s", "build", 2, -1, false), turn("s", "build", 2, 9, false)}, stepusage.Stamp{StepID: "build", TransitionID: 2}},
 	}
+	t.Run("undated amount", func(t *testing.T) {
+		fact := models.UsageCanonicalFact{Measurement: models.SessionUsageMeasurement{SessionID: "s"}}
+		stamp, _ := indexWorkflowTurns([]stepusage.Turn{turn("s", "analysis", 1, 9, false)}).attribute(fact.Measurement)
+		require.Zero(t, stamp)
+	})
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fact := models.UsageCanonicalFact{
@@ -81,7 +86,7 @@ func TestSavedPluginUsageReachesTheStepInReportAndStatistics(t *testing.T) {
 			finishFixtureRetention(t, repo)
 			completeFixtureProjection(t, repo)
 
-			report, err := repo.ReadSelectedTaskWorkflowUsage(t.Context(), "ws-1", "task-1", now)
+			report, _, err := repo.ReadSelectedTaskWorkflowUsage(t.Context(), "ws-1", "task-1", now)
 			require.NoError(t, err)
 			require.Nil(t, report.Unattributed)
 			require.Len(t, report.Steps, 1)
@@ -94,7 +99,7 @@ func TestSavedPluginUsageReachesTheStepInReportAndStatistics(t *testing.T) {
 			require.Nil(t, stats.Aggregate.Unattributed)
 
 			addTurn("turn-2", "build", at.Add(time.Hour))
-			report, err = repo.ReadSelectedTaskWorkflowUsage(t.Context(), "ws-1", "task-1", now)
+			report, _, err = repo.ReadSelectedTaskWorkflowUsage(t.Context(), "ws-1", "task-1", now)
 			require.NoError(t, err)
 			require.NotNil(t, report.Unattributed, "a daily amount that spans steps is not divided")
 			require.Equal(t, *item.Cost.Amount, report.Unattributed.Usage.CostSum)

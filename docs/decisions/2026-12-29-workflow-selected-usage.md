@@ -22,6 +22,10 @@ permit it. Live display permission alone never grants retained ownership.
 Match plugin usage to steps by carrying message times in ownership claims and
 comparing them with recorded turns. Collect and publish only changed sessions.
 
+Occurrence times in claims and the delta generation are not implemented yet. A
+saved daily amount is matched to turns by its day. A client without a
+session-scoped reader still scans its whole history.
+
 ## Consequences
 
 Task display readers need a shared selected contribution adapter and publication

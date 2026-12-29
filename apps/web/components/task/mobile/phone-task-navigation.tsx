@@ -23,8 +23,16 @@ export function PhoneTaskNavigation({
   ...nav
 }: NavigationProps & { taskId?: string | null; sessionId?: string | null }) {
   const chatSession = useContext(PhoneChatSession);
-  if (!taskId || !sessionId || sessionId !== chatSession) return <AppNavSheet {...nav} />;
-  return <ChatNavigation key={sessionId} taskId={taskId} sessionId={sessionId} nav={nav} />;
+  // A task without a session still has workflow usage to show.
+  if (!taskId || (sessionId && sessionId !== chatSession)) return <AppNavSheet {...nav} />;
+  return (
+    <ChatNavigation
+      key={sessionId ?? taskId}
+      taskId={taskId}
+      sessionId={sessionId ?? null}
+      nav={nav}
+    />
+  );
 }
 
 function ChatNavigation({
@@ -33,14 +41,16 @@ function ChatNavigation({
   nav,
 }: {
   taskId: string;
-  sessionId: string;
+  sessionId: string | null;
   nav: NavigationProps;
 }) {
-  const sessionState = useAppStore((state) => state.taskSessions.items[sessionId]?.state);
+  const sessionState = useAppStore((state) =>
+    sessionId ? state.taskSessions.items[sessionId]?.state : undefined,
+  );
   const [action, setAction] = useState<Action | null>(null);
   const usage = useConversationUsage(taskId, sessionId, true, action === "usage");
   const subscriptionBilling = useSessionSubscriptionUsage(sessionId);
-  const canShare = shareableSessionStateClient(sessionState);
+  const canShare = sessionId !== null && shareableSessionStateClient(sessionState);
   const pending = useRef<Action | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
 
@@ -91,7 +101,7 @@ function ChatNavigation({
         subscriptionBilling={subscriptionBilling}
         closeFocus={closeFocus}
       />
-      {canShare && (
+      {canShare && sessionId && (
         <ShareDialog
           open={action === "share"}
           taskId={taskId}

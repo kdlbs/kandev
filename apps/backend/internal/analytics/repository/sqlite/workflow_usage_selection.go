@@ -35,8 +35,13 @@ func selectedWorkflowEvents(input stepusage.Input, facts []models.UsageCanonical
 			tokens.TokensPartial = tokens.TokensAbsent || fact.Partial || fact.Measurement.Coverage != models.UsageCoverageComplete
 			events = append(events, tokens)
 		}
-		if !fact.CostMetricAbsent && fact.CostSource != nil {
-			cost := evidence.event(fact, fact.CostSource)
+		source := fact.CostSource
+		if source == nil {
+			// Usage without a selected price stays visible as unpriced.
+			source = fact.TokenSource
+		}
+		if !fact.CostMetricAbsent && source != nil {
+			cost := evidence.event(fact, source)
 			cost.TokensAbsent = true
 			cost.CostSource = stepusage.CostSourceUnpriced
 			if price := fact.Measurement.CostSubcents; price != nil && fact.Measurement.Currency == ownershipCostCurrencyUSD {
@@ -90,54 +95,55 @@ func selectedUsageAmount(v *int64) int64 {
 }
 
 // ReadSelectedTaskWorkflowUsage reads the authorized task and its last published
-// selected facts in one snapshot. A nil report requests the native fallback.
-func (r *Repository) ReadSelectedTaskWorkflowUsage(ctx context.Context, workspaceID, taskID string, now time.Time) (*stepusage.Report, error) {
+// selected facts in one snapshot. A nil report requests the native fallback, and
+// the flag says whether a publication is still expected to replace it.
+func (r *Repository) ReadSelectedTaskWorkflowUsage(ctx context.Context, workspaceID, taskID string, now time.Time) (*stepusage.Report, bool, error) {
 	if !r.usageHistoryIsEnabled() || r.stepUsage == nil || workspaceID == "" {
-		return nil, nil
+		return nil, false, nil
 	}
 	ctx, release, err := r.beginAnalyticsOperation(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer release()
 	tx, err := r.ro.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	scope, err := selectedTaskScope(ctx, tx, workspaceID, taskID)
 	if err != nil || scope == "" {
-		return nil, err
+		return nil, false, err
 	}
 	snapshot, err := r.usageReportingReadSnapshotTx(ctx, tx, scope)
 	if err != nil || snapshot.Generation == "" {
-		return nil, err
+		return nil, snapshot.Pending, err
 	}
 	read, err := r.stepUsage(ctx, tx, workspaceID, now)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	rows, err := read(ctx, []string{taskID})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	evidence := rows[taskID]
 	if evidence == nil {
-		return nil, repoerrors.ErrTaskNotFound
+		return nil, false, repoerrors.ErrTaskNotFound
 	}
 	if err := evidence.Reconcile(stepusage.Build(evidence.Input, stepusage.Options{})); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	filter := models.SessionUsageFilter{TaskIDs: []string{taskID}}
 	facts, err := selectedWorkflowFacts(ctx, tx, scope, snapshot.generation, filter)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	evidence.Selected = &stepusage.Selection{Lifetime: selectedWorkflowEvents(evidence.Input, facts)}
 	report := stepusage.Build(evidence.UsageInput(stepusage.Window{}), stepusage.Options{})
 	report.UsageSource = "selected"
 	report.UsagePending = snapshot.Pending
-	return &report, nil
+	return &report, snapshot.Pending, nil
 }
 
 func selectedTaskScope(ctx context.Context, tx *sqlx.Tx, workspaceID, taskID string) (string, error) {
@@ -245,10 +251,25 @@ func (p workflowUsagePublication) selectBatch(ctx context.Context, tx *sqlx.Tx, 
 	for id, found := range evidence {
 		found.Selected = &stepusage.Selection{
 			Lifetime: selectedWorkflowEvents(found.Input, byTask[id]),
-			Dated:    selectedWorkflowEvents(found.Input, timed[id]),
+			Dated:    clampSelectedEvents(selectedWorkflowEvents(found.Input, timed[id]), window.From),
 		}
 	}
 	return nil
+}
+
+// clampSelectedEvents keeps an aggregate that starts before the window but
+// overlaps it. Its amount cannot be divided, so it is disclosed as partial.
+func clampSelectedEvents(events []stepusage.Event, from time.Time) []stepusage.Event {
+	for i := range events {
+		event := &events[i]
+		if from.IsZero() || event.OccurredAt.IsZero() || !event.OccurredAt.Before(from) {
+			continue
+		}
+		event.OccurredAt = from
+		event.TokensPartial = !event.TokensAbsent || event.TokensPartial
+		event.CostPartial = !event.CostAbsent || event.CostPartial
+	}
+	return events
 }
 
 func groupWorkflowFacts(facts []models.UsageCanonicalFact) map[string][]models.UsageCanonicalFact {
@@ -262,42 +283,42 @@ func groupWorkflowFacts(facts []models.UsageCanonicalFact) map[string][]models.U
 
 // ReadSelectedSessionUsage returns the user-facing session summary from one
 // publication, while leaving native event and turn endpoints untouched.
-func (r *Repository) ReadSelectedSessionUsage(ctx context.Context, workspaceID, taskID, sessionID string) (*taskmodels.TaskUsageTotals, error) {
+func (r *Repository) ReadSelectedSessionUsage(ctx context.Context, workspaceID, taskID, sessionID string) (*taskmodels.TaskUsageTotals, bool, error) {
 	if !r.usageHistoryIsEnabled() || workspaceID == "" {
-		return nil, nil
+		return nil, false, nil
 	}
 	ctx, release, err := r.beginAnalyticsOperation(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer release()
 	tx, err := r.ro.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	scope, err := selectedTaskScope(ctx, tx, workspaceID, taskID)
 	if err != nil || scope == "" {
-		return nil, err
+		return nil, false, err
 	}
 	var bound bool
 	if err := tx.GetContext(ctx, &bound, tx.Rebind(`SELECT EXISTS(SELECT 1 FROM task_sessions WHERE id=? AND task_id=?)`), sessionID, taskID); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !bound {
-		return nil, repoerrors.ErrTaskNotFound
+		return nil, false, repoerrors.ErrTaskNotFound
 	}
 	snapshot, err := r.usageReportingReadSnapshotTx(ctx, tx, scope)
 	if err != nil || snapshot.Generation == "" {
-		return nil, err
+		return nil, snapshot.Pending, err
 	}
 	filter := models.SessionUsageFilter{TaskIDs: []string{taskID}, SessionIDs: []string{sessionID}}
 	facts, err := selectedWorkflowFacts(ctx, tx, scope, snapshot.generation, filter)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	report := stepusage.Build(stepusage.Input{Events: selectedWorkflowEvents(stepusage.Input{}, facts)}, stepusage.Options{})
-	return selectedSessionTotals(report.Totals.Usage, snapshot.Pending), nil
+	return selectedSessionTotals(report.Totals.Usage, snapshot.Pending), snapshot.Pending, nil
 }
 
 func selectedSessionTotals(usage stepusage.Usage, pending bool) *taskmodels.TaskUsageTotals {

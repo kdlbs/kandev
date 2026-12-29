@@ -136,7 +136,7 @@ TDD test-value gate before extending tests. Newly named tests below are planned,
 not existing proof. Existing tests should be extended where sufficient.
 
 ```bash
-(cd ../kdlbs-kandev-plugin-session-cost-main && go test ./server/... -run 'Test.*(HoverPersistence|Canonical|Collector|LiveUsage|OwnershipRefresh)')
+(cd ../kdlbs-kandev-plugin-session-cost-main && go test ./server/... -run 'Test.*(HoverPersistence|Canonical|Collector|LiveUsage|OwnershipRefresh|ResponsiveActionHover)')
 (cd ../kdlbs-kandev-plugin-session-cost-main && node --test test/bundle.test.mjs)
 (cd ../kdlbs-kandev-plugin-session-cost-main && make check-format vet)
 (cd ../kdlbs-kandev-plugin-session-cost-main && make verify-package-host KANDEV_PACK_ROOT=../kdlbs-kandev)

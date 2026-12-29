@@ -26,13 +26,17 @@ type usageNativeWindow struct {
 // kept only when the transcript has no more. A native zero is weak evidence
 // because agents also send it when they have no measurement.
 func (r *Repository) preferNativeUsageTx(ctx context.Context, tx *sqlx.Tx, scope, work string, choice *usageSegmentChoice) error {
-	window, ok := choice.transcriptWindow()
+	window, costOnly, ok := choice.transcriptWindow()
 	if !ok {
 		return nil
 	}
 	native, err := r.usageNativeWindowTx(ctx, tx, scope, work, window)
 	if err != nil || native.Points == 0 {
 		return err
+	}
+	// Without transcript tokens only a complete agent report can be compared.
+	if costOnly && !native.reported() {
+		return nil
 	}
 	if native.Tokens <= 0 && native.Cost <= 0 {
 		choice.Ambiguous = choice.Rival
@@ -67,12 +71,17 @@ func (choice *usageSegmentChoice) preferNative(native usageNativeWindow) {
 
 // transcriptWindow returns the collector window that competes with native
 // points. Metrics from different windows have no common total to compare.
-func (choice usageSegmentChoice) transcriptWindow() (usageSegmentWindow, bool) {
+func (choice usageSegmentChoice) transcriptWindow() (window usageSegmentWindow, costOnly, ok bool) {
 	tokens, cost := choice.TokenQuality, choice.CostQuality
-	if !tokens.Present || !tokens.Coarse || !tokens.Known || tokens.Window.Start == nil || tokens.Window.End == nil {
-		return usageSegmentWindow{}, false
+	quality := tokens
+	costOnly = (!tokens.Present || !tokens.Coarse) && cost.Coarse
+	if costOnly {
+		quality = cost
 	}
-	return tokens.Window, !cost.Present || cost.Coverage == tokens.Coverage
+	if !quality.Present || !quality.Coarse || !quality.Known || quality.Window.Start == nil || quality.Window.End == nil {
+		return usageSegmentWindow{}, false, false
+	}
+	return quality.Window, costOnly, costOnly || !cost.Present || cost.Coverage == tokens.Coverage
 }
 
 func (r *Repository) usageNativeWindowTx(ctx context.Context, tx *sqlx.Tx, scope, work string, window usageSegmentWindow) (usageNativeWindow, error) {
@@ -99,16 +108,16 @@ func (r *Repository) usageNativeWindowTx(ctx context.Context, tx *sqlx.Tx, scope
 	return total, nil
 }
 
-// usageUnreportedTurnsTx reports whether a finished turn in the window has no
+// usageUnreportedTurnsTx reports whether a finished turn overlapping the window has no
 // native usage event. An open turn has not reported yet and does not count.
 func (r *Repository) usageUnreportedTurnsTx(ctx context.Context, tx *sqlx.Tx, scope, work string, window usageSegmentWindow) (bool, error) {
 	var missing bool
 	err := tx.GetContext(ctx, &missing, r.db.Rebind(`SELECT EXISTS(SELECT 1 FROM task_session_turns t
-		WHERE t.completed_at IS NOT NULL AND t.started_at>=? AND t.started_at<?
+		WHERE t.completed_at IS NOT NULL AND t.started_at<? AND t.completed_at>=?
 			AND t.task_session_id IN (
 				SELECT session_id FROM `+usageMeasurementsTable+` WHERE scope_id=? AND selection_partition=? AND retired=0
 				UNION SELECT session_id FROM `+usageBucketsTable+` WHERE scope_id=? AND selection_partition=? AND retired=0)
 			AND NOT EXISTS (SELECT 1 FROM task_usage_events e WHERE e.session_id=t.task_session_id AND e.turn_id=t.id))`),
-		window.Start.UTC(), window.End.UTC(), scope, work, scope, work)
+		window.End.UTC(), window.Start.UTC(), scope, work, scope, work)
 	return missing, err
 }
