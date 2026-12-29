@@ -27,6 +27,8 @@ export const defaultFeatureFlags = {
   coordinatorPhase31: false,
   codexAppServer: false,
   usageHistory: false,
+  reviewWriterExclusion: false,
+  reviewMcpTools: false,
 } as const;
 
 export type FeatureName = keyof typeof defaultFeatureFlags;

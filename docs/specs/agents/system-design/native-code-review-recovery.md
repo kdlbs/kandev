@@ -53,8 +53,15 @@ diff response with an error state also enters the fallback. A remote executor
 still requires agentctl.
 
 The backend reader (`internal/backendapp/review_local_source.go`) admits only
-`local`, `worktree`, and `local_pc` executors. It uses the persisted session
-worktree paths and accepts no caller-supplied filesystem path. The local Git
+`local`, `worktree`, and `local_pc` executors. It reads the session's current
+admitted workspace through `lifecycle.Manager.InspectSessionWorkspaceInfo`,
+which applies the workspace admission and checkout validation of a
+workspace-only execution and resolves each repository's checkout path without
+starting a runtime (AC-AGENTS-NATIVE-CODE-REVIEW-LOCAL-SOURCE-001.5). The view
+must keep the session's task and session identity and a local executor type.
+Only when no inspector is wired are the persisted session worktree paths used,
+since they can be stale after the environment moves. It accepts no
+caller-supplied filesystem path. The local Git
 collector rejects a path that is not absolute and local or that carries a `..`
 segment. Its per-file, output, and total diff limits match agentctl. The
 per-file limit checks the working file, base blob, and index blob before a

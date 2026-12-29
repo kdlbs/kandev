@@ -40,15 +40,15 @@ func (r reviewSessionReader) localReviewSession(ctx context.Context, sessionID s
 	return session, nil
 }
 
-// LocalReviewFiles reads the persisted local workspace without restoring its runtime.
+// LocalReviewFiles reads the current local workspace without restoring its runtime.
 func (r reviewSessionReader) LocalReviewFiles(ctx context.Context, sessionID string, committed bool) (map[string]any, error) {
 	session, err := r.localReviewSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
-	repos := session.Worktrees
-	if len(repos) == 0 && session.WorkspacePath != "" {
-		repos = []*models.TaskEnvironmentRepo{{WorktreePath: session.WorkspacePath, RepositoryID: session.RepositoryID}}
+	session, repos, err := r.localReviewWorkspace(ctx, session)
+	if err != nil {
+		return nil, err
 	}
 	if len(repos) == 0 {
 		return nil, fmt.Errorf("local review worktree unavailable")
