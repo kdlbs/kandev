@@ -186,21 +186,17 @@ recording proof. No subagents authorized.
 
 ```json
 {
-  "progress": "Session Cost labels ready live estimates as Not saved. The responsive ownership queue already persists a stale authorized estimate on hover with tracking enabled, verified separately from forced Refresh.",
-  "files": "Attached plugin checkout, ui/bundle.js, test/bundle.test.mjs and server/responsive_usage_test.go.",
-  "evidence": "72 bundle tests and focused plugin Go cases passed. A built and host-validated darwin-arm64 package showed Saving and published $0.02 in installed Chromium.",
-  "remaining": "Verify cancellation, disabled and revoked access, bounded collection and rebuild/restart. The third focused installed run stopped on the rebuild status copy assertion.",
-  "next": "Resume with the revised rebuild status assertion when the affected order resumes, then verify against the negotiated bounded collector."
+  "progress": "A stale hover saves through the ownership queue and unchanged hovers add no publication. A ready live estimate is labelled Not saved.",
+  "files": "Plugin ui/bundle.js, test/bundle.test.mjs and server/responsive_usage_test.go.",
+  "evidence": "All plugin Go tests passed. The installed scenario passed on desktop and phone, including rebuild and restart.",
+  "remaining": "Cancelled waiter, revoked target and final collection without hover as one integrated case.",
+  "next": "Add those cases to the hover persistence test."
 }
 ```
 
 ## Results
 
-All 72 plugin bundle tests and focused hover/Refresh Go regressions passed.
-`make verify-package-host` passed for the darwin-arm64 Session Cost 0.19.0
-package with SHA-256
-`4af1b7cde05fee6be16d8fff27df290af0e6a78bee50811233dab3d878f81dad`.
-Installed Chromium reached saved Workflow usage. The full scenario stopped later
-when the rebuilt state showed “Updating cost. Showing the previous result.”
-The test now accepts that wording. The revised assertion and the rest of the
-restart flow await verification.
+`TestResponsiveActionHoverPollsAndPersistsOverSavedUsage` passes. The installed scenario
+that earlier stopped on the rebuild status text now completes on desktop and phone.
+Ten plugin tests in `retained-usage-state-inspection` fail in this environment with and
+without the change. The candidate package is recorded in [plugin inputs](plugin-inputs.md).

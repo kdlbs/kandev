@@ -241,6 +241,58 @@ Two desktop and one phone Chromium tests passed. Desktop verified keyboard entry
         "visual": "The captured breakdown fits the viewport and the test checks touch target size and containment."
       }
     }
+  },
+  {
+    "id": "panel-entry",
+    "attempt": 2,
+    "revision": "f4b8de6b47f946697e6b02c4304c416ab3048dc2",
+    "digest": "288b2de6dd6a2bb59fe6a0862587b493cbed4a71ffb60eefbedc510f935e8b33",
+    "observed": "2026-12-29T13:52:01Z",
+    "verdict": "pass",
+    "proof_kind": "local",
+    "evidence": [
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/desktop-merged.log",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/phone-merged.log"
+    ],
+    "sha256": {
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/desktop-merged.log": "eb67b29eb00f7b53237b6c0a012ca62e8098e2150e2296ffe07f02b1c4ad1578",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/phone-merged.log": "93411979dd523b2da6f019bc017a0bbb2b644d16ee26d764429045992dd62aad",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/merged/workflow-usage-panel--workflow-usage-plus-menu.png": "3803bb37268dd90bbd71ee188c3242d2a92e638eaa1a42acbae5b1682d4d2448",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/merged/workflow-usage-panel--workflow-usage-panel-empty.png": "69a2161b03a0e3a4a9e1decfce5841b0daedf75660dd0b4398a21c4e471be9da",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/merged/mobile-workflow-usage-panel--workflow-usage-phone-drawer.png": "4b3d261297615a2fe56d3dbd845c4ce1394e58bf816e187e31ca437b58d786ea",
+      "apps/web/.pr-assets-history/workflow-usage-panel-proof/merged/mobile-workflow-usage-panel--workflow-usage-phone-panel.png": "1ff75e9d63f9d0acc38d093974fb68af1e9e66db94c950ab96dcb905cda76229"
+    },
+    "review": {
+      "desktop/plus-menu": {
+        "capture": "apps/web/.pr-assets-history/workflow-usage-panel-proof/merged/workflow-usage-panel--workflow-usage-plus-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing plus menu opens one report from either tab group and restores keyboard focus when dismissed.",
+        "visual_verdict": "pass",
+        "visual": "The menu row is readable, uses the chart icon and sits immediately after Plan."
+      },
+      "desktop/panel-empty": {
+        "capture": "apps/web/.pr-assets-history/workflow-usage-panel-proof/merged/workflow-usage-panel--workflow-usage-panel-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same menu opens a report on a task verified to have zero sessions.",
+        "visual_verdict": "pass",
+        "visual": "The no-work message fits inside the panel and the plus button retains its focus outline."
+      },
+      "phone/usage-drawer": {
+        "capture": "apps/web/.pr-assets-history/workflow-usage-panel-proof/merged/mobile-workflow-usage-panel--workflow-usage-phone-drawer.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Usage opens from task navigation and Full breakdown is available in the existing drawer.",
+        "visual_verdict": "pass",
+        "visual": "The totals and Full breakdown action fit the phone viewport."
+      },
+      "phone/full-breakdown": {
+        "capture": "apps/web/.pr-assets-history/workflow-usage-panel-proof/merged/mobile-workflow-usage-panel--workflow-usage-phone-panel.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The full view keeps a single Back action and the existing step controls.",
+        "visual_verdict": "pass",
+        "visual": "The captured breakdown fits the viewport and the test checks touch target size and containment."
+      }
+    },
+    "resolution": "Rerun after shared usage views changed and main was merged."
   }
 ]
 ```

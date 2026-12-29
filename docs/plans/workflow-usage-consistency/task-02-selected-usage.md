@@ -290,21 +290,19 @@ recording proof. No subagents authorized.
 
 ```json
 {
-  "progress": "Task Workflow, Conversation display summaries, and workspace Workflow Stats use published canonical token and cost facts when Usage History is enabled. Native event APIs and ledger reconciliation remain in place. Publication invalidation follows commit, and preparation has a bounded refresh while a view is open.",
-  "files": "Workflow selected reader, calculator and DTOs, task service and endpoint, workspace statistics batching, projection publication callback and affected web views and locales.",
-  "evidence": "SQLite and isolated PostgreSQL 18 passed selected publication, mixed metric attribution, post-commit notification, native overlap and workflow reports. Focused web checks and desktop/phone native journeys passed. An installed Session Cost package published $0.02, and Workflow showed that amount once under Unattributed.",
-  "remaining": "Complete the native winner policy and step splits. Verify filtered and dated parity with the real package and reference performance. The installed restart scenario stopped on a later rebuild status assertion.",
-  "next": "Resume the installed restart check when the affected order resumes. Run the combined candidate against the remaining winner, scope and performance scenarios."
+  "progress": "Task, conversation and workspace workflow views read one published selection. Agent-reported usage wins a session window only when it is complete; otherwise the plugin supplies it. The two are never added.",
+  "files": "Selected reader and preference rule in the analytics SQLite package, task service and DTOs, web usage hooks and views, locales.",
+  "evidence": "Preference, selection and attribution tests passed on SQLite and PostgreSQL 18. Desktop and phone workflow usage specs and the installed plugin scenario passed after merging main.",
+  "remaining": "Filtered and dated parity with the real package, and the reference performance check.",
+  "next": "Run the filter, date and performance cases of selection-safety."
 }
 ```
 
 ## Results
 
-Focused core tests passed on SQLite and PostgreSQL 18 in a disposable container.
-The selected publication test reads the same saved cost in the session summary,
-task workflow and workspace contributor. It confirms the refresh callback can
-read the committed revision. Focused desktop and phone native-usage cases passed.
-The installed Chromium test read back the selected publication and verified
-$0.02 in Workflow before stopping on the later rebuild status assertion.
-Scenario receipts remain pending for complete winner policy, coverage and the
-full packaged flow.
+`TestUsageHistoryAgentReportedAndTranscriptUsageNeverSum` covers the preference table and
+fails in every case when the rule is disabled. The selected publication test reads the
+same saved cost in the session summary, task workflow and workspace contributor.
+The full installed Session Cost scenario, including rebuild and restart, passed on desktop
+and phone. Workflow showed the saved $0.02 on the step that ran the turn.
+Scenario receipts stay open until the remaining filter, date and performance cases run.

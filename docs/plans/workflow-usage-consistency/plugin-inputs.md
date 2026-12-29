@@ -28,17 +28,11 @@ outside this planning turn.
 
 ## Current candidate checks
 
-Plugin base revision is `80c25ba8fa069a07cba5c50e1541875da72266be`. The working change includes the unsaved label,
-its bundle regression, and the hover persistence regression alongside explicit
-Refresh. The pinned SDK is v0.11.0. The host-only darwin-arm64 package built
-with `make verify-package-host KANDEV_PACK_ROOT=<core checkout>` and verified
-its manifest, executable and UI checksums. Archive SHA-256:
-`4af1b7cde05fee6be16d8fff27df290af0e6a78bee50811233dab3d878f81dad`.
-This package identifies the current candidate before the planned delta protocol
-and does not prove bounded collection or timed claim attribution.
+Plugin revision `8b236094701bffe1eb05db56f2fcf9014c5351c5` on top of release 0.19.0
+contains bounded collection, the unsaved label and the hover persistence regression. The
+pinned SDK is v0.11.0. `make verify-package-host KANDEV_PACK_ROOT=<core checkout>` built
+and verified the darwin-arm64 package. Archive SHA-256:
+`9278a453d47124537b904e0e62580ce3412eee72de388084aefebafe6860750c`.
 
-Changed plugin inputs, SHA-256:
-
-- `ui/bundle.js`: `2b04fd27869e965dc00e433b526bf1972064bc9573f969bb838362e5021eb1fe`
-- `test/bundle.test.mjs`: `e3a53433172ba7309dbe05be66d010671f14c53d5c86a934dbac2952cb33cff0`
-- `server/responsive_usage_test.go`: `1d0f7524d061256080382ac495214b976c16c5c223dbc87e0ce7ee4168b04b2d`
+The installed desktop and phone scenarios used this package. It does not contain the
+agent-reported skip, delta publication or message times.

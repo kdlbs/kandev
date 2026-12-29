@@ -17,7 +17,7 @@ through the [design](../../specs/costs/system-design/workflow-usage-consistency.
 visible reports. Panel access, canonical reads and the plugin save path are
 independent deliverables. Bounded collection then replaces whole-history scans, and
 step attribution builds on it. Enable defaults only after all of these pass, then
-prove their combined installed flow. Orders 01, 02 and 03 have implementation checkpoints. The remaining orders are pending.
+prove their combined installed flow. Order 01 is done. Orders 02, 03, 05 and 06 are partly implemented. Order 04 is pending.
 
 ## Scope
 
@@ -187,14 +187,14 @@ Design checks passed on 2026-12-29:
 
 All referenced existing scenario inputs were checked. The selected-workflow regression is in workflow_usage_selection_test.go. No standalone PR documentation-coverage preflight
 was found in scripts; the plan gate validates requirement/design references.
-This design proof predates the implementation. Desktop and phone native-usage
-journeys, focused Go checks on SQLite and PostgreSQL 18, focused web tests and
-72 plugin bundle tests passed. An installed plugin published $0.02 and the
-desktop Workflow view displayed it as Unattributed. The later rebuild status
-assertion stopped the full restart scenario. See orders 01–03 for scope and
-remaining proof. The complete native winner policy, bounded collection, exact
-step attribution and default activation remain open. The public workflow
-usage guide documents the new entry point and availability labels.
+This design proof predates the implementation. After merging main, workflow usage
+specs and the installed Session Cost scenario passed on desktop and phone, and the
+analytics tests passed on SQLite and PostgreSQL 18. The plugin cost appears on the
+workflow step that ran the work.
+
+Still open, with a Host contract change and SDK release first: skipping transcript reads
+when the agent reported everything, delta publication, and dividing a day that spans
+steps. Default activation (order 04) follows them. See each order for its remaining proof.
 
 ## Risks
 
