@@ -212,6 +212,8 @@ function RecoveryMenu({
   );
 }
 
+const SETTLED_BUTTON_CLASS = "phone-action cursor-pointer [@media(pointer:coarse)]:md:min-h-11";
+
 function SettledActions({
   bar,
   auth,
@@ -233,16 +235,27 @@ function SettledActions({
   };
   return (
     <div className="flex w-full justify-end gap-1 @lg:w-auto">
+      {auth && (
+        <Button
+          size="sm"
+          className={SETTLED_BUTTON_CLASS}
+          data-testid="recovery-sign-in-button"
+          aria-expanded={disclosure === "auth"}
+          onClick={() => toggle("auth")}
+        >
+          {t("task:startupRecoverySignIn")}
+        </Button>
+      )}
       <Button
         size="sm"
-        className="phone-action cursor-pointer [@media(pointer:coarse)]:md:min-h-11"
-        disabled={!auth && (!bar.canResume || !profileExists)}
-        data-testid={auth ? "recovery-sign-in-button" : "recovery-resume-button"}
-        aria-expanded={auth ? disclosure === "auth" : undefined}
-        onClick={auth ? () => toggle("auth") : resume}
+        variant={auth ? "outline" : "default"}
+        className={SETTLED_BUTTON_CLASS}
+        disabled={!bar.canResume || !profileExists}
+        data-testid="recovery-resume-button"
+        onClick={resume}
       >
-        {!auth && <IconPlayerPlay aria-hidden="true" className="size-4" />}
-        {t(auth ? "task:startupRecoverySignIn" : "task:resume")}
+        <IconPlayerPlay aria-hidden="true" className="size-4" />
+        {t("task:resume")}
       </Button>
       <RecoveryMenu
         panelId={panelId}

@@ -197,7 +197,8 @@ func (s *Service) commitReplacementHarnessGeneration(
 		CommittedAt:           now,
 	}, current.Generation)
 	if err == nil && committed {
-		s.finishDamagedJournalRecovery(ctx, session.ID)
+		// Failures are logged there and retried on the next Resume.
+		_ = s.finishDamagedJournalRecovery(ctx, session.ID)
 		return
 	}
 	if err != nil || !committed {

@@ -108,4 +108,40 @@ describe("startup recovery round in the task view", () => {
     act(() => saveSession(phase, state));
     await waitFor(() => expect(result.current.resumptionState).toBe(expected));
   });
+
+  // @covers AC-PLATFORM-BACKLOG-RESUME-002.3
+  it("keeps a settled round settled when the status answer arrives late", async () => {
+    saveSession("retrying", "STARTING");
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    answerStatus(true, "STARTING");
+    const answer = mocks.request.getMockImplementation()!;
+    mocks.request.mockImplementation(async (action: string) => {
+      await gate;
+      return answer(action);
+    });
+    const { result } = openTask("reload");
+    await waitFor(() => expect(mocks.request).toHaveBeenCalled());
+    act(() => saveSession("restored", "WAITING_FOR_INPUT"));
+    await waitFor(() => expect(result.current.resumptionState).toBe("resumed"));
+    await act(async () => release());
+    await waitFor(() => expect(result.current.sessionStatus).not.toBeNull());
+    expect(result.current.resumptionState).toBe("resumed");
+  });
+
+  // @covers AC-PLATFORM-BACKLOG-RESUME-002.7
+  it("waits for the round after a manual Resume answers restoring", async () => {
+    saveSession("cancelled", "WAITING_FOR_INPUT");
+    answerStatus(false, "WAITING_FOR_INPUT");
+    const { result } = openTask("reload");
+    await waitFor(() => expect(result.current.sessionStatus).not.toBeNull());
+    await act(async () => {
+      const resume = result.current.resumeSession();
+      saveSession("retrying", "STARTING");
+      await resume;
+    });
+    expect(result.current.resumptionState).toBe("resuming");
+    act(() => saveSession("restored", "WAITING_FOR_INPUT"));
+    await waitFor(() => expect(result.current.resumptionState).toBe("resumed"));
+  });
 });

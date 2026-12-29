@@ -53,6 +53,9 @@ the stored open reason is `corrupt`, agentctl:
    the directory. It never overwrites an existing target.
 2. Writes the initialization marker again and opens a new journal.
 
+If a crash leaves the preserved copy and no journal, a later start with the same
+ID finishes the replacement, although the open failure is not `corrupt`.
+
 Other open failures change nothing. An older agentctl ignores the ID, refuses
 the instance again, and the block remains.
 

@@ -275,10 +275,13 @@ leaves. A later caller must establish its own authority.
 Only confirmed absence (`ErrInstanceNotFound` from the exact route on that
 same owner) can recover a lost response. Preserve ordinary successful DELETE
 handling. On explicit stop error, an ambiguous or unsupported response,
-identity change, live target, cancellation or expiry, do not release inventory,
-credentials or workspace, invoke the success callback or start a replacement.
-Preserve existing cleanup feedback for unconfirmed stops and cancellation
-semantics for cancelled calls. A late stop cannot itself launch anything.
+identity change, live target, cancellation or expiry, do not release
+inventory, credentials or workspace, invoke the success callback or start a
+replacement. Preserve existing cleanup feedback for unconfirmed stops and
+cancellation semantics for cancelled calls. A late stop cannot itself launch
+anything. When the exact instance is still present after the whole 90-second
+window, running or stopping, the next Resume sends the stop again. The owner
+serializes it with any teardown in progress.
 Keep native identity and accept exactly one authorized retry. Time teardown
 stages separately before choosing any stage-specific optimization.
 
@@ -408,6 +411,7 @@ and “You cancelled the resume.” with Resume and the menu. Keep this neutral
 outcome separate from FAILED, notifications and automatic reentry. A failed
 cancel retains its real cause. Sign in invokes the existing authentication
 flow immediately when available. Preserve provider-specific instructions.
+Resume stays beside Sign in, so the user can retry after signing in.
 
 Derive actions from the existing recovery model, including permission,
 inspection, busy and confirmation rules. Offer fresh and read-only options

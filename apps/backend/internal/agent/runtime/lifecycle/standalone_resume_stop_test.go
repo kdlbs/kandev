@@ -174,3 +174,52 @@ func TestResumeAfterSlowWorkspaceStop(t *testing.T) {
 		t.Fatalf("pending = %v, deletes = %d; want one confirmed stop", pending, deletes.Load())
 	}
 }
+
+// An instance still present after the stop window, whether the request never
+// reached the owner or its teardown failed, gets the stop sent again.
+func TestResumeRepeatsExpiredWorkspaceStop(t *testing.T) {
+	for status, want := range map[string]error{
+		"running":  agentctl.ErrRuntimeStopUnconfirmed,
+		"stopping": ErrResumeWorkspaceStopping,
+	} {
+		t.Run(status, func(t *testing.T) {
+			var deletes atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodDelete {
+					deletes.Add(1)
+					w.WriteHeader(http.StatusOK)
+					return
+				}
+				_ = json.NewEncoder(w).Encode(agentctl.InstanceInfo{
+					ID: "instance", TaskID: "task", SessionID: "session", Port: 9090, LeaseGeneration: 6, Status: status,
+				})
+			}))
+			t.Cleanup(server.Close)
+			runtime := newTestResumeStopRuntime(t, server)
+			_, _, release, lease, err := runtime.acquireControl(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			release()
+			pending := &standaloneResumeStop{
+				epoch: lease.Epoch(), instanceID: "instance", port: 9090, generation: 6,
+				started: time.Now().Add(-standaloneResumeStopTimeout),
+			}
+			target := &ExecutorInstance{
+				TaskID: "task", SessionID: "session", StandaloneInstanceID: "instance", StandalonePort: 9090,
+				Client:              agentctl.NewClient("127.0.0.1", 9090, newTestLogger(), agentctl.WithRuntimeLease(lease)),
+				resumeWorkspaceStop: &pending,
+			}
+
+			if err := runtime.stopWorkspaceForResume(context.Background(), target); !errors.Is(err, want) {
+				t.Fatalf("expired stop = %v, want %v", err, want)
+			}
+			if err := runtime.stopWorkspaceForResume(context.Background(), target); err != nil {
+				t.Fatalf("next Resume = %v", err)
+			}
+			if deletes.Load() != 1 {
+				t.Fatalf("deletes = %d, want the stop sent again", deletes.Load())
+			}
+		})
+	}
+}

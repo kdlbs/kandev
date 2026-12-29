@@ -1,6 +1,6 @@
 ---
 created: 2026-12-29
-status: implemented
+status: in_progress
 requirements:
   - REQ-PLATFORM-BACKLOG-RESUME-001
   - REQ-PLATFORM-BACKLOG-RESUME-002
@@ -121,26 +121,29 @@ contain exact commands, paths and required observations. The first two orders
 are nonvisual. Use local checks for all mandatory scenarios. Broad backend
 race, static and browser suites remain normal CI coverage when available.
 
+Names marked outstanding are planned checks that are not written. They are not
+evidence; the Results of the owning work order list them.
+
 | Criterion | Test file and method |
 | --- | --- |
-| .1 | `journal_recovery_scheduled_test.go` TestRecoveryDescriptorCursorCost, `durable_delivery_stream_test.go` TestDeliveryAPIStatusCursorView and `client_delivery_test.go` TestDeliveryClientCursorView |
-| .2 | `durable_delivery_ack_replacement_test.go` TestDeliveryAckBacklogConverges and TestDeliveryAckBacklogOwnership |
-| .3, .4 | `delivery_startup_stream_test.go` TestBacklogStartupDeadline |
+| .1 | `journal_recovery_scheduled_test.go` TestRecoveryDescriptorCursorCost (outstanding), `durable_delivery_stream_test.go` TestDeliveryAPIStatusCursorView and `client_delivery_test.go` TestDeliveryClientCursorView |
+| .2 | `durable_delivery_ack_replacement_test.go` TestDeliveryAckBacklogConverges and TestDeliveryAckBacklogOwnership (outstanding) |
+| .3, .4 | `delivery_startup_stream_test.go` TestBacklogStartupDeadline (outstanding) |
 | .5 | TestRetainedScanCancellation and TestCloseAfterCancelledScans in `operation_read_test.go` |
 | .6 | `operation_coverage_test.go` TestOperationCoverageParity and `durable_adoption_test.go` TestBacklogStandaloneDiscovery |
 | .7 | `durable_delivery_ack_test.go` TestDeliveryAckStallSignal |
-| .1 through .3 | `delivery_stream_preflight_test.go` TestBacklogResumeAfterRestart |
+| .1 through .3 | `delivery_stream_preflight_test.go` TestBacklogResumeAfterRestart (outstanding) |
 
 | Additional criterion coverage | Focused regression |
 | --- | --- |
-| .1 | TestDeliveryAPIStatusErrors, TestDeliveryClientStatusErrors and TestBacklogManagerReplacement in the API, client and bootstrap replay suites |
-| .2 | TestJournalBacklogReleaseRollback and TestJournalBacklogCompaction in `backlog_release_test.go`, TestDeliveryAckBacklogReleaseTimeout in the worker replacement suite |
-| .1, .3 | TestBacklogStatusConsumers and TestBacklogNativeProof in adoption and proof status suites |
-| .3, .4 | TestBacklogStreamCallers in the startup stream suite for all seven paths |
+| .1 | TestDeliveryAPIStatusErrors, TestDeliveryClientStatusErrors and TestBacklogManagerReplacement (outstanding) in the API, client and bootstrap replay suites |
+| .2 | TestJournalBacklogReleaseRollback and TestJournalBacklogCompaction in `backlog_release_test.go`, TestDeliveryAckBacklogReleaseTimeout (outstanding) in the worker replacement suite |
+| .1, .3 | TestBacklogStatusConsumers (outstanding) and TestBacklogNativeProof (outstanding) in adoption and proof status suites |
+| .3, .4 | TestBacklogStreamCallers (outstanding) in the startup stream suite for all seven paths |
 
 | Agents cleanup coverage | Focused regression |
 | --- | --- |
-| 001.1, 002.10 and 002.11 | TestBacklogTeardownStages, TestStandaloneResumeStopConfirmation and TestResumeAfterSlowWorkspaceStop in task 04 |
+| 001.1, 002.10 and 002.11 | TestBacklogTeardownStages (outstanding), TestStandaloneResumeStopConfirmation and TestResumeAfterSlowWorkspaceStop in task 04 |
 
 | Automatic startup retry | Focused regression |
 | --- | --- |
@@ -247,10 +250,10 @@ for safe copy, special cases and keyboard behavior.
 
 ## Work orders
 
-- [x] [Task 01: Cancel abandoned reads and avoid redundant journal scans](task-01-cursor-status.md)
-- [x] [Task 02: Drain quiet backlogs through verified acknowledgments](task-02-quiet-ack.md)
-- [x] [Task 03: Restore the original session within the launch budget](task-03-resume.md)
-- [x] [Task 04: Confirm workspace shutdown before retry](task-04-workspace-stop.md)
+- [ ] [Task 01: Cancel abandoned reads and avoid redundant journal scans](task-01-cursor-status.md)
+- [ ] [Task 02: Drain quiet backlogs through verified acknowledgments](task-02-quiet-ack.md)
+- [ ] [Task 03: Restore the original session within the launch budget](task-03-resume.md)
+- [ ] [Task 04: Confirm workspace shutdown before retry](task-04-workspace-stop.md)
 - [x] [Task 05: Retry slow session startups automatically](task-05-startup-retry.md)
 
 ## Verification results

@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -103,8 +104,8 @@ func TestUnreadableJournalResumeIdempotent(t *testing.T) {
 	}
 	f.commitGeneration(t, 2)
 
-	f.service.finishDamagedJournalRecovery(ctx, damagedSessionID)
-	f.service.finishDamagedJournalRecovery(ctx, damagedSessionID)
+	require.NoError(t, f.service.finishDamagedJournalRecovery(ctx, damagedSessionID))
+	require.NoError(t, f.service.finishDamagedJournalRecovery(ctx, damagedSessionID))
 
 	submission, err := f.repo.GetAgentDeliverySubmission(ctx, "prompt:message-damaged")
 	require.NoError(t, err)
@@ -114,4 +115,35 @@ func TestUnreadableJournalResumeIdempotent(t *testing.T) {
 	session, err := f.repo.GetTaskSession(ctx, damagedSessionID)
 	require.NoError(t, err)
 	require.NotContains(t, session.Metadata, models.SessionMetaKeyDeliveryJournalDamage)
+}
+
+// A settlement that fails part way is reported and finishes the earlier
+// generation's message on the next attempt.
+func TestUnreadableJournalSettlementRetriesMessageStatus(t *testing.T) {
+	ctx := context.Background()
+	f := newDamagedJournalFixture(t)
+	f.commitGeneration(t, 2)
+	require.NoError(t, f.service.recordJournalDamage(ctx, damagedSessionID))
+	_, err := f.repo.PrepareAgentDeliverySubmission(ctx, &models.AgentDeliverySubmission{
+		ID: "prompt:message-earlier", SessionID: damagedSessionID, IncarnationID: f.incarnationID,
+		HarnessGeneration: 1, OwnerGeneration: 1, PayloadHash: "hash",
+		Payload: []byte("prompt"), State: models.DeliverySubmissionPrepared, CreatedAt: time.Now().UTC(),
+	})
+	require.NoError(t, err)
+	f.commitGeneration(t, 3)
+	var marked []string
+	failure := errors.New("database is busy")
+	f.messages.userMessageStatusFn = func(messageID, _, _ string) (bool, error) {
+		if failure != nil {
+			return false, failure
+		}
+		marked = append(marked, messageID)
+		return true, nil
+	}
+
+	require.ErrorIs(t, f.service.finishDamagedJournalRecovery(ctx, damagedSessionID), failure)
+	failure = nil
+	require.NoError(t, f.service.finishDamagedJournalRecovery(ctx, damagedSessionID))
+
+	require.Equal(t, []string{"message-earlier"}, marked)
 }

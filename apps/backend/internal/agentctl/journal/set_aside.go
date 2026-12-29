@@ -19,6 +19,20 @@ func IsCorrupt(err error) bool {
 	return errors.Is(err, ErrJournalCorrupt)
 }
 
+// ReplacementPending reports whether path was set aside under recoveryID and
+// its replacement was never created.
+func ReplacementPending(path, recoveryID string) bool {
+	if !validOwnerID(recoveryID) {
+		return false
+	}
+	path = filepath.Clean(path)
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	_, err := os.Lstat(path + setAsideSuffix + recoveryID)
+	return err == nil
+}
+
 // SetAsideCorrupt preserves a damaged journal beside its path and authorizes a
 // new one. The preserved copy is never overwritten or removed, so repeating the
 // call with the same recovery ID is safe after any interruption. The caller

@@ -2,7 +2,7 @@
 id: "03-resume"
 specification_version: 1
 title: "Restore the original session within the launch budget"
-status: done
+status: in_progress
 wave: 3
 depends_on: ["01-cursor-status","02-quiet-ack"]
 finishes_after: []
@@ -138,7 +138,7 @@ cause, independent of container, copy and editor visibility.
       "setup": "Gate preflight, dial and connection installation separately for normal startup, fresh restart and native interrupt recovery.",
       "action": "Advance controlled deadlines, cancel and retry, then let the first connection finish late.",
       "expected": "Only the winning attempt can initialize. Cancelled work exits, the connected reader outlives startup and real deadlines produce typed timeouts.",
-      "check": "TestBacklogStartupDeadline in delivery_startup_stream_test.go",
+      "check": "Outstanding, not written in full: TestBacklogStartupDeadline in delivery_startup_stream_test.go",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -154,7 +154,7 @@ cause, independent of container, copy and editor visibility.
       "setup": "Reopen an isolated durable session with a projected prefix, unacknowledged journal and one unseen suffix event.",
       "action": "Resume through real status, SQL, stream and mock ACP paths. Deliver a duplicate, wait for a quiet ACK, reload and send one follow-up.",
       "expected": "Same native ID, one copy of each effect, no replayed prompt, one new dispatch, safe journal convergence and no failed startup.",
-      "check": "TestBacklogResumeAfterRestart in delivery_stream_preflight_test.go",
+      "check": "Outstanding, not written in full: TestBacklogResumeAfterRestart in delivery_stream_preflight_test.go",
       "surfaces": [],
       "cadence": "integrated"
     },
@@ -202,7 +202,7 @@ cause, independent of container, copy and editor visibility.
       "setup": "Use a recording peer with retained scheduled evidence and matching or foreign identities.",
       "action": "Drive standalone and Docker identity reads, process attribution, capability, expired replay, strict retirement, standalone discovery and native proof. Change scheduled evidence between proof reads.",
       "expected": "Only ACK and startup preflight use cursor reads. Other consumers retain full status. Full proof detects the change and rejected discovery never permits takeover.",
-      "check": "TestBacklogStatusConsumers in durable_adoption_test.go and TestBacklogNativeProof in native_resume_proof_status_test.go",
+      "check": "Outstanding, not written in full: TestBacklogStatusConsumers in durable_adoption_test.go and TestBacklogNativeProof in native_resume_proof_status_test.go",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -217,7 +217,7 @@ cause, independent of container, copy and editor visibility.
       "setup": "Run each of the seven startup callers with controlled ready, failure, cancellation and parent deadlines.",
       "action": "Close readiness with a recorded error, cancel before readiness, then test slow preflight and successful dial independently per caller.",
       "expected": "No initialization, replay or refresh on failure. Native reload preserves ID, fresh restart creates only on success, and passive reconnect preserves recovery behavior.",
-      "check": "TestBacklogStreamCallers in delivery_startup_stream_test.go with one subtest per design row",
+      "check": "Outstanding, not written in full: TestBacklogStreamCallers in delivery_startup_stream_test.go with one subtest per design row",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -259,7 +259,7 @@ scheduled evidence and preserves the separate projection cap.
 Use the same serialized cause in the browser fixture. Run managed Playwright once per project and verify the recovery action, readiness and transcript after reload. Keep screenshots private. Browser fixtures prove presentation separately from the real journal test.
 
 ```bash
-(cd apps/backend && KANDEV_TEST_LARGE_BACKLOG=1 go test -trimpath -tags fts5 -count=1 -v -run '^(TestBacklogStreamCallers|TestBacklogStandaloneDiscovery|TestStandaloneDeliveryDiscoveryRequiresPositiveLegacyEvidence|TestBacklogStatusConsumers|TestBacklogNativeProof|TestNativeResumeProofRejectsConcurrentStreamProgress|TestNativeResumeProjectionWait.*|TestDeliveryStartupStreamOrdering|TestBacklogStartupDeadline|TestBacklogResumeAfterRestart|TestDeliveryPreflightProjectsRealSQLInboxBeforeExpiredReplay|TestDeliveryPreflightRequiresPositiveCompatibilityEvidence)$' ./internal/agent/runtime/lifecycle)
+(cd apps/backend && KANDEV_TEST_LARGE_BACKLOG=1 go test -trimpath -tags fts5 -count=1 -v -run '^(TestBacklogStandaloneDiscovery|TestStandaloneDeliveryDiscoveryRequiresPositiveLegacyEvidence|TestNativeResumeProofRejectsConcurrentStreamProgress|TestNativeResumeProjectionWait.*|TestDeliveryStartupStreamOrdering|TestDeliveryPreflightProjectsRealSQLInboxBeforeExpiredReplay|TestDeliveryPreflightRequiresPositiveCompatibilityEvidence)$' ./internal/agent/runtime/lifecycle)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm e2e:run --project chromium tests/session/durable-stream-recovery.spec.ts -- --retries=0)
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-durable-stream-recovery.spec.ts -- --retries=0)

@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -13,12 +14,17 @@ import (
 // starts. A damaged one is replaced only when the launch carries a recovery ID.
 func (m *Manager) startDeliveryJournal(ctx context.Context) {
 	m.openDeliveryJournal(ctx, m.deliveryJournalOpenConfig())
-	if recoveryID := m.cfg.DeliveryJournalSetAsideID; recoveryID != "" && journal.IsCorrupt(m.deliveryJournalErr) {
+	if recoveryID := m.cfg.DeliveryJournalSetAsideID; recoveryID != "" && m.needsReplacementJournal(recoveryID) {
 		m.replaceCorruptDeliveryJournal(ctx, recoveryID)
 	}
 	if m.deliveryJournalErr != nil {
 		logDeliveryJournalOpenFailure(m.logger, m.cfg.InstanceID, m.cfg.SessionID, m.cfg.DurableJournalPath, m.deliveryJournalErr)
 	}
+}
+
+func (m *Manager) needsReplacementJournal(recoveryID string) bool {
+	return journal.IsCorrupt(m.deliveryJournalErr) ||
+		(m.deliveryJournalErr != nil && journal.ReplacementPending(m.cfg.DurableJournalPath, recoveryID))
 }
 
 func (m *Manager) deliveryJournalOpenConfig() journal.Config {
@@ -68,6 +74,8 @@ func (m *Manager) replaceCorruptDeliveryJournal(ctx context.Context, recoveryID 
 		m.deliveryJournal = nil
 	}
 	if err := journal.SetAsideCorrupt(m.cfg.DurableJournalPath, recoveryID); err != nil {
+		// Keep the damage classification and report why replacement failed.
+		m.deliveryJournalErr = errors.Join(m.deliveryJournalErr, fmt.Errorf("set aside damaged delivery journal: %w", err))
 		m.logger.Warn("damaged delivery journal was not set aside",
 			zap.String("session_id", m.cfg.SessionID), zap.String("recovery_id", recoveryID), zap.Error(err))
 		return

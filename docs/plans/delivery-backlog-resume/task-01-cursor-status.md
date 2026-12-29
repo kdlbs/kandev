@@ -2,7 +2,7 @@
 id: "01-cursor-status"
 specification_version: 1
 title: "Cancel abandoned reads and avoid redundant journal scans"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -95,7 +95,7 @@ No worker, startup timer, journal schema or pruning change.
       "setup": "Build small and incident-scale synthetic bbolt journals with identical submission metadata.",
       "action": "Reopen and measure full and cursor reads independently with retained-event visits counted.",
       "expected": "No event visits for cursor reads. Covered full reads skip the merge. A forced full scan returns identical summaries, including retained-only evidence.",
-      "check": "TestRecoveryDescriptorCursorCost with verbose timings",
+      "check": "Outstanding, not written in full: TestRecoveryDescriptorCursorCost with verbose timings",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -123,7 +123,7 @@ No worker, startup timer, journal schema or pruning change.
       "setup": "Cold client, manager A full report, explicit capability and delayed A response.",
       "action": "Read cursor first, then full and cursor in both orders. Replace A with B and release the delayed response.",
       "expected": "Identity and replay limits follow the documented precedence. No stale full evidence. B exits pass filtering and A exits are rejected.",
-      "check": "TestDeliveryClientCursorView and TestBacklogManagerReplacement",
+      "check": "Outstanding, not written in full: TestDeliveryClientCursorView and TestBacklogManagerReplacement",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -183,7 +183,7 @@ baseline.
 The worst failure is treating an evicted scheduled operation as absent. Seed a retained start outside the stored operation set and compare the full response before and after the cursor request. Extend journal_recovery_scheduled_test.go, durable_delivery_stream_test.go and client_delivery_test.go. Follow the scale protocol in the manifest and retain counts, elapsed times, allocations, environment and actual test names. Add TestBacklogManagerReplacement in delivery_stream_bootstrap_replay_test.go. Check that status errors produce no ACK or legacy admission. Keep the large fixture opt-in for local evidence.
 
 ```bash
-(cd apps/backend && KANDEV_TEST_LARGE_BACKLOG=1 go test -trimpath -tags fts5 -count=1 -v -run '^(TestRetainedScanCancellation|TestCloseAfterCancelledScans|TestOperationCoverageParity|TestOperationCoverageCancellation|TestRetainedEventType|TestBacklogColdOpen|TestOperationState.*|TestOpenOperationsAndOperationEvents|TestAbandonSuccessorStream.*|TestRolloverAndRetirementSealsRemainNonReopenable|TestRecoveryDescriptor(CursorCost|RetainsBoundedScheduledOperationEvidence)|TestDeliveryAPI(StatusErrors|StatusCursorView|RejectsForeignStreamIdentity|StatusReturnsBoundedRecoveryDescriptor)|TestBacklogManagerReplacement|TestDeliveryClient(CursorView|Status.*|ReplayPageLimitUsesAdvertisedBudget))$' ./internal/agentctl/journal ./internal/agentctl/server/api ./internal/agent/runtime/agentctl ./internal/agent/runtime/lifecycle)
+(cd apps/backend && KANDEV_TEST_LARGE_BACKLOG=1 go test -trimpath -tags fts5 -count=1 -v -run '^(TestRetainedScanCancellation|TestCloseAfterCancelledScans|TestOperationCoverageParity|TestOperationCoverageCancellation|TestRetainedEventType|TestBacklogColdOpen|TestOperationState.*|TestOpenOperationsAndOperationEvents|TestAbandonSuccessorStream.*|TestRolloverAndRetirementSealsRemainNonReopenable|TestRecoveryDescriptorRetainsBoundedScheduledOperationEvidence|TestDeliveryAPI(StatusErrors|StatusCursorView|RejectsForeignStreamIdentity|StatusReturnsBoundedRecoveryDescriptor)|TestDeliveryClient(CursorView|Status.*|ReplayPageLimitUsesAdvertisedBudget))$' ./internal/agentctl/journal ./internal/agentctl/server/api ./internal/agent/runtime/agentctl ./internal/agent/runtime/lifecycle)
 git diff --check
 ```
 
@@ -260,3 +260,5 @@ candidate before the final runtime integration checks.
 
 The cold-open checkpoint is cleared. Complete the scale and integrated
 scenario receipts before marking this order done.
+`TestRecoveryDescriptorCursorCost` and `TestBacklogManagerReplacement` were
+not added.

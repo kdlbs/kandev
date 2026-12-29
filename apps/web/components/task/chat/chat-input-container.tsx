@@ -531,8 +531,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
           planModeEnabled={props.planModeEnabled}
           showFocusHint={s.showFocusHint && !(p.promptSuggestion && !s.value.trim())}
           needsRecovery={
-            ((props.needsRecovery ?? false) || executorUnavailable) &&
-            !(props.recoveryDraftEditable ?? false)
+            ((props.needsRecovery ?? false) || executorUnavailable) && !recoveryEditing
           }
           addFiles={s.addFiles}
           contextAreaProps={buildContextAreaProps(s, p)}

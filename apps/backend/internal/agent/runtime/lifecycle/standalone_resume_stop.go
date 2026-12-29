@@ -18,6 +18,10 @@ const standaloneResumeStopTimeout = 90 * time.Second
 // workspace instance stopping. It conveys no authority to launch a successor.
 var ErrResumeWorkspaceStopping = errors.New("previous workspace instance is still stopping")
 
+// errResumeStopExpired means the instance is still present after the whole stop
+// window, so the next Resume sends the stop again.
+var errResumeStopExpired = errors.New("stop window elapsed")
+
 type standaloneResumeStop struct {
 	epoch      uint64
 	started    time.Time
@@ -52,14 +56,15 @@ func (r *StandaloneExecutor) stopWorkspaceForResume(ctx context.Context, instanc
 	err = r.confirmLateWorkspaceStop(bound, control, instance, pending)
 	r.logger.Warn("previous workspace was slow to stop", zap.String("instance_id", pending.instanceID),
 		zap.Duration("waited", time.Since(pending.started)), zap.Bool("stopped", err == nil))
-	if err == nil {
+	if err == nil || errors.Is(err, errResumeStopExpired) {
 		*instance.resumeWorkspaceStop = nil
 	}
 	return err
 }
 
-// requestWorkspaceStopForResume stops the exact instance once. It records a
-// pending stop on the instance unless the absence is already confirmed.
+// requestWorkspaceStopForResume stops the exact instance. The owner serializes
+// the request with any teardown in progress. It records a pending stop on the
+// instance unless the absence is already confirmed.
 func (r *StandaloneExecutor) requestWorkspaceStopForResume(
 	ctx context.Context, control *agentctl.ControlClient, instance *ExecutorInstance, epoch uint64,
 ) (stopped bool, err error) {
@@ -73,19 +78,17 @@ func (r *StandaloneExecutor) requestWorkspaceStopForResume(
 	pending := &standaloneResumeStop{
 		epoch: epoch, started: time.Now(), instanceID: initial.ID, port: initial.Port, generation: initial.LeaseGeneration,
 	}
-	if initial.Status != "stopping" {
-		guardCtx, releaseRetention, err := retention.AcquireMutation(ctx)
-		if err != nil {
-			return false, err
-		}
-		err = control.DeleteInstanceExact(guardCtx, pending.instanceID)
-		releaseRetention()
-		if err == nil {
-			return true, nil
-		}
-		if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
-			return false, err
-		}
+	guardCtx, releaseRetention, err := retention.AcquireMutation(ctx)
+	if err != nil {
+		return false, err
+	}
+	err = control.DeleteInstanceExact(guardCtx, pending.instanceID)
+	releaseRetention()
+	if err == nil {
+		return true, nil
+	}
+	if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+		return false, err
 	}
 	*instance.resumeWorkspaceStop = pending
 	return false, nil
@@ -130,11 +133,17 @@ func (r *StandaloneExecutor) confirmLateWorkspaceStop(
 			return errors.Join(agentctl.ErrRuntimeStopUnconfirmed, err)
 		}
 		if !sameResumeStopOwner(info, instance) || info.Port != pending.port ||
-			info.LeaseGeneration != pending.generation || info.Status != "stopping" {
+			info.LeaseGeneration != pending.generation {
+			return agentctl.ErrRuntimeStopUnconfirmed
+		}
+		if info.Status != "stopping" {
+			if singleProbe {
+				return fmt.Errorf("%w: %w", agentctl.ErrRuntimeStopUnconfirmed, errResumeStopExpired)
+			}
 			return agentctl.ErrRuntimeStopUnconfirmed
 		}
 		if singleProbe {
-			return ErrResumeWorkspaceStopping
+			return fmt.Errorf("%w: %w", ErrResumeWorkspaceStopping, errResumeStopExpired)
 		}
 		timer := time.NewTimer(delay)
 		select {

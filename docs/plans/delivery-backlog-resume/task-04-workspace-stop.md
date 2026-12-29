@@ -2,7 +2,7 @@
 id: "04-workspace-stop"
 specification_version: 1
 title: "Confirm workspace shutdown before retry"
-status: done
+status: in_progress
 wave: 4
 depends_on: ["01-cursor-status","02-quiet-ack","03-resume"]
 finishes_after: []
@@ -160,7 +160,7 @@ takeover, longer global client timeouts or offline manipulation of user data.
       "setup": "Small and incident-scale journals, idle, active status reader, then queued writer. Include a completed workspace process.",
       "action": "Time teardown stage boundaries through actual instance removal. Release a gated reader, then reopen the journal.",
       "expected": "Identify waits separately. Preserve committed records and release the lease exactly once only after cleanup.",
-      "check": "TestBacklogTeardownStages in managed_runtime_test.go",
+      "check": "Outstanding, not written in full: TestBacklogTeardownStages in managed_runtime_test.go",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -214,7 +214,7 @@ than the startup timeout on refusal. Recheck earlier orders affected by shared
 inputs on the final candidate.
 
 ```bash
-(cd apps/backend && KANDEV_TEST_LARGE_BACKLOG=1 go test -trimpath -tags fts5 -count=1 -v -run '^(TestBacklogTeardownStages|TestJournalCloseDuringReplay|TestJournalShutdownLifecycle|TestStopInstance.*|TestStandaloneExecutorStopInstance|TestStandaloneResumeStopConfirmation|TestResumeSessionCleanupFailure|TestResumeAfterSlowWorkspaceStop)$' ./internal/agentctl/server/process ./internal/agentctl/journal ./internal/agentctl/server/instance ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor)
+(cd apps/backend && KANDEV_TEST_LARGE_BACKLOG=1 go test -trimpath -tags fts5 -count=1 -v -run '^(TestJournalCloseDuringReplay|TestJournalShutdownLifecycle|TestStopInstance.*|TestStandaloneExecutorStopInstance|TestStandaloneResumeStopConfirmation|TestResumeSessionCleanupFailure|TestResumeAfterSlowWorkspaceStop)$' ./internal/agentctl/server/process ./internal/agentctl/journal ./internal/agentctl/server/instance ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor)
 git diff --check
 ```
 

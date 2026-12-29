@@ -2,7 +2,7 @@
 id: "02-quiet-ack"
 specification_version: 1
 title: "Drain quiet backlogs through verified acknowledgments"
-status: done
+status: in_progress
 wave: 2
 depends_on: ["01-cursor-status"]
 finishes_after: []
@@ -75,6 +75,8 @@ No changes to SQL durability, submission retirement policy, cursor authority or 
     "apps/backend/internal/agentctl/journal/successor_stream.go",
     "apps/backend/internal/agentctl/journal/journal_operation_test.go",
     "apps/backend/internal/agentctl/journal/successor_stream_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/backlog_recovery_integration_test.go",
+    "apps/backend/internal/agentctl/journal/backlog_release_test.go",
     "docs/agent-observability.md"
   ],
   "scenarios": [
@@ -101,7 +103,7 @@ No changes to SQL durability, submission retirement policy, cursor authority or 
       "setup": "Hold the barrier or status call and replace the execution, then supply a foreign descriptor.",
       "action": "Fail the barrier, cancel the stale worker and allow only the successor to retry.",
       "expected": "No release on barrier failure or owner mismatch. Only the current owner advances the watermark.",
-      "check": "TestDeliveryAckBacklogOwnership plus existing replacement and barrier tests",
+      "check": "Outstanding, not written in full: TestDeliveryAckBacklogOwnership plus existing replacement and barrier tests",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -115,7 +117,7 @@ No changes to SQL durability, submission retirement policy, cursor authority or 
       "setup": "Use the 8,280-event fixture with a completed submission retaining its payload and an unprojected suffix.",
       "action": "Expire during payload pruning. Run a healthy atomic release with concurrent readers. Lose a committed response during compaction.",
       "expected": "Readback shows atomic rollback, followed by verified release with the durability barrier, intact suffix and convergence without new output.",
-      "check": "TestJournalBacklogReleaseRollback and TestDeliveryAckBacklogReleaseTimeout",
+      "check": "Outstanding, not written in full: TestJournalBacklogReleaseRollback and TestDeliveryAckBacklogReleaseTimeout",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -162,7 +164,7 @@ without sleeping. Verify fields and severity, including quiet retries,
 concurrent arrivals, recovery, cancellation and ownership replacement.
 
 ```bash
-(cd apps/backend && KANDEV_TEST_LARGE_BACKLOG=1 go test -trimpath -tags fts5 -count=1 -v -run '^(TestJournalBacklog.*|TestJournalReplayCursorAndAcknowledgement|TestJournalCompactionPreservesCommittedRecords|TestAcknowledgmentSkipsCompactionWithoutCopyHeadroom|TestJournalShutdownLifecycle|TestJournalOperationsAfterClose|TestDeliveryAckStallSignal|TestDeliveryAckBacklog.*|TestDurableDeliveryAckWorkerRetriesHighestCursor|TestDurableAckReplacementUsesCurrentConnectionWithoutNewOutput|TestQuietRecoveredStreamAcknowledgesProjectedCursor|TestDeliveryAckRejectsForeignOwner|TestDeliveryAckOwnerMismatchStopsQuietWorker|TestDeliveryAckSenderAwaitsDurability|TestJournalReleaseBarrierFailureRetainsProgress|TestNoDirectJournalReleaseCalls)$' ./internal/agent/runtime/lifecycle ./internal/agentctl/journal)
+(cd apps/backend && KANDEV_TEST_LARGE_BACKLOG=1 go test -trimpath -tags fts5 -count=1 -v -run '^(TestJournalBacklog.*|TestJournalReplayCursorAndAcknowledgement|TestJournalCompactionPreservesCommittedRecords|TestAcknowledgmentSkipsCompactionWithoutCopyHeadroom|TestJournalShutdownLifecycle|TestJournalOperationsAfterClose|TestDeliveryAckStallSignal|TestDeliveryAckBacklogConverges|TestDurableDeliveryAckWorkerRetriesHighestCursor|TestDurableAckReplacementUsesCurrentConnectionWithoutNewOutput|TestQuietRecoveredStreamAcknowledgesProjectedCursor|TestDeliveryAckRejectsForeignOwner|TestDeliveryAckOwnerMismatchStopsQuietWorker|TestDeliveryAckSenderAwaitsDurability|TestJournalReleaseBarrierFailureRetainsProgress|TestNoDirectJournalReleaseCalls)$' ./internal/agent/runtime/lifecycle ./internal/agentctl/journal)
 git diff --check
 ```
 

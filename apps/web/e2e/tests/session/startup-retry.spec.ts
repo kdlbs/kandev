@@ -60,6 +60,9 @@ test("a stalled resume is retried by the backend and keeps the conversation", as
   await expect(row).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(async () => (await primary()).state).toBe("WAITING_FOR_INPUT");
   expect((await nativeId()).session_id).toBe(before);
+  // The restored transcript holds one reply, so the next one answers this prompt.
+  const replies = session.activeChat().getByText("simple mock response", { exact: false });
+  await expect(replies).toHaveCount(1);
   await session.sendMessage("/e2e:simple-message");
   await session.expectChatResponseVisible("simple mock response", 1, { timeout: 30_000 });
 });

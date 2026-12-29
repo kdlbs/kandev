@@ -424,7 +424,7 @@ seven [specialized cases](../../specs/platform/system-design/delivery-backlog-re
 including unavailable actions. Run any additional affected suites by path. Recheck affected earlier scenarios.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^TestStartupRetry(Budget|Disposition|Ownership|Restart|Admission|Stop)$' ./internal/orchestrator)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestStartupRetry.*|TestManualResumeReturnsPermanentStartupFailure)$' ./internal/orchestrator)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run hooks/domains/session/use-session-resumption.navigation.test.ts hooks/domains/session/use-session-resumption-manual-recovery.test.ts components/task/chat/session-bootstrap-recovery-card.test.tsx components/task/chat/session-recovery-card.test.tsx components/task/chat/chat-input-container.test.tsx components/task/chat/chat-input-draft-ownership.test.tsx)
 (cd apps/web && pnpm i18n:check)

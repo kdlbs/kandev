@@ -49,7 +49,12 @@ Route an explicit Resume on an unreadable journal through set-aside, settlement 
   "inputs": [
     "apps/backend/internal/orchestrator/session_journal_damage.go",
     "apps/backend/internal/orchestrator/task_operations.go",
-    "apps/web/components/task/chat/session-recovery-card.tsx"
+    "apps/web/components/task/chat/session-recovery-card.tsx",
+    "apps/backend/internal/orchestrator/executor/damaged_journal_retry.go",
+    "apps/backend/internal/orchestrator/session_journal_damage_test.go",
+    "apps/web/e2e/helpers/unreadable-journal-resume.ts",
+    "apps/web/e2e/tests/session/unreadable-journal-resume.spec.ts",
+    "apps/web/e2e/tests/session/mobile-unreadable-journal-resume.spec.ts"
   ],
   "scenarios": [
     {

@@ -93,8 +93,11 @@ func TestDeliveryAckStallSignal(t *testing.T) {
 	if _, stalled, suppressed := w.failureLog(w.pendingSince.Add(durableDeliveryAckStallTime)); !stalled || suppressed {
 		t.Fatal("verified progress did not rearm the stall error")
 	}
-	w.cancel()
-	if _, _, suppressed := w.failureLog(time.Now()); !suppressed {
+	// A worker with no reported stall isolates the cancellation check.
+	retired := newDurableDeliveryAckWorker(nil)
+	retired.schedule(10, true)
+	retired.cancel()
+	if _, _, suppressed := retired.failureLog(time.Now()); !suppressed {
 		t.Fatal("retired worker emitted a warning")
 	}
 }

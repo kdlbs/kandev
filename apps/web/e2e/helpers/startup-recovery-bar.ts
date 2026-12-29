@@ -102,6 +102,7 @@ export async function verifyStartupRecoveryBar(page: Page, api: ApiClient, seed:
   await expect(row.locator("dl")).toContainText("3 of 3");
   show("failed", 1, "authentication_required");
   await expect(row.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
   await assertNoDocumentHorizontalOverflow(page, "startup sign in");
   await expect(send).toBeDisabled();
   show("restored", 2);

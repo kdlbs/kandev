@@ -46,7 +46,11 @@ Let instance creation with a set-aside ID rename a damaged journal and open a ne
   "inputs": [
     "apps/backend/internal/agentctl/server/process/manager.go",
     "apps/backend/internal/agentctl/server/api/durable_delivery.go",
-    "apps/backend/internal/agentctl/journal/journal_open_error.go"
+    "apps/backend/internal/agentctl/journal/journal_open_error.go",
+    "apps/backend/internal/agentctl/journal/set_aside.go",
+    "apps/backend/internal/agentctl/journal/set_aside_test.go",
+    "apps/backend/internal/agentctl/server/process/delivery_journal_start.go",
+    "apps/backend/internal/agentctl/server/process/delivery_journal_set_aside_test.go"
   ],
   "scenarios": [
     {
@@ -68,10 +72,10 @@ Let instance creation with a set-aside ID rename a damaged journal and open a ne
         "AC-PLATFORM-UNREADABLE-JOURNAL-001.7"
       ],
       "owner": "01-set-aside",
-      "setup": "locked, unreadable-permission and newer journals",
-      "action": "call set-aside",
+      "setup": "locked and newer journals, and an existing preserved copy",
+      "action": "start an instance with a set-aside ID",
       "expected": "typed refusal, files unchanged",
-      "check": "TestJournalSetAsideRefusals",
+      "check": "TestJournalSetAsideRefusedOnInstanceStart and TestJournalSetAsideRefusals",
       "surfaces": []
     }
   ]

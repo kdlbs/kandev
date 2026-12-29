@@ -170,7 +170,8 @@ func (s *Service) startupRoundCandidate(ctx context.Context, taskID, sessionID s
 func (s *Service) startupDeliveryDecisionPending(ctx context.Context, session *models.TaskSession) bool {
 	if session.Metadata[models.SessionMetaKeyAgentDeliveryRecovery] != nil {
 		delivery, ok := models.LoadAgentDeliveryRecovery(session.Metadata)
-		if !ok || delivery.Phase != models.AgentDeliveryRecoveryRestored {
+		if !ok || delivery.Phase != models.AgentDeliveryRecoveryRestored &&
+			delivery.Phase != models.AgentDeliveryRecoverySettled {
 			return true
 		}
 	}
@@ -291,7 +292,7 @@ func (s *Service) cancelStartupRound(sessionID, roundID string) bool {
 
 // CancelStartupRecovery cancels only the round displayed to this view.
 func (s *Service) CancelStartupRecovery(ctx context.Context, taskID, sessionID, roundID string) bool {
-	if roundID == "" || s.authorizeSession(ctx, sessionID) != nil {
+	if roundID == "" || s.authorizeSessionControl(ctx, sessionID) != nil {
 		return false
 	}
 	round := s.startupRound(sessionID)

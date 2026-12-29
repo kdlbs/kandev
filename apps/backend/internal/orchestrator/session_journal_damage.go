@@ -155,8 +155,7 @@ func (s *Service) damagedJournalReplacement(ctx context.Context, sessionID strin
 		return journalReplacement{}, err
 	}
 	if damage.generation < damage.current {
-		s.finishDamagedJournalRecovery(ctx, sessionID)
-		return journalReplacement{}, nil
+		return journalReplacement{}, s.finishDamagedJournalRecovery(ctx, sessionID)
 	}
 	return journalReplacement{recoveryID: strings.ReplaceAll(damage.stream, ":", "-"), nativeID: damage.nativeID}, nil
 }
@@ -164,13 +163,13 @@ func (s *Service) damagedJournalReplacement(ctx context.Context, sessionID strin
 // finishDamagedJournalRecovery settles the work of a replaced journal once its
 // successor generation is committed. Every step is repeatable, and the damage
 // record is cleared last.
-func (s *Service) finishDamagedJournalRecovery(ctx context.Context, sessionID string) {
+func (s *Service) finishDamagedJournalRecovery(ctx context.Context, sessionID string) error {
 	damage, err := s.loadJournalDamage(ctx, sessionID)
 	if err != nil || damage == nil || damage.generation >= damage.current {
 		if err != nil {
 			s.logger.Warn("failed to inspect damaged delivery record", zap.String("session_id", sessionID), zap.Error(err))
 		}
-		return
+		return err
 	}
 	for _, step := range []func(context.Context, *journalDamage) error{
 		s.settleReplacedJournalSubmissions,
@@ -182,9 +181,10 @@ func (s *Service) finishDamagedJournalRecovery(ctx context.Context, sessionID st
 		if err := step(ctx, damage); err != nil {
 			s.logger.Warn("failed to finish delivery record recovery",
 				zap.String("session_id", sessionID), zap.String("stream_id", damage.stream), zap.Error(err))
-			return
+			return err
 		}
 	}
+	return nil
 }
 
 // settleReplacedJournalSubmissions never resends: work whose outcome the old
@@ -210,8 +210,7 @@ func (s *Service) settleReplacedJournalSubmissions(ctx context.Context, damage *
 				return err
 			}
 		}
-		if !unsettled && (row.HarnessGeneration != damage.generation ||
-			row.State != models.DeliverySubmissionInterruptedUnknown) {
+		if !unsettled && !interruptedWithoutLabel(row, damage) {
 			continue
 		}
 		if err := s.markInterruptedMessage(ctx, damage.session.ID, strings.TrimPrefix(row.ID, "prompt:")); err != nil {
@@ -219,6 +218,13 @@ func (s *Service) settleReplacedJournalSubmissions(ctx context.Context, damage *
 		}
 	}
 	return nil
+}
+
+// interruptedWithoutLabel reports whether a settled row can still need its
+// message relabeled after an earlier attempt stopped part way.
+func interruptedWithoutLabel(row *models.AgentDeliverySubmission, damage *journalDamage) bool {
+	return row.State == models.DeliverySubmissionInterruptedUnknown &&
+		(row.HarnessGeneration == damage.generation || row.Outcome == journalSetAsideOutcome)
 }
 
 // markInterruptedMessage replaces a pending-recovery label on the message that

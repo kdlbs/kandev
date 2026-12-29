@@ -382,3 +382,31 @@ func TestManualResumeReturnsPermanentStartupFailure(t *testing.T) {
 
 	require.Error(t, err, "the caller needs the failure to offer the matching recovery")
 }
+
+// A settled delivery recovery is closed and does not exclude automatic retry.
+func TestStartupRetryAfterSettledDeliveryRecovery(t *testing.T) {
+	f := newStartupRoundFixture(t, 1)
+	require.NoError(t, f.repo.SetSessionMetadataKey(context.Background(), roundTestSession,
+		models.SessionMetaKeyAgentDeliveryRecovery,
+		models.AgentDeliveryRecovery{
+			SubmissionID: "submission-settled", Phase: models.AgentDeliveryRecoverySettled, HarnessGeneration: 1, Revision: 2,
+		}))
+
+	require.True(t, f.open(t, uuid.NewString()).InProgress)
+	round := f.awaitBackoff(t)
+	f.clock.release <- struct{}{}
+	f.awaitDone(t, round)
+	require.Equal(t, "restored", f.phase(t))
+}
+
+func TestStartupRetryCancelNeedsSessionControl(t *testing.T) {
+	ctx := context.Background()
+	f := newStartupRoundFixture(t, 1)
+	f.open(t, uuid.NewString())
+	round := f.awaitBackoff(t)
+	f.service.SetSessionAccessChecker(func(context.Context, string) error { return nil })
+	f.service.SetSessionControlChecker(func(context.Context, string) error { return errors.New("denied") })
+	require.False(t, f.service.CancelStartupRecovery(ctx, roundTestTask, roundTestSession, round.id))
+	f.service.SetSessionControlChecker(func(context.Context, string) error { return nil })
+	require.True(t, f.service.CancelStartupRecovery(ctx, roundTestTask, roundTestSession, round.id))
+}

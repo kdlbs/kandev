@@ -76,7 +76,9 @@ export function TaskPageRecoveryFeedback({
   isPassthrough: boolean;
 }) {
   const startupRecovery = useStartupRecoveryBar(sessionId);
-  if (startupRecovery && !isPassthrough) return null;
+  // The startup row has no retry for a failed status read.
+  const statusUnavailable = resumption.recoveryFailure?.outcome === "status_unavailable";
+  if (startupRecovery && !isPassthrough && !statusUnavailable) return null;
   const feedback = spriteFeedbackKind(resumption, sessionId, bootstrapRecoveryError);
   if (feedback && feedback !== "unknown") return null;
   if (feedback) return <SpriteFeedback resumption={resumption} />;

@@ -67,27 +67,28 @@ export async function exerciseUnreadableJournalResume({
   await session.waitForLoad();
 
   // Opening the task must not set the damaged file aside.
-  const resume = page.getByRole("button", { name: /^Resume/ }).first();
-  await expect(resume).toBeVisible({ timeout: 60_000 });
+  const resume = page.getByRole("button", { name: /^Resume/ }).filter({ visible: true });
+  await expect(resume).toHaveCount(1, { timeout: 60_000 });
   expect(await fs.readdir(directory)).not.toContainEqual(expect.stringContaining("unreadable"));
   if (!inFlight) {
     await expect(
-      page
-        .getByText(/delivery record for this session is damaged/)
-        .filter({ visible: true })
-        .first(),
-    ).toBeVisible();
+      page.getByText(/delivery record for this session is damaged/).filter({ visible: true }),
+    ).toHaveCount(1);
   }
   await resume.click();
 
   await expect(page.getByText(NOTICE)).toBeVisible({ timeout: 60_000 });
   if (inFlight) {
-    // The unproven prompt returns as an unsent draft.
+    // The prompt stays as a draft when the page left before its send was
+    // acknowledged, and a reload can restore it again. Clear until it holds.
     const editor = page.getByTestId("chat-input-editor-shell").locator("[contenteditable=true]");
-    await expect(editor).toHaveText("/slow 120");
-    await editor.fill("");
+    await expect(async () => {
+      await editor.fill("");
+      await session.waitForDirectInput(5_000);
+    }).toPass({ timeout: 60_000 });
+  } else {
+    await session.waitForDirectInput();
   }
-  await session.waitForDirectInput();
   expect(await nativeId()).toBe(before);
   await session.sendMessageViaButton("/e2e:simple-message");
   await session.expectChatResponseVisible("simple mock response", 1, { timeout: 30_000 });

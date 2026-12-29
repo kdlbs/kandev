@@ -562,6 +562,15 @@ function releaseOrphanedRound(
   });
 }
 
+/** Shows the wait, unless the round's terminal update already arrived. */
+function awaitStartupRound(session: SessionLike, setters: ResumeStateSetter): void {
+  // "restored" is settled too, and only the raw phase reports it.
+  const phase = startupRecoveryPhase(session?.metadata);
+  if (!phase || phase === "resuming" || phase === "retrying") {
+    setters.setResumptionState("resuming");
+  }
+}
+
 /** Joins, releases or restarts a backend startup round before ordinary recovery. */
 async function processStartupRound(
   params: ProcessResumeStatusParams,
@@ -569,7 +578,7 @@ async function processStartupRound(
 ): Promise<StartupRoundOutcome> {
   const { status, taskId, sessionId, setters, startupOpenIntent } = params;
   if (status.startup_recovery_active) {
-    setters.setResumptionState("resuming");
+    awaitStartupRound(currentSession, setters);
     return { handled: true, resumed: false };
   }
   const saved = readStartupRecovery(currentSession?.metadata);
@@ -1196,6 +1205,10 @@ function applyManualResumeResponse(
   setters: ResumeStateSetter,
 ): boolean {
   if (!response.success) return applyManualResumeFailure(response, setters);
+  if (response.activation_disposition === "restoring") {
+    awaitStartupRound(setters.getLiveSession?.(sessionId) ?? session, setters);
+    return false;
+  }
   if (isManualResumeWaitingResponse(response)) return applyManualResumeWaiting(setters);
   return applyManualResumeSuccess(response, taskId, sessionId, session, setters);
 }
@@ -1299,7 +1312,10 @@ function useManualResumeSession({
         session,
         guardedSetters,
       );
-      if (!resumed) startingProjection?.rollback();
+      // A restoring answer leaves the round's own updates in charge of the state.
+      if (!resumed && response.activation_disposition !== "restoring") {
+        startingProjection?.rollback();
+      }
       return resumed;
     } catch (error) {
       const guardHandled = await handleRetryableManualGuardRefusal({
