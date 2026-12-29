@@ -26,12 +26,19 @@ system_design:
   its feeder, and admits the next ready task.
 - A resolved dependency admits the waiting task when a slot is free. Its recorded
   start runs once.
+- A dependency-resolution pull leaves unrelated blocked tasks in their current
+  steps, including when its destination step is unlimited. A limited-step
+  promotion rechecks dependencies before it commits.
+- A task with a saved start intent stays in an auto-start feeder until it starts
+  there, even when another task's dependency resolution triggers a pull.
+- A transient admission error does not lose a saved start intent; recovery
+  retries the launch.
 - Manual moves and manual starts do not change.
 
 ## Out of scope
 
 - Pulling when a predecessor is deleted or its edge is removed.
-- Steps without a WIP limit.
+- Ordinary pulls into steps without a WIP limit.
 
 ## Scenarios
 
@@ -41,10 +48,18 @@ system_design:
   "inputs": [
     "apps/backend/internal/office/repository/sqlite/blocked_tasks_in_steps_test.go",
     "apps/backend/internal/office/repository/sqlite/blockers.go",
+    "apps/backend/internal/orchestrator/dependency_launch_sweeper.go",
     "apps/backend/internal/orchestrator/dependency_admission_test.go",
+    "apps/backend/internal/orchestrator/deferred_launch_consume_test.go",
     "apps/backend/internal/orchestrator/event_handlers_dependencies.go",
+    "apps/backend/internal/orchestrator/event_handlers_feeder_lifecycle_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_auto_start_recovery_test.go",
+    "apps/backend/internal/orchestrator/lifecycle_sweep_fixup_test.go",
+    "apps/backend/internal/orchestrator/lifecycle_sweep_startup_test.go",
     "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/orchestrator/session_launch_dependency_test.go",
     "apps/backend/internal/orchestrator/workflow_store.go",
+    "apps/backend/internal/task/repository/sqlite/task.go",
     "apps/backend/internal/task/service/service_tasks.go",
     "apps/backend/internal/task/service/service_workflow.go",
     "apps/backend/internal/task/service/service_workflow_blocked_pull.go",
@@ -73,7 +88,20 @@ system_design:
       "setup": "A task that waits for its last dependency, with and without a recorded start.",
       "action": "Complete the dependency with a free slot, with a full step, twice at the same time, and while the backend is down.",
       "expected": "The task is admitted without a move and starts once, after admission.",
-      "check": "TestChainRunsThroughOneSlotAgainstBoardOrder, TestStartWhenUnblocked*, TestConcurrentResolutionsAdmitAndStartTheTaskOnce, TestStartupAdmitsTaskUnblockedWhileDown and a live HTTP run.",
+      "check": "TestChainRunsThroughOneSlotAgainstBoardOrder, TestStartWhenUnblocked*, TestConcurrentResolutionsAdmitAndStartTheTaskOnce, TestStartupAdmitsTaskUnblockedWhileDown, TestDependencyAdmissionRetriesStepListFailure and a live HTTP run.",
+      "surfaces": []
+    },
+    {
+      "id": "dependency-pull-edge-cases",
+      "owner": "01-skip-blocked-tasks",
+      "ac": [
+        "AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.12",
+        "AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.13"
+      ],
+      "setup": "A feeder contains ready and blocked tasks, including a task with a saved start intent in an auto-start step.",
+      "action": "Resolve one dependency, add an edge between the initial blocked-candidate read and promotion, and inject one transient step-list failure.",
+      "expected": "The pull leaves unresolved tasks in place, does not move a feeder start-intent task before it starts, skips a candidate that became blocked, and retries a saved launch after the transient error.",
+      "check": "TestAnotherDependencyResolutionDoesNotPullFeederStartIntent, TestDependencyResolutionDoesNotPullUnrelatedBlockedTasksIntoUnlimitedStep, TestWorkflowStorePullKeepsStartIntentInAutoStartFeeder, TestAtomicPromotionRejectsDependencyAddedAfterPullSnapshot and TestDependencyAdmissionRetriesStepListFailure.",
       "surfaces": []
     }
   ]
@@ -86,8 +114,8 @@ system_design:
 
 ```bash
 (cd apps/backend && KANDEV_TEST_POSTGRES_DSN="$DSN" go test -trimpath -count=1 ./internal/office/repository/sqlite -run 'ListBlockedTaskIDsInSteps')
-(cd apps/backend && go test -trimpath -count=1 ./internal/task/service -run '^(TestPull|TestManualMoveOfBlockedTask|TestTaskThatLostItsDependency)')
-(cd apps/backend && go test -trimpath -count=1 ./internal/orchestrator -run '^(TestVacancyPullSkips|TestChainRuns|TestStartWhenUnblocked|TestConcurrentResolutions|TestStartupAdmits)')
+(cd apps/backend && go test -trimpath -count=1 ./internal/task/service -run '^(TestPull|TestManualMoveOfBlockedTask|TestTaskThatLostItsDependency|TestAtomicPromotionRejectsDependencyAddedAfterPullSnapshot)')
+(cd apps/backend && go test -trimpath -count=1 ./internal/orchestrator -run '^(TestVacancyPullSkips|TestChainRuns|TestStartWhenUnblocked|TestConcurrentResolutions|TestStartupAdmits|TestAnotherDependencyResolution|TestDependencyResolutionDoesNotPullUnrelatedBlockedTasksIntoUnlimitedStep|TestWorkflowStorePullKeepsStartIntentInAutoStartFeeder|TestDependencyAdmissionRetriesStepListFailure)')
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -141,3 +169,12 @@ git diff --check
   }
 ]
 ```
+
+## Fix-up status
+
+The scenario inputs above include the dependency admission and lifecycle cases
+from the PR, plus regressions for feeder start intent, unlimited-step dependency
+resolution, atomic dependency recheck, and transient admission retry. These new
+cases have not been run locally because the PR review instruction prohibits
+local tests and validation commands. The result receipts above describe the
+earlier implementation revision and do not claim these fix-up cases passed.

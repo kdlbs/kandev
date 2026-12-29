@@ -2,12 +2,14 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	officemodels "github.com/kandev/kandev/internal/office/models"
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
@@ -30,9 +32,19 @@ const (
 // the steps that pull from a feeder.
 type listingStepGetter struct {
 	*mockStepGetter
+	mu      sync.Mutex
+	nextErr error
 }
 
-func (g listingStepGetter) ListStepsByWorkflow(_ context.Context, workflowID string) ([]*wfmodels.WorkflowStep, error) {
+func (g *listingStepGetter) ListStepsByWorkflow(_ context.Context, workflowID string) ([]*wfmodels.WorkflowStep, error) {
+	g.mu.Lock()
+	if g.nextErr != nil {
+		err := g.nextErr
+		g.nextErr = nil
+		g.mu.Unlock()
+		return nil, err
+	}
+	g.mu.Unlock()
 	var steps []*wfmodels.WorkflowStep
 	for _, step := range g.steps {
 		if step.WorkflowID == workflowID {
@@ -51,6 +63,7 @@ type dependencyAdmissionFixture struct {
 	tasks    *taskservice.Service
 	taskRepo *mockTaskRepo
 	steps    *mockStepGetter
+	stepList *listingStepGetter
 	svc      *Service
 	launches *launchCounter
 }
@@ -72,6 +85,7 @@ func newDependencyAdmissionFixture(t *testing.T) *dependencyAdmissionFixture {
 		WIPLimit: 1, PullFromStepID: admissionFeeder, Events: autoStartEvents(),
 	}
 	steps.steps[admissionDone] = &wfmodels.WorkflowStep{ID: admissionDone, WorkflowID: "wf1", Name: "Done", Position: 2}
+	stepList := &listingStepGetter{mockStepGetter: steps}
 
 	log := testLogger()
 	eventBus := bus.NewMemoryEventBus(log)
@@ -79,7 +93,7 @@ func newDependencyAdmissionFixture(t *testing.T) *dependencyAdmissionFixture {
 		Tasks: repo, TaskRepos: repo, Workspaces: repo, Workflows: repo, Messages: repo,
 		Turns: repo, Sessions: repo, Executors: repo, TaskEnvironments: repo,
 	}, eventBus, log, taskservice.RepositoryDiscoveryConfig{})
-	tasks.SetWorkflowStepGetter(listingStepGetter{steps})
+	tasks.SetWorkflowStepGetter(stepList)
 	tasks.SetBlockerRepository(blockers)
 
 	launches := newLaunchCounter()
@@ -105,7 +119,7 @@ func newDependencyAdmissionFixture(t *testing.T) *dependencyAdmissionFixture {
 
 	return &dependencyAdmissionFixture{
 		ctx: ctx, repo: repo, blockers: blockers, tasks: tasks, taskRepo: taskRepo,
-		steps: steps, svc: svc, launches: launches,
+		steps: steps, stepList: stepList, svc: svc, launches: launches,
 	}
 }
 
@@ -297,7 +311,7 @@ func TestStartupAdmitsTaskUnblockedWhileDown(t *testing.T) {
 	require.NoError(t, f.repo.UpdateTaskState(f.ctx, "predecessor", v1.TaskStateCompleted))
 	f.addTask(t, "dependent", admissionFeeder, 0, startWhenUnblocked(), "predecessor")
 
-	f.svc.reconcileDependencyLaunchesOnStartup(f.ctx)
+	f.svc.reconcilePendingDependencyLaunches(f.ctx)
 
 	f.requireStep(t, "dependent", admissionTarget)
 	f.requireStartedOnce(t, "dependent")
@@ -314,6 +328,71 @@ func TestStartWhenUnblockedRunsInAFeederThatStartsAgents(t *testing.T) {
 
 	f.requireStartedOnce(t, "dependent")
 	f.requireStep(t, "dependent", admissionFeeder)
+}
+
+func TestAnotherDependencyResolutionDoesNotPullFeederStartIntent(t *testing.T) {
+	f := newDependencyAdmissionFixture(t)
+	f.steps.steps[admissionFeeder].Events = autoStartEvents()
+	f.steps.steps[admissionTarget].Events = wfmodels.StepEvents{}
+	f.addTask(t, "predecessor", admissionDone, 0, nil)
+	f.addTask(t, "a-no-start", admissionFeeder, 1, nil, "predecessor")
+	f.addTask(t, "b-start-in-feeder", admissionFeeder, 0, startWhenUnblocked(), "predecessor")
+
+	f.finish(t, "predecessor", v1.TaskStateCompleted)
+
+	f.requireStep(t, "b-start-in-feeder", admissionFeeder)
+	f.requireStep(t, "a-no-start", admissionTarget)
+	f.requireStartedOnce(t, "b-start-in-feeder")
+}
+
+func TestDependencyResolutionDoesNotPullUnrelatedBlockedTasksIntoUnlimitedStep(t *testing.T) {
+	f := newDependencyAdmissionFixture(t)
+	f.steps.steps[admissionTarget].WIPLimit = 0
+	f.steps.steps[admissionTarget].Events = wfmodels.StepEvents{}
+	f.addTask(t, "predecessor", admissionDone, 0, nil)
+	f.addTask(t, "other-predecessor", admissionDone, 1, nil)
+	f.addTask(t, "resolved-dependent", admissionFeeder, 0, nil, "predecessor")
+	f.addTask(t, "unrelated-blocked", admissionFeeder, 1, nil, "other-predecessor")
+
+	f.finish(t, "predecessor", v1.TaskStateCompleted)
+
+	f.requireStep(t, "resolved-dependent", admissionTarget)
+	f.requireStep(t, "unrelated-blocked", admissionFeeder)
+}
+
+func TestWorkflowStorePullKeepsStartIntentInAutoStartFeeder(t *testing.T) {
+	f := newDependencyAdmissionFixture(t)
+	f.steps.steps[admissionFeeder].Events = autoStartEvents()
+	f.steps.steps[admissionTarget].Events = wfmodels.StepEvents{}
+	f.addTask(t, "predecessor", admissionDone, 0, nil)
+	require.NoError(t, f.repo.UpdateTaskState(f.ctx, "predecessor", v1.TaskStateCompleted))
+	f.addTask(t, "a-no-start", admissionFeeder, 1, nil, "predecessor")
+	f.addTask(t, "b-start-in-feeder", admissionFeeder, 0, startWhenUnblocked(), "predecessor")
+
+	f.svc.workflowStore.pullNextTaskOnVacate(f.ctx, admissionTarget, "")
+	f.requireStep(t, "b-start-in-feeder", admissionFeeder)
+	f.requireStep(t, "a-no-start", admissionTarget)
+	f.svc.startUnblockedTask(f.ctx, "b-start-in-feeder", events.TaskDependenciesResolved)
+	f.requireStartedOnce(t, "b-start-in-feeder")
+}
+
+func TestDependencyAdmissionRetriesStepListFailure(t *testing.T) {
+	f := newDependencyAdmissionFixture(t)
+	f.addTask(t, "predecessor", admissionDone, 0, nil)
+	require.NoError(t, f.repo.UpdateTaskState(f.ctx, "predecessor", v1.TaskStateCompleted))
+	f.addTask(t, "dependent", admissionFeeder, 0, startWhenUnblocked(), "predecessor")
+	f.stepList.mu.Lock()
+	f.stepList.nextErr = errors.New("temporary step listing failure")
+	f.stepList.mu.Unlock()
+
+	f.svc.startUnblockedTask(f.ctx, "dependent", events.TaskDependenciesResolved)
+	f.requireStep(t, "dependent", admissionFeeder)
+	f.svc.dependencyLaunchSweeper.interval = time.Millisecond
+	f.svc.startDependencyLaunchSweeper(f.ctx)
+	t.Cleanup(f.svc.stopDependencyLaunchSweeper)
+
+	f.requireStartedOnce(t, "dependent")
+	f.requireStep(t, "dependent", admissionTarget)
 }
 
 // Todo feeds a full Build and a free Triage step that does not start agents.

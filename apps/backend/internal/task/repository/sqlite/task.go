@@ -3715,6 +3715,30 @@ func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacity(
 	destinationStepID string,
 	limit int,
 ) (bool, error) {
+	return r.promoteQueuedTaskIfWorkflowStepHasCapacity(ctx, task, fromStepID, destinationStepID, limit, false)
+}
+
+// PromoteQueuedTaskIfWorkflowStepHasCapacityAndDependenciesResolved claims a
+// queued task only when it has no unresolved predecessor. Dependency-aware
+// pull callers serialize this check with dependency mutations.
+func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacityAndDependenciesResolved(
+	ctx context.Context,
+	task *models.Task,
+	fromStepID,
+	destinationStepID string,
+	limit int,
+) (bool, error) {
+	return r.promoteQueuedTaskIfWorkflowStepHasCapacity(ctx, task, fromStepID, destinationStepID, limit, true)
+}
+
+func (r *Repository) promoteQueuedTaskIfWorkflowStepHasCapacity(
+	ctx context.Context,
+	task *models.Task,
+	fromStepID,
+	destinationStepID string,
+	limit int,
+	requireDependenciesResolved bool,
+) (bool, error) {
 	var unlock func()
 	ctx, unlock = r.withStepArrivalLocks(ctx, destinationStepID, fromStepID)
 	defer unlock()
@@ -3745,6 +3769,23 @@ func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacity(
 	}
 	if blocked {
 		return false, nil
+	}
+	if requireDependenciesResolved {
+		var hasUnresolvedDependency bool
+		err := tx.QueryRowContext(ctx, r.db.Rebind(`
+			SELECT EXISTS (
+				SELECT 1
+				FROM task_blockers b
+				JOIN tasks p ON p.id = b.blocker_task_id
+				WHERE b.task_id = ? AND COALESCE(p.state, '') <> ?
+			)
+		`), task.ID, taskStateCompleted).Scan(&hasUnresolvedDependency)
+		if err != nil {
+			return false, err
+		}
+		if hasUnresolvedDependency {
+			return false, nil
+		}
 	}
 	if fromStepID == destinationStepID {
 		if err := r.pinSameStepPromotionEntry(ctx, tx, task); err != nil {

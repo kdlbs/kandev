@@ -1127,6 +1127,10 @@ pulls work, it skips blocked tasks and takes the next task that can start.
 Skipped tasks keep their place and are pulled once their dependencies complete.
 If you move a blocked task into the step yourself, it takes a slot if one is free.
 
+When a dependency resolves, Kandev leaves other blocked tasks in their current
+steps. A task with a saved start intent in an auto-start feeder runs there
+before a pull can move it to another step.
+
 ### Chains that run themselves
 
 A task created with dependencies and an agent start request does not launch

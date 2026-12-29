@@ -2140,7 +2140,7 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 	// marker. This check stays before launchDeferredTask so a blocked task never
 	// starts a session. A genuine block still consumes the caller's launch
 	// intent: evaluateDependentAfterPredecessorChange and
-	// reconcileDependencyLaunchesOnStartup independently launch this task once
+	// reconcilePendingDependencyLaunches independently launch this task once
 	// its dependency resolves. A blocked promotion with no saved request settles
 	// its entry without launching. A failed dependency read has no such
 	// fallback, so it restores the token instead of stranding it.

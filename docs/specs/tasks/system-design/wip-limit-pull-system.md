@@ -254,20 +254,28 @@ Reconciliation is idempotent and transactionally claims one slot and one queue
 candidate at a time. Concurrent reconcilers cannot over-admit a step or launch
 the same deferred intent twice.
 
-Each pull reads the blocked tasks of the step and its feeder once
-(`ListBlockedTaskIDsInSteps`) and excludes them from candidate selection. The
-per-task dependency gate still runs before a promoted task starts, so a
-dependency that is added during a pull cannot start an agent. If the read fails,
-the pull admits nothing and logs a warning.
+Each limited-step pull reads the blocked tasks of the step and its feeder once
+(`ListBlockedTaskIDsInSteps`) and excludes them from candidate selection. A
+dependency-resolution admission also excludes blocked candidates when its target
+step is unlimited, so resolving one task does not move unrelated blocked tasks.
+Ordinary pulls into unlimited steps keep their existing behavior. Before a
+limited-step or dependency-resolution promotion commits, its transaction checks
+for unresolved predecessors again while serialized with dependency mutations.
+If an edge was added after the initial read, the promotion skips that candidate
+and continues to the next one. If the initial read fails, the pull admits
+nothing and logs a warning. A cancellable, orchestrator-owned 20-second sweep
+retries dependency starts after transient gate or admission errors.
 
 When a dependency resolves, Kandev pulls into the step that the task is queued
 for, or else into the steps that pull from its current step. The step that
 admits the task decides where a recorded start runs: a step that starts agents
 launches it on admission, and any other step starts it after admission. If no
 step has room and one of them starts agents, the feeder does not start it. A
-task in a feeder that starts agents itself runs there first. Deleting a
-predecessor or removing its edge does not pull, because neither one is success;
-the dependent is an ordinary ready task for the next pull.
+task in a feeder that starts agents itself runs there first. A pull for another
+task's dependency resolution skips a feeder candidate with a start intent so
+the feeder can start that task before moving it. Deleting a predecessor or
+removing its edge does not pull, because neither one is success; the dependent
+is an ordinary ready task for the next pull.
 
 If a user moves a queued task away from its current column, Kandev cancels its
 queue destination and deferred auto-start intent before it applies admission at

@@ -38,7 +38,7 @@ func (s *Service) SetTaskDependencyReader(reader TaskDependencyReader) {
 // and therefore must not be launched by an automated path. gateErrored reports
 // whether the block came from a failed read rather than a genuine dependency
 // block: a genuine block is already covered by dependency-resolution launch
-// paths (evaluateDependentAfterPredecessorChange, reconcileDependencyLaunchesOnStartup),
+// paths (evaluateDependentAfterPredecessorChange, reconcilePendingDependencyLaunches),
 // but a read failure is not, so a caller holding a one-shot launch token must
 // restore it only in that case — restoring on every genuine block would burn
 // recoverTaskLifecycleAttempt's bounded retry budget on every startup for as
@@ -128,8 +128,8 @@ func (s *Service) startUnblockedTask(ctx context.Context, taskID, eventName stri
 	if s.feederPulls != nil {
 		startInPlace, err := s.feederPulls.AdmitUnblockedTask(ctx, taskID)
 		if err != nil {
-			s.logger.Warn(eventName+": failed to admit unblocked task",
-				zap.String("task_id", taskID), zap.Error(err))
+			s.logger.Warn("failed to admit unblocked task",
+				zap.String("event", eventName), zap.String("task_id", taskID), zap.Error(err))
 			return
 		}
 		if !startInPlace {
@@ -138,8 +138,8 @@ func (s *Service) startUnblockedTask(ctx context.Context, taskID, eventName stri
 	}
 	task, err := s.repo.GetTask(ctx, taskID)
 	if err != nil || task == nil {
-		s.logger.Warn(eventName+": failed to load unblocked task",
-			zap.String("task_id", taskID), zap.Error(err))
+		s.logger.Warn("failed to load unblocked task",
+			zap.String("event", eventName), zap.String("task_id", taskID), zap.Error(err))
 		return
 	}
 	// Resolution starts a task only when it recorded a start-when-unblocked
@@ -148,8 +148,8 @@ func (s *Service) startUnblockedTask(ctx context.Context, taskID, eventName stri
 	// though nobody asked for a start — the chokepoint's step-based auto-start
 	// is meant for a task ENTERING that step, not for one already sitting in it.
 	if !taskservice.HasStartWhenUnblockedIntent(task) {
-		s.logger.Debug(eventName+": no start-when-unblocked intent; leaving task unstarted",
-			zap.String("task_id", task.ID))
+		s.logger.Debug("no start-when-unblocked intent; leaving task unstarted",
+			zap.String("event", eventName), zap.String("task_id", task.ID))
 		return
 	}
 	s.autoStartTaskForStep(ctx, task.ID, task.WorkflowStepID, eventName, 0, false)
@@ -194,8 +194,8 @@ func (s *Service) publishDependencyFailed(
 	}
 }
 
-// reconcileDependencyLaunchesOnStartup launches tasks whose dependencies were
-// satisfied while the process was down.
+// reconcilePendingDependencyLaunches retries launches whose dependencies
+// were satisfied while the process was down or whose admission previously failed.
 //
 // Recovery path for a restart between a predecessor's completion and the
 // dependent's launch: task.dependencies_resolved is an in-memory event and is
@@ -205,13 +205,13 @@ func (s *Service) publishDependencyFailed(
 //
 // Scoped to tasks that actually carry a start-when-unblocked intent, so the
 // sweep is bounded by the number of pending chain steps rather than the board.
-func (s *Service) reconcileDependencyLaunchesOnStartup(ctx context.Context) {
+func (s *Service) reconcilePendingDependencyLaunches(ctx context.Context) {
 	if s.dependencyReader == nil {
 		return
 	}
 	pending, err := s.dependencyReader.ListPendingDependencyLaunches(ctx)
 	if err != nil {
-		s.logger.Warn("startup: failed to list pending dependency launches", zap.Error(err))
+		s.logger.Warn("failed to list pending dependency launches", zap.Error(err))
 		return
 	}
 	for _, candidate := range pending {
@@ -219,7 +219,7 @@ func (s *Service) reconcileDependencyLaunchesOnStartup(ctx context.Context) {
 		if err != nil || blocked {
 			continue
 		}
-		s.logger.Info("startup: launching task whose dependencies resolved while down",
+		s.logger.Info("retrying pending dependency launch",
 			zap.String("task_id", candidate.TaskID))
 		s.startUnblockedTask(ctx, candidate.TaskID, "startup.dependencies_resolved")
 	}

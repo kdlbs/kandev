@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 
+	"go.uber.org/zap"
+
 	"github.com/kandev/kandev/internal/task/models"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
@@ -13,13 +15,17 @@ type blockedTaskLister interface {
 	ListBlockedTaskIDsInSteps(ctx context.Context, stepIDs []string) ([]string, error)
 }
 
+func (s *Service) hasBlockedTaskLister() bool {
+	_, ok := s.blockers.(blockedTaskLister)
+	return ok
+}
+
 // ListBlockedPullCandidates returns the tasks that a pull into step must pass
 // over because they have an unresolved dependency. It covers the step's own
-// queue and its feeder with one read. A step without a limit has no slot to
-// save, so it passes over nothing.
+// queue and its feeder with one read.
 func (s *Service) ListBlockedPullCandidates(ctx context.Context, step *wfmodels.WorkflowStep) ([]string, error) {
 	lister, ok := s.blockers.(blockedTaskLister)
-	if !ok || step.WIPLimit <= 0 {
+	if !ok || step == nil {
 		return nil, nil
 	}
 	stepIDs := []string{step.ID}
@@ -53,7 +59,7 @@ func (s *Service) AdmitUnblockedTask(ctx context.Context, taskID string) (startI
 	}
 	startInPlace = true
 	for _, step := range steps {
-		s.pullNextTaskOnVacate(ctx, step.ID, "")
+		s.pullNextTaskOnVacateWithDependencyCheck(ctx, step.ID, "", true)
 		if startsAgents(step) {
 			startInPlace = false
 		}
@@ -68,6 +74,24 @@ func (s *Service) AdmitUnblockedTask(ctx context.Context, taskID string) (startI
 		}
 	}
 	return startInPlace, nil
+}
+
+func (s *Service) feederStartIntentMustStayInPlace(ctx context.Context, task *models.Task) bool {
+	if task == nil || !models.HasStartWhenUnblockedIntent(task) {
+		return false
+	}
+	if s.workflowStepGetter == nil {
+		s.logger.Warn("cannot inspect feeder entry before pulling dependency launch",
+			zap.String("task_id", task.ID), zap.String("step_id", task.WorkflowStepID))
+		return true
+	}
+	step, err := s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
+	if err != nil {
+		s.logger.Warn("cannot inspect feeder entry before pulling dependency launch",
+			zap.String("task_id", task.ID), zap.String("step_id", task.WorkflowStepID), zap.Error(err))
+		return true
+	}
+	return startsAgents(step)
 }
 
 // stepsAwaitingTask returns the step that the task is queued for, or else the

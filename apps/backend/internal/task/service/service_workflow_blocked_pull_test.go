@@ -177,9 +177,47 @@ func TestPullIntoUnlimitedStepAdmitsBlockedTasks(t *testing.T) {
 	f.requireAdmitted(t)
 
 	f.target.WIPLimit = 0
+	f.addTask(t, "ready", blockedPullFeeder, 1, v1.TaskStateTODO)
 	f.pull()
 
-	f.requireAdmitted(t, "blocked")
+	f.requireAdmitted(t, "blocked", "ready")
+	blocked, err := f.repo.GetTask(f.ctx, "blocked")
+	must(t, err)
+	if blocked.WorkflowStepID != blockedPullTarget {
+		t.Fatalf("blocked task step = %q, want the unlimited destination", blocked.WorkflowStepID)
+	}
+}
+
+func TestAtomicPromotionRejectsDependencyAddedAfterPullSnapshot(t *testing.T) {
+	f := newBlockedPullFixture(t, 1)
+	f.addTask(t, "predecessor", blockedPullDone, 0, v1.TaskStateTODO)
+	f.addTask(t, "candidate", blockedPullFeeder, 0, v1.TaskStateTODO)
+	blocked, err := f.svc.ListBlockedPullCandidates(f.ctx, f.target)
+	must(t, err)
+	if len(blocked) != 0 {
+		t.Fatalf("blocked pull snapshot = %v, want empty before dependency is added", blocked)
+	}
+	f.block(t, "candidate", "predecessor")
+	candidate, err := f.repo.GetTask(f.ctx, "candidate")
+	must(t, err)
+	candidate.WorkflowStepID = blockedPullTarget
+	candidate.WIPAdmitted = true
+	if candidate.Metadata == nil {
+		candidate.Metadata = make(map[string]interface{})
+	}
+	candidate.Metadata[models.MetaKeyQueuePromotionPending] = map[string]interface{}{"from_step_id": blockedPullFeeder}
+
+	claimed, err := f.repo.PromoteQueuedTaskIfWorkflowStepHasCapacityAndDependenciesResolved(
+		f.ctx, candidate, blockedPullFeeder, blockedPullTarget, 1)
+	must(t, err)
+	if claimed {
+		t.Fatal("promotion claimed a task after a dependency was added")
+	}
+	stored, err := f.repo.GetTask(f.ctx, "candidate")
+	must(t, err)
+	if stored.WorkflowStepID != blockedPullFeeder {
+		t.Fatalf("candidate step = %q, want it to remain in the feeder", stored.WorkflowStepID)
+	}
 }
 
 // @covers AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.14

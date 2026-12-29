@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/taskdependencies"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/steptelemetry"
@@ -94,6 +95,10 @@ type deferredMoveAdmissionRepository interface {
 
 type workflowQueuedTaskPromoter interface {
 	PromoteQueuedTaskIfWorkflowStepHasCapacity(ctx context.Context, task *models.Task, fromStepID, destinationStepID string, limit int) (bool, error)
+}
+
+type workflowDependencyAwareQueuedTaskPromoter interface {
+	PromoteQueuedTaskIfWorkflowStepHasCapacityAndDependenciesResolved(ctx context.Context, task *models.Task, fromStepID, destinationStepID string, limit int) (bool, error)
 }
 
 type workflowPullRepository interface {
@@ -775,7 +780,7 @@ func (s *workflowStore) pullNextTaskOnVacate(ctx context.Context, vacatedStepID,
 		return
 	}
 	skipped := map[string]struct{}{excludeTaskID: {}}
-	if s.blockedPullCandidates != nil {
+	if s.blockedPullCandidates != nil && vacatedStep.WIPLimit > 0 {
 		blocked, err := s.blockedPullCandidates(ctx, vacatedStep)
 		if err != nil {
 			s.logger.Warn("cannot pull feeder task: failed to read dependencies",
@@ -909,6 +914,10 @@ func (s *workflowStore) pullOneFeederTask(
 		if candidate == nil {
 			return false
 		}
+		if s.feederStartIntentMustStayInPlace(ctx, candidate) {
+			skipped[candidate.ID] = struct{}{}
+			continue
+		}
 		if queuedMoveExitPending(candidate) {
 			skipped[candidate.ID] = struct{}{}
 			continue
@@ -940,8 +949,7 @@ func (s *workflowStore) pullOneFeederTask(
 			continue
 		}
 		candidate.UpdatedAt = time.Now().UTC()
-		if promoter, ok := s.repo.(workflowQueuedTaskPromoter); ok {
-			claimed, err := promoter.PromoteQueuedTaskIfWorkflowStepHasCapacity(ctx, candidate, fromStepID, vacatedStep.ID, vacatedStep.WIPLimit)
+		if supported, claimed, err := s.promoteQueuedTaskAtomically(ctx, candidate, fromStepID, vacatedStep.ID, vacatedStep.WIPLimit, vacatedStep.WIPLimit > 0); supported {
 			if err != nil {
 				s.logger.Warn("failed to promote feeder task", zap.String("task_id", candidate.ID), zap.Error(err))
 				return false
@@ -987,6 +995,42 @@ func (s *workflowStore) pullOneFeederTask(
 	}
 }
 
+func (s *workflowStore) feederStartIntentMustStayInPlace(ctx context.Context, task *models.Task) bool {
+	if task == nil || !models.HasStartWhenUnblockedIntent(task) {
+		return false
+	}
+	if s.workflowStepGetter == nil {
+		s.logger.Warn("cannot inspect feeder entry before pulling dependency launch",
+			zap.String("task_id", task.ID), zap.String("step_id", task.WorkflowStepID))
+		return true
+	}
+	step, err := s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
+	if err != nil {
+		s.logger.Warn("cannot inspect feeder entry before pulling dependency launch",
+			zap.String("task_id", task.ID), zap.String("step_id", task.WorkflowStepID), zap.Error(err))
+		return true
+	}
+	return step != nil && step.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent)
+}
+
+func (s *workflowStore) promoteQueuedTaskAtomically(ctx context.Context, task *models.Task, fromStepID, destinationStepID string, limit int, requireDependenciesResolved bool) (bool, bool, error) {
+	if requireDependenciesResolved && s.blockedPullCandidates != nil {
+		if promoter, ok := s.repo.(workflowDependencyAwareQueuedTaskPromoter); ok {
+			unlock := taskdependencies.AcquireMutationLock()
+			defer unlock()
+			claimed, err := promoter.PromoteQueuedTaskIfWorkflowStepHasCapacityAndDependenciesResolved(
+				ctx, task, fromStepID, destinationStepID, limit)
+			return true, claimed, err
+		}
+	}
+	promoter, ok := s.repo.(workflowQueuedTaskPromoter)
+	if !ok {
+		return false, false, nil
+	}
+	claimed, err := promoter.PromoteQueuedTaskIfWorkflowStepHasCapacity(ctx, task, fromStepID, destinationStepID, limit)
+	return true, claimed, err
+}
+
 func (s *workflowStore) promoteSameStepTask(ctx context.Context, candidate *models.Task, step *wfmodels.WorkflowStep, position int, skipped map[string]struct{}, pullRepo workflowPullRepository, limitedRepo workflowLimitedMoveRepository) bool {
 	fromStepID := candidate.WorkflowStepID
 	if candidate.Metadata == nil {
@@ -1005,8 +1049,7 @@ func (s *workflowStore) promoteSameStepTask(ctx context.Context, candidate *mode
 		skipped[candidate.ID] = struct{}{}
 		return s.pullOneFeederTask(ctx, pullRepo, limitedRepo, step, position, skipped)
 	}
-	if promoter, ok := s.repo.(workflowQueuedTaskPromoter); ok {
-		claimed, err := promoter.PromoteQueuedTaskIfWorkflowStepHasCapacity(ctx, candidate, fromStepID, step.ID, step.WIPLimit)
+	if supported, claimed, err := s.promoteQueuedTaskAtomically(ctx, candidate, fromStepID, step.ID, step.WIPLimit, step.WIPLimit > 0); supported {
 		if err != nil {
 			s.logger.Warn("failed to promote same-step queued task", zap.String("task_id", candidate.ID), zap.Error(err))
 			return false
