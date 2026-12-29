@@ -15,6 +15,7 @@ type optionsProbeAgent struct {
 	probeCaptureAgent
 	options []acp.SessionConfigOption
 	err     error
+	stall   bool
 	opened  int
 }
 
@@ -24,7 +25,11 @@ func (*optionsProbeAgent) Initialize(_ context.Context, req acp.InitializeReques
 	return response, nil
 }
 
-func (a *optionsProbeAgent) SessionOptions(context.Context, acp.SessionOptionsRequest) (acp.SessionOptionsResponse, error) {
+func (a *optionsProbeAgent) SessionOptions(ctx context.Context, _ acp.SessionOptionsRequest) (acp.SessionOptionsResponse, error) {
+	if a.stall {
+		<-ctx.Done()
+		return acp.SessionOptionsResponse{}, ctx.Err()
+	}
 	return acp.SessionOptionsResponse{ConfigOptions: a.options}, a.err
 }
 
@@ -88,4 +93,40 @@ func TestProbeSessionOptions(t *testing.T) {
 			require.Equal(t, tc.opened, tc.agent.opened)
 		})
 	}
+}
+
+func probeFixtureAgent(t *testing.T, agent *optionsProbeAgent, timeout time.Duration) (*ProbeResponse, error) {
+	t.Helper()
+	agentIn, clientOut := io.Pipe()
+	clientIn, agentOut := io.Pipe()
+	t.Cleanup(func() {
+		_ = clientOut.Close()
+		_ = agentOut.Close()
+	})
+	acp.NewAgentSideConnection(agent, agentOut, agentIn)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	t.Cleanup(cancel)
+	return NewACPInferenceExecutor(zap.NewNop()).probeACPSessionWithContext(
+		ctx, clientOut, clientIn, t.TempDir(), "fixture-acp", "", "", nil, nil,
+	)
+}
+
+func TestProbeSessionOptionsKeepsTimeForTheFallback(t *testing.T) {
+	agent := &optionsProbeAgent{stall: true}
+
+	out, err := probeFixtureAgent(t, agent, 4*time.Second)
+
+	require.NoError(t, err)
+	require.Len(t, out.Models, 1)
+	require.Equal(t, 1, agent.opened)
+}
+
+func TestProbeSessionOptionsReportsAuthenticationFailure(t *testing.T) {
+	agent := &optionsProbeAgent{err: acp.NewAuthRequired(nil)}
+
+	out, err := probeFixtureAgent(t, agent, 5*time.Second)
+
+	require.Error(t, err)
+	require.Equal(t, ProbeFailureAuthenticationRequired, out.FailureCode)
+	require.Zero(t, agent.opened, "a new session must not hide the failure")
 }

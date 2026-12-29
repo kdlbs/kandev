@@ -34,7 +34,7 @@ cumulativeUsage and v1 draft negotiation.
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "draft-wire", "ac": ["AC-COSTS-TOKEN-USAGE-006.1", "AC-COSTS-TOKEN-USAGE-006.4"], "owner": "12-draft-wire", "setup": "Valid, null model, partial, future shape, overflow and malformed frames followed by a valid update and response.", "action": "Pass token_usage through the callback and ordering reader fixtures.", "expected": "Valid usage has a typed draft variant. Malformed variants never interrupt delivery. No new v1 capability is advertised.", "check": "(cd ../kdlbs-acp-go-sdk && go test ./... && (cd cmd/generate && go test ./...) && go build ./example/...)", "surfaces": []}]}
+{"version": 1, "inputs": ["docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "draft-wire", "ac": ["AC-COSTS-TOKEN-USAGE-006.1", "AC-COSTS-TOKEN-USAGE-006.4"], "owner": "12-draft-wire", "setup": "Valid, null model, partial, future shape, overflow and malformed frames followed by a valid update and response.", "action": "Pass token_usage through the callback and ordering reader fixtures.", "expected": "Valid usage has a typed draft variant. Malformed variants never interrupt delivery. No new v1 capability is advertised.", "check": "(cd ../kdlbs-acp-go-sdk && go test -trimpath ./... && (cd cmd/generate && go test -trimpath ./...) && go build ./example/...)", "surfaces": []}]}
 ```
 
 ## Verification
@@ -42,7 +42,7 @@ cumulativeUsage and v1 draft negotiation.
 Run from the Kandev root. Confirm the named regression runs before recording the result.
 
 ```bash
-(cd ../kdlbs-acp-go-sdk && go test ./... && (cd cmd/generate && go test ./...) && go build ./example/...)
+(cd ../kdlbs-acp-go-sdk && go test -trimpath ./... && (cd cmd/generate && go test -trimpath ./...) && go build ./example/...)
 ```
 
 ## Files likely touched

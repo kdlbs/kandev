@@ -7,6 +7,10 @@ import (
 )
 
 func TestNativeTaskTitleQualified(t *testing.T) {
+	// An operator denial in the developer's shell must not fail the table.
+	for _, suffix := range []string{"", "_CLAUDE_ACP", "_OPENCODE_ACP", "_CODEX_ACP"} {
+		t.Setenv(nativeTaskTitleDisableEnv+suffix, "")
+	}
 	for _, tc := range []struct {
 		agent, version string
 		want           bool

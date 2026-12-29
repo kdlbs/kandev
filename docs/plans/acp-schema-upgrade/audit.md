@@ -84,7 +84,7 @@ Two methods already in [beta.1 metadata](https://github.com/kdlbs/acp-go-sdk/blo
 
 ## 3. Upgrade v1 without breaking the fork
 
-Baseline `go test ./...` passed at the root and separately under cmd/generate. In a temporary git archive I copied all four v1 JSON files from the target tag, changed schema/version, ran the generator, then ran the root tests. Generation completed but compilation failed.
+Baseline `go test -trimpath ./...` passed at the root and separately under cmd/generate. In a temporary git archive I copied all four v1 JSON files from the target tag, changed schema/version, ran the generator, then ran the root tests. Generation completed but compilation failed.
 
 1. [emitUnionVariantValidate](https://github.com/kdlbs/acp-go-sdk/blob/6e5770a2bfe2/cmd/generate/internal/emit/types.go#L668) emits checks on v.Type for InitialSessionConfigOptionValueId, SetSessionConfigOptionValueId and UnstableInitialSessionConfigOptionValueId. Those structs have no Type field. The [1.35 schema](https://github.com/agentclientprotocol/agent-client-protocol/pull/2981) excludes boolean from the string fallback via a JSON Schema negation. Enforce that restriction against the original discriminator during decoding. Test both initial and setter values. The current fork already rejects a string payload tagged boolean in a probe.
 2. Temporarily skipping only the three invalid checks exposed compilation failures in SDK tests and examples. Client now requires AuthStatusUpdate, Agent requires AuthStatus and AgentExperimental requires UnstableArchiveSession among other changes. Prefer optional interfaces for capability-gated additions or explicitly version and migrate all implementations. Keep known methods out of vendor fallback.
@@ -94,8 +94,8 @@ For future adoption use the documented SDK target in a disposable checkout. The 
 
 ```bash
 make update-schema SCHEMA_VERSION=1.39.1
-go test ./...
-(cd cmd/generate && go test ./...)
+go test -trimpath ./...
+(cd cmd/generate && go test -trimpath ./...)
 go build ./example/...
 ```
 

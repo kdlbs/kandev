@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"go.uber.org/zap"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/kandev/kandev/internal/sysprompt"
 	"github.com/kandev/kandev/internal/task/models"
@@ -73,13 +74,11 @@ func (s *Service) adoptNativeTaskTitle(ctx context.Context, taskID, sessionID, t
 	}
 	// The rename calls back into agentctl, whose replies arrive on the stream
 	// that delivered this event.
-	go func() {
-		renameCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), nativeTitleBranchTimeout)
-		defer cancel()
+	s.titleBranchWorkers.launch(ctx, func(renameCtx context.Context) {
 		if _, err := s.RenameGeneratedBranchesForTaskTitle(renameCtx, taskID, sessionID, named.Title); err != nil {
 			log.Warn("failed to rename generated task branches", zap.Error(err))
 		}
-	}()
+	})
 }
 
 // usableNativeTitle rejects titles that repeat injected context or the start of
@@ -99,15 +98,16 @@ func usableNativeTitle(title string, prompts []string) bool {
 	return true
 }
 
-// normalizeTitleText keeps lowercase letters and digits, so quoting, escaping,
-// spacing and truncation marks do not hide a copy.
+// normalizeTitleText keeps lowercase letters and digits of the composed form,
+// so quoting, escaping, spacing, truncation marks and decomposed accents do not
+// hide a copy.
 func normalizeTitleText(text string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			return unicode.ToLower(r)
 		}
 		return -1
-	}, text)
+	}, norm.NFC.String(text))
 }
 
 // forwardSessionTitle mirrors a local tab name to the running agent. The local

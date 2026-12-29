@@ -32,7 +32,7 @@ Queued synchronization and provider ownership of local labels.
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["apps/backend/internal/orchestrator/task_operations.go", "apps/backend/internal/mcp/handlers/spawn_session.go", "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go", "apps/backend/internal/orchestrator/acp_title_test.go", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "titles", "ac": ["AC-AGENTS-ACP-SESSION-EVENTS-010.4"], "owner": "09-titles", "setup": "Disconnected, inactive, active and unsupported targets with delayed normalized echoes.", "action": "Rename with a long Unicode label, clear, race two names and simulate remote failure.", "expected": "Local 120-rune policy wins. Eligible labels forward once. Clears stay local and no provider update echoes or starts a process.", "check": "(cd apps/backend && go test -race ./internal/orchestrator ./internal/mcp/handlers ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run \"Rename|Title|SpawnSession|SessionInfo\")", "surfaces": []}]}
+{"version": 1, "inputs": ["apps/backend/internal/orchestrator/task_operations.go", "apps/backend/internal/mcp/handlers/spawn_session.go", "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go", "apps/backend/internal/orchestrator/native_task_title_test.go", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "titles", "ac": ["AC-AGENTS-ACP-SESSION-EVENTS-010.4"], "owner": "09-titles", "setup": "Disconnected, inactive, active and unsupported targets with delayed normalized echoes.", "action": "Rename with a long Unicode label, clear, race two names and simulate remote failure.", "expected": "Local 120-rune policy wins. Eligible labels forward once. Clears stay local and no provider update echoes or starts a process.", "check": "(cd apps/backend && go test -trimpath -race ./internal/orchestrator ./internal/mcp/handlers ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run \"Rename|Title|SpawnSession|SessionInfo\")", "surfaces": []}]}
 ```
 
 ## Verification
@@ -40,7 +40,7 @@ Queued synchronization and provider ownership of local labels.
 Run from the Kandev root. Confirm the named regression runs before recording the result.
 
 ```bash
-(cd apps/backend && go test -race ./internal/orchestrator ./internal/mcp/handlers ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run "Rename|Title|SpawnSession|SessionInfo")
+(cd apps/backend && go test -trimpath -race ./internal/orchestrator ./internal/mcp/handlers ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run "Rename|Title|SpawnSession|SessionInfo")
 ```
 
 ## Files likely touched
@@ -49,7 +49,7 @@ Run from the Kandev root. Confirm the named regression runs before recording the
 - `apps/backend/internal/mcp/handlers/spawn_session.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go`
-- `apps/backend/internal/orchestrator/acp_title_test.go`
+- `apps/backend/internal/orchestrator/native_task_title_test.go`
 
 ## Dependencies
 

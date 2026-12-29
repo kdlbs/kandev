@@ -778,7 +778,10 @@ func (m *Manager) SetSessionTitleBySessionID(ctx context.Context, sessionID, tit
 	if !execution.isSessionInitialized() {
 		return "", fmt.Errorf("execution %q session is not ready", execution.ID)
 	}
-	client, release := execution.AcquireAgentCtlClient()
+	client, release, err := execution.acquireAgentCtlClientContext(ctx)
+	if err != nil {
+		return "", fmt.Errorf("execution %q is busy: %w", execution.ID, err)
+	}
 	defer release()
 	if client == nil {
 		return "", fmt.Errorf("execution %q has no agentctl client", execution.ID)

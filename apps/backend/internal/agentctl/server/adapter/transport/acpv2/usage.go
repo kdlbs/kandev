@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/big"
 	"strconv"
 	"strings"
 
@@ -175,22 +176,25 @@ func (a *Adapter) emitUsageMeasurement(state *projection, session wire.SessionID
 	batch.add(event)
 }
 
-// quantizeACPUSDNumber converts a decimal USD json number into subcents by
-// truncating once, matching the legacy ACP adapter precision.
+// quantizeACPUSDNumber converts a decimal USD json number into subcents,
+// truncating once. The arithmetic is exact, so 0.0003 stays 3 subcents.
 func quantizeACPUSDNumber(amount json.Number) (int64, bool) {
-	value, err := strconv.ParseFloat(amount.String(), 64)
-	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
+	const scale = 10000
+	// The float check bounds the exponent before the exact conversion.
+	approximate, err := strconv.ParseFloat(amount.String(), 64)
+	if err != nil || math.IsNaN(approximate) || approximate < 0 || approximate >= float64(math.MaxInt64)/scale {
 		return 0, false
 	}
-	const scale = 10000.0
-	if value >= float64(math.MaxInt64)/scale {
+	if approximate*scale < 0.5 {
+		return 0, true
+	}
+	exact, ok := new(big.Rat).SetString(amount.String())
+	if !ok {
 		return 0, false
 	}
-	subcents := math.Trunc(value * scale)
-	if subcents >= float64(math.MaxInt64) {
-		return 0, false
-	}
-	return int64(subcents), true
+	exact.Mul(exact, big.NewRat(scale, 1))
+	subcents := new(big.Int).Quo(exact.Num(), exact.Denom())
+	return subcents.Int64(), subcents.IsInt64()
 }
 
 func (a *Adapter) usageCounterIdentity(sessionID, currency string) (string, string, bool) {
@@ -213,6 +217,23 @@ type sessionUsageCounter struct {
 	startMode        string
 	baselinePresent  bool
 	baselineSubcents int64
+}
+
+// turnCost returns the part of the cumulative amount that this turn added. It
+// is unknown for a restored session that replayed no earlier amount.
+func (c *sessionUsageCounter) turnCost(cumulative int64) (int64, bool) {
+	if !c.baselinePresent && c.startMode != "fresh" {
+		return 0, false
+	}
+	return max(cumulative-c.baselineSubcents, 0), true
+}
+
+// reportsCostLocked reports whether the agent's cumulative amount will also
+// cover a turn that arrived without one. Estimating such a turn would count it
+// twice. The caller must hold a.mu.
+func (a *Adapter) reportsCostLocked(session wire.SessionID) bool {
+	counter := a.sessionUsage[session]
+	return a.cfg.AgentID == claudeShellAgentID || counter != nil && counter.baselinePresent
 }
 
 // terminalUsageLocked consumes the session's patched reported cost and returns
@@ -252,8 +273,11 @@ func (a *Adapter) terminalUsageLocked(session wire.SessionID) *streams.PromptUsa
 		result.CounterGapReason = "missing_counter_identity"
 		return result
 	}
-	result.ProviderReportedCostSubcents = usage.costSubcents
-	result.ProviderReportedCostPresent = true
+	if counter == nil {
+		counter = &sessionUsageCounter{startMode: startMode}
+		a.sessionUsage[session] = counter
+	}
+	result.ProviderReportedCostSubcents, result.ProviderReportedCostPresent = counter.turnCost(usage.costSubcents)
 	result.ProviderReportedCostCumulativeSubcents = usage.costSubcents
 	result.ProviderReportedCostCumulativePresent = true
 	result.CostCurrency = usageCurrencyUSD
@@ -261,10 +285,10 @@ func (a *Adapter) terminalUsageLocked(session wire.SessionID) *streams.PromptUsa
 	result.CounterMode = "cumulative"
 	result.CounterEpoch = epoch
 	result.CounterStartMode = startMode
-	if counter != nil {
-		result.CounterBaselinePresent = counter.baselinePresent
-		result.CounterBaselineSubcents = counter.baselineSubcents
-	}
+	result.CounterBaselinePresent = counter.baselinePresent
+	result.CounterBaselineSubcents = counter.baselineSubcents
+	counter.baselinePresent = true
+	counter.baselineSubcents = max(counter.baselineSubcents, usage.costSubcents)
 	result.UsageTransport = "acp"
 	result.UsageLifecycle = "live"
 	sum := sha256.Sum256([]byte("acp-usage-session:" + string(session)))
@@ -282,6 +306,9 @@ func (a *Adapter) terminalObservationLocked(session wire.SessionID, turn *prompt
 	if counts == nil {
 		return usage, ""
 	}
+	if (usage == nil || !usage.ProviderReportedCostCumulativePresent) && a.reportsCostLocked(session) {
+		counts.PriceSuppressed = true
+	}
 	if usage == nil {
 		return counts, model
 	}
@@ -293,6 +320,6 @@ func (a *Adapter) terminalObservationLocked(session wire.SessionID, turn *prompt
 	usage.ReasoningOutputTokens = counts.ReasoningOutputTokens
 	usage.TotalTokens = counts.TotalTokens
 	usage.PriceSuppressed = counts.PriceSuppressed
-	usage.Estimated = !usage.ProviderReportedCostPresent
+	usage.Estimated = !usage.ProviderReportedCostCumulativePresent
 	return usage, model
 }

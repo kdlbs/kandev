@@ -42,7 +42,7 @@ Speed  [Standard v]
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["apps/backend/internal/agent/runtime/lifecycle/session.go", "apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_configuration.go", "apps/web/components/model-config-selector-chat.test.tsx", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "settings", "ac": ["AC-AGENTS-ACP-SESSION-EVENTS-010.3"], "owner": "08-settings", "setup": "New, load and resume fixtures with restored choices, false, duplicate IDs and unsupported peers.", "action": "Count initial values and later lifecycle setter calls, then select speed in the existing UI.", "expected": "Confirmed values are sent once. Restored settings survive unless explicitly overridden. Speed is selectable with provider labels.", "check": "(cd apps/backend && go test -race ./internal/agent/runtime/lifecycle ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run \"Config|Mode|Model|Resume\")\n(cd apps/web && pnpm exec vitest run components/model-config-selector-chat.test.tsx)", "surfaces": ["desktop", "phone"]}]}
+{"version": 1, "inputs": ["apps/backend/internal/agent/runtime/lifecycle/session.go", "apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_configuration.go", "apps/web/components/model-config-selector-chat.test.tsx", "apps/web/components/model-config-selector.test.tsx", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "settings", "ac": ["AC-AGENTS-ACP-SESSION-EVENTS-010.3"], "owner": "08-settings", "setup": "New, load and resume fixtures with restored choices, false, duplicate IDs and unsupported peers.", "action": "Count initial values and later lifecycle setter calls, then select speed in the existing UI.", "expected": "Confirmed values are sent once. Restored settings survive unless explicitly overridden. Speed is selectable with provider labels.", "check": "(cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run \"Config|Mode|Model|Resume\")\n(cd apps/web && pnpm exec vitest run components/model-config-selector-chat.test.tsx components/model-config-selector.test.tsx)", "surfaces": ["desktop", "phone"]}]}
 ```
 
 ## Verification
@@ -50,8 +50,8 @@ Speed  [Standard v]
 Run from the Kandev root. Confirm the named regression runs before recording the result.
 
 ```bash
-(cd apps/backend && go test -race ./internal/agent/runtime/lifecycle ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run "Config|Mode|Model|Resume")
-(cd apps/web && pnpm exec vitest run components/model-config-selector-chat.test.tsx)
+(cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run "Config|Mode|Model|Resume")
+(cd apps/web && pnpm exec vitest run components/model-config-selector-chat.test.tsx components/model-config-selector.test.tsx)
 ```
 
 ## Files likely touched

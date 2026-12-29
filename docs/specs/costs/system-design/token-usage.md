@@ -371,6 +371,8 @@ Attribute child work via the existing parent and originating turn binding, inclu
 
 Use disjoint ledger columns. For input 100 including reads 30 and writes 10, output 40 including thought 8, write tokens_in 60, cached_read 30, cached_write 10, tokens_out 40 and tokens_thought 0. Keep the 8 as optional reasoning detail nested in the 40, never as another additive column. Total is 140. This preserves the ledger rule that the separate thought column is unpriced while resolveCost prices all 40 output tokens. With synthetic rates of 1, 2, 3 and 4 million subcents per million respectively, expect 60 + 60 + 30 + 160 = 310 subcents. Missing cache details are unknown, not proof of no caching. Use documented pricing only, preserve partial provenance and suppress misleading prices. Avoid fabricating native response IDs or borrowing incompatible native observation validation. Reported spend precedence follows [conversation usage](conversation-usage.md).
 
+The delivered collector leaves out reports with no proven owner, including a child of an earlier turn, and publishes no late observation. It does not estimate Claude turns or any session that reports cumulative cost.
+
 ## Normalize legacy ACP usage by dialect
 
 REQ-COSTS-TOKEN-USAGE-007 is delivered by the [ACP upgrade](../../../plans/acp-schema-upgrade/plan.md).

@@ -2,7 +2,7 @@
 id: "03-v1-generator"
 specification_version: 1
 title: "Regenerate compatible v1 bindings"
-status: done
+status: in_progress
 wave: 2
 depends_on: ["01-usage-wire", "18-compatibility"]
 plan: "plan.md"
@@ -37,7 +37,7 @@ Enabling new draft features.
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["docs/plans/acp-schema-upgrade/audit.md", "docs/plans/acp-schema-upgrade/compatibility.md"], "scenarios": [{"id": "v1-generator", "ac": ["AC-AGENTS-ACP-SESSION-EVENTS-010.1", "AC-AGENTS-SESSION-AUTHENTICATION-002.1", "AC-AGENTS-SESSION-AUTHENTICATION-002.2", "AC-AGENTS-SESSION-AUTHENTICATION-001.5"], "owner": "03-v1-generator", "setup": "Legacy clients, auth subscribers, omitted and unknown string tags, false and a boolean-tagged string. Compare old and candidate Go packages with the same toolchain, including the generator output.", "action": "Generate v1.39.1 twice and compare outputs. Run both Go modules and examples.", "expected": "No invalid Type access, no required new callbacks, no generation drift. Invalid boolean strings fail and bad accounts do not poison a snapshot. Every checklist item passes and each source or wire difference is explained. Unapproved removals block adoption.", "check": "(cd ../kdlbs-acp-go-sdk && make update-schema SCHEMA_VERSION=1.39.1 && before=$(sha256sum *_gen.go schema/*.json version) && make update-schema SCHEMA_VERSION=1.39.1 && test \"$before\" = \"$(sha256sum *_gen.go schema/*.json version)\")\n(cd ../kdlbs-acp-go-sdk && go test ./... && (cd cmd/generate && go test ./...) && go build ./example/...)\n(cd ../kdlbs-acp-go-sdk && go test -count=1 ./... && cd cmd/generate && go test -count=1 ./internal/emit -run \"^TestGenerator_ForkCompatibility$\")", "surfaces": []}]}
+{"version": 1, "inputs": ["docs/plans/acp-schema-upgrade/audit.md", "docs/plans/acp-schema-upgrade/compatibility.md"], "scenarios": [{"id": "v1-generator", "ac": ["AC-AGENTS-ACP-SESSION-EVENTS-010.1", "AC-AGENTS-SESSION-AUTHENTICATION-002.1", "AC-AGENTS-SESSION-AUTHENTICATION-002.2", "AC-AGENTS-SESSION-AUTHENTICATION-001.5"], "owner": "03-v1-generator", "setup": "Legacy clients, auth subscribers, omitted and unknown string tags, false and a boolean-tagged string. Compare old and candidate Go packages with the same toolchain, including the generator output.", "action": "Generate v1.39.1 twice and compare outputs. Run both Go modules and examples.", "expected": "No invalid Type access, no required new callbacks, no generation drift. Invalid boolean strings fail and bad accounts do not poison a snapshot. Every checklist item passes and each source or wire difference is explained. Unapproved removals block adoption.", "check": "(cd ../kdlbs-acp-go-sdk && make update-schema SCHEMA_VERSION=1.39.1 && before=$(sha256sum *_gen.go schema/*.json version) && make update-schema SCHEMA_VERSION=1.39.1 && test \"$before\" = \"$(sha256sum *_gen.go schema/*.json version)\")\n(cd ../kdlbs-acp-go-sdk && go test -trimpath ./... && (cd cmd/generate && go test -trimpath ./...) && go build ./example/...)\n(cd ../kdlbs-acp-go-sdk && go test -trimpath -count=1 ./... && cd cmd/generate && go test -trimpath -count=1 ./internal/emit -run \"^TestGenerator_ForkCompatibility$\")", "surfaces": []}]}
 ```
 
 ## Verification
@@ -46,8 +46,8 @@ Run from the Kandev root. Confirm the named regression runs before recording the
 
 ```bash
 (cd ../kdlbs-acp-go-sdk && make update-schema SCHEMA_VERSION=1.39.1 && before=$(sha256sum *_gen.go schema/*.json version) && make update-schema SCHEMA_VERSION=1.39.1 && test "$before" = "$(sha256sum *_gen.go schema/*.json version)")
-(cd ../kdlbs-acp-go-sdk && go test ./... && (cd cmd/generate && go test ./...) && go build ./example/...)
-(cd ../kdlbs-acp-go-sdk && go test -count=1 ./... && cd cmd/generate && go test -count=1 ./internal/emit -run "^TestGenerator_ForkCompatibility$")
+(cd ../kdlbs-acp-go-sdk && go test -trimpath ./... && (cd cmd/generate && go test -trimpath ./...) && go build ./example/...)
+(cd ../kdlbs-acp-go-sdk && go test -trimpath -count=1 ./... && cd cmd/generate && go test -trimpath -count=1 ./internal/emit -run "^TestGenerator_ForkCompatibility$")
 ```
 
 ## Files likely touched
@@ -77,3 +77,7 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 ## Results
 
 SDK `d8f5fe1`. Regenerating v1.39.1 is byte-identical. The SDK suite, generator suite and examples pass.
+
+The root package comparison of `6e5770a2bfe2` with `d8f5fe1` (`golang.org/x/exp/cmd/apidiff`) lists 148 compatible changes and four incompatible ones: `PlanFile` and `NewPlanUpdateContentFile` are removed, and `Usage.InputTokens` and `Usage.OutputTokens` became `*int`.
+
+Open: reviewers have not approved these source changes, and the [fork checklist](compatibility.md#fork-checklist) has no per-row record.

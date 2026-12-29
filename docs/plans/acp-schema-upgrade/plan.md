@@ -118,8 +118,8 @@ The two lists show review order within each PR. Start A before S2. C uses the co
 ### SDK
 
 - [x] [01 usage wire](task-01-usage-wire.md)
-- [x] [03 v1 generator](task-03-v1-generator.md)
-- [x] [05 preview wire](task-05-preview-wire.md)
+- [ ] [03 v1 generator](task-03-v1-generator.md)
+- [ ] [05 preview wire](task-05-preview-wire.md)
 - [x] [12 draft wire](task-12-draft-wire.md)
 
 ### Kandev
@@ -141,7 +141,7 @@ The two lists show review order within each PR. Start A before S2. C uses the co
 
 ## Verification results
 
-All orders except [10 qualification](task-10-qualification.md) are finished. Each order records its own evidence.
+Orders 03 and 05 await review of their source changes and checklist records, and [10 qualification](task-10-qualification.md) is open. The rest are finished. Each order records its own evidence.
 
 | Order | Outcome |
 | --- | --- |

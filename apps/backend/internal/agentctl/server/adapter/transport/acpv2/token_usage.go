@@ -26,6 +26,8 @@ type turnTokens struct {
 	reported   bool
 	models     map[string]struct{}
 	unlabelled bool
+	// unlabelledChild marks counts that no state metadata can price.
+	unlabelledChild bool
 
 	quotaModel    string
 	quotaConflict bool
@@ -76,13 +78,9 @@ func (a *Adapter) recordTokenUsageLocked(session wire.SessionID, update *wire.To
 	if update == nil || !a.tokenUsageIntakeEnabled() {
 		return
 	}
-	if session != a.session && a.state.children[session].toolCallID == "" {
+	tokens, child := a.tokenOwnerLocked(session)
+	if tokens == nil {
 		return
-	}
-	// A report that arrives before the turn runs belongs to earlier work.
-	tokens := &a.state.tokens
-	if a.turn != nil && a.turn.active && !a.turn.terminal {
-		tokens = &a.turn.tokens
 	}
 	counts, ok := parseTokenCounts(update.Usage)
 	if !ok {
@@ -90,40 +88,48 @@ func (a *Adapter) recordTokenUsageLocked(session wire.SessionID, update *wire.To
 		return
 	}
 	model, _ := update.Model.Get()
-	tokens.add(counts, strings.TrimSpace(model))
+	tokens.add(counts, strings.TrimSpace(model), child)
 }
 
-func (t *turnTokens) add(counts tokenCounts, model string) {
+// tokenOwnerLocked returns the accumulator of the work that produced a report
+// from session, and whether session is a child. Reports without a proven owner,
+// such as idle work or a child of an earlier turn, return nil so that no other
+// turn is charged for them. The caller must hold a.mu.
+func (a *Adapter) tokenOwnerLocked(session wire.SessionID) (*turnTokens, bool) {
+	reference := a.state.children[session]
+	child := session != a.session
+	if child && reference.toolCallID == "" {
+		return nil, child
+	}
+	if a.turn != nil && a.turn.active && !a.turn.terminal {
+		if child && reference.origin.generation != a.turn.generation {
+			return nil, child
+		}
+		return &a.turn.tokens, child
+	}
+	if !a.agentStartedWorkLocked() || child && reference.origin.available() {
+		return nil, child
+	}
+	return &a.state.tokens, child
+}
+
+func (a *Adapter) agentStartedWorkLocked() bool {
+	return a.state.unsolicitedRunning || a.state.unsolicitedActivity || a.state.unsolicitedOtherActivity
+}
+
+func (t *turnTokens) add(counts tokenCounts, model string, child bool) {
 	t.reported = true
 	t.counts.add(counts)
 	if model == "" {
 		t.unlabelled = true
+		// State metadata names the root model, never a child's.
+		t.unlabelledChild = t.unlabelledChild || child
 		return
 	}
 	if t.models == nil {
 		t.models = make(map[string]struct{})
 	}
 	t.models[model] = struct{}{}
-}
-
-// absorb adds reports that arrived after the previous completion. Their
-// unlabelled counts belong to an earlier turn, so the current turn's model
-// evidence cannot price them.
-func (t *turnTokens) absorb(late turnTokens) {
-	t.counts.incomplete = t.counts.incomplete || late.counts.incomplete
-	if !late.reported {
-		return
-	}
-	t.reported = true
-	t.counts.add(late.counts)
-	t.quotaConflict = t.quotaConflict || late.unlabelled
-	t.unlabelled = t.unlabelled || late.unlabelled
-	for model := range late.models {
-		if t.models == nil {
-			t.models = make(map[string]struct{})
-		}
-		t.models[model] = struct{}{}
-	}
 }
 
 // add sums other into c. A sum that would overflow keeps its previous value and
@@ -186,7 +192,7 @@ func codexQuotaModel(meta json.RawMessage) (model string, hasQuota bool) {
 // pricingModel returns the one model that produced every count, or "" when the
 // evidence is missing or conflicting.
 func (t *turnTokens) pricingModel(agentID string) string {
-	if t.counts.incomplete || len(t.models) > 1 || (len(t.models) == 1 && t.unlabelled) {
+	if t.counts.incomplete || t.unlabelledChild || len(t.models) > 1 || (len(t.models) == 1 && t.unlabelled) {
 		return ""
 	}
 	codex := agentID == codexACPAgentID
@@ -203,13 +209,14 @@ func (t *turnTokens) pricingModel(agentID string) string {
 }
 
 // takeTokenUsageLocked returns the counts to settle with the current
-// completion, and the model that prices them. The caller must hold a.mu.
+// completion, and the model that prices them. turn is nil for an agent-started
+// completion. The caller must hold a.mu.
 func (a *Adapter) takeTokenUsageLocked(turn *promptTurn) (*streams.PromptUsage, string) {
-	tokens := a.state.tokens
-	a.state.tokens = turnTokens{}
+	var tokens turnTokens
 	if turn != nil {
-		turn.tokens.absorb(tokens)
 		tokens, turn.tokens = turn.tokens, turnTokens{}
+	} else {
+		tokens, a.state.tokens = a.state.tokens, turnTokens{}
 	}
 	if !tokens.reported {
 		return nil, ""

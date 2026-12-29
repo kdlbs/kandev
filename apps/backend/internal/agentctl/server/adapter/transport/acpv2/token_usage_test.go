@@ -1,6 +1,7 @@
 package acpv2
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -71,7 +72,7 @@ func TestTokenUsagePricesOnlyCompleteTurns(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			outcome := newAccountingFixture(t, claudeShellAgentID, "0.120.1").settlePrompt(tc.reports...)
+			outcome := newAccountingFixture(t, codexACPAgentID, "2.18.0").settlePrompt(tc.reports...)
 			require.NotNil(t, outcome.Usage)
 			require.Equal(t, tc.total, outcome.Usage.TotalTokens)
 			require.Equal(t, !tc.priced, outcome.Usage.PriceSuppressed)
@@ -98,35 +99,79 @@ func TestTokenUsageSettlesAgentStartedTurn(t *testing.T) {
 	require.Nil(t, f.settlePrompt().Usage, "settled tokens must not be counted again")
 }
 
-func TestTokenUsageAfterIdleJoinsNextTurn(t *testing.T) {
-	f := newAccountingFixture(t, claudeShellAgentID, "0.120.1")
-	require.Nil(t, f.settlePrompt().Usage)
-	f.update(fixtureSession, tokenReport("m", fullCounts()))
-	outcome := f.settlePrompt(tokenReport("m", fullCounts()))
-	require.Equal(t, int64(200), outcome.Usage.TotalTokens)
-	require.Equal(t, "m", outcome.CurrentModelID)
+func costReport(amount float64) map[string]any {
+	return map[string]any{"sessionUpdate": "usage_update", "cost": map[string]any{"amount": amount, "currency": "USD"}}
 }
 
-func TestTokenUsageAfterIdleCannotUseNextCodexModel(t *testing.T) {
-	for name, afterPrompt := range map[string]bool{"while idle": false, "after the next prompt": true} {
-		t.Run(name, func(t *testing.T) {
-			f := newAccountingFixture(t, codexACPAgentID, "2.18.0")
-			require.Nil(t, f.settlePrompt().Usage)
-			if !afterPrompt {
-				f.update(fixtureSession, tokenReport("", fullCounts()))
-			}
-			done, request := f.prompt()
-			f.reply(request, map[string]any{"messageId": "user-1"})
-			if afterPrompt {
-				f.update(fixtureSession, tokenReport("", fullCounts()))
-			}
-			f.state("running", "")
-			f.update(fixtureSession, codexState("idle", "gpt-next"))
-			outcome := f.event(streams.EventTypeComplete)
-			require.NoError(t, f.wait(done))
-			require.Equal(t, int64(100), outcome.Usage.TotalTokens)
-			require.True(t, outcome.Usage.PriceSuppressed)
-		})
+func childLaunch() map[string]any {
+	return map[string]any{"sessionUpdate": "subagent_update", "sessionId": "child-1", "title": "Child"}
+}
+
+func TestTokenUsageWithoutOwnerIsNotChargedToNextTurn(t *testing.T) {
+	f := newAccountingFixture(t, codexACPAgentID, "2.18.0")
+	first, firstRequest := f.prompt()
+	f.reply(firstRequest, map[string]any{"messageId": "user-0"})
+	f.state("running", "")
+	f.update(fixtureSession, childLaunch())
+	f.event(streams.EventTypeToolCall)
+	f.state("idle", "end_turn")
+	require.Nil(t, f.event(streams.EventTypeComplete).Usage)
+	require.NoError(t, f.wait(first))
+	f.update(fixtureSession, tokenReport("m", fullCounts()))
+	f.update("child-1", tokenReport("m", fullCounts()))
+
+	done, request := f.promptGeneration(28)
+	f.reply(request, map[string]any{"messageId": "user-1"})
+	f.state("running", "")
+	f.update("child-1", tokenReport("m", fullCounts())) // still the first turn's child
+	f.update(fixtureSession, tokenReport("m", fullCounts()))
+	f.state("idle", "end_turn")
+	outcome := f.event(streams.EventTypeComplete)
+	require.NoError(t, f.wait(done))
+	require.Equal(t, int64(100), outcome.Usage.TotalTokens)
+}
+
+func TestChildTokenUsageIsNotPricedFromRootMetadata(t *testing.T) {
+	f := newAccountingFixture(t, codexACPAgentID, "2.18.0")
+	done, request := f.prompt()
+	f.reply(request, map[string]any{"messageId": "user-1"})
+	f.state("running", "")
+	f.update(fixtureSession, childLaunch())
+	f.event(streams.EventTypeToolCall)
+	f.update("child-1", tokenReport("", fullCounts()))
+	f.update(fixtureSession, codexState("idle", "gpt-root"))
+	outcome := f.event(streams.EventTypeComplete)
+	require.NoError(t, f.wait(done))
+	require.Equal(t, int64(100), outcome.Usage.TotalTokens)
+	require.True(t, outcome.Usage.PriceSuppressed)
+}
+
+func TestTurnCostIsTheGrowthOfTheCumulativeAmount(t *testing.T) {
+	f := newAccountingFixture(t, claudeShellAgentID, "0.120.1")
+	first := f.settlePrompt(costReport(0.15))
+	require.EqualValues(t, 1500, first.Usage.ProviderReportedCostSubcents)
+	second := f.settlePrompt(costReport(0.21))
+	require.EqualValues(t, 600, second.Usage.ProviderReportedCostSubcents)
+	require.EqualValues(t, 2100, second.Usage.ProviderReportedCostCumulativeSubcents)
+}
+
+func TestClaudeTurnWithoutCostIsNotEstimated(t *testing.T) {
+	outcome := newAccountingFixture(t, claudeShellAgentID, "0.120.1").settlePrompt(tokenReport("m", fullCounts()))
+	require.Equal(t, int64(100), outcome.Usage.TotalTokens)
+	require.True(t, outcome.Usage.PriceSuppressed, "a later cumulative amount covers this turn")
+}
+
+func TestQuantizeUSDIsExact(t *testing.T) {
+	for amount, want := range map[string]int64{
+		"0.0003": 3, "0.0006": 6, "0.15": 1500, "1e-999999999": 0, "0.00019999": 1,
+	} {
+		got, ok := quantizeACPUSDNumber(json.Number(amount))
+		require.True(t, ok, amount)
+		require.Equal(t, want, got, amount)
+	}
+	for _, amount := range []string{"-1", "1e999999999", "not a number"} {
+		_, ok := quantizeACPUSDNumber(json.Number(amount))
+		require.False(t, ok, amount)
 	}
 }
 

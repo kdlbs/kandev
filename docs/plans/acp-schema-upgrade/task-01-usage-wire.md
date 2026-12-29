@@ -34,7 +34,7 @@ Schema repinning. Preserve malformed versus absent cost for the accounting path 
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "usage-wire", "ac": ["AC-AGENTS-ACP-V2-005.1"], "owner": "01-usage-wire", "setup": "Full 12/100 snapshot followed by used-only, size-only, null, zero, metadata-only and malformed cost frames.", "action": "Round-trip beta.6 usage fixtures through the v2 callback.", "expected": "Omission, null and zero remain distinct. Bad cost leaves valid counts intact and valid cost survives.", "check": "(cd ../kdlbs-acp-go-sdk && go test ./... && (cd cmd/generate && go test ./...) && go build ./example/...)", "surfaces": []}]}
+{"version": 1, "inputs": ["docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "usage-wire", "ac": ["AC-AGENTS-ACP-V2-005.1"], "owner": "01-usage-wire", "setup": "Full 12/100 snapshot followed by used-only, size-only, null, zero, metadata-only and malformed cost frames.", "action": "Round-trip beta.6 usage fixtures through the v2 callback.", "expected": "Omission, null and zero remain distinct. Bad cost leaves valid counts intact and valid cost survives.", "check": "(cd ../kdlbs-acp-go-sdk && go test -trimpath ./... && (cd cmd/generate && go test -trimpath ./...) && go build ./example/...)", "surfaces": []}]}
 ```
 
 ## Verification
@@ -42,7 +42,7 @@ Schema repinning. Preserve malformed versus absent cost for the accounting path 
 Run from the Kandev root. Confirm the named regression runs before recording the result.
 
 ```bash
-(cd ../kdlbs-acp-go-sdk && go test ./... && (cd cmd/generate && go test ./...) && go build ./example/...)
+(cd ../kdlbs-acp-go-sdk && go test -trimpath ./... && (cd cmd/generate && go test -trimpath ./...) && go build ./example/...)
 ```
 
 ## Files likely touched

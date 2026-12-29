@@ -118,6 +118,45 @@ func TestNativeTaskTitleLeavesHandoffPending(t *testing.T) {
 	}
 }
 
+func TestNativeTaskTitleRejectsCopyInAnotherUnicodeForm(t *testing.T) {
+	require.False(t, usableNativeTitle("Caf\u00e9 login", []string{"Cafe\u0301 login is broken"}))
+	require.False(t, usableNativeTitle("Cafe\u0301 login", []string{"Caf\u00e9 login is broken"}))
+}
+
+func TestTitleBranchWorkersStopWithTheService(t *testing.T) {
+	var workers titleBranchWorkers
+	ctx, cancel := context.WithCancel(t.Context())
+	started := make(chan struct{})
+	var cause error
+	workers.launch(ctx, func(workCtx context.Context) {
+		close(started)
+		<-workCtx.Done()
+		cause = workCtx.Err()
+	})
+	cancel() // the event context does not own the rename
+	<-started
+
+	workers.shutdown()
+
+	require.ErrorIs(t, cause, context.Canceled, "shutdown must drain the worker")
+}
+
+func TestContextWindowKnownStateWithoutSizeUsesLegacyResolution(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "task1", "session1", "step1")
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+
+	svc.handleContextWindowUpdated(t.Context(), watcher.ContextWindowData{
+		TaskID: "task1", TaskSessionID: "session1",
+		ContextWindowState: streams.ContextWindowStateKnown, ContextWindowUsed: 10,
+	})
+
+	session, err := repo.GetTaskSession(t.Context(), "session1")
+	require.NoError(t, err)
+	require.NotContains(t, session.Metadata, models.SessionMetaKeyContextWindow,
+		"without a size or a catalog entry there is nothing to show")
+}
+
 func TestNativeTaskTitleRenamesGeneratedBranch(t *testing.T) {
 	svc, repo := newNativeTitleService(t)
 	ctx, now, root := t.Context(), time.Now().UTC(), t.TempDir()

@@ -5,7 +5,10 @@ package compatibility
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -31,6 +34,13 @@ import (
 )
 
 const recordEnv = "KANDEV_RECORD_ACP_COMPATIBILITY"
+
+// The frozen files. Editing a golden therefore also means editing this test,
+// which a reviewer sees.
+var frozenDigests = map[string]string{
+	"baseline.json": "2dca3dde2cf4e5d8597d55b89447e8697711e272bf0ffc9b85a6164e5eb9462d",
+	"corpus.json":   "be1bb89488c0d9907519cde43ea69396ac3b5db8590bc3654b7a543719c04976",
+}
 
 type object = map[string]any
 
@@ -310,7 +320,10 @@ func scrub(t *testing.T, result outcome, workDir string) outcome {
 	t.Helper()
 	data, err := json.Marshal(result)
 	require.NoError(t, err)
-	data = []byte(strings.ReplaceAll(string(data), workDir, "<workdir>"))
+	// Match the encoded form, which escapes Windows separators.
+	encodedDir, err := json.Marshal(workDir)
+	require.NoError(t, err)
+	data = []byte(strings.ReplaceAll(string(data), strings.Trim(string(encodedDir), `"`), "<workdir>"))
 	data = occurredAt.ReplaceAll(data, []byte(`"occurred_at":"<time>"`))
 	var out outcome
 	require.NoError(t, json.Unmarshal(data, &out))
@@ -328,6 +341,15 @@ func readJSON(t *testing.T, name string, into any) {
 // on SDK 6e5770a2bfe2. approved.json lists each intended difference with its
 // full replacement output, and baseline.json must never be recorded again.
 func TestACPCompatibilityBaseline(t *testing.T) {
+	if os.Getenv(recordEnv) == "" {
+		for name, want := range frozenDigests {
+			data, err := os.ReadFile(filepath.Join("testdata", name))
+			require.NoError(t, err)
+			// Checkouts may convert line endings.
+			sum := sha256.Sum256(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
+			require.Equal(t, want, hex.EncodeToString(sum[:]), "%s is frozen", name)
+		}
+	}
 	var corpus []fixture
 	readJSON(t, "corpus.json", &corpus)
 	if path := os.Getenv(recordEnv); path != "" {

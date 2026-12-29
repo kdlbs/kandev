@@ -2,7 +2,7 @@
 id: "05-preview-wire"
 specification_version: 1
 title: "Complete the beta.9 SDK client"
-status: done
+status: in_progress
 wave: 3
 depends_on: ["03-v1-generator"]
 plan: "plan.md"
@@ -37,7 +37,7 @@ Kandev deletion, cancellation controls and an agent implementation.
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["docs/plans/acp-schema-upgrade/audit.md", "docs/plans/acp-schema-upgrade/compatibility.md"], "scenarios": [{"id": "preview-wire", "ac": ["AC-AGENTS-ACP-V2-005.4", "AC-AGENTS-ACP-SESSION-EVENTS-010.2", "AC-AGENTS-ACP-SESSION-EVENTS-010.3", "AC-AGENTS-SESSION-AUTHENTICATION-002.1", "AC-AGENTS-SESSION-AUTHENTICATION-002.2"], "owner": "05-preview-wire", "setup": "Beta.1 and beta.9 synthetic peers with and without optional capabilities. Compare old and candidate Go packages with the same toolchain, including the generator output.", "action": "Round-trip fixtures and send authorized requests to mock peers only.", "expected": "Typed operations preserve wire fields, missing callbacks are silent and cancellation acceptance remains distinct from completion. Every checklist item passes and each source or wire difference is explained. Unapproved removals block adoption.", "check": "(cd ../kdlbs-acp-go-sdk && go test ./... && (cd cmd/generate && go test ./...) && go build ./example/...)\n(cd ../kdlbs-acp-go-sdk && go test -count=1 ./... && cd cmd/generate && go test -count=1 ./internal/emit -run \"^TestGenerator_ForkCompatibility$\")", "surfaces": []}]}
+{"version": 1, "inputs": ["docs/plans/acp-schema-upgrade/audit.md", "docs/plans/acp-schema-upgrade/compatibility.md"], "scenarios": [{"id": "preview-wire", "ac": ["AC-AGENTS-ACP-V2-005.4", "AC-AGENTS-ACP-SESSION-EVENTS-010.2", "AC-AGENTS-ACP-SESSION-EVENTS-010.3", "AC-AGENTS-SESSION-AUTHENTICATION-002.1", "AC-AGENTS-SESSION-AUTHENTICATION-002.2"], "owner": "05-preview-wire", "setup": "Beta.1 and beta.9 synthetic peers with and without optional capabilities. Compare old and candidate Go packages with the same toolchain, including the generator output.", "action": "Round-trip fixtures and send authorized requests to mock peers only.", "expected": "Typed operations preserve wire fields, missing callbacks are silent and cancellation acceptance remains distinct from completion. Every checklist item passes and each source or wire difference is explained. Unapproved removals block adoption.", "check": "(cd ../kdlbs-acp-go-sdk && go test -trimpath ./... && (cd cmd/generate && go test -trimpath ./...) && go build ./example/...)\n(cd ../kdlbs-acp-go-sdk && go test -trimpath -count=1 ./... && cd cmd/generate && go test -trimpath -count=1 ./internal/emit -run \"^TestGenerator_ForkCompatibility$\")", "surfaces": []}]}
 ```
 
 ## Verification
@@ -45,8 +45,8 @@ Kandev deletion, cancellation controls and an agent implementation.
 Run from the Kandev root. Confirm the named regression runs before recording the result.
 
 ```bash
-(cd ../kdlbs-acp-go-sdk && go test ./... && (cd cmd/generate && go test ./...) && go build ./example/...)
-(cd ../kdlbs-acp-go-sdk && go test -count=1 ./... && cd cmd/generate && go test -count=1 ./internal/emit -run "^TestGenerator_ForkCompatibility$")
+(cd ../kdlbs-acp-go-sdk && go test -trimpath ./... && (cd cmd/generate && go test -trimpath ./...) && go build ./example/...)
+(cd ../kdlbs-acp-go-sdk && go test -trimpath -count=1 ./... && cd cmd/generate && go test -trimpath -count=1 ./internal/emit -run "^TestGenerator_ForkCompatibility$")
 ```
 
 ## Files likely touched
@@ -77,3 +77,7 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 ## Results
 
 SDK `d8f5fe1`. Beta.9 client, callbacks and strict fallback pass the SDK suite.
+
+The `experimental/v2` comparison of `6e5770a2bfe2` with `d8f5fe1` lists 46 compatible changes and two incompatible ones: `UsageUpdate.Size` and `UsageUpdate.Used` became `Optional[uint64]`.
+
+Open: reviewers have not approved these source changes, and the [fork checklist](compatibility.md#fork-checklist) has no per-row record.

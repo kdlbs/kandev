@@ -35,7 +35,7 @@ The corpus covers the adapters. Launch negotiation and the v1 fallback process s
 
 ## Operator controls
 
-Set a variable to `1` in the environment of `agentctl` to disable a feature. A local installation passes the backend environment on. Add an agent suffix to limit it to one agent, for example `_CLAUDE_ACP`. Restart the affected agents afterwards.
+Set a variable to `1` in the environment of `agentctl` to disable a feature. A local installation passes the backend environment on. Add an agent suffix to limit it to one agent, for example `_CLAUDE_ACP`. The variables are read from the `agentctl` process itself, so recreate `agentctl` with the new value. Restarting only the agent subprocess changes nothing.
 
 | Variable | Disables |
 | --- | --- |

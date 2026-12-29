@@ -32,7 +32,7 @@ v2 utility discovery.
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["apps/backend/internal/agentctl/server/utility/acp_executor.go", "apps/backend/internal/agentctl/server/utility/acp_probe_capabilities_test.go", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "probe", "ac": ["AC-AGENTS-ACP-SESSION-EVENTS-010.2"], "owner": "07-probe", "setup": "Simple, legacy, requested mode/model, ZCode and failed probe fixtures.", "action": "Record v1 utility calls and compare returned choices.", "expected": "Eligible discovery creates no session. Setup-dependent probes retain credential and selection checks. Auth and transport failures propagate.", "check": "(cd apps/backend && go test -race ./internal/agentctl/server/utility -run \"Probe|ZCode|Options\")", "surfaces": []}]}
+{"version": 1, "inputs": ["apps/backend/internal/agentctl/server/utility/acp_executor.go", "apps/backend/internal/agentctl/server/utility/acp_probe_capabilities_test.go", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "probe", "ac": ["AC-AGENTS-ACP-SESSION-EVENTS-010.2"], "owner": "07-probe", "setup": "Simple, legacy, requested mode/model, ZCode and failed probe fixtures.", "action": "Record v1 utility calls and compare returned choices.", "expected": "Eligible discovery creates no session. Setup-dependent probes retain credential and selection checks. Auth and transport failures propagate.", "check": "(cd apps/backend && go test -trimpath -race ./internal/agentctl/server/utility -run \"Probe|ZCode|Options\")", "surfaces": []}]}
 ```
 
 ## Verification
@@ -40,7 +40,7 @@ v2 utility discovery.
 Run from the Kandev root. Confirm the named regression runs before recording the result.
 
 ```bash
-(cd apps/backend && go test -race ./internal/agentctl/server/utility -run "Probe|ZCode|Options")
+(cd apps/backend && go test -trimpath -race ./internal/agentctl/server/utility -run "Probe|ZCode|Options")
 ```
 
 ## Files likely touched

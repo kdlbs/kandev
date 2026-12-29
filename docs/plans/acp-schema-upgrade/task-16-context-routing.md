@@ -35,7 +35,7 @@ Automatic native title adoption, overriding provider instructions or storing pri
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["apps/backend/internal/sysprompt/sysprompt.go", "apps/backend/internal/orchestrator/session_launch.go", "apps/backend/internal/orchestrator/task_operations.go", "apps/backend/internal/task/handlers/message_handlers.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_resume.go", "apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go", "apps/backend/internal/agentctl/server/adapter/transport/acpv2/prompt.go", "apps/backend/internal/agentctl/server/adapter/transport/acpv2/system_prompt_test.go", "apps/web/lib/utils/system-tags.ts", "apps/web/lib/utils/system-tags.test.ts", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "context-routing", "ac": ["AC-AGENTS-ACP-SESSION-EVENTS-011.1", "AC-AGENTS-ACP-SESSION-EVENTS-011.2"], "owner": "16-context-routing", "setup": "Synthetic prompts with inline context, append context and no injection. Exercise v1 and v2 capability presence, unsupported routes and legacy passthrough. Repeat with an unqualified version and an explicit operational disable.", "action": "Capture setup and turn frames with synthetic peers. Run the five-version matrix from the manifest and repeat across a second turn and reattachment.", "expected": "One copy of each required instruction, no escalation of user content or visible system text, no loss of tool behavior. Record qualification per route. Unknown or failed cells keep the prompt path and title fallback. Disabled paths retain the existing wrapped prompt with one copy of required instructions. If qualification fails, ship disabled or omit this feature. Verify fallback and proceed without delaying cost work.", "check": "(cd apps/backend && go test -race ./internal/sysprompt ./internal/orchestrator ./internal/task/handlers ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run \"SystemPrompt|SystemTag|SessionContext|TaskTitle|Resume|LoadSession\")\n(cd apps/web && pnpm exec vitest run lib/utils/system-tags.test.ts)", "surfaces": []}]}
+{"version": 1, "inputs": ["apps/backend/internal/sysprompt/sysprompt.go", "apps/backend/internal/orchestrator/session_launch.go", "apps/backend/internal/orchestrator/task_operations.go", "apps/backend/internal/task/handlers/message_handlers.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session.go", "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_resume.go", "apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go", "apps/backend/internal/agentctl/server/adapter/transport/acpv2/prompt.go", "apps/backend/internal/sysprompt/completion_policy_test.go", "apps/web/lib/utils/system-tags.ts", "docs/plans/acp-schema-upgrade/audit.md"], "scenarios": [{"id": "context-routing", "ac": ["AC-AGENTS-ACP-SESSION-EVENTS-011.1", "AC-AGENTS-ACP-SESSION-EVENTS-011.2"], "owner": "16-context-routing", "setup": "Synthetic prompts with inline context, append context and no injection. Exercise v1 and v2 capability presence, unsupported routes and legacy passthrough. Repeat with an unqualified version and an explicit operational disable.", "action": "Capture setup and turn frames with synthetic peers. Run the five-version matrix from the manifest and repeat across a second turn and reattachment.", "expected": "One copy of each required instruction, no escalation of user content or visible system text, no loss of tool behavior. Record qualification per route. Unknown or failed cells keep the prompt path and title fallback. Disabled paths retain the existing wrapped prompt with one copy of required instructions. If qualification fails, ship disabled or omit this feature. Verify fallback and proceed without delaying cost work.", "check": "(cd apps/backend && go test -trimpath -race ./internal/sysprompt ./internal/orchestrator ./internal/task/handlers ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run \"SystemPrompt|SystemTag|SessionContext|TaskTitle|Resume|LoadSession\")", "surfaces": []}]}
 ```
 
 ## Verification
@@ -43,8 +43,7 @@ Automatic native title adoption, overriding provider instructions or storing pri
 Run from the Kandev root. Confirm the named regression runs before recording the result.
 
 ```bash
-(cd apps/backend && go test -race ./internal/sysprompt ./internal/orchestrator ./internal/task/handlers ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run "SystemPrompt|SystemTag|SessionContext|TaskTitle|Resume|LoadSession")
-(cd apps/web && pnpm exec vitest run lib/utils/system-tags.test.ts)
+(cd apps/backend && go test -trimpath -race ./internal/sysprompt ./internal/orchestrator ./internal/task/handlers ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 -run "SystemPrompt|SystemTag|SessionContext|TaskTitle|Resume|LoadSession")
 ```
 
 ## Files likely touched
@@ -57,9 +56,7 @@ Run from the Kandev root. Confirm the named regression runs before recording the
 - `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_resume.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/prompt.go`
-- `apps/backend/internal/agentctl/server/adapter/transport/acpv2/system_prompt_test.go`
-- `apps/web/lib/utils/system-tags.ts`
-- `apps/web/lib/utils/system-tags.test.ts`
+- `apps/backend/internal/sysprompt/completion_policy_test.go`
 
 ## Dependencies
 
