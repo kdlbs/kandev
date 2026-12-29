@@ -37,6 +37,7 @@ func PublicTaskMetadata(metadata map[string]interface{}) map[string]interface{} 
 		return public
 	}
 	publicDeferred := maps.Clone(deferred)
+	delete(publicDeferred, DeferredLaunchSkipDependencyRecoveryKey)
 	delete(publicDeferred, DeferredLaunchUserIDKey)
 	delete(publicDeferred, DeferredLaunchRecordRecentUseKey)
 	delete(publicDeferred, CeilingLaunchPayloadKey)

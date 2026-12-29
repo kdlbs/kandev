@@ -107,4 +107,16 @@ func assertListBlockedTaskIDsInSteps(t *testing.T, repo *sqlite.Repository) {
 	if err != nil || len(none) != 0 {
 		t.Fatalf("blocked tasks without steps = %v, %v; want none", none, err)
 	}
+
+	const deferred = `{"deferred_launch":{"intent":"start","start_when_unblocked":true}}`
+	if _, err := repo.ExecRaw(ctx, `UPDATE tasks SET metadata = ? WHERE id IN ('one-of-two-unfinished','archived-dependent','no-dependency')`, deferred); err != nil {
+		t.Fatal(err)
+	}
+	candidates, err := repo.ListDependencyLaunchCandidates(ctx)
+	if err != nil || !slices.Equal(candidates, []string{"one-of-two-unfinished"}) {
+		t.Fatalf("startup candidates = %v, %v", candidates, err)
+	}
+	if err := repo.DeleteTaskBlocker(ctx, "one-of-two-unfinished", "predecessor-REVIEW"); err != nil {
+		t.Fatal(err)
+	}
 }

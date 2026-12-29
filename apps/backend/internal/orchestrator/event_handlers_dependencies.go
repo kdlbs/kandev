@@ -2,11 +2,14 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/task/models"
+	taskrepo "github.com/kandev/kandev/internal/task/repository"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -101,6 +104,7 @@ func (s *Service) evaluateDependentAfterPredecessorChange(
 ) {
 	blocked, reason, err := s.dependencyReader.DependencyGate(ctx, dependentID)
 	if err != nil {
+		s.dependencyLaunchSweeper.enqueue(dependentID)
 		s.logger.Warn("dependency resolution: gate lookup failed",
 			zap.String("task_id", dependentID), zap.Error(err))
 		return
@@ -128,6 +132,7 @@ func (s *Service) startUnblockedTask(ctx context.Context, taskID, eventName stri
 	if s.feederPulls != nil {
 		startInPlace, err := s.feederPulls.AdmitUnblockedTask(ctx, taskID)
 		if err != nil {
+			s.dependencyLaunchSweeper.enqueue(taskID)
 			s.logger.Warn("failed to admit unblocked task",
 				zap.String("event", eventName), zap.String("task_id", taskID), zap.Error(err))
 			return
@@ -138,6 +143,9 @@ func (s *Service) startUnblockedTask(ctx context.Context, taskID, eventName stri
 	}
 	task, err := s.repo.GetTask(ctx, taskID)
 	if err != nil || task == nil {
+		if err != nil {
+			s.dependencyLaunchSweeper.enqueue(taskID)
+		}
 		s.logger.Warn("failed to load unblocked task",
 			zap.String("event", eventName), zap.String("task_id", taskID), zap.Error(err))
 		return
@@ -215,12 +223,28 @@ func (s *Service) reconcilePendingDependencyLaunches(ctx context.Context) {
 		return
 	}
 	for _, candidate := range pending {
-		blocked, _, err := s.dependencyReader.DependencyGate(ctx, candidate.TaskID)
-		if err != nil || blocked {
-			continue
-		}
-		s.logger.Info("retrying pending dependency launch",
-			zap.String("task_id", candidate.TaskID))
-		s.startUnblockedTask(ctx, candidate.TaskID, "startup.dependencies_resolved")
+		s.recoverDependencyLaunch(ctx, candidate.TaskID, "startup.dependencies_resolved")
 	}
+}
+
+func (s *Service) recoverDependencyLaunch(ctx context.Context, id, source string) {
+	blocked, _, err := s.dependencyReader.DependencyGate(ctx, id)
+	if err != nil {
+		s.dependencyLaunchSweeper.enqueue(id)
+		return
+	}
+	if blocked {
+		return
+	}
+	task, err := s.repo.GetTask(ctx, id)
+	if err != nil {
+		if !errors.Is(err, taskrepo.ErrTaskNotFound) {
+			s.dependencyLaunchSweeper.enqueue(id)
+		}
+		return
+	}
+	if task == nil || task.ArchivedAt != nil || task.IsEphemeral || !models.CanRecoverDependencyLaunch(task) {
+		return
+	}
+	s.startUnblockedTask(ctx, id, source)
 }

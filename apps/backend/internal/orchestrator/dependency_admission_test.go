@@ -105,6 +105,7 @@ func newDependencyAdmissionFixture(t *testing.T) *dependencyAdmissionFixture {
 			return &executor.LaunchAgentResponse{AgentExecutionID: "exec-1"}, nil
 		},
 	})
+	svc.dependencyLaunchSweeper = newDependencyLaunchSweeper()
 	svc.eventBus = eventBus
 	svc.SetTaskDependencyReader(tasks)
 	svc.SetFeederPullReconciler(tasks)
@@ -387,7 +388,7 @@ func TestDependencyAdmissionRetriesStepListFailure(t *testing.T) {
 
 	f.svc.startUnblockedTask(f.ctx, "dependent", events.TaskDependenciesResolved)
 	f.requireStep(t, "dependent", admissionFeeder)
-	f.svc.dependencyLaunchSweeper = newDependencyLaunchSweeper()
+
 	f.svc.dependencyLaunchSweeper.interval = time.Millisecond
 	f.svc.startDependencyLaunchSweeper(f.ctx)
 	t.Cleanup(f.svc.stopDependencyLaunchSweeper)
@@ -412,5 +413,76 @@ func TestStartWhenUnblockedStartsInTheStepThatTookTheTask(t *testing.T) {
 	f.finish(t, "predecessor", v1.TaskStateCompleted)
 
 	f.requireStep(t, "dependent", "step-triage")
+	f.requireStartedOnce(t, "dependent")
+}
+
+func TestDependencyRetrySkipsFailedLaunch(t *testing.T) {
+	f := newDependencyAdmissionFixture(t)
+	f.svc.agentManager.(*mockAgentManager).launchAgentFunc = func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+		f.launches.record()
+		return nil, errors.New("repository not found")
+	}
+	f.addTask(t, "done", admissionDone, 0, nil)
+	require.NoError(t, f.repo.UpdateTaskState(f.ctx, "done", v1.TaskStateCompleted))
+	f.addTask(t, "dependent", admissionTarget, 0, startWhenUnblocked(), "done")
+	f.svc.startUnblockedTask(f.ctx, "dependent", events.TaskDependenciesResolved)
+	require.True(t, f.launches.awaitLaunch(0))
+	require.Eventually(t, func() bool {
+		task, err := f.repo.GetTask(f.ctx, "dependent")
+		return err == nil && models.HasStartWhenUnblockedIntent(task)
+	}, 3*time.Second, time.Millisecond)
+
+	f.svc.reconcilePendingDependencyLaunches(f.ctx)
+	f.svc.dependencyLaunchSweeper.enqueue("dependent")
+	for range 10 {
+		f.svc.retryDependencyChecks(f.ctx)
+	}
+	require.Never(t, func() bool { return sessionCount(t, f.repo, "dependent") > 1 }, 150*time.Millisecond, 5*time.Millisecond)
+}
+
+func TestDependencyRetrySkipsDeletedPredecessor(t *testing.T) {
+	f := newDependencyAdmissionFixture(t)
+	f.addTask(t, "done", admissionDone, 0, nil)
+	require.NoError(t, f.repo.UpdateTaskState(f.ctx, "done", v1.TaskStateCompleted))
+	f.addTask(t, "pending", admissionDone, 1, nil)
+	f.addTask(t, "dependent", admissionFeeder, 0, startWhenUnblocked(), "done", "pending")
+	f.svc.dependencyLaunchSweeper.enqueue("dependent")
+	require.NoError(t, f.tasks.DeleteTask(f.ctx, "pending"))
+	f.svc.retryDependencyChecks(f.ctx)
+	f.svc.reconcilePendingDependencyLaunches(f.ctx)
+	f.requireStep(t, "dependent", admissionFeeder)
+}
+
+func TestDependencyRetryAfterEdgeRemoval(t *testing.T) {
+	for _, stillBlocked := range []bool{false, true} {
+		t.Run(map[bool]string{true: "another pending predecessor", false: "only completed predecessors"}[stillBlocked], func(t *testing.T) {
+			f := newDependencyAdmissionFixture(t)
+			f.addTask(t, "keep", admissionDone, 0, nil)
+			f.addTask(t, "remove", admissionDone, 1, nil)
+			f.addTask(t, "dependent", admissionFeeder, 0, startWhenUnblocked(), "keep", "remove")
+			if !stillBlocked {
+				require.NoError(t, f.repo.UpdateTaskState(f.ctx, "keep", v1.TaskStateCompleted))
+			}
+			require.NoError(t, f.tasks.RemoveDependency(f.ctx, "dependent", "remove"))
+			if stillBlocked {
+				require.NoError(t, f.repo.UpdateTaskState(f.ctx, "keep", v1.TaskStateCompleted))
+			}
+			f.svc.reconcilePendingDependencyLaunches(f.ctx)
+			if stillBlocked {
+				f.requireStartedOnce(t, "dependent")
+			} else {
+				f.requireStep(t, "dependent", admissionFeeder)
+			}
+		})
+	}
+}
+
+func TestStartWhenUnblockedFullPassiveDestination(t *testing.T) {
+	f := newDependencyAdmissionFixture(t)
+	f.steps.steps[admissionTarget].Events = wfmodels.StepEvents{}
+	f.addTask(t, "predecessor", admissionTarget, 0, nil)
+	f.addTask(t, "dependent", admissionFeeder, 0, startWhenUnblocked(), "predecessor")
+	f.finish(t, "predecessor", v1.TaskStateCompleted)
+	f.requireStep(t, "dependent", admissionFeeder)
 	f.requireStartedOnce(t, "dependent")
 }

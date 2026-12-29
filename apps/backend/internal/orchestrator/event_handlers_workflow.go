@@ -2148,6 +2148,9 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 		if !gateErrored {
 			s.settleBlockedQueuePromotionWithoutDeferredStart(ctx, task, stepTransitionID)
 		}
+		if gateErrored && models.CanRecoverDependencyLaunch(task) {
+			s.dependencyLaunchSweeper.enqueue(taskID)
+		}
 		if gateErrored && autoStartOnCreateClaimed {
 			s.restoreAutoStartOnCreate(ctx, taskID, eventName)
 		} else if autoStartOnCreateClaimed {
@@ -2800,6 +2803,9 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 				launchErr = errors.New("deferred launch returned an unsuccessful response")
 			}
 			s.logger.Error(eventName+": failed to launch deferred task", zap.String("task_id", task.ID), zap.Error(launchErr))
+			if chain, _ := wip[models.DeferredLaunchStartWhenUnblockedKey].(bool); chain {
+				wip[models.DeferredLaunchSkipDependencyRecoveryKey] = true
+			}
 			s.restoreDeferredLaunch(launchCtx, task.ID, wip, eventName)
 			if restoreQueuePromotion {
 				s.restoreTaskLifecycleToken(launchCtx, task.ID, models.MetaKeyQueuePromotionPending, queuePromotionLifecycleToken(task), eventName)

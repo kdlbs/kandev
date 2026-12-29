@@ -16,6 +16,7 @@ type dependencyLaunchSweeper struct {
 	workers  sync.WaitGroup
 	started  bool
 	interval time.Duration
+	pending  map[string]struct{}
 }
 
 func newDependencyLaunchSweeper() *dependencyLaunchSweeper {
@@ -71,7 +72,7 @@ func (s *dependencyLaunchSweeper) stop() {
 }
 
 func (s *Service) startDependencyLaunchSweeper(ctx context.Context) {
-	if s.dependencyLaunchSweeper.start(ctx, s.reconcilePendingDependencyLaunches) {
+	if s.dependencyLaunchSweeper.start(ctx, s.retryDependencyChecks) {
 		s.logger.Info("dependency launch recovery started",
 			zap.Duration("interval", s.dependencyLaunchSweeper.interval))
 	}
@@ -79,4 +80,32 @@ func (s *Service) startDependencyLaunchSweeper(ctx context.Context) {
 
 func (s *Service) stopDependencyLaunchSweeper() {
 	s.dependencyLaunchSweeper.stop()
+}
+
+// Only failed reads and admissions enter the retry set. A restored launch
+// intent on its own is not permission to start another session.
+func (s *dependencyLaunchSweeper) enqueue(taskID string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pending == nil {
+		s.pending = make(map[string]struct{})
+	}
+	s.pending[taskID] = struct{}{}
+}
+
+func (s *Service) retryDependencyChecks(ctx context.Context) {
+	sweep := s.dependencyLaunchSweeper
+	sweep.mu.Lock()
+	batch := sweep.pending
+	sweep.pending = nil
+	sweep.mu.Unlock()
+	for id := range batch {
+		if ctx.Err() != nil {
+			return
+		}
+		s.recoverDependencyLaunch(ctx, id, "retry.dependencies_resolved")
+	}
 }
