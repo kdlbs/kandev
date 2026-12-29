@@ -116,6 +116,12 @@ opens. The topbar menu button shows Quick Chat activity: a blue dot while a chat
 is running and a green dot when a reply is ready to read. Terminal tabs do not
 contribute to this activity indicator.
 
+To open your host shell from the keyboard, go to **Settings > Preferences > Keyboard Shortcuts**,
+select **Unbound** next to **Quick Terminal**, press a key combination and select **Save changes**.
+The shortcut opens your most recent terminal in this workspace or creates the first one.
+Press it again to hide the dialog and keep the shell running. From Quick Chat, the shortcut
+switches to the terminal. Reset the binding and save to turn it off.
+
 On a phone, Quick Terminal includes the same shortcut row as a task terminal:
 **Esc**, navigation keys, **Enter**, and **Tab**, followed by **Ctrl**, **Shift**,
 **^C**, **^D**, and symbols. A horizontal swipe icon shows that the row scrolls.
