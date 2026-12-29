@@ -266,7 +266,6 @@
   "mode": "モード",
   "model": "モデル",
   "multiRepoUnavailableLocal": "マルチリポジトリタスクは、Local の初回起動パスが隣接リポジトリを投影できるまで使えない。",
-  "multiRepoUnavailableRemoteDocker": "マルチリポジトリタスクは、Remote Docker がタスクインスタンス作成に対応するまで使えない。",
   "multiRepoUnsupportedExecutor": "この executor はマルチリポジトリタスク非対応。",
   "navigate": "移動",
   "navigateBetweenPagesSearchTasksTrigger": "ページ移動、タスク検索、git 操作実行、パネル管理まで。全部キーボードだけで完了。アクティブなページに応じてコンテキスト対応コマンド表示。",

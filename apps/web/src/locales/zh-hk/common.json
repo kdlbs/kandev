@@ -262,7 +262,6 @@
   "mode": "模式",
   "model": "模型",
   "multiRepoUnavailableLocal": "在 Local 支援其初始啓動路徑投影同級儲存庫之前，多儲存庫任務不可用。",
-  "multiRepoUnavailableRemoteDocker": "在 Remote Docker 支援建立任務實例之前，多儲存庫任務不可用。",
   "multiRepoUnsupportedExecutor": "此執行器不支援多儲存庫任務。",
   "navigate": "導航",
   "navigateBetweenPagesSearchTasksTrigger": "在頁面間導航、搜尋任務、觸發 git 操作並管理面板；全部無需離開鍵盤。上下文相關的命令會根據目前頁面出現。",
