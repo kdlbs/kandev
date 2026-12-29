@@ -2,9 +2,66 @@ import { dwell, waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { visitOtherBrowserTab } from "../../helpers/external-focus";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
+import { createMultiSessionTask } from "../../helpers/multi-session-task";
+import { KanbanPage } from "../../pages/kanban-page";
+import { waitForActiveTaskSession } from "../../helpers/session-store";
 import { composeTabRename } from "../../helpers/tab-rename-composition";
 
 test.use({ channel: "chromium" });
+
+// @covers AC-UI-SESSION-MODEL-LABELS-001.1, AC-UI-SESSION-MODEL-LABELS-001.4
+test("an unnamed session shows its running model before it is first focused", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(180_000);
+  const { taskId, sessionIds } = await createMultiSessionTask(
+    apiClient,
+    seedData,
+    "Unnamed model labels",
+    2,
+  );
+  const [firstId, secondId] = sessionIds;
+  const session = new SessionPage(testPage);
+  const second = session.sessionTabBySessionId(secondId);
+
+  await testPage.goto(`/t/${taskId}?sessionId=${secondId}`);
+  await session.waitForLoad();
+  await waitForActiveTaskSession(testPage, taskId, secondId);
+  await testPage.getByRole("button", { name: "Session model settings" }).click();
+  const modelChange = waitForHttp(
+    testPage,
+    "POST",
+    new RegExp(`/api/v1/task-sessions/${secondId}/set-(?:model|config-option)$`),
+  );
+  await testPage.getByRole("option", { name: /Mock Smart/ }).click();
+  await modelChange;
+  await testPage.keyboard.press("Escape");
+  await expect(second).toContainText("Mock Smart");
+  await session.sessionTabBySessionId(firstId).click();
+  await waitForActiveTaskSession(testPage, taskId, firstId);
+
+  await testPage.goto(`/t/${taskId}?sessionId=${firstId}`);
+  await session.waitForLoad();
+  await waitForActiveTaskSession(testPage, taskId, firstId);
+  await expect(second).toContainText("Mock Smart");
+  await testPage.screenshot({ path: test.info().outputPath("unopened.png") });
+  await second.click();
+  await waitForActiveTaskSession(testPage, taskId, secondId);
+  await expect(session.activeChat().getByTestId("model-config-trigger")).toContainText(
+    "Mock Smart",
+  );
+  await expect(second).toContainText("Mock Smart");
+  await testPage.screenshot({ path: test.info().outputPath("focused.png") });
+
+  await apiClient.saveUserSettings({ enable_preview_on_click: true });
+  const kanban = new KanbanPage(testPage);
+  await kanban.goto();
+  await kanban.taskCardByTitle("Unnamed model labels").click();
+  await expect(testPage.getByTestId(`preview-session-tab-${secondId}`)).toContainText("Mock Smart");
+  await testPage.screenshot({ path: test.info().outputPath("preview.png") });
+});
 
 test("switches the live model without renaming either session", async ({
   testPage,

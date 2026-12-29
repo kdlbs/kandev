@@ -532,10 +532,13 @@ describe("buildSwitchToSession", () => {
     switchToSession("task-new", "sess-new", "sess-old");
 
     expect(setActiveSession).toHaveBeenCalledWith("task-new", "sess-new");
-    expect(performLayoutSwitch).toHaveBeenCalledWith("env-A", "env-B", "sess-new", [
+    expect(performLayoutSwitch).toHaveBeenCalledWith(
+      "env-A",
+      "env-B",
       "sess-new",
-      "sess-sibling",
-    ]);
+      ["sess-new", "sess-sibling"],
+      { sessionListRestoreState: { loaded: false, knownForeignSessionIds: new Set(["sess-old"]) } },
+    );
     expect(releaseLayoutToDefault).not.toHaveBeenCalled();
   });
 

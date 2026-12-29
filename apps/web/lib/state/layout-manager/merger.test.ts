@@ -229,3 +229,20 @@ describe("mergePanelsIntoPreset — preview panel center affinity", () => {
     expect(panelIdsIn(result, "center")).toEqual([SESSION_ABC, "files"]);
   });
 });
+
+describe("mergePanelsIntoPreset selected session tab", () => {
+  it.each(["chat", undefined])("keeps the selected session tab over a %s selection", (selected) => {
+    const currentState = makeLayout([
+      { id: SESSION_ABC, component: "chat" },
+      { id: SESSION_DEF, component: "chat" },
+    ]);
+    currentState.columns[1].groups[0].activePanel = SESSION_DEF;
+    const targetPreset = makeLayout([{ id: "chat", component: "chat" }]);
+    targetPreset.columns[1].groups[0].activePanel = selected;
+
+    const result = mergePanelsIntoPreset(currentState, targetPreset);
+
+    expect(result.columns[1].groups[0].activePanel).toBe(SESSION_DEF);
+    expect(panelIdsIn(result, "center")).toEqual([SESSION_ABC, SESSION_DEF]);
+  });
+});

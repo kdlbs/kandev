@@ -28,6 +28,7 @@ import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { taskRemovalCoversTask } from "@/lib/state/task-removal";
 import { isConfirmedSessionRemoved } from "@/lib/state/session-removal";
 import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import { getLastFocusedSessionId } from "@/lib/session/last-focused-session";
 import {
   usePreviewWorkflowStepMove,
   type PreviewStepMove,
@@ -415,6 +416,7 @@ function usePreviewSessionDiscovery(
 ) {
   const { sessions, isLoaded } = useTaskSessions(taskId ?? null);
   const sessionState = useAppStore((state) => state.taskSessions);
+  const lastSessionByTaskId = useAppStore((state) => state.tasks.lastSessionByTaskId);
   const isMember = (sessionId: string) =>
     isLoaded &&
     !isConfirmedSessionRemoved(sessionState, sessionId) &&
@@ -423,6 +425,8 @@ function usePreviewSessionDiscovery(
   if (adopted !== undefined) return adopted;
   const candidates = [
     userSelectedSessionId,
+    taskId &&
+      resolveDefaultSessionId(sessions, getLastFocusedSessionId(taskId, lastSessionByTaskId)),
     resolveDefaultSessionId(sessions, primarySessionId),
     fallbackSessionId,
     sessions.find((session) => session.is_primary)?.id,

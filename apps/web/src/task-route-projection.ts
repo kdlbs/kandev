@@ -6,6 +6,7 @@ import {
   resolveLatestTaskProjection,
 } from "@/components/task/task-page-content-helpers";
 import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import { getLastFocusedSessionId } from "@/lib/session/last-focused-session";
 import type { AppState } from "@/lib/state/store";
 
 export function getOwnedTaskSessionId(state: AppState, taskId: string, sessionId?: string | null) {
@@ -28,6 +29,11 @@ export function useTaskRouteProjection(taskId: string, requestedSessionId?: stri
       if (requestedSessionId && !requested) return [null, null] as const;
       const preferred =
         getOwnedTaskSessionId(state, taskId, state.tasks.activeSessionId) ??
+        getOwnedTaskSessionId(
+          state,
+          taskId,
+          getLastFocusedSessionId(taskId, state.tasks.lastSessionByTaskId),
+        ) ??
         getOwnedTaskSessionId(state, taskId, task.primarySessionId);
       const summaries = state.taskSessionsByTask.itemsByTaskId[taskId] ?? [];
       return [task, requested ?? resolveDefaultSessionId(summaries, preferred) ?? null] as const;

@@ -456,6 +456,24 @@ describe("PreviewSessionBody delivery", () => {
 });
 
 describe("PreviewSessionTabs tab label", () => {
+  it("shows the running model of an unnamed session", () => {
+    mocks.sessions = [
+      makeSession("session-a", {
+        state: "COMPLETED",
+        metadata: {
+          acp_model_state: {
+            current_model_id: "mock-fast",
+            models: [{ model_id: "mock-fast", name: "Mock Fast" }],
+          },
+        },
+      }),
+    ];
+    mocks.taskSessionItems = { "session-a": mocks.sessions[0] };
+    render(<PreviewSessionTabs taskId={TASK_ID} sessionId="session-a" />);
+
+    expect(screen.getByTestId("preview-session-tab-session-a").textContent).toContain("Mock Fast");
+  });
+
   it("shows the model prefix and edits the raw saved session purpose", async () => {
     const savedName = "Opus 5.6 · Mobile UX alternatives";
     mocks.sessions = [

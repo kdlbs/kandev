@@ -16,6 +16,11 @@ import { isInputCapableSessionState } from "@/lib/utils/task-pending-input";
 import { isAbortError } from "@/lib/utils/abort-error";
 import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import {
+  getLastFocusedSessionId,
+  getUnconfirmedLastSessionId,
+} from "@/lib/session/last-focused-session";
+import { collectPhantomSessionIdsForEnv } from "./dockview-layout-restore";
 
 const debug = createDebugLogger("dockview:task-select");
 let taskSelectionSequence = 0;
@@ -111,6 +116,14 @@ function getTaskSessionIds(state: AppState, taskId: string): string[] {
   return (state.taskSessionsByTask?.itemsByTaskId?.[taskId] ?? []).map((session) => session.id);
 }
 
+/** `sessionId` when the loaded list contains it. */
+export function listedSessionId(
+  sessions: TaskSession[],
+  sessionId: string | null | undefined,
+): string | null {
+  return sessions.find((session) => session.id === sessionId)?.id ?? null;
+}
+
 export function resolveLoadedSessionId(
   sessions: TaskSession[],
   preferredSessionId: string,
@@ -140,7 +153,7 @@ export function resolveTaskSessionId(args: {
  * Pick the session to re-open when the user navigates back to a task.
  *
  * Prefers the user's last-selected session (tracked per task in
- * `lastSessionByTaskId`) over `primarySessionId`, so opening a non-primary
+ * `lastSessionByTaskId` and kept across reloads) over `primarySessionId`, so opening a non-primary
  * tab then bouncing through another task does not silently snap the user
  * back to primary. Falls back to `primarySessionId` when the remembered
  * session is unknown / missing an env mapping (e.g. it was deleted), OR
@@ -166,7 +179,7 @@ export function resolvePreferredSessionId(args: {
   const taskSessions = Object.values(taskSessionsById).filter(
     (session) => session.task_id === taskId,
   );
-  const last = lastSessionByTaskId[taskId];
+  const last = getLastFocusedSessionId(taskId, lastSessionByTaskId);
   const lastTaskId = last ? taskSessionsById[last]?.task_id : undefined;
   const remembered =
     last && environmentIdBySessionId[last] && (!lastTaskId || lastTaskId === taskId) ? last : null;
@@ -193,7 +206,12 @@ export function buildSwitchToSession(
     }
     setActiveSession(taskId, sessionId);
     if (newEnvId) {
-      performLayoutSwitch(oldEnvId, newEnvId, sessionId, getTaskSessionIds(state, taskId));
+      performLayoutSwitch(oldEnvId, newEnvId, sessionId, getTaskSessionIds(state, taskId), {
+        sessionListRestoreState: {
+          loaded: state.taskSessionsByTask?.loadedByTaskId?.[taskId] ?? false,
+          knownForeignSessionIds: collectPhantomSessionIdsForEnv(state, newEnvId),
+        },
+      });
       return;
     }
     // The new session's task_environment_id has not been loaded into the store
@@ -374,7 +392,7 @@ function selectArchivedTaskWithLayout(runtime: TaskSelectionRuntime): void {
             environmentIdBySessionId: currentState.environmentIdBySessionId,
             taskSessionsById: currentState.taskSessions.items,
           })
-        : "";
+        : getLastFocusedSessionId(taskId, currentState.tasks.lastSessionByTaskId);
       const ownedSessions = sessions.filter((session) => session.task_id === taskId);
       const existingSession =
         ownedSessions.find((session) => session.id === rememberedSessionId) ??
@@ -417,7 +435,16 @@ function selectTaskWithPrimarySession(runtime: TaskSelectionRuntime): void {
     environmentIdBySessionId: state.environmentIdBySessionId,
     taskSessionsById: state.taskSessions.items,
   });
-  if (state.environmentIdBySessionId[targetSessionId] && !taskPendingAction) {
+  const unconfirmedSessionId = getUnconfirmedLastSessionId(
+    taskId,
+    state.tasks.lastSessionByTaskId,
+    state.environmentIdBySessionId,
+  );
+  if (
+    state.environmentIdBySessionId[targetSessionId] &&
+    !taskPendingAction &&
+    !unconfirmedSessionId
+  ) {
     selectionGuard.dispose();
     switchToSession(taskId, targetSessionId, oldSessionId);
     void loadTaskSessionsForTask(taskId).catch(() => undefined);
@@ -431,7 +458,7 @@ function selectTaskWithPrimarySession(runtime: TaskSelectionRuntime): void {
       const currentOldSessionId = store.getState().tasks.activeSessionId;
       const resolvedSessionId = resolveTaskSessionId({
         sessions,
-        preferredSessionId: targetSessionId,
+        preferredSessionId: listedSessionId(sessions, unconfirmedSessionId) ?? targetSessionId,
         taskPendingAction,
       });
       if (!resolvedSessionId) return openWithoutSession();
@@ -472,7 +499,11 @@ function selectTaskWithoutPrimarySession(runtime: TaskSelectionRuntime): void {
       const currentOldSessionId = store.getState().tasks.activeSessionId;
       const sessionId = resolveTaskSessionId({
         sessions,
-        preferredSessionId: "",
+        preferredSessionId:
+          listedSessionId(
+            sessions,
+            getLastFocusedSessionId(taskId, store.getState().tasks.lastSessionByTaskId),
+          ) ?? "",
         taskPendingAction,
       });
       if (sessionId) {

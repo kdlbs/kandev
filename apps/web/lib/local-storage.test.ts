@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanupTaskStorage,
+  getStoredLastSession,
+  setStoredLastSession,
   wasStorageNoticeDismissed,
   markStorageNoticeDismissed,
   clearGlobalSidebarWidth,
@@ -48,6 +50,22 @@ describe("message favorites storage", () => {
 
     expect(loadSessionFavorites("session-a")).toEqual([]);
     expect(loadSessionFavorites("session-b")).toEqual(["msg-2"]);
+  });
+});
+
+describe("last focused session storage", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  it("removes only the deleted task's last focused session", () => {
+    setStoredLastSession("task-a", "session-a");
+    setStoredLastSession("task-b", "session-b");
+
+    cleanupTaskStorage("task-a", ["session-a"]);
+
+    expect(getStoredLastSession("task-a")).toBeNull();
+    expect(getStoredLastSession("task-b")).toBe("session-b");
   });
 });
 

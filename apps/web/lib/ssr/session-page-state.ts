@@ -406,10 +406,14 @@ function resolveTaskSessionId(
   );
 }
 
-/** Builds task identity and lightweight session state before optional resources settle. */
+/**
+ * Builds task identity and lightweight session state before optional resources settle.
+ * `lastFocusedSessionId` is only a preference, so an unavailable list cannot admit it.
+ */
 export function buildTaskNavigationShellData(
   identity: TaskNavigationIdentity,
   requestedSessionId?: string,
+  lastFocusedSessionId?: string,
 ): FetchedSessionData {
   const { task, allSessionsResponse } = identity;
   const allSessions = (allSessionsResponse.sessions ?? []).filter(
@@ -417,7 +421,7 @@ export function buildTaskNavigationShellData(
   );
   const sessionId = identity.sessionListUnavailable
     ? (requestedSessionId ?? task.primary_session_id ?? null)
-    : resolveTaskSessionId(task, allSessionsResponse, requestedSessionId);
+    : resolveTaskSessionId(task, allSessionsResponse, requestedSessionId ?? lastFocusedSessionId);
   return {
     task,
     sessionId,

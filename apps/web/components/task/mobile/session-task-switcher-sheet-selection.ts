@@ -4,7 +4,12 @@ import { buildPrepareRequest } from "@/lib/services/session-launch-helpers";
 import type { TaskPendingAction, TaskSession } from "@/lib/types/http";
 import { isAbortError } from "@/lib/utils/abort-error";
 import {
+  getLastFocusedSessionId,
+  getUnconfirmedLastSessionId,
+} from "@/lib/session/last-focused-session";
+import {
   effectiveTaskPendingAction,
+  listedSessionId,
   resolvePreferredSessionId,
   resolveTaskSessionId,
   taskPendingSelectionMatches,
@@ -131,12 +136,39 @@ export async function selectPendingTaskFromSheet(
   params.onOpenChange(false);
 }
 
-async function selectTaskWithoutPrimarySession(taskId: string, actions: SelectionActions) {
+/** Open a session stored before a reload, or the fallback when the task no longer lists it. */
+async function selectUnconfirmedSessionFromSheet(
+  params: { taskId: string; storedSessionId: string; fallbackSessionId: string } & SelectionActions,
+): Promise<void> {
+  const { taskId, fallbackSessionId } = params;
+  const navigate = params.navigate ?? replaceTaskUrl;
+  let sessionId = fallbackSessionId;
+  try {
+    const sessions = await params.loadTaskSessionsForTask(taskId);
+    sessionId = resolveTaskSessionId({
+      sessions,
+      preferredSessionId: listedSessionId(sessions, params.storedSessionId) ?? fallbackSessionId,
+    });
+  } catch (error) {
+    if (isAbortError(error)) return;
+    console.error("Failed to confirm the last focused session:", error);
+  }
+  if (!selectionIsCurrent(params)) return;
+  params.setActiveSession(taskId, sessionId);
+  navigate(taskId, sessionId === fallbackSessionId ? undefined : sessionId);
+  params.onOpenChange(false);
+}
+
+async function selectTaskWithoutPrimarySession(
+  taskId: string,
+  lastSessionId: string | null,
+  actions: SelectionActions,
+) {
   const navigate = actions.navigate ?? replaceTaskUrl;
   try {
     const sessions = await actions.loadTaskSessionsForTask(taskId);
     if (!selectionIsCurrent(actions)) return;
-    const sessionId = sessions[0]?.id ?? null;
+    const sessionId = listedSessionId(sessions, lastSessionId) ?? sessions[0]?.id ?? null;
     if (sessionId) {
       actions.setActiveSession(taskId, sessionId);
       navigate(taskId, sessionId);
@@ -195,7 +227,7 @@ export function selectTaskFromSheet(
               environmentIdBySessionId: state.environmentIdBySessionId,
               taskSessionsById: state.taskSessionsById,
             })
-          : "";
+          : getLastFocusedSessionId(taskId, state.lastSessionByTaskId);
         const ownedSessions = sessions.filter((session) => session.task_id === taskId);
         sessionId =
           ownedSessions.find((session) => session.id === preferredSessionId)?.id ??
@@ -233,6 +265,19 @@ export function selectTaskFromSheet(
     });
     return;
   }
+  const storedSessionId = getUnconfirmedLastSessionId(
+    taskId,
+    state.lastSessionByTaskId,
+    state.environmentIdBySessionId,
+  );
+  if (preferredSessionId && storedSessionId && storedSessionId !== preferredSessionId) {
+    void selectUnconfirmedSessionFromSheet({
+      ...guardedParams,
+      storedSessionId,
+      fallbackSessionId: preferredSessionId,
+    });
+    return;
+  }
   if (preferredSessionId) {
     params.setActiveSession(taskId, preferredSessionId);
     void params.loadTaskSessionsForTask(taskId).catch(() => undefined);
@@ -243,5 +288,9 @@ export function selectTaskFromSheet(
     params.onOpenChange(false);
     return;
   }
-  void selectTaskWithoutPrimarySession(taskId, guardedParams);
+  void selectTaskWithoutPrimarySession(
+    taskId,
+    getLastFocusedSessionId(taskId, state.lastSessionByTaskId),
+    guardedParams,
+  );
 }

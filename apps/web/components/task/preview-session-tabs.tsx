@@ -23,7 +23,7 @@ import {
 import { PassthroughToolbar } from "./passthrough-toolbar";
 import { PreviewSessionTabMenu } from "./preview-session-tab-menu";
 import { SessionTabDialogs } from "./session-tab-menu";
-import { useNamedSessionTitles } from "./use-named-session-titles";
+import { useSessionTitles } from "./use-session-titles";
 import { TabRenameInput } from "./tab-rename-input";
 import { PreviewPlanPanel, usePreviewPlanSummary } from "./preview-plan-panel";
 import { PreviewRecoveryRegion } from "./preview-plan-recovery";
@@ -141,7 +141,7 @@ function useBuildPreviewTabs({
   isPrimarySession: (session: TaskSession) => boolean;
   dialogs: PreviewDialogsState;
 }): SessionTab[] {
-  const titles = useNamedSessionTitles(sortedSessions);
+  const titles = useSessionTitles(sortedSessions);
   return useMemo(
     () =>
       sortedSessions.map((session) => {
