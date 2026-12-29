@@ -847,6 +847,7 @@
   "exitCodeUnavailable": "Code de sortie indisponible",
   "exitCodeValue": "Code de sortie : {{exitCode}}",
   "exitInspectMode": "Quitter le mode inspection",
+  "expand": "Développer",
   "expandLastPrompt": "Développer le dernier prompt",
   "expandPlan": "Développer le plan",
   "expandReview": "Développer la relecture",

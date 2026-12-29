@@ -838,6 +838,7 @@
   "exitCodeUnavailable": "Exit code unavailable",
   "exitCodeValue": "Exit code: {{exitCode}}",
   "exitInspectMode": "Exit inspect mode",
+  "expand": "Expand",
   "expandLastPrompt": "Expand last prompt",
   "expandPlan": "Expand plan",
   "expandReview": "Expand review",
