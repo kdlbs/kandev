@@ -1745,7 +1745,15 @@ func pluginStyleURLs(rec pluginstore.Record) []string {
 	}
 	urls := make([]string, 0, len(rec.UI.Styles))
 	for _, style := range rec.UI.Styles {
-		urls = append(urls, "/api/plugins/"+rec.ID+"/ui"+style)
+		pathAndQuery, fragment, hasFragment := strings.Cut(style, "#")
+		path, rawQuery, _ := strings.Cut(pathAndQuery, "?")
+		query, _ := url.ParseQuery(rawQuery)
+		query.Set("v", rec.Version)
+		styleURL := "/api/plugins/" + rec.ID + "/ui" + path + "?" + query.Encode()
+		if hasFragment {
+			styleURL += "#" + fragment
+		}
+		urls = append(urls, styleURL)
 	}
 	return urls
 }

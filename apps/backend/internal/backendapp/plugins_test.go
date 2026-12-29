@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -223,8 +224,8 @@ func TestBootActivePluginsPopulatesFromActiveUIPlugins(t *testing.T) {
 	if entry.BundleURL != "/api/plugins/kandev-plugin-hello/bundle?v=1.0.0" {
 		t.Fatalf("entry.BundleURL = %q, want %q", entry.BundleURL, "/api/plugins/kandev-plugin-hello/bundle?v=1.0.0")
 	}
-	if len(entry.StyleURLs) != 1 || entry.StyleURLs[0] != "/api/plugins/kandev-plugin-hello/ui/ui/style.css" {
-		t.Fatalf("entry.StyleURLs = %v, want [/api/plugins/kandev-plugin-hello/ui/ui/style.css]", entry.StyleURLs)
+	if len(entry.StyleURLs) != 1 || entry.StyleURLs[0] != "/api/plugins/kandev-plugin-hello/ui/ui/style.css?v=1.0.0" {
+		t.Fatalf("entry.StyleURLs = %v, want [/api/plugins/kandev-plugin-hello/ui/ui/style.css?v=1.0.0]", entry.StyleURLs)
 	}
 }
 
@@ -323,6 +324,9 @@ func TestBootActivePluginsBundleURLChangesWithVersion(t *testing.T) {
 	repeat := bootActivePlugins(routeParams{
 		services: &Services{Plugins: svc},
 	})
+	if !slices.Equal(repeat[0].StyleURLs, first[0].StyleURLs) {
+		t.Fatalf("repeat StyleURLs = %v, want unchanged %v", repeat[0].StyleURLs, first[0].StyleURLs)
+	}
 	if repeat[0].BundleURL != firstURL {
 		t.Fatalf("repeat BundleURL = %q, want unchanged %q", repeat[0].BundleURL, firstURL)
 	}
@@ -333,6 +337,9 @@ func TestBootActivePluginsBundleURLChangesWithVersion(t *testing.T) {
 	updated := bootActivePlugins(routeParams{
 		services: &Services{Plugins: svc},
 	})
+	if want := []string{"/api/plugins/kandev-plugin-hello/ui/ui/style.css?v=1.0.1"}; !slices.Equal(updated[0].StyleURLs, want) {
+		t.Fatalf("updated StyleURLs = %v, want %v", updated[0].StyleURLs, want)
+	}
 	updatedURL := updated[0].BundleURL
 	if updatedURL == firstURL {
 		t.Fatalf("updated BundleURL = %q, want different from %q after a version bump", updatedURL, firstURL)
