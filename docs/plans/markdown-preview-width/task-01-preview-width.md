@@ -79,6 +79,7 @@ identical across choices, so check the computed maximum too.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6431.json",
     "apps/web/components/settings/markdown-preview-width.test.tsx",
     "apps/web/e2e/helpers/seed-repository-checkout.ts",
     "apps/web/components/review/review-markdown-diff-preview.test.ts",
@@ -165,7 +166,7 @@ identical across choices, so check the computed maximum too.
       "setup": "Compact saved, automatic opening off, Terminal & Editors open with another tab showing a file preview",
       "action": "Find the row through discovery. Select Wide by keyboard or touch, Reset, reselect, reject PATCH once, then retry.",
       "expected": "Reset restores Compact. Failure retains Wide draft and error with Compact still rendered. Retry accepts Wide.",
-      "check": "Verify clean and dirty store updates, omission of unchanged width and a delayed save with a newer draft in hook tests. Run settings specs. Capture dirty, error and retry states. Inspect accessible label, focus, phone target >=44px, wrapping, fixed actions and no page overflow.",
+      "check": "Verify clean and dirty store updates, omission of unchanged width and a delayed save with a newer draft in hook tests, including a newer choice equal to the prior baseline. Run settings specs. Capture dirty, error and retry states. Inspect accessible label, focus, phone target >=44px, wrapping, fixed actions and no page overflow.",
       "surfaces": [
         "desktop/draft",
         "desktop/failure",
@@ -279,6 +280,12 @@ case already passed before the change. The new selector reads its baseline direc
 store. The two Playwright repetitions used separate checkout paths. A disposable same-checkout probe ran the seed and reset twice and confirmed a clean baseline after each cycle. The desktop Review fixture restores the seed checkout before setup and in cleanup.
 Both desktop consumers now measure Full after narrowing, restore the original viewport
 before returning, and attach dimensions through Playwright. The first desktop Settings setup collided with a busy backend port. The rerun and phone suite used E2E_PORT_OFFSET=27. The original log is retained in review/desktop/port-conflict.log. Attempt 2 records the focused reruns.
+
+PR #6431 review reproduced a newer Compact choice disappearing while a Wide save was pending.
+The new hook regression failed before the fix with Wide selected after acknowledgement, then passed
+after the selector retained drafts until the request settled. The four targeted settings test files passed 20 tests; web typecheck and changed-file Oxlint passed.
+Desktop and phone Settings E2E each passed two cases. Documentation validation, spec lint and the PR release highlight validation passed.
+After Prettier formatting, the 20-test settings suite, typecheck and changed-file Oxlint passed again. The full implementation handoff passed with formatting checks. The fix extends the existing save-draft contract to preserve a newer choice equal to the prior baseline.
 
 ```json
 [
@@ -539,7 +546,8 @@ before returning, and attach dimensions through Playwright. The first desktop Se
     "sha256": {
       "~/.cache/kdev-control/runs/width6406/review/revgo6406": "476fef74dde0dcdd22eb551b8be816bb22a50bc61f34479977278d8e033cbf7c",
       "~/.cache/kdev-control/runs/width6406/review/revweb6406": "b7b507659840188df409aa603a685c7ca993833cfb9326295e8f2c15496bfb99",
-      "~/.cache/kdev-control/runs/width6406/review/red6406review": "fc101e39a47ab127f0574b191ad318d116e6e974448ce8811c705523a0cce3ae"
+      "~/.cache/kdev-control/runs/width6406/review/red6406review": "fc101e39a47ab127f0574b191ad318d116e6e974448ce8811c705523a0cce3ae",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/verification.txt": "72884ccf921ffab87a350ca0d6bdb28969c05eee7c9564e7942814eafc1cf644"
     },
     "resolution": "Refreshed the affected checks after the settings synchronization and fixture corrections."
   },
@@ -610,7 +618,10 @@ before returning, and attach dimensions through Playwright. The first desktop Se
       "~/.cache/kdev-control/runs/width6406/review/desktop/retry.png": "e4db9a5efc6354ca3042dd3a4fb4442c88854f5d41cd8d2f87df0e7513f9eaa2",
       "~/.cache/kdev-control/runs/width6406/review/phone/draft.png": "f3f98f4303f7d92ef25a563919b0c896768aa205c7e4baca7bc11db241aa51a4",
       "~/.cache/kdev-control/runs/width6406/review/phone/failure.png": "7c305c2bb6f35fabd0a35735a0599783fcb53d02809997de3003119af2bac4b2",
-      "~/.cache/kdev-control/runs/width6406/review/phone/retry.png": "1520c4ce7943462c6b22f4ce05c4b6437d9914a0f5a87d28360ff5c4406bd0e5"
+      "~/.cache/kdev-control/runs/width6406/review/phone/retry.png": "1520c4ce7943462c6b22f4ce05c4b6437d9914a0f5a87d28360ff5c4406bd0e5",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/verification.txt": "72884ccf921ffab87a350ca0d6bdb28969c05eee7c9564e7942814eafc1cf644",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/desktop-settings.log": "15b659ce4fe8bd83b222749224776fd5a7ec9e4d02ad76e8ec2cc41ea8939ab8",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/mobile-settings.log": "0379eedd8e0c208499a1672bf6e819322c45f7addd5bc94c9534e054558b4c96"
     },
     "resolution": "Refreshed the affected checks after the settings synchronization and fixture corrections."
   },
@@ -765,9 +776,267 @@ before returning, and attach dimensions through Playwright. The first desktop Se
       "~/.cache/kdev-control/runs/width6406/review/phone/review-compact.png": "cfec115173c0f29a367fd6431a078723fdb61ffe451cb0ecd1c2e139b9b9c940",
       "~/.cache/kdev-control/runs/width6406/review/phone/review-wide.png": "cfec115173c0f29a367fd6431a078723fdb61ffe451cb0ecd1c2e139b9b9c940",
       "~/.cache/kdev-control/runs/width6406/review/phone/review-full.png": "cfec115173c0f29a367fd6431a078723fdb61ffe451cb0ecd1c2e139b9b9c940",
-      "~/.cache/kdev-control/runs/width6406/review/phone/review-reloaded.png": "cfec115173c0f29a367fd6431a078723fdb61ffe451cb0ecd1c2e139b9b9c940"
+      "~/.cache/kdev-control/runs/width6406/review/phone/review-reloaded.png": "cfec115173c0f29a367fd6431a078723fdb61ffe451cb0ecd1c2e139b9b9c940",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/verification.txt": "72884ccf921ffab87a350ca0d6bdb28969c05eee7c9564e7942814eafc1cf644"
     },
     "resolution": "Refreshed the affected checks after the settings synchronization and fixture corrections."
+  },
+  {
+    "id": "contract",
+    "attempt": 3,
+    "revision": "be8fb314 + save-race fixup working tree",
+    "digest": "a75f69121637b336f47dc34d49e99558d2bc39e7bda16b0baf692c26b7c78958",
+    "observed": "The current settings regression suite passed 20 tests, including the deferred Wide save followed by Compact selection. Existing Go storage, API and boot coverage remains applicable because the fix changed only frontend draft reconciliation. The PR release highlight validated against the fetched base and current branch head.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/width6406/review/revgo6406",
+      "~/.cache/kdev-control/runs/width6406/review/revweb6406",
+      "~/.cache/kdev-control/runs/width6406/review/red6406review",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/verification.txt"
+    ],
+    "verdict": "pass",
+    "proof_environment": "Local Go and Chromium with Pixel 5 emulation",
+    "simulated_provider": "E2E mock agent",
+    "sha256": {
+      "~/.cache/kdev-control/runs/width6406/review/revgo6406": "476fef74dde0dcdd22eb551b8be816bb22a50bc61f34479977278d8e033cbf7c",
+      "~/.cache/kdev-control/runs/width6406/review/revweb6406": "b7b507659840188df409aa603a685c7ca993833cfb9326295e8f2c15496bfb99",
+      "~/.cache/kdev-control/runs/width6406/review/red6406review": "fc101e39a47ab127f0574b191ad318d116e6e974448ce8811c705523a0cce3ae",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/verification.txt": "f71b9ee9416402c4b47ae6c3d54edd072af6ed09432d16470891e92888d1f606"
+    },
+    "resolution": "Declared and validated the unchanged PR release highlight in the work-order inputs; refreshed evidence remains valid for the same implementation files."
+  },
+  {
+    "id": "settings",
+    "attempt": 3,
+    "revision": "be8fb314 + save-race fixup working tree",
+    "digest": "a75f69121637b336f47dc34d49e99558d2bc39e7bda16b0baf692c26b7c78958",
+    "observed": "The deferred save kept the newer Compact choice selected and dirty against the saved Wide baseline. The unchanged width stayed out of PATCH. Desktop and phone Settings E2E each passed both cases; existing visual captures remain applicable because rendered layout did not change.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/width6406/review/desktop/settings.log",
+      "~/.cache/kdev-control/runs/width6406/review/phone/run.log",
+      "~/.cache/kdev-control/runs/width6406/review/revweb6406",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/verification.txt",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/desktop-settings.log",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/mobile-settings.log"
+    ],
+    "verdict": "pass",
+    "proof_environment": "Local Go and Chromium with Pixel 5 emulation",
+    "simulated_provider": "E2E mock agent",
+    "review": {
+      "desktop/draft": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/draft.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Search leads directly to the selector and Reset is available.",
+        "visual_verdict": "pass",
+        "visual": "Width sits directly below the opening switch with right-aligned controls."
+      },
+      "desktop/failure": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/failure.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry uses the retained Wide draft.",
+        "visual_verdict": "pass",
+        "visual": "Width sits directly below the opening switch with right-aligned controls. Error and retry action remain readable in the footer."
+      },
+      "desktop/retry": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Wide remains selected and the save actions clear.",
+        "visual_verdict": "pass",
+        "visual": "Width sits directly below the opening switch with right-aligned controls."
+      },
+      "phone/draft": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/draft.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Search leads directly to the selector and Reset is available.",
+        "visual_verdict": "pass",
+        "visual": "Label and help stack above the touch selector."
+      },
+      "phone/failure": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/failure.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry uses the retained Wide draft.",
+        "visual_verdict": "pass",
+        "visual": "Label and help stack above the touch selector. Error and retry action remain readable in the footer."
+      },
+      "phone/retry": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Wide remains selected and the save actions clear.",
+        "visual_verdict": "pass",
+        "visual": "Label and help stack above the touch selector."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/width6406/review/desktop/settings.log": "9f27f5eddc07e9ef640fd279a00317f0cfd95371b799b630ee8e16aca8ce919e",
+      "~/.cache/kdev-control/runs/width6406/review/phone/run.log": "3067f29141d14f843a9f18aa1a819c343b513068f7e604fb48e1244544a80808",
+      "~/.cache/kdev-control/runs/width6406/review/revweb6406": "b7b507659840188df409aa603a685c7ca993833cfb9326295e8f2c15496bfb99",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/draft.png": "1e4f4fb30b40d77dd621c57fd38b3f7a9c4b8e9a118c5f7a1365eb05213d42c0",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/failure.png": "5f11ae88c642fc3a269399eea30c954b38a327f24b5ef29329c8bd23e1c96d0e",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/retry.png": "e4db9a5efc6354ca3042dd3a4fb4442c88854f5d41cd8d2f87df0e7513f9eaa2",
+      "~/.cache/kdev-control/runs/width6406/review/phone/draft.png": "f3f98f4303f7d92ef25a563919b0c896768aa205c7e4baca7bc11db241aa51a4",
+      "~/.cache/kdev-control/runs/width6406/review/phone/failure.png": "7c305c2bb6f35fabd0a35735a0599783fcb53d02809997de3003119af2bac4b2",
+      "~/.cache/kdev-control/runs/width6406/review/phone/retry.png": "1520c4ce7943462c6b22f4ce05c4b6437d9914a0f5a87d28360ff5c4406bd0e5",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/verification.txt": "f71b9ee9416402c4b47ae6c3d54edd072af6ed09432d16470891e92888d1f606",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/desktop-settings.log": "15b659ce4fe8bd83b222749224776fd5a7ec9e4d02ad76e8ec2cc41ea8939ab8",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/mobile-settings.log": "0379eedd8e0c208499a1672bf6e819322c45f7addd5bc94c9534e054558b4c96"
+    },
+    "resolution": "Declared and validated the unchanged PR release highlight in the work-order inputs; refreshed evidence remains valid for the same implementation files."
+  },
+  {
+    "id": "live",
+    "attempt": 3,
+    "revision": "be8fb314 + save-race fixup working tree",
+    "digest": "a75f69121637b336f47dc34d49e99558d2bc39e7bda16b0baf692c26b7c78958",
+    "observed": "The fixup changed only Settings draft reconciliation; the File and Review preview width classes and rendering code did not change. Existing desktop and phone live preview checks and measurements remain applicable. Desktop and phone Settings E2E each passed both cases.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/width6406/review/desktop/settings.log",
+      "~/.cache/kdev-control/runs/width6406/review/phone/run.log",
+      "~/.cache/kdev-control/runs/width6406/review/revweb6406",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/repeat.log",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/reuse.log",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/verification.txt"
+    ],
+    "verdict": "pass",
+    "proof_environment": "Local Go and Chromium with Pixel 5 emulation",
+    "simulated_provider": "E2E mock agent",
+    "review": {
+      "desktop/file-compact": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/file-compact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "Long text wraps inside the panel with clear side padding."
+      },
+      "desktop/file-wide": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/file-wide.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "Long text wraps inside the panel with clear side padding."
+      },
+      "desktop/file-full": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/file-full.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "Long text wraps inside the panel with clear side padding."
+      },
+      "desktop/file-reloaded": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/file-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same selection applies when the preview reopens.",
+        "visual_verdict": "pass",
+        "visual": "Long text wraps inside the panel with clear side padding."
+      },
+      "desktop/review-compact": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/review-compact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "The rendered heading stays below the Review toolbar with visible insets. The two sections remain separated."
+      },
+      "desktop/review-wide": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/review-wide.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "The rendered heading stays below the Review toolbar with visible insets. The two sections remain separated."
+      },
+      "desktop/review-full": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/review-full.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "The rendered heading stays below the Review toolbar with visible insets. The two sections remain separated."
+      },
+      "desktop/review-reloaded": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/desktop/review-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same selection applies when the preview reopens.",
+        "visual_verdict": "pass",
+        "visual": "The rendered heading stays below the Review toolbar with visible insets. The two sections remain separated."
+      },
+      "phone/file-compact": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/file-compact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "Long text wraps inside the panel with clear side padding."
+      },
+      "phone/file-wide": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/file-wide.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "Long text wraps inside the panel with clear side padding."
+      },
+      "phone/file-full": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/file-full.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "Long text wraps inside the panel with clear side padding."
+      },
+      "phone/file-reloaded": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/file-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same selection applies when the preview reopens.",
+        "visual_verdict": "pass",
+        "visual": "Long text wraps inside the panel with clear side padding."
+      },
+      "phone/review-compact": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/review-compact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "The rendered heading stays below the Review toolbar with visible insets."
+      },
+      "phone/review-wide": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/review-wide.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "The rendered heading stays below the Review toolbar with visible insets."
+      },
+      "phone/review-full": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/review-full.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open preview reflows on Save without a second width control.",
+        "visual_verdict": "pass",
+        "visual": "The rendered heading stays below the Review toolbar with visible insets."
+      },
+      "phone/review-reloaded": {
+        "capture": "~/.cache/kdev-control/runs/width6406/review/phone/review-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same selection applies when the preview reopens.",
+        "visual_verdict": "pass",
+        "visual": "The rendered heading stays below the Review toolbar with visible insets."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/width6406/review/desktop/settings.log": "9f27f5eddc07e9ef640fd279a00317f0cfd95371b799b630ee8e16aca8ce919e",
+      "~/.cache/kdev-control/runs/width6406/review/phone/run.log": "3067f29141d14f843a9f18aa1a819c343b513068f7e604fb48e1244544a80808",
+      "~/.cache/kdev-control/runs/width6406/review/revweb6406": "b7b507659840188df409aa603a685c7ca993833cfb9326295e8f2c15496bfb99",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/repeat.log": "434c31b6e792c8c7f0ba6b7deec641bcea42d4358b574c83e89588353659713c",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/reuse.log": "c65229c1b146c73382464ae032e39d7718bf583c394c19454b4c5708fbff79a4",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/file-compact.png": "a243ba4396a7af74cea79e3899e5eb82c4083c0c4a753decff6bc718da1fc29c",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/file-wide.png": "e52f876e2a1a449d9a8eff2f0cd0e4fc062c30fa4c18c87473c1832fb219d954",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/file-full.png": "df94f49a8d142221c596f5f315582e434552914539c39a28b6d787541d5b44b6",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/file-reloaded.png": "321828b085e1b884e9321a81907dcf71872badda3424094c0b5908920bc63feb",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/review-compact.png": "903e02849cfe624221c74ed0aea8acb989bef567f077450904a63791f2ae793a",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/review-wide.png": "373cd63caad35f0bff5ca8768fe3e3f732942c3c765acb12fd5c042f32342d21",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/review-full.png": "c4f7217cdc779fd8f716e252f4f8886be32800643b088c0c91ef75f0a2aff22e",
+      "~/.cache/kdev-control/runs/width6406/review/desktop/review-reloaded.png": "521e4d8d83fcd00351b61912eeb10688cefa27b9773e462abfccbcadda166558",
+      "~/.cache/kdev-control/runs/width6406/review/phone/file-compact.png": "0664d04cb62cb32ecdcc90954aa34606382a136bf2638b2a4d79f57e70a8e752",
+      "~/.cache/kdev-control/runs/width6406/review/phone/file-wide.png": "0664d04cb62cb32ecdcc90954aa34606382a136bf2638b2a4d79f57e70a8e752",
+      "~/.cache/kdev-control/runs/width6406/review/phone/file-full.png": "0664d04cb62cb32ecdcc90954aa34606382a136bf2638b2a4d79f57e70a8e752",
+      "~/.cache/kdev-control/runs/width6406/review/phone/file-reloaded.png": "0664d04cb62cb32ecdcc90954aa34606382a136bf2638b2a4d79f57e70a8e752",
+      "~/.cache/kdev-control/runs/width6406/review/phone/review-compact.png": "cfec115173c0f29a367fd6431a078723fdb61ffe451cb0ecd1c2e139b9b9c940",
+      "~/.cache/kdev-control/runs/width6406/review/phone/review-wide.png": "cfec115173c0f29a367fd6431a078723fdb61ffe451cb0ecd1c2e139b9b9c940",
+      "~/.cache/kdev-control/runs/width6406/review/phone/review-full.png": "cfec115173c0f29a367fd6431a078723fdb61ffe451cb0ecd1c2e139b9b9c940",
+      "~/.cache/kdev-control/runs/width6406/review/phone/review-reloaded.png": "cfec115173c0f29a367fd6431a078723fdb61ffe451cb0ecd1c2e139b9b9c940",
+      "~/.cache/kdev-control/runs/pr6431-fixup-final/verification.txt": "f71b9ee9416402c4b47ae6c3d54edd072af6ed09432d16470891e92888d1f606"
+    },
+    "resolution": "Declared and validated the unchanged PR release highlight in the work-order inputs; refreshed evidence remains valid for the same implementation files."
   }
 ]
 ```

@@ -35,8 +35,10 @@ Wrap help and stack the selector on phones. Retain the fixed route actions and f
 Include width in the Editors draft, dirty comparison, revision and Reset. Send changed width
 with the existing user settings PATCH. Use the store as the width baseline. A clean selector follows incoming
 settings immediately. Keep a differing local choice until Reset or a matching saved value.
-Apply the authoritative save response to the store and preserve newer edits. On failure keep the old
-store and baseline, show the existing save error and leave the draft available for retry.
+While a save is pending, retain newer user selections independently of whether they match the
+pre-save baseline. Apply the authoritative response to the store, then compare the retained draft
+with the updated baseline. On failure keep the old store and baseline, show the existing save error
+and leave the draft available for retry.
 
 ## Reactive layout (.2)
 

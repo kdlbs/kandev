@@ -83,7 +83,7 @@ Use chromium and mobile-chrome respectively. See the work order for exact comman
 
 Passed focused Go checks, settings catalog verification, 127 frontend tests, typecheck, localization, changed-file lint and public documentation validation. All three Chromium and three mobile Chrome cases passed. See the work order for measurements, recovery checks and capture references.
 
-The review follow-up passed 19 targeted frontend tests, four Go package checks, typecheck, lint, both desktop Review repetitions, two desktop Settings tests and three mobile cases. A separate disposable checkout returned to its clean baseline on both seed cycles.
+The review follow-up passed 19 targeted frontend tests, four Go package checks, typecheck, lint, both desktop Review repetitions, two desktop Settings tests and three mobile cases. A separate disposable checkout returned to its clean baseline on both seed cycles. PR #6431's save-race fixup passed 20 targeted settings tests, web typecheck, changed-file Oxlint, desktop and phone Settings E2E, documentation validation and spec lint. A Compact draft selected while Wide was saving remained dirty against the new baseline.
 
 ## Risks
 

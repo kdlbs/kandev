@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
     currentUserSettings: {},
     markdownPreviewWidth: "compact",
     setMarkdownPreviewWidth: vi.fn(),
+    setMarkdownPreviewWidthSavePending: vi.fn(),
     baselineMarkdownPreviewWidth: "compact",
     markdownPreviewByDefault: true,
     baselineMarkdownPreviewByDefault: true,

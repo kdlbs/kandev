@@ -24,9 +24,12 @@ function useMarkdownSettings(currentUserSettings: UserSettingsState) {
   const baselineMarkdownPreviewWidth = currentUserSettings.markdownPreviewWidth ?? "compact";
   const [widthDraft, setMarkdownPreviewWidth] =
     useState<UserSettingsState["markdownPreviewWidth"]>();
+  const [isMarkdownPreviewWidthSavePending, setMarkdownPreviewWidthSavePending] = useState(false);
   const markdownPreviewWidth = widthDraft ?? baselineMarkdownPreviewWidth;
   // A matching save response or broadcast makes the selector follow the store again.
-  if (widthDraft === baselineMarkdownPreviewWidth) setMarkdownPreviewWidth(undefined);
+  if (!isMarkdownPreviewWidthSavePending && widthDraft === baselineMarkdownPreviewWidth) {
+    setMarkdownPreviewWidth(undefined);
+  }
   const [markdownPreviewByDefault, setMarkdownPreviewByDefault] = useState(
     () => currentUserSettings.markdownPreviewByDefault ?? true,
   );
@@ -36,6 +39,7 @@ function useMarkdownSettings(currentUserSettings: UserSettingsState) {
   return {
     markdownPreviewWidth,
     setMarkdownPreviewWidth,
+    setMarkdownPreviewWidthSavePending,
     baselineMarkdownPreviewWidth,
     markdownPreviewByDefault,
     setMarkdownPreviewByDefault,
@@ -391,14 +395,19 @@ export function useSaveRequest(state: EditorsSettingsState) {
     }
     payload.markdown_preview_by_default = state.markdownPreviewByDefault;
     const submittedMarkdownPreview = state.markdownPreviewByDefault;
-    const response = await updateUserSettings(payload, { cache: "no-store" });
-    state.setBaselineMarkdownPreviewByDefault(submittedMarkdownPreview);
-    setBaselineDefaultId(defaultEditorId);
-    setBaselineLspAutoStart([...lspAutoStartLanguages]);
-    setBaselineLspAutoInstall([...lspAutoInstallLanguages]);
-    setBaselineLspStatusLocation(lspStatusLocation);
-    setBaselineLspConfigStrings({ ...lspConfigStrings });
-    applySettingsResponseToStore(response, currentUserSettings, setUserSettings);
+    state.setMarkdownPreviewWidthSavePending(true);
+    try {
+      const response = await updateUserSettings(payload, { cache: "no-store" });
+      state.setBaselineMarkdownPreviewByDefault(submittedMarkdownPreview);
+      setBaselineDefaultId(defaultEditorId);
+      setBaselineLspAutoStart([...lspAutoStartLanguages]);
+      setBaselineLspAutoInstall([...lspAutoInstallLanguages]);
+      setBaselineLspStatusLocation(lspStatusLocation);
+      setBaselineLspConfigStrings({ ...lspConfigStrings });
+      applySettingsResponseToStore(response, currentUserSettings, setUserSettings);
+    } finally {
+      state.setMarkdownPreviewWidthSavePending(false);
+    }
   });
 }
 

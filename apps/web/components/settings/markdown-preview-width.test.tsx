@@ -77,3 +77,31 @@ it("omits unchanged width and keeps a newer draft when the submitted width is ac
   expect(result.current.state.markdownPreviewWidth).toBe("full");
   expect(result.current.dirty).toBe(true);
 });
+
+it("keeps a newer width that matches the old baseline while a different width saves", async () => {
+  const { result } = renderHook(useHarness, { wrapper: StateProvider });
+  const pending = Promise.withResolvers<Response>();
+  const send = vi.fn<typeof fetch>().mockReturnValueOnce(pending.promise);
+  vi.stubGlobal("fetch", send);
+  act(() => result.current.state.setMarkdownPreviewWidth("wide"));
+  let saving!: Promise<unknown>;
+  act(() => {
+    saving = result.current.save.run();
+  });
+  expect(JSON.parse(String(send.mock.calls[0][1]?.body))).toHaveProperty(
+    "markdown_preview_width",
+    "wide",
+  );
+  act(() => result.current.state.setMarkdownPreviewWidth("compact"));
+  pending.resolve(
+    Response.json({
+      settings: { markdown_preview_width: "wide", markdown_preview_by_default: true },
+    }),
+  );
+  await act(async () => {
+    await saving;
+  });
+  expect(result.current.state.baselineMarkdownPreviewWidth).toBe("wide");
+  expect(result.current.state.markdownPreviewWidth).toBe("compact");
+  expect(result.current.dirty).toBe(true);
+});
