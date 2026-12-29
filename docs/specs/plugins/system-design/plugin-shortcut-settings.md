@@ -68,6 +68,17 @@ run only while the plugin is active. A disabled or errored plugin therefore
 keeps the editor available without implying that its handler is currently
 registered.
 
+### Inline placement
+
+`shortcutEditor(bindingId)` on the personal settings slot returns a stable ref
+for one parseable declared binding, or null. `useShortcutEditorTargets` accepts
+a mount point only inside the viewed plugin's personal contribution, using the
+same owner check as the installation form. `PluginShortcutsCard` stays mounted
+as the only owner of the draft and save contributor. It portals each placed row
+into its mount point and lists the remaining rows in the card. A placed row
+hides its visible label because the plugin supplies one. The recorder keeps its
+accessible name, and the row registers the same settings target.
+
 ## Data and contracts
 
 `PluginRecord.ui.keybindings` remains the declaration source. The helpers in

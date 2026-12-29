@@ -206,6 +206,15 @@ function useChatPluginComposer(p: {
         p.onSubmit();
         return true;
       },
+      draft: {
+        insertLineBreak: () => {
+          if (!p.inputRef.current) return false;
+          focus();
+          return p.inputRef.current.draft.insertLineBreak();
+        },
+        clear: () => p.inputRef.current?.draft.clear() ?? false,
+        capture: () => p.inputRef.current?.draft.capture() ?? null,
+      },
       ...(store &&
         sessionId && {
           interrupt: (signal: AbortSignal) =>

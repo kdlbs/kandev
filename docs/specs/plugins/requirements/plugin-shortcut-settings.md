@@ -64,6 +64,13 @@ plugin without mixing them into Kandev's core shortcuts.
   the detail page as the single vertical scroll owner, keep recording and
   reset controls touch-usable without horizontal overflow, and complete the
   same save-and-reload outcome as the desktop surface.
+- **AC-PLUGINS-PLUGIN-SHORTCUT-SETTINGS-001.8:** A plugin's personal settings
+  contribution can place the host's editor for a declared binding beside its
+  related options. A placed binding shall keep the same draft, save, conflict
+  warning, and deep-link behavior, and shall not also appear in the shortcut
+  card. The card shall not render when every binding is placed. A binding whose
+  mount point is absent, including on an inactive plugin, shall appear in the
+  card.
 
 ## Out of scope
 

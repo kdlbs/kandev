@@ -159,6 +159,16 @@ export interface PluginComposerCapability {
   insertText(text: string): { status: "inserted" | "ignored" | "unavailable" };
   focus(): { status: "focused" | "unavailable" };
   submit(): Promise<PluginComposerSubmitResult>;
+  /** Inserts one newline at the caret. */
+  insertLineBreak?(): { status: "inserted" | "unavailable" };
+  /**
+   * Reverts the latest change made through this capability. Call it again for
+   * earlier changes. Returns "nothing" when no change is left or the draft was
+   * edited since, so user edits are never overwritten. A send clears the history.
+   */
+  undo?(): { status: "undone" | "nothing" | "unavailable" };
+  /** Empties the draft text and keeps attachments. `undo` restores the text. */
+  clear?(): { status: "cleared" | "nothing" | "unavailable" };
   /** Requests interruption for the current verified turn on supported chat composers. */
   interrupt?(signal: AbortSignal): Promise<PluginComposerInterruptResult>;
 }
@@ -1032,6 +1042,11 @@ export type PluginShortcutLink = {
   onClick(event: PluginShortcutLinkEvent): void;
 };
 
+export type PluginShortcutEditorMount = {
+  /** Stable for each binding across renders. */
+  ref: (node: HTMLDivElement | null) => void;
+};
+
 export type PluginStatusName = "registered" | "active" | "error" | "disabled" | "uninstalled";
 
 /**
@@ -1052,6 +1067,14 @@ export type PluginPersonalSettingsSlotProps = {
   isAdministrator: boolean;
   /** Scoped link and reveal action for a declared shortcut binding. */
   shortcutLink(bindingId: string): PluginShortcutLink | null;
+  /**
+   * Places the host's recorder for one declared binding inside this
+   * contribution. Attach `ref` to an empty div beside your own visible label.
+   * Returns null for a binding the manifest does not declare. Kandev owns the
+   * recorder, its conflict warnings and the Save action. Bindings that are not
+   * placed stay in the separate shortcuts card.
+   */
+  shortcutEditor?(bindingId: string): PluginShortcutEditorMount | null;
 };
 
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */

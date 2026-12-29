@@ -55,6 +55,20 @@ export async function expectTouchControl(locator: Locator, label = "touch contro
   ).toBeGreaterThanOrEqual(44);
 }
 
+/** Shared controls paint a 32px face inside their 44px touch target. */
+export async function expectTouchFace(control: Locator, expectedHeight = 32) {
+  await expectTouchControl(control);
+  const faceHeight = await control.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return (
+      el.getBoundingClientRect().height -
+      parseFloat(style.borderTopWidth) -
+      parseFloat(style.borderBottomWidth)
+    );
+  });
+  expect(Math.abs(faceHeight - expectedHeight)).toBeLessThanOrEqual(PIXEL_TOLERANCE);
+}
+
 /** Check the inset face separately from the interactive border box. */
 export async function expectPhoneAction(button: Locator) {
   await expectTouchSquareControl(button);
