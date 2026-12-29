@@ -106,6 +106,33 @@ from pushing the action column out of the visible table area.
 
 ## Verification results
 
+### PR #6363 session continuity checks
+
+The rebased branch and main shared 22 failing browser cases. All 22 passed
+locally with retries disabled after the corrections. A separate hosted shard
+timed out without a usable log. Hosted verification is still required.
+
+- Recovery and restart. Desktop and phone checks covered read-only resume,
+  delivery cleanup, failed loads and provider-restored settings. Remote Docker
+  resumed the same workspace after stopping the agent and restarting.
+- Ownership and duplicate dispatch. The load-only workflow completed Plan,
+  Implement and Review from their own turns. Send Now released a held prompt.
+  The resumed-turn start check delivered the direct message once.
+- Concurrent work. The nested OpenCode child stayed active after its parent
+  finished and after reload. The load-only workflow kept earlier work alive.
+- Entry paths. The browser checks exercised direct input, automated step
+  prompts and recovery through the real backend. No queue schema changed.
+
+Focused Go checks from `apps/backend`:
+
+```bash
+go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run 'Test(SetWorkflowInvocationID|WorkflowInvocationBindingMode|SessionMCP)' -count=1
+go test -trimpath -tags fts5 ./internal/agentctl/server/adapter/transport/acp ./internal/agent/agents -run 'Test(OpenCode|MockAgent|.*ProviderMCPReplacement)' -count=1
+go test -trimpath -tags fts5 ./internal/persistence ./internal/maintenance ./internal/system/database ./cmd/mock-agent -count=1
+```
+
+### Backup verification
+
 Implementation checks passed on the integrated candidate:
 
 - `go test -trimpath -tags fts5 ./internal/persistence -count=1`

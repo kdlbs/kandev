@@ -746,17 +746,24 @@ func TestSetWorkflowInvocationIDRestoresLoadOnlyAgent(t *testing.T) {
 func TestSetWorkflowInvocationIDKeepsBackgroundWork(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
+		liveLoad   bool
 		result     string
 		probeError string
 		wantReason string
 	}{
 		{name: "live", result: "live", wantReason: models.WorkflowEndpointReasonBackgroundWork},
+		{name: "live child on in-place load", liveLoad: true, result: "live", wantReason: models.WorkflowEndpointReasonBackgroundWork},
 		{name: "unknown", result: "unknown", wantReason: models.WorkflowEndpointReasonUnverified},
 		{name: "probe error", probeError: "probe failed", wantReason: models.WorkflowEndpointReasonUnverified},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mgr, execution, mock, client := newLoadOnlyWorkflowBindingFixture(t, true, false)
 			defer client.Close()
+			if tc.liveLoad {
+				mgr.profileResolver = &restartProfileResolver{profile: &AgentProfileInfo{
+					ProfileID: "profile-1", AgentName: "opencode-acp",
+				}}
+			}
 			mock.replacementProbeResult = tc.result
 			mock.replacementProbeError = tc.probeError
 			execution.setWorkflowInvocationID("previous")
@@ -773,6 +780,21 @@ func TestSetWorkflowInvocationIDKeepsBackgroundWork(t *testing.T) {
 			require.Equal(t, "acp-session-1", execution.ACPSessionID())
 		})
 	}
+}
+
+func TestSetWorkflowInvocationIDKeepsProviderRestoredSettings(t *testing.T) {
+	mgr, execution, mock, client := newLoadOnlyWorkflowBindingFixture(t, true, false)
+	defer client.Close()
+	execution.SessionSettingsProjectionPolicy = SessionSettingsPolicyProviderRestored
+	execution.markWorkflowInvocationAttached("previous")
+	err := mgr.SetWorkflowInvocationID(t.Context(), execution.ID, "next")
+	var unattached *WorkflowEndpointUnattachedError
+	require.ErrorAs(t, err, &unattached)
+	require.Equal(t, models.WorkflowEndpointReasonUnsupported, unattached.Reason)
+	require.Empty(t, mock.getHTTPActions())
+	require.Equal(t, []string{"agent.initialize"}, mock.getWSActions())
+	require.Equal(t, "previous", execution.workflowInvocationAttachedID())
+	require.Empty(t, execution.workflowInvocationIDValue())
 }
 
 func TestSetWorkflowInvocationIDFailedRestore(t *testing.T) {

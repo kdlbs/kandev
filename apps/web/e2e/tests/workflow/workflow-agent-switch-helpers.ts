@@ -20,6 +20,7 @@ export async function createWorkflowAgentProfiles(
   const agentId = getMockAgentId(candidates);
   const envVars: Array<{ key: string; value: string }> = [];
   if (options.connectDuringLoad !== undefined) {
+    envVars.push({ key: "E2E_MOCK_AGENT_LOAD_ONLY", value: "true" });
     envVars.push({
       key: "E2E_MOCK_AGENT_CONNECT_DURING_LOAD",
       value: String(options.connectDuringLoad),
