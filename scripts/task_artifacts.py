@@ -22,12 +22,21 @@ def artifacts_dir():
     return path
 
 
+def owned_child(folder, name):
+    """Return a real directory inside the task folder; refuse links and files."""
+    path = folder / name
+    if path.is_symlink() or (path.exists() and not path.is_dir()):
+        raise ValueError(f"Invalid {ARTIFACTS_ENV} entry: {path}")
+    path.mkdir(mode=0o700, exist_ok=True)
+    return path
+
+
 def runs_root():
     folder = artifacts_dir()
     if folder is None:
         return legacy_runs_root()
     folder.mkdir(mode=0o700, exist_ok=True)
-    return folder / "runs"
+    return owned_child(folder, "runs")
 
 
 def proof_roots():

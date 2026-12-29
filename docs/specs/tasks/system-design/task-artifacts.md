@@ -37,11 +37,21 @@ unset means `~/.cache/kdev-control`; set means an absolute path named
 Anything else is an error. This catches mistakes; it is not a security
 boundary against the agent that owns the process environment.
 
-`runs/` moves under the folder. Proof validators accept both roots. Isolated
-instance homes stay where they are and are removed on stop: their launchers and
-removal guards depend on that location. `start` records its process ID, and a
-later `start` stops an instance whose starter and services are all gone. This
-reclaim is not available on Windows.
+`runs/` and `instances/` move under the folder. Proof validators accept both
+roots. Each output child must be a real directory inside the folder; a link or
+file in its place is an error, so writes cannot leave the task. Isolated
+instances keep their control state and home in `instances/`, and stop removes
+the home as before. The home stays in `/tmp` only for instances started before
+this change, so they can still be stopped. `start` records its process ID, and
+a later `start` stops an instance whose starter and services are all gone. This
+reclaim is not available on Windows. A process is only treated as this user's
+instance when its owner is this user; unreadable processes of this user keep the
+instance.
+
+Long task paths do not break sockets. The LLM proxy's unix socket lives under
+`/run/kandev` or the temp directory, never under the home, and the launcher
+supervisor socket under the home is created only by the launcher, which isolated
+instances bypass by running the backend directly.
 
 ## Cleanup
 

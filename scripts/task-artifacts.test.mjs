@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { abandoned } from "./kdev-control.mjs";
-import { ARTIFACTS_ENV, legacyRunsRoot, runsRoot } from "./task-artifacts.mjs";
+import { ARTIFACTS_ENV, controlRoot, legacyRunsRoot, runsRoot } from "./task-artifacts.mjs";
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "task-artifacts-"));
@@ -27,6 +27,22 @@ test("run output follows the task folder and never falls back when it is invalid
   mkdirSync(join(root, "elsewhere"));
   symlinkSync(join(root, "elsewhere"), folder);
   assert.throws(() => resolve(folder), /Invalid/);
+});
+
+test("output and instance folders refuse links that leave the task folder", (t) => {
+  const root = fixture(t);
+  const folder = join(root, ".kandev-artifacts");
+  const env = { [ARTIFACTS_ENV]: folder };
+  writeFileSync(join(root, ".kandev-workspace.json"), "{}");
+  mkdirSync(join(root, "elsewhere"));
+  assert.equal(controlRoot(env, root), join(folder, "instances"));
+  assert.equal(controlRoot({}, root), join(root, ".cache", "kdev-control"));
+  symlinkSync(join(root, "elsewhere"), join(folder, "runs"));
+  assert.throws(() => runsRoot(env, root), /Invalid/);
+  rmSync(join(folder, "instances"), { recursive: true });
+  symlinkSync(join(root, "elsewhere"), join(folder, "instances"));
+  assert.throws(() => controlRoot(env, root), /Invalid/);
+  assert.deepEqual(readdirSync(join(root, "elsewhere")), []);
 });
 
 test("only an instance with no live starter or service is abandoned", { skip: process.platform === "win32" }, async (t) => {

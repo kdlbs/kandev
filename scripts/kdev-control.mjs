@@ -21,7 +21,7 @@ import { join, sep, delimiter, basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { withContentionRecovery } from "./kdev-verification.mjs";
-import { legacyRunsRoot, runsRoot } from "./task-artifacts.mjs";
+import { controlRoot, legacyRunsRoot, runsRoot } from "./task-artifacts.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const key = createHash("sha256").update(root).digest("hex").slice(0, 16);
@@ -29,12 +29,9 @@ const windows = process.platform === "win32";
 const args = process.argv.slice(2);
 const index = args.indexOf("--instance");
 const name = index < 0 ? "default" : args.splice(index, 2)[1];
-const dir = join(
-  homedir(),
-  ".cache",
-  "kdev-control",
-  name === "default" ? key : key + "-" + name,
-);
+// Inside a task, control state and the isolated home live in the task folder,
+// so archive or delete reclaims them with the task.
+const dir = join(controlRoot(), name === "default" ? key : key + "-" + name);
 const localEnvironment = Object.freeze({
   proof_kind: "local_simulated",
   simulated_provider: true,
@@ -111,6 +108,16 @@ export function ready(workspaces, agents) {
   );
 }
 
+// Homes are created directly inside this instance's folder. Older instances
+// started before that used /tmp, and stay stoppable.
+function isolatedHome(home) {
+  const legacy = /^\/tmp\/kandev-iso-\d+-\w{6}$/.test(home);
+  return (
+    legacy ||
+    (dirname(home) === dir && /^kandev-iso-\d+-\w{6}$/.test(basename(home)))
+  );
+}
+
 function instance() {
   const [home, backend, web, pidfile, logs] = read("instance").split(/\r?\n/);
   if (
@@ -118,7 +125,7 @@ function instance() {
       ? dirname(home) !== homedir() ||
         !/^\.kandev-test-\d+-[a-f0-9]{8}$/.test(basename(home)) ||
         basename(pidfile) !== "kandev-dev-isolated-" + backend + ".pid"
-      : !/^\/tmp\/kandev-iso-\d+-\w{6}$/.test(home)) ||
+      : !isolatedHome(home)) ||
     ![backend, web].every((p) => /^\d+$/.test(p))
   )
     throw Error("Invalid isolated instance metadata");
@@ -194,10 +201,13 @@ function ownerRunning(owner) {
       return true;
     }
   }
+  const uid = process.getuid();
   return readdirSync("/proc")
     .filter((entry) => /^\d+$/.test(entry))
     .some((entry) => {
       try {
+        // Another user's process cannot be an instance started by this user.
+        if (statSync("/proc/" + entry).uid !== uid) return false;
         return readFileSync("/proc/" + entry + "/environ", "utf8")
           .split("\0")
           .includes(marker);
