@@ -10,7 +10,7 @@ owners:
 
 # Completion endpoint reattachment
 
-This extends the [adapter boundary](workflow-completion.md#real-adapter-boundary-and-rollout) for AC-TASKS-STEP-AUTHORITY-001.2. It defines how a reused conversation gets the endpoint for its next routed prompt, and what happens when it cannot. See the [requirements](../requirements/workflow-completion.md) and [plan](../../../plans/load-only-completion-endpoint/plan.md).
+This extends the [adapter boundary](workflow-completion.md#real-adapter-boundary-and-rollout) for AC-TASKS-STEP-AUTHORITY-001.2. It defines how a reused conversation gets the endpoint for its next routed prompt, and what happens when it cannot. See the [requirements](../requirements/workflow-completion.md), [plan](../../../plans/load-only-completion-endpoint/plan.md) and [re-adoption fix plan](../../../plans/readopted-session-capabilities/plan.md).
 
 ## Choosing the path
 
@@ -22,6 +22,17 @@ Use what the client negotiated on this connection, in this order:
 2. Clients that advertise `session/resume` reattach in place. So do clients that advertise `session/load` when the agent declares that a running process accepts it.
 3. Clients that advertise only `session/load` restore the same conversation on a fresh transport process, if the agent declares native restore and a running process does not accept a load. This includes operator-registered ACP agents.
 4. Any other client gets no endpoint. The reason is `unsupported`.
+
+### Capabilities after re-adoption
+
+Unknown capabilities are not declined capabilities. A backend that re-adopts a surviving agent has a new agentctl client that never sent `initialize`, so it must learn them before it chooses a path.
+
+- Read them from the authenticated `GET /api/v1/agent/session` response, which reports what the live adapter negotiated. Do this once, when a routed prompt first needs a path, for every executor that can re-adopt a session.
+- Never send `agent.initialize` to a session that is already running. It opens a second ACP connection on the live agent's standard input and output.
+- Agentctl reads the native conversation ID and the capabilities from one captured adapter. If the adapter, its process generation or its status changes during the read, it omits the capabilities. It never combines values from two adapters.
+- Accept the values only from a running agent whose instance, Kandev session and native conversation match the execution. Also match the incarnation and harness generation when the execution has recorded them. Limit the read to two seconds.
+- If the read fails, does not match, or omits either value, as an older agentctl does, the reason is `unverified`. Keep the capabilities unknown, so that the next attempt reads them again.
+- Use `unsupported` only when the capabilities are known and, with the agent's declared runtime behavior, allow no path.
 
 ## Restart safety on path 3
 
