@@ -76,7 +76,7 @@ func readResourceTree(reader resourceReader, req ResourceTreeRequest) (metrics.R
 	}
 	sort.Slice(processes, func(i, j int) bool { return processes[i].PID < processes[j].PID })
 	basis := "rss"
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == goosWindows {
 		basis = "working_set"
 	}
 	return metrics.ResourceTreeCounters{
@@ -113,7 +113,7 @@ func agentOverhead(
 			overhead[pid] = struct{}{}
 		}
 	}
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == goosWindows {
 		markWindowsAgentChain(owned, req.RootPID, overhead)
 	}
 	return overhead
