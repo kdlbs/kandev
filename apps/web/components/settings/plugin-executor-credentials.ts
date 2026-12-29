@@ -52,6 +52,8 @@ export function pluginCredentialConfig(form: PluginCredentialForm): Record<strin
     primaryNetwork: "",
     primaryGwPriority: "",
     additionalNetworks: [],
+    dockerMemoryLimit: "",
+    dockerMemoryLimitDirty: false,
     dockerTmpSize: "",
     dockerTmpSizeDirty: false,
     dockerLogMaxSize: "",

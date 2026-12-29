@@ -129,6 +129,7 @@ type ContainerConfig struct {
 	// on the launch path rather than held on the manager, because one manager
 	// serves every profile that reaches its daemon.
 	Network            containerNetwork
+	DockerMemoryBytes  int64
 	DockerTmpSizeBytes int64
 	DockerLogMaxSize   string
 	DockerLogMaxFiles  string
@@ -692,6 +693,9 @@ func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context,
 
 	// Calculate resource limits
 	memoryBytes := rt.ResourceLimits.MemoryMB * 1024 * 1024
+	if config.DockerMemoryBytes > 0 {
+		memoryBytes = config.DockerMemoryBytes
+	}
 	cpuQuota := int64(rt.ResourceLimits.CPUCores * 100000) // Docker CPU quota
 
 	containerName := fmt.Sprintf("kandev-agent-%s", config.InstanceID[:8])

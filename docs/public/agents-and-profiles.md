@@ -105,16 +105,17 @@ CLI passthrough requires unified Grok on Linux or macOS and a task with its own 
 ## ACP version negotiation
 
 Kandev negotiates ACP v2 automatically for every eligible structured ACP task
-chat launch on local and worktree executors with ordinary local credentials,
-including managed and user-installed binaries. No operator setting is required.
-Kandev offers v2 without changing the selected executable, arguments,
-installation policy, or optional provider features. A candidate that selects v1
-or returns a recognizable legacy initialization response restarts once on a
-fresh v1 connection before any session operation. An ambiguous handshake fails
-the launch instead of guessing the protocol.
+chat launch on local, worktree, SSH and Remote Docker executors with ordinary
+credentials, including managed and user-installed binaries. Antigravity stays on
+ACP v1 on every executor. No operator setting is required. Kandev offers v2
+without changing the selected executable, arguments, installation policy, or
+optional provider features. A candidate that selects v1 or returns a
+recognizable legacy initialization response restarts once on a fresh v1
+connection before any session operation. An ambiguous handshake fails the launch
+instead of guessing the protocol.
 
-Remote, container, gateway, utility, passthrough, and non-ACP launches keep
-their existing protocol behavior. The former `features.acpV2` toggle and
+Local Docker, Kubernetes, Sprites, plugin, gateway, utility, passthrough, and
+non-ACP launches keep their existing protocol behavior. The former `features.acpV2` toggle and
 `KANDEV_FEATURES_ACP_V2` environment variable have no effect. Remove the
 variable from deployment files; Kandev keeps saved overrides inert.
 

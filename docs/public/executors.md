@@ -91,16 +91,19 @@ The connection test's **Docker daemon** step reports which of three different pr
 
 Choose Remote Docker over a single-node Kubernetes cluster when you want a container per task on one machine and do not otherwise run Kubernetes. Kubernetes covers the same ground and adds resource limits, admission control, and scheduling, but it asks for a storage provisioner, a namespace, RBAC, and a worker image built and pushed to a registry by digest. Remote Docker keeps the Docker executor's Dockerfile-and-build loop, with no registry in the basic case.
 
-## Docker log and temporary storage limits
+<a id="docker-log-and-temporary-storage-limits"></a>
 
-Storage values apply when Kandev creates a Docker container. Existing containers keep their original storage settings when Kandev reconnects.
+## Docker container limits
 
-By default, Kandev does not set a logging driver or rotation options. Docker uses the driver and defaults configured for its daemon. Kandev does not add a `/tmp` mount, so the image keeps its own `/tmp` contents and settings.
+Container limit values apply when Kandev creates a Docker container. Existing containers keep their original limits when Kandev reconnects.
 
-To set limits, open a Local Docker or Remote Docker profile. Enter values in **Storage limits**, then save the profile. Leave a field blank to use Docker or image defaults.
+By default, Kandev uses the selected agent definition's memory limit and does not set a logging driver or rotation options. Docker uses the driver and defaults configured for its daemon. Kandev does not add a `/tmp` mount, so the image keeps its own `/tmp` contents and settings.
+
+To set limits, open a Local Docker or Remote Docker profile. Enter values in **Container limits**, then save the profile. Leave a field blank to use the agent, Docker, or image default.
 
 | Profile field | Example | Effect |
 | --- | --- | --- |
+| Memory limit | `10g` | Sets the container memory limit instead of the selected agent definition's limit. |
 | Temporary storage (`/tmp`) | `2g` | Mounts an executable tmpfs at `/tmp` with mode `1777`, `nosuid`, and `nodev`. |
 | Maximum log file size | `100m` | Sends Docker the `max-size` log option. |
 | Maximum log files | `3` | Sends Docker the `max-file` log option. |
@@ -796,7 +799,7 @@ The daemon connection comes from global Kandev configuration. At present, the cl
 
 Kandev selects the `agentctl` helper that matches the architecture of the agent image: Linux/arm64 for an ARM64 image, otherwise Linux/amd64. The daemon must be able to run the image, natively or with correct emulation. An ARM64 image uses only `KANDEV_AGENTCTL_LINUX_ARM64_BINARY` as a helper override. If you supplied an ARM64 helper through `KANDEV_AGENTCTL_LINUX_AMD64_BINARY` or `KANDEV_AGENTCTL_LINUX_BINARY`, switch to that variable.
 
-Kandev passes each agent definition's CPU and memory limits to Docker. These are agent implementation defaults, not executor-profile controls. Apply additional daemon, cgroup, storage, and network policy outside Kandev when required.
+Kandev passes each agent definition's CPU limit and, unless the Docker profile sets a memory limit, its memory limit to Docker. The memory limit is available in the profile's **Container limits** card; the CPU limit remains an agent implementation default. Apply additional daemon, cgroup, storage, and network policy outside Kandev when required.
 
 </details>
 

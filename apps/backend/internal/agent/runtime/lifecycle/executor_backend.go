@@ -239,6 +239,7 @@ const (
 	MetadataKeyDockerNetwork            = "docker_network"
 	MetadataKeyDockerNetworkGwPriority  = "docker_network_gw_priority"
 	MetadataKeyDockerAdditionalNetworks = "docker_additional_networks"
+	MetadataKeyDockerMemoryLimit        = "docker_memory_limit"
 	MetadataKeyDockerTmpSize            = "docker_tmp_size"
 	MetadataKeyDockerLogMaxSize         = "docker_log_max_size"
 	MetadataKeyDockerLogMaxFiles        = "docker_log_max_files"
@@ -525,6 +526,7 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyDockerNetwork:            true,
 	MetadataKeyDockerNetworkGwPriority:  true,
 	MetadataKeyDockerAdditionalNetworks: true,
+	MetadataKeyDockerMemoryLimit:        true,
 	MetadataKeyDockerTmpSize:            true,
 	MetadataKeyDockerLogMaxSize:         true,
 	MetadataKeyDockerLogMaxFiles:        true,

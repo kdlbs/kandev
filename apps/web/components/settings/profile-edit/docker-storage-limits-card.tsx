@@ -8,6 +8,9 @@ import { SettingsCard } from "@/components/settings/settings-card";
 import { SettingsCardHeader } from "@/components/settings/settings-card-header";
 
 type DockerStorageLimitsCardProps = {
+  dockerMemoryLimit: string;
+  setDockerMemoryLimit: (value: string) => void;
+  baselineDockerMemoryLimit: string;
   dockerTmpSize: string;
   setDockerTmpSize: (value: string) => void;
   baselineDockerTmpSize: string;
@@ -20,6 +23,9 @@ type DockerStorageLimitsCardProps = {
 };
 
 export function DockerStorageLimitsCard({
+  dockerMemoryLimit,
+  setDockerMemoryLimit,
+  baselineDockerMemoryLimit,
   dockerTmpSize,
   setDockerTmpSize,
   baselineDockerTmpSize,
@@ -32,6 +38,7 @@ export function DockerStorageLimitsCard({
 }: DockerStorageLimitsCardProps) {
   const { t } = useTranslation();
   const isDirty =
+    dockerMemoryLimit !== baselineDockerMemoryLimit ||
     dockerTmpSize !== baselineDockerTmpSize ||
     dockerLogMaxSize !== baselineDockerLogMaxSize ||
     dockerLogMaxFiles !== baselineDockerLogMaxFiles;
@@ -43,6 +50,13 @@ export function DockerStorageLimitsCard({
         description={t("executors:dockerStorageLimitsDescription")}
       />
       <CardContent className="space-y-4">
+        <StorageLimitField
+          id="docker-memory-limit"
+          label={t("executors:dockerMemoryLimitLabel")}
+          placeholder={t("executors:dockerMemoryLimitPlaceholder")}
+          value={dockerMemoryLimit}
+          onChange={setDockerMemoryLimit}
+        />
         <StorageLimitField
           id="docker-tmp-size"
           label={t("executors:dockerTmpSizeLabel")}

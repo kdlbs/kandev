@@ -53,6 +53,9 @@ type DockerNetworksFormSlice = {
 };
 
 type DockerStorageFormSlice = {
+  dockerMemoryLimit: string;
+  setDockerMemoryLimit: (value: string) => void;
+  baselineDockerMemoryLimit: string;
   dockerTmpSize: string;
   setDockerTmpSize: (value: string) => void;
   baselineDockerTmpSize: string;
