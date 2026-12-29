@@ -40,3 +40,13 @@ func TestPSResourceCountersSkipsReusedAndMissingProcesses(t *testing.T) {
 		t.Fatal("disk counters must stay unknown")
 	}
 }
+
+func TestMissesUsage(t *testing.T) {
+	entries := map[int]processInfo{1: {PID: 1}, 2: {PID: 2}}
+	if missesUsage(entries, map[int]psUsage{1: {}, 2: {}, 3: {}}) {
+		t.Fatal("every process is measured")
+	}
+	if !missesUsage(entries, map[int]psUsage{1: {}}) {
+		t.Fatal("a process newer than the ps run must be noticed")
+	}
+}

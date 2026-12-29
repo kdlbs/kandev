@@ -47,11 +47,10 @@ func readResourceTree(reader resourceReader, req ResourceTreeRequest) (metrics.R
 	if err != nil {
 		return none, err
 	}
-	inventory, err := resourceProcessInventory()
+	inventory, owned, err := ownedResourceTree(req, start)
 	if err != nil {
 		return none, err
 	}
-	owned := inventory.owned(req.RootPID, start, req.Verified)
 	if len(owned) == 0 {
 		return none, ErrResourceCountersUnavailable
 	}
@@ -86,6 +85,25 @@ func readResourceTree(reader resourceReader, req ResourceTreeRequest) (metrics.R
 		Partial:   true,
 		Processes: processes,
 	}, nil
+}
+
+// ownedResourceTree rescans when the cached table predates the agent.
+func ownedResourceTree(
+	req ResourceTreeRequest,
+	start int64,
+) (resourceInventory, map[int]processInfo, error) {
+	inventory, err := resourceProcessInventory(resourceInventoryMaxAge)
+	if err != nil {
+		return inventory, nil, err
+	}
+	if owned := inventory.owned(req.RootPID, start, req.Verified); len(owned) > 0 {
+		return inventory, owned, nil
+	}
+	inventory, err = resourceProcessInventory(0)
+	if err != nil {
+		return inventory, nil, err
+	}
+	return inventory, inventory.owned(req.RootPID, start, req.Verified), nil
 }
 
 // agentOverhead excludes the launch chain and configured MCP trees from

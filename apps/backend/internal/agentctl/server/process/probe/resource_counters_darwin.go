@@ -44,7 +44,10 @@ func (r darwinResourceReader) readCounters(
 	entries map[int]processInfo,
 	now time.Time,
 ) ([]metrics.ResourceProcessCounters, error) {
-	usage, err := sharedPSUsage()
+	usage, err := sharedPSUsage(resourceInventoryMaxAge)
+	if err == nil && missesUsage(entries, usage) {
+		usage, err = sharedPSUsage(0)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -61,10 +64,11 @@ var psCache struct {
 	usage     map[int]psUsage
 }
 
-func sharedPSUsage() (map[int]psUsage, error) {
+// sharedPSUsage returns a `ps` run no older than maxAge.
+func sharedPSUsage(maxAge time.Duration) (map[int]psUsage, error) {
 	psCache.Lock()
 	defer psCache.Unlock()
-	if time.Since(psCache.sampledAt) < resourceInventoryMaxAge {
+	if time.Since(psCache.sampledAt) < maxAge {
 		return psCache.usage, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), resourcePSTimeout)

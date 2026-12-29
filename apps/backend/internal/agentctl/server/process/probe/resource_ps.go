@@ -56,6 +56,16 @@ func parsePSTime(field string) (float64, bool) {
 	return days*86400 + seconds, true
 }
 
+// missesUsage reports a process that started after the cached `ps` run.
+func missesUsage(entries map[int]processInfo, usage map[int]psUsage) bool {
+	for pid := range entries {
+		if _, ok := usage[pid]; !ok {
+			return true
+		}
+	}
+	return false
+}
+
 // psResourceCounters joins the process table with `ps` usage. Disk counters
 // stay unset because macOS exposes them only through cgo. stillSame rejects a
 // pid that was reused while `ps` ran.

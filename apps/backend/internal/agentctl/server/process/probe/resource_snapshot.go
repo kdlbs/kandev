@@ -95,10 +95,11 @@ var sharedResourceInventory struct {
 	inventory resourceInventory
 }
 
-func resourceProcessInventory() (resourceInventory, error) {
+// resourceProcessInventory returns a scan no older than maxAge.
+func resourceProcessInventory(maxAge time.Duration) (resourceInventory, error) {
 	sharedResourceInventory.Lock()
 	defer sharedResourceInventory.Unlock()
-	if time.Since(sharedResourceInventory.sampledAt) < resourceInventoryMaxAge {
+	if time.Since(sharedResourceInventory.sampledAt) < maxAge {
 		return sharedResourceInventory.inventory, nil
 	}
 	reader := platformProcessTableReader()
