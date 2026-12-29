@@ -1267,7 +1267,11 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 			applySessionProbeFields(out, acp.NewSessionResponse{
 				ConfigOptions: optionsResp.ConfigOptions,
 			}, agentID)
-			return out, nil
+			// Keep the session/new discovery path whenever the options snapshot
+			// lacks model discovery; session/new may expose legacy models/modes.
+			if out.CurrentModelID != "" || len(out.Models) > 0 {
+				return out, nil
+			}
 		}
 		if optionsErr != nil {
 			var reqErr *acp.RequestError

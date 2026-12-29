@@ -2005,7 +2005,7 @@ func (s *Server) handleWSSetSessionTitle(ctx context.Context, msg *ws.Message) *
 		if !ok {
 			return fmt.Errorf("agent does not support session titles")
 		}
-		normalized, err := setter.SetSessionTitle(ctx, req.Title)
+		normalized, err := setter.SetSessionTitle(ctx, req.SessionID, req.Title)
 		if err != nil {
 			return err
 		}

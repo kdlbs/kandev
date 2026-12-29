@@ -272,7 +272,7 @@ func safeRPCError(operation string, err error) error {
 
 // SetSessionTitle forwards an explicit local label to the connected capable
 // agent. It never starts a process and does not emit an echo.
-func (a *Adapter) SetSessionTitle(ctx context.Context, title string) (string, error) {
+func (a *Adapter) SetSessionTitle(ctx context.Context, sessionID, title string) (string, error) {
 	a.mu.Lock()
 	client, session, info, blocked := a.client, a.session, a.info, a.blocked
 	a.mu.Unlock()
@@ -282,8 +282,8 @@ func (a *Adapter) SetSessionTitle(ctx context.Context, title string) (string, er
 	if info.Capabilities == nil || info.Capabilities.Session == nil || info.Capabilities.Session.Title == nil {
 		return "", errors.New("agent does not advertise session.title")
 	}
-	if session == "" {
-		return "", errors.New("no active ACP v2 session")
+	if session == "" || sessionID == "" || string(session) != sessionID {
+		return "", errors.New("ACP v2 session changed before title update")
 	}
 	reply, err := client.SetSessionTitle(ctx, wire.SetSessionTitleRequest{SessionID: session, Title: title})
 	if err != nil {

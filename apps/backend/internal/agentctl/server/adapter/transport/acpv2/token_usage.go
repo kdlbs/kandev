@@ -6,12 +6,15 @@ import (
 	"os"
 	"strings"
 
+	wiresemver "github.com/Masterminds/semver/v3"
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 type tokenCounts struct {
 	input, output, thought, cachedRead, cachedWrite uint64
+	total                                           uint64
+	inputPresent, outputPresent                     bool
 	set                                             bool
 }
 
@@ -24,14 +27,32 @@ func newTurnTokenUsage() *turnTokenUsage {
 	return &turnTokenUsage{direct: make(map[string]*tokenCounts)}
 }
 
+// tokenUsageIntakeEnabled requires a qualified agent and adapter version.
+// Unknown agents or versions retain legacy behavior. The caller must hold a.mu.
 func (a *Adapter) tokenUsageIntakeEnabled() bool {
 	agent := ""
 	if a.cfg != nil {
 		agent = strings.ToLower(strings.TrimSpace(a.cfg.AgentID))
 	}
+	minimum := ""
 	switch agent {
-	case "claude-acp", "codex-acp", "opencode-acp":
+	case "claude-acp":
+		minimum = "0.120.1"
+	case "codex-acp":
+		minimum = "2.18.0"
 	default:
+		return false
+	}
+	version := ""
+	if a.info != nil {
+		version = strings.TrimSpace(a.info.Info.Version)
+	}
+	parsed, err := wiresemver.StrictNewVersion(strings.TrimPrefix(version, "v"))
+	if err != nil {
+		return false
+	}
+	threshold, err := wiresemver.StrictNewVersion(minimum)
+	if err != nil || parsed.LessThan(threshold) {
 		return false
 	}
 	if envDisabled("KANDEV_DISABLE_ACP_V2_TOKEN_USAGE") ||
@@ -67,18 +88,17 @@ func envKey(agent string) string {
 }
 
 func validTokenCounts(u wire.TokenUsageUpdate) (tokenCounts, bool) {
-	var c tokenCounts
-	c.input = u.Usage.TotalTokens
+	if u.Usage.TotalTokens > math.MaxInt64 {
+		return tokenCounts{}, false
+	}
+	c := tokenCounts{total: u.Usage.TotalTokens}
 	if v, ok := u.Usage.InputTokens.Get(); ok {
-		c.input = v
+		c.input, c.inputPresent = v, true
 	} else if u.Usage.InputTokens.IsSet() {
 		return c, false
-	} else {
-		c.input = 0
 	}
 	if v, ok := u.Usage.OutputTokens.Get(); ok {
-		c.output = v
-		c.set = true
+		c.output, c.outputPresent, c.set = v, true, true
 	} else if u.Usage.OutputTokens.IsSet() {
 		return c, false
 	}
@@ -87,7 +107,7 @@ func validTokenCounts(u wire.TokenUsageUpdate) (tokenCounts, bool) {
 	} else if u.Usage.ThoughtTokens.IsSet() {
 		return c, false
 	}
-	if v, ok := u.Usage.ThoughtTokens.Get(); ok && v > c.output && u.Usage.OutputTokens.IsSet() {
+	if c.outputPresent && c.thought > c.output {
 		return c, false
 	}
 	if v, ok := u.Usage.CachedReadTokens.Get(); ok {
@@ -100,16 +120,24 @@ func validTokenCounts(u wire.TokenUsageUpdate) (tokenCounts, bool) {
 	} else if u.Usage.CachedWriteTokens.IsSet() {
 		return c, false
 	}
-	if c.cachedRead > c.input || c.cachedWrite > c.input || c.cachedRead+c.cachedWrite > c.input {
+	if c.inputPresent {
+		if c.cachedRead > c.input || c.cachedWrite > c.input ||
+			c.cachedRead > math.MaxUint64-c.cachedWrite ||
+			c.cachedRead+c.cachedWrite > c.input {
+			return c, false
+		}
+	} else if c.cachedRead > 0 || c.cachedWrite > 0 {
 		return c, false
 	}
-	if u.Usage.InputTokens.IsSet() && u.Usage.OutputTokens.IsSet() {
-		if c.input > math.MaxUint64-c.output || c.input+c.output != u.Usage.TotalTokens {
+	for _, value := range []uint64{c.input, c.output, c.thought, c.cachedRead, c.cachedWrite, c.total} {
+		if value > math.MaxInt64 {
 			return c, false
 		}
 	}
-	if c.input == 0 && c.output == 0 && c.thought == 0 && c.cachedRead == 0 && c.cachedWrite == 0 && !c.set {
-		// totalTokens zero is a valid empty observation
+	if c.inputPresent && c.outputPresent {
+		if c.input > math.MaxUint64-c.output || c.input+c.output != c.total {
+			return c, false
+		}
 	}
 	return c, true
 }
@@ -147,7 +175,9 @@ func (a *Adapter) recordTokenUsageLocked(session wire.SessionID, update *wire.To
 			bucket = &tokenCounts{}
 			byModel[model] = bucket
 		}
-		bucket.add(counts)
+		if !bucket.add(counts) {
+			delete(byModel, model)
+		}
 		return
 	}
 	bucket := a.turn.tokens.direct[model]
@@ -155,89 +185,184 @@ func (a *Adapter) recordTokenUsageLocked(session wire.SessionID, update *wire.To
 		bucket = &tokenCounts{}
 		a.turn.tokens.direct[model] = bucket
 	}
-	bucket.add(counts)
+	if !bucket.add(counts) {
+		delete(a.turn.tokens.direct, model)
+	}
 }
 
-func (c *tokenCounts) add(other tokenCounts) {
-	c.input += other.input
-	c.output += other.output
-	c.thought += other.thought
-	c.cachedRead += other.cachedRead
-	c.cachedWrite += other.cachedWrite
+func addUint64(a, b uint64) (uint64, bool) {
+	if a > math.MaxUint64-b {
+		return 0, false
+	}
+	return a + b, true
+}
+
+func (c *tokenCounts) add(other tokenCounts) bool {
+	values := []struct {
+		dst *uint64
+		src uint64
+	}{
+		{&c.input, other.input},
+		{&c.output, other.output},
+		{&c.thought, other.thought},
+		{&c.cachedRead, other.cachedRead},
+		{&c.cachedWrite, other.cachedWrite},
+		{&c.total, other.total},
+	}
+	for _, value := range values {
+		sum, ok := addUint64(*value.dst, value.src)
+		if !ok || sum > math.MaxInt64 {
+			return false
+		}
+		*value.dst = sum
+	}
+	c.inputPresent = c.inputPresent || other.inputPresent
+	c.outputPresent = c.outputPresent || other.outputPresent
 	c.set = c.set || other.set
+	return true
 }
 
-func codexIdleModel(meta json.RawMessage) (string, bool) {
+func codexQuotaModel(meta json.RawMessage) (model string, hasQuota bool, ambiguous bool) {
 	if len(meta) == 0 {
-		return "", false
+		return "", false, false
 	}
 	var obj map[string]any
 	if err := json.Unmarshal(meta, &obj); err != nil {
-		return "", false
+		return "", false, false
 	}
-	quota, ok := obj["quota"].(map[string]any)
+	rawQuota, present := obj["quota"]
+	if !present || rawQuota == nil {
+		return "", false, false
+	}
+	quota, ok := rawQuota.(map[string]any)
 	if !ok {
-		return "", false
+		return "", true, true
 	}
 	entries, ok := quota["model_usage"].([]any)
 	if !ok || len(entries) != 1 {
-		return "", false
+		return "", true, true
 	}
 	entry, ok := entries[0].(map[string]any)
 	if !ok {
-		return "", false
+		return "", true, true
 	}
-	model, ok := entry["model"].(string)
-	model = strings.TrimSpace(model)
-	if !ok || model == "" {
-		return "", false
+	value, ok := entry["model"].(string)
+	value = strings.TrimSpace(value)
+	if !ok || value == "" {
+		return "", true, true
 	}
-	return model, true
+	return value, true, false
+}
+
+func codexIdleModel(meta json.RawMessage) (string, bool) {
+	model, hasQuota, ambiguous := codexQuotaModel(meta)
+	return model, hasQuota && !ambiguous
 }
 
 func (a *Adapter) turnTokenUsageLocked(turn *promptTurn) (*streams.PromptUsage, string, bool) {
-	if turn == nil || turn.tokens == nil || len(turn.tokens.direct) == 0 {
+	if turn == nil || turn.tokens == nil || (len(turn.tokens.direct) == 0 && len(turn.tokens.child) == 0) {
 		return nil, "", false
 	}
+	models := make(map[string]struct{})
 	var total tokenCounts
-	model := ""
-	priced := true
-	if len(turn.tokens.direct) == 1 {
-		for key, counts := range turn.tokens.direct {
-			model = key
-			total.add(*counts)
+	mergeBuckets := func(buckets map[string]*tokenCounts) bool {
+		for model, counts := range buckets {
+			if counts == nil {
+				continue
+			}
+			if model != "" {
+				models[model] = struct{}{}
+			}
+			if !total.add(*counts) {
+				return false
+			}
 		}
-	} else {
-		priced = false
-		for _, counts := range turn.tokens.direct {
-			total.add(*counts)
+		return true
+	}
+	if !mergeBuckets(turn.tokens.direct) {
+		return nil, "", false
+	}
+	for _, byModel := range turn.tokens.child {
+		if !mergeBuckets(byModel) {
+			return nil, "", false
 		}
 	}
+	if len(models) > 1 || (len(models) == 1 && hasEmptyModel(turn.tokens.direct, turn.tokens.child)) {
+		// Multiple models or mixed model-less/attributed calls remain unpriced.
+		return buildTokenPromptUsage(total, "", false), "", false
+	}
+	model := ""
+	for key := range models {
+		model = key
+	}
 	if model == "" {
-		if a.cfg != nil && a.cfg.AgentID == "codex-acp" && priced {
+		if a.cfg != nil && a.cfg.AgentID == "codex-acp" && !turn.codexModelConflict {
 			if resolved, ok := codexIdleModel(turn.idleMeta); ok {
 				model = resolved
 			} else {
-				priced = false
+				return buildTokenPromptUsage(total, "", false), "", false
 			}
 		} else {
-			priced = false
+			return buildTokenPromptUsage(total, "", false), "", false
+		}
+	} else if a.cfg != nil && a.cfg.AgentID == "codex-acp" {
+		if idleModel, ok := codexIdleModel(turn.idleMeta); ok && idleModel != model {
+			return buildTokenPromptUsage(total, "", false), "", false
 		}
 	}
-	uncached := total.input - total.cachedRead - total.cachedWrite
+	breakdownComplete := total.inputPresent && total.outputPresent
+	if !breakdownComplete {
+		return buildTokenPromptUsage(total, model, false), "", false
+	}
+	return buildTokenPromptUsage(total, model, true), model, true
+}
+
+func hasEmptyModel(direct map[string]*tokenCounts, child map[string]map[string]*tokenCounts) bool {
+	if _, ok := direct[""]; ok {
+		return true
+	}
+	for _, byModel := range child {
+		if _, ok := byModel[""]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func buildTokenPromptUsage(total tokenCounts, model string, priced bool) *streams.PromptUsage {
 	usage := &streams.PromptUsage{
-		InputTokens:         int64(uncached),
-		OutputTokens:        int64(total.output),
-		OutputTokensPresent: total.set || total.output > 0,
-		CachedReadTokens:    int64(total.cachedRead),
-		CachedWriteTokens:   int64(total.cachedWrite),
-		TotalTokens:         int64(uncached + total.cachedRead + total.cachedWrite + total.output),
-		Estimated:           true,
-		PriceSuppressed:     !priced,
+		TotalTokens:     int64(total.total),
+		Estimated:       true,
+		PriceSuppressed: !priced,
 	}
-	if total.thought > 0 {
-		thought := int64(total.thought)
-		usage.ReasoningOutputTokens = &thought
+	if priced {
+		uncached := total.input - total.cachedRead - total.cachedWrite
+		usage.InputTokens = int64(uncached)
+		usage.OutputTokens = int64(total.output)
+		usage.OutputTokensPresent = true
+		usage.CachedReadTokens = int64(total.cachedRead)
+		usage.CachedWriteTokens = int64(total.cachedWrite)
+		if total.thought > 0 {
+			thought := int64(total.thought)
+			usage.ReasoningOutputTokens = &thought
+		}
+	} else if total.inputPresent || total.outputPresent {
+		// Preserve whatever breakdown was observed without inventing missing fields.
+		uncached := uint64(0)
+		if total.inputPresent {
+			uncached = total.input - total.cachedRead - total.cachedWrite
+		}
+		usage.InputTokens = int64(uncached)
+		if total.outputPresent {
+			usage.OutputTokens = int64(total.output)
+			usage.OutputTokensPresent = true
+		}
+		usage.CachedReadTokens = int64(total.cachedRead)
+		usage.CachedWriteTokens = int64(total.cachedWrite)
+		if total.thought > 0 {
+			thought := int64(total.thought)
+			usage.ReasoningOutputTokens = &thought
+		}
 	}
-	return usage, model, priced
+	return usage
 }

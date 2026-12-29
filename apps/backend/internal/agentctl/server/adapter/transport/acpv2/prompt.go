@@ -36,6 +36,8 @@ type promptTurn struct {
 	configurationResult  *streams.ConfigurationCommandResult
 	providerError        *streams.ProviderError
 	idleMeta             json.RawMessage
+	codexModelConflict   bool
+	codexModel           string
 	openCalls            []openToolCall
 	tokens               *turnTokenUsage
 }

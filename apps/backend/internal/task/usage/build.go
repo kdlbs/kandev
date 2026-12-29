@@ -111,6 +111,9 @@ func (w *Writer) buildRow(ctx context.Context, p *usageEventPayload, occurredAt 
 	if !ok {
 		return nil
 	}
+	if usage.PriceSuppressed && usage.TotalTokens > event.TokensTotal && usage.TotalTokens >= 0 {
+		event.TokensTotal = usage.TotalTokens
+	}
 
 	if usage.CounterGapReason != "" {
 		event.CounterGapReason = usage.CounterGapReason

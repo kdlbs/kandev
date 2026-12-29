@@ -183,7 +183,7 @@ type SessionModelStateProvider interface {
 // SessionTitleSetter is an optional interface implemented by adapters whose
 // agent advertises session/set_title support.
 type SessionTitleSetter interface {
-	SetSessionTitle(ctx context.Context, title string) (string, error)
+	SetSessionTitle(ctx context.Context, sessionID, title string) (string, error)
 }
 
 // AuthenticatableAdapter is an optional interface implemented by adapters that

@@ -77,9 +77,6 @@ func (u *usageProjection) apply(update *wire.UsageUpdate) bool {
 			u.sizeSet, u.size = true, value
 		}
 	}
-	if update.Cost.IsSet() || update.CostInvalid {
-		changed = true
-	}
 	if update.Cost.IsSet() {
 		if update.Cost.IsNull() {
 			u.costValid, u.costSubcents, u.costCurrency = false, 0, ""
@@ -114,6 +111,7 @@ func (u *usageProjection) applyCost(cost wire.Cost) {
 	u.costSubcents = subcents
 	u.costCurrency = "USD"
 	u.costPatched = true
+	u.costNeedsGap = false
 }
 
 func (u *usageProjection) state() string {
@@ -690,6 +688,19 @@ func (a *Adapter) observeForeground(update *wire.StateUpdate, batch *eventBatch)
 		return
 	}
 	reason, _ := update.StopReason.Get()
+	if len(update.Meta) > 0 {
+		model, hasQuota, ambiguous := codexQuotaModel(update.Meta)
+		if hasQuota {
+			if ambiguous {
+				turn.codexModelConflict = true
+			} else {
+				if turn.codexModel != "" && turn.codexModel != model {
+					turn.codexModelConflict = true
+				}
+				turn.codexModel = model
+			}
+		}
+	}
 	if update.State == wire.StateIdle && len(update.Meta) > 0 {
 		turn.idleMeta = update.Meta
 	}
@@ -721,10 +732,8 @@ func (a *Adapter) mergeUsage(state *projection, session wire.SessionID, update *
 }
 
 func (a *Adapter) projectUsage(update *wire.UsageUpdate, batch *eventBatch) {
-	if !a.mergeUsage(&a.state, a.session, update) {
-		return
-	}
-	if a.turn == nil {
+	countChanged := a.mergeUsage(&a.state, a.session, update)
+	if a.turn == nil && a.genuinelyIdleForUsageLocked() {
 		if usage := a.state.usage[a.session]; usage != nil && usage.costPatched && usage.costValid {
 			counter := a.sessionUsage[a.session]
 			if counter == nil {
@@ -738,7 +747,18 @@ func (a *Adapter) projectUsage(update *wire.UsageUpdate, batch *eventBatch) {
 			usage.costPatched = false
 		}
 	}
-	a.emitUsageMeasurement(&a.state, a.session, batch)
+	if countChanged {
+		a.emitUsageMeasurement(&a.state, a.session, batch)
+	}
+}
+
+// genuinelyIdleForUsageLocked distinguishes an idle session from an
+// unsolicited agent-started turn, which also has no foreground promptTurn.
+func (a *Adapter) genuinelyIdleForUsageLocked() bool {
+	if a.turn != nil || a.scope != nil {
+		return false
+	}
+	return !a.state.unsolicitedRunning && !a.state.unsolicitedActivity && !a.state.unsolicitedOtherActivity
 }
 
 func (a *Adapter) emitUsageMeasurement(state *projection, session wire.SessionID, batch *eventBatch) {
