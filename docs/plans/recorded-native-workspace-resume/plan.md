@@ -147,6 +147,11 @@ The initial defect regression failed when the request contained only the shared
 repository layout. Specification catalog validation, specification lint and
 `git diff --check` passed on the updated package.
 
+The final run used the change rebased onto `main` at `774ada2d93`, with race
+checks on the five affected packages. Nine tests failed on this macOS host in
+checkout recovery, Sprites transfer and usage history. All nine also fail on a
+clean checkout of that commit. CI on Linux covers them.
+
 ## Risks
 
 - Sessions recorded in the first worktree now reopen there after promotion,

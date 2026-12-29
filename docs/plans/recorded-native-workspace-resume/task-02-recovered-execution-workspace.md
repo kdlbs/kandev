@@ -223,6 +223,51 @@ The focused race checks passed after the adopted sibling correction. Earlier ver
     },
     "verdict": "pass",
     "resolution": "Reran the scenario after the adopted sibling correction."
+  },
+  {
+    "id": "readopted-directory",
+    "attempt": 4,
+    "revision": "00a95579824358e593d585da2c08590c939f5931",
+    "digest": "32a84908e2c057f12fc65a34f5ef719c664f7ee4d9fcba9b38b2d236d213eed4",
+    "observed": "The reconstructed execution and the ACP context reset request used the recorded task root.",
+    "evidence": [
+      ".kandev/native-workspace/verification-pr.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-pr.jsonl": "9ae65bf6fa70ebf58f473095efe01702f1f2ab92034b72aafec0d894d24743b9"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after splitting the resolver for lint limits and rebasing onto main."
+  },
+  {
+    "id": "readopted-first-worktree",
+    "attempt": 4,
+    "revision": "00a95579824358e593d585da2c08590c939f5931",
+    "digest": "32a84908e2c057f12fc65a34f5ef719c664f7ee4d9fcba9b38b2d236d213eed4",
+    "observed": "Recovery used the recorded first worktree.",
+    "evidence": [
+      ".kandev/native-workspace/verification-pr.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-pr.jsonl": "9ae65bf6fa70ebf58f473095efe01702f1f2ab92034b72aafec0d894d24743b9"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after splitting the resolver for lint limits and rebasing onto main."
+  },
+  {
+    "id": "recovery-fallback",
+    "attempt": 4,
+    "revision": "00a95579824358e593d585da2c08590c939f5931",
+    "digest": "32a84908e2c057f12fc65a34f5ef719c664f7ee4d9fcba9b38b2d236d213eed4",
+    "observed": "Recovery preserved the prior path source when no workspace was selected.",
+    "evidence": [
+      ".kandev/native-workspace/verification-pr.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-pr.jsonl": "9ae65bf6fa70ebf58f473095efe01702f1f2ab92034b72aafec0d894d24743b9"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after splitting the resolver for lint limits and rebasing onto main."
   }
 ]
 ```
