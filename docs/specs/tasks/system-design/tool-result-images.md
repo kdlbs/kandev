@@ -25,7 +25,7 @@ The original incident image is approximately 1.87 million base64 characters.
 
 ## Flow
 
-1. The ACP adapter splits typed images into standalone message_chunk events
+1. Each ACP adapter (v1 and v2) uses the shared image helper to split typed images into standalone message_chunk events
    before generic tool-display budgeting can omit binary content. Each image
    receives a stable protocol message ID; backend canonical IDs retain session
    and stream scope.
@@ -53,18 +53,28 @@ The original incident image is approximately 1.87 million base64 characters.
 ## Bounds and failure behavior
 
 Preserve the 1536 KiB tool-display budget and 2 MiB event cap. Standalone
-image envelopes reserve 128 KiB for non-image fields. PNG, JPEG and GIF inline
-images are accepted up to 16 million pixels after full decoding. Actual journal
+image envelopes reserve 128 KiB for non-image fields. PNG, JPEG, GIF and WebP
+inline images are accepted up to 40 million pixels after full decoding. The
+decoded bytes determine the media type. An image above the envelope limit is
+re-encoded as a JPEG, scaled down until it fits, on a white background. Actual journal
 limits are checked again before persistence; a rejected image keeps its message
 identity but has an empty image block, rendered with the existing localized
 preview-unavailable copy. Validate complete
 base64 and supported image MIME before projection. Never truncate binary data
-into an apparently valid image. The incident-sized PNG must pass; explicitly
-reject content above the existing supported image limit with a localized
-unavailable message. Keep successful siblings and tool text. Do not fetch a
+into an apparently valid image. The incident-sized PNG must pass unchanged. Keep successful siblings and tool text. Do not fetch a
 provider URI or depend on savedPath, which can refer to another executor.
 Reuse existing message payload externalization for large retained content.
 Only emit sanitized type/size/reason diagnostics, never image bytes.
+
+## Protocol versions
+
+ACP v2 tool content is cumulative, so each later patch repeats earlier images.
+The v2 adapter records the prompt that opened each tool occurrence and the image
+identities that it delivered. It delivers each image once, under that prompt.
+A settled call that becomes active again is a new occurrence with its own image
+identity, also within one prompt. The restart drops the retained images and raw
+output of the earlier occurrence. Assistant message
+snapshots deliver only the images that earlier chunks did not contain.
 
 ## Compatibility
 
