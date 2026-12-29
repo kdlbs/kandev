@@ -8,7 +8,6 @@ import (
 	"fmt"
 
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -75,7 +74,7 @@ func (r *Repository) recordWorkflowInitialAgentTx(ctx context.Context, tx *sqlx.
 	family, _ := session.AgentProfileSnapshot["agent_name"].(string)
 	// A routed session's snapshot describes the candidate that Dynamic picked.
 	if routeGeneration > 0 {
-		family = agents.DynamicAgentID
+		family = models.DynamicAgentFamily
 	}
 	return r.setWorkflowInitialAgentTx(ctx, tx, taskID, models.WorkflowInitialAgent{AgentName: family, WorkflowStepID: stepID})
 }

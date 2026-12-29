@@ -538,6 +538,10 @@ type WorkflowInitialSessionSnapshot struct {
 	AgentProfileID string `json:"agent_profile_id,omitempty"`
 }
 
+// DynamicAgentFamily is the agent family of a task whose first agent was routed
+// by a Dynamic profile.
+const DynamicAgentFamily = "dynamic"
+
 // WorkflowInitialAgent identifies the family of the first workflow agent that
 // ran on a task and the step the task occupied at that time.
 type WorkflowInitialAgent struct {
