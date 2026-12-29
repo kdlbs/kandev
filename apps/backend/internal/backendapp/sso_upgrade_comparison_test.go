@@ -255,9 +255,8 @@ func compareSSOUpgradeSnapshots(
 	return nil
 }
 
-// compareSSOComparisonTable ignores only the outer kandev_meta version marker
-// row, whose two values are validated explicitly by the caller before this
-// row comparison. Auth and orgunit marker rows stay strict unless a dedicated
+// compareSSOComparisonTable compares kandev_meta after the caller validates the
+// version marker. Auth and orgunit marker rows stay strict unless a dedicated
 // upgrade comparator validates both marker values first.
 func compareSSOComparisonTable(
 	name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation,
@@ -274,7 +273,7 @@ func compareSSOTableWithAdditions(name string, expected, actual ssoTableData, ad
 
 // compareSSOTableWithAdditionsIgnoringSchemaMarkers is reserved for upgrade
 // comparisons that explicitly validate both marker values. Strict rollback
-// comparisons use compareSSOTableWithAdditions so a removed marker row fails.
+// comparisons use compareSSOTableWithAdditions to preserve every metadata row.
 func compareSSOTableWithAdditionsIgnoringSchemaMarkers(
 	name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation,
 ) error {
@@ -385,8 +384,14 @@ func ssoProjectedRows(table string, data ssoTableData, columns []string, ignoreM
 		positions[index] = byName[column]
 	}
 	rows := make([][]ssoCellValue, 0, len(data.Rows))
+	metaKey, hasMetaKey := byName["key"]
 	for _, row := range data.Rows {
 		if ignoreMarkers && ssoIsSchemaVersionRow(table, data.Columns, row) {
+			continue
+		}
+		// The SQLite upgrade backup receipt identifies a local file and timestamp.
+		if ignoreMarkers && table == "kandev_meta" && hasMetaKey &&
+			row[metaKey] == (ssoCellValue{Kind: "string", Value: "pre_migration_backup"}) {
 			continue
 		}
 		projected := make([]ssoCellValue, len(positions))
@@ -668,6 +673,22 @@ func TestSSOUpgradeComparatorRejectsUnapprovedDifferences(t *testing.T) {
 		historical, control := ssoComparisonFixture()
 		control.Tables["tasks"] = appendColumn(control.Tables["tasks"], "title", ssoCellValue{Kind: "string", Value: "changed"})
 		require.ErrorContains(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision), "original rows changed")
+	})
+	t.Run("local upgrade backup receipt", func(t *testing.T) {
+		historical, control := ssoComparisonFixture()
+		meta := control.Tables["kandev_meta"]
+		meta.Rows = append(meta.Rows, []ssoCellValue{
+			{Kind: "string", Value: "pre_migration_backup"}, {Kind: "string", Value: "local receipt"},
+		})
+		control.Tables["kandev_meta"] = meta
+		require.NoError(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision))
+		withoutReceipt := meta
+		withoutReceipt.Rows = meta.Rows[:1]
+		require.ErrorContains(t, compareSSOTableWithAdditions("kandev_meta", withoutReceipt, meta, nil),
+			"original rows changed")
+		meta.Rows[1][0].Value = "unrelated_key"
+		require.ErrorContains(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision),
+			"table kandev_meta original rows changed")
 	})
 	t.Run("startup row changes require matching boot counts", func(t *testing.T) {
 		historical, control := ssoComparisonFixture()
