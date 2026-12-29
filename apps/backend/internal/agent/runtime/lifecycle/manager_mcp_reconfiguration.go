@@ -231,7 +231,13 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	if err != nil {
 		return err
 	}
-	if freshTransport && !client.SupportsSessionResume() {
+	// Reattaching applies saved settings strictly. A conversation recovered
+	// without those settings must keep its provider's choices until relaunch.
+	if execution.sessionSettingsProjectionPolicy() == SessionSettingsPolicyProviderRestored {
+		return &WorkflowEndpointUnattachedError{Reason: models.WorkflowEndpointReasonUnsupported}
+	}
+	// Even an in-place load resets the adapter's tracking of live child jobs.
+	if liveLoad || (freshTransport && !client.SupportsSessionResume()) {
 		probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		result, probeErr := client.ProbeReplacementBackgroundWorkloads(probeCtx, execution.SessionID)
 		cancel()
