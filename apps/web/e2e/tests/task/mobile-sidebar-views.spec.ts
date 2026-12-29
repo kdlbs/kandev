@@ -840,12 +840,15 @@ test.describe("Mobile sidebar — view system", () => {
       .getByText(taskTitle, { exact: true })
       .first()
       .boundingBox();
+    const compactContext = compactRow.getByTestId("mobile-task-workflow-step");
+    await expect(compactContext).toBeVisible();
+    const compactContextBox = await compactContext.boundingBox();
     expect(compactRowBox).not.toBeNull();
     expect(compactTitleBox).not.toBeNull();
+    expect(compactContextBox).not.toBeNull();
     expect(
       Math.abs(
-        compactTitleBox!.y +
-          compactTitleBox!.height / 2 -
+        (compactTitleBox!.y + compactContextBox!.y + compactContextBox!.height) / 2 -
           (compactRowBox!.y + compactRowBox!.height / 2),
       ),
     ).toBeLessThanOrEqual(1);

@@ -66,7 +66,7 @@ test.describe("Mobile sidebar task actions", () => {
     const drawer = testPage.getByRole("dialog", { name: "Tasks" });
     const targetRow = drawer.getByTestId("sidebar-task-item").filter({ hasText: target.title });
     await expect(targetRow).toBeVisible();
-    await expect(targetRow.getByTestId("task-state-waiting-for-input")).toBeVisible();
+    await expect(targetRow.getByTestId("mobile-task-activity")).toHaveText("Question");
     await targetRow.tap();
 
     await expect(drawer).toBeHidden();

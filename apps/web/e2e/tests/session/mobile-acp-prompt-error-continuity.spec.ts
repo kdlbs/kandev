@@ -135,7 +135,7 @@ test("phone: visible per-row task actions expose Dismiss turn error", async ({
     await session.waitForLoad();
     await waitForPromptError(apiClient, fixture.sessionId);
 
-    await openTaskSwitcher(testPage);
+    await openPhoneTaskSwitcher(testPage);
     const row = visibleTaskRow(testPage, fixture.taskTitle);
     await expect(row).toBeVisible();
     const trigger = row.locator("button.mobile-task-actions-button");

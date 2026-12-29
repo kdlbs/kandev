@@ -175,7 +175,9 @@ test.describe("Mobile menu backdrops", () => {
     const menu = testPage.locator('[data-slot="dropdown-menu-content"][data-state="open"]');
     await expectMobileMenuBackdrop(menu);
     await expectMenuBackdropCount(testPage, 1);
-    await drawer.getByRole("heading", { name: "Menu", exact: true }).tap();
+    await drawer.getByTestId("mobile-navigation-workspace-section").tap({
+      position: { x: 0, y: 1 },
+    });
     await expect(menu).toBeHidden();
     await expectMenuBackdropCount(testPage, 0);
     await expect(drawer).toBeVisible();

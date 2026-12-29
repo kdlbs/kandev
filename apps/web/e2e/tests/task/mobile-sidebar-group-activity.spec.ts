@@ -1,6 +1,5 @@
 import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
-import type { Page } from "@playwright/test";
 import { SessionPage } from "../../pages/session-page";
 import {
   expectGroupRing,
@@ -8,16 +7,6 @@ import {
   parentRow,
   seedFinishedParent,
 } from "./sidebar-group-activity-helpers";
-
-async function openMobileTaskSwitcher(page: Page) {
-  await openPhoneTaskSwitcher(page);
-  const context = page.getByTestId("mobile-task-context-drawer");
-  await expect(context).toBeVisible();
-  await context.getByTestId("mobile-context-switch-task").tap();
-  const tasks = page.getByRole("dialog", { name: "Tasks", exact: true });
-  await expect(tasks).toBeVisible();
-  return tasks;
-}
 
 test("the phone task list shows the group activity ring", async ({
   testPage,
@@ -34,7 +23,7 @@ test("the phone task list shows the group activity ring", async ({
   );
   await testPage.goto(`/t/${parentId}`);
   await new SessionPage(testPage).waitForLoad();
-  const initialTasks = await openMobileTaskSwitcher(testPage);
+  const initialTasks = await openPhoneTaskSwitcher(testPage);
 
   const initialRow = parentRow(initialTasks, parentId);
   await expect(initialRow.getByTestId("task-state-turn-finished")).toBeVisible({ timeout: 15_000 });
@@ -46,7 +35,7 @@ test("the phone task list shows the group activity ring", async ({
   expect((await initialRow.boundingBox())!.height).toBe(restingHeight);
   await testPage.reload();
   await new SessionPage(testPage).waitForLoad();
-  const tasks = await openMobileTaskSwitcher(testPage);
+  const tasks = await openPhoneTaskSwitcher(testPage);
   const row = parentRow(tasks, parentId);
   await expectGroupRing(row);
   await prCapture.screenshot("phone-group-activity", {

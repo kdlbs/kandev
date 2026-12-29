@@ -63,11 +63,12 @@ test("phone project drafts survive portrait and landscape resize", async ({
 
     for (const viewport of [
       { width: 844, height: 390 },
+      { width: 844, height: 900 },
       { width: 390, height: 844 },
     ]) {
       await testPage.setViewportSize(viewport);
       form = testPage.getByTestId(
-        viewport.width < 768 ? "agent-project-form-mobile" : "agent-project-form-desktop",
+        viewport.height === 900 ? "agent-project-form-desktop" : "agent-project-form-mobile",
       );
       await expect(form).toBeVisible();
       await expect(form.getByTestId("agent-project-name")).toHaveValue("Rotation keeps this draft");
@@ -171,11 +172,8 @@ test("phone navigation manages Agent Projects and opens shared context in coordi
     const editForm = testPage.getByTestId("agent-project-form-mobile");
     await editForm.getByTestId("agent-project-name").fill(`${projectName} edited`);
     await testPage.setViewportSize({ width: 844, height: 390 });
-    const landscapeEditForm = testPage.getByTestId("agent-project-form-desktop");
-    await expect(landscapeEditForm).toBeVisible();
-    await expect(landscapeEditForm.getByTestId("agent-project-name")).toHaveValue(
-      `${projectName} edited`,
-    );
+    await expect(editForm).toBeVisible();
+    await expect(editForm.getByTestId("agent-project-name")).toHaveValue(`${projectName} edited`);
     await testPage.setViewportSize({ width: 390, height: 844 });
     await expect(editForm).toBeVisible();
     await expect(editForm.getByTestId("agent-project-name")).toHaveValue(`${projectName} edited`);
@@ -192,9 +190,7 @@ test("phone navigation manages Agent Projects and opens shared context in coordi
       .poll(async () => (await apiClient.listTaskSessions(project.main_task_id)).sessions.length)
       .toBe(1);
     await switchMobileTaskView(testPage, "Chat");
-    await openPhoneTaskContext(testPage);
-    const sessionsDrawer = testPage.getByRole("dialog").filter({ hasText: "Sessions" });
-    await expect(sessionsDrawer).toBeVisible();
+    const sessionsDrawer = await openPhoneTaskContext(testPage);
     await settleProjectSurface(sessionsDrawer);
     await sessionsDrawer.getByTestId("mobile-launch-session").tap();
     const launchDialog = coordinator.newSessionDialog();

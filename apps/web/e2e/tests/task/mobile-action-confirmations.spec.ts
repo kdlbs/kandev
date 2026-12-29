@@ -146,8 +146,8 @@ for (const presentation of presentations) {
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
     await expect(testPage.locator("html")).toHaveAttribute("lang", presentation.locale);
-    await openPhoneTaskSwitcher(testPage);
-    const row = testPage
+    const switcher = await openPhoneTaskSwitcher(testPage);
+    const row = switcher
       .getByTestId("mobile-task-switcher-list")
       .getByTestId("sidebar-task-item")
       .filter({ hasText: target.title });

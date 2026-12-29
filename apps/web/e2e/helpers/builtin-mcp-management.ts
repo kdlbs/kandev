@@ -7,6 +7,7 @@ import type { SeedData } from "../fixtures/test-base";
 import type { BuiltinMCPManagementView } from "@/lib/types/builtin-mcp";
 import { SessionPage } from "../pages/session-page";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
+import { closePhoneTaskCreationOptions, openPhoneTaskCreationOptions } from "./create-task-dialog";
 
 export async function builtinView(
   api: ApiClient,
@@ -194,11 +195,17 @@ async function checkBuiltinTaskReopen(page: Page, api: ApiClient, taskId: string
   await expect(page.getByTestId("builtin-mcp-choice-configuration")).toContainText("On");
 }
 
+async function openCreationAdvanced(page: Page, dialog: Locator, touch: boolean) {
+  if (touch) return openPhoneTaskCreationOptions(page);
+  await activate(dialog.getByTestId("task-create-advanced-settings-trigger"), false);
+  return dialog;
+}
+
 async function openCreationMCP(page: Page, dialog: Locator, touch: boolean) {
   await expect(dialog.getByTestId("task-create-builtin-packages")).toBeHidden();
-  await activate(dialog.getByTestId("task-create-advanced-settings-trigger"), touch);
-  await expect(dialog.getByTestId("task-create-builtin-packages")).toBeHidden();
-  const trigger = dialog.getByTestId("task-create-mcp-select");
+  const advanced = await openCreationAdvanced(page, dialog, touch);
+  await expect(advanced.getByTestId("task-create-builtin-packages")).toBeHidden();
+  const trigger = advanced.getByTestId("task-create-mcp-select");
   await activate(trigger, touch);
   const options = page.getByTestId("task-create-mcp-options");
   const packages = options.getByTestId("task-create-builtin-packages");
@@ -239,6 +246,7 @@ async function closeCreationMCP(page: Page, options: Locator, touch: boolean) {
   if (touch) await options.getByRole("button", { name: "Close", exact: true }).tap();
   else await page.keyboard.press("Escape");
   await expect(options).toBeHidden();
+  if (touch) await closePhoneTaskCreationOptions(page.getByTestId("task-create-mobile-options"));
 }
 
 export async function checkBuiltinCreationLoading(page: Page, touch: boolean) {
@@ -261,8 +269,8 @@ export async function checkBuiltinCreationLoading(page: Page, touch: boolean) {
     await activate(create, touch);
     await received.promise;
     const dialog = page.getByTestId("create-task-dialog");
-    await activate(dialog.getByTestId("task-create-advanced-settings-trigger"), touch);
-    const trigger = dialog.getByTestId("task-create-mcp-select");
+    const advanced = await openCreationAdvanced(page, dialog, touch);
+    const trigger = advanced.getByTestId("task-create-mcp-select");
     await expect(trigger).toBeEnabled();
     await activate(trigger, touch);
     const options = page.getByTestId("task-create-mcp-options");
@@ -307,7 +315,7 @@ export async function checkBuiltinCreation(page: Page, api: ApiClient, touch: bo
     path: test.info().outputPath(`list-new-task-${touch ? "phone" : "desktop"}.png`),
   });
   await closeCreationMCP(page, options, touch);
-  await activate(dialog.getByTestId("task-create-advanced-settings-trigger"), touch);
+  if (!touch) await activate(dialog.getByTestId("task-create-advanced-settings-trigger"), false);
   const reopened = await openCreationMCP(page, dialog, touch);
   await activate(reopened.packages.getByTestId("builtin-mcp-package-configuration"), touch);
   await expect(reopened.packages.getByTestId("builtin-mcp-choice-configuration")).toContainText(
@@ -317,7 +325,7 @@ export async function checkBuiltinCreation(page: Page, api: ApiClient, touch: bo
   const created = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
-      /\/api\/v1\/tasks$/.test(new URL(response.url()).pathname),
+      new URL(response.url()).pathname.endsWith("/api/v1/tasks"),
   );
   await activate(dialog.getByTestId("submit-start-agent"), touch);
   const response = await created;

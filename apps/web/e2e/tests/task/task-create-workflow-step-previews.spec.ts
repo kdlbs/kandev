@@ -43,7 +43,7 @@ test("loads every workflow preview from a task page and retries one failed row",
     "**/api/v1/workflows/" + scenario.review.id + "/workflow/steps",
     async (route) => {
       reviewAttempts += 1;
-      if (reviewAttempts === 1) {
+      if (reviewAttempts <= 2) {
         await route.fulfill({
           status: 503,
           contentType: "application/json",
@@ -88,7 +88,17 @@ test("loads every workflow preview from a task page and retries one failed row",
 
     const retry = testPage.getByTestId("workflow-preview-retry-" + scenario.review.id);
     await expect(retry).toBeVisible();
+    await retry.scrollIntoViewIfNeeded();
+    const wideRetryBox = await retry.boundingBox();
+    if (!wideRetryBox) throw new Error("Workflow retry has no wide layout box");
+    expect(await testPage.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(true);
+    expect(wideRetryBox.height).toBe(28);
+
     await testPage.setViewportSize({ width: 640, height: 720 });
+    await expect(workflowSelector).toHaveAttribute("aria-expanded", "false");
+    const narrowReviewResponse = workflowStepsResponse(testPage, scenario.review.id);
+    await workflowSelector.click();
+    expect((await narrowReviewResponse).status()).toBe(503);
     const optionList = testPage.getByTestId("workflow-selector-option-list");
     await optionList.evaluate((element) => {
       element.scrollTop = 0;
@@ -106,15 +116,6 @@ test("loads every workflow preview from a task page and retries one failed row",
     expect(narrowRetryBox.height).toBeGreaterThanOrEqual(44);
     expect(narrowRetryBox.height).toBeLessThan(48);
 
-    await testPage.setViewportSize({ width: 1280, height: 900 });
-    await retry.scrollIntoViewIfNeeded();
-    const wideRetryBox = await retry.boundingBox();
-    if (!wideRetryBox) throw new Error("Workflow retry has no wide layout box");
-    expect(await testPage.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(true);
-    expect(wideRetryBox.height).toBe(28);
-
-    await testPage.setViewportSize({ width: 640, height: 720 });
-    await retry.scrollIntoViewIfNeeded();
     const retryResponse = workflowStepsResponse(testPage, scenario.review.id);
     const reviewOption = testPage.getByTestId("workflow-option-select-" + scenario.review.id);
     await retry.focus();

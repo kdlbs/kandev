@@ -55,7 +55,10 @@ export async function phoneTaskCreationAction(
   );
   if (await directButton.isVisible()) return directButton;
   await dialog.getByTestId("submit-start-agent-chevron")[action]();
-  return dialog.getByTestId(mode === "plan" ? "submit-plan-mode" : "submit-create-without-agent");
+  const menu = dialog.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await waitForFiniteAnimations(menu);
+  return menu.getByTestId(mode === "plan" ? "submit-plan-mode" : "submit-create-without-agent");
 }
 
 export async function openPhoneTaskCreationOptions(page: Page) {

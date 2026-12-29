@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, memo, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  memo,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useTaskSheetSelectionController } from "./task-sheet-selection-context";
 export { useTaskSheetSelectionController } from "./task-sheet-selection-context";
 import type { TaskSheetSelectionController } from "./session-task-switcher-sheet-selection";
@@ -28,6 +36,7 @@ type SessionTaskSwitcherSheetProps = {
   presentation?: "sheet" | "drawer";
   navigate?: (taskId: string, sessionId?: string) => void;
   onCloseAutoFocus?: (event: Event) => void;
+  focusReturnRef?: RefObject<HTMLElement | null>;
   renderInline?: (body: ReactNode) => ReactNode;
   showInlineNewTask?: boolean;
   showInlineHeader?: boolean;
@@ -132,6 +141,7 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
   presentation = "sheet",
   navigate,
   onCloseAutoFocus,
+  focusReturnRef,
   renderInline,
   showInlineNewTask,
   showInlineHeader = true,
@@ -208,7 +218,7 @@ export const SessionTaskSwitcherSheet = memo(function SessionTaskSwitcherSheet({
       />
       <SessionTaskSwitcherDialogHost
         presentation={presentation}
-        opener={opener}
+        opener={focusReturnRef ?? opener}
         dialogOpen={dialogOpen}
         onDialogOpenChange={setDialogOpen}
         workspaceId={workspaceId}

@@ -72,7 +72,7 @@ test("phone workflow groups retain hierarchy, touch controls, and child navigati
     for (const width of [360, 393, 767]) {
       await testPage.setViewportSize({ width, height: 851 });
       await header.scrollIntoViewIfNeeded();
-      await expectWorkflowGroupHierarchy(group);
+      await expectWorkflowGroupHierarchy(group, 12);
       await expectTouchControl(header);
       const action = group
         .getByTestId("sidebar-task-item")

@@ -85,7 +85,7 @@ test.describe("Mobile task status summary", () => {
       type: "clarification_request",
       content: "Choose a mobile-safe approach",
     });
-    await expect(targetRow.getByTestId("task-state-waiting-for-input")).toBeVisible({
+    await expect(targetRow.getByTestId("mobile-task-activity")).toHaveText("Question", {
       timeout: 15_000,
     });
 

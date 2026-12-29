@@ -14,7 +14,7 @@ export async function openPhoneTaskContext(page: Page, action: PointerAction = "
 export async function openPhoneTaskSwitcher(page: Page, action: PointerAction = "tap") {
   const context = await openPhoneTaskContext(page, action);
   await context.getByTestId("mobile-context-switch-task")[action]();
-  const switcher = page.getByRole("dialog", { name: "Tasks", exact: true });
+  const switcher = page.getByTestId("mobile-task-switcher-drawer");
   await expect(switcher).toBeVisible();
   await waitForFiniteAnimations(switcher);
   return switcher;
