@@ -1436,16 +1436,30 @@ running its agent does not count. The step where that agent first ran always use
 its normal agent, even on return. Tasks started before Kandev recorded the
 initial family ignore rules. Dynamic counts as its own family.
 
-Remove explicit session targets and conditional session options before adding
-rules. If a selected profile is unavailable, edit or remove the rule. A
+Choose an agent instead of a conversation, and remove agent overrides, before
+adding rules. If a selected profile is unavailable, edit or remove the rule. A
 disabled profile can still resume an existing session. Import skips unmatched
 rules with a warning. Repository sync leaves the affected workflow unchanged.
 
-### Review step settings at a glance
+### Read and edit steps at a glance
 
-A step's panel lists its agent overrides below the agent selector. The
-**Step settings** row names each setting that differs from the default. Select
-one to open the group that contains it.
+Each step card shows its agent, whether it starts automatically, and its changed
+settings. Arrows show where tasks move and what triggers each move. On a phone,
+the cards are stacked and list other moves as text.
+
+- Select a card to edit its step.
+- Select the step name to rename it.
+- Select **Start step** beside the name to create new tasks in that step.
+- Select **Add option** under **Step settings** to change a default. The list
+  shows only options that the step uses. Remove an option to restore its default.
+- Agent overrides appear below the agent selector. Select **Edit** to change them.
+
+### Continue the conversation of an earlier step
+
+Open the agent selector and choose a step under **Continue a conversation**. You
+can choose any earlier step that starts its own conversation, including one that
+uses the default agent or agent rules. For example, let **Review** use a rule to
+pick another agent, then let **Fix** continue **In Progress**.
 
 ### Queue and session limits
 

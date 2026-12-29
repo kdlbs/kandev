@@ -2,6 +2,7 @@
 status: active
 system: tasks
 created: 2026-12-28
+updated: 2026-12-29
 owners:
   - kandev
 ---
@@ -85,6 +86,9 @@ definitions and step recipient selection. The agents system owns the profiles.
   profiles shall keep the rules its steps had when they were pinned. Later rule
   edits shall apply to tasks that are not pinned and to steps added afterwards.
   Moving a pinned task to another workflow shall record that workflow's rules.
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-001.11:** An agent on the task's first
+  step shall be able to signal that the step is complete, whether or not that
+  step has rules.
 
 ### REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-002: Configure agent rules
 
@@ -133,23 +137,42 @@ definitions and step recipient selection. The agents system owns the profiles.
 
 ### REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-004: Show customized step settings
 
-**Intent:** Authors can review a step without opening each settings group.
+**Intent:** Authors can review a step without opening settings groups.
 
 #### Acceptance criteria
 
 - **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-004.1:** While a step has agent overrides, its
   panel shall list each agent family and the settings it receives next to the
-  agent choice, without expanding step settings.
-- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-004.2:** The collapsed step settings shall name every
-  setting in them that differs from a new step, or state that all are defaults.
-  Each settings group shall show its own customized settings or its default state.
-- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-004.3:** Selecting an override summary or a named
-  setting shall open the group that owns it and move focus there. Summaries shall
-  stay available in read-only workflows and shall not change any setting.
-- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-004.4:** The workflow overview shall mark steps that
-  have agent overrides or agent rules.
-- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-004.5:** The summaries shall meet the keyboard, touch
-  target, and overflow requirements of AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-002.5.
+  agent choice.
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-004.2:** Step settings shall list only the options
+  that differ from a new step, each with its controls, or state that all are defaults.
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-004.3:** One searchable menu shall offer the options
+  that the step does not use and that can apply to it. Adding an option shall give it a
+  working value, and removing an option shall restore its default.
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-004.4:** Each step in the workflow overview shall show
+  its agent, whether it starts automatically, and its customized settings as text.
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-004.5:** Step settings and the overview shall meet the
+  keyboard, touch target, overflow, and read-only requirements of
+  AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-002.5.
+
+### REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-005: Read and edit the workflow as a flow
+
+**Intent:** Authors can see where tasks go and change common step properties in place.
+
+#### Acceptance criteria
+
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-005.1:** The overview shall show every configured move
+  between steps with its trigger, including moves backward and past the next step. A step
+  without a move to the next step shall read as manual.
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-005.2:** On phones, the overview shall stack the steps
+  and describe other moves as text. Selecting a step shall bring its settings into view.
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-005.3:** Selecting the step name shall edit it in place.
+  Enter shall keep the change, Escape shall discard it, and focus shall return to the name.
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-005.4:** The step header shall let an author make the
+  step the start step, following [start selection](workflow-start-selection.md).
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-005.5:** Moves shall be edited in one list that names
+  each trigger and destination. An author shall be able to change the trigger of a move
+  without recreating it.
 
 ## Out of scope
 
@@ -159,7 +182,6 @@ definitions and step recipient selection. The agents system owns the profiles.
 - Rules for workflow defaults, code-review actions, or Office participants.
 - Evaluating rules in the task creation dialog, whose previews keep showing
   each step's normal agent.
-- Using a step without a fixed profile as an earlier-step session target.
 
 ## Related contracts
 

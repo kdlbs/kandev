@@ -128,9 +128,9 @@ See [UI-05 and UI-06 in the plan](plan.md#ui-05-customized-settings-desktop).
     "apps/web/components/settings/workflow-step-agent-rules.test.tsx",
     "apps/web/components/settings/workflow-step-agent-rules.tsx",
     "apps/web/components/settings/workflow-step-rules-editor.tsx",
-    "apps/web/components/settings/workflow-step-settings-accordion.tsx",
-    "apps/web/components/settings/workflow-step-summary.test.tsx",
-    "apps/web/components/settings/workflow-step-summary.tsx",
+    "apps/web/components/settings/workflow-step-options-section.tsx",
+    "apps/web/components/settings/workflow-step-options-section.test.tsx",
+    "apps/web/components/settings/workflow-step-overrides.tsx",
     "apps/web/components/step-capability-icons.tsx",
     "apps/web/components/task/workflow-move-preview.tsx",
     "apps/web/e2e/tests/workflow/mobile-workflow-conditional-agent.spec.ts",
@@ -219,8 +219,8 @@ See [UI-05 and UI-06 in the plan](plan.md#ui-05-customized-settings-desktop).
       ],
       "owner": "04-initial-run-and-step-summary",
       "setup": "steps with no, some and every customized setting, and each kind of conflict",
-      "action": "render the panel and select summaries",
-      "expected": "every visible customization is named, selection opens and focuses its group, and conflicts give their reason",
+      "action": "render the panel, then edit and remove settings",
+      "expected": "every customization is listed, defaults are stated, and conflicts give their reason",
       "check": "vitest",
       "surfaces": []
     },
@@ -236,8 +236,8 @@ See [UI-05 and UI-06 in the plan](plan.md#ui-05-customized-settings-desktop).
       ],
       "owner": "04-initial-run-and-step-summary",
       "setup": "a step with an override, plan mode and a task limit",
-      "action": "read the panel, then open groups from a setting and from the summary",
-      "expected": "the summary and settings are readable, selection opens the group, phone targets are at least 44 pixels and nothing overflows",
+      "action": "read the panel, then open the override editor from its summary",
+      "expected": "the overrides and settings are readable, Edit opens the override editor, phone targets are at least 44 pixels and nothing overflows",
       "check": "managed Playwright, chromium and mobile-chrome",
       "surfaces": [
         "desktop/summary",
@@ -257,7 +257,7 @@ See [UI-05 and UI-06 in the plan](plan.md#ui-05-customized-settings-desktop).
 (cd apps/backend && go test -trimpath ./internal/task/repository/sqlite -run 'WorkflowInitialAgent|AgentRule')
 (cd apps/backend && go test -trimpath ./internal/orchestrator -run 'AgentRule')
 (cd apps/backend && go run ./cmd/sqlguard ./internal && go test -race -trimpath ./internal/persistence/storeconformance -count=1)
-(cd apps/web && pnpm exec vitest run components/settings/workflow-step-summary.test.tsx components/settings/workflow-step-agent-rules.test.tsx components/settings/workflow-step-agent-profile-selector.test.tsx)
+(cd apps/web && pnpm exec vitest run components/settings/workflow-step-options-section.test.tsx components/settings/workflow-step-agent-rules.test.tsx components/settings/workflow-step-agent-profile-selector.test.tsx)
 (cd apps/web && pnpm run i18n:check && pnpm run typecheck)
 (cd apps/web && pnpm e2e:run --project chromium tests/workflow/workflow-conditional-agent.spec.ts tests/workflow/workflow-conditional-agent-initial.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/workflow/mobile-workflow-conditional-agent.spec.ts)
@@ -290,9 +290,9 @@ Set `KANDEV_TEST_POSTGRES_DSN` to include the PostgreSQL variant.
 - `apps/web/components/settings/workflow-step-agent-rules.test.tsx`
 - `apps/web/components/settings/workflow-step-agent-rules.tsx`
 - `apps/web/components/settings/workflow-step-rules-editor.tsx`
-- `apps/web/components/settings/workflow-step-settings-accordion.tsx`
-- `apps/web/components/settings/workflow-step-summary.test.tsx`
-- `apps/web/components/settings/workflow-step-summary.tsx`
+- `apps/web/components/settings/workflow-step-options-section.tsx`
+- `apps/web/components/settings/workflow-step-options-section.test.tsx`
+- `apps/web/components/settings/workflow-step-overrides.tsx`
 - `apps/web/components/step-capability-icons.tsx`
 - `apps/web/e2e/tests/workflow/mobile-workflow-conditional-agent.spec.ts`
 - `apps/web/e2e/tests/workflow/workflow-conditional-agent-helpers.ts`

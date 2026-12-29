@@ -6,6 +6,7 @@ requirements:
   - REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-002
   - REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-003
   - REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-004
+  - REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-005
 ---
 
 # Conditional workflow step agent design
@@ -23,7 +24,8 @@ Session reuse, retirement and launch retain their existing policies. Entry also 
 | `REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-001` | [Initial agent](#initial-agent), [Resolution](#resolution), [Eligibility](#eligibility), [Failure and recovery](#failure-and-recovery) |
 | `REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-002` | [Rule contract](#rule-contract), [Editor](#editor) |
 | `REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-003` | [Portability](#portability) |
-| `REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-004` | [Step summary](#step-summary) |
+| `REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-004` | [Step settings](#step-settings) |
+| `REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-005` | [Workflow overview](#workflow-overview), [Step header and moves](#step-header-and-moves) |
 
 ## Rule contract
 
@@ -79,7 +81,9 @@ ignores separately opened tabs.
 
 - `agent_name` is the logical family from the session's profile snapshot. It
   stays stable after profile deletion. A Dynamic profile records the Dynamic
-  family, not its routed candidate.
+  family, not its routed candidate. Routing replaces the session's profile
+  snapshot with the candidate, so a session with a route generation above zero
+  records Dynamic.
 - `workflow_step_id` is the task's step in that transaction. It is empty when the
   agent ran outside a workflow.
 
@@ -152,7 +156,7 @@ These readers must use it or the shared helper:
 | `previewStepAgentProfile` | Same result with read-only initial-session lookup |
 | `completingEntryKeepsCurrentSession` | Ignore the declaration unless a rule matches |
 | `workflowReviewProfileID` | Resolve for the task instead of reading `step.AgentProfileID` |
-| `workflowStepRequiresSessionOwner` (MCP) | A step with rules requires an owner |
+| `workflowStepRequiresSessionOwner` (MCP) | A step with rules requires an owner, except the first step or an unknown initial agent, where rules select nothing |
 
 The coordinator and MCP task-creation readers describe tasks that have no
 session, so the normal agent remains correct there.
@@ -257,29 +261,53 @@ Adding a rule preselects the first unused family and an eligible profile of a
 different family when one exists. A line below the rules says that other agents
 use the choice above. With a session target or conditional session options, one
 sentence naming the cause replaces the add action. With rules present, session
-targets and the session-options checkbox are disabled, each with a reason beside
-it. Clearing rules
+targets are disabled with a reason beside them, and agent overrides are not
+offered. Clearing rules
 is always an explicit user action.
 
 Edits use the existing step draft, dirty tracking, and coordinated save, which
 already serialize `events`. The move-preview revision key already projects
 `on_enter` types and configuration. The task creation dialog is unchanged.
 
-### Step summary
+### Step settings
 
-`workflow-step-summary.tsx` derives the customized settings from the step draft.
-It lists a setting only when its group shows the control for that step. It
-stores nothing and needs no request.
+`workflow-step-options.ts` describes every optional setting once: its group, its
+stored value, whether the step uses it, whether it can apply, and the updates
+that add and remove it. `StepOptionsSection` renders the options in use as a
+list and offers the rest in one searchable menu. Nothing new is stored.
 
-- `SessionOverrideSummary` sits below the agent sentence. It resolves model and
-  option names from the agent catalog and falls back to the stored value.
-- `StepSettingsAccordion` shows the customized settings as buttons while it is
-  collapsed, and as labels on each group row.
-- `StepConfigPanel` owns the open group, so both surfaces open the same group.
-  Opening one from a summary focuses the group's toggle, which also scrolls it
-  into view.
-- `StepCapabilityIcons` marks steps that have `configure_session` or
-  `select_agent_profile`.
+- An option is in use when its value differs from a new step. Adding one writes
+  a working value: a limit of 1, the previous step as feeder, or 24 hours before
+  archiving. Plan mode also adds its exit action, with a checkbox to turn it off.
+- Options that cannot apply are not offered: cancellation needs a completion
+  move, task completion needs the final step, and a clean context needs a step
+  without a fixed profile.
+- Agent overrides are offered in the same menu, but shown by
+  `SessionOverrideSummary` below the agent sentence, because they belong to the
+  agent choice. It resolves model and option names from the agent catalog and
+  falls back to the stored value. Its Edit action opens the existing editor.
+
+### Workflow overview
+
+`WorkflowStepCards` draws one card per step with its agent, automatic start, and
+customized settings. `workflow-step-flow.ts` derives moves from the step events.
+A move to the next step is the arrow between two cards. Other moves use lanes
+below the cards, packed so that overlapping moves do not share a lane. Each lane
+has a text alternative with its route. Reordering keeps its drag handle and
+keyboard support.
+
+Phones stack the cards and list the other moves as text inside the card, because
+lanes would need horizontal scrolling. Selecting a card there scrolls the step
+panel into view.
+
+### Step header and moves
+
+The name is a button that opens the existing name input. The start step checkbox
+sits on the same row. The actions menu keeps Rename and Delete.
+
+`WorkflowStepRulesEditor` lists every move as trigger and destination. Changing
+a trigger moves the stored action to the new event, and only events without a
+move are offered. The completion phrase keeps its own condition menu.
 
 ### Phone composition
 
@@ -287,7 +315,7 @@ The nearest exemplar is the event-rule list in `WorkflowStepRulesEditor`. Rows
 stay inline, because rules are few and belong to the sentence above. Labels and
 controls wrap in one column, the settings page remains the only scroll owner,
 and the profile picker keeps its existing phone sheet, safe-area handling, and
-focus return. Each override stacks its settings below the family name. Touch targets are at least 44 pixels; desktop controls use the
+focus return. The add-option menu uses the same sheet. Touch targets are at least 44 pixels; desktop controls use the
 existing 28-pixel phrase size. Copy covers every supported locale.
 
 ## Security

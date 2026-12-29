@@ -6,8 +6,12 @@ requirements:
   - REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-002
   - REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-003
   - REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-004
+  - REQ-TASKS-WORKFLOW-CONDITIONAL-AGENT-005
+  - REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-001
+  - REQ-TASKS-WORKFLOW-PROFILE-SESSIONS-002
 system_design:
   - ../../specs/tasks/system-design/workflow-conditional-agent.md
+  - ../../specs/tasks/system-design/workflow-profile-session-lifecycle.md
 legacy_specs: []
 ---
 
@@ -28,7 +32,9 @@ then build on it.
 - Consistent routing, move preview, recovery, and visible failure.
 - Profile eligibility before entry, including session reuse.
 - Desktop and phone editing, export, import, sync, clone, and transfer.
-- A step panel that shows customized settings without expanding groups.
+- A step panel that lists customized settings and offers the rest in one menu.
+- Step cards that show agents, settings, and moves.
+- Continuing the conversation of any earlier step that starts its own.
 - Public documentation.
 
 ### Out of scope
@@ -44,7 +50,15 @@ then build on it.
 - **User:** Without a match, the step uses its normal agent.
 - **User:** The initial agent is the first agent that ran, not the first session
   that was created.
-- **User:** The step panel follows UI-05 and UI-06.
+- **User (2026-12-29):** Step cards use variation A, step settings use
+  variation B, and the note about other agents uses the plain variation B. This
+  replaces the collapsed groups from Task 04. AC 004.2 to 004.4 changed, and
+  REQ 005 was added. The `customized-settings` and `step-summary-journey`
+  scenarios keep their IDs with the new expectations.
+- **User (2026-12-29):** The step name is edited by selecting it, and the start
+  step control sits in the header.
+- **User (2026-12-29):** A later step can continue the conversation of an earlier
+  step whose agent is not fixed.
 - **Design assumption:** A matching rule beats a task's workflow agent replacement.
 - **Design assumption:** The task's first step ignores rules.
 - **Design assumption:** Tasks started before the upgrade ignore rules, because
@@ -126,36 +140,66 @@ If the task started with [Codex v] use [! Profile unavailable v] [x]
   This rule will not be imported.
 ```
 
-### UI-05: Customized settings, desktop
+### UI-05: Workflow overview, desktop
 
 ```text
-Start [automatically v] with [the default agent v] (i)
-Agent rules are off because this step has agent overrides.
-+----------------------------------------------------------------+
-| Agent overrides on this step                            Edit > |
-|   Claude  -> Opus 5 / High                                     |
-|   Codex   -> Restores original settings                        |
-+----------------------------------------------------------------+
-...
-> Step settings  (2 agent overrides) (Plan mode) (Limit 3 tasks)
++--------------+  turn ends  +--------------+   manual   +--------------+
+| o In Progress|------------>| o Review     |- - - - - ->| o Done       |
+| Start        |             | 2 agent rules|            | No agent     |
+| Default agent|             | , automatic  |            | completes the|
++--------------+             +--------------+            | task         |
+       ^                            |                    +--------------+
+       +------- message sent -------+
 ```
 
-Expanded, each group row carries its own labels or "Default". Step cards show an
-icon for overrides and rules.
-
-### UI-06: Customized settings, phone
+### UI-06: Step settings, desktop and phone
 
 ```text
-| Agent overrides on this step    Edit > |
-|   Claude                               |
-|   Opus 5 / High                        |
-...
-> Step settings
-(2 agent overrides) (Plan mode)
-(Limit 3 tasks)
+o Review                                   [ ] Start step   [...]
+Start [automatically v] with [Claude - Opus v] (i)
++----------------------------------------------------------------+
+| Agent overrides on this step                        Edit >  [x] |
+|   Claude     Opus 5 / High                                     |
++----------------------------------------------------------------+
+Move the task
+When [the turn ends v]      move to [next step v]
+When [a message is sent v]  move to [Write v]         [x]
++ Add move
+
+Step settings
+Plan mode                    [x] Turn off when the task leaves  [x]
+Task limit                                               [ 3 ]  [x]
++ Add option
 ```
 
-UI-05 and UI-06 map to AC 004.1 to 004.5.
+### UI-07: Agent picker
+
+```text
+[ Search steps and agents                 ]
+Continue a conversation
+  In Progress   (Previous step)
+  First conversation
+Use an agent
+  Default agent
+  Claude - Opus
+------------------------------------------
+When entering: ...   When leaving: ...    >
+```
+
+### UI-08: Workflow overview, phone
+
+```text
+| o In Progress  (Start)      :: |
+| Default agent, automatic       |
+  v turn ends
+| o Review                    :: |
+| 2 agent rules, automatic       |
+| <- message sent: In Progress   |
+[ + Add step                     ]
+```
+
+UI-05 to UI-08 map to AC 004.1 to 004.5, 005.1 to 005.5, and profile-session
+AC 001.8 and 002.2.
 
 Required: rules sit directly below the agent sentence, the selector stays the
 fallback, and each rule reads as one sentence. Wording and spacing are
@@ -173,7 +217,11 @@ UI-04 maps to AC 003.3 and has the same composition on phones.
 | 001.4 after transfer | `task_transfer_lane_policy_test.go` and `workflow_agent_rules_test.go` |
 | 002.1 to 002.3, 002.5 | `workflow-step-agent-rules.test.tsx` |
 | 002.4 | `workflow/models/agent_rules_test.go` and `workflow-step-agent-rules.test.tsx` |
-| 004.1 to 004.3 | `workflow-step-summary.test.tsx` |
+| 001.11 | `mcp/handlers/step_complete_agent_rules_test.go` |
+| 004.1 to 004.3 | `workflow-step-options-section.test.tsx` |
+| 004.4, 005.1, 005.2 | `workflow-step-cards.test.tsx` and `workflow-step-flow.test.ts` |
+| 005.3 to 005.5 | `workflow-pipeline-editor.test.tsx` and `workflow-step-rules.test.ts` |
+| Profile sessions 002.2, 002.10 | `orchestrator/workflow_session_target_default_agent_test.go`, `workflow/controller/session_target_test.go`, `workflow/models/export_test.go` |
 | 003.1 | `backendapp/workspace_clone_test.go` and `task_transfer_lane_policy_test.go` |
 | 003.2 | `workflow/models/export_agent_rules_test.go` |
 | 003.3, 003.4 | `workflow/service/agent_rules_portability_test.go` |
@@ -185,7 +233,9 @@ UI-04 maps to AC 003.3 and has the same composition on phones.
 | Save a rule, start, preview, review with the rule agent, remove the rule | 001.1, 001.2, 001.4, 001.8, 002.1, 002.5 | `workflow-conditional-agent.spec.ts`, `chromium` |
 | Same journey by touch, with target sizes and overflow checks | same | `mobile-workflow-conditional-agent.spec.ts`, `mobile-chrome` |
 | Open without running, then review; move to another workflow | 001.3, 001.8 | `workflow-conditional-agent-initial.spec.ts`, `chromium` |
-| Read and open customized settings | 004.1 to 004.5 | both conditional-agent specs, `chromium` and `mobile-chrome` |
+| Read customized settings and edit overrides | 004.1, 004.2, 004.5 | both conditional-agent specs, `chromium` and `mobile-chrome` |
+| Add, search, edit and remove options | 004.2, 004.3 | `workflow-settings.spec.ts`, `chromium`; `mobile-workflow-task-completion.spec.ts` and `mobile-workflow-cancel-completion.spec.ts`, `mobile-chrome` |
+| Read moves on the cards, select a step, set the start step | 004.4, 005.1 to 005.4 | `workflow-settings.spec.ts` and `mobile-workflow-settings.spec.ts` |
 
 ## Work orders
 
@@ -194,6 +244,8 @@ UI-04 maps to AC 003.3 and has the same composition on phones.
 - [x] [Task 03: Edit agent rules and prove adversarial review](task-03-edit-agent-rules.md)
 - [x] [Task 04: Record the agent that ran and show customized settings](task-04-initial-run-and-step-summary.md)
 - [x] [Task 05: Combine rules with step choices and pinned profiles](task-05-choices-and-pinned-rules.md)
+- [x] [Task 06: Fix first-step completion and Dynamic recording, and widen conversation sources](task-06-completion-and-conversation-sources.md)
+- [x] [Task 07: Redesign the workflow step editor](task-07-step-editor-redesign.md)
 
 ## Verification results
 

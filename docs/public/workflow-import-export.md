@@ -190,7 +190,7 @@ IDs, workspace ID, ordering among workflows, source/sync ownership, style, visib
 | `stage_type` | enum | Optional. Use `work`, `review`, `approval`, `custom`, or `hold`. Import preserves the value and defaults to `custom` if you omit it. |
 | `profile_session_start_policy` | enum | `reuse` or `new`; controls whether this destination step reuses the newest eligible nonterminal session for its profile or always starts a fresh conversation. Missing or unknown values use `reuse`. |
 | `profile_session_end_policy` | enum | `complete` or `park`; controls whether this source step's session is closed or kept available when the workflow leaves it for a different profile. Missing or unknown values use `complete`. |
-| `session_target` | object | Optional explicit recipient. Use `{kind: initial}` for the task's launch conversation. Use `{kind: step, step_position: N}` for an earlier direct-profile step. Source-step references use positions so import can remap step IDs. |
+| `session_target` | object | Optional explicit recipient. Use `{kind: initial}` for the task's launch conversation. Use `{kind: step, step_position: N}` to continue the conversation of an earlier step. Source-step references use positions so import can remap step IDs. |
 | `disable_unclassified_fallback` | boolean | Always exported in version 2. `true` vetoes the optional repeated-unclassified policy for this step's task session, even when its dynamic candidate policy is enabled. Missing input defaults to `false`; step create/update API requests accept this field, omitted updates preserve the saved value, and explicit `null` is invalid. |
 | `complete_task_on_enter` | boolean | Always exported in version 2. On the final workflow step, `true` marks the task `COMPLETED` when it enters that step. On non-final steps the value is retained but inactive. Version 1 derives the legacy name-based behavior only when this field is absent. |
 | `completion_conditions` | object or `null` | Optional in version 4. `null` or omission means no provider gate. The object requires `version: 1`, `state: open`, `draft`, or `ready`, and independent boolean values for `required_ci`, `resolved_threads`, and `human_approval`. It applies only to a step that moves on turn completion, has no other automatic move trigger, and does not complete the task on entry. `state` selects the required pull-request state; the booleans require all current required checks to pass, all review threads to be resolved, or an eligible human approval of the current head. These predicates are currently supported for GitHub pull requests. An unsupported provider, denied access, or incomplete evidence keeps the automatic move from proceeding and reports a recovery action; a person can still move the task manually. This is separate from `auto_advance_requires_signal` and `complete_task_on_enter`. |
@@ -209,7 +209,7 @@ Version 1 is the legacy format. It remains valid for workflows without an
 explicit session target. Version 2 adds `session_target` and explicit
 completion booleans. An initial target has only `kind: initial`. A source-step
 target has `kind: step` and an earlier `step_position`. The source step must
-select a profile directly and must not target another session.
+not target another session.
 Version 3 retains those rules and adds profile configuration options. Older
 Kandev versions reject version 3 instead of ignoring the new options.
 
