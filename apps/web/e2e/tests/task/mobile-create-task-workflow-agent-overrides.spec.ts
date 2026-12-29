@@ -1,3 +1,8 @@
+import {
+  closePhoneTaskCreationOptions,
+  openPhoneTaskCreationOptions,
+  phoneTaskCreationAction,
+} from "../../helpers/create-task-dialog";
 import { expect, test } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
 import { useRegularMode } from "../../helpers/regular-mode";
@@ -111,9 +116,9 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await expect(dialog).toBeVisible();
       await dialog.getByTestId("task-title-input").fill("Mobile workflow override task");
       await dialog.getByTestId("task-description-input").fill("Mobile override description");
-      await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
+      const options = await openPhoneTaskCreationOptions(testPage);
 
-      const row = dialog
+      const row = options
         .getByTestId("task-create-workflow-agent-overrides")
         .getByTestId(`task-create-workflow-agent-override-${fixture.profileA.id}`);
       await expect(row).toBeVisible({ timeout: 20_000 });
@@ -146,7 +151,8 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await expect(selector).toContainText(fixture.profileB.name);
       await assertNoDocumentHorizontalOverflow(testPage);
 
-      await dialog.getByTestId("mobile-create-without-agent").tap();
+      await closePhoneTaskCreationOptions(options);
+      await (await phoneTaskCreationAction(dialog)).tap();
       await expect(dialog).not.toBeVisible({ timeout: 15_000 });
       let createdTaskId = "";
       await expect
@@ -327,9 +333,9 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await selectColdWorkflow(testPage, dialog, fixture.workflow.name);
       await dialog.getByTestId("task-title-input").fill("Cold explicit mobile task");
       await dialog.getByTestId("task-description-input").fill("Cold explicit mobile description");
-      await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
+      const options = await openPhoneTaskCreationOptions(testPage);
 
-      const overrides = dialog.getByTestId("task-create-workflow-agent-overrides");
+      const overrides = options.getByTestId("task-create-workflow-agent-overrides");
       await expect(overrides).toBeVisible({ timeout: 20_000 });
       const row = overrides.getByTestId(
         `task-create-workflow-agent-override-${fixture.profileA.id}`,
@@ -359,7 +365,8 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
         .tap();
       await assertNoDocumentHorizontalOverflow(testPage);
 
-      await dialog.getByTestId("mobile-create-without-agent").tap();
+      await closePhoneTaskCreationOptions(options);
+      await (await phoneTaskCreationAction(dialog)).tap();
       await expect(dialog).not.toBeVisible({ timeout: 15_000 });
       const createdTaskId = await waitForCreatedTask(
         apiClient,
@@ -426,9 +433,9 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       );
       await dialog.getByTestId("task-title-input").fill("Cold remembered mobile task");
       await dialog.getByTestId("task-description-input").fill("Cold remembered mobile description");
-      await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
+      const options = await openPhoneTaskCreationOptions(testPage);
 
-      const overrides = dialog.getByTestId("task-create-workflow-agent-overrides");
+      const overrides = options.getByTestId("task-create-workflow-agent-overrides");
       const retry = overrides.getByTestId("task-create-workflow-agent-overrides-retry");
       await expect(retry).toBeVisible({ timeout: 20_000 });
       const retryBox = await retry.boundingBox();
@@ -457,7 +464,8 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
         .tap();
       await assertNoDocumentHorizontalOverflow(testPage);
 
-      await dialog.getByTestId("mobile-create-without-agent").tap();
+      await closePhoneTaskCreationOptions(options);
+      await (await phoneTaskCreationAction(dialog)).tap();
       await expect(dialog).not.toBeVisible({ timeout: 15_000 });
       const createdTaskId = await waitForCreatedTask(
         apiClient,

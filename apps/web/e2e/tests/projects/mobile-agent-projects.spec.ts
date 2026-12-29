@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
@@ -191,7 +192,7 @@ test("phone navigation manages Agent Projects and opens shared context in coordi
       .poll(async () => (await apiClient.listTaskSessions(project.main_task_id)).sessions.length)
       .toBe(1);
     await switchMobileTaskView(testPage, "Chat");
-    await testPage.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(testPage);
     const sessionsDrawer = testPage.getByRole("dialog").filter({ hasText: "Sessions" });
     await expect(sessionsDrawer).toBeVisible();
     await settleProjectSurface(sessionsDrawer);

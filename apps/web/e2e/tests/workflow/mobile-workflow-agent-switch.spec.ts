@@ -110,7 +110,7 @@ test.describe("Workflow agent profile switching on mobile", () => {
     await testPage.goto(`/t/${task.id}`);
     const details = new SessionPage(testPage);
     await details.waitForLoad();
-    const picker = testPage.getByTestId("mobile-sessions-pill");
+    const picker = testPage.getByTestId("mobile-task-picker-trigger");
     await picker.tap();
 
     for (const taskSession of sessions) {
@@ -119,7 +119,7 @@ test.describe("Workflow agent profile switching on mobile", () => {
       await expect(row).toContainText(
         taskSession.agent_profile_id === profileA.id ? profileA.name : profileB.name,
       );
-      await expect(testPage.getByTestId(`mobile-session-state-${taskSession.id}`)).toBeVisible();
+      await expect(row.getByTestId(`mobile-session-state-${taskSession.id}`)).toBeVisible();
       const rowBox = await row.boundingBox();
       expect(rowBox).not.toBeNull();
       expect(rowBox!.height).toBeGreaterThanOrEqual(44);

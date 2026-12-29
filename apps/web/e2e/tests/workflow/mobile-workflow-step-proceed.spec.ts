@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
@@ -24,7 +25,7 @@ test("uses the task workflow when another board is selected on a phone", async (
 
   const session = new SessionPage(testPage);
   await session.waitForLoad();
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const taskDrawer = testPage.getByRole("dialog", { name: "Tasks" });
   const featureTaskRow = taskDrawer
     .getByTestId("sidebar-task-item")

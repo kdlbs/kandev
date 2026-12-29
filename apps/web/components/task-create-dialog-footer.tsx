@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@kandev/ui/dropdown-menu";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
+import { cn } from "@/lib/utils";
 import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { KeyboardShortcutTooltip } from "@/components/keyboard-shortcut-tooltip";
 import { useTranslation } from "react-i18next";
@@ -177,7 +178,10 @@ function StartTaskOverflowOptions({
         {onPlanModeAction && (
           <DropdownMenuItem
             onClick={onPlanModeAction}
-            className="cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80"
+            className={cn(
+              "cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80",
+              compactPhone && "min-h-11",
+            )}
             data-testid="submit-plan-mode"
           >
             <IconFileInvoice className="h-3.5 w-3.5 mr-1.5" />
@@ -186,7 +190,10 @@ function StartTaskOverflowOptions({
         )}
         <DropdownMenuItem
           onClick={onAltAction}
-          className="cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80"
+          className={cn(
+            "cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80",
+            compactPhone && "min-h-11",
+          )}
           data-testid="submit-create-without-agent"
         >
           <IconPlus className="h-3.5 w-3.5 mr-1.5" />

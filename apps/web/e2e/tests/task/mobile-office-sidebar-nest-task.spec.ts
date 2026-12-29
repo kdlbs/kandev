@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/office-fixture";
 import { SessionPage } from "../../pages/session-page";
 
@@ -64,7 +65,7 @@ test.describe("Mobile Office sidebar Nest under", () => {
 
     await testPage.goto(`/t/${subject.id}`);
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
 
     const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const subjectRow = taskSheet

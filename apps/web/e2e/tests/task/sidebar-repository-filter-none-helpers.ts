@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -86,7 +87,7 @@ export async function openRepositoryNone(page: Page, seeded: Seeded, mobile: boo
   await page.goto(`/t/${seeded.none.id}`);
   await new SessionPage(page).waitForLoad();
   if (mobile) {
-    await page.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(page);
     await page.getByRole("dialog", { name: "Tasks" }).getByTestId("sidebar-filter-gear").tap();
     await expect(page.getByTestId("sidebar-filter-drawer")).toBeVisible();
   } else {

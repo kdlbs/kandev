@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -316,7 +317,7 @@ export async function saveSidebarSortView(
 
 export async function openSidebarSortEditor(page: Page, mobile: boolean) {
   if (mobile) {
-    await page.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(page);
     await expect(page.getByRole("dialog", { name: "Tasks" })).toBeVisible();
   }
   const filters = new SidebarFilterPopoverPage(page);

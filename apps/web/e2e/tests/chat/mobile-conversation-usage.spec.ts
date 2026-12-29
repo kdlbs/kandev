@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { SessionPage } from "../../pages/session-page";
@@ -202,7 +203,7 @@ test("switching sessions ignores late totals", async ({ testPage, apiClient, see
         }),
     );
 
-    await testPage.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(testPage);
     await testPage.getByTestId(`mobile-session-row-${second.session_id}`).tap();
     await expect(session.activeChat()).toHaveAttribute("data-session-id", second.session_id);
     const late = testPage.waitForResponse((r) => new URL(r.url()).pathname === first, {

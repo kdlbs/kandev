@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 /**
  * Mobile parity for the sidebar view system (filters / sort / group + saved
  * views).
@@ -49,7 +50,7 @@ async function seedAndOpenSheet(
   await session.waitForLoad();
 
   // Open the task-switcher sheet from the mobile session top bar.
-  await testPage.getByTestId("mobile-task-picker-trigger").click();
+  await openPhoneTaskSwitcher(testPage, "click");
   const sheet = testPage.getByRole("dialog", { name: "Tasks" });
   await expect(sheet.getByTestId("sidebar-filter-bar")).toBeVisible({ timeout: 10_000 });
   await waitForFiniteAnimations(sheet);
@@ -259,7 +260,7 @@ test.describe("Mobile sidebar — view system", () => {
 
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const reloadedSheet = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(
       reloadedSheet
@@ -555,7 +556,7 @@ test.describe("Mobile sidebar — view system", () => {
 
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const reloadedSheet = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(
       reloadedSheet.getByTestId("sidebar-view-chip").filter({ hasText: "Mobile last activity" }),
@@ -648,7 +649,7 @@ test.describe("Mobile sidebar — view system", () => {
     });
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     await waitForFiniteAnimations(sheet);
     const row = sheet.getByTestId("sidebar-task-item").filter({ hasText: title });
@@ -675,7 +676,7 @@ test.describe("Mobile sidebar — view system", () => {
     expect(box!.height).toBeGreaterThanOrEqual(44);
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     await expect(icon).toHaveCount(0);
     await row.tap();
     await expect(testPage).toHaveURL((url) => url.pathname === `/t/${task.id}`);
@@ -923,7 +924,7 @@ test.describe("Mobile sidebar — view system", () => {
 
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const reloadedSheet = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(
       reloadedSheet.getByTestId("sidebar-view-chip").filter({ hasText: "Mobile task rows" }),
@@ -964,7 +965,7 @@ test.describe("Mobile sidebar — view system", () => {
 
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const sheet = testPage.getByRole("dialog");
     const chipRow = sheet.getByTestId("sidebar-view-chip-row");
     await expect(chipRow).toBeVisible();

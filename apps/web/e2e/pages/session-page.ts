@@ -1,3 +1,4 @@
+import { openPhoneTaskContext, openPhoneTaskSwitcher } from "../helpers/phone-task-navigation";
 import { type Locator, type Page, errors, expect } from "@playwright/test";
 import { FileTreePage } from "./file-tree-page";
 import { NewSessionDialogPage } from "./new-session-dialog-page";
@@ -49,8 +50,8 @@ export class SessionPage {
   get portForwardingMenuItem() {
     return this.page.getByTestId("port-forwarding-menu-item");
   }
-  get mobileSessionMenu() {
-    return this.page.getByTestId("mobile-task-picker-trigger");
+  openPhoneTaskSwitcher(action: "tap" | "click" = "tap") {
+    return openPhoneTaskSwitcher(this.page, action);
   }
   get mobilePanels() {
     return this.page.getByTestId("mobile-task-views-trigger");
@@ -1837,7 +1838,7 @@ export class SessionPage {
 
   /** Open handoff dialog via mobile session row actions menu. */
   async openMobileHandoffDialog(sessionId: string, profileId: string): Promise<void> {
-    await this.page.getByTestId("mobile-sessions-pill").click();
+    await openPhoneTaskContext(this.page, "click");
     const row = this.page.getByTestId(`mobile-session-row-${sessionId}`);
     await row.getByRole("button", { name: "Session actions" }).click();
     await this.handoffSubmenu().hover();
@@ -1846,7 +1847,7 @@ export class SessionPage {
 
   /** Open the New Agent dialog from the phone session controls. */
   async openMobileNewSessionDialog(): Promise<void> {
-    await this.page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(this.page);
     const launchButton = this.page.getByTestId("mobile-launch-session");
     await expect(launchButton).toBeVisible();
     expect((await launchButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);

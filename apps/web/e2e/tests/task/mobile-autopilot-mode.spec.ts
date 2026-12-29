@@ -125,7 +125,7 @@ test.describe("Mobile task autopilot", () => {
     const parentSession = new SessionPage(testPage);
     await parentSession.waitForLoad();
     await waitForState(apiClient, child.id, "WAITING_FOR_INPUT");
-    await parentSession.mobileSessionMenu.click();
+    await parentSession.openPhoneTaskSwitcher("click");
     const sheet = testPage.getByRole("dialog");
     const childRow = sheet.getByTestId("sidebar-task-item").filter({
       hasText: "Mobile Autopilot Child",

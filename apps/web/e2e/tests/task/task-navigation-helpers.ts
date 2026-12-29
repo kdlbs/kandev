@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -221,7 +222,7 @@ async function waitForNavigationCommitDiscovery(page: Page, sessionId: string) {
 
 export async function selectNavigationTask(page: Page, title: string, mobile = false) {
   if (mobile) {
-    await page.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(page);
     const sheet = page.getByRole("dialog", { name: "Tasks", exact: true });
     await sheet
       .getByTestId("sidebar-task-item")

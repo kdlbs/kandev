@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
@@ -40,9 +41,8 @@ test.describe("mobile: workflow peer resume", () => {
       const sessionPage = new SessionPage(testPage);
       await testPage.goto(`/t/${scenario.taskId}`);
       await sessionPage.waitForLoad();
-      const mobileLayout = testPage.locator('[data-testid="mobile-task-layout"]:visible');
-      await mobileLayout.getByTestId("mobile-sessions-pill").tap();
-      const sessionPicker = testPage.getByRole("dialog", { name: "Sessions" });
+      await openPhoneTaskContext(testPage);
+      const sessionPicker = testPage.getByTestId("mobile-task-context-drawer");
       const implementationRow = sessionPicker.getByTestId(
         `mobile-session-row-${scenario.implementationSessionId}`,
       );
@@ -75,9 +75,8 @@ test.describe("mobile: workflow peer resume", () => {
 
       await testPage.reload();
       await sessionPage.waitForLoad();
-      const reloadedMobileLayout = testPage.locator('[data-testid="mobile-task-layout"]:visible');
-      await reloadedMobileLayout.getByTestId("mobile-sessions-pill").tap();
-      const reloadedSessionPicker = testPage.getByRole("dialog", { name: "Sessions" });
+      await openPhoneTaskContext(testPage);
+      const reloadedSessionPicker = testPage.getByTestId("mobile-task-context-drawer");
       await reloadedSessionPicker
         .getByTestId(`mobile-session-row-${scenario.implementationSessionId}`)
         .tap();
@@ -151,9 +150,8 @@ test.describe("mobile: workflow peer resume", () => {
       const sessionPage = new SessionPage(testPage);
       await testPage.goto(`/t/${scenario.taskId}`);
       await sessionPage.waitForLoad();
-      const mobileLayout = testPage.locator('[data-testid="mobile-task-layout"]:visible');
-      await mobileLayout.getByTestId("mobile-sessions-pill").tap();
-      const sessionPicker = testPage.getByRole("dialog", { name: "Sessions" });
+      await openPhoneTaskContext(testPage);
+      const sessionPicker = testPage.getByTestId("mobile-task-context-drawer");
       const implementationRow = sessionPicker.getByTestId(
         `mobile-session-row-${scenario.implementationSessionId}`,
       );

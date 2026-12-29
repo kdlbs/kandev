@@ -1,3 +1,4 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
 import fs from "node:fs";
 import path from "node:path";
 import type { TaskCreateLastUsedApi } from "../../../lib/types/http";
@@ -41,7 +42,7 @@ test.describe("Create task workspace repository picker on mobile", () => {
     await options.getByRole("button", { name: "Done", exact: true }).tap();
     await dialog.getByTestId("task-title-input").fill("Mobile parent workspace task");
     await dialog.getByTestId("task-description-input").fill("Create beside the repository");
-    await dialog.getByRole("button", { name: "Create only", exact: true }).tap();
+    await (await phoneTaskCreationAction(dialog)).tap();
     await expect(dialog).toHaveCount(0);
 
     const card = new KanbanPage(testPage).taskCardByTitle("Mobile parent workspace task");

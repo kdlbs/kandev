@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
@@ -20,7 +21,7 @@ test("phone task drawer ranks a parent by its active child and navigates to that
   const session = new SessionPage(testPage);
   await session.waitForLoad();
 
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const sheet = testPage.getByRole("dialog", { name: "Tasks" });
   await expect(sheet).toBeVisible();
 

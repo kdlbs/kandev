@@ -92,7 +92,7 @@ test("phone task chat keeps its header clearance and omits coordination controls
     await expect(testPage.getByTestId("task-completion-gate-row")).toHaveCount(0);
 
     const topbar = layout.getByTestId("mobile-task-picker-trigger");
-    const sessions = layout.getByTestId("mobile-sessions-pill");
+    const sessions = topbar.getByTestId("mobile-task-session-summary");
     const editor = testPage.getByTestId("chat-input-editor");
     const submit = testPage.getByTestId("submit-message-button");
     const views = layout.getByTestId("mobile-task-views-trigger");
@@ -102,13 +102,15 @@ test("phone task chat keeps its header clearance and omits coordination controls
     await expect(submit).toBeVisible();
     await expect(views).toBeVisible();
 
-    const [sessionsBox, submitBox] = await Promise.all([
+    const [sessionsBox, editorBox, submitBox] = await Promise.all([
       sessions.boundingBox(),
+      editor.boundingBox(),
       submit.boundingBox(),
     ]);
     expect(sessionsBox).not.toBeNull();
+    expect(editorBox).not.toBeNull();
     expect(submitBox).not.toBeNull();
-    if (!sessionsBox || !submitBox) {
+    if (!sessionsBox || !editorBox || !submitBox) {
       throw new Error("phone task layout geometry is unavailable");
     }
     const header = mobileTaskHeader(testPage);
@@ -117,8 +119,8 @@ test("phone task chat keeps its header clearance and omits coordination controls
     expect(headerBox).not.toBeNull();
     if (!headerBox) throw new Error("phone task header geometry is unavailable");
     const headerBottom = headerBox.y + headerBox.height;
-    expect(sessionsBox.y - headerBottom).toBeGreaterThanOrEqual(0);
-    expect(sessionsBox.y - headerBottom).toBeLessThanOrEqual(24);
+    expect(sessionsBox.y + sessionsBox.height).toBeLessThanOrEqual(headerBottom);
+    expect(editorBox.y).toBeGreaterThanOrEqual(headerBottom);
     expect(submitBox.y + submitBox.height).toBeLessThanOrEqual(
       (await testPage.evaluate(() => window.innerHeight)) + 1,
     );

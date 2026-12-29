@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
@@ -290,7 +291,7 @@ test("offers keyboard restart from the preview tab and preserves phone boundary 
     for (const width of [700, 767, 768]) {
       await testPage.setViewportSize({ width, height: 900 });
       if (width < 768) {
-        await testPage.getByTestId("mobile-sessions-pill").click();
+        await openPhoneTaskContext(testPage, "click");
         const row = testPage.getByTestId(`mobile-session-row-${fixture.sessionId}`);
         await row.getByRole("button", { name: "Session actions" }).click();
         const action = testPage.getByRole("menuitem", { name: "Restart session", exact: true });
@@ -299,9 +300,7 @@ test("offers keyboard restart from the preview tab and preserves phone boundary 
         await testPage.keyboard.press("Escape");
         await expect(testPage.getByRole("menu")).not.toBeVisible();
         await row.click();
-        await expect(
-          testPage.getByRole("dialog", { name: "Sessions", exact: true }),
-        ).not.toBeVisible();
+        await expect(testPage.getByTestId("mobile-task-context-drawer")).not.toBeVisible();
       } else {
         await expect(fixture.session.sessionTabBySessionId(fixture.sessionId)).toBeVisible();
       }

@@ -44,7 +44,7 @@ test("multiple workflows keep a full-height focused phone board across the table
     await mobile.taskCard(second.taskId).tap();
     await expect(testPage).toHaveURL(new RegExp(`/t/${second.taskId}`));
     await apiClient.saveUserSettings({ workflow_filter_id: "" });
-    await testPage.setViewportSize({ width: 768, height: phoneSize.height });
+    await testPage.setViewportSize({ width: 768, height: Math.max(850, phoneSize.height) });
     await testPage.goto("/");
     await expect(testPage.getByTestId("mobile-kanban-layout")).toHaveCount(0);
     await expect(testPage.getByTestId("tablet-kanban-layout")).toHaveCount(2);

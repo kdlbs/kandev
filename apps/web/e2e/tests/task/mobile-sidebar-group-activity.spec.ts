@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import type { Page } from "@playwright/test";
 import { SessionPage } from "../../pages/session-page";
@@ -9,7 +10,7 @@ import {
 } from "./sidebar-group-activity-helpers";
 
 async function openMobileTaskSwitcher(page: Page) {
-  await page.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(page);
   const context = page.getByTestId("mobile-task-context-drawer");
   await expect(context).toBeVisible();
   await context.getByTestId("mobile-context-switch-task").tap();

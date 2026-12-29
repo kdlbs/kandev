@@ -1,3 +1,5 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -35,7 +37,7 @@ export async function openDesktopEditFromBoard(page: Page, taskId: string) {
 }
 
 export async function openMobileEditFromDrawer(page: Page, taskId: string) {
-  await page.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(page);
   const drawer = page.getByRole("dialog", { name: "Tasks" });
   const row = drawer.locator(`[data-task-row-id="${taskId}"]`);
   await expect(row).toHaveCount(1);
@@ -94,8 +96,7 @@ export async function saveTitleOnly(
   );
   if (mobile) {
     const update = dialog.getByRole("button", { name: "Update", exact: true });
-    const submit =
-      (await update.count()) > 0 ? update : dialog.getByTestId("mobile-create-without-agent");
+    const submit = (await update.count()) > 0 ? update : await phoneTaskCreationAction(dialog);
     await expect(submit).toBeEnabled();
     await submit.tap();
   } else {

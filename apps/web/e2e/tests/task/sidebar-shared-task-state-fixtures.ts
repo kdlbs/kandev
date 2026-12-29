@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, type Page, type Locator } from "@playwright/test";
 import type { StoreApi } from "zustand";
 import type { AppState } from "../../../lib/state/store";
@@ -62,7 +63,7 @@ export async function anchorTask(api: ApiClient, seed: SeedData) {
 export async function surface(page: Page, mobile: boolean) {
   const session = new SessionPage(page);
   await session.waitForLoad();
-  if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
+  if (mobile) await openPhoneTaskSwitcher(page);
   const rows = mobile ? page.getByRole("dialog", { name: "Tasks", exact: true }) : session.sidebar;
   await expect(rows).toBeVisible();
   return { session, rows };

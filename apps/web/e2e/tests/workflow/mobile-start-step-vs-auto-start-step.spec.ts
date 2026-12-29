@@ -1,3 +1,4 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
 import { test, expect } from "../../fixtures/test-base";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 
@@ -40,7 +41,7 @@ test.describe("mobile start step vs auto-start step", () => {
     await dialog.getByTestId("task-title-input").fill("Mobile plan mode routing");
     await dialog.getByTestId("task-description-input").fill("/e2e:simple-message");
 
-    const planModeButton = dialog.getByTestId("mobile-plan-mode");
+    const planModeButton = await phoneTaskCreationAction(dialog, "plan");
     await expect(planModeButton).toBeEnabled({ timeout: 30_000 });
     await planModeButton.tap();
     await expect(dialog).not.toBeVisible({ timeout: 15_000 });

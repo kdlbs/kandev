@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -659,7 +660,7 @@ export async function switchPhoneWorkspaceTask(
   targetWorkspaceName: string,
   taskId: string,
 ): Promise<void> {
-  await page.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(page);
   const taskList = page.getByTestId("mobile-task-switcher-list");
   await expect(taskList).toBeVisible();
   await page.getByRole("button", { name: currentWorkspaceName, exact: true }).click();
@@ -669,7 +670,7 @@ export async function switchPhoneWorkspaceTask(
 }
 
 export async function switchPhoneTask(page: Page, taskId: string): Promise<void> {
-  await page.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(page);
   const taskRow = page.locator(`[data-task-row-id="${taskId}"]`);
   await expect(taskRow).toBeVisible();
   await taskRow.tap();

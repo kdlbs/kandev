@@ -4,7 +4,12 @@ import type { ApiClient } from "./api-client";
 import { KanbanPage } from "../pages/kanban-page";
 import { MobileKanbanPage } from "../pages/mobile-kanban-page";
 import { waitForHttp } from "./causal-waits";
-import { submitTaskWithoutAgent } from "./create-task-dialog";
+import {
+  closePhoneTaskCreationOptions,
+  openPhoneTaskCreationOptions,
+  phoneTaskCreationAction,
+  submitTaskWithoutAgent,
+} from "./create-task-dialog";
 import { waitForFiniteAnimations } from "./animations";
 import { PrAssetCapture } from "./pr-asset-capture";
 
@@ -41,15 +46,24 @@ export async function checkTaskMCPRecovery(
     await board.taskCard(task.id).getByRole("button", { name: "More options" }).click();
     await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     const dialog = page.getByTestId("create-task-dialog");
-    await dialog.getByTestId("task-create-advanced-settings-trigger").click();
-    await dialog.getByTestId("task-create-mcp-select").click();
+    const settings = phone ? await openPhoneTaskCreationOptions(page) : dialog;
+    if (!phone) await dialog.getByTestId("task-create-advanced-settings-trigger").click();
+    const mcpTrigger = settings.getByTestId("task-create-mcp-select");
+    await mcpTrigger.click();
     const choice = page.getByRole("checkbox", { name: server.display_name, exact: true });
     await choice.click();
     const options = page.getByTestId("task-create-mcp-options");
-    if (phone) await options.getByRole("button", { name: "Close", exact: true }).click();
-    else await choice.press("Escape");
+    const closeMCP = async () => {
+      if (phone) {
+        await options.getByRole("button", { name: "Close", exact: true }).tap();
+        await closePhoneTaskCreationOptions(settings);
+      } else {
+        await choice.press("Escape");
+      }
+    };
+    await closeMCP();
     const submit = async () => {
-      if (phone) await dialog.getByTestId("mobile-create-without-agent").click();
+      if (phone) await (await phoneTaskCreationAction(dialog)).tap();
       else await submitTaskWithoutAgent(page);
     };
     const rejected = waitForHttp(page, "PUT", new RegExp(`${endpoint}$`), {
@@ -79,10 +93,10 @@ export async function checkTaskMCPRecovery(
     expect((await api.getMCPSelections("task", task.id, seed.workspaceId)).definition_ids).toEqual(
       [],
     );
-    await dialog.getByTestId("task-create-mcp-select").click();
+    if (phone) await openPhoneTaskCreationOptions(page);
+    await mcpTrigger.click();
     await expect(choice).toBeChecked();
-    if (phone) await options.getByRole("button", { name: "Close", exact: true }).click();
-    else await choice.press("Escape");
+    await closeMCP();
     const saved = waitForHttp(page, "PUT", new RegExp(`${endpoint}$`), {
       predicate: (response) => response.ok(),
     });

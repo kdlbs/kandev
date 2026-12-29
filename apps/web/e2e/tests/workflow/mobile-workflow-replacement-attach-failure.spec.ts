@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { watchWs } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
@@ -120,7 +121,7 @@ test.describe("Workflow replacement attach failure", () => {
     await expect(desktopSession.activeChat().getByText(REPLACEMENT_HISTORY)).toBeVisible();
     await expect(desktopSession.activeChat().getByText(SOURCE_NOTICE)).toHaveCount(0);
 
-    await testPage.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(testPage);
     await testPage.getByTestId(`mobile-session-row-${destination.session_id}`).tap();
     await expect(session.activeChat()).toHaveAttribute("data-session-id", destination.session_id);
     await expect(session.activeChat().getByText(REPLACEMENT_HISTORY)).toBeVisible();

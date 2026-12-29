@@ -27,6 +27,11 @@ test("keeps a rename dialog and its draft open while crossing the phone breakpoi
   await input.fill(draft);
 
   await testPage.setViewportSize({ width: 852, height: 393 });
+  await expect(testPage.getByTestId("mobile-tasks-list-scroll")).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(input).toHaveValue(draft);
+
+  await testPage.setViewportSize({ width: 852, height: 900 });
   await expect(testPage.getByTestId("tasks-list-view")).toBeVisible();
   await expect(dialog).toBeVisible();
   await expect(input).toHaveValue(draft);

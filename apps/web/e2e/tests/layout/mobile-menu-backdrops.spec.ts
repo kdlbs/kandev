@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
@@ -124,7 +125,7 @@ test.describe("Mobile menu backdrops", () => {
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const drawer = testPage.getByRole("dialog", { name: "Tasks", exact: true });
     const row = drawer.getByTestId("sidebar-task-item").filter({ hasText: task.title });
     const actions = row.getByRole("button", { name: "Task actions" });

@@ -95,7 +95,7 @@ test.describe("Mobile workflow session focus", () => {
       scenario.secondarySessionId,
     ]);
     await expect(session.activeChat()).toHaveAttribute("data-session-id", destinationSessionId);
-    await expect(testPage.getByTestId("mobile-sessions-pill")).toBeVisible();
+    await expect(testPage.getByTestId("mobile-task-picker-trigger")).toBeVisible();
     await expect(testPage.getByTestId("workflow-step-disclosure")).not.toBeVisible();
 
     const focusedEditable = await testPage.evaluate(() => {
