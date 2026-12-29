@@ -104,7 +104,7 @@ beside it for help: the child works independently and asks its parent only when 
 critical decision blocks progress. The top-level task dialog does not show this
 switch; use `create_task_kandev` when you need an autopilot root task.
 
-The subtask dialog currently does not enforce agent/executor credential compatibility. For an isolated multi-repository subtask, choose **Worktree**, **Local Docker**, **SSH**, or **Sprites**; Local/Local PC creation remains gated, and Remote Docker is not yet offered for this multi-repository flow. For every subtask, choose an agent profile configured on the inherited or selected executor; otherwise creation can succeed while agent launch or repository materialization fails.
+The subtask dialog currently does not enforce agent/executor credential compatibility. For an isolated multi-repository subtask, choose **Worktree**, **Local Docker**, **Remote Docker**, **SSH**, or **Sprites**; Local/Local PC creation remains gated. For every subtask, choose an agent profile configured on the inherited or selected executor; otherwise creation can succeed while agent launch or repository materialization fails.
 
 Regular Kanban allows one subtask level: a root task can have children, but a child cannot have another child. Split further work into sibling subtasks, additional sessions, or a separate top-level task. Arbitrary-depth trees belong to the in-progress Office surface.
 
@@ -242,7 +242,7 @@ For a human gate, use **On Turn Complete → Do nothing (wait for user)** and re
 
 ### Create a multi-repository task
 
-In **New Task**, use the repository picker to add more local or provider-backed rows and select a base branch for each. Rows can mix local folders, registered workspace repositories, provider repositories, and supported URLs. Multi-repository creation supports **Worktree**, **Local Docker**, **SSH**, and **Sprites**. Local/Local PC creation remains gated while its initial-launch path cannot project sibling repositories, and Remote Docker is not yet offered for this flow. Kandev scopes Changes, review, and pull-request surfaces by repository.
+In **New Task**, use the repository picker to add more local or provider-backed rows and select a base branch for each. Rows can mix local folders, registered workspace repositories, provider repositories, and supported URLs. Multi-repository creation supports **Worktree**, **Local Docker**, **Remote Docker**, **SSH**, and **Sprites**. Local/Local PC creation remains gated while its initial-launch path cannot project sibling repositories. Kandev scopes Changes, review, and pull-request surfaces by repository.
 
 Before starting, document:
 
@@ -274,7 +274,7 @@ unavailable instead of using a same-named local or `origin` branch.
 
 For an idle, non-archived task with a prepared workspace, use **Files → + → Add repositories or folders**. **Add repository** offers a workspace repository, an existing local Git checkout, or a provider-backed/pasted remote URL. The workspace option shares task creation's saved/discovered selector, including refresh and create-repository actions. **Add folder** appears for Worktree and Local/Local PC tasks. Add multiple mixed sources together; validation, persistence, and materialization are atomic. Desktop uses a dialog and phones use a full-height drawer with a touch-sized repository menu.
 
-Repository sources work on **Worktree**, **Local/Local PC**, **Local Docker**, **Kubernetes**, **SSH**, and **Sprites**. They use the current workspace root. Local/Local PC links host repositories and folders into that root without switching the current checkout; Docker, Kubernetes, SSH, and Sprites clone repositories inside the executor workspace and require a cloneable origin for local Git rows. Folder sources are live host links and work only on **Worktree** and **Local/Local PC**. They are unavailable to remote executors, where **Upload folder** remains a separate copy flow when supported. Remote Docker is not yet offered for multi-repository creation.
+Repository sources work on **Worktree**, **Local/Local PC**, **Local Docker**, **Remote Docker**, **Kubernetes**, **SSH**, and **Sprites**. They use the current workspace root. Local/Local PC links host repositories and folders into that root without switching the current checkout; Docker, Remote Docker, Kubernetes, SSH, and Sprites clone repositories inside the executor workspace and require a cloneable origin for local Git rows. Folder sources are live host links and work only on **Worktree** and **Local/Local PC**. They are unavailable to remote executors, where **Upload folder** remains a separate copy flow when supported.
 
 Use a base branch for every repository attachment. Local/Local PC never changes the user-owned repository checkout.
 
@@ -365,7 +365,7 @@ The [Office task guide](office-tasks.md) covers its projects, assignments, deepe
 - **Summarize session is missing:** configure a utility agent; otherwise use **Blank** or **Copy initial prompt**.
 - **Parallel agents overwrite work:** stop one writer, assign disjoint files, or create an isolated subtask workspace.
 - **Subtask cannot be created:** confirm the prompt (and title unless **Agent-generated task titles** is enabled), compatible profile, workflow, and the one-level Kanban depth limit. From a Kanban child, use `parent_id: "self"` for the supported sibling placement; an explicit child ID still returns the depth error.
-- **Subtask creates but its agent or repositories fail to start:** the dialog does not enforce agent/executor compatibility. Confirm the agent is configured on that executor; multi-repository creation supports Worktree, Local Docker, SSH, and Sprites.
+- **Subtask creates but its agent or repositories fail to start:** the dialog does not enforce agent/executor compatibility. Confirm the agent is configured on that executor; multi-repository creation supports Worktree, Local Docker, Remote Docker, SSH, and Sprites.
 - **Inherited subtask sees unexpected changes:** it normally shares the parent's materialized files and branch. A launch on a different non-Kubernetes executor receives a separate child-owned workspace, which does not include uncommitted parent changes.
 - **Message remains queued:** the target is busy and only one queued message drains per turn. Check for `queue_full` before retrying.
 - **Interrupt is rejected:** only the target's direct parent may use interrupt delivery.
@@ -373,7 +373,7 @@ The [Office task guide](office-tasks.md) covers its projects, assignments, deepe
 - **Stop reports `stopped` but a process is still visible:** the response confirms logical cancellation and scheduled graceful teardown, not process exit.
 - **Agent cannot spawn on another task:** `spawn_session_kandev` is same-workspace only; create a task or use a normal targeted message instead.
 - **Parent does not advance after children finish:** the parent needs an active session in `CREATED`, `STARTING`, `RUNNING`, or `WAITING_FOR_INPUT` in addition to terminal direct children.
-- **A multi-repository executor is disabled:** Local/Local PC creation is still gated, or Remote Docker is not offered for this flow. Choose Worktree, Local Docker, SSH, or Sprites.
+- **A multi-repository executor is disabled:** Local/Local PC creation is still gated. Choose Worktree, Local Docker, Remote Docker, SSH, or Sprites.
 - **Adding repositories is rejected:** wait until the task has no active turn or tool call, check every source's locator and branch, and remove duplicate repository/branch pairs or folder paths. A Docker or remote task cannot attach a folder.
 - **Changed base did not refresh immediately:** the database value is saved even when live tracker refresh fails; the next session launch rebuilds the comparison state.
 - **Changed base did not retarget the PR:** the base-update tool changes Kandev's comparison context, not Git history or provider PR metadata.

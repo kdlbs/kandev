@@ -267,7 +267,6 @@
   "mode": "Mode",
   "model": "Model",
   "multiRepoUnavailableLocal": "Multi-repo tasks are unavailable on Local until its initial launch path can project sibling repositories.",
-  "multiRepoUnavailableRemoteDocker": "Multi-repo tasks are unavailable on Remote Docker until it supports creating task instances.",
   "multiRepoUnsupportedExecutor": "Multi-repo tasks are not supported by this executor.",
   "navigate": "Navigate",
   "navigateBetweenPagesSearchTasksTrigger": "Navigate between pages, search tasks, trigger git operations, and manage panels; all without leaving the keyboard. Context-aware commands appear based on the active page.",

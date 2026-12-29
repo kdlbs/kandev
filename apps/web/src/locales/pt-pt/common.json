@@ -263,7 +263,6 @@
   "mode": "Modo",
   "model": "Modelo",
   "multiRepoUnavailableLocal": "As tarefas multi-repositório não estão disponíveis no Local até que o seu percurso de arranque inicial consiga projetar repositórios irmãos.",
-  "multiRepoUnavailableRemoteDocker": "As tarefas multi-repositório não estão disponíveis no Remote Docker até que este suporte a criação de instâncias de tarefa.",
   "multiRepoUnsupportedExecutor": "As tarefas multi-repositório não são suportadas por este executor.",
   "navigate": "Navegar",
   "navigateBetweenPagesSearchTasksTrigger": "Navegue entre páginas, pesquise tarefas, acione operações de Git e faça a gestão dos painéis; tudo sem sair do teclado. Os comandos sensíveis ao contexto aparecem consoante a página ativa.",

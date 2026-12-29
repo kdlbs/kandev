@@ -271,7 +271,6 @@
   "mode": "Mode",
   "model": "Modèle",
   "multiRepoUnavailableLocal": "Les tâches multi-dépôts ne sont pas disponibles sur Local tant que son chemin de lancement initial ne peut pas projeter les dépôts voisins.",
-  "multiRepoUnavailableRemoteDocker": "Les tâches multi-dépôts ne sont pas disponibles sur Remote Docker tant qu'il ne prend pas en charge la création d'instances de tâche.",
   "multiRepoUnsupportedExecutor": "Les tâches multi-dépôts ne sont pas prises en charge par cet exécuteur.",
   "navigate": "Naviguer",
   "navigateBetweenPagesSearchTasksTrigger": "Naviguez entre les pages, recherchez des tâches, déclenchez des opérations Git et gérez les panneaux, le tout sans quitter le clavier. Des commandes contextuelles apparaissent selon la page active.",

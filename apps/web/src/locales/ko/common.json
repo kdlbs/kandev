@@ -266,7 +266,6 @@
   "mode": "모드",
   "model": "모델",
   "multiRepoUnavailableLocal": "다중 리포지토리 작업은 초기 실행 경로가 형제 리포지토리를 투영할 수 있을 때까지 Local에서 사용할 수 없습니다.",
-  "multiRepoUnavailableRemoteDocker": "다중 리포지토리 작업은 작업 인스턴스 생성이 지원될 때까지 원격 Docker에서 사용할 수 없습니다.",
   "multiRepoUnsupportedExecutor": "이 실행기는 다중 리포지토리 작업을 지원하지 않습니다.",
   "navigate": "탐색",
   "navigateBetweenPagesSearchTasksTrigger": "페이지 간 이동, 작업 검색, git 작업 실행, 패널 관리를 키보드에서 벗어나지 않고 할 수 있습니다. 활성 페이지에 따라 상황 인식 명령이 표시됩니다.",
