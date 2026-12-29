@@ -234,6 +234,71 @@ Playwright fixtures. Reuse shipped held-wakeup phone Drawer.
         "visual": "Neutral compact presentation, readable text and contained controls."
       }
     }
+  },
+  {
+    "id": "notice-recovery",
+    "attempt": 2,
+    "revision": "66b75b19a098204cbcbf97e05375550ced47cb69 (dirty task inputs)",
+    "digest": "b2ba33ef770dceadc7eac63ed4849deea755ab3e3d832771ed50898daf9443ed",
+    "observed": "Review fixup: 20 focused component tests, 2 desktop and 1 phone E2E pass; dismissed retry remains visible and desktop Resume returns focus to the composer.",
+    "evidence": [
+      ".artifacts/evidence/pr-6445-review-fixup.txt"
+    ],
+    "sha256": {
+      ".artifacts/evidence/pr-6445-review-fixup.txt": "fffc89c9fd42ef6450eb461c8c8b039bb0bd20e83606949041f8b7de091c90d6",
+      ".artifacts/evidence/wakeup-hold--blocked-desktop.png": "5da08b4b54918012c452ca03a655929e2586561aff0af2fa96cd07c7f24fc0ec",
+      ".artifacts/evidence/wakeup-hold--notice-details-desktop.png": "349128051e6fc2405ee613cb8f8615117f4823e2bb095384cec873ed36d2d707",
+      ".artifacts/evidence/wakeup-hold--notice-dismissed-desktop.png": "e21439e1f0ef24fdfd4151e189f0b6f8608f2617e1477b25a5e41787e061ae6c",
+      ".artifacts/evidence/mobile-wakeup-hold--blocked-phone.png": "b21847a5ec3e6a91a80ad393efdc55aee7b0fe4d762452b2da7364c665f7ba7a",
+      ".artifacts/evidence/mobile-wakeup-hold--notice-details-phone.png": "5052935b3bb03281d984d08cfed7ed3f5e910cea1b9902c38f75a45e8fa72bab",
+      ".artifacts/evidence/mobile-wakeup-hold--notice-dismissed-phone.png": "93d133788a37eeb00a6a4aee3969eeeed8b951da180aef3fa594fa642670ecc9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the implementation proof after addressing PR review feedback.",
+    "review": {
+      "desktop/banner": {
+        "capture": ".artifacts/evidence/wakeup-hold--blocked-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      },
+      "desktop/details": {
+        "capture": ".artifacts/evidence/wakeup-hold--notice-details-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      },
+      "desktop/dismissed": {
+        "capture": ".artifacts/evidence/wakeup-hold--notice-dismissed-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      },
+      "phone/banner": {
+        "capture": ".artifacts/evidence/mobile-wakeup-hold--blocked-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      },
+      "phone/details": {
+        "capture": ".artifacts/evidence/mobile-wakeup-hold--notice-details-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      },
+      "phone/dismissed": {
+        "capture": ".artifacts/evidence/mobile-wakeup-hold--notice-dismissed-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume and details remain accessible; dismissal changes only presentation.",
+        "visual_verdict": "pass",
+        "visual": "Neutral compact presentation, readable text and contained controls."
+      }
+    }
   }
 ]
 ```

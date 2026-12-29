@@ -67,7 +67,12 @@ function WakeupHoldContent({
       onRequestComposerFocus={onRequestComposerFocus}
     />
   ) : (
-    <BlockedWakeupNotice hold={hold} touch={touch} sessionId={sessionId} />
+    <BlockedWakeupNotice
+      hold={hold}
+      touch={touch}
+      sessionId={sessionId}
+      onRequestComposerFocus={onRequestComposerFocus}
+    />
   );
 }
 
@@ -82,6 +87,7 @@ export type WakeupActionProps = {
   sessionId: string;
   hold: NonNullable<ReturnType<typeof readWakeupHold>>;
   touch: boolean;
+  onRequestComposerFocus?: () => void;
 };
 
 function HeldWakeupChip({

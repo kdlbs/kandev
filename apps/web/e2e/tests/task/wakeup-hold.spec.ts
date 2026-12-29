@@ -1,5 +1,6 @@
 import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { watchWs } from "../../helpers/causal-waits";
 import {
   cancelWithoutJobs,
   exerciseLastJob,
@@ -113,6 +114,7 @@ test.describe("Wakeup hold controls", () => {
       "Desktop wakeup hold",
     );
     try {
+      const ws = watchWs(testPage);
       let session = await openWakeupHoldFixture(testPage, blockedFixture);
       await fillWakeupHoldDraft(session);
       await cancelWithoutJobs(testPage, apiClient, blockedFixture.sessionId, session);
@@ -177,7 +179,9 @@ test.describe("Wakeup hold controls", () => {
       const barBox = (await testPage.getByTestId("chat-status-bar").boundingBox())!;
       expect(initialBox.x).toBeCloseTo(barBox.x, 0);
       expect(initialBox.width).toBeCloseTo(barBox.width, 0);
+      const firstJobUpdate = ws.waitForEvent("session.background_work.updated");
       await recordHoldJob(apiClient, blockedFixture.sessionId, "layout");
+      await firstJobUpdate;
       await expect(testPage.getByTestId("background-work-chip")).toBeVisible();
       const hydratedBox = (await notice.boundingBox())!;
       expect(hydratedBox.x).toBeCloseTo(initialBox.x, 0);
@@ -203,7 +207,9 @@ test.describe("Wakeup hold controls", () => {
       const reloadedBox = (await notice.boundingBox())!;
       expect(reloadedBox.x).toBeCloseTo(initialBox.x, 0);
       expect(reloadedBox.width).toBeCloseTo(initialBox.width, 0);
+      const endedJobUpdate = ws.waitForEvent("session.background_work.updated");
       await recordHoldJob(apiClient, blockedFixture.sessionId, "layout", "ended");
+      await endedJobUpdate;
 
       await expect(session.activeChat()).toContainText("Turn cancelled by user");
       await expect(session.activeChat().locator(".tiptap.ProseMirror")).toHaveText(
@@ -266,6 +272,7 @@ test.describe("Wakeup hold controls", () => {
         })
         .toBe(1);
       await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "none");
+      await expect(session.activeChat().locator(".tiptap.ProseMirror")).toBeFocused();
       await expect(session.activeChat()).toContainText(
         "Kandev blocked an agent wakeup after Stop.",
       );

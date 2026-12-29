@@ -332,7 +332,7 @@ banner's horizontal position or width.
 
 Use the selected B treatment: pause icon, “Agent stopped”, “Background work
 cannot resume it without you.”, Resume agent, Details, and an accessible Close
-button. Use existing neutral border/background tokens and a polite status
+button. Use existing neutral border/background tokens and an alert
 announcement; reserve destructive styling for an actual action failure.
 Details uses the existing popover on fine-pointer desktop and Drawer on phone
 or coarse pointers. Reuse `BlockedWakeupDetails`, including scheduled/unknown

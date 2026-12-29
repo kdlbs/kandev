@@ -11,19 +11,39 @@ import {
   DrawerTrigger,
 } from "@kandev/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import { useAppStoreApi } from "@/components/state-provider";
 import { useTranslation } from "react-i18next";
 import { useWakeupHoldAction } from "@/hooks/domains/session/use-wakeup-hold-action";
 import { readWakeupHold } from "@/lib/background-work/wakeup-hold";
 import { getLocalStorage, setLocalStorage } from "@/lib/local-storage";
 import type { WakeupActionProps } from "./wakeup-hold";
 
-export function BlockedWakeupNotice({ sessionId, hold, touch }: WakeupActionProps) {
+export function BlockedWakeupNotice({
+  sessionId,
+  hold,
+  touch,
+  onRequestComposerFocus,
+}: WakeupActionProps) {
   const key = `kandev.wakeup-notice.dismissed.${sessionId}`;
   const [dismissed, setDismissed] = useState(() => getLocalStorage(key, "") === hold.revision);
   const [open, setOpen] = useState(false);
   const restoreFocus = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const action = useWakeupHoldAction(sessionId, hold);
+  const store = useAppStoreApi();
+  const resumeFromDetails = useRef(false);
+  useLayoutEffect(() => {
+    if (action.failure) resumeFromDetails.current = false;
+  }, [action.failure]);
+  useLayoutEffect(
+    () => () => {
+      const current = store.getState().taskSessions.items[sessionId]?.metadata?.wakeup_hold;
+      if (resumeFromDetails.current && !readWakeupHold(current)) {
+        onRequestComposerFocus?.();
+      }
+    },
+    [store, sessionId, onRequestComposerFocus],
+  );
   const { t } = useTranslation();
   useLayoutEffect(() => {
     if (dismissed && restoreFocus.current) {
@@ -38,7 +58,10 @@ export function BlockedWakeupNotice({ sessionId, hold, touch }: WakeupActionProp
       disabled={action.pending}
       aria-busy={action.pending}
       className="text-primary"
-      onClick={() => void action.apply("resume")}
+      onClick={() => {
+        resumeFromDetails.current = dismissed && open && !touch;
+        void action.apply("resume");
+      }}
     >
       {t(hold.resume_requested ? "task:wakeupHoldCheckResumeStatus" : "task:resumeAgent")}
     </Button>
@@ -62,7 +85,7 @@ export function BlockedWakeupNotice({ sessionId, hold, touch }: WakeupActionProp
   const details = (
     <BlockedDetailsSurface touch={touch} open={open} onOpenChange={setOpen} trigger={trigger}>
       <BlockedWakeupDetails blocked={hold.blocked} />
-      {dismissed && (
+      {dismissed && !action.failure && (
         <>
           {recovery}
           {resume}
@@ -70,12 +93,72 @@ export function BlockedWakeupNotice({ sessionId, hold, touch }: WakeupActionProp
       )}
     </BlockedDetailsSurface>
   );
-  if (dismissed) return details;
+  if (dismissed)
+    return (
+      <DismissedWakeupControl
+        details={details}
+        recovery={recovery}
+        resume={resume}
+        showRetry={!!action.failure}
+      />
+    );
+  return (
+    <BlockedWakeupBanner
+      resume={resume}
+      details={details}
+      recovery={recovery}
+      dismissDisabled={action.pending || !!action.failure || !!hold.resume_requested}
+      onDismiss={() => {
+        restoreFocus.current = true;
+        setLocalStorage(key, hold.revision);
+        setDismissed(true);
+      }}
+    />
+  );
+}
+
+function DismissedWakeupControl({
+  details,
+  recovery,
+  resume,
+  showRetry,
+}: {
+  details: ReactNode;
+  recovery: ReactNode;
+  resume: ReactNode;
+  showRetry: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {details}
+      {showRetry && (
+        <>
+          {recovery}
+          {resume}
+        </>
+      )}
+    </div>
+  );
+}
+
+function BlockedWakeupBanner({
+  resume,
+  details,
+  recovery,
+  dismissDisabled,
+  onDismiss,
+}: {
+  resume: ReactNode;
+  details: ReactNode;
+  recovery: ReactNode;
+  dismissDisabled: boolean;
+  onDismiss: () => void;
+}) {
+  const { t } = useTranslation();
   return (
     <section
       data-testid="wakeup-hold-blocked"
-      role="status"
-      aria-live="polite"
+      role="alert"
       className="grid w-full min-w-0 grid-cols-[1fr_auto] items-center gap-x-2 rounded-md border bg-muted/30 px-2 py-1 md:flex md:flex-wrap"
     >
       <div className="flex min-w-0 items-center gap-2 text-foreground">
@@ -94,14 +177,9 @@ export function BlockedWakeupNotice({ sessionId, hold, touch }: WakeupActionProp
         size="icon"
         aria-label={t("task:wakeupHoldDismiss")}
         data-testid="wakeup-hold-dismiss"
-        disabled={action.pending || !!action.failure || hold.resume_requested}
+        disabled={dismissDisabled}
         className="col-start-2 row-start-1"
-        onClick={() => {
-          if (action.pending) return;
-          restoreFocus.current = true;
-          setLocalStorage(key, hold.revision);
-          setDismissed(true);
-        }}
+        onClick={onDismiss}
       >
         <IconX aria-hidden="true" />
       </Button>
