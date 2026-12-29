@@ -74,7 +74,11 @@ async function openHistory(page: Page, api: ApiClient, seed: SeedData) {
   await expect(group).toBeVisible();
   await waitForTranscriptEnd(list);
   const append = async (content: string) => {
+    const added = ws.waitForEvent("session.message.added", {
+      where: (payload) => payload.session_id === id && payload.content === content,
+    });
     await api.seedSessionMessage(id, { type: "message", content });
+    await added;
     await expect(list.getByText(content, { exact: true })).toBeVisible();
   };
   return { session, list, group, id, ws, reads, append };
@@ -96,9 +100,12 @@ async function startProbe(list: Locator) {
       frame = requestAnimationFrame(sample);
     };
     sample();
-    return () => {
-      cancelAnimationFrame(frame);
-      return samples;
+    return {
+      snapshot: () => samples.slice(),
+      stop: () => {
+        cancelAnimationFrame(frame);
+        return samples.slice();
+      },
     };
   });
 }
@@ -166,6 +173,11 @@ export async function checkPanelReturn(
       },
       { times: 1 },
     );
+  const activityLoaded = expanded
+    ? page.waitForResponse(
+        (r) => r.url().includes("/activity-groups/") && !r.url().includes("summary_only"),
+      )
+    : Promise.resolve(null);
   const probe = await startProbe(page.locator(".chat-message-list").first());
   try {
     await session.clickSessionChatTab();
@@ -174,18 +186,26 @@ export async function checkPanelReturn(
     gate.resolve();
   }
   if (expanded) {
+    await activityLoaded;
+    await expect(list.locator("[data-activity-entry]").first()).toBeVisible();
     await expect.poll(() => reads).toEqual(expect.arrayContaining(["children", "activity"]));
     await expect(list.getByText("Review complete", { exact: true })).toBeVisible();
   } else await expect(list.getByText("Missed message", { exact: true })).toBeVisible();
   await waitForTwoFrames(page);
+  // Every measurable frame before the first append must sit at the bottom.
+  const placed = await probe.evaluate((p) => p.snapshot());
+  expect(placed.length, "measurable frames before append").toBeGreaterThan(0);
+  expect(
+    placed.every((s) => s.gap <= 1),
+    JSON.stringify(placed.slice(0, 12)),
+  ).toBe(true);
   await capture(page, expanded ? "reloaded" : "return");
   for (let i = 1; i <= 3; i++) {
     await append("New reply " + i);
     await waitForTranscriptEnd(list, 2);
   }
-  const samples = await probe.evaluate((stop) => stop());
+  const samples = await probe.evaluate((p) => p.stop());
   await writeFile(test.info().outputPath("activation.json"), JSON.stringify({ samples, reads }));
-  expect(samples[0]?.gap, JSON.stringify(samples.slice(0, 12))).toBeLessThanOrEqual(1);
   expect(reads).not.toContain("older");
   if (expanded) return;
   for (const disabled of [false, true]) {
