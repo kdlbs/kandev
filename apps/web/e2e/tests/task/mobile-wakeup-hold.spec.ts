@@ -84,10 +84,19 @@ test.describe("Wakeup hold controls on a phone", () => {
       );
       const notice = testPage.getByTestId("wakeup-hold-blocked");
       await expect(notice).toBeVisible();
-      await expect(notice).toContainText("Kandev could not identify the job.");
-      await expect(notice).toContainText("Follow up after shell exit");
+      await testPage.getByTestId("wakeup-hold-details-trigger").tap();
+      const details = testPage.getByTestId("blocked-wakeup-details");
+      await expect(details).toContainText("Kandev could not identify the job.");
+      await expect(details).toContainText("Follow up after shell exit");
+      await prCapture.screenshot("notice-details-phone", {
+        caption: "Stopped-agent details preserve the job and tool information",
+      });
+      await testPage.keyboard.press("Escape");
+      await expect(details).not.toBeVisible();
       const resume = testPage.getByTestId("resume-agent-button");
       await expectTouchTarget(resume);
+      await expectTouchTarget(testPage.getByTestId("wakeup-hold-dismiss"));
+      await expectTouchTarget(testPage.getByTestId("wakeup-hold-details-trigger"));
       await expectNoHorizontalOverflow(testPage);
       await prCapture.screenshot("blocked-phone", {
         caption: "Phone alert keeps Resume agent visible after an unreported shell wake",
@@ -121,6 +130,22 @@ test.describe("Wakeup hold controls on a phone", () => {
         turnIDsAtStop,
         "no turn should be added between the visible cancellation message and Resume",
       );
+      await testPage.getByTestId("wakeup-hold-dismiss").tap();
+      await expect(notice).toHaveCount(0);
+      await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "blocked");
+      await testPage.reload();
+      session = await openWakeupHoldFixture(testPage, blockedFixture, false);
+      await expect(notice).toHaveCount(0);
+      await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "blocked");
+      await expect
+        .poll(async () => (await apiClient.getTaskSession(blockedFixture.sessionId)).session.state)
+        .toBe("WAITING_FOR_INPUT");
+      const stopped = testPage.getByTestId("wakeup-hold-dismissed");
+      await expect(stopped).toBeVisible();
+      await prCapture.screenshot("notice-dismissed-phone", {
+        caption: "Dismissed notice keeps stopped-agent recovery available",
+      });
+      await stopped.tap();
       await testPage.getByTestId("resume-agent-button").tap();
       await expect
         .poll(async () => {

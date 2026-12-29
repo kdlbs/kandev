@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/components/state-provider", () => {
   const state = () => ({
     taskSessions: {
-      items: { "session-1": { metadata: { wakeup_hold: mocks.hold } } },
+      items: {
+        "session-1": { metadata: { wakeup_hold: mocks.hold } },
+        "session-2": { metadata: { wakeup_hold: mocks.hold } },
+      },
     },
   });
   return {
@@ -32,6 +35,12 @@ vi.mock("@/lib/api/domains/background-work-api", () => ({
   executeBackgroundAction: mocks.executeAction,
 }));
 
+const BLOCKED_ID = "wakeup-hold-blocked";
+const BLOCKED_DETAILS_ID = "blocked-wakeup-details";
+const DISMISSED_ID = "wakeup-hold-dismissed";
+const UNCONFIRMED_TEXT = "Change unconfirmed. Try again.";
+const RESUME_LABEL = "Resume agent";
+const DISMISS_LABEL = "Dismiss notice";
 const HELD_ID = "wakeup-hold-held";
 const SESSION_ID = "session-1";
 const WAKEUPS_ACTION = "wakeups";
@@ -62,6 +71,7 @@ function blockedHold(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
   mocks.hold = heldHold();
   mocks.isMobile = false;
   mocks.isFinePointer = true;
@@ -168,10 +178,10 @@ describe("WakeupHoldControl", () => {
     render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
 
     fireEvent.click(openHeldControl());
-    expect(await screen.findByText("Change unconfirmed. Try again.")).toBeTruthy();
+    expect(await screen.findByText(UNCONFIRMED_TEXT)).toBeTruthy();
     expect(screen.getByTestId(HELD_ID)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: ALLOW_WAKEUPS_LABEL }));
-    await waitFor(() => expect(screen.queryByText("Change unconfirmed. Try again.")).toBeNull());
+    await waitFor(() => expect(screen.queryByText(UNCONFIRMED_TEXT)).toBeNull());
     expect(mocks.executeAction).toHaveBeenCalledTimes(2);
   });
 
@@ -179,15 +189,17 @@ describe("WakeupHoldControl", () => {
     mocks.hold = blockedHold();
     render(<WakeupHoldControl hasRunningJobs={false} sessionId={SESSION_ID} />);
 
-    const notice = screen.getByTestId("wakeup-hold-blocked");
+    const notice = screen.getByTestId(BLOCKED_ID);
     expect(notice.getAttribute("role")).toBe("alert");
-    expect(notice.textContent).toContain("Background work tried to restart the agent.");
-    expect(notice.textContent).toContain("Kandev stopped it.");
-    expect(notice.textContent).toContain("scripts/pr-await 6171");
-    expect(notice.textContent).toContain("exit 0");
-    expect(notice.textContent).toContain("Read PR checks");
+    expect(notice.textContent).toContain("Agent stopped");
+    expect(notice.textContent).toContain("Background work cannot resume it without you.");
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    const details = screen.getByTestId(BLOCKED_DETAILS_ID);
+    expect(details.textContent).toContain("scripts/pr-await 6171");
+    expect(details.textContent).toContain("exit 0");
+    expect(details.textContent).toContain("Read PR checks");
 
-    fireEvent.click(screen.getByRole("button", { name: "Resume agent" }));
+    fireEvent.click(screen.getByRole("button", { name: RESUME_LABEL }));
     await waitFor(() =>
       expect(mocks.executeAction).toHaveBeenCalledWith(SESSION_ID, {
         work_id: SESSION_ID,
@@ -199,20 +211,22 @@ describe("WakeupHoldControl", () => {
   });
 });
 
-describe("WakeupHoldControl persisted and phone states", () => {
-  it("labels scheduled wakeups separately from finished jobs", () => {
-    mocks.hold = blockedHold({
-      blocked: {
-        cause: "scheduled_prompt",
-        title: "Scheduled wakeup",
-      },
-    });
-    render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
-
-    expect(screen.getByText("A scheduled wakeup was withheld.")).toBeTruthy();
-    expect(screen.queryByText("Scheduled wakeup", { exact: true })).toBeNull();
+it("labels scheduled wakeups separately from finished jobs", () => {
+  mocks.hold = blockedHold({
+    blocked: {
+      cause: "scheduled_prompt",
+      title: "Scheduled wakeup",
+    },
   });
+  render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
 
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  expect(screen.getByText("A scheduled wakeup was withheld.")).toBeTruthy();
+  expect(screen.queryByText(/Background work tried to continue/)).toBeNull();
+  expect(screen.queryByText("Scheduled wakeup", { exact: true })).toBeNull();
+});
+
+describe("WakeupHoldControl persisted and phone states", () => {
   it("keeps resume status checking available for a persisted claim", async () => {
     mocks.hold = blockedHold({
       resume_requested: true,
@@ -220,6 +234,7 @@ describe("WakeupHoldControl persisted and phone states", () => {
     });
     render(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText("Kandev could not identify the job.")).toBeTruthy();
     expect(screen.getByText("Your next message starts a new agent conversation.")).toBeTruthy();
     expect(screen.getByText(/Resume was requested/)).toBeTruthy();
@@ -243,6 +258,16 @@ describe("WakeupHoldControl persisted and phone states", () => {
     const allow = openHeldControl();
     expect(screen.getByTestId("wakeup-hold-drawer").contains(allow)).toBe(true);
     expect(allow.className).toContain("min-h-11");
+  });
+
+  it("keeps the drawer on a phone-width fine-pointer viewport", () => {
+    mocks.hold = blockedHold();
+    mocks.isMobile = true;
+    mocks.isFinePointer = true;
+    render(<WakeupHoldControl hasRunningJobs={false} sessionId={SESSION_ID} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByTestId(BLOCKED_DETAILS_ID).closest('[role="dialog"]')).toBeTruthy();
   });
 
   it.each([
@@ -291,9 +316,101 @@ describe("WakeupHoldControl persisted and phone states", () => {
     mocks.hold = { revision: "arming-1", state: "arming" };
     rerender(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
     expect(screen.queryByTestId(HELD_ID)).toBeNull();
-    expect(screen.queryByTestId("wakeup-hold-blocked")).toBeNull();
+    expect(screen.queryByTestId(BLOCKED_ID)).toBeNull();
     mocks.hold = { revision: "", state: "held" };
     rerender(<WakeupHoldControl hasRunningJobs sessionId={SESSION_ID} />);
     expect(screen.queryByRole("button")).toBeNull();
   });
+});
+
+// @covers AC-AGENTS-WAKEUP-HOLD-004.8 AC-AGENTS-WAKEUP-HOLD-004.9
+it("dismisses only this incident across remounts while keeping Resume available", async () => {
+  mocks.hold = blockedHold();
+  const first = render(<WakeupHoldControl hasRunningJobs={false} sessionId={SESSION_ID} />);
+  fireEvent.click(screen.getByRole("button", { name: DISMISS_LABEL }));
+  expect(screen.queryByTestId(BLOCKED_ID)).toBeNull();
+  expect(mocks.executeAction).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(screen.getByTestId(DISMISSED_ID));
+  first.unmount();
+  const second = render(<WakeupHoldControl hasRunningJobs={false} sessionId={SESSION_ID} />);
+  expect(screen.queryByTestId(BLOCKED_ID)).toBeNull();
+  fireEvent.click(screen.getByTestId(DISMISSED_ID));
+  fireEvent.click(screen.getByRole("button", { name: RESUME_LABEL }));
+  await waitFor(() => expect(mocks.executeAction).toHaveBeenCalledTimes(1));
+  mocks.hold = blockedHold({ revision: "new-incident" });
+  second.rerender(<WakeupHoldControl hasRunningJobs={false} sessionId={SESSION_ID} />);
+  expect(screen.getByTestId(BLOCKED_ID)).toBeTruthy();
+});
+
+it("isolates dismissal by session and tolerates unavailable storage", () => {
+  mocks.hold = blockedHold();
+  const view = render(<WakeupHoldControl hasRunningJobs={false} sessionId={SESSION_ID} />);
+  fireEvent.click(screen.getByRole("button", { name: DISMISS_LABEL }));
+  view.rerender(<WakeupHoldControl hasRunningJobs={false} sessionId="session-2" />);
+  expect(screen.getByTestId(BLOCKED_ID)).toBeTruthy();
+  const failure = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("denied");
+  });
+  fireEvent.click(screen.getByRole("button", { name: DISMISS_LABEL }));
+  expect(screen.getByTestId(DISMISSED_ID)).toBeTruthy();
+  expect(mocks.executeAction).not.toHaveBeenCalled();
+  failure.mockRestore();
+});
+
+it("keeps recovery visible while resume is pending or fails", async () => {
+  mocks.hold = blockedHold();
+  let reject!: (error: Error) => void;
+  mocks.executeAction.mockReturnValue(
+    new Promise((_, no) => {
+      reject = no;
+    }),
+  );
+  render(<WakeupHoldControl hasRunningJobs={false} sessionId={SESSION_ID} />);
+  fireEvent.click(screen.getByRole("button", { name: RESUME_LABEL }));
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: DISMISS_LABEL }).disabled).toBe(
+    true,
+  );
+  reject(new Error("offline"));
+  await screen.findByRole("alert");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: RESUME_LABEL }).disabled).toBe(
+    false,
+  );
+  expect(screen.getByTestId(BLOCKED_ID)).toBeTruthy();
+});
+
+it("keeps retry visible after dismissed details close on a failed Resume", async () => {
+  mocks.hold = blockedHold();
+  mocks.executeAction.mockResolvedValueOnce({ success: false });
+  render(<WakeupHoldControl hasRunningJobs={false} sessionId={SESSION_ID} />);
+  fireEvent.click(screen.getByRole("button", { name: DISMISS_LABEL }));
+  fireEvent.click(screen.getByTestId(DISMISSED_ID));
+  fireEvent.click(screen.getByRole("button", { name: RESUME_LABEL }));
+  await screen.findByText(UNCONFIRMED_TEXT);
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.getByRole("button", { name: RESUME_LABEL })).toBeTruthy();
+  expect(screen.getByText(UNCONFIRMED_TEXT)).toBeTruthy();
+});
+
+it("returns focus to the composer when dismissed desktop Resume clears the hold", () => {
+  mocks.hold = blockedHold();
+  const focus = vi.fn();
+  const view = render(
+    <WakeupHoldControl
+      hasRunningJobs={false}
+      sessionId={SESSION_ID}
+      onRequestComposerFocus={focus}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: DISMISS_LABEL }));
+  fireEvent.click(screen.getByTestId(DISMISSED_ID));
+  fireEvent.click(screen.getByRole("button", { name: RESUME_LABEL }));
+  mocks.hold = null;
+  view.rerender(
+    <WakeupHoldControl
+      hasRunningJobs={false}
+      sessionId={SESSION_ID}
+      onRequestComposerFocus={focus}
+    />,
+  );
+  expect(focus).toHaveBeenCalledTimes(1);
 });

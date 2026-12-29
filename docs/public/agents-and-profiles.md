@@ -188,11 +188,17 @@ agent. When the last job finishes, the control disappears. Wakeups stay paused
 even when no running jobs are listed. Send a message to continue the agent.
 
 If background work tries to restart a held agent, Kandev stops the agent and
-shows an alert in chat. The alert names the latest finished job when it can be
-identified; otherwise it says the job is unknown. Select **Resume agent** to
-continue the existing conversation with one visible message describing the
-result. If the agent cannot resume its conversation, the alert says that the
-next message starts a new one.
+shows **Agent stopped** above the message box. Open **Details** for the latest
+finished job, any tool that started before the wakeup was blocked, and whether
+the conversation can resume. A job name is context, not proof it caused the wakeup.
+Select **Resume agent** to continue with one visible message describing the result.
+If Details says the conversation cannot resume, your next message starts a new
+agent conversation.
+
+Close the notice to hide it without resuming the agent or stopping background
+jobs. Dismissal survives reload in this browser when browser storage is available.
+The compact **Agent stopped** control still offers details and Resume, even with
+no running jobs. A new stopped incident shows its own notice.
 
 The hold lasts until you send a message or allow wakeups. If the current
 workflow step enables completion on cancellation, Stop can also run its

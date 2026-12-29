@@ -346,8 +346,8 @@
   "backgroundJobs_other": "{{count}} 個後台任務",
   "wakeupHoldPaused": "已暫停喚醒",
   "wakeupHoldPausedHelp": "後台任務會繼續執行，但不會重新啟動代理程式。傳送訊息即可繼續。",
-  "wakeupHoldBlockedTitle": "後台任務嘗試重新啟動代理程式。",
-  "wakeupHoldBlockedBody": "Kandev 已停止該操作。",
+  "wakeupHoldBlockedTitle": "代理程式已停止",
+  "wakeupHoldBlockedBody": "未經您的操作，後台工作無法恢復代理程式。",
   "wakeupHoldLatestJob": "最近完成的任務：",
   "wakeupHoldExitCode": "退出程式碼 {{code}}",
   "wakeupHoldStartedBeforeStop": "停止前已啟動：",
@@ -4057,5 +4057,8 @@
   "commandWaitCheckingAgain": "連線已斷開。正在重新檢查。",
   "commandWaitCheckBeforeSending_one": "有一條命令可能仍在執行，請在傳送訊息前檢查。",
   "commandWaitCheckBeforeSending_other": "有 {{count}} 條命令可能仍在執行，請在傳送訊息前檢查。",
-  "commandWaitLastSeen": "上次確認於 {{duration}}前"
+  "commandWaitLastSeen": "上次確認於 {{duration}}前",
+  "wakeupHoldDetails": "詳情",
+  "wakeupHoldDismiss": "關閉通知",
+  "wakeupHoldBlockedHelp": "您停止代理程式後，後台工作嘗試繼續執行。您的停止操作仍然有效。"
 }

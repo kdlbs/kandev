@@ -346,8 +346,8 @@
   "backgroundJobs_other": "{{count}} 个后台任务",
   "wakeupHoldPaused": "已暂停唤醒",
   "wakeupHoldPausedHelp": "后台任务会继续运行，但不会重新启动智能体。发送消息即可继续。",
-  "wakeupHoldBlockedTitle": "后台任务尝试重新启动智能体。",
-  "wakeupHoldBlockedBody": "Kandev 已停止该操作。",
+  "wakeupHoldBlockedTitle": "智能体已停止",
+  "wakeupHoldBlockedBody": "未经您的操作，后台工作无法恢复智能体。",
   "wakeupHoldLatestJob": "最近完成的任务：",
   "wakeupHoldExitCode": "退出代码 {{code}}",
   "wakeupHoldStartedBeforeStop": "停止前已启动：",
@@ -4057,5 +4057,8 @@
   "commandWaitCheckingAgain": "连接已断开。正在重新检查。",
   "commandWaitCheckBeforeSending_one": "有一条命令可能仍在运行，请在发送消息前检查。",
   "commandWaitCheckBeforeSending_other": "有 {{count}} 条命令可能仍在运行，请在发送消息前检查。",
-  "commandWaitLastSeen": "上次确认于 {{duration}}前"
+  "commandWaitLastSeen": "上次确认于 {{duration}}前",
+  "wakeupHoldDetails": "详情",
+  "wakeupHoldDismiss": "关闭通知",
+  "wakeupHoldBlockedHelp": "您停止智能体后，后台工作尝试继续运行。您的停止操作仍然有效。"
 }

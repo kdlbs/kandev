@@ -348,8 +348,8 @@
   "backgroundJobs_other": "{{count}} Background Jobs",
   "wakeupHoldPaused": "Wakeups paused",
   "wakeupHoldPausedHelp": "Background jobs keep running but won't restart the agent. Send a message to continue.",
-  "wakeupHoldBlockedTitle": "Background work tried to restart the agent.",
-  "wakeupHoldBlockedBody": "Kandev stopped it.",
+  "wakeupHoldBlockedTitle": "Agent stopped",
+  "wakeupHoldBlockedBody": "Background work cannot resume it without you.",
   "wakeupHoldLatestJob": "Latest finished job:",
   "wakeupHoldExitCode": "exit {{code}}",
   "wakeupHoldStartedBeforeStop": "Started before it stopped:",
@@ -4057,5 +4057,8 @@
   "commandWaitCheckingAgain": "Connection lost. Checking again.",
   "commandWaitCheckBeforeSending_one": "One command may still be running. Check it before you send a message.",
   "commandWaitCheckBeforeSending_other": "{{count}} commands may still be running. Check them before you send a message.",
-  "commandWaitLastSeen": "Last seen {{duration}} ago"
+  "commandWaitLastSeen": "Last seen {{duration}} ago",
+  "wakeupHoldDetails": "Details",
+  "wakeupHoldDismiss": "Dismiss notice",
+  "wakeupHoldBlockedHelp": "Background work tried to continue after you stopped the agent. Your stop remains in effect."
 }

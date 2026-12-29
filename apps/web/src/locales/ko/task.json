@@ -335,8 +335,8 @@
   "backgroundJobs_other": "백그라운드 작업 {{count}}개",
   "wakeupHoldPaused": "자동 재개 중지됨",
   "wakeupHoldPausedHelp": "백그라운드 작업은 계속되지만 에이전트를 재개하지 않습니다. 계속하려면 메시지를 보내세요.",
-  "wakeupHoldBlockedTitle": "백그라운드 작업이 에이전트를 재개하려고 했습니다.",
-  "wakeupHoldBlockedBody": "Kandev가 중지했습니다.",
+  "wakeupHoldBlockedTitle": "에이전트 중지됨",
+  "wakeupHoldBlockedBody": "사용자 없이 백그라운드 작업이 에이전트를 재개할 수 없습니다.",
   "wakeupHoldLatestJob": "최근 완료 작업:",
   "wakeupHoldExitCode": "종료 코드 {{code}}",
   "wakeupHoldStartedBeforeStop": "중지 전에 시작됨:",
@@ -4057,5 +4057,8 @@
   "commandWaitCheckingAgain": "연결이 끊겼습니다. 다시 확인하는 중입니다.",
   "commandWaitCheckBeforeSending_one": "명령 하나가 아직 실행 중일 수 있습니다. 메시지를 보내기 전에 확인하세요.",
   "commandWaitCheckBeforeSending_other": "명령 {{count}}개가 아직 실행 중일 수 있습니다. 메시지를 보내기 전에 확인하세요.",
-  "commandWaitLastSeen": "마지막 확인 {{duration}} 전"
+  "commandWaitLastSeen": "마지막 확인 {{duration}} 전",
+  "wakeupHoldDetails": "세부 정보",
+  "wakeupHoldDismiss": "알림 닫기",
+  "wakeupHoldBlockedHelp": "에이전트를 중지한 후 백그라운드 작업이 계속 진행하려 했습니다. 중지 상태는 유지됩니다."
 }

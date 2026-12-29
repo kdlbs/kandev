@@ -35,6 +35,7 @@ import { AutoScrollToggleButton } from "./auto-scroll-toggle-button";
 import { PRMergedBanner, PRClosedBanner } from "./pr-archive-banners";
 import { AutopilotChatChip, useTaskAutopilot } from "./task-autopilot-chat-chip";
 import { AgentGoalChip } from "./agent-goal-chip";
+import { WakeupHoldControl } from "./background-work/wakeup-hold";
 import { BackgroundWorkChip } from "./background-work/background-work-chip";
 import { shouldShowProceed } from "./types";
 import { getAgentGoal } from "@/lib/agent-goal";
@@ -387,8 +388,6 @@ export function ChatStatusBar({
   const showAutoScrollControl = useAppStore(
     (state) => state.userSettings.showTranscriptAutoScrollControl,
   );
-  // Asked here rather than inside the button so the cluster still renders when
-  // the Threads jump is the only right-hand control this session qualifies for.
   const showThreadsLink = useIsDeckThread(taskId, sessionId);
   const canOpenTodosPanel = useCanOpenTodosPanel(sessionId);
   const activeGoal = useActiveAgentGoal(sessionId);
@@ -428,9 +427,9 @@ export function ChatStatusBar({
     hasGoal: !!activeGoal,
   });
   if (!renderStatusBar) return null;
-  // PRMergedBanner returns null internally when not applicable
   return (
     <div data-testid="chat-status-bar" className={chatStatusBarClassName(compactKeyboardDocked)}>
+      <BlockedSessionNotice sessionId={sessionId} active={detailActive} focus={onFocusComposer} />
       <ChatStatusBarActions
         taskId={taskId}
         rightControlProps={rightControlProps}
@@ -455,5 +454,26 @@ export function ChatStatusBar({
         {queueChip}
       </ChatStatusBarActions>
     </div>
+  );
+}
+
+function BlockedSessionNotice({
+  sessionId,
+  active,
+  focus,
+}: {
+  sessionId: string | null;
+  active: boolean;
+  focus?: () => void;
+}) {
+  if (!sessionId || !active) return null;
+  return (
+    <WakeupHoldControl
+      key={sessionId}
+      sessionId={sessionId}
+      hasRunningJobs={false}
+      surface="blocked"
+      onRequestComposerFocus={focus}
+    />
   );
 }
