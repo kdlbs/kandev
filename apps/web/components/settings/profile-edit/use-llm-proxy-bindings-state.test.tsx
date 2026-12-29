@@ -60,6 +60,8 @@ function form(): ExecutorProfileConfigForm {
     primaryNetwork: "",
     primaryGwPriority: "",
     additionalNetworks: [],
+    dockerMemoryLimit: "",
+    dockerMemoryLimitDirty: false,
     dockerTmpSize: "",
     dockerTmpSizeDirty: false,
     dockerLogMaxSize: "",

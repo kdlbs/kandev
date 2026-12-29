@@ -33,6 +33,10 @@ describe("profileSaveInvalidReason", () => {
     primaryNetwork: "kandev",
     primaryGwPriority: "",
     additionalNetworks: [],
+    dockerMemoryLimit: "",
+    dockerTmpSize: "",
+    dockerLogMaxSize: "",
+    dockerLogMaxFiles: "",
   };
 
   it("blocks a save whose gateway priority the backend cannot read", () => {
@@ -44,6 +48,18 @@ describe("profileSaveInvalidReason", () => {
   it("allows a whole-number gateway priority", () => {
     expect(
       profileSaveInvalidReason({ ...base, primaryGwPriority: "10" }, false, t),
+    ).toBeUndefined();
+  });
+
+  it("blocks a save with a container limit the backend cannot read", () => {
+    expect(profileSaveInvalidReason({ ...base, dockerMemoryLimit: "lots" }, false, t)).toBe(
+      "executors:dockerStorageInvalid",
+    );
+  });
+
+  it("ignores container limits on executors without Docker", () => {
+    expect(
+      profileSaveInvalidReason({ ...base, isDocker: false, dockerMemoryLimit: "lots" }, false, t),
     ).toBeUndefined();
   });
 });

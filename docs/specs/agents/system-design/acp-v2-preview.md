@@ -39,10 +39,12 @@ entries. Leave old override rows inert under
 Remove the startup setter and flag-only prompt admission checks. Preserve
 the per-launch preference and selected connection version.
 
-The lifecycle manager resolves eligibility before it sends the local standalone
-launch configuration. Offer v2 on every local structured ACP task launch with
-ordinary local credentials. Apply the same
-decision to cold, promoted and restored connections. Remove agent ID, package
+The lifecycle manager resolves eligibility before it sends the
+launch configuration. Offer v2 on every local, SSH and Remote Docker structured ACP task launch with
+ordinary credentials. Antigravity is excluded by agent ID on every executor:
+locally its auth policy already keeps v1, remote launches have no such policy, and
+the v2 adapter does not send its required client identity. Apply the same
+decision to cold, promoted and restored connections. Apart from that exclusion, remove agent ID, package
 version and native binary preference checks from protocol selection. Keep the
 chosen executable, arguments, auth and installation policy unchanged. Never
 force a managed binary just to negotiate v2. Keep provider extensions gated by

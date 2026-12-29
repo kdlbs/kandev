@@ -477,6 +477,7 @@ var profileConfigAuthoritativeKeys = []string{
 	lifecycle.MetadataKeyDockerNetwork,
 	lifecycle.MetadataKeyDockerNetworkGwPriority,
 	lifecycle.MetadataKeyDockerAdditionalNetworks,
+	lifecycle.MetadataKeyDockerMemoryLimit,
 	lifecycle.MetadataKeyDockerTmpSize,
 	lifecycle.MetadataKeyDockerLogMaxSize,
 	lifecycle.MetadataKeyDockerLogMaxFiles,

@@ -64,10 +64,63 @@ function displayedOutput() {
   return screen.getByTestId(`background-work-detail-${WORK}`).querySelector("pre")?.textContent;
 }
 
+type ObservedResize = {
+  callback: ResizeObserverCallback;
+  targets: Set<Element>;
+  disconnected: boolean;
+};
+let resizeObservers: ObservedResize[] = [];
+class ControlledResizeObserver {
+  private readonly record: ObservedResize;
+  constructor(callback: ResizeObserverCallback) {
+    this.record = { callback, targets: new Set(), disconnected: false };
+    resizeObservers.push(this.record);
+  }
+  observe(target: Element) {
+    this.record.targets.add(target);
+  }
+  unobserve(target: Element) {
+    this.record.targets.delete(target);
+  }
+  disconnect() {
+    this.record.disconnected = true;
+  }
+}
+const originalClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+
+function setScrollerHeight(scroller: Element, height: number) {
+  Object.defineProperty(scroller, "clientHeight", { configurable: true, value: height });
+}
+
+function fireResize(target: Element) {
+  act(() => {
+    for (const record of resizeObservers) {
+      if (record.disconnected || !record.targets.has(target)) continue;
+      record.callback([], {} as ResizeObserver);
+    }
+  });
+}
+
 beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
+  resizeObservers = [];
+  vi.stubGlobal("ResizeObserver", ControlledResizeObserver);
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get() {
+      return 200;
+    },
+  });
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  if (originalClientHeight) {
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", originalClientHeight);
+  } else {
+    delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+  }
+});
 
 describe("background workload clear with a rolling window", () => {
   it("shows new retained output after Clear view when the window is full", async () => {
@@ -144,6 +197,52 @@ describe("background workload clear with a rolling window", () => {
       }),
     );
     expect(displayedOutput()).toBe("next-run-output");
+  });
+});
+
+describe("background output following", () => {
+  it("jumps to new output instead of animating", async () => {
+    await mountDetail();
+    const scroll = HTMLElement.prototype.scrollIntoView as ReturnType<typeof vi.fn>;
+    expect(scroll).not.toHaveBeenCalled();
+
+    append("first line\n");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll).toHaveBeenLastCalledWith({ behavior: "instant" });
+  });
+
+  it("catches up when the hidden panel is shown again, unless auto-scroll is off", async () => {
+    await mountDetail();
+    const scroller = screen.getByTestId("background-work-detail-scroll");
+    const scroll = HTMLElement.prototype.scrollIntoView as ReturnType<typeof vi.fn>;
+    scroll.mockClear();
+
+    setScrollerHeight(scroller, 0);
+    append("arrived while hidden\n");
+    expect(scroll).not.toHaveBeenCalled();
+
+    setScrollerHeight(scroller, 200);
+    fireResize(scroller);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll).toHaveBeenLastCalledWith({ behavior: "instant" });
+
+    setScrollerHeight(scroller, 0);
+    setScrollerHeight(scroller, 200);
+    fireResize(scroller);
+    expect(scroll).toHaveBeenCalledTimes(1);
+
+    setScrollerHeight(scroller, 0);
+    append("missed before pause\n");
+    fireEvent.click(screen.getByRole(BUTTON, { name: "Auto-scroll: on" }));
+    setScrollerHeight(scroller, 200);
+    fireResize(scroller);
+    expect(scroll).toHaveBeenCalledTimes(1);
+
+    setScrollerHeight(scroller, 0);
+    append("arrived while paused\n");
+    setScrollerHeight(scroller, 200);
+    fireResize(scroller);
+    expect(scroll).toHaveBeenCalledTimes(1);
   });
 });
 

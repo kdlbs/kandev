@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   IconPlayerStop,
   IconPlayerPause,
@@ -22,6 +22,7 @@ import { useDockviewStore } from "@/lib/state/dockview-store";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { canRunWorkloadAction, hasReadableOutput } from "@/lib/background-work/capabilities";
 import { turnProcessGroupStopData } from "@/lib/background-work/turn-process-groups";
+import { useOutputFollowing } from "./use-output-following";
 import { BackgroundWorkOverview } from "./background-work-overview";
 import { WorkloadOutputViewer, type WorkloadOutputView } from "./workload-output-viewer";
 import { runWorkloadAction } from "./workload-action";
@@ -430,31 +431,6 @@ function WorkloadDetailView({
       />
     </PanelRoot>
   );
-}
-
-/** Scrolls to new output while auto-scroll is on, and stops where it is when paused. */
-function useOutputFollowing(displayOutput: string, autoScroll: boolean) {
-  const outputEndRef = useRef<HTMLDivElement>(null);
-  const outputScrollerRef = useRef<HTMLDivElement>(null);
-  const hasMountedRef = useRef(false);
-  useEffect(() => {
-    // Keep the complete command and status visible when the detail first opens;
-    // later output updates may follow the live tail.
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      return;
-    }
-    if (autoScroll && outputEndRef.current) {
-      outputEndRef.current.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [displayOutput, autoScroll]);
-  useEffect(() => {
-    const scroller = outputScrollerRef.current;
-    if (autoScroll || !scroller) return;
-    // An instant scroll to the current position cancels a running smooth scroll.
-    scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
-  }, [autoScroll]);
-  return { outputEndRef, outputScrollerRef };
 }
 
 function useWorkloadDetailInput(

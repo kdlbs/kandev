@@ -35,35 +35,6 @@ function lineTop(detail: Locator, line: string): Promise<number | null> {
     }, line);
 }
 
-/**
- * Resumes and pauses again while the smooth scroll is still running, without
- * any scroll of its own that could stop the animation.
- */
-function pauseDuringSmoothScroll(detail: Locator) {
-  return detail.evaluate(async (panel) => {
-    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-    const scroller = panel.querySelector('[data-testid="background-work-detail-scroll"]')!;
-    const toggle = panel.querySelector<HTMLElement>(
-      '[data-testid="background-work-output-auto-scroll"]',
-    )!;
-    const start = scroller.scrollTop;
-    toggle.click();
-    for (let frames = 0; scroller.scrollTop === start && frames < 120; frames += 1) await frame();
-    toggle.click();
-    // The pause takes effect once React has committed it.
-    await frame();
-    await frame();
-    const paused = scroller.scrollTop;
-    for (let frames = 0; frames < 60; frames += 1) await frame();
-    return {
-      start,
-      paused,
-      settled: scroller.scrollTop,
-      end: scroller.scrollHeight - scroller.clientHeight,
-    };
-  });
-}
-
 export async function expectPausedOutputStaysInPlace({
   apiClient,
   seedData,
@@ -155,12 +126,6 @@ export async function expectPausedOutputStaysInPlace({
     caption: "Paused job output stays on the same line while the job keeps writing",
   });
 
-  const interrupted = await pauseDuringSmoothScroll(detail);
-  await expect(detail.getByRole("button", { name: "Auto-scroll: off" })).toBeVisible();
-  expect(interrupted.paused).toBeGreaterThan(interrupted.start);
-  expect(interrupted.paused).toBeLessThan(interrupted.end);
-  expect(Math.abs(interrupted.settled - interrupted.paused)).toBeLessThanOrEqual(1);
-
   await detail.getByRole("button", { name: "Auto-scroll: off" }).click();
   await expect(truncated).toHaveCount(1);
   await expect
@@ -172,4 +137,16 @@ export async function expectPausedOutputStaysInPlace({
   await prCapture.screenshot("background-work-resumed-output", {
     caption: "Turning auto-scroll on returns to the newest job output",
   });
+
+  await detail.getByRole("button", { name: "Auto-scroll: on" }).click();
+  await expect(detail.getByRole("button", { name: "Auto-scroll: off" })).toBeVisible();
+  const pausedAgain = await scroller.evaluate(async (element) => {
+    const start = element.scrollTop;
+    const end = element.scrollHeight - element.clientHeight;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    for (let frames = 0; frames < 30; frames += 1) await frame();
+    return { start, settled: element.scrollTop, end };
+  });
+  expect(Math.abs(pausedAgain.start - pausedAgain.end)).toBeLessThanOrEqual(2);
+  expect(Math.abs(pausedAgain.settled - pausedAgain.start)).toBeLessThanOrEqual(1);
 }
