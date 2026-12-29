@@ -48,6 +48,7 @@ type Adapter struct {
 	blocked                bool
 	turn                   *promptTurn
 	scope                  *interactionScope
+	childScopes            map[wire.SessionID]*interactionScope
 	settings               []streams.ConfigOption
 	settingsComplete       bool
 	verifiedOptionIDs      []string
@@ -101,7 +102,7 @@ func (a *Adapter) watchConnection(client *wire.ClientSideConnection) {
 		}
 		a.mu.Lock()
 		if a.client == client {
-			a.retireInteractionScopeLocked("connection_lost")
+			a.retireInteractionsLocked("connection_lost")
 		}
 		a.mu.Unlock()
 	case <-a.ctx.Done():
@@ -404,7 +405,7 @@ func (a *Adapter) Close() error {
 		}
 		a.revokeContextWindowOwnership()
 		a.mu.Lock()
-		a.retireInteractionScopeLocked("closed")
+		a.retireInteractionsLocked("closed")
 		a.mu.Unlock()
 		if a.updateOrder != nil {
 			a.updateOrder.close()

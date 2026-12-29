@@ -12637,10 +12637,12 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 	// Cancellation can arrive just after the backend settled the turn, while
 	// the control is still visible. A fully idle target has nothing to
 	// interrupt, so succeed without creating a turn or a status message.
+	// Background subagents can still be running, so the stop must reach them.
 	if s.explicitCancellationTargetIsIdle(ctx, sessionID) {
 		s.logger.Debug("ignoring explicit cancel for idle session",
 			zap.String("session_id", sessionID))
 		executionID, promptGeneration := s.captureCancellationAgentIdentity(ctx, sessionID)
+		s.blockBackgroundRequests(ctx, sessionID)
 		s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 		guard.unlock()
 		s.acknowledgeRetainedPromptFailure(cancellationIdentity{
@@ -12782,7 +12784,7 @@ func (s *Service) sessionHasCancellableWorkBeyondTurn(ctx context.Context, sessi
 		return true
 	}
 	if s.sessionHasLiveClarification(ctx, sessionID) ||
-		s.sessionHasLivePendingPermission(ctx, sessionID) {
+		s.sessionHasAnyPendingPermission(ctx, sessionID) {
 		return true
 	}
 	if _, inFlight := s.steerInFlight.Load(sessionID); inFlight {

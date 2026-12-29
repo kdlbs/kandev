@@ -813,6 +813,8 @@ func (s *Server) handleAgentStreamRequest(ctx context.Context, msg *ws.Message) 
 		return s.handleWSBackgroundProbe(ctx, msg)
 	case agentActionReplacementProbe:
 		return s.handleWSReplacementProbe(ctx, msg)
+	case agentActionBackgroundBlock:
+		return s.handleWSBlockBackgroundRequests(msg)
 	case "agent.session.set_mode":
 		return s.handleWSSetMode(ctx, msg)
 	case "agent.session.set_model":
@@ -1523,11 +1525,12 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	// result of the new turn.
 	s.procMgr.ClearTurnOutcome(req.PromptGeneration)
 
-	// Cancel any pending permissions so the agent isn't blocked waiting for
-	// the user to approve a previous tool call while processing the new prompt.
+	// Cancel any pending foreground permissions so the agent isn't blocked
+	// waiting for the user to approve a previous tool call while processing the
+	// new prompt. Background subagents keep waiting for their own answer.
 	// This runs only after admission accepts the prompt so a deferred wake
 	// follow-up cannot withdraw an active interaction.
-	s.procMgr.CancelPendingPermissions()
+	s.procMgr.CancelForegroundPermissions()
 
 	submissionID := ""
 	if deliveryCapability.Durable && !req.Steer {
@@ -1716,6 +1719,16 @@ func promptSubmissionPayload(req PromptRequest) ([]byte, error) {
 	}{
 		Text: strings.TrimPrefix(req.Text, req.WorkflowPrefix), Attachments: req.Attachments, Steer: req.Steer,
 	})
+}
+
+// handleWSBlockBackgroundRequests succeeds without effect for adapters that do
+// not track background subagents.
+func (s *Server) handleWSBlockBackgroundRequests(msg *ws.Message) *ws.Message {
+	if blocker, ok := s.procMgr.GetAdapter().(adapter.BackgroundRequestBlocker); ok {
+		blocker.BlockBackgroundRequests()
+	}
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{Success: true})
+	return resp
 }
 
 func (s *Server) handleWSCancel(ctx context.Context, msg *ws.Message) *ws.Message {
