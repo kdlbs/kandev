@@ -149,6 +149,30 @@ describe("useQuickTerminalLauncher — terminal toggling", () => {
 });
 
 describe("useQuickTerminalLauncher — workspace guards", () => {
+  // @covers AC-UI-QUICK-TERMINAL-004.2
+  it("does not reopen the dialog after it is dismissed during a terminal lookup", async () => {
+    state.quickChat.isOpen = true;
+    const response = Promise.withResolvers<{ tabs: [] }>();
+    listQuickTerminalTabs.mockReturnValue(response.promise);
+    closeQuickChat.mockImplementation(() => {
+      state.quickChat.isOpen = false;
+    });
+    const { result } = renderHook(() =>
+      useQuickTerminalLauncher(WORKSPACE_ID, { toggleWhenActive: true }),
+    );
+
+    const pending = result.current();
+    closeQuickChat();
+    response.resolve({ tabs: [] });
+    await pending;
+
+    expect(reuseOrCreateQuickTerminal).not.toHaveBeenCalled();
+
+    state.quickChat.isOpen = true;
+    await result.current();
+    expect(reuseOrCreateQuickTerminal).toHaveBeenCalledOnce();
+  });
+
   it("ignores a pending lookup after a workspace switch", async () => {
     const { result } = renderHook(() => useQuickTerminalLauncher(WORKSPACE_ID));
     const pending = result.current();

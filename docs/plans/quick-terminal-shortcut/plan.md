@@ -60,8 +60,9 @@ The existing terminal panel and phone controls keep their layout (004.2–3).
   chord unconsumed.
 - 004.2 extends `global-commands.test.tsx` (“captures the saved terminal chord”)
   and `use-quick-terminal-launcher.test.ts` (“dismisses only the visible workspace terminal”).
-  The launcher also checks the original focus target. `use-quick-chat-modal.test.ts`
-  resolves both ordinary and configuration starts after the terminal switch.
+  The launcher also checks dismissal during a delayed lookup and the original
+  focus target. `use-quick-chat-modal.test.ts` resolves both ordinary and
+  configuration starts after the terminal switch.
 - 004.3 uses the real host-shell journey below and a settings readback.
 
 ## E2E tests
@@ -78,16 +79,18 @@ toggle, shell identity and recovery (004.2–3). Mobile Chrome checks UI-01 in
 
 ## Verification results
 
-The work order records the exact commands and evidence. Frozen installation,
-109 focused Vitest cases, typecheck, Prettier, Oxlint and i18n checks passed.
-Both public documentation validators passed (63 tests and 63 published pages).
-Mobile Chrome passed all three cases on an emulated phone.
+The work order records the exact commands and evidence. 110 focused Vitest
+cases, typecheck, Prettier, Oxlint and i18n checks passed. Both documentation
+validators passed. Mobile Chrome passed all three cases on an emulated phone.
 
 After the review corrections, Chromium passed all 20 permanent cases and
 the isolated shell comparison with a process-local Liberation Mono fallback.
 Three new regressions first failed on recorder event consumption and late chat
 activation. Both chat modes now preserve terminal selection. Recording a saved
 chord and pressing replaced or reset bindings issued no terminal requests.
+The delayed terminal lookup regression also failed before the launcher checked
+whether the already-open dialog was still open. After the guard, the delayed
+close case and its positive control passed, alongside all 20 Chromium cases.
 The initial desktop run passed 19 cases including the new toggle. The existing
 last-row check reported 37px overflow with Nimbus Mono PS. No font or sizing
 changes were made. In the PR review fixup, the saved-binding safety rule passed

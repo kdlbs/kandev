@@ -52,7 +52,9 @@ paths as a tab switch. Leave pointer callers unchanged.
 
 Use the existing list, hydrate and `reuseOrCreateQuickTerminal` path for opens.
 A list failure retains local fallback. Recheck workspace identity after an
-asynchronous lookup before activating a tab. An exited tab keeps its
+asynchronous lookup before activating a tab. If the dialog was already open
+when lookup began, discard the result when the user closes it while waiting.
+An exited tab keeps its
 [explicit recovery](quick-terminal-recovery.md) flow.
 
 ## Shell isolation (004.3)

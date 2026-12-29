@@ -10,6 +10,19 @@ import {
 } from "@/components/quick-chat/quick-chat-focus";
 import { listQuickTerminalTabs, toQuickTerminalTab } from "@/lib/api/domains/quick-terminal-api";
 
+function canCompleteQuickTerminalLaunch(
+  currentState: {
+    workspaces: { activeId: string | null };
+    quickChat: { isOpen: boolean };
+  },
+  workspaceId: string,
+  wasOpen: boolean,
+): boolean {
+  return (
+    currentState.workspaces.activeId === workspaceId && (!wasOpen || currentState.quickChat.isOpen)
+  );
+}
+
 /** Opens or re-selects a workspace's terminal in the shared Quick Chat surface. */
 export function useQuickTerminalLauncher(
   workspaceId?: string | null,
@@ -56,7 +69,7 @@ export function useQuickTerminalLauncher(
       }
     }
 
-    if (store.getState().workspaces.activeId === workspaceId)
+    if (canCompleteQuickTerminalLaunch(store.getState(), workspaceId, isOpen))
       reuseOrCreateQuickTerminal(workspaceId);
   }, [store, returnFocusRef, toggleWhenActive, workspaceId]);
 }
