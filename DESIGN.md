@@ -47,6 +47,12 @@ The workbench shell should be panel-first. Panels, sidebars, topbars, and dock h
 
 ### Phone action density
 
+44px is the size of a tap area, never the size to draw. On phones, tabs,
+segmented choices, chips and in-page buttons have a 28-32px visible face.
+Extend their tap area invisibly. Shared Button, Input and SelectTrigger
+defaults already do this with a 32px face. Reserve full-width buttons for the main
+action in a dialog or drawer footer. The same sizes apply to mocks.
+
 Choose one visible height for every button in an action row, including
 icon-only and secondary actions. Align top and bottom edges, use matching
 padding and let widths follow labels. Use color or emphasis for priority.
