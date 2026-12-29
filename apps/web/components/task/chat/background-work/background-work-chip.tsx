@@ -138,7 +138,7 @@ function BackgroundWorkSummary({
   const visible = count > 0 || !!commandWait;
   const [open, setOpen] = useState(false);
   const [returnWorkId, setReturnWorkId] = useState<string | undefined>(undefined);
-  const [inspection, setInspection] = useState<{ workId?: string } | null>(null);
+  const [inspection, setInspection] = useState<{ workId?: string; history?: boolean } | null>(null);
   const ownsFocus = useRef(false);
   const restore = useRef<HTMLElement | null>(null);
   const reopeningSummary = useRef(false);
@@ -156,12 +156,12 @@ function BackgroundWorkSummary({
     if (!nextOpen) setReturnWorkId(undefined);
   };
 
-  const inspect = (workId?: string, title?: string) => {
+  const inspect = (workId?: string, title?: string, history = false) => {
     setOpen(false);
     setReturnWorkId(undefined);
     if (usesDrawer) {
       restore.current = document.activeElement as HTMLElement;
-      setInspection({ workId });
+      setInspection({ workId, history });
       return;
     }
     useDockviewStore.getState().addBackgroundWorkPanel?.({
@@ -169,6 +169,7 @@ function BackgroundWorkSummary({
       workId,
       title,
       inCenter: true,
+      ...(history ? { history: true } : {}),
     });
   };
 
@@ -191,7 +192,7 @@ function BackgroundWorkSummary({
           workloads={workloads}
           initialFocusWorkId={returnWorkId}
           onOpenWorkload={inspect}
-          onOpenAll={() => inspect()}
+          onOpenAll={(history) => inspect(undefined, undefined, history)}
           focusHandlers={focusHandlers}
         >
           <BackgroundWorkTrigger label={label} count={count} open={open} {...focusHandlers} />
@@ -202,6 +203,7 @@ function BackgroundWorkSummary({
           sessionId={sessionId}
           work={work}
           initialWorkId={inspection.workId}
+          history={inspection.history}
           onBackToSummary={(workId) => {
             reopeningSummary.current = true;
             setInspection(null);
@@ -340,7 +342,7 @@ function SummarySurface({
   workloads: WorkloadRunObservation[];
   initialFocusWorkId?: string;
   onOpenWorkload: (workId: string, title: string) => void;
-  onOpenAll: () => void;
+  onOpenAll: (history?: boolean) => void;
   focusHandlers: FocusHandlers;
   children: React.ReactNode;
 }) {
@@ -392,7 +394,7 @@ function DesktopSummaryPopover({
   commandWait?: CommandWait | null;
   workloads: WorkloadRunObservation[];
   onOpenWorkload: (workId: string, title: string) => void;
-  onOpenAll: () => void;
+  onOpenAll: (history?: boolean) => void;
   focusHandlers: FocusHandlers;
 }) {
   return (
@@ -407,12 +409,12 @@ function DesktopSummaryPopover({
         className="w-96 max-w-[calc(100vw-1rem)] gap-0 p-0 shadow-lg"
         {...focusHandlers}
       >
-        {commandWait && <CommandDetails wait={commandWait} onHistory={onOpenAll} />}
+        {commandWait && <CommandDetails wait={commandWait} onHistory={() => onOpenAll(true)} />}
         {workloads.length > 0 && (
           <RunningWorkSummary
             workloads={workloads}
             onOpenWorkload={onOpenWorkload}
-            onOpenAll={onOpenAll}
+            onOpenAll={() => onOpenAll()}
           />
         )}
       </PopoverContent>
@@ -440,7 +442,7 @@ function MobileSummaryDrawer({
   workloads: WorkloadRunObservation[];
   initialFocusWorkId?: string;
   onOpenWorkload: (workId: string, title: string) => void;
-  onOpenAll: () => void;
+  onOpenAll: (history?: boolean) => void;
   focusHandlers: FocusHandlers;
 }) {
   const { t } = useTranslation();
@@ -470,7 +472,7 @@ function MobileSummaryDrawer({
           {commandWait && (
             <CommandDetails
               wait={commandWait}
-              onHistory={onOpenAll}
+              onHistory={() => onOpenAll(true)}
               onClose={workloads.length ? undefined : () => onOpenChange(false)}
             />
           )}
@@ -478,7 +480,7 @@ function MobileSummaryDrawer({
             <RunningWorkSummary
               workloads={workloads}
               onOpenWorkload={onOpenWorkload}
-              onOpenAll={onOpenAll}
+              onOpenAll={() => onOpenAll()}
               onClose={() => onOpenChange(false)}
               showClose
               touchTargets
@@ -495,6 +497,7 @@ function InspectionDrawer({
   sessionId,
   work,
   initialWorkId,
+  history,
   onBackToSummary,
   onClose,
   onReturnFocus,
@@ -502,6 +505,7 @@ function InspectionDrawer({
   sessionId: string | null;
   work: ReturnType<typeof useBackgroundWork>;
   initialWorkId?: string;
+  history?: boolean;
   onBackToSummary: (workId: string) => void;
   onClose: () => void;
   onReturnFocus: () => void;
@@ -539,6 +543,7 @@ function InspectionDrawer({
           turnProcessGroupHoldRevision={work.turnProcessGroupHoldRevision}
           onRefresh={work.fetchWorkloads}
           initialWorkId={initialWorkId}
+          history={history}
           onBackToSummary={onBackToSummary}
           onClose={onClose}
         />

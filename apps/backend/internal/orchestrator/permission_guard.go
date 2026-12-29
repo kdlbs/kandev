@@ -36,17 +36,19 @@ func (s *Service) sessionHasAnyPendingPermission(ctx context.Context, sessionID 
 func (s *Service) sessionHasPendingPermissionWhere(
 	ctx context.Context, sessionID string, match func(streams.PendingAgentPermission) bool,
 ) bool {
+	permissions, err := s.pendingPermissionsForProjection(ctx, sessionID)
+	return err != nil || slices.ContainsFunc(permissions, match)
+}
+
+func (s *Service) pendingPermissionsForProjection(ctx context.Context, sessionID string) ([]streams.PendingAgentPermission, error) {
 	if sessionID == "" || s.executor == nil {
-		return false
+		return nil, nil
 	}
 	permissions, err := s.executor.ListPendingPermissions(ctx, sessionID)
 	if errors.Is(err, executor.ErrExecutionNotFound) {
-		return false
+		return nil, nil
 	}
-	if err != nil {
-		return true
-	}
-	return slices.ContainsFunc(permissions, match)
+	return permissions, err
 }
 
 // blockBackgroundRequests applies a stop to background subagents that can

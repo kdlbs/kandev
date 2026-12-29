@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -185,7 +186,10 @@ func (s *Service) refreshCommandSession(ctx context.Context, id string, c *comma
 	c.taskID.Store(session.TaskID)
 	reason := c.pending
 	now := time.Now().UnixMilli()
-	idle := s.canProjectCommandWait(ctx, session, reason)
+	idle, err := s.canProjectCommandWait(ctx, session, reason)
+	if err != nil {
+		return false
+	}
 	facts, ok := readCommandFacts(ctx, s.repo.(commandStore), session, reason, idle, now)
 	if !ok {
 		return false
@@ -206,16 +210,23 @@ func (s *Service) refreshCommandSession(ctx context.Context, id string, c *comma
 	return true
 }
 
-func (s *Service) canProjectCommandWait(ctx context.Context, session *models.TaskSession, reason string) bool {
+func (s *Service) canProjectCommandWait(ctx context.Context, session *models.TaskSession, reason string) (bool, error) {
 	if session.State != models.TaskSessionStateWaitingForInput || sessionHasWakeupHold(session) {
-		return false
+		return false, nil
 	}
 	switch reason {
 	case "leave", streams.CommandWaitManual, commandRetire:
-		return false
-	default:
-		return !s.sessionHasPendingClarification(ctx, session.ID) && !s.sessionHasLivePendingPermission(ctx, session.ID)
+		return false, nil
 	}
+	messages, err := s.repo.FindActiveClarificationMessagesBySessionID(ctx, session.ID)
+	if err != nil || len(messages) > 0 {
+		return false, err
+	}
+	permissions, err := s.pendingPermissionsForProjection(ctx, session.ID)
+	if err != nil {
+		return false, err
+	}
+	return !slices.ContainsFunc(permissions, func(p streams.PendingAgentPermission) bool { return !p.Background }), nil
 }
 
 func readCommandFacts(ctx context.Context, store commandStore, session *models.TaskSession, reason string, idle bool, now int64) ([]models.CommandFact, bool) {

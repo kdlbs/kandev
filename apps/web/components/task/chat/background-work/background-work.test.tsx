@@ -139,6 +139,29 @@ describe("Process activity", () => {
   );
 });
 
+it("opens command history with another workload still active", async () => {
+  const commandWait = {
+    phase: "inspect" as const,
+    active: 0,
+    completed: 1,
+    failed: 0,
+    interrupted: 0,
+    started: 1,
+    observed: 2,
+  };
+  mockWorkloads = [workload(), workload({ work_id: "finished", state: "completed" })];
+  await withPhoneViewport(async () => {
+    render(<BackgroundWorkChip sessionId={SESSION_ID} commandWait={commandWait} />);
+    fireEvent.click(screen.getByTestId(CHIP_TEST_ID));
+    fireEvent.click(await screen.findByRole("button", { name: "Background history" }));
+    await waitFor(() =>
+      expect(screen.getByTestId(TAB_HISTORY_TEST_ID).getAttribute(DATA_STATE_ATTR)).toBe(
+        ACTIVE_TAB_STATE,
+      ),
+    );
+  });
+});
+
 describe("BackgroundWorkChip", () => {
   beforeEach(() => {
     vi.clearAllMocks();

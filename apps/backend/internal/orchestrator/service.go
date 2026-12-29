@@ -3764,12 +3764,12 @@ func (s *Service) Start(ctx context.Context) (startErr error) {
 	}
 	s.reconcileExecutorSessionsOnStartup(ctx)
 	s.settleOrphanedBackgroundWorkOnStartup(ctx)
-	s.restoreCommandWaits(ctx)
 	s.reconcileCIAutoFixAttemptsOnStartup(ctx)
 	if err := s.startWatcherAndScheduler(ctx); err != nil {
 		s.setNotRunning()
 		return err
 	}
+	s.restoreCommandWaits(ctx)
 	s.subscribeStartupEvents()
 	startup.AfterReady(ctx, func() { s.startBackgroundRecovery(ctx) })
 	s.logger.Info("orchestrator service started successfully")

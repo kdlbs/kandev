@@ -62,7 +62,7 @@ and accessible status are required, spacing and sample times illustrative.
 ## Tests
 
 - .1 and .3 in conformance.test.mjs (managed command wait) and
-  opencode_background_test.go (TestOpenCodeCommandWait).
+  opencode_plugin_claims_test.go (TestOpenCodeCommandWaitTimeout).
 - .2 through .5 in command_wait_test.go (TestCommandWaitLifecycle) with
   fake time, restart, duplicate delivery, question and ownership races.
   Check schema upgrades and readback in background_work_evidence_test.go

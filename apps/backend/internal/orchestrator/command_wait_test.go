@@ -33,6 +33,7 @@ type commandRepo struct {
 	run         models.BackgroundRun
 	entry       int64
 	question    bool
+	failInput   bool
 	failRead    bool
 	failSession bool
 }
@@ -63,6 +64,9 @@ func (r *commandRepo) UpdateCommandFact(_ context.Context, run models.Background
 	return true, nil
 }
 func (r *commandRepo) FindActiveClarificationMessagesBySessionID(context.Context, string) ([]*models.Message, error) {
+	if r.failInput {
+		return nil, context.DeadlineExceeded
+	}
 	if r.question {
 		return []*models.Message{{}}, nil
 	}
@@ -111,6 +115,13 @@ func TestCommandWaitRestartAndOwnership(t *testing.T) {
 	require.Greater(t, current, rev)
 	require.Equal(t, "awaiting", status.Phase)
 	require.Equal(t, deadline, status.Deadline)
+	repo.failInput = true
+	s.refreshCommands(ctx, "s", "expiry")
+	_, _, _, status = s.CommandActivitySnapshot("s")
+	require.NotNil(t, status)
+	require.Equal(t, deadline, status.Deadline)
+	require.NotNil(t, slot.(*commandSession).timer)
+	repo.failInput = false
 	repo.question = true
 	s.refreshCommands(ctx, "s", "expiry")
 	_, _, _, status = s.CommandActivitySnapshot("s")
