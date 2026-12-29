@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,4 +46,15 @@ test("only an instance with no live starter or service is abandoned", { skip: pr
   t.after(() => service.kill("SIGKILL"));
   await once(service, "spawn");
   assert.equal(abandoned(folder), false, "live service");
+});
+
+test("an unreadable process table keeps an instance", { skip: process.platform !== "darwin" }, (t) => {
+  const folder = fixture(t);
+  writeFileSync(join(folder, "owner"), "owner-unreadable");
+  const exited = spawnSync(process.execPath, ["-e", ""]);
+  writeFileSync(join(folder, "starter.pid"), String(exited.pid));
+  const env = process.env.PATH;
+  t.after(() => (process.env.PATH = env));
+  process.env.PATH = "";
+  assert.equal(abandoned(folder), false, "inconclusive process table");
 });

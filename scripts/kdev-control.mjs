@@ -179,15 +179,21 @@ function alive(pid) {
   }
 }
 
+// Inconclusive reads count as running, so a live instance is never reclaimed.
 function ownerRunning(owner) {
   const marker = "KDEV_CONTROL_OWNER=" + owner;
-  if (process.platform === "darwin")
-    return execFileSync("ps", ["eww", "-A", "-o", "command="], {
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    })
-      .split(/\s+/)
-      .includes(marker);
+  if (process.platform === "darwin") {
+    try {
+      return execFileSync("ps", ["eww", "-A", "-o", "command="], {
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      })
+        .split(/\s+/)
+        .includes(marker);
+    } catch {
+      return true;
+    }
+  }
   return readdirSync("/proc")
     .filter((entry) => /^\d+$/.test(entry))
     .some((entry) => {
@@ -195,8 +201,8 @@ function ownerRunning(owner) {
         return readFileSync("/proc/" + entry + "/environ", "utf8")
           .split("\0")
           .includes(marker);
-      } catch {
-        return false;
+      } catch (error) {
+        return error.code !== "ENOENT";
       }
     });
 }
