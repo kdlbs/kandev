@@ -44,7 +44,8 @@ Other phases keep their own limits. Failed transactions still count
 as failures and use the existing retry backoff. When a pass removed data and failed
 only at batch deadlines, that backoff restarts at its first step. A busy host can
 expire one batch in every pass, and an increasing delay would stop the drain. Passes
-without removals and passes with any other error keep the increasing delay. Parent
+without removals, including those that only pass retained rows, and passes with
+any other error keep the increasing delay. Parent
 cancellation and other errors do not reduce the ceiling. A new worker starts from the configured limits. This
 allows a heavy page to make progress within the unchanged transaction and byte
 budgets without weakening its eligibility proofs or persisting tuning state.

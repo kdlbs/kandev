@@ -191,6 +191,12 @@ those, 1,155 have a settled submission but still hold a payload without
 accounting proof. No receipt outside the replay window waited for removal. The
 integrity check passed and the source checksum did not change.
 
+Review later found that a repeated sweep could erase the payload of a retained
+terminal with a `task_archived` recovery block. The copy had no such case: every
+retained terminal still had its payload. The rehearsal ran before that fix, the
+retry rule for passes that only retain rows, and the journal copy cleanup. None
+of these changes which receipts are removed.
+
 The rehearsal found two worker defects that fixture tests had missed. Both are
 fixed and have regression tests:
 

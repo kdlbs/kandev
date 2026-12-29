@@ -51,8 +51,10 @@ by exact keys. Deletion, checkpoint, counts and progress commit together.
 For nonterminal events remove the `first_terminal_sequence` condition from
 `can_retire`. Keep the submission, effect, identity and notice proofs. For
 terminals use only `agentDeliveryRetainedTerminalProofSQL` for that terminal.
-Do not use an earlier terminal as input. Payload compaction eligibility and
-prompt proof stay unchanged, except for the shared outcome list below.
+Do not use an earlier terminal as input. Payload compaction of a terminal also
+requires that proof. The search for an earlier unsettled terminal starts after
+the checkpoint, so it cannot protect a retained terminal. Other compaction rules
+and the prompt proof stay unchanged, except for the shared outcome list below.
 
 The retained terminal proof and both prompt proofs omit `stopped_recovery`,
 although settlement accepts it. Use one shared list of accepted outcomes.
@@ -164,7 +166,7 @@ excluding pending pages and outstanding reservations. These internal cutoffs tar
 Skip if disk evidence is unavailable or capacity cannot cover the full
 sibling copy plus existing reserves.
 
-`Journal.ReclaimSmall` copies one read snapshot to a sibling file while normal
+`Journal.ReclaimSmall` copies one read snapshot to the sibling `<journal>.reclaim` while normal
 operations continue, and checks cancellation at every record. It releases the
 snapshot, then takes the exclusive lock only if it is free. Under that lock it
 compares the database handle, file identity and transaction ID with the copy.
@@ -179,10 +181,17 @@ file, because writes to that file would be lost.
 
 Replace the source only when the candidate allocates less space. Skip when the
 platform does not report allocated blocks, which excludes Windows. No detached
-work may outlive the handle. Remove only owned scratch.
+work may outlive the handle.
+
+Only the holder of the journal lock may create or remove the sibling. It creates
+the file exclusively and discards only the file that it still has open. An owner
+that opens the journal for writing removes a leftover regular file after it gets
+the lock, because no live owner can exist then. A failed removal does not stop
+recovery. Repeated kills therefore leave at most one copy. Never remove another
+name, a link or a directory.
+
 Exercise abrupt process death before and after rename. A validated reopen
-must find a complete file and tolerate a leftover sibling without promoting
-it. Verify nested bucket sequences, keys, values and replay.
+must find a complete file and must not promote a leftover sibling. Verify nested bucket sequences, keys, values and replay.
 `agent_delivery_journal_reclaims_total` counts bounded outcomes, and
 `agent_delivery_journal_reclaimed_bytes_total` counts released allocation.
 Dormant files that never reopen remain outside this lifecycle.

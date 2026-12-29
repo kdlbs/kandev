@@ -45,6 +45,7 @@ Production changes, tool-detail cleanup, deleting backups, and committing the ha
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6405.json",
     "apps/backend/internal/agent/runtime/lifecycle/agent_delivery_retention_test.go",
     "apps/backend/internal/task/deliveryretention/discovery.go",
     "apps/backend/internal/task/deliveryretention/worker.go",
@@ -158,6 +159,9 @@ indexes use 352 MiB after the rebuild. Foreground writes had no errors.
 The expected result named all terminals. The requirement protects only unsettled
 terminals, so the scenario now says so. The 1,106 removed terminals were settled.
 
+The rehearsal ran before the review fixes. They do not change which receipts are
+removed, and no retained terminal in the copy had lost its payload.
+
 ```json
-[{"id": "rehearsal", "attempt": 1, "revision": "1344827998eebb0c8d4360f71a19260f4f443616+dirty", "digest": "973a47245eb27b73bf3ee17f23b2610159034e381b24264c7695e720d3c1364a", "observed": "Source checksum, integrity check, all protected digests and both limits passed. No receipt outside the replay window waited for removal.", "evidence": ["~/.cache/kdev-control/runs/automatic-delivery-reclamation/04-summary.log"], "sha256": {"~/.cache/kdev-control/runs/automatic-delivery-reclamation/04-summary.log": "b3a8923d4f278743fecf438e770f7adca2319bc2524164276077456f77f1d7c8"}, "verdict": "pass"}]
+[{"id": "rehearsal", "attempt": 1, "revision": "1344827998eebb0c8d4360f71a19260f4f443616+dirty", "digest": "973a47245eb27b73bf3ee17f23b2610159034e381b24264c7695e720d3c1364a", "observed": "Source checksum, integrity check, all protected digests and both limits passed. No receipt outside the replay window waited for removal.", "evidence": ["~/.cache/kdev-control/runs/automatic-delivery-reclamation/04-summary.log"], "sha256": {"~/.cache/kdev-control/runs/automatic-delivery-reclamation/04-summary.log": "b3a8923d4f278743fecf438e770f7adca2319bc2524164276077456f77f1d7c8"}, "verdict": "pass"}, {"id": "rehearsal", "attempt": 2, "revision": "9c2c3f60039977827638d6fa211f498c8b7abc02+dirty", "digest": "7cd92b9925b17d128b9a54b89d3fb46d6295b9e79bb07c03034f89ec528a0a46", "observed": "Earlier rehearsal evidence still applies. Removal eligibility and stored results did not change.", "evidence": ["~/.cache/kdev-control/runs/automatic-delivery-reclamation/04-summary.log"], "sha256": {"~/.cache/kdev-control/runs/automatic-delivery-reclamation/04-summary.log": "b3a8923d4f278743fecf438e770f7adca2319bc2524164276077456f77f1d7c8"}, "verdict": "pass", "resolution": "Review found three defects in the first version. This attempt covers the fixes on the final inputs."}]
 ```
