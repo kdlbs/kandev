@@ -2034,6 +2034,7 @@ function SessionChatPanel({
                     onFirstMessageHiddenChange={setIsFirstMessageHidden}
                     anchoredBarHeight={showAnchoredBar && canMountBar ? anchoredBarHeight : 0}
                     isVisible={transcriptIsVisible}
+                    dockviewHosted={panelId !== null}
                     launchErrorOwned={launchErrorOwned}
                     launchErrorStamp={launchErrorOwned ? taskLaunchError?.stamp : undefined}
                     launchErrorOccurredAt={
