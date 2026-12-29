@@ -521,6 +521,9 @@ func setMessageEvent(
 	key messageKey, previous, content []wire.ContentBlock, appendChunk bool, event *streams.AgentEvent,
 ) bool {
 	text := textContent(content)
+	if key.kind == wire.UpdateAgentMessage {
+		event.ContentBlocks = newMessageImages(previous, content, appendChunk)
+	}
 	if !appendChunk {
 		old := textContent(previous)
 		if suffix, ok := strings.CutPrefix(text, old); ok {
@@ -529,7 +532,7 @@ func setMessageEvent(
 			event.ReplaceMessageContent = true
 		}
 	}
-	if text == "" && !event.ReplaceMessageContent {
+	if text == "" && !event.ReplaceMessageContent && len(event.ContentBlocks) == 0 {
 		return false
 	}
 	event.ProtocolMessageID = entityID(key.session, string(key.id))

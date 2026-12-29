@@ -343,6 +343,9 @@ func (a *Adapter) projectTool(
 		}
 	}
 	old, known := state.tools[id]
+	if known && toolRestarts(old, patch) {
+		dropRetainedImages(&old)
+	}
 	conflict, evidenceCleared := applyToolPatch(&old, patch)
 	old.ToolCallID = patch.ToolCallID
 	content, _ := old.Content.Get()

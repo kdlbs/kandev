@@ -33,6 +33,8 @@ type Adapter struct {
 
 	// projectMu keeps projected events ordered across state changes and channel delivery.
 	projectMu sync.Mutex
+	// toolImages is guarded by projectMu.
+	toolImages map[string]*toolImageOwner
 	// commands serializes setup and configuration RPCs with prompt admission.
 	// Notifications and server requests use mu and can run during those RPCs.
 	commands               chan struct{}
@@ -373,7 +375,14 @@ func (a *Adapter) project(update func(*eventBatch)) {
 		if event.SessionID != "" {
 			shared.LogNormalizedEvent(shared.ProtocolACP, a.cfg.AgentID, event.SessionID, event)
 		}
-		a.emit(*event)
+		prepared, images := a.splitImages(*event)
+		if len(images) == 0 || prepared.Type != streams.EventTypeMessageChunk ||
+			prepared.Text != "" || prepared.ReplaceMessageContent {
+			a.emit(prepared)
+		}
+		for _, message := range images {
+			a.emit(message)
+		}
 	}
 	if settled != nil {
 		a.mu.Lock()

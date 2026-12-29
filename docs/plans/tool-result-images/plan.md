@@ -62,6 +62,8 @@ reload and replay. Capture desktop and phone states using the managed runner.
 
 - [x] [Task 02: Publish the verified image repair](task-02-publication.md)
 
+- [x] [Task 03: Cover ACP v2 and rejected image variants](task-03-acp-v2-images.md)
+
 ## Verification results
 
 Focused backend regressions, 47 existing chat tests and managed desktop/phone

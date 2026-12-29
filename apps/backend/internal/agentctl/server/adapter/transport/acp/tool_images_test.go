@@ -64,3 +64,15 @@ func TestToolImagesInvalidAndDuplicateBlocks(t *testing.T) {
 	require.Empty(t, message.ContentBlocks[0].Data)
 	require.Empty(t, message.ContentBlocks[0].URI)
 }
+
+func TestMessageImagesUseDecodedMediaType(t *testing.T) {
+	var encoded bytes.Buffer
+	require.NoError(t, png.Encode(&encoded, image.NewNRGBA(image.Rect(0, 0, 1, 1))))
+	data := base64.StdEncoding.EncodeToString(encoded.Bytes())
+	a := newTestAdapter()
+	a.sendUpdate(AgentEvent{Type: streams.EventTypeMessageChunk, SessionID: "native", ProtocolMessageID: "answer",
+		ContentBlocks: []streams.ContentBlock{{Type: "image", Data: data, MimeType: "image/jpeg"}, {Type: "resource_link", URI: "https://example.com"}}})
+	message := <-a.updatesCh
+	require.Equal(t, "answer", message.ProtocolMessageID)
+	require.Equal(t, []streams.ContentBlock{{Type: "image", Data: data, MimeType: "image/png"}, {Type: "resource_link", URI: "https://example.com"}}, message.ContentBlocks)
+}
