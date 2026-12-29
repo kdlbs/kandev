@@ -3,6 +3,7 @@ import type { TaskOverviewState } from "../task-overview-types";
 import type { Draft } from "immer";
 import type { KanbanSlice, KanbanSliceActions, KanbanSliceState } from "./types";
 import { generateUUID } from "@/lib/utils";
+import { setStoredLastSession } from "@/lib/local-storage";
 import {
   advanceTaskNavigationRevision,
   beginTaskRemoval,
@@ -387,7 +388,8 @@ function createWorkflowSessionFocusActions(
       set((draft) => {
         draft.workflowSessionFocus = bindWorkflowSessionFocus(draft.workflowSessionFocus, input);
       }),
-    reconcileWorkflowSessionFocus: (taskId, responseProjection) =>
+    reconcileWorkflowSessionFocus: (taskId, responseProjection) => {
+      let focusedSessionId: string | null = null;
       set((draft) => {
         const liveProjection = taskProjectionForTask(taskId);
         const result = reconcileWorkflowSessionFocus(draft.workflowSessionFocus, {
@@ -405,7 +407,10 @@ function createWorkflowSessionFocusActions(
         draft.tasks.activeSessionId = result.sessionId;
         draft.tasks.pinnedSessionId = null;
         draft.tasks.lastSessionByTaskId[taskId] = result.sessionId;
-      }),
+        focusedSessionId = result.sessionId;
+      });
+      if (focusedSessionId) setStoredLastSession(taskId, focusedSessionId);
+    },
     cancelWorkflowSessionFocus: (scope?: WorkflowSessionFocusCancelScope) =>
       set((draft) => {
         draft.workflowSessionFocus = cancelWorkflowSessionFocus(draft.workflowSessionFocus, scope);
@@ -445,7 +450,8 @@ function createTaskActions(set: KanbanSliceSet, get: KanbanSliceGet): TaskAction
         draft.tasks.activeSessionId = null;
         draft.tasks.pinnedSessionId = null;
       }),
-    setActiveSession: (taskId, sessionId) =>
+    setActiveSession: (taskId, sessionId, options) => {
+      const remember = options?.remember !== false;
       set((draft) => {
         draft.workflowSessionFocus = cancelWorkflowSessionFocus(draft.workflowSessionFocus);
         draft.taskRemoval = advanceTaskNavigationRevision(draft.taskRemoval);
@@ -453,8 +459,10 @@ function createTaskActions(set: KanbanSliceSet, get: KanbanSliceGet): TaskAction
         draft.tasks.activeSessionId = sessionId;
         // User-initiated selection: pin so WS auto-replace handoff respects it.
         draft.tasks.pinnedSessionId = sessionId;
-        draft.tasks.lastSessionByTaskId[taskId] = sessionId;
-      }),
+        if (remember) draft.tasks.lastSessionByTaskId[taskId] = sessionId;
+      });
+      if (remember) setStoredLastSession(taskId, sessionId);
+    },
     setActiveSessionAuto: (taskId, sessionId) =>
       set((draft) => {
         if (draft.tasks.activeTaskId !== taskId) {

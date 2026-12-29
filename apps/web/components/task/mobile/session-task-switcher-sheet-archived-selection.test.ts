@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TaskSession } from "@/lib/types/http";
+import { setStoredLastSession } from "@/lib/local-storage";
 import {
   createTaskSheetSelectionController,
   selectTaskFromSheet,
@@ -127,5 +128,98 @@ describe("selectTaskFromSheet session URL", () => {
     await flushSelection();
 
     expect(navigate).toHaveBeenCalledWith(taskId, sessionId);
+  });
+
+  it("opens the replacement of a remembered session when the task has no primary", async () => {
+    const taskId = "task-without-primary";
+    const navigate = vi.fn();
+    const setActiveSession = vi.fn();
+
+    selectTaskFromSheet({
+      selectionController: createTaskSheetSelectionController(),
+      taskId,
+      task: {},
+      state: {
+        lastSessionByTaskId: { [taskId]: "superseded" },
+        environmentIdBySessionId: {},
+        taskSessionsById: {},
+      },
+      loadTaskSessionsForTask: vi.fn(async () => [
+        {
+          id: "superseded",
+          task_id: taskId,
+          state: "COMPLETED",
+          default_session_id: "replacement",
+        } as TaskSession,
+        { id: "replacement", task_id: taskId, state: "COMPLETED" } as TaskSession,
+      ]),
+      setActiveSession,
+      setActiveTask: vi.fn(),
+      navigate,
+      onOpenChange: vi.fn(),
+    });
+    await flushSelection();
+
+    expect(setActiveSession).toHaveBeenCalledWith(taskId, "replacement");
+    expect(navigate).toHaveBeenCalledWith(taskId, "replacement");
+  });
+});
+
+/** @covers AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.1, AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.3 */
+describe("selectTaskFromSheet after a page reload", () => {
+  const taskId = "reloaded-task";
+  const listed = [
+    { id: PRIMARY_SESSION_ID, task_id: taskId, is_primary: true },
+    { id: REMEMBERED_SESSION_ID, task_id: taskId },
+  ] as TaskSession[];
+
+  it.each([
+    ["the stored session", REMEMBERED_SESSION_ID, async () => listed, REMEMBERED_SESSION_ID, []],
+    ["the primary for a deleted one", "deleted", async () => listed, PRIMARY_SESSION_ID, []],
+    [
+      "the primary when the list fails",
+      REMEMBERED_SESSION_ID,
+      async () => Promise.reject(new Error("offline")),
+      PRIMARY_SESSION_ID,
+      [{ remember: false }],
+    ],
+  ])("opens %s", async (_case, stored, load, expected, extra) => {
+    setStoredLastSession(taskId, stored);
+    const setActiveSession = vi.fn();
+    const onOpenChange = vi.fn();
+    selectTaskFromSheet({
+      selectionController: createTaskSheetSelectionController(),
+      taskId,
+      task: { primarySessionId: PRIMARY_SESSION_ID },
+      state: { lastSessionByTaskId: {}, environmentIdBySessionId: {}, taskSessionsById: {} },
+      loadTaskSessionsForTask: vi.fn(load),
+      setActiveSession,
+      setActiveTask: vi.fn(),
+      navigate: vi.fn(),
+      onOpenChange,
+    });
+    await flushSelection();
+
+    expect(setActiveSession.mock.calls).toEqual([[taskId, expected, ...extra]]);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("opens the stored session of an archived task when the environment map is empty", async () => {
+    setStoredLastSession(taskId, REMEMBERED_SESSION_ID);
+    const setActiveSession = vi.fn();
+    selectTaskFromSheet({
+      selectionController: createTaskSheetSelectionController(),
+      taskId,
+      task: { isArchived: true, primarySessionId: PRIMARY_SESSION_ID },
+      state: { lastSessionByTaskId: {}, environmentIdBySessionId: {}, taskSessionsById: {} },
+      loadTaskSessionsForTask: vi.fn(async () => listed),
+      setActiveSession,
+      setActiveTask: vi.fn(),
+      navigate: vi.fn(),
+      onOpenChange: vi.fn(),
+    });
+    await flushSelection();
+
+    expect(setActiveSession).toHaveBeenCalledWith(taskId, REMEMBERED_SESSION_ID);
   });
 });

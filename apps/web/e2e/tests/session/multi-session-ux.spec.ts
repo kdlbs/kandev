@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
+import { createMultiSessionTask } from "../../helpers/multi-session-task";
 import { waitForStableActiveSession } from "../../helpers/session-store";
 
 const fsExists = (p: string) => existsSync(p);
@@ -807,4 +808,90 @@ test.describe("Session deletion preserves the task workspace", () => {
     expect(envAfterReplacement?.workspace_path).toBe(workspacePath);
     await expect(fsExists(markerPath)).toBe(true);
   });
+});
+
+// @covers AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.1
+// @covers AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.2
+// @covers AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.4
+test("returning to a task keeps its tab order and last focused tab", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(240_000);
+  const home = await createMultiSessionTask(apiClient, seedData, "Return home task", 3);
+  await createMultiSessionTask(apiClient, seedData, "Return other task", 1);
+  const primary = home.sessionIds[0];
+  const session = new SessionPage(testPage);
+  const tabOrder = () =>
+    testPage
+      .locator('.dv-tab [data-testid^="session-tab-"]')
+      .evaluateAll((tabs) =>
+        tabs
+          .map((tab) => tab.getAttribute("data-testid")!.replace("session-tab-", ""))
+          .filter((id) => !id.startsWith("close-")),
+      );
+  const activeTab = (locator: import("@playwright/test").Locator) =>
+    expect(testPage.locator(".dv-tab", { has: locator })).toHaveClass(/dv-active-tab/);
+  await testPage.goto(`/t/${home.taskId}`);
+  await session.waitForLoad();
+  await expect.poll(async () => (await tabOrder()).length).toBe(3);
+  const initial = await tabOrder();
+  const order = [initial[2], initial[0], initial[1]];
+  await session
+    .sessionTabBySessionId(initial[2])
+    .dragTo(session.sessionTabBySessionId(initial[0]), { targetPosition: { x: 30, y: 8 } });
+  await expect.poll(tabOrder).toEqual(order);
+  const focused = order.slice(1).find((id) => id !== primary)!;
+
+  const expectReturned = async () => {
+    await activeTab(session.sessionTabBySessionId(focused));
+    await expect(session.activeChat()).toHaveAttribute("data-session-id", focused);
+    await expect.poll(tabOrder).toEqual(order);
+  };
+  const openOther = async () => {
+    await session.sidebarTaskItem("Return other task").click();
+    await expect(session.sessionTabBySessionId(focused)).toHaveCount(0);
+    await expect.poll(async () => (await tabOrder()).length).toBe(1);
+  };
+
+  await session.sessionTabBySessionId(focused).click();
+  await expectReturned();
+
+  await openOther();
+  await session.sidebarTaskItem("Return home task").click();
+  await expectReturned();
+  await testPage.screenshot({ path: test.info().outputPath("returned.png") });
+
+  await openOther();
+  await testPage.reload();
+  await session.waitForLoad();
+  await session.sidebarTaskItem("Return home task").click();
+  await expectReturned();
+  await testPage.screenshot({ path: test.info().outputPath("returned-after-reload.png") });
+
+  await openOther();
+  await testPage.reload();
+  await session.waitForLoad();
+  await testPage.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+k`);
+  const dialog = testPage.getByRole("dialog");
+  await dialog.getByRole("combobox").fill("Return home task");
+  await dialog.getByRole("option").filter({ hasText: "Return home task" }).click();
+  await expectReturned();
+
+  await session.togglePlanMode();
+  const planTab = testPage.locator(".dv-default-tab:visible").filter({ hasText: /^Plan$/ });
+  await expect(planTab).toBeVisible();
+  // Changing to the plan layout keeps the chosen session.
+  await activeTab(session.sessionTabBySessionId(focused));
+  await planTab.dragTo(session.sessionTabBySessionId(order[2]));
+  await planTab.click();
+  await activeTab(planTab);
+  await openOther();
+  await session.sidebarTaskItem("Return home task").click();
+  await activeTab(planTab);
+  await expect
+    .poll(async () => (await tabOrder()).filter((id) => home.sessionIds.includes(id)))
+    .toEqual(order);
+  await testPage.screenshot({ path: test.info().outputPath("plan-selected.png") });
 });

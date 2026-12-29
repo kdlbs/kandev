@@ -81,9 +81,43 @@ workbench commands attached to the surrounding tab.
   at-most-once completion, and failure behavior. The submitted name and local
   store update shall agree. Terminal-tab name limits shall remain unchanged.
 
+### REQ-UI-TASK-AGENT-TAB-RECONCILIATION-003: Return to the last focused Agent tab
+
+**Intent:** Let a user move between tasks and find each task's Agent tabs as
+they left them.
+
+#### Acceptance criteria
+
+- **AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.1:** When a user returns to a task
+  without naming a session, Kandev shall activate the session they last focused
+  in that task. This applies to every in-app entry point, including the
+  sidebar, board, command panel and phone task switcher, and also after the page
+  was reloaded while another task was open. If that session has a default
+  replacement, Kandev shall activate the replacement, as it does for the primary
+  session.
+- **AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.2:** When a user returns to a
+  desktop task, its Agent tabs shall keep their previous relative order and
+  split placement, whichever Agent tab is active and however many Agent tabs the
+  previously shown task had. Agent tabs for sessions created since the last
+  visit shall follow the restored Agent tabs in their group.
+- **AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.3:** An explicitly requested session,
+  a pending action that needs a particular session, and an admitted workflow
+  focus request shall take precedence over the last focused session. If that
+  session no longer exists or does not belong to the task, Kandev shall use the
+  normal active-session fallback without an error.
+- **AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.4:** Restoring a session shall not
+  take focus from a non-Agent panel, such as Plan, that was selected when the
+  user left the desktop task. Hidden Agent tabs shall stay hidden.
+- **AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.5:** The last focused session shall
+  have the same lifetime as the saved task layout: it survives reload in the
+  same browser tab, is independent between browser tabs, and is removed when the
+  task is deleted.
+
 ## Out of scope
 
-- Changing session creation, lifecycle, ordering, or backend APIs.
+- Changing session creation, lifecycle, list ordering, or backend APIs.
+- Changing the initial tab order of a task that has no saved layout.
+- Sharing the last focused session or tab order between browser tabs or devices.
 - Changing saved desktop layout geometry or the active-panel rules for valid
   non-Agent panels.
 - Changing server session-name authority or rename delivery ordering.
@@ -95,3 +129,5 @@ workbench commands attached to the surrounding tab.
 - [Agent tab rename double-click isolation](../../../plans/agent-tab-rename-double-click/plan.md)
 
 - [Unicode session rename parity](../../../plans/unicode-session-rename/plan.md)
+
+- [Stable session tabs](../../../plans/stable-session-tabs/plan.md)

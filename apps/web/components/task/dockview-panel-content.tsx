@@ -1,6 +1,6 @@
 "use client";
 
-import { selectSessionPanelTitle } from "./session-tab-title";
+import { selectSessionTabTitle } from "./session-tab-title";
 import { TaskGraphPanel } from "@/components/task-graph/task-graph-panel";
 import { WorkflowUsagePanel } from "@/components/task/usage/workflow-usage-panel";
 import React, { useCallback, useEffect } from "react";
@@ -57,7 +57,7 @@ export function resolveChatPanelTitle(
 function useChatSessionTitle(panelId: string, sessionId: string | null) {
   const { t } = useTranslation();
   const agentLabel = useAppStore((state) =>
-    sessionId ? selectSessionPanelTitle(state, sessionId) : null,
+    sessionId ? selectSessionTabTitle(state, sessionId) : null,
   );
   // `t` is a dependency: a locale switch changes the title with no change to
   // the panel or the label, and without it the tab keeps the old language.

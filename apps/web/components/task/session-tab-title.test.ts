@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AppState } from "@/lib/state/store";
 import {
   resolveSessionTabTitle,
-  selectSessionPanelTitle,
+  selectKnownModelTitle,
   selectSessionTabTitle,
 } from "./session-tab-title";
 
@@ -140,6 +140,91 @@ describe("resolveSessionTabTitle", () => {
   });
 });
 
+describe("resolveSessionTabTitle model name precedence", () => {
+  const CATALOG_MODEL_ID = "model-m";
+  const CATALOG_MODEL_NAME = "Model M";
+  const CONFIG_MODEL_ID = "model-n";
+  const CONFIG_MODEL_NAME = "Model N";
+  const UNLISTED_MODEL_ID = "model-x";
+
+  function modelConfig(value: string, name: string) {
+    return {
+      type: "select" as const,
+      id: "model",
+      name: "Model",
+      currentValue: value,
+      options: [{ value, name }],
+    };
+  }
+
+  it("keeps the catalog name when the model config option lists other models", () => {
+    expect(
+      resolveSessionTabTitle({
+        ...baseArgs,
+        currentModelId: CATALOG_MODEL_ID,
+        modelOptions: [{ id: CATALOG_MODEL_ID, name: CATALOG_MODEL_NAME }],
+        configOptions: [modelConfig(CONFIG_MODEL_ID, CONFIG_MODEL_NAME)],
+      }),
+    ).toBe(CATALOG_MODEL_NAME);
+  });
+
+  it("prefers the catalog name over a different config option name for the same model", () => {
+    expect(
+      resolveSessionTabTitle({
+        ...baseArgs,
+        currentModelId: CATALOG_MODEL_ID,
+        modelOptions: [{ id: CATALOG_MODEL_ID, name: CATALOG_MODEL_NAME }],
+        configOptions: [modelConfig(CATALOG_MODEL_ID, "Config Name")],
+      }),
+    ).toBe(CATALOG_MODEL_NAME);
+  });
+
+  it("uses the config option name when the catalog does not list the model", () => {
+    expect(
+      resolveSessionTabTitle({
+        ...baseArgs,
+        currentModelId: CATALOG_MODEL_ID,
+        modelOptions: [],
+        configOptions: [modelConfig(CATALOG_MODEL_ID, CATALOG_MODEL_NAME)],
+      }),
+    ).toBe(CATALOG_MODEL_NAME);
+  });
+
+  it("falls back to the model ID when neither the catalog nor the config option names it", () => {
+    expect(
+      resolveSessionTabTitle({
+        ...baseArgs,
+        currentModelId: UNLISTED_MODEL_ID,
+        modelOptions: [{ id: CATALOG_MODEL_ID, name: CATALOG_MODEL_NAME }],
+        configOptions: [modelConfig(CONFIG_MODEL_ID, CONFIG_MODEL_NAME)],
+      }),
+    ).toBe(UNLISTED_MODEL_ID);
+  });
+
+  it("labels the same model identically before and after hydration", () => {
+    const metadata = {
+      acp_model_state: {
+        current_model_id: CATALOG_MODEL_ID,
+        models: [{ model_id: CATALOG_MODEL_ID, name: CATALOG_MODEL_NAME }],
+      },
+    };
+    const unopened = stateFor({ metadata });
+    const opened = stateFor(
+      { metadata },
+      {
+        [SESSION_ID]: {
+          currentModelId: CATALOG_MODEL_ID,
+          models: [{ modelId: CATALOG_MODEL_ID, name: CATALOG_MODEL_NAME }],
+          configOptions: [modelConfig(CONFIG_MODEL_ID, CONFIG_MODEL_NAME)],
+        },
+      },
+    );
+
+    expect(selectSessionTabTitle(unopened, SESSION_ID)).toBe(CATALOG_MODEL_NAME);
+    expect(selectSessionTabTitle(opened, SESSION_ID)).toBe(CATALOG_MODEL_NAME);
+  });
+});
+
 describe("selectSessionTabTitle", () => {
   it("uses persisted model metadata when a named session has no live store entry", () => {
     const state = stateFor({
@@ -157,7 +242,7 @@ describe("selectSessionTabTitle", () => {
     );
   });
 
-  it("keeps live model state authoritative and leaves unnamed titles unchanged", () => {
+  it("keeps live model state authoritative over persisted metadata", () => {
     const named = stateFor(
       {
         name: REVIEW_NAME,
@@ -177,10 +262,34 @@ describe("selectSessionTabTitle", () => {
       },
     );
     expect(selectSessionTabTitle(named, SESSION_ID)).toBe(`${LIVE_MODEL_NAME} · ${REVIEW_NAME}`);
+  });
+});
 
-    const unnamed = stateFor({ metadata: named.taskSessions.items[SESSION_ID].metadata });
-    expect(selectSessionTabTitle(unnamed, SESSION_ID)).toBe("Profile label");
-    expect(selectSessionPanelTitle(unnamed, SESSION_ID)).toBe("Profile label");
+describe("selectSessionTabTitle persisted model labels", () => {
+  /** @covers AC-UI-SESSION-MODEL-LABELS-001.4 */
+  it("labels an unnamed session with its running model before and after hydration", () => {
+    const metadata = {
+      acp_model_state: {
+        current_model_id: PERSISTED_MODEL_ID,
+        models: [{ model_id: PERSISTED_MODEL_ID, name: PERSISTED_MODEL_NAME }],
+      },
+    };
+    const liveEntry = (modelId: string, name: string) => ({
+      [SESSION_ID]: { currentModelId: modelId, models: [{ modelId, name }], configOptions: [] },
+    });
+    const unopened = stateFor({ metadata });
+    const opened = stateFor({ metadata }, liveEntry(PERSISTED_MODEL_ID, PERSISTED_MODEL_NAME));
+    const switched = stateFor({ metadata }, liveEntry(LIVE_MODEL_ID, LIVE_MODEL_NAME));
+
+    expect(selectSessionTabTitle(unopened, SESSION_ID)).toBe(PERSISTED_MODEL_NAME);
+    expect(selectSessionTabTitle(opened, SESSION_ID)).toBe(PERSISTED_MODEL_NAME);
+    expect(selectSessionTabTitle(switched, SESSION_ID)).toBe(LIVE_MODEL_NAME);
+  });
+
+  it("separates an unknown model from the profile fallback", () => {
+    const unknown = stateFor({ agent_profile_snapshot: { model: PERSISTED_MODEL_ID } });
+    expect(selectKnownModelTitle(unknown, SESSION_ID)).toBeNull();
+    expect(selectSessionTabTitle(unknown, SESSION_ID)).toBe("Profile label");
   });
 
   it("prefers a live active model to the model persisted in the summary", () => {
