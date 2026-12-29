@@ -19,12 +19,12 @@ turn without changing the stale-entry or clarification guards below.
 
 ### REQ-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001: Explicit Workflow-Step Completion Signal
 
-**Intent:** Keep workflow progression separate from requested work.
+**Intent:** Preserve the observable task or workflow behavior recorded by the legacy specification.
 
 #### Acceptance criteria
 
-- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.1:** The behavior and exclusions below apply.
-- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.2:** The `step_complete_kandev` response additively carries `advances` (bool), reporting whether the recorded signal can move the task from the calling turn's current step, without changing `accepted:true`. When `advances` is `false`, the response also carries a `note` explaining the signal was recorded but will not move the task. Omit both fields when the current step cannot be resolved.
+- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.1:** When a consumer uses this capability, the system shall provide the observable behavior and exclusions documented below.
+- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.2:** The `step_complete_kandev` response additively carries `advances` (bool), reporting whether the recorded signal can move the task from the calling turn's current step, without changing `accepted:true`. When `advances` is `false`, the response also carries a `note` explaining the signal was recorded but will not move the task. When the current step cannot be resolved, both fields are omitted rather than defaulted, so a caller never receives a guessed value.
 - **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.3:** `advances` is `true` only when the current step is `auto_advance_requires_signal` and its `on_turn_complete` declares a move the workflow engine runs on turn completion: `move_to_next`, `move_to_previous`, or `move_to_step` with a non-empty `step_id` that differs from the current step, without `requires_approval: true`. An unguarded self-target is selected before later actions and blocks them, but it does not advance the task. A guarded self-target can fall through to later actions when its guard is not satisfied. A signal-gated step without a move the engine can run returns `accepted:true`, `advances:false`, and a `note` stating that the step has no `on_turn_complete` move that runs automatically, so the signal will not move the task. The signal is recorded and published exactly as for any other accepted call.
 
 - **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.4:** When an agent resumes independently after its previous turn has closed, a newly created output turn shall identify the task's workflow step and its current entry at creation. A task without a step shall acquire no workflow attribution. Reusing a requested or open turn, or replaying already committed output, shall preserve that turn's original attribution.
@@ -40,8 +40,8 @@ turn without changing the stale-entry or clarification guards below.
 - **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.7:** Only a verified owner shall be asked to signal, for a gated reachable move or gated `disable_plan_mode` cleanup. Cleanup-only guidance shall not imply advancement. Conditions, approval-only moves and events alone shall request none. Discovery shall stay conditional. Manual answers shall cause no pending warning or routing request. The .3 receipt remains configuration-only.
 - **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.8:** Desktop and phone settings shall show when the signal choice is inactive without a qualifying move. Removing and restoring the move shall preserve the choice across save and reload. Users shall retain manual navigation.
 
-- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.9:** Refresh step and policy (manual, signal, automatic, event or final) on every managed Task and Office dispatch, including resume and steering. Tell peers who owns completion. Withhold signals for peers or unknown authority or destination. Preserve passthrough.
-- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.10:** In every mode, guidance shall tell agents to follow user requests regardless of step. Users control manual moves.
+- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.9:** Refresh step and policy on each managed Task or Office prompt. Identify owners to peers. Withhold signals for peers or unknown authority or destination. Exclude passthrough.
+- **AC-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-001.10:** Every mode directs agents to follow requests in any step. Users control manual moves.
 
 ### REQ-TASKS-WORKFLOW-EXPLICIT-COMPLETION-SIGNAL-002: Signal-Gated Manual Move Visibility
 
