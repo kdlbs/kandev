@@ -477,6 +477,10 @@ func (a *lifecycleAdapter) LaunchAgent(ctx context.Context, req *executor.Launch
 func buildLifecycleLaunchRequest(
 	req *executor.LaunchAgentRequest, workspacePath, officeProfileID string,
 ) *lifecycle.LaunchRequest {
+	workspaceLayout := req.WorkspaceLayout
+	if req.NativeWorkspacePath != "" {
+		workspaceLayout = req.NativeWorkspaceLayout
+	}
 	launchReq := &lifecycle.LaunchRequest{
 		TaskID:                        req.TaskID,
 		CausingRunID:                  req.CausingRunID,
@@ -506,7 +510,8 @@ func buildLifecycleLaunchRequest(
 		TurnID:                        req.TurnID,
 		WorkspacePath:                 workspacePath,
 		OriginalWorkspacePath:         req.OriginalWorkspacePath,
-		WorkspaceLayout:               req.WorkspaceLayout,
+		WorkspaceLayout:               workspaceLayout,
+		NativeWorkspacePath:           req.NativeWorkspacePath,
 		TaskDescription:               req.TaskDescription,
 		Attachments:                   convertToLifecycleAttachments(req.Attachments),
 		ModelSwitchInput:              req.ModelSwitchInput,

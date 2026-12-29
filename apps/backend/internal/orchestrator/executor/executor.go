@@ -719,6 +719,8 @@ type LaunchAgentRequest struct {
 	WorkspacePath         string              // Optional host folder for repo-less tasks (overrides scratch fallback)
 	OriginalWorkspacePath string              // First agent-visible path used for native restore policy
 	WorkspaceLayout       string              // Persisted Worktree agent-root layout
+	NativeWorkspacePath   string
+	NativeWorkspaceLayout string
 
 	// IsPassthrough is the session's mode snapshot (TaskSession.IsPassthrough)
 	// at session-creation time. Forwarded to the lifecycle manager so

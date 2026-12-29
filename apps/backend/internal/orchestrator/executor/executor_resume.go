@@ -2237,6 +2237,7 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 	}
 
 	existingRunning = e.applyRunningRecordToResumeRequest(req, task, session, startAgent, existingRunning)
+	applyRecordedNativeWorkspace(req, task, session, existingEnv)
 	if err := e.applyResumeWorkspaceFolders(ctx, task, req); err != nil {
 		return nil, "", execConfig, existingEnv, existingRunning, err
 	}
@@ -2481,6 +2482,22 @@ func (e *Executor) prepareResumeRepositorySettings(
 	e.reuseExistingEnvironment(ctx, req, existingEnv)
 	req.TaskEnvironmentProvisioned = existingEnv == nil
 	return repositoryID, existingEnv, allRepos, nil
+}
+
+func applyRecordedNativeWorkspace(req *LaunchAgentRequest, task *v1.Task, session *models.TaskSession, env *models.TaskEnvironment) {
+	if !req.StartAgent || req.ForceContextContinuation || req.RecoveryAction == RecoveryActionFreshStart ||
+		req.ExecutorType != string(models.ExecutorTypeWorktree) || task.AgentProjectID != "" ||
+		(req.ACPSessionID == "" && !req.ResumePassthrough) {
+		return
+	}
+	if path, layout, ok := models.ResolveNativeWorkspace(session, env); ok {
+		if req.AllowBranchReplacement && layout == models.NativeWorkspaceLayoutRepository {
+			return
+		}
+		req.NativeWorkspacePath = path
+		req.NativeWorkspaceLayout = layout
+		req.OriginalWorkspacePath = path
+	}
 }
 
 func applyResumeRepositoryFlags(req *LaunchAgentRequest, repositories []*repoInfo) {

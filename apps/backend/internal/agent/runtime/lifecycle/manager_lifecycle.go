@@ -790,7 +790,14 @@ func (m *Manager) hydrateRecoveredTaskEnvironmentID(ctx context.Context, executi
 		return errRecoveredTaskEnvironmentAbsent
 	}
 	execution.TaskEnvironmentID = info.TaskEnvironmentID
-	m.restoreMissingWorkspacePath(ctx, execution, info)
+	if info.NativeWorkspaceSelected {
+		execution.WorkspacePath = info.WorkspacePath
+		if execution.OriginalWorkspacePath == "" {
+			execution.OriginalWorkspacePath = info.WorkspacePath
+		}
+	} else {
+		m.restoreMissingWorkspacePath(ctx, execution, info)
+	}
 	return nil
 }
 

@@ -190,7 +190,8 @@ type EnvPrepareRequest struct {
 	// WorkspaceLayout controls the effective agent root for Worktree launches.
 	// Empty preserves legacy behavior until a validated environment row supplies
 	// its classification.
-	WorkspaceLayout string
+	WorkspaceLayout     string
+	NativeWorkspacePath string
 
 	// Repositories carries one entry per repository when the request is
 	// multi-repo. When non-empty it is the source of truth; the legacy

@@ -1325,6 +1325,13 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 		return nil, err
 	}
 
+	if !isAgentProject && info.ExecutorType == string(models.ExecutorTypeWorktree) {
+		if path, layout, ok := models.ResolveNativeWorkspace(session, taskEnv); ok {
+			info.WorkspacePath, info.WorkspaceLayout = path, layout
+			info.NativeWorkspaceSelected = true
+		}
+	}
+
 	return info, nil
 }
 
