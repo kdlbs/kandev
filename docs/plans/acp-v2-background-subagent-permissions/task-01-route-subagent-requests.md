@@ -29,6 +29,8 @@ configured handlers while the main agent is idle.
 3. Carry the background marker to the orchestrator and attach the request to an
    existing turn.
 4. Log refused requests with a bounded reason.
+5. Keep background requests out of prompt admission and queue guards, and apply
+   a stop to subagents when the session is already idle.
 
 ## Out of scope
 
@@ -56,6 +58,18 @@ stops its background subagents.
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/tools.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go",
     "apps/backend/internal/agentctl/server/process/antigravity_permission_test.go",
+    "apps/backend/internal/agentctl/server/adapter/adapter.go",
+    "apps/backend/internal/agentctl/server/api/agent.go",
+    "apps/backend/internal/agentctl/server/api/provider_admission.go",
+    "apps/backend/internal/agentctl/server/api/background_requests_test.go",
+    "apps/backend/internal/agentctl/server/process/background_permission_test.go",
+    "apps/backend/internal/agentctl/types/streams/permission.go",
+    "apps/backend/internal/agent/runtime/agentctl/agent.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
+    "apps/backend/internal/backendapp/adapters.go",
+    "apps/backend/internal/orchestrator/permission_guard.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/external_user_follow_up.go",
     "apps/backend/internal/agentctl/server/process/manager.go",
     "apps/backend/internal/agentctl/types/streams/agent.go",
     "apps/backend/internal/agentctl/types/types.go",
@@ -87,7 +101,7 @@ stops its background subagents.
       "setup": "Persist a session with a completed turn, and another with an open turn.",
       "action": "Deliver a background permission request to each and approve it.",
       "expected": "The idle session keeps its latest turn and waiting state. The open turn owns its request and resumes running.",
-      "check": "TestBackgroundPermissionTurnAttribution, TestPublishPermissionRequest_CarriesHumanInputClassification and the existing permission, wake and unattended tests.",
+      "check": "TestBackgroundPermissionTurnAttribution, TestBackgroundPermissionDoesNotHoldPrompts, TestStopOnIdleSessionBlocksBackgroundRequests, TestCancelForegroundPermissionsKeepsBackgroundRequests, TestBlockBackgroundRequestsAction, TestPublishPermissionRequest_CarriesHumanInputClassification and the existing permission, wake and unattended tests.",
       "surfaces": []
     }
   ]
@@ -196,6 +210,38 @@ environment and is unrelated to this change.
    "apps/backend/internal/orchestrator/background_permission_test.go": "79ba77c025da38e9ab15baeb79c978db18b4ca0ce36e9d6345636af3c6dd5605"
   },
   "resolution": "Flattened the turn lookup reported by nestif without changing its behavior."
+ },
+ {
+  "id": "ownership",
+  "attempt": 3,
+  "revision": "d901f24dbe plus the review corrections",
+  "digest": "4e5c3260eb93b6a61c776ca02f25f7c0ade4c38e3819d1521aebc7982e3de46c",
+  "command": "go test -race ./internal/agentctl/server/adapter/transport/acpv2 -run 'TestWire(Background|Wake|Permission|Elicitation|UnsolicitedNotification)' -count=3, then the full package",
+  "observed": "All ownership cases passed, including the two added for the review findings.",
+  "evidence": [
+   "apps/backend/internal/agentctl/server/adapter/transport/acpv2/child_interactions_test.go"
+  ],
+  "verdict": "pass",
+  "sha256": {
+   "apps/backend/internal/agentctl/server/adapter/transport/acpv2/child_interactions_test.go": "837653e3b4036d00e94feff7edf95ace3d5084e0a304d8e55310de13368de9e3"
+  },
+  "resolution": "A stopped child stays blocked when it is relisted, and a child that finishes during session replacement withdraws its request."
+ },
+ {
+  "id": "turn",
+  "attempt": 3,
+  "revision": "d901f24dbe plus the review corrections",
+  "digest": "4e5c3260eb93b6a61c776ca02f25f7c0ade4c38e3819d1521aebc7982e3de46c",
+  "command": "go test ./internal/orchestrator -run 'Permission|Wake|Unattended|Background|Cancel|Steer|Queue|External'; go test ./internal/agentctl/server/process ./internal/agentctl/server/api -run 'Permission|Prompt|Background|Cancel|ProviderReplacementWorkload'; go test ./internal/agent/runtime/agentctl ./internal/agent/runtime/lifecycle ./internal/backendapp -run 'Permission|Cancel|WakeReconnect|LifecycleAdapter'",
+  "observed": "A background request survived prompt admission and did not hold prompts. An idle stop blocked subagents without cancelling the agent.",
+  "evidence": [
+   "apps/backend/internal/orchestrator/background_permission_test.go"
+  ],
+  "verdict": "pass",
+  "sha256": {
+   "apps/backend/internal/orchestrator/background_permission_test.go": "4b518b1205a07c0c5d82463a0844f7d78cf748fddda9bb290d63ef601f866a83"
+  },
+  "resolution": "Prompt admission and queue guards now ignore background requests, and a stop reaches subagents when the session is idle."
  }
 ]
 ```

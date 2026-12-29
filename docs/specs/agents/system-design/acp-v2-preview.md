@@ -229,7 +229,8 @@ root ownership cannot authorize their requests. Each `subagent` entry in the
 child session. The scope is independent of the prompt turn and of the root
 scope. Every live root state resynchronizes the set: a child missing from the
 list, or a state without a list, retires the scope and withdraws its pending
-requests. Replayed states open none.
+requests. This also applies to the attached session while a replacement is
+being set up. Replayed states open none.
 
 The root list names a direct child while it or any descendant works. Resolve a
 nested session through its recorded parents to that direct child, and use the
@@ -238,12 +239,18 @@ scope, such as a foreground subagent, keeps the prompt-turn routing.
 
 A provider cancel can spare background subagents. An explicit stop therefore
 cancels and blocks the scopes open at that moment, so an automatic approval
-cannot run commands after the stop. The next prompt reopens them. Session
+cannot run commands after the stop. A blocked child stays blocked if it leaves
+the list and returns. The next prompt reopens the scopes that are still listed.
+A stop that finds the session idle sends `agent.background.block_requests`,
+which applies the same block without cancelling the agent. Session
 replacement, connection loss and adapter close retire all scopes.
 
 A child permission is marked `background` through the permission event. It
 records no unsolicited activity, because no root idle would settle a turn it
-opened, and it does not defer prompt admission. The orchestrator stores it on
+opened, and it does not defer prompt admission. The marker is also on the
+pending-permission snapshot: admitting a prompt cancels only foreground
+requests, and queue guards ignore background ones. Cancellation and external
+replacement still count them, because both withdraw them. The orchestrator stores it on
 the open or reserved turn. Without one, it uses the session's current turn,
 which is where pending actions are read, and it never opens a turn. Answering
 it resumes the running session state only when a turn is open or reserved. A

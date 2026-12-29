@@ -316,6 +316,7 @@ var _ interface {
 	OwnsPromptGeneration(sessionID, executionID string, generation uint64) bool
 	GetPromptGenerationForSession(ctx context.Context, sessionID string) (uint64, error)
 	AcknowledgeRetainedPromptFailure(executionID string, generation uint64) bool
+	BlockBackgroundRequestsBySessionID(ctx context.Context, sessionID string) error
 	GetACPSessionIDForSession(sessionID string) (string, bool)
 	OwnsPromptActivity(sessionID, executionID string, generation, activityEpoch uint64) bool
 	GetPromptActivityForSession(ctx context.Context, sessionID string) (executionID string, generation, activityEpoch uint64, lastActivityAt time.Time, err error)
@@ -899,6 +900,10 @@ func (a *lifecycleAdapter) GetPromptGenerationForSession(ctx context.Context, se
 
 func (a *lifecycleAdapter) AcknowledgeRetainedPromptFailure(executionID string, generation uint64) bool {
 	return a.mgr.AcknowledgeRetainedPromptFailure(executionID, generation)
+}
+
+func (a *lifecycleAdapter) BlockBackgroundRequestsBySessionID(ctx context.Context, sessionID string) error {
+	return a.mgr.BlockBackgroundRequestsBySessionID(ctx, sessionID)
 }
 
 func (a *lifecycleAdapter) OwnsPromptActivity(sessionID, executionID string, generation, activityEpoch uint64) bool {

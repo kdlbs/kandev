@@ -5556,6 +5556,7 @@ func (m *Manager) permissionSnapshot(pending *PendingPermission) streams.Pending
 		},
 		Options:    options,
 		HumanInput: pending.HumanInput,
+		Background: pending.Request.Background,
 		CreatedAt:  pending.CreatedAt,
 		Status:     streams.PermissionStatusPending,
 	}
@@ -5754,17 +5755,29 @@ func permissionOffersOption(pending *PendingPermission, optionID string) bool {
 }
 
 // CancelPendingPermissions cancels all pending permission requests.
-// Called before sending a new prompt so the agent isn't blocked waiting for responses.
 func (m *Manager) CancelPendingPermissions() {
+	m.cancelPermissions(func(*PendingPermission) bool { return true })
+}
+
+// CancelForegroundPermissions cancels the requests that belong to the previous
+// foreground turn before a new prompt. Requests from background subagents
+// outlive that turn.
+func (m *Manager) CancelForegroundPermissions() {
+	m.cancelPermissions(func(p *PendingPermission) bool { return !p.Request.Background })
+}
+
+func (m *Manager) cancelPermissions(include func(*PendingPermission) bool) {
 	m.permissionMu.RLock()
 	pending := make([]*PendingPermission, 0, len(m.pendingPermissions))
 	for _, p := range m.pendingPermissions {
-		pending = append(pending, p)
+		if include(p) {
+			pending = append(pending, p)
+		}
 	}
 	m.permissionMu.RUnlock()
 
 	for _, p := range pending {
-		m.logger.Info("cancelling pending permission before new prompt",
+		m.logger.Info("cancelling pending permission",
 			zap.String("pending_id", p.ID))
 		// Best-effort: another terminal path may have already consumed this
 		// exact generation between the snapshot above and this call.

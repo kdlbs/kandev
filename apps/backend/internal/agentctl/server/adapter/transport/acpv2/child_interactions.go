@@ -33,8 +33,10 @@ func (a *Adapter) syncChildScopesLocked(update *wire.StateUpdate) {
 			listed[*item.SessionID] = struct{}{}
 		}
 	}
-	for child := range a.childScopes {
-		if _, ok := listed[child]; !ok {
+	for child, scope := range a.childScopes {
+		_, ok := listed[child]
+		scope.unlisted = !ok
+		if !ok && !scope.blocked {
 			a.retireChildScopeLocked(child, "child_finished")
 		}
 	}
@@ -76,9 +78,21 @@ func (a *Adapter) blockChildScopesLocked() {
 	}
 }
 
+// BlockBackgroundRequests applies a stop to background subagents when the
+// session has no foreground turn to cancel.
+func (a *Adapter) BlockBackgroundRequests() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.blockChildScopesLocked()
+}
+
 func (a *Adapter) unblockChildScopesLocked() {
 	for child, scope := range a.childScopes {
-		if scope.blocked {
+		switch {
+		case !scope.blocked:
+		case scope.unlisted:
+			delete(a.childScopes, child)
+		default:
 			a.openChildScopeLocked(child)
 		}
 	}

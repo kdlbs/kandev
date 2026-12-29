@@ -98,6 +98,12 @@ func (a *Adapter) logRawUpdate(notification wire.UpdateSessionNotification) {
 }
 
 func (a *Adapter) stageUpdate(attach *sessionAttachment, notification wire.UpdateSessionNotification) {
+	// The attached session stays live until the replacement commits. A state
+	// replayed for the same session is history and carries no authority.
+	if state, ok := notification.Update.Value.(*wire.StateUpdate); ok && notification.SessionID == a.session &&
+		(attach.session != a.session || attach.replayed) {
+		a.syncChildScopesLocked(state)
+	}
 	if attach.session == "" || attach.replayed {
 		attach.live = append(attach.live, notification)
 		return

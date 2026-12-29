@@ -46,10 +46,20 @@ event so the orchestrator attaches the request to an existing turn and does not
 open one or mark an idle session as running. Block the scopes open at an
 explicit stop until the next prompt. Log refusals.
 
+## Provider compatibility
+
+| Provider and transport | Required identity | Routing | Evidence | Unsupported shape |
+| --- | --- | --- | --- | --- |
+| Claude, ACP v2 | Launch link to the parent, and a root `background` list naming the child | Child scope | Wire fixtures. Live provider unverified | Request refused and logged |
+| Other providers, ACP v2 | The same | Child scope | None. Unverified | Request refused and logged |
+| Any provider, ACP v1 | None | Unchanged | Existing tests | Block action has no effect |
+
 ## Tests
 
 - Wire tests in `child_interactions_test.go` cover ownership and lifetime.
-- `background_permission_test.go` covers turn attribution and session state.
+- The orchestrator `background_permission_test.go` covers turn attribution,
+  session state, queue guards and an idle stop.
+- The agentctl tests cover prompt admission and the block action.
 - The lifecycle permission event test covers the marker.
 
 There is no UI change, so no browser scenario is added.
@@ -57,6 +67,14 @@ There is no UI change, so no browser scenario is added.
 ## Work orders
 
 - [x] [Task 01: Route background subagent requests](task-01-route-subagent-requests.md)
+
+## Review corrections
+
+Review found that admitting a prompt still cancelled background requests in the
+process manager, that queue guards treated them as foreground, that an idle stop
+did not reach the adapter, that a stopped child could be relisted unblocked, and
+that a child finishing during session replacement kept its request. All five are
+corrected with regression tests.
 
 ## Risks
 

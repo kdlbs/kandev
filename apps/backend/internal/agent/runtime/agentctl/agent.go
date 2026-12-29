@@ -1360,6 +1360,23 @@ func (c *Client) CancelWithEvidence(ctx context.Context) (CancelEvidence, error)
 	return evidence, nil
 }
 
+// BlockBackgroundRequests refuses later permission requests and questions from
+// the background subagents running now, until the next prompt.
+func (c *Client) BlockBackgroundRequests(ctx context.Context) error {
+	resp, err := c.sendStreamRequest(ctx, "agent.background.block_requests", nil)
+	if err != nil {
+		return fmt.Errorf("block background requests failed: %w", err)
+	}
+	if resp.Type == ws.MessageTypeError {
+		var payload ws.ErrorPayload
+		if err := resp.ParsePayload(&payload); err != nil {
+			return errors.New("block background requests failed: unable to parse error")
+		}
+		return fmt.Errorf("block background requests failed: %s", payload.Message)
+	}
+	return nil
+}
+
 // GetAgentStderr returns recent stderr lines from the agent process via the agent WebSocket stream.
 func (c *Client) GetAgentStderr(ctx context.Context) ([]string, error) {
 	resp, err := c.sendStreamRequest(ctx, "agent.stderr", nil)

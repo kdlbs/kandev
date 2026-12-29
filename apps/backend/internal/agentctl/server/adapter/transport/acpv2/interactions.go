@@ -25,6 +25,9 @@ type interactionScope struct {
 	// interaction records that a validated provider callback was dispatched for
 	// this cycle. Ordinary prompts stay queued from then until idle settlement.
 	interaction bool
+	// unlisted marks a blocked child scope whose subagent left the root list.
+	// It keeps the block if the subagent is listed again before the next prompt.
+	unlisted bool
 }
 
 // interactionOwner is the active foreground prompt turn, the live unsolicited

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
@@ -57,4 +59,50 @@ func TestBackgroundPermissionTurnAttribution(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, models.TaskSessionStateRunning, session.State)
 	})
+}
+
+type backgroundBlockingAgentManager struct {
+	*mockAgentManager
+	blocked []string
+}
+
+func (m *backgroundBlockingAgentManager) BlockBackgroundRequestsBySessionID(_ context.Context, sessionID string) error {
+	m.blocked = append(m.blocked, sessionID)
+	return nil
+}
+
+// @covers AC-AGENTS-ACP-V2-002.7
+func TestStopOnIdleSessionBlocksBackgroundRequests(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-stop", "session-stop", models.TaskSessionStateWaitingForInput)
+	agentManager := &backgroundBlockingAgentManager{
+		mockAgentManager: &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo},
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentManager)
+	svc.turnService = &inactiveTurnService{}
+
+	require.NoError(t, svc.CancelAgent(ctx, "session-stop"))
+	require.Equal(t, []string{"session-stop"}, agentManager.blocked)
+	require.Zero(t, agentManager.cancelAgentCalls.Load(), "an idle agent must not be cancelled")
+}
+
+// @covers AC-AGENTS-ACP-V2-002.7
+func TestBackgroundPermissionDoesNotHoldPrompts(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	background := true
+	agentManager := &mockAgentManager{
+		repoForExecutionLookup: repo,
+		listPermissionsFunc: func(context.Context, string) ([]streams.PendingAgentPermission, error) {
+			return []streams.PendingAgentPermission{{PendingID: "pending", Background: background}}, nil
+		},
+	}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentManager)
+	svc.executor = executor.NewExecutor(agentManager, repo, testLogger(), executor.ExecutorConfig{})
+
+	require.False(t, svc.sessionHasLivePendingPermission(ctx, "session"))
+	require.True(t, svc.sessionHasAnyPendingPermission(ctx, "session"))
+	background = false
+	require.True(t, svc.sessionHasLivePendingPermission(ctx, "session"))
 }

@@ -161,6 +161,40 @@ func TestWireBackgroundChildPermissions(t *testing.T) {
 		f.requireReply("child", "resumed", permissionAllowed)
 	})
 
+	t.Run("stop outlasts a subagent leaving and rejoining the list", func(t *testing.T) {
+		f := newChildPermissionFixture(t)
+		f.endForeground("child")
+		f.adapter.BlockBackgroundRequests()
+		f.rootState("idle", "")
+		f.rootState("idle", "", "child")
+		f.requireReply("child", "relisted", permissionCancelled)
+
+		f.rootState("idle", "")
+		f.requireReply("child", "gone", permissionCancelled)
+		_, prompt := f.prompt()
+		f.reply(prompt, map[string]any{"messageId": "next-user-message"})
+		f.rootState("running", "", "child")
+		f.requireReply("child", "after-prompt", permissionAllowed)
+	})
+
+	t.Run("finished subagent withdraws its request during session replacement", func(t *testing.T) {
+		f := newChildPermissionFixture(t)
+		f.endForeground("child")
+		f.send(permissionFrame("held", "child", "hold", "tool-1"))
+		awaitPermissionInvocation(t, f.invocations, "hold")
+		reset := asyncCall(func() error {
+			_, err := f.adapter.ResetSession(f.ctx, nil)
+			return err
+		})
+		created := f.read("session/new")
+		f.rootState("idle", "")
+		require.JSONEq(t, permissionCancelled, string(readRequestReply(t, f.wireFixture, "held").Result))
+
+		f.reply(created, map[string]any{"sessionId": "replacement"})
+		f.reply(f.read("session/close"), map[string]any{})
+		require.NoError(t, f.wait(reset))
+	})
+
 	t.Run("close withdraws a pending request", func(t *testing.T) {
 		f := newChildPermissionFixture(t)
 		f.endForeground("child")
