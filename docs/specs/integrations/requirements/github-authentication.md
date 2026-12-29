@@ -43,12 +43,13 @@ Host families and host-specific authentication policy are defined by the
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.19:** On Linux, Kandev-managed GitHub CLI requests shall not create a D-Bus session through automatic discovery. This applies when the bus address is absent, empty, or requests autolaunch, including repeated credential and authentication checks.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.20:** Without an accessible user bus, credential lookup shall still resolve a valid file-stored token for the selected host and login. It shall not change the active account or substitute another identity.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.21:** Credential lookup shall preserve access through an explicit concrete bus address or an existing discoverable user bus. Later requests shall recognize a user bus that appears after service startup, without a Kandev restart.
-- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.22:** The bus policy shall affect only Kandev-managed GitHub CLI command environments on Linux. It shall preserve each caller's credential-selection environment, leave the parent environment unchanged, and preserve behavior on other operating systems.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.22:** The bus policy shall affect only Kandev-managed GitHub CLI command environments on Linux. It shall preserve each caller's credential-selection environment, leave the parent environment unchanged, and preserve behavior on other operating systems. Criterion 001.27 separately defines the environment that agentctl children inherit.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.23:** Native GitHub pull request creation shall resolve `gh` using the task PATH and, on Windows, the task PATHEXT so the managed shim can use the repository-scoped lease. If the task PATH is missing or has no usable `gh`, the command shall fail without searching the agentctl process PATH.
 
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.24:** On launch and resume of a managed task with no attached repositories, ordinary `gh` commands shall use the workspace's named CLI or PAT account with its provider-granted permissions, including writes. Changing the host's active login shall not change this identity. Kandev shall not switch the host login or change the agent's own authentication.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.25:** Without a usable managed identity, `gh` shall give a safe actionable error instead of using ambient credentials. App access requires an attached repository. A revoked grant or wrong host shall not select another identity. Unrelated scratch work shall remain possible.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.26:** Explicit executor-profile credentials and executor inheritance shall retain precedence. Attaching a repository shall not extend scratch access into repository-bound execution. Existing repository routing and other providers shall not gain new grants.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.27:** On Linux, processes started by agentctl, including agents, shells, and terminals, shall inherit an explicit session bus address. Running `gh` in them shall not create a D-Bus session through automatic discovery. An explicit concrete address in the agentctl environment or in task configuration shall take precedence. Behavior on other operating systems shall not change.
 
 ### REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-002: Executor HTTPS access through host GitHub CLI
 
@@ -92,7 +93,7 @@ The operator supplies a known installation ID and uses the existing registered c
 
 The migrated technical source is split into [part 1](../system-design/github-authentication-01.md), [part 2](../system-design/github-authentication-02.md), [part 3](../system-design/github-authentication-03.md).
 The [GitHub CLI session bus design](../system-design/github-cli-session-bus.md)
-defines the command environment for criteria 001.19 through 001.22.
+defines the command environment for criteria 001.19 through 001.22 and 001.27.
 The [existing-installation design](../system-design/github-existing-installation.md)
 defines requirement 003 without changing personal identity ownership.
 
