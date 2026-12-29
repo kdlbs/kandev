@@ -385,6 +385,7 @@
   "sendInput": "送信",
   "inputPlaceholder": "入力...",
   "earlierOutputTruncated": "以前の出力は切り詰められました",
+  "newerOutputPaused": "新しい出力の表示を一時停止しています。自動スクロールをオンにすると表示されます。",
   "noBackgroundWork": "バックグラウンド作業はありません",
   "noActiveBackgroundWork": "実行中のバックグラウンド作業はありません。",
   "noBackgroundWorkHistory": "バックグラウンド作業の履歴はありません。",

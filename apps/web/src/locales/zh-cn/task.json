@@ -376,6 +376,7 @@
   "sendInput": "发送",
   "inputPlaceholder": "输入...",
   "earlierOutputTruncated": "更早的输出已被截断",
+  "newerOutputPaused": "新输出已暂停显示。开启自动滚动即可查看。",
   "noBackgroundWork": "未检测到后台任务",
   "noActiveBackgroundWork": "没有进行中的后台工作。",
   "noBackgroundWorkHistory": "没有后台工作历史记录。",

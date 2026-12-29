@@ -13,6 +13,7 @@ const WORK = "work-clear";
 const CAP = 200 * 1024;
 const BUTTON = "button";
 const CLEAR = "Clear view";
+const SEARCH = "Search output...";
 const FRESH = "fresh-after-clear";
 const workload: WorkloadRunObservation = {
   work_id: WORK,
@@ -95,11 +96,11 @@ describe("background workload clear with a rolling window", () => {
     fireEvent.click(screen.getByRole(BUTTON, { name: CLEAR }));
     append("keep first\ndrop this\n");
     expect(displayedOutput()).toBe("keep first\ndrop this\n");
-    fireEvent.change(screen.getByPlaceholderText("Search output..."), {
+    fireEvent.change(screen.getByPlaceholderText(SEARCH), {
       target: { value: "keep" },
     });
     expect(displayedOutput()).toBe("keep first");
-    fireEvent.change(screen.getByPlaceholderText("Search output..."), { target: { value: "" } });
+    fireEvent.change(screen.getByPlaceholderText(SEARCH), { target: { value: "" } });
     fireEvent.click(screen.getByRole(BUTTON, { name: CLEAR }));
     fireEvent.click(screen.getByRole(BUTTON, { name: "Auto-scroll: on" }));
     const calls = scroll.mock.calls.length;
@@ -143,6 +144,93 @@ describe("background workload clear with a rolling window", () => {
       }),
     );
     expect(displayedOutput()).toBe("next-run-output");
+  });
+});
+
+const HOLD_LIMIT = 1024 * 1024;
+const FIRST = "first line\n";
+const PAUSED_NOTICE = /New output is paused/;
+const TRUNCATED_NOTICE = /Earlier output truncated/i;
+const pause = () => fireEvent.click(screen.getByRole(BUTTON, { name: "Auto-scroll: on" }));
+const resume = () => fireEvent.click(screen.getByRole(BUTTON, { name: "Auto-scroll: off" }));
+
+function replaceOutput(output: string, revision: number, runId = "run-1") {
+  act(() =>
+    store
+      .getState()
+      .updateBackgroundWorkload(SESSION, { ...workload, revision, run_id: runId, output }),
+  );
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-004.6
+describe("background workload output with auto-scroll off", () => {
+  it("keeps the text in place while auto-scroll is off and the window is full", async () => {
+    await mountDetail();
+    const start = FIRST + "z".repeat(CAP - FIRST.length);
+    append(start);
+    pause();
+    append("second\n");
+    append("third\n");
+    // Compared as a boolean: a failure would otherwise print 200 KiB.
+    expect(displayedOutput() === `${start}second\nthird\n`).toBe(true);
+    expect(screen.queryByText(TRUNCATED_NOTICE)).toBeNull();
+    expect(screen.queryByText(PAUSED_NOTICE)).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText(SEARCH), {
+      target: { value: "first" },
+    });
+    expect(displayedOutput()).toBe("first line");
+    fireEvent.change(screen.getByPlaceholderText(SEARCH), { target: { value: "" } });
+    resume();
+    expect(displayedOutput()).toHaveLength(CAP);
+    expect(displayedOutput()?.endsWith("second\nthird\n")).toBe(true);
+    expect(screen.getByText(TRUNCATED_NOTICE)).toBeTruthy();
+  });
+
+  it("reports output beyond the paused limit and starts again after Clear view", async () => {
+    await mountDetail();
+    append(FIRST);
+    pause();
+    for (let size = 0; size <= HOLD_LIMIT; size += CAP / 2) append("z".repeat(CAP / 2));
+    expect(displayedOutput()).toHaveLength(HOLD_LIMIT);
+    expect(displayedOutput()?.startsWith(FIRST)).toBe(true);
+    expect(screen.getByText(PAUSED_NOTICE)).toBeTruthy();
+    fireEvent.click(screen.getByRole(BUTTON, { name: CLEAR }));
+    expect(displayedOutput()).toBe("Live output unavailable");
+    append(FRESH);
+    expect(displayedOutput()).toBe(FRESH);
+    expect(screen.queryByText(PAUSED_NOTICE)).toBeNull();
+    resume();
+    expect(displayedOutput()).toBe(FRESH);
+  });
+
+  it("keeps paused text when one append replaces the whole window", async () => {
+    await mountDetail();
+    append(FIRST);
+    pause();
+    append(`${"z".repeat(CAP)}\nnewest\n`);
+    expect(displayedOutput()).toBe(FIRST);
+    expect(screen.getByText(PAUSED_NOTICE)).toBeTruthy();
+    resume();
+    expect(displayedOutput()?.endsWith("\nnewest\n")).toBe(true);
+    expect(screen.queryByText(PAUSED_NOTICE)).toBeNull();
+  });
+
+  it("continues a reloaded output only when it extends the paused text", async () => {
+    await mountDetail();
+    pause();
+    replaceOutput("one\n", 2);
+    replaceOutput("one\ntwo\n", 3);
+    expect(displayedOutput()).toBe("one\ntwo\n");
+    replaceOutput("two\nthree\n", 4);
+    append("four\n");
+    expect(displayedOutput()).toBe("one\ntwo\n");
+    expect(screen.getByText(PAUSED_NOTICE)).toBeTruthy();
+    resume();
+    expect(displayedOutput()).toBe("two\nthree\nfour\n");
+    expect(screen.queryByText(PAUSED_NOTICE)).toBeNull();
+    pause();
+    replaceOutput("next run\n", 5, "run-2");
+    expect(displayedOutput()).toBe("next run\n");
   });
 });
 

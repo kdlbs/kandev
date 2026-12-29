@@ -376,6 +376,7 @@
   "sendInput": "Enviar",
   "inputPlaceholder": "Entrada...",
   "earlierOutputTruncated": "Saída anterior truncada",
+  "newerOutputPaused": "A nova saída está em pausa. Ligue a rolagem automática para a ver.",
   "noBackgroundWork": "Nenhum trabalho em segundo plano observado",
   "noActiveBackgroundWork": "Nenhum trabalho em segundo plano ativo.",
   "noBackgroundWorkHistory": "Sem histórico de trabalho em segundo plano.",

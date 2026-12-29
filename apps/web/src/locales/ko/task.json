@@ -365,6 +365,7 @@
   "sendInput": "보내기",
   "inputPlaceholder": "입력...",
   "earlierOutputTruncated": "이전 출력이 잘렸습니다",
+  "newerOutputPaused": "새 출력 표시가 일시 중지되었습니다. 자동 스크롤을 켜면 볼 수 있습니다.",
   "noBackgroundWork": "관측된 백그라운드 작업이 없습니다",
   "noActiveBackgroundWork": "활성 백그라운드 작업이 없습니다.",
   "noBackgroundWorkHistory": "백그라운드 작업 기록이 없습니다.",

@@ -403,6 +403,7 @@
   "sendInput": "Envoyer",
   "inputPlaceholder": "Saisie...",
   "earlierOutputTruncated": "Sortie précédente tronquée",
+  "newerOutputPaused": "Les nouvelles sorties sont en pause. Activez le défilement auto pour les voir.",
   "noBackgroundWork": "Aucun travail en arrière-plan observé",
   "noActiveBackgroundWork": "Aucun travail en arrière-plan actif.",
   "noBackgroundWorkHistory": "Aucun historique de travail en arrière-plan.",
