@@ -22,6 +22,14 @@ export async function installPluginArchive(
   pluginId: string,
 ): Promise<void> {
   await page.goto("/settings/plugins");
+  await uploadPluginArchive(page, packagePath, pluginId);
+}
+
+export async function uploadPluginArchive(
+  page: Page,
+  packagePath: string,
+  pluginId: string,
+): Promise<void> {
   await page.getByTestId("install-plugin-trigger").click();
   await expect(page.getByTestId("install-plugin-dialog")).toBeVisible();
   await page.getByTestId("install-plugin-tab-upload").click();
