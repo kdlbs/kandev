@@ -140,6 +140,91 @@ describe("resolveSessionTabTitle", () => {
   });
 });
 
+describe("resolveSessionTabTitle model name precedence", () => {
+  const CATALOG_MODEL_ID = "model-m";
+  const CATALOG_MODEL_NAME = "Model M";
+  const CONFIG_MODEL_ID = "model-n";
+  const CONFIG_MODEL_NAME = "Model N";
+  const UNLISTED_MODEL_ID = "model-x";
+
+  function modelConfig(value: string, name: string) {
+    return {
+      type: "select" as const,
+      id: "model",
+      name: "Model",
+      currentValue: value,
+      options: [{ value, name }],
+    };
+  }
+
+  it("keeps the catalog name when the model config option lists other models", () => {
+    expect(
+      resolveSessionTabTitle({
+        ...baseArgs,
+        currentModelId: CATALOG_MODEL_ID,
+        modelOptions: [{ id: CATALOG_MODEL_ID, name: CATALOG_MODEL_NAME }],
+        configOptions: [modelConfig(CONFIG_MODEL_ID, CONFIG_MODEL_NAME)],
+      }),
+    ).toBe(CATALOG_MODEL_NAME);
+  });
+
+  it("prefers the catalog name over a different config option name for the same model", () => {
+    expect(
+      resolveSessionTabTitle({
+        ...baseArgs,
+        currentModelId: CATALOG_MODEL_ID,
+        modelOptions: [{ id: CATALOG_MODEL_ID, name: CATALOG_MODEL_NAME }],
+        configOptions: [modelConfig(CATALOG_MODEL_ID, "Config Name")],
+      }),
+    ).toBe(CATALOG_MODEL_NAME);
+  });
+
+  it("uses the config option name when the catalog does not list the model", () => {
+    expect(
+      resolveSessionTabTitle({
+        ...baseArgs,
+        currentModelId: CATALOG_MODEL_ID,
+        modelOptions: [],
+        configOptions: [modelConfig(CATALOG_MODEL_ID, CATALOG_MODEL_NAME)],
+      }),
+    ).toBe(CATALOG_MODEL_NAME);
+  });
+
+  it("falls back to the model ID when neither the catalog nor the config option names it", () => {
+    expect(
+      resolveSessionTabTitle({
+        ...baseArgs,
+        currentModelId: UNLISTED_MODEL_ID,
+        modelOptions: [{ id: CATALOG_MODEL_ID, name: CATALOG_MODEL_NAME }],
+        configOptions: [modelConfig(CONFIG_MODEL_ID, CONFIG_MODEL_NAME)],
+      }),
+    ).toBe(UNLISTED_MODEL_ID);
+  });
+
+  it("labels the same model identically before and after hydration", () => {
+    const metadata = {
+      acp_model_state: {
+        current_model_id: CATALOG_MODEL_ID,
+        models: [{ model_id: CATALOG_MODEL_ID, name: CATALOG_MODEL_NAME }],
+      },
+    };
+    const unopened = stateFor({ metadata });
+    const opened = stateFor(
+      { metadata },
+      {
+        [SESSION_ID]: {
+          currentModelId: CATALOG_MODEL_ID,
+          models: [{ modelId: CATALOG_MODEL_ID, name: CATALOG_MODEL_NAME }],
+          configOptions: [modelConfig(CONFIG_MODEL_ID, CONFIG_MODEL_NAME)],
+        },
+      },
+    );
+
+    expect(selectSessionTabTitle(unopened, SESSION_ID)).toBe(CATALOG_MODEL_NAME);
+    expect(selectSessionTabTitle(opened, SESSION_ID)).toBe(CATALOG_MODEL_NAME);
+  });
+});
+
 describe("selectSessionTabTitle", () => {
   it("uses persisted model metadata when a named session has no live store entry", () => {
     const state = stateFor({

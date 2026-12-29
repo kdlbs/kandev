@@ -1,5 +1,4 @@
 import {
-  displayModelName,
   isModelConfigOption,
   usableConfigOptions,
   type DynamicConfigOption,
@@ -18,24 +17,21 @@ type ResolveSessionTabTitleArgs = {
   configOptions: DynamicConfigOption[];
 };
 
-function optionName(option: DynamicConfigOption, value: string): string {
-  return option.options?.find((item) => item.value === value)?.name ?? value;
-}
-
+/**
+ * Catalog name, then the model config option that lists the ID, then the ID.
+ * The caller-supplied ID is used rather than modelConfig.currentValue, so live
+ * model switches show in the tab title immediately.
+ */
 function resolveModelTitle(
   args: ResolveSessionTabTitleArgs,
   modelId: string | null,
 ): string | null {
   if (!modelId) return null;
 
+  const catalogName = args.modelOptions.find((option) => option.id === modelId)?.name;
+  if (catalogName) return catalogName;
   const modelConfig = args.configOptions.find(isModelConfigOption);
-  let modelLabel = displayModelName(args.modelOptions, modelId);
-  if (modelConfig) {
-    // Use caller-supplied modelId, not modelConfig.currentValue, so live
-    // active/current model switches are reflected immediately in the tab title.
-    modelLabel = optionName(modelConfig, modelId);
-  }
-  return modelLabel;
+  return modelConfig?.options?.find((item) => item.value === modelId)?.name ?? modelId;
 }
 
 const separator = " · ";

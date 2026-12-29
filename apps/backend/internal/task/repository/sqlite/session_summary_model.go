@@ -55,6 +55,9 @@ func sessionSummaryModelColumns(metadata string) (string, string) {
 	// Options of the model config option resolve names the catalog does not list,
 	// as the web title does after hydration.
 	configChoices := "CASE WHEN json_type(" + metadata + ", '$.acp_model_state.config_options') = 'array' THEN json_extract(" + metadata + ", '$.acp_model_state.config_options') ELSE '[]' END"
-	configName := "(SELECT json_extract(opt.value, '$.name') FROM json_each(" + configChoices + ") cfg, json_each(cfg.value, '$.options') opt WHERE (json_extract(cfg.value, '$.id') = 'model' OR json_extract(cfg.value, '$.category') = 'model') AND json_extract(opt.value, '$.value') = " + modelID + " LIMIT 1)"
+	// json_extract raises on scalar text, so each entry and option is parsed only as an object,
+	// and a config entry's options only when they are an array.
+	configOptionChoices := "CASE WHEN cfg.type = 'object' THEN CASE WHEN json_type(cfg.value, '$.options') = 'array' THEN json_extract(cfg.value, '$.options') ELSE '[]' END ELSE '[]' END"
+	configName := "(SELECT json_extract(opt.value, '$.name') FROM json_each(" + configChoices + ") cfg, json_each(" + configOptionChoices + ") opt WHERE CASE WHEN cfg.type = 'object' THEN (json_extract(cfg.value, '$.id') = 'model' OR json_extract(cfg.value, '$.category') = 'model') END AND CASE WHEN opt.type = 'object' THEN json_extract(opt.value, '$.value') END = " + modelID + " LIMIT 1)"
 	return modelID, "COALESCE(" + catalogName + ", " + configName + ")"
 }

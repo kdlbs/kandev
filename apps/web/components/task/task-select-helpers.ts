@@ -386,6 +386,8 @@ function selectArchivedTaskWithLayout(runtime: TaskSelectionRuntime): void {
     .then((sessions) => {
       if (selectionGuard.wasSuperseded() || pendingOwnerHandled()) return;
       const currentState = store.getState();
+      const ownedSessions = sessions.filter((session) => session.task_id === taskId);
+      // Without a primary, the stored session must be listed, then follow its replacement.
       const rememberedSessionId = task.primarySessionId
         ? resolvePreferredSessionId({
             taskId,
@@ -394,8 +396,13 @@ function selectArchivedTaskWithLayout(runtime: TaskSelectionRuntime): void {
             environmentIdBySessionId: currentState.environmentIdBySessionId,
             taskSessionsById: currentState.taskSessions.items,
           })
-        : getLastFocusedSessionId(taskId, currentState.tasks.lastSessionByTaskId);
-      const ownedSessions = sessions.filter((session) => session.task_id === taskId);
+        : resolveDefaultSessionId(
+            ownedSessions,
+            listedSessionId(
+              ownedSessions,
+              getLastFocusedSessionId(taskId, currentState.tasks.lastSessionByTaskId),
+            ),
+          );
       const existingSession =
         ownedSessions.find((session) => session.id === rememberedSessionId) ??
         ownedSessions.find((session) => session.id === task.primarySessionId) ??
