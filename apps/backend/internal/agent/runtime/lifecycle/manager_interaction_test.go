@@ -205,7 +205,7 @@ func TestFreshSessionModelCatalogReadyAcceptsConfigOptionsWithoutModels(t *testi
 	}))
 }
 
-func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *restartMockAgentctlServer {
+func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool, association ...http.HandlerFunc) *restartMockAgentctlServer {
 	t.Helper()
 
 	m := &restartMockAgentctlServer{
@@ -219,6 +219,9 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 	}
 
 	mux := http.NewServeMux()
+	if len(association) > 0 {
+		mux.HandleFunc("/api/v1/agent/session", association[0])
+	}
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"ok":true}`))
@@ -416,6 +419,10 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 					}
 					resp, _ = ws.NewResponse(msg.ID, msg.Action, payload)
 				}
+			case "agent.session.resume":
+				resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+					"success": true, "attachment_attempt_id": "attempt-resume",
+				})
 			case "agent.session.load":
 				var request restartSessionLoadRequest
 				_ = json.Unmarshal(msg.Payload, &request)

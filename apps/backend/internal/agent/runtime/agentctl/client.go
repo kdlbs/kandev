@@ -91,8 +91,9 @@ type Client struct {
 
 	// Session capabilities are populated by the ACP initialize response and
 	// used by idle-session MCP reconfiguration to choose resume versus load.
-	supportsSessionResume bool
-	supportsSessionLoad   bool
+	sessionCapabilitiesKnown bool
+	supportsSessionResume    bool
+	supportsSessionLoad      bool
 
 	// lastAttachmentAttemptID is returned by session/load and session/resume
 	// after the backend starts its evidence timeline.
@@ -196,6 +197,7 @@ func (c *Client) GetLastAttachmentAttemptID() string {
 func (c *Client) setSessionCapabilities(info *AgentInfo) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.sessionCapabilitiesKnown = info != nil
 	if info == nil {
 		c.supportsSessionResume = false
 		c.supportsSessionLoad = false

@@ -25,7 +25,7 @@ var registeredClosureMutators = map[string]string{
 	"ArchiveTask":                                "ArchiveTask",
 	"ArchiveTaskExact":                           "ArchiveTaskExact",
 	"ArchiveTaskIfAutoArchiveEligible":           "ArchiveTaskIfAutoArchiveEligible",
-	"PromoteQueuedTaskIfWorkflowStepHasCapacity": "PromoteQueuedTaskIfWorkflowStepHasCapacity",
+	"promoteQueuedTaskIfWorkflowStepHasCapacity": "promoteQueuedTaskIfWorkflowStepHasCapacity",
 	"RestoreTaskMessageRollbackIfSessionState":   "RestoreTaskMessageRollbackIfSessionState",
 	"UpdateTaskIfWorkflowStepHasCapacity":        "UpdateTaskIfWorkflowStepHasCapacity",
 	"UpdateTaskStateIfCurrentEntry":              "UpdateTaskStateIfCurrentEntry",

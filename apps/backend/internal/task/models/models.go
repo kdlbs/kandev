@@ -265,6 +265,10 @@ const (
 	// its own intents and keeps a WIP-only intent from being read as a chain
 	// step (and vice versa).
 	DeferredLaunchStartWhenUnblockedKey = "start_when_unblocked"
+
+	// DeferredLaunchSkipDependencyRecoveryKey preserves the intent for explicit
+	// use after manual unblocking or a failed launch.
+	DeferredLaunchSkipDependencyRecoveryKey = "skip_dependency_recovery"
 	// DeferredLaunchUserIDKey preserves the authenticated creator so a
 	// selector-backed deferred task-create launch can update that user's
 	// task_create history after the launch is promoted by the workflow engine.
@@ -1868,6 +1872,16 @@ func HasStartWhenUnblockedIntent(task *Task) bool {
 	}
 	flag, ok := launch[DeferredLaunchStartWhenUnblockedKey].(bool)
 	return ok && flag
+}
+
+// CanRecoverDependencyLaunch reports whether a saved start is eligible for background recovery.
+func CanRecoverDependencyLaunch(task *Task) bool {
+	if !HasStartWhenUnblockedIntent(task) {
+		return false
+	}
+	launch, _ := task.Metadata[MetaKeyDeferredLaunch].(map[string]interface{})
+	skip, _ := launch[DeferredLaunchSkipDependencyRecoveryKey].(bool)
+	return !skip
 }
 
 // DropWIPDeferredLaunch removes a deferred launch record that only existed

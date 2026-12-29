@@ -2,12 +2,16 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/task/models"
+	taskrepo "github.com/kandev/kandev/internal/task/repository"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -22,6 +26,9 @@ type TaskDependencyReader interface {
 	// ListPendingDependencyLaunches returns tasks that will start on their own
 	// once their dependencies resolve. Used by startup reconciliation.
 	ListPendingDependencyLaunches(ctx context.Context) ([]taskservice.PendingDependencyLaunch, error)
+	// ListBlockedPullCandidates returns the tasks that a pull into step must
+	// pass over because they have an unresolved dependency.
+	ListBlockedPullCandidates(ctx context.Context, step *wfmodels.WorkflowStep) ([]string, error)
 }
 
 // SetTaskDependencyReader wires dependency reads for the auto-start gate and
@@ -34,7 +41,7 @@ func (s *Service) SetTaskDependencyReader(reader TaskDependencyReader) {
 // and therefore must not be launched by an automated path. gateErrored reports
 // whether the block came from a failed read rather than a genuine dependency
 // block: a genuine block is already covered by dependency-resolution launch
-// paths (evaluateDependentAfterPredecessorChange, reconcileDependencyLaunchesOnStartup),
+// paths (evaluateDependentAfterPredecessorChange, reconcilePendingDependencyLaunches),
 // but a read failure is not, so a caller holding a one-shot launch token must
 // restore it only in that case — restoring on every genuine block would burn
 // recoverTaskLifecycleAttempt's bounded retry budget on every startup for as
@@ -58,6 +65,14 @@ func (s *Service) dependencyBlocksAutoStart(ctx context.Context, taskID, eventNa
 			zap.String("task_id", taskID), zap.String("blocked_reason", reason))
 	}
 	return isBlocked, false
+}
+
+// blockedPullCandidates lists the tasks that a pull into step must pass over.
+func (s *Service) blockedPullCandidates(ctx context.Context, step *wfmodels.WorkflowStep) ([]string, error) {
+	if s.dependencyReader == nil {
+		return nil, nil
+	}
+	return s.dependencyReader.ListBlockedPullCandidates(ctx, step)
 }
 
 // handleTaskDependenciesForTerminalState reacts to a task reaching a terminal
@@ -89,6 +104,7 @@ func (s *Service) evaluateDependentAfterPredecessorChange(
 ) {
 	blocked, reason, err := s.dependencyReader.DependencyGate(ctx, dependentID)
 	if err != nil {
+		s.dependencyLaunchSweeper.enqueue(dependentID)
 		s.logger.Warn("dependency resolution: gate lookup failed",
 			zap.String("task_id", dependentID), zap.Error(err))
 		return
@@ -102,15 +118,36 @@ func (s *Service) evaluateDependentAfterPredecessorChange(
 		}
 		return
 	}
-	// Every predecessor resolved successfully. Publish, then enter the SAME
-	// auto-start chokepoint every other automated launch uses, so the existing
-	// deferred-launch claim keeps this to one session even if WIP promotion
-	// reaches the task at the same moment.
+	// Every predecessor resolved successfully. Publish, then admit and start.
 	s.publishDependenciesResolved(ctx, dependentID, predecessorID)
-	task, err := s.repo.GetTask(ctx, dependentID)
+	s.startUnblockedTask(ctx, dependentID, events.TaskDependenciesResolved)
+}
+
+// startUnblockedTask admits a task that waits for a WIP slot and launches its
+// start-when-unblocked intent unless admission does so. It enters the SAME
+// auto-start chokepoint every other automated launch uses, so the existing
+// deferred-launch claim keeps this to one session even if WIP promotion
+// reaches the task at the same moment.
+func (s *Service) startUnblockedTask(ctx context.Context, taskID, eventName string) {
+	if s.feederPulls != nil {
+		startInPlace, err := s.feederPulls.AdmitUnblockedTask(ctx, taskID)
+		if err != nil {
+			s.dependencyLaunchSweeper.enqueue(taskID)
+			s.logger.Warn("failed to admit unblocked task",
+				zap.String("event", eventName), zap.String("task_id", taskID), zap.Error(err))
+			return
+		}
+		if !startInPlace {
+			return
+		}
+	}
+	task, err := s.repo.GetTask(ctx, taskID)
 	if err != nil || task == nil {
-		s.logger.Warn("dependency resolution: failed to load unblocked task",
-			zap.String("task_id", dependentID), zap.Error(err))
+		if err != nil {
+			s.dependencyLaunchSweeper.enqueue(taskID)
+		}
+		s.logger.Warn("failed to load unblocked task",
+			zap.String("event", eventName), zap.String("task_id", taskID), zap.Error(err))
 		return
 	}
 	// Resolution starts a task only when it recorded a start-when-unblocked
@@ -119,11 +156,11 @@ func (s *Service) evaluateDependentAfterPredecessorChange(
 	// though nobody asked for a start — the chokepoint's step-based auto-start
 	// is meant for a task ENTERING that step, not for one already sitting in it.
 	if !taskservice.HasStartWhenUnblockedIntent(task) {
-		s.logger.Debug("dependency resolution: no start-when-unblocked intent; leaving task unstarted",
-			zap.String("task_id", task.ID))
+		s.logger.Debug("no start-when-unblocked intent; leaving task unstarted",
+			zap.String("event", eventName), zap.String("task_id", task.ID))
 		return
 	}
-	s.autoStartTaskForStep(ctx, task.ID, task.WorkflowStepID, events.TaskDependenciesResolved, 0, false)
+	s.autoStartTaskForStep(ctx, task.ID, task.WorkflowStepID, eventName, 0, false)
 }
 
 // publishDependenciesResolved announces that a task's last unresolved
@@ -165,8 +202,8 @@ func (s *Service) publishDependencyFailed(
 	}
 }
 
-// reconcileDependencyLaunchesOnStartup launches tasks whose dependencies were
-// satisfied while the process was down.
+// reconcilePendingDependencyLaunches retries launches whose dependencies
+// were satisfied while the process was down or whose admission previously failed.
 //
 // Recovery path for a restart between a predecessor's completion and the
 // dependent's launch: task.dependencies_resolved is an in-memory event and is
@@ -176,22 +213,43 @@ func (s *Service) publishDependencyFailed(
 //
 // Scoped to tasks that actually carry a start-when-unblocked intent, so the
 // sweep is bounded by the number of pending chain steps rather than the board.
-func (s *Service) reconcileDependencyLaunchesOnStartup(ctx context.Context) {
+func (s *Service) reconcilePendingDependencyLaunches(ctx context.Context) {
 	if s.dependencyReader == nil {
 		return
 	}
 	pending, err := s.dependencyReader.ListPendingDependencyLaunches(ctx)
 	if err != nil {
-		s.logger.Warn("startup: failed to list pending dependency launches", zap.Error(err))
+		s.logger.Warn("failed to list pending dependency launches", zap.Error(err))
 		return
 	}
 	for _, candidate := range pending {
-		blocked, _, err := s.dependencyReader.DependencyGate(ctx, candidate.TaskID)
-		if err != nil || blocked {
-			continue
-		}
-		s.logger.Info("startup: launching task whose dependencies resolved while down",
-			zap.String("task_id", candidate.TaskID))
-		s.autoStartTaskForStep(ctx, candidate.TaskID, candidate.WorkflowStepID, "startup.dependencies_resolved", 0, false)
+		s.recoverDependencyLaunch(ctx, candidate.TaskID, "startup.dependencies_resolved")
 	}
+}
+
+func (s *Service) recoverDependencyLaunch(ctx context.Context, id, source string) {
+	blocked, _, err := s.dependencyReader.DependencyGate(ctx, id)
+	if err != nil {
+		s.dependencyLaunchSweeper.enqueue(id)
+		return
+	}
+	if blocked {
+		return
+	}
+	task, err := s.repo.GetTask(ctx, id)
+	if err != nil {
+		if !errors.Is(err, taskrepo.ErrTaskNotFound) {
+			s.dependencyLaunchSweeper.enqueue(id)
+		}
+		return
+	}
+	if task == nil || task.ArchivedAt != nil || task.IsEphemeral {
+		return
+	}
+	// A task without a saved start still needs admission. A saved start that
+	// opted out of recovery needs an explicit start.
+	if models.HasStartWhenUnblockedIntent(task) && !models.CanRecoverDependencyLaunch(task) {
+		return
+	}
+	s.startUnblockedTask(ctx, id, source)
 }
