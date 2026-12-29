@@ -333,8 +333,8 @@
   "backgroundJobs_other": "{{count}} traitements en arrière-plan",
   "wakeupHoldPaused": "Réveils en pause",
   "wakeupHoldPausedHelp": "Les tâches en arrière-plan continuent sans relancer l’agent. Envoyez un message pour continuer.",
-  "wakeupHoldBlockedTitle": "Une tâche en arrière-plan a tenté de relancer l’agent.",
-  "wakeupHoldBlockedBody": "Kandev l’a arrêtée.",
+  "wakeupHoldBlockedTitle": "Agent arrêté",
+  "wakeupHoldBlockedBody": "Le travail en arrière-plan ne peut pas le relancer sans vous.",
   "wakeupHoldLatestJob": "Dernière tâche terminée :",
   "wakeupHoldExitCode": "code de sortie {{code}}",
   "wakeupHoldStartedBeforeStop": "Démarré avant l’arrêt :",
@@ -4180,5 +4180,8 @@
   "commandWaitCheckingAgain": "Connexion perdue. Nouvelle vérification en cours.",
   "commandWaitCheckBeforeSending_one": "Une commande est peut-être toujours en cours. Vérifiez-la avant d’envoyer un message.",
   "commandWaitCheckBeforeSending_other": "{{count}} commandes sont peut-être toujours en cours. Vérifiez-les avant d’envoyer un message.",
-  "commandWaitLastSeen": "Dernière observation il y a {{duration}}"
+  "commandWaitLastSeen": "Dernière observation il y a {{duration}}",
+  "wakeupHoldDetails": "Détails",
+  "wakeupHoldDismiss": "Fermer la notification",
+  "wakeupHoldBlockedHelp": "Le travail en arrière-plan a tenté de continuer après votre arrêt de l’agent. Votre demande d’arrêt reste en vigueur."
 }

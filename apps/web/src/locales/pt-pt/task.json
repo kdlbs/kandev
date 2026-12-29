@@ -346,8 +346,8 @@
   "backgroundJobs_other": "{{count}} trabalhos em segundo plano",
   "wakeupHoldPaused": "Reativações em pausa",
   "wakeupHoldPausedHelp": "As tarefas em segundo plano continuam, mas não reativam o agente. Envie uma mensagem para continuar.",
-  "wakeupHoldBlockedTitle": "Uma tarefa em segundo plano tentou reativar o agente.",
-  "wakeupHoldBlockedBody": "O Kandev parou-a.",
+  "wakeupHoldBlockedTitle": "Agente parado",
+  "wakeupHoldBlockedBody": "O trabalho em segundo plano não pode retomá-lo sem si.",
   "wakeupHoldLatestJob": "Última tarefa concluída:",
   "wakeupHoldExitCode": "código de saída {{code}}",
   "wakeupHoldStartedBeforeStop": "Iniciada antes da paragem:",
@@ -4034,5 +4034,8 @@
   "commandWaitCheckingAgain": "Ligação perdida. A verificar novamente.",
   "commandWaitCheckBeforeSending_one": "Um comando poderá ainda estar em execução. Verifique-o antes de enviar uma mensagem.",
   "commandWaitCheckBeforeSending_other": "{{count}} comandos poderão ainda estar em execução. Verifique-os antes de enviar uma mensagem.",
-  "commandWaitLastSeen": "Visto pela última vez há {{duration}}"
+  "commandWaitLastSeen": "Visto pela última vez há {{duration}}",
+  "wakeupHoldDetails": "Detalhes",
+  "wakeupHoldDismiss": "Dispensar aviso",
+  "wakeupHoldBlockedHelp": "O trabalho em segundo plano tentou continuar depois de ter parado o agente. A sua ordem de paragem continua em vigor."
 }

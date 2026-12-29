@@ -173,8 +173,25 @@ test.describe("Wakeup hold controls", () => {
       );
       const notice = testPage.getByTestId("wakeup-hold-blocked");
       await expect(notice).toBeVisible();
-      await expect(notice).toContainText("Kandev could not identify the job.");
-      await expect(notice).toContainText("Follow up after shell exit");
+      const initialBox = (await notice.boundingBox())!;
+      const barBox = (await testPage.getByTestId("chat-status-bar").boundingBox())!;
+      expect(initialBox.x).toBeCloseTo(barBox.x, 0);
+      expect(initialBox.width).toBeCloseTo(barBox.width, 0);
+      await recordHoldJob(apiClient, blockedFixture.sessionId, "layout");
+      await expect(testPage.getByTestId("background-work-chip")).toBeVisible();
+      const hydratedBox = (await notice.boundingBox())!;
+      expect(hydratedBox.x).toBeCloseTo(initialBox.x, 0);
+      expect(hydratedBox.width).toBeCloseTo(initialBox.width, 0);
+
+      await testPage.getByTestId("wakeup-hold-details-trigger").click();
+      const details = testPage.getByTestId("blocked-wakeup-details");
+      await expect(details).toContainText("Kandev could not identify the job.");
+      await expect(details).toContainText("Follow up after shell exit");
+      await prCapture.screenshot("notice-details-desktop", {
+        caption: "Stopped-agent details preserve the job and tool information",
+      });
+      await testPage.keyboard.press("Escape");
+      await expect(details).not.toBeVisible();
       await prCapture.screenshot("blocked-desktop", {
         caption: "Desktop explains the blocked wakeup and offers Resume agent",
       });
@@ -183,6 +200,11 @@ test.describe("Wakeup hold controls", () => {
       session = await openWakeupHoldFixture(testPage, blockedFixture, false);
       await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "blocked");
       await expect(testPage.getByTestId("wakeup-hold-blocked")).toBeVisible();
+      const reloadedBox = (await notice.boundingBox())!;
+      expect(reloadedBox.x).toBeCloseTo(initialBox.x, 0);
+      expect(reloadedBox.width).toBeCloseTo(initialBox.width, 0);
+      await recordHoldJob(apiClient, blockedFixture.sessionId, "layout", "ended");
+
       await expect(session.activeChat()).toContainText("Turn cancelled by user");
       await expect(session.activeChat().locator(".tiptap.ProseMirror")).toHaveText(
         WAKEUP_HOLD_DRAFT,
@@ -220,6 +242,22 @@ test.describe("Wakeup hold controls", () => {
         turnIDsAtStop,
         "no turn should be added between the visible cancellation message and Resume",
       );
+      await testPage.getByTestId("wakeup-hold-dismiss").click();
+      await expect(notice).toHaveCount(0);
+      await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "blocked");
+      await testPage.reload();
+      session = await openWakeupHoldFixture(testPage, blockedFixture, false);
+      await expect(notice).toHaveCount(0);
+      await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "blocked");
+      await expect
+        .poll(async () => (await apiClient.getTaskSession(blockedFixture.sessionId)).session.state)
+        .toBe("WAITING_FOR_INPUT");
+      const stopped = testPage.getByTestId("wakeup-hold-dismissed");
+      await expect(stopped).toBeVisible();
+      await prCapture.screenshot("notice-dismissed-desktop", {
+        caption: "Dismissed notice keeps stopped-agent recovery available",
+      });
+      await stopped.click();
       await testPage.getByTestId("resume-agent-button").click();
       await expect
         .poll(async () => {

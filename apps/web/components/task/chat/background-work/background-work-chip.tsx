@@ -96,6 +96,7 @@ function SessionBackgroundWork(props: BackgroundWorkChipProps) {
       {sessionId && detailActive && (
         <WakeupHoldControl
           sessionId={sessionId}
+          surface="held"
           hasRunningJobs={work.runningWorkloads.length > 0}
           onRequestComposerFocus={onRequestComposerFocus}
         />

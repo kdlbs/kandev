@@ -355,8 +355,8 @@
   "backgroundJobs_other": "{{count}} バックグラウンドジョブ",
   "wakeupHoldPaused": "再開を一時停止中",
   "wakeupHoldPausedHelp": "バックグラウンドジョブは続行しますが、エージェントは再開されません。続けるにはメッセージを送信してください。",
-  "wakeupHoldBlockedTitle": "バックグラウンド作業がエージェントを再開しようとしました。",
-  "wakeupHoldBlockedBody": "Kandev が停止しました。",
+  "wakeupHoldBlockedTitle": "エージェントは停止中です",
+  "wakeupHoldBlockedBody": "バックグラウンド処理が自動で再開することはありません。",
   "wakeupHoldLatestJob": "最後に完了したジョブ:",
   "wakeupHoldExitCode": "終了コード {{code}}",
   "wakeupHoldStartedBeforeStop": "停止前に開始:",
@@ -4034,5 +4034,8 @@
   "commandWaitCheckingAgain": "接続が切れました。再確認しています。",
   "commandWaitCheckBeforeSending_one": "コマンドがまだ実行中の可能性があります。メッセージを送信する前に確認してください。",
   "commandWaitCheckBeforeSending_other": "{{count}} 件のコマンドがまだ実行中の可能性があります。メッセージを送信する前に確認してください。",
-  "commandWaitLastSeen": "最終確認は {{duration}} 前"
+  "commandWaitLastSeen": "最終確認は {{duration}} 前",
+  "wakeupHoldDetails": "詳細",
+  "wakeupHoldDismiss": "通知を閉じる",
+  "wakeupHoldBlockedHelp": "エージェントの停止後、バックグラウンド処理が続行を試みました。停止状態は維持されています。"
 }

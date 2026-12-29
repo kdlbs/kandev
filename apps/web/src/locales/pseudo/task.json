@@ -348,8 +348,8 @@
   "backgroundJobs_other": "{{count}} Ɓàćķĝŕōũńď Ĵōƀś",
   "wakeupHoldPaused": "Ŵàķēũƥś ƥàũśēď",
   "wakeupHoldPausedHelp": "Ɓàćķĝŕōũńď ĵōƀś ķēēƥ ŕũńńĩńĝ ƀũţ ŵōń'ţ ŕēśţàŕţ ţĥē àĝēńţ. Śēńď à ḿēśśàĝē ţō ćōńţĩńũē.",
-  "wakeupHoldBlockedTitle": "Ɓàćķĝŕōũńď ŵōŕķ ţŕĩēď ţō ŕēśţàŕţ ţĥē àĝēńţ.",
-  "wakeupHoldBlockedBody": "Ķàńďēv śţōƥƥēď ĩţ.",
+  "wakeupHoldBlockedTitle": "Àĝēńţ śţōƥƥēď",
+  "wakeupHoldBlockedBody": "Ɓàćķĝŕōũńď ŵōŕķ ćàńńōţ ŕēśũḿē ĩţ ŵĩţĥōũţ ŷōũ.",
   "wakeupHoldLatestJob": "Ĺàţēśţ ƒĩńĩśĥēď ĵōƀ:",
   "wakeupHoldExitCode": "ēxĩţ {{code}}",
   "wakeupHoldStartedBeforeStop": "Śţàŕţēď ƀēƒōŕē ĩţ śţōƥƥēď:",
@@ -4034,5 +4034,8 @@
   "commandWaitCheckingAgain": "Ćōńńēćţĩōń ĺōśţ. Ćĥēćķĩńĝ àĝàĩń.",
   "commandWaitCheckBeforeSending_one": "Ōńē ćōḿḿàńď ḿàŷ śţĩĺĺ ƀē ŕũńńĩńĝ. Ćĥēćķ ĩţ ƀēƒōŕē ŷōũ śēńď à ḿēśśàĝē.",
   "commandWaitCheckBeforeSending_other": "{{count}} ćōḿḿàńďś ḿàŷ śţĩĺĺ ƀē ŕũńńĩńĝ. Ćĥēćķ ţĥēḿ ƀēƒōŕē ŷōũ śēńď à ḿēśśàĝē.",
-  "commandWaitLastSeen": "Ĺàśţ śēēń {{duration}} àĝō"
+  "commandWaitLastSeen": "Ĺàśţ śēēń {{duration}} àĝō",
+  "wakeupHoldDetails": "Ďēţàĩĺś",
+  "wakeupHoldDismiss": "Ďĩśḿĩśś ńōţĩćē",
+  "wakeupHoldBlockedHelp": "Ɓàćķĝŕōũńď ŵōŕķ ţŕĩēď ţō ćōńţĩńũē àƒţēŕ ŷōũ śţōƥƥēď ţĥē àĝēńţ. Ŷōũŕ śţōƥ ŕēḿàĩńś ĩń ēƒƒēćţ."
 }

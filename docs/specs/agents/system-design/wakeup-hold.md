@@ -287,7 +287,7 @@ so an explicit tap can focus the editor.
   coarse pointers. Both hold the explanation, Allow wakeups and any action
   failure, so no path depends on hover. The row stays quiet because sending a
   message already ends the hold.
-- `blocked` at any job count: full-width inline alert above the status actions, with Resume agent.
+- `blocked` at any job count: compact neutral banner in a dedicated full-width row above status actions, with Resume agent, Details and Close.
 
 The alert is inline because it explains the state of the composer below it. A modal
 would block the draft. The chat remains the scroll owner.
@@ -321,3 +321,37 @@ agentctl and only for handles it issued. Provider text is untrusted data.
 Log hold creation, end, block and failed block with session, execution and
 revision. Add `wakeup_holds_total` with the closed outcomes `held`, `released`,
 `blocked` and `block_failed`. Command text and IDs are never labels.
+
+## Compact blocked notice and dismissal
+
+For REQ-AGENTS-WAKEUP-HOLD-004, mount the blocked banner outside the wrapping
+background-chip group in `chat-status-bar.tsx`. Keep `BackgroundWorkChip` and
+its held control in the existing status group, avoiding duplicate blocked
+controls. A background count arriving after hydration must not determine the
+banner's horizontal position or width.
+
+Use the selected B treatment: pause icon, “Agent stopped”, “Background work
+cannot resume it without you.”, Resume agent, Details, and an accessible Close
+button. Use existing neutral border/background tokens and a polite status
+announcement; reserve destructive styling for an actual action failure.
+Details uses the existing popover on fine-pointer desktop and Drawer on phone
+or coarse pointers. Reuse `BlockedWakeupDetails`, including scheduled/unknown
+causes and any tool that started. Describe the latest finished job as correlation.
+
+Persist only the dismissed hold revision per session in browser local storage,
+using the existing safe-storage conventions. Do not write session metadata or
+call the wakeup action API on Close. Read dismissal before showing the banner
+so reload does not flash it. Catch unavailable storage and keep in-memory
+state for the mounted view. Compare the active revision on every projection;
+a new revision is never hidden by an earlier dismissal.
+
+A dismissed incident renders a compact Agent stopped status control even at
+zero jobs. It opens the same details and Resume action. Keyboard dismissal
+returns focus to that control, not the editor. Disable Close during a pending
+resume and preserve existing uncertain-result and retry behavior.
+
+On phone the banner has a title/Close row, wrapping explanation, and action
+row; use 44px hit areas with compact visible faces. The chat keeps scroll
+ownership. Details uses the shipped held-wakeup Drawer as its exemplar, with
+safe-area clearance and internal scrolling for long job/tool titles. All copy
+uses task translations in every supported locale.
