@@ -53,6 +53,8 @@ func (m *Manager) openDeliveryJournal(ctx context.Context, openConfig journal.Co
 			return
 		}
 	}
+	_, statErr := os.Lstat(openConfig.Path)
+	m.journalReclaim.reopened = statErr == nil
 	m.deliveryJournal, m.deliveryJournalErr = journal.Open(openConfig)
 	if m.deliveryJournalErr != nil {
 		return
@@ -86,6 +88,7 @@ func (m *Manager) replaceCorruptDeliveryJournal(ctx context.Context, recoveryID 
 	m.deliveryJournal, m.deliveryJournalErr = nil, nil
 	replacement := m.deliveryJournalOpenConfig()
 	replacement.ExistingOnly, replacement.LegacySessionID = false, ""
+	m.journalReclaim.reopened = false
 	m.deliveryJournal, m.deliveryJournalErr = journal.Open(replacement)
 	if m.deliveryJournalErr == nil {
 		m.deliveryLimit = m.deliveryJournal.MaxEventBytes()

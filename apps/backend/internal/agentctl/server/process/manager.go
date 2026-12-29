@@ -180,6 +180,7 @@ type Manager struct {
 	shellDeliveryMu             sync.Mutex
 	shellDelivery               map[shellDeliveryKey]shellDeliveryBaseline
 	deliveryJournalMu           sync.RWMutex
+	journalReclaim              journalReclaimer
 	deliveryJournalClose        sync.Once
 	deliveryJournalCloseErr     error
 	deliveryWakeOnce            sync.Once
@@ -672,6 +673,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		updatesCh:                  make(chan adapter.AgentEvent, updatesChannelCapacity),
 		pendingPermissions:         make(map[string]*PendingPermission),
 		lifetimeCtx:                lifetimeCtx,
+		journalReclaim:             newJournalReclaimer(),
 		lifetimeCancel:             lifetimeCancel,
 		publications:               make(chan publicationRequest),
 		deliveryPromptByGeneration: make(map[uint64]string),
@@ -4304,6 +4306,7 @@ func (m *Manager) StopForTeardown(ctx context.Context) error {
 		// mistake shutdown for an empty successful replay.
 		return errors.Join(previewErr, fmt.Errorf("wait for process admission to drain: %w", err), m.closeDeliveryJournal())
 	}
+	m.journalReclaim.wg.Wait()
 	stages.mark("admission_drain")
 	stopErr := m.stop(ctx)
 	stages.mark("runtime_stop")
