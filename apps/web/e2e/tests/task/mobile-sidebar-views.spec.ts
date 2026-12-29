@@ -420,16 +420,9 @@ test.describe("Mobile sidebar — view system", () => {
     await expect(sheet.getByText("Mobile filter options")).toHaveCount(0);
     await sheet.getByText("Mobile archived filter").click();
     await expect(testPage).toHaveURL((url) => url.pathname === `/t/${archivedTask.task_id}`);
-    // The mobile detail header uses the session top bar; desktop renders the
-    // unarchive button directly in its task top bar.
-    await expect(testPage.getByTestId("mobile-task-picker-trigger")).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(
-      testPage
-        .getByTestId("mobile-task-layout")
-        .getByText("Mobile archived filter", { exact: true }),
-    ).toBeVisible();
+    await expect(testPage.getByTestId("mobile-task-picker-trigger")).toContainText(
+      "Mobile archived filter",
+    );
   });
 
   test("switching saved views swaps the filtered list in the sheet", async ({

@@ -361,7 +361,10 @@ function readerParity(phone: boolean) {
     else await toStart.click();
     await expect(chat.getByText("Repeat this request", { exact: true }).first()).toBeInViewport();
     await expect(chat.getByText("Earlier note 1", { exact: true })).toBeVisible();
-    await expect(chat.getByTestId("prepare-progress-panel").first()).toBeVisible();
+    const preparation = chat.getByTestId("prepare-progress-panel");
+    await expect(preparation).toBeVisible();
+    await preparation.getByRole("button", { name: "Show preparation details" }).click();
+    await expect(preparation).toContainText("make deps");
     await capture(testPage, "fold");
 
     // Reload so the dialog reads the prompt from a partial window again.

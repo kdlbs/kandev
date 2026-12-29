@@ -3,6 +3,7 @@ import { SessionPage } from "../../pages/session-page";
 import { holdTaskEnrichmentRead } from "../../helpers/task-navigation-efficiency";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { waitForSessionDone } from "../../helpers/session";
 import {
   savePhoneWorkspaceView,
   SIDEBAR_QUERY_PATH,
@@ -97,13 +98,14 @@ test("shows the moved workflow step and Changes panel in phone context", async (
   const nextStep = steps.find((step) => step.id !== seedData.startStepId);
   expect(nextStep, "the E2E workflow must have a second step").toBeTruthy();
   if (!nextStep) return;
+  if (!task.session_id) throw new Error("The task launch did not create a session");
 
+  await waitForSessionDone(apiClient, task.id, task.session_id, "phone context launch settles");
   await apiClient.moveTask(task.id, seedData.workflowId, nextStep.id);
   await testPage.setViewportSize({ width: 390, height: 844 });
   await testPage.goto(`/t/${task.id}`);
   const session = new SessionPage(testPage);
   await session.waitForLoad();
-  await session.waitForChatIdle();
 
   const changesFile = "phone-context-changes.txt";
   const git = new GitHelper(

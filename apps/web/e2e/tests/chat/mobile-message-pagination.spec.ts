@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
+import { stabilizeTranscriptLayout, waitForTranscriptEnd } from "./reading-stability-helpers";
 import {
   DEEP_PROMPT_MARKER,
   EAGER_HISTORY_PROMPT_MARKER,
@@ -47,6 +48,8 @@ test.describe("Mobile chat message pagination", () => {
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 30_000 });
     const list = session.activeChat().locator(".chat-message-list");
+    await waitForTranscriptEnd(list);
+    await stabilizeTranscriptLayout(testPage, list);
     await list.evaluate((element) => {
       element.scrollTop = 0;
     });
