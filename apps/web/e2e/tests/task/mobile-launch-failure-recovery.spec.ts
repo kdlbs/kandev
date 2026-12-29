@@ -9,7 +9,7 @@ import {
 } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import type { ApiClient } from "../../helpers/api-client";
-import { switchMobileTaskView } from "../../helpers/mobile-task-views";
+import { mobileTaskHeader, switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { waitForSessionDone, waitForWorkspacePath } from "../../helpers/session";
 import { readTranscriptScrollState, setTranscriptScrollTop } from "../../helpers/transcript-scroll";
 import {
@@ -100,8 +100,8 @@ test.describe("mobile task launch failure recovery", () => {
 
       const sharedError = testPage.getByTestId("task-shared-error");
       await expect(sharedError).toBeVisible({ timeout: 30_000 });
-      const mobileLayout = testPage.getByTestId("mobile-task-layout");
-      const fixedHeader = mobileLayout.locator(":scope > div.fixed.top-0");
+      const fixedHeader = mobileTaskHeader(testPage);
+      await expect(fixedHeader).toBeVisible();
       const [headerBox, errorBox] = await Promise.all([
         fixedHeader.boundingBox(),
         sharedError.boundingBox(),

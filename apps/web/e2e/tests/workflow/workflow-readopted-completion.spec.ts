@@ -62,6 +62,7 @@ test("a routed step completes from a surviving load-only conversation after back
       {
         model: "mock-fast",
         env_vars: [
+          { key: "E2E_MOCK_AGENT_LOAD_ONLY", value: "true" },
           { key: "E2E_MOCK_AGENT_CONNECT_DURING_LOAD", value: "true" },
           { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: tracePath },
         ],

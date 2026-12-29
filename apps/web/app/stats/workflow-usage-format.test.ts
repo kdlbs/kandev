@@ -7,17 +7,32 @@ import { stepCells } from "./workflow-usage-format";
 const t = ((key: string, values?: Record<string, unknown>) =>
   values ? Object.values(values).join(" ") : key) as unknown as TFunction;
 
-const step = {
+const step: WorkflowStatsStep = {
   key: "implement",
   tasks: 4,
   visits: 5,
   samples: 0,
   measure: {
-    usage: { cost: { subcents: "80000", partial: true }, tokens: { total: "4000" } },
+    usage: {
+      cost: { subcents: "80000", partial: true },
+      tokens: {
+        in: "3000",
+        cached_read: "0",
+        cached_write: "0",
+        out: "1000",
+        thought: "0",
+        total: "4000",
+      },
+      events: 10,
+      unpriced_events: 2,
+      estimated_events: 0,
+    },
     turns: 10,
+    covered_turns: 10,
+    unpriced_turns: 2,
     agent_time: { ms: 480_000 },
   },
-} as unknown as WorkflowStatsStep;
+};
 
 describe("step cells", () => {
   it.each([

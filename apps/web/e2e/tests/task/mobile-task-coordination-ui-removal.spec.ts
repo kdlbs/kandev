@@ -1,5 +1,6 @@
 import { expect, test } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
+import { mobileTaskHeader } from "../../helpers/mobile-task-views";
 import {
   rejectSessionEnsureRequests,
   routeSessionEntryRecovery,
@@ -11,8 +12,7 @@ async function expectPhoneFeedbackBelowHeader(
   feedback: Locator,
   recoveryTarget: Locator,
 ) {
-  const layout = testPage.getByTestId("mobile-task-layout");
-  const header = layout.locator(":scope > div.fixed.top-0");
+  const header = mobileTaskHeader(testPage);
   await expect(header).toBeVisible();
   await expect(feedback).toBeVisible();
   await expect(recoveryTarget).toBeVisible();
@@ -111,7 +111,8 @@ test("phone task chat keeps its header clearance and omits coordination controls
     if (!sessionsBox || !submitBox) {
       throw new Error("phone task layout geometry is unavailable");
     }
-    const header = layout.locator(":scope > div.fixed.top-0");
+    const header = mobileTaskHeader(testPage);
+    await expect(header).toBeVisible();
     const headerBox = await header.boundingBox();
     expect(headerBox).not.toBeNull();
     if (!headerBox) throw new Error("phone task header geometry is unavailable");
