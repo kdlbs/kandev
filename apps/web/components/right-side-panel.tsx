@@ -104,9 +104,9 @@ type PanelMode = "inline" | "floating" | "fullscreen";
 const PANEL_MODE_CLASS: Record<PanelMode, string> = {
   inline: "flex-shrink-0 border-l bg-background flex",
   floating:
-    "fixed top-0 right-0 bottom-[var(--app-status-bar-height)] z-40 flex bg-background shadow-2xl",
+    "fixed top-[var(--app-notice-height)] right-0 bottom-[var(--app-status-bar-height)] z-40 flex bg-background shadow-2xl",
   fullscreen:
-    "fixed inset-x-0 top-0 bottom-[var(--app-status-bar-height)] z-40 flex min-w-0 bg-background",
+    "fixed inset-x-0 top-[var(--app-notice-height)] bottom-[var(--app-status-bar-height)] z-40 flex min-w-0 bg-background",
 };
 
 // One element for every mode: switching layout only changes its class and style, so the

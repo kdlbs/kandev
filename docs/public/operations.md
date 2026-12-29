@@ -1153,7 +1153,9 @@ Turning it off removes ordinary status chrome. Resource metrics remain controlle
 
 ## WebSocket connectivity warnings
 
-Kandev warns when its live WebSocket connection has not recovered for three seconds: yellow means the connection is unstable and reconnecting; after ten seconds the warning turns red, meaning live updates may be stale. The warning clears as soon as the connection recovers. With **Show status bar** on, it appears in the bottom bar on desktop/tablet and through the existing Status controls on phones. When the preference is off, an active warning still appears beside the sidebar theme control on desktop/tablet and opens a connection-only Status drawer on phones.
+Kandev warns when its live WebSocket connection has not recovered for three seconds: yellow means the connection is unstable and reconnecting; after ten seconds the warning turns red, meaning live updates may be stale. When the warning turns red, a **Connection lost** bar also appears above the page. The warning clears as soon as the connection recovers. With **Show status bar** on, the indicator appears in the bottom bar on desktop/tablet and through the existing Status controls on phones. When the preference is off, an active warning still appears beside the sidebar theme control on desktop/tablet and opens a connection-only Status drawer on phones.
+
+When Kandev restarts under an open browser tab, a page you have not used since it loaded reloads once by itself. This includes a tab you closed and reopened. If you have clicked or typed in the page, Kandev keeps it open and shows a **Kandev restarted** bar with a **Reload** button, so you can save or copy your edits first.
 
 ## Feature toggles
 

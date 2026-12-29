@@ -4,6 +4,7 @@ import {
   setAgentRuntimeAvailability,
   stubAgentRuntimeRestart,
 } from "../../helpers/agent-runtime-availability";
+import { setConnectionIssueSeverity } from "../../helpers/connection-issue";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 
@@ -12,6 +13,7 @@ test.describe("Mobile agent runtime availability", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     const taskTitle = "Mobile runtime availability task";
     const task = await apiClient.createTaskWithAgent(
@@ -44,10 +46,21 @@ test.describe("Mobile agent runtime availability", () => {
 
     const alert = testPage.getByTestId("agent-runtime-alert");
     await expect(alert).toBeVisible();
-    await expect(alert).toContainText("Local agent runtime stopped");
+    await expect(alert).toContainText("Agents are stopped");
     await expect(testPage.getByTestId("mobile-task-layout")).toBeVisible();
 
+    // The task header is fixed to the viewport, so it must start below the notice.
+    const navigation = testPage.getByTestId("app-nav-trigger");
+    await expect
+      .poll(async () => {
+        const notice = await alert.boundingBox();
+        const trigger = await navigation.boundingBox();
+        return notice && trigger ? trigger.y - (notice.y + notice.height) : null;
+      })
+      .toBeGreaterThanOrEqual(0);
+
     const action = alert.getByRole("button", { name: "Restart Kandev" });
+    await action.tap({ trial: true });
     const actionBox = await action.boundingBox();
     expect(actionBox, "runtime recovery action has no rendered hitbox").not.toBeNull();
     expect(actionBox?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -57,7 +70,17 @@ test.describe("Mobile agent runtime availability", () => {
     await openMobileTaskViews(testPage);
     await testPage.keyboard.press("Escape");
 
+    await setConnectionIssueSeverity(testPage, "lost");
+    const toggle = alert.getByRole("button", { name: "+1 more" });
+    expect((await toggle.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await toggle.tap();
+    await expect(testPage.getByTestId("connection-lost-notice")).toBeVisible();
+    await testPage.setViewportSize({ width: 320, height: 727 });
     await assertNoDocumentHorizontalOverflow(testPage, "mobile agent runtime alert");
+    await prCapture.screenshot("app-notices-expanded-mobile", {
+      caption: "Two application problems on a phone, expanded",
+    });
+    await setConnectionIssueSeverity(testPage, "none");
 
     await setAgentRuntimeAvailability(testPage, { status: "available" });
     await expect(alert).toHaveCount(0);

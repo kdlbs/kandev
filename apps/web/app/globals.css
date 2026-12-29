@@ -73,6 +73,7 @@
 
 :root {
   --app-status-bar-height: 0px;
+  --app-notice-height: 0px;
   --font-geist-sans:
     "Geist", "NerdFontLocalGlyphs", "NerdFontBundledGlyphs", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;

@@ -190,7 +190,7 @@ test.describe("quick terminal shell recovery", () => {
       await expect(reload).toBeVisible();
       await testPage.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
-      await reload.getByRole("button", { name: "Reload page", exact: true }).click();
+      await reload.getByRole("button", { name: "Reload", exact: true }).click();
       await expect(testPage.getByTestId("app-shell")).toBeVisible();
       await expect(reload).toHaveCount(0);
       await testPage.getByTestId("sidebar-quick-terminal-shortcut").click();
