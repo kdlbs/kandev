@@ -79,6 +79,7 @@ func mapUserSettingsPreferenceState(settings userdto.UserSettingsDTO) map[string
 		"lspAutoInstallLanguages":           stringSlice(settings.LspAutoInstallLanguages),
 		"lspServerConfigs":                  mapStringMap(settings.LspServerConfigs),
 		"markdownPreviewByDefault":          settings.MarkdownPreviewByDefault,
+		"markdownPreviewWidth":              usermodels.NormalizeMarkdownPreviewWidth(settings.MarkdownPreviewWidth),
 		"lspStatusLocation":                 usermodels.NormalizeLspStatusLocation(settings.LspStatusLocation),
 		"savedLayouts":                      settings.SavedLayouts,
 		"sidebarViews":                      mapSidebarViews(settings.SidebarViews),

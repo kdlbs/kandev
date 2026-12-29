@@ -31,6 +31,17 @@ export type UserSettingsData = Omit<Partial<UserSettings>, "workspace_id"> & {
   workspace_id?: string;
 };
 
+function defaultEditorSettings() {
+  return {
+    lspAutoStartLanguages: [],
+    lspAutoInstallLanguages: [],
+    lspServerConfigs: {},
+    markdownPreviewByDefault: true,
+    markdownPreviewWidth: "compact" as const,
+    lspStatusLocation: "toolbar" as const,
+  };
+}
+
 /** Builds a fresh UserSettingsState with default values. */
 export function createDefaultUserSettings(): UserSettingsState {
   return {
@@ -73,11 +84,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     showTurnChangedFiles: true,
     showReleaseNotification: true,
     releaseNotesLastSeenVersion: null,
-    lspAutoStartLanguages: [],
-    lspAutoInstallLanguages: [],
-    lspServerConfigs: {},
-    markdownPreviewByDefault: true,
-    lspStatusLocation: "toolbar",
+    ...defaultEditorSettings(),
     savedLayouts: [],
     sidebarViews: [],
     sidebarViewsByWorkspace: {},
@@ -169,6 +176,10 @@ export function parseMCPTaskAgentProfileDefault(
 /** Parses the startup page preference, defaulting to "task_overview". */
 export function parseStartupPage(value: string | undefined): StartupPage {
   return value === "last_task" || value === "threads" ? value : "task_overview";
+}
+
+function parseMarkdownPreviewWidth(value: string): UserSettingsState["markdownPreviewWidth"] {
+  return value === "wide" || value === "full" ? value : "compact";
 }
 
 /** Parses the LSP status location, defaulting to "toolbar". */
@@ -495,6 +506,11 @@ export function buildLspFields(
     lspAutoStartLanguages: s?.lsp_auto_start_languages ?? current.lspAutoStartLanguages,
     lspAutoInstallLanguages: s?.lsp_auto_install_languages ?? current.lspAutoInstallLanguages,
     lspServerConfigs: s?.lsp_server_configs ?? current.lspServerConfigs,
+    markdownPreviewWidth: mapDefined(
+      s?.markdown_preview_width,
+      current.markdownPreviewWidth ?? "compact",
+      parseMarkdownPreviewWidth,
+    ),
     markdownPreviewByDefault:
       s?.markdown_preview_by_default ?? current.markdownPreviewByDefault ?? true,
     lspStatusLocation:

@@ -388,7 +388,10 @@ func TestMapUserSettingsStateIncludesPromptSuggestions(t *testing.T) {
 
 func TestMarkdownPreviewBootProjection(t *testing.T) {
 	for _, value := range []bool{true, false} {
-		state := mapUserSettingsState(userdto.UserSettingsResponse{Settings: userdto.UserSettingsDTO{MarkdownPreviewByDefault: value}}, "workspace-1")
+		state := mapUserSettingsState(userdto.UserSettingsResponse{Settings: userdto.UserSettingsDTO{MarkdownPreviewByDefault: value, MarkdownPreviewWidth: "full"}}, "workspace-1")
+		if state["markdownPreviewWidth"] != "full" {
+			t.Fatalf("width = %v", state["markdownPreviewWidth"])
+		}
 		if state["markdownPreviewByDefault"] != value {
 			t.Fatalf("boot = %#v", state["markdownPreviewByDefault"])
 		}
