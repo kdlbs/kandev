@@ -115,3 +115,13 @@ func TestResourceStreamDemand(t *testing.T) {
 		t.Fatal("a stale generation replaced newer demand")
 	}
 }
+
+func TestResourceTotalsBusy(t *testing.T) {
+	held, cores, written := uint64(4<<30), 0.5, float64(2<<20)
+	if (ResourceTotals{MemoryBytes: &held}).busy() {
+		t.Fatal("held memory alone must not keep the fast rate")
+	}
+	if !(ResourceTotals{CPUCores: &cores}).busy() || !(ResourceTotals{WriteBytesPerSecond: &written}).busy() {
+		t.Fatal("CPU and disk activity must use the fast rate")
+	}
+}

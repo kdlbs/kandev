@@ -21,9 +21,8 @@ const (
 	resourceReadConcurrency = 4
 
 	// Workload usage at or above these keeps a focused session at the active rate.
-	resourceActiveCPUCores    = 0.1
-	resourceActiveIOBytes     = 1 << 20
-	resourceActiveMemoryBytes = 256 << 20
+	resourceActiveCPUCores = 0.1
+	resourceActiveIOBytes  = 1 << 20
 )
 
 // ResourceReading is one authorized read of a session's live execution.
@@ -348,6 +347,8 @@ func (t *ResourceTotals) zeroFrom(measured ResourceTotals) {
 	}
 }
 
+// busy reports work that changes quickly enough to need the fast rate. Held
+// memory does not: an idle dev server would otherwise never slow down.
 func (t ResourceTotals) busy() bool {
 	io := 0.0
 	if t.ReadBytesPerSecond != nil {
@@ -357,8 +358,7 @@ func (t ResourceTotals) busy() bool {
 		io += *t.WriteBytesPerSecond
 	}
 	return io >= resourceActiveIOBytes ||
-		(t.CPUCores != nil && *t.CPUCores >= resourceActiveCPUCores) ||
-		(t.MemoryBytes != nil && *t.MemoryBytes >= resourceActiveMemoryBytes)
+		(t.CPUCores != nil && *t.CPUCores >= resourceActiveCPUCores)
 }
 
 func addMeasured[T float64 | uint64](sum, value *T) *T {

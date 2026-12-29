@@ -4,16 +4,7 @@ specification_version: 1
 title: "Document and exercise resource access across devices"
 status: pending
 wave: 6
-depends_on:
-  [
-    "01-attribution",
-    "02-subscriptions",
-    "03-history",
-    "04-composer",
-    "05-monitor",
-    "06-manager",
-    "07-shortcuts",
-  ]
+depends_on: ["01-attribution", "02-subscriptions", "03-history", "04-composer", "05-monitor", "06-manager", "07-shortcuts"]
 finishes_after: []
 plan: "plan.md"
 requirements:
