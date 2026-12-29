@@ -206,7 +206,7 @@ export function ScriptEditor({
   const { effectiveTheme, resolvedTheme } = useTheme();
 
   return (
-    <div data-testid={testId} className="h-full w-full">
+    <div data-testid={testId} className="w-full" style={{ height }}>
       <MonacoEditor
         height={height}
         language={language}

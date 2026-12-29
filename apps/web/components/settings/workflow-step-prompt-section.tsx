@@ -66,7 +66,7 @@ export function StepPromptSection({
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-md px-1 text-[13px] font-medium text-primary"
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md px-1 text-[13px] font-medium text-primary"
                   >
                     {t("workflows:stepTemplates")}
                     <IconChevronDown className="size-3.5" aria-hidden="true" />
