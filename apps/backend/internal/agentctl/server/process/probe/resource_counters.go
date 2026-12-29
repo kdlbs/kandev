@@ -3,6 +3,7 @@ package probe
 import (
 	"errors"
 	"os"
+	"runtime"
 	"sort"
 	"time"
 
@@ -74,18 +75,21 @@ func readResourceTree(reader resourceReader, req ResourceTreeRequest) (metrics.R
 		return none, ErrResourceCountersUnavailable
 	}
 	sort.Slice(processes, func(i, j int) bool { return processes[i].PID < processes[j].PID })
+	basis := "rss"
+	if runtime.GOOS == "windows" {
+		basis = "working_set"
+	}
 	return metrics.ResourceTreeCounters{
 		ObservedAt:  now,
-		MemoryBasis: "rss",
+		MemoryBasis: basis,
 		// A detached process with a cleared environment can never be proven.
 		Partial:   true,
 		Processes: processes,
 	}, nil
 }
 
-// agentOverhead returns the agent's own process group (launch wrapper, adapter
-// and agent CLI) plus configured MCP servers and their descendants. Agents start
-// tool commands in separate process groups.
+// agentOverhead excludes the launch chain and configured MCP trees from
+// workload memory. Windows has no queryable process group.
 func agentOverhead(
 	reader processCommandReader,
 	owned map[int]processInfo,
@@ -105,9 +109,12 @@ func agentOverhead(
 	overhead := processAndDescendantIDs(table, roots)
 	rootGroup := owned[req.RootPID].PGID
 	for pid, entry := range owned {
-		if pid == req.RootPID || entry.PGID == rootGroup {
+		if pid == req.RootPID || (rootGroup > 0 && entry.PGID == rootGroup) {
 			overhead[pid] = struct{}{}
 		}
+	}
+	if runtime.GOOS == "windows" {
+		markWindowsAgentChain(owned, req.RootPID, overhead)
 	}
 	return overhead
 }

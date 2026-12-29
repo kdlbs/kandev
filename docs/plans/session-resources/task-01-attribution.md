@@ -54,6 +54,12 @@ Browser, task ranking and arbitrary host process inspection.
     "apps/backend/internal/agentctl/server/process/probe/groups.go",
     "apps/backend/internal/agentctl/server/process/probe/processtable_linux.go",
     "apps/backend/internal/agentctl/server/process/probe/processtable_darwin.go",
+    "apps/backend/internal/agentctl/server/process/probe/processtable_windows.go",
+    "apps/backend/internal/agentctl/server/process/probe/resource_counters_windows.go",
+    "apps/backend/internal/agentctl/server/process/probe/resource_counters_windows_test.go",
+    "apps/backend/internal/agentctl/server/process/probe/resource_windows_tree.go",
+    "apps/backend/internal/agentctl/server/process/probe/resource_windows_tree_test.go",
+    "apps/backend/internal/agentctl/server/process/resource_usage_windows_test.go",
     "apps/backend/internal/agentctl/server/process/probe/processtable_other.go",
     "apps/backend/internal/agentctl/server/process/probe/provider_windows.go",
     "apps/backend/internal/agentctl/server/process/probe/resource_snapshot.go",
@@ -168,7 +174,7 @@ sequential
 
 A macOS reader followed, using the same ownership and overhead rules. It joins the sysctl process table with `/bin/ps` for CPU time and resident memory, the approach the task manager plugin uses without cgo, and reports capacity from the CPU count and `hw.memsize`. Parsing and joining tests pass on Linux, and agentctl cross-builds and lints for Darwin. It has not run on a Mac. macOS reports no disk rates.
 
-Open: Windows has no reader and reports unavailable. The API test covers only the refused path. An agentctl started without an auth token refuses this endpoint.
+The API test covers only the refused path. An agentctl started without an auth token refuses this endpoint.
 
 ### macOS native contribution (2026-12-29)
 
@@ -179,3 +185,18 @@ The original `/bin/sleep` fixture failed session-environment proof on this Mac: 
 A read-only ancestor inspection from this native Codex session confirmed the tool command runs in its own process group, distinct from the shared Codex/node/codex-acp group. Only executable basenames and process IDs/groups were inspected; no arguments or environment contents were published.
 
 Still open: real-agent process-group comparisons for other providers, a detached background job from a real session, and the live CPU/RAM rings and command popover with a busy command. The local UI capability check reports Chromium absent. These results do not complete order 01 or the Mac checklist.
+
+### Windows native contribution (2026-12-29)
+
+On Windows amd64, a live Codex session showed `codex.exe` (PID 12136, parent 22088) with two direct children, `codex-code-mode-host.exe` (19644) and a tool invocation of `pwsh.exe` (9112). Depth alone would obscure the tool. Treat the root, recognized launcher and adapter chain, and configured or uncertain MCP trees as overhead. Stop following the launch chain at a tool such as PowerShell. This heuristic affects workload memory only. Other agent launch chains still need live verification.
+
+The shared Windows snapshot provides creation time, parent PID, cumulative CPU time and working set. Discard a parent link when the parent is newer than its child. Check the live birth token before returning counters. Detached matching requires a readable same-user environment and an exact session value. Disk rates are unavailable.
+
+With Go 1.26.3, the full probe package and all seven focused tests passed from `apps/backend` with one worker.
+
+```powershell
+go test -p 1 -trimpath -count=1 ./internal/agentctl/server/process/probe
+go test -p 1 -trimpath -count=1 ./internal/agentctl/server/process/probe ./internal/agentctl/server/process -run '^TestResourceTree' -v
+```
+
+The manager test sampled a live process and checked that clearing its identity ends reads. A real child supplied command and session evidence with its parent link removed in the fixture. A synthetic tree exercised parent PID reuse. A real detached agent job and the browser meters still need verification.

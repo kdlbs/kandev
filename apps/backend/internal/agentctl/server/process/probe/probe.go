@@ -14,6 +14,7 @@ package probe
 import (
 	"errors"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
@@ -48,6 +49,9 @@ type processInfo struct {
 	// current wall clock. It distinguishes a live process from a different
 	// process that later reused the same pid.
 	StartTimeDatum int64
+	// Windows supplies these in the same snapshot as the parent and birth.
+	cpuTicks   int64
+	workingSet uint64
 }
 
 // processTableReader captures the whole host process table in one pass —
@@ -122,6 +126,10 @@ func (m *Match) record(p processInfo, method string) {
 }
 
 func ProbeWithMatch(agentPID int, turnStart time.Time, sessionID string, match *Match) (Result, error) {
+	// Windows resource snapshots cannot prove that detached work has ended.
+	if runtime.GOOS == "windows" {
+		return ResultUnknown, nil
+	}
 	reader := platformProcessTableReader()
 	if reader == nil {
 		return ResultUnknown, nil

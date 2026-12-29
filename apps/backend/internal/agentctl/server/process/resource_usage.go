@@ -21,7 +21,7 @@ func (m *Manager) ReadResourceTree(
 ) (metrics.ResourceTreeCounters, error) {
 	m.resourceProofs.Lock()
 	defer m.resourceProofs.Unlock()
-	before := m.liveAgentProcessIdentity()
+	before := liveIdentity(m.agentProcessIdentity.Load())
 	if before == nil {
 		return metrics.ResourceTreeCounters{}, probe.ErrResourceCountersUnavailable
 	}
@@ -50,7 +50,7 @@ func (m *Manager) ReadResourceTree(
 	if err != nil {
 		return metrics.ResourceTreeCounters{}, err
 	}
-	if generation != m.ProcessGeneration() || !sameAgentProcessIdentity(before, m.liveAgentProcessIdentity()) {
+	if generation != m.ProcessGeneration() || !sameAgentProcessIdentity(before, liveIdentity(m.agentProcessIdentity.Load())) {
 		return metrics.ResourceTreeCounters{}, probe.ErrResourceCountersUnavailable
 	}
 	members := make(map[int]int64, len(result.Processes))
@@ -74,11 +74,13 @@ func labelResourceWorkloads(
 		if entry.Overhead || len(entry.Args) == 0 {
 			continue
 		}
-		at, ok := index[entry.GroupID]
+		// Windows has no POSIX groups. Match each command independently.
+		groupID := resourceMatchGroup(entry)
+		at, ok := index[groupID]
 		if !ok {
 			at = len(groups)
-			index[entry.GroupID] = at
-			groups = append(groups, probe.TurnProcessGroup{ProcessGroupID: entry.GroupID, StartedAt: entry.StartedAt})
+			index[groupID] = at
+			groups = append(groups, probe.TurnProcessGroup{ProcessGroupID: groupID, StartedAt: entry.StartedAt})
 		}
 		groups[at].Commands = append(groups[at].Commands, entry.Args)
 		if entry.StartedAt.Before(groups[at].StartedAt) {
@@ -87,8 +89,15 @@ func labelResourceWorkloads(
 	}
 	matches := matchTurnProcessGroups(groups, candidates)
 	for i := range processes {
-		if at, ok := index[processes[i].GroupID]; ok && !processes[i].Overhead {
+		if at, ok := index[resourceMatchGroup(processes[i])]; ok && !processes[i].Overhead {
 			processes[i].WorkID = matches[at].workID
 		}
 	}
+}
+
+func resourceMatchGroup(entry metrics.ResourceProcessCounters) int {
+	if entry.GroupID == 0 {
+		return entry.PID
+	}
+	return entry.GroupID
 }

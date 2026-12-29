@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux || darwin || windows
 
 package probe
 
@@ -9,7 +9,11 @@ import (
 
 func TestResourceTreeLiveCounters(t *testing.T) {
 	pid := os.Getpid()
-	start, err := platformResourceReader().StartTimeDatum(pid)
+	reader := platformResourceReader()
+	if reader == nil {
+		t.Fatal("missing resource reader")
+	}
+	start, err := reader.StartTimeDatum(pid)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
-//go:build !linux && !darwin
+//go:build !linux && !darwin && !windows
 
 package probe
 
-// platformResourceReader returns nil where no counter reader exists (Windows).
+// platformResourceReader returns nil where no counter reader exists.
 func platformResourceReader() resourceReader { return nil }
