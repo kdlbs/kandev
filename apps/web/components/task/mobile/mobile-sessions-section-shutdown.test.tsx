@@ -33,8 +33,6 @@ vi.mock("@/components/state-provider", () => ({
       kanban: { tasks: [{ id: "task-1", primarySessionId: "session-a" }] },
       repositories: { itemsByWorkspaceId: {} },
       taskSessions: { items: {} },
-      activeModel: { bySessionId: {} },
-      sessionModels: { bySessionId: {} },
       messages: { bySession: {} },
       turns: { bySession: {} },
       executors: { items: [] },
