@@ -2,7 +2,7 @@
 id: "03-full-page-failures"
 specification_version: 1
 title: "Give full-page failures a clear recovery page"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -89,7 +89,10 @@ UI-06: Offline page
     "apps/web/src/locales/zh-hk/common.json",
     "apps/web/src/locales/zh-tw/common.json",
     "apps/web/e2e/tests/layout/full-page-failures.spec.ts",
-    "apps/web/e2e/tests/layout/mobile-full-page-failures.spec.ts"
+    "apps/web/e2e/tests/layout/mobile-full-page-failures.spec.ts",
+    "apps/web/e2e/helpers/full-page-failures.ts",
+    "apps/web/e2e/tests/layout/spa-resilience.spec.ts",
+    "apps/web/e2e/tests/layout/mobile-spa-resilience.spec.ts"
   ],
   "scenarios": [
     {
@@ -165,6 +168,9 @@ git diff --check
 - `apps/web/src/locales/zh-tw/common.json`
 - `apps/web/e2e/tests/layout/full-page-failures.spec.ts`
 - `apps/web/e2e/tests/layout/mobile-full-page-failures.spec.ts`
+- `apps/web/e2e/helpers/full-page-failures.ts`
+- `apps/web/e2e/tests/layout/spa-resilience.spec.ts`
+- `apps/web/e2e/tests/layout/mobile-spa-resilience.spec.ts`
 
 ## Dependencies
 
@@ -185,4 +191,103 @@ None.
 
 ## Results
 
-Pending.
+```json
+[
+  {
+    "review": {
+      "desktop/startup": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/full-page-failures--startup-failure-desktop.png",
+        "simplicity": "Centred title, one sentence and the recovery action; nothing competes.",
+        "visual": "Balanced spacing and hierarchy, no clipping or wrapping problems.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/route": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/full-page-failures--route-failure-desktop.png",
+        "simplicity": "Centred title, one sentence and the recovery action; nothing competes.",
+        "visual": "Balanced spacing and hierarchy, no clipping or wrapping problems.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/mobile-full-page-failures--startup-failure-mobile.png",
+        "simplicity": "Centred title, one sentence and the recovery action; nothing competes.",
+        "visual": "Balanced spacing and hierarchy, no clipping or wrapping problems.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/route": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/mobile-full-page-failures--route-failure-mobile.png",
+        "simplicity": "Centred title, one sentence and the recovery action; nothing competes.",
+        "visual": "Balanced spacing and hierarchy, no clipping or wrapping problems.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "proof_environment": "local host e2e",
+    "id": "startup-and-route-failure",
+    "attempt": 1,
+    "revision": "2bf76c4d58 plus uncommitted plan and spec status records",
+    "digest": "19b26f7c6239508f9b735ecc16ee0e1332c5b8a1731635cd31ace884a3057611",
+    "observed": "Startup and route failures show the shared layout, navigation keeps working, and copied details omit the query. Copy failure reporting is covered by the component test.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/app-recovery-notices/unit.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-phone.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/full-page-failures--startup-failure-desktop.png",
+      "~/.cache/kdev-control/runs/app-recovery-notices/full-page-failures--route-failure-desktop.png",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-full-page-failures--startup-failure-mobile.png",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-full-page-failures--route-failure-mobile.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/app-recovery-notices/unit.log": "be4bef9432f6bfb6671d9c63f18e5c939786882d6cf3d047b3dd704ec01a613f",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-desktop.log": "0572f13651e89c002bbd6f97810ea42f96f3f0e8d9090d040b69d61ab589ab4d",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-phone.log": "a4ccdf816cf2522c0b05e351fff01e2732a7923cb27f9cde8e80b0a6c1e73e14",
+      "~/.cache/kdev-control/runs/app-recovery-notices/full-page-failures--startup-failure-desktop.png": "9483ece48c6a1c39891f454aca88a00bedd9c18f7fa2412f4d3946bd8a70796d",
+      "~/.cache/kdev-control/runs/app-recovery-notices/full-page-failures--route-failure-desktop.png": "b6345533ef37cd92cffb9ed5e0cb697ae89f17b5e49250f095d83b4c784d0a63",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-full-page-failures--startup-failure-mobile.png": "75ff89ae9e62bf99c11d9ddca3a5cfcb55405d488cbf0f965b3ec173a6ac4e15",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-full-page-failures--route-failure-mobile.png": "a08555f16aa7c55a75023b36b7b4d392d579ad58ab4196474d0c50048e16c508"
+    },
+    "verdict": "pass"
+  },
+  {
+    "review": {
+      "desktop/offline": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/full-page-failures--offline-desktop.png",
+        "simplicity": "Centred title, one sentence and the recovery action; nothing competes.",
+        "visual": "Balanced spacing and hierarchy, no clipping or wrapping problems.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/offline": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/mobile-full-page-failures--offline-mobile.png",
+        "simplicity": "Centred title, one sentence and the recovery action; nothing competes.",
+        "visual": "Balanced spacing and hierarchy, no clipping or wrapping problems.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "proof_environment": "local host e2e",
+    "id": "offline-recovery",
+    "attempt": 1,
+    "revision": "2bf76c4d58 plus uncommitted plan and spec status records",
+    "digest": "19b26f7c6239508f9b735ecc16ee0e1332c5b8a1731635cd31ace884a3057611",
+    "observed": "Localized copy, no polling while hidden, reload at the same location once /ready succeeds, and Try now reloads.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/app-recovery-notices/unit.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-phone.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/full-page-failures--offline-desktop.png",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-full-page-failures--offline-mobile.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/app-recovery-notices/unit.log": "be4bef9432f6bfb6671d9c63f18e5c939786882d6cf3d047b3dd704ec01a613f",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-desktop.log": "0572f13651e89c002bbd6f97810ea42f96f3f0e8d9090d040b69d61ab589ab4d",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-phone.log": "a4ccdf816cf2522c0b05e351fff01e2732a7923cb27f9cde8e80b0a6c1e73e14",
+      "~/.cache/kdev-control/runs/app-recovery-notices/full-page-failures--offline-desktop.png": "98fba2cbd2ed436014fca17f9fc42e7e2edcfadd1d3e77d2aefcf16bee6701c5",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-full-page-failures--offline-mobile.png": "9b186d7ef3c2ea2a64a01f7bd2dd256c738340975476fe01935add27bac925f3"
+    },
+    "verdict": "pass"
+  }
+]
+```

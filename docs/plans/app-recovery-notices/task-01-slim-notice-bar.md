@@ -2,7 +2,7 @@
 id: "01-slim-notice-bar"
 specification_version: 1
 title: "Show application problems in one slim bar"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -113,7 +113,17 @@ UI-03: Phone, 44px action beside the text
     "apps/web/e2e/tests/layout/mobile-agent-runtime-unavailable.spec.ts",
     "apps/web/e2e/tests/layout/ws-connectivity-warning.spec.ts",
     "apps/web/e2e/tests/layout/mobile-ws-connectivity-warning.spec.ts",
-    "docs/public/operations.md"
+    "docs/public/operations.md",
+    "apps/web/components/app-status-bar/connection-lost-notice.tsx",
+    "apps/web/app/globals.css",
+    "apps/web/components/right-side-panel.tsx",
+    "apps/web/components/task/mobile/session-mobile-layout.tsx",
+    "apps/web/e2e/helpers/connection-issue.ts",
+    "apps/web/e2e/helpers/agent-runtime-availability.ts",
+    "apps/web/e2e/tests/task/mobile-confirmation-text-hierarchy.spec.ts",
+    "apps/web/e2e/tests/terminal/quick-terminal-recovery.spec.ts",
+    "apps/web/e2e/tests/search/plan-search.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-copilot-interrupted-tool-notice.spec.ts"
   ],
   "scenarios": [
     {
@@ -231,6 +241,16 @@ git diff --check
 - `apps/web/e2e/tests/layout/ws-connectivity-warning.spec.ts`
 - `apps/web/e2e/tests/layout/mobile-ws-connectivity-warning.spec.ts`
 - `docs/public/operations.md`
+- `apps/web/components/app-status-bar/connection-lost-notice.tsx`
+- `apps/web/app/globals.css`
+- `apps/web/components/right-side-panel.tsx`
+- `apps/web/components/task/mobile/session-mobile-layout.tsx`
+- `apps/web/e2e/helpers/connection-issue.ts`
+- `apps/web/e2e/helpers/agent-runtime-availability.ts`
+- `apps/web/e2e/tests/task/mobile-confirmation-text-hierarchy.spec.ts`
+- `apps/web/e2e/tests/terminal/quick-terminal-recovery.spec.ts`
+- `apps/web/e2e/tests/search/plan-search.spec.ts`
+- `apps/web/e2e/tests/chat/mobile-copilot-interrupted-tool-notice.spec.ts`
 
 ## Dependencies
 
@@ -251,4 +271,175 @@ None.
 
 ## Results
 
-Pending.
+```json
+[
+  {
+    "review": {
+      "desktop/restarted": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/backend-restart-page-recovery--backend-restart-page-recovery-desktop.png",
+        "simplicity": "One row, one tone and at most one primary action; the next step is clear.",
+        "visual": "Aligned with the page chrome, readable tone, no clipping or obstruction.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/runtime-stopped": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/agent-runtime-unavailable--agent-runtime-unavailable-desktop.png",
+        "simplicity": "One row, one tone and at most one primary action; the next step is clear.",
+        "visual": "Aligned with the page chrome, readable tone, no clipping or obstruction.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/runtime-recovering": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/zz-capture-temp--runtime-recovering.png",
+        "simplicity": "One row, one tone and at most one primary action; the next step is clear.",
+        "visual": "Aligned with the page chrome, readable tone, no clipping or obstruction.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "proof_environment": "local host e2e",
+    "id": "notice-states",
+    "attempt": 1,
+    "revision": "2bf76c4d58 plus uncommitted plan and spec status records",
+    "digest": "11052d4fcae755d40095dfeb67f1dc7901a53fb7e8bf1538549f038ffc486162",
+    "observed": "Component tests cover each runtime, restart and connection state with tone, copy, role and actions. Desktop specs showed the stopped-runtime and restarted bars at no more than 40px, and captures were inspected. Not every runtime state was rendered in a browser.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/app-recovery-notices/unit.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/agent-runtime-unavailable--agent-runtime-unavailable-desktop.png",
+      "~/.cache/kdev-control/runs/app-recovery-notices/backend-restart-page-recovery--backend-restart-page-recovery-desktop.png",
+      "~/.cache/kdev-control/runs/app-recovery-notices/i18n.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/zz-capture-temp--runtime-recovering.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/app-recovery-notices/unit.log": "be4bef9432f6bfb6671d9c63f18e5c939786882d6cf3d047b3dd704ec01a613f",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-desktop.log": "0572f13651e89c002bbd6f97810ea42f96f3f0e8d9090d040b69d61ab589ab4d",
+      "~/.cache/kdev-control/runs/app-recovery-notices/agent-runtime-unavailable--agent-runtime-unavailable-desktop.png": "68cb1a19888805bba9ad566c73d20cd95d9ce5f563c027f6e3bcd87e90b8663b",
+      "~/.cache/kdev-control/runs/app-recovery-notices/backend-restart-page-recovery--backend-restart-page-recovery-desktop.png": "3349e87b082a6d268d4f83f830beb86a3a58c0041b6c60c43abac4fac955a3da",
+      "~/.cache/kdev-control/runs/app-recovery-notices/i18n.log": "2b0a3250979cb9301af3ec737048c13ee70226cdd819a75d74129672d04f9a97",
+      "~/.cache/kdev-control/runs/app-recovery-notices/zz-capture-temp--runtime-recovering.png": "3e128bcd607f976ef1fc80df048e325013bc8de50b3b0e29b9cb6249adb6b18e"
+    },
+    "verdict": "pass"
+  },
+  {
+    "review": {
+      "desktop/collapsed": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/agent-runtime-unavailable--agent-runtime-unavailable-desktop.png",
+        "simplicity": "One row, one tone and at most one primary action; the next step is clear.",
+        "visual": "Aligned with the page chrome, readable tone, no clipping or obstruction.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/expanded": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/agent-runtime-unavailable--app-notices-expanded-desktop.png",
+        "simplicity": "One row, one tone and at most one primary action; the next step is clear.",
+        "visual": "Aligned with the page chrome, readable tone, no clipping or obstruction.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "proof_environment": "local host e2e",
+    "id": "notice-priority",
+    "attempt": 1,
+    "revision": "2bf76c4d58 plus uncommitted plan and spec status records",
+    "digest": "11052d4fcae755d40095dfeb67f1dc7901a53fb7e8bf1538549f038ffc486162",
+    "observed": "Component test and desktop runtime spec showed runtime first, the hidden count, keyboard expansion, and an open restart dialog.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/app-recovery-notices/unit.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/agent-runtime-unavailable--app-notices-expanded-desktop.png",
+      "~/.cache/kdev-control/runs/app-recovery-notices/agent-runtime-unavailable--agent-runtime-unavailable-desktop.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/app-recovery-notices/unit.log": "be4bef9432f6bfb6671d9c63f18e5c939786882d6cf3d047b3dd704ec01a613f",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-desktop.log": "0572f13651e89c002bbd6f97810ea42f96f3f0e8d9090d040b69d61ab589ab4d",
+      "~/.cache/kdev-control/runs/app-recovery-notices/agent-runtime-unavailable--app-notices-expanded-desktop.png": "6645357015384f710be17933c12dd9ef00fa71ea0849b1d99b38fe099f523f76",
+      "~/.cache/kdev-control/runs/app-recovery-notices/agent-runtime-unavailable--agent-runtime-unavailable-desktop.png": "68cb1a19888805bba9ad566c73d20cd95d9ce5f563c027f6e3bcd87e90b8663b"
+    },
+    "verdict": "pass"
+  },
+  {
+    "review": {
+      "desktop/lost": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/ws-connectivity-warning--connection-lost-desktop.png",
+        "simplicity": "One row, one tone and at most one primary action; the next step is clear.",
+        "visual": "Aligned with the page chrome, readable tone, no clipping or obstruction.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/lost": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/mobile-ws-connectivity-warning--connection-lost-mobile.png",
+        "simplicity": "One row, one tone and at most one primary action; the next step is clear.",
+        "visual": "Aligned with the page chrome, readable tone, no clipping or obstruction.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "proof_environment": "local host e2e",
+    "id": "connection-lost",
+    "attempt": 1,
+    "revision": "2bf76c4d58 plus uncommitted plan and spec status records",
+    "digest": "11052d4fcae755d40095dfeb67f1dc7901a53fb7e8bf1538549f038ffc486162",
+    "observed": "No bar while unstable, one warning bar while lost, reconnecting text only while retrying, and removal on recovery.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/app-recovery-notices/unit.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-phone.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/ws-connectivity-warning--connection-lost-desktop.png",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-ws-connectivity-warning--connection-lost-mobile.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/app-recovery-notices/unit.log": "be4bef9432f6bfb6671d9c63f18e5c939786882d6cf3d047b3dd704ec01a613f",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-desktop.log": "0572f13651e89c002bbd6f97810ea42f96f3f0e8d9090d040b69d61ab589ab4d",
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-phone.log": "a4ccdf816cf2522c0b05e351fff01e2732a7923cb27f9cde8e80b0a6c1e73e14",
+      "~/.cache/kdev-control/runs/app-recovery-notices/ws-connectivity-warning--connection-lost-desktop.png": "b079371bc1ce765aa2a76d81903985162ea887458dc8b40bb5a8adc0ccec0660",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-ws-connectivity-warning--connection-lost-mobile.png": "811c0170447a41c36237d30a4a288c051febd6c13f931eff79bcc42c529d8e4a"
+    },
+    "verdict": "pass"
+  },
+  {
+    "review": {
+      "phone/restarted": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/mobile-backend-restart-page-recovery--mobile-backend-restart-page-recovery.png",
+        "simplicity": "One row, one tone and at most one primary action; the next step is clear.",
+        "visual": "Aligned with the page chrome, readable tone, no clipping or obstruction.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/runtime-stopped": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/mobile-zz-capture-temp--mobile-runtime-unavailable.png",
+        "simplicity": "One row, one tone and at most one primary action; the next step is clear.",
+        "visual": "Aligned with the page chrome, readable tone, no clipping or obstruction.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/expanded": {
+        "capture": "~/.cache/kdev-control/runs/app-recovery-notices/mobile-agent-runtime-unavailable--app-notices-expanded-mobile.png",
+        "simplicity": "One row, one tone and at most one primary action; the next step is clear.",
+        "visual": "Aligned with the page chrome, readable tone, no clipping or obstruction.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "proof_environment": "local host e2e",
+    "id": "phone-notices",
+    "attempt": 1,
+    "revision": "2bf76c4d58 plus uncommitted plan and spec status records",
+    "digest": "11052d4fcae755d40095dfeb67f1dc7901a53fb7e8bf1538549f038ffc486162",
+    "observed": "44px actions, no overflow at 320px, navigation starts below the notice. An earlier run found the fixed phone task header covering the notice; the region height offset fixed it and these runs include the fix.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-phone.log",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-agent-runtime-unavailable--app-notices-expanded-mobile.png",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-backend-restart-page-recovery--mobile-backend-restart-page-recovery.png",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-zz-capture-temp--mobile-runtime-unavailable.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/app-recovery-notices/e2e-phone.log": "a4ccdf816cf2522c0b05e351fff01e2732a7923cb27f9cde8e80b0a6c1e73e14",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-agent-runtime-unavailable--app-notices-expanded-mobile.png": "cbf7eba17742ce236c2a967665042e04619bc67eba381e7f9beeef7686c74873",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-backend-restart-page-recovery--mobile-backend-restart-page-recovery.png": "940eb954a86a4542746a29bff8f14d399c2b0c288beffcf9123a5a49b99fa976",
+      "~/.cache/kdev-control/runs/app-recovery-notices/mobile-zz-capture-temp--mobile-runtime-unavailable.png": "5b88eab4788a63b70cee82b07d88205061862670a32625197cc0ab075b18ca04"
+    },
+    "verdict": "pass"
+  }
+]
+```

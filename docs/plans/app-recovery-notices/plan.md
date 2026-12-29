@@ -1,6 +1,6 @@
 ---
 created: 2026-12-29
-status: draft
+status: implemented
 requirements:
   - REQ-UI-APPLICATION-RECOVERY-NOTICES-001
   - REQ-UI-APPLICATION-RECOVERY-NOTICES-002
@@ -114,9 +114,9 @@ UI-06: Offline page
 
 ## Work orders
 
-- [ ] [Task 01: Show application problems in one slim bar](task-01-slim-notice-bar.md)
-- [ ] [Task 02: Reload an untouched page after a restart](task-02-reload-untouched-page.md)
-- [ ] [Task 03: Give full-page failures a clear recovery page](task-03-full-page-failures.md)
+- [x] [Task 01: Show application problems in one slim bar](task-01-slim-notice-bar.md)
+- [x] [Task 02: Reload an untouched page after a restart](task-02-reload-untouched-page.md)
+- [x] [Task 03: Give full-page failures a clear recovery page](task-03-full-page-failures.md)
 
 ## Decisions
 
@@ -127,9 +127,19 @@ UI-06: Offline page
   it follows the approved rule that typed text is never lost. Repeat
   `touched-page-kept`.
 
+- 2026-12-29: The fixed phone task header and fixed preview panels covered the
+  notice and its actions. The notice region now publishes its height and that
+  chrome starts below it. This follows the approved rule that notices do not
+  cover navigation. Repeat `phone-notices`.
+
 ## Verification results
 
-Pending.
+At `2bf76c4d58` on `main` `1373a115a3`: focused unit tests (583) and 30 desktop
+and phone browser tests passed. Typecheck, lint and i18n checks passed.
+The full web unit run had 13 failures in Docker, git and build tooling tests.
+Twelve also fail on `main` alone, and the other passes when run alone.
+`quick-terminal-recovery` "failed start" fails on `main` too with a reused
+build.
 
 ## Risks
 
