@@ -265,6 +265,7 @@ func (p *mcpUserSettingsProvider) GetUserSettings(context.Context) (*usermodels.
 
 type recordingRemoteContributionService struct {
 	resolution   *models.RemoteContributionResolution
+	resolveErr   error
 	associateErr error
 	associateURL string
 	taskID       string
@@ -273,6 +274,9 @@ type recordingRemoteContributionService struct {
 
 func (s *recordingRemoteContributionService) Resolve(_ context.Context, _, _, rawURL string) (*models.RemoteContributionResolution, bool, error) {
 	s.associateURL = rawURL
+	if s.resolveErr != nil {
+		return nil, true, s.resolveErr
+	}
 	return s.resolution, true, nil
 }
 

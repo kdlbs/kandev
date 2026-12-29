@@ -268,3 +268,27 @@ func writeTestFile(t *testing.T, path, content string) {
 		t.Fatalf("write %s: %v", path, err)
 	}
 }
+
+func TestCreateWorktree_RemoteContributionUnicodeBranch(t *testing.T) {
+	sourceURL := "https://github.com/contributor/widget.git"
+	sourceBare, sha := initContributionSource(t)
+	runGit(t, t.TempDir(), "--git-dir", sourceBare, "update-ref", "refs/heads/feature/로그인", sha)
+	repo := initContributionTarget(t)
+	runGit(t, repo, "config", "url.file://"+sourceBare+".insteadOf", sourceURL)
+	binding := testRemoteContribution(sha, sourceURL)
+	binding.HeadBranch = "feature/로그인"
+	mgr, err := NewManager(newTestConfig(t), newMockStore(), newTestLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wt, err := mgr.Create(context.Background(), CreateRequest{TaskID: "unicode", SessionID: "unicode", RepositoryID: "repo", RepositoryPath: repo, BaseBranch: binding.BaseBranch, CheckoutBranch: binding.HeadBranch, RemoteContribution: &binding, TaskDirName: "unicode", RepoName: "widget"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(runGit(t, wt.Path, "rev-parse", "HEAD")); got != sha {
+		t.Fatalf("head = %q", got)
+	}
+	if got := strings.TrimSpace(runGit(t, wt.Path, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")); got != binding.ContributionRemoteName()+"/"+binding.HeadBranch {
+		t.Fatalf("upstream = %q", got)
+	}
+}

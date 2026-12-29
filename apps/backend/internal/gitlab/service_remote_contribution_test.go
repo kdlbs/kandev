@@ -114,3 +114,24 @@ func TestBuildGitLabRemoteContributionRejectsForkWithoutHydratedSourceIdentity(t
 		t.Fatal("buildGitLabRemoteContribution() treated a fork with only IDs as same-project")
 	}
 }
+
+func TestBuildGitLabRemoteContributionUnicodeBranches(t *testing.T) {
+	mr := &MR{IID: 4, ProjectID: 99, TargetProjectID: 99, SourceProjectID: 99, ProjectPath: "group/project", TargetProjectPath: "group/project", SourceProjectPath: "group/project", State: "open", HeadBranch: "feature/로그인", BaseBranch: "release/हिन्दी", HeadSHA: strings.Repeat("b", 40)}
+	got, err := buildGitLabRemoteContribution("https://gitlab.example.com/group/project/-/merge_requests/4", "https://gitlab.example.com", "group/project", 4, mr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Binding.HeadBranch != mr.HeadBranch || got.Binding.BaseBranch != mr.BaseBranch || got.Binding.HeadSHA != mr.HeadSHA {
+		t.Fatalf("binding changed refs: %+v", got.Binding)
+	}
+	mr.HeadBranch = "feature/\u3164"
+	if _, err := buildGitLabRemoteContribution("https://gitlab.example.com/group/project/-/merge_requests/4", "https://gitlab.example.com", "group/project", 4, mr); err == nil {
+		t.Fatal("accepted invisible filler")
+	}
+	mr.HeadBranch = "feature/로그인"
+	mr.HeadSHA = "invalid"
+	if _, err := buildGitLabRemoteContribution("https://gitlab.example.com/group/project/-/merge_requests/4", "https://gitlab.example.com", "group/project", 4, mr); err == nil {
+		t.Fatal("accepted invalid SHA")
+	}
+
+}
