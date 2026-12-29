@@ -414,6 +414,57 @@ Task 04.
     "sha256": {
       "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-initial": "afe4d9c74d8a2955781139ae044904689ea745c8a98bfa4e177559f63054f8b3"
     }
+  },
+  {
+    "id": "choice-over-rule",
+    "attempt": 4,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "71ce2978c0ddbb020606f7061a26cc2aaaba86b3b341526c4253b624cc7059bb",
+    "observed": "A picked agent won over a matching rule. The rule won over a creation-time replacement and after a reset. The preview named the rule profile as the baseline.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages": "071cfb89510277dc01c183e603e5df60225c9a784eb7f8680d4ceb182dad771d"
+    }
+  },
+  {
+    "id": "pinned-rules",
+    "attempt": 4,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "71ce2978c0ddbb020606f7061a26cc2aaaba86b3b341526c4253b624cc7059bb",
+    "observed": "Capture stored the rules once, on SQLite and PostgreSQL. Edited, removed and added rules left a pinned task unchanged; a step added later and an unpinned task used live rules.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/repository",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/repository": "9bf6cc4ef0346edcfb475b307d2205347325dd53f326a58c27552e93e3cf69c2",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest": "baf22a9c3630f6af48c7e61e28ac21b8243e527ee7d740c8c418a6be12e929dd"
+    }
+  },
+  {
+    "id": "pinned-choice-journey",
+    "attempt": 4,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "71ce2978c0ddbb020606f7061a26cc2aaaba86b3b341526c4253b624cc7059bb",
+    "observed": "After the workflow rule was removed, the preview still named the recorded reviewer. Moving with another agent picked ran the review prompt in that agent and left the other session untouched. Agents were mock binaries.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-initial"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-initial": "3ea28a914812ee0dd7cfb009e08f1964e0297065a855264bc0d9f9386d6b92cf"
+    }
   }
 ]
 ```

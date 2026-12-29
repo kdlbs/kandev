@@ -65,7 +65,10 @@ Show each step as a card with its agent, settings and moves, list only the setti
 {
   "version": 1,
   "inputs": [
+    "apps/web/components/settings/profile-edit/script-editor.test.tsx",
+    "apps/web/components/settings/profile-edit/script-editor.tsx",
     "apps/web/components/settings/workflow-card.tsx",
+    "apps/web/components/settings/workflow-compact-row.tsx",
     "apps/web/components/settings/workflow-completion-condition-control.tsx",
     "apps/web/components/settings/workflow-cycle-diagnostic.test.tsx",
     "apps/web/components/settings/workflow-pipeline-editor-helpers.tsx",
@@ -94,9 +97,11 @@ Show each step as a card with its agent, settings and moves, list only the setti
     "apps/web/components/settings/workflow-step-options.ts",
     "apps/web/components/settings/workflow-step-overrides.tsx",
     "apps/web/components/settings/workflow-step-panel-header.tsx",
+    "apps/web/components/settings/workflow-step-prompt-section.tsx",
     "apps/web/components/settings/workflow-step-rules-editor.tsx",
     "apps/web/components/settings/workflow-step-rules.test.ts",
     "apps/web/components/settings/workflow-step-rules.ts",
+    "apps/web/components/task/mobile/mobile-picker-sheet.tsx",
     "apps/web/e2e/helpers/workflow-completion-capture.ts",
     "apps/web/e2e/helpers/workflow-step-layout.ts",
     "apps/web/e2e/pages/workflow-settings-page.ts",
@@ -108,12 +113,15 @@ Show each step as a card with its agent, settings and moves, list only the setti
     "apps/web/e2e/tests/workflow/workflow-agent-profile.spec.ts",
     "apps/web/e2e/tests/workflow/workflow-agent-switch.spec.ts",
     "apps/web/e2e/tests/workflow/workflow-conditional-agent-helpers.ts",
+    "apps/web/e2e/tests/workflow/workflow-import-export.spec.ts",
     "apps/web/e2e/tests/workflow/workflow-pr-merged.spec.ts",
     "apps/web/e2e/tests/workflow/workflow-restore-editor-helpers.ts",
     "apps/web/e2e/tests/workflow/workflow-session-targeting.spec.ts",
     "apps/web/e2e/tests/workflow/workflow-settings.spec.ts",
     "apps/web/e2e/tests/workflow/workflow-step-autocomplete.spec.ts",
     "apps/web/e2e/tests/workflow/workflow-task-completion.spec.ts",
+    "apps/web/eslint.i18n.options.mjs",
+    "apps/web/scripts/vitest-reviewed-projects.json",
     "apps/web/src/locales/en/workflows.json",
     "apps/web/src/locales/fr/_verbatim.json",
     "apps/web/src/locales/fr/workflows.json",
@@ -122,20 +130,7 @@ Show each step as a card with its agent, settings and moves, list only the setti
     "apps/web/src/locales/pseudo/workflows.json",
     "apps/web/src/locales/pt-pt/workflows.json",
     "apps/web/src/locales/zh-cn/workflows.json",
-    "apps/web/src/locales/zh-hk/agents.json",
-    "apps/web/src/locales/zh-hk/github.json",
-    "apps/web/src/locales/zh-hk/gitlab.json",
-    "apps/web/src/locales/zh-hk/integrations.json",
-    "apps/web/src/locales/zh-hk/stats.json",
-    "apps/web/src/locales/zh-hk/system.json",
-    "apps/web/src/locales/zh-hk/task.json",
     "apps/web/src/locales/zh-hk/workflows.json",
-    "apps/web/src/locales/zh-tw/github.json",
-    "apps/web/src/locales/zh-tw/gitlab.json",
-    "apps/web/src/locales/zh-tw/integrations.json",
-    "apps/web/src/locales/zh-tw/stats.json",
-    "apps/web/src/locales/zh-tw/system.json",
-    "apps/web/src/locales/zh-tw/task.json",
     "apps/web/src/locales/zh-tw/workflows.json",
     "docs/public/tasks-and-workflows.md",
     "docs/public/workflow-import-export.md",
@@ -336,4 +331,131 @@ Task 06.
 
 ## Results
 
-Pending.
+```json
+[
+  {
+    "id": "step-options",
+    "attempt": 1,
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "ca2287d6b2160725455446f43ea9bcf21018e5108fe4c5bc85cbf288b9f27555",
+    "observed": "Options were searched, added, edited, saved and removed. Only used options were listed, and unusable ones were not offered.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-desktop",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-phone"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest": "baf22a9c3630f6af48c7e61e28ac21b8243e527ee7d740c8c418a6be12e929dd",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-desktop": "b4b777fec44f33ea140fb59e3644c578aecf728345baa6d36c0cbfa247757a2c",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-phone": "7eacfcab1ec25aa357152b39f34e4abc000637baa478a6d16e0c22033aef984a",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/desktop-options.png": "313dbb77e6a0f004ecf52b81b69eef36cff53b857f640598cf450129d0f6e48f",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/phone-options.png": "1ece1d8358f20bcbfe1f2e9de7fa3403bff6fb1c22ae686c0ecaef88b0c11018"
+    },
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/desktop-options.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each option in use is one row with its value and a remove button.",
+        "visual_verdict": "pass",
+        "visual": "Labels, values and remove buttons align; phone rows wrap the control below its label."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/phone-options.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each option in use is one row with its value and a remove button.",
+        "visual_verdict": "pass",
+        "visual": "Labels, values and remove buttons align; phone rows wrap the control below its label."
+      }
+    }
+  },
+  {
+    "id": "step-cards",
+    "attempt": 1,
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "ca2287d6b2160725455446f43ea9bcf21018e5108fe4c5bc85cbf288b9f27555",
+    "observed": "Cards showed forward, backward and manual moves with their triggers. A step was selected by keyboard on desktop and by touch on a phone, where cards stack.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-desktop",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-phone"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest": "baf22a9c3630f6af48c7e61e28ac21b8243e527ee7d740c8c418a6be12e929dd",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-desktop": "b4b777fec44f33ea140fb59e3644c578aecf728345baa6d36c0cbfa247757a2c",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-phone": "7eacfcab1ec25aa357152b39f34e4abc000637baa478a6d16e0c22033aef984a",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/desktop-cards.png": "49979e9734ba209afdf23ed68decf7bf75a35d71e0a65cd99a55797773ed4af9",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/phone-cards.png": "479e03a69e75ed81dfb83595683a82febdf653368c758e7da3ee108db5df05bc"
+    },
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/desktop-cards.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Cards carry one agent line and one detail line, with a label on each arrow.",
+        "visual_verdict": "pass",
+        "visual": "Arrows, labels and the selected card are legible; the phone lists other moves as text."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/phone-cards.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Cards carry one agent line and one detail line, with a label on each arrow.",
+        "visual_verdict": "pass",
+        "visual": "Arrows, labels and the selected card are legible; the phone lists other moves as text."
+      }
+    }
+  },
+  {
+    "id": "header-and-moves",
+    "attempt": 1,
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "ca2287d6b2160725455446f43ea9bcf21018e5108fe4c5bc85cbf288b9f27555",
+    "observed": "The name was edited in place and focus returned to it. One start step remained, and a changed trigger kept its destination.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-desktop"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest": "baf22a9c3630f6af48c7e61e28ac21b8243e527ee7d740c8c418a6be12e929dd",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-desktop": "b4b777fec44f33ea140fb59e3644c578aecf728345baa6d36c0cbfa247757a2c"
+    }
+  },
+  {
+    "id": "conversation-picker",
+    "attempt": 1,
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "ca2287d6b2160725455446f43ea9bcf21018e5108fe4c5bc85cbf288b9f27555",
+    "observed": "The picker named earlier steps, marked the previous one and kept its choice after reload. On a phone the lifecycle row stayed fixed while searching.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-desktop",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-phone"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest": "baf22a9c3630f6af48c7e61e28ac21b8243e527ee7d740c8c418a6be12e929dd",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-desktop": "b4b777fec44f33ea140fb59e3644c578aecf728345baa6d36c0cbfa247757a2c",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-phone": "7eacfcab1ec25aa357152b39f34e4abc000637baa478a6d16e0c22033aef984a",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/desktop-picker.png": "e1c31c2d331f808fea71b83edee253064e0279fa0bde8ae9cf4a35c0603a849d",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/phone-picker.png": "ef11fd0f49b2733c67cb98b00d3e9450a927c7abe082852da737dcb5ea830376"
+    },
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/desktop-picker.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Conversations and agents are two groups in one list.",
+        "visual_verdict": "pass",
+        "visual": "The previous-step badge and the current choice are clear, and nothing is clipped."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/phone-picker.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Conversations and agents are two groups in one list.",
+        "visual_verdict": "pass",
+        "visual": "The previous-step badge and the current choice are clear, and nothing is clipped."
+      }
+    }
+  }
+]
+```

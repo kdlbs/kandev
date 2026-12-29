@@ -964,6 +964,145 @@ None.
     "sha256": {
       "~/.cache/kdev-control/runs/conditional-review/work/pr2/orchestrator": "a4413b134aa1a1f69fbb61c61f68f20eadd39bae86315488fe2faf3311f90ef9"
     }
+  },
+  {
+    "id": "contract",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "bfca553d99bedece637361a64850b168b1e4644cdbed1b8fb8283b453829ec10",
+    "observed": "Model and controller checks accepted valid declarations and rejected invalid updates atomically.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages": "071cfb89510277dc01c183e603e5df60225c9a784eb7f8680d4ceb182dad771d"
+    }
+  },
+  {
+    "id": "match-and-fallback",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "bfca553d99bedece637361a64850b168b1e4644cdbed1b8fb8283b453829ec10",
+    "observed": "Codex and Claude selected opposite profiles. A miss kept the normal profile or the task replacement. A match beat the creation-time replacement.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330"
+    }
+  },
+  {
+    "id": "first-step-stable",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "bfca553d99bedece637361a64850b168b1e4644cdbed1b8fb8283b453829ec10",
+    "observed": "The recorded agent and its step were stored once and stayed unchanged when a later session ran. The start step and tasks without a recorded agent skipped rules.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/repository"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/repository": "9bf6cc4ef0346edcfb475b307d2205347325dd53f326a58c27552e93e3cf69c2"
+    }
+  },
+  {
+    "id": "readers-agree",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "bfca553d99bedece637361a64850b168b1e4644cdbed1b8fb8283b453829ec10",
+    "observed": "Task, effective workflow profile and preview resolved the same winner. The ensure, target and handler suites passed against the shared resolver.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages": "071cfb89510277dc01c183e603e5df60225c9a784eb7f8680d4ceb182dad771d"
+    }
+  },
+  {
+    "id": "fail-visible",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "bfca553d99bedece637361a64850b168b1e4644cdbed1b8fb8283b453829ec10",
+    "observed": "Ambiguous family resolution produced an error. The entry and switch suites exercised preflight rejection before session changes.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330"
+    }
+  },
+  {
+    "id": "completing-step-miss",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "bfca553d99bedece637361a64850b168b1e4644cdbed1b8fb8283b453829ec10",
+    "observed": "Completion and preview returned no profile override for a miss or unknown family, and profile C for a match. Completion tests covered session retention.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330"
+    }
+  },
+  {
+    "id": "preview-matches-move",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "bfca553d99bedece637361a64850b168b1e4644cdbed1b8fb8283b453829ec10",
+    "observed": "With two parked candidates, preflight and entry selected the predicted session or created a fresh one under both source policies.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330"
+    }
+  },
+  {
+    "id": "profile-eligibility",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "bfca553d99bedece637361a64850b168b1e4644cdbed1b8fb8283b453829ec10",
+    "observed": "Preflight and entry rejected missing, deleted and foreign profiles without changing stored sessions. Disabled targets passed only for reuse.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330"
+    }
+  },
+  {
+    "id": "launch-failure",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "bfca553d99bedece637361a64850b168b1e4644cdbed1b8fb8283b453829ec10",
+    "observed": "WorkflowAsyncStartFailure exercised destination error handling and recovery. Rule entry tests separately checked source park and complete states. No live provider outage was induced.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330"
+    }
   }
 ]
 ```

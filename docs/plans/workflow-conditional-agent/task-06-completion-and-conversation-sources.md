@@ -54,6 +54,8 @@ Review of the pull request found two defects. An agent on a start step with rule
     "apps/backend/internal/mcp/handlers/step_complete_agent_rules_test.go",
     "apps/backend/internal/mcp/handlers/step_completion_entry.go",
     "apps/backend/internal/mcp/server/config_handlers.go",
+    "apps/backend/internal/orchestrator/move_instruction_saved_prompt_test.go",
+    "apps/backend/internal/orchestrator/session_ensure_test.go",
     "apps/backend/internal/orchestrator/workflow_move_preview.go",
     "apps/backend/internal/orchestrator/workflow_session_target.go",
     "apps/backend/internal/orchestrator/workflow_session_target_default_agent_test.go",
@@ -172,4 +174,63 @@ Task 05.
 
 ## Results
 
-Pending.
+```json
+[
+  {
+    "id": "first-step-completes",
+    "attempt": 1,
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "e89bba890c30623a9aaf3b61422352f7d36d3358c269b457ad597c290a9f221f",
+    "observed": "The step where the first agent ran completed without a routed owner, as did a task with an unknown initial agent. A later step with rules still needed its owner.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages": "071cfb89510277dc01c183e603e5df60225c9a784eb7f8680d4ceb182dad771d"
+    }
+  },
+  {
+    "id": "dynamic-family",
+    "attempt": 1,
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "e89bba890c30623a9aaf3b61422352f7d36d3358c269b457ad597c290a9f221f",
+    "observed": "A routed session recorded the Dynamic family although its snapshot named the routed agent.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/repository"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/repository": "9bf6cc4ef0346edcfb475b307d2205347325dd53f326a58c27552e93e3cf69c2"
+    }
+  },
+  {
+    "id": "default-agent-source",
+    "attempt": 1,
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "e89bba890c30623a9aaf3b61422352f7d36d3358c269b457ad597c290a9f221f",
+    "observed": "A step continued the conversation of a source without a fixed profile. A skipped source used its agent or the original conversation, and preview agreed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330"
+    }
+  },
+  {
+    "id": "source-validation",
+    "attempt": 1,
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "e89bba890c30623a9aaf3b61422352f7d36d3358c269b457ad597c290a9f221f",
+    "observed": "Controller, service and import checks accepted default-agent sources and rejected a source that continues another conversation.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages": "071cfb89510277dc01c183e603e5df60225c9a784eb7f8680d4ceb182dad771d"
+    }
+  }
+]
+```

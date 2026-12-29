@@ -740,6 +740,109 @@ Task 01.
       "~/.cache/kdev-control/runs/conditional-review/work/pr2/repository": "fd332604e59497ba3915284d8856ab5b995273edf0298b83a4e80b54658fc5d1",
       "~/.cache/kdev-control/runs/conditional-review/work/pr2/orchestrator": "a4413b134aa1a1f69fbb61c61f68f20eadd39bae86315488fe2faf3311f90ef9"
     }
+  },
+  {
+    "id": "round-trip",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "ceded6f150a7d209e6358fab18270d2518c954624dc0434d0a14e49c51039106",
+    "observed": "Version 5 exported descriptors without local IDs. The validation tests rejected old versions with rules and missing descriptors.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages": "071cfb89510277dc01c183e603e5df60225c9a784eb7f8680d4ceb182dad771d"
+    }
+  },
+  {
+    "id": "import-unmatched",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "ceded6f150a7d209e6358fab18270d2518c954624dc0434d0a14e49c51039106",
+    "observed": "Import kept the locally matched rule. The unmatched family and step appeared in a warning on desktop and phone.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-desktop",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-phone"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages": "071cfb89510277dc01c183e603e5df60225c9a784eb7f8680d4ceb182dad771d",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/vitest": "baf22a9c3630f6af48c7e61e28ac21b8243e527ee7d740c8c418a6be12e929dd",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-desktop": "b4b777fec44f33ea140fb59e3644c578aecf728345baa6d36c0cbfa247757a2c",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/e2e-phone": "7eacfcab1ec25aa357152b39f34e4abc000637baa478a6d16e0c22033aef984a",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/desktop-import-warning.png": "eafb3f46a9ee1063ad0b281eaeed548bad5158563605c0ffe373faf7536df5ed",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/phone-import-warning.png": "d3d65d6d952ab54d6711326abd5bf6ec07cc4e9fa259356af0f9d8666112ddff"
+    },
+    "review": {
+      "desktop/import-warning": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/desktop-import-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One warning names the family, the step and the next action.",
+        "visual_verdict": "pass",
+        "visual": "The text wraps inside the warning and stays readable."
+      },
+      "phone/import-warning": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr3/shots/phone-import-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One warning names the family, the step and the next action.",
+        "visual_verdict": "pass",
+        "visual": "The text wraps inside the warning and stays readable."
+      }
+    }
+  },
+  {
+    "id": "sync-safe-failure",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "ceded6f150a7d209e6358fab18270d2518c954624dc0434d0a14e49c51039106",
+    "observed": "An ambiguous binding produced a warning and left the description unchanged. A retry with both bindings available stored both local IDs.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages": "071cfb89510277dc01c183e603e5df60225c9a784eb7f8680d4ceb182dad771d"
+    }
+  },
+  {
+    "id": "clone-transfer",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "ceded6f150a7d209e6358fab18270d2518c954624dc0434d0a14e49c51039106",
+    "observed": "Clone and transfer tests checked profile admission on rule references and preserved allowed references.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/repository"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/packages": "071cfb89510277dc01c183e603e5df60225c9a784eb7f8680d4ceb182dad771d",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/repository": "9bf6cc4ef0346edcfb475b307d2205347325dd53f326a58c27552e93e3cf69c2"
+    }
+  },
+  {
+    "id": "transfer-first-step",
+    "attempt": 6,
+    "resolution": "Rechecked after the conversation source fixes, the step editor redesign and a rebase.",
+    "revision": "a1bdc0dc24fb4d70a00b0a3134cea8693bc5eb3e",
+    "digest": "ceded6f150a7d209e6358fab18270d2518c954624dc0434d0a14e49c51039106",
+    "observed": "Transfer remapped the recorded step and retained the session and family. Resolver tests separately checked the start-step exemption.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/repository",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/repository": "9bf6cc4ef0346edcfb475b307d2205347325dd53f326a58c27552e93e3cf69c2",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr3/orchestrator": "ec94872bd0c58f70dfadcd408547f2919298c2d6db87e517f4782de4ca876330"
+    }
   }
 ]
 ```

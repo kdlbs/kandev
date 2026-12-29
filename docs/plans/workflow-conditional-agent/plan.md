@@ -295,6 +295,16 @@ in its Verification section. Logs and captures live under
   directory and usage-history failures traced to `TMPDIR` and feature variables on
   this host. Three git-server web tests need the Docker socket, which this host
   does not grant.
+- Tasks 06 and 07 were checked together after another rebase. The orchestrator,
+  workflow and MCP suites passed, the repository tests also ran on PostgreSQL,
+  and 3,533 focused web tests passed. The desktop and phone browser specs for
+  the editor, the picker and the conditional agent journeys passed.
+- Those runs found defects that are now fixed: the add-move menu opened off
+  screen, the option search kept its old text, saving rejected a default-agent
+  source, and the instructions editor moved the controls below it while loading.
+  That movement made a phone tap miss twice before the editor reserved its height.
+- One desktop settings page exceeded its load limit on the busy host and passed
+  on a rerun. Logs and captures live in the sibling `pr3/` directory.
 
 ## Risks
 
