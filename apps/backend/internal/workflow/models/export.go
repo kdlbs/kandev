@@ -550,9 +550,9 @@ func validatePortableSessionTargets(steps []StepPortable) error {
 		if step.SessionTarget.StepPosition == nil {
 			return fmt.Errorf("step %q session target requires step_position", step.Name)
 		}
-		target := byPosition[*step.SessionTarget.StepPosition]
-		if target.AgentProfile == nil || target.SessionTarget != nil {
-			return fmt.Errorf("step %q session target must reference a direct-profile step", step.Name)
+		target, ok := byPosition[*step.SessionTarget.StepPosition]
+		if !ok || target.SessionTarget != nil {
+			return fmt.Errorf("step %q session target must reference a step that starts its own conversation", step.Name)
 		}
 	}
 	return nil

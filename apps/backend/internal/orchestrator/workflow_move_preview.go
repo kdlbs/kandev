@@ -391,13 +391,13 @@ func (s *Service) resolvePreviewWorkflowSessionTarget(
 	if err != nil {
 		return nil, "", err
 	}
-	session, err := s.resolveBoundSourceWorkflowSessionWithProfile(
+	session, profileID, err := s.resolveBoundSourceWorkflowSession(
 		ctx, taskID, step.WorkflowID, sourceStep, profileID,
 	)
-	if err != nil {
-		return nil, "", err
+	if err == nil && profileID == "" {
+		return s.resolvePreviewInitialWorkflowSession(ctx, taskID)
 	}
-	return session, profileID, nil
+	return session, profileID, err
 }
 
 // resolvePreviewInitialWorkflowSession is the read-only sibling of

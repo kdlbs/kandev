@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -44,12 +45,14 @@ func (r *Repository) commitSessionStateWrite(
 // empty so a later agent cannot take its place.
 func (r *Repository) recordWorkflowInitialAgentTx(ctx context.Context, tx *sqlx.Tx, sessionID string) error {
 	var taskID, stepID, taskMetadata, sessionMetadata, profileSnapshot string
+	var routeGeneration int64
 	err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT t.id, COALESCE(t.workflow_step_id, ''), COALESCE(t.metadata, ''),
-		       COALESCE(ts.metadata, ''), COALESCE(ts.agent_profile_snapshot, '')
+		       COALESCE(ts.metadata, ''), COALESCE(ts.agent_profile_snapshot, ''),
+		       COALESCE(ts.route_generation, 0)
 		FROM task_sessions ts JOIN tasks t ON t.id = ts.task_id
 		WHERE ts.id = ?
-	`), sessionID).Scan(&taskID, &stepID, &taskMetadata, &sessionMetadata, &profileSnapshot)
+	`), sessionID).Scan(&taskID, &stepID, &taskMetadata, &sessionMetadata, &profileSnapshot, &routeGeneration)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -70,6 +73,10 @@ func (r *Repository) recordWorkflowInitialAgentTx(ctx context.Context, tx *sqlx.
 		return err
 	}
 	family, _ := session.AgentProfileSnapshot["agent_name"].(string)
+	// A routed session's snapshot describes the candidate that Dynamic picked.
+	if routeGeneration > 0 {
+		family = agents.DynamicAgentID
+	}
 	return r.setWorkflowInitialAgentTx(ctx, tx, taskID, models.WorkflowInitialAgent{AgentName: family, WorkflowStepID: stepID})
 }
 

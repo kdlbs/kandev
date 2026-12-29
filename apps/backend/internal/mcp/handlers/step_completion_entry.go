@@ -178,7 +178,13 @@ func (h *Handlers) workflowStepRequiresSessionOwner(ctx context.Context, task *m
 	if err != nil || response == nil || response.Step == nil {
 		return true
 	}
-	return response.Step.HasOnEnterAction("select_agent_profile") || response.Step.AgentProfileID != "" || response.Step.SessionTarget != nil
+	if response.Step.AgentProfileID != "" || response.Step.SessionTarget != nil {
+		return true
+	}
+	// Agent rules select nothing on the step where the first agent ran, so that
+	// step keeps the default conversation and has no routed owner.
+	initial, known := models.LoadWorkflowInitialAgent(task.Metadata)
+	return known && initial.WorkflowStepID != task.WorkflowStepID && response.Step.HasOnEnterAction("select_agent_profile")
 }
 
 func (h *Handlers) stepCompletionLaunchStep(

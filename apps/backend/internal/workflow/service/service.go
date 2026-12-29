@@ -1075,8 +1075,8 @@ func validateWorkflowSessionTargets(steps []*models.WorkflowStep) error {
 		if source.Position >= step.Position {
 			return fmt.Errorf("step %q session target source %q must be earlier", step.Name, source.Name)
 		}
-		if source.AgentProfileID == "" || source.SessionTarget != nil {
-			return fmt.Errorf("step %q session target source %q must use a direct agent profile", step.Name, source.Name)
+		if source.SessionTarget != nil {
+			return fmt.Errorf("step %q session target source %q must not continue another conversation", step.Name, source.Name)
 		}
 	}
 	return nil

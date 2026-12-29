@@ -137,9 +137,12 @@ func (s *Service) resolveSourceWorkflowSessionTargetWithTask(
 	if err != nil {
 		return workflowSessionTargetResolution{}, err
 	}
-	session, err := s.resolveBoundSourceWorkflowSessionWithProfile(
+	session, profileID, err := s.resolveBoundSourceWorkflowSession(
 		ctx, taskID, step.WorkflowID, sourceStep, profileID,
 	)
+	if err == nil && profileID == "" {
+		session, profileID, err = s.resolveInitialWorkflowSession(ctx, taskID)
+	}
 	if err != nil {
 		return workflowSessionTargetResolution{}, err
 	}
@@ -156,8 +159,8 @@ func validateWorkflowSessionTargetSource(destination, source *wfmodels.WorkflowS
 	if source.Position >= destination.Position {
 		return fmt.Errorf("session target source step %q is not earlier than destination step %q", source.ID, destination.ID)
 	}
-	if source.AgentProfileID == "" || source.SessionTarget != nil {
-		return fmt.Errorf("session target source step %q must use a direct agent profile", source.ID)
+	if source.SessionTarget != nil {
+		return fmt.Errorf("session target source step %q must not continue another conversation", source.ID)
 	}
 	return nil
 }
@@ -174,36 +177,44 @@ func (s *Service) resolveWorkflowSessionTargetProfile(
 	return s.resolveStepAgentProfileForTaskID(ctx, taskID, sourceStep)
 }
 
-func (s *Service) resolveBoundSourceWorkflowSessionWithProfile(
+// resolveBoundSourceWorkflowSession returns the conversation the source step
+// used and the profile it runs with. A source with a fixed profile matches only
+// that profile. Other sources take the profile of the conversation they used,
+// because the task decides it. effectiveProfileID applies when the source step
+// has no usable binding.
+func (s *Service) resolveBoundSourceWorkflowSession(
 	ctx context.Context,
 	taskID string,
 	workflowID string,
 	sourceStep *wfmodels.WorkflowStep,
 	effectiveProfileID string,
-) (*models.TaskSession, error) {
+) (*models.TaskSession, string, error) {
 	store, ok := s.repo.(workflowSessionBindingStore)
 	if !ok {
-		return nil, nil
+		return nil, effectiveProfileID, nil
 	}
 	binding, err := store.GetWorkflowSessionBinding(ctx, taskID, workflowSessionBindingTargetKey(sourceStep.ID))
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if binding == nil || binding.TaskID != taskID || binding.WorkflowID != workflowID ||
-		binding.AgentProfileID != effectiveProfileID || binding.SessionID == "" {
-		return nil, nil
+	if binding == nil || binding.TaskID != taskID || binding.WorkflowID != workflowID {
+		return nil, effectiveProfileID, nil
+	}
+	if sourceStep.AgentProfileID == "" {
+		effectiveProfileID = binding.AgentProfileID
+	}
+	if binding.AgentProfileID != effectiveProfileID || binding.SessionID == "" {
+		return nil, effectiveProfileID, nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, binding.SessionID)
 	if err != nil {
-		return nil, fmt.Errorf("load session target binding %q: %w", sourceStep.ID, err)
+		return nil, "", fmt.Errorf("load session target binding %q: %w", sourceStep.ID, err)
 	}
-	if session == nil || session.IsAdHoc() || session.TaskID != taskID || session.AgentProfileID != effectiveProfileID {
-		return nil, nil
+	if session == nil || session.IsAdHoc() || session.TaskID != taskID ||
+		session.AgentProfileID != effectiveProfileID || isTerminalSessionState(session.State) {
+		return nil, effectiveProfileID, nil
 	}
-	if isTerminalSessionState(session.State) {
-		return nil, nil
-	}
-	return session, nil
+	return session, effectiveProfileID, nil
 }
 
 func (s *Service) persistWorkflowSessionRoute(ctx context.Context, taskID string, route models.WorkflowSessionRoute) error {
@@ -760,11 +771,13 @@ func (s *Service) recordWorkflowSourceBinding(
 	if task == nil || (task.WorkflowStepID != "" && task.WorkflowStepID != step.ID) {
 		return nil
 	}
-	effectiveProfileID, err := s.resolveStepAgentProfileForTask(ctx, task, step)
-	if err != nil {
-		return err
+	profileID := session.AgentProfileID
+	if step.AgentProfileID != "" {
+		if profileID, err = s.resolveStepAgentProfileForTask(ctx, task, step); err != nil {
+			return err
+		}
 	}
-	if effectiveProfileID == "" {
+	if profileID == "" {
 		return nil
 	}
 	updatedAt := task.UpdatedAt
@@ -778,7 +791,7 @@ func (s *Service) recordWorkflowSourceBinding(
 		TaskID:         taskID,
 		TargetKey:      workflowSessionBindingTargetKey(step.ID),
 		WorkflowID:     step.WorkflowID,
-		AgentProfileID: effectiveProfileID,
+		AgentProfileID: profileID,
 		SessionID:      session.ID,
 		OperationID:    operationID,
 		UpdatedAt:      updatedAt,

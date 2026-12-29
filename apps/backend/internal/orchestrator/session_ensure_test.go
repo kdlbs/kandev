@@ -782,7 +782,8 @@ func TestEnsureSession_AutoStartFalsePreparesInsteadOfStarting(t *testing.T) {
 	now := time.Now().UTC()
 	stepGetter := newMockStepGetter()
 	stepGetter.steps["step-start"] = &wfmodels.WorkflowStep{
-		ID: "step-start",
+		ID:         "step-start",
+		WorkflowID: "wf1",
 		Events: wfmodels.StepEvents{
 			OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}},
 		},
@@ -847,9 +848,10 @@ func TestEnsureSession_AutoStartFalseNeverUpgradesPassthrough(t *testing.T) {
 	stepGetter := newMockStepGetter()
 	// A step WITHOUT auto_start_agent forces the prepare path, where the
 	// passthrough upgrade would otherwise fire.
-	stepGetter.steps["step-plain"] = &wfmodels.WorkflowStep{ID: "step-plain"}
+	stepGetter.steps["step-plain"] = &wfmodels.WorkflowStep{ID: "step-plain", WorkflowID: "wf1"}
 	stepGetter.steps["step-start"] = &wfmodels.WorkflowStep{
-		ID: "step-start",
+		ID:         "step-start",
+		WorkflowID: "wf1",
 		Events: wfmodels.StepEvents{
 			OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}},
 		},

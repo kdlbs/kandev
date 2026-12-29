@@ -114,3 +114,16 @@ func TestWorkflowInitialAgentStaysUnknown(t *testing.T) {
 		require.Empty(t, initialAgentOf(t, repo, "task").AgentName)
 	})
 }
+
+func TestWorkflowInitialAgentKeepsDynamicFamilyAfterRouting(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := t.Context()
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: "task", Title: "Dynamic", WorkflowStepID: "start"}))
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "session", TaskID: "task", State: models.TaskSessionStateStarting,
+		AgentProfileID: "dynamic-profile", ExecutionProfileID: "codex-profile", RouteGeneration: 1,
+		AgentProfileSnapshot: map[string]any{"agent_name": "codex"},
+	}))
+	require.NoError(t, repo.UpdateTaskSessionState(ctx, "session", models.TaskSessionStateRunning, ""))
+	require.Equal(t, models.WorkflowInitialAgent{AgentName: "dynamic", WorkflowStepID: "start"}, initialAgentOf(t, repo, "task"))
+}

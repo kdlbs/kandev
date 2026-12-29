@@ -49,7 +49,7 @@ func (s *Service) buildWorkflowMovePreviewStepAgent(
 		projection.HasSavedChoice = ok && (binding.Chosen || !s.ruleSelectsProfile(originalTask, destination))
 	}
 	if destination.SessionTarget != nil {
-		s.projectFollowedStepAgent(ctx, originalTask, profileTask, destination.SessionTarget, projection)
+		s.projectFollowedStepAgent(ctx, originalTask, profileTask, destination, projection)
 		return projection
 	}
 	if noWork, err := s.completingEntryKeepsCurrentSession(ctx, profileTask, destination); err == nil && noWork {
@@ -71,9 +71,10 @@ func (s *Service) buildWorkflowMovePreviewStepAgent(
 func (s *Service) projectFollowedStepAgent(
 	ctx context.Context,
 	originalTask, profileTask *models.Task,
-	target *wfmodels.WorkflowSessionTarget,
+	destination *wfmodels.WorkflowStep,
 	projection *WorkflowMovePreviewStepAgent,
 ) {
+	target := destination.SessionTarget
 	if target.Kind == wfmodels.WorkflowSessionTargetInitial {
 		projection.Mode = WorkflowStepAgentModeFollowsInitial
 		if _, profileID, err := s.resolvePreviewInitialWorkflowSession(ctx, originalTask.ID); err == nil {
@@ -88,7 +89,7 @@ func (s *Service) projectFollowedStepAgent(
 		return
 	}
 	projection.SourceStepName = strings.TrimSpace(sourceStep.Name)
-	if profileID, err := s.previewStepAgentProfile(ctx, sourceStep, profileTask, true); err == nil {
+	if _, profileID, err := s.resolvePreviewWorkflowSessionTarget(ctx, originalTask.ID, profileTask, destination); err == nil {
 		projection.EffectiveProfileID = profileID
 	}
 }
