@@ -16,6 +16,11 @@ import { isInputCapableSessionState } from "@/lib/utils/task-pending-input";
 import { isAbortError } from "@/lib/utils/abort-error";
 import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { resolveDefaultSessionId } from "@/lib/session/default-session";
+import {
+  getLastFocusedSessionId,
+  getUnconfirmedLastSessionId,
+} from "@/lib/session/last-focused-session";
+import { collectPhantomSessionIdsForEnv } from "./dockview-layout-restore";
 
 const debug = createDebugLogger("dockview:task-select");
 let taskSelectionSequence = 0;
@@ -24,6 +29,7 @@ export type SwitchToSessionFn = (
   taskId: string,
   sessionId: string,
   oldSessionId: string | null | undefined,
+  options?: { remember?: boolean },
 ) => void;
 
 type TaskSessionLoader = (
@@ -111,6 +117,14 @@ function getTaskSessionIds(state: AppState, taskId: string): string[] {
   return (state.taskSessionsByTask?.itemsByTaskId?.[taskId] ?? []).map((session) => session.id);
 }
 
+/** `sessionId` when the loaded list contains it. */
+export function listedSessionId(
+  sessions: TaskSession[],
+  sessionId: string | null | undefined,
+): string | null {
+  return sessions.find((session) => session.id === sessionId)?.id ?? null;
+}
+
 export function resolveLoadedSessionId(
   sessions: TaskSession[],
   preferredSessionId: string,
@@ -140,7 +154,7 @@ export function resolveTaskSessionId(args: {
  * Pick the session to re-open when the user navigates back to a task.
  *
  * Prefers the user's last-selected session (tracked per task in
- * `lastSessionByTaskId`) over `primarySessionId`, so opening a non-primary
+ * `lastSessionByTaskId` and kept across reloads) over `primarySessionId`, so opening a non-primary
  * tab then bouncing through another task does not silently snap the user
  * back to primary. Falls back to `primarySessionId` when the remembered
  * session is unknown / missing an env mapping (e.g. it was deleted), OR
@@ -166,7 +180,7 @@ export function resolvePreferredSessionId(args: {
   const taskSessions = Object.values(taskSessionsById).filter(
     (session) => session.task_id === taskId,
   );
-  const last = lastSessionByTaskId[taskId];
+  const last = getLastFocusedSessionId(taskId, lastSessionByTaskId);
   const lastTaskId = last ? taskSessionsById[last]?.task_id : undefined;
   const remembered =
     last && environmentIdBySessionId[last] && (!lastTaskId || lastTaskId === taskId) ? last : null;
@@ -175,9 +189,9 @@ export function resolvePreferredSessionId(args: {
 
 export function buildSwitchToSession(
   store: StoreApi<AppState>,
-  setActiveSession: (taskId: string, sessionId: string) => void,
+  setActiveSession: (taskId: string, sessionId: string, options?: { remember?: boolean }) => void,
 ): SwitchToSessionFn {
-  return (taskId, sessionId, oldSessionId) => {
+  return (taskId, sessionId, oldSessionId, options) => {
     const state = store.getState();
     const oldEnvId = oldSessionId ? (state.environmentIdBySessionId[oldSessionId] ?? null) : null;
     const newEnvId = state.environmentIdBySessionId[sessionId] ?? null;
@@ -191,9 +205,15 @@ export function buildSwitchToSession(
         path: newEnvId ? "performLayoutSwitch" : "releaseToDefault",
       });
     }
-    setActiveSession(taskId, sessionId);
+    if (options) setActiveSession(taskId, sessionId, options);
+    else setActiveSession(taskId, sessionId);
     if (newEnvId) {
-      performLayoutSwitch(oldEnvId, newEnvId, sessionId, getTaskSessionIds(state, taskId));
+      performLayoutSwitch(oldEnvId, newEnvId, sessionId, getTaskSessionIds(state, taskId), {
+        sessionListRestoreState: {
+          loaded: state.taskSessionsByTask?.loadedByTaskId?.[taskId] ?? false,
+          knownForeignSessionIds: collectPhantomSessionIdsForEnv(state, newEnvId),
+        },
+      });
       return;
     }
     // The new session's task_environment_id has not been loaded into the store
@@ -366,6 +386,8 @@ function selectArchivedTaskWithLayout(runtime: TaskSelectionRuntime): void {
     .then((sessions) => {
       if (selectionGuard.wasSuperseded() || pendingOwnerHandled()) return;
       const currentState = store.getState();
+      const ownedSessions = sessions.filter((session) => session.task_id === taskId);
+      // Without a primary, the stored session must be listed, then follow its replacement.
       const rememberedSessionId = task.primarySessionId
         ? resolvePreferredSessionId({
             taskId,
@@ -374,8 +396,13 @@ function selectArchivedTaskWithLayout(runtime: TaskSelectionRuntime): void {
             environmentIdBySessionId: currentState.environmentIdBySessionId,
             taskSessionsById: currentState.taskSessions.items,
           })
-        : "";
-      const ownedSessions = sessions.filter((session) => session.task_id === taskId);
+        : resolveDefaultSessionId(
+            ownedSessions,
+            listedSessionId(
+              ownedSessions,
+              getLastFocusedSessionId(taskId, currentState.tasks.lastSessionByTaskId),
+            ),
+          );
       const existingSession =
         ownedSessions.find((session) => session.id === rememberedSessionId) ??
         ownedSessions.find((session) => session.id === task.primarySessionId) ??
@@ -417,21 +444,34 @@ function selectTaskWithPrimarySession(runtime: TaskSelectionRuntime): void {
     environmentIdBySessionId: state.environmentIdBySessionId,
     taskSessionsById: state.taskSessions.items,
   });
-  if (state.environmentIdBySessionId[targetSessionId] && !taskPendingAction) {
+  const unconfirmedSessionId = getUnconfirmedLastSessionId(
+    taskId,
+    state.tasks.lastSessionByTaskId,
+    state.environmentIdBySessionId,
+  );
+  if (
+    state.environmentIdBySessionId[targetSessionId] &&
+    !taskPendingAction &&
+    !unconfirmedSessionId
+  ) {
     selectionGuard.dispose();
     switchToSession(taskId, targetSessionId, oldSessionId);
     void loadTaskSessionsForTask(taskId).catch(() => undefined);
     navigateToTask(taskId, targetSessionId === task.primarySessionId ? undefined : targetSessionId);
     return;
   }
+  // A deliberate session selection advances the navigation revision; replacing the old session does not.
+  const navigationRevision = store.getState().taskRemoval.navigationRevision;
+  const superseded = () => store.getState().taskRemoval.navigationRevision !== navigationRevision;
   void loadTaskSessionsForSelection(params, !!taskPendingAction)
     .then((sessions) => {
       if (selectionGuard.wasSuperseded()) return;
       if (pendingOwnerHandled()) return;
+      if (superseded()) return;
       const currentOldSessionId = store.getState().tasks.activeSessionId;
       const resolvedSessionId = resolveTaskSessionId({
         sessions,
-        preferredSessionId: targetSessionId,
+        preferredSessionId: listedSessionId(sessions, unconfirmedSessionId) ?? targetSessionId,
         taskPendingAction,
       });
       if (!resolvedSessionId) return openWithoutSession();
@@ -445,8 +485,11 @@ function selectTaskWithPrimarySession(runtime: TaskSelectionRuntime): void {
       if (isAbortError(error)) return;
       if (selectionGuard.wasSuperseded()) return;
       if (pendingOwnerHandled()) return;
+      if (superseded()) return;
       if (taskPendingAction) return openWithoutSession();
-      switchToSession(taskId, targetSessionId, store.getState().tasks.activeSessionId);
+      switchToSession(taskId, targetSessionId, store.getState().tasks.activeSessionId, {
+        remember: false,
+      });
       navigateToTask(
         taskId,
         targetSessionId === task.primarySessionId ? undefined : targetSessionId,
@@ -472,7 +515,11 @@ function selectTaskWithoutPrimarySession(runtime: TaskSelectionRuntime): void {
       const currentOldSessionId = store.getState().tasks.activeSessionId;
       const sessionId = resolveTaskSessionId({
         sessions,
-        preferredSessionId: "",
+        preferredSessionId:
+          listedSessionId(
+            sessions,
+            getLastFocusedSessionId(taskId, store.getState().tasks.lastSessionByTaskId),
+          ) ?? "",
         taskPendingAction,
       });
       if (sessionId) {

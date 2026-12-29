@@ -544,6 +544,26 @@ func (s *Service) CompleteTurn(ctx context.Context, turnID string) error {
 	return s.completeTurn(ctx, turnID, nil, "")
 }
 
+// MarkTurnLifecycleOnlyAndComplete closes a prompt held before provider
+// admission so it cannot own workflow completion or workflow waits.
+func (s *Service) MarkTurnLifecycleOnlyAndComplete(ctx context.Context, sessionID, turnID, reason string) error {
+	closer, ok := s.turns.(interface {
+		MarkTurnLifecycleOnlyAndComplete(context.Context, string, string, string) (bool, error)
+	})
+	if !ok {
+		return fmt.Errorf("turn repository cannot close held workflow turns")
+	}
+	updated, err := closer.MarkTurnLifecycleOnlyAndComplete(ctx, sessionID, turnID, reason)
+	if err != nil {
+		return err
+	}
+	if !updated {
+		return fmt.Errorf("held workflow turn %q was not found in session %q", turnID, sessionID)
+	}
+	s.finishAbandonedTurn(ctx, turnID)
+	return nil
+}
+
 // CompleteTurnWithConfigurationResult publishes an ephemeral command receipt
 // beside the live completion without adding it to turn storage.
 func (s *Service) CompleteTurnWithConfigurationResult(
@@ -1303,6 +1323,13 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	}
 	if err := s.projectInheritedLocalTaskWorkspace(ctx, session, taskEnv, info); err != nil {
 		return nil, err
+	}
+
+	if !isAgentProject && info.ExecutorType == string(models.ExecutorTypeWorktree) {
+		if path, layout, ok := models.ResolveNativeWorkspace(session, taskEnv); ok {
+			info.WorkspacePath, info.WorkspaceLayout = path, layout
+			info.NativeWorkspaceSelected = true
+		}
 	}
 
 	return info, nil

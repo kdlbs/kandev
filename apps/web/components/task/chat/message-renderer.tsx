@@ -272,6 +272,13 @@ const adapters: MessageAdapter[] = [
   },
   {
     matches: (comment) =>
+      comment.type === "status" &&
+      (comment.metadata as { kind?: unknown } | undefined)?.kind ===
+        "session_restored_delivery_record_replaced",
+    render: () => <SessionRecoveryNotice messageKey="task:sessionRestoredDeliveryRecordReplaced" />,
+  },
+  {
+    matches: (comment) =>
       comment.type !== "tool_execute" && Boolean(payloadRetentionMarker(comment.metadata)),
     render: (comment) => <ToolPayloadRemovedMessage comment={comment} />,
   },

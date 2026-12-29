@@ -9,11 +9,10 @@ requirements:
 
 # Native UI-only package lifecycle
 
-Plugins owns the installed artifact and eligibility. Apply the
-[replacement boundaries](../../../decisions/2026-12-25-plugin-replacement-boundaries.md)
-and [trusted recovery model](trusted-recovery.md). The following additions
-are proposed. Existing managed startup, theme review and static web app policy
-stay separate.
+Plugins owns the installed artifact and eligibility. The browser trial
+requires explicit operator trust for the exact artifact. An unavailable
+contribution falls back to the native view. Managed startup, theme review
+and static web app policy each retain their existing admission paths.
 
 ## REQ-PLUGINS-UI-ONLY-001 · Format and compatibility
 

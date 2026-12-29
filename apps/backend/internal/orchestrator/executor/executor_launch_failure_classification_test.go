@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/registry"
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -788,5 +789,16 @@ func TestBootstrapFailureSuccessorFenceAfterFinalOwnershipRead(t *testing.T) {
 				t.Fatalf("successor error = %+v, found=%t; stale failure replaced it", current, found)
 			}
 		})
+	}
+}
+
+func TestBuildLastAgentErrorNamesDamagedDeliveryRecord(t *testing.T) {
+	exec := &Executor{}
+	launchErr := fmt.Errorf("failed to create execution: %w", agentruntime.ErrDeliveryJournalDamaged)
+
+	errorValue := exec.buildLastAgentError(context.Background(), "task-1", "", launchErr)
+
+	if len(errorValue.Causes) != 1 || errorValue.Causes[0].Code != models.AgentErrorCauseCodeDeliveryRecordDamaged {
+		t.Fatalf("launch causes = %+v, want damaged delivery record", errorValue.Causes)
 	}
 }

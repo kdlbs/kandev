@@ -32,6 +32,9 @@ func (c *fakeCommitter) CommitOpenCodePluginObservation(_ context.Context, admis
 	if c.err != nil {
 		return nil, c.err
 	}
+	if admission.Check != nil && !admission.Check() {
+		return nil, ErrAdmissionRevoked
+	}
 	c.admissions = append(c.admissions, admission)
 	return nil, nil
 }

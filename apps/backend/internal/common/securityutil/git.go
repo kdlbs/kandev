@@ -4,17 +4,18 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // validBranchNameRegex matches safe git branch names.
-// Allows alphanumeric, hyphens, underscores, slashes, and dots.
+// Allows Unicode letters and marks, ASCII digits, hyphens, underscores, slashes, and dots.
 // Disallows: spaces, shell metacharacters, and control characters.
-var validBranchNameRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/-]*$`)
+var validBranchNameRegex = regexp.MustCompile(`^[\p{L}0-9][\p{L}\p{M}0-9._/-]*$`)
 
 // IsValidBranchName validates that a branch name is safe to use in git commands.
 // Returns true if the branch name:
 // - Is not empty and under 256 characters
-// - Matches the alphanumeric pattern with safe special chars
+// - Matches the Unicode letter and mark pattern with safe special chars
 // - Does not contain ".." (path traversal prevention)
 // - Does not end with ".lock" (git internal file)
 func IsValidBranchName(branch string) bool {
@@ -29,7 +30,14 @@ func IsValidBranchName(branch string) bool {
 	if strings.HasSuffix(branch, ".lock") {
 		return false
 	}
-	return validBranchNameRegex.MatchString(branch)
+	return validBranchNameRegex.MatchString(branch) && !ContainsInvisibleGitRefCharacters(branch)
+}
+
+// ContainsInvisibleGitRefCharacters rejects Unicode characters that conceal ref identity.
+func ContainsInvisibleGitRefCharacters(ref string) bool {
+	return strings.IndexFunc(ref, func(r rune) bool {
+		return unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+	}) >= 0
 }
 
 // IsValidBaseBranchRef validates a base-branch ref using the IsValidBranchName

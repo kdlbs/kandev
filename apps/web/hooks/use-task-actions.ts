@@ -12,6 +12,7 @@ type MovePayload = {
   workflow_step_id: string;
   position?: number;
   entry_options?: WorkflowMoveEntryOptions;
+  step_agent_profile_id?: string;
 };
 
 export type TaskActionOptions = {

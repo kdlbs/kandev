@@ -19,6 +19,9 @@ type workspaceRetentionReader interface {
 // Provider stops can destroy the only copy of a workspace. Standalone stops
 // terminate local processes without removing the checkout.
 func (m *Manager) stopWorkspaceRuntime(ctx context.Context, backend ExecutorBackend, instance *ExecutorInstance, force bool) error {
+	if standalone, ok := backend.(*StandaloneExecutor); ok && instance.resumeWorkspaceStop != nil {
+		return standalone.stopWorkspaceForResume(ctx, instance)
+	}
 	// An admitted stop must finish disposal even after the requesting client leaves.
 	if ctx.Err() != nil {
 		var cancel context.CancelFunc

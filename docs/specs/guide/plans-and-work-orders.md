@@ -40,7 +40,7 @@ Keep `docs/plans/**` to UTF-8 text, at most 1 MiB (1,048,576 bytes) per
 file. Use Markdown summaries and Mermaid source, not images (including SVG),
 recordings, archives, binaries or embedded base64. Keep raw logs and traces
 in temporary storage or CI artifacts. Retain private proof under
-`~/.cache/kdev-control/runs/`. Stage sanitized captures for publication in
+the [temporary files folder](../../../TOOLING-GUIDANCE.md#temporary-files). Stage sanitized captures for publication in
 ignored `apps/web/.pr-assets/` and use the [PR skill](../../../.agents/skills/pr/SKILL.md)
 to publish native GitHub attachments. Link evidence rather than copying it.
 
@@ -68,7 +68,7 @@ and continuation rules](../../../.agents/skills/planner-orchestration/SKILL.md#c
 Legacy orders remain readable with unknown evidence. A versioned order
 requires verified prerequisites. The latest passing attempt must provide a
 `sha256` map keyed by each evidence and capture path. Use nonempty files
-inside the repository or `~/.cache/kdev-control/runs/` without symlinks. Validate the selected package again
+inside the repository or that folder, without symlinks. Validate the selected package again
 after updating proof, scope or dependencies.
 
 Assign each required scenario once to the order that can observe the effect.

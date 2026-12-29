@@ -2,7 +2,7 @@ export type TaskLinkOptions = {
   layout?: string;
   sessionId?: string;
   /** Workbench panel the task page should open once its layout is ready. */
-  panel?: "task-graph";
+  panel?: "task-graph" | "workflow-usage";
   searchParams?: URLSearchParams;
 };
 

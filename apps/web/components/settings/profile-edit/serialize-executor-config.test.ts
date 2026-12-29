@@ -32,6 +32,8 @@ function form(overrides: Partial<ExecutorProfileConfigForm> = {}): ExecutorProfi
     primaryNetwork: "",
     primaryGwPriority: "",
     additionalNetworks: [],
+    dockerMemoryLimit: "",
+    dockerMemoryLimitDirty: false,
     dockerTmpSize: "",
     dockerTmpSizeDirty: false,
     dockerLogMaxSize: "",
@@ -380,6 +382,8 @@ describe("buildSaveConfig docker storage limits", () => {
       const config = buildSaveConfig(
         {
           ...form({ isDocker: true, isLocalDocker }),
+          dockerMemoryLimit: " 10g ",
+          dockerMemoryLimitDirty: true,
           dockerTmpSize: " 2g ",
           dockerTmpSizeDirty: true,
           dockerLogMaxSize: " 100m ",
@@ -391,6 +395,7 @@ describe("buildSaveConfig docker storage limits", () => {
       );
 
       expect(config).toMatchObject({
+        docker_memory_limit: "10g",
         docker_tmp_size: "2g",
         docker_log_max_size: "100m",
         docker_log_max_files: "3",
@@ -403,6 +408,8 @@ describe("buildSaveConfig docker storage limits", () => {
     const config = buildSaveConfig(
       {
         ...form({ isDocker: true }),
+        dockerMemoryLimit: " ",
+        dockerMemoryLimitDirty: true,
         dockerTmpSize: " ",
         dockerTmpSizeDirty: true,
         dockerLogMaxSize: " 100m ",
@@ -411,6 +418,7 @@ describe("buildSaveConfig docker storage limits", () => {
         dockerLogMaxFilesDirty: true,
       } as ExecutorProfileConfigForm,
       {
+        docker_memory_limit: "8g",
         docker_tmp_size: "2g",
         docker_log_max_size: "50m",
         docker_log_max_files: "5",
@@ -425,17 +433,21 @@ describe("buildSaveConfig docker storage limits", () => {
     const config = buildSaveConfig(
       {
         ...form({ isDocker: false }),
+        dockerMemoryLimit: "10g",
+        dockerMemoryLimitDirty: true,
         dockerTmpSize: "4g",
         dockerLogMaxSize: "200m",
         dockerLogMaxFiles: "7",
       } as ExecutorProfileConfigForm,
       {
+        docker_memory_limit: "8g",
         docker_tmp_size: "2g",
         docker_log_max_size: "50m",
         docker_log_max_files: "5",
       },
     );
 
+    expect(config.docker_memory_limit).toBeUndefined();
     expect(config.docker_tmp_size).toBeUndefined();
     expect(config.docker_log_max_size).toBeUndefined();
     expect(config.docker_log_max_files).toBeUndefined();

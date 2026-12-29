@@ -1,17 +1,12 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useWorkflowMoveSubmit } from "./use-workflow-move-submit";
+import { useStepMoveForm } from "./use-step-move-form";
+import type { DisclosureMove } from "./workflow-step-disclosure";
+import { WorkflowMoveError } from "./workflow-move-error";
 import { StepDisclosureRowActions } from "./workflow-step-disclosure-actions";
-import {
-  WorkflowMoveOptionsFields,
-  useWorkflowMoveOptionsForm,
-  workflowMoveOptionsPayload,
-} from "./workflow-move-options";
+import { WorkflowMoveOptionsFields, draftedAgentRejected } from "./workflow-move-options";
 import { CompactWorkflowMovePreview } from "./workflow-move-preview";
-import { useWorkflowMovePreview } from "@/hooks/domains/kanban/use-workflow-move-preview";
-import { useWorkflowMovePreviewRevision } from "@/hooks/domains/kanban/use-workflow-move-preview-revision";
-import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
 
 type StepDisclosureMoveControlsProps = {
   heading: ReactNode;
@@ -22,7 +17,8 @@ type StepDisclosureMoveControlsProps = {
   movePending: boolean;
   isTouchSurface: boolean;
   previewEnabled: boolean;
-  onMove: (stepId: string, entryOptions?: WorkflowMoveEntryOptions) => Promise<boolean>;
+  onMove: DisclosureMove;
+  onPickerOpenChange?: (open: boolean) => void;
 };
 
 export function StepDisclosureMoveControls({
@@ -35,21 +31,23 @@ export function StepDisclosureMoveControls({
   isTouchSurface,
   previewEnabled,
   onMove,
+  onPickerOpenChange,
 }: StepDisclosureMoveControlsProps) {
   const [showOptions, setShowOptions] = useState(false);
-  const { draft, patchDraft } = useWorkflowMoveOptionsForm();
-  const entryOptions = workflowMoveOptionsPayload(draft);
-  const submission = useWorkflowMoveSubmit(movePending, () => onMove(stepId, entryOptions));
-  const invalidationKey = useWorkflowMovePreviewRevision(taskId, workflowId, stepId);
-  const previewState = useWorkflowMovePreview({
+  const { draft, editDraft, discardDraft, previewState, submission } = useStepMoveForm({
     taskId,
     workflowId,
-    workflowStepId: stepId,
-    entryOptions,
-    enabled: previewEnabled,
-    invalidationKey,
+    stepId,
+    isMoving: movePending,
+    previewEnabled,
+    onMove,
   });
   const buttonSizeClass = isTouchSurface ? "h-11" : "h-7 [@media(pointer:coarse)]:h-11";
+
+  const toggleOptions = () => {
+    if (showOptions) discardDraft();
+    setShowOptions(!showOptions);
+  };
 
   return (
     <>
@@ -61,7 +59,7 @@ export function StepDisclosureMoveControls({
           movePending={submission.busy}
           showOptions={showOptions}
           buttonSizeClass={buttonSizeClass}
-          onToggleOptions={() => setShowOptions((value) => !value)}
+          onToggleOptions={toggleOptions}
           onSubmit={submission.submit}
         />
       </div>
@@ -70,6 +68,13 @@ export function StepDisclosureMoveControls({
         isTouchSurface={isTouchSurface}
         expanded={showOptions}
       />
+      {!draftedAgentRejected(draft, submission.error) && (
+        <WorkflowMoveError
+          error={submission.error}
+          isTouchSurface={isTouchSurface}
+          className="pl-4"
+        />
+      )}
       {showOptions && (
         <div
           className="pb-1 pl-4 pr-1"
@@ -79,9 +84,13 @@ export function StepDisclosureMoveControls({
         >
           <WorkflowMoveOptionsFields
             draft={draft}
-            onDraftChange={patchDraft}
+            onDraftChange={editDraft}
             isTouchSurface={isTouchSurface}
             instructionsRows={3}
+            taskId={taskId}
+            previewState={previewState}
+            moveError={submission.error}
+            onPickerOpenChange={onPickerOpenChange}
           />
         </div>
       )}

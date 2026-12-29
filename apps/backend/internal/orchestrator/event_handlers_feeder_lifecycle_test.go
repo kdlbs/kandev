@@ -31,6 +31,10 @@ func (r *manualMoveFeederPullRecorder) ReconcileFeederPulls(ctx context.Context,
 	return nil
 }
 
+func (r *manualMoveFeederPullRecorder) AdmitUnblockedTask(context.Context, string) (bool, error) {
+	return true, nil
+}
+
 type unexpectedStepError struct {
 	got  string
 	want string

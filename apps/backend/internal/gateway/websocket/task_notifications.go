@@ -107,6 +107,7 @@ func RegisterTaskNotifications(ctx context.Context, eventBus bus.EventBus, hub *
 	b.subscribe(eventBus, events.SessionPendingActionChanged, ws.ActionSessionPendingActionChanged)
 	b.subscribe(eventBus, events.TaskStatusSummaryUpdated, ws.ActionTaskStatusSummaryUpdated)
 	b.subscribeOrderedMessageEvents(eventBus)
+	b.subscribeTaskUsageWrites(eventBus)
 	b.subscribe(eventBus, events.AgentctlStarting, ws.ActionSessionAgentctlStarting)
 	b.subscribe(eventBus, events.AgentctlReady, ws.ActionSessionAgentctlReady)
 	b.subscribe(eventBus, events.AgentctlError, ws.ActionSessionAgentctlError)
@@ -204,6 +205,11 @@ func (b *TaskEventBroadcaster) subscribeWithResolver(
 		b.logger.Error("failed to subscribe to events", zap.String("subject", subject), zap.Error(err))
 		return
 	}
+	b.keepSubscription(sub)
+}
+
+// keepSubscription records sub for Close, or drops it if already closed.
+func (b *TaskEventBroadcaster) keepSubscription(sub bus.Subscription) {
 	b.closeMu.Lock()
 	if b.closed {
 		b.closeMu.Unlock()
@@ -217,6 +223,10 @@ func (b *TaskEventBroadcaster) subscribeWithResolver(
 }
 
 func (b *TaskEventBroadcaster) broadcastEvent(ctx context.Context, event *bus.Event, action string) error {
+	// The usage notice follows the event it was derived from.
+	if changesTaskUsage(action, event.Data) {
+		defer b.notifyTaskUsage(event.Data)
+	}
 	msg, err := ws.NewNotification(action, publicTaskEventPayload(action, event.Data))
 	if err != nil {
 		b.logger.Error("failed to build websocket notification", zap.String("action", action), zap.Error(err))

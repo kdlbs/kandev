@@ -642,3 +642,14 @@ describe("filterVisibleMessages shared visible-type manifest", () => {
     expect(filterVisibleMessages([message], new Set<string>(), new Set<string>())).toEqual([]);
   });
 });
+
+describe("startup retry round boot rows", () => {
+  it("hides only the failed launch of a round", () => {
+    const failedTry = bootMessage(BEFORE, { startup_round_attempt: true, status: "failed" });
+    const restored = bootMessage(AFTER, { startup_round_attempt: true });
+
+    const visible = filterVisibleMessages([failedTry, restored], new Set(), new Set());
+
+    expect(visible).toEqual([restored]);
+  });
+});

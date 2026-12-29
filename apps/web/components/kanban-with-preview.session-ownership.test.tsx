@@ -1,3 +1,4 @@
+import { getStoredLastSession, setStoredLastSession } from "@/lib/local-storage";
 import { useLayoutEffect } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -178,6 +179,7 @@ beforeEach(() => {
     );
   });
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState({}, "", "/");
 });
 afterEach(() => {
@@ -186,6 +188,7 @@ afterEach(() => {
   setWebSocketClient(null);
   restoreViewportGetters();
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState({}, "", "/");
 });
 
@@ -283,6 +286,19 @@ it.each([false, true])(
   },
   15_000,
 );
+
+// @covers AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.1
+it("opens the stored last focused session without replacing it", async () => {
+  setStoredLastSession("alpha", ALPHA_SECONDARY);
+  vi.mocked(listTaskSessions).mockResolvedValue(
+    previewMembership("alpha", [ALPHA_SESSION, ALPHA_SECONDARY]),
+  );
+  transport.request.mockResolvedValue({});
+  const getStore = mountPreview();
+
+  await waitFor(() => expect(getStore().getState().tasks.activeSessionId).toBe(ALPHA_SECONDARY));
+  expect(getStoredLastSession("alpha")).toBe(ALPHA_SECONDARY);
+}, 15_000);
 
 // @covers AC-UI-TASK-NAVIGATION-RESPONSIVENESS-001.8
 it("restores the actual non-primary Preview transcript after task removal fails", async () => {

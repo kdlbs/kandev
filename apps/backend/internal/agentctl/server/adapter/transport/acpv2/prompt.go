@@ -225,6 +225,7 @@ func (a *Adapter) beginPrompt(
 		return nil, nil, fmt.Errorf("%w: ACP v2 interaction scope became active during prompt preparation", streams.ErrPromptAdmissionDeferred)
 	}
 	a.retireInteractionScopeLocked("prompt_started")
+	a.unblockChildScopesLocked()
 	a.turn = turn
 	a.state.unsolicitedRunning = false
 	a.state.unsolicitedActivity = false
@@ -370,6 +371,7 @@ func (a *Adapter) CancelWithEvidence(ctx context.Context) (bool, error) {
 	a.mu.Lock()
 	turn := a.turn
 	scope := a.scope
+	a.blockChildScopesLocked()
 	a.mu.Unlock()
 	if turn == nil {
 		accepted, attempted, err := a.cancelScheduledPlugin(ctx, scope)

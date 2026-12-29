@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppStore } from "@/components/state-provider";
+import { usePendingUsageRefresh } from "./use-pending-usage-refresh";
 import {
   getSessionUsageTotals,
   getSessionUsageTurn,
@@ -14,6 +15,8 @@ type UsageSummaryState = {
   key: string;
   totals: SessionUsageTotals | null;
   latestTurn: UsageTurn | null;
+  /** Recent turns, newest first. */
+  turns: UsageTurn[];
   loading: boolean;
   error: boolean;
 };
@@ -30,6 +33,7 @@ const emptySummary = (key: string): UsageSummaryState => ({
   key,
   totals: null,
   latestTurn: null,
+  turns: [],
   loading: false,
   error: false,
 });
@@ -38,6 +42,7 @@ export function useConversationUsage(
   taskId: string | null,
   sessionId: string | null,
   detailActive = true,
+  viewOpen = false,
 ) {
   const connectionStatus = useAppStore((state) => state.connection.status);
   const invalidation = useAppStore((state) =>
@@ -68,6 +73,7 @@ export function useConversationUsage(
         key: requestKey,
         totals,
         latestTurn: latestUsageTurn(page.turns) ?? null,
+        turns: page.turns,
         loading: false,
         error: false,
       });
@@ -108,6 +114,9 @@ export function useConversationUsage(
   );
 
   const currentSummary = summary.key === key ? summary : emptySummary(key);
+  const awaitingPublication =
+    currentSummary.totals?.display?.pending === true && !currentSummary.error;
+  usePendingUsageRefresh(viewOpen && awaitingPublication, refresh);
   const currentDetail = detail?.key === key ? detail : null;
   return {
     ...currentSummary,

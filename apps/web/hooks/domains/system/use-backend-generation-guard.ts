@@ -3,7 +3,10 @@
 import { useEffect, useRef } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { fetchSystemInfo } from "@/lib/api/domains/system-api";
-import { signalBackendReloadRequired } from "@/lib/platform/backend-reload-coordinator";
+import {
+  signalBackendReloadRequired,
+  tryAutomaticBackendReload,
+} from "@/lib/platform/backend-reload-coordinator";
 import { readBootPayload } from "@/src/boot-payload";
 
 /**
@@ -40,6 +43,7 @@ export function useBackendGenerationGuard(): void {
         const liveBootId = info.boot_id?.trim();
         if (!pageBootId || !liveBootId || pageBootId === liveBootId) return;
         signalBackendReloadRequired("boot_id_changed");
+        tryAutomaticBackendReload();
       })
       .catch(() => {
         // A failed request does not prove that the backend generation changed.

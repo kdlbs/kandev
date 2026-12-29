@@ -1693,6 +1693,21 @@ func (m *Manager) CancelAgentBySessionID(ctx context.Context, sessionID string) 
 	return m.CancelAgent(ctx, execution.ID)
 }
 
+// BlockBackgroundRequestsBySessionID applies a stop to the background subagents
+// of a session that has no foreground turn. It does not cancel the agent.
+func (m *Manager) BlockBackgroundRequestsBySessionID(ctx context.Context, sessionID string) error {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists || execution.PassthroughProcessID != "" {
+		return nil
+	}
+	client, release := execution.AcquireAgentCtlClient()
+	if client == nil {
+		return nil
+	}
+	defer release()
+	return client.BlockBackgroundRequests(ctx)
+}
+
 // StopAgent stops an agent execution
 func (m *Manager) StopAgent(ctx context.Context, executionID string, force bool) error {
 	return m.StopAgentWithReason(ctx, executionID, "", force)
@@ -2469,14 +2484,8 @@ func (m *Manager) initializeACPSessionForRestart(
 	mcpStartupGeneration := execution.startupAttemptSnapshot()
 	// Connect WebSocket streams
 	if m.streamManager != nil {
-		updatesReady := make(chan struct{})
-		m.streamManager.ConnectAll(execution, updatesReady)
-
-		select {
-		case <-updatesReady:
-			m.logger.Debug("updates stream ready after restart")
-		case <-time.After(10 * time.Second):
-			return fmt.Errorf("timeout waiting for agent stream to connect after restart")
+		if err := m.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
+			return err
 		}
 	}
 
@@ -3935,6 +3944,10 @@ func (m *Manager) stopAgentViaBackend(ctx context.Context, executionID string, e
 	if execution.RuntimeName == executor.NameStandalone {
 		client, release := execution.AcquireAgentCtlClient()
 		runtimeInstance.Client = client
+		if reason == stopReasonStaleExecutionCleanup && execution.AgentCommand == "" &&
+			ctx.Value(terminalResumeCleanupKey{}) == true {
+			runtimeInstance.resumeWorkspaceStop = &execution.resumeWorkspaceStop
+		}
 		release()
 	}
 	if execution.RuntimeName == executor.NameKubernetes {

@@ -12,6 +12,7 @@
  * automatic follow-up delivery, which requires the upstream producer from the
  * plan's Task 02.
  */
+import { commandJourney } from "../../helpers/command-wait";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
@@ -83,6 +84,38 @@ test.describe("OpenCode background inspection", () => {
 
   test.afterAll(async () => {
     await releaseOpenCodeProvider?.();
+  });
+
+  test("command wait takeover and questions", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, info) => {
+    test.setTimeout(120000);
+    const signal = path.join(
+      backend.tmpDir,
+      `command-wait-${Date.now()}-${info.workerIndex}.signal`,
+    );
+    try {
+      const profile = await createOpenCodeProfile(apiClient, [
+        { key: "E2E_MOCK_AGENT_OPENCODE_WAIT_SIGNAL_FILE", value: signal },
+      ]);
+      await commandJourney({ page: testPage, api: apiClient, seed: seedData }, profile, info, () =>
+        fs.writeFileSync(signal, "finish"),
+      );
+    } finally {
+      fs.rmSync(signal, { force: true });
+    }
+  });
+
+  test("command wait and recovery", async ({ testPage, apiClient, seedData }, info) => {
+    test.setTimeout(180000);
+    await commandJourney(
+      { page: testPage, api: apiClient, seed: seedData },
+      await createOpenCodeProfile(apiClient),
+      info,
+    );
   });
 
   test("three identified launches stay inspectable after the foreground settles", async ({

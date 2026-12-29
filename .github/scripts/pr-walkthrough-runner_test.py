@@ -316,6 +316,16 @@ class PRWalkthroughRunnerTest(unittest.TestCase):
             live_stat.write_text("1202 (agent child) S 1 4242 4242 0\n", encoding="utf-8")
             self.assertTrue(runner.group_has_live_members(4242))
 
+    def test_process_group_scan_ignores_reaped_processes(self) -> None:
+        proc_root = self.worktree / "proc"
+        (proc_root / "1201").mkdir(parents=True)
+
+        with mock.patch.object(runner, "PROC_ROOT", proc_root):
+            with mock.patch.object(Path, "read_text", side_effect=ProcessLookupError):
+                self.assertFalse(runner.group_has_live_members(4242))
+            with mock.patch.object(Path, "read_text", side_effect=PermissionError):
+                self.assertTrue(runner.group_has_live_members(4242))
+
     def test_unexpected_nonzero_exit_does_not_retry(self) -> None:
         command = self.write_agent("raise SystemExit(7)\n")
 
@@ -1209,7 +1219,7 @@ if model == {PREFERRED!r}:
         with contextlib.redirect_stderr(stderr):
             result = self.run_agent(command, discovery=discovery, env=env)
 
-        self.assertEqual(result, 0)
+        self.assertEqual(result, 0, stderr.getvalue())
         self.assertEqual(self.models_used(), [PREFERRED, GO_FALLBACK])
         self.assertEqual(len(self.attempt_dirs()), 2)
         descendant_pid = int((self.worktree / "descendant.pid").read_text(encoding="utf-8"))

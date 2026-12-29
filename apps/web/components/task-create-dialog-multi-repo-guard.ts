@@ -3,6 +3,7 @@ import { t } from "@/lib/i18n";
 const MULTI_REPO_SUPPORTED_EXECUTOR_TYPES = new Set([
   "worktree",
   "local_docker",
+  "remote_docker",
   "ssh",
   "sprites",
   "k8s",
@@ -13,9 +14,9 @@ const MULTI_REPO_SUPPORTED_EXECUTOR_TYPES = new Set([
  * with sibling repositories. This is deliberately a pure capability check:
  * changing repository rows must never replace a user's supported executor.
  *
- * The three messages are copy: they render as the `title` on a disabled option
+ * The messages are copy: they render as the `title` on a disabled option
  * in the automation editor's Executor Profile picker and in the task-create
- * dialog. The Automations migration translated all three but left the file off
+ * dialog. The Automations migration translated them but left the file off
  * `i18nGuardFiles`, arguing that allowlisting it would claim a completeness the
  * task-create dialog has not had. That reasoning was wrong, and the entry was
  * added here: the completeness the allowlist tracks is the FILE's, not the
@@ -27,9 +28,6 @@ export function getMultiRepoExecutorDisabledReason(executorType: string | null |
   if (MULTI_REPO_SUPPORTED_EXECUTOR_TYPES.has(executorType ?? "")) return null;
   if (executorType === "local" || executorType === "local_pc") {
     return t("common:multiRepoUnavailableLocal");
-  }
-  if (executorType === "remote_docker") {
-    return t("common:multiRepoUnavailableRemoteDocker");
   }
   return t("common:multiRepoUnsupportedExecutor");
 }

@@ -239,6 +239,7 @@ const (
 	MetadataKeyDockerNetwork            = "docker_network"
 	MetadataKeyDockerNetworkGwPriority  = "docker_network_gw_priority"
 	MetadataKeyDockerAdditionalNetworks = "docker_additional_networks"
+	MetadataKeyDockerMemoryLimit        = "docker_memory_limit"
 	MetadataKeyDockerTmpSize            = "docker_tmp_size"
 	MetadataKeyDockerLogMaxSize         = "docker_log_max_size"
 	MetadataKeyDockerLogMaxFiles        = "docker_log_max_files"
@@ -525,6 +526,7 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyDockerNetwork:            true,
 	MetadataKeyDockerNetworkGwPriority:  true,
 	MetadataKeyDockerAdditionalNetworks: true,
+	MetadataKeyDockerMemoryLimit:        true,
 	MetadataKeyDockerTmpSize:            true,
 	MetadataKeyDockerLogMaxSize:         true,
 	MetadataKeyDockerLogMaxFiles:        true,
@@ -818,7 +820,9 @@ type ExecutorCreateRequest struct {
 	DurableJournalInitialize *bool
 	// DeliveryStreamID is stable across agentctl replacement within one
 	// harness generation. The incarnation and generation fence stale events.
-	DeliveryStreamID          string
+	DeliveryStreamID string
+	// DeliveryJournalSetAsideID authorizes replacing a damaged delivery journal.
+	DeliveryJournalSetAsideID string
 	DeliveryIncarnationID     string
 	DeliveryHarnessGeneration uint64
 	// CopilotNativeSessionEvents is the manager-resolved opt-in after checking
@@ -977,6 +981,7 @@ type ExecutorInstance struct {
 	ContainerIP          string // Docker
 	StandaloneInstanceID string // Standalone
 	StandalonePort       int    // Standalone
+	resumeWorkspaceStop  **standaloneResumeStop
 
 	// Common fields
 	WorkspacePath   string

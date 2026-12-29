@@ -59,7 +59,7 @@ func compareSSOOrder05Snapshots(
 		if err := checkOrder04AddedColumnValues(name, actual, additions); err != nil {
 			return err
 		}
-		if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
+		if err := compareSSOCandidateIndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
 			return err
 		}
 		if err := compareSSOForeignKeySet(name, expectedTable.ForeignKeys, actual.ForeignKeys, nil); err != nil {

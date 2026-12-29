@@ -133,6 +133,7 @@ function makeUnloadedSettings(): UserSettingsState {
     lspAutoInstallLanguages: [],
     lspServerConfigs: {},
     markdownPreviewByDefault: true,
+    markdownPreviewWidth: "compact",
     lspStatusLocation: "toolbar",
     hiddenWorkflowStepIds: {},
     workflowIdsWithAutoHideEmptySteps: [],

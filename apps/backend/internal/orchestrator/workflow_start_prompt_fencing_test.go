@@ -389,6 +389,7 @@ func TestQueuedWorkflowPromptRejectsMoveAfterInsertAndKeepsHandoff(t *testing.T)
 				ctx, attempt.taskID, attempt.sessionID, "stale workflow prompt", false, nil,
 				attempt.workflowStep, true, nil, "handoff from the original entry", true, false,
 				attempt.queueIdentity, attempt.workflowEntry,
+				"",
 			)
 			if err != nil {
 				t.Fatalf("insert workflow prompt at captured entry: %v", err)

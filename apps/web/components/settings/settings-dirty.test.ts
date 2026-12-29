@@ -20,6 +20,8 @@ describe("settings dirty comparisons", () => {
 
   it("compares the complete editors draft", () => {
     const baseline = {
+      markdownPreviewWidth: "compact",
+      baselineMarkdownPreviewWidth: "compact",
       markdownPreviewByDefault: true,
       baselineMarkdownPreviewByDefault: true,
       defaultEditorId: "vscode",
@@ -34,6 +36,7 @@ describe("settings dirty comparisons", () => {
       baselineLspConfigStrings: { go: "{}" },
     };
 
+    expect(isEditorsSettingsDirty({ ...baseline, markdownPreviewWidth: "wide" })).toBe(true);
     expect(isEditorsSettingsDirty(baseline)).toBe(false);
     expect(isEditorsSettingsDirty({ ...baseline, markdownPreviewByDefault: false })).toBe(true);
     expect(isEditorsSettingsDirty({ ...baseline, defaultEditorId: "cursor" })).toBe(true);

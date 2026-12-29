@@ -618,6 +618,26 @@ describe("ChatMessage blocked delivery badge", () => {
   });
 });
 
+describe("ChatMessage interrupted delivery badge", () => {
+  it("shows that the outcome of the saved user instruction is unknown", () => {
+    const Wrapper = wrapper();
+
+    render(
+      <Wrapper>
+        <ChatMessage
+          comment={userMessage({ content: "Run it", metadata: { delivery_status: "interrupted" } })}
+          label="Message"
+          className=""
+        />
+      </Wrapper>,
+    );
+
+    expect(screen.getByTestId("user-message-delivery-interrupted").textContent).toBe(
+      "Interrupted. Delivery outcome unknown.",
+    );
+  });
+});
+
 describe("ChatMessage not-delivered badge", () => {
   it("shows the localized not-delivered status on the saved user instruction", async () => {
     await activateLocale("en");

@@ -1,15 +1,36 @@
 package acp
 
 import (
+	"context"
 	"strconv"
 	"testing"
 	"time"
 
+	acpsdk "github.com/coder/acp-go-sdk"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
+
+func TestOpenCodeCommandWaitSurvivesInPlaceResume(t *testing.T) {
+	adapter, _ := newSessionRequestCaptureAdapter(t, acpsdk.McpCapabilities{})
+	adapter.agentID = openCodeAgentID
+	adapter.dialect = newACPDialect(openCodeAgentID)
+	adapter.backgroundWorkEnabled = true
+	adapter.capabilities.SessionCapabilities.Resume = &acpsdk.SessionResumeCapabilities{}
+	adapter.sessionID = "ses-resume"
+	adapter.nativeGeneration = 3
+	call, update := openCodeLaunchFrames("call-tests", "shell-tests", "go test ./...")
+	adapter.convertToolCallUpdate("ses-resume", call)
+	adapter.convertToolCallResultUpdate("ses-resume", update)
+	claims := adapter.OpenCodePluginClaims()
+	require.Len(t, claims, 1)
+
+	require.NoError(t, adapter.ResumeSession(context.Background(), "ses-resume", nil))
+	require.Equal(t, claims, adapter.OpenCodePluginClaims())
+	require.Equal(t, uint64(3), adapter.nativeGeneration)
+}
 
 func TestOpenCodePluginClaimsRetainConfirmedLaunches(t *testing.T) {
 	adapter := openCodeBackgroundAdapter(t, true)
@@ -45,8 +66,11 @@ func TestOpenCodePluginClaimsAreClearedOnSessionTransition(t *testing.T) {
 
 	adapter.mu.Lock()
 	adapter.sessionID = "ses-second"
-	adapter.advanceNativeGenerationLocked("ses-second")
+	events := adapter.advanceNativeGenerationLocked("ses-second")
 	adapter.mu.Unlock()
+	require.Len(t, events, 1)
+	require.Equal(t, "reset", events[0].BackgroundWork.CommandWait)
+	require.Equal(t, uint64(1), events[0].BackgroundWork.CommandGeneration)
 	require.Empty(t, adapter.OpenCodePluginClaims(), "a superseded native session must drop its claims")
 }
 
@@ -201,4 +225,42 @@ func TestOpenCodePluginStaleRetirementKeepsReplacementClaim(t *testing.T) {
 		Observation:      streams.WorkloadRunObservation{WorkID: "shell-replacement"},
 	})
 	require.Len(t, adapter.OpenCodePluginClaims(), 1, "a stale acknowledgement must not remove a replacement claim")
+}
+
+func TestOpenCodeCommandWaitCandidateDescription(t *testing.T) {
+	a := openCodeBackgroundAdapter(t, true)
+	a.sessionID = "root"
+	a.nativeGeneration = 1
+	call, result := openCodeLaunchFrames("call", "shell", "secret")
+	call.RawInput = map[string]any{"command": "secret", "timeout": 600000, "description": "Build web app"}
+	a.convertToolCallUpdate("root", call)
+	a.convertToolCallResultUpdate("root", result)
+	claims := a.OpenCodePluginClaims()
+	require.Len(t, claims, 1)
+	require.Equal(t, "Build web app", claims[0].Title)
+}
+
+func TestOpenCodeCommandWaitTimeout(t *testing.T) {
+	a := openCodeBackgroundAdapter(t, true)
+	a.sessionID = "root"
+	a.nativeGeneration = 1
+	call, result := openCodeLaunchFrames("call", "shell", "secret")
+	call.RawInput = map[string]any{"command": "secret", "timeout": 600000}
+	a.convertToolCallUpdate("root", call)
+	a.convertToolCallResultUpdate("root", result)
+	claims := a.OpenCodePluginClaims()
+	require.Len(t, claims, 1)
+	require.Empty(t, claims[0].Title)
+	behavior := opencodeplugin.ShellOutcomesBehavior{}
+	for _, phase := range []string{"live", "exited", "consumed"} {
+		payload := `{"kind":"shell.terminal","shellId":"shell","status":"exited","exitCode":0,"startedAt":1,"completedAt":3,"wait":"` + phase + `"}`
+		if phase == "live" {
+			payload = `{"kind":"shell.live","shellId":"shell","startedAt":1,"wait":"live"}`
+		}
+		admitted, err := behavior.Admit(a.OpenCodePluginClaims(), opencodeplugin.ObservationEnvelope{NativeSessionID: "root", NativeGeneration: 1, Payload: []byte(payload)})
+		require.NoError(t, err)
+		require.True(t, a.ValidateOpenCodePluginAdmission(admitted))
+		a.RetireOpenCodePluginClaim(admitted)
+	}
+	require.Empty(t, a.OpenCodePluginClaims())
 }

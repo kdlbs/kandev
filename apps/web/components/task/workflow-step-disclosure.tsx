@@ -36,6 +36,7 @@ import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
 export type DisclosureMove = (
   stepId: string,
   entryOptions?: WorkflowMoveEntryOptions,
+  stepAgentProfileId?: string,
 ) => Promise<boolean>;
 
 export type WorkflowStepperStep = {
@@ -247,8 +248,11 @@ function CompactWorkflowStepDisclosure({
       controls={controls}
     />
   );
-  const handleDisclosureMove: DisclosureMove = async (stepId, entryOptions) => {
-    const moved = await onMove(stepId, entryOptions);
+  const handleDisclosureMove: DisclosureMove = async (stepId, entryOptions, stepAgentProfileId) => {
+    const moved =
+      stepAgentProfileId !== undefined
+        ? await onMove(stepId, entryOptions, stepAgentProfileId)
+        : await onMove(stepId, entryOptions);
     if (moved) controls.setOpen(false);
     return moved;
   };
@@ -265,6 +269,7 @@ function CompactWorkflowStepDisclosure({
       progressByStepId={progressByStepId}
       agentLabelsByProfileId={agentLabelsByProfileId}
       onMove={handleDisclosureMove}
+      onPickerOpenChange={(open) => controls.setChildOpen(open)}
     />
   );
 
@@ -416,6 +421,7 @@ function StepDisclosureBody({
   progressByStepId,
   agentLabelsByProfileId,
   onMove,
+  onPickerOpenChange,
 }: {
   sortedSteps: Step[];
   currentIndex: number;
@@ -428,6 +434,7 @@ function StepDisclosureBody({
   progressByStepId: Readonly<Record<string, WorkflowStepProgress>>;
   agentLabelsByProfileId: Readonly<Record<string, string>>;
   onMove: DisclosureMove;
+  onPickerOpenChange?: (open: boolean) => void;
 }) {
   return (
     <div
@@ -466,6 +473,7 @@ function StepDisclosureBody({
             progress={progressByStepId[step.id]}
             agentLabelsByProfileId={agentLabelsByProfileId}
             onMove={onMove}
+            onPickerOpenChange={onPickerOpenChange}
           />
         );
       })}
@@ -495,6 +503,7 @@ function StepDisclosureRow({
   progress,
   agentLabelsByProfileId,
   onMove,
+  onPickerOpenChange,
 }: {
   step: Step;
   isCurrent: boolean;
@@ -509,6 +518,7 @@ function StepDisclosureRow({
   progress?: WorkflowStepProgress;
   agentLabelsByProfileId: Readonly<Record<string, string>>;
   onMove: DisclosureMove;
+  onPickerOpenChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const heading = (
@@ -545,6 +555,7 @@ function StepDisclosureRow({
           isTouchSurface={isTouchSurface}
           previewEnabled={previewEnabled}
           onMove={onMove}
+          onPickerOpenChange={onPickerOpenChange}
         />
       ) : (
         <div className={cn("flex min-h-7 items-center gap-2", isTouchSurface && "min-h-11")}>

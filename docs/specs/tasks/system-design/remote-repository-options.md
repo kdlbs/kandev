@@ -198,9 +198,9 @@ because entering known directories provides the core outcome without cloning dur
 ## Implemented preparation coverage
 
 The initial capability evaluator enables GitHub with built-in Worktree and Local
-Docker preparation. Remote Docker is not implemented by the runtime; SSH,
-Kubernetes, Sprites, other providers, and custom preparation scripts remain
-unsupported for non-default options. The task picker displays the backend reason.
+Docker preparation. Remote Docker, SSH, Kubernetes, Sprites, other providers,
+and custom preparation scripts remain unsupported for non-default options. The
+task picker displays the backend reason.
 
 Shared caches use `_checkout_modes/<repository-path-hash>/<mode>-v1`, with a
 credential-free readiness marker inside `.git`. Task worktrees keep a separate

@@ -10,7 +10,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useTaskSessions } from "@/hooks/use-task-sessions";
 import { useSessionActions } from "@/hooks/domains/session/use-session-actions";
 import { NewSessionDialog, type HandoffPreset } from "../new-session-dialog";
-import { useNamedSessionTitles } from "../use-named-session-titles";
+import { useSessionTitles } from "../use-session-titles";
 import { MobilePillButton } from "./mobile-pill-button";
 import { MobilePickerSheet } from "./mobile-picker-sheet";
 import { formatTaskSessionStateLabel } from "@/lib/ui/state-labels";
@@ -364,7 +364,7 @@ function useSessionRows(taskId: string | null) {
     }
     return labels;
   }, [repositoriesByWorkspace, sessions]);
-  const titles = useNamedSessionTitles(sessions);
+  const titles = useSessionTitles(sessions);
   const rows = useMemo(
     () => buildSessionRows(sessions, titles, agentProfiles, primarySessionId, repositoryLabelsById),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language is the locale trigger

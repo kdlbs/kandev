@@ -427,3 +427,16 @@ func TestTasksPageBootDataResolvesFacetQueryWithoutDiscardingSelection(t *testin
 		})
 	}
 }
+
+// The move preview refreshes when a task's pinned or chosen profiles change, so
+// the first paint must carry both records.
+func TestMapKanbanTaskStateCarriesWorkflowProfileRouting(t *testing.T) {
+	snapshot := &models.WorkflowProfileSnapshot{WorkflowID: "wf-1", DefaultProfileID: "profile-default"}
+	overrides := &models.WorkflowAgentOverrides{WorkflowID: "wf-1"}
+	state := mapKanbanTaskState(taskdto.TaskDTO{
+		ID: "task-1", WorkflowProfileSnapshot: snapshot, WorkflowAgentOverrides: overrides,
+	})
+	if state["workflowProfileSnapshot"] != snapshot || state["workflowAgentOverrides"] != overrides {
+		t.Fatalf("boot task lost its profile routing: %#v", state)
+	}
+}

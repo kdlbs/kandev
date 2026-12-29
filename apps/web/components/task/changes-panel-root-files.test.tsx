@@ -38,15 +38,26 @@ const nestedListing: WorkspaceRootFilesResponse = {
 const mocks = vi.hoisted(() => ({
   renameFile: vi.fn(),
   toast: vi.fn(),
+  copy: vi.fn(),
+  deleteFile: vi.fn(),
+  downloadFile: vi.fn(),
   layout: "tree",
   isMobile: false,
   isFinePointer: true,
 }));
 
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: { userSettings: { changesPanelLayout: string } }) => unknown) =>
-    selector({ userSettings: { changesPanelLayout: mocks.layout } }),
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({
+      userSettings: { changesPanelLayout: mocks.layout },
+      taskSessions: { items: { "session-1": { workspace_path: "/work/task" } } },
+    }),
 }));
+
+vi.mock("@/hooks/use-file-operations", () => ({
+  useFileOperations: () => ({ deleteFile: mocks.deleteFile, downloadFile: mocks.downloadFile }),
+}));
+vi.mock("@/hooks/use-copy-repository-path", () => ({ useCopyRepositoryPath: () => mocks.copy }));
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({
@@ -63,6 +74,7 @@ vi.mock("@/components/toast-provider", () => ({
 
 afterEach(cleanup);
 beforeEach(() => {
+  vi.clearAllMocks();
   mocks.layout = "tree";
   mocks.isMobile = false;
   mocks.isFinePointer = true;
@@ -87,6 +99,13 @@ function renderRootFiles({
       onEditFile={onEditFile}
     />,
   );
+}
+
+const rowTestId = (path: string) => `workspace-root-file-row-${path.replaceAll("/", "-")}`;
+
+async function chooseFromContextMenu(target: HTMLElement, name: string) {
+  fireEvent.contextMenu(target);
+  fireEvent.click(await screen.findByRole("menuitem", { name }));
 }
 
 it("hides unsupported and empty listings", () => {
@@ -291,4 +310,63 @@ it("closes the move dialog when the session changes", async () => {
     />,
   );
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("runs file actions with the full root-relative path from the context menu", async () => {
+  const onEditFile = vi.fn();
+  renderRootFiles({ files: nestedListing, onEditFile });
+  const row = screen.getByTestId(rowTestId(NESTED_FILE_PATH));
+
+  await chooseFromContextMenu(row, "Open");
+  expect(onEditFile).toHaveBeenCalledWith(NESTED_FILE_PATH, undefined);
+  await chooseFromContextMenu(row, "Copy relative path");
+  expect(mocks.copy).toHaveBeenLastCalledWith(NESTED_FILE_PATH);
+  await chooseFromContextMenu(row, "Copy full path");
+  expect(mocks.copy).toHaveBeenLastCalledWith(`/work/task/${NESTED_FILE_PATH}`);
+  await chooseFromContextMenu(row, "Download");
+  expect(mocks.downloadFile).toHaveBeenCalledWith(NESTED_FILE_PATH);
+});
+
+it("omits full-path actions while the workspace path is unknown", async () => {
+  renderRootFiles({ sessionId: "session-2" });
+  fireEvent.contextMenu(screen.getByTestId(rowTestId(ROOT_FILE_PATH)));
+  expect(await screen.findByRole("menuitem", { name: "Copy relative path" })).toBeTruthy();
+  expect(screen.queryByRole("menuitem", { name: "Copy full path" })).toBeNull();
+});
+
+it.each([
+  ["desktop", false],
+  ["phone", true],
+])("deletes a file only after confirmation on %s", async (_name, isMobile) => {
+  mocks.isMobile = isMobile;
+  renderRootFiles({ files: nestedListing });
+  const row = screen.getByTestId(rowTestId(NESTED_FILE_PATH));
+
+  await chooseFromContextMenu(row, "Delete");
+  await screen.findByTestId("root-file-delete-confirm");
+  expect(screen.getByText(NESTED_FILE_PATH)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByTestId("root-file-delete-confirm")).toBeNull());
+  expect(mocks.deleteFile).not.toHaveBeenCalled();
+
+  await chooseFromContextMenu(row, "Delete");
+  fireEvent.click(await screen.findByTestId("root-file-delete-confirm"));
+  await waitFor(() => expect(mocks.deleteFile).toHaveBeenCalledWith(NESTED_FILE_PATH));
+});
+
+it("offers folder and group actions from their context menus", async () => {
+  renderRootFiles({ files: nestedListing });
+  const folder = () => screen.getByRole("button", { name: NESTED_FOLDER_PATH });
+  const group = screen.getByRole("button", { name: OUTSIDE_GROUP_NAME });
+
+  await chooseFromContextMenu(folder(), "Copy full path");
+  expect(mocks.copy).toHaveBeenLastCalledWith(`/work/task/${NESTED_FOLDER_PATH}`);
+  await chooseFromContextMenu(folder(), "Collapse");
+  expect(folder().getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe(COLLAPSED);
+  await chooseFromContextMenu(group, "Expand all");
+  expect(folder().getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe(EXPANDED);
+  await chooseFromContextMenu(group, "Collapse all");
+  expect(folder().getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe(COLLAPSED);
+  await chooseFromContextMenu(group, "Copy workspace path");
+  expect(mocks.copy).toHaveBeenLastCalledWith("/work/task");
 });

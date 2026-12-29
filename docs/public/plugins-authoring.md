@@ -94,57 +94,11 @@ The checker rejects SDK replacements, links to substituted SDK packages, local
 lockfile resolutions, missing metadata, insufficient host minima, and unsupported
 API versions. It does not rewrite project files.
 
-### Upgrade or roll back an SDK
-
-SDK maintainers own the Go module dependencies and keep the frontend SDK
-free of runtime and peer dependencies. The host supplies React and UI controls.
-Plugin authors own their exact SDK pins, manifest and lockfiles.
-
-1. Save the last working manifest, Go and npm pins and lockfiles together.
-   Read the target release notes for replacements and the support window.
-2. Install the selected versions as above. Choose a common manifest API and
-   the highest required host minimum across both SDKs. Each floor applies
-   even if the plugin uses only one method. A new SDK grants no permissions.
-3. Rerun `kandev-sdk-check` and your plugin tests. Test on the minimum host.
-   For example, a plugin that previously called `renderButtons()` can use
-   `if (ui.ActionMenu) ui.ActionMenu(props); else renderButtons();` when
-   compiled against a version exposing the optional menu. Exercise both paths.
-4. If verification fails, restore the saved files together, reinstall from
-   those pins, and rerun the same checks before deploying. Keep checkout
-   replacements confined to host development.
-
-### Review a proposed SDK change
-
-From a trusted Kandev checkout with workspace dependencies installed, Go,
-Make and Node available, select a [verified SDK release](release-process.md#plugin-sdk-publication).
-Match its signed receipt's `sdk_tag` and `source_commit` to the signed local
-tag. Refresh both values together. This example uses SDK 0.10.0.
-
-```bash
-node scripts/pluginsdk/check-contract.mjs --base pluginsdk/v0.10.0 \
-  --commit a7cdfb9b4da941f5ae7008bbde3943a733da85f0
-```
-
-The command reads working files, including untracked SDK inputs, and runs
-the candidate's generation tools in a temporary directory. It reports the
-candidate commit and digest, TypeScript declaration and protocol changes,
-manifest API differences and version policy errors. Exit 0 still requires
-review of listed paths, particularly handwritten Go and host behavior.
-Exit 1 identifies a break or policy error. Exit 2 means restore missing
-evidence or tools, or investigate an unsupported comparison, then rerun.
-Use the pinned Node and npm versions in `scripts/pluginsdk/pack-config.json`
-to run `node --test scripts/pluginsdk/pack-candidate.test.mjs` and
-`node scripts/pluginsdk/consumer-smoke.mjs --mode local` before release.
-Local packaging cannot establish registry availability or runtime safety.
-
-Introduce a replacement alongside the deprecated API. Publish old and new
-usage, first deprecated version, supported host range, fallback and earliest
-removal release. Keep both paths through that window. Before removal, record
-maintainer approval of the migration, breaking report and consumer results
-in the PR. Declare `breaking` even when a minor bump would also allow an
-addition. Breaks require a minor bump before 1.0 and a major bump afterward.
-Plan the Go import path migration before v2. Manifest and transport versions
-remain independent. Advance the baseline only after release verification.
+Keep exact pins and upgrade deliberately. Before committing an upgrade, install
+the new versions, rerun the checker and plugin tests, and test on the declared
+minimum host. A plugin that uses only a small part of an SDK still inherits that
+SDK's whole host floor. The local Kandev workspace replacement is for host
+contributors; it is not the external plugin release path.
 
 ### Support for existing plugins
 
@@ -900,7 +854,6 @@ before submitting the request.
 | registerTaskMenuAction          | { id, label, icon?, group: "edit" \| "primary", visible?(context), items?(context), run(context) }; "edit" is card-only inside Edit, while "primary" is a top-level item on cards and desktop/mobile task-row menus; a synchronous `items(context)` returning TaskMenuSubItemRegistration[] ({ id, label, icon?, disabled?, run(context) }) renders the action as a submenu of those children instead | Active ui.bundle                                                       | Action is revoked on disable/uninstall; a throwing/rejecting run is caught and logged; an items() that throws or yields nothing usable falls back to the flat item, and unusable children are dropped                                                                                                                           | registry.registerTaskMenuAction({ id: "enhance", label: "Enhance", group: "primary", run: doEnhance })              |
 | registerTaskFilter              | { id, label, getOptions(), matches(context, selected) }; adds a client-side, multi-select filter section to the kanban board's display dropdown, alongside Workflow/Repository                                                                                                                         | Active ui.bundle                                                       | Filter is revoked on disable/uninstall; selections are ephemeral (not persisted); matches is only called for a non-empty selection, and a throw is caught, logged, and treated as non-matching                  | registry.registerTaskFilter({ id: "tags", label: "Tags", getOptions: listTagOptions, matches: taskHasSelectedTag }) |
 | registerTaskListFacet           | { id, label, getValues({ taskId, workspaceId }), subscribe? }; adds Sort and Group choices on `/tasks` after built-ins                                                                                                                                                                                     | Active ui.bundle                                                       | Values apply only to the loaded page; selections use the host `tasks_list_sort` / `tasks_list_group` preference; callbacks are isolated and registrations are revoked on disable/unload                         | registry.registerTaskListFacet({ id: "tags", label: "Tag", getValues: taskTags })                                   |
-| registerChangesView | Optional v1 layout for [working files in Changes](#group-working-files-in-changes) | Active ui.bundle | The host revokes the view on unload and keeps the previous view after a failed update | registry.registerChangesView?.({ version: 1, id: "by-status", label: "By status", render }) |
 | host.React / host.jsx           | Shared React instance and React.createElement alias                                                                                                                                                                                                                                                    | Active ui.bundle                                                       | No cleanup; never bundle a second React/Radix runtime                                                                                                                                                           | const h = host.jsx                                                                                                  |
 | host.context                    | Versioned provider-neutral reads/subscriptions for active workspace, all workspace ids, optional labels for available workspaces, native task creation, and exact provider repository identity                                                                                                         | Active ui.bundle                                                       | Workspace-label reads omit inaccessible workspaces; label subscriptions emit rename/removal updates and are revoked on unload. Older Hosts may omit these optional methods; fall back to a localized current-workspace label and shortened id. | const labels = host.context.getWorkspaceLabels?.() ?? []                                                            |
 | host.useSettingsSaveContributor | Registers one plugin-owned contributor for the native save bar; the host prefixes ids with `plugin:<pluginId>:` before shared coordination                                                                                                                                                             | Active ui.bundle                                                       | Contributor lifecycle follows the rendering component; save and discard remain plugin-owned                                                                                                                     | host.useSettingsSaveContributor({ id: "credentials", revision, isDirty, save, discard })                            |
@@ -910,7 +863,7 @@ before submitting the request.
 | host.api.fetch / baseUrl        | fetch(path, init?) is scoped to /api/plugins/<id>/...; baseUrl is the backend origin for split-origin deployments                                                                                                                                                                                      | Active ui.bundle; backend path must be a declared webhook when relayed | Declare `webhooks[].access: authenticated` for UI-only or billable operations; requests are generation-aborted on unload                                                                                        | host.api.fetch("webhooks/inbound", { method: "POST" })                                                              |
 | host.api.invokeAction           | Authenticated call to a declared action with host-verified workspace/task/session/repository selectors and bounded untrusted body                                                                                                                                                                      | Matching manifest `actions[]` key/scope                                | Browser abort cancels the bounded plugin RPC; safe domain statuses and `Retry-After` may be returned                                                                                                            | host.api.invokeAction("reviews.get", { taskId }, { signal })                                                        |
 | host.storage                    | Authenticated, per-user key/value storage: get(scope, scopeId, key, options?)/set(scope, scopeId, key, value, options?)/delete(scope, scopeId, key, options?)/list(scope, scopeId, options?) plus subscribe(filter, handler); no plugin backend required                                               | capabilities.user_state: true                                          | Reads and writes accept an AbortSignal; set/delete also accept writerId (appended to the host's per-tab id, not a replacement) for echo suppression; list returns every entry under the scope pair, unpaginated | host.storage.set("task", taskId, "note", value, { writerId: panelId, signal })                                      |
-| host.ui                         | Curated host instances: Alert*, Badge, Button, Action, ActionGroup, ActionMenu (optional), Card*, Checkbox, Dialog*, DropdownMenu*, Input, Label, Pagination*, ScrollArea, Select*, Separator, Sheet*, Skeleton, Spinner, Switch, Table*, Tabs*, Textarea, Tooltip*, RichTextEditor, RichTextReadOnly, plus Combobox, PageTopbar, TaskCreateDialog | Active ui.bundle                                                       | Host owns contexts/portals and Action geometry; render with host React and let modal/slot cleanup run                                                                                                            | const Action = host.ui.Action                                                                                       |
+| host.ui                         | Curated host instances: Alert*, Badge, Button, Action, ActionGroup, Card*, Checkbox, Dialog*, DropdownMenu*, Input, Label, Pagination*, ScrollArea, Select*, Separator, Sheet*, Skeleton, Spinner, Switch, Table*, Tabs*, Textarea, Tooltip*, RichTextEditor, RichTextReadOnly, plus Combobox, PageTopbar, TaskCreateDialog | Active ui.bundle                                                       | Host owns contexts/portals and Action geometry; render with host React and let modal/slot cleanup run                                                                                                            | const Action = host.ui.Action                                                                                       |
 | host.theme                      | Current "light" or "dark" theme                                                                                                                                                                                                                                                                        | Active ui.bundle                                                       | Read during render; subscribe through host/app patterns if theme-sensitive                                                                                                                                      | host.theme === "dark"                                                                                               |
 | host.navigate                   | Soft SPA navigation navigate(href, { replace? })                                                                                                                                                                                                                                                       | Active ui.bundle                                                       | No registry cleanup; avoid navigating to undeclared external origins                                                                                                                                            | host.navigate("/t/" + taskId)                                                                                       |
 | host.openModal                  | Host-owned modal: { title?, content, size?, dismissible? } -> { close() }                                                                                                                                                                                                                              | Active ui.bundle                                                       | Modal auto-closes on disable/uninstall; close handles are idempotent                                                                                                                                            | const modal = host.openModal({ content: Panel })                                                                    |
@@ -1113,45 +1066,6 @@ to strings, but an unmounted name renders nowhere.
 | task-card-tags            | Kanban card, its own row below the badges row                                                         | { taskId, workspaceId, workflowStepId }                       |
 | task-row-metadata         | Sidebar task tree and `/tasks` rows                                                                   | TaskRowMetadataSlotProps                                      |
 | sidebar-workspace-actions | Desktop New Task row or phone navigation action group, after Quick Terminal and Quick Chat            | SidebarWorkspaceActionsSlotProps                              |
-
-### Add a menu to a plugin page
-
-Use the optional `host.ui.ActionMenu` for a short list of choices outside a
-mounted action slot. Check the installed SDK's host floor and feature-detect
-the component. This candidate requires a compatible host. Inside your route
-component, use your registered translations and a local action.
-
-```ts
-const { t } = host.i18n.useTranslation();
-const Menu = host.ui.ActionMenu;
-if (!Menu) return host.jsx("p", null, t("unavailable"));
-const menu: PluginActionMenuProps = {
-  label: t("preview"),
-  items: [{ id: "retry", label: t("retry"), onSelect: retry }],
-};
-return host.jsx(Menu, menu);
-```
-
-Import `PluginActionMenuProps` as a type from `@kdlbs/plugin-sdk`. Give each
-choice a unique stable ID and a visible translated label. Empty lists, blank
-labels or missing or duplicate IDs disable the trigger. Set `disabled: true`
-to skip a choice. Keep the trigger mounted so keyboard focus can return after
-Escape or selection. The host provides theme styles, keyboard navigation,
-touch targets and an inset menu below 640 CSS pixels.
-
-For a runnable example use the [gallery source](https://github.com/kdlbs/kandev/tree/main/apps/web/e2e/fixtures/plugins/ui-kit)
-with the native UI recipe below. Use your own plugin ID consistently and
-compile the TypeScript file as an ES module to `ui/bundle.js`. Package it with
-your host-platform executable. Install the archive in Settings > Plugins,
-open UI Kit Gallery from navigation, choose Preview failed and then Retry.
-Remove the sample in Settings > Plugins when finished.
-
-For custom content, inherit the app font, use rem spacing, currentColor icons
-and semantic variables such as `--foreground`, `--background` and
-`--muted-foreground`. Keep styles local to your content. Test translations,
-contrast, loading announcements, failure recovery, scrolling and touch
-targets in both orientations. Private component imports, generated classes
-and host DOM selectors can change without notice.
 
 ### Standard actions in component slots
 
@@ -3769,7 +3683,6 @@ interface PluginRegistry {
   // Bind a handler to a keybinding declared in this plugin's manifest
   // (ui.keybindings[].id). See "Keybindings" below.
   registerKeybinding(id: string, handler: (event: KeyboardEvent) => void): void;
-  registerChangesView?(registration: ChangesViewRegistration): void;
 }
 
 type PluginIcon = string | React.ComponentType<{ className?: string }>;
@@ -4222,6 +4135,25 @@ On phones, task chat and active Quick Chat show `chat-input-actions` in
 **More actions**. Closing the sheet keeps the action mounted for that session.
 Task creation and new session dialogs keep their own toolbar actions.
 
+Newer hosts also expose optional draft commands on every composer. Check for
+each method before calling it.
+
+| Method | Effect | Results |
+| --- | --- | --- |
+| `insertLineBreak()` | Inserts one newline at the caret. | `inserted`, `unavailable` |
+| `clear()` | Empties the draft text. Attachments stay. | `cleared`, `nothing`, `unavailable` |
+| `undo()` | Reverts your latest insert, line break or clear. Call it again for earlier changes. | `undone`, `nothing`, `unavailable` |
+
+`undo()` returns `nothing` if the user edited the draft after your change, so it
+never overwrites their work. Sending the draft clears the undo history. You can
+call several commands in one callback:
+
+```js
+composer.insertText("First line");
+composer.insertLineBreak?.();
+composer.insertText("Second line");
+```
+
 On a host that supports interruption, a mounted task or Quick Chat composer also
 exposes optional `composer.interrupt(signal)`. Check for the method before calling
 it. Kandev checks session-control permission and stops the observed active turn
@@ -4404,6 +4336,16 @@ scope visible. Kandev owns the fields, secret masking and Save action. Use
 to refresh after a successful save. Older hosts and pages without a mounted
 target keep the separate installation section.
 
+Use the optional `shortcutEditor` to place Kandev's shortcut recorder beside the
+option it belongs to. Attach the returned `ref` to an empty div and render your
+own label. Kandev keeps the recorder, conflict warnings and Save action.
+Bindings you do not place stay in the separate shortcuts card:
+
+```js
+const editor = slotProps.shortcutEditor?.("toggle-dictation");
+return editor ? jsx("div", { ref: editor.ref }) : null;
+```
+
 ```ts
 type PluginPersonalSettingsSlotProps = {
   pluginId: string; // the plugin whose settings page is being viewed (always yours)
@@ -4418,6 +4360,10 @@ type PluginPersonalSettingsSlotProps = {
   shortcutLink(bindingId: string): {
     href: string;
     onClick(event: PluginShortcutLinkEvent): void;
+  } | null;
+  // Returns null for an undeclared binding. The ref is stable per binding.
+  shortcutEditor?(bindingId: string): {
+    ref: (node: HTMLDivElement | null) => void;
   } | null;
 };
 
@@ -4966,54 +4912,6 @@ registry.registerTaskListFacet({
   subscribe: (listener) => tagStore.subscribe(listener),
 });
 ```
-
-### Group working files in Changes
-
-Use an active `ui.bundle` in your plugin repository to offer a layout in
-**Changes > Working files**. Kandev keeps the existing layout until the user
-chooses your view. This experimental API requires an SDK that exports
-`ChangesViewRegistration`. [Check your installed SDK and its supported host versions](#install-and-migrate-sdk-dependencies)
-before publishing. Older hosts skip the optional registration.
-
-To group visible files by status, include this function in the plugin
-object you register with `window.registerKandevPlugin("my-plugin", { initialize })`.
-Use your manifest's plugin ID in place of `my-plugin`. Give the view a
-stable ID unique to your plugin, with lowercase letters, digits and single
-hyphens between words.
-
-```ts
-import type { PluginRegistry } from "@kdlbs/plugin-sdk";
-
-export function initialize(registry: PluginRegistry) {
-  registry.registerChangesView?.({
-    version: 1,
-    id: "by-status",
-    label: "By status",
-    render({ files }) {
-      const groups = new Map<string, string[]>();
-      for (const { id, status } of files) {
-        const members = groups.get(status) ?? [];
-        members.push(id);
-        groups.set(status, members);
-      }
-      return {
-        kind: "groups",
-        groups: Array.from(groups, ([status, fileIds]) => ({ id: status, label: status, fileIds })),
-      };
-    },
-  });
-}
-```
-
-Keep `render` pure and synchronous. Each call covers one repository and
-one nonempty staged or unstaged section after filtering. Return every
-opaque file ID exactly once in nonempty groups with unique IDs and plain
-text labels. Equal paths can have different IDs. Return `{ kind: "native" }`
-to keep the user's flat or tree layout for a section.
-
-Smoke-test by choosing **By status**, filtering the list and opening a diff.
-Kandev owns file actions and history. If a callback throws or returns invalid
-groups, Kandev shows the native list and offers to restore the default.
 
 ### Complete saved-sidebar groupings
 

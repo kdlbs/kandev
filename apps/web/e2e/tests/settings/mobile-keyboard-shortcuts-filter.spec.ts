@@ -4,6 +4,11 @@ import { exerciseShortcutFilter } from "./shortcut-filter-helpers";
 // @covers AC-UI-SHORTCUT-SETTINGS-FILTER-001.1, .2, .3, .4, .5
 test("filters shortcut settings with reachable phone controls", async ({ testPage, prCapture }) => {
   const { search, clear, github } = await exerciseShortcutFilter(testPage);
+  await search.fill("Quick Terminal");
+  await expect(testPage.getByTestId("shortcut-recorder-QUICK_TERMINAL")).toBeInViewport();
+  await prCapture.screenshot("phone-settings-terminal", {
+    caption: "Quick Terminal in filtered shortcuts",
+  });
   await search.fill("Task actions");
   await expect(testPage.getByTestId("shortcut-recorder-PALETTE_TASK_ACTIONS")).toBeVisible();
   await testPage.screenshot({

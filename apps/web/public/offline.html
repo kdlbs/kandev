@@ -8,22 +8,23 @@
     <title>Kandev</title>
     <style>
       :root {
-        --bg: #f8fafc;
-        --fg: #0f172a;
-        --muted: #475569;
-        --accent: #4338ca;
+        --bg: #ffffff;
+        --fg: #0a0a0a;
+        --muted: #636363;
+        --accent: #4f46e5;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #09090b;
-          --fg: #f4f4f5;
-          --muted: #a1a1aa;
-          --accent: #818cf8;
+          --bg: #181818;
+          --fg: #d4d4d4;
+          --muted: #a3a3a3;
+          --accent: #5b5bd6;
         }
       }
       body {
         margin: 0;
         min-height: 100vh;
+        min-height: 100dvh;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -36,43 +37,85 @@
           Roboto,
           sans-serif;
         text-align: center;
-        padding: 16px;
+        padding: 24px;
         box-sizing: border-box;
       }
-      img {
-        width: 72px;
-        height: 72px;
-        border-radius: 16px;
+      svg {
+        width: 24px;
+        height: 24px;
+        color: var(--muted);
       }
       h1 {
-        font-size: 1.25rem;
-        margin: 16px 0 8px;
+        font-size: 1rem;
+        font-weight: 500;
+        margin: 8px 0;
       }
       p {
-        margin: 0 0 20px;
+        margin: 0 0 16px;
         color: var(--muted);
-        max-width: 28rem;
+        font-size: 0.875rem;
+        line-height: 1.45;
+        max-width: 24rem;
       }
       button {
-        min-height: 44px;
-        padding: 0 20px;
+        min-height: 28px;
+        padding: 0 10px;
         border: 0;
-        border-radius: 8px;
+        border-radius: 6px;
         background: var(--accent);
-        color: var(--bg);
+        color: #ffffff;
         font: inherit;
-        font-weight: 600;
+        font-size: 0.75rem;
+        font-weight: 500;
         cursor: pointer;
+      }
+      @media (max-width: 767px), (pointer: coarse) {
+        button {
+          min-height: 44px;
+          padding: 0 16px;
+          font-size: 0.875rem;
+        }
       }
     </style>
   </head>
   <body>
     <main>
-      <img src="/web-app-manifest-192x192.png" alt="" width="72" height="72" />
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path
+          d="M12 18h.01M9.172 15.172a4 4 0 0 1 5.656 0M6.343 12.343a7.963 7.963 0 0 1 3.864-2.14m4.163.155a7.965 7.965 0 0 1 3.287 2M3.515 9.515a12 12 0 0 1 3.544-2.455m3.101-.92a12 12 0 0 1 10.325 3.374M3 3l18 18"
+        />
+      </svg>
       <h1 id="offline-title"></h1>
       <p id="offline-description"></p>
       <button id="offline-retry" type="button" onclick="location.reload()"></button>
     </main>
     <!-- OFFLINE_COPY_SCRIPT -->
+    <script>
+      let checking = false;
+      async function reloadWhenReady() {
+        if (checking || document.hidden) return;
+        checking = true;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 4000);
+        try {
+          const response = await fetch("/ready", { cache: "no-store", signal: controller.signal });
+          if (response.ok && !response.redirected) location.reload();
+        } catch {
+          // Still unreachable; the next interval checks again.
+        } finally {
+          clearTimeout(timeout);
+          checking = false;
+        }
+      }
+      setInterval(reloadWhenReady, 5000);
+    </script>
   </body>
 </html>

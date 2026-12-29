@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Background subagents can now ask for permission while the main agent is idle. Previously their commands were refused without a prompt and reported to the agent as declined by you."}

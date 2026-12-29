@@ -343,6 +343,9 @@ func (a *Adapter) projectTool(
 		}
 	}
 	old, known := state.tools[id]
+	if known && toolRestarts(old, patch) {
+		dropRetainedImages(&old)
+	}
 	conflict, evidenceCleared := applyToolPatch(&old, patch)
 	old.ToolCallID = patch.ToolCallID
 	content, _ := old.Content.Get()
@@ -365,7 +368,7 @@ func (a *Adapter) projectTool(
 	state.tools[id] = old
 	for _, item := range content {
 		if item.SessionID != nil {
-			state.bindChild(*item.SessionID, id, promptIdentityFromEvent(event), true)
+			state.bindChild(*item.SessionID, session, id, promptIdentityFromEvent(event), true)
 		}
 		if item.TerminalID != nil {
 			state.bindTerminal(session, *item.TerminalID, id, promptIdentityFromEvent(event))
@@ -1044,13 +1047,14 @@ func toolEventType(known bool) string {
 	return streams.EventTypeToolCall
 }
 
-func (p *projection) bindChild(session wire.SessionID, parent string, origin promptIdentity, launchReference bool) {
+func (p *projection) bindChild(session, parent wire.SessionID, toolCallID string, origin promptIdentity, launchReference bool) {
 	if p.children == nil {
 		p.children = make(map[wire.SessionID]childReference)
 	}
 	previous := p.children[session]
-	if !previous.hasLaunchReference && parent != "" {
-		previous.toolCallID = parent
+	if !previous.hasLaunchReference && toolCallID != "" {
+		previous.parent = parent
+		previous.toolCallID = toolCallID
 		previous.hasLaunchReference = launchReference
 	}
 	if !previous.frozen && origin.available() {
@@ -1091,7 +1095,7 @@ func (p *projection) projectSubagent(parent wire.SessionID, update *wire.Subagen
 		if _, listedBeforeEntity := p.backgroundWork[key]; listedBeforeEntity {
 			origin = promptIdentity{}
 		}
-		p.bindChild(update.SessionID, id, origin, false)
+		p.bindChild(update.SessionID, parent, id, origin, false)
 	}
 	if p.subagents == nil {
 		p.subagents = make(map[wire.SessionID]subagentProjection)

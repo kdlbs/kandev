@@ -25,13 +25,18 @@ type interactionScope struct {
 	// interaction records that a validated provider callback was dispatched for
 	// this cycle. Ordinary prompts stay queued from then until idle settlement.
 	interaction bool
+	// unlisted marks a blocked child scope whose subagent left the root list.
+	// It keeps the block if the subagent is listed again before the next prompt.
+	unlisted bool
 }
 
-// interactionOwner is either the active foreground prompt turn or the live
-// unsolicited root scope. Its context is cancelled when the owner ends.
+// interactionOwner is the active foreground prompt turn, the live unsolicited
+// root scope, or the scope of the listed background subagent child. Its context
+// is cancelled when the owner ends.
 type interactionOwner struct {
 	turn  *promptTurn
 	scope *interactionScope
+	child wire.SessionID
 	root  wire.SessionID
 	ctx   context.Context
 }
@@ -53,6 +58,7 @@ func (a *Adapter) requestPermission(ctx context.Context, request wire.RequestPer
 	handler := a.approval
 	if owner == nil || handler == nil {
 		a.mu.Unlock()
+		a.logInteractionRefused("permission", owner)
 		return result, nil
 	}
 	normalized, err := permissionRequest(owner.root, request)
@@ -60,10 +66,12 @@ func (a *Adapter) requestPermission(ctx context.Context, request wire.RequestPer
 		a.mu.Unlock()
 		return result, err
 	}
+	normalized.Background = owner.child != ""
 	// A validated request dispatched to its configured handler is unsolicited
 	// foreground activity. Record it under the adapter lock before the handler
-	// can lazily start a Kandev turn while persisting the request.
-	if owner.scope != nil {
+	// can lazily start a Kandev turn while persisting the request. A background
+	// permission opens no turn, so it leaves nothing for an idle to settle.
+	if owner.scope != nil && owner.child == "" {
 		a.state.unsolicitedActivity = true
 		a.state.unsolicitedOtherActivity = true
 		owner.scope.interaction = true
@@ -117,6 +125,13 @@ func (a *Adapter) interactionOwnerLocked(session wire.SessionID) *interactionOwn
 	if !a.connectionAcceptsInteractionsLocked() {
 		return nil
 	}
+	child := a.topLevelChildLocked(session)
+	if scope := a.childScopes[child]; scope != nil {
+		if scope.blocked || scope.ctx.Err() != nil {
+			return nil
+		}
+		return &interactionOwner{scope: scope, child: child, root: scope.root, ctx: scope.ctx}
+	}
 	if a.turn != nil {
 		return a.promptInteractionOwnerLocked(session, a.turn)
 	}
@@ -167,7 +182,11 @@ func (a *Adapter) interactionOwnerStillLive(owner *interactionOwner) bool {
 	if owner.turn != nil {
 		return a.turn == owner.turn && !owner.turn.terminal && owner.turn.ctx.Err() == nil
 	}
-	return owner.scope != nil && a.scope == owner.scope && !owner.scope.blocked &&
+	current := a.scope
+	if owner.child != "" {
+		current = a.childScopes[owner.child]
+	}
+	return owner.scope != nil && current == owner.scope && !owner.scope.blocked &&
 		owner.scope.ctx.Err() == nil
 }
 
@@ -191,6 +210,20 @@ func (a *Adapter) logInteractionCancelled(kind, reason string) {
 		return
 	}
 	a.log.Debug("ACP v2 interaction cancelled",
+		zap.String("interaction", kind), zap.String("reason", reason))
+}
+
+// logInteractionRefused records a request that no handler saw. The provider can
+// report such a refusal to its model as a user decision.
+func (a *Adapter) logInteractionRefused(kind string, owner *interactionOwner) {
+	if a == nil || a.log == nil {
+		return
+	}
+	reason := "no_live_owner"
+	if owner != nil {
+		reason = "no_handler"
+	}
+	a.log.Warn("ACP v2 interaction refused without a decision",
 		zap.String("interaction", kind), zap.String("reason", reason))
 }
 
@@ -241,6 +274,7 @@ func (a *Adapter) createElicitation(ctx context.Context, req wire.CreateElicitat
 	handler := a.input
 	if owner == nil || handler == nil {
 		a.mu.Unlock()
+		a.logInteractionRefused("elicitation", owner)
 		return wire.CreateElicitationResponse{Action: wire.ElicitationCancel}, nil
 	}
 	questions, ok := projectQuestions(req.Message, req.RequestedSchema)
@@ -249,8 +283,10 @@ func (a *Adapter) createElicitation(ctx context.Context, req wire.CreateElicitat
 		return wire.CreateElicitationResponse{Action: wire.ElicitationDecline}, nil
 	}
 	// Only a supported form dispatched to its handler marks unsolicited
-	// foreground activity; invalid projections stay side-effect free.
-	if owner.scope != nil {
+	// foreground activity; invalid projections stay side-effect free. A form
+	// opens a turn when none is active, including one from a background child.
+	turnOwned := a.turn != nil
+	if !turnOwned {
 		a.state.unsolicitedActivity = true
 		a.state.unsolicitedOtherActivity = true
 		owner.scope.interaction = true
@@ -269,7 +305,7 @@ func (a *Adapter) createElicitation(ctx context.Context, req wire.CreateElicitat
 	go func() {
 		answer, err := handler(handlerCtx, &types.UserInputRequest{
 			ThreadID: string(*req.SessionID), ItemID: uuid.NewString(), Questions: questions, ScopedCancellation: true,
-			TurnOwned: owner.turn != nil,
+			TurnOwned: turnOwned,
 		})
 		results <- elicitationHandlerResult{response: answer, err: err}
 	}()

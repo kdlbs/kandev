@@ -2,10 +2,11 @@
 status: active
 system: ui
 created: 2026-08-03
-updated: 2026-12-19
+updated: 2026-12-29
 owners:
   - kandev
 ---
+
 # Quick Chat and Terminal Tabs Requirements
 
 ## Overview
@@ -109,7 +110,19 @@ Quick Terminal retains its existing reuse-or-create policy. Temporary setup tabs
 during the current page lifetime but do not become persisted conversation preferences.
 Cross-device selection synchronization and transcript scroll-position restoration are excluded.
 
+### REQ-UI-QUICK-TERMINAL-004: Optional Quick Terminal shortcut
+
+**Intent:** Users can reach their host shell from the keyboard independently of the bottom terminal.
+
+#### Acceptance criteria
+
+- **AC-UI-QUICK-TERMINAL-004.1:** Keyboard Shortcuts shall show Quick Terminal as unbound initially. Users can record, replace or reset its binding independently. A binding requires Ctrl, Command or Alt with a regular key, so text entry and focus-navigation keys do not launch or dismiss the terminal. Saved changes survive reload. After reset the former binding no longer launches Quick Terminal.
+- **AC-UI-QUICK-TERMINAL-004.2:** With an active workspace, the shortcut shall open or switch from chat or setup to that workspace's most recent terminal, creating one only if none exists. If the dialog was already open when terminal lookup began, dismissing it while lookup is pending shall cancel that launch. With a terminal selected in the open dialog, the same shortcut shall dismiss it even from terminal focus, preserving tabs and running shells. Reopening an exited tab still requires explicit recovery. Without a workspace the shortcut does nothing.
+- **AC-UI-QUICK-TERMINAL-004.3:** A shortcut launch shall use the same host shell selection as the visible Quick Terminal launcher, even when Kandev's configured terminal differs. Agent and bottom terminal settings, Quick Chat bindings and phone touch launchers remain unchanged.
+
 ## System design
+
+The [shortcut design](../system-design/quick-terminal-shortcut.md) covers keyboard dispatch and shell isolation.
 
 Remembered selection follows the [selection design](../system-design/quick-chat-selection.md).
 

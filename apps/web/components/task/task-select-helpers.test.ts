@@ -99,6 +99,7 @@ const OLD_SESSION_ID = "old-session";
 function makeStore(activeSessionId: string | null, hasLinkedPR = false): StoreApi<AppState> {
   const state = {
     tasks: { activeSessionId },
+    taskRemoval: { navigationRevision: 0 },
     taskPRs: {
       byTaskId: hasLinkedPR ? { [NEW_TASK_ID]: [{}] } : ({} as Record<string, unknown[]>),
     },
@@ -148,6 +149,7 @@ function makeKanbanStore(args: {
       activeSessionId: args.activeSessionId,
       lastSessionByTaskId: args.lastSessionByTaskId ?? {},
     },
+    taskRemoval: { navigationRevision: 0 },
     taskPRs: { byTaskId: {} as Record<string, unknown[]> },
     environmentIdBySessionId: args.envIds,
     taskSessions: { items },
@@ -532,10 +534,13 @@ describe("buildSwitchToSession", () => {
     switchToSession("task-new", "sess-new", "sess-old");
 
     expect(setActiveSession).toHaveBeenCalledWith("task-new", "sess-new");
-    expect(performLayoutSwitch).toHaveBeenCalledWith("env-A", "env-B", "sess-new", [
+    expect(performLayoutSwitch).toHaveBeenCalledWith(
+      "env-A",
+      "env-B",
       "sess-new",
-      "sess-sibling",
-    ]);
+      ["sess-new", "sess-sibling"],
+      { sessionListRestoreState: { loaded: false, knownForeignSessionIds: new Set(["sess-old"]) } },
+    );
     expect(releaseLayoutToDefault).not.toHaveBeenCalled();
   });
 

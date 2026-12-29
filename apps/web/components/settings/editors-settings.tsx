@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo } from "react";
 import { IconEdit, IconTrash, IconChevronDown, IconExternalLink } from "@tabler/icons-react";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@kandev/ui/select";
+import { settingsControlClassName } from "./settings-control";
 import { Switch } from "@kandev/ui/switch";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
@@ -444,7 +446,46 @@ function MarkdownPreviewSetting({ state }: { state: EditorsSettingsState }) {
   );
 }
 
+function MarkdownPreviewWidthSetting({ state }: { state: EditorsSettingsState }) {
+  const { t } = useTranslation();
+  return (
+    <SettingsRow
+      id="setting-markdown-preview-width"
+      discoveryTargetId="setting-markdown-preview-width"
+      label={t("settings:markdownPreviewWidth")}
+      description={t("settings:markdownPreviewWidthDescription")}
+      descriptionId="markdown-width-help"
+      controlId="markdown-preview-width"
+      isDirty={state.markdownPreviewWidth !== state.baselineMarkdownPreviewWidth}
+      control={
+        <Select
+          value={state.markdownPreviewWidth}
+          onValueChange={(value) => {
+            if (value === "compact" || value === "wide" || value === "full") {
+              state.setMarkdownPreviewWidth(value);
+            }
+          }}
+        >
+          <SelectTrigger
+            id="markdown-preview-width"
+            aria-describedby="markdown-width-help"
+            className={settingsControlClassName("min-w-36 max-md:w-full")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="[&_[role=option]]:max-md:min-h-11 [@media(pointer:coarse)]:[&_[role=option]]:min-h-11">
+            <SelectItem value="compact">{t("settings:markdownWidthCompact")}</SelectItem>
+            <SelectItem value="wide">{t("settings:markdownWidthWide")}</SelectItem>
+            <SelectItem value="full">{t("settings:markdownWidthFull")}</SelectItem>
+          </SelectContent>
+        </Select>
+      }
+    />
+  );
+}
+
 function discardEditorsDraft(state: EditorsSettingsState) {
+  state.setMarkdownPreviewWidth(state.baselineMarkdownPreviewWidth);
   state.setMarkdownPreviewByDefault(state.baselineMarkdownPreviewByDefault);
   state.setDefaultEditorId(state.baselineDefaultId);
   state.setLspAutoStartLanguages([...state.baselineLspAutoStart]);
@@ -456,6 +497,7 @@ function discardEditorsDraft(state: EditorsSettingsState) {
 
 function getEditorsSaveRevision(state: EditorsSettingsState): string {
   return JSON.stringify({
+    markdownPreviewWidth: state.markdownPreviewWidth,
     markdownPreviewByDefault: state.markdownPreviewByDefault,
     defaultEditorId: state.defaultEditorId,
     lspAutoStartLanguages: state.lspAutoStartLanguages,
@@ -545,6 +587,7 @@ export function EditorsSettings({ embedded = false }: { embedded?: boolean }) {
         <Separator />
         <SettingsGroup title={t(EDITORS_TITLE_KEY)} contentClassName="space-y-4 divide-y-0">
           <MarkdownPreviewSetting state={state} />
+          <MarkdownPreviewWidthSetting state={state} />
           <EditorsSection
             embedded={embedded}
             showHeading={false}

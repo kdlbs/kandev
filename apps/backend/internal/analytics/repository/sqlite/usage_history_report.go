@@ -72,6 +72,16 @@ func (r *Repository) readRetainedUsageReport(ctx context.Context, filter models.
 // watermarks. Internal maintenance readers can inspect an unpublished migration.
 func (r *Repository) usageReportingSnapshotTx(ctx context.Context, tx *sqlx.Tx, scope string) (usageProjectionSnapshot, error) {
 	metadata, err := r.usageProjectionMetadataTx(ctx, tx, scope)
+	return r.completeUsageReportingSnapshot(ctx, tx, scope, metadata, err)
+}
+
+// usageReportingReadSnapshotTx uses the caller's repeatable read snapshot.
+func (r *Repository) usageReportingReadSnapshotTx(ctx context.Context, tx *sqlx.Tx, scope string) (usageProjectionSnapshot, error) {
+	metadata, err := r.usageProjectionMetadata(ctx, tx, scope, false)
+	return r.completeUsageReportingSnapshot(ctx, tx, scope, metadata, err)
+}
+
+func (r *Repository) completeUsageReportingSnapshot(ctx context.Context, tx *sqlx.Tx, scope string, metadata usageProjectionSnapshot, err error) (usageProjectionSnapshot, error) {
 	if err != nil {
 		return metadata, err
 	}

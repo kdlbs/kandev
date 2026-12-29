@@ -48,16 +48,18 @@ type BackgroundWorkload struct {
 
 // BackgroundRun tracks an individual execution run of a workload.
 type BackgroundRun struct {
-	ID             string     `json:"id" db:"id"`
-	WorkloadID     string     `json:"workload_id" db:"workload_id"`
-	SessionID      string     `json:"session_id" db:"session_id"`
-	ProviderRunKey string     `json:"provider_run_key,omitempty" db:"provider_run_key"`
-	State          string     `json:"state" db:"state"`
-	ExitCode       *int       `json:"exit_code,omitempty" db:"exit_code"`
-	StartedAt      *time.Time `json:"started_at,omitempty" db:"started_at"`
-	FinishedAt     *time.Time `json:"finished_at,omitempty" db:"finished_at"`
-	CreatedAt      time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at" db:"updated_at"`
+	PreviousCommandWait *string    `json:"-" db:"-"`
+	CommandWaitJSON     *string    `json:"-" db:"command_wait_json"`
+	ID                  string     `json:"id" db:"id"`
+	WorkloadID          string     `json:"workload_id" db:"workload_id"`
+	SessionID           string     `json:"session_id" db:"session_id"`
+	ProviderRunKey      string     `json:"provider_run_key,omitempty" db:"provider_run_key"`
+	State               string     `json:"state" db:"state"`
+	ExitCode            *int       `json:"exit_code,omitempty" db:"exit_code"`
+	StartedAt           *time.Time `json:"started_at,omitempty" db:"started_at"`
+	FinishedAt          *time.Time `json:"finished_at,omitempty" db:"finished_at"`
+	CreatedAt           time.Time  `json:"created_at" db:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at" db:"updated_at"`
 }
 
 // BackgroundActionReceipt records an action execution attempt on a workload.

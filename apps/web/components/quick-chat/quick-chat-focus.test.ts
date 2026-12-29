@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   captureQuickChatLauncherFocus,
-  registerQuickChatCloseHandler,
+  registerQuickChatLauncherHandlers,
   requestQuickChatClose,
   restoreQuickChatLauncherFocus,
 } from "./quick-chat-focus";
@@ -16,7 +16,7 @@ afterEach(() => {
 describe("quick chat launcher focus", () => {
   it("routes an external close request through the registered modal lifecycle", () => {
     const close = vi.fn();
-    const unregister = registerQuickChatCloseHandler(close);
+    const unregister = registerQuickChatLauncherHandlers({ close, resetPendingStarts: vi.fn() });
 
     expect(requestQuickChatClose()).toBe(true);
     expect(close).toHaveBeenCalledTimes(1);

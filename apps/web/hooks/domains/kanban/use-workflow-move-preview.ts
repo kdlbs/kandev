@@ -28,6 +28,8 @@ type WorkflowMovePreviewParams = {
   workflowStepId?: string | null;
   entryOptions?: WorkflowMoveEntryOptions | null;
   workflowChange?: WorkflowChangePayload | null;
+  /** Omitted keeps a saved choice; nonempty chooses one; "" clears it. */
+  stepAgentProfileId?: string;
   enabled?: boolean;
   /** Changes when an external task/session/workflow projection is known stale. */
   invalidationKey?: string | number | null;
@@ -52,6 +54,7 @@ type QueuedPreview = {
   workflowStepId: string;
   entryOptions: WorkflowMoveEntryOptions | undefined;
   workflowChange: WorkflowChangePayload | undefined;
+  stepAgentProfileId: string | undefined;
 };
 
 const inFlightPreviews = new Map<string, PreviewRequestEntry>();
@@ -86,10 +89,17 @@ function previewRequestKey({
   workflowStepId,
   entryOptions: options,
   workflowChange,
+  stepAgentProfileId,
   invalidationKey,
 }: Pick<
   WorkflowMovePreviewParams,
-  "taskId" | "workflowId" | "workflowStepId" | "entryOptions" | "workflowChange" | "invalidationKey"
+  | "taskId"
+  | "workflowId"
+  | "workflowStepId"
+  | "entryOptions"
+  | "workflowChange"
+  | "stepAgentProfileId"
+  | "invalidationKey"
 >): string {
   const normalizedChange = workflowChange
     ? {
@@ -109,6 +119,7 @@ function previewRequestKey({
     workflowStepId ?? "",
     previewOptionKey(options),
     normalizedChange,
+    stepAgentProfileId !== undefined ? ["step_agent_profile_id", stepAgentProfileId] : null,
     invalidationKey ?? "",
   ]);
 }
@@ -157,6 +168,9 @@ function pumpPreviewQueue(): void {
         workflow_step_id: queued.workflowStepId,
         entry_options: queued.entryOptions,
         ...(queued.workflowChange ? { workflow_change: queued.workflowChange } : {}),
+        ...(queued.stepAgentProfileId !== undefined
+          ? { step_agent_profile_id: queued.stepAgentProfileId }
+          : {}),
       };
       request = previewWorkflowMove(queued.taskId, payload, {
         cache: "no-store",
@@ -188,9 +202,16 @@ function acquirePreview({
   workflowStepId,
   entryOptions,
   workflowChange,
+  stepAgentProfileId,
 }: Pick<
   QueuedPreview,
-  "key" | "taskId" | "workflowId" | "workflowStepId" | "entryOptions" | "workflowChange"
+  | "key"
+  | "taskId"
+  | "workflowId"
+  | "workflowStepId"
+  | "entryOptions"
+  | "workflowChange"
+  | "stepAgentProfileId"
 >): { promise: Promise<WorkflowMovePreviewResponse>; release: () => void } {
   let entry = inFlightPreviews.get(key);
   if (!entry || entry.controller.signal.aborted) {
@@ -224,6 +245,7 @@ function acquirePreview({
       workflowStepId,
       entryOptions,
       workflowChange,
+      stepAgentProfileId,
     });
     pumpPreviewQueue();
   }
@@ -260,6 +282,7 @@ export function useWorkflowMovePreview({
   workflowStepId,
   entryOptions,
   workflowChange,
+  stepAgentProfileId,
   enabled = true,
   invalidationKey,
 }: WorkflowMovePreviewParams): WorkflowMovePreviewState {
@@ -279,6 +302,7 @@ export function useWorkflowMovePreview({
     workflowStepId,
     entryOptions: normalizedEntryOptions,
     workflowChange,
+    stepAgentProfileId,
     invalidationKey,
   });
 
@@ -305,6 +329,7 @@ export function useWorkflowMovePreview({
         workflowStepId,
         entryOptions: entryOptionsRef.current,
         workflowChange: workflowChange ?? undefined,
+        stepAgentProfileId,
       });
       release = request.release;
       request.promise.then(
@@ -324,7 +349,16 @@ export function useWorkflowMovePreview({
       window.clearTimeout(timer);
       release?.();
     };
-  }, [enabled, requestKey, retrySequence, taskId, workflowId, workflowStepId]);
+  }, [
+    enabled,
+    requestKey,
+    retrySequence,
+    taskId,
+    workflowId,
+    workflowStepId,
+    workflowChange,
+    stepAgentProfileId,
+  ]);
 
   return { ...state, retry };
 }

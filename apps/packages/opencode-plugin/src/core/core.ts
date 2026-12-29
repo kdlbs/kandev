@@ -1,4 +1,5 @@
 import {
+  SHELL_OUTCOMES_BEHAVIOR,
   RETRY_INITIAL_MS,
   RETRY_MAX_MS,
   type BehaviorConfig,
@@ -65,6 +66,14 @@ export async function startCore(
   let sequence = 0;
   const startedBehaviors: Behavior[] = [];
   const reportDeliveryGap = (observation: Observation, reason: string) => {
+    if (
+      observation.behaviorId === SHELL_OUTCOMES_BEHAVIOR &&
+      isShellCoverageGap(observation.payload)
+    ) {
+      // Configuration polls renew the host lease. Stop them once the
+      // native lifecycle is no longer represented faithfully at the host.
+      controller.abort();
+    }
     const behavior = startedBehaviors.find(
       (candidate) =>
         candidate.id === observation.behaviorId &&
@@ -136,7 +145,11 @@ export async function startCore(
     await subscription.started;
     const hello = await withSubscription(
       client.hello(
-        behaviors.map((behavior) => ({ id: behavior.id, version: behavior.version })),
+        behaviors.map((behavior) => ({
+          id: behavior.id,
+          version: behavior.version,
+          ...(behavior.commandWait ? { commandWait: true } : {}),
+        })),
         controller.signal,
       ),
       subscription.failed,
@@ -396,4 +409,14 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     }
     signal.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+function isShellCoverageGap(payload: unknown): boolean {
+  if (typeof payload !== "object" || payload === null || !("wait" in payload)) return false;
+  return (
+    payload.wait === "exited" ||
+    payload.wait === "consumed" ||
+    payload.wait === "cancelled" ||
+    payload.wait === "lost"
+  );
 }

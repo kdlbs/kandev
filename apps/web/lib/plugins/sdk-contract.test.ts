@@ -121,6 +121,9 @@ const taskCreatedPluginConsumerProps: PublicPluginComposerSlotProps = {
     insertText: () => ({ status: "inserted" }),
     focus: () => ({ status: "focused" }),
     submit: async () => ({ status: "submitted" }),
+    insertLineBreak: () => ({ status: "inserted" }),
+    undo: () => ({ status: "undone" }),
+    clear: () => ({ status: "cleared" }),
   },
   registerTaskCreatedHandler,
 };
@@ -376,7 +379,9 @@ describe("plugin settings SDK contract", () => {
       ...personalConsumerProps,
       isAdministrator: true,
       installationForm: { ref: () => {}, dirty: false, savedRevision: 0 },
+      shortcutEditor: (bindingId) => (bindingId === "toggle" ? { ref: () => {} } : null),
     };
+    expect(adminProps.shortcutEditor?.("other")).toBeNull();
     expect(adminProps.installationForm?.dirty).toBe(false);
     expect(rowConsumerProps.controlId).toBe("setting-control");
     expect(personalConsumerProps.shortcutLink("toggle")?.href).toContain("toggle");
@@ -402,8 +407,6 @@ describe("plugin Action SDK contract", () => {
   });
 
   it("supports runtime feature detection for hosts before Action was added", () => {
-    const legacy: Pick<PublicPluginUIApi, "Button" | "ActionMenu"> = legacyHostUIConsumer;
-    expect(legacy.ActionMenu).toBeUndefined();
     expect(hasStandardAction(legacyHostUIConsumer)).toBe(false);
     expect(hasStandardAction(actionCapableHostUIConsumer)).toBe(true);
   });

@@ -127,15 +127,19 @@ test("keeps the last repository above outside files", async ({
     headBranch,
   });
   await expect.poll(() => apiClient.listTaskPRs(taskId)).toHaveLength(2);
-  await testPage.reload();
-  await session.waitForLoad();
-  await session.waitForChatIdle();
-  await setChangesPanelLayout(testPage, "tree");
+  // Reload can request the listing before the Changes tab is selected.
+  const openChanges = Promise.resolve().then(async () => {
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForChatIdle();
+    await setChangesPanelLayout(testPage, "tree");
+    await session.clickTab("Changes");
+  });
   const initialListing = watcher.waitForResponse("workspace.root_files.list", {
     requestWhere: (payload) => payload.session_id === sessionId,
+    timeoutAfter: openChanges,
   });
-  await session.clickTab("Changes");
-  await initialListing;
+  await Promise.all([openChanges, initialListing]);
 
   const panel = session.changes;
   const rootFiles = panel.getByTestId("changes-workspace-root-files");
@@ -157,7 +161,7 @@ test("keeps the last repository above outside files", async ({
   await expect(lastRepository).toHaveAttribute("aria-expanded", "false");
   const collapsedGap = await measureOutsideFilesGap(panel);
   expect(collapsedGap).not.toBeNull();
-  expect(collapsedGap!).toBeGreaterThanOrEqual(0);
+  expect(Math.abs(collapsedGap!)).toBeLessThanOrEqual(1);
 
   await lastRepository.click();
   await expect(lastRepository).toHaveAttribute("aria-expanded", "true");
@@ -274,6 +278,60 @@ test("opens and moves workspace root files without staging or overwriting", asyn
   await expectRootFileUnstagedInRepository(repoPaths, gitEnv, 1, WORKSPACE_ROOT_NESTED_FILE_PATH);
 });
 
+test("deletes a workspace root file from its context menu after confirmation", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+  prCapture,
+}) => {
+  test.setTimeout(120_000);
+  const watcher = watchWs(testPage);
+  const { session, workspaceRoot } = await createWorkspaceRootFilesFixture({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+    watcher,
+  });
+  await setChangesPanelLayout(testPage, "tree");
+  await session.clickTab("Changes");
+  const row = session.changes
+    .getByTestId("changes-workspace-root-files")
+    .getByTestId("workspace-root-file-row-dashboard.json");
+  const header = session.changes.getByTestId("changes-root-files-toggle");
+  const menu = testPage.getByRole("menu");
+  const copyFullPath = testPage.getByRole("menuitem", { name: "Copy full path" });
+  await expect(row).toBeVisible();
+  const [headerBox, rowBox] = await Promise.all([header.boundingBox(), row.boundingBox()]);
+  expect(headerBox).not.toBeNull();
+  expect(rowBox).not.toBeNull();
+  // The header menu opens beside the row from the left edge and over it from the center.
+  for (const headerX of [headerBox!.x + 40, headerBox!.x + headerBox!.width / 2]) {
+    await testPage.mouse.click(headerX, headerBox!.y + headerBox!.height / 2, { button: "right" });
+    await expect(testPage.getByRole("menuitem", { name: "Copy workspace path" })).toBeVisible();
+    await expect(menu).toBeFocused();
+    await testPage.keyboard.press("Escape");
+    // Raw input reopens at once; a locator click would wait for the closed menu to clear.
+    await testPage.mouse.click(rowBox!.x + 40, rowBox!.y + rowBox!.height / 2, { button: "right" });
+    await expect(copyFullPath).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  }
+  await row.click({ button: "right" });
+  await expect(copyFullPath).toBeVisible();
+  await prCapture.screenshot("outside-file-menu", {
+    caption: "Right-click menu for a file in Outside repositories.",
+  });
+  await testPage.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  const confirm = testPage.getByTestId("root-file-delete-confirm");
+  await expect(confirm).toBeVisible();
+  expect(fs.existsSync(path.join(workspaceRoot, "dashboard.json"))).toBe(true);
+  await confirm.click();
+  await expect(row).toHaveCount(0);
+  expect(fs.existsSync(path.join(workspaceRoot, "dashboard.json"))).toBe(false);
+});
+
 test("keeps deep outside-file actions inside the desktop Changes panel", async ({
   testPage,
   apiClient,
@@ -371,7 +429,7 @@ test("matches repository headers and file names in both Changes layouts", async 
   ]);
   expect(outsideHeaderBox).not.toBeNull();
   expect(repositoryHeaderBox).not.toBeNull();
-  expect(Math.abs(outsideHeaderBox!.x - repositoryHeaderBox!.x)).toBeLessThanOrEqual(4);
+  expect(Math.abs(outsideHeaderBox!.x - repositoryHeaderBox!.x)).toBeLessThanOrEqual(1);
   const outsideHeaderStyle = await groupToggle.evaluate((element) => {
     const style = getComputedStyle(element);
     return [style.fontFamily, style.fontSize, style.fontWeight, style.letterSpacing];
@@ -397,6 +455,15 @@ test("matches repository headers and file names in both Changes layouts", async 
     return [style.fontFamily, style.fontSize, style.fontWeight];
   });
   expect(outsideNameStyle).toEqual(repositoryNameStyle);
+  const [outsideRowBox, repositoryRowBox] = await Promise.all([
+    rootFiles
+      .getByTestId(
+        `workspace-root-file-row-${WORKSPACE_ROOT_NESTED_FILE_PATH.replaceAll("/", "-")}`,
+      )
+      .boundingBox(),
+    panel.getByTestId("file-row-src-reference-0.ts").boundingBox(),
+  ]);
+  expect(Math.abs(outsideRowBox!.height - repositoryRowBox!.height)).toBeLessThanOrEqual(1);
 
   await groupToggle.click();
   await expect(groupToggle).toHaveAttribute("aria-expanded", "false");

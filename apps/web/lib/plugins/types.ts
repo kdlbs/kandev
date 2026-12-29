@@ -15,7 +15,6 @@ export type {
   PluginActionEventHandler,
   PluginActionFocusEvent,
   PluginActionGroupProps,
-  PluginActionMenuProps,
   PluginActionKeyboardEvent,
   PluginActionMouseEvent,
   PluginActionPointerEvent,
@@ -176,7 +175,8 @@ export interface IntegrationSettingsRegistration {
  * "plugin-personal-settings" (a member-visible personal contribution on the
  * plugin's own settings page, before shortcuts and installation settings —
  * receives `PluginPersonalSettingsSlotProps` as `slotProps`, including an optional
- * administrator-only installationForm mount point for the host editor) and
+ * administrator-only installationForm mount point for the host editor and a
+ * shortcutEditor mount point for each declared binding) and
  * "plugin-settings" (legacy administrator-only inline UI, above the
  * schema-driven settings form — receives `{ pluginId: string; status:
  * PluginStatus }`). Both slots are owner-scoped: the host renders only the
@@ -415,13 +415,6 @@ export type TaskFilterRegistration = PluginSDK.TaskFilterRegistration;
 export type TaskListFacetContext = PluginSDK.TaskListFacetContext;
 export type TaskListFacetRegistration = PluginSDK.TaskListFacetRegistration;
 export type TaskListFacetValue = PluginSDK.TaskListFacetValue;
-
-/** Working file presentation in Changes, scoped to one repository and section. */
-export type ChangesViewFile = PluginSDK.ChangesViewFile;
-export type ChangesViewInput = PluginSDK.ChangesViewInput;
-export type ChangesViewGroup = PluginSDK.ChangesViewGroup;
-export type ChangesViewResult = PluginSDK.ChangesViewResult;
-export type ChangesViewRegistration = PluginSDK.ChangesViewRegistration;
 
 /** One entry returned by `host.storage.list`. */
 export type PluginStorageEntry = PluginSDK.PluginStorageEntry;

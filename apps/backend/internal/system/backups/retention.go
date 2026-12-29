@@ -2,9 +2,9 @@
 // beside the configured SQLite database. The package distinguishes two kinds of snapshots
 // purely by filename prefix:
 //
-//   - "kandev-<...>.db"  -- AUTO snapshots written by the persistence layer
-//     before pre-migration upgrades. Subject to the keep-newest-2 retention
-//     in persistence.PruneBackups.
+//   - "kandev-<...>.db"  -- AUTO snapshots. Upgrade and pre-reset files share
+//     persistence.PruneBackups's keep-newest-2 retention. Maintenance snapshots
+//     use their own prefix and retention pool.
 //
 //   - "manual-<unix-ts>.db" -- MANUAL snapshots created by the user via the
 //     System -> Backups UI. NEVER auto-pruned. Survive arbitrary calls to

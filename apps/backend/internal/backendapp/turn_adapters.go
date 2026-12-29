@@ -59,6 +59,13 @@ func (a *turnServiceAdapter) CompleteTurn(ctx context.Context, turnID string) er
 	return a.svc.CompleteTurn(ctx, turnID)
 }
 
+func (a *turnServiceAdapter) MarkTurnLifecycleOnlyAndComplete(
+	ctx context.Context,
+	sessionID, turnID, reason string,
+) error {
+	return a.svc.MarkTurnLifecycleOnlyAndComplete(ctx, sessionID, turnID, reason)
+}
+
 func (a *turnServiceAdapter) CompleteTurnWithConfigurationResult(
 	ctx context.Context,
 	turnID string,

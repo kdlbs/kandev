@@ -1063,7 +1063,9 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		}
 		if !retiredToolUpdate {
 			a.registerClaudeShellOutputLocked(sessionID, payload, outputPath)
-			a.recordOpenCodePluginClaimLocked(string(tcu.ToolCallId), pluginPromptGeneration, payload)
+			if status == toolStatusComplete && sessionID == a.sessionID {
+				a.recordOpenCodePluginClaimLocked(string(tcu.ToolCallId), pluginPromptGeneration, payload, tcu.RawOutput)
+			}
 		}
 		if claudeBackgroundTerminalExit(
 			a.agentID, agentName, agentVersion, tcu.Meta, toolCallID, payload,

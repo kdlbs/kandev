@@ -8,6 +8,7 @@ import {
   remotePathExists,
 } from "../../helpers/ssh";
 import { waitForLatestSessionDone } from "../../helpers/session";
+import { expectRemoteACPV2TurnAcrossRestart } from "../../helpers/remote-acp-v2";
 
 /**
  * Full end-to-end task launch on the real sshd container. The smoke test
@@ -160,6 +161,25 @@ printf 'prepared\\n' > "$workspace/custom-prepare-marker"
     } finally {
       await apiClient.deleteExecutorProfile(profile.id).catch(() => undefined);
     }
+  });
+
+  test("completes an ACP v2 turn before and after backend restart", async ({
+    apiClient,
+    backend,
+    seedData,
+    testPage,
+  }) => {
+    test.setTimeout(300_000);
+    await expectRemoteACPV2TurnAcrossRestart({
+      apiClient,
+      backend,
+      testPage,
+      workspaceId: seedData.workspaceId,
+      workflowId: seedData.workflowId,
+      startStepId: seedData.startStepId,
+      repositoryId: seedData.repositoryId,
+      executorProfileId: seedData.sshExecutorProfileId,
+    });
   });
 
   test("agentctl is uploaded on first launch and sha256 sidecar lands", async ({

@@ -1,5 +1,4 @@
 import {
-  displayModelName,
   isModelConfigOption,
   usableConfigOptions,
   type DynamicConfigOption,
@@ -18,24 +17,21 @@ type ResolveSessionTabTitleArgs = {
   configOptions: DynamicConfigOption[];
 };
 
-function optionName(option: DynamicConfigOption, value: string): string {
-  return option.options?.find((item) => item.value === value)?.name ?? value;
-}
-
+/**
+ * Catalog name, then the model config option that lists the ID, then the ID.
+ * The caller-supplied ID is used rather than modelConfig.currentValue, so live
+ * model switches show in the tab title immediately.
+ */
 function resolveModelTitle(
   args: ResolveSessionTabTitleArgs,
   modelId: string | null,
 ): string | null {
   if (!modelId) return null;
 
+  const catalogName = args.modelOptions.find((option) => option.id === modelId)?.name;
+  if (catalogName) return catalogName;
   const modelConfig = args.configOptions.find(isModelConfigOption);
-  let modelLabel = displayModelName(args.modelOptions, modelId);
-  if (modelConfig) {
-    // Use caller-supplied modelId, not modelConfig.currentValue, so live
-    // active/current model switches are reflected immediately in the tab title.
-    modelLabel = optionName(modelConfig, modelId);
-  }
-  return modelLabel;
+  return modelConfig?.options?.find((item) => item.value === modelId)?.name ?? modelId;
 }
 
 const separator = " · ";
@@ -80,34 +76,29 @@ function profileSnapshotModel(session: AppState["taskSessions"]["items"][string]
     : null;
 }
 
-function persistedSessionModelsForNamedSession(
+function persistedSessionModels(
   session: AppState["taskSessions"]["items"][string],
   sessionId: string,
 ) {
-  if (!session.name) return undefined;
   return buildPolicyAwareSessionModelsState(session).sessionModels?.bySessionId[sessionId];
 }
 
-/** Selects the same live label used by task session tabs for one loaded session. */
-export function selectSessionTabTitle(
+/** Live model state wins; metadata names the model until the session is opened. */
+function sessionTitleArgs(
   state: AppState,
+  session: AppState["taskSessions"]["items"][string],
   sessionId: string,
-  session = state.taskSessions.items[sessionId],
-): string | null {
-  if (!session) return null;
-
-  const liveSessionModels = state.sessionModels.bySessionId[sessionId];
-  const persistedSessionModels = persistedSessionModelsForNamedSession(session, sessionId);
-  const sessionModels = liveSessionModels ?? persistedSessionModels;
+): ResolveSessionTabTitleArgs {
+  const live = state.sessionModels.bySessionId[sessionId];
+  const sessionModels = live ?? persistedSessionModels(session, sessionId);
   const activeModelId = state.activeModel.bySessionId[sessionId] || null;
+  const reportedModelId = sessionModels?.currentModelId || null;
 
-  return resolveSessionTabTitle({
+  return {
     customName: session.name ?? null,
     agentLabel: resolveAgentLabel(state, session.agent_profile_id),
     activeModelId,
-    currentModelId: liveSessionModels
-      ? liveSessionModels.currentModelId || null
-      : activeModelId || persistedSessionModels?.currentModelId || null,
+    currentModelId: live ? reportedModelId : activeModelId || reportedModelId,
     snapshotModel: profileSnapshotModel(session),
     modelOptions:
       sessionModels?.models.map((model) => ({
@@ -117,13 +108,29 @@ export function selectSessionTabTitle(
         usageMultiplier: model.usageMultiplier,
       })) ?? [],
     configOptions: usableConfigOptions(sessionModels?.configOptions),
-  });
+  };
 }
 
-/** Chat panels keep profile labels when unnamed while named sessions show live model labels. */
-export function selectSessionPanelTitle(state: AppState, sessionId: string): string | null {
-  const session = state.taskSessions.items[sessionId];
-  return session?.name
-    ? selectSessionTabTitle(state, sessionId)
-    : resolveAgentLabel(state, session?.agent_profile_id);
+/** Selects the same live label used by task session tabs for one loaded session. */
+export function selectSessionTabTitle(
+  state: AppState,
+  sessionId: string,
+  session = state.taskSessions.items[sessionId],
+): string | null {
+  return session ? resolveSessionTabTitle(sessionTitleArgs(state, session, sessionId)) : null;
+}
+
+/** The model the session is known to run, or null so callers can apply their own fallback. */
+export function selectKnownModelTitle(
+  state: AppState,
+  sessionId: string,
+  session = state.taskSessions.items[sessionId],
+): string | null {
+  if (!session) return null;
+  return resolveSessionTabTitle({
+    ...sessionTitleArgs(state, session, sessionId),
+    customName: null,
+    agentLabel: null,
+    snapshotModel: null,
+  });
 }

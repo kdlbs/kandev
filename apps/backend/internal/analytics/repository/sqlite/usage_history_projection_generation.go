@@ -19,6 +19,10 @@ const (
 	projectionRetired = "retired"
 )
 
+// usageSelectionVersion identifies the source selection rules. Raising it
+// rebuilds ready publications while readers keep the previous generation.
+const usageSelectionVersion = 1
+
 func projectionLimit(limit int) int {
 	if limit < 1 || limit > 200 {
 		return 200
@@ -66,7 +70,8 @@ func (r *Repository) startUsageHistoryRebuild(ctx context.Context, scope string)
 		return "", err
 	}
 	_, err = tx.ExecContext(ctx, r.db.Rebind(`INSERT INTO usage_projection_generations
-		(scope_id, generation, state, start_sequence, replay_sequence, created_at, updated_at, work_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`), scope, generation, projectionScan, sequence, sequence, now, now, version)
+		(scope_id, generation, state, start_sequence, replay_sequence, created_at, updated_at, work_version, selection_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		scope, generation, projectionScan, sequence, sequence, now, now, version, usageSelectionVersion)
 	if err != nil {
 		return "", err
 	}
@@ -124,6 +129,11 @@ func (r *Repository) advanceUsageProjection(ctx context.Context, scope, generati
 		return true, tx.Commit()
 	}
 	done := false
+	var publication *usagePublishedTargets
+	if callback := r.usagePublished.Load(); callback != nil && active == generation {
+		publication = &usagePublishedTargets{callback: *callback, targets: make(map[usagePublishedTarget]struct{})}
+		ctx = context.WithValue(ctx, usagePublicationContextKey{}, publication)
+	}
 	switch {
 	case state == projectionScan:
 		err = r.scanUsageProjectionPageTx(ctx, tx, scope, generation, limit)
@@ -135,10 +145,22 @@ func (r *Repository) advanceUsageProjection(ctx context.Context, scope, generati
 	if err != nil {
 		return false, err
 	}
+	if callback := r.usagePublished.Load(); callback != nil && done && active != generation {
+		publication, err = cutoverUsagePublicationTargets(ctx, tx, *callback, scope, active, generation)
+		if err != nil {
+			return false, err
+		}
+	}
 	if err := r.pruneUsageProjectionLogTx(ctx, tx, scope, limit); err != nil {
 		return false, err
 	}
-	return done, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	if publication != nil {
+		publication.notify(ctx)
+	}
+	return done, nil
 }
 
 func (r *Repository) advanceUsageProjectionWorkOrCutoverTx(ctx context.Context, tx *sqlx.Tx, scope, generation, active string, limit int) (bool, error) {

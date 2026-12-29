@@ -683,6 +683,7 @@ func (m *Manager) buildEnvForExecution(ctx context.Context, executionID string, 
 		env["GOCACHE"] = req.managedGoCachePath
 	}
 	stripCopilotAppGrantSelector(env)
+	setTaskArtifactsEnv(env, req.ExecutorType, req.WorkspacePath)
 
 	if err := spillLargeWakePayloadEnv(env, req.WorkspacePath, m.logger.Zap()); err != nil {
 		return nil, err

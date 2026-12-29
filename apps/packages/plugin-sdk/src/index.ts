@@ -159,6 +159,16 @@ export interface PluginComposerCapability {
   insertText(text: string): { status: "inserted" | "ignored" | "unavailable" };
   focus(): { status: "focused" | "unavailable" };
   submit(): Promise<PluginComposerSubmitResult>;
+  /** Inserts one newline at the caret. */
+  insertLineBreak?(): { status: "inserted" | "unavailable" };
+  /**
+   * Reverts the latest change made through this capability. Call it again for
+   * earlier changes. Returns "nothing" when no change is left or the draft was
+   * edited since, so user edits are never overwritten. A send clears the history.
+   */
+  undo?(): { status: "undone" | "nothing" | "unavailable" };
+  /** Empties the draft text and keeps attachments. `undo` restores the text. */
+  clear?(): { status: "cleared" | "nothing" | "unavailable" };
   /** Requests interruption for the current verified turn on supported chat composers. */
   interrupt?(signal: AbortSignal): Promise<PluginComposerInterruptResult>;
 }
@@ -960,40 +970,6 @@ export interface TaskListFacetRegistration {
   subscribe?(listener: () => void): () => void;
 }
 
-export interface ChangesViewFile {
-  /** Opaque identity for this render call. Return it unchanged in fileIds. */
-  readonly id: string;
-  readonly path: string;
-  readonly status: string;
-}
-
-/** Visible working files for one repository and staging section. */
-export interface ChangesViewInput {
-  readonly repositoryName: string;
-  readonly section: "staged" | "unstaged";
-  readonly files: readonly ChangesViewFile[];
-}
-
-export interface ChangesViewGroup {
-  readonly id: string;
-  readonly label: string;
-  readonly fileIds: readonly string[];
-}
-
-/** Ordered, nonempty groups must include each input file ID exactly once. */
-export type ChangesViewResult =
-  | { readonly kind: "native" }
-  | { readonly kind: "groups"; readonly groups: readonly ChangesViewGroup[] };
-
-/** A pure, synchronous layout for core.changes.workingFiles. */
-export interface ChangesViewRegistration {
-  readonly version: 1;
-  /** Plugin-local lowercase letters and digits, with optional hyphen separators. */
-  readonly id: string;
-  readonly label: string;
-  readonly render: (input: ChangesViewInput) => ChangesViewResult;
-}
-
 export type PluginStorageScope = "instance" | "workspace" | "task" | "session" | "repository";
 
 export interface PluginStorageEntry {
@@ -1066,6 +1042,11 @@ export type PluginShortcutLink = {
   onClick(event: PluginShortcutLinkEvent): void;
 };
 
+export type PluginShortcutEditorMount = {
+  /** Stable for each binding across renders. */
+  ref: (node: HTMLDivElement | null) => void;
+};
+
 export type PluginStatusName = "registered" | "active" | "error" | "disabled" | "uninstalled";
 
 /**
@@ -1086,6 +1067,14 @@ export type PluginPersonalSettingsSlotProps = {
   isAdministrator: boolean;
   /** Scoped link and reveal action for a declared shortcut binding. */
   shortcutLink(bindingId: string): PluginShortcutLink | null;
+  /**
+   * Places the host's recorder for one declared binding inside this
+   * contribution. Attach `ref` to an empty div beside your own visible label.
+   * Returns null for a binding the manifest does not declare. Kandev owns the
+   * recorder, its conflict warnings and the Save action. Bindings that are not
+   * placed stay in the separate shortcuts card.
+   */
+  shortcutEditor?(bindingId: string): PluginShortcutEditorMount | null;
 };
 
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
@@ -1241,24 +1230,10 @@ export type SettingsSaveContributor = {
   discard: (revision?: SettingsSaveRevision) => Promise<void> | void;
 };
 
-/** Localized menu choices. Keep item IDs unique and stable across locale changes. */
-export interface PluginActionMenuProps {
-  label: string;
-  items: readonly {
-    id: string;
-    label: string;
-    disabled?: boolean;
-    onSelect: () => void;
-  }[];
-}
-
 export type PluginUIApi = {
   readonly [Name in keyof PluginUIShape]: PluginUIShape[Name] extends Component<infer Props>
     ? Component<Props>
     : HostComponent;
-} & {
-  /** Available outside action slots. Feature-detect on older hosts. */
-  readonly ActionMenu?: Component<PluginActionMenuProps>;
 };
 
 export interface PluginToastApi {
@@ -1738,7 +1713,6 @@ export interface PluginRegistry {
   registerTaskMenuAction(registration: TaskMenuActionRegistration): void;
   registerTaskFilter(registration: TaskFilterRegistration): void;
   registerTaskListFacet(registration: TaskListFacetRegistration): void;
-  registerChangesView?(registration: ChangesViewRegistration): void;
 }
 
 export type PluginHost = PluginHostApi;

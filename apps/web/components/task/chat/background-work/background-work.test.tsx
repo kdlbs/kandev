@@ -4,6 +4,8 @@ import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { BackgroundWorkChip } from "./background-work-chip";
 import { BackgroundWorkMobilePanel } from "./background-work-mobile-surface";
 
+vi.mock("@/components/state-provider", () => ({ useAppStore: () => undefined }));
+
 const copyToClipboardMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard: copyToClipboardMock }));
 
@@ -135,6 +137,31 @@ describe("Process activity", () => {
       expect(requestFocus).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+it("opens command history with another workload still active", async () => {
+  const commandWait = {
+    phase: "inspect" as const,
+    active: 0,
+    completed: 1,
+    finished_work_ids: ["finished"],
+    failed: 0,
+    interrupted: 0,
+    started: 1,
+    observed: 2,
+  };
+  mockWorkloads = [workload(), workload({ work_id: "finished", state: "completed" })];
+  await withPhoneViewport(async () => {
+    render(<BackgroundWorkChip sessionId={SESSION_ID} commandWait={commandWait} />);
+    fireEvent.click(screen.getByTestId(CHIP_TEST_ID));
+    expect(screen.getByTestId(CHIP_TEST_ID).textContent).toBe("1 background · 1 finished");
+    fireEvent.click(await screen.findByRole("button", { name: "View all" }));
+    await waitFor(() =>
+      expect(screen.getByTestId(TAB_HISTORY_TEST_ID).getAttribute(DATA_STATE_ATTR)).toBe(
+        ACTIVE_TAB_STATE,
+      ),
+    );
+  });
 });
 
 describe("BackgroundWorkChip", () => {
@@ -581,5 +608,42 @@ describe("BackgroundWorkMobilePanel", () => {
 
     fireEvent.click(screen.getByTestId("background-work-overview-close"));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("command wait summary", () => {
+  afterEach(cleanup);
+
+  it("uses each covered job once and discards finished rows when the wait clears", async () => {
+    mockWorkloads = [
+      workload(),
+      workload({ work_id: "failed", state: "failed", title: "Failed build" }),
+      workload({ work_id: "older", state: "completed", title: "Older result" }),
+    ];
+    const { rerender } = render(
+      <BackgroundWorkChip
+        sessionId={SESSION_ID}
+        commandWait={{
+          phase: "live",
+          active: 1,
+          live_work_ids: [WORK_ID],
+          finished_work_ids: ["failed"],
+          completed: 0,
+          failed: 1,
+          interrupted: 0,
+          started: 1,
+          observed: 2,
+        }}
+      />,
+    );
+    const chip = screen.getByTestId(CHIP_TEST_ID);
+    expect(chip.textContent).toBe("1 background");
+    fireEvent.click(chip);
+    const list = await screen.findByTestId(SUMMARY_TEST_ID);
+    expect(list.textContent).toContain("Failed build");
+    expect(list.textContent).not.toContain("Older result");
+    expect(screen.getAllByTestId(SUMMARY_OPEN_BUTTON_TEST_ID)).toHaveLength(1);
+    rerender(<BackgroundWorkChip sessionId={SESSION_ID} />);
+    expect(list.textContent).not.toContain("Failed build");
   });
 });

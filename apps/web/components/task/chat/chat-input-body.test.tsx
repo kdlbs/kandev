@@ -415,6 +415,16 @@ describe("ChatInputBody focus hint", () => {
     );
   });
 
+  it("leaves the corner to the startup recovery row", () => {
+    render(
+      <TooltipProvider>
+        <ChatInputBody {...props({ showFocusHint: true, startupRecovery: <div /> })} />
+      </TooltipProvider>,
+    );
+
+    expect(screen.queryByText("to focus")).toBeNull();
+  });
+
   // @covers AC-UI-COMPOSER-FOCUS-HINT-001.1, AC-UI-COMPOSER-FOCUS-HINT-001.2
   it.each([393, 767, 768, 1024])("matches focus hint and padding to viewport width %i", (width) => {
     viewport.setWindowSize({ width });

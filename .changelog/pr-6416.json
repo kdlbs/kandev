@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Resuming an agent after adding a repository to its task now restores the conversation instead of reporting an unknown session."}

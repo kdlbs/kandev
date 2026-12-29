@@ -5,7 +5,7 @@ requirements:
   - REQ-TASKS-REMOTE-CONTRIBUTION-TASKS-001
   - REQ-TASKS-REMOTE-CONTRIBUTION-TASKS-002
 created: 2026-08-04
-updated: 2026-09-11
+updated: 2026-12-29
 owners:
   - product
 ---
@@ -19,7 +19,7 @@ This design record preserves the technical source for the capability mapped to R
 
 | Requirement | Design source |
 | --- | --- |
-| REQ-TASKS-REMOTE-CONTRIBUTION-TASKS-001 | Migrated legacy design detail below |
+| REQ-TASKS-REMOTE-CONTRIBUTION-TASKS-001 | Contribution branch validation and migrated design |
 | REQ-TASKS-REMOTE-CONTRIBUTION-TASKS-002 | Contribution resume preflight |
 | REQ-TASKS-REMOTE-CONTRIBUTION-TASKS-003 | [Branch history explanations](branch-history-explanations.md) |
 
@@ -82,19 +82,22 @@ Keep readiness, ACP load, workspace refresh, and Git publication deadlines uncha
 A delayed permission rejection remains a rejection. Expiry never grants admission.
 Use short test budgets and controlled responses instead of CPU saturation or long sleeps.
 
+## Contribution branch validation (001.8)
+
+Provider resolution and `RemoteContribution.Validate` share `securityutil` checks.
+Use `^[\p{L}0-9][\p{L}\p{M}0-9._/-]*$` here and at agentctl's inline
+`safeBranchRefPattern` checks. Marks preserve Hindi, Thai and decomposed accents.
+At every match also exclude Go's `Other_Default_Ignorable_Code_Point` and
+`Variation_Selector` sets to block blank fillers and hidden distinctions.
+Keep existing byte and ref guards. Never normalize Git identity.
+
 ## Migrated design source
 
 ## Why
 
-Maintainers often need to help an external contributor finish a pull request or merge request. Today
-they must manually reconstruct the target repository, contributor fork, head branch, and existing
-review association before an agent can make a useful change. Kandev should accept the remote change
-URL at task creation, prepare the contributor's exact branch, and push commits back to that branch
-without making `create_task_kandev` materially larger.
-
-The contributor can update or rewrite that branch after the task starts. Kandev keeps the task
-checkout as the user's working version. The provider remains authoritative for the published change.
-Kandev must preserve both versions and ask for user intent before one version replaces the other.
+Maintainers can work on a contributor's exact branch from a URL without expanding
+`create_task_kandev`. Preserve both local and published work after upstream rewrites
+until the user chooses how to reconcile them.
 
 ## What
 

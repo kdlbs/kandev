@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getStoredLastSession } from "@/lib/local-storage";
 import { createAppStore } from "./store";
 import {
   acknowledgeWorkflowSessionFocus,
@@ -80,6 +81,7 @@ describe("workflow session focus state", () => {
     expect(store.getState().tasks.activeSessionId).toBe(DESTINATION_SESSION_ID);
     expect(store.getState().tasks.pinnedSessionId).toBeNull();
     expect(store.getState().tasks.lastSessionByTaskId[START.taskId]).toBe(DESTINATION_SESSION_ID);
+    expect(getStoredLastSession(START.taskId)).toBe(DESTINATION_SESSION_ID);
     expect(store.getState().workflowSessionFocus.request?.sessionId).toBe(DESTINATION_SESSION_ID);
 
     store.getState().setActiveSession(START.taskId, SOURCE_SESSION_ID);

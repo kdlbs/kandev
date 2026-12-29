@@ -7,17 +7,18 @@ import "@/app/globals.css";
 import { setOnUnauthorized } from "@/lib/api/client";
 import { scheduleFrontendErrorReport } from "@/lib/api/domains/frontend-error-log-api";
 import { setBackendReloadDiagnosticReporter } from "@/lib/platform/backend-reload-coordinator";
+import { installDocumentInteractionTracker } from "@/lib/platform/document-interaction";
 import { useAppStoreApi, StateProvider } from "@/components/state-provider";
 import { SystemInfoQueryProvider } from "@/components/system-info-query-provider";
 import { PluginBootBridge } from "@/lib/plugins/plugin-boot-bridge";
-import { i18n, preloadLocale } from "@/lib/i18n";
+import { preloadLocale } from "@/lib/i18n";
 import { resolveInitialLocale } from "@/lib/i18n/boot";
 import { shouldInstallBrowserDemo } from "@/lib/browser-demo/mode";
 import { AppShell } from "./app-shell";
 import { AuthGatedScreen, useAuthGateDecision } from "./auth-gate";
 import { loadBootPayload } from "./boot-payload";
 import type { BootPayload } from "./boot-payload";
-import { RootErrorBoundary, RouteErrorBoundary } from "./app-error-boundary";
+import { BootErrorFallback, RootErrorBoundary, RouteErrorBoundary } from "./app-error-boundary";
 import { SpaRoutes } from "./spa-routes";
 import { installVitePreloadRecovery } from "./vite-preload-recovery";
 import { installBfcacheRestoreReload } from "./bfcache-restore-reload";
@@ -26,6 +27,7 @@ import { applyTitlePrefix } from "@/lib/browser/document-title";
 import { registerServiceWorker } from "@/lib/pwa/register-sw";
 import { useServiceWorkerNavigation } from "@/lib/pwa/sw-messages";
 
+installDocumentInteractionTracker();
 installVitePreloadRecovery();
 installBfcacheRestoreReload();
 registerServiceWorker();
@@ -126,5 +128,5 @@ void demoReady
   })
   .catch((error: unknown) => {
     console.error("Application boot failed", error);
-    createRoot(root).render(<p role="alert">{i18n.t("common:failedToLoadRoute")}</p>);
+    createRoot(root).render(<BootErrorFallback />);
   });
