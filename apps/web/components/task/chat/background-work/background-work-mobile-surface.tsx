@@ -44,6 +44,7 @@ type BackgroundWorkMobileSurfaceProps = {
   workloads: WorkloadRunObservation[];
   isLoading: boolean;
   initialWorkId?: string;
+  history?: boolean;
   onBackToSummary?: (workId: string) => void;
   onClose: () => void;
   loadError?: boolean;
@@ -67,6 +68,7 @@ export function BackgroundWorkMobileSurface({
   workloads,
   isLoading,
   initialWorkId,
+  history,
   onBackToSummary,
   onClose,
   loadError = false,
@@ -85,7 +87,7 @@ export function BackgroundWorkMobileSurface({
   const [requestedTab, setRequestedTab] = useState<{
     tab: "active" | "history";
     token: number;
-  } | null>(null);
+  } | null>(history ? { tab: "history", token: 0 } : null);
   const inspected = workloads.find((w) => w.work_id === selected);
   // A later snapshot can restore a missing job, but only a new selection reopens it.
   if (selected && !inspected && !isLoading && !loadError) {

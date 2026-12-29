@@ -8,6 +8,7 @@ import {
   realpathSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   statSync,
   renameSync,
@@ -20,6 +21,7 @@ import { join, sep, delimiter, basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { withContentionRecovery } from "./kdev-verification.mjs";
+import { controlRoot, legacyRunsRoot, runsRoot } from "./task-artifacts.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const key = createHash("sha256").update(root).digest("hex").slice(0, 16);
@@ -27,12 +29,9 @@ const windows = process.platform === "win32";
 const args = process.argv.slice(2);
 const index = args.indexOf("--instance");
 const name = index < 0 ? "default" : args.splice(index, 2)[1];
-const dir = join(
-  homedir(),
-  ".cache",
-  "kdev-control",
-  name === "default" ? key : key + "-" + name,
-);
+// Inside a task, control state and the isolated home live in the task folder,
+// so archive or delete reclaims them with the task.
+const dir = join(controlRoot(), name === "default" ? key : key + "-" + name);
 const localEnvironment = Object.freeze({
   proof_kind: "local_simulated",
   simulated_provider: true,
@@ -109,6 +108,16 @@ export function ready(workspaces, agents) {
   );
 }
 
+// Homes are created directly inside this instance's folder. Older instances
+// started before that used /tmp, and stay stoppable.
+function isolatedHome(home) {
+  const legacy = /^\/tmp\/kandev-iso-\d+-\w{6}$/.test(home);
+  return (
+    legacy ||
+    (dirname(home) === dir && /^kandev-iso-\d+-\w{6}$/.test(basename(home)))
+  );
+}
+
 function instance() {
   const [home, backend, web, pidfile, logs] = read("instance").split(/\r?\n/);
   if (
@@ -116,7 +125,7 @@ function instance() {
       ? dirname(home) !== homedir() ||
         !/^\.kandev-test-\d+-[a-f0-9]{8}$/.test(basename(home)) ||
         basename(pidfile) !== "kandev-dev-isolated-" + backend + ".pid"
-      : !/^\/tmp\/kandev-iso-\d+-\w{6}$/.test(home)) ||
+      : !isolatedHome(home)) ||
     ![backend, web].every((p) => /^\d+$/.test(p))
   )
     throw Error("Invalid isolated instance metadata");
@@ -166,6 +175,55 @@ function verifyOwner(stopping = false) {
   for (const file of ["backend.pid", "web.pid"])
     if (!owned(Number(read(file)), read("owner")))
       throw Error("Missing isolated " + file);
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== "ESRCH";
+  }
+}
+
+// Inconclusive reads count as running, so a live instance is never reclaimed.
+function ownerRunning(owner, proc = "/proc") {
+  const marker = "KDEV_CONTROL_OWNER=" + owner;
+  if (process.platform === "darwin") {
+    try {
+      return execFileSync("ps", ["eww", "-A", "-o", "command="], {
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      })
+        .split(/\s+/)
+        .includes(marker);
+    } catch {
+      return true;
+    }
+  }
+  const uid = process.getuid();
+  return readdirSync(proc)
+    .filter((entry) => /^\d+$/.test(entry))
+    .some((entry) => {
+      try {
+        // Another user's process cannot be an instance started by this user.
+        if (statSync(proc + "/" + entry).uid !== uid) return false;
+        return readFileSync(proc + "/" + entry + "/environ", "utf8")
+          .split("\0")
+          .includes(marker);
+      } catch (error) {
+        return error.code !== "ENOENT";
+      }
+    });
+}
+
+// An interrupted instance has lost its starter and every process it launched.
+export function abandoned(folder = dir, proc = "/proc") {
+  const file = (name) => join(folder, name);
+  if (windows || !existsSync(file("starter.pid")) || !existsSync(file("owner")))
+    return false;
+  if (alive(Number(readFileSync(file("starter.pid"), "utf8")))) return false;
+  return !ownerRunning(readFileSync(file("owner"), "utf8").trim(), proc);
 }
 
 async function stop() {
@@ -346,7 +404,7 @@ async function doctor(seed = false, signal) {
 }
 
 function runDirectory() {
-  const parent = join(dir, "..", "runs");
+  const parent = runsRoot();
   mkdirSync(parent, { recursive: true, mode: 0o700 });
   return mkdtempSync(join(parent, "run-"));
 }
@@ -385,10 +443,12 @@ async function start(flag) {
       ))
   )
     throw Error("Expected registered KANDEV_FEATURES_NAME=true|false");
+  if (abandoned()) await stop();
   mkdirSync(join(dir, ".."), { recursive: true, mode: 0o700 });
   mkdirSync(dir, { mode: 0o700 });
   const owner = randomUUID();
   writeFileSync(join(dir, "owner"), owner);
+  writeFileSync(join(dir, "starter.pid"), String(process.pid));
   const abort = new AbortController();
   let stage = "launcher";
   let launcher;
@@ -866,8 +926,10 @@ async function verification(args) {
   switch (args[0]) {
     case "report": {
       const folder = realpathSync(args[1]);
-      const runs = realpathSync(join(dir, "..", "runs"));
-      if (dirname(folder) !== runs || !basename(folder).startsWith("run-"))
+      const runs = [runsRoot(), legacyRunsRoot()]
+        .filter(existsSync)
+        .map((path) => realpathSync(path));
+      if (!runs.includes(dirname(folder)) || !basename(folder).startsWith("run-"))
         throw Error("Select a private run directory");
       const summary = JSON.parse(
         readFileSync(join(folder, "summary.json"), "utf8"),

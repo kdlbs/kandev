@@ -174,6 +174,25 @@ describe("SessionReopenMenuItems icon rendering (AC-51/52)", () => {
     );
   });
 
+  it("shows the running model of an unnamed session and falls back to its profile", () => {
+    mocks.sessions = [
+      session("sess-switched", {
+        metadata: {
+          acp_model_state: {
+            current_model_id: "mock-fast",
+            models: [{ model_id: "mock-fast", name: "Mock Fast" }],
+          },
+        },
+      }),
+      session("sess-unknown"),
+    ];
+
+    renderMenu();
+
+    expect(screen.getByTestId("reopen-session-sess-switched").textContent).toContain("Mock Fast");
+    expect(screen.getByTestId("reopen-session-sess-unknown").textContent).toContain("Alpha");
+  });
+
   it("renders the shared background spinner for a parked-on-background-work session", () => {
     mocks.sessions = [
       session("sess-parked", { parked_on_background_work: true } as Partial<TaskSession>),

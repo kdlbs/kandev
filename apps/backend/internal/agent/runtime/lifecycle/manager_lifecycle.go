@@ -790,7 +790,14 @@ func (m *Manager) hydrateRecoveredTaskEnvironmentID(ctx context.Context, executi
 		return errRecoveredTaskEnvironmentAbsent
 	}
 	execution.TaskEnvironmentID = info.TaskEnvironmentID
-	m.restoreMissingWorkspacePath(ctx, execution, info)
+	if info.NativeWorkspaceSelected {
+		execution.WorkspacePath = info.WorkspacePath
+		if execution.OriginalWorkspacePath == "" {
+			execution.OriginalWorkspacePath = info.WorkspacePath
+		}
+	} else {
+		m.restoreMissingWorkspacePath(ctx, execution, info)
+	}
 	return nil
 }
 
@@ -1108,6 +1115,14 @@ func (m *Manager) CleanupStaleExecutionBySessionID(ctx context.Context, sessionI
 	return m.cleanupStaleExecution(ctx, execution)
 }
 
+// WithTerminalResumeCleanup authorizes reconciliation of an ambiguous stop
+// only on the stale workspace path of a terminal Resume.
+func WithTerminalResumeCleanup(ctx context.Context) context.Context {
+	return context.WithValue(ctx, terminalResumeCleanupKey{}, true)
+}
+
+type terminalResumeCleanupKey struct{}
+
 // CleanupStaleExecutionBySessionIDIfCurrent cleans up only the execution that
 // the caller observed. The operation shares the session-keyed singleflight
 // used by launch paths, so a successor launch either wins before cleanup or
@@ -1411,6 +1426,14 @@ func (m *Manager) cleanupTrackedExecution(
 		}
 		if err := m.stopAgentViaBackend(ctx, execution.ID, execution, reason, false, false); err != nil {
 			return fmt.Errorf("stop stale runtime %s: %w", execution.ID, err)
+		}
+	}
+	if reason == stopReasonStaleExecutionCleanup && ctx.Value(terminalResumeCleanupKey{}) == true {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if current, ok := m.executionStore.GetBySessionID(sessionID); !ok || current != execution {
+			return agentctl.ErrRuntimeStopUnconfirmed
 		}
 	}
 	if checkpoint != nil {

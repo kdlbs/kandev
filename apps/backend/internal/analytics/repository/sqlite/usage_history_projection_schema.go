@@ -18,6 +18,7 @@ func (r *Repository) ensureUsageProjectionSchema(ctx context.Context) error {
 	}
 	for _, statement := range []string{
 		`ALTER TABLE usage_projection_generations ADD COLUMN work_version BIGINT NOT NULL DEFAULT 0`,
+		`ALTER TABLE usage_projection_generations ADD COLUMN selection_version INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE usage_projection_work ADD COLUMN publish_group TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE usage_projection_log ADD COLUMN publication_group TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE usage_canonical_facts ADD COLUMN collected_at TIMESTAMP`,
@@ -134,6 +135,7 @@ var usageProjectionSchema = []string{
 		PRIMARY KEY(scope_id, generation, build_id, fact_key))`,
 	`CREATE INDEX IF NOT EXISTS idx_usage_canonical_time ON usage_canonical_facts(scope_id, generation, coverage_start, coverage_end)`,
 	`CREATE INDEX IF NOT EXISTS idx_usage_canonical_subject ON usage_canonical_facts(scope_id, generation, subject_id, coverage_start)`,
+	`CREATE INDEX IF NOT EXISTS idx_usage_canonical_task ON usage_canonical_facts(scope_id, generation, task_id, coverage_start, fact_key)`,
 	`CREATE INDEX IF NOT EXISTS idx_usage_canonical_work ON usage_canonical_facts(scope_id, generation, work_key, build_id)`,
 	`CREATE TABLE IF NOT EXISTS usage_projection_contributions (
 		scope_id TEXT NOT NULL, generation TEXT NOT NULL, build_id TEXT NOT NULL, fact_key TEXT NOT NULL,

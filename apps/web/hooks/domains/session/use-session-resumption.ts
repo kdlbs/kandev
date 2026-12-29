@@ -9,6 +9,12 @@ import {
   SESSION_ENTRY_REQUEST_TIMEOUT_MS,
   SESSION_ENTRY_RETRY_DELAY_MS,
 } from "@/lib/ws/client";
+import { generateUUID } from "@/lib/uuid";
+import {
+  isActiveStartupRecovery,
+  readStartupRecovery,
+  startupRecoveryPhase,
+} from "@/lib/startup-recovery";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { launchSession } from "@/lib/services/session-launch-service";
 import { buildRestoreWorkspaceRequest } from "@/lib/services/session-launch-helpers";
@@ -79,6 +85,7 @@ type CheckAndResumeParams = {
   preventAutoStart: boolean;
   taskArchiveState: TaskArchiveState;
   canContinue: () => boolean;
+  startupOpenIntent?: string;
 };
 
 const TERMINAL_STATES = new Set<TaskSessionState>(["FAILED", "CANCELLED", "COMPLETED"]);
@@ -411,6 +418,7 @@ type ResumeActionParams = {
   setters: ResumeStateSetter;
   preventAutoStart: boolean;
   canContinue: () => boolean;
+  startupOpenIntent?: string;
 };
 
 function isSpriteSession(status: SessionStatus) {
@@ -465,6 +473,7 @@ async function performResumeAction({
   session,
   setters,
   preventAutoStart,
+  startupOpenIntent,
   canContinue,
 }: ResumeActionParams): Promise<boolean> {
   if (shouldDeferSpriteRecovery(status, preventAutoStart)) {
@@ -504,7 +513,10 @@ async function performResumeAction({
       setters.setResumptionState("idle");
       return false;
     case "resume":
-      return resumeWithSilentFallback(taskId, sessionId, session, setters, { canContinue });
+      return resumeWithSilentFallback(taskId, sessionId, session, setters, {
+        canContinue,
+        startupOpenIntent,
+      });
     case "restore":
       return resumeViaLaunch(
         (taskId, sessionId) => buildRestoreWorkspaceRequest(taskId, sessionId, "session_open"),
@@ -530,19 +542,78 @@ type ProcessResumeStatusParams = {
   setters: ResumeStateSetter;
   preventAutoStart: boolean;
   canContinue: () => boolean;
+  startupOpenIntent?: string;
 };
 
-async function processResumeStatus({
-  status,
-  taskId,
-  sessionId,
-  session,
-  setters,
-  preventAutoStart,
-  canContinue,
-}: ProcessResumeStatusParams): Promise<boolean> {
+type StartupRoundOutcome = { handled: false } | { handled: true; resumed: boolean };
+
+/** Drops the row of a round whose backend is gone. */
+function releaseOrphanedRound(
+  { status, taskId, sessionId, setters }: ProcessResumeStatusParams,
+  currentSession: SessionLike,
+): void {
+  setters.setTaskSession({
+    id: toSessionId(sessionId),
+    task_id: toTaskId(taskId),
+    state: status.state as TaskSessionState,
+    started_at: currentSession?.started_at ?? "",
+    updated_at: status.updated_at ?? currentSession?.updated_at ?? "",
+    metadata: { ...currentSession?.metadata, startup_recovery: null },
+  });
+}
+
+/** Shows the wait, unless the round's terminal update already arrived. */
+function awaitStartupRound(session: SessionLike, setters: ResumeStateSetter): void {
+  // "restored" is settled too, and only the raw phase reports it.
+  const phase = startupRecoveryPhase(session?.metadata);
+  if (!phase || phase === "resuming" || phase === "retrying") {
+    setters.setResumptionState("resuming");
+  }
+}
+
+/** Joins, releases or restarts a backend startup round before ordinary recovery. */
+async function processStartupRound(
+  params: ProcessResumeStatusParams,
+  currentSession: SessionLike,
+): Promise<StartupRoundOutcome> {
+  const { status, taskId, sessionId, setters, startupOpenIntent } = params;
+  if (status.startup_recovery_active) {
+    awaitStartupRound(currentSession, setters);
+    return { handled: true, resumed: false };
+  }
+  const saved = readStartupRecovery(currentSession?.metadata);
+  const orphaned = status.startup_recovery_active === false && isActiveStartupRecovery(saved);
+  if (orphaned) releaseOrphanedRound(params, currentSession);
+  if ((orphaned && !startupOpenIntent) || saved?.phase === "cancelled") {
+    setters.setResumptionState("idle");
+    return { handled: true, resumed: false };
+  }
+  const restartable = saved?.phase === "exhausted" || orphaned;
+  const allowed = !params.preventAutoStart && status.auto_resume_allowed !== false;
+  if (!restartable || !startupOpenIntent || !allowed) return { handled: false };
+  const resumed = await resumeWithSilentFallback(taskId, sessionId, currentSession, setters, {
+    canContinue: params.canContinue,
+    startupOpenIntent,
+    allowWorkspaceFallback: false,
+  });
+  return { handled: true, resumed };
+}
+
+async function processResumeStatus(params: ProcessResumeStatusParams): Promise<boolean> {
+  const {
+    status,
+    taskId,
+    sessionId,
+    session,
+    setters,
+    preventAutoStart,
+    startupOpenIntent,
+    canContinue,
+  } = params;
   if (applyStatusResponseOutcome(status, setters)) return false;
   const currentSession = setters.getLiveSession?.(sessionId) ?? session;
+  const round = await processStartupRound(params, currentSession);
+  if (round.handled) return round.resumed;
   if (hasPersistedBootstrapFailure(currentSession) || hasActiveAgentStartAttempt(currentSession)) {
     setters.setResumptionState("idle");
     return false;
@@ -558,6 +629,7 @@ async function processResumeStatus({
     session,
     setters,
     preventAutoStart,
+    startupOpenIntent,
     canContinue,
   });
 }
@@ -582,6 +654,7 @@ async function checkAndResume({
   setSessionStatus,
   setters,
   preventAutoStart,
+  startupOpenIntent,
   taskArchiveState,
   canContinue,
 }: CheckAndResumeParams): Promise<void> {
@@ -625,6 +698,7 @@ async function checkAndResume({
       session,
       setters,
       preventAutoStart,
+      startupOpenIntent,
       canContinue,
       setSessionStatus,
     });
@@ -647,6 +721,24 @@ async function checkAndResume({
     setters.setNotice?.(null);
     setters.setNoticeKind?.(null);
   }
+}
+
+/** Ends the resuming state when the backend round settles. */
+function useStartupRoundSettlement(
+  sessionId: string | null,
+  phase: string | null,
+  setResumptionState: ResumeStateSetter["setResumptionState"],
+): void {
+  const previous = useRef<{ sessionId: string | null; active: boolean }>({
+    sessionId,
+    active: false,
+  });
+  useEffect(() => {
+    const active = phase === "resuming" || phase === "retrying";
+    const settled = previous.current.sessionId === sessionId && previous.current.active && !active;
+    previous.current = { sessionId, active };
+    if (settled) setResumptionState(phase === "restored" ? "resumed" : "idle");
+  }, [phase, sessionId, setResumptionState]);
 }
 
 interface UseSessionResumptionReturn {
@@ -712,7 +804,9 @@ function useSessionResetAndCheck({
 }: ResetAndCheckParams): SessionResetAndCheckResult {
   // An in-flight resume can itself enter STARTING. Suppress duplicate launches
   // without invalidating that request or its workspace fallback.
-  const skipAutomaticRecovery = skipByPolicy || hasActiveAgentStartAttempt(session);
+  const knownStartupRound = isActiveStartupRecovery(readStartupRecovery(session?.metadata));
+  const skipAutomaticRecovery =
+    skipByPolicy || (hasActiveAgentStartAttempt(session) && !knownStartupRound);
   const requestKey = getSessionRequestKey(taskId, sessionId, taskArchiveState);
   const [sessionStatusState, setSessionStatus] = useState<{
     requestKey: string;
@@ -731,6 +825,7 @@ function useSessionResetAndCheck({
     }
   }, [sessionStatus, sessionId, taskId]);
   const hasAttemptedResume = useRef(false);
+  const previousOpen = useRef<string | null>(null);
   const remoteStatusRetryCount = useRef(0);
   const requestGenerationRef = useRef(0);
   const startupRecoveryInFlightRef = useRef(new Map<string, Promise<void>>());
@@ -790,10 +885,16 @@ function useSessionResetAndCheck({
     });
     if (hasAttemptedResume.current) return;
     hasAttemptedResume.current = true;
+    const navigation = performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    const deliberateOpen = previousOpen.current !== null || navigation?.type === "navigate";
+    previousOpen.current = requestKey;
     const guardedSetters = buildGuardedSetters(activeRequestRef, capturedRequest, setters);
     const canContinue = () => isCurrentRequest(activeRequestRef.current, capturedRequest);
     const recoveryKey = JSON.stringify([capturedRequest.key, capturedRequest.generation]);
     const promise = checkAndResume({
+      startupOpenIntent: deliberateOpen ? generateUUID() : undefined,
       taskId,
       sessionId,
       session,
@@ -1104,6 +1205,10 @@ function applyManualResumeResponse(
   setters: ResumeStateSetter,
 ): boolean {
   if (!response.success) return applyManualResumeFailure(response, setters);
+  if (response.activation_disposition === "restoring") {
+    awaitStartupRound(setters.getLiveSession?.(sessionId) ?? session, setters);
+    return false;
+  }
   if (isManualResumeWaitingResponse(response)) return applyManualResumeWaiting(setters);
   return applyManualResumeSuccess(response, taskId, sessionId, session, setters);
 }
@@ -1207,7 +1312,10 @@ function useManualResumeSession({
         session,
         guardedSetters,
       );
-      if (!resumed) startingProjection?.rollback();
+      // A restoring answer leaves the round's own updates in charge of the state.
+      if (!resumed && response.activation_disposition !== "restoring") {
+        startingProjection?.rollback();
+      }
       return resumed;
     } catch (error) {
       const guardHandled = await handleRetryableManualGuardRefusal({
@@ -1307,6 +1415,8 @@ export function useSessionResumption(
     noticeKind,
     setters,
   });
+
+  useStartupRoundSettlement(sessionId, startupRecoveryPhase(session?.metadata), setResumptionState);
 
   const resumeSession = useManualResumeSession({
     taskId,

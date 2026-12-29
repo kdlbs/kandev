@@ -189,8 +189,16 @@ function isWorkflowReplacementAttachFailedNotice(metadata: ErrorMetadata | undef
   return metadata?.kind === "workflow_replacement_attach_failed";
 }
 
+function workflowEndpointHoldNotice(reason: string | undefined): string {
+  if (reason === "background_work") return t("task:workflowEndpointUnattachedBackgroundWork");
+  if (reason === "unverified") return t("task:workflowEndpointUnattachedUnverified");
+  return t("task:workflowEndpointUnattached");
+}
+
 function getStatusNoticeMessage(metadata: ErrorMetadata | undefined): string | null {
   if (metadata?.kind === "model_selection_warning") return t("task:modelSelectionWarning");
+  if (metadata?.kind === "workflow_endpoint_unattached")
+    return workflowEndpointHoldNotice(metadata.reason);
   return detachedEpisodeNotice(metadata?.kind);
 }
 

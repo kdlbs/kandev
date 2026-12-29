@@ -1766,6 +1766,10 @@ func (m *Manager) reconcileWorkspaceWorktrees(ctx context.Context, taskID string
 	}
 	if info.ProjectWorkspace != nil {
 		info.ProjectWorkspace.RepositoryWorktreePaths = nil
+		if info.NativeWorkspaceSelected {
+			// The primary checkout must not replace the recorded native directory.
+			defer func(recorded string) { info.WorkspacePath = recorded }(info.WorkspacePath)
+		}
 		info.WorkspacePath = ""
 	}
 	for index := range info.WorkspaceRepositories {
@@ -1900,6 +1904,8 @@ func (m *Manager) admitWorkspaceRecovery(ctx context.Context, info *WorkspaceInf
 		for index := range info.WorkspaceRepositories {
 			repository := &info.WorkspaceRepositories[index]
 			if repository.RepositoryID == slot.Worktree.RepositoryID && repository.BranchSlug == slot.Worktree.BranchSlug {
+				// A recorded task root stays selected; a recorded checkout follows its recovered path.
+				followsCheckout := !info.NativeWorkspaceSelected || info.WorkspacePath == repository.WorktreePath
 				repository.WorktreeID = slot.Worktree.ID
 				repository.WorktreePath = slot.Worktree.Path
 				repository.WorktreeBranch = slot.Worktree.Branch
@@ -1908,7 +1914,7 @@ func (m *Manager) admitWorkspaceRecovery(ctx context.Context, info *WorkspaceInf
 				if repository.RepositoryPath == "" {
 					repository.RepositoryPath = slot.Worktree.RepositoryPath
 				}
-				if len(info.WorkspaceRepositories) == 1 {
+				if len(info.WorkspaceRepositories) == 1 && followsCheckout {
 					info.WorkspacePath = slot.Worktree.Path
 				}
 				break

@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/gitcredentials"
@@ -201,11 +203,24 @@ func githubResourceResponseKey(host, owner, repo string, number int) string {
 
 type githubWorkspaceMutationKey struct{}
 
+// githubWorkspaceMutationLease marks a context as running under a workspace
+// mutation lock. It grants re-entry only until the lock is released, and only to
+// work nested synchronously inside the holder.
+type githubWorkspaceMutationLease struct {
+	lock     *sync.RWMutex
+	released atomic.Bool
+}
+
+// holdsWorkspaceMutation reports whether ctx already holds the lock stripe that
+// guards workspaceID. Distinct workspaces can share a stripe.
+func (s *Service) holdsWorkspaceMutation(ctx context.Context, workspaceID string) bool {
+	lease, _ := ctx.Value(githubWorkspaceMutationKey{}).(*githubWorkspaceMutationLease)
+	return lease != nil && !lease.released.Load() &&
+		lease.lock == s.workspaceConnectionMutationLock(workspaceID)
+}
+
 func (s *Service) lockResourceMutation(ctx context.Context, workspaceID string) (context.Context, func(), error) {
-	if workspaceID == "" {
-		return ctx, func() {}, requireGitHubOperationCurrent(ctx)
-	}
-	if held, _ := ctx.Value(githubWorkspaceMutationKey{}).(string); held == workspaceID {
+	if workspaceID == "" || s.holdsWorkspaceMutation(ctx, workspaceID) {
 		return ctx, func() {}, requireGitHubOperationCurrent(ctx)
 	}
 	lock := s.workspaceConnectionMutationLock(workspaceID)
@@ -214,7 +229,12 @@ func (s *Service) lockResourceMutation(ctx context.Context, workspaceID string) 
 		lock.Unlock()
 		return ctx, func() {}, err
 	}
-	return context.WithValue(ctx, githubWorkspaceMutationKey{}, workspaceID), lock.Unlock, nil
+	lease := &githubWorkspaceMutationLease{lock: lock}
+	release := func() {
+		lease.released.Store(true)
+		lock.Unlock()
+	}
+	return context.WithValue(ctx, githubWorkspaceMutationKey{}, lease), release, nil
 }
 
 func (s *Service) requireAttachedGitHubHost(ctx context.Context, repositoryID string, host githubhost.Host) error {

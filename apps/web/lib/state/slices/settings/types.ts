@@ -12,6 +12,7 @@ import type {
   SavedLayout,
   SidebarTaskColorAutomation,
   ToolStatus,
+  MarkdownPreviewWidth,
   LspStatusLocation,
   LastSeenDisplay,
   MessageTimeDisplay,
@@ -510,6 +511,7 @@ export type UserSettingsState = {
   lspAutoInstallLanguages: string[];
   lspServerConfigs: Record<string, Record<string, unknown>>;
   markdownPreviewByDefault: boolean;
+  markdownPreviewWidth: MarkdownPreviewWidth;
   lspStatusLocation: LspStatusLocation;
   savedLayouts: SavedLayout[];
   sidebarViews: SidebarView[];

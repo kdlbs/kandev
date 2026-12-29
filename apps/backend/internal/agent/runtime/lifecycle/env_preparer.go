@@ -191,6 +191,8 @@ type EnvPrepareRequest struct {
 	// Empty preserves legacy behavior until a validated environment row supplies
 	// its classification.
 	WorkspaceLayout string
+	// NativeWorkspacePath is the recorded agent directory for this launch only.
+	NativeWorkspacePath string
 
 	// Repositories carries one entry per repository when the request is
 	// multi-repo. When non-empty it is the source of truth; the legacy

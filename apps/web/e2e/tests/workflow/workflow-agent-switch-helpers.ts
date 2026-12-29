@@ -4,17 +4,44 @@ import { getMockAgentId } from "../../helpers/mock-agent";
 
 export type WorkflowTaskSessions = Awaited<ReturnType<ApiClient["listTaskSessions"]>>["sessions"];
 
-export async function createWorkflowAgentProfiles(apiClient: ApiClient, seedProfileId?: string) {
+export async function createWorkflowAgentProfiles(
+  apiClient: ApiClient,
+  seedProfileId?: string,
+  options: {
+    connectDuringLoad?: boolean;
+    sessionLoadEnabled?: boolean;
+    providerWorkloadReleaseFile?: string;
+  } = {},
+) {
   const { agents } = await apiClient.listAgents();
   const candidates = seedProfileId
     ? agents.filter((agent) => agent.profiles.some((profile) => profile.id === seedProfileId))
     : agents;
   const agentId = getMockAgentId(candidates);
+  const envVars: Array<{ key: string; value: string }> = [];
+  if (options.connectDuringLoad !== undefined) {
+    envVars.push({ key: "E2E_MOCK_AGENT_LOAD_ONLY", value: "true" });
+    envVars.push({
+      key: "E2E_MOCK_AGENT_CONNECT_DURING_LOAD",
+      value: String(options.connectDuringLoad),
+    });
+  }
+  if (options.sessionLoadEnabled === false) {
+    envVars.push({ key: "E2E_MOCK_AGENT_DISABLE_SESSION_LOAD", value: "true" });
+  }
+  if (options.providerWorkloadReleaseFile) {
+    envVars.push({
+      key: "E2E_MOCK_AGENT_PROVIDER_WORKLOAD_RELEASE_FILE",
+      value: options.providerWorkloadReleaseFile,
+    });
+  }
   const profileA = await apiClient.createAgentProfile(agentId, "Profile A (fast)", {
     model: "mock-fast",
+    env_vars: envVars.length > 0 ? envVars : undefined,
   });
   const profileB = await apiClient.createAgentProfile(agentId, "Profile B (slow)", {
     model: "mock-slow",
+    env_vars: envVars.length > 0 ? envVars : undefined,
   });
   return { agentId, profileA, profileB };
 }

@@ -46,3 +46,14 @@ func waitForScriptFile(ctx context.Context, path string) error {
 		}
 	}
 }
+
+// stallInitializeOnce never answers the one startup that claims the marker
+// file. Removing the file is the claim, so the next startup runs normally.
+func stallInitializeOnce(ctx context.Context) error {
+	marker := os.Getenv("E2E_MOCK_AGENT_INITIALIZE_STALL_ONCE_FILE")
+	if marker == "" || os.Remove(marker) != nil {
+		return nil
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}

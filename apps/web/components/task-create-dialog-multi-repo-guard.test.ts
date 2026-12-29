@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getMultiRepoExecutorDisabledReason } from "./task-create-dialog-multi-repo-guard";
 
 describe("getMultiRepoExecutorDisabledReason", () => {
-  it.each(["worktree", "local_docker", "ssh", "sprites", "k8s"])(
+  it.each(["worktree", "local_docker", "remote_docker", "ssh", "sprites", "k8s"])(
     "allows multi-repository tasks on %s",
     (executorType) => {
       expect(getMultiRepoExecutorDisabledReason(executorType)).toBeNull();
@@ -17,12 +17,6 @@ describe("getMultiRepoExecutorDisabledReason", () => {
       );
     },
   );
-
-  it("keeps Remote Docker disabled until it can create task instances", () => {
-    expect(getMultiRepoExecutorDisabledReason("remote_docker")).toBe(
-      "Multi-repo tasks are unavailable on Remote Docker until it supports creating task instances.",
-    );
-  });
 
   it("explains that unknown executor types are unsupported", () => {
     expect(getMultiRepoExecutorDisabledReason("remote_vps")).toBe(

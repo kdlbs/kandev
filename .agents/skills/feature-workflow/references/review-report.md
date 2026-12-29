@@ -2,7 +2,8 @@
 
 Use for assigned review and delivery of a complete versioned package. Keep
 the report and raw files in a private directory under
-`~/.cache/kdev-control/runs/`. Keep the reviewed files read-only.
+the [temporary files folder](../../../../TOOLING-GUIDANCE.md#temporary-files);
+examples below show the fallback path. Keep the reviewed files read-only.
 Replace the example package, baseline and report path with the assigned ones.
 Create a private directory per review. Run this implementation check once.
 

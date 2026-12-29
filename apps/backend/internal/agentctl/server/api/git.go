@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
@@ -22,7 +23,7 @@ import (
 // HTTP handlers can perform an inline allowlist check at the request
 // boundary without the extra hop through a helper that would obscure the
 // barrier from CodeQL's `go/command-injection` taint tracker.
-var safeBranchRefPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/-]*$`)
+var safeBranchRefPattern = regexp.MustCompile(`^[\p{L}0-9][\p{L}\p{M}0-9._/-]*$`)
 
 // queryParamTrue is the string value used to indicate a true boolean in query parameters.
 const queryParamTrue = "true"
@@ -919,7 +920,7 @@ func (s *Server) runGitLogForRepo(
 	if !hasOriginPrefix {
 		check = req.TargetBranch
 	}
-	if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+	if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 		req.TargetBranch = ""
 	}
 	if req.TargetBranch != "" {
@@ -1132,7 +1133,7 @@ func (s *Server) handleGitCumulativeDiff(c *gin.Context) {
 	if !hasOriginPrefix {
 		check = req.TargetBranch
 	}
-	if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+	if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 		req.TargetBranch = ""
 	}
 

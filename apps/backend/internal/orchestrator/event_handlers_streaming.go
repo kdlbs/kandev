@@ -6846,6 +6846,7 @@ func (s *Service) persistTodoMessage(ctx context.Context, taskID, sessionID stri
 // request's message.
 func (s *Service) handlePermissionCancelledEvent(ctx context.Context, payload *lifecycle.AgentStreamEventPayload) {
 	sessionID := payload.SessionID
+	defer s.refreshCommands(ctx, sessionID, "input")
 	if sessionID == "" || payload.Data.PendingID == "" || s.messageCreator == nil {
 		return
 	}

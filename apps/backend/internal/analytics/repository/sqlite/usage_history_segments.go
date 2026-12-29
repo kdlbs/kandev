@@ -13,6 +13,8 @@ import (
 	"github.com/kdlbs/kandev/pluginsdk"
 )
 
+const usageSegmentUnpartitioned = "unpartitioned"
+
 const (
 	usageSegmentDeclared = 1
 	usageSegmentLegacy   = 2
@@ -66,7 +68,7 @@ func setUsageObservationSegment(row *indexedObservation, input *pluginsdk.UsageO
 
 func setUsageSegmentLineage(row *indexedObservation, input *pluginsdk.UsageObservationV1) {
 	m := row.Measurement
-	decomposition := "unpartitioned"
+	decomposition := usageSegmentUnpartitioned
 	switch {
 	case input != nil && input.Segment != nil:
 		decomposition = "declared:" + input.Segment.DecompositionID

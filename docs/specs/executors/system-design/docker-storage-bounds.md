@@ -17,6 +17,7 @@ Treat blank values like absent values.
 
 | Profile key | Example | Meaning |
 | --- | --- | --- |
+| `docker_memory_limit` | `10g` | Replaces the memory limit of the agent definition. |
 | `docker_tmp_size` | `2g` | Size of an optional `/tmp` tmpfs. `2g` is 2 GiB. |
 | `docker_log_max_size` | `100m` | Docker `max-size` option. |
 | `docker_log_max_files` | `3` | Docker `max-file` option. |
@@ -25,9 +26,9 @@ Treat blank values like absent values.
 
 Use the Docker network settings pattern to clear task-supplied values and
 carry the selected profile's values into `buildDockerContainerConfig`. Trim
-them there. Convert a supplied `/tmp` size to bytes with
+them there. Convert a supplied memory limit and `/tmp` size to bytes with
 `github.com/docker/go-units`'s `RAMInBytes`, already in the module graph.
-Return a launch error naming `docker_tmp_size` if conversion fails or yields
+Return a launch error naming the setting if conversion fails or yields
 a nonpositive value. This keeps arbitrary text out of the mount options.
 
 Carry the byte size and the two Docker log options through `ContainerManager`
@@ -42,13 +43,24 @@ at `/tmp`. An explicit mount at `/tmp` takes precedence. Reuse the existing
 `path.Clean` check to recognize equivalent paths. Reconnecting to a retained
 container uses its original mount and log configuration.
 
+For AC-EXECUTORS-STORAGE-001.9, a positive `docker_memory_limit` replaces
+`ResourceLimits.MemoryMB` in the container request. Zero, the parsed blank value,
+keeps the agent definition's limit. The CPU quota is unchanged. The key joins the
+persistent and profile-authoritative metadata keys, so a task cannot set it.
+
 ## Profile editor
 
 Use the canonical Local Docker and Remote Docker profile editor. Add one
-Storage limits card after Container networks. Use the existing Settings save
-and discard actions. Trim the three inputs, omit cleared keys, and preserve
-unrelated values in the profile. Use examples to show the expected values and
-explain that the settings apply to new containers.
+Container limits card after Container networks. Use the existing Settings save
+and discard actions. Trim the four inputs, omit cleared keys, and preserve
+unrelated values in the profile. A blank field names the default that applies and shows an
+example below it. The card description states that the limits apply to new
+containers.
+
+The editor checks sizes with the same grammar the backend parses them with, and
+requires a whole number of at least 1 for the file count. An invalid field shows
+its own message and blocks the settings save. The check is a convenience: the
+backend still validates at launch.
 
 Use the existing settings page as the scroll owner. The same field order,
 state, and save action apply on phone. Use full-width fields and the existing
@@ -60,7 +72,8 @@ area. The existing Remote Docker connection setup leads to this profile editor.
 
 | Acceptance criteria | Design |
 | --- | --- |
-| AC-EXECUTORS-STORAGE-001.3 through .7 | Fresh launch |
+| AC-EXECUTORS-STORAGE-001.3 through .7 and .9 | Fresh launch |
 | AC-EXECUTORS-STORAGE-001.8 | Profile editor |
+| AC-EXECUTORS-STORAGE-001.10 | Profile editor |
 
-[Requirements](../requirements/docker-storage-bounds.md) · [Fix plan](../../../plans/docker-executor-storage-opt-in/plan.md) · [Public reference](../../../public/executors.md#docker-log-and-temporary-storage-limits)
+[Requirements](../requirements/docker-storage-bounds.md) · [Fix plan](../../../plans/docker-executor-storage-opt-in/plan.md) · [Memory limit plan](../../../plans/docker-memory-limit/plan.md) · [Public reference](../../../public/executors.md#docker-log-and-temporary-storage-limits)

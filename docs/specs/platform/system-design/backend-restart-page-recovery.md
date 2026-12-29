@@ -4,7 +4,7 @@ system: platform
 requirements:
   - REQ-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001
 created: 2026-09-03
-updated: 2026-10-05
+updated: 2026-12-29
 owners:
   - kandev
 ---
@@ -28,7 +28,7 @@ or the interim settings interlock security model.
 
 | Requirement | Design sections |
 | --- | --- |
-| `REQ-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001` | [Identity contract](#identity-contract), [Detection flow](#detection-flow), [Recovery coordinator](#recovery-coordinator), [Alert surface](#alert-surface), [Testing strategy](#testing-strategy) |
+| `REQ-PLATFORM-BACKEND-RESTART-PAGE-RECOVERY-001` | [Identity contract](#identity-contract), [Detection flow](#detection-flow), [Recovery coordinator](#recovery-coordinator), [Automatic reload](#automatic-reload), [Alert surface](#alert-surface), [Testing strategy](#testing-strategy) |
 
 ## Identity contract
 
@@ -75,7 +75,8 @@ also keeps the alert visible when route data is empty or stale.
 5. If the live ID equals the document boot ID, the guard records no restart.
 6. If the IDs differ, the coordinator permanently latches reload-required for
    the current document.
-7. The alert becomes visible without waiting for a mutation or route change.
+7. An untouched document reloads. Otherwise the notice becomes visible without
+   waiting for a mutation or route change.
 
 The comparison always uses the original document boot ID. It does not replace
 the baseline after reconnect. This rule prevents a stale document from becoming
@@ -137,17 +138,49 @@ The generic `useKandevRestart` flow and the self-update flow use this ownership
 contract. They do not maintain a second backend-generation decision. Their
 existing progress, error, and completion behavior stays intact.
 
+## Automatic reload
+
+No application-wide registry of unsaved edits exists. Settings routes register
+dirty state, but plan editors, comments, dialogs, and plugins do not. Automatic
+reload therefore depends on whether the user touched the document, not on a
+guess about edits.
+
+`installDocumentInteractionTracker` runs in `src/main.tsx` before React mounts.
+It adds capture listeners on `window` for `pointerdown`, `keydown`, `click`,
+`input`, `paste`, and `drop`. `click` and `input` cover assistive technology and
+dictation. Events inside an embedded frame do not reach the window, so a window
+`blur` that leaves an iframe focused also counts. The first match latches
+`touched` and removes the listeners. A missing tracker counts as touched.
+The latch exists only in document memory.
+
+When the guard proves a changed `boot_id`, it signals the coordinator and then
+requests an automatic reload. The request succeeds only when all of these hold:
+
+- The document is untouched.
+- The source is `boot_id_changed`. A stale-interlock rejection follows a user
+  action.
+- The coordinator has no registered reload owner.
+- No marker newer than 60 seconds exists under `kandev.backendReloadRecovery`
+  in `sessionStorage`, and a new marker can be written and read back.
+
+The marker follows the `vite:preloadError` recovery pattern. It bounds reloads
+when a proxy alternates between two backend processes. Storage failure skips
+the reload. The coordinator snapshot records that an automatic reload started,
+so the notice does not flash before navigation. The diagnostic report is best
+effort because navigation can cancel it.
+
 ## Alert surface
 
-When no intentional restart owner is active, `BackendReloadRequiredAlert`
-renders at the top of the route-content column. It is a persistent
-`role="alert"` region, not a toast or modal.
+When no intentional restart owner is active and no automatic reload started,
+`BackendReloadRequiredAlert` supplies the reload notice to the shared
+[application notice region](../../ui/system-design/application-recovery-notices.md).
+It is a persistent `role="alert"` region, not a toast or modal.
 
 The alert is non-dismissible. It does not block the current route, so a user can
 copy unsaved work before reloading. Client-side route changes keep the same
 coordinator and alert instance.
 
-The **Reload page** action calls `window.location.reload()`. This preserves the
+The **Reload** action calls `window.location.reload()`. This preserves the
 current path, query, and fragment. The next document receives the new boot ID
 and starts in `current` state.
 
@@ -157,8 +190,8 @@ reports a proven process-generation change.
 
 ## Persistence and failure handling
 
-The coordinator does not use local storage, session storage, or backend
-persistence. The current document is the scope of the stale state.
+The coordinator does not persist its state. The current document is the scope of
+the stale state. Only the automatic reload marker uses session storage.
 
 A failed system information request cannot prove a restart. It does not show a
 reload alert. The next successful WebSocket connection starts another check.
@@ -194,13 +227,9 @@ does not add a metric or durable event.
 
 ## Responsive and accessible behavior
 
-Desktop and tablet show the alert in flow at the top of the route-content
-column. Phone uses the same alert. Its text and action stack vertically.
-
-The phone action fills the available width and has a minimum height of 44px. At
-larger breakpoints, the action can use the compact button size. The alert stays
-inside the existing scroll layout and does not cover bottom navigation or safe
-areas.
+The shared notice region owns desktop, tablet, and phone layout. The phone action
+has a minimum height of 44px beside the text. The notice does not cover bottom
+navigation or safe areas.
 
 The alert has a textual title, explanation, and button. It uses `role="alert"`
 and does not rely on color. The button supports normal keyboard focus and
@@ -208,8 +237,8 @@ activation.
 
 ## Internationalization
 
-The title, explanation, warning, and action exist in `en`, `pseudo`, `pt-pt`,
-`zh-cn`, `zh-hk`, and `zh-tw`. The copy uses no Unicode em dash.
+The title, explanation, warning, and action exist in every supported
+locale catalog. The copy uses no Unicode em dash.
 
 ## Testing strategy
 
@@ -228,8 +257,12 @@ the no-coordinator fallback.
 Backend and API client tests cover the stable stale-interlock error code. They
 also cover unrelated HTTP 403 responses and profile-delete HTTP 409 conflicts.
 
+Automatic reload tests cover untouched and touched documents, each reload
+condition, an existing marker, and unavailable storage.
+
 Desktop Playwright coverage restarts a real test backend while a non-settings
-route is open. It checks that the alert appears after reconnect and before
+route is open. An untouched page reloads once. A touched page keeps its typed
+text. It checks that the alert appears after reconnect and before
 another user action. It then selects the reload action and checks that the new
 document has no alert.
 

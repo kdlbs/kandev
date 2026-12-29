@@ -187,6 +187,9 @@ type InitializeResult struct {
 	AgentName           string
 	AgentVersion        string
 	SessionID           string
+	// WorkflowEndpointUnverified reports that the conversation loaded, but the
+	// agent did not connect to the required workflow endpoint.
+	WorkflowEndpointUnverified bool
 }
 
 // InitializeSession initializes an ACP session with the agent.
@@ -366,9 +369,12 @@ func (sm *SessionManager) initializeSessionWithSettingsPolicy(
 	if err != nil {
 		return nil, err
 	}
-	execution.markWorkflowInvocationAttached(execution.workflowInvocationIDValue())
+	if !sessionID.WorkflowEndpointUnverified {
+		execution.markWorkflowInvocationAttached(execution.workflowInvocationIDValue())
+	}
 
 	result.SessionID = sessionID.SessionID
+	result.WorkflowEndpointUnverified = sessionID.WorkflowEndpointUnverified
 	result.AttachmentAttemptID = sessionID.AttachmentAttemptID
 	return result, nil
 }
@@ -418,8 +424,9 @@ func (sm *SessionManager) publishNegotiatedDeliveryMode(
 }
 
 type sessionMCPResult struct {
-	SessionID           string
-	AttachmentAttemptID string
+	SessionID                  string
+	AttachmentAttemptID        string
+	WorkflowEndpointUnverified bool
 }
 
 // createOrLoadSession creates a new session or loads an existing one based on agent config.
@@ -577,7 +584,7 @@ func (sm *SessionManager) loadSession(
 	if settingsPolicy == SessionSettingsPolicyProviderRestored {
 		loadSettingsPolicy = streams.SessionSettingsPolicyProviderRestored
 	}
-	attemptID, err := client.LoadSessionWithResultAndAdditionalDirectories(ctx, sessionID, mcpServers, loadSettingsPolicy, additionalDirectories)
+	loadResult, err := client.LoadSessionWithEndpointProofAndAdditionalDirectories(ctx, sessionID, mcpServers, loadSettingsPolicy, additionalDirectories)
 	if err != nil {
 		// context.Canceled is caller teardown (WS disconnect, session already
 		// gone) rather than an agent or transport fault, so it does not warrant
@@ -603,7 +610,12 @@ func (sm *SessionManager) loadSession(
 		zap.String("agent_type", agentConfig.ID()),
 		zap.String("session_id", sessionID))
 
-	return sessionMCPResult{SessionID: sessionID, AttachmentAttemptID: attemptID}, nil
+	return sessionMCPResult{
+		SessionID:           sessionID,
+		AttachmentAttemptID: loadResult.AttachmentAttemptID,
+		WorkflowEndpointUnverified: streams.WorkflowEndpointHandshakeRequiredFromContext(ctx) &&
+			!loadResult.WorkflowEndpointConnected,
+	}, nil
 }
 
 // createNewSession creates a new session via ACP session/new
@@ -1125,16 +1137,8 @@ func (sm *SessionManager) initializeACPConnection(
 		zap.String("agent_type", agentConfig.ID()), zap.String("existing_acp_session_id", execution.ACPSessionID()),
 		zap.Bool("native_session_resume", rt.SessionConfig.NativeSessionResume))
 	if sm.streamManager != nil {
-		updatesReady := make(chan struct{})
-		sm.streamManager.ConnectAll(execution, updatesReady)
-		select {
-		case <-updatesReady:
-			if err := execution.deliveryStreamFailureSnapshot(); err != nil {
-				return ctx, nil, err
-			}
-			sm.logger.Debug("updates stream ready")
-		case <-time.After(10 * time.Second):
-			return ctx, nil, fmt.Errorf("timeout waiting for agent stream to connect")
+		if err := sm.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
+			return ctx, nil, err
 		}
 	}
 	client, releaseClient = execution.AcquireAgentCtlClient()

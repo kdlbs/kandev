@@ -159,7 +159,7 @@ test.describe("SPA route resilience", () => {
     });
     await testPage.goto(SETTINGS_URL);
     await failedAgain;
-    const recovery = testPage.getByRole("alert").filter({ hasText: "This page couldn’t load." });
+    const recovery = testPage.getByRole("alert").filter({ hasText: "This page crashed" });
     await expect(recovery).toBeVisible();
     await expect(recovery.getByRole("button", { name: "Reload" })).toBeVisible();
     await expect(testPage.getByTestId("app-sidebar")).toBeVisible();

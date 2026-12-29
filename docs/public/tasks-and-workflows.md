@@ -113,8 +113,8 @@ Workflow position and runtime state differ. Moving a task changes its step. It d
 
 **Before a move:**
 
-- The preview shows the session, effective model, context reset, and prompt options for the destination.
-- Use the info button or expand the step row for full transition details. The condensed top bar shows **Move here** beside each eligible step.
+- The preview shows one outcome line for the session behavior and effective agent. Open the info control for session, profile, model, and dispatch details; expanding move options does not open those details.
+- The condensed top bar shows **Move here** beside each eligible step. Open its options for the task-only agent choice and one-time entry details.
 - The preview can change while a turn runs or another session becomes available. **Move here** checks routing, permissions, WIP, and session state again.
 
 **After a move:**
@@ -133,11 +133,22 @@ Normal **Move here** and next-step actions use the destination step's saved defa
 
 | Option               | Effect                                                                                                                         |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Agent**            | Chooses another compatible agent for this task's destination step. This choice stays with the task.                            |
 | **Reset context**    | Adds a reset. It cannot remove a reset required by the destination step.                                                       |
 | **Instructions**     | Adds one instruction block after the destination prompt.                                                                       |
 | **Skip step prompt** | Suppresses the destination prompt and task-description fallback. Without instructions, the task moves without starting a turn. |
 
-For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, choose **Workflow step**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps your instructions so you can retry. On touch devices, move options open in a bottom drawer.
+The **Agent** picker appears for a step that selects its own agent or uses the workflow default. It lists **Workflow default** first with the task's baseline profile, then compatible profiles; incompatible profiles are omitted. Choosing another profile marks it **Only for this task**. The first item resets a saved choice; an untouched picker keeps one. A step that continues another session has no picker because its session target is authoritative. **Instructions** sits below the picker. **Reset context** and **Skip step prompt** open under **More options**. These three apply only to that entry.
+
+### Pinned workflow agents
+
+At a task's first admitted agent start, Kandev records the workflow default profile and the profile of each fixed-profile step. Later edits to agent profiles in workflow settings do not change the agents of tasks that already started. Prompt edits, step order, automation, session targets, and step start or end behavior still reach those tasks; a step added later uses its current profile, then the pinned default.
+
+Tasks that have not started an agent keep following current workflow settings. This includes backlog tasks, tasks waiting for capacity, and tasks that started before profile pinning was installed. Office tasks also follow current settings.
+
+When a pinned profile is deleted, disabled, or incompatible with the task's executor, Kandev reports a profile error instead of silently using another agent. Choose a compatible **Agent** for that destination step while moving, or change the task's workflow. Choosing a new profile creates a task-only choice, and later steps that continue that session reuse the chosen profile. On a pinned task, changing workflows records the destination workflow's current profiles.
+
+For a keyboard move, press `Cmd/Ctrl+K`, search for **Move to**, choose **Workflow step**, and select a destination. Press `Cmd/Ctrl+Enter` to move with defaults, or `Enter` to open options. A failed move keeps the form open with your choices and shows the reason, so you can retry. On touch devices, move options open in a bottom drawer.
 
 Moves keep the normal reachability, authorization, WIP, archive, workspace, and active-session rules. A move waits for a running agent to finish, and its options survive queueing and backend restarts. Instructions require an active target session or a destination that auto-starts an agent. Pull-request draft and review status use the PR step's automation. For the agent tool contract, see [Automation and MCP](automation-and-mcp.md#task-mcp).
 
@@ -631,7 +642,7 @@ progress.
 
 ### Multiple repositories
 
-A task can include several local or remote repository rows and live local folders. Repository-only multi-repository creation supports **Worktree**, **Local Docker**, **Kubernetes**, **SSH**, and **Sprites**. Live host folders are supported by **Local** and **Worktree** executors. One folder is the working directory; multiple contents use a task-owned root with named siblings. Remote Docker and host-folder transfer are not implemented. Public GitHub and GitLab repositories can be cloned and fetched anonymously. Private repositories and authenticated browse/write features need credentials that can access the selected base branch.
+A task can include several local or remote repository rows and live local folders. Repository-only multi-repository creation supports **Worktree**, **Local Docker**, **Remote Docker**, **Kubernetes**, **SSH**, and **Sprites**. Live host folders are supported by **Local** and **Worktree** executors. One folder is the working directory; multiple contents use a task-owned root with named siblings. Host-folder transfer is not implemented. Public GitHub and GitLab repositories can be cloned and fetched anonymously. Private repositories and authenticated browse/write features need credentials that can access the selected base branch.
 
 When a container or remote executor is selected, **Folders** is disabled. A local checkout can be selected only after Kandev verifies a usable remote origin, and Kandev clones that origin for the executor. Local uncommitted changes and unpushed commits are not included. Branch choices come from the remote; if a saved local-only branch is unavailable, the row stays selected and task creation remains blocked until you choose a remote branch or remove the row.
 
@@ -1110,6 +1121,15 @@ While a task is blocked, no automated path starts it. That covers workflow
 **On Enter** auto-start, promotion out of a WIP queue, integration watchers,
 and dependency resolution itself. You can still press **Start agent**
 yourself; a manual start is an explicit override, not an error.
+
+A blocked task does not take a WIP slot on its own. When a step with a WIP limit
+pulls work, it skips blocked tasks and takes the next task that can start.
+Skipped tasks keep their place and are pulled once their dependencies complete.
+If you move a blocked task into the step yourself, it takes a slot if one is free.
+
+When a dependency resolves, Kandev leaves other blocked tasks in their current
+steps. A task with a saved start intent in an auto-start feeder runs there
+before a pull can move it to another step.
 
 ### Chains that run themselves
 
@@ -1627,7 +1647,7 @@ worktree keeps that task folder until reclamation can finish.
 | Git worktree  | Removes Kandev-owned worktrees and all local changes during archive cleanup. Kandev removes a managed local branch only when its exact head is integrated; unpublished, external, ambiguous, shared, or borrowed work remains. Remote branches are untouched.                  |
 | Local Docker  | Attempts to stop and remove the container; the host repository remains.                                                                                                                                                                                                        |
 | Kubernetes    | Deletes only the recorded Pod and Kandev-managed PVC after exact UID and ownership checks. An existing claim is retained.                                                                                                                                                      |
-| Remote Docker | Runtime create and stop are not implemented. This executor is in progress and cannot currently start a task, so it has no supported archive-cleanup flow.                                                                                                                      |
+| Remote Docker | Attempts to stop and remove the remote container; the host checkout remains untouched, and uncommitted work inside the container is lost.                                                                                                                               |
 | Sprites       | Attempts to destroy the sandbox; if cleanup succeeds, uncommitted sandbox work is lost.                                                                                                                                                                                        |
 | SSH           | Attempts to stop the remote session runtime. The task directory stays by default; an enabled profile can reclaim it after terminal archive or delete. Reclamation can remove ignored files, including secrets. See [SSH cleanup](executors.md#repository-sources-and-cleanup). |
 
@@ -1722,7 +1742,7 @@ retained resources exist. Older cleanup code cannot enforce that protection.
 - **A task moves unexpectedly:** inspect **On Turn Start**, **On Turn Complete**, child completion, entry actions, and the destination step's entry actions.
 - **A task stays after a cancel:** check for a pending clarification, the cancelled-turn completion policy, an absent or blocked transition, a queued WIP card, or an invalid target left by an older definition.
 - **Move rejected:** check the target WIP limit and whether the task is already counted there.
-- **Pull does nothing:** configure a nonzero WIP limit, remove cycles, and confirm feeder candidates are not running or starting.
+- **Pull does nothing:** configure a nonzero WIP limit, remove cycles, and confirm feeder candidates are not running, starting, or blocked by a dependency.
 - **Child completion does not move the parent:** confirm every active direct child is terminal and the parent still has a session in `CREATED`, `STARTING`, `RUNNING`, or `WAITING_FOR_INPUT`.
 - **Completion signal appears ignored:** it is asynchronous; also check whether a user message canceled it or whether the task already left the step.
 - **Remote source cannot clone or fetch:** verify provider credentials and access to every repository and base branch.

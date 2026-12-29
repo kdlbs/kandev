@@ -1361,7 +1361,7 @@ func (s *Service) executeTaskResourceCleanupJob(
 		return err
 	}
 	if len(failedStops) == 0 {
-		if err := s.captureArchiveTaskDirectory(ctx, job, snapshot); err != nil {
+		if err := s.prepareTaskDirectoryCleanup(ctx, job, snapshot); err != nil {
 			return err
 		}
 	}

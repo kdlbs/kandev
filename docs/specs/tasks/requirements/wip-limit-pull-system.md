@@ -2,7 +2,7 @@
 status: active
 system: tasks
 created: 2026-07-27
-updated: 2026-10-25
+updated: 2026-12-28
 owners:
   - kandev
 ---
@@ -51,3 +51,15 @@ integrations, and workflow transitions without exceeding configured WIP capacity
   a session-lifecycle task at a full WIP-limited destination, the backend shall
   log the deferred entry with the task, session, source and destination steps,
   limit, and `wip_limit_reached` reason. Entry remains deferred until admission.
+- **AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.12:** When a step with a WIP limit pulls,
+  the system shall pass over tasks with an unresolved dependency, including a
+  failed or cancelled one, in the step's queue and in its feeder. Passed-over
+  tasks shall keep their position and use no slot. The next ready task shall be
+  admitted instead, or the slot shall stay free.
+- **AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.13:** When the last unresolved dependency
+  of a waiting task resolves and capacity exists, the system shall admit the task
+  without a move. A recorded start-when-unblocked start shall run once. If the
+  destination step starts agents, the start shall run after admission and not in
+  the feeder.
+- **AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.14:** Unresolved dependencies shall not
+  change the admission of a manual move or a manual start.

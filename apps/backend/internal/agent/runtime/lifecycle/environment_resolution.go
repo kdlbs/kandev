@@ -276,6 +276,7 @@ func appendStandardDefinitions(definitions *[]runtimeenv.Definition, executionID
 		"KANDEV_SESSION_ID":           req.SessionID,
 		"KANDEV_AGENT_PROFILE_ID":     req.AgentProfileID,
 		"KANDEV_EXECUTION_PROFILE_ID": executionProfileID(req),
+		envKeyTaskArtifactsDir:        taskArtifactsDir(req.ExecutorType, req.WorkspacePath),
 	}
 	for key, value := range values {
 		if value == "" {

@@ -926,6 +926,17 @@ describe("task creation auto-focus preference", () => {
   });
 });
 
+// @covers AC-UI-MARKDOWN-PREVIEW-WIDTH-001.3
+it("keeps a saved preview width across partial updates and falls back on unknown values", () => {
+  const fresh = createDefaultUserSettings();
+  expect(fresh.markdownPreviewWidth).toBe("compact");
+  const wide = mapUserSettingsData({ markdown_preview_width: "wide" }, fresh);
+  expect(mapUserSettingsData({}, wide).markdownPreviewWidth).toBe("wide");
+  expect(mapUserSettingsData({ markdown_preview_width: "future" }, wide).markdownPreviewWidth).toBe(
+    "compact",
+  );
+});
+
 it("defaults Markdown Preview on and preserves explicit false across partial updates", () => {
   const fresh = createDefaultUserSettings();
   expect(fresh.markdownPreviewByDefault).toBe(true);

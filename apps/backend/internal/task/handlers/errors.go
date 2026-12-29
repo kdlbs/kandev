@@ -31,6 +31,7 @@ const (
 	moveConflictCodePending             = "task_move_pending"
 	moveConflictCodeExecutorUnavailable = "task_move_executor_unavailable"
 	moveConflictCodeWorkflowChange      = "workflow_change_conflict"
+	moveConflictCodeWorkflowRouting     = "workflow_step_routing_conflict"
 	moveExecutorUnavailableMessage      = "The task's executor is no longer available for this step."
 )
 
@@ -371,6 +372,8 @@ func isMoveConflict(err error) bool {
 // error code and the safe error message (which never carries option values).
 func moveEntryOptionsWSError(err error) (string, string, bool) {
 	switch {
+	case errors.Is(err, service.ErrWorkflowStepChoiceConflict):
+		return ws.ErrorCodeConflict, moveConflictCodeWorkflowRouting, true
 	case errors.Is(err, service.ErrWorkflowChangeConflict):
 		return ws.ErrorCodeConflict, moveConflictCodeWorkflowChange, true
 	case errors.Is(err, workflowmove.ErrMoveConflict):
@@ -398,6 +401,9 @@ func moveConflictCode(err error) string {
 	}
 	if errors.Is(err, workflowmove.ErrMoveConflict) {
 		return moveConflictCodePending
+	}
+	if errors.Is(err, service.ErrWorkflowStepChoiceConflict) {
+		return moveConflictCodeWorkflowRouting
 	}
 	if errors.Is(err, service.ErrWorkflowChangeConflict) || errors.Is(err, service.ErrWorkflowResolutionConflict) {
 		return moveConflictCodeWorkflowChange

@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-07-30
-updated: 2026-08-11
+updated: 2026-12-29
 owners:
   - kandev
 ---
@@ -28,6 +28,8 @@ Kandev can look current while its live WebSocket updates are delayed or unavaila
 - **AC-UI-WS-CONNECTIVITY-WARNING-001.6:** Any `connected` transition clears the warning immediately. A later disconnect starts a new grace interval.
 - **AC-UI-WS-CONNECTIVITY-WARNING-001.7:** The yellow detail reads **Connection unstable. Reconnecting to Kandev.**
 - **AC-UI-WS-CONNECTIVITY-WARNING-001.8:** The red detail reads **Connection lost for at least 10 seconds. Live updates may be stale.**
+- **AC-UI-WS-CONNECTIVITY-WARNING-001.9:** While the severity is **Lost**, every authenticated application route on every viewport shall also show one in-flow notice titled **Connection lost** with the body **What you see may be out of date.** The existing indicators remain.
+- **AC-UI-WS-CONNECTIVITY-WARNING-001.10:** The notice shall add **Reconnecting…** only while a reconnect attempt is active or scheduled. It shall disappear on `connected`. It shall not appear during grace or **Unstable**.
 
 ## Migrated source detail
 
@@ -52,12 +54,14 @@ showing permanent healthy-state chrome or flashing for harmless reconnects.
 - The red detail reads **Connection lost for at least 10 seconds. Live updates may be stale.**
 - Color is never the only signal. The active surface exposes the matching detail as an accessible
   status name and through hover/focus on fine-pointer layouts or tap on phone.
-- Desktop and tablet show exactly one warning:
+- At **Lost**, the [application recovery notice](application-recovery-notices.md) appears in
+  addition to the indicators below. The indicator rules below do not count that notice.
+- Desktop and tablet show exactly one warning indicator:
   - When **Show status bar** is on, its built-in connection item is problem-only: absent while
     healthy or in grace, yellow while unstable, and red while lost.
   - When **Show status bar** is off, a problem-only connection indicator appears in the persistent
     app-sidebar footer beside the theme control. The fallback is absent while healthy or in grace.
-- Phone uses its existing native Status paths rather than adding a persistent bar or overlay:
+- Phone indicators use its existing native Status paths rather than an overlay:
   - Existing Status entry points receive yellow/red warning treatment.
   - Route chrome that leads to a nested Status action, such as the Home or Settings menu, carries
     the same warning treatment so the issue is visible before opening the menu.
@@ -136,7 +140,7 @@ interval; no outage timestamp or warning history persists.
 - Changing reconnect delays, retry limits, queueing, resubscription, or missed-event recovery.
 - Manual reconnect actions, recovery toasts, healthy-state success messages, outage history, or
   persisted incident timestamps.
-- A new phone bar, toast, route, full-screen alert, or desktop top-bar injection.
+- A toast, route, full-screen alert, or desktop top-bar injection.
 
 ## Implementation plan
 

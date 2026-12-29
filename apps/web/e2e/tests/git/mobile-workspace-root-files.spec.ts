@@ -261,4 +261,16 @@ test("opens and moves workspace root files on a phone without staging or overwri
     `${workspaceRootFileMarker}\n`,
   );
   await expectRootFileUnstagedInRepository(repoPaths, gitEnv, 1, "dashboard.json");
+
+  await testPage.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  const conflictRow = rootFiles.getByTestId("workspace-root-file-row-dashboard.json");
+  await conflictRow.getByRole("button", { name: "Show more actions" }).tap();
+  await testPage.getByRole("menuitem", { name: "Delete", exact: true }).tap();
+  const confirmDelete = testPage.getByTestId("root-file-delete-confirm");
+  await expect(confirmDelete).toBeVisible();
+  expect(fs.existsSync(path.join(workspaceRoot, "dashboard.json"))).toBe(true);
+  await confirmDelete.tap();
+  await expect(conflictRow).toHaveCount(0);
+  expect(fs.existsSync(path.join(workspaceRoot, "dashboard.json"))).toBe(false);
 });

@@ -660,6 +660,10 @@ func (s *Service) sessionHasKnownIdleWorkBeyondTurn(ctx context.Context, session
 }
 
 func (s *Service) hasKnownBackgroundWork(sessionID string) bool {
+	_, _, _, wait := s.CommandActivitySnapshot(sessionID)
+	if wait != nil && (wait.Active > 0 || wait.Deadline > time.Now().UnixMilli()) {
+		return true
+	}
 	activity := s.lockTurnActivity(sessionID, false)
 	if activity == nil {
 		return false

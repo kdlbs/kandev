@@ -814,6 +814,7 @@ func (p *EventPublisher) PublishPermissionRequest(execution *AgentExecution, eve
 		Title:         event.PermissionTitle,
 		Options:       options,
 		HumanInput:    event.PermissionHumanInput,
+		Background:    event.PermissionBackground,
 		ActionType:    event.ActionType,
 		ActionDetails: event.ActionDetails,
 

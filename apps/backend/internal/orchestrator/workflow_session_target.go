@@ -303,6 +303,18 @@ func (s *Service) promoteWorkflowSessionRoute(
 	destination *models.TaskSession,
 	route *models.WorkflowSessionRoute,
 ) (bool, error) {
+	return s.commitWorkflowSessionDestination(ctx, taskID, destination, route, false)
+}
+
+// commitWorkflowSessionDestination assigns destination to the route. keepPrimary
+// leaves the task's primary session as it is and requires a route.
+func (s *Service) commitWorkflowSessionDestination(
+	ctx context.Context,
+	taskID string,
+	destination *models.TaskSession,
+	route *models.WorkflowSessionRoute,
+	keepPrimary bool,
+) (bool, error) {
 	if destination == nil {
 		return false, nil
 	}
@@ -324,6 +336,10 @@ func (s *Service) promoteWorkflowSessionRoute(
 			destinationParkingStamp = s.captureWorkflowParkingStamp(admissionCtx, destination.ID)
 		} else {
 			destinationParkingStamp = workflowParkingStamp(destination)
+		}
+		if keepPrimary {
+			promoted, promoteErr = s.commitWorkflowRouteKeepingPrimary(admissionCtx, destination.ID, route)
+			return
 		}
 		if hasAtomicRoutePromotion && route != nil {
 			committed := *route
@@ -350,21 +366,27 @@ func (s *Service) promoteWorkflowSessionRoute(
 	if promoteErr != nil || !promoted {
 		return promoted, promoteErr
 	}
+	s.finishWorkflowSessionDestination(ctx, taskID, destination.ID, route, destinationParkingStamp)
+	return true, nil
+}
+
+func (s *Service) finishWorkflowSessionDestination(
+	ctx context.Context, taskID, destinationID string, route *models.WorkflowSessionRoute, parkingStamp string,
+) {
 	// Promotion is the workflow's explicit selection of this destination,
 	// whether the compatibility path has a route object or only a primary
 	// session. Clear the selected destination's current parking projection;
 	// the stamped stop-intent tombstone remains for delayed callbacks.
 	if route != nil {
-		s.bindWorkflowReviewReviewer(ctx, taskID, route.DestinationStepID, destination.ID)
+		s.bindWorkflowReviewReviewer(ctx, taskID, route.DestinationStepID, destinationID)
 	}
-	s.clearWorkflowParkingForExplicitExecution(ctx, destination.ID, destinationParkingStamp)
+	s.clearWorkflowParkingForExplicitExecution(ctx, destinationID, parkingStamp)
 	if task, err := s.repo.GetTask(ctx, taskID); err == nil && task != nil {
 		s.publishTaskUpdated(ctx, task)
 	} else if err != nil {
 		s.logger.Warn("failed to fetch task after workflow session route promotion",
 			zap.String("task_id", taskID), zap.Error(err))
 	}
-	return true, nil
 }
 
 func workflowParkingStamp(session *models.TaskSession) string {
@@ -724,7 +746,7 @@ func (s *Service) recordWorkflowSourceBinding(
 	session *models.TaskSession,
 	entryIDs ...int64,
 ) error {
-	if step == nil || session == nil || session.IsAdHoc() || step.AgentProfileID == "" || step.SessionTarget != nil {
+	if step == nil || session == nil || session.IsAdHoc() || step.SessionTarget != nil {
 		return nil
 	}
 	store, ok := s.repo.(workflowSessionBindingStore)
@@ -740,7 +762,7 @@ func (s *Service) recordWorkflowSourceBinding(
 	}
 	effectiveProfileID := s.resolveStepAgentProfileForTask(ctx, task, step)
 	if effectiveProfileID == "" {
-		effectiveProfileID = step.AgentProfileID
+		return nil
 	}
 	updatedAt := task.UpdatedAt
 	if updatedAt.IsZero() {

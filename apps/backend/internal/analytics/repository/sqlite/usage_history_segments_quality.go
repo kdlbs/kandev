@@ -10,6 +10,7 @@ type usageSegmentMetricQuality struct {
 	Window                                  usageSegmentWindow
 	Present, Known, Complete, Coarse, Stale bool
 	Basis                                   int
+	Tokens                                  int64
 }
 
 type usageSegmentAssessment struct {
@@ -74,6 +75,9 @@ func (q *usageSegmentMetricQuality) add(row indexedObservation, cost bool) {
 		q.Basis = min(q.Basis, basis)
 	}
 	q.Present, q.Known = true, q.Known || known
+	if m.TotalTokens != nil {
+		q.Tokens += *m.TotalTokens
+	}
 	q.Coarse = q.Coarse || canonicalCoverageKind(m) != usageCoveragePoint
 	q.Stale = q.Stale || m.Stale
 }
@@ -87,6 +91,10 @@ func (choice *usageSegmentChoice) selectMetric(candidate usageSegmentMetricQuali
 		winner, bundle = &choice.CostQuality, &choice.Cost
 	}
 	choice.Ambiguous = choice.Ambiguous || winner.Present && winner.Bundle != candidate.Bundle
+	if candidate.Bundle != usageSourceBundle(usageSourceNative, usageSegmentUnpartitioned) {
+		choice.Rival = choice.Rival || choice.Collector != "" && choice.Collector != candidate.Bundle
+		choice.Collector = candidate.Bundle
+	}
 	if !winner.Present || usageSegmentQualityBetter(candidate, *winner) {
 		*winner, *bundle = candidate, candidate.Bundle
 	}

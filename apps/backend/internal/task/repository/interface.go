@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/managedconversation"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kandev/kandev/internal/task/stepusage"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -1307,6 +1308,14 @@ type UsageEventReader interface {
 type UsageSpendReader interface {
 	SumUsageForTasks(ctx context.Context, taskIDs []string, from, to time.Time) (models.UsageSum, error)
 	SumUsageForTurn(ctx context.Context, sessionID, turnID string, notAfter time.Time) (int64, error)
+}
+
+// StepUsageReader reads one task's workflow step evidence from a single
+// snapshot.
+type StepUsageReader interface {
+	ReadTaskStepUsage(
+		ctx context.Context, taskID, workspaceID string, now time.Time,
+	) (*stepusage.Evidence, error)
 }
 
 // BackgroundWorkRepository stores the background workload and run inspection projection.

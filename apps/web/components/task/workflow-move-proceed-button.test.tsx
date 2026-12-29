@@ -86,6 +86,7 @@ const PROCEED_TEST_ID = "proceed-next-step";
 const OPTIONS_TEST_ID = "workflow-move-options";
 const HOVER_OPTIONS_TEST_ID = `${PROCEED_TEST_ID}-options`;
 const HOVER_OPEN_DELAY_MS = 120;
+const MORE_OPTIONS_TEST_ID = "workflow-move-more-options";
 
 function renderProceed(onProceed = vi.fn()) {
   render(
@@ -143,8 +144,9 @@ describe("WorkflowMoveProceedButton", () => {
     openHoverForm();
 
     expect(screen.getByTestId(HOVER_OPTIONS_TEST_ID)).toBeTruthy();
-    expect(screen.getByTestId("workflow-move-skip-step-prompt")).toBeTruthy();
     expect(screen.getByTestId(INSTRUCTIONS_TEST_ID)).toBeTruthy();
+    fireEvent.click(screen.getByTestId(MORE_OPTIONS_TEST_ID));
+    expect(screen.getByTestId("workflow-move-skip-step-prompt")).toBeTruthy();
   });
 
   it("submits the hovered draft as one-shot entry options", async () => {
@@ -243,6 +245,7 @@ describe("WorkflowMoveProceedButton label interaction", () => {
     openHoverForm();
 
     const proceed = screen.getByTestId(PROCEED_TEST_ID);
+    fireEvent.click(screen.getByTestId(MORE_OPTIONS_TEST_ID));
     const skipCheckbox = screen.getByTestId("workflow-move-skip-step-prompt");
     const skipLabel = screen.getByText("Skip the step prompt").closest("label");
     expect(skipLabel?.htmlFor).toBe(skipCheckbox.id);
@@ -360,7 +363,7 @@ describe("WorkflowMoveProceedButton — in-flight guarding", () => {
     act(() => vi.advanceTimersByTime(WORKFLOW_MOVE_LONG_PRESS_MS));
     fireEvent.pointerUp(proceed, touchPointer());
     fireEvent.click(proceed);
-    fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
+    fireEvent.keyDown(document, { key: "Escape" });
     act(() => vi.runOnlyPendingTimers());
 
     expect(onProceed).not.toHaveBeenCalled();
@@ -450,7 +453,10 @@ describe("proceed preview footer", () => {
       fireEvent.click(screen.getByTestId(PROCEED_TEST_ID));
     } else openHoverForm();
     await act(() => vi.advanceTimersByTimeAsync(200));
-    expect(screen.getByTestId("workflow-move-preview").textContent).toContain(TERRA_MODEL);
+    expect(screen.getByTestId("workflow-move-preview").textContent).toContain(
+      "Starts a new session",
+    );
+    fireEvent.click(screen.getByTestId(MORE_OPTIONS_TEST_ID));
     fireEvent.click(screen.getByTestId("workflow-move-skip-step-prompt"));
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(previewMock).toHaveBeenLastCalledWith(
@@ -463,7 +469,9 @@ describe("proceed preview footer", () => {
       expect.anything(),
     );
   });
+});
 
+describe("proceed preview model refresh", () => {
   it.each([false, true])("refreshes planned to actual model text on touch=%s", async (touch) => {
     touchMocks.enabled = touch;
     previewMock.mockReset();
@@ -512,7 +520,9 @@ describe("proceed preview footer", () => {
       openHoverForm();
     }
     await act(() => vi.advanceTimersByTimeAsync(200));
-    expect(screen.getByTestId("workflow-move-preview").textContent).toContain(TERRA_MODEL);
+    expect(screen.getByTestId("workflow-move-preview").textContent).toContain(
+      "Starts a new session",
+    );
 
     previewRevisionMock.mockReturnValue("revision-2");
     rerender(

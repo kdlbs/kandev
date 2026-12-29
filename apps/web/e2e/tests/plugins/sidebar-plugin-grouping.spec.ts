@@ -1,4 +1,3 @@
-import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { installFixturePlugin, uninstallFixturePlugin } from "../../helpers/plugin-fixture";
 import { PLUGIN_ID } from "../../helpers/plugin-fixture";
@@ -6,6 +5,7 @@ import { SidebarFilterPopoverPage } from "../../pages/sidebar-filter-popover";
 import {
   SIDEBAR_GROUPING,
   groupingValueKey,
+  waitForGroupedSidebar,
   seedLargeDisclosure,
   seedCompleteGrouping,
   readGroupingPage,
@@ -14,14 +14,6 @@ import {
   installUnrelatedGroupingControl,
   UNRELATED_GROUPING_PLUGIN_ID,
 } from "./sidebar-plugin-grouping-helpers";
-
-// Rendering a full grouped page after a load can outlast the default assertion
-// timeout on a busy runner. Wait for it before asserting group state.
-async function waitForGroupedSidebar(page: Page) {
-  await expect(
-    page.getByTestId("task-sidebar").getByTestId("sidebar-group-header").first(),
-  ).toBeVisible({ timeout: 30_000 });
-}
 
 // @covers AC-UI-SIDEBAR-PLUGIN-GROUPING-001.1
 // @covers AC-UI-SIDEBAR-PLUGIN-GROUPING-001.2

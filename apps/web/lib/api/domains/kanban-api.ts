@@ -403,6 +403,8 @@ export type MoveTaskPayload = {
   position?: number;
   entry_options?: WorkflowMoveEntryOptions | null;
   workflow_change?: WorkflowChangePayload | null;
+  /** Omitted keeps a saved choice, nonempty chooses one, "" clears it. */
+  step_agent_profile_id?: string;
   completion_override?: TaskCompletionMoveOverride | null;
 };
 
@@ -439,6 +441,19 @@ export type WorkflowMovePreviewModelValue = {
   config_options?: Record<string, string>;
 };
 
+export type WorkflowStepAgentMode = "choice" | "follows_initial" | "follows_step" | "none";
+export type WorkflowStepAgentBaselineSource = "step" | "workflow_default" | "none";
+
+export type WorkflowMovePreviewStepAgent = {
+  mode: WorkflowStepAgentMode;
+  effective_profile_id?: string;
+  has_saved_choice: boolean;
+  baseline_profile_id?: string;
+  baseline_source: WorkflowStepAgentBaselineSource;
+  source_step_id?: string;
+  source_step_name?: string;
+};
+
 export type WorkflowMovePreviewResponse = {
   task_id: string;
   workflow_step_id: string;
@@ -470,6 +485,7 @@ export type WorkflowMovePreviewResponse = {
   source_disposition: WorkflowMovePreviewSourceDisposition;
   dispatch: WorkflowMovePreviewDispatch;
   notices?: Array<{ code: string; params?: Record<string, string> }>;
+  step_agent?: WorkflowMovePreviewStepAgent;
 };
 
 /**

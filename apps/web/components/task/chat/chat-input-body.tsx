@@ -206,6 +206,15 @@ function useChatPluginComposer(p: {
         p.onSubmit();
         return true;
       },
+      draft: {
+        insertLineBreak: () => {
+          if (!p.inputRef.current) return false;
+          focus();
+          return p.inputRef.current.draft.insertLineBreak();
+        },
+        clear: () => p.inputRef.current?.draft.clear() ?? false,
+        capture: () => p.inputRef.current?.draft.capture() ?? null,
+      },
       ...(store &&
         sessionId && {
           interrupt: (signal: AbortSignal) =>
@@ -472,6 +481,7 @@ export type ChatInputBodyProps = {
   contextAreaProps: ChatInputContextAreaProps;
   editorAreaProps: ChatInputEditorAreaProps;
   promptResultRecovery?: React.ReactNode;
+  startupRecovery?: React.ReactNode;
 };
 
 function PromptResultRecoveryArea({ children }: { children?: React.ReactNode }) {
@@ -560,9 +570,11 @@ export function ChatInputBody({
   contextAreaProps,
   editorAreaProps,
   promptResultRecovery,
+  startupRecovery,
   keyboardDocked = false,
 }: ChatInputBodyProps) {
-  const focusHintVisible = useChatFocusHintVisibility(showFocusHint);
+  // The startup recovery row occupies the hint's corner.
+  const focusHintVisible = useChatFocusHintVisibility(showFocusHint && !startupRecovery);
   const drop = useChatInputDrop(addFiles);
   const phone = usePhoneContext(contextAreaProps.allItems, editorAreaProps);
   const compact = phone.context.compact ?? false;
@@ -602,6 +614,7 @@ export function ChatInputBody({
         onDragLeave={drop.handleDragLeave}
         onDrop={drop.handleDrop}
       >
+        {startupRecovery}
         <ChatInputFocusHint visible={focusHintVisible} />
         <ChatInputContextArea {...contextAreaProps} {...phone.context} />
         <div

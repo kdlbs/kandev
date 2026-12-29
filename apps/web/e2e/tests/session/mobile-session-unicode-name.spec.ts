@@ -111,3 +111,43 @@ test("mobile: canonical Unicode session names survive native picker selection", 
   await primaryRow.tap();
   await expect(pill).toContainText("Mock Smart · " + initial);
 });
+
+// @covers AC-UI-SESSION-MODEL-LABELS-001.4
+test("mobile: an unopened unnamed session is listed with its running model", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    "Unnamed session picker",
+    seedData.agentProfileId,
+    {
+      description: "/e2e:simple-message",
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    },
+  );
+  const secondary = await apiClient.seedTaskSession(task.id, {
+    state: "WAITING_FOR_INPUT",
+    agentProfileId: seedData.agentProfileId,
+    repositoryId: seedData.repositoryId,
+    sessionId: `unnamed-${task.id}`,
+    startedAt: "2026-01-01T00:01:00Z",
+    metadata: {
+      acp_model_state: {
+        current_model_id: "mock-smart",
+        models: [{ model_id: "mock-smart", name: "Mock Smart" }],
+      },
+    },
+  });
+  await testPage.goto(`/t/${task.id}`);
+  await new SessionPage(testPage).waitForLoad();
+  await testPage.getByTestId("mobile-sessions-pill").tap();
+  await expect(testPage.getByTestId(`mobile-session-row-${secondary.session_id}`)).toContainText(
+    "Mock Smart",
+  );
+  await waitForFiniteAnimations(testPage.locator("body"));
+  await testPage.screenshot({ path: test.info().outputPath("phone-sessions.png") });
+});

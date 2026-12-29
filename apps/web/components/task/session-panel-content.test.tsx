@@ -80,6 +80,23 @@ describe("SessionPanelContent scroll restoration", () => {
     expect(scrollContainer.scrollTop).toBe(184);
   });
 
+  it("cancels a queued offset when the host takes over restoration", () => {
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    const { scrollContainer, rerender } = renderScrollContainer();
+    scrollContainer.scrollTop = 184;
+    act(() => scrollContainer.dispatchEvent(new Event("scroll")));
+    emitResize(0, 0);
+    scrollContainer.scrollTop = 0;
+    emitResize(100, 100);
+    rerender(
+      <SessionPanelContent restoreScroll={false}>
+        <div />
+      </SessionPanelContent>,
+    );
+    expect(cancel).toHaveBeenCalledWith(1);
+    cancel.mockRestore();
+  });
+
   it("does not overwrite a newer app or user scroll before the restore frame", () => {
     const { scrollContainer } = renderScrollContainer();
     scrollContainer.scrollTop = 184;

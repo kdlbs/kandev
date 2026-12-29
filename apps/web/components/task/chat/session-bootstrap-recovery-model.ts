@@ -326,6 +326,9 @@ function causeSummary(
   copyOptions: RecoveryCopyOptions,
 ): string {
   if (!cause) return missingCauseSummary(copyOptions, translate);
+  if (cause.code === "delivery_record_damaged") {
+    return translate("task:sessionBootstrapCauseDeliveryRecordDamaged");
+  }
   if (isProcessExitCause(cause)) return processExitSummary(cause, translate);
   if (cause.code === "plugin_preparation_failed") {
     return pluginFailureSummary(cause, translate);

@@ -25,6 +25,31 @@ func (h *TaskHandlers) httpGetTaskUsageTotals(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.ToTaskUsageTotalsDTO(dto.TaskUsageTotalsScopeTask, taskID, totals))
 }
 
+// workflowUsageVisitPage is how many visits one breakdown page holds.
+const workflowUsageVisitPage = 200
+
+// httpGetTaskWorkflowUsage serves GET /api/v1/tasks/:id/usage/workflow: the
+// task's usage by workflow step and visit. "before" pages to older visits.
+func (h *TaskHandlers) httpGetTaskWorkflowUsage(c *gin.Context) {
+	var before int64
+	if raw := c.Query("before"); raw != "" {
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || parsed < 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid visit cursor"})
+			return
+		}
+		before = parsed
+	}
+	taskID := c.Param("id")
+	report, err := h.service.GetTaskWorkflowUsage(c.Request.Context(), taskID)
+	if err != nil {
+		handleNotFound(c, h.logger, err, "task not found")
+		return
+	}
+	report.Page(before, workflowUsageVisitPage)
+	c.JSON(http.StatusOK, dto.ToTaskWorkflowUsageDTO(taskID, report))
+}
+
 // httpGetTaskSessionUsageTotals serves
 // GET /api/v1/tasks/:id/sessions/:sessionId/usage (AC-18, AC-19, AC-20): the
 // session-scoped token/cost aggregate. Returns 404 when the task or session
@@ -33,7 +58,11 @@ func (h *TaskHandlers) httpGetTaskUsageTotals(c *gin.Context) {
 func (h *TaskHandlers) httpGetTaskSessionUsageTotals(c *gin.Context) {
 	taskID := c.Param("id")
 	sessionID := c.Param("sessionId")
-	totals, err := h.service.GetTaskSessionUsageTotals(c.Request.Context(), taskID, sessionID)
+	read := h.service.GetTaskSessionUsageTotals
+	if c.Query("view") == "display" {
+		read = h.service.GetTaskSessionUsageDisplay
+	}
+	totals, err := read(c.Request.Context(), taskID, sessionID)
 	if err != nil {
 		handleNotFound(c, h.logger, err, "task session not found")
 		return

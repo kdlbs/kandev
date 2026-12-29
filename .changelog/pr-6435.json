@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Resume now restores saved agent conversations after slow startups or a damaged delivery record. Some agent output can be missing after a damaged record, and queued messages wait until you turn queue Auto-run on."}

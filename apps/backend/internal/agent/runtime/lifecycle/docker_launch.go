@@ -225,6 +225,7 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 		Metadata:                       req.Metadata,
 		OnProgress:                     req.OnProgress,
 		Network:                        containerNet,
+		DockerMemoryBytes:              storage.memoryBytes,
 		DockerTmpSizeBytes:             storage.tmpSizeBytes,
 		DockerLogMaxSize:               storage.logMaxSize,
 		DockerLogMaxFiles:              storage.logMaxFiles,
@@ -241,26 +242,43 @@ func buildDockerContainerConfig(req *ExecutorCreateRequest, executorType string)
 }
 
 type dockerStorageLimits struct {
+	memoryBytes  int64
 	tmpSizeBytes int64
 	logMaxSize   string
 	logMaxFiles  string
 }
 
 func resolveDockerStorageLimits(metadata map[string]interface{}) (dockerStorageLimits, error) {
-	tmpSize := strings.TrimSpace(getMetadataString(metadata, MetadataKeyDockerTmpSize))
-	limits := dockerStorageLimits{
-		logMaxSize:  strings.TrimSpace(getMetadataString(metadata, MetadataKeyDockerLogMaxSize)),
-		logMaxFiles: strings.TrimSpace(getMetadataString(metadata, MetadataKeyDockerLogMaxFiles)),
+	memoryBytes, err := parseDockerByteSize(
+		MetadataKeyDockerMemoryLimit, getMetadataString(metadata, MetadataKeyDockerMemoryLimit),
+	)
+	if err != nil {
+		return dockerStorageLimits{}, err
 	}
-	if tmpSize == "" {
-		return limits, nil
+	tmpSizeBytes, err := parseDockerByteSize(
+		MetadataKeyDockerTmpSize, getMetadataString(metadata, MetadataKeyDockerTmpSize),
+	)
+	if err != nil {
+		return dockerStorageLimits{}, err
 	}
-	tmpSizeBytes, err := units.RAMInBytes(tmpSize)
-	if err != nil || tmpSizeBytes <= 0 {
-		return dockerStorageLimits{}, fmt.Errorf("%s must be a positive byte size: %q", MetadataKeyDockerTmpSize, tmpSize)
+	return dockerStorageLimits{
+		memoryBytes:  memoryBytes,
+		tmpSizeBytes: tmpSizeBytes,
+		logMaxSize:   strings.TrimSpace(getMetadataString(metadata, MetadataKeyDockerLogMaxSize)),
+		logMaxFiles:  strings.TrimSpace(getMetadataString(metadata, MetadataKeyDockerLogMaxFiles)),
+	}, nil
+}
+
+func parseDockerByteSize(key, raw string) (int64, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return 0, nil
 	}
-	limits.tmpSizeBytes = tmpSizeBytes
-	return limits, nil
+	bytes, err := units.RAMInBytes(value)
+	if err != nil || bytes <= 0 {
+		return 0, fmt.Errorf("%s must be a positive byte size: %q", key, value)
+	}
+	return bytes, nil
 }
 
 // localCloneMountPathFor resolves the local-repository mount source, which

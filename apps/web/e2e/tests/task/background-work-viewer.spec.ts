@@ -7,6 +7,8 @@ import { resizeColumnViaSplitview } from "../../helpers/dockview-resize";
 import { assertVerticalCentersAligned } from "../../helpers/layout-assertions";
 import { firstSessionId } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import { expectPausedOutputStaysInPlace } from "./background-work-paused-output.helpers";
+import { expectNewestOutputAfterTabReturn } from "./background-work-output-following.helpers";
 import { expectLiveJobSurvivesSnapshot } from "./background-work-snapshot.helpers";
 import {
   measureCommandActions,
@@ -933,6 +935,26 @@ test.describe("Background work viewer", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("keeps paused job output in place while the window rolls", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await expectPausedOutputStaysInPlace({ apiClient, seedData, page: testPage, prCapture });
+  });
+
+  test("shows the newest job output after returning to its tab", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await expectNewestOutputAfterTabReturn({ apiClient, seedData, page: testPage, prCapture });
   });
 
   test("copies the exact raw shell command in collapsed and expanded states", async ({

@@ -88,6 +88,13 @@ func (r *recordingRepo) GetGitStats(_ context.Context, _ string, _ *time.Time) (
 	return &models.GitStats{TotalCommits: 7}, nil
 }
 
+func (r *recordingRepo) GetWorkflowUsage(
+	_ context.Context, _ models.WorkflowUsageQuery,
+) (*models.WorkflowUsage, error) {
+	r.calls = append(r.calls, "GetWorkflowUsage")
+	return &models.WorkflowUsage{}, nil
+}
+
 func (r *recordingRepo) ListSessionCodeStats(
 	_ context.Context, _ models.SessionCodeStatsFilter,
 ) ([]*models.SessionCodeStats, error) {

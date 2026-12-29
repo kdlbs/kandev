@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"context"
 	"fmt"
-	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
@@ -186,14 +185,8 @@ func (m *Manager) attachExistingAgentStreams(
 	if client.HasAgentStream() {
 		m.streamManager.ConnectWorkspaceStream(execution, nil)
 	} else {
-		updatesReady := make(chan struct{})
-		m.streamManager.ConnectAll(execution, updatesReady)
-		select {
-		case <-updatesReady:
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(10 * time.Second):
-			return fmt.Errorf("timed out attaching to existing agent stream")
+		if err := m.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
+			return err
 		}
 	}
 	if err := m.streamManager.ReplayRecoveredDelivery(ctx, execution); err != nil {

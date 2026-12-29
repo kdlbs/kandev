@@ -3005,7 +3005,7 @@ func (r *sqliteRepository) TakeHead(ctx context.Context, sessionID string) (*Que
 		SELECT id, session_id, task_id, position, content, model, plan_mode,
 		       attachments_json, metadata_json, queued_at, queued_by
 		FROM queued_messages
-		WHERE session_id = ?
+		WHERE session_id = ? AND `+r.dispatchableEntryPredicate()+`
 		ORDER BY position ASC, id ASC
 		LIMIT 1
 		`), sessionID)
@@ -3699,6 +3699,13 @@ func (r *sqliteRepository) reserveHead(
 	return r.reserveHeadTx(ctx, tx, identity, sessionID, retainOrdinary)
 }
 
+// dispatchableEntryPredicate excludes held prompts from head selection.
+func (r *sqliteRepository) dispatchableEntryPredicate() string {
+	return dialect.ExcludeTruthyMetadataPredicate(
+		r.db.DriverName(), "metadata_json", MetadataWorkflowEndpointHeld,
+	)
+}
+
 func (r *sqliteRepository) reserveHeadTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
@@ -3712,7 +3719,7 @@ func (r *sqliteRepository) reserveHeadTx(
 			SELECT id, session_id, task_id, position, content, model, plan_mode,
 			       attachments_json, metadata_json, queued_at, queued_by
 			FROM queued_messages
-			WHERE session_id = ?
+			WHERE session_id = ? AND `+r.dispatchableEntryPredicate()+`
 			ORDER BY position ASC, id ASC
 			LIMIT 1
 		`), sessionID)

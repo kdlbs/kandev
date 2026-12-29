@@ -413,7 +413,7 @@ do not add another schema owner.
 
 1. Resolve a typed destination containing target kind, source identity, logical
    profile, and an optional exact session ID. Initial uses its immutable snapshot;
-   step uses its latest binding and the source step's current direct profile.
+   step uses its latest binding and the source step's effective profile.
 2. If no source binding exists because the step was skipped, use its configured
    profile with no candidate. A profile change invalidates the old candidate.
    Do not run the source step's entry actions.

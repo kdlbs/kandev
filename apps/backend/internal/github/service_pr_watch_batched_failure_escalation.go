@@ -2,13 +2,27 @@ package github
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 const maxBatchedFailureEscalations = 5
 
 // Stable failure counts without active work use the longer settlement window.
 const batchedFailureEscalationSuccessTTL = time.Hour
+
+// batchedFailureConfirmationBudget bounds all confirmation reads in one phase.
+const batchedFailureConfirmationBudget = 20 * time.Second
+
+var errBatchedFailureUnconfirmed = errors.New("selected checks do not describe the batched PR head")
+
+// batchedFailureConfirmationContext lets a confirmation finish its sequential
+// requests. Non-blocking admission would defer every request after the first.
+func batchedFailureConfirmationContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(withWaitingGitHubAdmission(ctx), batchedFailureConfirmationBudget)
+}
 
 type batchedFailureSignature struct {
 	head     string
@@ -157,8 +171,34 @@ func (sig batchedFailureSignature) canValidate(state string, includeCounts bool)
 	return state == prStateOpen && sig.head != "" && sig.failures > 0 && (includeCounts || sig.active > 0)
 }
 
+// splitBatchedFailureGroups separates groups that may need a confirmation read
+// so waiting for one cannot withhold a finished update for another PR.
+func splitBatchedFailureGroups(
+	groups []*prWatchBatchGroup, statuses *batchedWatchStatuses,
+) (settled, unconfirmed []*prWatchBatchGroup) {
+	for _, group := range groups {
+		status := statuses.byKey[prStatusCacheKey(group.target.Owner, group.target.Repo, group.target.PRNumber)]
+		if needsBatchedFailureConfirmation(status, true) {
+			unconfirmed = append(unconfirmed, group)
+			continue
+		}
+		settled = append(settled, group)
+	}
+	return settled, unconfirmed
+}
+
+func needsBatchedFailureConfirmation(status *PRStatus, includeCounts bool) bool {
+	display := statusCheckDisplayObservation(status)
+	if display == nil || display.Source != checkDisplaySourceRollup || status.PR == nil {
+		return false
+	}
+	return rollupFailureSignature(status, display).canValidate(
+		status.PR.State, includeCounts && display.State == checkConclusionFail,
+	)
+}
+
 func (s *Service) escalateBatchedFailure(
-	req batchedPRWatchSync, group *prWatchBatchGroup, statuses *batchedWatchStatuses,
+	ctx context.Context, req batchedPRWatchSync, group *prWatchBatchGroup, statuses *batchedWatchStatuses,
 	now time.Time, budget *batchedFailureEscalationBudget,
 ) {
 	watch := group.representative
@@ -167,10 +207,10 @@ func (s *Service) escalateBatchedFailure(
 	}
 	statusKey := prStatusCacheKey(group.target.Owner, group.target.Repo, group.target.PRNumber)
 	status := statuses.byKey[statusKey]
-	s.confirmBatchedFailureDisplay(batchedFailureRead{
+	s.confirmBatchedFailureDisplay(ctx, batchedFailureRead{
 		key: batchedWatchFailureKey(req.cacheScope, watch), status: status, includeCounts: true,
 		fetch: func() (*PRStatus, error) {
-			selected, _, err := s.checkPRWatchWithClient(req.ctx, req.client, req.cacheScope, watch)
+			selected, _, err := s.checkPRWatchWithClient(ctx, req.client, req.cacheScope, watch)
 			return selected, err
 		},
 		stored: func() *CheckDisplayObservation {
@@ -179,7 +219,9 @@ func (s *Service) escalateBatchedFailure(
 	}, now, budget)
 }
 
-func (s *Service) confirmBatchedFailureDisplay(read batchedFailureRead, now time.Time, budget *batchedFailureEscalationBudget) {
+func (s *Service) confirmBatchedFailureDisplay(
+	ctx context.Context, read batchedFailureRead, now time.Time, budget *batchedFailureEscalationBudget,
+) {
 	status := read.status
 	display := statusCheckDisplayObservation(status)
 	if display == nil || display.Source != checkDisplaySourceRollup || status.PR == nil {
@@ -191,6 +233,9 @@ func (s *Service) confirmBatchedFailureDisplay(read batchedFailureRead, now time
 		s.clearBatchedFailureEscalation(read.key, display.ObservedAt)
 		return
 	}
+	if ctx.Err() != nil {
+		budget.remaining = 0
+	}
 	attempt, reuse := s.claimBatchedFailureEscalation(read, signature, display.ObservedAt, now, budget)
 	if attempt == nil {
 		if reuse {
@@ -200,7 +245,12 @@ func (s *Service) confirmBatchedFailureDisplay(read batchedFailureRead, now time
 		}
 		return
 	}
-	selected, observed := read.confirmSelection(signature.head, attempt.includeCounts)
+	selected, observed, err := read.confirmSelection(ctx, signature.head, attempt.includeCounts)
+	if err != nil {
+		s.logger.Debug("PR check confirmation did not complete",
+			zap.String("owner", status.PR.RepoOwner), zap.String("repo", status.PR.RepoName),
+			zap.Int("pr_number", status.PR.Number), zap.Error(err))
+	}
 	if !s.finishBatchedFailureEscalation(read.key, attempt, observed != nil) {
 		return
 	}
@@ -211,16 +261,34 @@ func (s *Service) confirmBatchedFailureDisplay(read batchedFailureRead, now time
 	}
 }
 
-func (read batchedFailureRead) confirmSelection(head string, includeCounts bool) (*PRStatus, *CheckDisplayObservation) {
+// confirmSelection rejects a result that outlived ctx even without an error. A
+// status read drops Actions errors, and without that evidence a superseded
+// failure looks current, so a result without workflow evidence is not settled.
+func (read batchedFailureRead) confirmSelection(
+	ctx context.Context, head string, includeCounts bool,
+) (*PRStatus, *CheckDisplayObservation, error) {
 	selected, err := read.fetch()
-	if err != nil || selected == nil || selected.PR == nil || selected.PR.HeadSHA != head {
-		return nil, nil
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if selected == nil || selected.PR == nil || selected.PR.HeadSHA != head || !hasWorkflowEvidence(selected) {
+		return nil, nil, errBatchedFailureUnconfirmed
 	}
 	observed := statusCheckDisplayObservation(selected)
 	if observed == nil || !includeCounts && observed.Source != checkDisplaySourceSelected {
-		return nil, nil
+		return nil, nil, errBatchedFailureUnconfirmed
 	}
-	return selected, observed
+	return selected, observed, nil
+}
+
+// hasWorkflowEvidence reports whether the Actions runs read behind the
+// selection succeeded. Unknown attention means the runs or their jobs were not
+// read, so the selection may still count superseded runs.
+func hasWorkflowEvidence(status *PRStatus) bool {
+	return status.WorkflowAttention != nil && status.WorkflowAttention.State != WorkflowAttentionUnknown
 }
 
 // A full check read updates check fields while the batch still owns the

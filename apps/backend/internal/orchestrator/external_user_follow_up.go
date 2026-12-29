@@ -581,7 +581,7 @@ func (s *Service) externalReplacementBlocked(ctx context.Context, sessionID stri
 	if s.sessionHasLiveClarification(ctx, sessionID) {
 		return ErrSessionNotPromptable
 	}
-	if s.sessionHasLivePendingPermission(ctx, sessionID) {
+	if s.sessionHasAnyPendingPermission(ctx, sessionID) {
 		return ErrSessionNotPromptable
 	}
 	return nil

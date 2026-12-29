@@ -3,6 +3,7 @@ import {
   setAgentRuntimeAvailability,
   stubAgentRuntimeRestart,
 } from "../../helpers/agent-runtime-availability";
+import { setConnectionIssueSeverity } from "../../helpers/connection-issue";
 import { KanbanPage } from "../../pages/kanban-page";
 import {
   captureAppStatusBarSettings,
@@ -50,8 +51,9 @@ test.describe("Agent runtime availability", () => {
 
     const alert = testPage.getByTestId("agent-runtime-alert");
     await expect(alert).toBeVisible();
-    await expect(alert).toContainText("Local agent runtime stopped");
-    await expect(alert).toContainText("saved data remains safe");
+    await expect(alert).toContainText("Agents are stopped");
+    await expect(alert).toContainText("Your work is saved.");
+    expect((await alert.boundingBox())?.height).toBeLessThanOrEqual(40);
     await expect(taskCard).toBeVisible();
     await prCapture.screenshot("agent-runtime-unavailable-desktop", {
       caption: "Persistent desktop agent runtime recovery alert",
@@ -59,6 +61,18 @@ test.describe("Agent runtime availability", () => {
 
     await expect(testPage.getByTestId("app-status-bar")).toHaveCount(0);
     await expect(alert).toBeVisible();
+
+    // @covers AC-UI-APPLICATION-RECOVERY-NOTICES-001.3
+    await setConnectionIssueSeverity(testPage, "lost");
+    const connection = testPage.getByTestId("connection-lost-notice");
+    await expect(connection).toHaveCount(0);
+    const toggle = alert.getByRole("button", { name: "+1 more" });
+    await toggle.focus();
+    await testPage.keyboard.press("Enter");
+    await expect(connection).toBeVisible();
+    await prCapture.screenshot("app-notices-expanded-desktop", {
+      caption: "Two application problems, expanded",
+    });
 
     await alert.getByRole("button", { name: "Restart Kandev" }).click();
     await expect(testPage.getByTestId("restart-progress-dialog")).toHaveAttribute(
@@ -70,5 +84,8 @@ test.describe("Agent runtime availability", () => {
     await setAgentRuntimeAvailability(testPage, { status: "available" });
     await expect(alert).toHaveCount(0);
     await expect(taskCard).toBeVisible();
+    await expect(connection).toBeVisible();
+    await setConnectionIssueSeverity(testPage, "none");
+    await expect(connection).toHaveCount(0);
   });
 });

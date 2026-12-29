@@ -596,3 +596,46 @@ describe("TaskFormInputs attachment feedback", () => {
     );
   });
 });
+
+describe.each([
+  ["textarea", false],
+  ["reference editor", true],
+])("TaskFormInputs plugin draft commands in the %s", (_name, promptReferencesEnabled) => {
+  const setup = (initial: string) =>
+    renderTaskFormInputs(initial, false, null, promptReferencesEnabled);
+
+  it("runs several commands in one callback and undoes them in order", async () => {
+    const { ref } = setup("");
+    const { composer } = lastPluginSlotProps();
+    const values: Array<string | undefined> = [];
+    await act(async () => {
+      composer.insertText("one");
+      composer.insertLineBreak?.();
+      composer.insertText("two");
+      values.push(ref.current?.getValue());
+      composer.clear?.();
+      values.push(ref.current?.getValue());
+      composer.undo?.();
+      values.push(ref.current?.getValue());
+      composer.undo?.();
+      values.push(ref.current?.getValue());
+    });
+    expect(values).toEqual(["one\ntwo", "", "one\ntwo", "one\n"]);
+
+    await act(async () => {
+      composer.insertText("three");
+    });
+    expect(ref.current?.getValue()).toBe("one\nthree");
+  });
+
+  it("leaves a draft alone once the host replaced it", async () => {
+    const { ref } = setup("draft");
+    const { composer } = lastPluginSlotProps();
+    await act(async () => {
+      composer.clear?.();
+    });
+    await act(async () => ref.current?.setValue(""));
+    expect(composer.undo?.()).toEqual({ status: "nothing" });
+    expect(ref.current?.getValue()).toBe("");
+  });
+});

@@ -6,6 +6,7 @@ export type ConfigurableShortcutId =
   | "FILE_SEARCH"
   | "CONTENT_SEARCH"
   | "QUICK_CHAT"
+  | "QUICK_TERMINAL"
   | "BOTTOM_TERMINAL"
   | "TOGGLE_SIDEBAR"
   | "COMMAND_PANEL"
@@ -50,6 +51,7 @@ export const CONFIGURABLE_SHORTCUTS: Record<
     default: SHORTCUTS.CONTENT_SEARCH,
   },
   QUICK_CHAT: { labelKey: "settings:shortcutQuickChat", default: SHORTCUTS.QUICK_CHAT },
+  QUICK_TERMINAL: { labelKey: "settings:shortcutQuickTerminal", default: UNBOUND_SHORTCUT },
   BOTTOM_TERMINAL: {
     labelKey: "settings:shortcutBottomTerminal",
     default: SHORTCUTS.BOTTOM_TERMINAL,
@@ -104,7 +106,7 @@ export function getShortcut(
 ): KeyboardShortcut {
   const override = overrides?.[id];
   if (
-    id === "PALETTE_TASK_ACTIONS" &&
+    (id === "PALETTE_TASK_ACTIONS" || id === "QUICK_TERMINAL") &&
     override &&
     !validActionShortcut(override as KeyboardShortcut)
   )

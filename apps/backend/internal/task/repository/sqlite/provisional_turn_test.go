@@ -67,6 +67,37 @@ func TestReleaseProvisionalTurn(t *testing.T) {
 	}
 }
 
+func TestMarkTurnLifecycleOnlyAndCompleteRetainsMessage(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := context.Background()
+	seedSessionForTurns(t, repo, provisionalTaskID, provisionalSessionID)
+	createRecoveryTurn(t, repo, provisionalTaskID, provisionalSessionID, provisionalTurnID, time.Now().UTC(), nil)
+	require.NoError(t, repo.CreateMessage(ctx, &models.Message{
+		ID: "message-held-workflow", TaskSessionID: provisionalSessionID, TaskID: provisionalTaskID,
+		TurnID: provisionalTurnID, AuthorType: models.MessageAuthorUser, Content: "held prompt",
+	}))
+
+	updated, err := repo.MarkTurnLifecycleOnlyAndComplete(ctx, provisionalSessionID, provisionalTurnID, "unsupported")
+	require.NoError(t, err)
+	require.True(t, updated)
+	turn, err := repo.GetTurn(ctx, provisionalTurnID)
+	require.NoError(t, err)
+	require.NotNil(t, turn.CompletedAt)
+	require.Equal(t, true, turn.Metadata[models.TurnMetaKeyLifecycleOnly])
+	require.Equal(t, "unsupported", turn.Metadata[models.TurnMetaKeyWorkflowEndpointUnattachedReason])
+	messages, err := repo.ListMessages(ctx, provisionalSessionID)
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	require.Equal(t, "held prompt", messages[0].Content)
+
+	updated, err = repo.MarkTurnLifecycleOnlyAndComplete(ctx, provisionalSessionID, provisionalTurnID, "unsupported")
+	require.NoError(t, err)
+	require.True(t, updated, "closing a held turn is idempotent")
+	updated, err = repo.MarkTurnLifecycleOnlyAndComplete(ctx, provisionalSessionID, "missing-turn", "unsupported")
+	require.NoError(t, err)
+	require.False(t, updated)
+}
+
 // A release must wait for an uncommitted prompt claim, then keep its turn.
 func TestReleaseProvisionalTurnWaitsForPostgresPromptClaim(t *testing.T) {
 	db := openIsolatedPostgresMultiConn(t, testutil.PostgresDSNFromEnv(t), 6)

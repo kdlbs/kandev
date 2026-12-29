@@ -9,6 +9,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kandev/kandev/internal/task/stepusage"
 )
 
 // Service-layer authorization coverage for the task-cost-ledger read surface
@@ -211,5 +212,43 @@ func TestSumUsageForSpend_RepositoryWithoutReaderFailsClosed(t *testing.T) {
 	}
 	if _, err := svc.SumUsageForTurn(context.Background(), "s", "t", now); err == nil {
 		t.Fatal("SumUsageForTurn: want error")
+	}
+}
+
+// transferBeforeSnapshot moves the task after authorization and before the
+// evidence snapshot.
+type transferBeforeSnapshot struct {
+	repository.UsageRepository
+	reader repository.StepUsageReader
+	move   func()
+}
+
+func (r *transferBeforeSnapshot) ReadTaskStepUsage(
+	ctx context.Context, taskID, workspaceID string, now time.Time,
+) (*stepusage.Evidence, error) {
+	r.move()
+	return r.reader.ReadTaskStepUsage(ctx, taskID, workspaceID, now)
+}
+
+func TestGetTaskWorkflowUsage_TransferAfterAuthorization(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	seedScopedWorkspaces(t, repo)
+	wrapper := &transferBeforeSnapshot{UsageRepository: repo, reader: repo, move: func() {}}
+	svc.usage = wrapper
+
+	if _, err := svc.GetTaskWorkflowUsage(ctxAs("user-b"), "task-b"); err != nil {
+		t.Fatalf("owner read: %v", err)
+	}
+	wrapper.move = func() {
+		if _, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-a' WHERE id = 'task-b'`); err != nil {
+			t.Fatalf("transfer: %v", err)
+		}
+	}
+	if _, err := svc.GetTaskWorkflowUsage(ctxAs("user-b"), "task-b"); !errors.Is(err, repoerrors.ErrTaskNotFound) {
+		t.Fatalf("transferred read = %v, want not found", err)
+	}
+	// Unscoped callers follow the task.
+	if _, err := svc.GetTaskWorkflowUsage(context.Background(), "task-b"); err != nil {
+		t.Fatalf("unscoped read: %v", err)
 	}
 }

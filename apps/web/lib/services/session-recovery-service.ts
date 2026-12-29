@@ -503,3 +503,17 @@ export function requestFreshSessionStatus(taskId: string, sessionId: string): vo
     )
     .catch(() => undefined);
 }
+
+/** Cancels the displayed round. A lost request leaves the live row in place. */
+export async function cancelStartupRecovery(taskId: string, sessionId: string, roundId: string) {
+  try {
+    await getWebSocketClient()?.request("session.recover", {
+      task_id: taskId,
+      session_id: sessionId,
+      action: "cancel_startup_recovery",
+      idempotency_key: roundId,
+    });
+  } catch {
+    requestFreshSessionStatus(taskId, sessionId);
+  }
+}

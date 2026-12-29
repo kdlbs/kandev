@@ -152,7 +152,7 @@ function BackupRow({
           four headers and five cells: an unlabeled column for assistive
           technology and dead width on a phone. */}
       {isAdmin && (
-        <TableCell>
+        <TableCell className="[@media(pointer:coarse)]:px-0">
           <BackupRowActions row={row} onRestore={onRestore} onDelete={onDelete} />
         </TableCell>
       )}

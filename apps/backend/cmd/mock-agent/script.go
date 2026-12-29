@@ -40,6 +40,16 @@ func executeCommand(e *emitter, fullPrompt, line string, planVersion *string) {
 		text := extractStringArg(line, "e2e:message(")
 		e.text(text)
 
+	case line == "e2e:process_id()":
+		e.text(fmt.Sprintf("Mock agent process ID: %d", os.Getpid()))
+
+	case line == "e2e:provider_workload()":
+		if err := startProviderWorkload(); err != nil {
+			e.text("Provider workload did not start: " + err.Error())
+			return
+		}
+		e.text("Provider workload started.")
+
 	case strings.HasPrefix(line, "e2e:thinking("):
 		text := extractStringArg(line, "e2e:thinking(")
 		e.thought(text)

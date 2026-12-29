@@ -474,6 +474,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		DurableJournalPath:           req.DurableJournalPath,
 		DurableJournalInitialize:     req.DurableJournalInitialize,
 		DeliveryStreamID:             req.DeliveryStreamID,
+		DeliveryJournalSetAsideID:    req.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:        req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:    req.DeliveryHarnessGeneration,
 		OpenCodePluginRuntime:        req.OpenCodePluginRuntime,

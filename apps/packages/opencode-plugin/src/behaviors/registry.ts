@@ -59,7 +59,13 @@ export function productionBehaviors(
   runtimeVersion?: string,
   options: ProductionBehaviorOptions = {},
 ): Behavior[] {
-  const behaviors: Behavior[] = [new ShellOutcomesBehavior()];
+  const behaviors: Behavior[] = [
+    new ShellOutcomesBehavior(
+      supportsMinimumVersion(runtimeVersion ?? "", { major: 2, minor: 6, patch: 7 })
+        ? options.runtime
+        : undefined,
+    ),
+  ];
   // Control is not gated on the release: its prepare step proves the primitives.
   const control = options.runtime ? new AutomaticControl(options.runtime) : undefined;
   if (control) behaviors.push(control);

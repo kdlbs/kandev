@@ -245,6 +245,7 @@ func (m *Manager) buildPassthroughEnvForProfile(
 	env["KANDEV_AGENT_PROFILE_ID"] = execution.officeProfileID()
 	env["KANDEV_EXECUTION_PROFILE_ID"] = execution.AgentProfileID
 	if !hasRuntimeSnapshot {
+		setTaskArtifactsEnv(env, execution.ExecutorType, execution.WorkspacePath)
 		var err error
 		mergeProfileInfo := profileInfo
 		if execution.AgentAuthMode == authmode.Executor {

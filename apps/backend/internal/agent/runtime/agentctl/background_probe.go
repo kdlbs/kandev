@@ -39,9 +39,20 @@ type backgroundProbeResponse struct {
 // outside the three literals — resolves to ProbeResultUnknown; this method
 // never returns a result outside that three-literal union (AC-46).
 func (c *Client) ProbeBackgroundWorkloads(ctx context.Context, sessionID string) (ProbeResult, error) {
+	return c.probeBackgroundWorkloads(ctx, "agent.background.probe", sessionID)
+}
+
+// ProbeReplacementBackgroundWorkloads checks process-generation work before
+// replacing a provider transport. Agentctl anchors it to the first prompt or
+// session attachment in that process, not the latest prompt.
+func (c *Client) ProbeReplacementBackgroundWorkloads(ctx context.Context, sessionID string) (ProbeResult, error) {
+	return c.probeBackgroundWorkloads(ctx, "agent.replacement.probe", sessionID)
+}
+
+func (c *Client) probeBackgroundWorkloads(ctx context.Context, action, sessionID string) (ProbeResult, error) {
 	payload := backgroundProbeRequest{SessionID: sessionID}
 
-	resp, err := c.sendStreamRequest(ctx, "agent.background.probe", payload)
+	resp, err := c.sendStreamRequest(ctx, action, payload)
 	if err != nil {
 		return ProbeResultUnknown, fmt.Errorf("background probe request failed: %w", err)
 	}

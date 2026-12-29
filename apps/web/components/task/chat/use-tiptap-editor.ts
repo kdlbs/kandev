@@ -38,6 +38,8 @@ import type { TaskMentionData } from "@/hooks/use-inline-mention";
 import type { SlashCommand } from "./slash-command-types";
 import type { EntityReference } from "@/lib/types/entity-reference";
 import type { MessageHistoryEntry } from "./message-history";
+import type { NativeComposerDraftOperations } from "@/lib/plugins/composer-capability";
+import { captureEditorDraft, insertEditorLineBreak } from "./tiptap-draft-operations";
 
 export type TipTapInputHandle = {
   focus: () => void;
@@ -58,6 +60,8 @@ export type TipTapInputHandle = {
   clear: () => void;
   getTextareaElement: () => HTMLElement | null;
   insertText: (text: string, from: number, to: number) => void;
+  /** Editing operations behind the plugin composer capability. */
+  draft: NativeComposerDraftOperations;
   getMentions: () => ContextFile[];
   getTaskMentions: () => TaskMentionData[];
   getEntityReferences: () => EntityReference[];
@@ -499,6 +503,9 @@ function useEditorImperativeHandle(
   onChange: (value: string) => void,
   isSyncingRef: React.RefObject<boolean>,
 ) {
+  // Advances when the host replaces the whole draft, for example after a send,
+  // so an earlier plugin edit cannot be undone into the next message.
+  const draftRevisionRef = useRef(0);
   useImperativeHandle(
     ref,
     () => ({
@@ -518,6 +525,7 @@ function useEditorImperativeHandle(
       },
       setValue: (v: string) => {
         if (!editor) return;
+        draftRevisionRef.current += 1;
         isSyncingRef.current = true;
         if (v === "") {
           editor.commands.clearContent();
@@ -529,6 +537,7 @@ function useEditorImperativeHandle(
       },
       clear: () => {
         if (!editor) return;
+        draftRevisionRef.current += 1;
         isSyncingRef.current = true;
         editor.commands.clearContent();
         isSyncingRef.current = false;
@@ -538,6 +547,11 @@ function useEditorImperativeHandle(
       insertText: (text: string, from: number, to: number) => {
         if (!editor) return;
         editor.chain().focus().insertContentAt({ from, to }, text).run();
+      },
+      draft: {
+        insertLineBreak: () => (editor ? insertEditorLineBreak(editor) : false),
+        clear: () => (editor ? editor.commands.clearContent(true) : false),
+        capture: () => (editor ? captureEditorDraft(editor, draftRevisionRef.current) : null),
       },
       getMentions: () => {
         if (!editor) return [];

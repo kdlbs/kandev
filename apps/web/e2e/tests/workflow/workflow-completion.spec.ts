@@ -10,6 +10,10 @@ import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 
+test.afterEach(async ({ testPage }) => {
+  await testPage.unrouteAll({ behavior: "wait" });
+});
+
 test("shows completion evidence and recovers a linked PR on desktop", async ({
   testPage,
   apiClient,

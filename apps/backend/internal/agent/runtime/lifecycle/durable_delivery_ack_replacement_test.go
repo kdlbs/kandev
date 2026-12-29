@@ -140,7 +140,7 @@ func TestDeliveryAckRejectsForeignOwner(t *testing.T) {
 			execution := &AgentExecution{SessionID: "session", DeliveryIncarnationID: "owner", DeliveryHarnessGeneration: 1, agentctl: client}
 			sm := NewStreamManager(newTestLogger(), StreamCallbacks{}, nil, nil)
 			defer sm.Wait()
-			err := sm.deliveryAckSender(execution, "stream")(context.Background(), 3)
+			err := sm.deliveryAckSender(execution, "stream", nil)(context.Background(), 3)
 			if foreign {
 				if !errors.Is(err, journal.ErrOwnerMismatch) || acked.Load() {
 					t.Fatalf("foreign owner ACK: %v, sent %v", err, acked.Load())
