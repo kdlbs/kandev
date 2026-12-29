@@ -963,6 +963,7 @@ func buildSSHCreateInstanceRequest(
 		ContributionDestinations:   req.ContributionDestinations,
 		ComparisonTargets:          req.ComparisonTargets,
 		DeliveryStreamID:           req.DeliveryStreamID,
+		DeliveryJournalSetAsideID:  req.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:      req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
 		Env:                        selectedCheckoutAgentEnv(sshRemoteContributionEnv(req, agentctlBin), req.Metadata),

@@ -1837,6 +1837,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		WorkspacePath:                    reqWithWorktree.WorkspacePath,
 		OriginalWorkspacePath:            reqWithWorktree.OriginalWorkspacePath,
 		DeliveryStreamID:                 reqWithWorktree.DeliveryStreamID,
+		DeliveryJournalSetAsideID:        reqWithWorktree.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:            reqWithWorktree.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        reqWithWorktree.DeliveryHarnessGeneration,
 		CopilotNativeSessionEvents:       m.copilotNativeLaunchAllowed(rt, agentConfig.ID(), reqWithWorktree.DeliveryStreamID),
@@ -2584,6 +2585,7 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.InterruptedSubmissionID = req.InterruptedSubmissionID
 		execution.InterruptedStreamID = req.InterruptedStreamID
 		execution.InterruptedHarnessGeneration = req.InterruptedHarnessGeneration
+		execution.startupRoundAttempt = req.StartupRoundAttempt
 		// The workspace-only execution was created before a prompt was admitted.
 		// Transfer this launch's prompt payload before StartAgentProcess reads it.
 		if err := execution.bindLaunchPromptInput(req); err != nil {
@@ -3449,6 +3451,7 @@ func (m *Manager) buildExecutionFromInstance(
 	execution.setSessionSettingsStartupPolicy(req.SessionSettingsPolicy)
 	execution.RequiredNativeConversationID = req.RequiredNativeConversationID
 	execution.suppressBootStatusMessage = req.SuppressBootStatusMessage
+	execution.startupRoundAttempt = req.StartupRoundAttempt
 	execution.officeWakePrompt.Store(req.resumedOfficeWakePrompt())
 	execution.InterruptedSubmissionID = req.InterruptedSubmissionID
 	execution.InterruptedStreamID = req.InterruptedStreamID
@@ -4202,20 +4205,24 @@ func (m *Manager) createBootMessage(ctx context.Context, execution *AgentExecuti
 		execution.suppressBootStatusMessage || m.shouldSuppressWakeupHoldBootMessage(execution) {
 		return nil, nil
 	}
+	metadata := map[string]interface{}{
+		"script_type": "agent_boot",
+		"agent_name":  agentDisplayName,
+		"command":     bootCommand,
+		"status":      "running",
+		"is_resuming": execution.ACPSessionID() != "",
+		"started_at":  time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	if execution.startupRoundAttempt {
+		metadata["startup_round_attempt"] = true
+	}
 	bootMsg, bootErr := m.bootMessageService.CreateMessage(ctx, &BootMessageRequest{
 		TaskSessionID: execution.SessionID,
 		TaskID:        execution.TaskID,
 		Content:       "",
 		AuthorType:    "agent",
 		Type:          "script_execution",
-		Metadata: map[string]interface{}{
-			"script_type": "agent_boot",
-			"agent_name":  agentDisplayName,
-			"command":     bootCommand,
-			"status":      "running",
-			"is_resuming": execution.ACPSessionID() != "",
-			"started_at":  time.Now().UTC().Format(time.RFC3339Nano),
-		},
+		Metadata:      metadata,
 	})
 	if bootErr != nil {
 		m.logger.Warn("failed to create boot message, continuing without boot output",

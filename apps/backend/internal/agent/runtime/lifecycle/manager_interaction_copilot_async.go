@@ -357,14 +357,8 @@ func (m *Manager) resumeACPSessionAfterAgentStartedInterrupt(
 	nativeSessionID string,
 ) error {
 	if m.streamManager != nil {
-		updatesReady := make(chan struct{})
-		m.streamManager.ConnectAll(execution, updatesReady)
-		select {
-		case <-updatesReady:
-		case <-time.After(10 * time.Second):
-			return fmt.Errorf("timeout waiting for interrupted agent updates stream")
-		case <-ctx.Done():
-			return ctx.Err()
+		if err := m.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
+			return err
 		}
 	}
 

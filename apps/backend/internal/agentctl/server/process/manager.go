@@ -697,38 +697,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		m.requireProviderMCPProtocol()
 	}
 	if cfg.DurableJournalPath != "" {
-		if cfg.DurableJournalInitialize != nil && *cfg.DurableJournalInitialize {
-			if prepErr := journal.PrepareFreshOwner(cfg.DurableJournalPath); prepErr != nil {
-				m.deliveryJournalErr = fmt.Errorf("prepare delivery journal: %w", prepErr)
-			}
-		}
-		if m.deliveryJournalErr == nil {
-			openConfig := journal.Config{Path: cfg.DurableJournalPath}
-			if capacityReader := e2eDiskCapacityReader(cfg.AgentEnv); capacityReader != nil {
-				openConfig.DiskCapacityReader = capacityReader
-			}
-			switch {
-			case cfg.DurableJournalInitialize != nil && !*cfg.DurableJournalInitialize:
-				openConfig.LegacySessionID = cfg.SessionID
-				openConfig.ExistingOnly = true
-			case cfg.DurableJournalInitialize == nil:
-				if _, err := os.Lstat(cfg.DurableJournalPath); err == nil {
-					openConfig.LegacySessionID = cfg.SessionID
-				}
-			}
-			m.deliveryJournal, m.deliveryJournalErr = journal.Open(openConfig)
-		}
-		if m.deliveryJournalErr == nil {
-			m.deliveryLimit = m.deliveryJournal.MaxEventBytes()
-			sessionID, incarnationID, generation := m.DeliverySubmissionIdentity()
-			m.deliveryJournalErr = m.deliveryJournal.ClassifyAbandonedDispatches(lifetimeCtx, sessionID, incarnationID, m.DeliveryStreamID(), generation)
-			if m.deliveryJournalErr == nil {
-				m.deliveryJournalErr = m.restoreProviderReplacementAdmission(lifetimeCtx)
-			}
-		}
-		if m.deliveryJournalErr != nil {
-			logDeliveryJournalOpenFailure(m.logger, cfg.InstanceID, cfg.SessionID, cfg.DurableJournalPath, m.deliveryJournalErr)
-		}
+		m.startDeliveryJournal(lifetimeCtx)
 	}
 	// Build the root plus any immediate sibling repositories and recursively
 	// declared initialized submodules. The root remains a real empty-named
@@ -830,6 +799,15 @@ func (m *Manager) DeliveryCapability() journal.StorageCapability {
 // identity and bounded retained-work evidence. A configured journal failure is
 // returned to the caller; it must never look like an empty legacy journal.
 func (m *Manager) DeliveryRecoveryDescriptor(ctx context.Context, streamID string) (journal.RecoveryDescriptor, error) {
+	return m.deliveryRecoveryDescriptor(ctx, streamID, false)
+}
+
+// DeliveryCursorDescriptor reads authenticated cursor metadata without scheduled evidence.
+func (m *Manager) DeliveryCursorDescriptor(ctx context.Context, streamID string) (journal.RecoveryDescriptor, error) {
+	return m.deliveryRecoveryDescriptor(ctx, streamID, true)
+}
+
+func (m *Manager) deliveryRecoveryDescriptor(ctx context.Context, streamID string, cursorOnly bool) (journal.RecoveryDescriptor, error) {
 	if m == nil || m.cfg == nil {
 		return journal.RecoveryDescriptor{}, journal.ErrJournalCorrupt
 	}
@@ -859,7 +837,11 @@ func (m *Manager) DeliveryRecoveryDescriptor(ctx context.Context, streamID strin
 	if err != nil {
 		return journal.RecoveryDescriptor{}, err
 	}
-	descriptor, err := deliveryJournal.RecoveryDescriptor(
+	read := deliveryJournal.RecoveryDescriptor
+	if cursorOnly {
+		read = deliveryJournal.RecoveryCursorDescriptor
+	}
+	descriptor, err := read(
 		ctx,
 		m.cfg.SessionID,
 		m.DeliveryIncarnationID(),
@@ -4310,6 +4292,7 @@ func (m *Manager) StopAgentProcess(ctx context.Context) error {
 // StopForTeardown permanently closes process admission and drains prior owners
 // before stopping every process owned by the manager.
 func (m *Manager) StopForTeardown(ctx context.Context) error {
+	stages := newTeardownStages()
 	m.StopOfflineBudget()
 	m.CloseAdmission()
 	passthroughErr := m.passthrough.StopAll(ctx)
@@ -4321,13 +4304,21 @@ func (m *Manager) StopForTeardown(ctx context.Context) error {
 		// mistake shutdown for an empty successful replay.
 		return errors.Join(previewErr, fmt.Errorf("wait for process admission to drain: %w", err), m.closeDeliveryJournal())
 	}
+	stages.mark("admission_drain")
 	stopErr := m.stop(ctx)
+	stages.mark("runtime_stop")
 	if stopErr == nil {
 		m.restorePiProject(ctx)
 	}
+	stages.mark("project_restore")
 	preparedErr := m.closePreparedRuntimeOwnersAfterTeardown()
+	stages.mark("prepared_owner_cleanup")
 	instanceCleanupErr := m.closeInstanceCleanupHooks()
-	return errors.Join(passthroughErr, previewErr, stopErr, preparedErr, instanceCleanupErr, m.closeDeliveryJournal())
+	stages.mark("instance_hooks")
+	journalErr := m.closeDeliveryJournal()
+	stages.mark("journal_close")
+	stages.report(m.logger, "instance teardown stages")
+	return errors.Join(passthroughErr, previewErr, stopErr, preparedErr, instanceCleanupErr, journalErr)
 }
 
 // RegisterInstanceCleanupHook attaches resources whose lifetime is bounded by

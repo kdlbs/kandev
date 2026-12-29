@@ -42,6 +42,7 @@ export type LaunchSessionRequest = {
   auto_start?: boolean;
   attachments?: MessageAttachment[];
   activation_source?: LaunchActivationSource;
+  startup_open_intent?: string;
   mcp_server_ids?: string[];
   /** For `start`: respond once the session is accepted, before it is prepared. */
   return_on_accept?: boolean;
@@ -58,7 +59,7 @@ export type LaunchSessionResponse = {
   worktree_path?: string;
   worktree_branch?: string;
   error?: string;
-  activation_disposition?: "queued" | "suppressed";
+  activation_disposition?: "queued" | "suppressed" | "restoring";
   activation_reason?: string;
 };
 
@@ -120,7 +121,7 @@ export type EnsureSessionResponse = {
     | "existing_queued";
   newly_created: boolean;
   workspace_path?: string;
-  activation_disposition?: "queued" | "suppressed";
+  activation_disposition?: "queued" | "suppressed" | "restoring";
   activation_reason?: string;
 };
 

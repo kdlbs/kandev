@@ -1571,13 +1571,15 @@ type Service struct {
 	// and launchRetries tracks the workers so Stop and tests can wait for
 	// them. launchRetryDelay and launchRetry are test seams; production leaves
 	// both zero-valued.
-	launchRetryMu      sync.Mutex
-	launchRetryCtx     context.Context
-	launchRetryCancel  context.CancelFunc
-	launchRetryStopped bool
-	launchRetries      *sync.WaitGroup
-	launchRetryDelay   time.Duration
-	launchRetry        func(context.Context, string, string) error
+	startupRecoveryMu     sync.Mutex
+	startupRecoveryRounds map[string]*startupRecoveryRound
+	launchRetryMu         sync.Mutex
+	launchRetryCtx        context.Context
+	launchRetryCancel     context.CancelFunc
+	launchRetryStopped    bool
+	launchRetries         *sync.WaitGroup
+	launchRetryDelay      time.Duration
+	launchRetry           func(context.Context, string, string) error
 
 	// steerInFlight tracks sessions with an unacknowledged mid-turn steer.
 	// The spec allows at most one in-flight steer per session; a second attempt

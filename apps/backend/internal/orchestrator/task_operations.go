@@ -4085,6 +4085,9 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		defer releaseAdmission()
 		ctx = admittedCtx
 	}
+	if err := s.checkStartupRoundOwnership(ctx, sessionID); err != nil {
+		return nil, err
+	}
 	entryBinding := ceilingEntryBindingFromContext(ctx)
 	s.logger.Debug("resuming task session",
 		zap.String("task_id", taskID),
@@ -4176,12 +4179,15 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	options.AfterRuntimeAdmitted = func(admittedCtx context.Context) {
 		s.abandonOpenTurnsForResume(admittedCtx, sessionID)
 	}
-	execution, err := s.executor.ResumeSessionWithOptions(dispatchCtx, session, true, options)
+	execution, err := s.executor.ResumeSessionWithOptions(executor.WithStartupRecoveryRound(dispatchCtx, startupRoundFromContext(resumeCtx).attempt()), session, true, options)
 	if options.BeforeInitialPromptDispatch == nil || err != nil || execution == nil {
 		releaseCeilingDispatch()
 	}
 	if execution != nil {
 		attempt.setExecutionID(execution.AgentExecutionID)
+	}
+	if round := startupRoundFromContext(resumeCtx); round != nil && err != nil {
+		return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
 	}
 	if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
 		s.cleanupCancelledResumeAttempt(attempt)
@@ -4237,6 +4243,9 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 			if executor.IsSafeResumeInspectionDeferral(err) {
 				return nil, decorateResumeFailure(err)
 			}
+			if executor.RetriesDamagedJournal(resumeCtx, err) {
+				return nil, err
+			}
 			persistBranchRecovery()
 			// Use resumeCtx (WithoutCancel) for the failure-recording writes too —
 			// if the caller's ctx was already cancelled (e.g. WS client navigated
@@ -4255,6 +4264,9 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	if readySession == nil {
 		readySession, err = waitForResume(resumeCtx, sessionID)
 		if err != nil {
+			if round := startupRoundFromContext(resumeCtx); round != nil {
+				return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
+			}
 			if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
 				s.cleanupCancelledResumeAttempt(attempt)
 				return nil, attemptErr
@@ -4297,6 +4309,10 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 			}
 			resumeCtx = withInitialSubmissionTranscriptRecorded(resumeCtx, recordErr == nil && recorded)
 		}
+	}
+
+	if startupRoundFromContext(ctx) == nil {
+		s.supersedeStartupMarker(resumeCtx, taskID, sessionID)
 	}
 
 	s.logger.Debug("task session resumed",
@@ -5694,6 +5710,7 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 	resp.AgentProfileID = session.AgentProfileID
 	resp.ShutdownPending = s.sessionAdmissions.isShutdownPending(sessionID)
 	resp.AutoResumeAllowed, resp.AutoResumeBlockedReason = s.autoResumeEligibility(ctx, task, session)
+	resp.StartupRecoveryActive = s.startupRecoveryStatus(ctx, session)
 	if task.ArchivedAt != nil {
 		resp.AutoResumeAllowed = false
 		resp.AutoResumeBlockedReason = resumeReasonTaskArchived
@@ -6513,6 +6530,8 @@ func (s *Service) StopSession(ctx context.Context, sessionID string, reason stri
 		return err
 	}
 
+	s.cancelStartupRound(sessionID, "")
+
 	// A direct session stop is a true retry-ending transition. Retire the
 	// in-memory loop and its durable notice before stopping the execution.
 	s.resetTransientRetryWithContext(ctx, sessionID, true)
@@ -6551,6 +6570,7 @@ func (s *Service) StopSessionSynchronously(ctx context.Context, sessionID string
 	if s.lspLeases != nil {
 		s.lspLeases.StopLSPLeasesForSession(sessionID)
 	}
+	s.cancelStartupRound(sessionID, "")
 	stoppedExecutionID := ""
 	if s.agentManager != nil {
 		executionID, err := s.agentManager.GetExecutionIDForSession(ctx, sessionID)
@@ -6621,6 +6641,7 @@ func (s *Service) DeleteSessionWithIdentity(
 		return err
 	}
 	defer releaseDeletion()
+	s.cancelStartupRound(sessionID, "")
 	lock, release := s.acquireCancelInFlightGuard(sessionID)
 	defer release()
 	lock.Lock()
@@ -7982,6 +8003,9 @@ func (s *Service) clearLowDiskResumeAfterPromptAcceptance(
 // (clearQueuedDispatchInFlightIfCurrent), which is safe since none of them
 // block on an agent turn.
 func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prompt string, model string, planMode bool, attachments []v1.MessageAttachment, dispatchOnly bool, origin launchOrigin, options promptTaskOptions) (*PromptResult, error) {
+	if err := s.checkStartupRoundOwnership(ctx, sessionID); err != nil {
+		return nil, err
+	}
 	if err := s.checkSessionNotDeleting(sessionID); err != nil {
 		return nil, err
 	}
@@ -11570,6 +11594,9 @@ func (s *Service) drainQueuedMessageForPromptableSessionForIdentity(
 }
 
 func (s *Service) drainQueuedMessageForPromptableSessionLockedForIdentity(ctx context.Context, identity messagequeue.QueueSessionIdentity) (bool, error) {
+	if s.startupRound(identity.SessionID) != nil {
+		return false, nil
+	}
 	if s.builtinApplicationBlocksQueue(ctx, identity.SessionID) {
 		return false, nil
 	}
@@ -12569,6 +12596,7 @@ func (s *Service) CancelAgent(ctx context.Context, sessionID string) (err error)
 	if s.repo == nil {
 		return errors.New("cancel agent: repository is not configured")
 	}
+	s.cancelStartupRound(sessionID, "")
 	var operation *cancelOperation
 	var owner bool
 	var action *cancellationAction

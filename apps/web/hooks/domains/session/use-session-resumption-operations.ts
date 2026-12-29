@@ -81,6 +81,7 @@ export type ResumeStateSetter = {
     updated_at: string;
     queue_incarnation_id?: string;
     resume_projection_id?: string;
+    metadata?: Record<string, unknown>;
     session_recovery_blocks?: SessionRecoveryBlockProjection[];
   }) => void;
   /** Updates the captured session row even when the active view has changed. */
@@ -196,7 +197,7 @@ type ResumeResponse = {
   worktree_path?: string;
   worktree_branch?: string;
   error?: string;
-  activation_disposition?: "queued" | "suppressed";
+  activation_disposition?: "queued" | "suppressed" | "restoring";
   activation_reason?: string;
 };
 
@@ -299,6 +300,7 @@ function applyLaunchSuccess(
   workspaceAttempt: WorkspaceRestorationAttempt | null,
   context: ResumeLaunchContext,
 ): LaunchAttempt {
+  if (response.activation_disposition === "restoring") return { ok: true, waiting: true };
   if (
     response.activation_disposition === "queued" ||
     response.activation_disposition === "suppressed"
@@ -596,20 +598,23 @@ export async function resumeWithSilentFallback(
     canContinue?: () => boolean;
     activationSource?: LaunchActivationSource;
     allowWorkspaceFallback?: boolean;
+    startupOpenIntent?: string;
   } = {},
 ): Promise<boolean> {
   const canContinue = options.canContinue ?? (() => true);
   if (!canContinue()) return false;
-  const priorSessionState =
-    setters.getLiveSession?.(sessionId)?.state ?? session?.state ?? undefined;
+  const priorSessionState = setters.getLiveSession?.(sessionId)?.state ?? session?.state;
   const startingProjection = markSessionStarting(taskId, sessionId, session, setters);
   setters.setResumptionState("resuming");
   setters.setRecoveryFailure?.(null);
   const context = { taskId, sessionId, session, setters, canContinue };
   const resumeAttempt = await tryLaunch(
-    buildResumeRequest(taskId, sessionId, {
-      activationSource: options.activationSource ?? "session_open",
-    }).request,
+    {
+      ...buildResumeRequest(taskId, sessionId, {
+        activationSource: options.activationSource ?? "session_open",
+      }).request,
+      ...(options.startupOpenIntent ? { startup_open_intent: options.startupOpenIntent } : {}),
+    },
     context,
   );
   return finishSilentResume(

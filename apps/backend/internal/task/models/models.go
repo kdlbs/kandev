@@ -2132,6 +2132,9 @@ const (
 	// claim could neither deliver nor restore it. The message stays in the
 	// history so the user can send it again.
 	MessageDeliveryStatusNotDelivered = "not_delivered"
+	// MessageDeliveryStatusInterrupted marks a user message whose delivery
+	// outcome can no longer be proven.
+	MessageDeliveryStatusInterrupted = "interrupted"
 )
 
 const (

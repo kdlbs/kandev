@@ -235,6 +235,18 @@ func receiptContainsID(ids []string, id string) bool {
 	return false
 }
 
+// unprovenDelivery reports whether a message status does not show that the
+// agent accepted the message.
+func unprovenDelivery(status string) bool {
+	switch status {
+	case models.MessageDeliveryStatusBlocked, models.MessageDeliveryStatusNotDelivered,
+		models.MessageDeliveryStatusInterrupted:
+		return true
+	default:
+		return false
+	}
+}
+
 func receiptMetadataMatches(raw, taskID, id string) bool {
 	var metadata lateAnswerReceiptMetadata
 	if raw == "" {
@@ -243,7 +255,7 @@ func receiptMetadataMatches(raw, taskID, id string) bool {
 	if json.Unmarshal([]byte(raw), &metadata) != nil {
 		return false
 	}
-	if metadata.DeliveryStatus == models.MessageDeliveryStatusBlocked || metadata.DeliveryStatus == models.MessageDeliveryStatusNotDelivered {
+	if unprovenDelivery(metadata.DeliveryStatus) {
 		return false
 	}
 	if metadata.ClientQueueID == id || receiptContainsID(metadata.QueueAdmissionIDs, id) {
@@ -314,7 +326,7 @@ func matchReceiptRows(rows *sql.Rows, checkSender bool, taskID, id string) (bool
 			if metadata == "" {
 				metadata = "{}"
 			}
-			if json.Unmarshal([]byte(metadata), &value) == nil && value.DeliveryStatus != models.MessageDeliveryStatusBlocked && value.DeliveryStatus != models.MessageDeliveryStatusNotDelivered {
+			if json.Unmarshal([]byte(metadata), &value) == nil && !unprovenDelivery(value.DeliveryStatus) {
 				return true, nil
 			}
 		} else if receiptMetadataMatches(metadata, taskID, id) {

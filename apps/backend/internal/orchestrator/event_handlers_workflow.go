@@ -6467,6 +6467,9 @@ func (s *Service) drainQueuedMessageForPromptableSessionLockedWithWakeupHoldPoli
 	requiredExecutionID string,
 	allowWakeupHold bool,
 ) queueDrainOutcome {
+	if s.startupRound(sessionID) != nil {
+		return queueDrainSkipped
+	}
 	if s.builtinApplicationBlocksQueue(ctx, sessionID) {
 		return queueDrainPaused
 	}

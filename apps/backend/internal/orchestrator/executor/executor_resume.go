@@ -1007,6 +1007,9 @@ const (
 )
 
 type ResumeOptions struct {
+	// DeliveryJournalSetAsideID replaces a damaged delivery journal. It is set only by
+	// an explicit user Resume and moves the conversation to a successor generation.
+	DeliveryJournalSetAsideID    string
 	RequiredNativeConversationID string
 	InterruptedSubmissionID      string
 	InterruptedStreamID          string
@@ -1335,8 +1338,12 @@ func (e *Executor) resumeSession(
 	}
 	// A terminal session may retain an unconfirmed runtime. Stop it before
 	// selected-environment admission can claim the environment.
-	if wasTerminalResume {
-		if cleanupErr := e.cleanupStaleExecutionBeforeResume(ctx, session.ID); cleanupErr != nil {
+	if wasTerminalResume || retriesOwnStartup(ctx, resumeInitialState) {
+		cleanupCtx := ctx
+		if startAgent {
+			cleanupCtx = lifecycle.WithTerminalResumeCleanup(ctx)
+		}
+		if cleanupErr := e.cleanupStaleExecutionBeforeResume(cleanupCtx, session.ID); cleanupErr != nil {
 			e.logger.Warn("failed to force-cleanup stale execution before terminal-state resume",
 				zap.String("session_id", session.ID),
 				zap.Error(cleanupErr))
@@ -1912,6 +1919,19 @@ func (e *Executor) rollbackResumeStateAfterFailure(
 	resumeErr error,
 	credentialSnapshot *resumeCredentialSnapshotBackup,
 ) error {
+	if inStartupRecoveryRound(ctx) {
+		return e.rollbackResumeState(ctx, ResumeFailureRollbackRequest{
+			TaskID: taskID, SessionID: sessionID, AttemptID: attemptID,
+			ExpectedState:      models.TaskSessionStateStarting,
+			NextState:          models.TaskSessionStateStarting,
+			CredentialSnapshot: resumeCredentialSnapshotRestore(credentialSnapshot),
+		})
+	}
+	if RetriesDamagedJournal(ctx, resumeErr) {
+		return e.rollbackResumeStateForInspectionContention(
+			ctx, taskID, sessionID, attemptID, priorState, "", credentialSnapshot,
+		)
+	}
 	return e.rollbackResumeState(ctx, ResumeFailureRollbackRequest{
 		TaskID: taskID, SessionID: sessionID, AttemptID: attemptID,
 		ExpectedState: models.TaskSessionStateStarting,
@@ -2062,7 +2082,7 @@ func (e *Executor) validateAndLockResume(
 	// Skip the "already running" rejection for terminal-state sessions — the agent
 	// process is dead by definition, and ResumeSession will force-cleanup stale
 	// state before the relaunch.
-	if err := e.rejectRunningResume(session, options); err != nil {
+	if err := e.rejectRunningResume(ctx, session, options); err != nil {
 		unlock()
 		return nil, func() {}, err
 	}
@@ -2133,10 +2153,16 @@ func (e *Executor) refreshResumeSessionState(
 	return nil
 }
 
-func (e *Executor) rejectRunningResume(session *models.TaskSession, options ResumeOptions) error {
+func (e *Executor) rejectRunningResume(ctx context.Context, session *models.TaskSession, options ResumeOptions) error {
 	completedResume := options.AllowCompletedSessionResume &&
 		session.State == models.TaskSessionStateCompleted
 	if isTerminalSessionState(session.State) || completedResume || options.ForceContextContinuation {
+		return nil
+	}
+	if retriesOwnStartup(ctx, session.State) {
+		if e.agentManager.IsAgentRunningForSession(ctx, session.ID) {
+			return ErrExecutionAlreadyRunning
+		}
 		return nil
 	}
 	if existing, ok := e.GetExecutionBySession(session.ID); ok && existing != nil {
@@ -2177,6 +2203,7 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 	options ResumeOptions,
 ) (*LaunchAgentRequest, string, executorConfig, *models.TaskEnvironment, *models.ExecutorRunning, error) {
 	req, metadata := newResumeLaunchRequest(task, session, startAgent, options, e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID))
+	req.StartupRoundAttempt = inStartupRecoveryRound(ctx)
 	req.StateLayout = string(session.StateLayout)
 	req.StateLayoutKnown = session.StateLayoutKnown
 	if session.StateLayoutKnown && session.StateLayout != "" && !session.StateLayout.Valid() {
@@ -2349,7 +2376,8 @@ func newResumeLaunchRequest(
 		OriginalWorkspacePath:        session.WorkspacePath,
 		AllowBranchReplacement:       options.AllowBranchReplacement,
 		ForceContextContinuation:     options.ForceContextContinuation,
-		ReplaceNativeConversation:    options.RecoveryAction == RecoveryActionFreshStart,
+		ReplaceNativeConversation:    options.RecoveryAction == RecoveryActionFreshStart || options.DeliveryJournalSetAsideID != "",
+		DeliveryJournalSetAsideID:    options.DeliveryJournalSetAsideID,
 		RecoveryAction:               options.RecoveryAction,
 		SuppressBootStatusMessage:    options.SuppressInitialMessageBackfill,
 	}

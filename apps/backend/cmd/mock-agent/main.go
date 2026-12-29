@@ -163,6 +163,9 @@ func (a *mockAgent) Initialize(ctx context.Context, req acp.InitializeRequest) (
 	a.clientSupportsOpenCodeChildUpdates = req.ClientCapabilities.Meta["opencode/child-session-updates"] == true
 	a.mu.Unlock()
 	traceACP("initialize", "", nil)
+	if err := stallInitializeOnce(ctx); err != nil {
+		return acp.InitializeResponse{}, err
+	}
 	if marker := os.Getenv("E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE"); marker != "" {
 		if err := waitForScriptFile(ctx, marker); err != nil {
 			return acp.InitializeResponse{}, err

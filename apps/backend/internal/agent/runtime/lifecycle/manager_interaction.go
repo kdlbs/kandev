@@ -2484,14 +2484,8 @@ func (m *Manager) initializeACPSessionForRestart(
 	mcpStartupGeneration := execution.startupAttemptSnapshot()
 	// Connect WebSocket streams
 	if m.streamManager != nil {
-		updatesReady := make(chan struct{})
-		m.streamManager.ConnectAll(execution, updatesReady)
-
-		select {
-		case <-updatesReady:
-			m.logger.Debug("updates stream ready after restart")
-		case <-time.After(10 * time.Second):
-			return fmt.Errorf("timeout waiting for agent stream to connect after restart")
+		if err := m.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
+			return err
 		}
 	}
 
@@ -3950,6 +3944,10 @@ func (m *Manager) stopAgentViaBackend(ctx context.Context, executionID string, e
 	if execution.RuntimeName == executor.NameStandalone {
 		client, release := execution.AcquireAgentCtlClient()
 		runtimeInstance.Client = client
+		if reason == stopReasonStaleExecutionCleanup && execution.AgentCommand == "" &&
+			ctx.Value(terminalResumeCleanupKey{}) == true {
+			runtimeInstance.resumeWorkspaceStop = &execution.resumeWorkspaceStop
+		}
 		release()
 	}
 	if execution.RuntimeName == executor.NameKubernetes {

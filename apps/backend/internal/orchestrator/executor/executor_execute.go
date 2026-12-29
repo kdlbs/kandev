@@ -2945,7 +2945,7 @@ func (e *Executor) handleLaunchFailure(
 		e.logger.Warn("failed to mark task as failed after launch error",
 			zap.String("task_id", taskID),
 			zap.Error(updateErr))
-	} else if startAgent && e.onLaunchFailureRecorded != nil {
+	} else if startAgent && e.onLaunchFailureRecorded != nil && !inStartupRecoveryRound(ctx) {
 		// A task that was already FAILED still passes its recorded failure to
 		// the retry scheduler, which applies the existing retry budget.
 		e.onLaunchFailureRecorded(failCtx, taskID, sessionID, safeErr, failureStamp)
@@ -3052,7 +3052,7 @@ func (e *Executor) transitionLaunchFailure(
 	// A retryable recovery-guard refusal defers the launch; it is not a
 	// terminal failure of the session or task. The guard releases on its own
 	// once reconciliation resolves, so leave all retained state intact.
-	if agentruntime.IsRetryableSessionRecoveryGuardError(launchErr) {
+	if agentruntime.IsRetryableSessionRecoveryGuardError(launchErr) || RetriesDamagedJournal(failCtx, launchErr) {
 		return false, "", routingerr.SanitizeError(launchErr)
 	}
 	if launchSession, ok := WorkflowLaunchFailureOwnershipFromContext(failCtx); ok && launchSession.ID == sessionID {

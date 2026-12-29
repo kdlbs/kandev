@@ -57,8 +57,9 @@ Choose one visible height for every button in an action row, including
 icon-only and secondary actions. Align top and bottom edges, use matching
 padding and let widths follow labels. Use color or emphasis for priority.
 
-Below 768px, give routine toolbar and list-header buttons a 36px visible
-face inside a 44px tap target. Count the transparent inset as spacing.
+Below 768px, give routine toolbar, list-header and inline status-row buttons
+a 36px visible face inside a 44px tap target. Size them to their labels. Do not
+stretch an inline action across the row. A 44px target never means a 44px face. Count the transparent inset as spacing.
 Keep related actions on one line. For icon toolbars, use the transparent
 insets between adjacent targets as spacing. Drop decorative dividers and
 extra gaps before moving any icons into overflow. Remove duplicate icon margins and excess

@@ -529,6 +529,8 @@ type InstanceConfig struct {
 	// DeliveryStreamID is the generation-scoped durable event stream identity.
 	// It remains stable when agentctl is replaced within the same generation.
 	DeliveryStreamID string
+	// DeliveryJournalSetAsideID authorizes replacing a damaged journal.
+	DeliveryJournalSetAsideID string
 
 	// DeliveryIncarnationID identifies the owning Kandev session incarnation.
 	DeliveryIncarnationID string
@@ -976,6 +978,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 		value := *overrides.DurableJournalInitialize
 		cfg.DurableJournalInitialize = &value
 	}
+	if overrides.DeliveryJournalSetAsideID != "" {
+		cfg.DeliveryJournalSetAsideID = overrides.DeliveryJournalSetAsideID
+	}
 	if overrides.DeliveryStreamID != "" {
 		cfg.DeliveryStreamID = overrides.DeliveryStreamID
 	}
@@ -1055,6 +1060,7 @@ type InstanceOverrides struct {
 	TaskWorkspaceRoot            string
 	DurableJournalPath           string
 	DurableJournalInitialize     *bool
+	DeliveryJournalSetAsideID    string
 	DeliveryStreamID             string
 	DeliveryIncarnationID        string
 	DeliveryHarnessGeneration    uint64

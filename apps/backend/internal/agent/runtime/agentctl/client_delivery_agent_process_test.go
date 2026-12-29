@@ -11,7 +11,7 @@ func TestDeliveryDescriptorOwnsAgentProcessIdentity(t *testing.T) {
 	c := NewClient("127.0.0.1", 1, newTestLogger())
 	identity := processidentity.Identity{PID: 42, GroupID: 42, BirthToken: "birth"}
 	status := &DeliveryStatus{AgentProcess: &identity}
-	c.setDeliveryStatus(status)
+	_ = c.applyDeliveryStatus(1, status, false)
 
 	identity.BirthToken = "changed input"
 	cached, ok := c.DeliveryRecoveryDescriptor()
@@ -23,7 +23,7 @@ func TestDeliveryDescriptorOwnsAgentProcessIdentity(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, "birth", again.AgentProcess.BirthToken)
 
-	c.setDeliveryStatus(&DeliveryStatus{})
+	_ = c.applyDeliveryStatus(2, &DeliveryStatus{}, false)
 	legacy, ok := c.DeliveryRecoveryDescriptor()
 	require.True(t, ok)
 	require.Nil(t, legacy.AgentProcess)

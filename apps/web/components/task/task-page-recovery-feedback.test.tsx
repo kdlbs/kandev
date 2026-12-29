@@ -3,11 +3,18 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { SessionRecoveryFeedback } from "./ensure-session-error";
 import { TaskPageRecoveryFeedback } from "./task-page-feedback";
 
+const startupBar = vi.hoisted(() => ({ visible: false }));
+vi.mock("@/components/task/chat/startup-recovery-bar", () => ({
+  useStartupRecoveryBar: () => startupBar.visible,
+}));
 vi.mock("@/components/task/chat/session-bootstrap-recovery-card", () => ({
   SessionBootstrapRecoveryCard: () => <div data-testid="bootstrap-recovery-card" />,
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  startupBar.visible = false;
+});
 const feedback = {
   error: "Session recovery failed",
   notice: null,
@@ -34,6 +41,32 @@ it("keeps status checking separate from a stopped agent", () => {
       error={null}
       ownedByChat
       recoveryFailure={{ outcome: "status_unavailable", kind: "request", statusError: "Offline" }}
+    />,
+  );
+  expect(screen.getByTestId("session-status-unavailable")).toBeTruthy();
+});
+
+it("keeps a failed status read reachable beside the startup row", () => {
+  startupBar.visible = true;
+  render(
+    <TaskPageRecoveryFeedback
+      ownedByChat
+      taskId="task-1"
+      sessionId="session-1"
+      resumption={
+        {
+          ...feedback,
+          error: null,
+          recoveryFailure: {
+            outcome: "status_unavailable",
+            kind: "request",
+            statusError: "Offline",
+          },
+        } as never
+      }
+      bootstrapRecoveryError={null}
+      workspaceId={null}
+      isPassthrough={false}
     />,
   );
   expect(screen.getByTestId("session-status-unavailable")).toBeTruthy();
