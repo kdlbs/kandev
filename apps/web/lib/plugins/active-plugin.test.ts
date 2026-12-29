@@ -47,12 +47,15 @@ describe("toActivePlugin", () => {
     const result = toActivePlugin(
       record({
         version: "1.0.0+build",
-        ui: { bundle: "/ui/bundle.js", styles: ["/ui/a.css", "/ui/b.css?theme=dark&v=old#layer"] },
+        ui: {
+          bundle: "/ui/bundle.js",
+          styles: ["/ui/a.css", "/ui/b.css?z=last&theme=dark&v=old#layer"],
+        },
       }),
     );
     expect(result?.styleUrls).toEqual([
       "/api/plugins/acme-tools/ui/ui/a.css?v=1.0.0%2Bbuild",
-      "/api/plugins/acme-tools/ui/ui/b.css?theme=dark&v=1.0.0%2Bbuild#layer",
+      "/api/plugins/acme-tools/ui/ui/b.css?theme=dark&v=1.0.0%2Bbuild&z=last#layer",
     ]);
   });
 

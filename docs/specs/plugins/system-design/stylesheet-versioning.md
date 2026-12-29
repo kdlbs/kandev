@@ -19,6 +19,7 @@ At startup, backendapp's `bootActivePlugins` supplies `styleUrls`. During activa
 for each entry, in manifest order. For example, version `1.2.3+build` and
 `/ui/plugin.css` produce `/api/plugins/acme/ui/ui/plugin.css?v=1.2.3%2Bbuild`.
 Encode the version as a query value so build metadata survives URL parsing.
+Use the same query key order at startup and during live activation.
 Preserve other query fields and fragments, placing a single host version
 parameter before any fragment. Keep absent or empty lists omitted.
 

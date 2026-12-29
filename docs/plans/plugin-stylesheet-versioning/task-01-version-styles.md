@@ -192,6 +192,76 @@ parser. Both retries reused the managed build because only the test changed.
         "visual": "The fixture heading uses the new spacing and is legible at the tested width."
       }
     }
+  },
+  {
+    "id": "style-urls",
+    "attempt": 2,
+    "revision": "4f68c4f705b9df42359ae5df955cef9a9769959c with fixup inputs bound by digest",
+    "digest": "621557d636ce955e72d6abd31522e94c0fe7d8ccb246bd8eec29a8891ce38abe",
+    "verdict": "pass",
+    "observed": "Focused Go tests and all eight Vitest cases passed. The frontend case failed before the URL change because both styles lacked the installed version.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/style-urls-fixup.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/style-urls-fixup.log": "79d18dde53f26eb0d5e3db8d4b4501cb726945eb21e6703b801a376f6bf99cd4"
+    },
+    "resolution": "Review identified differing query key order. The extended Vitest case failed before sorting and passed afterward."
+  },
+  {
+    "id": "style-upgrade",
+    "attempt": 2,
+    "revision": "4f68c4f705b9df42359ae5df955cef9a9769959c with fixup inputs bound by digest",
+    "digest": "621557d636ce955e72d6abd31522e94c0fe7d8ccb246bd8eec29a8891ce38abe",
+    "verdict": "pass",
+    "observed": "One Chromium desktop and one mobile Chrome test passed. The control changed from 1px to 2px letter spacing with version 2.0.0 in the same document. Both retained one current link and 2px after reload. Captures confirm the heading is legible on both viewports.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/desktop-fixup.log",
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/phone-fixup.log",
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/desktop-fixup.png",
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/phone-fixup.png",
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/desktop-upgrade-fixup.png",
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/phone-upgrade-fixup.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/desktop-fixup.log": "74564a634f635a0966dc672d375ed6bb8d21d18d001bdb481660af64fc83dc3c",
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/phone-fixup.log": "446f1415ea86864411a30b25f6e5928b91e28f2e4d017b166bb7f2f97fdc3818",
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/desktop-fixup.png": "a70e62bf43821215e1248113b34525ac4d3fb8129c4b6404b06435e6f55dba96",
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/phone-fixup.png": "2d36b5c4ea945ec8cac7f84e67a2eff36fab55fec044f35fca6b90f2036f2f86",
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/desktop-upgrade-fixup.png": "db3a738b96b55258d466731c2520efec0df9fecca03c2b152c0491924205c756",
+      "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/phone-upgrade-fixup.png": "2313907ece0b428be643348ff78e4841546264dc646ba603f1b484c3d87a287b"
+    },
+    "review": {
+      "desktop/upgrade": {
+        "capture": "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/desktop-upgrade-fixup.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The existing settings hierarchy identifies the plugin and provides access to its controls.",
+        "visual": "The fixture heading uses the new spacing and is legible at the tested width."
+      },
+      "desktop/reload": {
+        "capture": "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/desktop-fixup.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The existing settings hierarchy identifies the plugin and provides access to its controls.",
+        "visual": "The fixture heading uses the new spacing and is legible at the tested width."
+      },
+      "phone/upgrade": {
+        "capture": "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/phone-upgrade-fixup.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The existing settings hierarchy identifies the plugin and provides access to its controls.",
+        "visual": "The fixture heading uses the new spacing and is legible at the tested width."
+      },
+      "phone/reload": {
+        "capture": "/root/.cache/kdev-control/runs/plugin-stylesheet-versioning/phone-fixup.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The existing settings hierarchy identifies the plugin and provides access to its controls.",
+        "visual": "The fixture heading uses the new spacing and is legible at the tested width."
+      }
+    },
+    "resolution": "Both managed browser scenarios passed again on the fixup build."
   }
 ]
 ```

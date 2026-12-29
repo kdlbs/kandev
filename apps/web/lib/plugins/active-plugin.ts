@@ -46,6 +46,7 @@ function pluginStyleURLs(record: PluginRecord): string[] | undefined {
     const [path, ...rawQuery] = pathAndQuery.split("?");
     const query = new URLSearchParams(rawQuery.join("?"));
     query.set("v", record.version);
+    query.sort();
     const suffix = fragment.length ? `#${fragment.join("#")}` : "";
     return `/api/plugins/${record.id}/ui${path}?${query}${suffix}`;
   });
