@@ -544,8 +544,9 @@ type TaskSessionDTO struct {
 	// ParkedOnBackgroundWork mirrors the orchestrator's runtime parked
 	// projection (spec: docs/specs/disambiguate-waiting/spec.md). Always
 	// serialized so a settled projection clears stale client state.
-	ParkedOnBackgroundWork bool `json:"parked_on_background_work"`
-	ParkedOnProcess        bool `json:"parked_on_process"`
+	ParkedOnBackgroundWork bool                `json:"parked_on_background_work"`
+	CommandWait            *models.CommandWait `json:"command_wait"`
+	ParkedOnProcess        bool                `json:"parked_on_process"`
 	// Revision identifies the process-local parked-projection transition
 	// generation that produced ParkedOnBackgroundWork. Named "revision"
 	// rather than "parked_revision" for the session carrier — an accepted
@@ -738,8 +739,9 @@ type TaskSessionSummaryDTO struct {
 	CommandCount int `json:"command_count"`
 	// ParkedOnBackgroundWork mirrors TaskSessionDTO.ParkedOnBackgroundWork for
 	// list endpoints.
-	ParkedOnBackgroundWork bool `json:"parked_on_background_work"`
-	ParkedOnProcess        bool `json:"parked_on_process"`
+	ParkedOnBackgroundWork bool                `json:"parked_on_background_work"`
+	CommandWait            *models.CommandWait `json:"command_wait"`
+	ParkedOnProcess        bool                `json:"parked_on_process"`
 	// Revision mirrors TaskSessionDTO.Revision.
 	Revision uint64 `json:"revision"`
 	// ParkedEpoch mirrors TaskSessionDTO.ParkedEpoch.

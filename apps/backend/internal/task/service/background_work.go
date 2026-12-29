@@ -495,6 +495,12 @@ func (s *Service) RecordBackgroundWorkloadObservationWithResult(
 
 		work := s.buildBackgroundWorkloadModel(obs, existing, runContext, taskID, sessionID, workID)
 		run := buildBackgroundRunModel(work, existingRun, obs)
+		if !s.recordCommandFact(ctx, obs, work, run, existingRun) {
+			return obs, false, nil
+		}
+		if existing != nil && run != nil && run.CommandWaitJSON != nil && work.Revision <= existing.Revision {
+			work.Revision = existing.Revision + 1
+		}
 		var expectedRevision *int64
 		if existing != nil {
 			revision := existing.Revision

@@ -48,8 +48,9 @@ func (l Lease) Authorized(value string) bool {
 
 // BehaviorRef names one compiled behavior version.
 type BehaviorRef struct {
-	ID      string `json:"id"`
-	Version int    `json:"version"`
+	CommandWait bool   `json:"commandWait,omitempty"`
+	ID          string `json:"id"`
+	Version     int    `json:"version"`
 }
 
 // Bootstrap is the private launch file the plugin reads through its options.
@@ -65,6 +66,8 @@ type Bootstrap struct {
 // Claim is Kandev's immutable association between one confirmed background
 // launch and its native shell/session identity.
 type Claim struct {
+	WaitVersion      int    `json:"waitVersion,omitempty"`
+	Candidate        bool   `json:"candidate,omitempty"`
 	ShellID          string `json:"shellId"`
 	NativeSessionID  string `json:"nativeSessionId"`
 	NativeGeneration uint64 `json:"nativeGeneration"`
@@ -131,6 +134,8 @@ type ConfigResponse struct {
 
 // ShellTerminalPayload is the only payload accepted by the shell module.
 type ShellTerminalPayload struct {
+	ConfirmedAt int64  `json:"confirmedAt,omitempty"`
+	Wait        string `json:"wait,omitempty"`
 	Kind        string `json:"kind"`
 	ShellID     string `json:"shellId"`
 	Status      string `json:"status"`

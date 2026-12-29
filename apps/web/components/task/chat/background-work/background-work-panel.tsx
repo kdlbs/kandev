@@ -39,6 +39,11 @@ export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProp
   const sessionId =
     typeof params?.sessionId === "string" && params.sessionId ? params.sessionId : activeSessionId;
   const workId = typeof params?.workId === "string" ? params.workId : undefined;
+  const historyRequest = typeof params?.historyRequest === "number" ? params.historyRequest : 0;
+  const requestedTab = useMemo(
+    () => (historyRequest ? { tab: "history" as const, token: historyRequest } : null),
+    [historyRequest],
+  );
   const {
     workloads,
     isLoading,
@@ -87,6 +92,7 @@ export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProp
         loadError={loadError}
         onRetry={fetchWorkloads}
         resetKey={sessionId}
+        requestedTab={requestedTab}
         showHeader={false}
         processGroupsStatus={turnProcessGroupStatus}
         onOpenWorkload={(workload) => {

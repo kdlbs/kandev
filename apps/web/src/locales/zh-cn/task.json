@@ -4016,5 +4016,21 @@
   "taskMoveErrorWorkflowRouting": "任务的智能体设置已更改。请检查选择后重试。",
   "taskMoveErrorAgentUnavailable": "所选智能体不可用。请选择其他智能体。",
   "taskMoveErrorAgentIncompatible": "所选智能体无法在此任务上运行。请选择其他智能体。",
-  "taskMoveErrorInvalidStepAgent": "无法为此步骤选择该智能体。"
+  "taskMoveErrorInvalidStepAgent": "无法为此步骤选择该智能体。",
+  "commandWaitUnconfirmedCount_one": "{{count}} 项未确认",
+  "commandWaitUnconfirmedCount_other": "{{count}} 项未确认",
+  "commandWaitFailedCount_one": "{{count}} 项失败",
+  "commandWaitFailedCount_other": "{{count}} 项失败",
+  "commandWaitInterruptedCount_one": "{{count}} 项已中断",
+  "commandWaitInterruptedCount_other": "{{count}} 项已中断",
+  "commandWaitFinishedCount_one": "{{count}} 项已完成",
+  "commandWaitFinishedCount_other": "{{count}} 项已完成",
+  "commandWaitContinues_one": "命令结束后，OpenCode 会继续。",
+  "commandWaitContinues_other": "所有命令结束后，OpenCode 会继续。",
+  "commandWaitContinuePending": "正在等待 OpenCode 继续。",
+  "commandWaitSendToContinue": "OpenCode 尚未继续。发送消息即可继续。",
+  "commandWaitCheckingAgain": "连接已断开。正在重新检查。",
+  "commandWaitCheckBeforeSending_one": "有一条命令可能仍在运行，请在发送消息前检查。",
+  "commandWaitCheckBeforeSending_other": "有 {{count}} 条命令可能仍在运行，请在发送消息前检查。",
+  "commandWaitLastSeen": "上次确认于 {{duration}}前"
 }

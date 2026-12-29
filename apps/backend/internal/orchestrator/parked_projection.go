@@ -18,6 +18,7 @@ import (
 // projection"). There is deliberately no `sampling` field — see the spec's
 // own justification for why that field was removed rather than restated.
 type parkedSessionState struct {
+	command          *models.CommandWait
 	activity         string
 	activityStream   string
 	activitySequence uint64
@@ -231,6 +232,9 @@ func recomputeParkedLocked(
 		newParked = st.activity == streams.BackgroundActivityActive && state == models.TaskSessionStateWaitingForInput
 		process = false
 	}
+	if st.command != nil && st.command.Active > 0 && state == models.TaskSessionStateWaitingForInput {
+		newParked = true
+	}
 	changed = newParked != st.parked || process != st.process
 	st.process = process
 	if changed {
@@ -375,6 +379,11 @@ func (s *Service) clearParkedOnSessionStateLeft(ctx context.Context, taskID, ses
 		return
 	}
 	if newState == "" {
+		s.stopCommandTimer(sessionID)
+	} else {
+		s.refreshCommands(ctx, sessionID, "leave")
+	}
+	if newState == "" {
 		s.clearParkedProjectionOnSessionDeleted(ctx, taskID, sessionID)
 		return
 	}
@@ -436,6 +445,12 @@ func (s *Service) clearParkedProjectionOnSessionDeleted(ctx context.Context, tas
 // revision tombstone: a deleted task's ID is never reused, so there is no
 // later session on the same ID whose ordering the tombstone would protect.
 func (s *Service) clearParkedProjectionOnTaskDeleted(taskID string) {
+	s.commandSessions.Range(func(key, value any) bool {
+		if taskID != "" && value.(*commandSession).taskID.Load() == taskID {
+			s.stopCommandTimer(key.(string))
+		}
+		return true
+	})
 	if taskID == "" {
 		return
 	}
@@ -481,6 +496,7 @@ func (s *Service) onSessionStateChangedForParkedProjection(
 	}
 	switch {
 	case nextState == models.TaskSessionStateWaitingForInput && oldState != models.TaskSessionStateWaitingForInput:
+		s.refreshCommands(ctx, sessionID, "idle")
 		s.settleParkedProjectionSync(ctx, taskID, sessionID)
 	case oldState == models.TaskSessionStateWaitingForInput && nextState != models.TaskSessionStateWaitingForInput:
 		// Native notification turns can resume without a prompt dispatch.
@@ -564,11 +580,12 @@ func (s *Service) publishParkedTransition(ctx context.Context, taskID, sessionID
 	if s.eventBus == nil || sessionID == "" {
 		return
 	}
-	_, currentRevision := s.ParkedSnapshot(sessionID)
-	if currentRevision != transition.revision && transition.parked {
+	_, currentRevision, _, command := s.CommandActivitySnapshot(sessionID)
+	if currentRevision != transition.revision && (transition.parked || command != nil) {
 		return
 	}
 	eventData := map[string]interface{}{
+		"command_wait":              command,
 		"parked_on_process":         transition.process,
 		metaKeyTaskID:               taskID,
 		metaKeySessionID:            sessionID,
@@ -698,6 +715,7 @@ func (s *Service) resetParkedSamplingWorkers() {
 // stopParkedSamplingLoops cancels every running sampling loop and waits for
 // them to drain (AC-53's backend-shutdown exit). Called from Service.Stop.
 func (s *Service) stopParkedSamplingLoops() {
+	s.commandSessions.Range(func(key, value any) bool { s.stopCommandTimer(key.(string)); return true })
 	s.parkedLoopMu.Lock()
 	s.parkedLoopStopped = true
 	cancel := s.parkedLoopCancel

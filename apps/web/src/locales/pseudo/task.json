@@ -4016,5 +4016,21 @@
   "taskMoveErrorWorkflowRouting": "Ţĥē ţàśķ'ś àĝēńţ śēţţĩńĝś ćĥàńĝēď. Ŕēvĩēŵ ţĥē śēĺēćţĩōń àńď ţŕŷ àĝàĩń.",
   "taskMoveErrorAgentUnavailable": "Ţĥē śēĺēćţēď àĝēńţ ĩś ũńàvàĩĺàƀĺē. Ƥĩćķ àńōţĥēŕ àĝēńţ.",
   "taskMoveErrorAgentIncompatible": "Ţĥē śēĺēćţēď àĝēńţ ćàń'ţ ŕũń ōń ţĥĩś ţàśķ. Ƥĩćķ àńōţĥēŕ àĝēńţ.",
-  "taskMoveErrorInvalidStepAgent": "Ţĥàţ àĝēńţ ćàń'ţ ƀē ćĥōśēń ƒōŕ ţĥĩś śţēƥ."
+  "taskMoveErrorInvalidStepAgent": "Ţĥàţ àĝēńţ ćàń'ţ ƀē ćĥōśēń ƒōŕ ţĥĩś śţēƥ.",
+  "commandWaitUnconfirmedCount_one": "{{count}} ũńćōńƒĩŕḿēď",
+  "commandWaitUnconfirmedCount_other": "{{count}} ũńćōńƒĩŕḿēď",
+  "commandWaitFailedCount_one": "{{count}} ƒàĩĺēď",
+  "commandWaitFailedCount_other": "{{count}} ƒàĩĺēď",
+  "commandWaitInterruptedCount_one": "{{count}} ĩńţēŕŕũƥţēď",
+  "commandWaitInterruptedCount_other": "{{count}} ĩńţēŕŕũƥţēď",
+  "commandWaitFinishedCount_one": "{{count}} ƒĩńĩśĥēď",
+  "commandWaitFinishedCount_other": "{{count}} ƒĩńĩśĥēď",
+  "commandWaitContinues_one": "ŌƥēńĆōďē ćōńţĩńũēś ŵĥēń ĩţ ƒĩńĩśĥēś.",
+  "commandWaitContinues_other": "ŌƥēńĆōďē ćōńţĩńũēś ŵĥēń ţĥēŷ ƒĩńĩśĥ.",
+  "commandWaitContinuePending": "Ŵàĩţĩńĝ ƒōŕ ŌƥēńĆōďē ţō ćōńţĩńũē.",
+  "commandWaitSendToContinue": "ŌƥēńĆōďē ĥàśń’ţ ćōńţĩńũēď. Śēńď à ḿēśśàĝē ţō ćàŕŕŷ ōń.",
+  "commandWaitCheckingAgain": "Ćōńńēćţĩōń ĺōśţ. Ćĥēćķĩńĝ àĝàĩń.",
+  "commandWaitCheckBeforeSending_one": "Ōńē ćōḿḿàńď ḿàŷ śţĩĺĺ ƀē ŕũńńĩńĝ. Ćĥēćķ ĩţ ƀēƒōŕē ŷōũ śēńď à ḿēśśàĝē.",
+  "commandWaitCheckBeforeSending_other": "{{count}} ćōḿḿàńďś ḿàŷ śţĩĺĺ ƀē ŕũńńĩńĝ. Ćĥēćķ ţĥēḿ ƀēƒōŕē ŷōũ śēńď à ḿēśśàĝē.",
+  "commandWaitLastSeen": "Ĺàśţ śēēń {{duration}} àĝō"
 }

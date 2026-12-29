@@ -893,6 +893,13 @@ func cancellationTransitionAttribution(ctx context.Context) context.Context {
 // When no session exists yet, it checks if the target step has auto_start_agent
 // and creates a new session via StartTask if needed.
 func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEventData) {
+	s.commandSessions.Range(func(key, value any) bool {
+		id := key.(string)
+		if value.(*commandSession).taskID.Load() == data.TaskID {
+			s.refreshCommands(ctx, id, "move")
+		}
+		return true
+	})
 	if data.FromStepID == "" || data.ToStepID == "" {
 		s.logger.Debug("task.moved: skipping (missing step IDs)",
 			zap.String("task_id", data.TaskID))

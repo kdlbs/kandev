@@ -4162,5 +4162,21 @@
   "taskMoveErrorWorkflowRouting": "Les paramètres d’agent de la tâche ont changé. Vérifiez la sélection et réessayez.",
   "taskMoveErrorAgentUnavailable": "L’agent sélectionné est indisponible. Choisissez un autre agent.",
   "taskMoveErrorAgentIncompatible": "L’agent sélectionné ne peut pas s’exécuter sur cette tâche. Choisissez un autre agent.",
-  "taskMoveErrorInvalidStepAgent": "Cet agent ne peut pas être choisi pour cette étape."
+  "taskMoveErrorInvalidStepAgent": "Cet agent ne peut pas être choisi pour cette étape.",
+  "commandWaitUnconfirmedCount_one": "{{count}} non confirmé",
+  "commandWaitUnconfirmedCount_other": "{{count}} non confirmés",
+  "commandWaitFailedCount_one": "{{count}} en échec",
+  "commandWaitFailedCount_other": "{{count}} en échec",
+  "commandWaitInterruptedCount_one": "{{count}} interrompu",
+  "commandWaitInterruptedCount_other": "{{count}} interrompus",
+  "commandWaitFinishedCount_one": "{{count}} terminé",
+  "commandWaitFinishedCount_other": "{{count}} terminés",
+  "commandWaitContinues_one": "OpenCode reprend à la fin de la commande.",
+  "commandWaitContinues_other": "OpenCode reprend à la fin des commandes.",
+  "commandWaitContinuePending": "En attente de la reprise d’OpenCode.",
+  "commandWaitSendToContinue": "OpenCode n’a pas repris. Envoyez un message pour continuer.",
+  "commandWaitCheckingAgain": "Connexion perdue. Nouvelle vérification en cours.",
+  "commandWaitCheckBeforeSending_one": "Une commande est peut-être toujours en cours. Vérifiez-la avant d’envoyer un message.",
+  "commandWaitCheckBeforeSending_other": "{{count}} commandes sont peut-être toujours en cours. Vérifiez-les avant d’envoyer un message.",
+  "commandWaitLastSeen": "Dernière observation il y a {{duration}}"
 }

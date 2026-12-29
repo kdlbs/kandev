@@ -279,6 +279,14 @@ func (r *Repository) recordStepTransition(ctx context.Context, tx stepTransition
 		}
 	}
 
+	if attribution.Trigger == steptelemetry.TriggerEngineTransition && attribution.SessionID != "" {
+		if turn := models.WorkflowCompletionTurnIDFromContext(ctx, in.taskID, attribution.SessionID); turn != "" {
+			if err := r.carryCommandCompletion(ctx, tx, in, id, attribution.SessionID, turn); err != nil {
+				return 0, err
+			}
+		}
+	}
+
 	// Counted at INSERT time, not at commit: a later statement in the same
 	// caller-owned transaction failing after this point (rare — e.g. the
 	// runner sync in UpdateTask) rolls the row back but the counter still

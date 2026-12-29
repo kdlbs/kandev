@@ -96,6 +96,7 @@ func (s *Service) ListPendingAgentPermissions(ctx context.Context, taskID, sessi
 // ResolveAgentPermission claims the durable audit record before delivering one
 // exact provider-offered option to the current live request generation.
 func (s *Service) ResolveAgentPermission(ctx context.Context, request ResolveAgentPermissionRequest) (*ResolveAgentPermissionResult, error) {
+	defer s.refreshCommands(ctx, request.SessionID, "input")
 	if !completePermissionResolutionIdentity(request) {
 		return nil, ErrPermissionNotFound
 	}

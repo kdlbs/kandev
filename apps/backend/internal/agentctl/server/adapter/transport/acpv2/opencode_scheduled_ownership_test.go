@@ -238,3 +238,14 @@ func TestOpenCodeACPv2WakeupHoldControlsAreSessionScoped(t *testing.T) {
 		streams.WakeupInspect, streams.WakeupPaused, streams.WakeupInspect, streams.WakeupEnabled,
 	}, calls)
 }
+
+func TestOpenCodeCommandWaitUnsupported(t *testing.T) {
+	f := newWireFixture(t)
+	f.adapter.cfg.AgentID = openCodeAgentID
+	f.initialize()
+	f.newSession("root")
+	b, ok := f.adapter.OpenCodePluginScheduledBinding()
+	require.True(t, ok)
+	_, ok = f.adapter.BeginOpenCodePluginAdmission(opencodeplugin.Admission{BehaviorID: opencodeplugin.BehaviorShellOutcomes, NativeSessionID: "root", NativeGeneration: b.NativeGeneration, ClaimKey: "shell"})
+	require.False(t, ok)
+}

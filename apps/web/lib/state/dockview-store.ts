@@ -306,6 +306,7 @@ type DockviewStore = {
     sessionId?: string;
     workId?: string;
     title?: string;
+    history?: boolean;
   }) => void;
   /** Open a PR detail panel. prKey (owner/repo/pr_number) gives multi-repo tasks one tab per PR. */
   addPRPanel: (prKey?: string, opts?: ReviewPanelOptions) => void;

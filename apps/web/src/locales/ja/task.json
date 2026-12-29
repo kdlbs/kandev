@@ -4016,5 +4016,21 @@
   "taskMoveErrorWorkflowRouting": "タスクのエージェント設定が変更されました。選択内容を確認して再試行してください。",
   "taskMoveErrorAgentUnavailable": "選択したエージェントは利用できません。別のエージェントを選択してください。",
   "taskMoveErrorAgentIncompatible": "選択したエージェントはこのタスクで実行できません。別のエージェントを選択してください。",
-  "taskMoveErrorInvalidStepAgent": "そのエージェントはこのステップに選択できません。"
+  "taskMoveErrorInvalidStepAgent": "そのエージェントはこのステップに選択できません。",
+  "commandWaitUnconfirmedCount_one": "未確認 {{count}} 件",
+  "commandWaitUnconfirmedCount_other": "未確認 {{count}} 件",
+  "commandWaitFailedCount_one": "失敗 {{count}} 件",
+  "commandWaitFailedCount_other": "失敗 {{count}} 件",
+  "commandWaitInterruptedCount_one": "中断 {{count}} 件",
+  "commandWaitInterruptedCount_other": "中断 {{count}} 件",
+  "commandWaitFinishedCount_one": "完了 {{count}} 件",
+  "commandWaitFinishedCount_other": "完了 {{count}} 件",
+  "commandWaitContinues_one": "コマンドが完了すると OpenCode が再開します。",
+  "commandWaitContinues_other": "すべてのコマンドが完了すると OpenCode が再開します。",
+  "commandWaitContinuePending": "OpenCode の再開を待っています。",
+  "commandWaitSendToContinue": "OpenCode はまだ再開していません。続けるにはメッセージを送信してください。",
+  "commandWaitCheckingAgain": "接続が切れました。再確認しています。",
+  "commandWaitCheckBeforeSending_one": "コマンドがまだ実行中の可能性があります。メッセージを送信する前に確認してください。",
+  "commandWaitCheckBeforeSending_other": "{{count}} 件のコマンドがまだ実行中の可能性があります。メッセージを送信する前に確認してください。",
+  "commandWaitLastSeen": "最終確認は {{duration}} 前"
 }

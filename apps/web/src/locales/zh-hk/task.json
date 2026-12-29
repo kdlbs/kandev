@@ -4016,5 +4016,21 @@
   "taskMoveErrorWorkflowRouting": "任務的代理程式設定已變更。請檢查選擇後重試。",
   "taskMoveErrorAgentUnavailable": "所選代理程式不可用。請選擇其他代理程式。",
   "taskMoveErrorAgentIncompatible": "所選代理程式無法在此任務上執行。請選擇其他代理程式。",
-  "taskMoveErrorInvalidStepAgent": "無法為此步驟選擇該代理程式。"
+  "taskMoveErrorInvalidStepAgent": "無法為此步驟選擇該代理程式。",
+  "commandWaitUnconfirmedCount_one": "{{count}} 項未確認",
+  "commandWaitUnconfirmedCount_other": "{{count}} 項未確認",
+  "commandWaitFailedCount_one": "{{count}} 項失敗",
+  "commandWaitFailedCount_other": "{{count}} 項失敗",
+  "commandWaitInterruptedCount_one": "{{count}} 項已中斷",
+  "commandWaitInterruptedCount_other": "{{count}} 項已中斷",
+  "commandWaitFinishedCount_one": "{{count}} 項已完成",
+  "commandWaitFinishedCount_other": "{{count}} 項已完成",
+  "commandWaitContinues_one": "命令結束後，OpenCode 會繼續。",
+  "commandWaitContinues_other": "所有命令結束後，OpenCode 會繼續。",
+  "commandWaitContinuePending": "正在等待 OpenCode 繼續。",
+  "commandWaitSendToContinue": "OpenCode 尚未繼續。傳送訊息即可繼續。",
+  "commandWaitCheckingAgain": "連接已斷開。正在重新檢查。",
+  "commandWaitCheckBeforeSending_one": "有一條命令可能仍在執行，請在傳送訊息前檢查。",
+  "commandWaitCheckBeforeSending_other": "有 {{count}} 條命令可能仍在執行，請在傳送訊息前檢查。",
+  "commandWaitLastSeen": "上次確認於 {{duration}}前"
 }
