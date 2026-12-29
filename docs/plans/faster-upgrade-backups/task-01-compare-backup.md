@@ -44,7 +44,7 @@ Block migrations on any mismatch and keep the full check as the fallback.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/cmd/mock-agent/SCENARIOS.md","apps/backend/cmd/mock-agent/main.go","apps/backend/cmd/mock-agent/provider_workload_test.go","apps/backend/internal/agent/agents/mock.go","apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration.go","apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_capacity_continuation.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_test.go","apps/backend/internal/db/pool.go","apps/backend/internal/db/sqlguard/exemptions.json","apps/backend/internal/persistence/pool_close_linux_test.go","apps/backend/internal/persistence/provider.go","apps/backend/internal/persistence/snapshot_compare.go","apps/backend/internal/persistence/snapshot_compare_locks_unix_test.go","apps/backend/internal/persistence/snapshot_compare_test.go","apps/backend/internal/persistence/snapshot_copy_test.go","apps/web/e2e/tests/workflow/workflow-agent-switch-helpers.ts","apps/web/e2e/tests/workflow/workflow-load-only-completion.helpers.ts","docs/decisions/2026-10-12-separate-sqlite-backups-from-compaction.md","docs/decisions/2026-12-28-faster-upgrade-backups.md"],"scenarios":[{"id":"compare-match","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.3","AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"WAL database with committed rows and free pages","action":"provide with a new version","expected":"published copy opens; log reports compare","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-mismatch","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.3","AC-PLATFORM-SQLITE-SNAPSHOT-001.5","AC-PLATFORM-STARTUP-LIFECYCLE-001.7"],"owner":"01-compare-backup","setup":"valid staged copy with one changed data byte, then a truncated copy","action":"verify before publication","expected":"startup error; no published backup; source unchanged","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"},{"id":"compare-exemptions","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"sparse files over 1 GiB that differ only in header counters or the lock-byte page; then a difference in the adjacent page","action":"compare","expected":"exempt differences pass; adjacent difference fails","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-fallback","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"second connection holds a read snapshot during checkpoint","action":"provide with a new version","expected":"integrity_check verifies the copy","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-cancel","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"context canceled between comparison blocks and before backup preparation","action":"compare and cancel backup creation","expected":"prompt error; owned staging removed","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-locks","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"source file lock held on a POSIX host while comparison returns its descriptor; then direct pool close","action":"probe from a child process while the pool is open and verify descriptor release after pool.Close()","expected":"lock remains blocked while the pool is open; descriptor closes only after both connection pools close","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"}]}
+{"version":1,"inputs":["apps/backend/cmd/mock-agent/SCENARIOS.md","apps/backend/cmd/mock-agent/main.go","apps/backend/cmd/mock-agent/provider_workload_test.go","apps/backend/internal/agent/agents/mock.go","apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration.go","apps/backend/internal/agent/runtime/lifecycle/manager_mcp_reconfiguration_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_capacity_continuation.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child_test.go","apps/backend/internal/db/pool.go","apps/backend/internal/db/sqlguard/exemptions.json","apps/backend/internal/persistence/pool_close_linux_test.go","apps/backend/internal/persistence/provider.go","apps/backend/internal/persistence/snapshot_compare.go","apps/backend/internal/persistence/snapshot_compare_locks_unix_test.go","apps/backend/internal/persistence/snapshot_compare_test.go","apps/backend/internal/persistence/snapshot_copy_test.go","apps/web/e2e/tests/chat/copilot-interrupted-tool-notice-helpers.ts","apps/web/e2e/tests/workflow/workflow-agent-switch-helpers.ts","apps/web/e2e/tests/workflow/workflow-load-only-completion.helpers.ts","docs/decisions/2026-10-12-separate-sqlite-backups-from-compaction.md","docs/decisions/2026-12-28-faster-upgrade-backups.md"],"scenarios":[{"id":"compare-match","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.3","AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"WAL database with committed rows and free pages","action":"provide with a new version","expected":"published copy opens; log reports compare","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-mismatch","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.3","AC-PLATFORM-SQLITE-SNAPSHOT-001.5","AC-PLATFORM-STARTUP-LIFECYCLE-001.7"],"owner":"01-compare-backup","setup":"valid staged copy with one changed data byte, then a truncated copy","action":"verify before publication","expected":"startup error; no published backup; source unchanged","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"},{"id":"compare-exemptions","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"sparse files over 1 GiB that differ only in header counters or the lock-byte page; then a difference in the adjacent page","action":"compare","expected":"exempt differences pass; adjacent difference fails","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-fallback","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"second connection holds a read snapshot during checkpoint","action":"provide with a new version","expected":"integrity_check verifies the copy","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-cancel","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"context canceled between comparison blocks and before backup preparation","action":"compare and cancel backup creation","expected":"prompt error; owned staging removed","check":"persistence Go tests","surfaces":[],"risk":"standard","cadence":"focused"},{"id":"compare-locks","ac":["AC-PLATFORM-SQLITE-SNAPSHOT-001.5"],"owner":"01-compare-backup","setup":"source file lock held on a POSIX host while comparison returns its descriptor; then direct pool close","action":"probe from a child process while the pool is open and verify descriptor release after pool.Close()","expected":"lock remains blocked while the pool is open; descriptor closes only after both connection pools close","check":"persistence Go tests","surfaces":[],"risk":"high","cadence":"early"}]}
 ```
 
 ## CI follow-up for PR #6363
@@ -55,6 +55,8 @@ conversation must accept an endpoint refresh without replaying history.
 Exercise fresh transport explicitly for load-only providers. Finish the initial
 Backlog turn before reusing its conversation for Review. Preserve live child
 jobs and provider-restored settings when reattachment would reset them.
+Use the load-only profile for Copilot interruption tests so the pending
+question is replayed before the warning on desktop and phone.
 
 Verify with the lifecycle workflow binding tests, mock provider tests and
 the failed desktop, phone and container cases with retries disabled. Check
@@ -692,6 +694,102 @@ None.
     "verdict": "pass",
     "resolution": "Rechecked the comparison suite after rebasing and correcting session continuity in CI.",
     "attempt": 6
+  },
+  {
+    "id": "compare-match",
+    "revision": "local-dirty:1b77b50f2abfec5daae24ba740bd6b85073afdbb",
+    "digest": "16bb0893255919d6113c25b827701f45a9d480b1c73e6bfbdf0c54200fb7b876",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "The current persistence suite and the targeted comparison tests passed; the matching WAL fixture published and opened a readable backup with comparison verification.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log": "8ff4c5f78e38b2ac80504183f59fb90510fcd260a1e3f4a57eaa07376e5a7d49"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the comparison suite after selecting load-only replay for the Copilot fixture.",
+    "attempt": 7
+  },
+  {
+    "id": "compare-mismatch",
+    "revision": "local-dirty:1b77b50f2abfec5daae24ba740bd6b85073afdbb",
+    "digest": "16bb0893255919d6113c25b827701f45a9d480b1c73e6bfbdf0c54200fb7b876",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "Changed data and a truncated staged copy were rejected before publication; source content remained unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log": "8ff4c5f78e38b2ac80504183f59fb90510fcd260a1e3f4a57eaa07376e5a7d49"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the comparison suite after selecting load-only replay for the Copilot fixture.",
+    "attempt": 7
+  },
+  {
+    "id": "compare-exemptions",
+    "revision": "local-dirty:1b77b50f2abfec5daae24ba740bd6b85073afdbb",
+    "digest": "16bb0893255919d6113c25b827701f45a9d480b1c73e6bfbdf0c54200fb7b876",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "Sparse files over 1 GiB passed only for header counters and the lock-byte page; an adjacent-page difference failed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log": "8ff4c5f78e38b2ac80504183f59fb90510fcd260a1e3f4a57eaa07376e5a7d49"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the comparison suite after selecting load-only replay for the Copilot fixture.",
+    "attempt": 7
+  },
+  {
+    "id": "compare-fallback",
+    "revision": "local-dirty:1b77b50f2abfec5daae24ba740bd6b85073afdbb",
+    "digest": "16bb0893255919d6113c25b827701f45a9d480b1c73e6bfbdf0c54200fb7b876",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "A busy WAL checkpoint used full integrity_check verification for the backup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log": "8ff4c5f78e38b2ac80504183f59fb90510fcd260a1e3f4a57eaa07376e5a7d49"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the comparison suite after selecting load-only replay for the Copilot fixture.",
+    "attempt": 7
+  },
+  {
+    "id": "compare-cancel",
+    "revision": "local-dirty:1b77b50f2abfec5daae24ba740bd6b85073afdbb",
+    "digest": "16bb0893255919d6113c25b827701f45a9d480b1c73e6bfbdf0c54200fb7b876",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "Cancellation during comparison and before preparation returned promptly and removed owned staging.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log": "8ff4c5f78e38b2ac80504183f59fb90510fcd260a1e3f4a57eaa07376e5a7d49"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the comparison suite after selecting load-only replay for the Copilot fixture.",
+    "attempt": 7
+  },
+  {
+    "id": "compare-locks",
+    "revision": "local-dirty:1b77b50f2abfec5daae24ba740bd6b85073afdbb",
+    "digest": "16bb0893255919d6113c25b827701f45a9d480b1c73e6bfbdf0c54200fb7b876",
+    "command": "go test -trimpath -tags fts5 -v ./internal/persistence -count=1",
+    "observed": "The direct-pool-close regression passed: pool.Close() released the retained comparison source handle after both SQLite connection pools closed; the POSIX lock test remained green while the pool was open.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6363-ci-recovery/wakeproof.log": "8ff4c5f78e38b2ac80504183f59fb90510fcd260a1e3f4a57eaa07376e5a7d49"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the comparison suite after selecting load-only replay for the Copilot fixture.",
+    "attempt": 7
   }
 ]
 ```

@@ -123,6 +123,17 @@ timed out without a usable log. Hosted verification is still required.
 - Entry paths. The browser checks exercised direct input, automated step
   prompts and recovery through the real backend. No queue schema changed.
 
+The next hosted run passed the earlier failures but missed the Copilot
+interruption notice on desktop and phone. Both failed locally before selecting
+load-only replay in the shared fixture and passed afterward with retries off.
+The workflow PR chooser timed out once in CI, passed on retry and passed twice
+locally without changes. Run these checks from `apps/web`:
+
+```bash
+pnpm e2e:run --host tests/chat/copilot-interrupted-tool-notice.spec.ts:15 tests/workflow/workflow-completion.spec.ts:17 -- --retries=0
+pnpm e2e:run --host --project mobile-chrome tests/chat/mobile-copilot-interrupted-tool-notice.spec.ts:66 -- --retries=0
+```
+
 Focused Go checks from `apps/backend`:
 
 ```bash
