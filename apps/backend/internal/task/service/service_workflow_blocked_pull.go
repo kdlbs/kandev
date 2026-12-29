@@ -2,6 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
 
 	"go.uber.org/zap"
 
@@ -49,7 +52,11 @@ func (s *Service) AdmitUnblockedTask(ctx context.Context, taskID string) (startI
 		return false, err
 	}
 	if task.QueuedForStepID == "" && HasStartWhenUnblockedIntent(task) {
-		if current := s.reconcilableStep(ctx, task.WorkflowStepID); startsAgents(current) {
+		current, err := s.reconcilableStep(ctx, task.WorkflowStepID)
+		if err != nil {
+			return false, err
+		}
+		if startsAgents(current) {
 			return true, nil
 		}
 	}
@@ -57,13 +64,7 @@ func (s *Service) AdmitUnblockedTask(ctx context.Context, taskID string) (startI
 	if err != nil {
 		return false, err
 	}
-	startInPlace = true
-	for _, step := range steps {
-		s.pullNextTaskOnVacateWithDependencyCheck(ctx, step.ID, "", true)
-		if startsAgents(step) {
-			startInPlace = false
-		}
-	}
+	pullErr := s.pullForAwaitedTask(ctx, steps, taskID)
 	task, err = s.tasks.GetTask(ctx, taskID)
 	if err != nil || task == nil {
 		return false, err
@@ -73,25 +74,108 @@ func (s *Service) AdmitUnblockedTask(ctx context.Context, taskID string) (startI
 			return !startsAgents(step), nil
 		}
 	}
-	return startInPlace, nil
+	if pullErr != nil {
+		return false, pullErr
+	}
+	return !slices.ContainsFunc(steps, startsAgents), nil
 }
 
-func (s *Service) feederStartIntentMustStayInPlace(ctx context.Context, task *models.Task) bool {
-	if task == nil || !models.HasStartWhenUnblockedIntent(task) {
-		return false
+func (s *Service) pullForAwaitedTask(ctx context.Context, steps []*wfmodels.WorkflowStep, taskID string) error {
+	var errs error
+	for _, step := range steps {
+		pull := &queuedPull{
+			skipped: map[string]struct{}{}, requireDependenciesResolved: true, awaitedTaskID: taskID,
+		}
+		if err := s.runQueuedPull(ctx, step.ID, pull); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("pull into step %s: %w", step.ID, err))
+		}
+	}
+	return errs
+}
+
+// queuedPull is one pull into a step. Failures that can keep a task out of the
+// step are kept in err so that an admission can be retried.
+type queuedPull struct {
+	step                        *wfmodels.WorkflowStep
+	position                    int
+	skipped                     map[string]struct{}
+	requireDependenciesResolved bool
+	// awaitedTaskID is the task that the pull is meant to admit, if any.
+	awaitedTaskID string
+	err           error
+}
+
+// skip passes over a candidate. An error matters to the caller only if it kept
+// the awaited task out.
+func (p *queuedPull) skip(taskID string, err error) {
+	p.skipped[taskID] = struct{}{}
+	if err != nil && taskID == p.awaitedTaskID {
+		p.err = errors.Join(p.err, err)
+	}
+}
+
+// stop ends the pull with an error. It returns false, which means that no task
+// was promoted.
+func (p *queuedPull) stop(err error) bool {
+	p.err = errors.Join(p.err, err)
+	return false
+}
+
+type queuedClaim int
+
+const (
+	queuedClaimUnsupported queuedClaim = iota
+	queuedClaimAdmitted
+	queuedClaimSkipped
+	queuedClaimStopped
+)
+
+// claimQueuedCandidate claims a slot in the pull's step. A failed atomic
+// promotion stops the pull; any other unclaimed candidate is passed over.
+func (s *Service) claimQueuedCandidate(ctx context.Context, pull *queuedPull, candidate *models.Task, fromStepID string) queuedClaim {
+	step := pull.step
+	supported, claimed, err := promoteQueuedTaskAtomically(ctx, s.tasks, candidate, fromStepID, step.ID, step.WIPLimit,
+		pull.requireDependenciesResolved && s.hasBlockedTaskLister())
+	if supported && err != nil {
+		pull.stop(fmt.Errorf("promote task %s: %w", candidate.ID, err))
+		return queuedClaimStopped
+	}
+	if !supported {
+		admissionRepo, ok := s.tasks.(workflowMoveAdmissionRepository)
+		if !ok {
+			return queuedClaimUnsupported
+		}
+		claimed, err = admissionRepo.UpdateTaskWithWorkflowStepAdmission(ctx, candidate, fromStepID, step.ID, step.WIPLimit)
+		if err != nil {
+			s.logger.Warn("failed to promote queued task", zap.String("task_id", candidate.ID), zap.Error(err))
+		}
+	}
+	if err != nil || !claimed {
+		pull.skip(candidate.ID, err)
+		return queuedClaimSkipped
+	}
+	return queuedClaimAdmitted
+}
+
+// feederStartIntentMustStayInPlace reports whether a feeder task still has a
+// saved start that its own step will run. A start that opted out of recovery
+// does not run there on its own, so it does not hold the task back.
+func (s *Service) feederStartIntentMustStayInPlace(ctx context.Context, task *models.Task) (bool, error) {
+	if !models.CanRecoverDependencyLaunch(task) {
+		return false, nil
 	}
 	if s.workflowStepGetter == nil {
 		s.logger.Warn("cannot inspect feeder entry before pulling dependency launch",
 			zap.String("task_id", task.ID), zap.String("step_id", task.WorkflowStepID))
-		return true
+		return true, nil
 	}
 	step, err := s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
 	if err != nil {
 		s.logger.Warn("cannot inspect feeder entry before pulling dependency launch",
 			zap.String("task_id", task.ID), zap.String("step_id", task.WorkflowStepID), zap.Error(err))
-		return true
+		return true, err
 	}
-	return startsAgents(step)
+	return startsAgents(step), nil
 }
 
 // stepsAwaitingTask returns the step that the task is queued for, or else the
@@ -100,10 +184,11 @@ func (s *Service) stepsAwaitingTask(ctx context.Context, task *models.Task) ([]*
 	if task.QueuedForStepID == "" {
 		return s.stepsPullingFrom(ctx, task.WorkflowID, task.WorkflowStepID)
 	}
-	if step := s.reconcilableStep(ctx, task.QueuedForStepID); step != nil {
-		return []*wfmodels.WorkflowStep{step}, nil
+	step, err := s.reconcilableStep(ctx, task.QueuedForStepID)
+	if err != nil || step == nil {
+		return nil, err
 	}
-	return nil, nil
+	return []*wfmodels.WorkflowStep{step}, nil
 }
 
 func startsAgents(step *wfmodels.WorkflowStep) bool {

@@ -243,7 +243,12 @@ func (s *Service) recoverDependencyLaunch(ctx context.Context, id, source string
 		}
 		return
 	}
-	if task == nil || task.ArchivedAt != nil || task.IsEphemeral || !models.CanRecoverDependencyLaunch(task) {
+	if task == nil || task.ArchivedAt != nil || task.IsEphemeral {
+		return
+	}
+	// A task without a saved start still needs admission. A saved start that
+	// opted out of recovery needs an explicit start.
+	if models.HasStartWhenUnblockedIntent(task) && !models.CanRecoverDependencyLaunch(task) {
 		return
 	}
 	s.startUnblockedTask(ctx, id, source)

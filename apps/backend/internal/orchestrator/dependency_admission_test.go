@@ -437,7 +437,8 @@ func TestDependencyRetrySkipsFailedLaunch(t *testing.T) {
 	for range 10 {
 		f.svc.retryDependencyChecks(f.ctx)
 	}
-	require.Never(t, func() bool { return sessionCount(t, f.repo, "dependent") > 1 }, 150*time.Millisecond, 5*time.Millisecond)
+	time.Sleep(150 * time.Millisecond)
+	require.Equal(t, 1, sessionCount(t, f.repo, "dependent"))
 }
 
 func TestDependencyRetrySkipsDeletedPredecessor(t *testing.T) {
@@ -485,4 +486,78 @@ func TestStartWhenUnblockedFullPassiveDestination(t *testing.T) {
 	f.finish(t, "predecessor", v1.TaskStateCompleted)
 	f.requireStep(t, "dependent", admissionFeeder)
 	f.requireStartedOnce(t, "dependent")
+}
+
+// failingBlockedRead fails the first read of blocked pull candidates.
+type failingBlockedRead struct {
+	*officesqlite.Repository
+	failed bool
+}
+
+func (b *failingBlockedRead) ListBlockedTaskIDsInSteps(ctx context.Context, stepIDs []string) ([]string, error) {
+	if !b.failed {
+		b.failed = true
+		return nil, errors.New("temporary dependency read failure")
+	}
+	return b.Repository.ListBlockedTaskIDsInSteps(ctx, stepIDs)
+}
+
+// @covers AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.13
+func TestDependencyRetryAfterPullReadFailure(t *testing.T) {
+	f := newDependencyAdmissionFixture(t)
+	f.addTask(t, "predecessor", admissionDone, 0, nil)
+	require.NoError(t, f.repo.UpdateTaskState(f.ctx, "predecessor", v1.TaskStateCompleted))
+	f.addTask(t, "dependent", admissionFeeder, 0, startWhenUnblocked(), "predecessor")
+	f.tasks.SetBlockerRepository(&failingBlockedRead{Repository: f.blockers})
+
+	f.svc.startUnblockedTask(f.ctx, "dependent", events.TaskDependenciesResolved)
+	f.requireStep(t, "dependent", admissionFeeder)
+	f.requireNotStarted(t, "dependent")
+
+	f.svc.retryDependencyChecks(f.ctx)
+	f.requireStep(t, "dependent", admissionTarget)
+	f.requireStartedOnce(t, "dependent")
+}
+
+// @covers AC-TASKS-WIP-LIMIT-PULL-SYSTEM-001.13
+func TestDependencyRetryAdmitsTaskWithoutSavedStart(t *testing.T) {
+	f := newDependencyAdmissionFixture(t)
+	f.steps.steps[admissionTarget].Events = wfmodels.StepEvents{}
+	f.addTask(t, "predecessor", admissionDone, 0, nil)
+	require.NoError(t, f.repo.UpdateTaskState(f.ctx, "predecessor", v1.TaskStateCompleted))
+	f.addTask(t, "dependent", admissionFeeder, 0, nil, "predecessor")
+	f.stepList.mu.Lock()
+	f.stepList.nextErr = errors.New("temporary step listing failure")
+	f.stepList.mu.Unlock()
+
+	f.svc.startUnblockedTask(f.ctx, "dependent", events.TaskDependenciesResolved)
+	f.requireStep(t, "dependent", admissionFeeder)
+
+	f.svc.retryDependencyChecks(f.ctx)
+	f.requireStep(t, "dependent", admissionTarget)
+	f.requireNotStarted(t, "dependent")
+}
+
+func TestManuallyUnblockedTaskLeavesAutoStartFeeder(t *testing.T) {
+	for name, pull := range map[string]func(*dependencyAdmissionFixture){
+		"task service": func(f *dependencyAdmissionFixture) {
+			f.tasks.ReconcileVacatedStep(f.ctx, admissionTarget)
+		},
+		"workflow store": func(f *dependencyAdmissionFixture) {
+			f.svc.workflowStore.pullNextTaskOnVacate(f.ctx, admissionTarget, "")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDependencyAdmissionFixture(t)
+			f.steps.steps[admissionFeeder].Events = autoStartEvents()
+			f.addTask(t, "predecessor", admissionDone, 0, nil)
+			f.addTask(t, "dependent", admissionFeeder, 0, startWhenUnblocked(), "predecessor")
+			require.NoError(t, f.tasks.RemoveDependency(f.ctx, "dependent", "predecessor"))
+
+			pull(f)
+
+			f.requireStep(t, "dependent", admissionTarget)
+			f.requireStartedOnce(t, "dependent")
+		})
+	}
 }

@@ -31,8 +31,9 @@ system_design:
   promotion rechecks dependencies before it commits.
 - A task with a saved start intent stays in an auto-start feeder until it starts
   there, even when another task's dependency resolution triggers a pull.
-- A transient admission error does not lose a saved start intent; recovery
-  retries the launch.
+- A transient admission error, including a failed read inside the pull, is
+  retried for tasks with and without a saved start.
+- A manually unblocked task does not stay stuck in an auto-start feeder.
 - Manual moves and manual starts do not change.
 
 ## Out of scope
@@ -68,6 +69,7 @@ system_design:
     "apps/backend/internal/task/models/models.go",
     "apps/backend/internal/task/models/public_metadata.go",
     "apps/backend/internal/task/models/public_metadata_test.go",
+    "apps/backend/internal/task/repository/sqlite/step_transition_writers_pin_test.go",
     "apps/backend/internal/task/repository/sqlite/task.go",
     "apps/backend/internal/task/service/service_dependencies.go",
     "apps/backend/internal/task/service/service_tasks.go",
@@ -111,7 +113,7 @@ system_design:
       "setup": "A feeder contains ready and blocked tasks, including a task with a saved start intent in an auto-start step.",
       "action": "Resolve one dependency, add an edge between the initial blocked-candidate read and promotion, inject a transient step-list failure, fail a launch, and remove the last unfinished predecessor.",
       "expected": "The pull leaves unresolved tasks in place, does not move a feeder start-intent task before it starts, skips a candidate that became blocked, and retries the admission error. Neither a failed launch nor manual unblocking triggers dependency recovery.",
-      "check": "TestAnotherDependencyResolutionDoesNotPullFeederStartIntent, TestDependencyResolutionDoesNotPullUnrelatedBlockedTasksIntoUnlimitedStep, TestWorkflowStorePullKeepsStartIntentInAutoStartFeeder, TestAtomicPromotionRejectsDependencyAddedAfterPullSnapshot, TestDependencyAdmissionRetriesStepListFailure and TestDependencyRetry*.",
+      "check": "TestAnotherDependencyResolutionDoesNotPullFeederStartIntent, TestDependencyResolutionDoesNotPullUnrelatedBlockedTasksIntoUnlimitedStep, TestWorkflowStorePullKeepsStartIntentInAutoStartFeeder, TestAtomicPromotionRejectsDependencyAddedAfterPullSnapshot, TestDependencyAdmissionRetriesStepListFailure, TestManuallyUnblockedTaskLeavesAutoStartFeeder and TestDependencyRetry*.",
       "surfaces": []
     }
   ]
@@ -125,7 +127,7 @@ system_design:
 ```bash
 (cd apps/backend && KANDEV_TEST_POSTGRES_DSN="$DSN" go test -trimpath -count=1 ./internal/office/repository/sqlite -run 'ListBlockedTaskIDsInSteps')
 (cd apps/backend && go test -trimpath -count=1 ./internal/task/service -run '^(TestPull|TestManualMoveOfBlockedTask|TestTaskThatLostItsDependency|TestAtomicPromotionRejectsDependencyAddedAfterPullSnapshot)')
-(cd apps/backend && go test -trimpath -count=1 ./internal/orchestrator -run '^(TestVacancyPullSkips|TestChainRuns|TestStartWhenUnblocked|TestConcurrentResolutions|TestStartupAdmits|TestAnotherDependencyResolution|TestDependencyResolutionDoesNotPullUnrelatedBlockedTasksIntoUnlimitedStep|TestWorkflowStorePullKeepsStartIntentInAutoStartFeeder|TestDependencyAdmissionRetriesStepListFailure|TestDependencyRetry)')
+(cd apps/backend && go test -trimpath -count=1 ./internal/orchestrator -run '^(TestVacancyPullSkips|TestChainRuns|TestStartWhenUnblocked|TestConcurrentResolutions|TestStartupAdmits|TestAnotherDependencyResolution|TestDependencyResolutionDoesNotPullUnrelatedBlockedTasksIntoUnlimitedStep|TestWorkflowStorePullKeepsStartIntentInAutoStartFeeder|TestDependencyAdmissionRetriesStepListFailure|TestManuallyUnblockedTask|TestDependencyRetry)')
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -248,6 +250,63 @@ git diff --check
       "~/.cache/kdev-control/runs/pr6400-dependency-recovery/6400test": "af7d6b1123ffadc2c24513b542c874493db6a773993df03d89ebe6683c018688"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "pull-skips-blocked",
+    "attempt": 3,
+    "revision": "303351a2ab + review fixes working tree",
+    "digest": "",
+    "proof_kind": "local",
+    "observed": "The focused queue, feeder, manual move and transactional recheck tests pass after the pull refactoring. The HTTP probe was not repeated.",
+    "commands": [
+      "See Verification."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr6400-review-fixes/regressions.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr6400-review-fixes/regressions.log": "a0541ab2ef24ea3108f67e84f61121742ec9f5f80e1eaa98beaae9fef42955fd"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the focused tests after the review fixes."
+  },
+  {
+    "id": "resolution-admits",
+    "attempt": 3,
+    "revision": "303351a2ab + review fixes working tree",
+    "digest": "",
+    "proof_kind": "local",
+    "observed": "The chain, saved start, concurrency and startup tests pass after the pull refactoring. The HTTP probe was not repeated.",
+    "commands": [
+      "See Verification."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr6400-review-fixes/regressions.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr6400-review-fixes/regressions.log": "a0541ab2ef24ea3108f67e84f61121742ec9f5f80e1eaa98beaae9fef42955fd"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the focused tests after the review fixes."
+  },
+  {
+    "id": "dependency-pull-edge-cases",
+    "attempt": 2,
+    "revision": "303351a2ab + review fixes working tree",
+    "digest": "",
+    "proof_kind": "local",
+    "observed": "A failed dependency read inside a pull and a failed admission without a saved start are retried. A manually unblocked task leaves an auto-start feeder through both pull paths. All three cases failed before the fix.",
+    "commands": [
+      "See Verification."
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr6400-review-fixes/regressions.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr6400-review-fixes/regressions.log": "a0541ab2ef24ea3108f67e84f61121742ec9f5f80e1eaa98beaae9fef42955fd"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated the focused tests after the review fixes."
   }
 ]
 ```

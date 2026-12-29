@@ -263,8 +263,9 @@ limited-step or dependency-resolution promotion commits, its transaction checks
 for unresolved predecessors again while serialized with dependency mutations.
 If an edge was added after the initial read, the promotion skips that candidate
 and continues to the next one. If the initial read fails, the pull admits
-nothing and logs a warning. A cancellable, orchestrator-owned 20-second sweep
-retries dependency starts after transient gate or admission errors.
+nothing and logs a warning. If a gate read or a dependency-resolution admission
+fails, a cancellable, orchestrator-owned 20-second sweep retries the task, with
+or without a saved start.
 
 When a dependency resolves, Kandev pulls into the step that the task is queued
 for, or else into the steps that pull from its current step. The step that
@@ -273,7 +274,8 @@ launches it on admission, and any other step starts it after admission. If no
 step has room and one of them starts agents, the feeder does not start it. A
 task in a feeder that starts agents itself runs there first. A pull for another
 task's dependency resolution skips a feeder candidate with a start intent so
-the feeder can start that task before moving it. Deleting a predecessor or
+the feeder can start that task before moving it. A saved start marked
+`skip_dependency_recovery` does not hold its task in the feeder. Deleting a predecessor or
 removing its edge does not pull, because neither one is success; the dependent
 is an ordinary ready task for the next pull.
 
