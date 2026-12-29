@@ -21,6 +21,10 @@ const MOVE_ERROR_TRANSLATIONS: Record<string, string> = {
   task_completion_criteria_conflict: "task:taskMoveErrorCompletionCriteriaConflict",
   task_completion_human_confirmation_required: "task:taskMoveErrorHumanConfirmationRequired",
   task_move_workflow_conflict: "task:taskMoveErrorWorkflowConflict",
+  workflow_step_routing_conflict: "task:taskMoveErrorWorkflowRouting",
+  workflow_agent_unavailable: "task:taskMoveErrorAgentUnavailable",
+  workflow_agent_incompatible: "task:taskMoveErrorAgentIncompatible",
+  invalid_workflow_change: "task:taskMoveErrorInvalidStepAgent",
 };
 
 const GENERIC_MOVE_ERROR_TRANSLATION = "task:taskMoveErrorGeneric";
@@ -30,6 +34,17 @@ function getTaskMoveErrorCode(error: unknown): string | null {
   if (!(error instanceof ApiError) || !error.body || typeof error.body !== "object") return null;
   const code = (error.body as { code?: unknown }).code;
   return typeof code === "string" && code.trim() ? code : null;
+}
+
+const STEP_AGENT_ERROR_CODES = new Set([
+  "workflow_agent_unavailable",
+  "workflow_agent_incompatible",
+]);
+
+/** Whether the move was refused because the chosen agent cannot run on the task. */
+export function isStepAgentMoveError(error: unknown): boolean {
+  const code = getTaskMoveErrorCode(error);
+  return code !== null && STEP_AGENT_ERROR_CODES.has(code);
 }
 
 export function getTaskMoveErrorMessage(

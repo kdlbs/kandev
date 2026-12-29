@@ -130,7 +130,10 @@ export type ChatStatusBarProps = {
   sessionState: string | null;
   previewTarget?: WorkflowMovePreviewTarget;
   nextStepName: string | null;
-  onProceed: (options?: WorkflowMoveEntryOptions) => boolean | void | Promise<boolean | void>;
+  onProceed: (
+    options?: WorkflowMoveEntryOptions,
+    stepAgentProfileId?: string,
+  ) => boolean | void | Promise<boolean | void>;
   isAgentBusy: boolean;
   hasPendingClarification: boolean;
   isMoving: boolean;

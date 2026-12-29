@@ -319,6 +319,7 @@ test("keeps the desktop next-step form open when clicking a checkbox label", asy
   await expect(form).toBeVisible();
 
   await form.hover();
+  await form.getByTestId("workflow-move-more-options").click();
   const skipCheckbox = form.getByTestId("workflow-move-skip-step-prompt");
   // The hover popover remains open while a field has focus. Focus the custom
   // checkbox before activating its label so the interaction is stable even

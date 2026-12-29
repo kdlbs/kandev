@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { IconArrowLeft } from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
 import { DrawerHeader, DrawerTitle } from "@kandev/ui/drawer";
 import { SheetHeader, SheetTitle } from "@kandev/ui/sheet";
 import { useAppStore } from "@/components/state-provider";
@@ -204,12 +202,16 @@ export function useMobileTaskMoveOptions({
     setRequest(null);
   }, [moveOptions.closeMoveOptions]);
   const handleSubmit = useCallback(
-    async (entryOptions: Parameters<WorkflowMoveOptionsSubmit>[0]) => {
+    async (entryOptions: Parameters<WorkflowMoveOptionsSubmit>[0], stepAgentProfileId?: string) => {
       const focusRequestId = request?.workflowId
         ? focus.beginFocus(request.taskId, request.workflowId, request.targetStep.id)
         : null;
-      const moved = await moveOptions.submitMoveOptions(entryOptions);
-      if (!moved && focusRequestId !== null) focus.cancelFocus(focusRequestId);
+      let moved = false;
+      try {
+        moved = await moveOptions.submitMoveOptions(entryOptions, stepAgentProfileId);
+      } finally {
+        if (!moved && focusRequestId !== null) focus.cancelFocus(focusRequestId);
+      }
       if (moved && focusRequestId !== null) focus.clearFocus(focusRequestId);
       if (moved) setRequest(null);
       return moved;
@@ -239,54 +241,40 @@ export function MobileTaskMoveOptionsSurface({
   presentation,
   step,
   isMoving,
-  onBack,
   onSubmit,
 }: {
   presentation: "sheet" | "drawer";
   step: TaskMoveStep;
   isMoving: boolean;
-  onBack: () => void;
+  onBack?: () => void;
   onSubmit: WorkflowMoveOptionsSubmit;
 }) {
   const { t } = useTranslation();
-  const header = (
-    <div className="flex items-start gap-2">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="min-h-11 min-w-11 shrink-0 cursor-pointer"
-        aria-label={t("common:back")}
-        onClick={onBack}
-      >
-        <IconArrowLeft className="h-4 w-4" />
-      </Button>
-      <div className="min-w-0 pt-2">
-        {presentation === "drawer" ? (
-          <DrawerTitle className="text-base">
-            {t("task:workflowMoveOptionsTitle", { step: step.title })}
-          </DrawerTitle>
-        ) : (
-          <SheetTitle className="text-base">
-            {t("task:workflowMoveOptionsTitle", { step: step.title })}
-          </SheetTitle>
-        )}
-        <p className="pt-1 text-sm text-muted-foreground">
-          {t("task:workflowMoveOptionsDescription")}
-        </p>
-      </div>
+  const previewTarget =
+    step.task_id && step.workflow_id
+      ? { taskId: step.task_id, workflowId: step.workflow_id, workflowStepId: step.id }
+      : undefined;
+  const title = (
+    <div className="min-w-0 text-center">
+      {presentation === "drawer" ? (
+        <DrawerTitle className="text-base">
+          {t("task:workflowMoveOptionsTitle", { step: step.title })}
+        </DrawerTitle>
+      ) : (
+        <SheetTitle className="text-base">
+          {t("task:workflowMoveOptionsTitle", { step: step.title })}
+        </SheetTitle>
+      )}
     </div>
   );
   return (
     <>
       {presentation === "drawer" ? (
         <DrawerHeader className="shrink-0 border-b border-border p-4 text-left">
-          {header}
+          {title}
         </DrawerHeader>
       ) : (
-        <SheetHeader className="shrink-0 border-b border-border p-4 text-left">
-          {header}
-        </SheetHeader>
+        <SheetHeader className="shrink-0 border-b border-border p-4 text-left">{title}</SheetHeader>
       )}
       <div
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
@@ -294,10 +282,10 @@ export function MobileTaskMoveOptionsSurface({
         data-testid="workflow-move-options"
       >
         <WorkflowMoveOptionsForm
+          previewTarget={previewTarget}
           isMoving={isMoving}
           isTouchSurface={presentation === "drawer"}
           onSubmit={onSubmit}
-          onCancel={onBack}
         />
       </div>
     </>

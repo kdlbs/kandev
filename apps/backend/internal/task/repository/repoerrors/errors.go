@@ -241,3 +241,8 @@ var ErrChatTaskWriteScope = errors.New("task out of scope")
 
 // ErrRepositoryActiveTaskSessions reports a conditional delete blocked by active sessions.
 var ErrRepositoryActiveTaskSessions = errors.New("repository has active task sessions")
+
+// ErrWorkflowStepRoutingConflict reports that a move's validated step agent
+// choice no longer matches the task, workflow, step, or saved choice rows at
+// commit time. The task, saved map, and destination queue stay unchanged.
+var ErrWorkflowStepRoutingConflict = errors.New("workflow step routing changed while validating")

@@ -311,6 +311,10 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// Store task-local fixed-step profile substitutions after the workflow-FK
 	// rebuild so legacy databases cannot lose the column during that recreate.
 	_ = r.migrate.Apply("tasks.workflow_agent_overrides", `ALTER TABLE tasks ADD COLUMN workflow_agent_overrides TEXT`)
+	// Capture eligibility and the pinned profile record share the same
+	// post-rebuild placement as the explicit task overrides.
+	_ = r.migrate.Apply("tasks.workflow_profile_snapshot", `ALTER TABLE tasks ADD COLUMN workflow_profile_snapshot TEXT`)
+	_ = r.migrate.Apply("tasks.workflow_profile_pinning", `ALTER TABLE tasks ADD COLUMN workflow_profile_pinning TEXT`)
 	// Must run AFTER migrateTasksRemoveWorkflowFK: that migration recreates
 	// tasks from an explicit column list. Adding this column beforehand would
 	// have it silently dropped by the recreate on any database still carrying
@@ -930,6 +934,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	if err := r.migrate.ApplyContext(ctx, "task_environment_kubernetes.storage_layout",
 		`ALTER TABLE task_environment_kubernetes ADD COLUMN storage_layout TEXT NOT NULL DEFAULT ''`); err != nil {
 		return fmt.Errorf("migrate Kubernetes environment storage layout: %w", err)
+	}
+	if err := r.classifyWorkflowProfilePinning(ctx); err != nil {
+		return fmt.Errorf("classify workflow profile pinning: %w", err)
 	}
 
 	return nil

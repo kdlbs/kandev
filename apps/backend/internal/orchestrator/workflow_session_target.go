@@ -746,7 +746,7 @@ func (s *Service) recordWorkflowSourceBinding(
 	session *models.TaskSession,
 	entryIDs ...int64,
 ) error {
-	if step == nil || session == nil || session.IsAdHoc() || step.AgentProfileID == "" || step.SessionTarget != nil {
+	if step == nil || session == nil || session.IsAdHoc() || step.SessionTarget != nil {
 		return nil
 	}
 	store, ok := s.repo.(workflowSessionBindingStore)
@@ -762,7 +762,7 @@ func (s *Service) recordWorkflowSourceBinding(
 	}
 	effectiveProfileID := s.resolveStepAgentProfileForTask(ctx, task, step)
 	if effectiveProfileID == "" {
-		effectiveProfileID = step.AgentProfileID
+		return nil
 	}
 	updatedAt := task.UpdatedAt
 	if updatedAt.IsZero() {

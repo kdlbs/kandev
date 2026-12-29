@@ -94,6 +94,7 @@ type ssoColumnExpectation struct {
 	Nullable   bool
 	Default    string
 	HasDefault bool
+	Backfill   string
 }
 
 func compareSSOHistoricalToControl(historical, control *ssoSnapshot, historicalRevision, controlRevision string) error {
@@ -184,7 +185,7 @@ func compareSSOUpgradeSnapshots(
 			case "dynamic_agent_profiles":
 				allowedColumns = ssoRetryProfileColumns
 			case "task_usage_events":
-				allowedColumns = ssoCandidateUsageColumns
+				allowedColumns = mergeSSOColumnAdditions(allowedColumns, ssoCandidateUsageColumns)
 			}
 		}
 		if name == "auth_sso_schema_version" && validateSSOOrder04Marker(current, "auth_sso_schema_version", 3) == nil {
@@ -198,7 +199,10 @@ func compareSSOUpgradeSnapshots(
 			if err := compareOrder04IndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
 				return err
 			}
-		} else if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
+		} else if err := compareSSOCandidateIndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
+			return err
+		}
+		if err := checkOrder04AddedColumnValues(name, actual, featureColumns[name]); err != nil {
 			return err
 		}
 		if err := compareSSOForeignKeySet(name, expectedTable.ForeignKeys, actual.ForeignKeys, nil); err != nil {
