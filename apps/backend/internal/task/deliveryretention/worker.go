@@ -34,6 +34,7 @@ const (
 )
 
 var (
+	retainedTotal    = expvar.NewMap("agent_delivery_retention_retained_total")
 	rowsTotal        = expvar.NewMap("agent_delivery_retention_rows_total")
 	bytesTotal       = expvar.NewMap("agent_delivery_retention_bytes_total")
 	batchesTotal     = expvar.NewMap("agent_delivery_retention_batches_total")
@@ -76,12 +77,14 @@ type Snapshot struct {
 	CommittedBatches         int
 	DiscoveryBatches         int
 	BusyBatches              int
+	DeadlineBatches          int
 	FailedBatches            int
 	Candidates               int
 	ProtectedCandidates      int
 	EventPayloadsPruned      int
 	PromptPayloadsPruned     int
 	EventRowsRetired         int
+	EventRowsRetained        models.AgentDeliveryRetainedReceipts
 	RetirementRowsPurged     int
 	RetirementJobsCompleted  int
 	OrphanJobsScheduled      int
@@ -93,6 +96,7 @@ type Snapshot struct {
 	BacklogSampleRows        int
 	OldestEligibleAgeSeconds int64
 	FailureReason            string
+	FailureSource            string
 	StructuralFailure        bool
 	ReadinessRecovered       bool
 }
@@ -212,6 +216,9 @@ func (w *Worker) loop(ctx context.Context) {
 			w.retryAttempt++
 			delay = w.opts.RetryDelay(w.retryAttempt)
 		case snapshot.FailedBatches > 0 || w.suspended:
+			if removedBeforeDeadline(snapshot) {
+				w.retryAttempt = 0
+			}
 			w.retryAttempt++
 			delay = w.opts.RetryDelay(w.retryAttempt)
 		default:
@@ -329,11 +336,13 @@ func (w *Worker) runPassBatch(ctx context.Context, phase string, remaining time.
 		snapshot.FailedBatches++
 		reason := classifyError(err)
 		snapshot.FailureReason = reason
+		snapshot.FailureSource = failureSource(err)
 		w.recordBatchFailure(ctx, phase, reason, err)
 		if reason != failureDeadline {
 			errorsTotal.Add(reason, 1)
 		}
 		if reason == failureDeadline {
+			snapshot.DeadlineBatches++
 			batchesTotal.Add("deadline", 1)
 		} else {
 			batchesTotal.Add("error", 1)
@@ -373,7 +382,7 @@ func (w *Worker) runBatch(ctx context.Context, phase string, snapshot *Snapshot)
 		if err != nil {
 			return false, err
 		}
-		if w.discovery.advance(result.DiscoveryBefore, result.DiscoveryAfter) {
+		if w.discovery.advance(result) {
 			snapshot.DiscoveryBatches++
 		}
 		snapshot.Candidates += result.Candidates
@@ -386,6 +395,8 @@ func (w *Worker) runBatch(ctx context.Context, phase string, snapshot *Snapshot)
 		snapshot.EventPayloadsPruned += result.EventPayloadsPruned
 		snapshot.PromptPayloadsPruned += result.PromptPayloadsPruned
 		snapshot.EventRowsRetired += result.EventRowsRetired
+		snapshot.EventRowsRetained.Add(result.EventRowsRetained)
+		recordRetainedReceipts(result.EventRowsRetained)
 		snapshot.PayloadBytesPruned += result.PayloadBytesPruned
 		snapshot.PayloadBytesRead += result.PayloadBytesRead
 		snapshot.ProtectedCandidates += protectedCandidateCount(result.Candidates,
@@ -427,7 +438,15 @@ func (w *Worker) runBatch(ctx context.Context, phase string, snapshot *Snapshot)
 
 func committedRetentionWork(snapshot Snapshot) int {
 	return snapshot.EventPayloadsPruned + snapshot.PromptPayloadsPruned + snapshot.EventRowsRetired +
+		snapshot.EventRowsRetained.Total() +
 		snapshot.RetirementRowsPurged + snapshot.OrphanJobsScheduled + snapshot.RetirementJobsCompleted + snapshot.DiscoveryBatches
+}
+
+// removedBeforeDeadline reports a pass that committed cleanup and only then ran
+// out of batch time. Slow storage must not delay the remaining backlog.
+func removedBeforeDeadline(snapshot Snapshot) bool {
+	return snapshot.FailedBatches == snapshot.DeadlineBatches &&
+		committedRetentionWork(snapshot) > snapshot.DiscoveryBatches
 }
 
 func (w *Worker) report(snapshot Snapshot) {
@@ -454,6 +473,14 @@ func (w *Worker) report(snapshot Snapshot) {
 		zap.Int("event_payloads_pruned", snapshot.EventPayloadsPruned),
 		zap.Int("prompt_payloads_pruned", snapshot.PromptPayloadsPruned),
 		zap.Int("event_rows_retired", snapshot.EventRowsRetired),
+		zap.Int("event_rows_retained", snapshot.EventRowsRetained.Total()),
+		zap.Int("retained_terminal", snapshot.EventRowsRetained.Terminal),
+		zap.Int("retained_permission", snapshot.EventRowsRetained.Permission),
+		zap.Int("retained_unsupported", snapshot.EventRowsRetained.Unsupported),
+		zap.Int("retained_submission", snapshot.EventRowsRetained.Submission),
+		zap.Int("retained_effect", snapshot.EventRowsRetained.Effect),
+		zap.Int("retained_accounting", snapshot.EventRowsRetained.Accounting),
+		zap.Int("retained_oversize", snapshot.EventRowsRetained.Oversize),
 		zap.Int("retirement_rows_purged", snapshot.RetirementRowsPurged),
 		zap.Int("retirement_jobs_completed", snapshot.RetirementJobsCompleted),
 		zap.Int("orphan_jobs_scheduled", snapshot.OrphanJobsScheduled),
@@ -464,6 +491,9 @@ func (w *Worker) report(snapshot Snapshot) {
 	}
 	if snapshot.FailureReason != "" {
 		fields = append(fields, zap.String("reason", snapshot.FailureReason))
+		if snapshot.FailureSource != "" {
+			fields = append(fields, zap.String("source", snapshot.FailureSource))
+		}
 		w.opts.Logger.Warn("agent_delivery.retention.snapshot", fields...)
 		return
 	}
@@ -477,6 +507,39 @@ func wait(ctx context.Context, after func(time.Duration) <-chan time.Time, delay
 	case <-after(delay):
 		return ctx.Err() == nil
 	}
+}
+
+func recordRetainedReceipts(retained models.AgentDeliveryRetainedReceipts) {
+	for _, reason := range []struct {
+		name  string
+		count int
+	}{
+		{"terminal", retained.Terminal}, {"permission", retained.Permission},
+		{"unsupported", retained.Unsupported}, {"submission", retained.Submission},
+		{"effect", retained.Effect}, {"accounting", retained.Accounting}, {"oversize", retained.Oversize},
+	} {
+		if reason.count > 0 {
+			retainedTotal.Add(reason.name, int64(reason.count))
+		}
+	}
+}
+
+func failureSource(err error) string {
+	var discovery *repoerrors.AgentDeliveryDiscoveryError
+	if errors.As(err, &discovery) {
+		return discovery.Source
+	}
+	return ""
+}
+
+// loggableBatchError drops the stream identity that a corrupt receipt carries.
+func loggableBatchError(err error) error {
+	for _, sentinel := range []error{repoerrors.ErrAgentDeliveryReceiptCorrupt, repoerrors.ErrAgentDeliveryHashVersion} {
+		if errors.Is(err, sentinel) {
+			return sentinel
+		}
+	}
+	return err
 }
 
 func classifyError(err error) string {

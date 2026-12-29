@@ -667,12 +667,12 @@ an older terminal is unresolved or legacy submission bookkeeping is missing. Its
 exact committed projection receipt, authenticated cursor and replay hash must survive.
 The unresolved terminal and prompt keep their stronger recovery protections.
 Recent duplicate receipts remain for up to 24 hours or 10000 events per stream.
-Contiguous retirement checkpoints reject older events without applying them again.
-Fully projected known control notifications, such as capability and model reports,
-also become eligible after their exact consumer receipts complete. They do not
-permanently pin output from later events in the contiguous sequence once those
-events become eligible for expiry. Unknown notifications, pending effects and
-unresolved evidence still stop the retirement checkpoint.
+After that window, retirement checkpoints reject older events without applying them again.
+Each expired receipt is judged on its own evidence. Cleanup removes it when its
+own checks pass, even when an earlier event in the stream is protected. Permission
+requests, unresolved turns, unknown notifications and events with incomplete
+evidence stay stored until the session is deleted. They do not hold later receipts.
+A missing, unprojected or recent event still stops the checkpoint.
 A lost ACK uses the persisted projected cursor. Cleanup never resends a prompt or a tool action.
 
 Unprojected events, uncertain prompts, pending claims, and incomplete terminal or workflow settlement remain protected.
@@ -691,14 +691,15 @@ Startup [configuration](configuration.md#backend-delivery-retention) controls gr
 Production structured `agent_delivery.retention.*` logs report aggregate progress, removed bytes, bounded backlog samples, and skip or error reasons.
 Development or pprof diagnostics also expose `agent_delivery_retention_*` counters through `/debug/vars`.
 There is no production metrics endpoint. A bounded sample is not an exact database-wide total.
+Batch logs separate removed receipts from receipts kept as protected evidence, with a bounded reason for each.
 Unavailable backlog or age values use `-1`. These counters do not label session identities or contain payloads.
 
 ### Delivery retention upgrades and rollback
 
 After upgrade, the normal worker revisits eligible historical payloads in bounded
 batches using its persisted scan frontiers. No session reset or manual bookkeeping
-deletion is needed. Large backlogs take multiple passes; unresolved recovery evidence
-and canonical history remain protected.
+deletion is needed. Large backlogs take multiple passes and can take hours of
+background work; unresolved recovery evidence and canonical history remain protected.
 
 **Preserve a verified pre-pruning backup before the pruning upgrade.** Removed transport payloads cannot be restored within the live database.
 SQLite upgrade backups are verified when created and can be reused for 24 hours,
@@ -729,6 +730,7 @@ Logical removal makes database space reusable. It does not guarantee a smaller f
 SQLite file shrinkage uses the existing **Vacuum** action or verified offline [CLI compaction](cli.md#database-maintenance).
 PostgreSQL operators use normal vacuum or autovacuum for reusable space. The worker never runs `VACUUM FULL`.
 WAL, dead tuples, indexes, backups, and retained copies need separate capacity planning.
+Agent runtimes also compact a small, mostly empty delivery journal once while idle after they reopen it.
 Backups can still contain payload bytes removed from the live database.
 
 ## Database operation

@@ -98,11 +98,18 @@ func TestDeliveryRetentionControlProtectedBoundary(t *testing.T) {
 				protectRetentionControl(t, repo, events[4], guard)
 				result, err := repo.RunAgentDeliveryRetentionBatch(t.Context(), models.AgentDeliveryRetentionBatchOptions{})
 				require.NoError(t, err)
-				require.Equal(t, 4, result.EventRowsRetired)
+				// Only an unprojected event can still change, so only it stops expiry.
+				retired, retained, checkpoint, rows := len(events)-1, 1, len(events), 1
+				if guard == "unprojected" {
+					retired, retained, checkpoint, rows = 4, 0, 4, len(events)-4
+				}
+				require.Equal(t, retired, result.EventRowsRetired)
+				require.Equal(t, retained, result.EventRowsRetained.Total())
 				cursor, err := repo.GetAgentDeliveryCursor(t.Context(), events[0].StreamID)
 				require.NoError(t, err)
-				require.Equal(t, int64(4), cursor.RetiredSequence)
-				assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id=? AND sequence>=5", events[0].StreamID, len(events)-4)
+				require.Equal(t, int64(checkpoint), cursor.RetiredSequence)
+				assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id=? AND sequence>=5", events[0].StreamID, rows)
+				assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id=? AND sequence=5", events[0].StreamID, 1)
 			})
 		}
 	}

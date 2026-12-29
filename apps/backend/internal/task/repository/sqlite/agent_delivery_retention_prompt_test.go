@@ -157,7 +157,7 @@ func TestDeliveryRetentionTaskArchivedBlockKeepsPromptPayload(t *testing.T) {
 			if err != nil {
 				t.Fatalf("run retention event pass with task_archived block: %v", err)
 			}
-			if eventPass.Candidates != 1 || !eventPass.DiscoveryAdvanced || !eventPass.DiscoveryAfter.CompactionValid ||
+			if eventPass.Candidates != 1 || !eventPass.DiscoveryAdvanced || eventPass.EventRowsRetained.Terminal != 1 ||
 				eventPass.EventPayloadsPruned != 0 || eventPass.EventRowsRetired != 0 {
 				t.Fatalf("task_archived block did not protect terminal event during event pass: %+v", eventPass)
 			}
