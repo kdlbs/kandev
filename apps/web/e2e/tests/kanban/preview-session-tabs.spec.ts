@@ -1,3 +1,4 @@
+import { waitForActiveTaskSession } from "../../helpers/session-store";
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { waitForSessionDone } from "../../helpers/session";
@@ -421,6 +422,7 @@ test.describe("Preview session tab context menu", () => {
     await expect(tab).toContainText("Mock Fast · Renamed Preview Session");
     await testPage.screenshot({ path: test.info().outputPath("preview.png") });
     await testPage.goto(`/t/${task.id}`);
+    await waitForActiveTaskSession(testPage, task.id, sessionId);
     await expect(testPage.getByTestId(`session-tab-${sessionId}`)).toContainText(
       "Mock Fast · Renamed Preview Session",
     );

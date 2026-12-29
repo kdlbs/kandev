@@ -75,3 +75,8 @@ The linked design and the spawn binding test fixtures.
 
 The orchestrator and MCP handler packages passed. The primary session browser
 test passed 8 of 8 repeats on desktop.
+
+Follow-up verification split reviewer binding, parking cleanup and task
+publication into a helper that runs after the admission lock is released.
+The orchestrator complexity check and focused workflow session tests passed.
+The primary star survived a board update in both desktop repetitions.

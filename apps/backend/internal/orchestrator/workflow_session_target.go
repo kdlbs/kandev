@@ -366,21 +366,27 @@ func (s *Service) commitWorkflowSessionDestination(
 	if promoteErr != nil || !promoted {
 		return promoted, promoteErr
 	}
+	s.finishWorkflowSessionDestination(ctx, taskID, destination.ID, route, destinationParkingStamp)
+	return true, nil
+}
+
+func (s *Service) finishWorkflowSessionDestination(
+	ctx context.Context, taskID, destinationID string, route *models.WorkflowSessionRoute, parkingStamp string,
+) {
 	// Promotion is the workflow's explicit selection of this destination,
 	// whether the compatibility path has a route object or only a primary
 	// session. Clear the selected destination's current parking projection;
 	// the stamped stop-intent tombstone remains for delayed callbacks.
 	if route != nil {
-		s.bindWorkflowReviewReviewer(ctx, taskID, route.DestinationStepID, destination.ID)
+		s.bindWorkflowReviewReviewer(ctx, taskID, route.DestinationStepID, destinationID)
 	}
-	s.clearWorkflowParkingForExplicitExecution(ctx, destination.ID, destinationParkingStamp)
+	s.clearWorkflowParkingForExplicitExecution(ctx, destinationID, parkingStamp)
 	if task, err := s.repo.GetTask(ctx, taskID); err == nil && task != nil {
 		s.publishTaskUpdated(ctx, task)
 	} else if err != nil {
 		s.logger.Warn("failed to fetch task after workflow session route promotion",
 			zap.String("task_id", taskID), zap.Error(err))
 	}
-	return true, nil
 }
 
 func workflowParkingStamp(session *models.TaskSession) string {

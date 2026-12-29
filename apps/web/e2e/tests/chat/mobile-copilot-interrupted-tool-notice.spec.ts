@@ -79,7 +79,10 @@ test.describe("Copilot interrupted tool notice on mobile", () => {
       await backend.restart();
       const recovery = testPage.getByTestId("backend-reload-required-alert");
       await expect(recovery).toBeVisible({ timeout: 30_000 });
-      await recovery.getByRole("button", { name: "Reload page" }).tap();
+      await Promise.all([
+        testPage.waitForEvent("domcontentloaded"),
+        recovery.getByRole("button", { name: "Reload page" }).tap(),
+      ]);
       await expect(recovery).toBeHidden({ timeout: 30_000 });
       const session = new SessionPage(testPage);
       await session.waitForLoad();

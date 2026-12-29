@@ -127,15 +127,19 @@ test("keeps the last repository above outside files", async ({
     headBranch,
   });
   await expect.poll(() => apiClient.listTaskPRs(taskId)).toHaveLength(2);
-  await testPage.reload();
-  await session.waitForLoad();
-  await session.waitForChatIdle();
-  await setChangesPanelLayout(testPage, "tree");
+  // Reload can request the listing before the Changes tab is selected.
+  const openChanges = Promise.resolve().then(async () => {
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForChatIdle();
+    await setChangesPanelLayout(testPage, "tree");
+    await session.clickTab("Changes");
+  });
   const initialListing = watcher.waitForResponse("workspace.root_files.list", {
     requestWhere: (payload) => payload.session_id === sessionId,
+    timeoutAfter: openChanges,
   });
-  await session.clickTab("Changes");
-  await initialListing;
+  await Promise.all([openChanges, initialListing]);
 
   const panel = session.changes;
   const rootFiles = panel.getByTestId("changes-workspace-root-files");
