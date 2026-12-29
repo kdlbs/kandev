@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -384,14 +385,8 @@ func ssoProjectedRows(table string, data ssoTableData, columns []string, ignoreM
 		positions[index] = byName[column]
 	}
 	rows := make([][]ssoCellValue, 0, len(data.Rows))
-	metaKey, hasMetaKey := byName["key"]
 	for _, row := range data.Rows {
 		if ignoreMarkers && ssoIsSchemaVersionRow(table, data.Columns, row) {
-			continue
-		}
-		// The SQLite upgrade backup receipt identifies a local file and timestamp.
-		if ignoreMarkers && table == "kandev_meta" && hasMetaKey &&
-			row[metaKey] == (ssoCellValue{Kind: "string", Value: "pre_migration_backup"}) {
 			continue
 		}
 		projected := make([]ssoCellValue, len(positions))
@@ -402,6 +397,29 @@ func ssoProjectedRows(table string, data ssoTableData, columns []string, ignoreM
 	}
 	sort.Slice(rows, func(i, j int) bool { return ssoEncodedRowKey(rows[i]) < ssoEncodedRowKey(rows[j]) })
 	return rows
+}
+
+// Candidate startup can create a SQLite backup receipt tied to its local file
+// and timestamp. Restore and rollback comparisons use the original snapshots.
+func ssoSnapshotWithoutLocalBackupReceipt(snapshot *ssoSnapshot) *ssoSnapshot {
+	if snapshot.Engine != "sqlite" {
+		return snapshot
+	}
+	meta := snapshot.Tables["kandev_meta"]
+	key := slices.Index(meta.Columns, "key")
+	if key < 0 {
+		return snapshot
+	}
+	for index, row := range meta.Rows {
+		if row[key] == (ssoCellValue{Kind: "string", Value: "pre_migration_backup"}) {
+			comparison := *snapshot
+			comparison.Tables = maps.Clone(snapshot.Tables)
+			meta.Rows = slices.Delete(slices.Clone(meta.Rows), index, index+1)
+			comparison.Tables["kandev_meta"] = meta
+			return &comparison
+		}
+	}
+	return snapshot
 }
 
 func checkSSOMainlineBackfill(table string, historical, control ssoTableData) error {
@@ -675,20 +693,27 @@ func TestSSOUpgradeComparatorRejectsUnapprovedDifferences(t *testing.T) {
 		require.ErrorContains(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision), "original rows changed")
 	})
 	t.Run("local upgrade backup receipt", func(t *testing.T) {
-		historical, control := ssoComparisonFixture()
-		meta := control.Tables["kandev_meta"]
+		historical, _ := ssoComparisonFixture()
+		historical.Tables = map[string]ssoTableData{"kandev_meta": historical.Tables["kandev_meta"]}
+		withReceipt := cloneSSOSnapshot(historical)
+		meta := withReceipt.Tables["kandev_meta"]
 		meta.Rows = append(meta.Rows, []ssoCellValue{
 			{Kind: "string", Value: "pre_migration_backup"}, {Kind: "string", Value: "local receipt"},
 		})
-		control.Tables["kandev_meta"] = meta
-		require.NoError(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision))
-		withoutReceipt := meta
-		withoutReceipt.Rows = meta.Rows[:1]
-		require.ErrorContains(t, compareSSOTableWithAdditions("kandev_meta", withoutReceipt, meta, nil),
-			"original rows changed")
+		withReceipt.Tables["kandev_meta"] = meta
+		changedReceipt := cloneSSOSnapshot(withReceipt)
+		changedReceipt.Tables["kandev_meta"].Rows[1][1].Value = "changed receipt"
+		for _, pair := range [][2]*ssoSnapshot{
+			{historical, withReceipt}, {withReceipt, historical}, {withReceipt, changedReceipt},
+		} {
+			require.ErrorContains(t, compareSSOUpgradeSnapshots(pair[0], pair[1], "prior", "prior", nil, nil, nil),
+				"table kandev_meta original rows changed")
+		}
+		require.NoError(t, compareSSOUpgradeSnapshots(historical, ssoSnapshotWithoutLocalBackupReceipt(withReceipt),
+			"prior", "prior", nil, nil, nil))
 		meta.Rows[1][0].Value = "unrelated_key"
-		require.ErrorContains(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision),
-			"table kandev_meta original rows changed")
+		require.ErrorContains(t, compareSSOUpgradeSnapshots(historical, ssoSnapshotWithoutLocalBackupReceipt(withReceipt),
+			"prior", "prior", nil, nil, nil), "table kandev_meta original rows changed")
 	})
 	t.Run("startup row changes require matching boot counts", func(t *testing.T) {
 		historical, control := ssoComparisonFixture()
