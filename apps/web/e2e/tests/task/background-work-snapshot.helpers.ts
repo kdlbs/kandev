@@ -29,6 +29,8 @@ export async function expectLiveJobSurvivesSnapshot(
   const sessionId = await firstSessionId(apiClient, task.id);
   let startedReads = 0;
   let capturedReads = 0;
+  let heldReleased = false;
+  let extraHeldReads = 0;
   let snapshotsCaptured!: () => void;
   let releaseSnapshot!: () => void;
   const captured = new Promise<void>((resolve) => (snapshotsCaptured = resolve));
@@ -36,7 +38,11 @@ export async function expectLiveJobSurvivesSnapshot(
   await page.route(`**/api/v1/task-sessions/${sessionId}/background-work`, async (route) => {
     // A later read is newer than the job and may include it.
     startedReads += 1;
-    if (startedReads > INITIAL_READS) return route.continue();
+    if (startedReads > INITIAL_READS) {
+      // A read while the first two are held would supersede them and hide the ordering under test.
+      if (!heldReleased) extraHeldReads += 1;
+      return route.continue();
+    }
     const response = await route.fetch();
     expect((await response.json()).workloads).toEqual([]);
     capturedReads += 1;
@@ -64,6 +70,7 @@ export async function expectLiveJobSurvivesSnapshot(
     await expect(chip).toBeVisible();
     await expect(chip).toHaveAccessibleName(/Background Job/);
 
+    heldReleased = true;
     releaseSnapshot();
     // The store bridge observes the production HTTP publication settling, so
     // the assertion cannot pass before the stale response has been applied.
@@ -74,6 +81,7 @@ export async function expectLiveJobSurvivesSnapshot(
     }, sessionId);
     await expect(chip).toBeVisible();
     await expect(chip).toHaveAccessibleName(/Background Job/);
+    expect(extraHeldReads).toBe(0);
   } finally {
     releaseSnapshot();
   }
