@@ -183,6 +183,7 @@ Publishing docs or changing production contracts.
     "apps/backend/internal/agentctl/server/process/probe/resource_counters.go",
     "apps/backend/internal/agentctl/server/process/probe/resource_counters_linux.go",
     "apps/backend/internal/agentctl/server/process/probe/resource_counters_linux_test.go",
+    "apps/backend/internal/agentctl/server/process/probe/resource_counters_unix_tree_test.go",
     "apps/backend/internal/agentctl/server/process/probe/resource_counters_other.go",
     "apps/backend/internal/system/metrics/resource_counters.go",
     "apps/backend/internal/system/metrics/resource_rates.go",

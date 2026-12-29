@@ -69,6 +69,7 @@ Browser, task ranking and arbitrary host process inspection.
     "apps/backend/internal/agentctl/server/process/probe/resource_counters.go",
     "apps/backend/internal/agentctl/server/process/probe/resource_counters_linux.go",
     "apps/backend/internal/agentctl/server/process/probe/resource_counters_linux_test.go",
+    "apps/backend/internal/agentctl/server/process/probe/resource_counters_unix_tree_test.go",
     "apps/backend/internal/agentctl/server/process/probe/resource_counters_other.go",
     "apps/backend/internal/system/metrics/resource_counters.go",
     "apps/backend/internal/system/metrics/resource_rates.go",
@@ -168,3 +169,13 @@ sequential
 A macOS reader followed, using the same ownership and overhead rules. It joins the sysctl process table with `/bin/ps` for CPU time and resident memory, the approach the task manager plugin uses without cgo, and reports capacity from the CPU count and `hw.memsize`. Parsing and joining tests pass on Linux, and agentctl cross-builds and lints for Darwin. It has not run on a Mac. macOS reports no disk rates.
 
 Open: Windows has no reader and reports unavailable. The API test covers only the refused path. An agentctl started without an auth token refuses this endpoint.
+
+### macOS native contribution (2026-12-29)
+
+Tested PR head `b73a6a625a` on macOS 26.7.4 arm64. `go test -trimpath ./internal/agentctl/server/process/probe` passes natively, both before and after porting the Linux tree regression to a shared Linux/Darwin test. The regression proves root overhead, adoption of a separately grouped session-tagged child, exclusion/caching of a foreign session, and non-null CPU and positive resident-memory counters. It uses the test executable as its child and lets the process-table and ps caches expire before sampling.
+
+The original `/bin/sleep` fixture failed session-environment proof on this Mac: `HasSessionID` returned `process environment unavailable`, including outside the execution sandbox. A child of the Go test executable succeeds. Do not claim all detached executables are attributable through `kern.procargs2`; unreadable environments remain excluded. This fixture uses sibling process groups, not a real double-fork or nohup journey.
+
+A read-only ancestor inspection from this native Codex session confirmed the tool command runs in its own process group, distinct from the shared Codex/node/codex-acp group. Only executable basenames and process IDs/groups were inspected; no arguments or environment contents were published.
+
+Still open: real-agent process-group comparisons for other providers, a detached background job from a real session, and the live CPU/RAM rings and command popover with a busy command. The local UI capability check reports Chromium absent. These results do not complete order 01 or the Mac checklist.
