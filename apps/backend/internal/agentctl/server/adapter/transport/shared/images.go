@@ -88,7 +88,12 @@ func SplitMessageImages(event streams.AgentEvent) (streams.AgentEvent, []streams
 		message := event
 		message.Text, message.ReplaceMessageContent = "", false
 		message.ProtocolMessageID = imageID("message-image", event.SessionID+"\x00"+event.ProtocolMessageID, block)
-		message.ContentBlocks = []streams.ContentBlock{PrepareImage(block)}
+		// A block without inline data is a reference and passes through with its
+		// URI intact; only inline data is decoded and bounded.
+		if block.Type == imageBlockType && block.Data != "" {
+			block = PrepareImage(block)
+		}
+		message.ContentBlocks = []streams.ContentBlock{block}
 		messages = append(messages, message)
 	}
 	event.ContentBlocks = nil
@@ -175,15 +180,29 @@ func withoutPayloadImage(payload *streams.NormalizedPayload, data string) *strea
 		return payload
 	}
 	payload = payload.Snapshot()
-	payload.Generic().Output = withoutImageBytes(payload.Generic().Output, data)
+	payload.Generic().Output = withoutImageBytes(payload.Generic().Output, imagePayloadText(data))
 	return payload
 }
 
+// imagePayloadText reduces inline image data to its bare base64 characters, so
+// a data URL, wrapped lines or missing padding still match the same bytes.
+func imagePayloadText(value string) string {
+	if strings.HasPrefix(value, "data:") {
+		if _, encoded, found := strings.Cut(value, ";base64,"); found {
+			value = encoded
+		}
+	}
+	return strings.TrimRight(strings.Join(strings.Fields(value), ""), "=")
+}
+
+// withoutImageBytes replaces output that repeats the normalized image payload.
 func withoutImageBytes(value any, data string) any {
 	switch v := value.(type) {
 	case string:
-		if len(v) > 64 && strings.HasPrefix(data, v) {
-			return "[image content]"
+		if len(v) > 64 {
+			if candidate := imagePayloadText(v); len(candidate) > 64 && strings.HasPrefix(data, candidate) {
+				return "[image content]"
+			}
 		}
 	case map[string]any:
 		result := make(map[string]any, len(v))

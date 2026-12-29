@@ -81,3 +81,39 @@ func TestPrepareImageRejectsPixelBomb(t *testing.T) {
 	got := PrepareImage(streams.ContentBlock{Type: "image", Data: base64.StdEncoding.EncodeToString(data), MimeType: "image/png"})
 	require.Equal(t, streams.ContentBlock{Type: "image"}, got)
 }
+
+func TestSplitMessageImagesKeepsReferencesWithoutBytes(t *testing.T) {
+	reference := streams.ContentBlock{Type: "image", URI: "https://example.com/a.png"}
+	_, messages := SplitMessageImages(streams.AgentEvent{
+		Type: streams.EventTypeMessageChunk, SessionID: "native", ProtocolMessageID: "answer",
+		ContentBlocks: []streams.ContentBlock{reference},
+	})
+	require.Len(t, messages, 1)
+	require.Equal(t, []streams.ContentBlock{reference}, messages[0].ContentBlocks)
+}
+
+func TestWithoutPayloadImageMatchesEncodedForms(t *testing.T) {
+	pngBytes := encodePNG(t, image.NewRGBA(image.Rect(0, 0, 40, 40)))
+	plain := base64.StdEncoding.EncodeToString(pngBytes)
+	wrapped := plain[:40] + "\n" + plain[40:]
+	unpadded := base64.RawStdEncoding.EncodeToString(pngBytes)
+	for name, output := range map[string]string{
+		"plain":    plain,
+		"data url": "data:image/png;base64," + plain,
+		"wrapped":  wrapped,
+		"unpadded": unpadded,
+		"prefix":   plain[:len(plain)-16],
+	} {
+		t.Run(name, func(t *testing.T) {
+			payload := streams.NewGeneric("other", nil)
+			payload.Generic().Output = map[string]any{"result": output, "status": "completed"}
+			got := withoutPayloadImage(payload, plain).Generic().Output.(map[string]any)
+			require.Equal(t, "[image content]", got["result"])
+			require.Equal(t, "completed", got["status"])
+		})
+	}
+	payload := streams.NewGeneric("other", nil)
+	payload.Generic().Output = map[string]any{"result": "ordinary text output that is long enough to be checked against the image"}
+	got := withoutPayloadImage(payload, plain).Generic().Output.(map[string]any)
+	require.Equal(t, "ordinary text output that is long enough to be checked against the image", got["result"])
+}
