@@ -264,6 +264,10 @@ func Open(config Config) (journal *Journal, err error) {
 			_ = db.Close()
 			return nil, newOpenError(config.Path, config.OpenTimeout, time.Since(started), markerErr)
 		}
+		// An abandoned copy only uses space, so it must not prevent recovery.
+		if scratchErr := removeAbandonedReclaim(config.Path); scratchErr != nil {
+			RecordJournalError(classifyJournalError(scratchErr))
+		}
 	}
 	journal.refreshMetrics()
 	return journal, nil

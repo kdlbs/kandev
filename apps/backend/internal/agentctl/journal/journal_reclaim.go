@@ -53,14 +53,17 @@ type reclaimCandidate struct {
 	candidateSize int64
 }
 
+// discard removes the copy unless it replaced the source. The path can already
+// belong to a new owner, so only the file that this candidate still has open is
+// removed.
 func (c *reclaimCandidate) discard() {
-	if c == nil {
+	if c == nil || c.db == nil {
 		return
 	}
-	if c.db != nil {
-		_ = c.db.Close()
+	if current, err := os.Lstat(c.path); err == nil && os.SameFile(current, c.identity) {
+		_ = os.Remove(c.path)
 	}
-	_ = os.Remove(c.path)
+	_ = c.db.Close()
 }
 
 // LastTransactionID identifies the last committed change to the journal.
@@ -84,6 +87,27 @@ func lastTransactionID(db *bolt.DB) (int, error) {
 		return nil
 	})
 	return id, err
+}
+
+// reclaimPath names the only copy that the journal owner prepares. The owner
+// holds the journal lock from open to close, so a copy that exists when a new
+// owner takes the lock is always abandoned.
+func reclaimPath(path string) string { return path + ".reclaim" }
+
+// removeAbandonedReclaim deletes the copy of an owner that stopped before the
+// swap. The caller must hold the journal lock.
+func removeAbandonedReclaim(path string) error {
+	info, err := os.Lstat(reclaimPath(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return nil
+	}
+	return os.Remove(reclaimPath(path))
 }
 
 // ReclaimSmall rewrites a small journal that is mostly free pages. These files
@@ -147,7 +171,7 @@ func (j *Journal) prepareReclaim(ctx context.Context) (*reclaimCandidate, Reclai
 	}
 	candidate := &reclaimCandidate{
 		source: db, allocated: allocated,
-		path: fmt.Sprintf("%s.compact-%d", j.config.Path, time.Now().UnixNano()),
+		path: reclaimPath(j.config.Path),
 	}
 	if err := candidate.copySource(ctx, j.config.OpenTimeout); err != nil {
 		return candidate, "", err
@@ -159,7 +183,12 @@ func (j *Journal) prepareReclaim(ctx context.Context) (*reclaimCandidate, Reclai
 }
 
 func (c *reclaimCandidate) copySource(ctx context.Context, openTimeout time.Duration) error {
-	destination, identity, err := openDatabase(c.path, &bolt.Options{Timeout: openTimeout})
+	destination, identity, err := openDatabase(c.path, &bolt.Options{
+		Timeout: openTimeout,
+		OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
+			return os.OpenFile(name, flags|os.O_EXCL, mode)
+		},
+	})
 	if err != nil {
 		return fmt.Errorf("open reclaimed journal: %w", err)
 	}

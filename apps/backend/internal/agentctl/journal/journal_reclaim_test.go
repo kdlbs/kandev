@@ -85,11 +85,20 @@ func fileAllocation(t *testing.T, path string) int64 {
 	return allocated
 }
 
+func scratchFiles(t *testing.T, path string) []string {
+	t.Helper()
+	var scratch []string
+	for _, pattern := range []string{".compact-*", ".reclaim*"} {
+		matches, err := filepath.Glob(path + pattern)
+		require.NoError(t, err)
+		scratch = append(scratch, matches...)
+	}
+	return scratch
+}
+
 func requireNoScratch(t *testing.T, path string) {
 	t.Helper()
-	scratch, err := filepath.Glob(path + ".compact-*")
-	require.NoError(t, err)
-	require.Empty(t, scratch)
+	require.Empty(t, scratchFiles(t, path))
 }
 
 func TestSmallJournalReclamation(t *testing.T) {
@@ -266,19 +275,80 @@ func TestJournalReclamationCrash(t *testing.T) {
 		j, path := fragmentedJournal(t)
 		records, before := journalRecords(t, j), fileAllocation(t, path)
 		require.NoError(t, j.Close())
-		child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestJournalReclamationCrash$")
-		child.Env = append(os.Environ(), reclaimCrashPathEnv+"="+path, reclaimCrashPathEnv+"_SWAP="+swapped)
-		var output bytes.Buffer
-		child.Stdout, child.Stderr = &output, &output
-		require.Error(t, child.Run())
-		require.False(t, child.ProcessState.Exited(), output.String())
+		kills := 1
+		if swapped == "" {
+			kills = 3
+		}
+		for range kills {
+			child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestJournalReclamationCrash$")
+			child.Env = append(os.Environ(), reclaimCrashPathEnv+"="+path, reclaimCrashPathEnv+"_SWAP="+swapped)
+			var output bytes.Buffer
+			child.Stdout, child.Stderr = &output, &output
+			require.Error(t, child.Run())
+			require.False(t, child.ProcessState.Exited(), output.String())
+			if swapped == "" {
+				require.Len(t, scratchFiles(t, path), 1, "repeated kills must not add copies")
+			}
+		}
 
 		reopened, err := Open(Config{Path: path})
 		require.NoError(t, err)
 		require.Equal(t, records, journalRecords(t, reopened))
+		requireNoScratch(t, path)
 		if swapped != "" {
 			require.Less(t, fileAllocation(t, path), before)
 		}
 		require.NoError(t, reopened.Close())
 	}
+}
+
+// Only the journal owner may remove a copy, and only one that it can have made.
+func TestJournalReclamationKeepsLiveAndForeignFiles(t *testing.T) {
+	t.Run("copy of a live owner", func(t *testing.T) {
+		j, path := fragmentedJournal(t)
+		candidate, _, err := j.prepareReclaim(t.Context())
+		require.NoError(t, err)
+		defer candidate.discard()
+		_, err = Open(Config{Path: path, OpenTimeout: 20 * time.Millisecond})
+		require.ErrorIs(t, err, bolt.ErrTimeout)
+		result, err := j.swapReclaimed(t.Context(), candidate)
+		require.NoError(t, err)
+		require.Equal(t, ReclaimCompacted, result.Outcome)
+	})
+
+	t.Run("copy of the next owner", func(t *testing.T) {
+		j, path := fragmentedJournal(t)
+		late, _, err := j.prepareReclaim(t.Context())
+		require.NoError(t, err)
+		require.NoError(t, j.Close())
+		next, err := Open(Config{Path: path})
+		require.NoError(t, err)
+		defer func() { _ = next.Close() }()
+		candidate, _, err := next.prepareReclaim(t.Context())
+		require.NoError(t, err)
+		late.discard()
+		result, err := next.swapReclaimed(t.Context(), candidate)
+		require.NoError(t, err)
+		require.Equal(t, ReclaimCompacted, result.Outcome)
+	})
+
+	t.Run("foreign files", func(t *testing.T) {
+		j, path := fragmentedJournal(t)
+		require.NoError(t, j.Close())
+		foreign := filepath.Join(t.TempDir(), "foreign")
+		require.NoError(t, os.WriteFile(foreign, []byte("keep"), 0o600))
+		require.NoError(t, os.Symlink(foreign, reclaimPath(path)))
+		require.NoError(t, os.WriteFile(path+".compact-1", []byte("keep"), 0o600))
+		reopened, err := Open(Config{Path: path})
+		require.NoError(t, err)
+		result, err := reopened.ReclaimSmall(t.Context())
+		require.ErrorIs(t, err, os.ErrExist)
+		require.Equal(t, ReclaimFailed, result.Outcome)
+		require.NoError(t, reopened.Close())
+		for _, name := range []string{foreign, reclaimPath(path), path + ".compact-1"} {
+			content, err := os.ReadFile(name)
+			require.NoError(t, err)
+			require.Equal(t, "keep", string(content))
+		}
+	})
 }
