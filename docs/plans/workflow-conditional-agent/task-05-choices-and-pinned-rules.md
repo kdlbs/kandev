@@ -363,6 +363,57 @@ Task 04.
     "sha256": {
       "~/.cache/kdev-control/runs/conditional-review/work/pr/e2e-initial": "983dfbd9897385b733bc1ae1acb3395245fa1a58480bc7e8abb89733d4f3b6a9"
     }
+  },
+  {
+    "id": "choice-over-rule",
+    "attempt": 3,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "e927fb155f4af4f8668783be35f5443ceff88839fcf74a07ffb8ee1dcae5937b",
+    "observed": "A picked agent won over a matching rule. The rule won over a creation-time replacement and after a reset. The preview named the rule profile as the baseline.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/orchestrator",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/packages"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/orchestrator": "a4413b134aa1a1f69fbb61c61f68f20eadd39bae86315488fe2faf3311f90ef9",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/packages": "897cd9dd8a37c27e59ab188be664a935361742646ec67d9f92778a86d2dff25a"
+    }
+  },
+  {
+    "id": "pinned-rules",
+    "attempt": 3,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "e927fb155f4af4f8668783be35f5443ceff88839fcf74a07ffb8ee1dcae5937b",
+    "observed": "Capture stored the rules once, on SQLite and PostgreSQL. Edited, removed and added rules left a pinned task unchanged; a step added later and an unpinned task used live rules.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/repository",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/orchestrator",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/vitest"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/repository": "fd332604e59497ba3915284d8856ab5b995273edf0298b83a4e80b54658fc5d1",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/orchestrator": "a4413b134aa1a1f69fbb61c61f68f20eadd39bae86315488fe2faf3311f90ef9",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/vitest": "a50401e7115d5094296059928eb69eae48a5f5d1bbb80df791756496d4fd6460"
+    }
+  },
+  {
+    "id": "pinned-choice-journey",
+    "attempt": 3,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "e927fb155f4af4f8668783be35f5443ceff88839fcf74a07ffb8ee1dcae5937b",
+    "observed": "After the workflow rule was removed, the preview still named the recorded reviewer. Moving with another agent picked ran the review prompt in that agent and left the other session untouched. Agents were mock binaries.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-initial"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-initial": "afe4d9c74d8a2955781139ae044904689ea745c8a98bfa4e177559f63054f8b3"
+    }
   }
 ]
 ```

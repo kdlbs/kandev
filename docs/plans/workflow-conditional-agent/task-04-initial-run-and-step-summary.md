@@ -650,6 +650,117 @@ Tasks 01 to 03.
         "visual": "The rule, its controls and the removal button are visible without horizontal overflow."
       }
     }
+  },
+  {
+    "id": "first-run-recorded",
+    "attempt": 4,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "ab0149178ad7dafc8bc2ea47e72fbf0e68f167b240796a15953bbab075c61f13",
+    "observed": "Through all four RUNNING writers, on SQLite and PostgreSQL, only the first workflow agent that ran was recorded, once, with its step. Pre-upgrade tasks and an unresolvable family stayed unknown.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/repository"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/repository": "fd332604e59497ba3915284d8856ab5b995273edf0298b83a4e80b54658fc5d1"
+    }
+  },
+  {
+    "id": "cross-workflow-agreement",
+    "attempt": 4,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "ab0149178ad7dafc8bc2ea47e72fbf0e68f167b240796a15953bbab075c61f13",
+    "observed": "Preview, preflight and entry chose the rule profile for a step in another workflow. Preflight rejected it once deleted.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/orchestrator"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/orchestrator": "a4413b134aa1a1f69fbb61c61f68f20eadd39bae86315488fe2faf3311f90ef9"
+    }
+  },
+  {
+    "id": "opened-not-run-journey",
+    "attempt": 4,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "ab0149178ad7dafc8bc2ea47e72fbf0e68f167b240796a15953bbab075c61f13",
+    "observed": "The reviewer opposed the agent that ran, not the one opened in Backlog. A move to another workflow previewed and used the same reviewer. Agents were mock binaries.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-initial"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-initial": "afe4d9c74d8a2955781139ae044904689ea745c8a98bfa4e177559f63054f8b3"
+    }
+  },
+  {
+    "id": "customized-settings",
+    "attempt": 4,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "ab0149178ad7dafc8bc2ea47e72fbf0e68f167b240796a15953bbab075c61f13",
+    "observed": "Component tests named each visible customization, opened and focused its group on selection, and showed the reason for each conflict.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/vitest"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/vitest": "a50401e7115d5094296059928eb69eae48a5f5d1bbb80df791756496d4fd6460"
+    }
+  },
+  {
+    "id": "step-summary-journey",
+    "attempt": 4,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "ab0149178ad7dafc8bc2ea47e72fbf0e68f167b240796a15953bbab075c61f13",
+    "observed": "The collapsed panel listed the override, plan mode and task limit. Selecting a setting and the summary opened the group. Phone checks confirmed touch size and no overflow.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-desktop",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-phone"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-desktop": "ba18642fc9c6ff2f73e4195ec70e69f7eef43de836746f7ca9d8fc912de54a09",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-phone": "05bd18ce0b1d4586341e7ffa33f82ff16324a3a5c2f83fd263f047ac4bd86164",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-summary.png": "679299590b7a6e4732beeea4cca6312262d1d5a6e0ca69e2b6702b1898188d21",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-summary.png": "74c57f53dd464f32df99f1675d277c7f4efa5e70a6306ededd6377c74670a721",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-rules.png": "c81ebed0bf77bc0ce29961e5d6c97ccf1917ae792f910068f3ca8d35a44bd9ad",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-rules.png": "5592ec044b5baa2999c72dd34071c28c76aeb013ebcf3432142d3fd333a89903"
+    },
+    "review": {
+      "desktop/summary": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-summary.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The override and customized settings can be read without opening a group.",
+        "visual_verdict": "pass",
+        "visual": "The summary is legible; on phones the override value stacks under its agent."
+      },
+      "phone/summary": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-summary.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The override and customized settings can be read without opening a group.",
+        "visual_verdict": "pass",
+        "visual": "The summary is legible; on phones the override value stacks under its agent."
+      },
+      "desktop/rules": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-rules.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The condition and target sit directly under the fallback.",
+        "visual_verdict": "pass",
+        "visual": "The rule, its controls and the removal button are visible without horizontal overflow."
+      },
+      "phone/rules": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-rules.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The condition and target sit directly under the fallback.",
+        "visual_verdict": "pass",
+        "visual": "The rule, its controls and the removal button are visible without horizontal overflow."
+      }
+    }
   }
 ]
 ```

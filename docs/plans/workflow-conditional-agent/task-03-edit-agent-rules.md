@@ -855,6 +855,115 @@ Task 01 before starting. Task 02 before completion, so documentation covers impo
         "visual": "The fallback and saved selection are legible together."
       }
     }
+  },
+  {
+    "id": "edit-rules",
+    "attempt": 6,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "d2044c9931384307152897e38639547da8114833930b665aadc69525b040d83a",
+    "observed": "Editor tests covered duplicate prevention and unavailable choices. Browser runs saved, reopened and removed a rule with pointer and touch input.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/vitest",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-desktop",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-phone"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/vitest": "a50401e7115d5094296059928eb69eae48a5f5d1bbb80df791756496d4fd6460",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-desktop": "ba18642fc9c6ff2f73e4195ec70e69f7eef43de836746f7ca9d8fc912de54a09",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-phone": "05bd18ce0b1d4586341e7ffa33f82ff16324a3a5c2f83fd263f047ac4bd86164",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-rules.png": "c81ebed0bf77bc0ce29961e5d6c97ccf1917ae792f910068f3ca8d35a44bd9ad",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-rules.png": "5592ec044b5baa2999c72dd34071c28c76aeb013ebcf3432142d3fd333a89903"
+    },
+    "review": {
+      "desktop/rules": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-rules.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The condition and target sit directly under the fallback.",
+        "visual_verdict": "pass",
+        "visual": "The rule, its controls and the removal button are visible without horizontal overflow."
+      },
+      "phone/rules": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-rules.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The condition and target sit directly under the fallback.",
+        "visual_verdict": "pass",
+        "visual": "The rule, its controls and the removal button are visible without horizontal overflow."
+      }
+    }
+  },
+  {
+    "id": "conflicts-read-only",
+    "attempt": 6,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "d2044c9931384307152897e38639547da8114833930b665aadc69525b040d83a",
+    "observed": "Component checks covered incompatible and read-only settings. The browser picker showed session choices disabled with the reason above them.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/vitest",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-desktop",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-phone"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/vitest": "a50401e7115d5094296059928eb69eae48a5f5d1bbb80df791756496d4fd6460",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-desktop": "ba18642fc9c6ff2f73e4195ec70e69f7eef43de836746f7ca9d8fc912de54a09",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-phone": "05bd18ce0b1d4586341e7ffa33f82ff16324a3a5c2f83fd263f047ac4bd86164",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-conflict.png": "469c4f459da0040ba09ab661563a413bc8718a622d11c9b7dfa7a53550dcd9fc",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-conflict.png": "a33cc7a72c86c5f21b9cfffd7d06dff6152cba15d6b7ae2740bfe5e952d3841c"
+    },
+    "review": {
+      "desktop/conflict": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-conflict.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing picker states why its session options are unavailable.",
+        "visual_verdict": "pass",
+        "visual": "Disabled session options are visually distinct from selectable profiles."
+      },
+      "phone/conflict": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-conflict.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing picker states why its session options are unavailable.",
+        "visual_verdict": "pass",
+        "visual": "Disabled session options are visually distinct from selectable profiles."
+      }
+    }
+  },
+  {
+    "id": "adversarial-review-journey",
+    "attempt": 6,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "d2044c9931384307152897e38639547da8114833930b665aadc69525b040d83a",
+    "observed": "On both projects the mock task started with A, the preview API predicted B, and review used a distinct B session. Returning selected A. After removal the next task used only A.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-desktop",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-phone"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-desktop": "ba18642fc9c6ff2f73e4195ec70e69f7eef43de836746f7ca9d8fc912de54a09",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-phone": "05bd18ce0b1d4586341e7ffa33f82ff16324a3a5c2f83fd263f047ac4bd86164",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-journey.png": "5f40f06cdabee364d3033819838780b89cf777be69638e9f23f58c771c884122",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-journey.png": "c1dac603fcb5555837b9c78eec6d0be5d37b63b7c2f32c3ec64754fcbb750bb7"
+    },
+    "review": {
+      "desktop/journey": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-journey.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved rule remains editable in the same step panel.",
+        "visual_verdict": "pass",
+        "visual": "The fallback and saved selection are legible together."
+      },
+      "phone/journey": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-journey.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The saved rule remains editable in the same step panel.",
+        "visual_verdict": "pass",
+        "visual": "The fallback and saved selection are legible together."
+      }
+    }
   }
 ]
 ```

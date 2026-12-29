@@ -637,6 +637,109 @@ Task 01.
       "~/.cache/kdev-control/runs/conditional-review/work/rebase/repository": "d0c138f7753b2b688cf95e2683f1ce135417d482a9ec5b28b9740aa21dca4038",
       "~/.cache/kdev-control/runs/conditional-review/work/rebase/orchestrator": "d9db998c6d17007bb7301b3d2901daea9f96674df3b17b8a60f57f102f4f19de"
     }
+  },
+  {
+    "id": "round-trip",
+    "attempt": 5,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "2fcb1dc1fbf6756f5d2507221e50414e6cbfa299cb65dcd1208670045c8bb633",
+    "observed": "Version 5 exported descriptors without local IDs. The validation tests rejected old versions with rules and missing descriptors.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/packages"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/packages": "897cd9dd8a37c27e59ab188be664a935361742646ec67d9f92778a86d2dff25a"
+    }
+  },
+  {
+    "id": "import-unmatched",
+    "attempt": 5,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "2fcb1dc1fbf6756f5d2507221e50414e6cbfa299cb65dcd1208670045c8bb633",
+    "observed": "Import kept the locally matched rule. The unmatched family and step appeared in a warning on desktop and phone.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/packages",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/vitest",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-desktop",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-phone"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/packages": "897cd9dd8a37c27e59ab188be664a935361742646ec67d9f92778a86d2dff25a",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/vitest": "a50401e7115d5094296059928eb69eae48a5f5d1bbb80df791756496d4fd6460",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-desktop": "ba18642fc9c6ff2f73e4195ec70e69f7eef43de836746f7ca9d8fc912de54a09",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/e2e-phone": "05bd18ce0b1d4586341e7ffa33f82ff16324a3a5c2f83fd263f047ac4bd86164",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-import-warning.png": "eafb3f46a9ee1063ad0b281eaeed548bad5158563605c0ffe373faf7536df5ed",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-import-warning.png": "d3d65d6d952ab54d6711326abd5bf6ec07cc4e9fa259356af0f9d8666112ddff"
+    },
+    "review": {
+      "desktop/import-warning": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/desktop-import-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One warning names the family, the step and the next action.",
+        "visual_verdict": "pass",
+        "visual": "The text wraps inside the warning and stays readable."
+      },
+      "phone/import-warning": {
+        "capture": "~/.cache/kdev-control/runs/conditional-review/work/pr2/shots/phone-import-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One warning names the family, the step and the next action.",
+        "visual_verdict": "pass",
+        "visual": "The text wraps inside the warning and stays readable."
+      }
+    }
+  },
+  {
+    "id": "sync-safe-failure",
+    "attempt": 5,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "2fcb1dc1fbf6756f5d2507221e50414e6cbfa299cb65dcd1208670045c8bb633",
+    "observed": "An ambiguous binding produced a warning and left the description unchanged. A retry with both bindings available stored both local IDs.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/packages"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/packages": "897cd9dd8a37c27e59ab188be664a935361742646ec67d9f92778a86d2dff25a"
+    }
+  },
+  {
+    "id": "clone-transfer",
+    "attempt": 5,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "2fcb1dc1fbf6756f5d2507221e50414e6cbfa299cb65dcd1208670045c8bb633",
+    "observed": "Clone and transfer tests checked profile admission on rule references and preserved allowed references.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/packages",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/repository"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/packages": "897cd9dd8a37c27e59ab188be664a935361742646ec67d9f92778a86d2dff25a",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/repository": "fd332604e59497ba3915284d8856ab5b995273edf0298b83a4e80b54658fc5d1"
+    }
+  },
+  {
+    "id": "transfer-first-step",
+    "attempt": 5,
+    "resolution": "Rechecked after rebasing onto newer dependency-launch and pull-limit changes.",
+    "revision": "91382c1f19d8dde3727706ed353d52f14d5866b8",
+    "digest": "2fcb1dc1fbf6756f5d2507221e50414e6cbfa299cb65dcd1208670045c8bb633",
+    "observed": "Transfer remapped the recorded step and retained the session and family. Resolver tests separately checked the start-step exemption.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/repository",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/orchestrator"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/repository": "fd332604e59497ba3915284d8856ab5b995273edf0298b83a4e80b54658fc5d1",
+      "~/.cache/kdev-control/runs/conditional-review/work/pr2/orchestrator": "a4413b134aa1a1f69fbb61c61f68f20eadd39bae86315488fe2faf3311f90ef9"
+    }
   }
 ]
 ```
