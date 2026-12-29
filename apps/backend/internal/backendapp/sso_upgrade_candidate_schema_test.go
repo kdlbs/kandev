@@ -54,17 +54,36 @@ var ssoCandidateFeatureColumns = map[string]map[string]ssoColumnExpectation{
 	"task_message_send_operations": {
 		"requested_workflow_message": {Type: "text", Nullable: false, Default: "''", HasDefault: true},
 	},
+	"task_session_background_runs": {
+		"command_wait_json": {Type: "text", Nullable: true},
+	},
+	"usage_projection_generations": {
+		"selection_version": {Type: "integer", Default: "0", HasDefault: true},
+	},
+}
+
+var ssoCandidateFeatureIndexes = map[string]ssoIndexSchema{
+	"task_step_transitions": {
+		Name:       "idx_task_step_transitions_session",
+		Definition: "CREATE INDEX idx_task_step_transitions_session ON task_step_transitions(session_id) WHERE session_id IS NOT NULL",
+		Partial:    true,
+	},
+	"usage_canonical_facts": {
+		Name:       "idx_usage_canonical_task",
+		Definition: "CREATE INDEX idx_usage_canonical_task ON usage_canonical_facts(scope_id, generation, task_id, coverage_start, fact_key)",
+	},
 }
 
 func compareSSOCandidateIndexSet(table string, expected, actual []ssoIndexSchema) error {
-	const transitionIndex = "idx_task_step_transitions_session"
-	if table == "task_step_transitions" && !slices.ContainsFunc(expected, func(index ssoIndexSchema) bool {
-		return index.Name == transitionIndex
+	if addition, ok := ssoCandidateFeatureIndexes[table]; ok && !slices.ContainsFunc(expected, func(index ssoIndexSchema) bool {
+		return index.Name == addition.Name
 	}) {
 		for _, index := range actual {
-			if index.Name == transitionIndex && index.Partial && !index.Unique &&
-				strings.Join(strings.Fields(index.Definition), " ") ==
-					"CREATE INDEX idx_task_step_transitions_session ON task_step_transitions(session_id) WHERE session_id IS NOT NULL" {
+			normalized := index
+			normalized.Definition = strings.Join(strings.Fields(index.Definition), " ")
+			normalized.Definition = strings.Replace(normalized.Definition,
+				" ON public."+table+" USING btree (", " ON "+table+"(", 1)
+			if normalized == addition {
 				expected = append(slices.Clone(expected), index)
 				break
 			}
@@ -83,6 +102,17 @@ func TestSSOUpgradeCandidateTransitionIndex(t *testing.T) {
 	index.Definition = strings.ReplaceAll(index.Definition, "session_id", "task_id")
 	require.ErrorContains(t, compareSSOCandidateIndexSet("task_step_transitions", nil, []ssoIndexSchema{index}),
 		"unexpected index idx_task_step_transitions_session")
+}
+
+func TestSSOUpgradeCandidateUsageIndex(t *testing.T) {
+	index := ssoIndexSchema{
+		Name:       "idx_usage_canonical_task",
+		Definition: "CREATE INDEX idx_usage_canonical_task ON public.usage_canonical_facts USING btree (scope_id, generation, task_id, coverage_start, fact_key)",
+	}
+	require.NoError(t, compareSSOCandidateIndexSet("usage_canonical_facts", nil, []ssoIndexSchema{index}))
+	index.Definition = strings.ReplaceAll(index.Definition, "task_id", "subject_id")
+	require.ErrorContains(t, compareSSOCandidateIndexSet("usage_canonical_facts", nil, []ssoIndexSchema{index}),
+		"unexpected index idx_usage_canonical_task")
 }
 
 func ssoCandidateFeatureAdditions(

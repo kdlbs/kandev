@@ -5,6 +5,7 @@ export type SelectorFieldStyle = {
   borderWidth: number;
   borderStyle: string;
   borderAlpha: number;
+  insetOutlineAlpha: number;
   backgroundColor: string;
   backgroundAlpha: number;
   boxShadow: string;
@@ -102,15 +103,17 @@ export class ChangeWorkflowPage {
         canvas.width = 1;
         canvas.height = 1;
         const context = canvas.getContext("2d");
-        if (!context) return 0;
+        if (!context || !CSS.supports("color", color)) return 0;
         context.fillStyle = color;
         context.fillRect(0, 0, 1, 1);
         return context.getImageData(0, 0, 1, 1).data[3] ?? 0;
       };
+      const insetOutlineColor = style.boxShadow.match(/^(.+?) 0px 0px 0px 1px inset(?:,|$)/)?.[1];
       return {
         borderWidth: Number.parseFloat(style.borderTopWidth),
         borderStyle: style.borderTopStyle,
         borderAlpha: alpha(style.borderTopColor),
+        insetOutlineAlpha: insetOutlineColor ? alpha(insetOutlineColor) : 0,
         backgroundColor: style.backgroundColor,
         backgroundAlpha: alpha(style.backgroundColor),
         boxShadow: style.boxShadow,
@@ -123,9 +126,15 @@ export class ChangeWorkflowPage {
   }
 
   expectVisibleSelectorField(style: SelectorFieldStyle, label: string, opaqueBackground = true) {
-    expect(style.borderWidth, `${label} should render a field border`).toBeGreaterThanOrEqual(1);
-    expect(style.borderStyle, `${label} border style`).toBe("solid");
-    expect(style.borderAlpha, `${label} border should be visible`).toBeGreaterThan(0);
+    if (this.mobile) {
+      expect(style.insetOutlineAlpha, `${label} inset outline should be visible`).toBeGreaterThan(
+        0,
+      );
+    } else {
+      expect(style.borderWidth, `${label} should render a field border`).toBeGreaterThanOrEqual(1);
+      expect(style.borderStyle, `${label} border style`).toBe("solid");
+      expect(style.borderAlpha, `${label} border should be visible`).toBeGreaterThan(0);
+    }
     expect(style.backgroundAlpha, `${label} should paint an input surface`).toBeGreaterThan(0);
     if (opaqueBackground) {
       expect(style.backgroundAlpha, `${label} should paint an opaque input surface`).toBe(255);

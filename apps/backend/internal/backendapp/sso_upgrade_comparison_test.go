@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -255,9 +256,8 @@ func compareSSOUpgradeSnapshots(
 	return nil
 }
 
-// compareSSOComparisonTable ignores only the outer kandev_meta version marker
-// row, whose two values are validated explicitly by the caller before this
-// row comparison. Auth and orgunit marker rows stay strict unless a dedicated
+// compareSSOComparisonTable compares kandev_meta after the caller validates the
+// version marker. Auth and orgunit marker rows stay strict unless a dedicated
 // upgrade comparator validates both marker values first.
 func compareSSOComparisonTable(
 	name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation,
@@ -274,7 +274,7 @@ func compareSSOTableWithAdditions(name string, expected, actual ssoTableData, ad
 
 // compareSSOTableWithAdditionsIgnoringSchemaMarkers is reserved for upgrade
 // comparisons that explicitly validate both marker values. Strict rollback
-// comparisons use compareSSOTableWithAdditions so a removed marker row fails.
+// comparisons use compareSSOTableWithAdditions to preserve every metadata row.
 func compareSSOTableWithAdditionsIgnoringSchemaMarkers(
 	name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation,
 ) error {
@@ -397,6 +397,29 @@ func ssoProjectedRows(table string, data ssoTableData, columns []string, ignoreM
 	}
 	sort.Slice(rows, func(i, j int) bool { return ssoEncodedRowKey(rows[i]) < ssoEncodedRowKey(rows[j]) })
 	return rows
+}
+
+// Candidate startup can create a SQLite backup receipt tied to its local file
+// and timestamp. Restore and rollback comparisons use the original snapshots.
+func ssoSnapshotWithoutLocalBackupReceipt(snapshot *ssoSnapshot) *ssoSnapshot {
+	if snapshot.Engine != "sqlite" {
+		return snapshot
+	}
+	meta := snapshot.Tables["kandev_meta"]
+	key := slices.Index(meta.Columns, "key")
+	if key < 0 {
+		return snapshot
+	}
+	for index, row := range meta.Rows {
+		if row[key] == (ssoCellValue{Kind: "string", Value: "pre_migration_backup"}) {
+			comparison := *snapshot
+			comparison.Tables = maps.Clone(snapshot.Tables)
+			meta.Rows = slices.Delete(slices.Clone(meta.Rows), index, index+1)
+			comparison.Tables["kandev_meta"] = meta
+			return &comparison
+		}
+	}
+	return snapshot
 }
 
 func checkSSOMainlineBackfill(table string, historical, control ssoTableData) error {
@@ -668,6 +691,29 @@ func TestSSOUpgradeComparatorRejectsUnapprovedDifferences(t *testing.T) {
 		historical, control := ssoComparisonFixture()
 		control.Tables["tasks"] = appendColumn(control.Tables["tasks"], "title", ssoCellValue{Kind: "string", Value: "changed"})
 		require.ErrorContains(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision), "original rows changed")
+	})
+	t.Run("local upgrade backup receipt", func(t *testing.T) {
+		historical, _ := ssoComparisonFixture()
+		historical.Tables = map[string]ssoTableData{"kandev_meta": historical.Tables["kandev_meta"]}
+		withReceipt := cloneSSOSnapshot(historical)
+		meta := withReceipt.Tables["kandev_meta"]
+		meta.Rows = append(meta.Rows, []ssoCellValue{
+			{Kind: "string", Value: "pre_migration_backup"}, {Kind: "string", Value: "local receipt"},
+		})
+		withReceipt.Tables["kandev_meta"] = meta
+		changedReceipt := cloneSSOSnapshot(withReceipt)
+		changedReceipt.Tables["kandev_meta"].Rows[1][1].Value = "changed receipt"
+		for _, pair := range [][2]*ssoSnapshot{
+			{historical, withReceipt}, {withReceipt, historical}, {withReceipt, changedReceipt},
+		} {
+			require.ErrorContains(t, compareSSOUpgradeSnapshots(pair[0], pair[1], "prior", "prior", nil, nil, nil),
+				"table kandev_meta original rows changed")
+		}
+		require.NoError(t, compareSSOUpgradeSnapshots(historical, ssoSnapshotWithoutLocalBackupReceipt(withReceipt),
+			"prior", "prior", nil, nil, nil))
+		meta.Rows[1][0].Value = "unrelated_key"
+		require.ErrorContains(t, compareSSOUpgradeSnapshots(historical, ssoSnapshotWithoutLocalBackupReceipt(withReceipt),
+			"prior", "prior", nil, nil, nil), "table kandev_meta original rows changed")
 	})
 	t.Run("startup row changes require matching boot counts", func(t *testing.T) {
 		historical, control := ssoComparisonFixture()
