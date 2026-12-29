@@ -411,6 +411,7 @@
   "sendInput": "Send",
   "inputPlaceholder": "Input...",
   "earlierOutputTruncated": "Earlier output truncated",
+  "newerOutputPaused": "New output is paused. Turn auto-scroll on to see it.",
   "noBackgroundWork": "No background work observed",
   "noActiveBackgroundWork": "No active background work.",
   "noBackgroundWorkHistory": "No background work history.",

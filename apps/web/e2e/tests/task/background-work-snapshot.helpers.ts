@@ -7,6 +7,9 @@ import { watchWs } from "../../helpers/causal-waits";
 import { firstSessionId } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 
+/** The hook reads once on mount and again when its live subscription is ready. */
+const INITIAL_READS = 2;
+
 export async function expectLiveJobSurvivesSnapshot(
   page: Page,
   apiClient: ApiClient,
@@ -24,14 +27,20 @@ export async function expectLiveJobSurvivesSnapshot(
     },
   );
   const sessionId = await firstSessionId(apiClient, task.id);
-  let snapshotStarted!: () => void;
+  let startedReads = 0;
+  let capturedReads = 0;
+  let snapshotsCaptured!: () => void;
   let releaseSnapshot!: () => void;
-  const started = new Promise<void>((resolve) => (snapshotStarted = resolve));
+  const captured = new Promise<void>((resolve) => (snapshotsCaptured = resolve));
   const released = new Promise<void>((resolve) => (releaseSnapshot = resolve));
   await page.route(`**/api/v1/task-sessions/${sessionId}/background-work`, async (route) => {
+    // A later read is newer than the job and may include it.
+    startedReads += 1;
+    if (startedReads > INITIAL_READS) return route.continue();
     const response = await route.fetch();
     expect((await response.json()).workloads).toEqual([]);
-    snapshotStarted();
+    capturedReads += 1;
+    if (capturedReads === INITIAL_READS) snapshotsCaptured();
     await released;
     await route.fulfill({ response });
   });
@@ -39,7 +48,8 @@ export async function expectLiveJobSurvivesSnapshot(
   try {
     await page.goto(`/t/${task.id}`);
     await new SessionPage(page).waitForLoad();
-    await started;
+    // Recording the job earlier would let the second read already include it.
+    await captured;
     const update = ws.waitForEvent("session.background_work.updated");
     await apiClient.recordBackgroundWorkload(sessionId, {
       work_id: "snapshot-race-job",
