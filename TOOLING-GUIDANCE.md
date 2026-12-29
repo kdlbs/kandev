@@ -9,6 +9,15 @@
 - E2E: run `pnpm e2e:run` or guarded `pnpm e2e:raw` from `apps/web`. Do not override worker limits or overlap full suites. The `containers` project requires `KANDEV_E2E_CONTAINERS=1` and a Docker daemon. See `apps/web/e2e/README.md`.
 - Repository: `https://github.com/kdlbs/kandev`. Container image: `ghcr.io/kdlbs/kandev`.
 
+### Temporary files
+
+Put test runs, logs, screenshots, build copies and experiments in
+`$KANDEV_TASK_ARTIFACTS_DIR/runs/` when it is set, otherwise in
+`~/.cache/kdev-control/runs/`. Kandev removes the task folder on archive and
+delete, so put anything worth keeping in the pull request or repository. Use
+one folder per run. When the run ends, pass or fail, delete its builds, working
+copies and test instances, and keep logs and screenshots.
+
 ### Worktrees
 
 A fresh worktree does not share `apps/node_modules/`. Run `pnpm install --frozen-lockfile` from `apps/` before pnpm commands or commits. Missing dependencies also break the commit hook.

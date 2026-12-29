@@ -12,6 +12,8 @@ import (
 const (
 	OwnershipMarkerFilename = ".kandev-workspace.json"
 	quarantineManifestName  = ".kandev-quarantine.json"
+	// TaskArtifactsDirName holds disposable task output inside a task root.
+	TaskArtifactsDirName = ".kandev-artifacts"
 )
 
 func WriteOwnershipMarker(root string, marker OwnershipMarker) error {

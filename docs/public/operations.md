@@ -523,6 +523,12 @@ claim ownership of arbitrary files in the shared temporary directory. On Unix, k
 service temp path short enough for local Unix-domain socket paths; an excessively long path can
 exceed the platform socket-address limit.
 
+Tasks on the worktree executor also get `KANDEV_TASK_ARTIFACTS_DIR`, the `.kandev-artifacts` folder
+in the task directory beside its checkouts. It is opt-in: only tools that read the variable write
+there, and temporary-directory settings stay as above. Archiving removes it with the task directory.
+Deleting the task removes this folder and leaves your other files beside the checkouts. Choosing to
+keep workspace files, or a workspace that another task still uses, preserves it.
+
 Persistent Go build caching is separate: Go's default `GOCACHE` is not derived from `TMPDIR`, and
 Kandev injects its managed Go-cache location only when that opt-in Storage setting is enabled. If
 Kandev cannot prepare that cache for a host-local execution, the agent still starts without the

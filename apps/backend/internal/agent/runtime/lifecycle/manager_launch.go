@@ -2940,6 +2940,9 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		// state; otherwise standalone receives the repository path (or an empty
 		// path) that was present before preparation completed.
 		reqWithWorktree.WorkspacePath = workspacePath
+		// The environment was finalized before the worktree existed, so the
+		// artifact folder is set here from the prepared path.
+		setTaskArtifactsEnv(reqWithWorktree.Env, reqWithWorktree.ExecutorType, workspacePath)
 		if prepResult.WorktreePath != "" {
 			metadata := make(map[string]interface{}, len(reqWithWorktree.Metadata)+1)
 			maps.Copy(metadata, reqWithWorktree.Metadata)
