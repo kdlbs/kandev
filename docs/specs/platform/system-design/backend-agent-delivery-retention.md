@@ -21,6 +21,8 @@ Contiguous checkpoints replace permanent generic receipts; parent delivery bound
 
 [Payload proof](backend-agent-delivery-retention-payloads.md) and
 [control eligibility](delivery-stream-storage.md).
+On adoption, [automatic reclamation](automatic-delivery-reclamation.md) replaces
+the contiguous-eligibility rule for receipts.
 
 ## Requirement mapping
 
@@ -289,6 +291,7 @@ Offline dry-run supplements logs and database tooling. Journal metric producers 
 | `agent_delivery_retention_bytes_total` | Logically removed bytes; category `inbox`, `prompt` |
 | `agent_delivery_retention_batches_total` | Batches; result `committed`, `busy`, `deadline`, `error` |
 | `agent_delivery_retention_skipped_total` | Candidates; reason `unprojected`, `unsettled`, `claim`, `recovery`, `unknown`, `oversized` |
+| `agent_delivery_retention_retained_total` | Receipts kept past the checkpoint; reason `terminal`, `permission`, `unsupported`, `submission`, `effect`, `accounting`, `oversize` |
 | `agent_delivery_retention_errors_total` | Errors; reason `lock`, `storage`, `hash`, `schema`, `format` |
 | `agent_delivery_retention_backlog_rows` | Periodically bounded/estimated eligible backlog; -1 if unavailable, with sample-limit indicator |
 | `agent_delivery_retention_oldest_eligible_age_seconds` | Age; -1 if unavailable |
