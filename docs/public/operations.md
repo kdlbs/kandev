@@ -578,9 +578,9 @@ of Office run history retention and is unavailable on non-SQLite engines.
 
 The top of the page shows the database size, the backup size and **Details**.
 Select the backup size to open **Data & Logs > Backups**. Backups and recovery
-copies are separate and cleanup never deletes backups; automatic snapshots have
-separate retention that keeps the two newest and prunes older automatic files
-after a successful snapshot. **Details** shows when sizes were measured,
+copies are separate and cleanup never deletes backups; upgrade and pre-reset
+snapshots share a two-file automatic retention pool, while maintenance snapshots
+use their own retention. **Details** shows when sizes were measured,
 reusable space, recovery copies, growth between two comparable daily samples,
 the database driver, path, WAL, schema version, logical totals and source
 status. When logical totals are stale or unavailable, use **Retry measurement**
@@ -695,8 +695,18 @@ deletion is needed. Large backlogs take multiple passes; unresolved recovery evi
 and canonical history remain protected.
 
 **Preserve a verified pre-pruning backup before the pruning upgrade.** Removed transport payloads cannot be restored within the live database.
-SQLite version changes create a consistent page-copy snapshot before migration and verify its integrity. Backup copying does not rebuild the database or reclaim free pages; explicit physical compaction remains separate.
-Automatic rotation retains only the newest two snapshots. Copy the verified pre-pruning snapshot outside that directory.
+SQLite upgrade backups are verified when created and can be reused for 24 hours,
+even after the live database changes. The selected snapshot can be nearly 24
+hours old when an upgrade starts. Restoring it discards all database changes
+since it was created, including changes accepted after the upgrade. Take a
+manual backup before a risky upgrade. For the retention rollout, create and
+verify a separate snapshot of the exact pre-pruning database state; the
+automatic upgrade backup does not guarantee that point. Backup copying does
+not rebuild the database or reclaim free pages; explicit physical compaction
+remains separate.
+Upgrade and pre-reset snapshots share the newest-two automatic retention pool.
+Maintenance snapshots use a separate prefix and retention policy. Copy the
+verified pre-pruning snapshot outside the backup directory.
 PostgreSQL has no automatic upgrade snapshot. Create a `pg_dump` before the upgrade and verify restoration into an isolated database.
 
 The rollout uses two releases. Release N provides format-1 readers, writers, checkpoints, and deletion fences without a collector.
@@ -839,7 +849,7 @@ pg_dump --host "$PGHOST" --port "${PGPORT:-5432}" \
 
 Some releases perform a one-time schema cutover that rewrites ownership tables and drops legacy schema (for example the task-worktree ownership normalization). Before such an upgrade:
 
-1. Take and **verify** a backup. For PostgreSQL use the pattern above. For SQLite, create a manual snapshot from **Settings > System > Data & Logs > Backups** (or `sqlite3` `VACUUM INTO`) and verify it: the automatic pre-migration snapshot is taken during startup of the new binary, so it cannot be verified before the upgrade starts.
+1. Take and **verify** a backup. For PostgreSQL use the pattern above. For SQLite, create a manual snapshot from **Settings > System > Data & Logs > Backups** (or `sqlite3` `VACUUM INTO`) and verify it. The automatic pre-migration snapshot is selected during startup and may reuse a snapshot from the previous 24 hours; create a manual snapshot to set a fresh restore point before a risky upgrade.
 2. Stop all backend writers during the cutover. Do not run a mixed-version fleet across the upgrade; the migration takes a database advisory lock and aborts on lock timeout without changing the schema or data.
 3. Let exactly one schema initializer run and reach a healthy state before starting additional instances.
 
@@ -871,9 +881,10 @@ completion.
 To upgrade safely:
 
 1. Take and verify a SQLite backup as described above (manual snapshot from
-   **Settings > System > Data & Logs > Backups**, or `sqlite3` `VACUUM INTO`); the automatic
-   pre-migration snapshot is taken during the new binary's startup, so it
-   cannot be verified beforehand.
+   **Settings > System > Data & Logs > Backups**, or `sqlite3` `VACUUM INTO`).
+   The automatic pre-migration snapshot is selected during startup and may
+   reuse a snapshot from the previous 24 hours; create a manual snapshot for a
+   fresh restore point before a risky upgrade.
 2. Stop all backend writers before starting the new binary; do not run a
    mixed-version fleet across the upgrade.
 3. Start exactly one instance of the new binary and let it reach a healthy
@@ -912,7 +923,7 @@ Open **Settings > System > Data & Logs > Backups**.
 6. Separately preserve unpushed Git work, executor/provider state, service configuration, and required CLI login files.
 7. Restore into an isolated instance and verify tasks, workflows, secrets, repository references, and canvas releases before calling the backup tested.
 
-Manual snapshots are never automatically pruned. When the recorded Kandev application version changes, or when a legacy database has user tables but no stored application-version metadata, Kandev takes a pre-migration `kandev-<stored-version-or-pre-meta>-<timestamp>.db` before repository schema initialization. Snapshot failure aborts SQLite startup, so keep the backup directory writable and leave enough free space. Kandev then attempts to retain the two newest `kandev-*.db` files, but pruning is best-effort and a failed delete does not abort startup. That two-file retention applies to automatic files, including older `kandev-pre-reset-*` snapshots; it does not apply to `manual-*` files. Monitor and delete obsolete manual files yourself.
+Manual snapshots are never automatically pruned. When the recorded Kandev application version changes, or when a legacy database has user tables but no stored application-version metadata, Kandev selects a pre-migration `kandev-<stored-version-or-pre-meta>-<timestamp>.db` before repository schema initialization. If a valid automatic snapshot was completed in the previous 24 hours, Kandev reuses it without changing its age or contents. Restoring it later discards all changes made since the original snapshot, including work accepted after the upgrade; create and verify a manual snapshot before a risky upgrade to set a fresh restore point. If a new snapshot cannot be created or verified, SQLite startup stops, so keep the backup directory writable and leave enough free space. Kandev then attempts to retain the two newest automatic `kandev-*.db` upgrade and pre-reset files, but pruning is best-effort and a failed delete does not abort startup. A missing file invalidates its database's reuse receipt and causes a new snapshot on its next upgrade. Maintenance snapshots use their own prefix and retention policy. The two-file pool does not apply to `manual-*` files; monitor and delete obsolete manual files yourself.
 
 For a cold copy of the complete default Kandev home on a user-service installation:
 

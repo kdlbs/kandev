@@ -71,13 +71,22 @@ func provideSQLite(ctx context.Context, cfg *config.Config, log *logger.Logger, 
 	}
 	reader := sqlx.NewDb(readerConn, "sqlite3")
 
-	pool := db.NewPool(writer, reader)
+	var sourceHandle *os.File
+	pool := db.NewPoolWithCloseHook(writer, reader, func() error {
+		if sourceHandle == nil {
+			return nil
+		}
+		closeErr := sourceHandle.Close()
+		sourceHandle = nil
+		return closeErr
+	})
+	closePool := pool.Close
 
 	// --- meta + backup window ---
 	// Runs before any repository touches the DB so the snapshot is a clean
 	// pre-migration image.
 	if err := ensureMetaTable(writer); err != nil {
-		_ = pool.Close()
+		_ = closePool()
 		return nil, nil, fmt.Errorf("ensure meta table: %w", err)
 	}
 
@@ -88,12 +97,12 @@ func provideSQLite(ctx context.Context, cfg *config.Config, log *logger.Logger, 
 	// would matter most.
 	storedVersion, err := readKey(writer, "kandev_version")
 	if err != nil {
-		_ = pool.Close()
+		_ = closePool()
 		return nil, nil, fmt.Errorf("read kandev_version: %w", err)
 	}
 	userTables, err := hasUserTables(writer)
 	if err != nil {
-		_ = pool.Close()
+		_ = closePool()
 		return nil, nil, fmt.Errorf("inspect user tables: %w", err)
 	}
 
@@ -103,29 +112,11 @@ func provideSQLite(ctx context.Context, cfg *config.Config, log *logger.Logger, 
 	SweepStaleBootStaging(backupDir, log)
 
 	if shouldBackup(storedVersion, version, userTables) {
-		startup.SetPhase(ctx, startup.BackingUpDatabase)
-		started := time.Now()
-		if err := os.MkdirAll(backupDir, 0o755); err != nil {
-			_ = pool.Close()
-			return nil, nil, fmt.Errorf("create backup dir: %w", err)
-		}
-		startup.BeginStep(ctx, startup.StepDatabaseBackup)
-		path, size, err := createPreMigrationBackup(ctx, writer, backupDir, storedVersion)
-		startup.EndStep(ctx, startup.StepDatabaseBackup)
+		sourceHandle, err = ensurePreMigrationBackup(ctx, writer, dbPath, backupDir, storedVersion, version, log)
 		if err != nil {
-			_ = pool.Close()
+			_ = closePool()
 			return nil, nil, err
 		}
-		if log != nil {
-			log.Info("pre-migration backup taken",
-				zap.String("from_version", fallback(storedVersion, "pre-meta")),
-				zap.String("to_version", version),
-				zap.String("path", path),
-				zap.Int64("size_bytes", size),
-				zap.Duration("duration", time.Since(started)),
-			)
-		}
-		_ = pruneBackups(backupDir, 2)
 	} else if storedVersion == "" && !userTables {
 		// Fresh DB - record first-boot timestamp.
 		_ = writeKey(writer, "schema_initialized_at", time.Now().UTC().Format(time.RFC3339))
@@ -142,42 +133,74 @@ func provideSQLite(ctx context.Context, cfg *config.Config, log *logger.Logger, 
 		// Run PRAGMA optimize before closing to update query planner
 		// statistics for tables that need it.
 		_, _ = writer.Exec("PRAGMA optimize")
-		return pool.Close()
+		return closePool()
 	}
 	return pool, cleanup, nil
 }
 
-func createPreMigrationBackup(ctx context.Context, writer *sqlx.DB, backupDir, storedVersion string) (string, int64, error) {
-	path := snapshotPath(backupDir, storedVersion)
+func createPreMigrationBackup(ctx context.Context, writer *sqlx.DB, dbPath, backupDir, storedVersion string) (preMigrationBackupResult, error) {
+	result := preMigrationBackupResult{path: snapshotPath(backupDir, storedVersion)}
 	stagingDir, err := os.MkdirTemp(backupDir, bootStagingDirPrefix+"*")
 	if err != nil {
-		return "", 0, fmt.Errorf("create private backup staging directory: %w", err)
+		return result, fmt.Errorf("create private backup staging directory: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(stagingDir) }()
 
-	stagedPath := filepath.Join(stagingDir, filepath.Base(path))
+	pageSize, compare, err := prepareSQLiteBackupComparison(ctx, writer, dbPath)
+	if err != nil {
+		return result, fmt.Errorf("prepare pre-migration backup verification: %w", err)
+	}
+	stagedPath := filepath.Join(stagingDir, filepath.Base(result.path))
 	stopTracking := trackBackupProgress(ctx, stagedPath)
-	size, err := CopySQLiteSnapshotContext(ctx, writer, stagedPath)
+	copyStarted := time.Now()
+	result.size, err = CopySQLiteSnapshotContext(ctx, writer, stagedPath)
+	result.copyDuration = time.Since(copyStarted)
 	stopTracking()
 	if err != nil {
-		return "", 0, fmt.Errorf("pre-migration backup failed: %w", err)
+		return result, fmt.Errorf("pre-migration backup failed: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
-		return "", 0, fmt.Errorf("startup canceled after pre-migration backup: %w", err)
+		return result, fmt.Errorf("startup canceled after pre-migration backup: %w", err)
 	}
 	if err := os.Chmod(stagedPath, 0o600); err != nil {
-		return "", 0, fmt.Errorf("protect staged pre-migration backup: %w", err)
+		return result, fmt.Errorf("protect staged pre-migration backup: %w", err)
 	}
-	if _, err := inspectSQLiteCandidate(stagedPath); err != nil {
-		return "", 0, fmt.Errorf("validate staged pre-migration backup: %w", err)
+	result.verification = "integrity_check"
+	if compare {
+		result.verification = "compare"
+	}
+	result.sourceHandle, result.verifyDuration, err = verifyAndInstallPreMigrationBackup(ctx, dbPath, stagedPath, result.path, pageSize, compare)
+	if err != nil {
+		return result, fmt.Errorf("verify staged pre-migration backup: %w", err)
+	}
+	return result, nil
+}
+
+func verifyAndInstallPreMigrationBackup(ctx context.Context, sourcePath, stagedPath, publishedPath string, pageSize int, compare bool) (*os.File, time.Duration, error) {
+	started := time.Now()
+	var sourceHandle *os.File
+	var err error
+	if compare {
+		sourceHandle, err = compareSQLiteCopy(ctx, sourcePath, stagedPath, pageSize)
+	}
+	if err == nil {
+		if compare {
+			_, err = inspectSQLiteCandidateLightweight(stagedPath)
+		} else {
+			_, err = inspectSQLiteCandidate(stagedPath)
+		}
+	}
+	verifyDuration := time.Since(started)
+	if err != nil {
+		return sourceHandle, verifyDuration, err
 	}
 	if err := ctx.Err(); err != nil {
-		return "", 0, fmt.Errorf("startup canceled before installing pre-migration backup: %w", err)
+		return sourceHandle, verifyDuration, fmt.Errorf("startup canceled before installing pre-migration backup: %w", err)
 	}
-	if err := installStagedSQLite(stagedPath, path); err != nil {
-		return "", 0, fmt.Errorf("install pre-migration backup: %w", err)
+	if err := installStagedSQLite(stagedPath, publishedPath); err != nil {
+		return sourceHandle, verifyDuration, fmt.Errorf("install pre-migration backup: %w", err)
 	}
-	return path, size, nil
+	return sourceHandle, verifyDuration, nil
 }
 
 // backupProgressTickInterval is how often trackBackupProgress stats the

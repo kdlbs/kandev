@@ -53,6 +53,7 @@ type restartMockAgentctlServer struct {
 	updateStreamCount  int
 	updateStreams      []*websocket.Conn
 	wsActions          []string
+	resetCWD           string
 	setModelIDs        []string
 	setModeIDs         []string
 	setOptions         []restartConfigOption
@@ -649,6 +650,13 @@ func (m *restartMockAgentctlServer) recordWS(message ws.Message) {
 	m.wsActions = append(m.wsActions, message.Action)
 	m.timeline = append(m.timeline, "ws:"+message.Action)
 	switch message.Action {
+	case "agent.session.reset":
+		var payload struct {
+			CWD string `json:"cwd"`
+		}
+		if err := json.Unmarshal(message.Payload, &payload); err == nil {
+			m.resetCWD = payload.CWD
+		}
 	case "agent.session.set_model":
 		var payload struct {
 			ModelID string `json:"model_id"`

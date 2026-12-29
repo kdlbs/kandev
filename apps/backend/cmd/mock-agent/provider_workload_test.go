@@ -47,6 +47,16 @@ func TestProviderWorkloadWaitsForRelease(t *testing.T) {
 }
 
 func TestMockAgentSessionLoadFlags(t *testing.T) {
+	t.Setenv("E2E_MOCK_AGENT_DISABLE_SESSION_LOAD", "")
+	t.Setenv("E2E_MOCK_AGENT_LOAD_ONLY", "")
+	if mockResumeCapability() == nil {
+		t.Fatal("live sessions should support in-place resume by default")
+	}
+	t.Setenv("E2E_MOCK_AGENT_LOAD_ONLY", "true")
+	if mockResumeCapability() != nil || !mockAgentLoadSessionEnabled() {
+		t.Fatal("load-only profiles should advertise only session/load")
+	}
+	t.Setenv("E2E_MOCK_AGENT_LOAD_ONLY", "")
 	t.Setenv("E2E_MOCK_AGENT_CONNECT_DURING_LOAD", "")
 	if !mockAgentConnectDuringLoad() {
 		t.Fatal("load-time connection should remain enabled by default")
@@ -56,7 +66,7 @@ func TestMockAgentSessionLoadFlags(t *testing.T) {
 		t.Fatal("load-time connection should be disabled by the false flag")
 	}
 	t.Setenv("E2E_MOCK_AGENT_DISABLE_SESSION_LOAD", "true")
-	if mockAgentLoadSessionEnabled() {
-		t.Fatal("session/load should be disabled by the test flag")
+	if mockAgentLoadSessionEnabled() || mockResumeCapability() != nil {
+		t.Fatal("the test flag should disable both restore methods")
 	}
 }

@@ -3,18 +3,20 @@ package persistence
 import (
 	"context"
 	"errors"
-	"github.com/kandev/kandev/internal/db"
 	"os"
 	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/kandev/kandev/internal/db"
 )
 
 // @covers AC-PLATFORM-SQLITE-SNAPSHOT-001.1
 func TestPreMigrationBackupCopiesWithoutRebuilding(t *testing.T) {
 	dir := t.TempDir()
-	src := fileSQLiteDB(t, filepath.Join(dir, "source.db"))
+	sourcePath := filepath.Join(dir, "source.db")
+	src := fileSQLiteDB(t, sourcePath)
 	src.MustExec(`PRAGMA journal_mode=WAL`)
 	src.MustExec(`CREATE TABLE items (id INTEGER PRIMARY KEY, value BLOB)`)
 	src.MustExec(`INSERT INTO items VALUES (1, zeroblob(1048576)), (2, 'keep')`)
@@ -26,10 +28,19 @@ func TestPreMigrationBackupCopiesWithoutRebuilding(t *testing.T) {
 	if free == 0 {
 		t.Fatal("fixture has no free pages")
 	}
-	path, _, err := createPreMigrationBackup(context.Background(), src, dir, "old")
+	backup, err := createPreMigrationBackup(context.Background(), src, sourcePath, dir, "old")
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := src.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if backup.sourceHandle != nil {
+		if err := backup.sourceHandle.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := backup.path
 	copyDB := fileSQLiteDB(t, "file:"+db.EscapeSQLiteURIPath(filepath.ToSlash(path)))
 	var copiedFree int
 	if err := copyDB.Get(&copiedFree, `PRAGMA freelist_count`); err != nil {

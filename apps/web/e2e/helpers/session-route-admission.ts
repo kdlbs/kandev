@@ -263,7 +263,7 @@ async function holdTaskIdentityDispatch(page: Page, taskId: string) {
     release: () => gate.resolve(),
     dispose: async () => {
       gate.resolve();
-      while (running.size) await Promise.all([...running]);
+      while (running.size) await Promise.all(running);
       await page.unroute(pattern, handler);
     },
   };
@@ -352,6 +352,7 @@ async function selectConversationAcrossMove(
       await page.getByTestId(`workflow-step-${destination.name}`).hover();
       if (entry.outcome === "skip") {
         await page.getByTestId("workflow-step-move-options-trigger").click();
+        await page.getByTestId("workflow-move-more-options").click();
         await page.getByTestId("workflow-move-skip-step-prompt").check();
       }
       await page.getByTestId("workflow-step-move-here").click();

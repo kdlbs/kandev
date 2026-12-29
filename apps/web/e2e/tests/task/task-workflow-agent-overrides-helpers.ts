@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { getMockAgent } from "../../helpers/agent-fixtures";
@@ -199,6 +199,14 @@ export async function waitForWorkflowMoveLifecycle(apiClient: ApiClient, taskId:
       { timeout: 60_000, message: `task ${taskId} did not finish its workflow move lifecycle` },
     )
     .toBe("idle");
+}
+
+export async function expectPreviewModel(surface: Locator, model: string, touch = false) {
+  const preview = surface.getByTestId("workflow-move-preview");
+  const toggle = preview.getByTestId("workflow-move-preview-details-toggle");
+  if (touch) await toggle.tap();
+  else await toggle.click();
+  await expect(preview.getByTestId("workflow-move-preview-details")).toContainText(model);
 }
 
 export async function previewWorkflowMove(

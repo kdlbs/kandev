@@ -202,6 +202,7 @@ func (a *mockAgent) Initialize(ctx context.Context, req acp.InitializeRequest) (
 			},
 			McpCapabilities: acp.McpCapabilities{Sse: true},
 			SessionCapabilities: acp.SessionCapabilities{
+				Resume:                mockResumeCapability(),
 				AdditionalDirectories: &acp.SessionAdditionalDirectoriesCapabilities{},
 				Close:                 &acp.SessionCloseCapabilities{},
 			},
@@ -953,10 +954,31 @@ func (a *mockAgent) ListSessions(_ context.Context, _ acp.ListSessionsRequest) (
 	return acp.ListSessionsResponse{}, nil
 }
 
-// ResumeSession is not supported by the mock; LoadSession is used instead.
+func mockResumeCapability() *acp.SessionResumeCapabilities {
+	if !mockAgentLoadSessionEnabled() || os.Getenv("E2E_MOCK_AGENT_LOAD_ONLY") == "true" {
+		return nil
+	}
+	return &acp.SessionResumeCapabilities{}
+}
+
+// ResumeSession refreshes the endpoints of a live conversation without replay.
+// A new process has no live conversation and needs the adapter's session/load fallback.
 func (a *mockAgent) ResumeSession(_ context.Context, req acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
 	a.recordPromptSuggestionRequest(req.SessionId, req.Meta)
-	return acp.ResumeSessionResponse{}, nil
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.sessions[req.SessionId] {
+		return acp.ResumeSessionResponse{}, acp.NewMethodNotFound(acp.AgentMethodSessionResume)
+	}
+	a.sessionMCPServers[req.SessionId] = registerACPMcpServers(req.McpServers)
+	mode := a.sessionModes[req.SessionId]
+	if mode == "" {
+		mode = mockDefaultMode
+	}
+	return acp.ResumeSessionResponse{
+		ConfigOptions: cloneSessionConfigOptions(a.sessionConfig[req.SessionId]),
+		Modes:         mockSessionModes(mode),
+	}, nil
 }
 
 // emitAvailableCommandsOnce sends the available commands list once per session.

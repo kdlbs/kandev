@@ -116,18 +116,16 @@ func TestFactoryReset_Confirmed_RunsFullSequence(t *testing.T) {
 	}
 }
 
-// TestFactoryReset_DeletesDeliveryLedgerActivationKeys covers
-// docs/specs/task-delivery-ledger/spec.md, "Reset parity": an activated
-// database resets with both telemetry.*.activated_at keys absent from
-// kandev_meta afterward, while the table itself (and unrelated keys) are
-// kept.
-func TestFactoryReset_DeletesDeliveryLedgerActivationKeys(t *testing.T) {
+// TestFactoryReset_DeletesActivationKeysAndUpgradeBackupReceipt verifies reset
+// removes metadata tied to user data while retaining the metadata table.
+func TestFactoryReset_DeletesActivationKeysAndUpgradeBackupReceipt(t *testing.T) {
 	svc, tracker, _, _ := newTestService(t)
 
 	if _, err := svc.pool.Writer().Exec(`
 		INSERT OR REPLACE INTO kandev_meta (key, value) VALUES
 			('telemetry.delivery_ledger.activated_at', '2026-08-01T00:00:00Z'),
-			('telemetry.run_outcome.activated_at', '2026-08-01T00:00:00Z')
+			('telemetry.run_outcome.activated_at', '2026-08-01T00:00:00Z'),
+			('pre_migration_backup', '{"file_name":"kandev-pre-meta-20260801T000000Z.db","size_bytes":1024,"completed_at":"2026-08-01T00:00:00Z"}')
 	`); err != nil {
 		t.Fatalf("seed activation keys: %v", err)
 	}
@@ -144,12 +142,12 @@ func TestFactoryReset_DeletesDeliveryLedgerActivationKeys(t *testing.T) {
 	var count int
 	if err := svc.pool.Reader().QueryRow(`
 		SELECT COUNT(*) FROM kandev_meta
-		WHERE key IN ('telemetry.delivery_ledger.activated_at', 'telemetry.run_outcome.activated_at')
+		WHERE key IN ('telemetry.delivery_ledger.activated_at', 'telemetry.run_outcome.activated_at', 'pre_migration_backup')
 	`).Scan(&count); err != nil {
-		t.Fatalf("query kandev_meta: %v", err)
+		t.Fatalf("query reset metadata keys: %v", err)
 	}
 	if count != 0 {
-		t.Errorf("activation keys remaining = %d, want 0", count)
+		t.Errorf("reset metadata keys remaining = %d, want 0", count)
 	}
 
 	// kandev_meta itself, and its unrelated keys, must survive the reset.

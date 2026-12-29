@@ -2963,8 +2963,10 @@ function useNativeScrollPolicy(
     hasUnreadDivider: params.hasUnreadDivider,
     isProgrammaticScrollLocked: options.isProgrammaticScrollLocked,
     initialPlacementPending: options.initialPlacementPending,
-    motionEnabled: options.motionEnabled,
-    motionBlocked: params.messagesLoading || params.historyRefreshPending || params.isLoadingMore,
+    // A placed transcript can receive missed messages before refresh settles.
+    // Follow those rows before paint while initial placement still owns new visits.
+    motionEnabled: options.motionEnabled && !params.historyRefreshPending,
+    motionBlocked: params.messagesLoading || params.isLoadingMore,
     onUserScrollIntent: options.onUserScrollIntent,
     isInternalScroll,
   });

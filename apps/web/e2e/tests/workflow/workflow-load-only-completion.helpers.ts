@@ -195,6 +195,7 @@ export async function startLoadOnlyMoveScenario(
     "Load-only workflow completion task",
     setup.profileA.id,
     {
+      description: 'e2e:message("Backlog conversation established")',
       workflow_id: setup.workflow.id,
       workflow_step_id: setup.backlog.id,
       repository_ids: [seedData.repositoryId],
@@ -205,6 +206,14 @@ export async function startLoadOnlyMoveScenario(
     task.id,
     setup.profileA.id,
   );
+  // Review reuses this conversation. Finish the Backlog turn before parking it.
+  await waitForAgentMarker(apiClient, initialSessionId, "Backlog conversation established");
+  await expect
+    .poll(async () => {
+      const { turns } = await apiClient.listSessionTurns(initialSessionId);
+      return turns.length > 0 && turns.every((turn) => Boolean(turn.completed_at));
+    })
+    .toBe(true);
   await apiClient.moveTask(task.id, setup.workflow.id, setup.plan.id);
   const ownerSessionId = await waitForProfileSessionCreated(
     apiClient,

@@ -290,7 +290,7 @@ Cancellation policy is deliberately narrow: it is evaluated only for the visible
 
 </details>
 
-On manual steps, answer questions in the current conversation and move the task when ready. Kandev refreshes the step instructions when a managed agent receives a prompt. During review, the implementation session can handle repairs while the reviewer retains responsibility for completion. PR, approval and child events can still move a task independently.
+You can ask the agent to work in any step, including asking it to implement during Analysis. Kandev refreshes progression guidance when a managed agent receives a prompt. In a manual step, you move the task when ready. During review, the implementation session can handle repairs while the reviewer retains responsibility for completion. PR, approval and child events can still move a task independently.
 
 ## Safe authoring pattern
 

@@ -45,6 +45,17 @@ const (
 	staleBootStagingAge = 6 * time.Hour
 )
 
+// sqliteDatabaseID identifies the configured database path without exposing it
+// in backup filenames. A moved or renamed database starts a new backup lineage.
+func sqliteDatabaseID(dbPath string) (string, error) {
+	absolutePath, err := filepath.Abs(dbPath)
+	if err != nil {
+		return "", fmt.Errorf("resolve SQLite database path: %w", err)
+	}
+	digest := sha256.Sum256([]byte(filepath.Clean(absolutePath)))
+	return hex.EncodeToString(digest[:]), nil
+}
+
 // snapshotPath returns the absolute path for a new backup file.
 // fromVersion defaults to "pre-meta" when empty.
 func snapshotPath(backupDir, fromVersion string) string {
@@ -219,20 +230,34 @@ func CopySQLiteSnapshotContext(ctx context.Context, source *sqlx.DB, path string
 	return info.Size(), nil
 }
 
-// PruneBackups is the exported alias of pruneBackups, intended for callers
-// outside this package (e.g. internal/system/backups retention tests) that
-// need to verify the auto-snapshot retention policy without copy-pasting
-// the implementation.
+// PruneBackups applies shared retention to upgrade and pre-reset backups.
+// Maintenance backups use their own prefix-specific retention.
 func PruneBackups(dir string, keep int) error {
 	return pruneBackups(dir, keep)
 }
 
-// pruneBackups retains only the keep newest backup files (sorted by mtime)
-// inside dir, deleting everything older. Files are matched by the
-// "kandev-*.db" glob pattern. Non-matching files in the directory are not
-// touched. Errors on individual deletes are silently ignored so a stale
-// permission issue on one file does not block the rest.
+// PruneBackupsWithPrefix removes the oldest matching Kandev backups beyond
+// keep while leaving backup files owned by other maintenance flows untouched.
+func PruneBackupsWithPrefix(dir, prefix string, keep int) error {
+	if !strings.HasPrefix(prefix, "kandev-") || !strings.HasSuffix(prefix, "-") {
+		return fmt.Errorf("invalid backup filename prefix %q", prefix)
+	}
+	return pruneBackupsWithPrefix(dir, keep, prefix)
+}
+
+// pruneBackups retains the keep newest upgrade and pre-reset files, ordered by
+// mtime. Maintenance files use their own prefix-specific retention. Errors on
+// individual deletes are silently ignored so a stale permission issue on one
+// file does not block the rest.
 func pruneBackups(dir string, keep int) error {
+	return pruneBackupsWithPrefixExcluding(dir, keep, "kandev-", "kandev-pre-maintenance-")
+}
+
+func pruneBackupsWithPrefix(dir string, keep int, prefix string) error {
+	return pruneBackupsWithPrefixExcluding(dir, keep, prefix, "")
+}
+
+func pruneBackupsWithPrefixExcluding(dir string, keep int, prefix, excludedPrefix string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return fmt.Errorf("read backup dir %s: %w", dir, err)
@@ -247,7 +272,9 @@ func pruneBackups(dir string, keep int) error {
 		if e.IsDir() {
 			continue
 		}
-		if !strings.HasPrefix(e.Name(), "kandev-") || !strings.HasSuffix(e.Name(), ".db") {
+		if !strings.HasPrefix(e.Name(), prefix) ||
+			(excludedPrefix != "" && strings.HasPrefix(e.Name(), excludedPrefix)) ||
+			!strings.HasSuffix(e.Name(), ".db") {
 			continue
 		}
 		info, err := e.Info()
