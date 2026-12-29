@@ -103,7 +103,7 @@ export class ChangeWorkflowPage {
         canvas.width = 1;
         canvas.height = 1;
         const context = canvas.getContext("2d");
-        if (!context) return 0;
+        if (!context || !CSS.supports("color", color)) return 0;
         context.fillStyle = color;
         context.fillRect(0, 0, 1, 1);
         return context.getImageData(0, 0, 1, 1).data[3] ?? 0;
