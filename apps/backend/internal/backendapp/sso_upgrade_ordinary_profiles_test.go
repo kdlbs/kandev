@@ -175,16 +175,16 @@ func ssoOrdinaryProfileStartupAdditions(
 func TestSSOOrdinaryProfileStartupAdditions(t *testing.T) {
 	expected := &ssoSnapshot{Tables: map[string]ssoTableData{"existing": {}}}
 	current := cloneSSOSnapshot(expected)
-	current.Tables["plugin_cost_estimates"] = ssoTableData{}
+	current.Tables["github_workspace_connection_versions"] = ssoTableData{}
 
 	tables, columns, err := ssoOrdinaryProfileStartupAdditions("04", expected, current)
 	require.NoError(t, err)
-	require.Equal(t, map[string]bool{"plugin_cost_estimates": true}, tables)
+	require.Equal(t, map[string]bool{"github_workspace_connection_versions": true}, tables)
 	require.Nil(t, columns)
 
-	current.Tables["plugin_cost_estimates"] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+	current.Tables["github_workspace_connection_versions"] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
 	_, _, err = ssoOrdinaryProfileStartupAdditions("04", expected, current)
-	require.ErrorContains(t, err, "new full-startup table plugin_cost_estimates must be empty")
+	require.ErrorContains(t, err, "new full-startup table github_workspace_connection_versions must be empty")
 }
 
 func cloneSSOColumnExpectations(source map[string]map[string]ssoColumnExpectation) map[string]map[string]ssoColumnExpectation {

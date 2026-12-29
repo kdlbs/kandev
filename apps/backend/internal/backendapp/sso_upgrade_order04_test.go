@@ -490,11 +490,11 @@ func testSSOOrder04Comparator(t *testing.T) {
 	})
 	t.Run("new full-startup table is allowed only when empty", func(t *testing.T) {
 		mutated := ssoOrder04CandidateFixture(control, "candidate")
-		mutated.Tables["plugin_cost_estimates"] = ssoTableData{}
+		mutated.Tables["github_workspace_connection_versions"] = ssoTableData{}
 		require.NoError(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil))
 
-		mutated.Tables["plugin_cost_estimates"] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
-		require.ErrorContains(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil), "new full-startup table plugin_cost_estimates must be empty")
+		mutated.Tables["github_workspace_connection_versions"] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+		require.ErrorContains(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil), "new full-startup table github_workspace_connection_versions must be empty")
 	})
 	t.Run("unexpected-column", func(t *testing.T) {
 		mutated := ssoOrder04CandidateFixture(control, "candidate")

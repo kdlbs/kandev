@@ -70,7 +70,6 @@ var ssoCandidateFullStartupTables = map[string]bool{
 	"agent_provider_mcp_bindings":          true,
 	"github_workspace_connection_versions": true,
 	"office_usage_delivery_receipts":       true,
-	"plugin_cost_estimates":                true,
 	"task_builtin_mcp_applications":        true,
 	"task_usage_corrections":               true,
 	"task_usage_counters":                  true,
