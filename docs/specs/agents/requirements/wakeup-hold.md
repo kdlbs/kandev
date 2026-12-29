@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: agents
 created: 2026-12-24
 owners:
@@ -61,11 +61,12 @@ provider or one view.
 
 **Intent:** Make the hold clear without interrupting the conversation.
 
-- **AC-AGENTS-WAKEUP-HOLD-004.1:** While a session is held, the composer status row shall show one Wakeups paused control with the size and style of its neighboring status items. Opening it shall offer Allow wakeups. It shall look the same for every agent.
+- **AC-AGENTS-WAKEUP-HOLD-004.1:** On desktop and phone, the composer status row shall show one Wakeups paused control only while the session is held after Stop and its background job count shows at least one running job. The control shall appear with the size and style of its neighboring status items. Opening it shall offer Allow wakeups. It shall look the same for every agent.
 - **AC-AGENTS-WAKEUP-HOLD-004.2:** The explanation shall appear beside Allow wakeups when the control is opened by pointer, keyboard or touch. It shall say that jobs keep running and that a new message continues the agent.
-- **AC-AGENTS-WAKEUP-HOLD-004.3:** A blocked-wakeup alert shall replace the paused control, be announced to assistive technology and offer Resume agent. It shall remain after reload until the hold ends.
-- **AC-AGENTS-WAKEUP-HOLD-004.4:** Hold changes shall preserve the draft and composer focus. On desktop, focus shall move to the composer when the hold ends while the control is open. A pending or failed action shall keep the last confirmed state and allow a retry.
+- **AC-AGENTS-WAKEUP-HOLD-004.3:** A blocked-wakeup alert shall appear even with zero running jobs, take precedence over the paused control, be announced to assistive technology and offer Resume agent. It shall remain after reload until the hold ends.
+- **AC-AGENTS-WAKEUP-HOLD-004.4:** Hold changes shall preserve the draft and composer focus. On desktop, focus shall move to the composer when the hold ends while the control is open. When the last running job disappears in the active desktop session, focus shall return to the composer only if the paused control or its popover owned focus. Hiding a panel or switching sessions shall leave focus alone. Closing the control on touch devices shall not summon the keyboard. A pending or failed action shall keep the last confirmed state and allow a retry.
 - **AC-AGENTS-WAKEUP-HOLD-004.5:** Desktop and phone shall offer the same actions. Phone targets shall be at least 44px. Copy shall use all supported locales.
+- **AC-AGENTS-WAKEUP-HOLD-004.6:** When no running job is known, including after reload, the paused control shall be absent. When the last running job leaves the count, the control and any open explanation shall disappear without a refresh. This shall preserve the draft and the hold. A later running job in the same held session shall restore the control with its explanation closed.
 
 ## Exclusions
 

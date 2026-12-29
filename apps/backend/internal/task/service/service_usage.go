@@ -5,13 +5,17 @@ import (
 	"errors"
 	"time"
 
+	"github.com/kandev/kandev/internal/authz"
+	"github.com/kandev/kandev/internal/steptelemetry"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/stepusage"
 )
 
 var (
 	errUsageEventReaderUnavailable = errors.New("usage event detail is unavailable")
 	errUsageSpendReaderUnavailable = errors.New("usage spend reads are unavailable")
+	errStepUsageReaderUnavailable  = errors.New("workflow step usage is unavailable")
 )
 
 // GetTaskUsageTotals returns the task-cost-ledger aggregate for taskID
@@ -28,6 +32,38 @@ func (s *Service) GetTaskUsageTotals(ctx context.Context, taskID string) (*model
 		return nil, err
 	}
 	return s.usage.GetTaskUsageTotals(ctx, taskID)
+}
+
+// GetTaskWorkflowUsage returns the task's usage by workflow step, with the
+// same authorization as GetTaskUsageTotals. A breakdown that disagrees with
+// the ledger is an error.
+func (s *Service) GetTaskWorkflowUsage(ctx context.Context, taskID string) (*stepusage.Report, error) {
+	// The snapshot must still belong to the workspace that authorized the read.
+	// Unscoped callers get an empty ID and accept the task's current workspace.
+	workspaceID, err := s.authorizeTaskScopeActionWorkspace(
+		ctx, taskID, authz.ScopeWorkspaceRead, models.CollaborationRead,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.tasks.GetTask(ctx, taskID); err != nil {
+		return nil, err
+	}
+	reader, ok := s.usage.(repository.StepUsageReader)
+	if !ok {
+		return nil, errStepUsageReaderUnavailable
+	}
+	evidence, err := reader.ReadTaskStepUsage(ctx, taskID, workspaceID, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	report := stepusage.Build(evidence.Input, stepusage.Options{})
+	if err := evidence.Reconcile(report); err != nil {
+		steptelemetry.RecordStepUsageMismatch(s.logger, "task", err)
+		return nil, err
+	}
+	steptelemetry.RecordStepUsageUnresolved(report.UnresolvedRows())
+	return &report, nil
 }
 
 // GetTaskSessionUsageTotals returns the task-cost-ledger aggregate scoped to

@@ -40,13 +40,13 @@ func (r *Repository) carryCommandCompletion(ctx context.Context, tx stepTransiti
  WHERE session_id=? AND command_wait_json IS NOT NULL AND command_wait_json NOT LIKE '%"phase":"retired"%'
  AND command_wait_json NOT LIKE '%"phase":"consumed"%' ORDER BY id`
 	if dialect.IsPostgres(r.db.DriverName()) {
-		query += " FOR UPDATE"
+		query += forUpdateClause
 	}
 	rows, err := tx.QueryContext(ctx, r.db.Rebind(query), sessionID)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var updates []models.BackgroundRun
 	for rows.Next() {
 		var run models.BackgroundRun

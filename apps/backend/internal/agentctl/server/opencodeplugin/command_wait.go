@@ -30,7 +30,7 @@ func (h *Host) trackCommandLocked(a Admission) {
 	if a.BehaviorID != BehaviorShellOutcomes {
 		return
 	}
-	if a.Observation.CommandWait == "live" || a.Observation.CommandWait == "confirmed" {
+	if a.Observation.CommandWait == streams.CommandWaitLive || a.Observation.CommandWait == streams.CommandWaitConfirmed {
 		if h.liveCommands == nil {
 			h.liveCommands = make(map[string]Admission)
 		}
@@ -47,15 +47,17 @@ func (h *Host) expireCommandLease(epoch uint64) {
 		h.fence.Unlock()
 		return
 	}
+	admissionEpoch := h.admissionEpoch.Load()
 	var publications []func()
 	for key, a := range h.liveCommands {
+		a.Check = func() bool { return h.admissionEpoch.Load() == admissionEpoch }
 		a.EventID += ":lost"
-		a.Observation.CommandWait = "lost"
+		a.Observation.CommandWait = streams.CommandWaitLost
 		a.Observation.State = streams.RunStateUnknown
 		ctx, cancel := context.WithTimeout(context.Background(), RequestTimeout)
 		publish, err := h.options.Committer.CommitOpenCodePluginObservation(ctx, a)
 		cancel()
-		if err != nil && !errors.Is(err, ErrAdmissionRevoked) {
+		if err != nil && (!errors.Is(err, ErrAdmissionRevoked) || h.admissionEpoch.Load() != admissionEpoch) {
 			continue
 		}
 		delete(h.liveCommands, key)

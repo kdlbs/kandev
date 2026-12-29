@@ -152,19 +152,7 @@ func (r *Repository) initBackgroundWorkSchema() error {
 	if dialect.IsPostgres(r.db.DriverName()) {
 		schema = postgresBackgroundWorkSchema
 	}
-	if _, err := r.db.Exec(schema); err != nil {
-		return err
-	}
-	const add = "ALTER TABLE task_session_background_runs ADD COLUMN "
-	if dialect.IsPostgres(r.db.DriverName()) {
-		_, err := r.db.Exec(add + "IF NOT EXISTS command_wait_json TEXT")
-		return err
-	}
-	exists, err := r.sqliteColumnExists(context.Background(), "task_session_background_runs", "command_wait_json")
-	if err != nil || exists {
-		return err
-	}
-	_, err = r.db.Exec(add + "command_wait_json TEXT")
+	_, err := r.db.Exec(schema)
 	return err
 }
 
@@ -237,7 +225,7 @@ func (r *Repository) CompareAndSwapBackgroundWorkloadAndRun(
 	}
 
 	if run != nil && run.CommandWaitJSON != nil {
-		prior, err := backgroundRunTx(ctx, tx, run.SessionID, run.ID)
+		prior, err := backgroundRunTx(ctx, tx, run.SessionID, run.ID, true)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -259,7 +247,7 @@ func (r *Repository) CompareAndSwapBackgroundWorkloadAndRun(
 	}
 	var committedRun *models.BackgroundRun
 	if run != nil {
-		committedRun, err = backgroundRunTx(ctx, tx, run.SessionID, run.ID)
+		committedRun, err = backgroundRunTx(ctx, tx, run.SessionID, run.ID, false)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -389,11 +377,14 @@ func backgroundWorkloadTx(
 func backgroundRunTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
-	sessionID, id string,
+	sessionID, id string, lock bool,
 ) (*models.BackgroundRun, error) {
-	const query = `SELECT id, workload_id, session_id, provider_run_key, command_wait_json, state, exit_code,
+	query := `SELECT id, workload_id, session_id, provider_run_key, command_wait_json, state, exit_code,
 				started_at, finished_at, created_at, updated_at
 	   FROM task_session_background_runs WHERE session_id = ? AND id = ?`
+	if lock && dialect.IsPostgres(tx.DriverName()) {
+		query += forUpdateClause
+	}
 	var run models.BackgroundRun
 	if err := tx.GetContext(ctx, &run, tx.Rebind(query), sessionID, id); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

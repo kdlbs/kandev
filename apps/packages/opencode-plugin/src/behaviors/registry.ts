@@ -60,7 +60,11 @@ export function productionBehaviors(
   options: ProductionBehaviorOptions = {},
 ): Behavior[] {
   const behaviors: Behavior[] = [
-    new ShellOutcomesBehavior(runtimeVersion === "2.6.7" ? options.runtime : undefined),
+    new ShellOutcomesBehavior(
+      supportsMinimumVersion(runtimeVersion ?? "", { major: 2, minor: 6, patch: 7 })
+        ? options.runtime
+        : undefined,
+    ),
   ];
   // Control is not gated on the release: its prepare step proves the primitives.
   const control = options.runtime ? new AutomaticControl(options.runtime) : undefined;

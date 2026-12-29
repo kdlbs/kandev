@@ -3440,14 +3440,38 @@ func (s *Service) workflowDefaultProfile(ctx context.Context, step *wfmodels.Wor
 	return meta.AgentProfileID
 }
 
+// workflowProfileSnapshotForStep returns the task's pinned record when it routes
+// the step. Steps with a session target never consult it.
+func workflowProfileSnapshotForStep(task *models.Task, step *wfmodels.WorkflowStep) *models.WorkflowProfileSnapshot {
+	if step == nil || step.SessionTarget != nil {
+		return nil
+	}
+	return task.WorkflowProfileSnapshotFor(step.WorkflowID)
+}
+
 // stepProfileInputs returns the task's fixed-step replacement and the step's
-// own agent profile. replaced reports whether the task carries a replacement
-// for the step at all, which an empty replacement still settles.
+// effective own agent profile. replaced reports whether the task carries a
+// replacement for the step at all, which an empty replacement still settles.
+// For a pinned task the own profile comes from the recorded step, or the live
+// profile for a step added after capture.
 func (s *Service) stepProfileInputs(task *models.Task, step *wfmodels.WorkflowStep) (replacement string, replaced bool, own string) {
-	if task != nil && step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
+	if task == nil || step == nil {
+		return "", false, ""
+	}
+	if step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
 		replacement, replaced = task.WorkflowAgentOverrides.ReplacementFor(task.WorkflowID, step.ID)
 	}
-	return replacement, replaced, step.AgentProfileID
+	return replacement, replaced, workflowProfileSnapshotForStep(task, step).OwnStepProfile(step.ID, step.AgentProfileID)
+}
+
+// workflowDefaultProfileForTask resolves the workflow default for routing. A
+// pinned task uses its recorded default instead of reading live settings for
+// the steps present at capture; a new step still inherits the pinned default.
+func (s *Service) workflowDefaultProfileForTask(ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep) string {
+	if snapshot := workflowProfileSnapshotForStep(task, step); snapshot != nil {
+		return strings.TrimSpace(snapshot.DefaultProfileID)
+	}
+	return s.workflowDefaultProfile(ctx, step)
 }
 
 // completingEntryKeepsCurrentSession reports whether entering a completing
@@ -3460,10 +3484,10 @@ func (s *Service) completingEntryKeepsCurrentSession(
 	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
 ) (bool, error) {
 	if task == nil || step == nil || !step.CompleteTaskOnEnter ||
-		step.SessionTarget != nil || step.AgentProfileID != "" || len(step.Events.OnEnter) > 0 {
+		step.SessionTarget != nil || len(step.Events.OnEnter) > 0 {
 		return false, nil
 	}
-	if _, replaced, _ := s.stepProfileInputs(task, step); replaced {
+	if replacement, replaced, own := s.stepProfileInputs(task, step); replaced || own != "" || replacement != "" {
 		return false, nil
 	}
 	return s.workflowStepCompletesTaskOnEnter(ctx, step)
@@ -3488,16 +3512,51 @@ func (s *Service) workflowStepCompletesTaskOnEnter(
 	return wfmodels.CompletesTaskOnEnter(step, nextStep), nil
 }
 
-// resolveStepAgentProfileForTask applies a task's fixed-step substitution
-// before the ordinary workflow profile resolution. Explicit session targets
-// remain authoritative and therefore never consult this map.
+// Sources of a resolved step profile, reported in routing logs.
+const (
+	stepProfileSourceNone          = "none"
+	stepProfileSourceChoice        = "choice"
+	stepProfileSourcePinnedStep    = "pinned_step"
+	stepProfileSourcePinnedDefault = "pinned_default"
+	stepProfileSourceLive          = "live"
+)
+
+// resolveStepAgentProfileForTask applies the single routing order shared by
+// every task-aware path: explicit task choice, pinned step or pinned default,
+// then live settings for unpinned tasks and steps added after capture.
+// Explicit session targets remain authoritative and never consult this order.
 func (s *Service) resolveStepAgentProfileForTask(ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep) string {
-	if task != nil && step != nil && step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
-		if replacement, ok := task.WorkflowAgentOverrides.ReplacementFor(task.WorkflowID, step.ID); ok {
-			return replacement
-		}
+	profileID, source := s.resolveStepAgentProfileForTaskWithSource(ctx, task, step)
+	if s.logger != nil && task != nil && step != nil {
+		s.logger.Debug("resolved workflow step agent profile",
+			zap.String("task_id", task.ID),
+			zap.String("step_id", step.ID),
+			zap.String("source", source))
 	}
-	return s.resolveStepAgentProfile(ctx, step)
+	return profileID
+}
+
+func (s *Service) resolveStepAgentProfileForTaskWithSource(
+	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
+) (string, string) {
+	if step == nil || step.SessionTarget != nil {
+		return "", stepProfileSourceNone
+	}
+	if replacement, replaced, _ := s.stepProfileInputs(task, step); replaced {
+		return replacement, stepProfileSourceChoice
+	}
+	snapshot := workflowProfileSnapshotForStep(task, step)
+	if snapshot == nil {
+		return s.resolveStepAgentProfile(ctx, step), stepProfileSourceLive
+	}
+	own := snapshot.OwnStepProfile(step.ID, step.AgentProfileID)
+	if own == "" {
+		return strings.TrimSpace(snapshot.DefaultProfileID), stepProfileSourcePinnedDefault
+	}
+	if _, recorded := snapshot.StepProfile(step.ID); !recorded {
+		return own, stepProfileSourceLive
+	}
+	return own, stepProfileSourcePinnedStep
 }
 
 func (s *Service) resolveStepAgentProfileForTaskID(ctx context.Context, taskID string, step *wfmodels.WorkflowStep) (string, error) {
@@ -6934,6 +6993,8 @@ type autoStartStepPromptState struct {
 	promptReferenceContext         string
 	dispatchInputPresent           bool
 	userMessageRecorded            bool
+	autoStartTurnID                string
+	autoStartTurnCreated           bool
 	createdAdmission               *workflowStartPromptAttempt
 	createdHandoffRequeue          sync.Once
 }
@@ -7117,7 +7178,7 @@ func (s *Service) dispatchAutoStartStepPrompt(state *autoStartStepPromptState) e
 		}
 	}
 
-	state.userMessageRecorded = s.recordAutoStartMessage(
+	state.userMessageRecorded, state.autoStartTurnID, state.autoStartTurnCreated = s.recordAutoStartMessage(
 		state.ctx, state.taskID, state.sessionID, state.recordedPrompt,
 		state.planMode, state.origin, state.references, state.attachments,
 	)
@@ -7252,6 +7313,14 @@ func (s *Service) autoStartPromptOptions(state *autoStartStepPromptState) prompt
 		expectedSessionIdentity:   createdAutoStartSessionIdentity(state),
 		cancellationFence:         createdAutoStartCancellationFence(state),
 	}
+	if state.step != nil && state.step.AutoAdvanceRequiresSignal {
+		options.workflowEndpointHold = func(ctx context.Context, reason string) error {
+			return s.holdAutoStartPromptAtWorkflowEntry(ctx, state, reason)
+		}
+		if state.autoStartTurnCreated {
+			options.workflowEndpointHoldTurnID = state.autoStartTurnID
+		}
+	}
 	msg := state.takenMsg
 	if protocol, id, hash := msg.DeliverySubmission(); id != "" && !msg.IsDurableDelivery() {
 		options.deliveryProtocol, options.deliverySubmissionID, options.deliveryPayloadHash = protocol, id, hash
@@ -7299,6 +7368,9 @@ func (s *Service) handleAutoStartPromptAttemptError(
 	err error,
 ) (bool, error) {
 	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, errWorkflowEndpointPromptHeld) {
 		return true, nil
 	}
 	if s.autoStartCancellationFenceChanged(state) {
@@ -7608,15 +7680,11 @@ func (s *Service) recordAutoStartMessage(
 	origin workflowMessageOrigin,
 	references []v1.EntityReference,
 	attachments []v1.MessageAttachment,
-) bool {
+) (bool, string, bool) {
 	if s.messageCreator == nil || (prompt == "" && len(attachments) == 0) {
-		return false
+		return false, "", false
 	}
-	turnID := s.getActiveTurnID(sessionID)
-	if turnID == "" {
-		s.startTurnForSession(ctx, sessionID)
-		turnID = s.getActiveTurnID(sessionID)
-	}
+	turnID, createdTurn := s.turnForAutoStartMessage(ctx, sessionID)
 	// auto_start tags this seed prompt as automation-originated so the
 	// github cleanup filter (HasUserAuthoredMessage) skips it — without
 	// this tag, a workflow auto-start fired on a PR-watch task makes the
@@ -7633,9 +7701,21 @@ func (s *Service) recordAutoStartMessage(
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return false
+		return false, turnID, createdTurn
 	}
-	return true
+	return true, turnID, createdTurn
+}
+
+// turnForAutoStartMessage returns the session's turn and whether this call
+// created it. getActiveTurnID also creates a missing turn but does not report it.
+func (s *Service) turnForAutoStartMessage(ctx context.Context, sessionID string) (string, bool) {
+	activeTurnID, err := s.peekActiveTurnID(ctx, sessionID)
+	if err == nil && activeTurnID == "" && s.reservedPromptTurnID(sessionID) == "" {
+		if turnID, created := s.startTurnForSessionWithOwnership(ctx, sessionID); turnID != "" {
+			return turnID, created
+		}
+	}
+	return s.getActiveTurnID(sessionID), false
 }
 
 // queueAutoStartPromptIfRunning queues the workflow auto-start prompt only
@@ -7741,7 +7821,7 @@ func (s *Service) persistAutoStartPrompt(
 	return s.persistAutoStartPromptWithAdmission(
 		ctx, taskID, sessionID, prompt, planMode, attachments, origin,
 		userMessageRecorded, references, handoffText,
-		snapshot.dispatchInputPresentPtr(), snapshot.configModePtr(), identity, nil,
+		snapshot.dispatchInputPresentPtr(), snapshot.configModePtr(), identity, nil, "",
 	)
 }
 
@@ -7758,13 +7838,14 @@ func (s *Service) persistAutoStartPromptAtWorkflowEntry(
 	configMode bool,
 	identity messagequeue.QueueSessionIdentity,
 	entry messagequeue.WorkflowEntryIdentity,
+	holdReason string,
 ) (*messagequeue.QueuedMessage, error) {
 	inputPresent := dispatchInputPresent
 	launchConfigMode := configMode
 	return s.persistAutoStartPromptWithAdmission(
 		ctx, taskID, sessionID, prompt, planMode, attachments, origin,
 		userMessageRecorded, references, handoffText,
-		&inputPresent, &launchConfigMode, &identity, &entry,
+		&inputPresent, &launchConfigMode, &identity, &entry, holdReason,
 	)
 }
 
@@ -7801,6 +7882,7 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 	configMode *bool,
 	identity *messagequeue.QueueSessionIdentity,
 	entry *messagequeue.WorkflowEntryIdentity,
+	holdReason string,
 ) (*messagequeue.QueuedMessage, error) {
 	if s.messageQueue == nil {
 		return nil, fmt.Errorf("message queue is not configured")
@@ -7817,6 +7899,10 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 	}
 	if entry != nil {
 		meta[metaKeyWorkflowStartPromptEntry] = workflowStartPromptEntryMetadataValue(*entry)
+	}
+	if holdReason != "" {
+		meta[messagequeue.MetadataWorkflowEndpointHeld] = true
+		meta[metaKeyWorkflowEndpointUnattachedReason] = holdReason
 	}
 	var queued *messagequeue.QueuedMessage
 	if identity != nil && entry != nil {
@@ -9827,8 +9913,11 @@ func (s *Service) applyOnTurnStartWorkflowEngineTransition(
 }
 
 func isServerWorkflowWaitWake(msg *messagequeue.QueuedMessage) bool {
+	if msg == nil || msg.Metadata == nil || msg.QueuedBy != messagequeue.QueuedByServer {
+		return false
+	}
 	waitID, _ := msg.Metadata["workflow_wait_id"].(string)
-	return msg.QueuedBy == messagequeue.QueuedByServer && waitID != "" && msg.ID == "wfwait_wake_"+waitID
+	return waitID != "" && msg.ID == "wfwait_wake_"+waitID
 }
 
 func (s *Service) queuedWorkflowWaitWakeIsStale(

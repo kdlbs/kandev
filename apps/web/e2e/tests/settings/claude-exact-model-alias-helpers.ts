@@ -155,8 +155,10 @@ export async function verifyClaudeExactModelAliasConflict(
 
   const { agents: restoredAgents } = await apiClient.listAgents();
   expect(restoredAgents.map((agent) => agent.id).sort()).toEqual([...baselineAgentIds].sort());
-  const { agents: restoredAvailableAgents } = await apiClient.listAvailableAgents();
-  expect(restoredAvailableAgents.map((agent) => agent.name).sort()).toEqual(
-    baselineAvailableAgentNames,
-  );
+  await expect
+    .poll(
+      async () => (await apiClient.listAvailableAgents()).agents.map((agent) => agent.name).sort(),
+      { timeout: 15_000, message: "Waiting for agent discovery after restoring the backend" },
+    )
+    .toEqual(baselineAvailableAgentNames);
 }

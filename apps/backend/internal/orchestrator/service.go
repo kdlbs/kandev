@@ -491,6 +491,9 @@ type repoStore interface {
 
 // sessionExecutorStore is the minimal repository interface needed by the orchestrator service.
 type sessionExecutorStore interface {
+	// CaptureWorkflowProfileSnapshot pins the task's workflow profiles at its
+	// first agent start. captured reports whether this call wrote the record.
+	CaptureWorkflowProfileSnapshot(ctx context.Context, taskID string, adHoc bool) (snapshot *models.WorkflowProfileSnapshot, captured bool, err error)
 	ListActiveTaskSessions(ctx context.Context) ([]*models.TaskSession, error)
 	// Session
 	GetTaskSession(ctx context.Context, id string) (*models.TaskSession, error)

@@ -593,7 +593,13 @@ export async function expectTabletConversationRoute(
     await expect(fileTab).toHaveAttribute("data-state", "active");
     expect((await sessionReadState(api, sessionId)).cursor).toBe(tail.messageId);
     expect(reads.markReads.filter((read) => read.messageId === later.messageId)).toEqual([]);
+    await expect
+      .poll(() =>
+        page.evaluate((id) => sessionStorage.getItem(`kandev.openFiles.${id}`), sessionId),
+      )
+      .toContain("Dockerfile");
     await page.reload();
+    await waitForActiveTaskSession(page, taskId, sessionId);
     await expect(fileTab).toBeVisible();
     await dwell(
       page,

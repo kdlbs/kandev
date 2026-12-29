@@ -45,9 +45,11 @@ test("shows usage in the mobile drawer with touch-sized controls", async ({
   const drawerScroll = testPage.getByTestId("conversation-usage-drawer");
   await expect(drawerScroll).toBeVisible();
   await expect(drawerScroll).toContainText("1,200");
+  const details = drawerScroll.getByRole("button", { name: "Last turn details" });
+  expect((await details.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await details.tap();
   await expect(drawerScroll).toContainText("Last response");
   await expect(drawerScroll).toContainText("Estimated cost");
-  await expect(drawerScroll).toContainText("Session recorded total");
   await expect(drawerScroll).toHaveCSS("overflow-y", "auto");
   await waitForFiniteAnimations(drawerScroll);
   await prCapture.screenshot("mobile-conversation-usage", {
@@ -217,7 +219,12 @@ test("switching sessions ignores late totals", async ({ testPage, apiClient, see
   }
 });
 
-test("an empty session hides Usage", async ({ testPage, apiClient, seedData, prCapture }) => {
+test("a task without usage or visits hides Usage", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
   const { taskId, sessionId, session } = await openConversationUsageTask(
     testPage,
     apiClient,
@@ -234,6 +241,9 @@ test("an empty session hides Usage", async ({ testPage, apiClient, seedData, prC
             ? { event_count: 0, tokens_total: 0 }
             : { turns: [] },
       }),
+  );
+  await testPage.route(`**/api/v1/tasks/${taskId}/usage/workflow`, (route) =>
+    route.fulfill({ json: { task_id: taskId, steps: [], visit_count: 0 } }),
   );
   await testPage.reload();
   await session.waitForLoad();

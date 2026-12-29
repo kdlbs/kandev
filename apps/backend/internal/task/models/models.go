@@ -1010,6 +1010,9 @@ const TurnMetaKeyWorkflowStepIDAtStart = "workflow_step_id_at_start"
 // observed under the same task lock as the turn's workflow-step stamp.
 const TurnMetaKeyWorkflowStepTransitionIDAtStart = "workflow_step_transition_id_at_start"
 
+// TurnMetaKeyEndUnknown marks an abandoned turn whose real end was not recorded.
+const TurnMetaKeyEndUnknown = "turn_end_unknown"
+
 // TurnMetaKeyWorkflowSessionOwnerEpochAtStart records the committed route
 // generation observed with the turn's workflow-entry stamp.
 const TurnMetaKeyWorkflowSessionOwnerEpochAtStart = "workflow_session_owner_epoch_at_start"
@@ -1027,6 +1030,17 @@ const (
 // A lifecycle turn never reflects real agent work and must never be current-
 // turn authority, so every current-turn resolution site excludes it.
 const TurnMetaKeyLifecycleOnly = "lifecycle_only"
+
+// TurnMetaKeyWorkflowEndpointUnattachedReason records why a workflow turn did
+// not have a verified turn-scoped completion endpoint when it was dispatched.
+const TurnMetaKeyWorkflowEndpointUnattachedReason = "workflow_endpoint_unattached_reason"
+
+// Reasons why a prompt has no turn-scoped workflow completion endpoint.
+const (
+	WorkflowEndpointReasonUnsupported    = "unsupported"
+	WorkflowEndpointReasonBackgroundWork = "background_work"
+	WorkflowEndpointReasonUnverified     = "unverified"
+)
 
 // TurnMetaKeyTurnChangeActorUserID preserves the initiating settings identity
 // for an admitted turn whose prompt is dispatched from a detached goroutine.
@@ -1614,12 +1628,19 @@ type Task struct {
 	// WorkflowAgentOverrides is scoped to WorkflowID and expands the grouped
 	// create choice into fixed step bindings. It is nil for ordinary tasks.
 	WorkflowAgentOverrides *WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
-	Title                  string                  `json:"title"`
-	Description            string                  `json:"description"`
-	FlagNote               string                  `json:"flag_note"`
-	State                  v1.TaskState            `json:"state"`
-	Priority               string                  `json:"priority"`
-	Position               int                     `json:"position"` // Order within workflow step
+	// WorkflowProfileSnapshot is the task-owned routing record captured at the
+	// first admitted agent start. Nil means the task stays on live settings.
+	WorkflowProfileSnapshot *WorkflowProfileSnapshot `json:"workflow_profile_snapshot,omitempty"`
+	// WorkflowProfilePinning is the durable capture eligibility: "eligible",
+	// "live", or empty for an unclassified legacy row. It is internal state and
+	// never serialized to clients.
+	WorkflowProfilePinning string       `json:"-"`
+	Title                  string       `json:"title"`
+	Description            string       `json:"description"`
+	FlagNote               string       `json:"flag_note"`
+	State                  v1.TaskState `json:"state"`
+	Priority               string       `json:"priority"`
+	Position               int          `json:"position"` // Order within workflow step
 	// WIPAdmitted indicates whether this task consumes an active slot in its
 	// current workflow step. Queued tasks remain visible but do not consume the
 	// destination step's WIP capacity.

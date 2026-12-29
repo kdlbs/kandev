@@ -102,6 +102,17 @@ Review corrections cover idle suspension, subscription recovery, manual
 takeover, prompt-end cleanup, storage retries, input precedence, reset and
 fact retention. The seeded Kanban journey verifies the wait across initial completion and a manual round trip. See the latest evidence in both work orders.
 
+## Pull request follow-up
+
+Integrated the current main branch, including its wakeup controls and
+locale keys. Stable OpenCode 2.x starting with 2.6.7 may negotiate command
+waits when the idle hook registers successfully. A terminal delivery gap
+ends coverage and lets the host expire outstanding waits.
+
+Both databases use the shared migration runner. PostgreSQL locks the run
+row before the compare-and-swap to coordinate with workflow transitions.
+The earlier work-order receipts describe the pre-publication candidate.
+
 ## Risks
 
 2.6.7 source shows native wake handling. It does not establish shell-specific

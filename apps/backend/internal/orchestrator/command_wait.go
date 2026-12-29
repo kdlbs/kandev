@@ -9,7 +9,15 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
+)
+
+const (
+	commandRestart = "restart"
+	commandRetry   = "retry"
+	commandRetire  = "retire"
+	commandUnknown = "unknown"
 )
 
 type commandStore interface {
@@ -44,18 +52,18 @@ func commandSummary(facts []models.CommandFact, now int64) *models.CommandWait {
 	var earliest int64
 	for _, f := range facts {
 		switch f.Phase {
-		case "live":
+		case streams.CommandWaitLive:
 			p.Active++
 			if p.Started == 0 || p.Started > f.Started {
 				p.Started = f.Started
 			}
-		case "lost":
+		case streams.CommandWaitLost:
 			lost = true
-		case "exited", "cancelled":
-			switch f.Outcome {
-			case "completed":
+		case streams.CommandWaitExited, streams.CommandWaitCancelled:
+			switch streams.RunState(f.Outcome) {
+			case streams.RunStateCompleted:
 				p.Completed++
-			case "failed":
+			case streams.RunStateFailed:
 				p.Failed++
 			default:
 				p.Interrupted++
@@ -72,14 +80,18 @@ func commandSummary(facts []models.CommandFact, now int64) *models.CommandWait {
 	if p.Active == 0 {
 		p.Started = earliest
 	}
+	return commandSummaryPhase(p, lost, now)
+}
+
+func commandSummaryPhase(p *models.CommandWait, lost bool, now int64) *models.CommandWait {
 	switch {
 	case p.Active > 0:
-		p.Phase = "live"
+		p.Phase = streams.CommandWaitLive
 		p.Deadline = 0
 	case lost:
-		p.Phase = "lost"
+		p.Phase = streams.CommandWaitLost
 		if now >= p.Deadline {
-			p.Phase = "unknown"
+			p.Phase = commandUnknown
 		}
 	case p.Completed+p.Failed+p.Interrupted > 0:
 		p.Phase = "awaiting"
@@ -103,7 +115,7 @@ func (s *Service) restoreCommandWaits(ctx context.Context) {
 		return
 	}
 	for _, id := range ids {
-		s.refreshCommands(ctx, id, "restart")
+		s.refreshCommands(ctx, id, commandRestart)
 	}
 }
 
@@ -115,7 +127,7 @@ func (s *Service) refreshCommands(ctx context.Context, id, reason string) {
 	for {
 		slot, exists := s.commandSessions.Load(id)
 		if !exists {
-			if reason != "restart" && reason != "event" {
+			if reason != commandRestart && reason != "event" {
 				return
 			}
 			slot, _ = s.commandSessions.LoadOrStore(id, &commandSession{})
@@ -138,7 +150,7 @@ func (s *Service) refreshCommands(ctx context.Context, id, reason string) {
 		defer cancel()
 		if !s.refreshCommandSession(readCtx, id, c) {
 			c.failures = min(c.failures+1, 5)
-			c.timer = time.AfterFunc(time.Second<<(c.failures-1), func() { s.refreshCommands(context.Background(), id, "retry") })
+			c.timer = time.AfterFunc(time.Second<<(c.failures-1), func() { s.refreshCommands(context.Background(), id, commandRetry) })
 		}
 		return
 	}
@@ -146,16 +158,16 @@ func (s *Service) refreshCommands(ctx context.Context, id, reason string) {
 
 // Preserve a failed ownership change across timer or publication retries.
 func shouldReplaceCommandReason(pending, next string) bool {
-	if next == "retry" {
+	if next == commandRetry {
 		return false
 	}
 	switch pending {
-	case "retire":
+	case commandRetire:
 		return false
-	case "manual":
-		return next == "retire"
-	case "restart", "lost":
-		return next == "retire" || next == "manual"
+	case streams.CommandWaitManual:
+		return next == commandRetire
+	case commandRestart, streams.CommandWaitLost:
+		return next == commandRetire || next == streams.CommandWaitManual
 	default:
 		return true
 	}
@@ -173,10 +185,7 @@ func (s *Service) refreshCommandSession(ctx context.Context, id string, c *comma
 	c.taskID.Store(session.TaskID)
 	reason := c.pending
 	now := time.Now().UnixMilli()
-	idle := session.State == models.TaskSessionStateWaitingForInput && !sessionHasWakeupHold(session) && reason != "leave" && reason != "manual" && reason != "retire"
-	if idle {
-		idle = !s.sessionHasPendingClarification(ctx, id) && !s.sessionHasLivePendingPermission(ctx, id)
-	}
+	idle := s.canProjectCommandWait(ctx, session, reason)
 	facts, ok := readCommandFacts(ctx, s.repo.(commandStore), session, reason, idle, now)
 	if !ok {
 		return false
@@ -197,6 +206,18 @@ func (s *Service) refreshCommandSession(ctx context.Context, id string, c *comma
 	return true
 }
 
+func (s *Service) canProjectCommandWait(ctx context.Context, session *models.TaskSession, reason string) bool {
+	if session.State != models.TaskSessionStateWaitingForInput || sessionHasWakeupHold(session) {
+		return false
+	}
+	switch reason {
+	case "leave", streams.CommandWaitManual, commandRetire:
+		return false
+	default:
+		return !s.sessionHasPendingClarification(ctx, session.ID) && !s.sessionHasLivePendingPermission(ctx, session.ID)
+	}
+}
+
 func readCommandFacts(ctx context.Context, store commandStore, session *models.TaskSession, reason string, idle bool, now int64) ([]models.CommandFact, bool) {
 	runs, err := store.CommandWaitRuns(ctx, session.ID)
 	if err != nil {
@@ -209,45 +230,61 @@ func readCommandFacts(ctx context.Context, store commandStore, session *models.T
 	var facts []models.CommandFact
 	for _, run := range runs {
 		f, ok := run.CommandFact()
-		if !ok || f.Phase == "retired" || f.Phase == "consumed" {
+		if !ok || f.Phase == streams.CommandWaitRetired || f.Phase == streams.CommandWaitConsumed {
 			continue
 		}
 		old := f
-		// Workflow transitions carry unfinished shells across entries. Only the
-		// owning completion transaction can carry an already finished result.
-		if f.Outcome == "" {
-			f.Step, f.Entry = step, entry
-		}
-		switch {
-		case reason == "retire" || session.State == models.TaskSessionStateCancelled || session.State == models.TaskSessionStateCompleted || f.Step != step || f.Entry != entry:
-			f.Phase = "retired"
-		case reason == "manual":
-			f.Phase = "retired"
-			if f.Outcome == "" {
-				f.Phase = "manual"
-				f.Observed = max(now, f.Observed)
-			}
-			f.Deadline = 0
-		case f.Phase == "manual":
-		case (reason == "restart" || reason == "lost") && f.Phase == "live":
-			f.Phase = "lost"
-			f.Deadline = now + 60000
-		case f.Phase == "cancelled" && f.Deadline == 0:
-			f.Deadline = now
-		case (idle || f.Phase == "lost") && f.Phase != "live" && f.Deadline == 0:
-			f.Deadline = now + 60000
-		}
+		f = reconcileCommandFact(f, commandEntry{step: step, id: entry}, reason, idle, isTerminalSessionState(session.State), now)
 		if old != f {
 			saved, err := store.UpdateCommandFact(ctx, run, f)
 			if err != nil || !saved {
 				return nil, false
 			}
 		}
-		if f.Phase != "retired" {
+		if f.Phase != streams.CommandWaitRetired {
 			facts = append(facts, f)
 		}
 	}
 	return facts, true
+}
+
+type commandEntry struct {
+	step string
+	id   int64
+}
+
+func reconcileCommandFact(f models.CommandFact, entry commandEntry, reason string, idle, terminal bool, now int64) models.CommandFact {
+	if f.Outcome == "" {
+		f.Step, f.Entry = entry.step, entry.id
+	}
+	if terminal || reason == commandRetire || f.Step != entry.step || f.Entry != entry.id {
+		f.Phase = streams.CommandWaitRetired
+		return f
+	}
+	if reason == streams.CommandWaitManual {
+		f.Phase = streams.CommandWaitRetired
+		if f.Outcome == "" {
+			f.Phase = streams.CommandWaitManual
+			f.Observed = max(now, f.Observed)
+		}
+		f.Deadline = 0
+		return f
+	}
+	return reconcileCommandDeadline(f, reason, idle, now)
+}
+
+func reconcileCommandDeadline(f models.CommandFact, reason string, idle bool, now int64) models.CommandFact {
+	switch {
+	case f.Phase == streams.CommandWaitManual:
+	case (reason == commandRestart || reason == streams.CommandWaitLost) && f.Phase == streams.CommandWaitLive:
+		f.Phase = streams.CommandWaitLost
+		f.Deadline = now + 60000
+	case f.Phase == streams.CommandWaitCancelled && f.Deadline == 0:
+		f.Deadline = now
+	case (idle || f.Phase == streams.CommandWaitLost) && f.Phase != streams.CommandWaitLive && f.Deadline == 0:
+		f.Deadline = now + 60000
+	}
+	return f
 }
 
 func (s *Service) projectCommands(ctx context.Context, session *models.TaskSession, next *models.CommandWait) {

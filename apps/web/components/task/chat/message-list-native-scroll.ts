@@ -8,6 +8,7 @@ import {
 import { useChatScrollMotion } from "./use-chat-scroll-motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDockviewStore, type PendingChatScrollRestore } from "@/lib/state/dockview-store";
+import { releasePortalScrollRestoration } from "@/lib/layout/panel-portal-host";
 import { useAppStoreApi } from "@/components/state-provider";
 import { getStoredAutoScrollTop } from "@/lib/local-storage";
 import {
@@ -66,6 +67,13 @@ function scrollDirectionForKey(key: string, shiftKey: boolean): VerticalScrollDi
 function isNestedWheelEvent(event: WheelEvent, transcript: HTMLElement): boolean {
   if (event.ctrlKey || event.deltaY === 0) return false;
   return isNestedVerticalScrollInput(event.target, transcript, event.deltaY < 0 ? "up" : "down");
+}
+
+function interruptsPanelRestore(event: Event | undefined, el: HTMLElement) {
+  if (event instanceof WheelEvent) return !event.ctrlKey && event.deltaY !== 0;
+  if (event?.type === "pointerdown") return event.target === el;
+  if (event?.type === "touchstart" || event?.type === "touchmove") return false;
+  return true;
 }
 
 function handleTranscriptScrollKey(
@@ -936,9 +944,7 @@ function useRetryPaginationOnUpwardScroll(
   }, [isInternalScroll, isProgrammaticScrollLocked, onUserGesture, recheck, scrollRef]);
 }
 
-/** Rechecks pagination after Dockview restores a hidden panel's scroll offset.
- * Two frames place this after SessionPanelContent's one-frame restore without
- * treating the initial visible mount as pagination intent. */
+/** Recheck current geometry after activation without treating the first mount as input. */
 function useRecheckPaginationOnVisible(isVisible: boolean, recheck: () => void) {
   const { isVisibleRef, activationPendingRef } = useActivationPending(isVisible);
   useEffect(() => {
@@ -972,9 +978,13 @@ function isPendingUpwardScrollAtEdge(
   );
 }
 
-function useUpwardScrollIntent({ scrollRef, sessionId, onUserScrollIntent }: AutoScrollParams) {
+function useUpwardScrollIntent(
+  { scrollRef, sessionId, onUserScrollIntent }: AutoScrollParams,
+  panelRestore: React.RefObject<PanelRestore | null>,
+) {
   const pendingUpwardScrollRef = useRef<PendingUpwardScroll | null>(null);
   const markUpwardScrollIntent = () => {
+    panelRestore.current?.cancel();
     const element = scrollRef.current;
     pendingUpwardScrollRef.current = element ? { sessionId, scrollTop: element.scrollTop } : null;
     onUserScrollIntent?.();
@@ -991,10 +1001,11 @@ function useUpwardScrollIntent({ scrollRef, sessionId, onUserScrollIntent }: Aut
       if (
         touchY !== undefined &&
         y !== undefined &&
-        y < touchY &&
-        !isNestedVerticalScrollInput(event.target, element, "down")
+        y !== touchY &&
+        !isNestedVerticalScrollInput(event.target, element, y < touchY ? "down" : "up")
       ) {
-        pendingUpwardScrollRef.current = null;
+        panelRestore.current?.cancel();
+        if (y < touchY) pendingUpwardScrollRef.current = null;
       }
       touchY = y;
     };
@@ -1004,7 +1015,7 @@ function useUpwardScrollIntent({ scrollRef, sessionId, onUserScrollIntent }: Aut
       element.removeEventListener("touchstart", onTouchStart);
       element.removeEventListener("touchmove", onTouchMove);
     };
-  }, [scrollRef, sessionId]);
+  }, [scrollRef, sessionId, panelRestore]);
   return { pendingUpwardScrollRef, markUpwardScrollIntent };
 }
 
@@ -1294,25 +1305,22 @@ export function useAutoScroll(params: AutoScrollParams) {
     isWorking,
     sessionId,
     enabled,
-    hasUnreadDivider,
     isProgrammaticScrollLocked,
     isVisible = true,
     initialPlacementPending = false,
   } = params;
   const storeApi = useAppStoreApi();
   const isNearBottomRef = useRef(true);
-  const { pendingUpwardScrollRef, markUpwardScrollIntent } = useUpwardScrollIntent(params);
+  const panelRestore = useRef<PanelRestore | null>(null);
+  const { pendingUpwardScrollRef, markUpwardScrollIntent } = useUpwardScrollIntent(
+    params,
+    panelRestore,
+  );
   const wheelBottomRef = useRef<number | null>(null);
   const prevIsWorkingRef = useRef(isWorking);
   const isVisibleRef = useRef(isVisible);
-  const enabledRef = useRef(enabled);
-  const hasUnreadDividerRef = useRef(hasUnreadDivider);
-  const sessionIdRef = useRef(sessionId);
   const isProgrammaticScrollLockedRef = useRef(isProgrammaticScrollLocked);
   isVisibleRef.current = isVisible;
-  enabledRef.current = enabled;
-  hasUnreadDividerRef.current = hasUnreadDivider;
-  sessionIdRef.current = sessionId;
   isProgrammaticScrollLockedRef.current = isProgrammaticScrollLocked;
 
   const {
@@ -1336,7 +1344,13 @@ export function useAutoScroll(params: AutoScrollParams) {
     requestFollow: requestResizeFollow,
   });
 
-  const syncOwnedScrollTop = usePersistedTranscriptScroll({
+  const {
+    syncOwnedScrollTop,
+    rememberSessionScrollTop,
+    lastScrollTopBySessionRef,
+    frozenScrollTopRef,
+  } = usePersistedTranscriptScroll({
+    panelRestore,
     ...params,
     storeApi,
     resyncIsNearBottom,
@@ -1363,17 +1377,22 @@ export function useAutoScroll(params: AutoScrollParams) {
   });
 
   useCatchUpOnReEnable(scrollRef, messages, enabled, isNearBottomRef, followBottom);
-  useCatchUpOnVisible({
+  const waitingForPanel = useCatchUpOnVisible({
     scrollRef,
     isVisible,
+    enabled,
+    sessionId,
     isNearBottomRef,
-    enabledRef,
-    hasUnreadDividerRef,
-    sessionIdRef,
     isProgrammaticScrollLockedRef,
     initialPlacementPending,
+    rememberSessionScrollTop,
+    lastScrollTopBySessionRef,
+    frozenScrollTopRef,
+    panelRestore,
   });
   return {
+    waitingForPanel,
+    panelRestore,
     isNearBottomRef,
     resyncIsNearBottom,
     markNotNearBottom,
@@ -1385,6 +1404,7 @@ export function useAutoScroll(params: AutoScrollParams) {
 
 // eslint-disable-next-line max-lines-per-function -- persisted placement coordinates user intent, session resets, and layout recovery.
 function usePersistedTranscriptScroll({
+  panelRestore,
   scrollRef,
   sessionId,
   storeApi,
@@ -1402,6 +1422,7 @@ function usePersistedTranscriptScroll({
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>;
   sessionId: string | null;
+  panelRestore: React.RefObject<PanelRestore | null>;
   storeApi: ReturnType<typeof useAppStoreApi>;
   resyncIsNearBottom: (preserveFollow?: boolean) => void;
   followBottom: () => void;
@@ -1418,6 +1439,9 @@ function usePersistedTranscriptScroll({
   const frozenScrollTopRef = useRef<{ sessionId: string | null; scrollTop: number } | null>(null);
   const lastScrollTopBySessionRef = useRef(new Map<string, number>());
   const userScrollIntentUntilRef = useRef(0);
+  useLayoutEffect(() => {
+    userScrollIntentUntilRef.current = 0;
+  }, [sessionId, isVisible]);
   const latestSessionIdRef = useRef(sessionId);
   latestSessionIdRef.current = sessionId;
   const rememberSessionScrollTop = useCallback((targetSessionId: string, scrollTop: number) => {
@@ -1442,14 +1466,17 @@ function usePersistedTranscriptScroll({
     const el = scrollRef.current;
     if (!el) return;
     wheelBottomRef.current = null;
+    const isCurrentSession = () => isVisibleRef.current && latestSessionIdRef.current === sessionId;
     const markUserScrollIntent = (event?: Event) => {
       if (event instanceof WheelEvent && isNestedWheelEvent(event, el)) return;
+      if (interruptsPanelRestore(event, el)) {
+        panelRestore.current?.cancel();
+      }
       userScrollIntentUntilRef.current = Date.now() + USER_SCROLL_INTENT_WINDOW_MS;
       wheelBottomRef.current = null;
       if (
         enabled &&
-        isVisibleRef.current &&
-        latestSessionIdRef.current === sessionId &&
+        isCurrentSession() &&
         event instanceof WheelEvent &&
         !event.ctrlKey &&
         event.deltaMode === 0 &&
@@ -1489,7 +1516,8 @@ function usePersistedTranscriptScroll({
     /** Scroll listener: resyncs the near-bottom flag and schedules a
      * coalesced persistence of the scroll position. */
     const onScroll = () => {
-      if (!isVisibleRef.current || latestSessionIdRef.current !== sessionId) return;
+      if (!isCurrentSession()) return;
+      if (panelRestore.current || !el.clientHeight) return;
       const hasUserScrollIntent = userScrollIntentUntilRef.current >= Date.now();
       const internalScroll = isInternalScroll?.(el.scrollTop) ?? false;
       if (!internalScroll) {
@@ -1549,6 +1577,7 @@ function usePersistedTranscriptScroll({
     scrollRef,
     sessionId,
     storeApi,
+    panelRestore,
     resyncIsNearBottom,
     followBottom,
     wheelBottomRef,
@@ -1596,7 +1625,12 @@ function usePersistedTranscriptScroll({
     sessionId,
   ]);
 
-  return syncOwnedScrollTop;
+  return {
+    syncOwnedScrollTop,
+    rememberSessionScrollTop,
+    lastScrollTopBySessionRef,
+    frozenScrollTopRef,
+  };
 }
 
 function useAutoScrollOnContent({
@@ -1703,55 +1737,136 @@ function useAutoScrollOnContent({
   ]);
 }
 
+type PanelRestore = { cancel: () => void; place?: () => void };
+
+function restoreWhenMeasurable(
+  el: HTMLElement,
+  panelRestore: React.RefObject<PanelRestore | null>,
+  place: () => void,
+  setWaiting: (value: boolean) => void,
+) {
+  let observer: ResizeObserver | undefined;
+  let cancelFrames: (() => void) | undefined;
+  const cancel = () => {
+    observer?.disconnect();
+    cancelFrames?.();
+    panelRestore.current = null;
+    setWaiting(false);
+  };
+  const restore = () => {
+    if (panelRestore.current?.cancel !== cancel || !el.isConnected || !el.clientHeight) return;
+    observer?.disconnect();
+    panelRestore.current.place = place;
+    place();
+    if (!panelRestore.current) return;
+    setWaiting(false);
+    cancelFrames = scheduleAfterPanelRestore(() => {
+      if (el.isConnected && el.clientHeight) place();
+      cancel();
+    });
+  };
+  panelRestore.current = { cancel };
+  if (el.isConnected && el.clientHeight) restore();
+  else {
+    observer = new ResizeObserver(restore);
+    observer.observe(el);
+  }
+  return cancel;
+}
+
 function useCatchUpOnVisible({
   scrollRef,
   isVisible,
-  isNearBottomRef,
-  enabledRef,
-  hasUnreadDividerRef,
-  sessionIdRef,
-  isProgrammaticScrollLockedRef,
+  sessionId,
+  enabled,
   initialPlacementPending,
+  isNearBottomRef,
+  isProgrammaticScrollLockedRef,
+  panelRestore,
+  rememberSessionScrollTop,
+  lastScrollTopBySessionRef,
+  frozenScrollTopRef,
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>;
   isVisible: boolean;
-  isNearBottomRef: React.RefObject<boolean>;
-  enabledRef: React.RefObject<boolean>;
-  hasUnreadDividerRef: React.RefObject<boolean>;
-  sessionIdRef: React.RefObject<string | null>;
-  isProgrammaticScrollLockedRef: React.RefObject<() => boolean>;
+  sessionId: string | null;
+  enabled: boolean;
   initialPlacementPending: boolean;
-}) {
-  const { isVisibleRef, activationPendingRef } = useActivationPending(isVisible);
-  useEffect(() => {
-    if (!isVisible || !activationPendingRef.current) return;
-    if (initialPlacementPending) {
-      activationPendingRef.current = false;
+  isNearBottomRef: React.RefObject<boolean>;
+  isProgrammaticScrollLockedRef: React.RefObject<() => boolean>;
+  panelRestore: React.RefObject<PanelRestore | null>;
+} & Pick<
+  ReturnType<typeof usePersistedTranscriptScroll>,
+  "rememberSessionScrollTop" | "lastScrollTopBySessionRef" | "frozenScrollTopRef"
+>) {
+  const { activationPendingRef } = useActivationPending(isVisible);
+  const [waiting, setWaiting] = useState(!isVisible);
+  const previousSession = useRef(sessionId);
+  // A new timeline visit can mount loading rows in a second commit before paint.
+  useLayoutEffect(() => {
+    panelRestore.current?.place?.();
+  });
+  useLayoutEffect(() => {
+    const sameSession = previousSession.current === sessionId;
+    previousSession.current = sessionId;
+    if (!isVisible) {
+      setWaiting(true);
       return;
     }
-    return scheduleAfterPanelRestore(() => {
-      if (!isVisibleRef.current) return;
-      activationPendingRef.current = false;
+    if (!activationPendingRef.current) return;
+    activationPendingRef.current = false;
+    const el = scrollRef.current;
+    const frozen = frozenScrollTopRef.current;
+    const saved =
+      !enabled && frozen?.sessionId === sessionId
+        ? frozen.scrollTop
+        : lastScrollTopBySessionRef.current.get(sessionId ?? "");
+    const following = enabled && isNearBottomRef.current;
+    if (
+      !el ||
+      !sameSession ||
+      initialPlacementPending ||
+      (!following && typeof saved !== "number")
+    ) {
+      setWaiting(false);
+      return;
+    }
+    const place = () => {
+      const state = useDockviewStore.getState();
       if (
-        !enabledRef.current ||
-        hasUnreadDividerRef.current ||
-        !isNearBottomRef.current ||
-        (isProgrammaticScrollLockedRef.current?.() ?? false)
-      )
-        return;
-      const dockviewState = useDockviewStore.getState();
-      if (
-        dockviewState.pendingChatScrollTop !== null ||
-        dockviewState.scrollTarget?.sessionId === sessionIdRef.current
+        scrollRef.current !== el ||
+        isProgrammaticScrollLockedRef.current() ||
+        state.isRestoringLayout ||
+        state.pendingChatScrollTop !== null ||
+        state.scrollTarget?.sessionId === sessionId ||
+        following !== (enabled && isNearBottomRef.current)
       ) {
+        // A competing owner consumes this activation even if its lock ends before the retry.
+        panelRestore.current?.cancel();
         return;
       }
-      const el = scrollRef.current;
-      if (!el) return;
-      scrollNativeToBottom(el);
-      isNearBottomRef.current = true;
-    });
-  }, [initialPlacementPending, isVisible, scrollRef]);
+      if (following) scrollNativeToBottom(el);
+      else if (typeof saved === "number") el.scrollTop = saved;
+      // Placement scroll events are suppressed. Keep the original target for retries.
+      if (enabled && sessionId) rememberSessionScrollTop(sessionId, el.scrollTop);
+      releasePortalScrollRestoration(el);
+    };
+    return restoreWhenMeasurable(el, panelRestore, place, setWaiting);
+  }, [
+    activationPendingRef,
+    panelRestore,
+    enabled,
+    frozenScrollTopRef,
+    initialPlacementPending,
+    isNearBottomRef,
+    isProgrammaticScrollLockedRef,
+    isVisible,
+    rememberSessionScrollTop,
+    lastScrollTopBySessionRef,
+    scrollRef,
+    sessionId,
+  ]);
+  return waiting;
 }
 
 /**
@@ -2773,6 +2888,7 @@ function useNativePaginationAndInitialPlacement(
   params: NativeScrollManagementParams,
   placement: {
     initialPlacementPending: boolean;
+    waitingForPanel: boolean;
     isProgrammaticScrollLocked: () => boolean;
     isNearBottomRef: React.RefObject<boolean>;
     pendingChatScrollTop: PendingChatScrollRestore | null;
@@ -2795,7 +2911,7 @@ function useNativePaginationAndInitialPlacement(
   }, [placement.beginOlderLoad, placement.resyncIsNearBottom]);
   const { sentinelRef, retryLoadMore, showRecovery } = useNativePagination(
     params,
-    placement.initialPlacementPending,
+    placement.initialPlacementPending || placement.waitingForPanel,
     placement.isProgrammaticScrollLocked,
     prepareOlderPage,
     isInternalScroll,
@@ -3074,6 +3190,8 @@ export function useNativeScrollManagement(params: NativeScrollManagementParams) 
     resyncIsNearBottom,
     markNotNearBottom,
     syncOwnedScrollTop,
+    waitingForPanel,
+    panelRestore,
     isReadingPaused: autoPaused,
     inspect: handleTranscriptInspection,
     cancel: cancelTranscriptInspection,
@@ -3091,6 +3209,15 @@ export function useNativeScrollManagement(params: NativeScrollManagementParams) 
     onPlacementReleased,
   });
   const isReadingPaused = usePausedReadingGuard(autoPaused, explicitPositionOwnedRef);
+  const onDividerScroll = useCallback(() => {
+    // Only a divider that actually positioned the transcript supersedes restoration.
+    panelRestore.current?.cancel();
+    markNotNearBottom();
+  }, [markNotNearBottom, panelRestore]);
+  const cancelPendingPlacement = useCallback(() => {
+    panelRestore.current?.cancel();
+    cancelTranscriptInspection();
+  }, [panelRestore, cancelTranscriptInspection]);
   const { handleScrollToMessage, sentinelRef, retryLoadMore, showRecovery, scrollToLatest } =
     useNativeScrollNavigation(params, {
       isProgrammaticScrollLocked,
@@ -3098,9 +3225,10 @@ export function useNativeScrollManagement(params: NativeScrollManagementParams) 
       motionEnabled,
       onPositionClaim: claimExplicitProgrammaticPosition,
       startAlignedTargetRef,
-      cancelTranscriptInspection,
+      cancelTranscriptInspection: cancelPendingPlacement,
       isInternalScroll,
       placement: {
+        waitingForPanel,
         initialPlacementPending,
         isNearBottomRef,
         pendingChatScrollTop,
@@ -3122,7 +3250,7 @@ export function useNativeScrollManagement(params: NativeScrollManagementParams) 
     scrollToLatest,
     sentinelRef,
     resyncIsNearBottom,
-    markNotNearBottom,
+    markNotNearBottom: onDividerScroll,
     pauseForInspection: handleTranscriptInspection,
     isProgrammaticScrollLocked,
     isReadingPaused,

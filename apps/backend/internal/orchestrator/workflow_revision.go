@@ -122,7 +122,7 @@ func (s *Service) resolveWorkflowReviewReviewer(
 	if reviewer := s.targetWorkflowReviewReviewer(ctx, task.ID, destinationStepID, sourceSessionID); reviewer != "" {
 		return reviewer
 	}
-	return s.fallbackWorkflowReviewReviewer(ctx, task.ID, destinationStepID, sourceSessionID)
+	return s.fallbackWorkflowReviewReviewer(ctx, task, destinationStepID, sourceSessionID)
 }
 
 func routedWorkflowReviewReviewer(task *models.Task, destinationStepID, sourceSessionID string) string {
@@ -154,17 +154,18 @@ func (s *Service) targetWorkflowReviewReviewer(
 
 func (s *Service) fallbackWorkflowReviewReviewer(
 	ctx context.Context,
-	taskID, destinationStepID, sourceSessionID string,
+	task *models.Task,
+	destinationStepID, sourceSessionID string,
 ) string {
-	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
+	sessions, err := s.repo.ListTaskSessions(ctx, task.ID)
 	if err != nil {
 		return ""
 	}
-	profileID := s.workflowReviewProfileID(ctx, destinationStepID)
+	profileID := s.workflowReviewProfileID(ctx, task, destinationStepID)
 	return selectWorkflowReviewSession(sessions, sourceSessionID, profileID)
 }
 
-func (s *Service) workflowReviewProfileID(ctx context.Context, destinationStepID string) string {
+func (s *Service) workflowReviewProfileID(ctx context.Context, task *models.Task, destinationStepID string) string {
 	if s.workflowStepGetter == nil {
 		return ""
 	}
@@ -172,7 +173,7 @@ func (s *Service) workflowReviewProfileID(ctx context.Context, destinationStepID
 	if err != nil || step == nil {
 		return ""
 	}
-	return step.AgentProfileID
+	return s.resolveStepAgentProfileForTask(ctx, task, step)
 }
 
 func selectWorkflowReviewSession(

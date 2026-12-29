@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: agents
 requirements:
   - REQ-AGENTS-WAKEUP-HOLD-001
@@ -259,18 +259,35 @@ and the view shows the inspection notice alongside any verified rows.
 
 ## Client projection
 
-The client reads `wakeup_hold` from the session store. Replace
-`ManualStopWakeups`, its agent-name check, and the 15-second inspection in
-`use-wakeups.ts`. Revisions reject stale updates.
+In `ChatStatusBar`, the session-keyed `SessionBackgroundWork` owns the
+`useBackgroundWork` subscription. Render `WakeupHoldControl` alongside the job
+summary for an active session detail. Pass the same
+`runningWorkloads.length > 0` used for the job count. This includes verified
+commands projected as running. History, waiting or unknown rows, a generic
+process indicator and an empty initial read cannot establish running work.
 
-`WakeupHold` renders in `ChatStatusBar`:
+Read `wakeup_hold` from session metadata as before. No hold or an arming hold
+renders nothing. Apply the job condition only to the held branch. Recompute on
+session changes, initial load and subsequent updates, without another fetch or
+a snapshot at Stop. At zero, unmount the held control and its overlay without
+dispatching Allow, changing the draft or ending the hold. A later running
+row mounts a closed control.
 
-- `held`: one status item with the shared composer status style and an amber
+Track focus on the trigger and the portalled popover. In the still-mounted
+control for the same held revision, handle a positive-to-zero count change in
+a layout effect. If either surface owned desktop focus at removal and focus
+has not moved elsewhere, call `onRequestComposerFocus` once. The existing
+hold-end cleanup cannot detect this transition because metadata stays held.
+Keep hold-end handling separate. Never transfer focus on session switches,
+inactive details, unrelated unmounts or touch dismissal. Release drawer locks
+so an explicit tap can focus the editor.
+
+- `held` with running work: one status item with the shared composer status style and an amber
   label. It opens a popover with a fine pointer, or a bottom drawer on phone and
   coarse pointers. Both hold the explanation, Allow wakeups and any action
   failure, so no path depends on hover. The row stays quiet because sending a
   message already ends the hold.
-- `blocked`: full-width inline alert above the status actions, with Resume agent.
+- `blocked` at any job count: full-width inline alert above the status actions, with Resume agent.
 
 The alert is inline because it explains the state of the composer below it. A modal
 would block the draft. The chat remains the scroll owner.

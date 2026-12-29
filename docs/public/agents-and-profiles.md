@@ -182,9 +182,10 @@ When you stop a running managed agent, Kandev keeps that session idle. Backgroun
 results and scheduled prompts cannot restart it. Jobs may keep running, and
 Kandev continues to record their state and results.
 
-The chat shows **Wakeups paused** above the message box. Send a message to
-continue the agent. If you want background results to start it again, select
-**Wakeups paused**, then **Allow wakeups**. This control is the same for every managed agent.
+While the chat lists running background jobs, select **Wakeups paused** above
+the message box, then **Allow wakeups** to let background results restart the
+agent. When the last job finishes, the control disappears. Wakeups stay paused
+even when no running jobs are listed. Send a message to continue the agent.
 
 If background work tries to restart a held agent, Kandev stops the agent and
 shows an alert in chat. The alert names the latest finished job when it can be
@@ -208,7 +209,7 @@ where the process table cannot be read.
 
 #### OpenCode terminal outcomes
 
-On managed OpenCode 2.6.7 with ACP 1, **Waiting for command** means the
+On supported OpenCode 2.x runtimes starting with 2.6.7 and using ACP 1, **Waiting for command** means the
 agent has yielded while a verified command keeps running. This includes
 commands that pass their foreground timeout. Open the status above the
 composer to see the count, elapsed time for the oldest active command,

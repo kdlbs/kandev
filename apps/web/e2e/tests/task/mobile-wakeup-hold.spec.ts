@@ -2,6 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import {
+  cancelWithoutJobs,
+  exerciseLastJob,
   cleanupWakeupHoldFixture,
   createWakeupHoldFixture,
   createWakeupHoldSignalFiles,
@@ -10,6 +12,7 @@ import {
   openWakeupHoldFixture,
   releaseWakeupHoldFixture,
   waitForWakeupHoldFixture,
+  waitForWakeupHoldPromptDone,
   WAKEUP_HOLD_DRAFT,
 } from "./wakeup-hold-helpers";
 
@@ -49,11 +52,8 @@ test.describe("Wakeup hold controls on a phone", () => {
     try {
       let session = await openWakeupHoldFixture(testPage, blockedFixture);
       await fillWakeupHoldDraft(session);
-      await session.cancelAgentButton().tap();
-      await expectWakeupHoldState(apiClient, blockedFixture.sessionId, "held");
-      const held = testPage.getByTestId("wakeup-hold-held");
-      await expect(held).toBeVisible();
-      await expectTouchTarget(held);
+      await cancelWithoutJobs(testPage, apiClient, blockedFixture.sessionId, session, true);
+      await waitForWakeupHoldPromptDone(blockedFixture);
       await expect(session.activeChat()).toContainText("Turn cancelled by user");
       await expect(session.activeChat().locator(".tiptap.ProseMirror")).toHaveText(
         WAKEUP_HOLD_DRAFT,
@@ -63,7 +63,7 @@ test.describe("Wakeup hold controls on a phone", () => {
       const turnIDsAtStop = turnsAtStop.map((turn) => turn.id);
       const turnsBeforeBlockedWakeup = turnsAtStop.length;
       await prCapture.screenshot("held-phone", {
-        caption: "Phone shows the paused control in the status row beside the draft",
+        caption: "Phone keeps the draft without a paused control when no jobs run",
       });
 
       await releaseWakeupHoldFixture(blockedFixture, "finish");
@@ -162,15 +162,20 @@ test.describe("Wakeup hold controls on a phone", () => {
     try {
       const session = await openWakeupHoldFixture(testPage, allowedFixture);
       await fillWakeupHoldDraft(session);
-      await session.cancelAgentButton().tap();
-      await expectWakeupHoldState(apiClient, allowedFixture.sessionId, "held");
+      await exerciseLastJob(testPage, apiClient, allowedFixture.sessionId, session, {
+        capture: prCapture,
+        phone: true,
+      });
       const held = testPage.getByTestId("wakeup-hold-held");
+      await expectTouchTarget(held);
+      await expectNoHorizontalOverflow(testPage);
       await expect(held).toBeVisible();
       await testPage.screenshot({ path: testInfo.outputPath("phone-row.png") });
       await held.tap();
       const drawer = testPage.getByTestId("wakeup-hold-drawer");
       await expect(drawer).toContainText("Background jobs keep running");
       await waitForFiniteAnimations(drawer);
+      await expectNoHorizontalOverflow(testPage);
       await testPage.screenshot({ path: testInfo.outputPath("phone.png") });
       const allow = drawer.getByTestId("allow-wakeups-button");
       await expectTouchTarget(allow);

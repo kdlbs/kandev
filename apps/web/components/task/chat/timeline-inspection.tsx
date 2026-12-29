@@ -20,6 +20,9 @@ import { TranscriptInspectionContext } from "./chat-motion";
 type Inspection = { view: SessionTimeline; rows: TimelineRow[]; path?: string[] };
 export const TimelineInspection = createContext<Inspection | null>(null);
 
+// Only explicit expansions in the current timeline may reveal a loaded page.
+export const PendingReveal = createContext<Map<string, HTMLElement> | null>(null);
+
 export function useInspectedOwner(id: string, open: boolean, toggle: (open: boolean) => void) {
   const context = useContext(TimelineInspection);
   const path = context?.path;
@@ -163,28 +166,39 @@ function MemberList({ context, ...props }: Props & { context: Inspection }) {
   const { t } = useTranslation();
   const { page, loading, error, setCursor, cursor } = useMembers(context, props);
   const inspect = useContext(TranscriptInspectionContext);
-  const marker = useRef<HTMLSpanElement>(null);
-  const revealed = useRef(false);
+  const requests = useContext(PendingReveal);
+  const key = props.kind + ":" + props.owner;
   const { view, path } = context;
   const onTargetPath = Boolean(path?.includes(props.owner));
   useEffect(() => {
     if (page && onTargetPath) view.revealed();
   }, [page, onTargetPath, view]);
   useLayoutEffect(() => {
-    if (!page || revealed.current || context.path?.includes(props.owner)) return;
-    revealed.current = true;
-    const row = marker.current?.closest<HTMLElement>('[id^="msg-"]');
-    const anchor = row?.querySelector<HTMLElement>('[data-testid="activity-toggle"]');
-    if (anchor && anchor.getAttribute("aria-expanded") === "true")
-      inspect?.({ anchor, revealGroup: true });
-  }, [page, inspect, context.path, props.owner]);
+    const anchor = requests?.get(key);
+    if (!anchor || !requests) return;
+    const discard = () => {
+      requests.delete(key);
+    };
+    if (page || onTargetPath) {
+      discard();
+      if (!onTargetPath && anchor.isConnected && anchor.getAttribute("aria-expanded") === "true")
+        inspect?.({ anchor, revealGroup: true });
+      return;
+    }
+    const root =
+      anchor.closest('[data-testid="session-chat"]') ?? anchor.closest(".chat-message-list");
+    const controller = new AbortController();
+    for (const event of ["wheel", "touchmove", "pointerdown", "keydown"]) {
+      root?.addEventListener(event, discard, { capture: true, signal: controller.signal });
+    }
+    return () => controller.abort();
+  }, [page, inspect, requests, key, onTargetPath]);
   const nested = useMemo(() => ({ ...context, rows: page?.rows ?? [] }), [context, page]);
   const messages = nested.rows.flatMap((row) => (row.type === "message" ? [row.message] : []));
   const button =
     "cursor-pointer px-2 py-1 text-xs text-muted-foreground hover:text-foreground max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
   return (
     <TimelineInspection.Provider value={nested}>
-      <span hidden ref={marker} />
       {page?.before && (
         <button
           type="button"

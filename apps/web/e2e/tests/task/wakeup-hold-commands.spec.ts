@@ -153,6 +153,8 @@ test("Stop command ends only the unreported group and leaves the held session id
     await session.clickTab("Terminal");
     await session.typeInTerminal("printf 'terminal-after-stop\\n'");
     await session.expectTerminalHasText("terminal-after-stop");
+    await session.clickSessionChatTab();
+    await expect(testPage.getByTestId("wakeup-hold-held")).toBeVisible();
   } finally {
     await cleanupWakeupHoldFixture(fixture);
   }

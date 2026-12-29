@@ -274,6 +274,17 @@ export type WorkflowAgentOverrides = {
   steps: WorkflowAgentOverrideBinding[];
 };
 
+export type WorkflowProfileSnapshotStep = {
+  step_id: string;
+  profile_id: string;
+};
+
+export type WorkflowProfileSnapshot = {
+  workflow_id: string;
+  default_profile_id: string;
+  steps: WorkflowProfileSnapshotStep[];
+};
+
 export function normalizeWorkflowProfileSessionStartPolicy(
   value: unknown,
 ): WorkflowProfileSessionStartPolicy {
@@ -483,6 +494,8 @@ export type Task = ActiveSubagentCountFields & {
   workflow_step_id: string;
   /** Task-only replacements for fixed workflow step agent profiles. */
   workflow_agent_overrides?: WorkflowAgentOverrides;
+  /** Workflow profiles pinned at the task's first agent start. */
+  workflow_profile_snapshot?: WorkflowProfileSnapshot;
   position: number;
   title: string;
   /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */

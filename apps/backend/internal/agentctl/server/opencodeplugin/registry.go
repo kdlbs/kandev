@@ -275,7 +275,7 @@ func shellTerminalState(status string, exit *int) (streams.RunState, error) {
 
 // PendingShell keeps the original claim through exit until delivery or loss.
 func (a Admission) PendingShell() bool {
-	return a.Observation.CommandWait == "confirmed" || a.Observation.CommandWait == "lost" || a.Observation.CommandWait == "live" || a.Observation.CommandWait == "exited"
+	return a.Observation.CommandWait == streams.CommandWaitConfirmed || a.Observation.CommandWait == streams.CommandWaitLost || a.Observation.CommandWait == streams.CommandWaitLive || a.Observation.CommandWait == streams.CommandWaitExited
 }
 
 func shellObservationState(c Claim, p ShellTerminalPayload) (streams.RunState, error) {
@@ -290,20 +290,25 @@ func shellObservationState(c Claim, p ShellTerminalPayload) (streams.RunState, e
 		return "", invalid
 	}
 	switch p.Wait {
-	case "live", "lost", "confirmed":
-		if p.Status != "" || p.CompletedAt != nil || p.ExitCode != nil {
-			return "", invalid
-		}
-		if p.Kind == "shell.live" && (p.Wait == "live" || (p.Wait == "confirmed" && p.ConfirmedAt > 0)) {
-			return streams.RunStateRunning, nil
-		}
-		if p.Kind == "shell.lost" && p.Wait == "lost" {
-			return streams.RunStateUnknown, nil
-		}
-	case "exited", "consumed", "cancelled":
+	case streams.CommandWaitLive, streams.CommandWaitLost, streams.CommandWaitConfirmed:
+		return shellLivenessState(p, invalid)
+	case streams.CommandWaitExited, streams.CommandWaitConsumed, streams.CommandWaitCancelled:
 		if p.Kind == "shell.terminal" && p.CompletedAt != nil && *p.CompletedAt >= *p.StartedAt {
 			return shellTerminalState(p.Status, p.ExitCode)
 		}
+	}
+	return "", invalid
+}
+
+func shellLivenessState(p ShellTerminalPayload, invalid error) (streams.RunState, error) {
+	if p.Status != "" || p.CompletedAt != nil || p.ExitCode != nil {
+		return "", invalid
+	}
+	if p.Kind == "shell.live" && (p.Wait == streams.CommandWaitLive || (p.Wait == streams.CommandWaitConfirmed && p.ConfirmedAt > 0)) {
+		return streams.RunStateRunning, nil
+	}
+	if p.Kind == "shell.lost" && p.Wait == streams.CommandWaitLost {
+		return streams.RunStateUnknown, nil
 	}
 	return "", invalid
 }

@@ -532,6 +532,10 @@ type MoveTaskOptions struct {
 	// WorkflowChange opts this single-task move into source/version checks and
 	// atomically replaces the task's destination workflow agent overrides.
 	WorkflowChange *models.WorkflowChangeRequest
+	// StepAgentProfileID chooses (nonempty) or clears (empty) the destination
+	// step's task-only agent profile. Omitted keeps the saved choice.
+	StepAgentProfileID *string
+	stepChoicePlan     *workflowStepChoicePlan
 }
 
 // ExactTaskMoveOperation binds a move to the approved Host command and the
@@ -598,6 +602,21 @@ type workflowChangeAdmissionRepository interface {
 		bool,
 		*models.WorkflowChangeSource,
 		*completion.Admission,
+	) (bool, error)
+}
+
+type workflowStepChoiceAdmissionRepository interface {
+	UpdateTaskWithWorkflowStepChoiceAdmissionAndState(
+		context.Context,
+		*models.Task,
+		string,
+		string,
+		int,
+		*v1.TaskState,
+		bool,
+		string,
+		*completion.Admission,
+		*models.WorkflowStepChoiceEdit,
 	) (bool, error)
 }
 
@@ -730,6 +749,13 @@ func (s *Service) MoveTaskWithOptions(
 			return nil, err
 		}
 	}
+	if opts.StepAgentProfileID != nil {
+		plan, planErr := s.prepareWorkflowStepChoice(ctx, task, workflowID, targetStep, opts.WorkflowChange, *opts.StepAgentProfileID)
+		if planErr != nil {
+			return nil, planErr
+		}
+		opts.stepChoicePlan = plan
+	}
 
 	oldWorkflowID := task.WorkflowID
 	oldStepID := task.WorkflowStepID
@@ -775,15 +801,19 @@ func (s *Service) MoveTaskWithOptions(
 	if stepChanged && targetStep != nil && s.workflowMovePreflight != nil {
 		currentSession := s.resolvePrimaryOrActiveSession(ctx, id)
 		var preflightErr error
-		if opts.WorkflowChange != nil {
+		if opts.WorkflowChange != nil || opts.stepChoicePlan != nil {
 			preflight, ok := s.workflowMovePreflight.(WorkflowChangeMovePreflight)
 			if !ok {
-				return nil, fmt.Errorf("workflow change preflight does not accept candidate task state")
+				return nil, fmt.Errorf("workflow move preflight does not accept candidate task state")
 			}
 			candidate := *task
 			candidate.WorkflowID = workflowID
 			candidate.WorkflowStepID = workflowStepID
-			candidate.WorkflowAgentOverrides = candidateOverrides
+			if opts.WorkflowChange != nil {
+				candidate.WorkflowAgentOverrides = candidateOverrides
+			} else {
+				candidate.WorkflowAgentOverrides = opts.stepChoicePlan.CandidateOverrides
+			}
 			preflightErr = preflight.PreflightWorkflowStepChange(ctx, &candidate, currentSession, targetStep)
 		} else {
 			preflightErr = s.workflowMovePreflight.PreflightWorkflowStepMove(ctx, id, currentSession, targetStep)
@@ -1663,16 +1693,26 @@ func (s *Service) updateMovedTaskCrossStep(
 			admittedState, true, workflowChangeGuard(opts.WorkflowChange), completionAdmission,
 		)
 	}
+	expectedWorkflowID := ""
+	if opts.ExpectedWorkflowID != nil {
+		expectedWorkflowID = *opts.ExpectedWorkflowID
+	}
+	if opts.stepChoicePlan != nil {
+		choiceRepo, ok := s.tasks.(workflowStepChoiceAdmissionRepository)
+		if !ok {
+			return false, fmt.Errorf("workflow step choice admission repository unavailable for step %s", targetStep.ID)
+		}
+		return choiceRepo.UpdateTaskWithWorkflowStepChoiceAdmissionAndState(
+			ctx, task, oldStepID, targetStep.ID, targetStep.WIPLimit,
+			admittedState, true, expectedWorkflowID, completionAdmission, opts.stepChoicePlan.Edit,
+		)
+	}
 	if opts.ExpectedStepID != "" {
 		return s.updateMovedTaskAtStep(ctx, task, targetStep, admittedState, opts, completionAdmission)
 	}
 	admissionRepo, ok := s.tasks.(workflowMoveAdmissionRepository)
 	if !ok {
 		return false, fmt.Errorf("workflow step admission repository unavailable for step %s", targetStep.ID)
-	}
-	expectedWorkflowID := ""
-	if opts.ExpectedWorkflowID != nil {
-		expectedWorkflowID = *opts.ExpectedWorkflowID
 	}
 	if admissionWithState, ok := s.tasks.(workflowMoveAdmissionWithStateRepository); ok {
 		if completionAdmission != nil {

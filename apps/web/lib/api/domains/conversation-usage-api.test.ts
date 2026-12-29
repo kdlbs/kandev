@@ -26,7 +26,7 @@ describe("conversation usage API", () => {
     );
     expect(fetchJson).toHaveBeenNthCalledWith(
       2,
-      "/api/v1/tasks/task%2Fa/sessions/session%20a/usage/turns?limit=1",
+      "/api/v1/tasks/task%2Fa/sessions/session%20a/usage/turns?limit=12",
       undefined,
     );
     expect(fetchJson).toHaveBeenNthCalledWith(

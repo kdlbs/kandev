@@ -202,15 +202,16 @@ type EnvironmentDTO struct {
 }
 
 type TaskDTO struct {
-	ExecutionGrade         string                         `json:"execution_grade"`
-	ID                     string                         `json:"id"`
-	WorkspaceID            string                         `json:"workspace_id"`
-	InitialWorkspaceLayout string                         `json:"initial_workspace_layout,omitempty"`
-	WorkflowID             string                         `json:"workflow_id"`
-	WorkflowStepID         string                         `json:"workflow_step_id"`
-	WorkflowAgentOverrides *models.WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
-	Title                  string                         `json:"title"`
-	Description            string                         `json:"description"`
+	ExecutionGrade          string                          `json:"execution_grade"`
+	ID                      string                          `json:"id"`
+	WorkspaceID             string                          `json:"workspace_id"`
+	InitialWorkspaceLayout  string                          `json:"initial_workspace_layout,omitempty"`
+	WorkflowID              string                          `json:"workflow_id"`
+	WorkflowStepID          string                          `json:"workflow_step_id"`
+	WorkflowAgentOverrides  *models.WorkflowAgentOverrides  `json:"workflow_agent_overrides,omitempty"`
+	WorkflowProfileSnapshot *models.WorkflowProfileSnapshot `json:"workflow_profile_snapshot,omitempty"`
+	Title                   string                          `json:"title"`
+	Description             string                          `json:"description"`
 	// Projection is "summary" only on bounded list projections. It is omitted
 	// on canonical single-task records.
 	Projection string `json:"projection,omitempty"`
@@ -1204,6 +1205,10 @@ func FromTaskWithSessionInfo(
 	if task.WorkflowAgentOverrides != nil && task.WorkflowAgentOverrides.WorkflowID == task.WorkflowID {
 		workflowAgentOverrides = task.WorkflowAgentOverrides
 	}
+	var workflowProfileSnapshot *models.WorkflowProfileSnapshot
+	if task.WorkflowProfileSnapshot != nil && task.WorkflowProfileSnapshot.WorkflowID == task.WorkflowID {
+		workflowProfileSnapshot = task.WorkflowProfileSnapshot
+	}
 	if primaryExecutorProfileID == nil {
 		if value, ok := task.Metadata[models.MetaKeyExecutorProfileID].(string); ok && value != "" {
 			primaryExecutorProfileID = &value
@@ -1252,6 +1257,7 @@ func FromTaskWithSessionInfo(
 		WorkflowID:                  task.WorkflowID,
 		WorkflowStepID:              task.WorkflowStepID,
 		WorkflowAgentOverrides:      workflowAgentOverrides,
+		WorkflowProfileSnapshot:     workflowProfileSnapshot,
 		Title:                       task.Title,
 		Description:                 task.Description,
 		FlagNote:                    task.FlagNote,

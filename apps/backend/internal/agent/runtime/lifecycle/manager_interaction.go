@@ -1693,6 +1693,21 @@ func (m *Manager) CancelAgentBySessionID(ctx context.Context, sessionID string) 
 	return m.CancelAgent(ctx, execution.ID)
 }
 
+// BlockBackgroundRequestsBySessionID applies a stop to the background subagents
+// of a session that has no foreground turn. It does not cancel the agent.
+func (m *Manager) BlockBackgroundRequestsBySessionID(ctx context.Context, sessionID string) error {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists || execution.PassthroughProcessID != "" {
+		return nil
+	}
+	client, release := execution.AcquireAgentCtlClient()
+	if client == nil {
+		return nil
+	}
+	defer release()
+	return client.BlockBackgroundRequests(ctx)
+}
+
 // StopAgent stops an agent execution
 func (m *Manager) StopAgent(ctx context.Context, executionID string, force bool) error {
 	return m.StopAgentWithReason(ctx, executionID, "", force)

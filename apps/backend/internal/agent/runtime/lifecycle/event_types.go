@@ -647,7 +647,10 @@ type PermissionRequestEventPayload struct {
 	Options          []PermissionOption `json:"options"`
 	// HumanInput marks a provider-native question only a person can answer.
 	// Automatic consumers must leave it pending.
-	HumanInput bool   `json:"human_input,omitempty"`
+	HumanInput bool `json:"human_input,omitempty"`
+	// Background marks a request from a background subagent, which must not
+	// open a turn.
+	Background bool   `json:"background,omitempty"`
 	ActionType string `json:"action_type"`
 	// AutoApprovedOptionID names the option agentctl already selected. A
 	// nonempty value makes this payload an audit record of an answered

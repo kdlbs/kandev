@@ -33,7 +33,7 @@ creation. Preserve the existing recognizer otherwise. Exclude child, worker,
 foreground exit and unrelated tool results. Never parse banners.
 
 Require a fresh bound native live observation for the claimed shell, ordered
-exit/deletion coverage and an intact lease. Use experimental.idle background entries matching the root session and shell. Enable this only on 2.6.7 when hook registration succeeds. Advertise the
+exit/deletion coverage and an intact lease. Use experimental.idle background entries matching the root session and shell. Enable this on stable OpenCode 2.x starting with 2.6.7 when hook registration succeeds. Advertise the
 capability in the private hello and release unsupported timeout candidates.
 Last confirmation is the snapshot time or a subsequent confirmation from
 the same uninterrupted subscription. The authenticated configuration long

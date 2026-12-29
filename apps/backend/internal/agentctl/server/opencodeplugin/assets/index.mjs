@@ -673,6 +673,9 @@ async function startCore(context, requestedBehaviors) {
   let sequence = 0;
   const startedBehaviors = [];
   const reportDeliveryGap = (observation, reason) => {
+    if (observation.behaviorId === SHELL_OUTCOMES_BEHAVIOR && isShellCoverageGap(observation.payload)) {
+      controller.abort();
+    }
     const behavior = startedBehaviors.find(
       (candidate) => candidate.id === observation.behaviorId && candidate.version === observation.behaviorVersion
     );
@@ -938,6 +941,10 @@ function sleep(ms, signal) {
     }
     signal.addEventListener("abort", onAbort, { once: true });
   });
+}
+function isShellCoverageGap(payload) {
+  if (typeof payload !== "object" || payload === null || !("wait" in payload)) return false;
+  return payload.wait === "exited" || payload.wait === "consumed" || payload.wait === "cancelled" || payload.wait === "lost";
 }
 
 // src/behaviors/automatic-control.ts
@@ -2549,7 +2556,9 @@ function supportsContextWindow(runtimeVersion) {
 }
 function productionBehaviors(runtimeVersion, options = {}) {
   const behaviors = [
-    new ShellOutcomesBehavior(runtimeVersion === "2.6.7" ? options.runtime : void 0)
+    new ShellOutcomesBehavior(
+      supportsMinimumVersion(runtimeVersion ?? "", { major: 2, minor: 6, patch: 7 }) ? options.runtime : void 0
+    )
   ];
   const control = options.runtime ? new AutomaticControl(options.runtime) : void 0;
   if (control) behaviors.push(control);

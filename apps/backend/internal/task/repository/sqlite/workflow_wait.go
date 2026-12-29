@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/db/dialect"
 	"strings"
 	"time"
 
@@ -117,13 +118,24 @@ func (r *Repository) completeWorkflowWaitTurn(ctx context.Context, turnID string
 	query := `UPDATE task_session_turns SET completed_at = ?, updated_at = ? WHERE id = ?`
 	args := []any{now, now, turnID}
 	if abandon {
-		query = `UPDATE task_session_turns SET completed_at = started_at, updated_at = ? WHERE id = ? AND completed_at IS NULL`
+		query = `UPDATE task_session_turns SET completed_at = started_at, updated_at = ?, metadata = ` +
+			markTurnEndUnknownExpression(r.db.DriverName()) + ` WHERE id = ? AND completed_at IS NULL`
 		args = []any{now, turnID}
 	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(query), args...); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// markTurnEndUnknownExpression sets turn_end_unknown in a turn's metadata.
+func markTurnEndUnknownExpression(driver string) string {
+	if dialect.IsPostgres(driver) {
+		return `jsonb_set(CASE WHEN COALESCE(metadata, '') IN ('', 'null') THEN '{}'::jsonb ELSE metadata::jsonb END,
+			ARRAY['` + models.TurnMetaKeyEndUnknown + `'], 'true'::jsonb, true)::text`
+	}
+	return `json_set(CASE WHEN json_valid(metadata) AND metadata != 'null' THEN metadata ELSE '{}' END,
+		'$.` + models.TurnMetaKeyEndUnknown + `', json('true'))`
 }
 
 const workflowWaitColumns = `wait_id, task_id, workspace_id, session_id, session_incarnation_id,

@@ -469,7 +469,7 @@ func (h *Host) handleHello(writer http.ResponseWriter, request *http.Request) {
 		if ref.ID == BehaviorShellOutcomes {
 			for _, offer := range hello.Behaviors {
 				if offer.ID == ref.ID && offer.Version == ref.Version {
-					h.commandWaitEnabled.Store(offer.CommandWait && hello.Runtime.Version == "2.6.7")
+					h.commandWaitEnabled.Store(offer.CommandWait)
 				}
 			}
 		}

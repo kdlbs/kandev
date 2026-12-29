@@ -18,7 +18,7 @@ export async function selectMoveSavedPrompt(
 ) {
   const prompt = await apiClient.createPrompt("move-review-checklist", SAVED_PROMPT_CONTENT);
   try {
-    const editor = page.getByRole("textbox", { name: "One-time instructions" });
+    const editor = page.getByRole("textbox", { name: "Instructions (optional)" });
     const prefix = `${MOVE_INSTRUCTIONS} Follow `;
     await editor.fill(prefix);
     const form = editor.locator(
@@ -170,6 +170,12 @@ export async function fillMoveOverrides(
   options: { instructions?: string; resetContext?: boolean; skipStepPrompt?: boolean } = {},
 ): Promise<void> {
   const { instructions = MOVE_INSTRUCTIONS, resetContext = true, skipStepPrompt = false } = options;
+  if (resetContext || skipStepPrompt) {
+    const more = page.locator('[data-testid="workflow-move-more-options"]:visible').first();
+    if ((await more.getAttribute("aria-expanded")) === "false") {
+      await more.click();
+    }
+  }
   if (resetContext) {
     await page.getByTestId("workflow-move-reset-context").click();
   }

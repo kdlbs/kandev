@@ -17,6 +17,7 @@ import unittest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "backend-tests.yml"
 BACKEND_WORKFLOW = WORKFLOW
+PTY_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pty-compatibility.yml"
 BASE_IMAGE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci-base-image.yml"
 LINT_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "lint-action-pinning.yml"
 STORECONFORMANCE_PACKAGE = "github.com/kandev/kandev/internal/persistence/storeconformance"
@@ -1365,6 +1366,20 @@ func TestSidebarQueryPoolMemoryPlateau(t *testing.T) {
         self.assertIn("needs.changes.outputs.full == 'false'", marker)
         self.assertIn("steps.resolve-base.outputs.sha == needs.changes.outputs.quick_reuse_base_sha", marker)
         self.assertIn("test \"${BASE_SHA}\" = \"${EXPECTED_BASE_SHA}\"", marker)
+
+
+    def test_windows_runs_provider_replacement_probe(self) -> None:
+        self.assertIn("name: Test Windows provider replacement workload probe", self.workflow)
+        self.assertIn(
+            "go test -trimpath -tags fts5 -race -v -timeout 10m ./internal/agentctl/server/process -run '^TestProviderReplacementWindowsJob$'",
+            self.workflow,
+        )
+
+    def test_macos_runs_provider_replacement_probe_when_its_sources_change(self) -> None:
+        pty_workflow = PTY_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("apps/backend/internal/agentctl/server/process/provider_workloads*", pty_workflow)
+        self.assertIn("apps/backend/internal/agentctl/server/process/probe/provider.go", pty_workflow)
+        self.assertIn("TestProviderReplacementWorkloadIdentityExcludesWorkspaceProcesses", pty_workflow)
 
 
 if __name__ == "__main__":

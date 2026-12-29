@@ -377,6 +377,7 @@ func TestPromptSendNowClaimStartsCreatedSessionManually(t *testing.T) {
 		ID: "step-created", WorkflowID: "wf1", Name: "Created step", Position: 0,
 	}
 	stepGetter.workflowAgentProfileID = "profile-created"
+	setWorkflowDefaultProfile(t, repo, "wf1", "profile-created")
 	taskRepo := newMockTaskRepo()
 	seedMockTaskState(taskRepo, "task-created", v1.TaskStateInProgress)
 	agentMgr := &mockAgentManager{repoForExecutionLookup: repo}
@@ -446,6 +447,7 @@ func TestSendQueuedNowConsumesCeilingLaunchAndPreservesWorkflowPrompt(t *testing
 		ID: "queued-step", WorkflowID: "wf1", Name: "Queued workflow step", Position: 0,
 	}
 	stepGetter.workflowAgentProfileID = "profile-queued"
+	setWorkflowDefaultProfile(t, repo, "wf1", "profile-queued")
 	taskRepo := newMockTaskRepo()
 	seedMockTaskState(taskRepo, "queued-created", v1.TaskStateScheduling)
 	agentMgr := &mockAgentManager{repoForExecutionLookup: repo}

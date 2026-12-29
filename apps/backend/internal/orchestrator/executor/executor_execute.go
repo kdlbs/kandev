@@ -4109,7 +4109,12 @@ func (e *Executor) bindPromptTurnID(ctx context.Context, sessionID, executionID 
 	if err != nil {
 		return fmt.Errorf("load prompt turn for existing workspace: %w", err)
 	}
-	return BindWorkflowInvocationForTurn(ctx, e.agentManager, executionID, turn)
+	err = BindWorkflowInvocationForTurn(ctx, e.agentManager, executionID, turn)
+	var unattached *lifecycle.WorkflowEndpointUnattachedError
+	if errors.As(err, &unattached) {
+		return nil
+	}
+	return err
 }
 
 // BindWorkflowInvocationForTurn binds a workflow-stamped protected turn to a

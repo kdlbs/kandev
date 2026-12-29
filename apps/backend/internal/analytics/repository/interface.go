@@ -33,3 +33,8 @@ type Repository interface {
 	GetGitStats(ctx context.Context, workspaceID string, start *time.Time) (*models.GitStats, error)
 	ListSessionCodeStats(ctx context.Context, filter models.SessionCodeStatsFilter) ([]*models.SessionCodeStats, error)
 }
+
+// WorkflowUsageRepository reports time and spend by workflow step.
+type WorkflowUsageRepository interface {
+	GetWorkflowUsage(ctx context.Context, query models.WorkflowUsageQuery) (*models.WorkflowUsage, error)
+}

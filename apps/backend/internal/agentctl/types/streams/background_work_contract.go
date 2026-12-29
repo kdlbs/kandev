@@ -107,6 +107,18 @@ type WorkloadCapabilities struct {
 	Actions           map[WorkloadActionKind]ActionCapability `json:"actions,omitempty"`
 }
 
+// Command wait states shared by the provider, journal and task projection.
+const (
+	CommandWaitLive      = "live"
+	CommandWaitLost      = "lost"
+	CommandWaitCancelled = "cancelled"
+	CommandWaitConsumed  = "consumed"
+	CommandWaitExited    = "exited"
+	CommandWaitConfirmed = "confirmed"
+	CommandWaitRetired   = "retired"
+	CommandWaitManual    = "manual"
+)
+
 // WorkloadRunObservation captures a normalized observation of a background workload and run.
 type WorkloadRunObservation struct {
 	CommandConfirmed  int64                `json:"command_confirmed,omitempty"`
