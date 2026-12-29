@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"io"
 	"os"
 	"path/filepath"
@@ -476,7 +477,7 @@ func (wt *WorkspaceTracker) gitRefOID(ctx context.Context, ref string) (string, 
 		if hasOriginPrefix {
 			check = rest
 		}
-		if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+		if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 			return "", nil
 		}
 	}
@@ -512,7 +513,7 @@ func (wt *WorkspaceTracker) gitRefOIDs(ctx context.Context, refs []string) map[s
 			if hasOriginPrefix {
 				check = rest
 			}
-			if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+			if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 				continue
 			}
 		}

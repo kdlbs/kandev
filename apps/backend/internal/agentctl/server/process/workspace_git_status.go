@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -24,7 +25,7 @@ import (
 // did not recognise when the same check sat behind a helper function.
 // Matches the regex `securityutil.IsValidBranchName` uses; behaviour is
 // unchanged.
-var safeBranchRefPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/-]*$`)
+var safeBranchRefPattern = regexp.MustCompile(`^[\p{L}0-9][\p{L}\p{M}0-9._/-]*$`)
 
 const (
 	gitStatusStateReady              = "ready"
@@ -640,7 +641,7 @@ func (wt *WorkspaceTracker) computeBaseCommit(ctx context.Context, baseBranch st
 	if hasOriginPrefix {
 		check = rest
 	}
-	if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+	if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 		return ""
 	}
 	if out, err := wt.runGitOutput(ctx, "merge-base", baseBranch, "HEAD"); err == nil {
@@ -716,7 +717,7 @@ func (wt *WorkspaceTracker) getAheadBehindCounts(ctx context.Context, update *ty
 	if hasOriginPrefix {
 		check = rest
 	}
-	if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+	if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 		compareRef = ""
 	}
 	if compareRef == "" {
@@ -795,7 +796,7 @@ func (wt *WorkspaceTracker) getRemoteAheadBehindCounts(ctx context.Context, upda
 	if hasOriginPrefix {
 		check = rest
 	}
-	if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+	if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 		carryRemoteSnapshot(update, prior)
 		markGitStatusDetailsUnavailable(update)
 		return
@@ -1023,7 +1024,7 @@ func (wt *WorkspaceTracker) resolveStoredRef(ctx context.Context, stored string)
 	if hasOriginPrefix {
 		check = rest
 	}
-	if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+	if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 		return ""
 	}
 	if hasOriginPrefix {
