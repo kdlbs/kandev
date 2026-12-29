@@ -387,6 +387,7 @@ func TestDependencyAdmissionRetriesStepListFailure(t *testing.T) {
 
 	f.svc.startUnblockedTask(f.ctx, "dependent", events.TaskDependenciesResolved)
 	f.requireStep(t, "dependent", admissionFeeder)
+	f.svc.dependencyLaunchSweeper = newDependencyLaunchSweeper()
 	f.svc.dependencyLaunchSweeper.interval = time.Millisecond
 	f.svc.startDependencyLaunchSweeper(f.ctx)
 	t.Cleanup(f.svc.stopDependencyLaunchSweeper)

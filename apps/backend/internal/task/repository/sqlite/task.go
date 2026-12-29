@@ -3779,7 +3779,7 @@ func (r *Repository) promoteQueuedTaskIfWorkflowStepHasCapacity(
 				JOIN tasks p ON p.id = b.blocker_task_id
 				WHERE b.task_id = ? AND COALESCE(p.state, '') <> ?
 			)
-		`), task.ID, taskStateCompleted).Scan(&hasUnresolvedDependency)
+		`), task.ID, v1.TaskStateCompleted).Scan(&hasUnresolvedDependency)
 		if err != nil {
 			return false, err
 		}
