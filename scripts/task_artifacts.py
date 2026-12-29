@@ -42,3 +42,15 @@ def runs_root():
 def proof_roots():
     folder = artifacts_dir()
     return (legacy_runs_root(),) if folder is None else (legacy_runs_root(), folder)
+
+
+def is_task_output(path):
+    """True for a file under runs/ of any task's artifact folder.
+
+    A reviewer in another task reads an implementer's evidence this way, since
+    the environment variable names only the reviewer's own folder.
+    """
+    for folder in path.parents:
+        if folder.name == ".kandev-artifacts" and (folder.parent / ".kandev-workspace.json").is_file():
+            return path.is_relative_to(folder / "runs")
+    return False

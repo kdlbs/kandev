@@ -25,6 +25,26 @@ class TaskArtifactsTest(unittest.TestCase):
                     task_artifacts.runs_root()
             self.assertEqual(list(outside.iterdir()), [])
 
+    def test_other_task_output_is_readable_only_under_runs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            other = root / "other-task"
+            folder = other / ".kandev-artifacts"
+            (folder / "runs").mkdir(parents=True)
+            (other / ".kandev-workspace.json").write_text("{}")
+            proof = folder / "runs" / "report.txt"
+            proof.write_text("ok")
+            notes = folder / "notes.txt"
+            notes.write_text("not run output")
+            bare = root / "bare" / ".kandev-artifacts" / "runs"
+            bare.mkdir(parents=True)
+            unmarked = bare / "report.txt"
+            unmarked.write_text("ok")
+            with mock.patch.dict(os.environ, {task_artifacts.ARTIFACTS_ENV: ""}):
+                self.assertIsNone(plan.proof_gap(str(proof), {str(proof): plan.file_digest(proof).hex()}))
+                self.assertIn("unsafe", plan.proof_gap(str(notes), {str(notes): plan.file_digest(notes).hex()}))
+                self.assertIn("unsafe", plan.proof_gap(str(unmarked), {str(unmarked): plan.file_digest(unmarked).hex()}))
+
     def test_folder_rule_and_proof_roots(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
@@ -40,7 +60,8 @@ class TaskArtifactsTest(unittest.TestCase):
                 digest = plan.file_digest(proof).hex()
                 self.assertIsNone(plan.proof_gap(str(proof), {str(proof): digest}))
             with mock.patch.dict(os.environ, {task_artifacts.ARTIFACTS_ENV: ""}):
-                self.assertIn("unsafe", plan.proof_gap(str(proof), {str(proof): digest}))
+                # Another task's run output stays readable when this task has no folder.
+                self.assertIsNone(plan.proof_gap(str(proof), {str(proof): digest}))
                 self.assertEqual(task_artifacts.runs_root(), task_artifacts.legacy_runs_root())
 
 

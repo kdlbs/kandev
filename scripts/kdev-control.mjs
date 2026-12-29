@@ -187,7 +187,7 @@ function alive(pid) {
 }
 
 // Inconclusive reads count as running, so a live instance is never reclaimed.
-function ownerRunning(owner) {
+function ownerRunning(owner, proc = "/proc") {
   const marker = "KDEV_CONTROL_OWNER=" + owner;
   if (process.platform === "darwin") {
     try {
@@ -202,13 +202,13 @@ function ownerRunning(owner) {
     }
   }
   const uid = process.getuid();
-  return readdirSync("/proc")
+  return readdirSync(proc)
     .filter((entry) => /^\d+$/.test(entry))
     .some((entry) => {
       try {
         // Another user's process cannot be an instance started by this user.
-        if (statSync("/proc/" + entry).uid !== uid) return false;
-        return readFileSync("/proc/" + entry + "/environ", "utf8")
+        if (statSync(proc + "/" + entry).uid !== uid) return false;
+        return readFileSync(proc + "/" + entry + "/environ", "utf8")
           .split("\0")
           .includes(marker);
       } catch (error) {
@@ -218,12 +218,12 @@ function ownerRunning(owner) {
 }
 
 // An interrupted instance has lost its starter and every process it launched.
-export function abandoned(folder = dir) {
+export function abandoned(folder = dir, proc = "/proc") {
   const file = (name) => join(folder, name);
   if (windows || !existsSync(file("starter.pid")) || !existsSync(file("owner")))
     return false;
   if (alive(Number(readFileSync(file("starter.pid"), "utf8")))) return false;
-  return !ownerRunning(readFileSync(file("owner"), "utf8").trim());
+  return !ownerRunning(readFileSync(file("owner"), "utf8").trim(), proc);
 }
 
 async function stop() {

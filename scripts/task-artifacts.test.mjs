@@ -45,6 +45,33 @@ test("output and instance folders refuse links that leave the task folder", (t) 
   assert.deepEqual(readdirSync(join(root, "elsewhere")), []);
 });
 
+// A stand-in /proc tree. Linux scans it instead of the host, so unrelated
+// processes on the machine cannot change the answer. A null environ is a
+// process whose environment cannot be read.
+function procTree(t, entries) {
+  const proc = fixture(t);
+  for (const [pid, environ] of Object.entries(entries)) {
+    mkdirSync(join(proc, pid));
+    if (environ === null) mkdirSync(join(proc, pid, "environ"));
+    else writeFileSync(join(proc, pid, "environ"), environ);
+  }
+  return proc;
+}
+
+test("a process table decides whether an instance is abandoned", { skip: process.platform !== "linux" }, (t) => {
+  const folder = fixture(t);
+  writeFileSync(join(folder, "owner"), "owner-fake");
+  const exited = spawnSync(process.execPath, ["-e", ""]);
+  writeFileSync(join(folder, "starter.pid"), String(exited.pid));
+  assert.equal(abandoned(folder, procTree(t, { 101: "PATH=/bin\0" })), true, "no owner process");
+  assert.equal(
+    abandoned(folder, procTree(t, { 102: "KDEV_CONTROL_OWNER=owner-fake\0" })),
+    false,
+    "owner process",
+  );
+  assert.equal(abandoned(folder, procTree(t, { 103: null })), false, "unreadable process");
+});
+
 test("only an instance with no live starter or service is abandoned", { skip: process.platform === "win32" }, async (t) => {
   const folder = fixture(t);
   const owner = "owner-" + process.pid + "-" + Date.now();
@@ -55,7 +82,8 @@ test("only an instance with no live starter or service is abandoned", { skip: pr
   const exited = spawn(process.execPath, ["-e", ""]);
   await once(exited, "exit");
   writeFileSync(join(folder, "starter.pid"), String(exited.pid));
-  assert.equal(abandoned(folder), true);
+  const quiet = process.platform === "linux" ? procTree(t, { 101: "PATH=/bin\0" }) : undefined;
+  assert.equal(abandoned(folder, quiet), true);
   const service = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
     env: { ...process.env, KDEV_CONTROL_OWNER: owner },
   });

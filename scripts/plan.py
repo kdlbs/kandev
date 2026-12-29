@@ -115,7 +115,9 @@ def file_digest(path):
 def proof_gap(name, hashes):
     path = Path(name).expanduser().absolute()
     roots = (Path.cwd(), *task_artifacts.proof_roots())
-    if ".." in path.parts or not any(path.is_relative_to(root) for root in roots):
+    if ".." in path.parts or not (
+        any(path.is_relative_to(root) for root in roots) or task_artifacts.is_task_output(path)
+    ):
         return f"unsafe proof {name}"
     try:
         if path.resolve() != path or not path.is_file() or not path.stat().st_size:

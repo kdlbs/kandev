@@ -15,13 +15,14 @@ func TestTaskArtifactsDeleteCleanup(t *testing.T) {
 	tests := []struct {
 		name                           string
 		options                        DeleteTaskOptions
-		looseFile, borrower            bool
+		looseFile, borrower, idle      bool
 		wantArtifacts, wantRoot, wants bool
 	}{
 		{name: "delete removes the folder and empty root"},
 		{name: "delete keeps other loose files", looseFile: true, wantRoot: true, wants: true},
 		{name: "keep files", options: DeleteTaskOptions{WorkspaceCleanup: models.WorkspaceCleanupRetain}, wantArtifacts: true, wantRoot: true},
 		{name: "borrowed workspace", borrower: true, wantArtifacts: true, wantRoot: true},
+		{name: "idle borrower keeps the folder", borrower: true, idle: true, wantArtifacts: true, wantRoot: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -42,6 +43,9 @@ func TestTaskArtifactsDeleteCleanup(t *testing.T) {
 				}
 				borrower.TaskEnvironmentID = "env-" + wt.TaskID
 				borrower.State = models.TaskSessionStateRunning
+				if tc.idle {
+					borrower.State = models.TaskSessionStateIdle
+				}
 				if err := repo.UpdateTaskSession(ctx, borrower); err != nil {
 					t.Fatal(err)
 				}
