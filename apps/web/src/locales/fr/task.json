@@ -4239,5 +4239,6 @@
   "questionReviewShowingB": "Affichage de B : {{alt}}",
   "conversationUsage.thisTurn": "Ce tour",
   "workspaceActions": "Actions de l'espace de travail",
-  "envPanelPendingUnavailable": "L’état de l’environnement est inconnu. Réessayez pour vérifier quels paramètres ont changé."
+  "envPanelPendingUnavailable": "L’état de l’environnement est inconnu. Réessayez pour vérifier quels paramètres ont changé.",
+  "workflowMovePreviewNoticeUnknownInitialAgent": "L’agent initial est inconnu. L’agent habituel de l’étape sera utilisé."
 }

@@ -16,6 +16,7 @@ import {
   type StepMove,
 } from "./workflow-step-rules";
 import { HelpTip, workflowPhraseControlClassName } from "./workflow-pipeline-editor-helpers";
+import { WorkflowStepAgentRules } from "./workflow-step-agent-rules";
 import { CompletionConditionControl } from "./workflow-completion-condition-control";
 
 type WorkflowStepRulesEditorProps = {
@@ -25,6 +26,7 @@ type WorkflowStepRulesEditorProps = {
   readOnly: boolean;
   isFinalStep: boolean;
   agentSelector?: ReactNode;
+  agentOverrides?: ReactNode;
   instructions?: ReactNode;
 };
 
@@ -380,6 +382,7 @@ export function WorkflowStepRulesEditor({
   readOnly,
   isFinalStep,
   agentSelector,
+  agentOverrides,
   instructions,
 }: WorkflowStepRulesEditorProps) {
   const { t } = useTranslation();
@@ -418,6 +421,10 @@ export function WorkflowStepRulesEditor({
         onStartModeChange={updateStartMode}
         agentSelector={agentSelector}
       />
+      {agentSelector && (
+        <WorkflowStepAgentRules step={step} onUpdate={onUpdate} readOnly={readOnly} />
+      )}
+      {agentOverrides}
       {instructions}
       <div
         className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-4"

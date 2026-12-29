@@ -217,6 +217,26 @@ describe("workflow session targets", () => {
     });
   });
 
+  it("explains why session targets are off while the step has agent rules", () => {
+    const ruled = {
+      ...step,
+      events: {
+        on_enter: [
+          {
+            type: "select_agent_profile",
+            config: { rules: [{ initial_agent_name: "codex", agent_profile_id: "b" }] },
+          },
+        ],
+      },
+    } as WorkflowStep;
+    const { onUpdate, trigger } = renderSelector(ruled);
+
+    fireEvent.click(trigger);
+    expect(screen.getByText("Not available while this step has agent rules.")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("step-1-session-target-initial"));
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
   it("offers earlier direct-profile steps as session targets", () => {
     const destination = {
       ...step,

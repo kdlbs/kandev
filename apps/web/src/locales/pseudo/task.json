@@ -4093,5 +4093,6 @@
   "allPRsClosedNoticeMobile_other": "Àĺĺ {{count}} ƤŔś ćĺōśēď ŵĩţĥōũţ ḿēŕĝĩńĝ",
   "questionReviewChoiceImageRef": "Ĩḿàĝē {{index}} ōń ţĥē śţàĝē",
   "questionReviewShowingA": "Śĥōŵĩńĝ À: {{alt}}",
-  "questionReviewShowingB": "Śĥōŵĩńĝ Ɓ: {{alt}}"
+  "questionReviewShowingB": "Śĥōŵĩńĝ Ɓ: {{alt}}",
+  "workflowMovePreviewNoticeUnknownInitialAgent": "Ţĥē ĩńĩţĩàĺ àĝēńţ ĩś ũńķńōŵń. Ţĥē ńōŕḿàĺ śţēƥ àĝēńţ àƥƥĺĩēś."
 }

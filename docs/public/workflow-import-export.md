@@ -5,7 +5,7 @@ description: "Move Kanban workflows between workspaces with Kandev's portable YA
 
 # Workflow Import / Export
 
-Kandev's versioned portable format moves Kanban workflow definitions between workspaces or installations. It carries prompts, step behavior, portable agent-profile descriptors, WIP rules, supported events, and task-completion policies. It deliberately omits database IDs and workspace ownership. Exports with profile configuration options use version 3; exports with completion conditions use version 4. Versions 1 through 4 are accepted.
+Kandev's versioned portable format moves Kanban workflow definitions between workspaces or installations. It carries prompts, step behavior, portable agent-profile descriptors, WIP rules, supported events, and task-completion policies. It deliberately omits database IDs and workspace ownership. Exports with profile configuration options use version 3; exports with completion conditions use version 4. Exports with initial-agent rules use version 5. Kandev accepts versions 1 through 5.
 
 Use this for snapshots and one-time copies. Use [Workflow Sync](workflow-sync.md) when a GitHub repository should remain the source of truth. Saved prompts are not part of a workflow document; they move in their own `kandev_prompts` document. See [Import and export](prompt-sync.md#import-and-export).
 
@@ -107,7 +107,7 @@ workflows:
 
 | Field | Type | Validation |
 |-------|------|------------|
-| `version` | integer | Must be `1`, `2`, `3`, or `4`. Profile descriptors with configuration options require at least `3`; completion conditions require `4`. |
+| `version` | integer | Must be `1`, `2`, `3`, `4`, or `5`. Initial-agent rules require `5`. Profile descriptors with configuration options require at least `3`; completion conditions require `4`. |
 | `type` | string | Must be exactly `kandev_workflow`. |
 | `workflows` | list | Must contain at least one item. |
 
@@ -198,6 +198,12 @@ IDs, workspace ID, ordering among workflows, source/sync ownership, style, visib
 | `cancel_triggers_turn_complete` | boolean | Always exported. `true` lets an explicit user cancellation run the step's normal `on_turn_complete` actions after the cancelled turn settles; missing input is `false`. Pending clarification and non-user interruption/failure paths are not eligible. |
 | `wip_limit` | integer | Omitted when `0`. Must be non-negative; `0` is unlimited. |
 | `pull_from_step_position` | integer | Optional feeder reference using another step's `position`. It must exist, cannot point to itself, and cannot form a pull cycle. |
+
+Version 5 stores each `select_agent_profile` entry in `on_enter` with a
+`config.rules` list. Each rule pairs an `initial_agent_name` with a portable
+`agent_profile` descriptor. Import omits unmatched rules and names the
+affected steps and initial agents. Repository sync requires a unique match
+or a valid existing binding for every rule.
 
 Version 1 is the legacy format. It remains valid for workflows without an
 explicit session target. Version 2 adds `session_target` and explicit

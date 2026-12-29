@@ -28,6 +28,7 @@ import {
   type AgentChoice,
 } from "./workflow-session-config-shared";
 import { settingsActionClassName } from "./settings-control";
+import { agentRules } from "./workflow-step-agent-rules-shared";
 
 type SessionConfigEditorProps = {
   step: WorkflowStep;
@@ -53,6 +54,7 @@ export function SessionConfigToggle({
   const profiles = useHealthyAgentProfiles(step.agent_profile_id);
   const availableAgents = useAvailableAgents();
   const enabled = !!configureSessionAction(step);
+  const hasAgentRules = agentRules(step).length > 0;
   const isDirty = isWorkflowStepValueDirty(step, savedStep, (item) =>
     JSON.stringify(configureSessionAction(item)?.config?.rules ?? []),
   );
@@ -60,6 +62,7 @@ export function SessionConfigToggle({
     readOnly ||
     !!step.agent_profile_id ||
     !!step.session_target ||
+    hasAgentRules ||
     (!enabled && profiles.length === 0);
 
   const setEnabled = (nextEnabled: boolean) => {
@@ -74,7 +77,7 @@ export function SessionConfigToggle({
   };
 
   return (
-    <div className="flex min-h-10 items-center gap-2 sm:ml-1">
+    <div className="flex min-h-10 flex-wrap items-center gap-x-2 sm:ml-1">
       <Checkbox
         id={`${step.id}-override-original-session`}
         checked={enabled}
@@ -90,6 +93,11 @@ export function SessionConfigToggle({
         testId={`${step.id}-override-original-session-help`}
         text={t("workflows:overrideOriginalSessionOptionsHelp")}
       />
+      {hasAgentRules && (
+        <p className="w-full text-xs text-muted-foreground">
+          {t("workflows:agentRulesBlockSession")}
+        </p>
+      )}
     </div>
   );
 }

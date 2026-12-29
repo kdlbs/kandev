@@ -178,7 +178,7 @@ func (h *Handlers) workflowStepRequiresSessionOwner(ctx context.Context, task *m
 	if err != nil || response == nil || response.Step == nil {
 		return true
 	}
-	return response.Step.AgentProfileID != "" || response.Step.SessionTarget != nil
+	return response.Step.HasOnEnterAction("select_agent_profile") || response.Step.AgentProfileID != "" || response.Step.SessionTarget != nil
 }
 
 func (h *Handlers) stepCompletionLaunchStep(

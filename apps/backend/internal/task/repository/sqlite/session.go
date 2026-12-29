@@ -1887,11 +1887,14 @@ func (r *Repository) prepareWorkflowInitialSessionTx(ctx context.Context, tx *sq
 			session.Metadata = make(map[string]interface{})
 		}
 		session.Metadata[models.SessionMetaKeyOrigin] = models.SessionOriginTaskInitial
-		_, err := r.setTaskMetadataKeyIfAbsentWithoutTimestampWithExecutor(ctx, tx, session.TaskID, models.MetaKeyWorkflowInitialSession, models.WorkflowInitialSessionSnapshot{
+		created, err := r.setTaskMetadataKeyIfAbsentWithoutTimestampWithExecutor(ctx, tx, session.TaskID, models.MetaKeyWorkflowInitialSession, models.WorkflowInitialSessionSnapshot{
 			SessionID:      session.ID,
 			AgentProfileID: session.AgentProfileID,
 		})
-		return err
+		if err != nil || !created {
+			return err
+		}
+		return r.awaitWorkflowInitialAgentTx(ctx, tx, session.TaskID)
 	}
 	if models.IsOriginalTaskSession(session.Metadata) {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
@@ -2124,6 +2127,9 @@ func (r *Repository) claimPromptableTaskSessionIfActive(
 		return models.PromptableTaskSessionClaim{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := r.lockSessionTaskTx(ctx, tx, id); err != nil {
+		return models.PromptableTaskSessionClaim{}, err
+	}
 
 	var state models.TaskSessionState
 	var active bool
@@ -2171,6 +2177,9 @@ func (r *Repository) claimPromptableTaskSessionIfActive(
 			return models.PromptableTaskSessionClaim{}, err
 		}
 		return claim, nil
+	}
+	if err := r.recordWorkflowInitialAgentTx(ctx, tx, id); err != nil {
+		return models.PromptableTaskSessionClaim{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return models.PromptableTaskSessionClaim{}, err
@@ -2451,10 +2460,8 @@ func (r *Repository) UpdateTaskSessionResumeStateIfCurrentAttempt(
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	if runtimeTx != nil {
-		if err := runtimeTx.Commit(); err != nil {
-			return false, time.Time{}, err
-		}
+	if err := r.commitSessionStateWrite(ctx, runtimeTx, sessionID, guardState, rows > 0); err != nil {
+		return false, time.Time{}, err
 	}
 	return rows == 1, now, nil
 }
@@ -3090,10 +3097,7 @@ func (r *Repository) UpdateTaskSessionState(ctx context.Context, id string, stat
 	if rows == 0 {
 		return fmt.Errorf("%w: agent session not found: %s", models.ErrTaskSessionNotFound, id)
 	}
-	if runtimeTx != nil {
-		return runtimeTx.Commit()
-	}
-	return nil
+	return r.commitSessionStateWrite(ctx, runtimeTx, id, status, rows > 0)
 }
 
 // UpdateTaskSessionStateIfCurrent transitions a session only when its state
@@ -3126,10 +3130,8 @@ func (r *Repository) UpdateTaskSessionStateIfCurrent(
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	if runtimeTx != nil {
-		if err := runtimeTx.Commit(); err != nil {
-			return false, time.Time{}, err
-		}
+	if err := r.commitSessionStateWrite(ctx, runtimeTx, id, status, rows > 0); err != nil {
+		return false, time.Time{}, err
 	}
 	return rows > 0, now, nil
 }
@@ -3169,10 +3171,8 @@ func (r *Repository) UpdateTaskSessionStateIfCurrentStartAttempt(
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	if runtimeTx != nil {
-		if err := runtimeTx.Commit(); err != nil {
-			return false, time.Time{}, err
-		}
+	if err := r.commitSessionStateWrite(ctx, runtimeTx, sessionID, status, rows > 0); err != nil {
+		return false, time.Time{}, err
 	}
 	return rows == 1, now, nil
 }
@@ -3205,10 +3205,8 @@ func (r *Repository) UpdateTaskSessionStateIfCurrentIdentity(
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	if runtimeTx != nil {
-		if err := runtimeTx.Commit(); err != nil {
-			return false, time.Time{}, err
-		}
+	if err := r.commitSessionStateWrite(ctx, runtimeTx, id, status, rows > 0); err != nil {
+		return false, time.Time{}, err
 	}
 	return rows > 0, now, nil
 }

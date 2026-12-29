@@ -302,8 +302,17 @@ func (s *Service) resolveWorkflowMovePreviewRecipient(
 			input.TargetProfileID = profileID
 		}
 	} else {
+		if s.hasAgentRules(profileTask, destination) {
+			if _, known := models.LoadWorkflowInitialAgent(profileTask.Metadata); !known {
+				input.Notices = append(input.Notices, workflowMovePreviewNotice("initial_agent_unknown", nil))
+			}
+		}
 		profileID, err := s.previewStepAgentProfile(ctx, destination, profileTask, input.SourceSession == nil)
 		input.TargetProfileID = profileID
+		if err == nil && s.hasAgentRules(profileTask, destination) {
+			recipient, _ := previewProfileRecipient(*input)
+			err = s.checkRuleProfile(ctx, profileTask, destination, recipient != nil)
+		}
 		if err != nil {
 			input.Notices = append(input.Notices, workflowMovePreviewNotice("profile_unavailable", nil))
 		}
@@ -331,7 +340,15 @@ func (s *Service) previewStepAgentProfile(ctx context.Context, step *wfmodels.Wo
 	if step == nil || step.SessionTarget != nil {
 		return "", nil
 	}
-	profileID := s.resolveStepAgentProfileForTask(ctx, task, step)
+	if s.hasAgentRules(task, step) {
+		if keep, err := s.completingEntryKeepsCurrentSession(ctx, task, step); keep || err != nil {
+			return "", err
+		}
+	}
+	profileID, err := s.resolveStepAgentProfileForTask(ctx, task, step)
+	if err != nil {
+		return "", err
+	}
 	if profileID != "" {
 		return profileID, nil
 	}
@@ -344,7 +361,7 @@ func (s *Service) previewStepAgentProfile(ctx context.Context, step *wfmodels.Wo
 	if workflowProfileSnapshotForStep(task, step) != nil {
 		return "", nil
 	}
-	_, err := s.getWorkflowMeta(ctx, step.WorkflowID)
+	_, err = s.getWorkflowMeta(ctx, step.WorkflowID)
 	return "", err
 }
 

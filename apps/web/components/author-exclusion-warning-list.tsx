@@ -26,6 +26,11 @@ type WarningKeys = { problem: string; fixHere: string; fixElsewhere: string };
 // Catalog keys, not copy: the record keys are the wire warning codes. Fix keys
 // for codes with steps are plural keys resolved with the step count.
 const WARNING_KEYS: Record<AuthorExclusionWarning["code"], WarningKeys> = {
+  agent_rule_profile_unmatched: {
+    problem: "workflows:agentRuleMissing",
+    fixHere: "workflows:agentRuleOmitted",
+    fixElsewhere: "workflows:agentRuleOmitted",
+  },
   routing_disabled: {
     problem: "workflows:authorExclusionRoutingDisabled",
     fixHere: "workflows:authorExclusionRoutingDisabledFixHere",
@@ -77,11 +82,16 @@ function AffectedSteps({ group }: { group: AuthorExclusionWarningGroup }) {
       <ul className="list-disc space-y-0.5 pl-5">
         {shown.map((s, i) => (
           <li key={`${s.workflowName}-${s.stepName}-${s.role}-${i}`}>
-            {t("workflows:authorExclusionAffectedStep", {
-              workflow: s.workflowName,
-              step: s.stepName,
-              role: roleLabel(t, s.role),
-            })}
+            {t(
+              group.code === "agent_rule_profile_unmatched"
+                ? "workflows:agentRuleStep"
+                : "workflows:authorExclusionAffectedStep",
+              {
+                workflow: s.workflowName,
+                step: s.stepName,
+                role: roleLabel(t, s.role),
+              },
+            )}
           </li>
         ))}
       </ul>
@@ -155,7 +165,13 @@ export function AuthorExclusionWarningList({
     >
       <div className="flex items-center gap-2 font-medium">
         <IconAlertTriangle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden />
-        <span>{t("workflows:authorExclusionWarningTitle")}</span>
+        <span>
+          {t(
+            warnings.some((w) => w.code === "agent_rule_profile_unmatched")
+              ? "workflows:importProfileNoMatches"
+              : "workflows:authorExclusionWarningTitle",
+          )}
+        </span>
       </div>
       <div className="mt-2 space-y-3 break-words pl-6">
         {groups.map((g) => (

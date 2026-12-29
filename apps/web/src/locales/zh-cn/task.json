@@ -4093,5 +4093,6 @@
   "allPRsClosedNoticeMobile_other": "全部 {{count}} 个 PR 已关闭，未合并",
   "questionReviewChoiceImageRef": "图像区中的图像 {{index}}",
   "questionReviewShowingA": "正在显示 A：{{alt}}",
-  "questionReviewShowingB": "正在显示 B：{{alt}}"
+  "questionReviewShowingB": "正在显示 B：{{alt}}",
+  "workflowMovePreviewNoticeUnknownInitialAgent": "初始智能体未知。将使用该步骤的常规智能体。"
 }

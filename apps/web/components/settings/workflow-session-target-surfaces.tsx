@@ -24,6 +24,7 @@ import {
   normalizeWorkflowProfileSessionStartPolicy,
 } from "@/lib/types/http";
 import { useHealthyAgentProfiles } from "@/hooks/domains/settings/use-healthy-agent-profiles";
+import { agentRules } from "./workflow-step-agent-rules-shared";
 
 type StartOption = {
   value: WorkflowProfileSessionStartPolicy;
@@ -127,6 +128,11 @@ function WorkflowSessionTargetGroup({
 
   return (
     <CommandGroup heading={t("workflows:workflowSessions")}>
+      {agentRules(step).length > 0 && (
+        <p className="px-2 pb-1.5 text-xs text-muted-foreground">
+          {t("workflows:agentRulesBlockSession")}
+        </p>
+      )}
       <CommandItem
         value={"initial " + t("workflows:initialAgentSession")}
         disabled={targetsDisabled}
@@ -254,7 +260,7 @@ function ProfileOptionList({
           step={step}
           steps={steps}
           profiles={profiles}
-          targetsDisabled={profileSelectionDisabled}
+          targetsDisabled={profileSelectionDisabled || agentRules(step).length > 0}
           onSelectTarget={onSelectTarget}
         />
         <AgentProfileGroup

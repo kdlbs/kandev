@@ -4093,5 +4093,6 @@
   "allPRsClosedNoticeMobile_other": "全部 {{count}} 個 PR 已關閉，未合併",
   "questionReviewChoiceImageRef": "影像區中的影像 {{index}}",
   "questionReviewShowingA": "正在顯示 A：{{alt}}",
-  "questionReviewShowingB": "正在顯示 B：{{alt}}"
+  "questionReviewShowingB": "正在顯示 B：{{alt}}",
+  "workflowMovePreviewNoticeUnknownInitialAgent": "初始代理程式未知。將使用該步驟的常規代理程式。"
 }

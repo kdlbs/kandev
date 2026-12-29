@@ -56,6 +56,7 @@ const PREVIEW_NOTICE_TRANSLATION_KEYS: Record<string, string> = {
   session_configuration_unavailable: "workflowMovePreviewNoticeConfigurationUnavailable",
   invalid_session_configuration: "workflowMovePreviewNoticeInvalidConfiguration",
   target_unavailable: "workflowMovePreviewNoticeTargetUnavailable",
+  initial_agent_unknown: "workflowMovePreviewNoticeUnknownInitialAgent",
   profile_unavailable: "workflowMovePreviewNoticeProfileUnavailable",
 };
 

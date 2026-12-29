@@ -60,7 +60,7 @@ func (s *Service) pinPreparedSessionProfile(ctx context.Context, session *models
 	if err != nil || !pinned {
 		return err
 	}
-	profileID, err := s.resolveEffectiveAgentProfile(ctx, session.TaskID, "", session.AgentProfileID)
+	profileID, err := s.resolveEffectiveAgentProfile(ctx, session.TaskID, "", session.AgentProfileID, session.AgentProfileID)
 	if err != nil {
 		return err
 	}

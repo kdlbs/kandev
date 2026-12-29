@@ -1095,7 +1095,8 @@ type Service struct {
 	// Resolves the agent family names written in configure_session rules onto
 	// canonical agent IDs. Nil-safe: when unset, rule matching falls back to an
 	// exact string comparison.
-	agentFamilyResolver AgentFamilyResolver
+	agentFamilyResolver  AgentFamilyResolver
+	workflowRuleProfiles workflowRuleProfileReader
 
 	// Prompt reference expander for resolving "@name" saved-prompt
 	// references in the effective workflow-step prompt. Nil-safe: when

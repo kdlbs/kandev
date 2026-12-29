@@ -389,7 +389,8 @@ function SelectorContent({
   };
 
   const selectTarget = (target: WorkflowSessionTarget) => {
-    if (readOnly || hasConditionalSessionConfig) return;
+    if (readOnly || hasConditionalSessionConfig || hasOnEnterAction(step, "select_agent_profile"))
+      return;
     onUpdate({ session_target: target, agent_profile_id: "" });
     handleOpenChange(false);
   };

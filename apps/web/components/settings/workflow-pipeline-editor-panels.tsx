@@ -1,12 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@kandev/ui/checkbox";
 import { Label } from "@kandev/ui/label";
 import type { WorkflowStep } from "@/lib/types/http";
 import { useDebouncedCallback } from "@/hooks/use-debounce";
-import { cn } from "@/lib/utils";
 import { HelpTip, hasOnEnterAction, hasOnExitAction } from "./workflow-pipeline-editor-helpers";
 import { useStepActions, CancelCompletionToggle } from "./workflow-pipeline-editor-step-actions";
 import { SessionConfigEditor, SessionConfigToggle } from "./workflow-session-config-editor";
@@ -16,6 +15,12 @@ import { WorkflowStepAgentProfileSelector } from "./workflow-step-agent-profile-
 import { hasCompletionMove } from "./workflow-step-rules";
 import { WorkflowStepRulesEditor } from "./workflow-step-rules-editor";
 import { StepBehaviorSection } from "./workflow-step-settings-sections";
+import {
+  StepSettingsAccordion,
+  type StepSettingsItem,
+  type StepSettingsOpenState,
+} from "./workflow-step-settings-accordion";
+import { customizedSettings, SessionOverrideSummary } from "./workflow-step-summary";
 import { StepConfigHeader } from "./workflow-step-panel-header";
 
 type StepExitSettingsProps = {
@@ -75,77 +80,10 @@ function StepExitSettings({
   );
 }
 
-type StepSettingsItem = {
-  id: string;
-  title: string;
-  summary?: string;
-  content: ReactNode;
+type StepSettingsGroupsProps = Omit<StepConfigPanelProps, "onRemove" | "onRestoreSourceStep"> & {
+  open: StepSettingsOpenState;
+  onOpenChange: (next: StepSettingsOpenState) => void;
 };
-
-function StepSettingsAccordion({ items, summary }: { items: StepSettingsItem[]; summary: string }) {
-  const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
-
-  return (
-    <section className="border-t border-border" data-testid="workflow-step-settings">
-      <button
-        type="button"
-        className="flex min-h-12 w-full items-center gap-2 px-3.5 text-left text-[13px] font-medium sm:px-5"
-        aria-expanded={expanded}
-        aria-controls="workflow-step-settings-content"
-        onClick={() => setExpanded((current) => !current)}
-      >
-        <span aria-hidden="true" className={cn("transition-transform", expanded && "rotate-90")}>
-          ›
-        </span>
-        <span className="flex-1">{t("workflows:stepSettings")}</span>
-        {summary && (
-          <span className="pr-10 text-right text-[13px] font-normal text-muted-foreground sm:pr-0">
-            {summary}
-          </span>
-        )}
-      </button>
-      <div
-        id="workflow-step-settings-content"
-        className="border-t border-border px-3.5 sm:px-5"
-        hidden={!expanded}
-      >
-        {items.map((item) => {
-          const isOpen = openGroup === item.id;
-          const contentId = `workflow-step-settings-${item.id}`;
-          return (
-            <section key={item.id} className="border-b border-border/70 last:border-b-0">
-              <button
-                type="button"
-                className="flex min-h-12 w-full items-center gap-2 text-left text-sm font-medium"
-                aria-expanded={isOpen}
-                aria-controls={contentId}
-                onClick={() => setOpenGroup(isOpen ? null : item.id)}
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn("transition-transform", isOpen && "rotate-90")}
-                >
-                  ›
-                </span>
-                <span className="flex-1">{item.title}</span>
-                {item.summary && (
-                  <span className="text-xs font-normal text-muted-foreground">{item.summary}</span>
-                )}
-              </button>
-              <div id={contentId} className="pb-3" hidden={!isOpen}>
-                {item.content}
-              </div>
-            </section>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-type StepSettingsGroupsProps = Omit<StepConfigPanelProps, "onRemove" | "onRestoreSourceStep">;
 
 function StepSettingsGroups({
   step,
@@ -154,6 +92,8 @@ function StepSettingsGroups({
   onUpdate,
   readOnly = false,
   onSessionConfigResolutionPendingChange,
+  open,
+  onOpenChange,
 }: StepSettingsGroupsProps) {
   const { t } = useTranslation();
   const actions = useStepActions({ step, onUpdate });
@@ -166,11 +106,6 @@ function StepSettingsGroups({
     isFinalStep: steps[steps.length - 1]?.id === step.id,
     readOnly,
   };
-  const holdArchiveSummary =
-    ((step.auto_archive_after_hours ?? 0) > 0 &&
-      t("workflows:stepArchiveSummary", { hours: step.auto_archive_after_hours })) ||
-    ((step.stage_type ?? "custom") === "hold" && t("workflows:holdStep")) ||
-    "";
   const items: StepSettingsItem[] = [
     {
       id: "agent-conversation",
@@ -211,22 +146,16 @@ function StepSettingsGroups({
     {
       id: "capacity-queue",
       title: t("workflows:stepSettingsCapacityQueue"),
-      summary:
-        (step.wip_limit ?? 0) > 0
-          ? t("workflows:stepWipLimitSummary", { limit: step.wip_limit })
-          : "",
       content: <StepBehaviorSection {...behaviorProps} group="capacity" />,
     },
     {
       id: "board-access",
       title: t("workflows:stepSettingsBoardAccess"),
-      summary: step.is_start_step ? t("workflows:startStep") : "",
       content: <StepBehaviorSection {...behaviorProps} group="board" />,
     },
     {
       id: "hold-archive",
       title: t("workflows:stepSettingsHoldArchive"),
-      summary: holdArchiveSummary,
       content: <StepBehaviorSection {...behaviorProps} group="lifecycle" />,
     },
   ];
@@ -239,7 +168,9 @@ function StepSettingsGroups({
           hasCompletionMove(step) ||
           hasOnEnterAction(step, "enable_plan_mode"),
       )}
-      summary={items.find((item) => item.summary)?.summary ?? ""}
+      customized={customizedSettings(step, steps, t)}
+      open={open}
+      onOpenChange={onOpenChange}
     />
   );
 }
@@ -265,6 +196,10 @@ export function StepConfigPanel({
   readOnly = false,
   onSessionConfigResolutionPendingChange,
 }: StepConfigPanelProps) {
+  const [openSettings, setOpenSettings] = useState<StepSettingsOpenState>({
+    expanded: false,
+    group: null,
+  });
   const [localName, setLocalName] = useState(step.name);
   const [localPrompt, setLocalPrompt] = useState(step.prompt ?? "");
 
@@ -317,6 +252,14 @@ export function StepConfigPanel({
               readOnly={readOnly}
             />
           }
+          agentOverrides={
+            <SessionOverrideSummary
+              step={step}
+              onOpen={() =>
+                setOpenSettings({ expanded: true, group: "agent-conversation", reveal: true })
+              }
+            />
+          }
           instructions={
             <StepPromptSection
               step={step}
@@ -330,6 +273,8 @@ export function StepConfigPanel({
         />
       </div>
       <StepSettingsGroups
+        open={openSettings}
+        onOpenChange={setOpenSettings}
         step={step}
         savedStep={savedStep}
         steps={steps}

@@ -1416,6 +1416,37 @@ For reset recovery, see [Workflow Tips](workflow-tips.md#recover-from-a-context-
 Use [Workflow import and export](workflow-import-export.md) to copy definitions,
 or [Workflow sync](workflow-sync.md) to keep them in a GitHub repository.
 
+### Choose a reviewer based on the initial agent
+
+Open the review step and select **Add agent rule** below the agent selector.
+Choose the family that started the task, then the profile to use for review.
+For example, send tasks started by any Codex profile to Claude. Add a second
+rule for Claude to send those tasks to Codex.
+
+A matching rule takes priority over a replacement chosen when creating the task.
+Without a match, the usual replacement or step default applies. An **Agent**
+picked while moving the task takes priority over the rule. Choose **Workflow
+default** to return to the rule.
+
+Tasks keep the rules that were in place when their first agent started. Later
+edits affect tasks that have not started an agent.
+
+The initial agent is the first one that runs on the task. Opening a task without
+running its agent does not count. The step where that agent first ran always uses
+its normal agent, even on return. Tasks started before Kandev recorded the
+initial family ignore rules. Dynamic counts as its own family.
+
+Remove explicit session targets and conditional session options before adding
+rules. If a selected profile is unavailable, edit or remove the rule. A
+disabled profile can still resume an existing session. Import skips unmatched
+rules with a warning. Repository sync leaves the affected workflow unchanged.
+
+### Review step settings at a glance
+
+A step's panel lists its agent overrides below the agent selector. The
+**Step settings** row names each setting that differs from the default. Select
+one to open the group that contains it.
+
 ### Queue and session limits
 
 Workflow WIP limits and the instance-wide session limit control different things:

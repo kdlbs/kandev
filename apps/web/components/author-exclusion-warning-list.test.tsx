@@ -113,3 +113,21 @@ describe("AuthorExclusionWarningList", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
+
+it("names the workflow, step and initial family when import omits a rule", () => {
+  render(
+    <AuthorExclusionWarningList
+      warnings={[
+        {
+          code: "agent_rule_profile_unmatched",
+          workflow_name: "Delivery",
+          step_name: "Audit",
+          agent_name: "Codex",
+        },
+      ]}
+    />,
+  );
+  expect(screen.getByText(/Codex/)).toBeTruthy();
+  expect(screen.getByText(/Delivery.*Audit/)).toBeTruthy();
+  cleanup();
+});

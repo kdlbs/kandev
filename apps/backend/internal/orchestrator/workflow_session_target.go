@@ -169,7 +169,7 @@ func (s *Service) resolveWorkflowSessionTargetProfile(
 	sourceStep *wfmodels.WorkflowStep,
 ) (string, error) {
 	if effectiveTask != nil {
-		return s.resolveStepAgentProfileForTask(ctx, effectiveTask, sourceStep), nil
+		return s.resolveStepAgentProfileForTask(ctx, effectiveTask, sourceStep)
 	}
 	return s.resolveStepAgentProfileForTaskID(ctx, taskID, sourceStep)
 }
@@ -760,7 +760,10 @@ func (s *Service) recordWorkflowSourceBinding(
 	if task == nil || (task.WorkflowStepID != "" && task.WorkflowStepID != step.ID) {
 		return nil
 	}
-	effectiveProfileID := s.resolveStepAgentProfileForTask(ctx, task, step)
+	effectiveProfileID, err := s.resolveStepAgentProfileForTask(ctx, task, step)
+	if err != nil {
+		return err
+	}
 	if effectiveProfileID == "" {
 		return nil
 	}

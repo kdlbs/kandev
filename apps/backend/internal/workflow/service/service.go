@@ -939,7 +939,7 @@ func (s *Service) ImportWorkflows(ctx context.Context, workspaceID string, expor
 		}
 		result.Created = append(result.Created, pw.Name)
 	}
-	result.Warnings = s.exclusionWarnings(ctx, workspaceID, selectedWorkflows(export, selection.indexes))
+	result.Warnings = s.importWarnings(ctx, workspaceID, selectedWorkflows(export, selection.indexes))
 
 	s.logger.Info("imported workflows",
 		zap.String("workspace_id", workspaceID),
@@ -1113,6 +1113,10 @@ func (s *Service) stepFromPortableWithMatcherOptions(
 	suppressLookup bool,
 ) *models.WorkflowStep {
 	events := models.ConvertPositionToStepID(sp.Events, posToID)
+	if !suppressLookup {
+		rules, _ := s.bindRules(sp, nil, false)
+		applyAgentRules(&events, rules)
+	}
 	if s.lookupProfile != nil && !suppressLookup {
 		events = models.ConvertReviewProfileToIDWithLookup(events, func(profile *models.AgentProfilePortable) string { return s.matchPortableProfile(profile, "") })
 	} else {
