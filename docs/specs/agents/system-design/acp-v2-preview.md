@@ -1,8 +1,9 @@
 ---
 status: current
-updated: 2026-12-28
+updated: 2026-12-29
 system: agents
 requirements:
+  - REQ-AGENTS-ACP-V2-005
   - REQ-AGENTS-ACP-V2-001
   - REQ-AGENTS-ACP-V2-002
   - REQ-AGENTS-ACP-V2-003
@@ -81,8 +82,8 @@ the initialize response's process generation.
 ## Go wire boundary
 
 Keep the v1 bindings at the SDK root. Add separate v2 bindings in
-`kdlbs/acp-go-sdk` and pin their provenance to ACP schema
-`schema-v2.0.0-beta.1`. Reuse the fork's generic `Connection`, JSON-RPC errors,
+`kdlbs/acp-go-sdk` and target ACP schema
+`schema-v2.0.0-beta.9`. Reuse the fork's generic `Connection`, JSON-RPC errors,
 notification ordering, and cancellation. Build a typed v2 client for the methods
 the pilot uses. Validate these wire types against the pinned schema and captures.
 Whole-schema generation is a separate step because the current generator collides
@@ -395,5 +396,15 @@ peer. Check fresh fallback replaces launch-scoped plugin leases and retires
 the old subscription before any session request. Keep the same native
 conversation identity on restore. Validate the response shape even when the
 version number matches. The [ACP v2 migration guide](https://agentclientprotocol.com/protocol/v2/migration)
-and [Preview schema release](https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v2.0.0-beta.1)
+and [Preview schema release](https://github.com/agentclientprotocol/agent-client-protocol/releases/tag/schema-v2.0.0-beta.9)
 define the wire behavior.
+
+## Preserve context usage across patches and replay
+
+Planned for REQ-AGENTS-ACP-V2-005. See the [delivery plan](../../../plans/acp-schema-upgrade/plan.md).
+
+Use Optional counts on the wire and omit unset fields. Decode optional cost independently, keeping valid cost available to SDK clients. Stage independent cost patches for the [costs-owned ledger path](../../costs/system-design/conversation-usage.md). Preserve explicit zero, clears and invalidity separately. Merge counts in the per-session projection shared by stageUpdate and live updates. Stage without emitting. At commitAttachment install the staged state, emit its measurement once if observed and then process queued live events in order. Discard failed staging, including post-marker events specific to the failed attachment. Preserve the prior active session. Never carry another session’s capacity into a new attachment.
+
+For explicit ACP measurements add an optional presence state alongside the existing integer fields (absent for legacy producers, otherwise known, used_unknown or size_unknown, with missing capacity taking precedence). Keep any surviving value in the adapter. Carry state through AgentEvent, lifecycle payloads, watcher and generation-checked orchestrator writes. For explicit unknowns bypass resolveContextWindowValues catalog inference. Persist and broadcast a replacement measurement with the state, removing stale numeric keys while preserving unrelated metadata. Restore the same state on hydration. A known zero survives omitempty via the state. The web hook must interpret the state before defaulting missing values. Follow the [existing pending display](../../ui/requirements/context-window-unmeasured-state.md) for zero or unknown use with capacity, and hide invalid or missing capacity. Legacy events retain existing behavior.
+
+Expose SDK calls for session.delete and current tool capabilities.cancel. An acknowledgement only accepts cancellation. No new UI, automatic cleanup or background work action is authorized.

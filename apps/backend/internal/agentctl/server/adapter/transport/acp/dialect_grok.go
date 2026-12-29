@@ -151,7 +151,16 @@ func normalizeGrokPromptUsage(
 	usage *streams.PromptUsage,
 	meta map[string]any,
 ) *streams.PromptUsage {
-	if usage != nil && usage.ThoughtTokens == 0 {
+	if usage == nil {
+		return nil
+	}
+	// Grok reports inputTokens inclusive of cached tokens. Convert to the
+	// disjoint ledger columns once, only when the cached components fit.
+	cached := usage.CachedReadTokens + usage.CachedWriteTokens
+	if cached > 0 && cached <= usage.InputTokens {
+		usage.InputTokens -= cached
+	}
+	if usage.ThoughtTokens == 0 {
 		usage.ThoughtTokens = acpcompat.GrokReasoningTokens(meta)
 	}
 	return usage

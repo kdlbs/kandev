@@ -192,6 +192,7 @@ type ContextWindowData struct {
 	ContextWindowUsed           int64   `json:"context_window_used"`
 	ContextWindowRemaining      int64   `json:"context_window_remaining"`
 	ContextEfficiency           float64 `json:"context_efficiency"`
+	ContextWindowState          string  `json:"context_window_state,omitempty"`
 	CompactionInferenceDisabled bool    `json:"compaction_inference_disabled,omitempty"`
 	CopilotNativeSessionEvents  bool    `json:"copilot_native_session_events,omitempty"`
 	PluginObservation           bool    `json:"plugin_observation,omitempty"`

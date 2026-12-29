@@ -1258,6 +1258,25 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		return probeAuthFailure(agentID, initResp, err)
 	}
 
+	zcodeMethod := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	configOnly := model == "" && mode == "" && len(requestedConfigOptions) == 0 && zcodeMethod == ""
+	if configOnly && initResp.AgentCapabilities.SessionCapabilities.Options != nil {
+		optionsResp, optionsErr := conn.SessionOptions(ctx, acp.SessionOptionsRequest{Cwd: workDir})
+		if optionsErr == nil && len(optionsResp.ConfigOptions) > 0 {
+			out := buildInitProbeFields(agentID, initResp)
+			applySessionProbeFields(out, acp.NewSessionResponse{
+				ConfigOptions: optionsResp.ConfigOptions,
+			}, agentID)
+			return out, nil
+		}
+		if optionsErr != nil {
+			var reqErr *acp.RequestError
+			if !errors.As(optionsErr, &reqErr) || reqErr.Code != -32601 {
+				return nil, describeACPFailure(ctx, "session/options", optionsErr)
+			}
+		}
+	}
+
 	sessionResp, err := conn.NewSession(ctx, acp.NewSessionRequest{
 		Cwd:        workDir,
 		McpServers: []acp.McpServer{},
@@ -1265,7 +1284,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	if err != nil {
 		return nil, describeACPFailure(ctx, "session/new", err)
 	}
-	method := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	method := zcodeMethod
 	if err := acpclient.CheckZCodeCredentials(ctx, conn, method, sessionResp.ConfigOptions); err != nil {
 		return probeAuthFailure(agentID, initResp, err)
 	}

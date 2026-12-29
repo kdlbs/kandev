@@ -50,6 +50,10 @@ const (
 	// EventTypeContextWindow indicates a context window update.
 	EventTypeContextWindow = "context_window"
 
+	ContextWindowStateKnown       = "known"
+	ContextWindowStateUsedUnknown = "used_unknown"
+	ContextWindowStateSizeUnknown = "size_unknown"
+
 	// EventTypeForegroundIdle indicates the provider finished its foreground
 	// model cycle even when the prompt RPC remains open for background work.
 	EventTypeForegroundIdle = "foreground_idle"
@@ -656,6 +660,11 @@ type AgentEvent struct {
 	// ContextEfficiency is the percentage utilization (0-100).
 	ContextEfficiency float64 `json:"context_efficiency,omitempty"`
 
+	// ContextWindowState carries explicit measurement presence for ACP samples:
+	// known, used_unknown (known capacity, unknown use) or size_unknown
+	// (missing capacity). It is absent for legacy producers.
+	ContextWindowState string `json:"context_window_state,omitempty"`
+
 	// ContextWindowPlugin marks a context reading observed by the OpenCode
 	// integration plugin rather than a native ACP usage report.
 	ContextWindowPlugin bool `json:"context_window_plugin,omitempty"`
@@ -1050,11 +1059,14 @@ type PromptUsage struct {
 	// downstream consumers can distinguish false from a legacy missing field.
 	OutputTokensPresent bool `json:"output_tokens_present"`
 
-	CachedReadTokens             int64 `json:"cached_read_tokens,omitempty"`
-	CachedWriteTokens            int64 `json:"cached_write_tokens,omitempty"`
-	ThoughtTokens                int64 `json:"thought_tokens,omitempty"`
-	TotalTokens                  int64 `json:"total_tokens"`
-	ProviderReportedCostSubcents int64 `json:"provider_reported_cost_subcents,omitempty"`
+	CachedReadTokens  int64 `json:"cached_read_tokens,omitempty"`
+	CachedWriteTokens int64 `json:"cached_write_tokens,omitempty"`
+	ThoughtTokens     int64 `json:"thought_tokens,omitempty"`
+	// ReasoningOutputTokens is a non-additive detail for providers that include
+	// reasoning inside OutputTokens. It never adds to totals or prices.
+	ReasoningOutputTokens        *int64 `json:"reasoning_output_tokens,omitempty"`
+	TotalTokens                  int64  `json:"total_tokens"`
+	ProviderReportedCostSubcents int64  `json:"provider_reported_cost_subcents,omitempty"`
 	// ProviderReportedCostPresent distinguishes an explicit provider-reported
 	// zero from a missing cost sample. Providers can legitimately report zero
 	// for BYOK/free turns, and that value must still suppress list-price

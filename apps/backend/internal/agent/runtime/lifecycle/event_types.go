@@ -738,6 +738,7 @@ type ContextWindowEventPayload struct {
 	ContextWindowUsed      int64   `json:"context_window_used"`
 	ContextWindowRemaining int64   `json:"context_window_remaining"`
 	ContextEfficiency      float64 `json:"context_efficiency"`
+	ContextWindowState     string  `json:"context_window_state,omitempty"`
 	// CompactionInferenceDisabled excludes this sample from usage-drop
 	// compaction inference. It is derived from the trusted provider type, not
 	// from the payload's agent_id execution identifier, and is omitted for

@@ -86,6 +86,7 @@ func newACPDialect(agentID string) acpDialect {
 			configurationCommand: modelConfigurationCommand,
 			mcpWrapperName:       "call_mcp_tool",
 			mcpToolCall:          parseAntigravityMCPToolCall,
+			normalizePromptUsage: normalizeAntigravityPromptUsage,
 		}
 	case grokAgentID:
 		return newGrokACPDialect()

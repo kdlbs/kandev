@@ -821,6 +821,8 @@ func (s *Server) handleAgentStreamRequest(ctx context.Context, msg *ws.Message) 
 		return s.handleWSSetModel(ctx, msg)
 	case "agent.session.set_config_option":
 		return s.handleWSSetConfigOption(ctx, msg)
+	case "agent.session.set_title":
+		return s.handleWSSetSessionTitle(ctx, msg)
 	case "agent.session.authenticate":
 		return s.handleWSAuthenticate(ctx, msg)
 	case "agent.auth.status":
@@ -1989,6 +1991,31 @@ func (s *Server) handleWSSetConfigOption(ctx context.Context, msg *ws.Message) *
 		return resp
 	}
 	settled, _ := ws.NewResponse(msg.ID, msg.Action, result)
+	return settled
+}
+
+func (s *Server) handleWSSetSessionTitle(ctx context.Context, msg *ws.Message) *ws.Message {
+	var req struct {
+		SessionID string `json:"session_id"`
+		Title     string `json:"title"`
+	}
+	var title string
+	resp := s.adapterAction(ctx, msg, &req, func(a adapter.AgentAdapter) error {
+		setter, ok := a.(adapter.SessionTitleSetter)
+		if !ok {
+			return fmt.Errorf("agent does not support session titles")
+		}
+		normalized, err := setter.SetSessionTitle(ctx, req.Title)
+		if err != nil {
+			return err
+		}
+		title = normalized
+		return nil
+	})
+	if resp.Type == ws.MessageTypeError {
+		return resp
+	}
+	settled, _ := ws.NewResponse(msg.ID, msg.Action, map[string]any{"success": true, "title": title})
 	return settled
 }
 

@@ -69,17 +69,18 @@ type nativeUsageObservationPayload struct {
 // omitempty ints, so for those three an absent field and a measured zero
 // are indistinguishable on the wire by design (AC-30).
 type promptUsagePayload struct {
-	InputTokens                  int64 `json:"input_tokens"`
-	OutputTokens                 int64 `json:"output_tokens"`
-	OutputTokensPresent          bool  `json:"output_tokens_present"`
-	CachedReadTokens             int64 `json:"cached_read_tokens,omitempty"`
-	CachedWriteTokens            int64 `json:"cached_write_tokens,omitempty"`
-	ThoughtTokens                int64 `json:"thought_tokens,omitempty"`
-	TotalTokens                  int64 `json:"total_tokens,omitempty"`
-	ProviderReportedCostSubcents int64 `json:"provider_reported_cost_subcents,omitempty"`
-	ProviderReportedCostPresent  bool  `json:"provider_reported_cost_present,omitempty"`
-	Estimated                    bool  `json:"estimated,omitempty"`
-	PriceSuppressed              bool  `json:"price_suppressed,omitempty"`
+	InputTokens                  int64  `json:"input_tokens"`
+	OutputTokens                 int64  `json:"output_tokens"`
+	OutputTokensPresent          bool   `json:"output_tokens_present"`
+	CachedReadTokens             int64  `json:"cached_read_tokens,omitempty"`
+	CachedWriteTokens            int64  `json:"cached_write_tokens,omitempty"`
+	ThoughtTokens                int64  `json:"thought_tokens,omitempty"`
+	ReasoningOutputTokens        *int64 `json:"reasoning_output_tokens,omitempty"`
+	TotalTokens                  int64  `json:"total_tokens,omitempty"`
+	ProviderReportedCostSubcents int64  `json:"provider_reported_cost_subcents,omitempty"`
+	ProviderReportedCostPresent  bool   `json:"provider_reported_cost_present,omitempty"`
+	Estimated                    bool   `json:"estimated,omitempty"`
+	PriceSuppressed              bool   `json:"price_suppressed,omitempty"`
 
 	ProviderReportedCostCumulativeSubcents int64  `json:"provider_reported_cost_cumulative_subcents,omitempty"`
 	ProviderReportedCostCumulativePresent  bool   `json:"provider_reported_cost_cumulative_present,omitempty"`

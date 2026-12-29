@@ -96,6 +96,15 @@ The [native Codex integration](../../agents/requirements/codex-app-server.md) su
 - **AC-COSTS-CONVERSATION-USAGE-007.3:** When unrecorded spend cannot be assigned to one turn, Kandev shall leave amounts unassigned and record an explicit coverage gap.
 - **AC-COSTS-CONVERSATION-USAGE-007.4:** Session and task totals with a coverage gap shall state that usage is missing, after reload and on desktop and phone. A gap shall never appear as measured zero.
 
+### REQ-COSTS-CONVERSATION-USAGE-008: Account for ACP v2 spend once
+
+#### Acceptance criteria
+
+- **AC-COSTS-CONVERSATION-USAGE-008.1:** Normal, unsolicited, failed and cancelled turns shall publish available usage once. Context occupancy alone shall never produce billable tokens or spend.
+- **AC-COSTS-CONVERSATION-USAGE-008.2:** Use the verified durable counter across resume even without replay cost. Replayed or inherited cost shall never be charged as new work. Duplicate terminal delivery, session replacement, resets and descendant reports shall never inflate the parent charge.
+- **AC-COSTS-CONVERSATION-USAGE-008.3:** For overlapping work reported USD shall replace estimated spend, including reported zero. Retain measured tokens. Separate historical recovery shall not add overlapping live costs.
+- **AC-COSTS-CONVERSATION-USAGE-008.4:** Desktop and phone shall distinguish reported, list-price estimate, partial and unavailable amounts after live delivery and reload. Unknown amounts shall never appear as free work.
+
 ## Out of scope
 
 - Invoices, billing reconciliation, subscription purchase, and pricing claims for undocumented amounts.

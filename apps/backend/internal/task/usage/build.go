@@ -97,6 +97,9 @@ func (w *Writer) buildRow(ctx context.Context, p *usageEventPayload, occurredAt 
 	event.TokensCachedRead = &cachedRead
 	event.TokensCachedWrite = &cachedWrite
 	event.TokensThought = &thought
+	if event.ReasoningOutputTokens == nil && usage.ReasoningOutputTokens != nil {
+		event.ReasoningOutputTokens = usage.ReasoningOutputTokens
+	}
 	if usage.OutputTokensPresent {
 		out := usage.OutputTokens
 		event.TokensOut = &out
@@ -134,7 +137,7 @@ func (w *Writer) buildRow(ctx context.Context, p *usageEventPayload, occurredAt 
 		event.CostSource = CostSourceProviderReported
 		return event
 	}
-	if p.UsageObservation != nil && p.UsageObservation.PriceSuppressed {
+	if usage.PriceSuppressed || (p.UsageObservation != nil && p.UsageObservation.PriceSuppressed) {
 		event.CostSource = CostSourceUnpriced
 	} else {
 		w.resolveCost(ctx, event, usage)
