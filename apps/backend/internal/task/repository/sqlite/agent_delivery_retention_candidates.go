@@ -133,7 +133,7 @@ const agentDeliveryRetentionCandidateSQL = `
 					AND projected_at IS NOT NULL AND eligible_at <= ?
 					AND event_type IN (` + agentDeliveryRetentionNonterminalTypesSQL + `, 'complete', 'error', 'cancelled', 'canceled')
 					AND ((terminal = 0 AND event_type IN (` + agentDeliveryRetentionNonterminalTypesSQL + `))
-						OR (/* settled event */ AND (first_terminal_sequence IS NULL OR sequence < first_terminal_sequence)))
+						OR (/* settled event */ AND terminal_settled = 1 AND (first_terminal_sequence IS NULL OR sequence < first_terminal_sequence)))
 					AND generic_effect_complete = 1 AND has_pending_effect = 0
 					AND has_unknown_effect = 0
 					AND /* session notice projection */

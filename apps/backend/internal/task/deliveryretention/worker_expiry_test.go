@@ -154,6 +154,7 @@ func TestDeliveryRetentionWorkerFinishesReceiptSweepAfterPayloadWrap(t *testing.
 // drain, so only passes without removals may raise the delay.
 func TestDeliveryRetentionWorkerDeadlineBackoffFollowsCleanup(t *testing.T) {
 	removal := models.AgentDeliveryRetentionBatchResult{EventRowsRetired: 50}
+	retained := models.AgentDeliveryRetentionBatchResult{EventRowsRetained: models.AgentDeliveryRetainedReceipts{Terminal: 50}}
 	for _, test := range []struct {
 		name    string
 		results []models.AgentDeliveryRetentionBatchResult
@@ -165,6 +166,12 @@ func TestDeliveryRetentionWorkerDeadlineBackoffFollowsCleanup(t *testing.T) {
 			results: []models.AgentDeliveryRetentionBatchResult{removal, {}, removal, {}, removal, {}},
 			errs:    map[int]error{1: context.DeadlineExceeded, 3: context.DeadlineExceeded, 5: context.DeadlineExceeded},
 			want:    []int{1, 1, 1},
+		},
+		{
+			name:    "deadlines after retained rows only",
+			results: []models.AgentDeliveryRetentionBatchResult{retained, {}, retained, {}, retained, {}},
+			errs:    map[int]error{1: context.DeadlineExceeded, 3: context.DeadlineExceeded, 5: context.DeadlineExceeded},
+			want:    []int{1, 2, 3},
 		},
 		{
 			name: "deadlines without removals",

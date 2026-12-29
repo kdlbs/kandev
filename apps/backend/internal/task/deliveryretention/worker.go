@@ -442,11 +442,13 @@ func committedRetentionWork(snapshot Snapshot) int {
 		snapshot.RetirementRowsPurged + snapshot.OrphanJobsScheduled + snapshot.RetirementJobsCompleted + snapshot.DiscoveryBatches
 }
 
-// removedBeforeDeadline reports a pass that committed cleanup and only then ran
-// out of batch time. Slow storage must not delay the remaining backlog.
+// removedBeforeDeadline reports a pass that removed data and only then ran out
+// of batch time. Slow storage must not delay the remaining backlog. Progress
+// past retained rows frees nothing, so it does not count.
 func removedBeforeDeadline(snapshot Snapshot) bool {
-	return snapshot.FailedBatches == snapshot.DeadlineBatches &&
-		committedRetentionWork(snapshot) > snapshot.DiscoveryBatches
+	removed := snapshot.EventPayloadsPruned + snapshot.PromptPayloadsPruned +
+		snapshot.EventRowsRetired + snapshot.RetirementRowsPurged
+	return removed > 0 && snapshot.FailedBatches == snapshot.DeadlineBatches
 }
 
 func (w *Worker) report(snapshot Snapshot) {
