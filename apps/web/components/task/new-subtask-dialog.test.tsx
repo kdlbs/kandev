@@ -33,6 +33,7 @@ vi.mock("@/components/task-create-dialog-effects", () => ({
 vi.mock("@/hooks/domains/github/use-branches-by-url", () => ({
   useBranchesByURL: () => ({
     branches: () => [{ name: "main" }],
+    settled: () => true,
     loading: () => false,
     error: () => null,
     ensure: vi.fn(),
@@ -45,6 +46,7 @@ vi.mock("@/hooks/domains/github/use-pr-info-by-url", async (importOriginal) => {
     ...actual,
     usePRInfoByURL: () => ({
       info: () => null,
+      loading: () => false,
       error: () => null,
       ensure: vi.fn(),
       clear: vi.fn(),

@@ -163,6 +163,7 @@ export function MobileMixedRepositoryChips({
       aria-label={
         inline ? summaryLabel(summary, selectionsCount, title, t("task:branch")) : triggerLabel
       }
+      name="taskRepositories"
       data-testid="mobile-repository-manager"
       data-size={inline ? undefined : "icon"}
       className={

@@ -34,15 +34,12 @@ import type { TFunction } from "i18next";
 
 type ImproveKind = ImproveKandevKind;
 
-// Surfaced in the dialog's submit-button tooltip while the bootstrap probe is
-// in flight, so the disabled state has an explanation the user can act on
-// instead of the usual missing-field reasons.
 function bootstrapBlockedReason(t: TFunction, bootstrap: BootstrapState): string | null {
   if (bootstrap.kind === "loading" || bootstrap.kind === "idle") {
     return t("common:preparingKandevRepository");
   }
   if (bootstrap.kind === "error") {
-    return t("task:retry");
+    return t("common:couldNotPrepareImproveKandev");
   }
   return null;
 }

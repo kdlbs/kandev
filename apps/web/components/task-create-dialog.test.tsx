@@ -413,6 +413,7 @@ function buildMockFs(initialDescription = ORIGINAL_PROMPT): DialogFormState {
     branchesByUrl: {
       branches: () => [],
       loading: () => false,
+      settled: () => true,
       error: () => undefined,
       ensure: () => undefined,
       clear: () => undefined,

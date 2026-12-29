@@ -386,6 +386,7 @@ import type {
 } from "@/components/task-create-dialog-workflow-agent-overrides";
 
 export type TaskFormInputsHandle = {
+  focus?: () => void;
   getValue: () => string;
   setValue: (v: string) => void;
   getAttachments: () => FileAttachment[];

@@ -230,6 +230,7 @@ function makeFs(): DialogFormState {
     branchesByUrl: {
       branches: () => [],
       loading: () => false,
+      settled: () => true,
       error: () => undefined,
       ensure: () => undefined,
       clear: () => undefined,

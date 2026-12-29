@@ -133,6 +133,7 @@ function makeBranchesByUrl(ensure = vi.fn()) {
   return {
     branches: () => [],
     loading: () => false,
+    settled: () => true,
     error: () => undefined,
     ensure,
     clear: () => undefined,
