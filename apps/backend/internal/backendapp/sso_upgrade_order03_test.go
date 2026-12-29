@@ -201,7 +201,7 @@ func compareSSOOrder03Snapshots(
 			if err := compareOrder04IndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
 				return err
 			}
-		} else if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
+		} else if err := compareSSOCandidateIndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
 			return err
 		}
 		if err := compareSSOForeignKeySet(name, expectedTable.ForeignKeys, actual.ForeignKeys, nil); err != nil {
