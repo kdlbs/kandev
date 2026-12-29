@@ -59,6 +59,8 @@ export function useKeyboardShortcut(
       if (event.defaultPrevented) return;
 
       if (matchesShortcut(event, shortcut)) {
+        // A recorder also listens on window during capture and must own the chord.
+        if (capture && document.querySelector('[data-shortcut-recording="true"]')) return;
         if (preventDefault) {
           event.preventDefault();
         }
@@ -68,7 +70,7 @@ export function useKeyboardShortcut(
         callbackRef.current(event);
       }
     },
-    [enabled, preventDefault, stopPropagation, shortcut],
+    [enabled, preventDefault, stopPropagation, shortcut, capture],
   );
 
   useEffect(() => {
