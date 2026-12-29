@@ -59,6 +59,10 @@ function workflowStep(id: string, name: string, position: number): WorkflowStep 
   } as WorkflowStep;
 }
 
+vi.mock("@/hooks/domains/settings/use-healthy-agent-profiles", () => ({
+  useHealthyAgentProfiles: () => [],
+}));
+
 describe("WorkflowCycleDiagnostic", () => {
   it("renders severity, the exact ordered trace, user-required hops, and prompt source", () => {
     render(<WorkflowCycleDiagnostic diagnostic={diagnostic} />);

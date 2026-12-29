@@ -4,11 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { Checkbox } from "@kandev/ui/checkbox";
 import { Label } from "@kandev/ui/label";
 import { useAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
 import { useHealthyAgentProfiles } from "@/hooks/domains/settings/use-healthy-agent-profiles";
 import type { WorkflowStep } from "@/lib/types/http";
+import { cn } from "@/lib/utils";
 import type { ConfigureSessionOperation, ConfigureSessionRule } from "@/lib/types/workflow-actions";
 import {
   analyzeSessionConfigCarryForward,
@@ -21,9 +21,7 @@ import { SessionConfigRuleCard } from "./workflow-session-config-rule-card";
 import {
   buildAgentChoices,
   configureSessionAction,
-  defaultConfigureSessionRule,
   defaultModelForAgent,
-  withoutConfigureSession,
   withConfigureSessionRules,
   type AgentChoice,
 } from "./workflow-session-config-shared";
@@ -39,69 +37,6 @@ type SessionConfigEditorProps = {
   onResolutionPendingChange?: (pending: boolean) => void;
 };
 
-export function SessionConfigToggle({
-  step,
-  savedStep,
-  onUpdate,
-  readOnly,
-}: {
-  step: WorkflowStep;
-  savedStep?: WorkflowStep;
-  onUpdate: (updates: Partial<WorkflowStep>) => void;
-  readOnly: boolean;
-}) {
-  const { t } = useTranslation();
-  const profiles = useHealthyAgentProfiles(step.agent_profile_id);
-  const availableAgents = useAvailableAgents();
-  const enabled = !!configureSessionAction(step);
-  const hasAgentRules = agentRules(step).length > 0;
-  const isDirty = isWorkflowStepValueDirty(step, savedStep, (item) =>
-    JSON.stringify(configureSessionAction(item)?.config?.rules ?? []),
-  );
-  const disabled =
-    readOnly ||
-    !!step.agent_profile_id ||
-    !!step.session_target ||
-    hasAgentRules ||
-    (!enabled && profiles.length === 0);
-
-  const setEnabled = (nextEnabled: boolean) => {
-    if (readOnly) return;
-    if (!nextEnabled) {
-      onUpdate(withoutConfigureSession(step));
-      return;
-    }
-    const rule = defaultConfigureSessionRule(profiles, availableAgents.items);
-    if (!rule) return;
-    onUpdate(withConfigureSessionRules(step, [rule]));
-  };
-
-  return (
-    <div className="flex min-h-10 flex-wrap items-center gap-x-2 sm:ml-1">
-      <Checkbox
-        id={`${step.id}-override-original-session`}
-        checked={enabled}
-        onCheckedChange={(checked) => setEnabled(checked === true)}
-        disabled={disabled}
-        data-settings-dirty={isDirty}
-        data-testid={`${step.id}-override-original-session`}
-      />
-      <Label htmlFor={`${step.id}-override-original-session`} className="text-sm">
-        {t("workflows:overrideOriginalSessionOptions")}
-      </Label>
-      <HelpTip
-        testId={`${step.id}-override-original-session-help`}
-        text={t("workflows:overrideOriginalSessionOptionsHelp")}
-      />
-      {hasAgentRules && (
-        <p className="w-full text-xs text-muted-foreground">
-          {t("workflows:agentRulesBlockSession")}
-        </p>
-      )}
-    </div>
-  );
-}
-
 export function SessionConfigEditor({
   step,
   savedStep,
@@ -114,7 +49,9 @@ export function SessionConfigEditor({
   const availableAgents = useAvailableAgents();
   const action = configureSessionAction(step);
   const rules = action?.config?.rules ?? [];
-  const warnings = analyzeSessionConfigCarryForward(steps, step.id);
+  const carriesSettings =
+    !!action || (!step.agent_profile_id && !step.session_target && agentRules(step).length === 0);
+  const warnings = carriesSettings ? analyzeSessionConfigCarryForward(steps, step.id) : [];
   const choices = useMemo<AgentChoice[]>(() => buildAgentChoices(profiles), [profiles]);
   const availableChoices = choices.filter(
     (choice) => !rules.some((rule) => rule.agent_name === choice.name),
@@ -173,7 +110,7 @@ export function SessionConfigEditor({
 
   return (
     <section
-      className="space-y-3 rounded-md border border-border/70 bg-muted/20 p-3"
+      className={cn("space-y-3", action && "pb-1 pt-2")}
       data-testid={`${step.id}-session-config-editor`}
       data-settings-dirty={isDirty}
     >
@@ -239,7 +176,7 @@ function SessionConfigBody({
           {t("workflows:sessionConfigFixedProfileWarning")}
         </p>
       )}
-      {!action && warnings.length > 0 && !step.agent_profile_id && !step.session_target && (
+      {!action && warnings.length > 0 && (
         <SessionConfigCarryWarningPanel
           warnings={warnings}
           onChoose={onChooseCarryRule}

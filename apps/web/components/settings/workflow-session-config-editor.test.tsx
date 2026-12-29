@@ -7,7 +7,7 @@ import { __resetModelConfigResolutionCache } from "@/hooks/domains/settings/use-
 import { SettingsSaveProvider } from "./settings-save-provider";
 import { persistWorkflowDraft } from "./workflow-card-actions";
 import { useWorkflowDraftContributor } from "./use-workflow-draft-contributor";
-import { SessionConfigEditor, SessionConfigToggle } from "./workflow-session-config-editor";
+import { SessionConfigEditor } from "./workflow-session-config-editor";
 
 const CODEX_AGENT = "codex";
 const GROK_AGENT = "grok";
@@ -15,7 +15,6 @@ const DYNAMIC_ONLY_AGENT = "dynamic-only";
 const DYNAMIC_ONLY_MODEL = "dynamic-model";
 const EFFORT_OPTION = "reasoning_effort";
 const MODEL_ID = "gpt-5.6-sol";
-const OVERRIDE_TOGGLE_LABEL = "Override session options";
 
 vi.mock("@/hooks/domains/settings/use-healthy-agent-profiles", () => ({
   useHealthyAgentProfiles: () => [
@@ -166,23 +165,6 @@ function step(id: string, position: number, events?: WorkflowStep["events"]): Wo
   };
 }
 
-function SessionConfigEditorHarness({
-  currentStep,
-  steps,
-  onUpdate,
-}: {
-  currentStep: WorkflowStep;
-  steps: WorkflowStep[];
-  onUpdate: (updates: Partial<WorkflowStep>) => void;
-}) {
-  return (
-    <>
-      <SessionConfigToggle step={currentStep} onUpdate={onUpdate} readOnly={false} />
-      <SessionConfigEditor step={currentStep} steps={steps} onUpdate={onUpdate} readOnly={false} />
-    </>
-  );
-}
-
 const testWorkflow = {
   id: "workflow-1",
   workspace_id: "workspace-1",
@@ -242,41 +224,29 @@ function configuredStep(agentName: string, model: string): WorkflowStep {
 }
 
 describe("SessionConfigEditor", () => {
-  it("keeps conditional settings hidden until the header toggle is enabled", () => {
-    const onUpdate = vi.fn();
-    const currentStep = step("work", 0);
+  it("shows nothing without overrides or carried settings, and only unused agents with them", () => {
+    const plain = step("work", 0);
     const { rerender } = render(
-      <SessionConfigEditorHarness
-        currentStep={currentStep}
-        steps={[currentStep]}
-        onUpdate={onUpdate}
-      />,
+      <SessionConfigEditor step={plain} steps={[plain]} onUpdate={vi.fn()} readOnly={false} />,
     );
-
     expect(screen.queryByTestId("work-session-config-editor")).toBeNull();
-    const toggle = screen.getByLabelText(OVERRIDE_TOGGLE_LABEL);
-    expect(toggle).toBeTruthy();
 
-    fireEvent.click(toggle);
-    const updates = onUpdate.mock.calls[0]?.[0] as Partial<WorkflowStep>;
-    expect(updates.events?.on_enter?.[0]).toEqual(
-      expect.objectContaining({
-        type: "configure_session",
-        config: {
-          rules: [expect.objectContaining({ agent_name: CODEX_AGENT, operation: "set" })],
+    const configured = step("work", 0, {
+      on_enter: [
+        {
+          type: "configure_session",
+          config: { rules: [{ agent_name: CODEX_AGENT, operation: "set", model: MODEL_ID }] },
         },
-      }),
-    );
-
-    const enabledStep = { ...currentStep, ...updates };
+      ],
+    });
     rerender(
-      <SessionConfigEditorHarness
-        currentStep={enabledStep}
-        steps={[enabledStep]}
-        onUpdate={onUpdate}
+      <SessionConfigEditor
+        step={configured}
+        steps={[configured]}
+        onUpdate={vi.fn()}
+        readOnly={false}
       />,
     );
-    expect(screen.getByTestId("work-session-config-editor")).toBeTruthy();
     expect(screen.getByText("Conditional session options")).toBeTruthy();
     fireEvent.click(screen.getByTestId("session-config-agent-0"));
     expect(screen.getAllByText("Codex").length).toBeGreaterThan(0);
@@ -296,14 +266,14 @@ describe("SessionConfigEditor", () => {
     });
     const reviewStep = step("review", 1);
     render(
-      <SessionConfigEditorHarness
-        currentStep={reviewStep}
+      <SessionConfigEditor
+        readOnly={false}
+        step={reviewStep}
         steps={[source, reviewStep]}
         onUpdate={onUpdate}
       />,
     );
 
-    expect(screen.getByLabelText(OVERRIDE_TOGGLE_LABEL)).toBeTruthy();
     expect(screen.getByTestId("session-config-carry-warning")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Restore user settings" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Restore original" }));
@@ -322,23 +292,13 @@ describe("SessionConfigEditor", () => {
       }),
     );
   });
-
-  it("disables conditional configuration while a fixed profile override is selected", () => {
-    const fixedStep = { ...step("work", 0), agent_profile_id: "codex-profile" };
-    render(
-      <>
-        <SessionConfigToggle step={fixedStep} onUpdate={vi.fn()} readOnly={false} />
-        <SessionConfigEditor step={fixedStep} steps={[]} onUpdate={vi.fn()} readOnly={false} />
-      </>,
-    );
-
-    expect(screen.getByLabelText(OVERRIDE_TOGGLE_LABEL).getAttribute("disabled")).not.toBeNull();
-    expect(screen.queryByTestId("work-session-config-editor")).toBeNull();
-  });
 });
 
 describe("SessionConfigEditor targeted steps", () => {
-  it("does not offer carried-setting actions on a step with an explicit session target", () => {
+  it.each<[string, Partial<WorkflowStep>]>([
+    ["an explicit session target", { session_target: { kind: "initial" } }],
+    ["a fixed profile", { agent_profile_id: "codex-profile" }],
+  ])("does not offer carried-setting actions on a step with %s", (_name, overrides) => {
     const source = step("work", 0, {
       on_enter: [
         {
@@ -350,31 +310,22 @@ describe("SessionConfigEditor targeted steps", () => {
     });
     const targetedStep = {
       ...step("review", 1),
-      session_target: { kind: "initial" as const },
+      ...overrides,
     };
     render(
-      <SessionConfigEditorHarness
-        currentStep={targetedStep}
+      <SessionConfigEditor
+        readOnly={false}
+        step={targetedStep}
         steps={[source, targetedStep]}
         onUpdate={vi.fn()}
       />,
     );
 
-    expect(screen.queryByTestId("session-config-carry-warning")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Restore user settings" })).toBeNull();
+    expect(screen.queryByTestId("review-session-config-editor")).toBeNull();
   });
 });
 
 describe("SessionConfigEditor restore operations", () => {
-  it("disables conditional configuration when an explicit session target is selected", () => {
-    const targetedStep = {
-      ...step("work", 0),
-      session_target: { kind: "initial" as const },
-    };
-    render(<SessionConfigToggle step={targetedStep} onUpdate={vi.fn()} readOnly={false} />);
-    expect(screen.getByLabelText(OVERRIDE_TOGGLE_LABEL).getAttribute("disabled")).not.toBeNull();
-  });
-
   it("explains both restore operations on their rule cards", () => {
     const restoreUserStep = step("work", 0, {
       on_enter: [
@@ -397,8 +348,9 @@ describe("SessionConfigEditor restore operations", () => {
       ],
     });
     render(
-      <SessionConfigEditorHarness
-        currentStep={restoreUserStep}
+      <SessionConfigEditor
+        readOnly={false}
+        step={restoreUserStep}
         steps={[restoreUserStep, restoreOriginalStep]}
         onUpdate={vi.fn()}
       />,
@@ -411,8 +363,9 @@ describe("SessionConfigEditor restore operations", () => {
 
     cleanup();
     render(
-      <SessionConfigEditorHarness
-        currentStep={restoreOriginalStep}
+      <SessionConfigEditor
+        readOnly={false}
+        step={restoreOriginalStep}
         steps={[restoreUserStep, restoreOriginalStep]}
         onUpdate={vi.fn()}
       />,
@@ -435,8 +388,9 @@ describe("SessionConfigRuleCard model options", () => {
     });
 
     render(
-      <SessionConfigEditorHarness
-        currentStep={currentStep}
+      <SessionConfigEditor
+        readOnly={false}
+        step={currentStep}
         steps={[currentStep]}
         onUpdate={vi.fn()}
       />,
@@ -469,8 +423,9 @@ describe("SessionConfigRuleCard model options", () => {
     });
 
     render(
-      <SessionConfigEditorHarness
-        currentStep={currentStep}
+      <SessionConfigEditor
+        readOnly={false}
+        step={currentStep}
         steps={[currentStep]}
         onUpdate={onUpdate}
       />,
@@ -540,8 +495,9 @@ describe("SessionConfigRuleCard resolution status", () => {
     vi.mocked(resolveAgentModelConfig).mockReturnValueOnce(response as never);
 
     render(
-      <SessionConfigEditorHarness
-        currentStep={configuredStep(DYNAMIC_ONLY_AGENT, DYNAMIC_ONLY_MODEL)}
+      <SessionConfigEditor
+        readOnly={false}
+        step={configuredStep(DYNAMIC_ONLY_AGENT, DYNAMIC_ONLY_MODEL)}
         steps={[]}
         onUpdate={vi.fn()}
       />,
@@ -601,8 +557,9 @@ describe("SessionConfigRuleCard resolution status", () => {
       });
 
     render(
-      <SessionConfigEditorHarness
-        currentStep={configuredStep(DYNAMIC_ONLY_AGENT, DYNAMIC_ONLY_MODEL)}
+      <SessionConfigEditor
+        readOnly={false}
+        step={configuredStep(DYNAMIC_ONLY_AGENT, DYNAMIC_ONLY_MODEL)}
         steps={[]}
         onUpdate={vi.fn()}
       />,
@@ -626,8 +583,9 @@ describe("SessionConfigRuleCard resolution status", () => {
     });
 
     render(
-      <SessionConfigEditorHarness
-        currentStep={configuredStep(DYNAMIC_ONLY_AGENT, DYNAMIC_ONLY_MODEL)}
+      <SessionConfigEditor
+        readOnly={false}
+        step={configuredStep(DYNAMIC_ONLY_AGENT, DYNAMIC_ONLY_MODEL)}
         steps={[]}
         onUpdate={vi.fn()}
       />,

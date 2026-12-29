@@ -204,24 +204,28 @@ export async function stepSummaryJourney(
   await expect(summary).toBeVisible();
   await expect(panel.getByTestId("agent-rules-off")).toBeVisible();
   await expect(panel.getByTestId("add-agent-rule")).toHaveCount(0);
-  const chips = panel.getByTestId("step-setting-chip");
-  await expect(chips).toHaveText(["1 agent override", "Plan mode", "Limit 3 tasks"]);
+  const options = panel.getByTestId("workflow-step-settings").getByRole("listitem");
+  await expect(options).toHaveCount(2);
+  await expect(options.filter({ hasText: "Plan mode" })).toBeVisible();
+  await expect(options.filter({ hasText: "Task limit" })).toBeVisible();
+  const stepCard = settings.stepNodeByName(settings.workflowCard(workflow.id), "Open a PR");
+  await expect(stepCard).toContainText(/1 agent override/i);
+  await expect(stepCard).toContainText(/limit 3/i);
+  const edit = summary.getByTestId("session-override-edit");
   if (touch) {
-    for (const control of [summary, ...(await chips.all())]) {
+    const controls = [edit, ...(await options.getByRole("button").all())];
+    for (const control of controls) {
       expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     }
   }
   await assertNoDocumentHorizontalOverflow(page);
   await capture(panel, touch, "summary");
 
-  await activate(chips.filter({ hasText: "Limit 3 tasks" }), touch);
-  const capacity = panel.getByRole("button", { name: /Capacity & queue/ });
-  await expect(capacity).toHaveAttribute("aria-expanded", "true");
-  await expect(capacity).toBeFocused();
-  await activate(summary, touch);
-  const agent = panel.getByRole("button", { name: /Agent & conversation/ });
-  await expect(agent).toHaveAttribute("aria-expanded", "true");
-  await expect(agent).toBeInViewport();
+  const editor = panel.getByTestId(`${step.id}-session-config-editor`);
+  await expect(editor).toBeHidden();
+  await activate(edit, touch);
+  await expect(editor).toBeVisible();
+  await expect(edit).toHaveAttribute("aria-expanded", "true");
   await assertNoDocumentHorizontalOverflow(page);
   await capture(panel, touch, "summary-open");
 }

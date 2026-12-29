@@ -10,11 +10,18 @@ import type { AgentRule } from "@/lib/types/workflow-actions";
 import { AgentProfilePicker } from "./agent-profile-picker";
 import { buildAgentChoices, configureSessionAction } from "./workflow-session-config-shared";
 import { agentRules, withAgentRules } from "./workflow-step-agent-rules-shared";
-import { HelpTip, workflowPhraseControlClassName } from "./workflow-pipeline-editor-helpers";
+import {
+  HelpTip,
+  STEP_ICON_BUTTON_CLASS,
+  STEP_TEXT_ACTION_CLASS,
+  workflowPhraseControlClassName,
+} from "./workflow-pipeline-editor-helpers";
 
 type Props = {
   step: WorkflowStep;
   onUpdate: (updates: Partial<WorkflowStep>) => void;
+  /** The step's normal agent, as named in the agent choice. */
+  fallbackLabel: string;
   readOnly: boolean;
 };
 const target = "cursor-pointer min-h-7 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
@@ -25,7 +32,7 @@ function agentRulesConflictKey(step: WorkflowStep) {
   return undefined;
 }
 
-export function WorkflowStepAgentRules({ step, onUpdate, readOnly }: Props) {
+export function WorkflowStepAgentRules({ step, onUpdate, fallbackLabel, readOnly }: Props) {
   const { t } = useTranslation();
   const profiles = useHealthyAgentProfiles().filter((p) => p.enabled !== false);
   const families = buildAgentChoices(profiles);
@@ -49,59 +56,68 @@ export function WorkflowStepAgentRules({ step, onUpdate, readOnly }: Props) {
       )}
       data-testid="agent-rules"
     >
-      {rules.map((rule, i) => {
-        const family = rule.initial_agent_name;
-
-        return (
-          <div
-            key={i}
-            className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex md:flex-wrap"
-          >
-            <span className="col-span-2">{t("workflows:agentRuleWhen")}</span>
-            <RuleFamily
-              family={family}
-              index={i}
-              readOnly={readOnly}
-              families={families.filter((f) => f.name === family || unused.includes(f))}
-              onChange={(name) => update(i, { initial_agent_name: name })}
-            />
-            <span className="col-span-2">{t("workflows:agentRuleUse")}</span>
-            <div className="col-span-2 min-w-0 md:max-w-72">
-              <AgentProfilePicker
-                profiles={profiles}
-                value={rule.agent_profile_id}
-                onValueChange={(id) => update(i, { agent_profile_id: id })}
-                disabled={readOnly}
-                ariaLabel={t("workflows:agentProfile")}
-                testId={`agent-rule-profile-${i}`}
-                triggerClassName={workflowPhraseControlClassName(
-                  false,
-                  cn(target, "[&_svg]:opacity-100"),
-                )}
-                unavailableLabel={t("workflows:agentRuleUnavailable", {
-                  name: rule.agent_profile_id,
-                })}
-              />
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className={
-                target +
-                " col-start-2 row-start-2 size-7 max-md:size-11 [@media(pointer:coarse)]:size-11"
-              }
-              disabled={readOnly}
-              onClick={() => save(rules.filter((_, idx) => idx !== i))}
-              aria-label={t("workflows:agentRuleRemove")}
-            >
-              <IconX className="size-4" />
-            </Button>
-          </div>
-        );
-      })}
       {rules.length > 0 && (
-        <p className="text-xs text-muted-foreground">{t("workflows:agentRuleFallback")}</p>
+        <div className="grid min-w-0 gap-y-3 md:grid-cols-[max-content_max-content_max-content_minmax(0,max-content)_max-content] md:items-center md:gap-x-2.5 md:gap-y-2">
+          {rules.map((rule, i) => (
+            <div
+              key={i}
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 md:contents"
+            >
+              <span className="flex min-w-0 flex-wrap items-center gap-2 md:contents">
+                <span className="max-md:w-full">{t("workflows:agentRuleWhen")}</span>
+                <RuleFamily
+                  family={rule.initial_agent_name}
+                  index={i}
+                  readOnly={readOnly}
+                  families={families.filter(
+                    (f) => f.name === rule.initial_agent_name || unused.includes(f),
+                  )}
+                  onChange={(name) => update(i, { initial_agent_name: name })}
+                />
+              </span>
+              <div className="col-span-2 flex min-w-0 items-center gap-2 md:contents">
+                <span className="shrink-0">{t("workflows:agentRuleUse")}</span>
+                <div className="min-w-0 md:w-full">
+                  <AgentProfilePicker
+                    profiles={profiles}
+                    value={rule.agent_profile_id}
+                    onValueChange={(id) => update(i, { agent_profile_id: id })}
+                    disabled={readOnly}
+                    ariaLabel={t("workflows:agentProfile")}
+                    testId={`agent-rule-profile-${i}`}
+                    triggerClassName={workflowPhraseControlClassName(
+                      false,
+                      cn(target, "w-full [&_svg]:opacity-100"),
+                    )}
+                    unavailableLabel={t("workflows:agentRuleUnavailable", {
+                      name: rule.agent_profile_id,
+                    })}
+                  />
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn(
+                  STEP_ICON_BUTTON_CLASS,
+                  "col-start-2 row-start-1 self-start md:col-start-auto md:row-start-auto",
+                )}
+                disabled={readOnly}
+                onClick={() => save(rules.filter((_, idx) => idx !== i))}
+                aria-label={t("workflows:agentRuleRemove")}
+              >
+                <IconX className="size-4" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+      {rules.length > 0 && (
+        <p className="text-xs text-muted-foreground" data-testid="agent-rules-fallback">
+          {t(step.is_start_step ? "workflows:agentRuleOtherStart" : "workflows:agentRuleOther")}{" "}
+          <span className="text-foreground">{fallbackLabel}</span>
+        </p>
       )}
       <AddAgentRule step={step} disabled={readOnly || !unused.length} onAdd={add} />
     </div>
@@ -133,7 +149,7 @@ function AddAgentRule({
         variant="ghost"
         size="sm"
         data-testid="add-agent-rule"
-        className={target}
+        className={STEP_TEXT_ACTION_CLASS}
         disabled={disabled}
         onClick={onAdd}
       >
@@ -165,7 +181,10 @@ function RuleFamily({
       <SelectTrigger
         data-testid={`agent-rule-family-${index}`}
         aria-label={t("workflows:agentRuleWhen")}
-        className={workflowPhraseControlClassName(false, cn(target, "gap-1.5 [&>svg]:hidden"))}
+        className={workflowPhraseControlClassName(
+          false,
+          cn(target, "justify-between gap-1.5 md:w-full [&>svg]:hidden"),
+        )}
       >
         <SelectValue />
         <span className="flex shrink-0 items-center">

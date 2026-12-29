@@ -370,7 +370,7 @@ function buildCompletionTrigger({
       disabled={disabled}
       className={workflowPhraseControlClassName(
         isTouchPointer,
-        "min-w-0 justify-between gap-1.5 text-left font-medium disabled:opacity-60",
+        "min-w-0 justify-between gap-1.5 text-left font-medium disabled:opacity-60 md:w-full",
       )}
       data-testid="workflow-step-completion-condition"
     >

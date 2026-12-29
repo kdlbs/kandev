@@ -97,7 +97,7 @@ test.describe("Workflow PR lifecycle events", () => {
     const card = await page.findWorkflowCard("PR Event Settings");
     await expect(card).toBeVisible();
     const panel = await page.selectStep(card, "Acceptance");
-    const merged = await page.addEventRule(panel, "A PR is merged");
+    const merged = await page.addEventRule(panel, "a PR is merged");
 
     await card.getByTestId(`${acceptStep.id}-pr-merged-help`).hover();
     await expect(
@@ -107,7 +107,7 @@ test.describe("Workflow PR lifecycle events", () => {
     await merged.click();
     await testPage.getByRole("option", { name: "Shipped", exact: true }).click();
     await expect(merged).toContainText("Shipped");
-    const closed = await page.addEventRule(panel, "A PR is closed");
+    const closed = await page.addEventRule(panel, "a PR is closed");
     await closed.click();
     await testPage.getByRole("option", { name: "previous step", exact: true }).click();
 
@@ -126,10 +126,10 @@ test.describe("Workflow PR lifecycle events", () => {
     const reloadedCard = await page.findWorkflowCard("PR Event Settings");
     await page.selectStep(reloadedCard, "Acceptance");
     await expect(
-      reloadedCard.getByRole("combobox", { name: "Destination for A PR is merged" }),
+      reloadedCard.getByRole("combobox", { name: "Destination for a PR is merged" }),
     ).toContainText("Shipped");
     await expect(
-      reloadedCard.getByRole("combobox", { name: "Destination for A PR is closed" }),
+      reloadedCard.getByRole("combobox", { name: "Destination for a PR is closed" }),
     ).toContainText("previous step");
   });
 });

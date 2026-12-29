@@ -69,9 +69,9 @@ test.describe("Workflow session targeting", () => {
       `[data-testid="${review.id}-profile-session-lifecycle-select"]:visible`,
     );
     await expect(lifecycle).toBeVisible();
-    const search = testPage.getByPlaceholder("Search agent profiles...");
+    const search = testPage.getByPlaceholder("Search steps and agents");
     await search.fill("does-not-exist");
-    await expect(testPage.getByText("Profile not found.", { exact: true })).toBeVisible();
+    await expect(testPage.getByText("No steps or agents found", { exact: true })).toBeVisible();
     await expect(lifecycle).toBeVisible();
     await search.fill("");
 
@@ -407,7 +407,7 @@ test.describe("Workflow session targeting", () => {
 
     const sourceNode = settings.stepNodeByName(card, "Implement");
     const reviewNode = settings.stepNodeByName(card, "Review");
-    const sourceHandle = sourceNode.locator("button").first();
+    const sourceHandle = sourceNode.getByTestId("workflow-step-card-grip");
     const sourceBox = await sourceHandle.boundingBox();
     const reviewBox = await reviewNode.boundingBox();
     expect(sourceBox).not.toBeNull();
