@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 	"testing/synctest"
@@ -16,8 +17,10 @@ type admittedStatusClient struct {
 	admission *RateAdmission
 	// slowRuns holds the Actions read until its context ends.
 	slowRuns bool
-	onRead   func()
-	prReads  []int
+	// runsErr fails the Actions read immediately.
+	runsErr error
+	onRead  func()
+	prReads []int
 }
 
 func (c *admittedStatusClient) admit(ctx context.Context) error {
@@ -58,6 +61,9 @@ func (c *admittedStatusClient) ListWorkflowRuns(ctx context.Context, owner, repo
 	if c.slowRuns {
 		<-ctx.Done()
 		return nil, ctx.Err()
+	}
+	if c.runsErr != nil {
+		return nil, c.runsErr
 	}
 	if err := c.admit(ctx); err != nil {
 		return nil, err
@@ -206,6 +212,29 @@ func TestConfirmationDoesNotWithholdOtherPRs(t *testing.T) {
 		}
 		if titleDuringRead != plain.Title {
 			t.Fatalf("title during confirmation = %q, want the finished update applied first", titleDuringRead)
+		}
+	})
+}
+
+// A failed Actions read leaves the selection unable to filter superseded runs.
+// The stored rollup failure must stay unsettled so a later poll retries it.
+func TestConfirmationWithoutActionsEvidenceIsNotSettled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		service, store, client := newConfirmationAdmissionTest(t)
+		client.runsErr = errors.New("actions read failed")
+		entry := addSupersededFailurePR(client, 5786, "head-a")
+		watch := seedEscalationWatch(t, store, "no-evidence", entry.Number, entry.Branch, entry.Head,
+			&TaskPR{ChecksState: checkConclusionFail})
+		client.prResponses = []string{escalationBatchResponse(t, 2, []escalationBatchPR{entry})}
+
+		if _, err := service.SyncWorkspaceWatchesBatched(
+			pollerContext(context.Background()), testWorkspaceID, []*PRWatch{watch},
+		); err != nil {
+			t.Fatalf("sync: %v", err)
+		}
+		display := storedDisplay(t, store, watch)
+		if display == nil || display.Source != checkDisplaySourceRollup {
+			t.Fatalf("stored display = %+v, want the unsettled rollup display", display)
 		}
 	})
 }

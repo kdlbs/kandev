@@ -262,8 +262,8 @@ func (s *Service) confirmBatchedFailureDisplay(
 }
 
 // confirmSelection rejects a result that outlived ctx even without an error. A
-// status read tolerates missing Actions evidence, and without that evidence a
-// superseded failure looks current.
+// status read drops Actions errors, and without that evidence a superseded
+// failure looks current, so a result without workflow evidence is not settled.
 func (read batchedFailureRead) confirmSelection(
 	ctx context.Context, head string, includeCounts bool,
 ) (*PRStatus, *CheckDisplayObservation, error) {
@@ -274,7 +274,7 @@ func (read batchedFailureRead) confirmSelection(
 	if err != nil {
 		return nil, nil, err
 	}
-	if selected == nil || selected.PR == nil || selected.PR.HeadSHA != head {
+	if selected == nil || selected.PR == nil || selected.PR.HeadSHA != head || !hasWorkflowEvidence(selected) {
 		return nil, nil, errBatchedFailureUnconfirmed
 	}
 	observed := statusCheckDisplayObservation(selected)
@@ -282,6 +282,13 @@ func (read batchedFailureRead) confirmSelection(
 		return nil, nil, errBatchedFailureUnconfirmed
 	}
 	return selected, observed, nil
+}
+
+// hasWorkflowEvidence reports whether the Actions runs read behind the
+// selection succeeded. Unknown attention means the runs or their jobs were not
+// read, so the selection may still count superseded runs.
+func hasWorkflowEvidence(status *PRStatus) bool {
+	return status.WorkflowAttention != nil && status.WorkflowAttention.State != WorkflowAttentionUnknown
 }
 
 // A full check read updates check fields while the batch still owns the
