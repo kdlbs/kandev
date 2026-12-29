@@ -145,9 +145,9 @@ test.describe("Shared phone listing topbar", () => {
     for (const width of [360, 393]) {
       await testPage.setViewportSize({ width, height: 851 });
       for (const [route, label, mode] of [
-        ["/?home=overview", "Kanban", "Kanban"],
+        ["/?home=overview", "Home", "Kanban"],
         ["/tasks", "All tasks", "List"],
-        ["/threads", "All threads", "Threads"],
+        ["/threads", "Threads", "Threads"],
       ]) {
         if (mode === "Kanban") {
           await testPage.goto("/tasks");
@@ -174,13 +174,12 @@ test.describe("Shared phone listing topbar", () => {
         await assertNoDocumentHorizontalOverflow(testPage, `${label} at ${width}px`);
         await context.tap();
         await expect(testPage.getByRole("dialog")).toBeVisible();
+        await expect(testPage.getByRole("radio", { name: mode, exact: true })).toHaveAttribute(
+          "data-state",
+          "on",
+        );
         if (mode === "Threads") {
           await expect(testPage.getByTestId("threads-mobile-view-drawer")).toBeVisible();
-        } else {
-          await expect(testPage.getByRole("radio", { name: mode, exact: true })).toHaveAttribute(
-            "data-state",
-            "on",
-          );
         }
         await testPage.keyboard.press("Escape");
         await expect(testPage.getByRole("dialog")).toHaveCount(0);

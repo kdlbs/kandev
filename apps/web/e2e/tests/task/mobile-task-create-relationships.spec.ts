@@ -49,14 +49,14 @@ test.describe("Task create relationships on mobile", () => {
       .toBeGreaterThanOrEqual(44);
     await assertLocatorWithinViewportX(parentTrigger, "Parent selector");
     await parentTrigger.tap();
-    await options.getByTestId(`task-create-parent-option-${parent.id}`).tap();
+    await testPage.getByTestId(`task-create-parent-option-${parent.id}`).tap();
     const relatedTrigger = options.getByTestId("task-create-related-trigger");
     await expect
       .poll(async () => (await relatedTrigger.boundingBox())?.height ?? 0)
       .toBeGreaterThanOrEqual(44);
     await assertLocatorWithinViewportX(relatedTrigger, "Related-to selector");
     await relatedTrigger.tap();
-    await options.getByTestId(`task-create-related-option-${related.id}`).tap();
+    await testPage.getByTestId(`task-create-related-option-${related.id}`).tap();
     await assertNoDocumentHorizontalOverflow(testPage, "relationship selector selections");
 
     await closePhoneTaskCreationOptions(options);
