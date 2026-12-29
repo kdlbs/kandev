@@ -33,7 +33,9 @@ export function formatUsageCost(subcents?: string): string | null {
 
 /** The session's cost, marked when it leaves out unpriced work, or null when unknown. */
 export function sessionUsageCost(totals: SessionUsageTotals): string | null {
+  if (totals.display?.cost_known === false) return null;
   const cost = formatUsageCost(totals.cost_subcents_decimal);
+  if (cost && totals.display?.cost_partial) return `${cost}+`;
   if (!cost || !totals.unpriced_event_count) return cost;
   return Number(totals.cost_subcents_decimal) > 0 ? `${cost}+` : null;
 }

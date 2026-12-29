@@ -14,6 +14,8 @@ export type WorkflowUsageTokens = {
 
 export type WorkflowUsageAmounts = {
   tokens: WorkflowUsageTokens;
+  tokens_unavailable?: boolean;
+  tokens_partial?: boolean;
   /** Absent when no contribution has a price. */
   cost?: { subcents: string; partial?: boolean };
   events: number;
@@ -64,6 +66,8 @@ export type WorkflowUsageStep = {
 export type WorkflowUsageActivity = "running" | "waiting_for_user";
 
 export type TaskWorkflowUsage = {
+  usage_source?: "selected" | "native";
+  usage_pending?: boolean;
   task_id: string;
   as_of: string;
   /** What the task does now. Absent when it neither runs nor waits for the user. */

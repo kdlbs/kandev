@@ -24,9 +24,9 @@ type Facts = [label: string, value: string][];
 /** Says why a cost is unknown or incomplete. */
 export function UsageCostNote({ measure }: { measure: WorkflowUsageMeasure }) {
   const { t } = useTranslation();
-  const { cost, events } = measure.usage;
-  if (!cost && events === 0 && measure.turns === 0) return null;
-  if (cost && !cost.partial) return null;
+  const { cost, unpriced_events: unpricedEvents } = measure.usage;
+  if (!cost && unpricedEvents === 0) return null;
+  if (cost && (!cost.partial || measure.unpriced_turns === 0)) return null;
   return (
     <span className="block text-xs text-muted-foreground">
       {cost
@@ -75,20 +75,22 @@ function useAmountFacts({ measure }: WorkflowUsageVisit): Facts {
 
 function useTokenFacts({ measure }: WorkflowUsageVisit): Facts {
   const { t } = useTranslation();
-  const { tokens } = measure.usage;
+  if (measure.usage.events === 0 || measure.usage.tokens_unavailable) return [];
+  const { tokens, tokens_partial: partial } = measure.usage;
+  const format = (value: string) => markPartial(formatCompactTokens(value), partial);
   const facts: Facts = [
-    [t("task:conversationUsage.cachedRead"), formatCompactTokens(tokens.cached_read)],
-    [t("task:conversationUsage.input"), formatCompactTokens(tokens.in)],
-    [t("task:conversationUsage.cachedWrite"), formatCompactTokens(tokens.cached_write)],
-    [t("task:conversationUsage.output"), formatCompactTokens(tokens.out)],
+    [t("task:conversationUsage.cachedRead"), format(tokens.cached_read)],
+    [t("task:conversationUsage.input"), format(tokens.in)],
+    [t("task:conversationUsage.cachedWrite"), format(tokens.cached_write)],
+    [t("task:conversationUsage.output"), format(tokens.out)],
   ];
   if (Number(tokens.thought) > 0) {
-    facts.push([t("task:conversationUsage.reasoningTokens"), formatCompactTokens(tokens.thought)]);
+    facts.push([t("task:conversationUsage.reasoningTokens"), format(tokens.thought)]);
   }
   if (Number(tokens.reasoning_included ?? 0) > 0) {
     facts.push([
       t("task:workflowUsage.reasoningIncluded"),
-      formatCompactTokens(tokens.reasoning_included ?? "0"),
+      format(tokens.reasoning_included ?? "0"),
     ]);
   }
   return facts;
@@ -99,10 +101,10 @@ function useSourceFacts(visit: WorkflowUsageVisit): Facts {
   const { t } = useTranslation();
   const { usage } = visit.measure;
   const facts: Facts = [];
-  const amount = (tokens: number, cost: WorkflowUsageAmounts["cost"]) => {
+  const amount = (tokens: string | null, cost: WorkflowUsageAmounts["cost"]) => {
     const text = formatUsageCost(cost?.subcents);
     return t("task:workflowUsage.childAmount", {
-      tokens: formatCompactTokens(String(tokens)),
+      tokens: tokens ?? t("task:workflowUsage.unknown"),
       cost: text ? markPartial(text, cost?.partial) : t("task:workflowUsage.unknown"),
     });
   };
@@ -113,15 +115,24 @@ function useSourceFacts(visit: WorkflowUsageVisit): Facts {
       subcents: String(Number(usage.cost.subcents) - Number(child.cost?.subcents ?? 0)),
       partial: usage.cost.partial,
     };
-    facts.push([
-      t("task:workflowUsage.ownUsage"),
-      amount(Number(usage.tokens.total) - childTokens, ownCost),
-    ]);
-    facts.push([t("task:conversationUsage.child"), amount(childTokens, child.cost)]);
+    // A child without tokens leaves the own share a lower bound.
+    const ownTokens = usage.tokens_unavailable
+      ? null
+      : markPartial(
+          formatCompactTokens(String(Number(usage.tokens.total) - childTokens)),
+          usage.tokens_partial || child.tokens_unavailable,
+        );
+    const childText = child.tokens_unavailable
+      ? null
+      : markPartial(formatCompactTokens(String(childTokens)), child.tokens_partial);
+    facts.push([t("task:workflowUsage.ownUsage"), amount(ownTokens, ownCost)]);
+    facts.push([t("task:conversationUsage.child"), amount(childText, child.cost)]);
   }
   if (usage.cost_sources) {
     const labels: Record<string, string> = {
       models_dev_list: t("task:conversationUsage.estimatedCost"),
+      estimated: t("task:conversationUsage.estimatedCost"),
+      reported: t("task:conversationUsage.providerReportedCost"),
       provider_reported: t("task:conversationUsage.providerReportedCost"),
     };
     const names = Object.keys(usage.cost_sources).map(

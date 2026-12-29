@@ -3966,6 +3966,8 @@
   "workflowUsage.share": "割合",
   "workflowUsage.reasoningIncluded": "推論（出力に含まれる）",
   "workflowUsage.childAmount": "{{tokens}} トークン、{{cost}}",
+  "workflowUsage.updatingSavedUsage": "保存済みの使用量を更新中…",
+  "workflowUsage.nativeUsageOnly": "エージェントの報告値のみ",
   "panelWorkflowUsage": "ワークフローの使用量",
   "workflowUsage.agentTime": "エージェント時間",
   "workflowUsage.costByStep": "ステップ別コスト",

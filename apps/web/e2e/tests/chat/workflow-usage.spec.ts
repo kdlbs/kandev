@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../../fixtures/test-base";
+import { expect, test } from "./native-workflow-usage-fixture";
 import { SessionPage } from "../../pages/session-page";
 import {
   addTurnWithoutUsage,
@@ -66,7 +66,8 @@ test("shows both visits, keeps them across sessions and follows a step move", as
   await implement.getByTestId("workflow-usage-visit").first().getByRole("button").press("Enter");
   await expect(implement.getByTestId("workflow-usage-visit-details")).toContainText("mock-model");
   await prCapture.screenshot("workflow-usage-expanded");
-  await testPage.keyboard.press("Escape");
+  await popover.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(popover).toBeHidden();
 
   const second = await apiClient.seedTaskSession(task.taskId, {
     state: "WAITING_FOR_INPUT",

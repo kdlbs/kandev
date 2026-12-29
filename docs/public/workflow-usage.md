@@ -8,14 +8,14 @@ description: "See the time and estimated cost a task and a workspace spend in ea
 This page is for people who run tasks through workflows. It defines the time and cost that Kandev reports for each workflow step, and the limits of those numbers.
 
 Costs are estimates based on list prices or on what the provider reported. They are not invoices.
-The views work without any plugin and do not depend on the usage history feature toggle.
+The views work without a plugin. With Usage History enabled, they use published saved usage when available. With it disabled, they show agent-reported usage.
 
 ## Where to look
 
 | Question | View |
 | --- | --- |
 | Where is this task spending? | **Usage > Workflow** on the task |
-| What happened on each visit? | **Full breakdown** from that tab |
+| What happened on each visit? | **Full breakdown** from that tab, or **+ > Workflow usage** in the desktop task workbench |
 | Where does the workspace spend? | **Stats > Workflows** |
 
 On a phone, **Usage** is in the task's navigation sheet. The full breakdown opens as a full-height view.
@@ -51,13 +51,23 @@ A **return** is a second or later visit to the same step.
 
 A turn belongs to the step where it started. If the task moves while the turn runs, the turn's tokens and cost stay with the first step, and the agent time is split at the move.
 
+Usage saved by a plugin, such as Session Cost, is usually a daily amount for one session. It belongs to a step when every turn of that session on that day ran in the same step. If the session worked in more than one step on that day, the amount appears under **Unattributed**. A plugin can also save a lifetime total with no date, which always stays **Unattributed**. The task total includes it in all cases.
+
+## When an agent and a plugin report the same work
+
+Kandev uses one source for each amount and never adds the two:
+
+- If the agent reported tokens and cost for every finished turn, Kandev uses the agent's amounts.
+- If the agent reported complete tokens but no cost, and at least as many tokens as the plugin, Kandev uses the agent's tokens. It uses the plugin's cost when that cost has a better basis than the agent's.
+- If the agent reported zero, nothing, only some of the turns, or fewer tokens without a reported cost, Kandev uses the plugin's amounts.
+
 ## Workspace statistics
 
 **Stats > Workflows** adds up the same numbers across the tasks of the selected workspace. Ephemeral and automation tasks are not included.
 
 Filter by range, workflow, repository, agent and model. The filters are part of the page address, so you can share a view.
 
-- Usage counts by the time it happened, turns by the time they started. Agent time is clipped to the range.
+- Usage counts by the time it happened, turns by the time they started. Agent time is clipped to the range. A daily plugin amount that starts before the range and overlaps it counts in full and is marked as incomplete.
 - A task that only waited during the range is not counted.
 - **Typical visit** is the median agent time of visits that ended in the range. **Slow visit** is the time that 9 out of 10 of them stayed under. Open visits and visits without agent work are left out.
 - **Finished visits measured** is the number of visits those two values use.
@@ -75,7 +85,7 @@ Open a task to leave the filters behind and see its full history.
 
 Kandev does not replace a missing value with zero.
 
-- **Unknown** means there is no recorded value, for example cost for a model with no known price.
+- **Unavailable** means there is no recorded cost or token value. **Unknown** means a time or other detail could not be determined.
 - A value followed by **+** is partial: it adds what is known and omits something.
 - **Unattributed** holds work that Kandev cannot place in any step.
 - **Removed step** is a deleted step with no recorded name.

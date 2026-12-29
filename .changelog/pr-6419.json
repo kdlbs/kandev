@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Workflow usage now includes costs saved by the Session Cost plugin and shows them on the workflow step that ran the work. Turn on Usage history in Settings > System > Feature Toggles to use it. Totals that were counted twice before can go down."}

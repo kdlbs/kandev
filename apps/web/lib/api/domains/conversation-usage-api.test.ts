@@ -21,7 +21,7 @@ describe("conversation usage API", () => {
 
     expect(fetchJson).toHaveBeenNthCalledWith(
       1,
-      "/api/v1/tasks/task%2Fa/sessions/session%20a/usage",
+      "/api/v1/tasks/task%2Fa/sessions/session%20a/usage?view=display",
       undefined,
     );
     expect(fetchJson).toHaveBeenNthCalledWith(

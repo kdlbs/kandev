@@ -4,6 +4,7 @@ import {
   defaultUsageMetric,
   formatShare,
   mergeWorkflowUsagePage,
+  metricAmount,
   metricShare,
   tickWorkflowUsage,
 } from "./workflow-usage";
@@ -57,6 +58,14 @@ describe("workflow usage values", () => {
     expect(metricShare(measure(undefined), measure(100), "time")).toBeNull();
     expect(metricShare(measure(100), measure(100), "cost")).toBeNull();
     expect(metricShare(measure(50, "1"), measure(100, "4"), "cost")).toBe(0.25);
+  });
+
+  it("distinguishes unrecorded tokens from a recorded zero", () => {
+    const unrecorded = measure(100);
+    expect(metricAmount(unrecorded, "tokens")).toBeNull();
+    expect(
+      metricAmount({ ...unrecorded, usage: { ...unrecorded.usage, events: 1 } }, "tokens"),
+    ).toBe(0);
   });
 
   it("puts older visits before newer ones without changing totals", () => {

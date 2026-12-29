@@ -247,3 +247,12 @@ load and passed when repeated alone.
 - Tasks from before this change have partial or unknown timing, and some usage may be Unattributed.
 - Task state has many writers. A missed one would let elapsed time grow after completion.
 - Large workspaces may miss the Stats bound. Task 06 measures this first.
+
+## Follow-up contract amendment (2026-12-29)
+
+[Workflow usage consistency](../workflow-usage-consistency/plan.md) owns the
+new plus-menu entry, production/collection defaults, eligible hover persistence
+and selected task/workflow totals. Its work orders and fresh integrated proof
+supersede this package only for those changed boundaries. Existing results and
+unrelated pending work retain their original scope; they do not prove the new
+behavior. Reconcile overlapping edits before implementation.

@@ -3966,6 +3966,8 @@
   "workflowUsage.share": "Śĥàŕē",
   "workflowUsage.reasoningIncluded": "Ŕēàśōńĩńĝ (ĩńćĺũďēď ĩń ōũţƥũţ)",
   "workflowUsage.childAmount": "{{tokens}} ţōķēńś, {{cost}}",
+  "workflowUsage.updatingSavedUsage": "Ũƥďàţĩńĝ śàvēď ũśàĝē...",
+  "workflowUsage.nativeUsageOnly": "Àĝēńţ-ŕēƥōŕţēď ũśàĝē ōńĺŷ",
   "panelWorkflowUsage": "Ŵōŕķƒĺōŵ ũśàĝē",
   "workflowUsage.agentTime": "Àĝēńţ ţĩḿē",
   "workflowUsage.costByStep": "Ćōśţ ƀŷ śţēƥ",

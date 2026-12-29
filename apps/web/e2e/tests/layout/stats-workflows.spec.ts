@@ -1,4 +1,4 @@
-import { expect, test } from "../../fixtures/test-base";
+import { expect, test } from "../chat/native-workflow-usage-fixture";
 import { seedWorkflowUsageTask, setImplementModel } from "../chat/workflow-usage-helpers";
 
 test("filters by workflow and model, opens a step and then the whole task", async ({

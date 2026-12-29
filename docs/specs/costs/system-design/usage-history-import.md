@@ -203,3 +203,10 @@ The plugin logs phase changes, elapsed time, files checked, files parsed, unchan
 - [Usage source adoption](../../../decisions/2026-11-01-usage-source-adoption.md)
 - [Retained usage history](../../../decisions/2026-10-28-retained-usage-history.md)
 - [Live Session Cost and Usage History](../../../decisions/2026-12-11-live-session-cost-without-history.md)
+
+## Current-session refresh extension
+
+[Workflow usage consistency](workflow-usage-consistency.md) defines the planned
+production and plugin missing-setting defaults and bounded enabled-hover
+collection. It does not alter historical import, disabled behavior or ownership
+proof requirements.

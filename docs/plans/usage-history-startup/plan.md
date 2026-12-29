@@ -127,3 +127,12 @@ A disabled marker can remain during valid adoption. Check progress and publicati
 A skipped PostgreSQL run, unbounded source access or uncaptured sibling changes
 block completion. Keep prior accounting and adoption evidence separate from
 fresh results. Review both repositories at their tested revisions.
+
+## Follow-up contract amendment (2026-12-29)
+
+[Workflow usage consistency](../workflow-usage-consistency/plan.md) owns the
+new plus-menu entry, production/collection defaults, eligible hover persistence
+and selected task/workflow totals. Its work orders and fresh integrated proof
+supersede this package only for those changed boundaries. Existing results and
+unrelated pending work retain their original scope; they do not prove the new
+behavior. Reconcile overlapping edits before implementation.

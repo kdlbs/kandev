@@ -21,8 +21,28 @@ type Ledger struct {
 // Evidence is one task's calculator input and the amounts its report must
 // reconcile with, read from the same snapshot.
 type Evidence struct {
-	Input  Input
-	Ledger Ledger
+	Input    Input
+	Ledger   Ledger
+	Selected *Selection
+}
+
+type Selection struct {
+	Lifetime []Event
+	Dated    []Event
+}
+
+// UsageInput selects published metrics for the requested period. Turn and
+// timing evidence remains the task ledger's own.
+func (e Evidence) UsageInput(window Window) Input {
+	in := e.Input
+	if e.Selected != nil {
+		in.NativeEvents = in.Events
+		in.Events = e.Selected.Lifetime
+		if !window.From.IsZero() || !window.To.IsZero() {
+			in.Events = e.Selected.Dated
+		}
+	}
+	return in
 }
 
 // Reconcile compares an unfiltered, unwindowed report with the ledger.

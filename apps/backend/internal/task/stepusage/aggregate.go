@@ -97,7 +97,8 @@ func NewAggregator(scope Scope) *Aggregator {
 // Options collects the task's filter options without counting its work. It is
 // used for tasks outside the repository filter.
 func (a *Aggregator) Options(evidence *Evidence) {
-	a.collectOptions(evidence.Input, Build(evidence.Input, Options{Window: a.scope.Window}))
+	input := evidence.UsageInput(a.scope.Window)
+	a.collectOptions(input, Build(input, Options{Window: a.scope.Window}))
 }
 
 // Add folds one task into the report.
@@ -106,15 +107,17 @@ func (a *Aggregator) Add(task TaskInfo, evidence *Evidence) error {
 	if err := evidence.Reconcile(full); err != nil {
 		return err
 	}
-	windowed := Build(evidence.Input, a.scope.Options)
-	a.collectOptions(evidence.Input, windowed)
+	input := evidence.UsageInput(a.scope.Window)
+	windowed := Build(input, a.scope.Options)
+	a.collectOptions(input, windowed)
+	lifetimeInput := evidence.UsageInput(Window{})
 	lifetime := full
-	if a.scope.Filtered() {
-		lifetime = Build(evidence.Input, Options{Profile: a.scope.Profile, Model: a.scope.Model})
+	if a.scope.Filtered() || evidence.Selected != nil {
+		lifetime = Build(lifetimeInput, Options{Profile: a.scope.Profile, Model: a.scope.Model})
 	}
 	a.addSteps(task, windowed)
 	a.addSamples(lifetime)
-	a.addCompletion(evidence.Input, lifetime)
+	a.addCompletion(lifetimeInput, lifetime)
 	return nil
 }
 

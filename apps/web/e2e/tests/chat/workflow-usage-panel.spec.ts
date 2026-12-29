@@ -1,11 +1,12 @@
-import { expect, test } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
+import { expect, test } from "./native-workflow-usage-fixture";
 import {
   addChildUsageAndPause,
   routeHiddenVisits,
   seedWorkflowUsageTask,
 } from "./workflow-usage-helpers";
 
-test("opens the full breakdown from the popover and from a link", async ({
+test("opens the full breakdown from the popover, plus menu and a link", async ({
   testPage,
   apiClient,
   seedData,
@@ -37,6 +38,44 @@ test("opens the full breakdown from the popover and from a link", async ({
   await expect(panel).toContainText("Whole task, all time");
   await expect(panel.getByTestId("workflow-usage-totals")).toContainText("$4.75");
   await expect(testPage).not.toHaveURL(/panel=/);
+
+  const usageTab = testPage.locator(".dv-tab").filter({ hasText: /^Workflow usage$/ });
+  await usageTab.hover();
+  await usageTab.locator(".dv-default-tab-action").click();
+  await expect(panel).toBeHidden();
+
+  const groups = testPage.locator(".dv-groupview");
+  const terminalGroup = groups.filter({
+    has: testPage.locator(".dv-default-tab").filter({ hasText: /^Terminal$/ }),
+  });
+  const terminalGroupIndex = await terminalGroup.evaluate((group) =>
+    Array.from(document.querySelectorAll(".dv-groupview")).indexOf(group),
+  );
+  const agentAddPanel = testPage.getByTestId("dockview-add-panel-btn").first();
+  const addPanel = terminalGroup.getByTestId("dockview-add-panel-btn");
+  await addPanel.press("Enter");
+  await testPage.getByRole("menu").press("Escape");
+  await expect(addPanel).toBeFocused();
+  await addPanel.press("Enter");
+  await prCapture.screenshot("workflow-usage-plus-menu");
+  await testPage.getByRole("menuitem", { name: "Workflow usage", exact: true }).press("Enter");
+  await expect(
+    groups
+      .nth(terminalGroupIndex)
+      .locator(".dv-tab")
+      .filter({ hasText: /^Workflow usage$/ }),
+  ).toBeVisible();
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCount(1);
+  await agentAddPanel.press("Enter");
+  await testPage.getByRole("menuitem", { name: "Workflow usage", exact: true }).press("Enter");
+  await expect(usageTab).toHaveCount(1);
+  await expect(panel).toBeVisible();
+  await usageTab.hover();
+  await usageTab.locator(".dv-default-tab-action").click();
+  await agentAddPanel.press("Enter");
+  await testPage.getByRole("menuitem", { name: "Workflow usage", exact: true }).press("Enter");
+  await expect(panel).toBeVisible();
 
   const split = panel.getByTestId("workflow-usage-split").getByTestId("usage-marks");
   const path = panel.getByTestId("workflow-usage-path");
@@ -73,4 +112,27 @@ test("opens the full breakdown from the popover and from a link", async ({
   await expect(pathBar.getByRole("img")).toHaveCount(4);
   await panel.locator(`[data-step-key="${task.steps.analysis}"]`).getByRole("button").click();
   await expect(panel.getByTestId("workflow-usage-visit")).toHaveCount(2);
+});
+
+test("opens Workflow usage on an archived task with no session or usage", async ({
+  apiClient,
+  seedData,
+  testPage,
+  prCapture,
+}) => {
+  const task = await apiClient.createTask(seedData.workspaceId, "Empty workflow usage", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.steps[0].id,
+  });
+  await apiClient.archiveTask(task.id);
+  await testPage.goto(`/t/${task.id}`);
+  const addPanel = testPage.getByTestId("dockview-add-panel-btn").first();
+  await addPanel.press("Enter");
+  const read = waitForHttp(testPage, "GET", new RegExp(`/api/v1/tasks/${task.id}/usage/workflow$`));
+  await testPage.getByRole("menuitem", { name: "Workflow usage", exact: true }).press("Enter");
+  await read;
+  await expect(testPage.getByTestId("workflow-usage-empty")).toBeVisible();
+  await expect(testPage.getByText("Couldn't start a session")).toHaveCount(0);
+  expect((await apiClient.listTaskSessions(task.id)).sessions).toHaveLength(0);
+  await prCapture.screenshot("workflow-usage-panel-empty");
 });

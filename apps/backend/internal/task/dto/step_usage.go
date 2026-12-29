@@ -33,12 +33,14 @@ type UsageTokensDTO struct {
 
 // UsageAmountsDTO is the accepted usage behind a measurement.
 type UsageAmountsDTO struct {
-	Tokens          UsageTokensDTO `json:"tokens"`
-	Cost            *UsageCostDTO  `json:"cost,omitempty"`
-	Events          int            `json:"events"`
-	UnpricedEvents  int            `json:"unpriced_events"`
-	EstimatedEvents int            `json:"estimated_events"`
-	CostSources     map[string]int `json:"cost_sources,omitempty"`
+	Tokens            UsageTokensDTO `json:"tokens"`
+	TokensUnavailable bool           `json:"tokens_unavailable,omitempty"`
+	TokensPartial     bool           `json:"tokens_partial,omitempty"`
+	Cost              *UsageCostDTO  `json:"cost,omitempty"`
+	Events            int            `json:"events"`
+	UnpricedEvents    int            `json:"unpriced_events"`
+	EstimatedEvents   int            `json:"estimated_events"`
+	CostSources       map[string]int `json:"cost_sources,omitempty"`
 }
 
 // UsageMeasureDTO is one row's or visit's measurements.
@@ -86,8 +88,10 @@ type WorkflowUsageStepDTO struct {
 
 // TaskWorkflowUsageDTO is one task's usage by workflow step.
 type TaskWorkflowUsageDTO struct {
-	TaskID string    `json:"task_id"`
-	AsOf   time.Time `json:"as_of"`
+	UsageSource  string    `json:"usage_source,omitempty"`
+	UsagePending bool      `json:"usage_pending,omitempty"`
+	TaskID       string    `json:"task_id"`
+	AsOf         time.Time `json:"as_of"`
 	// Activity is "running", "waiting_for_user" or absent.
 	Activity     string                 `json:"activity,omitempty"`
 	WorkflowName string                 `json:"workflow_name,omitempty"`
@@ -104,6 +108,7 @@ type TaskWorkflowUsageDTO struct {
 // ToTaskWorkflowUsageDTO renders a calculated breakdown.
 func ToTaskWorkflowUsageDTO(taskID string, report *stepusage.Report) TaskWorkflowUsageDTO {
 	out := TaskWorkflowUsageDTO{
+		UsageSource: report.UsageSource, UsagePending: report.UsagePending,
 		TaskID: taskID, AsOf: report.AsOf, Activity: string(report.Activity), WorkflowName: report.WorkflowName,
 		SessionCount: report.SessionCount, ClosedAt: report.ClosedAt,
 		Totals: ToUsageMeasureDTO(report.Totals), Steps: make([]WorkflowUsageStepDTO, 0, len(report.Steps)),
@@ -175,7 +180,7 @@ func toUsageAmountsDTO(usage stepusage.Usage) UsageAmountsDTO {
 			ReasoningIncluded: decimal(usage.Tokens.Reasoning),
 		},
 		Events: usage.Events, UnpricedEvents: usage.Unpriced, EstimatedEvents: usage.Estimated,
-		CostSources: usage.CostSources,
+		CostSources: usage.CostSources, TokensUnavailable: !usage.HasTokens(), TokensPartial: usage.TokenPartial,
 	}
 	if cost := usage.Cost(); cost.Known {
 		out.Cost = &UsageCostDTO{Subcents: decimal(cost.Value), Partial: cost.IsPartial()}

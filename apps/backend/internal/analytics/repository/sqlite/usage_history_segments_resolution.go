@@ -118,6 +118,9 @@ func (r *Repository) assessUsageSegmentPageTx(ctx context.Context, tx *sqlx.Tx, 
 	}
 	if len(rows) < limit {
 		state.Assessment.Choice = state.Assessment.finish()
+		if err := r.preferNativeUsageTx(ctx, tx, work.Scope, work.Work, &state.Assessment.Choice); err != nil {
+			return err
+		}
 		choice := state.Assessment.Choice
 		if choice.TokenQuality.Coarse && (!choice.CostQuality.Present || choice.TokenQuality.Coverage == choice.CostQuality.Coverage) {
 			state.Window = choice.TokenQuality.Window

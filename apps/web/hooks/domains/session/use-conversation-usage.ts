@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppStore } from "@/components/state-provider";
+import { usePendingUsageRefresh } from "./use-pending-usage-refresh";
 import {
   getSessionUsageTotals,
   getSessionUsageTurn,
@@ -41,6 +42,7 @@ export function useConversationUsage(
   taskId: string | null,
   sessionId: string | null,
   detailActive = true,
+  viewOpen = false,
 ) {
   const connectionStatus = useAppStore((state) => state.connection.status);
   const invalidation = useAppStore((state) =>
@@ -112,6 +114,9 @@ export function useConversationUsage(
   );
 
   const currentSummary = summary.key === key ? summary : emptySummary(key);
+  const awaitingPublication =
+    currentSummary.totals?.display?.pending === true && !currentSummary.error;
+  usePendingUsageRefresh(viewOpen && awaitingPublication, refresh);
   const currentDetail = detail?.key === key ? detail : null;
   return {
     ...currentSummary,

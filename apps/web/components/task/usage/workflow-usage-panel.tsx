@@ -15,6 +15,7 @@ import {
   EarlierVisitsNotice,
   EmptyWorkflowUsage,
   WorkflowUsageStatus,
+  WorkflowUsageSource,
 } from "./workflow-usage-summary";
 import { WorkflowUsageTable } from "./workflow-usage-table";
 
@@ -50,6 +51,7 @@ export function WorkflowUsageBreakdown(props: BreakdownProps) {
   return (
     <>
       <WorkflowUsageStatus state={props.state} />
+      {usage && <WorkflowUsageSource usage={usage} />}
       {usage &&
         (isWorkflowUsageEmpty(usage) ? (
           <EmptyWorkflowUsage />

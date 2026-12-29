@@ -235,3 +235,12 @@ All four work orders pass on SQLite and PostgreSQL 17, and in desktop and phone 
 
 - An open turn in a waiting session would keep counting. Task 01 tests this first.
 - The PR has open review findings. Rework of the same files can conflict with them.
+
+## Follow-up contract amendment (2026-12-29)
+
+[Workflow usage consistency](../workflow-usage-consistency/plan.md) owns the
+new plus-menu entry, production/collection defaults, eligible hover persistence
+and selected task/workflow totals. Its work orders and fresh integrated proof
+supersede this package only for those changed boundaries. Existing results and
+unrelated pending work retain their original scope; they do not prove the new
+behavior. Reconcile overlapping edits before implementation.

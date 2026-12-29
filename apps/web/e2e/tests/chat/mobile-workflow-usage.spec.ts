@@ -1,4 +1,4 @@
-import { expect, test } from "../../fixtures/test-base";
+import { expect, test } from "./native-workflow-usage-fixture";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { seedWorkflowUsageTask } from "./workflow-usage-helpers";
 

@@ -1,4 +1,4 @@
-import { expect, test } from "../../fixtures/test-base";
+import { expect, test } from "./native-workflow-usage-fixture";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { addChildUsageAndPause, seedWorkflowUsageTask } from "./workflow-usage-helpers";
 
@@ -18,7 +18,14 @@ test("shows the full breakdown as a full-height phone view with a Back button", 
     "Phone workflow breakdown",
   );
   addChildUsageAndPause(backend, task);
-  await testPage.goto(`/t/${task.taskId}?panel=workflow-usage`);
+  await testPage.reload();
+  await testPage.getByTestId("app-nav-trigger").tap();
+  await testPage.getByTestId("app-nav-sheet").getByTestId("conversation-usage-trigger").tap();
+  const drawer = testPage.getByTestId("conversation-usage-drawer");
+  await drawer.getByRole("tab", { name: "Workflow" }).tap();
+  await prCapture.screenshot("workflow-usage-phone-drawer");
+  await drawer.getByRole("button", { name: "Full breakdown" }).tap();
+  await expect(drawer).toBeHidden();
 
   const surface = testPage.getByTestId("workflow-usage-surface");
   await expect(surface).toBeVisible({ timeout: 15_000 });
@@ -54,4 +61,23 @@ test("shows the full breakdown as a full-height phone view with a Back button", 
   });
   await back.tap();
   await expect(surface).toBeHidden();
+});
+
+test("offers Usage on an archived phone task with no session", async ({
+  apiClient,
+  seedData,
+  testPage,
+}) => {
+  const task = await apiClient.createTask(seedData.workspaceId, "Empty phone workflow usage", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.steps[0].id,
+  });
+  await apiClient.archiveTask(task.id);
+  await testPage.goto(`/t/${task.id}`);
+  await testPage.getByTestId("app-nav-trigger").tap();
+  await testPage.getByTestId("app-nav-sheet").getByTestId("conversation-usage-trigger").tap();
+  const drawer = testPage.getByTestId("conversation-usage-drawer");
+  await drawer.getByRole("tab", { name: "Workflow" }).tap();
+  await expect(drawer.getByTestId("workflow-usage-empty")).toBeVisible();
+  expect((await apiClient.listTaskSessions(task.id)).sessions).toHaveLength(0);
 });

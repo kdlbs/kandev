@@ -3965,6 +3965,8 @@
   "workflowUsage.share": "佔比",
   "workflowUsage.reasoningIncluded": "推理（已含在輸出中）",
   "workflowUsage.childAmount": "{{tokens}} 權杖，{{cost}}",
+  "workflowUsage.updatingSavedUsage": "正在更新已儲存的用量…",
+  "workflowUsage.nativeUsageOnly": "僅顯示代理程式回報的用量",
   "panelWorkflowUsage": "工作流程用量",
   "workflowUsage.unresolved": "未關聯到某次存取",
   "workflowUsage.agentTime": "代理時間",

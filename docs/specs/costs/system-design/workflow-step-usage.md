@@ -15,9 +15,12 @@ requirements:
 One calculator turns recorded evidence into visits and measurements. The task
 breakdown and Stats both use it, so they cannot define a metric differently.
 Usage acceptance, pricing and corrections stay in
-[conversation usage](conversation-usage.md). This design reads the live task
-ledgers. It does not read [retained usage history](usage-history.md), so plugin
-and history settings cannot add spend.
+[conversation usage](conversation-usage.md). The original implementation reads live task ledgers. The planned
+[workflow usage consistency extension](workflow-usage-consistency.md) replaces
+enabled display amounts and their reconciliation with selected retained
+contributions, while preserving native ledger integrity and time/turn evidence.
+The native-only read and reconciliation sections below describe the disabled
+fallback; the extension is authoritative for enabled monetary/token reads.
 
 ## Requirement mapping
 
