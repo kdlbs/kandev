@@ -50,10 +50,13 @@ test.describe("Mobile chat message pagination", () => {
     const list = session.activeChat().locator(".chat-message-list");
     await waitForTranscriptEnd(list);
     await stabilizeTranscriptLayout(testPage, list);
-    await list.evaluate((element) => {
-      element.scrollTop = 0;
-    });
-    expect(await list.evaluate((element) => element.scrollTop)).toBe(0);
+    await expect(async () => {
+      await list.evaluate((element) => {
+        element.scrollTop = 0;
+      });
+      await stabilizeTranscriptLayout(testPage, list);
+      expect(await list.evaluate((element) => element.scrollTop)).toBe(0);
+    }).toPass({ timeout: 10_000 });
 
     await list.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientY: 300 }] });
     await list.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientY: 350 }] });
