@@ -109,7 +109,8 @@ duplicate never changes time or emits a new revision.
   phase. Only a newer native idle snapshot from the same call and generation
   reopens it, including after Review returns to In Progress and back.
   Lease loss still withdraws Running from History during a manual turn.
-  Stop and native reset permanently retire the old generation's advice. Pending
+  An in-place ACP resume on the same bound OpenCode process and session keeps
+  the shell claims and generation. Stop and native reset permanently retire the old generation's advice. Pending
   questions and permissions take priority. Recompute after resolution.
   Preserve the wakeup hold, queue order and explicit completion authority.
 

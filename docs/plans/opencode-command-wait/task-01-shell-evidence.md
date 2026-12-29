@@ -49,6 +49,7 @@ UI, workflow changes and automatic transcript delivery.
   "version": 1,
   "inputs": [
     "apps/backend/internal/agent/agents/managed_npm_runtime_versions.json",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/normalize.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_background.go",

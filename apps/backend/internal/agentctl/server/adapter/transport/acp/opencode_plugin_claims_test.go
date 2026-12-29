@@ -1,15 +1,36 @@
 package acp
 
 import (
+	"context"
 	"strconv"
 	"testing"
 	"time"
 
+	acpsdk "github.com/coder/acp-go-sdk"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
+
+func TestOpenCodeCommandWaitSurvivesInPlaceResume(t *testing.T) {
+	adapter, _ := newSessionRequestCaptureAdapter(t, acpsdk.McpCapabilities{})
+	adapter.agentID = openCodeAgentID
+	adapter.dialect = newACPDialect(openCodeAgentID)
+	adapter.backgroundWorkEnabled = true
+	adapter.capabilities.SessionCapabilities.Resume = &acpsdk.SessionResumeCapabilities{}
+	adapter.sessionID = "ses-resume"
+	adapter.nativeGeneration = 3
+	call, update := openCodeLaunchFrames("call-tests", "shell-tests", "go test ./...")
+	adapter.convertToolCallUpdate("ses-resume", call)
+	adapter.convertToolCallResultUpdate("ses-resume", update)
+	claims := adapter.OpenCodePluginClaims()
+	require.Len(t, claims, 1)
+
+	require.NoError(t, adapter.ResumeSession(context.Background(), "ses-resume", nil))
+	require.Equal(t, claims, adapter.OpenCodePluginClaims())
+	require.Equal(t, uint64(3), adapter.nativeGeneration)
+}
 
 func TestOpenCodePluginClaimsRetainConfirmedLaunches(t *testing.T) {
 	adapter := openCodeBackgroundAdapter(t, true)

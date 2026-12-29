@@ -76,7 +76,6 @@ See the [combined preview](plan.md#ascii-ui-preview).
 ```json
 {
   "version": 1,
-  "deleted": ["apps/web/components/task/chat/background-work/command-wait.tsx"],
   "inputs": [
     ".changelog/pr-6414.json",
     "apps/backend/cmd/mock-agent/opencode_background_fixture.go",
