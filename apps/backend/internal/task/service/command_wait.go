@@ -140,6 +140,9 @@ func advanceCommandFact(f *models.CommandFact, obs streams.WorkloadRunObservatio
 	default:
 		return false
 	}
+	if obs.CommandWait == streams.CommandWaitLive {
+		f.LastConfirmed = now
+	}
 	f.Phase = obs.CommandWait
 	f.Observed = now
 	return true

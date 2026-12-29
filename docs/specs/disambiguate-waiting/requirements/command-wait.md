@@ -21,20 +21,23 @@ A shell can outlive the foreground budget even when launched synchronously.
   completion and wake tracking qualifies. Unsupported providers, launch-only
   reports, conflicting identities and text alone shall retain existing behavior.
 - **AC-DW-COMMAND-001.2:** While the foreground is idle with qualifying work,
-  desktop and phone shall distinguish waiting for a command from ordinary idle,
-  show the active count, elapsed time and last provider confirmation, and raise no
-  human-input alert for that wait. Subscribed turn-finished notifications remain independent. A real question or permission request
+  desktop and phone shall show the active count in the background jobs chip
+  and elapsed time per job in its list. Show the last provider confirmation
+  only for unconfirmed work. A command wait raises no human-input alert. Subscribed turn-finished notifications remain independent. A real question or permission request
   shall remain visible and actionable with its usual alert. New surfaces and
   diagnostics shall disclose no shell arguments, output, credentials or paths.
 - **AC-DW-COMMAND-001.3:** Success, failure or cancellation shall settle each
   matching job once, including early, delayed or repeated callbacks. Remaining
-  live jobs shall stay visible. After the last exit, show the outcome and wait
-  for provider resumption. After 60 seconds of idle waiting without resumption,
-  show accessible guidance to inspect results before continuing manually.
+  live jobs shall stay visible in the same list. After the last exit, the
+  chip shall show the highest-priority outcome count and the list shall
+  show results while waiting for OpenCode. After 60 seconds without
+  resumption, its footer shall explain that the user can send a message
+  to continue.
   A matching resume before or after expiry shall remove that guidance.
 - **AC-DW-COMMAND-001.4:** On connection loss or server restart, the user
-  shall see uncertainty for unconfirmed work until reconciliation. A lost
-  job shall offer safe inspection guidance after 60 seconds from loss or first restart detection. Reload and duplicate events shall
+  shall see unconfirmed jobs in the same list with their last confirmation
+  time when known. After 60 seconds from loss or first restart detection the
+  footer shall tell the user to check those jobs before sending a message. Reload and duplicate events shall
   preserve settled outcomes and deadlines. Stale or reused identities shall
   never affect a successor or sibling.
 - **AC-DW-COMMAND-001.5:** Workflow moves shall preserve unfinished shells,

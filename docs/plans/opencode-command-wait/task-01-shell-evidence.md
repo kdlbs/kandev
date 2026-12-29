@@ -50,6 +50,7 @@ UI, workflow changes and automatic transcript delivery.
   "inputs": [
     "apps/backend/internal/agent/agents/managed_npm_runtime_versions.json",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_tools.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/normalize.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_background.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_background_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_claims.go",
@@ -59,6 +60,7 @@ UI, workflow changes and automatic transcript delivery.
     "apps/backend/internal/agentctl/server/opencodeplugin/assets/artifact.json",
     "apps/backend/internal/agentctl/server/opencodeplugin/assets/index.mjs",
     "apps/backend/internal/agentctl/server/opencodeplugin/command_wait.go",
+    "apps/backend/internal/agentctl/server/opencodeplugin/command_wait_test.go",
     "apps/backend/internal/agentctl/server/opencodeplugin/host.go",
     "apps/backend/internal/agentctl/server/opencodeplugin/host_test.go",
     "apps/backend/internal/agentctl/server/opencodeplugin/protocol.go",
@@ -75,7 +77,9 @@ UI, workflow changes and automatic transcript delivery.
     "apps/packages/opencode-plugin/src/core/core.ts",
     "apps/packages/opencode-plugin/src/protocol.ts",
     "apps/packages/opencode-plugin/test/conformance.test.mjs",
+    "apps/packages/opencode-plugin/test/core.test.mjs",
     "apps/packages/opencode-plugin/test/helpers/command-wait.mjs",
+    "apps/packages/opencode-plugin/test/registry.test.mjs",
     "apps/packages/opencode-plugin/test/shell-outcomes.test.mjs"
   ],
   "scenarios": [
@@ -408,6 +412,44 @@ holds the first prompt open until the running job is persisted.
     },
     "verdict": "pass",
     "resolution": "Reran qualification with the clarified cross-entry contract. The provider and embedded artifact are unchanged."
+  },
+  {
+    "id": "managed-shell",
+    "attempt": 6,
+    "revision": "5b72bca698a21fc03da1ecfd929da716a231f11a with workspace changes",
+    "digest": "4e85f91a12b210c89902c317f31288af0a595d860fa8851892e894197b3aa082",
+    "observed": "All five managed packaged cases passed with the embedded artifact, including automatic and shared exact notice delivery.",
+    "resolution": "Rechecked provider qualification after adopting the shared background job list.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6032/ui/packaged",
+      "~/.cache/kdev-control/runs/6032/ui/artifact"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6032/ui/packaged": "0f4f66cbeb7373f932b738852df62f48f3b00059f79a0eeaab1bfc400218adae",
+      "~/.cache/kdev-control/runs/6032/ui/artifact": "3919fe478e08695761b15de2fb3a14c6311bbfc64986a00857e2027c2fc35bdd"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "unsupported",
+    "attempt": 6,
+    "revision": "5b72bca698a21fc03da1ecfd929da716a231f11a with workspace changes",
+    "digest": "4e85f91a12b210c89902c317f31288af0a595d860fa8851892e894197b3aa082",
+    "observed": "Plugin unit checks and the ACP 2 negative control passed. A foreground timeout carries its optional description, and a candidate without description has no title from command arguments.",
+    "resolution": "Preserved the OpenCode description from the initial ACP shell frame.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6032/ui/plugin-unit",
+      "~/.cache/kdev-control/runs/6032/ui/backend",
+      "~/.cache/kdev-control/runs/6032/ui/adapter",
+      "~/.cache/kdev-control/runs/6032/ui/backend-final"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6032/ui/plugin-unit": "bd3a2bdaedeab93c91fabebc0d13cbc7bcc98b6f19c961a2851b1a7ae7d62318",
+      "~/.cache/kdev-control/runs/6032/ui/backend": "eb6a4538e931a68b12ee3b068606fe692fe10cbd523a33584aa043f35ff14424",
+      "~/.cache/kdev-control/runs/6032/ui/adapter": "45fe5c2279cf1d640a6e5bb26156e6fff9a98bf0bdedcee43b986efdb580f2c4",
+      "~/.cache/kdev-control/runs/6032/ui/backend-final": "573427298a02afa5f56ec97d67e374a8f73bb30170231cb6077bb3fd6f22359c"
+    },
+    "verdict": "pass"
   }
 ]
 ```

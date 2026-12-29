@@ -45,12 +45,21 @@ UI-01, selected session above the composer, desktop popover and phone drawer.
 AC-DW-COMMAND-001.2 through .5, verified by command-journey.
 
 ```text
-Desktop popover and phone drawer
-Active     [Waiting for command (2)]   Elapsed 12m   Last confirmed at 10:28
-Mixed      [Waiting for command (1)]   Failed 1
-Grace      [Waiting for OpenCode to resume]    Completed 1   Failed 1
-Expired    [Check command results]             [Background history]
-Lost       [Command status unconfirmed]        [Background history]
+Background activity                       View all
+  Running   Run backend tests                  4m
+  Finished  Build web app                      2m
+OpenCode continues when it finishes.
+[1 background]
+
+Background activity                       View all
+  Failed    Build web app                  Failed
+OpenCode hasn't continued. Send a message to carry on.
+[1 failed]
+
+Background activity                       View all
+  Unconfirmed   Run backend tests   Last seen 2m ago
+One command may still be running. Check it before you send a message.
+[1 unconfirmed]
 ```
 
 Rows illustrate alternate states. Keep the trigger fixed above input and

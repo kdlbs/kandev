@@ -10,18 +10,27 @@ import (
 )
 
 func TestCommandWaitLifecycle(t *testing.T) {
-	live := models.CommandFact{Phase: "live", Started: 1, Observed: 10}
-	exited := models.CommandFact{Phase: "exited", Outcome: "failed", Observed: 20, Deadline: 60020}
+	live := models.CommandFact{WorkID: "build", Phase: "live", Started: 1, Observed: 10}
+	exited := models.CommandFact{WorkID: "tests", Phase: "exited", Outcome: "failed", Observed: 20, Deadline: 60020}
 	facts := []models.CommandFact{live, exited}
 	p := commandSummary(facts, 60020)
 	require.Equal(t, "live", p.Phase)
 	require.Equal(t, 1, p.Active)
 	require.Equal(t, 1, p.Failed)
+	require.Equal(t, []string{"build"}, p.LiveWorkIDs)
+	require.Equal(t, []string{"tests"}, p.FinishedWorkIDs)
+	require.True(t, commandWaitEqual(p, commandSummary(facts, 60020)))
+	facts[0].WorkID = "new-build"
+	require.False(t, commandWaitEqual(p, commandSummary(facts, 60020)))
 	facts[0] = models.CommandFact{Phase: "exited", Outcome: "completed", Observed: 30, Deadline: 60030}
 	require.Equal(t, "awaiting", commandSummary(facts, 60029).Phase)
 	require.Equal(t, "inspect", commandSummary(facts, 60030).Phase)
 	facts[1].Phase = "consumed"
 	facts[0].Phase = "lost"
+	facts[0].WorkID = "build"
+	facts[0].LastConfirmed = 10
+	require.Equal(t, []string{"build"}, commandSummary(facts, 60029).UnconfirmedWorkIDs)
+	require.EqualValues(t, 10, commandSummary(facts, 60029).LastConfirmed)
 	require.Equal(t, "lost", commandSummary(facts, 60029).Phase)
 	require.Equal(t, "unknown", commandSummary(facts, 60030).Phase)
 	facts[0].Phase = "retired"
@@ -151,10 +160,16 @@ func TestCommandWaitKanbanEntries(t *testing.T) {
 	s.repo = repo
 	defer s.stopCommandTimer("s")
 	f := models.CommandFact{Version: 1, Step: "progress", Phase: "live", Started: 1, Observed: 10}
+	repo.run.WorkloadID = "build"
 	repo.run.CommandWaitJSON = f.Encode()
 	repo.entry++
 	s.refreshCommands(ctx, "s", "event")
 	require.True(t, s.hasKnownBackgroundWork("s"))
+	_, rev, _, projected := s.CommandActivitySnapshot("s")
+	require.Equal(t, []string{"build"}, projected.LiveWorkIDs)
+	s.refreshCommands(ctx, "s", "event")
+	_, nextRev, _, _ := s.CommandActivitySnapshot("s")
+	require.Equal(t, rev, nextRev, "identical IDs must not publish a new revision")
 	f, _ = repo.run.CommandFact()
 	require.Equal(t, repo.entry, f.Entry)
 	require.EqualValues(t, 10, f.Observed)

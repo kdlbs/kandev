@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -55,12 +56,16 @@ func commandSummary(facts []models.CommandFact, now int64) *models.CommandWait {
 		switch f.Phase {
 		case streams.CommandWaitLive:
 			p.Active++
+			p.LiveWorkIDs = append(p.LiveWorkIDs, f.WorkID)
 			if p.Started == 0 || p.Started > f.Started {
 				p.Started = f.Started
 			}
 		case streams.CommandWaitLost:
 			lost = true
+			p.UnconfirmedWorkIDs = append(p.UnconfirmedWorkIDs, f.WorkID)
+			p.LastConfirmed = max(p.LastConfirmed, f.LastConfirmed)
 		case streams.CommandWaitExited, streams.CommandWaitCancelled:
+			p.FinishedWorkIDs = append(p.FinishedWorkIDs, f.WorkID)
 			switch streams.RunState(f.Outcome) {
 			case streams.RunStateCompleted:
 				p.Completed++
@@ -302,7 +307,7 @@ func (s *Service) projectCommands(ctx context.Context, session *models.TaskSessi
 	attested := s.ObservedDetachedLaunch(session.ID)
 	s.parkedMu.Lock()
 	st := s.parkedStateLocked(session.ID)
-	if st.command == next || (next != nil && st.command != nil && *next == *st.command) {
+	if st.command == next || commandWaitEqual(next, st.command) {
 		s.parkedMu.Unlock()
 		return
 	}
@@ -331,4 +336,11 @@ func (s *Service) stopCommandTimer(id string) {
 		}
 		c.mu.Unlock()
 	}
+}
+
+func commandWaitEqual(a, b *models.CommandWait) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return reflect.DeepEqual(a, b)
 }

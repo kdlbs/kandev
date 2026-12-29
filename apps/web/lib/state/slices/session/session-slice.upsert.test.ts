@@ -462,6 +462,7 @@ describe("cancellation revision ordering", () => {
 const liveCommand: TaskSession["command_wait"] = {
   phase: "live",
   active: 1,
+  live_work_ids: ["shell-1"],
   started: 10,
   observed: 20,
   completed: 0,
@@ -499,7 +500,7 @@ describe("parked-on-background-work revision ordering", () => {
     const session = store.getState().taskSessions.items[SESSION_ID];
     expect(session.parked_on_background_work).toBe(true);
     expect(session.parked_on_process).toBe(true);
-    expect(session.command_wait?.active).toBe(1);
+    expect(session.command_wait?.live_work_ids).toEqual(["shell-1"]);
     store.getState().upsertTaskSessionFromEvent(
       TASK_ID,
       makeSession({

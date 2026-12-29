@@ -74,8 +74,8 @@ Persist origin, last observation, terminal outcome, first idle-after-exit
 time and consumed or retired marker with the existing background run
 transaction. Add nullable command_wait_json TEXT to task_session_background_runs
 on SQLite and PostgreSQL via the existing schema upgrade path. Version 1 stores generation, call, turn, step, entry, phase, outcome,
-started, observed and deadline in milliseconds for time fields. Ignore
-unsupported versions. Keep session summaries free of identities. Older rows lack eligibility. Keep
+started, observed, last confirmed and deadline in milliseconds for time fields. Ignore
+unsupported versions. Expose only opaque work IDs in the session summary for joining existing workload rows. Older rows lack eligibility. Keep
 terminal and resume facts independent so either can arrive first. A
 duplicate never changes time or emits a new revision.
 
@@ -125,11 +125,19 @@ event, attention badge or sound from command waiting. Preserve genuine
 permission and clarification events and the independent subscribed
 session.turn_finished event under [AC-76](../spec.md).
 
-Reuse the status slot and BackgroundWorkChip popover or phone drawer.
-Render a separate status when the active count reaches zero. Link to History.
-Use localized text, keyboard access, polite announcements on transitions,
-44px phone targets and focus return. Update elapsed time locally without
-announcing ticks or treating them as observations. Freeze elapsed duration
-at exit. Expose only counts, times, states and safe guidance. Log bounded
-reason codes only. No raw frames, command lines, output, shell IDs or paths
-in the new presentation or logs.
+Reuse the existing BackgroundWorkChip trigger and RunningWorkSummary
+on desktop and phone. Project the live, finished and unconfirmed work IDs
+in deterministic order, with aggregate counts for when rows have yet to
+load. Join those IDs to the workload list and show each job once. Show
+elapsed duration for active and completed jobs, a labelled outcome icon,
+and the most recent confirmation time for unconfirmed work. View all and
+the corresponding workload details remain available.
+
+When no command is live, show the first present outcome count in this order:
+unconfirmed, failed, interrupted, finished. Append this count to the normal
+background count when other work is running. The single list footer describes
+when OpenCode continues, whether it is still expected to continue, and what
+the user can do after the deadline. Finished rows leave the summary on
+consumption, retirement or clear. Keep one polite announcement on the chip,
+44px phone targets, the existing close icon and focus return. Keep command
+arguments, output and credentials out of the wait projection and summary.

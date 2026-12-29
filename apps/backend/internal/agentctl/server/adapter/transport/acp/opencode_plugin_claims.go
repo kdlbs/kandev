@@ -152,7 +152,7 @@ func (a *Adapter) recordOpenCodePluginClaimLocked(toolCallID string, promptGener
 	}
 	work := payload.BackgroundWork()
 	candidate := work == nil || work.WorkID == ""
-	title := ""
+	title := shell.Description
 	if !candidate {
 		if work.WorkID != launch.ShellID || !work.Unverified || !work.Detached {
 			return

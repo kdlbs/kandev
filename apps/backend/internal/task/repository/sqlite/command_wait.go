@@ -18,7 +18,7 @@ func (r *Repository) CommandWaitSessions(ctx context.Context) ([]string, error) 
 }
 func (r *Repository) CommandWaitRuns(ctx context.Context, id string) ([]models.BackgroundRun, error) {
 	var runs []models.BackgroundRun
-	err := r.ro.SelectContext(ctx, &runs, r.ro.Rebind("SELECT id, session_id, command_wait_json FROM task_session_background_runs WHERE session_id=? AND command_wait_json IS NOT NULL"), id)
+	err := r.ro.SelectContext(ctx, &runs, r.ro.Rebind("SELECT id, workload_id, session_id, command_wait_json FROM task_session_background_runs WHERE session_id=? AND command_wait_json IS NOT NULL ORDER BY workload_id, id"), id)
 	return runs, err
 }
 

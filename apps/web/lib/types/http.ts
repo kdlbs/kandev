@@ -1580,6 +1580,10 @@ export function stepHasOnEnterAction(
 export * from "./http-usage-history";
 
 export interface CommandWait {
+  live_work_ids?: string[];
+  finished_work_ids?: string[];
+  unconfirmed_work_ids?: string[];
+  last_confirmed?: number;
   phase: "live" | "awaiting" | "inspect" | "lost" | "unknown";
   active: number;
   started: number;

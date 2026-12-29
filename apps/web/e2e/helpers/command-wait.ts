@@ -98,7 +98,7 @@ async function publishBeforeCompletion(
   expect(await step()).toBe(progress.id);
   finish();
   await expect.poll(step, { timeout: 30000 }).toBe(review.id);
-  await expect(chip).toHaveText("Waiting for command (1)");
+  await expect(chip).toHaveText("1 background");
 }
 
 async function exerciseTakeover({
@@ -129,7 +129,7 @@ async function exerciseTakeover({
   await check(undefined);
   await publish("timeout", "live");
   await check("live", 1);
-  await expect(page.getByTestId("background-work-chip")).toHaveText("Waiting for command (1)");
+  await expect(page.getByTestId("background-work-chip")).toHaveText("1 background");
   await session.sendMessageViaButton("/e2e:simple-message");
   await check(undefined);
   await expect.poll(async () => (await read()).state, { timeout: 30000 }).toBe("WAITING_FOR_INPUT");
@@ -166,7 +166,7 @@ async function exerciseTakeover({
     .toBe(true);
   await expect(question.clarificationOverlay()).toBeVisible();
   expect((await api.getTaskSession(questionID!)).session.command_wait).toBeFalsy();
-  await expect(page.getByText("Waiting for command (1)", { exact: true })).toHaveCount(0);
+
   await capture("question");
 }
 
@@ -175,36 +175,39 @@ async function exerciseRecovery({ page, session, check, publish, capture, chip, 
   await check("live", 1);
   await publish("explicit", "live");
   await check("live", 2);
-  await expect(chip).toHaveText("Waiting for command (2)");
+  await expect(chip).toHaveText("2 background");
   if (phone) expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await capture("active");
   await page.reload();
   await session.waitForLoad();
-  await expect(chip).toHaveText("Waiting for command (2)");
+  await expect(chip).toHaveText("2 background");
   await chip.focus();
   await chip.press("Enter");
-  const details = page.getByTestId("command-details");
-  await expect(details).toContainText("Last confirmed");
+  const details = page.getByTestId("background-work-summary-list");
+  await expect(details).toContainText("OpenCode continues when they finish.");
   await expect(details).not.toContainText("command-wait-sentinel");
   if (phone) await expect(details.getByTestId("background-work-summary-close")).toBeVisible();
   await capture("details");
   await publish("explicit", "exited");
   await check("live", 1);
-  await expect(details).toContainText("Failed 1");
+  await expect(details).toContainText("Failed");
   await publish("timeout", "lost");
   await check("lost");
-  await expect(details).toContainText("Command status unconfirmed");
+  await expect(details).toContainText("Connection lost. Checking again.");
+  await expect(chip).toHaveText("1 unconfirmed");
+  await expect(details).toContainText("Last seen");
   await capture("unknown");
   await publish("timeout", "confirmed");
   await check("live", 1);
   await publish("timeout", "exited");
   await check("awaiting");
-  await expect(details).toContainText("Waiting for OpenCode to resume");
+  await expect(details).toContainText("Waiting for OpenCode to continue.");
   await capture("grace");
   await check("inspect");
-  await expect(details).toContainText("before continuing manually");
+  await expect(details).toContainText("Send a message to carry on.");
+  await expect(chip).toHaveText("1 failed");
   await capture("recovery");
-  await details.getByRole("button", { name: "Background history" }).click();
+  await details.getByRole("button", { name: "View all" }).click();
   await expect(details).toHaveCount(0);
   await expect(page.getByTestId("background-work-state-explicit")).toHaveText("Failed");
   await expect(page.getByTestId("background-work-state-timeout")).toHaveText("Completed");

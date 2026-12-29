@@ -29,7 +29,7 @@ func handleCommandWaitFixture(repo *sqliterepo.Repository, eventBus bus.EventBus
 			return
 		}
 		start := row.StartedAt.UTC()
-		obs := streams.WorkloadRunObservation{SessionID: id, WorkID: job, RunID: job, SourceCallID: "call-" + job, Title: "Shell", Kind: streams.WorkloadKindShell, CommandWait: phase, CommandGeneration: 1, StartedAt: &start, Capabilities: streams.InspectionOnlyWorkloadCapabilities()}
+		obs := streams.WorkloadRunObservation{SessionID: id, WorkID: job, RunID: job, SourceCallID: "call-" + job, Title: commandWaitFixtureTitle(job), Kind: streams.WorkloadKindShell, CommandWait: phase, CommandGeneration: 1, StartedAt: &start, Capabilities: streams.InspectionOnlyWorkloadCapabilities()}
 		if !setCommandWaitFixturePhase(&obs, phase, job) {
 			c.Status(400)
 			return
@@ -76,4 +76,15 @@ func setCommandWaitFixturePhase(obs *streams.WorkloadRunObservation, phase, job 
 		return false
 	}
 	return true
+}
+
+func commandWaitFixtureTitle(job string) string {
+	switch job {
+	case "timeout":
+		return "Run backend tests"
+	case "explicit":
+		return "Build web app"
+	default:
+		return "Shell"
+	}
 }

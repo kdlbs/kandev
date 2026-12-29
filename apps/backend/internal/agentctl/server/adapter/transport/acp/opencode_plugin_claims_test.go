@@ -206,6 +206,19 @@ func TestOpenCodePluginStaleRetirementKeepsReplacementClaim(t *testing.T) {
 	require.Len(t, adapter.OpenCodePluginClaims(), 1, "a stale acknowledgement must not remove a replacement claim")
 }
 
+func TestOpenCodeCommandWaitCandidateDescription(t *testing.T) {
+	a := openCodeBackgroundAdapter(t, true)
+	a.sessionID = "root"
+	a.nativeGeneration = 1
+	call, result := openCodeLaunchFrames("call", "shell", "secret")
+	call.RawInput = map[string]any{"command": "secret", "timeout": 600000, "description": "Build web app"}
+	a.convertToolCallUpdate("root", call)
+	a.convertToolCallResultUpdate("root", result)
+	claims := a.OpenCodePluginClaims()
+	require.Len(t, claims, 1)
+	require.Equal(t, "Build web app", claims[0].Title)
+}
+
 func TestOpenCodeCommandWaitTimeout(t *testing.T) {
 	a := openCodeBackgroundAdapter(t, true)
 	a.sessionID = "root"
