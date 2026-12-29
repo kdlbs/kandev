@@ -817,7 +817,7 @@
   "shortcutOpenIntegration": "Open {{integration}}",
   "shortcutBottomTerminal": "Toggle Bottom Terminal",
   "shortcutPaletteTaskActions": "Task actions in the command palette",
-  "shortcutPaletteInvalid": "Use Ctrl, Command or Alt with a key that does not control the menu.",
+  "shortcutModifiedKeyInvalid": "Use Ctrl, Command or Alt with a regular key.",
   "shortcutCommandPanel": "Command Panel",
   "shortcutCommandPanelAlt": "Command Panel (Alt)",
   "shortcutFileSearch": "File Search",

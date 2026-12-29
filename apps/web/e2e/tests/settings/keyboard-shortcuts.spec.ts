@@ -508,9 +508,7 @@ test("task action shortcut can be changed, cleared and reset independently", asy
   for (const key of ["a", "Tab"]) {
     await recorder.click();
     await page.keyboard.press(key);
-    await expect(
-      page.getByText("Use Ctrl, Command or Alt with a key that does not control the menu."),
-    ).toBeVisible();
+    await expect(page.getByText("Use Ctrl, Command or Alt with a regular key.")).toBeVisible();
     await expect(recorder).toContainText("K");
   }
   await capture("invalid");

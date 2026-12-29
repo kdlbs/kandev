@@ -106,7 +106,7 @@ export function getShortcut(
 ): KeyboardShortcut {
   const override = overrides?.[id];
   if (
-    id === "PALETTE_TASK_ACTIONS" &&
+    (id === "PALETTE_TASK_ACTIONS" || id === "QUICK_TERMINAL") &&
     override &&
     !validActionShortcut(override as KeyboardShortcut)
   )

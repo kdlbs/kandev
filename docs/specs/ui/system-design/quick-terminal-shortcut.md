@@ -25,7 +25,11 @@ remain inert for existing users. Keep the existing keyboard_shortcuts payload.
 
 During shortcut recording, capture listeners in `useKeyboardShortcut` leave
 matching chords to the active recorder before preventing the event. Rebinding
-an existing chord cannot start a terminal behind the settings page.
+an existing chord cannot start a terminal behind the settings page. Quick
+Terminal accepts only `validActionShortcut` bindings: Ctrl, Command or Alt with
+a regular key. The recorder rejects unsafe keys, and runtime resolution treats
+invalid stored values as unbound, so ordinary text entry and focus navigation
+cannot toggle the terminal.
 
 ## Dispatch and dismissal (004.2)
 

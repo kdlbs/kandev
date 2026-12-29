@@ -823,7 +823,7 @@
   "shortcutOpenIntegration": "Ouvrir {{integration}}",
   "shortcutBottomTerminal": "Afficher/masquer le terminal inférieur",
   "shortcutPaletteTaskActions": "Actions de tâche dans la palette de commandes",
-  "shortcutPaletteInvalid": "Utilisez Ctrl, Commande ou Alt avec une touche qui ne contrôle pas le menu.",
+  "shortcutModifiedKeyInvalid": "Utilisez Ctrl, Commande ou Alt avec une touche ordinaire.",
   "shortcutCommandPanel": "Panneau de commandes",
   "shortcutCommandPanelAlt": "Panneau de commandes (Alt)",
   "shortcutFileSearch": "Recherche de fichiers",

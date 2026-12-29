@@ -84,7 +84,7 @@ function useShortcutRecorder(shortcutId: string, onChange: ShortcutRecorderProps
         delete newShortcut.modifiers;
       }
 
-      if (shortcutId === "PALETTE_TASK_ACTIONS" && !validActionShortcut(newShortcut)) {
+      if (requiresModifiedActionShortcut(shortcutId) && !validActionShortcut(newShortcut)) {
         setInvalid(true);
         setRecording(false);
         return;
@@ -109,6 +109,10 @@ function useShortcutRecorder(shortcutId: string, onChange: ShortcutRecorderProps
   }, [recording]);
 
   return { recording, setRecording, invalid, setInvalid };
+}
+
+function requiresModifiedActionShortcut(shortcutId: string): boolean {
+  return shortcutId === "PALETTE_TASK_ACTIONS" || shortcutId === "QUICK_TERMINAL";
 }
 
 export function ShortcutRecorder({
@@ -145,7 +149,7 @@ export function ShortcutRecorder({
         <ShortcutRecorderLabel label={label} conflictsWith={conflictsWith} />
         {invalid && (
           <p role="alert" className="text-xs text-destructive">
-            {t("settings:shortcutPaletteInvalid")}
+            {t("settings:shortcutModifiedKeyInvalid")}
           </p>
         )}
       </div>

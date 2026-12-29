@@ -53,9 +53,11 @@ The existing terminal panel and phone controls keep their layout (004.2–3).
 
 ## Tests
 
-- 004.1 extends `shortcut-overrides.test.ts` (“contains all expected shortcut IDs”)
-  and checks unbound resolution and override isolation. `use-keyboard-shortcut.test.ts`
-  verifies that the recorder receives a matching chord unconsumed.
+- 004.1 extends `shortcut-overrides.test.ts` ("contains all expected shortcut IDs")
+  and checks unbound resolution, override isolation and rejection of unsafe restored
+  bindings. `keyboard-shortcuts-card.test.tsx` rejects bare and navigation keys.
+  `use-keyboard-shortcut.test.ts` verifies that the recorder receives a matching
+  chord unconsumed.
 - 004.2 extends `global-commands.test.tsx` (“captures the saved terminal chord”)
   and `use-quick-terminal-launcher.test.ts` (“dismisses only the visible workspace terminal”).
   The launcher also checks the original focus target. `use-quick-chat-modal.test.ts`
@@ -77,7 +79,7 @@ toggle, shell identity and recovery (004.2–3). Mobile Chrome checks UI-01 in
 ## Verification results
 
 The work order records the exact commands and evidence. Frozen installation,
-91 focused Vitest cases, typecheck, Prettier, Oxlint and i18n checks passed.
+109 focused Vitest cases, typecheck, Prettier, Oxlint and i18n checks passed.
 Both public documentation validators passed (63 tests and 63 published pages).
 Mobile Chrome passed all three cases on an emulated phone.
 
@@ -88,7 +90,11 @@ activation. Both chat modes now preserve terminal selection. Recording a saved
 chord and pressing replaced or reset bindings issued no terminal requests.
 The initial desktop run passed 19 cases including the new toggle. The existing
 last-row check reported 37px overflow with Nimbus Mono PS. No font or sizing
-changes were made. In an isolated comparison with Bash as the host shell and
+changes were made. In the PR review fixup, the saved-binding safety rule passed
+all 20 desktop cases using the work order's Liberation Mono configuration and
+all three phone cases. Bare letters and Tab variants are rejected in the
+recorder; invalid restored bindings resolve to unbound. In an isolated
+comparison with Bash as the host shell and
 Dash as the preference, launcher and shortcut shared one Bash PID and the
 bottom terminal used Dash. An auxiliary Escape dismissal trial dropped the
 initial character of the next command. The requested shortcut dismissal

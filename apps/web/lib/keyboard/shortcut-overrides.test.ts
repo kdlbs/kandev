@@ -124,3 +124,17 @@ it("accepts independent modified action keys and rejects unsafe restored values"
   }
   expect(isUnboundShortcut(resolve("Enter", { ctrlOrCmd: true }))).toBe(true);
 });
+
+// @covers AC-UI-QUICK-TERMINAL-004.1
+it("keeps Quick Terminal unbound for unsafe restored shortcuts", () => {
+  const resolve = (key: string, modifiers?: Record<string, boolean>) =>
+    getShortcut("QUICK_TERMINAL", { QUICK_TERMINAL: { key, modifiers } });
+
+  expect(resolve("y", { ctrlOrCmd: true, shift: true })).toEqual({
+    key: "y",
+    modifiers: { ctrlOrCmd: true, shift: true },
+  });
+  expect(isUnboundShortcut(resolve("t"))).toBe(true);
+  expect(isUnboundShortcut(resolve("Tab"))).toBe(true);
+  expect(isUnboundShortcut(resolve("Tab", { ctrlOrCmd: true }))).toBe(true);
+});
