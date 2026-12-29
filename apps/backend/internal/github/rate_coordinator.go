@@ -184,6 +184,12 @@ func WithNonBlockingGitHubAdmission(ctx context.Context) context.Context {
 	return context.WithValue(ctx, nonBlockingAdmissionContextKey{}, true)
 }
 
+// withWaitingGitHubAdmission makes a multi-request read wait for its turn
+// under a caller that otherwise defers. The work class is unchanged.
+func withWaitingGitHubAdmission(ctx context.Context) context.Context {
+	return context.WithValue(ctx, nonBlockingAdmissionContextKey{}, false)
+}
+
 func githubWorkClass(ctx context.Context) WorkClass {
 	if class, ok := ctx.Value(workClassContextKey{}).(WorkClass); ok && class == WorkClassBackground {
 		return class
