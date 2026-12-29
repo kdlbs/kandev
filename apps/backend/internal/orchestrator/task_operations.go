@@ -1048,7 +1048,7 @@ func (s *Service) startCreatedSession(
 	}
 	defer seam2Res.releaseIfNotConsumed()
 
-	if _, _, err := s.captureWorkflowProfileSnapshot(ctx, taskID, direct); err != nil {
+	if _, err := s.captureWorkflowProfileSnapshot(ctx, taskID, direct); err != nil {
 		return nil, err
 	}
 
@@ -2114,7 +2114,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 	defer seam1Res.releaseIfNotConsumed()
 
-	pinned, _, err := s.captureWorkflowProfileSnapshot(ctx, taskID, opts.AdHoc)
+	pinned, err := s.captureWorkflowProfileSnapshot(ctx, taskID, opts.AdHoc)
 	if err != nil {
 		return nil, err
 	}

@@ -1,3 +1,4 @@
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
 import { waitForWorkflowMoveLifecycle } from "../task/task-workflow-agent-overrides-helpers";
@@ -10,7 +11,7 @@ import {
   waitForTaskStep,
 } from "./workflow-step-profile-pinning-helpers";
 
-async function longPress(page: import("@playwright/test").Page, testId: string) {
+async function longPress(page: Page, testId: string) {
   const target = page.getByTestId(testId);
   await target.scrollIntoViewIfNeeded();
   const bounds = await target.boundingBox();
@@ -21,6 +22,12 @@ async function longPress(page: import("@playwright/test").Page, testId: string) 
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
   await dwell(page, 600, "library-timer", "workflow move long-press threshold settles");
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+async function tapOffCenter(page: Page, target: Locator, offsetY: number) {
+  const bounds = await target.boundingBox();
+  if (!bounds) throw new Error("touch target has no bounding box");
+  await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2 + offsetY);
 }
 
 test("chooses the agent in the phone move drawer and keeps the selection inside the drawer", async ({
@@ -47,6 +54,19 @@ test("chooses the agent in the phone move drawer and keeps the selection inside 
   await expect(form).toBeVisible();
   await expect(form.getByText("Only for this task")).toBeVisible();
   await expect(form.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+
+  await expect(testPage.getByRole("option")).toHaveCount(0);
+  await form.getByTestId("workflow-move-more-options").tap();
+  for (const testId of ["workflow-move-reset-context", "workflow-move-skip-step-prompt"]) {
+    const checkbox = form.getByTestId(testId);
+    await checkbox.scrollIntoViewIfNeeded();
+    const label = form.locator(`label[for="${await checkbox.getAttribute("id")}"]`);
+    expect((await label.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await tapOffCenter(testPage, checkbox, 20);
+    await expect(checkbox).toBeChecked();
+    await tapOffCenter(testPage, label, 20);
+    await expect(checkbox).not.toBeChecked();
+  }
 
   await refuseNextMove(testPage, fixture.taskId, "workflow_agent_unavailable");
   await form.getByTestId("workflow-move-submit").tap();

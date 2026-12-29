@@ -26,16 +26,22 @@ func setWorkflowDefaultProfile(t *testing.T, repo *sqliterepo.Repository, workfl
 
 // A prompt can be the first agent start of a session whose workspace was
 // prepared earlier. That start pins the task and runs the recorded profile.
-// @covers AC-TASKS-WORKFLOW-PROFILE-PINNING-001.1, AC-TASKS-WORKFLOW-PROFILE-PINNING-001.3
+// A start that fails after recording the task leaves the session unchanged, so
+// the next start applies the record.
+// @covers AC-TASKS-WORKFLOW-PROFILE-PINNING-001.1, AC-TASKS-WORKFLOW-PROFILE-PINNING-001.3, AC-TASKS-WORKFLOW-PROFILE-PINNING-001.7
 func TestPreparedSessionFirstStartPinsTaskAndUsesRecordedProfile(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		adHoc       bool
+		failFirst   bool
+		pinnedFirst bool
 		wantPinned  bool
 		wantProfile string
 	}{
 		{name: "workflow session", wantPinned: true, wantProfile: "profile-current"},
+		{name: "workflow session after a failed start", failFirst: true, wantPinned: true, wantProfile: "profile-current"},
 		{name: "ad hoc session", adHoc: true, wantProfile: "profile-prepared"},
+		{name: "ad hoc session on a pinned task", adHoc: true, pinnedFirst: true, wantPinned: true, wantProfile: "profile-prepared"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -67,6 +73,21 @@ func TestPreparedSessionFirstStartPinsTaskAndUsesRecordedProfile(t *testing.T) {
 			taskRepo := newMockTaskRepo()
 			taskRepo.tasks["task1"] = &v1.Task{ID: "task1", Title: "Task", State: v1.TaskStateInProgress}
 			svc := createTestServiceWithScheduler(repo, stepGetter, taskRepo, agentManager)
+
+			if tc.pinnedFirst {
+				_, captured, err := repo.CaptureWorkflowProfileSnapshot(ctx, "task1", false)
+				require.NoError(t, err)
+				require.True(t, captured)
+			}
+			if tc.failFirst {
+				readErr := errors.New("workflow step unavailable")
+				stepGetter.getStepFunc = func(context.Context, string) (*wfmodels.WorkflowStep, error) { return nil, readErr }
+				session, err = repo.GetTaskSession(ctx, "session1")
+				require.NoError(t, err)
+				require.ErrorIs(t, svc.ensureSessionRunning(ctx, "session1", session, launchOriginManual), readErr)
+				require.False(t, started, "a failed start must not run the prepared profile")
+				stepGetter.getStepFunc = nil
+			}
 
 			session, err = repo.GetTaskSession(ctx, "session1")
 			require.NoError(t, err)

@@ -136,6 +136,9 @@ must not treat equal IDs as an absent choice.
 admission and before they claim or create the session. A prepared session that is
 launched on step entry uses the same operation. `startTask` currently resolves a
 preflight profile before admission; it resolves again from the captured record.
+A prompt that starts a prepared session applies the record on every attempt, so a
+start that failed after capture cannot leave the session on its earlier profile.
+Ad hoc sessions keep the profile they were created with.
 
 In one write transaction that follows the existing step-then-task lock order, the
 operation exits unless all hold:

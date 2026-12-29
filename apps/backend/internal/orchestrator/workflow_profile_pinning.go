@@ -13,15 +13,16 @@ import (
 // captureWorkflowProfileSnapshot records the task's workflow profiles after
 // launch admission and before any session is claimed or created. pinned reports
 // whether the task has a record, so profiles resolved before this call must be
-// resolved again; captured reports whether this start wrote it. A failed capture
-// fails the start so routing never launches under an unrecorded selection.
-func (s *Service) captureWorkflowProfileSnapshot(ctx context.Context, taskID string, adHoc bool) (pinned, captured bool, err error) {
+// resolved again. It is false for an ad hoc start, which keeps its own profile.
+// A failed capture fails the start so routing never launches under an unrecorded
+// selection.
+func (s *Service) captureWorkflowProfileSnapshot(ctx context.Context, taskID string, adHoc bool) (pinned bool, err error) {
 	snapshot, captured, err := s.repo.CaptureWorkflowProfileSnapshot(ctx, taskID, adHoc)
 	if err != nil {
-		return false, false, fmt.Errorf("capture workflow profiles for task %q: %w", taskID, err)
+		return false, fmt.Errorf("capture workflow profiles for task %q: %w", taskID, err)
 	}
 	if !captured {
-		return snapshot != nil, false, nil
+		return snapshot != nil, nil
 	}
 	s.logger.Info("captured workflow profile snapshot",
 		zap.String("task_id", taskID),
@@ -29,7 +30,7 @@ func (s *Service) captureWorkflowProfileSnapshot(ctx context.Context, taskID str
 		zap.Int("step_count", len(snapshot.Steps)))
 	// The record stays even when this start fails, so publish it now.
 	s.publishTaskUpdatedByID(ctx, taskID)
-	return true, true, nil
+	return true, nil
 }
 
 // refreshStartSelection resolves an admitted session-target selection again
@@ -51,10 +52,12 @@ func (s *Service) refreshStartSelection(
 
 // pinPreparedSessionProfile captures the task's workflow profiles for a start
 // that reuses a prepared workspace, and moves the session to the recorded
-// profile when settings changed since it was prepared.
+// profile when settings changed since it was prepared. An earlier start may have
+// recorded the task and failed before it updated the session, so every start of
+// a pinned task applies the record.
 func (s *Service) pinPreparedSessionProfile(ctx context.Context, session *models.TaskSession) error {
-	_, captured, err := s.captureWorkflowProfileSnapshot(ctx, session.TaskID, session.IsAdHoc())
-	if err != nil || !captured {
+	pinned, err := s.captureWorkflowProfileSnapshot(ctx, session.TaskID, session.IsAdHoc())
+	if err != nil || !pinned {
 		return err
 	}
 	profileID, err := s.resolveEffectiveAgentProfile(ctx, session.TaskID, "", session.AgentProfileID)

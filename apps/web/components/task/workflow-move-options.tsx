@@ -187,7 +187,14 @@ function WorkflowMoreOptions({
   const rowClass = isTouchSurface
     ? "flex items-center gap-2.5 min-h-11"
     : "flex items-start gap-2.5";
-  const checkboxClass = cn("shrink-0", !isTouchSurface && "mt-0.5");
+  const checkboxClass = cn(
+    "shrink-0",
+    isTouchSurface ? "after:-inset-x-3.5 after:-inset-y-3.5" : "mt-0.5",
+  );
+  const labelClass = cn(
+    "cursor-pointer leading-snug",
+    isTouchSurface && "flex min-h-11 min-w-0 flex-1 items-center",
+  );
   const hintButtonClass = cn(
     "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     isTouchSurface ? "size-11" : "mt-0.5 size-4",
@@ -224,12 +231,17 @@ function WorkflowMoreOptions({
               id={resetContextId}
               data-testid="workflow-move-reset-context"
             />
-            <label className="cursor-pointer leading-snug" htmlFor={resetContextId}>
+            <label className={labelClass} htmlFor={resetContextId}>
               {t("task:workflowMoveResetContext")}
             </label>
           </div>
           <div className={rowClass}>
-            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <div
+              className={cn(
+                "flex min-w-0 flex-1 gap-2.5",
+                isTouchSurface ? "items-center" : "items-start",
+              )}
+            >
               <Checkbox
                 className={checkboxClass}
                 checked={draft.skipStepPrompt}
@@ -237,7 +249,7 @@ function WorkflowMoreOptions({
                 id={skipStepPromptId}
                 data-testid="workflow-move-skip-step-prompt"
               />
-              <label className="cursor-pointer leading-snug" htmlFor={skipStepPromptId}>
+              <label className={labelClass} htmlFor={skipStepPromptId}>
                 {t("task:workflowMoveSkipStepPrompt")}
               </label>
             </div>
