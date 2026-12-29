@@ -268,6 +268,51 @@ The focused race checks passed after the adopted sibling correction. Earlier ver
     },
     "verdict": "pass",
     "resolution": "Re-run after splitting the resolver for lint limits and rebasing onto main."
+  },
+  {
+    "id": "readopted-directory",
+    "attempt": 5,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "32a84908e2c057f12fc65a34f5ef719c664f7ee4d9fcba9b38b2d236d213eed4",
+    "observed": "The reconstructed execution and the ACP context reset request used the recorded task root.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "readopted-first-worktree",
+    "attempt": 5,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "32a84908e2c057f12fc65a34f5ef719c664f7ee4d9fcba9b38b2d236d213eed4",
+    "observed": "Recovery used the recorded first worktree.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "recovery-fallback",
+    "attempt": 5,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "32a84908e2c057f12fc65a34f5ef719c664f7ee4d9fcba9b38b2d236d213eed4",
+    "observed": "Recovery preserved the prior path source when no workspace was selected.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
   }
 ]
 ```

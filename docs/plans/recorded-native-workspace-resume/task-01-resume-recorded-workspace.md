@@ -645,6 +645,156 @@ The focused race checks passed after the adopted sibling correction. Earlier ver
     },
     "verdict": "pass",
     "resolution": "Re-run after splitting the resolver for lint limits and rebasing onto main."
+  },
+  {
+    "id": "resolver",
+    "attempt": 5,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "Selected the owned root and first worktree. Unsupported or foreign paths returned no selection.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "cold-resume",
+    "attempt": 5,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "Cold resume forwarded the recorded directory to lifecycle and persisted the workspace without changing the shared layout.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "process-directory",
+    "attempt": 5,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "The real Worktree preparer passed the recorded directory to runtime creation even with a different tasks base. Invalid paths stopped before runtime creation.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "promotion",
+    "attempt": 5,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "Reused the workspace-only helper with the matching directory and replaced the helper in a different directory.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "bypass",
+    "attempt": 5,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "The production request builder bypassed the recorded directory for fresh starts, context continuation, agent projects, non-Worktree executors, workspace-only launches and adopted checkouts.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "siblings",
+    "attempt": 5,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "Alternating synchronous ResumeSession launches persisted the intended directory for each recorded sibling and the normal directory for the sibling without a generation, without changing the shared layout.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "workspace-reopen",
+    "attempt": 5,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "SQLite workspace reconstruction projected the recorded directory and layout while keeping both repositories.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "branch-replacement",
+    "attempt": 4,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "An authorized replacement with a missing checkout and branch used the new repository path or recreated the recorded task root.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "sibling-path-collision",
+    "attempt": 4,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "Workspace admission used the real sibling checkout despite a directory of the same name inside the first worktree.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
+  },
+  {
+    "id": "adopted-sibling",
+    "attempt": 3,
+    "revision": "4f9c9bf3f1b4f447c7eaf14ee20acdc85815177e",
+    "digest": "11b2aed36cd3a404511e222f5e595c037e00ec8ebe45ff85d5de1ddc91cd830c",
+    "observed": "A valid sibling adoption receipt was rejected before the fix. Admission now validates the adopted checkout against the owned task root and accepts the first-worktree launch.",
+    "evidence": [
+      ".kandev/native-workspace/verification-fixup.jsonl"
+    ],
+    "sha256": {
+      ".kandev/native-workspace/verification-fixup.jsonl": "ea83174f73a5eb9e3e1ad16d670025f1592e1cf58dfda32e2b2d200384d61dfb"
+    },
+    "verdict": "pass",
+    "resolution": "Re-run after keeping the recorded workspace through worktree recovery."
   }
 ]
 ```
