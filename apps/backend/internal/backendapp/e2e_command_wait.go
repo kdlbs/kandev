@@ -24,29 +24,17 @@ func handleCommandWaitFixture(repo *sqliterepo.Repository, eventBus bus.EventBus
 			return
 		}
 		job, phase := c.Param("job"), c.Param("phase")
-		if job != "timeout" && job != "explicit" && job != "manual" && job != "stop" {
+		if !isCommandWaitFixtureJob(job) {
 			c.Status(400)
 			return
 		}
 		start := row.StartedAt.UTC()
 		obs := streams.WorkloadRunObservation{SessionID: id, WorkID: job, RunID: job, SourceCallID: "call-" + job, Title: "Shell", Kind: streams.WorkloadKindShell, CommandWait: phase, CommandGeneration: 1, StartedAt: &start, Capabilities: streams.InspectionOnlyWorkloadCapabilities()}
-		switch phase {
-		case "live", "confirmed":
-			obs.CommandConfirmed = time.Now().UnixMilli()
-			obs.State = streams.RunStateRunning
-		case "lost":
-			obs.State = streams.RunStateUnknown
-		case "exited", "consumed":
-			now := time.Now().UTC()
-			obs.FinishedAt = &now
-			obs.State = streams.RunStateCompleted
-			if job == "explicit" {
-				obs.State = streams.RunStateFailed
-			}
-		default:
+		if !setCommandWaitFixturePhase(&obs, phase, job) {
 			c.Status(400)
 			return
 		}
+
 		if prior, err := repo.GetBackgroundWorkload(ctx, id, job); err == nil && prior != nil && prior.OriginTurnID != "" {
 			obs.OriginTurnID = prior.OriginTurnID
 		} else if turn, err := repo.GetLatestTurnBySessionID(ctx, id); err == nil && turn != nil {
@@ -59,4 +47,33 @@ func handleCommandWaitFixture(repo *sqliterepo.Repository, eventBus bus.EventBus
 		}
 		c.Status(204)
 	}
+}
+
+func isCommandWaitFixtureJob(job string) bool {
+	switch job {
+	case "timeout", "explicit", "manual", string(streams.WorkloadActionStop):
+		return true
+	default:
+		return false
+	}
+}
+
+func setCommandWaitFixturePhase(obs *streams.WorkloadRunObservation, phase, job string) bool {
+	switch phase {
+	case streams.CommandWaitLive, streams.CommandWaitConfirmed:
+		obs.CommandConfirmed = time.Now().UnixMilli()
+		obs.State = streams.RunStateRunning
+	case streams.CommandWaitLost:
+		obs.State = streams.RunStateUnknown
+	case streams.CommandWaitExited, streams.CommandWaitConsumed:
+		now := time.Now().UTC()
+		obs.FinishedAt = &now
+		obs.State = streams.RunStateCompleted
+		if job == "explicit" {
+			obs.State = streams.RunStateFailed
+		}
+	default:
+		return false
+	}
+	return true
 }

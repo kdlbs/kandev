@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -156,18 +157,9 @@ func (a *Adapter) recordOpenCodePluginClaimLocked(toolCallID string, promptGener
 		if work.WorkID != launch.ShellID || !work.Unverified || !work.Detached {
 			return
 		}
-		title = shell.Description
-		if title == "" {
-			title = shell.Command
-		}
+		title = cmp.Or(shell.Description, shell.Command)
 	}
-	if _, exists := a.openCodePluginClaims[launch.ShellID]; exists {
-		return
-	}
-	if a.sessionID == "" || a.nativeGeneration == 0 {
-		return
-	}
-	if len(a.openCodePluginClaims) >= opencodeplugin.MaxClaims {
+	if !a.canRecordOpenCodePluginClaimLocked(launch.ShellID) {
 		return
 	}
 	a.openCodePluginClaims[launch.ShellID] = opencodeplugin.Claim{
@@ -181,6 +173,11 @@ func (a *Adapter) recordOpenCodePluginClaimLocked(toolCallID string, promptGener
 		Title:            title,
 		PromptGeneration: promptGeneration,
 	}
+}
+
+func (a *Adapter) canRecordOpenCodePluginClaimLocked(shellID string) bool {
+	_, exists := a.openCodePluginClaims[shellID]
+	return !exists && a.sessionID != "" && a.nativeGeneration != 0 && len(a.openCodePluginClaims) < opencodeplugin.MaxClaims
 }
 
 // ValidateOpenCodePluginAdmission fences a plugin observation against the
