@@ -3715,15 +3715,48 @@ func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacity(
 	destinationStepID string,
 	limit int,
 ) (bool, error) {
-	var unlock func()
-	ctx, unlock = r.withStepArrivalLocks(ctx, destinationStepID, fromStepID)
-	defer unlock()
+	return r.promoteQueuedTaskIfWorkflowStepHasCapacity(ctx, task, fromStepID, destinationStepID, limit, false)
+}
 
-	tx, err := r.db.BeginTx(ctx, r.hierarchyTxOptions())
-	if err != nil {
-		return false, err
+// PromoteQueuedTaskIfWorkflowStepHasCapacityAndDependenciesResolved claims a
+// queued task only when it has no unresolved predecessor. Dependency-aware
+// pull callers serialize this check with dependency mutations.
+func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacityAndDependenciesResolved(
+	ctx context.Context,
+	task *models.Task,
+	fromStepID,
+	destinationStepID string,
+	limit int,
+) (bool, error) {
+	return r.promoteQueuedTaskIfWorkflowStepHasCapacity(ctx, task, fromStepID, destinationStepID, limit, true)
+}
+
+// queuedPromotionBlocked reports whether a management fence or, when required,
+// an unresolved predecessor prevents the promotion.
+func (r *Repository) queuedPromotionBlocked(
+	ctx context.Context, tx *sql.Tx, task *models.Task, requireDependenciesResolved bool,
+) (bool, error) {
+	blocked, err := r.deferredTaskManagementFenceBlocksPromotion(ctx, tx, task)
+	if err != nil || blocked || !requireDependenciesResolved {
+		return blocked, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	err = tx.QueryRowContext(ctx, r.db.Rebind(`
+		SELECT EXISTS (
+			SELECT 1
+			FROM task_blockers b
+			JOIN tasks p ON p.id = b.blocker_task_id
+			WHERE b.task_id = ? AND COALESCE(p.state, '') <> ?
+		)
+	`), task.ID, v1.TaskStateCompleted).Scan(&blocked)
+	return blocked, err
+}
+
+// prepareQueuedPromotion locks the rows that a promotion touches and assigns the
+// arrival position. It reports whether the task may take a slot.
+func (r *Repository) prepareQueuedPromotion(
+	ctx context.Context, tx *sql.Tx, task *models.Task,
+	fromStepID, destinationStepID string, limit int, requireDependenciesResolved bool,
+) (bool, error) {
 	if err := r.lockTaskHierarchy(ctx, tx, nil, []string{task.ID}); err != nil {
 		return false, err
 	}
@@ -3739,12 +3772,9 @@ func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacity(
 	if err := r.lockTaskAndLoadPromotionMetadata(ctx, tx, task); err != nil {
 		return false, err
 	}
-	blocked, err := r.deferredTaskManagementFenceBlocksPromotion(ctx, tx, task)
-	if err != nil {
+	blocked, err := r.queuedPromotionBlocked(ctx, tx, task, requireDependenciesResolved)
+	if err != nil || blocked {
 		return false, err
-	}
-	if blocked {
-		return false, nil
 	}
 	if fromStepID == destinationStepID {
 		if err := r.pinSameStepPromotionEntry(ctx, tx, task); err != nil {
@@ -3758,52 +3788,114 @@ func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacity(
 	if err := r.assignArrivalPosition(ctx, tx, task, destinationStepID); err != nil {
 		return false, err
 	}
-	if limit > 0 {
-		var occupants int
-		if err := tx.QueryRowContext(ctx, r.db.Rebind(`
-			SELECT COUNT(*) FROM tasks
-			WHERE workflow_step_id = ?
-			  AND wip_admitted = 1
-			  AND id != ?
-			  AND archived_at IS NULL
-			  AND is_ephemeral = 0`+andNotAutomationOrigin+`
-		`), destinationStepID, task.ID).Scan(&occupants); err != nil {
-			return false, err
-		}
-		if occupants >= limit {
-			return false, nil
-		}
+	if limit <= 0 {
+		return true, nil
+	}
+	var occupants int
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
+		SELECT COUNT(*) FROM tasks
+		WHERE workflow_step_id = ?
+		  AND wip_admitted = 1
+		  AND id != ?
+		  AND archived_at IS NULL
+		  AND is_ephemeral = 0`+andNotAutomationOrigin+`
+	`), destinationStepID, task.ID).Scan(&occupants); err != nil {
+		return false, err
+	}
+	return occupants < limit, nil
+}
+
+// guardPromotionCompletion applies the completion rules to the promoted task and
+// returns the workflow and step that it leaves.
+func (r *Repository) guardPromotionCompletion(ctx context.Context, tx *sql.Tx, task *models.Task) (string, string, error) {
+	fromWorkflowID, fromStepID, _, err := r.readTaskStepInTx(ctx, tx, task.ID)
+	if err != nil {
+		return "", "", err
+	}
+	current, err := r.readTaskCompletionMoveSourceTx(ctx, tx, task.ID, fromWorkflowID, fromStepID)
+	if err != nil {
+		return "", "", err
+	}
+	task.ExecutionGrade = current.ExecutionGrade
+	if err := r.guardTaskCompletionTransitionTx(ctx, tx, &current, task); err != nil {
+		return "", "", err
+	}
+	return fromWorkflowID, fromStepID, nil
+}
+
+// promotionQueuePredicate returns the condition that a row must meet to be
+// promoted. Its arguments are the source step and the destination step.
+func promotionQueuePredicate(sameStep bool) string {
+	if sameStep {
+		// A same-step promotion is a claim on a visible queue row. Once the
+		// first reconciler admits it, the row has no queue marker and must not
+		// satisfy a second promotion attempt. The empty-marker form remains
+		// reserved for legacy feeder rows below.
+		return `
+		  AND workflow_step_id = ?
+		  AND wip_admitted = 0
+		  AND queued_for_step_id = ?`
+	}
+	return `
+		  AND workflow_step_id = ?
+		  AND (queued_for_step_id = ? OR queued_for_step_id = '' OR queued_for_step_id IS NULL)`
+}
+
+// recordPromotionTransition writes the ledger row of a promotion and copies its
+// identity to the task. A same-step promotion records no transition.
+func (r *Repository) recordPromotionTransition(
+	ctx context.Context, tx *sql.Tx, task *models.Task,
+	fromWorkflowID, fromStepID, destinationStepID string,
+) (int64, error) {
+	transitionID, err := r.recordStepTransition(ctx, tx, stepTransitionInput{
+		taskID:             task.ID,
+		fromWorkflowID:     fromWorkflowID,
+		fromWorkflowStepID: fromStepID,
+		toWorkflowID:       task.WorkflowID,
+		toWorkflowStepID:   task.WorkflowStepID,
+		occurredAt:         task.UpdatedAt,
+	})
+	if err != nil {
+		return 0, err
+	}
+	task.WorkflowStepTransitionID = transitionID
+	if err := r.pinCrossStepPromotionEntry(ctx, tx, task, fromStepID, destinationStepID, transitionID); err != nil {
+		return 0, err
+	}
+	task.FromWorkflowID, task.FromStepID = "", ""
+	if transitionID != 0 {
+		task.FromWorkflowID, task.FromStepID = fromWorkflowID, fromStepID
+	}
+	return transitionID, nil
+}
+
+func (r *Repository) promoteQueuedTaskIfWorkflowStepHasCapacity(
+	ctx context.Context, task *models.Task,
+	fromStepID, destinationStepID string,
+	limit int, requireDependenciesResolved bool,
+) (bool, error) {
+	var unlock func()
+	ctx, unlock = r.withStepArrivalLocks(ctx, destinationStepID, fromStepID)
+	defer unlock()
+
+	tx, err := r.db.BeginTx(ctx, r.hierarchyTxOptions())
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	ready, err := r.prepareQueuedPromotion(ctx, tx, task, fromStepID, destinationStepID, limit, requireDependenciesResolved)
+	if err != nil || !ready {
+		return false, err
 	}
 	delete(task.Metadata, models.MetaKeyTaskManagementDeferredFence)
 	metadata, err := r.preserveTaskHierarchySnapshot(ctx, tx, task)
 	if err != nil {
 		return false, err
 	}
-	queuePredicate := `
-		  AND workflow_step_id = ?
-		  AND (queued_for_step_id = ? OR queued_for_step_id = '' OR queued_for_step_id IS NULL)`
+	queuePredicate := promotionQueuePredicate(fromStepID == destinationStepID)
 	predicateArgs := []interface{}{fromStepID, destinationStepID}
-	if fromStepID == destinationStepID {
-		// A same-step promotion is a claim on a visible queue row. Once the
-		// first reconciler admits it, the row has no queue marker and must not
-		// satisfy a second promotion attempt. The empty-marker form remains
-		// reserved for legacy feeder rows below.
-		queuePredicate = `
-		  AND workflow_step_id = ?
-		  AND wip_admitted = 0
-		  AND queued_for_step_id = ?`
-	}
-
-	fromWorkflowID, fromStepID, _, err := r.readTaskStepInTx(ctx, tx, task.ID)
+	fromWorkflowID, fromStepID, err := r.guardPromotionCompletion(ctx, tx, task)
 	if err != nil {
-		return false, err
-	}
-	current, err := r.readTaskCompletionMoveSourceTx(ctx, tx, task.ID, fromWorkflowID, fromStepID)
-	if err != nil {
-		return false, err
-	}
-	task.ExecutionGrade = current.ExecutionGrade
-	if err := r.guardTaskCompletionTransitionTx(ctx, tx, &current, task); err != nil {
 		return false, err
 	}
 	// See updateTaskTx's comment: stamped after the transactional lock, not
@@ -3834,28 +3926,9 @@ func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacity(
 	if err := recordClosure(); err != nil {
 		return false, err
 	}
-	transitionID, err := r.recordStepTransition(ctx, tx, stepTransitionInput{
-		taskID:             task.ID,
-		fromWorkflowID:     fromWorkflowID,
-		fromWorkflowStepID: fromStepID,
-		toWorkflowID:       task.WorkflowID,
-		toWorkflowStepID:   task.WorkflowStepID,
-		occurredAt:         task.UpdatedAt,
-	})
+	transitionID, err := r.recordPromotionTransition(ctx, tx, task, fromWorkflowID, fromStepID, destinationStepID)
 	if err != nil {
 		return false, err
-	}
-	task.WorkflowStepTransitionID = transitionID
-	if err := r.pinCrossStepPromotionEntry(ctx, tx, task, fromStepID, destinationStepID, transitionID); err != nil {
-		return false, err
-	}
-	entryID := formatEntryID(transitionID)
-	if transitionID != 0 {
-		task.FromWorkflowID = fromWorkflowID
-		task.FromStepID = fromStepID
-	} else {
-		task.FromWorkflowID = ""
-		task.FromStepID = ""
 	}
 	if err := syncRunnerInTx(ctx, tx, r.db.Rebind, task.WorkflowStepID, task.ID, task.AssigneeAgentProfileID); err != nil {
 		return false, err
@@ -3863,7 +3936,7 @@ func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacity(
 	if err := tx.Commit(); err != nil {
 		return false, err
 	}
-	r.dispatchStepEntry(ctx, task.ID, task.WorkflowID, task.WorkflowStepID, entryID, 0)
+	r.dispatchStepEntry(ctx, task.ID, task.WorkflowID, task.WorkflowStepID, formatEntryID(transitionID), 0)
 	return true, nil
 }
 

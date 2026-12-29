@@ -2140,13 +2140,16 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 	// marker. This check stays before launchDeferredTask so a blocked task never
 	// starts a session. A genuine block still consumes the caller's launch
 	// intent: evaluateDependentAfterPredecessorChange and
-	// reconcileDependencyLaunchesOnStartup independently launch this task once
+	// reconcilePendingDependencyLaunches independently launch this task once
 	// its dependency resolves. A blocked promotion with no saved request settles
 	// its entry without launching. A failed dependency read has no such
 	// fallback, so it restores the token instead of stranding it.
 	if blocked, gateErrored := s.dependencyBlocksAutoStart(ctx, taskID, eventName); blocked {
 		if !gateErrored {
 			s.settleBlockedQueuePromotionWithoutDeferredStart(ctx, task, stepTransitionID)
+		}
+		if gateErrored && models.CanRecoverDependencyLaunch(task) {
+			s.dependencyLaunchSweeper.enqueue(taskID)
 		}
 		if gateErrored && autoStartOnCreateClaimed {
 			s.restoreAutoStartOnCreate(ctx, taskID, eventName)
@@ -2800,6 +2803,9 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 				launchErr = errors.New("deferred launch returned an unsuccessful response")
 			}
 			s.logger.Error(eventName+": failed to launch deferred task", zap.String("task_id", task.ID), zap.Error(launchErr))
+			if chain, _ := wip[models.DeferredLaunchStartWhenUnblockedKey].(bool); chain {
+				wip[models.DeferredLaunchSkipDependencyRecoveryKey] = true
+			}
 			s.restoreDeferredLaunch(launchCtx, task.ID, wip, eventName)
 			if restoreQueuePromotion {
 				s.restoreTaskLifecycleToken(launchCtx, task.ID, models.MetaKeyQueuePromotionPending, queuePromotionLifecycleToken(task), eventName)

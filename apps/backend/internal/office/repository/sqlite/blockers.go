@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/office/models"
 )
 
@@ -34,9 +35,59 @@ func (r *Repository) ListTaskBlockers(ctx context.Context, taskID string) ([]*mo
 
 // DeleteTaskBlocker removes a blocker relationship.
 func (r *Repository) DeleteTaskBlocker(ctx context.Context, taskID, blockerTaskID string) error {
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(
-		`DELETE FROM task_blockers WHERE task_id = ? AND blocker_task_id = ?`), taskID, blockerTaskID)
+	return r.removeDependencyEdges(ctx, taskID, blockerTaskID, false)
+}
+
+// Record manual unblocking on the saved intent in the same transaction as
+// the removal. Otherwise startup cannot distinguish a deleted predecessor
+// from a chain whose surviving predecessors all finished successfully.
+func markManualUnblock(ctx context.Context, tx *sqlx.Tx, taskID, predecessor string, allDependents bool) error {
+	update := `json_set(metadata, '$.deferred_launch.skip_dependency_recovery', json('true'))`
+	intent := dependencyIntentPredicate(tx.DriverName())
+	if dialect.IsPostgres(tx.DriverName()) {
+		update = `jsonb_set(metadata::jsonb, '{deferred_launch,skip_dependency_recovery}', 'true'::jsonb)::text`
+	}
+	filter := " AND b.task_id = ?"
+	args := []any{predecessor, taskStateCompleted}
+	if allDependents {
+		filter = ""
+	} else {
+		args = append(args, taskID)
+	}
+	args = append(args, taskStateCompleted)
+	_, err := tx.ExecContext(ctx, tx.Rebind(`
+  UPDATE tasks SET metadata = `+update+`
+  WHERE id IN (
+    SELECT b.task_id FROM task_blockers b
+    LEFT JOIN tasks p ON p.id = b.blocker_task_id
+    WHERE b.blocker_task_id = ? AND COALESCE(p.state, '') <> ?`+filter+`
+      AND NOT EXISTS (
+        SELECT 1 FROM task_blockers other
+        JOIN tasks remaining ON remaining.id = other.blocker_task_id
+        WHERE other.task_id = b.task_id AND other.blocker_task_id <> b.blocker_task_id
+          AND remaining.state <> ?
+      )
+  ) AND `+intent), args...)
 	return err
+}
+
+func (r *Repository) removeDependencyEdges(ctx context.Context, taskID, predecessor string, allDependents bool) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := markManualUnblock(ctx, tx, taskID, predecessor, allDependents); err != nil {
+		return err
+	}
+	query := `DELETE FROM task_blockers WHERE task_id = ? AND blocker_task_id = ?`
+	if allDependents {
+		query = `DELETE FROM task_blockers WHERE task_id = ? OR blocker_task_id = ?`
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(query), taskID, predecessor); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ReplaceTaskBlockers atomically replaces the direct blockers for taskID.
@@ -68,16 +119,6 @@ func (r *Repository) ReplaceTaskBlockers(ctx context.Context, taskID string, blo
 		desiredSet[blockerTaskID] = struct{}{}
 	}
 
-	for blockerTaskID := range existingSet {
-		if _, keep := desiredSet[blockerTaskID]; keep {
-			continue
-		}
-		if _, err := tx.ExecContext(ctx, tx.Rebind(
-			`DELETE FROM task_blockers WHERE task_id = ? AND blocker_task_id = ?`),
-			taskID, blockerTaskID); err != nil {
-			return err
-		}
-	}
 	for _, blockerTaskID := range blockerTaskIDs {
 		if _, alreadyExists := existingSet[blockerTaskID]; alreadyExists {
 			continue
@@ -89,6 +130,19 @@ func (r *Repository) ReplaceTaskBlockers(ctx context.Context, taskID string, blo
 			return err
 		}
 		existingSet[blockerTaskID] = struct{}{}
+	}
+	for blockerTaskID := range existingSet {
+		if _, keep := desiredSet[blockerTaskID]; keep {
+			continue
+		}
+		if err := markManualUnblock(ctx, tx, taskID, blockerTaskID, false); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, tx.Rebind(
+			`DELETE FROM task_blockers WHERE task_id = ? AND blocker_task_id = ?`),
+			taskID, blockerTaskID); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
@@ -110,6 +164,32 @@ func (r *Repository) ListTasksBlockedBy(ctx context.Context, blockerTaskID strin
 	}
 	if ids == nil {
 		ids = []string{}
+	}
+	return ids, nil
+}
+
+// ListBlockedTaskIDsInSteps returns the active tasks in the given workflow steps
+// that have at least one predecessor in any state other than COMPLETED. It is
+// the set form of the per-task dependency gate: an edge whose predecessor row
+// no longer exists does not block.
+func (r *Repository) ListBlockedTaskIDsInSteps(ctx context.Context, stepIDs []string) ([]string, error) {
+	ids := []string{}
+	if len(stepIDs) == 0 {
+		return ids, nil
+	}
+	query, args, err := sqlx.In(`
+		SELECT DISTINCT t.id
+		FROM tasks t
+		JOIN task_blockers b ON b.task_id = t.id
+		JOIN tasks p ON p.id = b.blocker_task_id
+		WHERE t.workflow_step_id IN (?)
+		  AND t.archived_at IS NULL
+		  AND COALESCE(p.state, '') <> ?`, stepIDs, taskStateCompleted)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.ro.SelectContext(ctx, &ids, r.ro.Rebind(query), args...); err != nil {
+		return nil, err
 	}
 	return ids, nil
 }
@@ -182,13 +262,21 @@ func (r *Repository) ListDependentsForTasks(ctx context.Context, blockerTaskIDs 
 	return result, nil
 }
 
-// ListTasksWithDependencies returns the distinct dependent task IDs that have at
-// least one dependency edge. Used by startup reconciliation to bound its sweep to
-// tasks that could be chain steps rather than scanning the whole board.
-func (r *Repository) ListTasksWithDependencies(ctx context.Context) ([]string, error) {
+func dependencyIntentPredicate(driver string) string {
+	if dialect.IsPostgres(driver) {
+		return `NULLIF(metadata,'')::jsonb #>> '{deferred_launch,start_when_unblocked}' = 'true'`
+	}
+	return `json_extract(NULLIF(metadata,''), '$.deferred_launch.start_when_unblocked') = 1`
+}
+
+// ListDependencyLaunchCandidates limits startup reads to active tasks with
+// a saved dependency start and at least one surviving edge.
+func (r *Repository) ListDependencyLaunchCandidates(ctx context.Context) ([]string, error) {
 	var ids []string
 	err := r.ro.SelectContext(ctx, &ids,
-		`SELECT DISTINCT task_id FROM task_blockers ORDER BY task_id`)
+		`SELECT t.id FROM tasks t WHERE t.archived_at IS NULL AND t.is_ephemeral = 0
+         AND EXISTS (SELECT 1 FROM task_blockers b WHERE b.task_id = t.id)
+         AND `+dependencyIntentPredicate(r.ro.DriverName())+` ORDER BY t.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -203,9 +291,7 @@ func (r *Repository) ListTasksWithDependencies(ctx context.Context) ([]string, e
 // tasks foreign key, so there is no ON DELETE CASCADE to rely on and orphaned
 // edges would keep dependents blocked on a task that no longer exists.
 func (r *Repository) DeleteTaskBlockersForTask(ctx context.Context, taskID string) error {
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(
-		`DELETE FROM task_blockers WHERE task_id = ? OR blocker_task_id = ?`), taskID, taskID)
-	return err
+	return r.removeDependencyEdges(ctx, taskID, taskID, true)
 }
 
 // Task lifecycle state values as stored in the shared `tasks` table,

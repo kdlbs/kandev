@@ -160,6 +160,10 @@ func (failingManualMoveFeederPullReconciler) ReconcileFeederPulls(context.Contex
 	return errFeederReconcileTest
 }
 
+func (failingManualMoveFeederPullReconciler) AdmitUnblockedTask(context.Context, string) (bool, error) {
+	return true, nil
+}
+
 var errFeederReconcileTest = &feederReconcileTestError{}
 
 type feederReconcileTestError struct{}

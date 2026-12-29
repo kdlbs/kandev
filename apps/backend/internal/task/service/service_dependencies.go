@@ -1013,7 +1013,7 @@ func (s *Service) ListPendingDependencyLaunches(ctx context.Context) ([]PendingD
 	if !ok {
 		return nil, nil
 	}
-	ids, err := lister.ListTasksWithDependencies(ctx)
+	ids, err := lister.ListDependencyLaunchCandidates(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1023,7 +1023,7 @@ func (s *Service) ListPendingDependencyLaunches(ctx context.Context) ([]PendingD
 		if err != nil || task == nil || task.ArchivedAt != nil || task.IsEphemeral {
 			continue
 		}
-		if !HasStartWhenUnblockedIntent(task) {
+		if !models.CanRecoverDependencyLaunch(task) {
 			continue
 		}
 		out = append(out, PendingDependencyLaunch{TaskID: task.ID, WorkflowStepID: task.WorkflowStepID})
@@ -1034,7 +1034,7 @@ func (s *Service) ListPendingDependencyLaunches(ctx context.Context) ([]PendingD
 // dependentTaskLister is the optional "which tasks have edges" read, kept off
 // BlockerRepository so existing test doubles keep compiling.
 type dependentTaskLister interface {
-	ListTasksWithDependencies(ctx context.Context) ([]string, error)
+	ListDependencyLaunchCandidates(ctx context.Context) ([]string, error)
 }
 
 // HasStartWhenUnblockedIntent reports whether the task's deferred launch intent
