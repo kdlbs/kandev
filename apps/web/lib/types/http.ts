@@ -56,6 +56,7 @@ export type {
   ThreadViewSortApi,
   ThreadViewApi,
   ThreadViewDraftApi,
+  MarkdownPreviewWidth,
   LspStatusLocation,
   LastSeenDisplay,
   MessageTimeDisplay,

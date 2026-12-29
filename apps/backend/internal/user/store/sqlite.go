@@ -923,6 +923,7 @@ func marshalUserSettingsPayload(settings *models.UserSettings) ([]byte, error) {
 		"lsp_auto_install_languages":               lspAutoInstall,
 		"lsp_server_configs":                       lspServerConfigs,
 		"markdown_preview_by_default":              settings.MarkdownPreviewByDefault,
+		"markdown_preview_width":                   models.NormalizeMarkdownPreviewWidth(settings.MarkdownPreviewWidth),
 		"lsp_status_location":                      models.NormalizeLspStatusLocation(settings.LspStatusLocation),
 		"saved_layouts":                            savedLayouts,
 		"sidebar_views":                            sidebarViews,
@@ -1033,6 +1034,7 @@ func defaultUserSettings(userID string) *models.UserSettings {
 		LspAutoInstallLanguages:           []string{},
 		LspServerConfigs:                  map[string]map[string]interface{}{},
 		MarkdownPreviewByDefault:          true,
+		MarkdownPreviewWidth:              models.MarkdownPreviewWidthCompact,
 		LspStatusLocation:                 models.LspStatusLocationToolbar,
 		SavedLayouts:                      []models.SavedLayout{},
 		SidebarLayoutsByWorkspace:         map[string]models.SidebarLayout{},
@@ -1134,6 +1136,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 		LspAutoInstallLanguages           []string                                `json:"lsp_auto_install_languages"`
 		LspServerConfigs                  map[string]map[string]interface{}       `json:"lsp_server_configs"`
 		MarkdownPreviewByDefault          *bool                                   `json:"markdown_preview_by_default"`
+		MarkdownPreviewWidth              string                                  `json:"markdown_preview_width"`
 		LspStatusLocation                 string                                  `json:"lsp_status_location"`
 		SavedLayouts                      []models.SavedLayout                    `json:"saved_layouts"`
 		SidebarViewsByWorkspace           map[string]models.SidebarWorkspaceState `json:"sidebar_views_by_workspace"`
@@ -1283,6 +1286,7 @@ func scanUserSettings(scanner interface{ Scan(dest ...any) error }, userID strin
 	if settings.LspServerConfigs == nil {
 		settings.LspServerConfigs = map[string]map[string]interface{}{}
 	}
+	settings.MarkdownPreviewWidth = models.NormalizeMarkdownPreviewWidth(payload.MarkdownPreviewWidth)
 	if payload.MarkdownPreviewByDefault != nil {
 		settings.MarkdownPreviewByDefault = *payload.MarkdownPreviewByDefault
 	}

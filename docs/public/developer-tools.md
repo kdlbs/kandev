@@ -354,6 +354,8 @@ re-picks their engine and language: preferences are not carried over.
 
 Markdown files open in Preview by default on desktop and phones. To start new files in the source view, turn off **Open Markdown files in Preview** in **Settings > Preferences > Terminal & Editors > Editors**, then save. You can switch modes in an open file at any time. The setting applies to newly opened files and preserves the mode of files already open.
 
+In the same section, set **Markdown preview width** to **Compact** (the default), **Wide**, or **Full**. Choose **Full** to use all available panel space for a wide table or diagram. Save the change to update open file previews and Markdown previews in Review. You can set the width even when files open in source view.
+
 
 **Files** shows Git-ignored files by default, in muted text. Clear **Show ignored files** in **View settings** (the gear button in the **Files** toolbar) to hide them from the tree and from file search. **Changes** has its own setting, described in [Ignored files](git-operations.md#ignored-files).
 

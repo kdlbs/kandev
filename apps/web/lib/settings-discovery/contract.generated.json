@@ -4605,6 +4605,30 @@
           "settings_href": "/settings/preferences"
         },
         {
+          "key": "user_settings.markdown_preview_width",
+          "field_path": "markdown_preview_width",
+          "label": "Markdown preview width",
+          "description": "Portable preference owned by the current user.",
+          "json_type": "string",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "user-settings",
+          "writable": true,
+          "validator": "user-settings",
+          "authority": "user.self",
+          "default_behavior": "compact",
+          "change_timing": "immediate",
+          "settings_href": "/settings/preferences/terminal-editors#setting-markdown-preview-width",
+          "schema": {
+            "enum": [
+              "compact",
+              "wide",
+              "full"
+            ],
+            "type": "string"
+          }
+        },
+        {
           "key": "user_settings.lsp_status_location",
           "field_path": "lsp_status_location",
           "label": "LSP status location",
@@ -6229,6 +6253,7 @@
       "lsp_server_configs",
       "lsp_status_location",
       "markdown_preview_by_default",
+      "markdown_preview_width",
       "mcp_task_agent_profile_default",
       "message_time_display",
       "preferred_shell",
