@@ -22,10 +22,14 @@ export function resolveTopLevelRoute(
     return { kind: "invite", token: searchParams.get("token") ?? undefined };
   if (normalized === "/stats") return rangedRoute("stats", searchParams);
   if (normalized === "/stats/token-usage") return rangedRoute("tokenUsage", searchParams);
+  if (normalized === "/stats/workflows") return rangedRoute("workflowStats", searchParams);
   return null;
 }
 
-function rangedRoute(kind: "stats" | "tokenUsage", searchParams: URLSearchParams): SpaRoute {
+function rangedRoute(
+  kind: "stats" | "tokenUsage" | "workflowStats",
+  searchParams: URLSearchParams,
+): SpaRoute {
   const range = searchParams.get("range");
   return { kind, range: range && isRangeKey(range) ? range : undefined };
 }

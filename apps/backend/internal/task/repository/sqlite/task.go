@@ -462,6 +462,11 @@ func (r *Repository) insertTaskTx(ctx context.Context, tx *sql.Tx, task *models.
 	if workflowAgentOverrides != "" {
 		workflowAgentOverridesValue = workflowAgentOverrides
 	}
+	// An imported task can be created already closed.
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, task.ID)
+	if err != nil {
+		return "", err
+	}
 	_, err = tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO tasks (executor_actor_user_id, id, workspace_id, initial_workspace_layout, workflow_id, workflow_step_id, workflow_agent_overrides, title, description, flag_note, state, priority, execution_grade, position, wip_admitted, queued_for_step_id, queued_at, metadata, is_ephemeral, parent_id, autopilot_enabled, created_at, updated_at, origin, project_id, agent_project_id, agent_project_tier, agent_project_profile_id, labels, identifier, external_id, assignee_user_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -470,6 +475,9 @@ func (r *Repository) insertTaskTx(ctx context.Context, tx *sql.Tx, task *models.
 		if isExternalIDUniqueViolation(err) {
 			return "", fmt.Errorf("%w: %w", ErrExternalIDConflict, err)
 		}
+		return "", err
+	}
+	if err := recordClosure(); err != nil {
 		return "", err
 	}
 	// Genesis ledger row. By this point applyAdmissionPlacement has already
@@ -1498,6 +1506,10 @@ func (r *Repository) updateTaskTx(
 	task.UpdatedAt = r.nowUTC()
 
 	preserveLockedMetadata, _ := ctx.Value(taskFieldMetadataOmittedKey{}).(bool)
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, task.ID)
+	if err != nil {
+		return "", 0, err
+	}
 	updateQuery, metadata, workflowAgentOverrides, err := r.buildTaskUpdateQuery(task, metadata, protectDeferredLaunch, preserveLockedMetadata)
 	if err != nil {
 		return "", 0, err
@@ -1517,6 +1529,10 @@ func (r *Repository) updateTaskTx(
 			return "", 0, repoerrors.ErrWorkflowChangeConflict
 		}
 		return "", 0, fmt.Errorf("%w: %s", ErrTaskNotFound, task.ID)
+	}
+
+	if err := recordClosure(); err != nil {
+		return "", 0, err
 	}
 
 	transitionID, err := r.recordStepTransition(ctx, tx, stepTransitionInput{
@@ -3636,6 +3652,10 @@ func (r *Repository) UpdateTaskIfWorkflowStepHasCapacity(ctx context.Context, ta
 	// under concurrent Postgres callers.
 	task.UpdatedAt = time.Now().UTC()
 
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, task.ID)
+	if err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE tasks SET workspace_id = ?, workflow_id = ?, workflow_step_id = ?, workflow_agent_overrides = ?, title = ?, description = ?, state = ?, priority = ?, position = ?, wip_admitted = ?, queued_for_step_id = ?, queued_at = ?, metadata = ?, parent_id = ?, updated_at = ?, origin = ?, project_id = ?, agent_project_id = ?, agent_project_tier = ?, agent_project_profile_id = ?, labels = ?, identifier = ?
 		WHERE id = ?
@@ -3646,6 +3666,9 @@ func (r *Repository) UpdateTaskIfWorkflowStepHasCapacity(ctx context.Context, ta
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
 		return fmt.Errorf("%w: %s", ErrTaskNotFound, task.ID)
+	}
+	if err := recordClosure(); err != nil {
+		return err
 	}
 	transitionID, err := r.recordStepTransition(ctx, tx, stepTransitionInput{
 		taskID:             task.ID,
@@ -3788,6 +3811,10 @@ func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacity(
 	// under concurrent Postgres callers.
 	task.UpdatedAt = time.Now().UTC()
 
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, task.ID)
+	if err != nil {
+		return false, err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE tasks SET workspace_id = ?, workflow_id = ?, workflow_step_id = ?, workflow_agent_overrides = ?, title = ?, description = ?, state = ?, priority = ?, position = ?, wip_admitted = ?, queued_for_step_id = ?, queued_at = ?, metadata = ?, parent_id = ?, updated_at = ?, origin = ?, project_id = ?, agent_project_id = ?, agent_project_tier = ?, agent_project_profile_id = ?, labels = ?, identifier = ?
 		WHERE id = ?
@@ -3803,6 +3830,9 @@ func (r *Repository) PromoteQueuedTaskIfWorkflowStepHasCapacity(
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
 		return false, nil
+	}
+	if err := recordClosure(); err != nil {
+		return false, err
 	}
 	transitionID, err := r.recordStepTransition(ctx, tx, stepTransitionInput{
 		taskID:             task.ID,
@@ -5517,6 +5547,10 @@ func (r *Repository) ArchiveTask(ctx context.Context, id string) error {
 	if err := r.lockTaskStepForWrite(ctx, tx, id); err != nil {
 		return err
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, id)
+	if err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE tasks SET archived_at = ?, updated_at = ? WHERE id = ?`), now, now, id)
 	if err != nil {
 		return err
@@ -5524,6 +5558,9 @@ func (r *Repository) ArchiveTask(ctx context.Context, id string) error {
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
 		return fmt.Errorf("%w: %s", ErrTaskNotFound, id)
+	}
+	if err := recordClosure(); err != nil {
+		return err
 	}
 	sessions, err := r.taskQueueSessionsInTx(ctx, tx, id)
 	if err != nil {
@@ -5613,8 +5650,15 @@ func (r *Repository) ArchiveTaskExact(
 	if err := r.checkTaskManagementClaimFence(ctx, tx, taskID, fence); err != nil {
 		return false, err
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, taskID)
+	if err != nil {
+		return false, err
+	}
 	now := time.Now().UTC()
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE tasks SET archived_at = ?, updated_at = ? WHERE id = ?`), now, now, taskID); err != nil {
+		return false, err
+	}
+	if err := recordClosure(); err != nil {
 		return false, err
 	}
 	sessions, err := r.taskQueueSessionsInTx(ctx, tx, taskID)
@@ -5730,6 +5774,10 @@ func (r *Repository) ArchiveTaskIfAutoArchiveEligible(
 					AND t.updated_at <= %s
 			)
 	`, dialect.NowMinusHours(r.db.DriverName(), "ws.auto_archive_after_hours"))
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(query), now, cascadeID, now, id, expectedUpdatedAt)
 	if err != nil {
 		return false, err
@@ -5740,6 +5788,9 @@ func (r *Repository) ArchiveTaskIfAutoArchiveEligible(
 			return false, err
 		}
 		return false, nil
+	}
+	if err := recordClosure(); err != nil {
+		return false, err
 	}
 	sessions, err := r.taskQueueSessionsInTx(ctx, tx, id)
 	if err != nil {
@@ -5864,6 +5915,10 @@ func (r *Repository) archiveTaskRowInTx(
 		updateQuery += " AND updated_at = ?"
 		updateArgs = append(updateArgs, expectedUpdatedAt)
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, id)
+	if err != nil {
+		return "", false, err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(updateQuery), updateArgs...)
 	if err != nil {
 		return "", false, err
@@ -5873,6 +5928,9 @@ func (r *Repository) archiveTaskRowInTx(
 		if err := r.requireTaskWorkspaceInTx(ctx, tx, id, expectedWorkspaceID); err != nil {
 			return "", false, err
 		}
+	}
+	if err := recordClosure(); err != nil {
+		return "", false, err
 	}
 	return vacatedStepID, rows > 0, nil
 }
@@ -6145,6 +6203,10 @@ func (r *Repository) unarchiveTaskRowInTx(
 		updateQuery += taskWorkspaceFencePredicate
 		updateArgs = append(updateArgs, expectedWorkspaceID)
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(updateQuery), updateArgs...)
 	if err != nil {
 		return false, err
@@ -6152,6 +6214,9 @@ func (r *Repository) unarchiveTaskRowInTx(
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
 		return false, r.requireTaskWorkspaceInTx(ctx, tx, id, expectedWorkspaceID)
+	}
+	if err := recordClosure(); err != nil {
+		return false, err
 	}
 	return true, nil
 }
@@ -6433,7 +6498,14 @@ func (r *Repository) updateTaskState(ctx context.Context, id string, state v1.Ta
 	if err := r.guardTaskCompletionStateTx(ctx, tx, id, currentState, state, workflowID, stepID); err != nil {
 		return err
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, id)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE tasks SET state = ?, updated_at = ? WHERE id = ?`), state, r.nowUTC(), id); err != nil {
+		return err
+	}
+	if err := recordClosure(); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -6491,6 +6563,10 @@ func (r *Repository) updateTaskStateIfWorkflowStep(
 		updateQuery += ` AND state = ?`
 		args = append(args, *expectedState)
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, taskID)
+	if err != nil {
+		return false, err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(updateQuery), args...)
 	if err != nil {
 		return false, err
@@ -6501,6 +6577,9 @@ func (r *Repository) updateTaskStateIfWorkflowStep(
 	}
 	if rows == 0 {
 		return false, tx.Commit()
+	}
+	if err := recordClosure(); err != nil {
+		return false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return false, err
@@ -6609,6 +6688,10 @@ func (r *Repository) tryUpdateTaskStateIfSessionState(
 		requirePrimaryValue = 1
 	}
 
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, taskID)
+	if err != nil {
+		return "", false, false, err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE tasks
 		SET state = ?, updated_at = ?
@@ -6636,6 +6719,9 @@ func (r *Repository) tryUpdateTaskStateIfSessionState(
 	}
 	if rows == 0 {
 		return oldState, false, true, nil
+	}
+	if err := recordClosure(); err != nil {
+		return "", false, false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return "", false, false, err
@@ -6673,6 +6759,10 @@ func (r *Repository) RestoreTaskMessageRollbackIfSessionState(
 	// under concurrent Postgres callers.
 	updatedAt := time.Now().UTC()
 
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, task.ID)
+	if err != nil {
+		return false, err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE tasks
 		SET state = ?, workflow_step_id = ?, updated_at = ?
@@ -6696,6 +6786,9 @@ func (r *Repository) RestoreTaskMessageRollbackIfSessionState(
 	}
 	if rows == 0 {
 		return false, tx.Commit()
+	}
+	if err := recordClosure(); err != nil {
+		return false, err
 	}
 	// workflow_id is not part of this UPDATE — a rollback restore only moves
 	// the step, never the workflow — so to_workflow_id equals from_workflow_id.
@@ -6766,6 +6859,10 @@ func (r *Repository) UpdateTaskStateIfCurrentIn(
 		return currentState, false, err
 	}
 
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, id)
+	if err != nil {
+		return "", false, err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE tasks SET state = ?, updated_at = ?
 		WHERE id = ? AND state = ? AND archived_at IS NULL
@@ -6776,6 +6873,9 @@ func (r *Repository) UpdateTaskStateIfCurrentIn(
 	rows, _ := result.RowsAffected()
 	if rows == 0 {
 		return currentState, false, nil
+	}
+	if err := recordClosure(); err != nil {
+		return "", false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return "", false, err
@@ -6871,6 +6971,10 @@ func (r *Repository) tryUpdateTaskStateIfNotArchived(
 		return currentState, false, false, err
 	}
 
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, id)
+	if err != nil {
+		return "", false, false, err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE tasks SET state = ?, updated_at = ?
 		WHERE id = ? AND state = ? AND archived_at IS NULL
@@ -6895,6 +6999,9 @@ func (r *Repository) tryUpdateTaskStateIfNotArchived(
 		// archived_at. Retry with a fresh read rather than reporting a
 		// stale old-state/no-op.
 		return currentState, false, true, nil
+	}
+	if err := recordClosure(); err != nil {
+		return "", false, false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return "", false, false, err

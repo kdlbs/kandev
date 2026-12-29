@@ -14,6 +14,8 @@ type UsageSummaryState = {
   key: string;
   totals: SessionUsageTotals | null;
   latestTurn: UsageTurn | null;
+  /** Recent turns, newest first. */
+  turns: UsageTurn[];
   loading: boolean;
   error: boolean;
 };
@@ -30,6 +32,7 @@ const emptySummary = (key: string): UsageSummaryState => ({
   key,
   totals: null,
   latestTurn: null,
+  turns: [],
   loading: false,
   error: false,
 });
@@ -68,6 +71,7 @@ export function useConversationUsage(
         key: requestKey,
         totals,
         latestTurn: latestUsageTurn(page.turns) ?? null,
+        turns: page.turns,
         loading: false,
         error: false,
       });

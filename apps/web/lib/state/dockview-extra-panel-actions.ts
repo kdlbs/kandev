@@ -90,6 +90,16 @@ function buildTranscriptActions(set: StoreSet, get: StoreGet) {
  * `closePluginPanels` which removes every open panel contributed by a plugin.
  */
 function buildSidePanelActions(get: StoreGet) {
+  const addCenteredPanel = (id: "task-graph" | "workflow-usage", opts?: SidePanelOpts) => {
+    const { api, centerGroupId } = get();
+    if (!api) return;
+    addSidePanel(
+      api,
+      centerGroupId,
+      { id, component: id, title: panelTitle(id) },
+      { inCenter: true, ...opts },
+    );
+  };
   return {
     addPlanPanel: (opts?: SidePanelOpts) => {
       const { api, centerGroupId } = get();
@@ -144,16 +154,8 @@ function buildSidePanelActions(get: StoreGet) {
         opts,
       );
     },
-    addTaskGraphPanel: (opts?: SidePanelOpts) => {
-      const { api, centerGroupId } = get();
-      if (!api) return;
-      addSidePanel(
-        api,
-        centerGroupId,
-        { id: "task-graph", component: "task-graph", title: panelTitle("task-graph") },
-        { inCenter: true, ...opts },
-      );
-    },
+    addTaskGraphPanel: (opts?: SidePanelOpts) => addCenteredPanel("task-graph", opts),
+    addWorkflowUsagePanel: (opts?: SidePanelOpts) => addCenteredPanel("workflow-usage", opts),
     addBackgroundWorkPanel: (
       opts?: SidePanelOpts & { sessionId?: string; workId?: string; title?: string },
     ) => {

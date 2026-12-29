@@ -133,6 +133,18 @@
       "phase",
       "created_at",
       "updated_at"
+    ],
+    "task_usage_events": [
+      "workflow_step_id",
+      "workflow_transition_id"
+    ],
+    "task_usage_corrections": [
+      "step_stamps"
+    ],
+    "task_step_transitions": [
+      "to_workspace_id",
+      "to_workflow_name",
+      "to_workflow_step_name"
     ]
   },
   "fixtures": [
@@ -958,7 +970,9 @@
       "session_restore_attempts",
       "ssh_workspace_removals",
       "task_builtin_mcp_preferences",
+      "task_closure_events",
       "task_creation_authorizations",
+      "task_deleted_session_intervals",
       "task_environment_checkout_adoptions",
       "task_environment_kubernetes",
       "task_message_send_operations",
@@ -966,6 +980,7 @@
       "task_message_shell_output_chunks",
       "task_session_launch_environments",
       "task_session_notices",
+      "task_turn_pauses",
       "task_workflow_session_bindings",
       "turn_change_content_leases",
       "turn_change_content_links",

@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import type { SessionUsageTotals, UsageTurn } from "@/lib/types/conversation-usage";
+import type { TaskWorkflowUsage } from "@/lib/types/workflow-usage";
 
 const mocks = vi.hoisted(() => ({
   isMobile: false,
@@ -10,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   loadTurnDetail: vi.fn(),
   refreshUsage: vi.fn(),
   usage: null as unknown,
+  workflow: null as unknown,
+  loadEarlier: vi.fn(),
 }));
 const USAGE_TRIGGER_TEST_ID = "conversation-usage-trigger";
 
@@ -97,28 +100,38 @@ vi.mock("@/hooks/domains/session/use-conversation-usage", () => ({
     loadTurnDetail: mocks.loadTurnDetail,
   }),
 }));
-vi.mock("@kandev/ui/drawer", () => ({
-  DrawerClose: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+vi.mock("@/hooks/domains/session/use-workflow-usage", () => ({
+  useWorkflowUsage: () => ({
+    data: mocks.workflow,
+    loading: false,
+    error: false,
+    refresh: vi.fn(),
+    loadEarlier: mocks.loadEarlier,
+  }),
+}));
+vi.mock("@/hooks/domains/task/use-open-workflow-usage", () => ({
+  useOpenWorkflowUsage: () => vi.fn(),
+}));
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ agentProfiles: { items: [] } }),
 }));
 vi.mock("@/components/task/mobile/mobile-picker-sheet", () => ({
   MobilePickerSheet: ({
     open,
     title,
     children,
-    headerAction,
     contentTestId,
   }: {
     open: boolean;
     title: string;
     children: React.ReactNode;
-    headerAction?: React.ReactNode;
     contentTestId?: string;
   }) =>
     open ? (
       <section role="dialog" aria-label={title} data-testid={contentTestId}>
         <header>
           <h2>{title}</h2>
-          {headerAction}
         </header>
         {children}
       </section>
@@ -134,6 +147,7 @@ afterEach(() => {
   mocks.isFinePointer = true;
   mocks.touchDrawer = false;
   mocks.usage = null;
+  mocks.workflow = null;
 });
 
 describe("ConversationUsageDisplay triggers", () => {
@@ -164,14 +178,18 @@ describe("ConversationUsageDisplay triggers", () => {
 
     expect(screen.getByRole("dialog", { name: "Conversation usage" })).toBeTruthy();
     expect(screen.getByTestId("usage-turn-summary").textContent).toContain("1,200");
-    expect(screen.getByRole("heading", { name: "Last recorded turn" })).toBeTruthy();
     expect(mocks.refreshUsage).toHaveBeenCalledTimes(1);
     expect(mocks.loadTurnDetail).toHaveBeenCalledWith("turn-1");
+    expect(screen.queryByTestId("usage-turn-details")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Last turn details" }));
+    expect(screen.getByTestId("usage-last-response").textContent).toContain("80");
     expect(screen.getByRole("button", { name: "View response details" }).className).toContain(
       "min-h-11",
     );
     const closeButtons = screen.getAllByRole("button", { name: "Close" });
-    expect(closeButtons.at(-1)?.className).toContain("min-h-11");
+    expect(closeButtons.map((button) => button.className)).toEqual([
+      expect.stringContaining("size-11"),
+    ]);
   });
 
   it("uses the phone drawer and touch-sized trigger at a narrow fine-pointer breakpoint", () => {
@@ -464,5 +482,114 @@ describe("ConversationUsageDisplay refreshed usage", () => {
     const summary = screen.getByTestId("usage-turn-summary").textContent;
     expect(summary).toContain("1,200");
     expect(summary).not.toContain("800");
+  });
+});
+
+function workflowFixture(): TaskWorkflowUsage {
+  const measure = {
+    agent_time: { ms: 60_000 },
+    usage: {
+      tokens: { in: "0", cached_read: "0", cached_write: "0", out: "0", thought: "0", total: "9" },
+      cost: { subcents: "20000", partial: true },
+      events: 2,
+      unpriced_events: 1,
+      estimated_events: 0,
+    },
+    turns: 2,
+    unpriced_turns: 1,
+    covered_turns: 1,
+  };
+  return {
+    task_id: "task-1",
+    as_of: "2026-12-28T10:00:00Z",
+    workflow_name: "Feature",
+    session_count: 1,
+    totals: measure,
+    steps: [{ key: "impl", name: "Implement", measure, visit_count: 41, visits: [] }],
+    visit_count: 41,
+    hidden_visits: 40,
+    next_before: "41",
+  };
+}
+
+describe("ConversationUsageDisplay token mix and turns", () => {
+  it("splits the session total and marks the last turn, without a zero for a missing one", () => {
+    mocks.touchDrawer = true;
+    const total = (tokens: number, events: number) => ({
+      total_tokens: tokens,
+      event_count: events,
+    });
+    const turn = (id: string, tokens: number, events = 1) => ({
+      turn_id: id,
+      completeness: "exact",
+      total: total(tokens, events),
+      cost_sources: [],
+    });
+    const turns = [turn("c", 700), turn("b", 0, 0), turn("a", 500)];
+    mocks.usage = {
+      totals: {
+        event_count: 2,
+        tokens_in: 100,
+        tokens_cached_read: 800,
+        tokens_cached_write: 100,
+        tokens_out: 200,
+        tokens_thought: 0,
+        tokens_total: 1200,
+        unpriced_event_count: 2,
+        estimated_event_count: 0,
+        cost_subcents_decimal: "0",
+      },
+      latestTurn: turns[0],
+      turns,
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
+
+    const content = screen.getByTestId("conversation-usage-content");
+    expect(content.textContent).toContain("From cache80%");
+    expect(content.textContent).not.toContain("$0.00");
+    const names = (testId: string) =>
+      within(screen.getByTestId(testId))
+        .getAllByRole("img")
+        .map((mark) => mark.getAttribute("aria-label"));
+    expect(names("usage-token-mix")).toEqual([
+      "Cached input: 800, 67%",
+      "Input: 100, 8%",
+      "Cache-write input: 100, 8%",
+      "Output: 200, 17%",
+    ]);
+    expect(names("usage-turn-chart")).toEqual([
+      "2 turns earlier: 500 tokens",
+      "1 turn earlier: Not available",
+      "Last turn: 700 tokens",
+    ]);
+  });
+});
+
+describe("ConversationUsageDisplay workflow tab", () => {
+  it("keeps Conversation as the default and states how many visits are hidden", () => {
+    mocks.workflow = workflowFixture();
+    mocks.touchDrawer = true;
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
+    expect(screen.getByTestId("usage-turn-summary")).toBeTruthy();
+    expect(screen.queryByTestId("workflow-usage-summary")).toBeNull();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Workflow" }), { button: 0 });
+
+    const step = screen.getByTestId("workflow-usage-step");
+    expect(step.textContent).toContain("$2.00+");
+    expect(step.textContent).toContain("1 of 2 turns have no price");
+    expect(screen.getByText("40 earlier visits not shown")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load earlier visits" }));
+    expect(mocks.loadEarlier).toHaveBeenCalledTimes(1);
   });
 });
