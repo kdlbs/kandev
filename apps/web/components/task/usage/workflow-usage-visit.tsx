@@ -24,9 +24,9 @@ type Facts = [label: string, value: string][];
 /** Says why a cost is unknown or incomplete. */
 export function UsageCostNote({ measure }: { measure: WorkflowUsageMeasure }) {
   const { t } = useTranslation();
-  const { cost, events } = measure.usage;
-  if (!cost && events === 0 && measure.turns === 0) return null;
-  if (cost && !cost.partial) return null;
+  const { cost, unpriced_events: unpricedEvents } = measure.usage;
+  if (!cost && unpricedEvents === 0) return null;
+  if (cost && (!cost.partial || measure.unpriced_turns === 0)) return null;
   return (
     <span className="block text-xs text-muted-foreground">
       {cost
@@ -75,6 +75,7 @@ function useAmountFacts({ measure }: WorkflowUsageVisit): Facts {
 
 function useTokenFacts({ measure }: WorkflowUsageVisit): Facts {
   const { t } = useTranslation();
+  if (measure.usage.events === 0 || measure.usage.tokens_unavailable) return [];
   const { tokens } = measure.usage;
   const facts: Facts = [
     [t("task:conversationUsage.cachedRead"), formatCompactTokens(tokens.cached_read)],
@@ -122,6 +123,8 @@ function useSourceFacts(visit: WorkflowUsageVisit): Facts {
   if (usage.cost_sources) {
     const labels: Record<string, string> = {
       models_dev_list: t("task:conversationUsage.estimatedCost"),
+      estimated: t("task:conversationUsage.estimatedCost"),
+      reported: t("task:conversationUsage.providerReportedCost"),
       provider_reported: t("task:conversationUsage.providerReportedCost"),
     };
     const names = Object.keys(usage.cost_sources).map(

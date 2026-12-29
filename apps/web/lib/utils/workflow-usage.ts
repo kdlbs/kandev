@@ -58,7 +58,9 @@ export function metricAmount(
     case "cost":
       return measure.usage.cost ? Number(measure.usage.cost.subcents) : null;
     case "tokens":
-      return Number(measure.usage.tokens.total);
+      return measure.usage.events > 0 && !measure.usage.tokens_unavailable
+        ? Number(measure.usage.tokens.total)
+        : null;
     case "turns":
       return measure.turns;
     case "time":
@@ -76,10 +78,12 @@ export function formatMetric(
     case "cost": {
       const cost = measure.usage.cost;
       const text = formatUsageCost(cost?.subcents);
-      return text ? markPartial(text, cost?.partial) : unknown;
+      return text ? markPartial(text, cost?.partial) : t("common:unavailable");
     }
     case "tokens":
-      return formatCompactTokens(measure.usage.tokens.total);
+      return measure.usage.events > 0 && !measure.usage.tokens_unavailable
+        ? markPartial(formatCompactTokens(measure.usage.tokens.total), measure.usage.tokens_partial)
+        : t("common:unavailable");
     case "turns":
       return formatNumber(measure.turns);
     case "time":

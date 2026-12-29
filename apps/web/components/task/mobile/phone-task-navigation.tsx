@@ -7,9 +7,8 @@ import { Button } from "@kandev/ui/button";
 import { AppNavSheet } from "@/components/navigation/app-nav-sheet";
 import { useAppStore } from "@/components/state-provider";
 import { useConversationUsage } from "@/hooks/domains/session/use-conversation-usage";
-import { useWorkflowUsage } from "@/hooks/domains/session/use-workflow-usage";
 import { useSessionSubscriptionUsage } from "@/hooks/domains/session/use-session-subscription-usage";
-import { ConversationUsageDrawer, hasConversationUsage } from "../chat/conversation-usage-display";
+import { ConversationUsageDrawer } from "../chat/conversation-usage-display";
 import { shareableSessionStateClient } from "../share/share-button";
 import { ShareDialog } from "../share/share-dialog";
 import { PhoneChatSession } from "./phone-chat-session";
@@ -38,13 +37,10 @@ function ChatNavigation({
   nav: NavigationProps;
 }) {
   const sessionState = useAppStore((state) => state.taskSessions.items[sessionId]?.state);
-  const usage = useConversationUsage(taskId, sessionId);
+  const [action, setAction] = useState<Action | null>(null);
+  const usage = useConversationUsage(taskId, sessionId, true, action === "usage");
   const subscriptionBilling = useSessionSubscriptionUsage(sessionId);
   const canShare = shareableSessionStateClient(sessionState);
-  const hasSessionUsage = hasConversationUsage(usage);
-  const workflow = useWorkflowUsage(hasSessionUsage ? null : taskId, false);
-  const showUsage = hasSessionUsage || (workflow.data?.visit_count ?? 0) > 0;
-  const [action, setAction] = useState<Action | null>(null);
   const pending = useRef<Action | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
 
@@ -79,14 +75,9 @@ function ChatNavigation({
         taskActions={(close) => {
           const existing =
             typeof nav.taskActions === "function" ? nav.taskActions(close) : nav.taskActions;
-          if (!showUsage && !canShare) return existing;
           return (
             <>
-              <SessionActions
-                canShare={canShare}
-                showUsage={showUsage}
-                onSelect={(next) => select(next, close)}
-              />
+              <SessionActions canShare={canShare} onSelect={(next) => select(next, close)} />
               {existing}
             </>
           );
@@ -115,29 +106,25 @@ function ChatNavigation({
 
 function SessionActions({
   canShare,
-  showUsage,
   onSelect,
 }: {
   canShare: boolean;
-  showUsage: boolean;
   onSelect: (action: Action) => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col">
-      {showUsage && (
-        <Button
-          type="button"
-          variant="ghost"
-          className={row}
-          data-testid="conversation-usage-trigger"
-          aria-haspopup="dialog"
-          onClick={() => onSelect("usage")}
-        >
-          <IconChartBar aria-hidden="true" />
-          {t("task:conversationUsage.open")}
-        </Button>
-      )}
+      <Button
+        type="button"
+        variant="ghost"
+        className={row}
+        data-testid="conversation-usage-trigger"
+        aria-haspopup="dialog"
+        onClick={() => onSelect("usage")}
+      >
+        <IconChartBar aria-hidden="true" />
+        {t("task:conversationUsage.open")}
+      </Button>
       {canShare && (
         <Button
           type="button"

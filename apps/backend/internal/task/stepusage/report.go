@@ -41,7 +41,9 @@ type Row struct {
 
 // Report is one task's breakdown.
 type Report struct {
-	AsOf time.Time
+	AsOf         time.Time
+	UsageSource  string
+	UsagePending bool
 	// Activity is empty when no agent runs and nothing waits for a person.
 	Activity     Activity
 	WorkflowName string
@@ -197,7 +199,11 @@ func (b *builder) buildVisits() {
 }
 
 func (b *builder) indexEvents() {
-	for _, e := range b.in.Events {
+	events := b.in.Events
+	if b.in.NativeEvents != nil {
+		events = b.in.NativeEvents
+	}
+	for _, e := range events {
 		if e.TurnID == "" {
 			continue
 		}

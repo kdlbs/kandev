@@ -3964,6 +3964,8 @@
   "workflowUsage.share": "占比",
   "workflowUsage.reasoningIncluded": "推理（已含在输出中）",
   "workflowUsage.childAmount": "{{tokens}} 令牌，{{cost}}",
+  "workflowUsage.updatingSavedUsage": "正在更新已保存的用量…",
+  "workflowUsage.nativeUsageOnly": "仅显示代理报告的用量",
   "panelWorkflowUsage": "工作流用量",
   "workflowUsage.agentTime": "代理时间",
   "workflowUsage.costByStep": "各步骤成本",

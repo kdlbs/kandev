@@ -3964,6 +3964,8 @@
   "workflowUsage.share": "비율",
   "workflowUsage.reasoningIncluded": "추론(출력에 포함)",
   "workflowUsage.childAmount": "토큰 {{tokens}}, {{cost}}",
+  "workflowUsage.updatingSavedUsage": "저장된 사용량 업데이트 중…",
+  "workflowUsage.nativeUsageOnly": "에이전트가 보고한 사용량만 표시",
   "panelWorkflowUsage": "워크플로 사용량",
   "workflowUsage.agentTime": "에이전트 시간",
   "workflowUsage.costByStep": "단계별 비용",

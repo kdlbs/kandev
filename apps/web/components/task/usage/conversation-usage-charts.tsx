@@ -25,7 +25,8 @@ export function ConversationUsageTiles({
 }) {
   const { t } = useTranslation();
   const missing = t("task:conversationUsage.notAvailable");
-  const cached = cacheReadShare(totals);
+  const tokensKnown = totals.display?.tokens_known !== false;
+  const cached = tokensKnown ? cacheReadShare(totals) : null;
   return (
     <UsageFactTiles
       tiles={[
@@ -37,7 +38,10 @@ export function ConversationUsageTiles({
           ),
           sessionUsageCost(totals) ?? missing,
         ],
-        [t("task:workflowUsage.tokens"), formatUsageAmount(totals.tokens_total)],
+        [
+          t("task:workflowUsage.tokens"),
+          tokensKnown ? formatUsageAmount(totals.tokens_total) : missing,
+        ],
         [
           t("task:conversationUsage.fromCache"),
           cached === null

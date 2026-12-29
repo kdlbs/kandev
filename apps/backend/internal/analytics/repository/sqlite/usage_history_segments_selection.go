@@ -33,6 +33,7 @@ func (r *Repository) selectUsageSegmentedWorkTx(ctx context.Context, tx *sqlx.Tx
 
 func (r *Repository) selectUsageSegmentRowsTx(ctx context.Context, tx *sqlx.Tx, query models.UsageSelectionQuery, work string, choice usageSegmentChoice, rows, allRows []indexedObservation, page models.UsageSelectionPage, after string) (models.UsageSelectionPage, error) {
 	limit := projectionLimit(query.Limit)
+	windows := make(map[string]usageSegmentChoice)
 	for pos := 0; pos < len(rows); {
 		end := pos + 1
 		for end < len(rows) && rows[end].GroupKey == rows[pos].GroupKey {
@@ -46,7 +47,15 @@ func (r *Repository) selectUsageSegmentRowsTx(ctx context.Context, tx *sqlx.Tx, 
 			page.HasMore = true
 			break
 		}
-		local := usageSegmentWindowChoice(allRows, usageSegmentRowWindow(rows[pos]), choice)
+		window := usageSegmentRowWindow(rows[pos])
+		local, seen := windows[window.Coverage]
+		if !seen {
+			local = usageSegmentWindowChoice(allRows, window, choice)
+			if err := r.preferNativeUsageTx(ctx, tx, rows[pos].Measurement.ScopeID, work, &local); err != nil {
+				return page, err
+			}
+			windows[window.Coverage] = local
+		}
 		state, err := r.usageSegmentGroupStateTx(ctx, tx, local, rows[pos])
 		if err != nil {
 			return page, err

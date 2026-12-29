@@ -598,6 +598,7 @@ func (t *stepUsageTask) applyUsage(taskID string, events *stepUsageEvents, corre
 
 func (t *stepUsageTask) stepEvent(event *models.TaskUsageEvent, stamp stepusage.Stamp) stepusage.Event {
 	out := stepusage.Event{
+		ID:     event.UsageEventID,
 		TurnID: event.TurnID, SessionID: event.SessionID, ProfileID: event.AgentProfileID,
 		Model: event.Model, NativeScope: event.NativeScope, Stamp: stamp,
 		Tokens: stepusage.Tokens{

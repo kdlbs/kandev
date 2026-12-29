@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppStore } from "@/components/state-provider";
+import { usePendingUsageRefresh } from "./use-pending-usage-refresh";
 import { fetchTaskWorkflowUsage } from "@/lib/api/domains/workflow-usage-api";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import type { TaskWorkflowUsage } from "@/lib/types/workflow-usage";
@@ -126,6 +127,9 @@ export function useWorkflowUsage(taskId: string | null, live: boolean) {
   }, [refresh, taskId]);
 
   const current = state.taskId === taskId ? state : emptyState(taskId ?? "");
+  const awaitingPublication = current.data?.usage_pending === true && !current.error;
+  usePendingUsageRefresh(live && awaitingPublication, refresh);
+
   const since = useSinceSnapshot(
     current.receivedAt,
     live && !current.error && current.data?.activity === "running",

@@ -3964,6 +3964,8 @@
   "workflowUsage.share": "Share",
   "workflowUsage.reasoningIncluded": "Reasoning (included in output)",
   "workflowUsage.childAmount": "{{tokens}} tokens, {{cost}}",
+  "workflowUsage.updatingSavedUsage": "Updating saved usage...",
+  "workflowUsage.nativeUsageOnly": "Agent-reported usage only",
   "panelWorkflowUsage": "Workflow usage",
   "workflowUsage.agentTime": "Agent time",
   "workflowUsage.costByStep": "Cost by step",

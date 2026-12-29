@@ -4110,6 +4110,8 @@
   "workflowUsage.share": "Part",
   "workflowUsage.reasoningIncluded": "Raisonnement (inclus dans la sortie)",
   "workflowUsage.childAmount": "{{tokens}} jetons, {{cost}}",
+  "workflowUsage.updatingSavedUsage": "Mise à jour de l’utilisation enregistrée…",
+  "workflowUsage.nativeUsageOnly": "Utilisation déclarée par l’agent uniquement",
   "panelWorkflowUsage": "Utilisation du flux de travail",
   "workflowUsage.agentTime": "Temps d'agent",
   "workflowUsage.costByStep": "Coût par étape",

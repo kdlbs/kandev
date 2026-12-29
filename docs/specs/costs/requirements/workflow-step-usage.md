@@ -44,7 +44,7 @@ Source request: [issue 6029](https://github.com/kdlbs/kandev/issues/6029).
 - **AC-COSTS-STEP-USAGE-001.3:** Closing or reopening a task shall record when it happened. A closed task's agent time shall not grow. Reopening without a step change shall continue the same visit.
 - **AC-COSTS-STEP-USAGE-001.4:** Agent time shall not grow while no agent runs. This includes a task that waits for the user, a recorded approval or question inside an open turn, a queued task and an external wait. It shall grow when another agent of the task is running.
 - **AC-COSTS-STEP-USAGE-001.5:** A visit recorded after activation shall keep a readable step and workflow name after that step or workflow is renamed or removed.
-- **AC-COSTS-STEP-USAGE-001.6:** Duplicate notifications, repeated imports and usage history settings shall not change step totals.
+- **AC-COSTS-STEP-USAGE-001.6:** Duplicate notifications and repeated imports shall not duplicate step totals. Native accounting shall remain independent of history settings; enabled selected reporting and coverage shall follow [saved usage consistency](workflow-usage-consistency.md).
 
 ### REQ-COSTS-STEP-USAGE-002: Consistent measurements
 
@@ -100,9 +100,11 @@ Source request: [issue 6029](https://github.com/kdlbs/kandev/issues/6029).
 - Explaining why a task returned to a step.
 - Reporting how long a task waited or stayed in a step.
 - Invoices, budgets, alerts and cross-workspace reports.
-- Changes to how usage is accepted, priced or repaired.
+- Changes to native usage acceptance, pricing or repair. Selected display contributions are extended by [saved usage consistency](workflow-usage-consistency.md).
 
 ## Implementation plans
 
 - [Workflow step usage](../../../plans/workflow-step-usage/plan.md)
 - [Workflow step usage: agent time and refreshed views](../../../plans/workflow-step-usage-refresh/plan.md)
+
+- [Workflow usage consistency](../../../plans/workflow-usage-consistency/plan.md)

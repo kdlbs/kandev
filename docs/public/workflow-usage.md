@@ -8,14 +8,14 @@ description: "See the time and estimated cost a task and a workspace spend in ea
 This page is for people who run tasks through workflows. It defines the time and cost that Kandev reports for each workflow step, and the limits of those numbers.
 
 Costs are estimates based on list prices or on what the provider reported. They are not invoices.
-The views work without any plugin and do not depend on the usage history feature toggle.
+The views work without a plugin. With Usage History enabled, they use published saved usage when available. With it disabled, they show agent-reported usage.
 
 ## Where to look
 
 | Question | View |
 | --- | --- |
 | Where is this task spending? | **Usage > Workflow** on the task |
-| What happened on each visit? | **Full breakdown** from that tab |
+| What happened on each visit? | **Full breakdown** from that tab, or **+ > Workflow usage** in the desktop task workbench |
 | Where does the workspace spend? | **Stats > Workflows** |
 
 On a phone, **Usage** is in the task's navigation sheet. The full breakdown opens as a full-height view.
@@ -51,6 +51,16 @@ A **return** is a second or later visit to the same step.
 
 A turn belongs to the step where it started. If the task moves while the turn runs, the turn's tokens and cost stay with the first step, and the agent time is split at the move.
 
+Usage saved by a plugin, such as Session Cost, is a daily amount for one session. It belongs to a step when every turn of that session on that day ran in the same step. If the session worked in more than one step on that day, the amount appears under **Unattributed**. The task total includes it in both cases.
+
+## When an agent and a plugin report the same work
+
+Kandev uses one source for each amount and never adds the two:
+
+- If the agent reported tokens and cost for every finished turn, Kandev uses the agent's amounts.
+- If the agent reported complete tokens but no cost, Kandev uses the agent's tokens and the plugin's cost.
+- If the agent reported zero, nothing, or only some of the turns, Kandev uses the plugin's amounts.
+
 ## Workspace statistics
 
 **Stats > Workflows** adds up the same numbers across the tasks of the selected workspace. Ephemeral and automation tasks are not included.
@@ -75,7 +85,7 @@ Open a task to leave the filters behind and see its full history.
 
 Kandev does not replace a missing value with zero.
 
-- **Unknown** means there is no recorded value, for example cost for a model with no known price.
+- **Unavailable** means there is no recorded cost or token value. **Unknown** means a time or other detail could not be determined.
 - A value followed by **+** is partial: it adds what is known and omits something.
 - **Unattributed** holds work that Kandev cannot place in any step.
 - **Removed step** is a deleted step with no recorded name.

@@ -58,7 +58,11 @@ func (h *TaskHandlers) httpGetTaskWorkflowUsage(c *gin.Context) {
 func (h *TaskHandlers) httpGetTaskSessionUsageTotals(c *gin.Context) {
 	taskID := c.Param("id")
 	sessionID := c.Param("sessionId")
-	totals, err := h.service.GetTaskSessionUsageTotals(c.Request.Context(), taskID, sessionID)
+	read := h.service.GetTaskSessionUsageTotals
+	if c.Query("view") == "display" {
+		read = h.service.GetTaskSessionUsageDisplay
+	}
+	totals, err := read(c.Request.Context(), taskID, sessionID)
 	if err != nil {
 		handleNotFound(c, h.logger, err, "task session not found")
 		return

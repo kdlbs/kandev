@@ -52,6 +52,18 @@ export function WorkflowUsageStatus({ state }: { state: WorkflowUsageState }) {
   return null;
 }
 
+export function WorkflowUsageSource({ usage }: { usage: TaskWorkflowUsage }) {
+  const { t } = useTranslation();
+  if (!usage.usage_pending && usage.usage_source !== "native") return null;
+  return (
+    <p className="text-xs text-muted-foreground" role="status">
+      {usage.usage_pending
+        ? t("task:workflowUsage.updatingSavedUsage")
+        : t("task:workflowUsage.nativeUsageOnly")}
+    </p>
+  );
+}
+
 export function EarlierVisitsNotice({ state }: { state: WorkflowUsageState }) {
   const { t } = useTranslation();
   const hidden = state.data?.hidden_visits ?? 0;
@@ -107,19 +119,18 @@ export function WorkflowUsageSummary({
   return (
     <div className="space-y-3" data-testid="workflow-usage-summary">
       <WorkflowUsageStatus state={state} />
+      {usage && <WorkflowUsageSource usage={usage} />}
       {empty && <EmptyWorkflowUsage />}
-      {usage && !empty && (
-        <>
-          <SummaryBody state={state} usage={usage} />
-          <div className="flex items-center justify-between gap-3 border-t pt-2 text-xs">
-            <span className="text-muted-foreground">{t("task:workflowUsage.listPriceNote")}</span>
-            <button type="button" className={USAGE_LINK_CLASS} onClick={onViewBreakdown}>
-              {t("task:workflowUsage.fullBreakdown")}
-              <IconArrowRight className="size-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        </>
-      )}
+      {usage && !empty && <SummaryBody state={state} usage={usage} />}
+      <div className="flex items-center justify-between gap-3 border-t pt-2 text-xs">
+        <span className="text-muted-foreground">
+          {usage && !empty && t("task:workflowUsage.listPriceNote")}
+        </span>
+        <button type="button" className={USAGE_LINK_CLASS} onClick={onViewBreakdown}>
+          {t("task:workflowUsage.fullBreakdown")}
+          <IconArrowRight className="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 }

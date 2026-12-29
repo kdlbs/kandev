@@ -108,17 +108,22 @@ func (t *Tokens) add(o Tokens) {
 
 // Event is one effective accepted usage contribution, corrections applied.
 type Event struct {
-	TurnID      string
-	SessionID   string
-	ProfileID   string
-	Model       string
-	NativeScope string
-	Stamp       Stamp
-	Tokens      Tokens
-	Cost        int64
-	CostSource  string
-	Estimated   bool
-	OccurredAt  time.Time
+	ID            string
+	TurnID        string
+	SessionID     string
+	ProfileID     string
+	Model         string
+	NativeScope   string
+	Stamp         Stamp
+	Tokens        Tokens
+	Cost          int64
+	CostSource    string
+	Estimated     bool
+	OccurredAt    time.Time
+	TokensAbsent  bool
+	CostAbsent    bool
+	TokensPartial bool
+	CostPartial   bool
 }
 
 // LiveStep is a step that still exists, with its workflow's current owner.
@@ -150,6 +155,7 @@ type Input struct {
 	Children        []Child
 	Pauses          []Pause
 	Events          []Event
+	NativeEvents    []Event
 	Steps           map[string]LiveStep
 	Workflows       map[string]LiveWorkflow
 }

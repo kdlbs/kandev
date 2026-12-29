@@ -124,6 +124,11 @@ func (r *Repository) advanceUsageProjection(ctx context.Context, scope, generati
 		return true, tx.Commit()
 	}
 	done := false
+	var publication *usagePublishedTargets
+	if callback := r.usagePublished.Load(); callback != nil && active == generation {
+		publication = &usagePublishedTargets{callback: *callback, targets: make(map[usagePublishedTarget]struct{})}
+		ctx = context.WithValue(ctx, usagePublicationContextKey{}, publication)
+	}
 	switch {
 	case state == projectionScan:
 		err = r.scanUsageProjectionPageTx(ctx, tx, scope, generation, limit)
@@ -138,7 +143,13 @@ func (r *Repository) advanceUsageProjection(ctx context.Context, scope, generati
 	if err := r.pruneUsageProjectionLogTx(ctx, tx, scope, limit); err != nil {
 		return false, err
 	}
-	return done, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	if publication != nil {
+		publication.notify(ctx)
+	}
+	return done, nil
 }
 
 func (r *Repository) advanceUsageProjectionWorkOrCutoverTx(ctx context.Context, tx *sqlx.Tx, scope, generation, active string, limit int) (bool, error) {

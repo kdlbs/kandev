@@ -61,11 +61,15 @@ func (r *Repository) GetWorkflowUsage(
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	tasks, err := selectWorkflowUsageTasks(ctx, tx, query)
+	publication, err := r.workflowUsagePublication(ctx, tx, query.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
-	aggregate, unreconciled, err := r.foldWorkflowUsage(operationCtx, tx, query, tasks)
+	tasks, err := selectWorkflowUsageTasks(ctx, tx, query, publication)
+	if err != nil {
+		return nil, err
+	}
+	aggregate, unreconciled, err := r.foldWorkflowUsage(operationCtx, tx, query, tasks, publication)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +97,7 @@ func rowContext(driver string, ctx context.Context) context.Context {
 // foldWorkflowUsage also counts the tasks left out because their breakdown does
 // not reconcile with their accepted usage.
 func (r *Repository) foldWorkflowUsage(
-	ctx context.Context, tx *sqlx.Tx, query models.WorkflowUsageQuery, tasks []workflowUsageTask,
+	ctx context.Context, tx *sqlx.Tx, query models.WorkflowUsageQuery, tasks []workflowUsageTask, publication workflowUsagePublication,
 ) (stepusage.Aggregate, int, error) {
 	aggregator := stepusage.NewAggregator(query.Scope)
 	rowCtx := rowContext(tx.DriverName(), ctx)
@@ -113,6 +117,9 @@ func (r *Repository) foldWorkflowUsage(
 		}
 		evidence, err := read(rowCtx, ids)
 		if err != nil {
+			return stepusage.Aggregate{}, 0, err
+		}
+		if err := publication.selectBatch(rowCtx, tx, ids, evidence, query.Scope.Window); err != nil {
 			return stepusage.Aggregate{}, 0, err
 		}
 		unreconciled += foldWorkflowUsageBatch(aggregator, batch, evidence)
@@ -145,13 +152,13 @@ func foldWorkflowUsageBatch(
 // or a closure in range, or an agent interval that overlaps it. The calculator
 // decides what each one contributes.
 func selectWorkflowUsageTasks(
-	ctx context.Context, tx *sqlx.Tx, query models.WorkflowUsageQuery,
+	ctx context.Context, tx *sqlx.Tx, query models.WorkflowUsageQuery, publication workflowUsagePublication,
 ) ([]workflowUsageTask, error) {
 	corrected, err := correctedTaskIDs(ctx, tx, query.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
-	statement, args, err := workflowUsageSelection(tx.DriverName(), query, corrected)
+	statement, args, err := workflowUsageSelection(tx.DriverName(), query, corrected, publication)
 	if err != nil {
 		return nil, fmt.Errorf("build workflow usage selection: %w", err)
 	}
@@ -175,7 +182,7 @@ func selectWorkflowUsageTasks(
 
 // workflowUsageSelection builds the query for the tasks a report reads.
 func workflowUsageSelection(
-	driver string, query models.WorkflowUsageQuery, corrected []string,
+	driver string, query models.WorkflowUsageQuery, corrected []string, publications ...workflowUsagePublication,
 ) (string, []any, error) {
 	var start *time.Time
 	if !query.Scope.Window.From.IsZero() {
@@ -204,6 +211,18 @@ func workflowUsageSelection(
 	if len(corrected) > 0 {
 		probes = append(probes, "t.id IN (?)")
 		args = append(args, corrected)
+	}
+	if len(publications) > 0 && publications[0].generation != "" {
+		p := publications[0]
+		probe := `EXISTS (SELECT 1 FROM usage_canonical_facts f JOIN usage_projection_applied a
+			ON a.scope_id=f.scope_id AND a.generation=f.generation AND a.work_key=f.work_key AND a.build_id=f.build_id
+			WHERE f.scope_id=? AND f.generation=? AND f.task_id=t.id`
+		args = append(args, p.scope, p.generation)
+		if start != nil {
+			probe += ` AND (f.coverage_start>=? OR f.coverage_end>?)`
+			args = append(args, *start, *start)
+		}
+		probes = append(probes, probe+")")
 	}
 	return sqlx.In(`
 		SELECT t.id, t.title, CASE WHEN ? = '' OR EXISTS (

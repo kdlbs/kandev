@@ -7,7 +7,7 @@ export async function getSessionUsageTotals(
   options?: ApiRequestOptions,
 ): Promise<SessionUsageTotals> {
   return fetchJson<SessionUsageTotals>(
-    `/api/v1/tasks/${encodeURIComponent(taskId)}/sessions/${encodeURIComponent(sessionId)}/usage`,
+    `/api/v1/tasks/${encodeURIComponent(taskId)}/sessions/${encodeURIComponent(sessionId)}/usage?view=display`,
     options,
   );
 }

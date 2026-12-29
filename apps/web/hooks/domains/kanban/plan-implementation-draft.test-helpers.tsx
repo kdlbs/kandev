@@ -395,7 +395,7 @@ function setupFetch(unexpected: string[], serverPlanMode: Map<string, boolean>) 
         });
       if (url.includes("/usage/turns?")) return Response.json({ turns: [] });
       if (url.endsWith("/usage/workflow")) return Response.json({ steps: [], visit_count: 0 });
-      if (url.endsWith("/usage"))
+      if (url.endsWith("/usage?view=display"))
         return Response.json({
           scope: "session",
           scope_id: FIRST,

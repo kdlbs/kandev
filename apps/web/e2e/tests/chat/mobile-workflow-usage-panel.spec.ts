@@ -1,4 +1,4 @@
-import { expect, test } from "../../fixtures/test-base";
+import { expect, test } from "./native-workflow-usage-fixture";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
 import { addChildUsageAndPause, seedWorkflowUsageTask } from "./workflow-usage-helpers";
 
@@ -18,7 +18,14 @@ test("shows the full breakdown as a full-height phone view with a Back button", 
     "Phone workflow breakdown",
   );
   addChildUsageAndPause(backend, task);
-  await testPage.goto(`/t/${task.taskId}?panel=workflow-usage`);
+  await testPage.reload();
+  await testPage.getByTestId("app-nav-trigger").tap();
+  await testPage.getByTestId("app-nav-sheet").getByTestId("conversation-usage-trigger").tap();
+  const drawer = testPage.getByTestId("conversation-usage-drawer");
+  await drawer.getByRole("tab", { name: "Workflow" }).tap();
+  await prCapture.screenshot("workflow-usage-phone-drawer");
+  await drawer.getByRole("button", { name: "Full breakdown" }).tap();
+  await expect(drawer).toBeHidden();
 
   const surface = testPage.getByTestId("workflow-usage-surface");
   await expect(surface).toBeVisible({ timeout: 15_000 });

@@ -76,7 +76,7 @@ return specific safe availability guidance instead of falling back to an
 unscoped CLI scan. Use only a matching authorized cached result or a bounded
 target-scoped read in the action deadline. Check the embedded reader's actual
 file access. Exclude global toolbar.Request loads, broad CLI fallback,
-ownership refresh, imports, submissions and scans from toolbar paths. Cancel a
+imports and broad scans from toolbar paths. The planned enabled-only current-target refresh exception is defined in [workflow usage consistency](workflow-usage-consistency.md); it preserves read-only failure and ownership gates. Cancel a
 request-owned read with its caller. Avoid starting another read on every poll:
 bound estimate cache age and size, reuse fresh observations without minting new
 observation times, and refresh stale or explicitly refreshed entries once.

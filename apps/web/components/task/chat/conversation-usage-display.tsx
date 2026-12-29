@@ -107,12 +107,19 @@ function UsageSessionTotals({ usage }: { usage: ConversationUsage }) {
   const { t } = useTranslation();
   const { totals } = usage;
   const incomplete = totals?.coverage_complete === false;
-  const recorded = totals && !(incomplete && totals.event_count === 0);
+  const recorded = totals && !(totals.event_count === 0 && (incomplete || totals.display));
   return (
     <>
       {recorded ? (
         <>
-          <ConversationUsageTiles totals={totals} estimated={hasListPrice(usage)} />
+          <ConversationUsageTiles
+            totals={totals}
+            estimated={
+              totals.display?.source === "selected"
+                ? totals.estimated_event_count > 0
+                : hasListPrice(usage)
+            }
+          />
           <ConversationTokenMix totals={totals} />
         </>
       ) : (
@@ -304,7 +311,7 @@ export function ConversationUsageDisplay({
   const touchDrawer = useTouchDrawer();
   const touch = isMobile || touchDrawer;
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const usage = useConversationUsage(taskId ?? null, sessionId, detailActive);
+  const usage = useConversationUsage(taskId ?? null, sessionId, detailActive, open);
   const showUsage = useHasUsageToShow(taskId, usage, detailActive);
   if (!taskId || !sessionId || !showUsage) return null;
 

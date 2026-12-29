@@ -28,12 +28,16 @@ func (s Sum) IsPartial() bool { return s.Known && (s.Partial || s.Missing) }
 
 // Usage accumulates accepted usage contributions.
 type Usage struct {
-	Tokens      Tokens
-	CostSum     int64
-	Events      int
-	Unpriced    int
-	Estimated   int
-	CostSources map[string]int
+	Tokens       Tokens
+	CostSum      int64
+	Events       int
+	Tokenless    int
+	Costless     int
+	TokenPartial bool
+	CostPartial  bool
+	Unpriced     int
+	Estimated    int
+	CostSources  map[string]int
 	// ModelCost splits CostSum by model.
 	ModelCost map[string]int64
 }
@@ -42,6 +46,15 @@ func (u *Usage) addEvent(e Event) {
 	u.Tokens.add(e.Tokens)
 	u.CostSum += e.Cost
 	u.Events++
+	if e.TokensAbsent {
+		u.Tokenless++
+	}
+	u.TokenPartial = u.TokenPartial || e.TokensPartial
+	if e.CostAbsent {
+		u.Costless++
+		return
+	}
+	u.CostPartial = u.CostPartial || e.CostPartial
 	if e.CostSource == CostSourceUnpriced {
 		u.Unpriced++
 	}
@@ -71,6 +84,10 @@ func (u *Usage) Add(o Usage) {
 	u.Tokens.add(o.Tokens)
 	u.CostSum += o.CostSum
 	u.Events += o.Events
+	u.Tokenless += o.Tokenless
+	u.Costless += o.Costless
+	u.TokenPartial = u.TokenPartial || o.TokenPartial
+	u.CostPartial = u.CostPartial || o.CostPartial
 	u.Unpriced += o.Unpriced
 	u.Estimated += o.Estimated
 	for source, count := range o.CostSources {
@@ -82,13 +99,16 @@ func (u *Usage) Add(o Usage) {
 }
 
 // Cost is unknown when every contribution is unpriced and partial when only
-// some are. No contributions is a measured zero.
+// some are. Without contributions there is no recorded cost.
 func (u Usage) Cost() Sum {
-	if u.Events > 0 && u.Unpriced >= u.Events {
+	if u.Unpriced >= u.Events-u.Costless {
 		return Sum{Missing: true}
 	}
-	return Sum{Value: u.CostSum, Known: true, Partial: u.Unpriced > 0}
+	return Sum{Value: u.CostSum, Known: true, Partial: u.Unpriced > 0 || u.CostPartial}
 }
+
+// HasTokens reports whether a contributing observation includes token evidence.
+func (u Usage) HasTokens() bool { return u.Events > u.Tokenless }
 
 // Measure is one row or visit's measurements.
 type Measure struct {
