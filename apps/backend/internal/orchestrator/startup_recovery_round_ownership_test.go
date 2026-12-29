@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -366,4 +367,18 @@ func TestStartupRetryWaitsForPreviousWorkspace(t *testing.T) {
 			}
 		})
 	}
+}
+
+// @covers AC-PLATFORM-BACKLOG-RESUME-002.7
+func TestManualResumeReturnsPermanentStartupFailure(t *testing.T) {
+	f := newStartupRoundFixture(t, 0)
+	refused := errors.New("the saved branch is gone")
+	f.manager.launchAgentFunc = func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+		return nil, refused
+	}
+
+	_, err := f.service.RecoverSessionWithOptions(context.Background(), roundTestTask, roundTestSession,
+		recoveryActionResume, RecoverSessionOptions{ManualAttempt: true})
+
+	require.Error(t, err, "the caller needs the failure to offer the matching recovery")
 }

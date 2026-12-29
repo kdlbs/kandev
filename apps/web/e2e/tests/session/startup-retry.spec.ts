@@ -55,6 +55,8 @@ test("a stalled resume is retried by the backend and keeps the conversation", as
   await expect(row.getByRole("status")).toContainText("Try 2 of 3", { timeout: 150_000 });
   await expect(row.getByRole("button", { name: "Cancel" })).toBeVisible();
   await expect(page.getByTestId("cancel-agent-button")).toHaveCount(0);
+  // The expired first try is not a failure the user has to read.
+  await expect(page.getByText(/Failed to resume agent/)).toHaveCount(0);
   await expect(row).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(async () => (await primary()).state).toBe("WAITING_FOR_INPUT");
   expect((await nativeId()).session_id).toBe(before);

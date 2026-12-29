@@ -442,6 +442,8 @@ type AgentExecution struct {
 	// suppressBootStatusMessage is set only for silent restart restore, where a
 	// boot status would otherwise create a synthetic completed transcript turn.
 	suppressBootStatusMessage bool
+	// startupRoundAttempt tags the boot message of a retry round launch.
+	startupRoundAttempt bool
 
 	// Buffers for accumulating agent response during a prompt. Each buffer
 	// carries the parent tool call that owns its current segment so fallback
@@ -2142,14 +2144,17 @@ type LaunchRequest struct {
 	// SuppressBootStatusMessage keeps silent restore initialization out of the
 	// transcript without changing the resumed agent startup itself.
 	SuppressBootStatusMessage bool
-	TurnID                    string              // Durable Kandev turn for the initial prompt, when present
-	WorkspacePath             string              // Host path to workspace (original repository path)
-	OriginalWorkspacePath     string              // First agent-visible path for native restore policy
-	TaskDescription           string              // Task description to send via ACP prompt
-	Attachments               []MessageAttachment // Attachments (images/files) for the initial prompt
-	ModelSwitchInput          bool                `json:"-"` // Keep this prompt transient across replacement startup
-	ModelSwitchAttemptID      string              `json:"-"`
-	Env                       map[string]string   // Additional env vars
+	// StartupRoundAttempt marks a launch whose failure an automatic startup
+	// retry round reports itself.
+	StartupRoundAttempt   bool
+	TurnID                string              // Durable Kandev turn for the initial prompt, when present
+	WorkspacePath         string              // Host path to workspace (original repository path)
+	OriginalWorkspacePath string              // First agent-visible path for native restore policy
+	TaskDescription       string              // Task description to send via ACP prompt
+	Attachments           []MessageAttachment // Attachments (images/files) for the initial prompt
+	ModelSwitchInput      bool                `json:"-"` // Keep this prompt transient across replacement startup
+	ModelSwitchAttemptID  string              `json:"-"`
+	Env                   map[string]string   // Additional env vars
 	// StateLayout is the session's persisted native state layout. Known is
 	// false for historical rows whose column predates layout pinning. Persist
 	// records a newly resolved layout before native state may be created.

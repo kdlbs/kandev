@@ -508,6 +508,7 @@ func buildLifecycleLaunchRequest(
 		ExecutionProfileID:            req.AgentProfileID,
 		StartAgent:                    req.StartAgent,
 		SuppressBootStatusMessage:     req.SuppressBootStatusMessage,
+		StartupRoundAttempt:           req.StartupRoundAttempt,
 		TurnID:                        req.TurnID,
 		WorkspacePath:                 workspacePath,
 		OriginalWorkspacePath:         req.OriginalWorkspacePath,

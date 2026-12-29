@@ -2203,6 +2203,7 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 	options ResumeOptions,
 ) (*LaunchAgentRequest, string, executorConfig, *models.TaskEnvironment, *models.ExecutorRunning, error) {
 	req, metadata := newResumeLaunchRequest(task, session, startAgent, options, e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID))
+	req.StartupRoundAttempt = inStartupRecoveryRound(ctx)
 	req.StateLayout = string(session.StateLayout)
 	req.StateLayoutKnown = session.StateLayoutKnown
 	if session.StateLayoutKnown && session.StateLayout != "" && !session.StateLayout.Valid() {

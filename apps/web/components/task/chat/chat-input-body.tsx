@@ -564,7 +564,8 @@ export function ChatInputBody({
   startupRecovery,
   keyboardDocked = false,
 }: ChatInputBodyProps) {
-  const focusHintVisible = useChatFocusHintVisibility(showFocusHint);
+  // The startup recovery row occupies the hint's corner.
+  const focusHintVisible = useChatFocusHintVisibility(showFocusHint && !startupRecovery);
   const drop = useChatInputDrop(addFiles);
   const phone = usePhoneContext(contextAreaProps.allItems, editorAreaProps);
   const compact = phone.context.compact ?? false;

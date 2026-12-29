@@ -20,8 +20,11 @@ import (
 const (
 	startupRecoveryMetadata = "startup_recovery"
 	startupRecoveryBudget   = 3 * time.Minute
-	startupAttemptBudget    = 90 * time.Second
-	startupRecoveryTries    = 3
+	// startupManualWait is how long a manual Resume waits for a failure that
+	// needs the user before it is acknowledged.
+	startupManualWait    = 5 * time.Second
+	startupAttemptBudget = 90 * time.Second
+	startupRecoveryTries = 3
 
 	startupPhaseResuming   = "resuming"
 	startupPhaseRetrying   = "retrying"
@@ -42,7 +45,9 @@ type startupRecoveryStore interface {
 type startupRoundKey struct{}
 
 type startupRecoveryRound struct {
-	userCancelled                              atomic.Bool
+	userCancelled atomic.Bool
+	// refusal is a permanent failure. It is written before done closes.
+	refusal                                    error
 	ordinal                                    atomic.Int32
 	priorState                                 models.TaskSessionState
 	deadline                                   time.Time
@@ -217,7 +222,26 @@ func (s *Service) launchStartupRound(
 		}
 		restored = s.runStartupRound(context.WithValue(roundCtx, startupRoundKey{}, round), store, round, run)
 	}()
+	if manual {
+		return round.awaitManual(ctx)
+	}
 	return round.response(), nil
+}
+
+// awaitManual gives a manual Resume the permanent failure of its round, so the
+// caller can offer the matching recovery. A slower round is acknowledged.
+func (r *startupRecoveryRound) awaitManual(ctx context.Context) (*LaunchSessionResponse, error) {
+	timer := time.NewTimer(startupManualWait)
+	defer timer.Stop()
+	select {
+	case <-r.done:
+		if r.refusal != nil {
+			return nil, r.refusal
+		}
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	return r.response(), nil
 }
 
 // claimStartupRound installs round as the session owner. An open joins the
@@ -441,6 +465,8 @@ func (s *Service) finishStartupRound(
 		next.Phase = startupPhaseFailed
 		if isRetryableStartupFailure(failure) {
 			next.Phase = startupPhaseExhausted
+		} else {
+			round.refusal = failure
 		}
 		next.Retained = errors.Is(failure, context.DeadlineExceeded) && s.startupNativeIdentityRetained(end, round)
 		next.Cause = s.recordStartupFailure(end, round, failure)

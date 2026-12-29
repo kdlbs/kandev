@@ -691,6 +691,9 @@ type LaunchAgentRequest struct {
 	// SuppressBootStatusMessage is set only for silent restart restore so
 	// startup does not create a lifecycle-only transcript turn.
 	SuppressBootStatusMessage bool
+	// StartupRoundAttempt marks a launch whose failure an automatic startup
+	// retry round reports itself.
+	StartupRoundAttempt bool
 	// BeforeAgentStart runs inside the executor before it starts the harness.
 	// It receives the final prompt after handover context is composed.
 	// The callback is never forwarded into the runtime request.
