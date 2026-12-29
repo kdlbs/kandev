@@ -11,12 +11,16 @@ import (
 func (m *Manager) stopWithWorkspace(ctx context.Context, workspace bool) error {
 	m.stopInProgress.Add(1)
 	defer m.stopInProgress.Add(-1)
+	stages := newTeardownStages()
+	defer stages.report(m.logger, "runtime stop stages")
 	if err := m.passthrough.StopAll(ctx); err != nil {
 		return err
 	}
+	stages.mark("passthrough")
 	defer m.closeOpenCodePlugin(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	stages.mark("lock_wait")
 
 	// Stop intentionally serializes the full teardown under m.mu. The shutdown
 	// path closes adapters, stdin, shell sessions, and process groups as one
@@ -27,11 +31,13 @@ func (m *Manager) stopWithWorkspace(ctx context.Context, workspace bool) error {
 	var comparisonStopErr error
 	if workspace {
 		m.stopWorkspaceTrackers()
+		stages.mark("workspace_trackers")
 		var drained bool
 		comparisonStopErr, drained = m.stopComparisonTargetOperations(ctx)
 		if drained {
 			defer m.reopenComparisonTargetOperations()
 		}
+		stages.mark("comparison_operations")
 	}
 
 	grace := m.processExitGrace(ctx)
@@ -39,6 +45,7 @@ func (m *Manager) stopWithWorkspace(ctx context.Context, workspace bool) error {
 		// Retirement must still reap the group and persist its receipt before the request expires.
 		grace = min(grace, processDefaultExitGrace)
 	}
+	defer stages.mark("agent_and_processes")
 	return m.stopAgentProcessLocked(ctx, comparisonStopErr, workspace, grace)
 }
 
@@ -65,13 +72,19 @@ func (m *Manager) stopAgentProcessLocked(ctx context.Context, comparisonStopErr 
 		stopping.Store(true)
 	}
 
+	stages := newTeardownStages()
+	defer stages.report(m.logger, "agent stop stages")
 	auxiliaryStopErr := errors.Join(comparisonStopErr, m.stopWorkspaceProcessesIfRequested(ctx, workspace))
+	stages.mark("workspace_processes")
 	m.captureTurnProcessGroupsBeforeStopLocked()
 	m.captureOpenCodeServers()
 	m.closeAdapterAndStdin()
 	m.killProcessGroupIfRequired()
+	stages.mark("adapter_close")
 	mainStopErr := m.waitForProcessExitWithGrace(ctx, grace)
+	stages.mark("agent_exit")
 	serverErr := m.reapOpenCodeServers(ctx)
+	stages.mark("opencode_servers")
 
 	m.status.Store(StatusStopped)
 	m.logger.Info("stopping agent process - COMPLETE")

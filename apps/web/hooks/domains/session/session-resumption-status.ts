@@ -7,6 +7,7 @@ export type SessionStatus = {
   is_agent_running: boolean;
   is_resumable: boolean;
   needs_resume: boolean;
+  startup_recovery_active?: boolean;
   is_idle_suspended?: boolean;
   auto_resume_allowed?: boolean;
   auto_resume_blocked_reason?: string;

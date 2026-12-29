@@ -501,6 +501,7 @@ func buildLifecycleLaunchRequest(
 		AllowBranchReplacement:        req.AllowBranchReplacement,
 		ForceContextContinuation:      req.ForceContextContinuation,
 		ReplaceNativeConversation:     req.ReplaceNativeConversation,
+		DeliveryJournalSetAsideID:     req.DeliveryJournalSetAsideID,
 		RecoveryAction:                req.RecoveryAction,
 		TaskTitle:                     req.TaskTitle,
 		AgentProfileID:                officeProfileID,

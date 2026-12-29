@@ -844,7 +844,19 @@ func (c *Client) StreamUpdatesFromWithOwner(
 	after uint64,
 	onConnected func(ownerID uint64),
 ) error {
-	attempt, streamCtx, err := c.beginUpdatesStreamDial(ctx)
+	return c.StreamUpdatesFromWithDialContext(ctx, ctx, handler, mcpHandler, onDisconnect, after, onConnected)
+}
+
+// StreamUpdatesFromWithDialContext bounds the pending dial independently of the installed reader.
+func (c *Client) StreamUpdatesFromWithDialContext(
+	ctx, dialParent context.Context,
+	handler func(AgentEvent),
+	mcpHandler MCPHandler,
+	onDisconnect func(err error),
+	after uint64,
+	onConnected func(ownerID uint64),
+) error {
+	attempt, streamCtx, err := c.beginUpdatesStreamDialWithParent(ctx, dialParent)
 	if err != nil {
 		return err
 	}
@@ -859,6 +871,9 @@ func (c *Client) StreamUpdatesFromWithOwner(
 		return c.registerUpdatesStreamDialConn(attempt, conn)
 	})
 	if err != nil {
+		if ctxErr := updatesStreamDialContextError(attempt); ctxErr != nil {
+			err = ctxErr
+		}
 		c.retireUpdatesStreamDial(attempt)
 		return fmt.Errorf("failed to connect to updates stream: %w", err)
 	}

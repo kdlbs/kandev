@@ -27,8 +27,10 @@ Their embedded ordinary buttons still follow the control contract.
 
 ## Phone toolbar and list actions
 
-Below 768px, use a 36px (2.25rem) visible face for routine toolbar and
-list-header actions. Center it inside a single semantic button with a minimum
+Below 768px, use a 36px (2.25rem) visible face for routine toolbar,
+list-header and inline status-row actions, such as a composer recovery bar.
+Size them to their labels; do not stretch an inline action across the row.
+The `phone-action` class in `app/globals.css` implements this. Center it inside a single semantic button with a minimum
 44px target in both axes. At the default scale a single action row occupies
 44px. The 4px above and below the face already contributes to separation.
 Keep the full target inside its container and clear of neighboring targets.

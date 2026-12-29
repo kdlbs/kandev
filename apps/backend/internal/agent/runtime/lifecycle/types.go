@@ -175,6 +175,8 @@ type AgentExecution struct {
 	deliveryBootstrap          atomic.Bool
 	deliveryStartup            atomic.Pointer[deliveryStartupAttempt]
 	deliveryStreamConnectError atomic.Pointer[deliveryStreamFailure]
+	deliveryStartupDialContext context.Context
+	cancelDeliveryStartupDial  context.CancelFunc
 	// DeliveryMode records the recovery protocol selected for this execution.
 	// It is set before an adopted execution is published so admission and stream
 	// replay cannot observe an undiscovered peer as legacy.
@@ -369,7 +371,8 @@ type AgentExecution struct {
 	standaloneInstanceID string // Instance ID in standalone agentctl
 	standalonePort       int    // Port of the standalone execution
 	runtimeEpoch         uint64 // Local agentctl generation that owns this execution
-	standaloneHostPID    int    // Local agentctl process that created this execution
+	resumeWorkspaceStop  *standaloneResumeStop
+	standaloneHostPID    int // Local agentctl process that created this execution
 
 	// IsPassthrough captures the session's mode as decided at session-creation
 	// time (TaskSession.IsPassthrough snapshot). StartAgentProcess uses this
@@ -1175,6 +1178,7 @@ func (e *AgentExecution) beginStartupAttemptWithID(attemptID string) uint64 {
 	e.startupLifecycleMu.Lock()
 	defer e.startupLifecycleMu.Unlock()
 	e.SessionSettingsProjectionPolicy = e.SessionSettingsPolicy
+	e.invalidateDeliveryStartupDialLocked()
 	e.startupAttemptGeneration++
 	e.startupRecoveryStarted = false
 	e.recordStartupAttemptIDLocked(e.startupAttemptGeneration, attemptID)
@@ -1221,6 +1225,7 @@ func (e *AgentExecution) beginStartupAttemptPreservingIdentity() uint64 {
 	if attemptID == "" {
 		attemptID = e.ResumeAttemptID
 	}
+	e.invalidateDeliveryStartupDialLocked()
 	e.startupAttemptGeneration++
 	e.startupRecoveryStarted = false
 	e.recordStartupAttemptIDLocked(e.startupAttemptGeneration, attemptID)
@@ -1266,6 +1271,7 @@ func (e *AgentExecution) beginStartupRecoveryWithCancel(cancel context.CancelCau
 	}
 	e.startupRecoveryStarted = true
 	e.startupRecoveryCancel = cancel
+	e.invalidateDeliveryStartupDialLocked()
 	e.startupAttemptGeneration++
 	currentAttemptID := e.startupAttemptIDs[e.startupAttemptGeneration-1]
 	e.recordStartupAttemptIDLocked(e.startupAttemptGeneration, currentAttemptID)
@@ -1370,6 +1376,7 @@ func (e *AgentExecution) restoreSessionSettingsSource(
 	defer e.startupCallbackMu.Unlock()
 	e.startupLifecycleMu.Lock()
 	defer e.startupLifecycleMu.Unlock()
+	e.invalidateDeliveryStartupDialLocked()
 	e.startupAttemptGeneration = sourceGeneration
 	e.startupAttemptIDs = nil
 	e.startupRecoveryStarted = false
@@ -2203,7 +2210,10 @@ type LaunchRequest struct {
 
 	// Durable delivery identity is resolved by the orchestrator from the
 	// persisted session incarnation and harness generation.
-	DeliveryStreamID            string
+	DeliveryStreamID string
+	// DeliveryJournalSetAsideID is set only by an explicit recovery of a
+	// damaged delivery journal.
+	DeliveryJournalSetAsideID   string
 	DeliveryIncarnationID       string
 	DeliveryHarnessGeneration   uint64
 	InitialDeliverySubmissionID string

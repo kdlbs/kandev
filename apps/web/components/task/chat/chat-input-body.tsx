@@ -472,6 +472,7 @@ export type ChatInputBodyProps = {
   contextAreaProps: ChatInputContextAreaProps;
   editorAreaProps: ChatInputEditorAreaProps;
   promptResultRecovery?: React.ReactNode;
+  startupRecovery?: React.ReactNode;
 };
 
 function PromptResultRecoveryArea({ children }: { children?: React.ReactNode }) {
@@ -560,6 +561,7 @@ export function ChatInputBody({
   contextAreaProps,
   editorAreaProps,
   promptResultRecovery,
+  startupRecovery,
   keyboardDocked = false,
 }: ChatInputBodyProps) {
   const focusHintVisible = useChatFocusHintVisibility(showFocusHint);
@@ -602,6 +604,7 @@ export function ChatInputBody({
         onDragLeave={drop.handleDragLeave}
         onDrop={drop.handleDrop}
       >
+        {startupRecovery}
         <ChatInputFocusHint visible={focusHintVisible} />
         <ChatInputContextArea {...contextAreaProps} {...phone.context} />
         <div

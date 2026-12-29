@@ -4,6 +4,7 @@ import type { TaskRepository } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import { isTaskLaunchErrorVisibleForSession } from "@/components/task/chat/types";
 import { selectSessionRecoveryError } from "@/lib/session-recovery-presentation";
+import { useStartupRecoveryBar } from "@/components/task/chat/startup-recovery-bar";
 import { SessionBootstrapRecoveryCard } from "@/components/task/chat/session-bootstrap-recovery-card";
 import { isTypedTaskLaunchError, TaskLaunchErrorEntry } from "./task-launch-error-entry";
 import { useTaskLaunchErrorContext } from "@/components/task/task-launch-error-context";
@@ -27,6 +28,8 @@ export function TaskChatLaunchError({
   repositories,
 }: TaskChatLaunchErrorProps) {
   const launchErrorContext = useTaskLaunchErrorContext();
+  const startupRecovery = useStartupRecoveryBar(sessionId ?? null, sessionMetadata);
+  if (startupRecovery) return null;
   const candidate = statusSummary?.active_error;
   const bootstrapError = selectSessionRecoveryError(candidate, sessionId, sessionMetadata);
   if (bootstrapError && sessionId) {

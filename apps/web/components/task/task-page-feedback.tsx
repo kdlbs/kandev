@@ -5,6 +5,7 @@ import {
   getSessionRecoveryRetry,
   SessionRecoveryFeedback,
 } from "@/components/task/ensure-session-error";
+import { useStartupRecoveryBar } from "@/components/task/chat/startup-recovery-bar";
 import { SessionBootstrapRecoveryCard } from "@/components/task/chat/session-bootstrap-recovery-card";
 import type { useSessionResumption } from "@/hooks/domains/session/use-session-resumption";
 import type { TaskStatusSummaryActiveError } from "@/lib/types/task-status-summary";
@@ -74,6 +75,8 @@ export function TaskPageRecoveryFeedback({
   workspaceId: string | null;
   isPassthrough: boolean;
 }) {
+  const startupRecovery = useStartupRecoveryBar(sessionId);
+  if (startupRecovery && !isPassthrough) return null;
   const feedback = spriteFeedbackKind(resumption, sessionId, bootstrapRecoveryError);
   if (feedback && feedback !== "unknown") return null;
   if (feedback) return <SpriteFeedback resumption={resumption} />;

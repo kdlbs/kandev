@@ -1837,6 +1837,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		WorkspacePath:                    reqWithWorktree.WorkspacePath,
 		OriginalWorkspacePath:            reqWithWorktree.OriginalWorkspacePath,
 		DeliveryStreamID:                 reqWithWorktree.DeliveryStreamID,
+		DeliveryJournalSetAsideID:        reqWithWorktree.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:            reqWithWorktree.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        reqWithWorktree.DeliveryHarnessGeneration,
 		CopilotNativeSessionEvents:       m.copilotNativeLaunchAllowed(rt, agentConfig.ID(), reqWithWorktree.DeliveryStreamID),

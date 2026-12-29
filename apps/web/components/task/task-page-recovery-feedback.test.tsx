@@ -3,6 +3,9 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { SessionRecoveryFeedback } from "./ensure-session-error";
 import { TaskPageRecoveryFeedback } from "./task-page-feedback";
 
+vi.mock("@/components/task/chat/startup-recovery-bar", () => ({
+  useStartupRecoveryBar: () => false,
+}));
 vi.mock("@/components/task/chat/session-bootstrap-recovery-card", () => ({
   SessionBootstrapRecoveryCard: () => <div data-testid="bootstrap-recovery-card" />,
 }));

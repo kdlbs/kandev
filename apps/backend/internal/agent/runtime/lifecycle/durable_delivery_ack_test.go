@@ -73,3 +73,28 @@ func TestDurableDeliveryAckWorkerRetriesHighestCursor(t *testing.T) {
 		t.Fatalf("ACK calls = %v, want a retry ending at %d", calls, durableDeliveryAckBatchSize)
 	}
 }
+
+func TestDeliveryAckStallSignal(t *testing.T) {
+	w := newDurableDeliveryAckWorker(nil)
+	t.Cleanup(w.cancel)
+	w.schedule(10, true)
+	started := w.pendingSince
+	if _, stalled, suppressed := w.failureLog(started.Add(durableDeliveryAckStallTime - time.Second)); stalled || suppressed {
+		t.Fatal("warning was suppressed before the stall interval")
+	}
+	w.schedule(11, true)
+	if _, stalled, suppressed := w.failureLog(started.Add(durableDeliveryAckStallTime)); !stalled || suppressed {
+		t.Fatal("new target postponed the stall error")
+	}
+	if _, _, suppressed := w.failureLog(started.Add(2 * durableDeliveryAckStallTime)); !suppressed {
+		t.Fatal("same stall was reported again")
+	}
+	w.recordProgress(10)
+	if _, stalled, suppressed := w.failureLog(w.pendingSince.Add(durableDeliveryAckStallTime)); !stalled || suppressed {
+		t.Fatal("verified progress did not rearm the stall error")
+	}
+	w.cancel()
+	if _, _, suppressed := w.failureLog(time.Now()); !suppressed {
+		t.Fatal("retired worker emitted a warning")
+	}
+}
