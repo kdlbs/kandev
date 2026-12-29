@@ -671,6 +671,27 @@ describe("task PR draft state", () => {
   );
 });
 
+describe("task PR draft fallback", () => {
+  it("treats mergeable_state draft as a draft when is_draft is missing", () => {
+    const state = makeState({
+      repositoriesByWorkspace: { [WORKSPACE_ID]: [makeRepository()] },
+      taskPRs: [
+        makeTaskPR({
+          github_host: PUBLIC_HOST,
+          state: "open",
+          is_draft: undefined,
+          mergeable_state: "draft",
+          pr_title: "Legacy draft",
+        }),
+      ],
+    });
+    renderMessage("assistant", `[Core](${CORE_URL})`, { initialState: state });
+    const card = screen.getByTestId(CARD);
+    expect(iconClassesOf(card)).toContain(NEUTRAL_COLOR);
+    expect(details().getByTestId(CARD_STATE).textContent).toBe("Draft");
+  });
+});
+
 describe("provider metadata fallback", () => {
   it("does not repeat provider lookups while message text streams", async () => {
     fetchPRInfoMock.mockResolvedValue({

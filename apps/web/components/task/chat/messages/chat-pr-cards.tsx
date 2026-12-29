@@ -86,12 +86,19 @@ function mapTaskPRsByIdentity(
   return byIdentity;
 }
 
+// Matches isPRDraft: a boolean flag wins, and mergeable_state covers payloads
+// that predate is_draft. Unknown stays undefined so the lookup can fill it.
+function taskPRDraft(pr: TaskPR): boolean | undefined {
+  if (typeof pr.is_draft === "boolean") return pr.is_draft;
+  return pr.mergeable_state === "draft" ? true : undefined;
+}
+
 function taskPRMetadata(pr: TaskPR): ChatPRCardMetadata {
   const checksState = getDisplayChecksState(pr) || pr.checks_state || undefined;
   return {
     title: pr.pr_title?.trim() || undefined,
     state: pr.state || undefined,
-    draft: typeof pr.is_draft === "boolean" ? pr.is_draft : undefined,
+    draft: taskPRDraft(pr),
     checksState,
   };
 }
