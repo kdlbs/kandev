@@ -65,7 +65,12 @@ Fixed, both   [* 2 Sonnet 5.6] [3 6.2 Sol] [1 6 Luna (active)]
 {
   "version": 1,
   "inputs": [
-    "apps/web/components/task/task-select-helpers-reload.test.ts",
+    "apps/web/lib/ssr/session-page-state-remembered-session.test.ts",
+    "apps/web/lib/state/slices/kanban/types.ts",
+    "apps/web/lib/ssr/session-page-state.test.ts",
+    "apps/web/components/task/task-select-races.test.ts",
+    "apps/web/components/task/task-select-review-races.test.ts",
+    "apps/web/components/task/task-select-helpers-session-selection.test.ts",
     "apps/web/lib/local-storage.ts",
     "apps/web/lib/state/slices/kanban/kanban-slice.ts",
     "apps/web/components/task/task-select-helpers.ts",
@@ -159,7 +164,7 @@ user returns. The reload step in both journeys exposes it.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run lib/local-storage.test.ts lib/state/slices/kanban/kanban-slice.test.ts components/task/task-select-helpers.test.ts components/task/task-select-helpers-default-session.test.ts components/task/task-select-helpers-archived.test.ts components/task/mobile/session-task-switcher-sheet-hooks.test.ts components/task/mobile/session-task-switcher-sheet-archived-selection.test.ts components/kanban-with-preview.session-ownership.test.tsx lib/routing/client-router.test.ts lib/state/layout-manager/merger.test.ts lib/state/workflow-session-focus.test.ts src/task-detail-route-session-selection.test.tsx src/task-detail-route-explicit-selection.test.tsx)
+(cd apps/web && pnpm exec vitest run lib/local-storage.test.ts lib/state/slices/kanban/kanban-slice.test.ts components/task/task-select-helpers.test.ts components/task/task-select-helpers-session-selection.test.ts components/task/task-select-helpers-default-session.test.ts components/task/task-select-helpers-archived.test.ts components/task/mobile/session-task-switcher-sheet-hooks.test.ts components/task/mobile/session-task-switcher-sheet-archived-selection.test.ts components/kanban-with-preview.session-ownership.test.tsx lib/routing/client-router.test.ts lib/state/layout-manager/merger.test.ts lib/state/workflow-session-focus.test.ts src/task-detail-route-session-selection.test.tsx src/task-detail-route-explicit-selection.test.tsx)
 (cd apps/web && pnpm exec oxlint --deny-warnings lib/local-storage.ts lib/state/slices/kanban/kanban-slice.ts components/task/task-select-helpers.ts components/task/mobile/session-task-switcher-sheet-selection.ts src/task-detail-route.tsx src/task-route-projection.ts lib/ssr/session-page-state.ts)
 (cd apps/web && pnpm run typecheck)
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/session/multi-session-ux.spec.ts
@@ -192,7 +197,7 @@ git diff --check
 - `apps/web/lib/local-storage.test.ts`
 - `apps/web/lib/state/slices/kanban/kanban-slice.test.ts`
 - `apps/web/components/task/task-select-helpers.test.ts`
-- `apps/web/components/task/task-select-helpers-reload.test.ts`
+- `apps/web/components/task/task-select-helpers-session-selection.test.ts`
 - `apps/web/components/task/task-select-helpers-default-session.test.ts`
 - `apps/web/components/task/task-select-helpers-archived.test.ts`
 - `apps/web/components/task/mobile/session-task-switcher-sheet-hooks.test.ts`
@@ -227,28 +232,28 @@ git diff --check
   {
     "id": "focus-selection",
     "attempt": 1,
-    "revision": "1373a115a3 plus uncommitted inputs",
-    "digest": "74894f9192cf8687e80d994b07194a775ad82cdc8c4cfb12cfebe7406cd81797",
-    "observed": "The 517-test recheck passed the stored-session selection suites: the stored session is used on every entry path, explicit links win, unlisted IDs fall back, and automatic selection is not stored. The reload cases moved to task-select-helpers-reload.test.ts and passed.",
+    "revision": "502337021f plus uncommitted inputs",
+    "digest": "38d6a7bfa0fafeb970eaabf41e6e461ee28db3e3c6f2e7115cee1bb4ea503b8c",
+    "observed": "The full web Vitest run on the final tree included these suites and they passed: the stored session is used on every entry path, explicit links win, unlisted IDs fall back, automatic selection is not stored, and a deliberate pick during a list load survives. The reload cases live in task-select-helpers-session-selection.test.ts.",
     "evidence": [
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/unit-recheck.log"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/verify-test-web-stub3000-clean.log"
     ],
     "sha256": {
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/unit-recheck.log": "8a690e96d777b762e0865ed68b84fdfa3e28d4fe281db4c85d02c2cd09d5f020"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/verify-test-web-stub3000-clean.log": "7f9b4d8d3b640839f8888af0dd2c76bdaf993e2e195979d017e4724fe0df089b"
     },
     "verdict": "pass"
   },
   {
     "id": "return-journey",
     "attempt": 1,
-    "revision": "1373a115a3 plus uncommitted inputs",
-    "digest": "74894f9192cf8687e80d994b07194a775ad82cdc8c4cfb12cfebe7406cd81797",
-    "observed": "The desktop return journey passed in the recheck run: the focused session and tab order returned after a task switch and after a reload elsewhere, and Plan stayed selected.",
+    "revision": "502337021f plus uncommitted inputs",
+    "digest": "38d6a7bfa0fafeb970eaabf41e6e461ee28db3e3c6f2e7115cee1bb4ea503b8c",
+    "observed": "The desktop return journey passed on the final code: the focused session and tab order returned after a task switch and after a reload elsewhere, and Plan stayed selected.",
     "evidence": [
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/desktop-recheck.log"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/desktop-final2.log"
     ],
     "sha256": {
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/desktop-recheck.log": "24812dadaa89151faad574e98cdde48ae4536d8c39b9d7f22756ee932602b317",
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/desktop-final2.log": "169306953f32d77b07a2c0bf87519a3ee1dcc3acf497bae4fb17be274b3f293d",
       "/home/worker/.cache/kdev-control/runs/stable-session-tabs/returned.png": "dbbe1d5c27afd430dfc5a66b4c9c4df416fb208dd288b6035470b4569fba1d0b",
       "/home/worker/.cache/kdev-control/runs/stable-session-tabs/returned-after-reload.png": "96c2aab73b2f1a068c6cba298eafb01085bc2557246abd138256a77b0fdca45a",
       "/home/worker/.cache/kdev-control/runs/stable-session-tabs/plan-selected.png": "a3f1b0cd922d17227994f536a7b1ff040e79d8f1538ecbd0c29cbb67648d19a2"
@@ -281,14 +286,14 @@ git diff --check
   {
     "id": "phone-return",
     "attempt": 1,
-    "revision": "1373a115a3 plus uncommitted inputs",
-    "digest": "74894f9192cf8687e80d994b07194a775ad82cdc8c4cfb12cfebe7406cd81797",
-    "observed": "The phone last-focused spec passed in the recheck run: after a reload on another task, returning opened session 2, the last one chosen.",
+    "revision": "502337021f plus uncommitted inputs",
+    "digest": "38d6a7bfa0fafeb970eaabf41e6e461ee28db3e3c6f2e7115cee1bb4ea503b8c",
+    "observed": "The phone last-focused spec passed on the final code: after a reload on another task, returning opened session 2, the last one chosen.",
     "evidence": [
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/phone-recheck.log"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/phone-final2.log"
     ],
     "sha256": {
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/phone-recheck.log": "6f1ea3a9f258ba2a3f6c670a7b8b257365b431bd85f726709de271b059b0cfda",
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/phone-final2.log": "35f519bc53f8ccc8f6ed0057f86d3219ce82aa70877fa046a6a08bc4b0f4c198",
       "/home/worker/.cache/kdev-control/runs/stable-session-tabs/phone-returned.png": "cfc5bb057563d26c78416a663efdadd07da58ddeaf8a87d619eee24937a38749"
     },
     "verdict": "pass",

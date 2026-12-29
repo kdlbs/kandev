@@ -37,7 +37,7 @@ that hold several of them in full.
 
 - Saved order and split placement survive with equal and different outgoing tab counts.
 - New sessions are appended. Deleted, foreign and hidden sessions stay absent.
-- An unloaded session list does not close saved tabs.
+- With an unloaded session list, saved tabs whose membership is unknown stay open; tabs known to belong to another task are removed.
 
 ## ASCII UI preview
 
@@ -103,8 +103,10 @@ Fixed, both   [* 2 Sonnet 5.6] [3 6.2 Sol] [1 6 Luna (active)]
 
 ## Verification
 
-The likeliest failure is fixing one switch path only. Equal tab counts exercise the
-fast path and different counts the slow one. Task 03 owns the browser journey.
+The likeliest failure is fixing one switch path only. Saved layouts with several
+Agent tabs use the slow path for any outgoing count. The fast path with one saved
+session tab is covered in `dockview-env-switch.test.ts`, which stays in the command
+list. Task 03 owns the browser journey.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
@@ -148,28 +150,28 @@ None
   {
     "id": "order-restore",
     "attempt": 1,
-    "revision": "1373a115a3 plus uncommitted inputs",
-    "digest": "7db2de9d00abfaebf539786da194add7b032218912cfa6cc86728db1543ae73c",
-    "observed": "Dockview environment-switch and session-order tests passed in the 517-test recheck, covering saved order and split placement with equal and different outgoing tab counts.",
+    "revision": "502337021f plus uncommitted inputs",
+    "digest": "099c79a2656d6e87dccf9202ad855495da93f191471ce4b5076ff15ea9fa9d1a",
+    "observed": "The full web Vitest run on the final tree included these suites and they passed, covering saved order and split placement for several saved Agent tabs (slow path) and one saved session tab (fast path).",
     "evidence": [
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/unit-recheck.log"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/verify-test-web-stub3000-clean.log"
     ],
     "sha256": {
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/unit-recheck.log": "8a690e96d777b762e0865ed68b84fdfa3e28d4fe281db4c85d02c2cd09d5f020"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/verify-test-web-stub3000-clean.log": "7f9b4d8d3b640839f8888af0dd2c76bdaf993e2e195979d017e4724fe0df089b"
     },
     "verdict": "pass"
   },
   {
     "id": "order-membership",
     "attempt": 1,
-    "revision": "1373a115a3 plus uncommitted inputs",
-    "digest": "7db2de9d00abfaebf539786da194add7b032218912cfa6cc86728db1543ae73c",
-    "observed": "In the same recheck run, new sessions are appended, deleted, foreign and hidden ones stay absent, and an unloaded list closes no saved tab.",
+    "revision": "502337021f plus uncommitted inputs",
+    "digest": "099c79a2656d6e87dccf9202ad855495da93f191471ce4b5076ff15ea9fa9d1a",
+    "observed": "In the same run, new sessions are appended, deleted, foreign and hidden ones stay absent, and an unloaded list keeps saved tabs whose membership is unknown while tabs known to belong to another task are removed.",
     "evidence": [
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/unit-recheck.log"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/verify-test-web-stub3000-clean.log"
     ],
     "sha256": {
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/unit-recheck.log": "8a690e96d777b762e0865ed68b84fdfa3e28d4fe281db4c85d02c2cd09d5f020"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/verify-test-web-stub3000-clean.log": "7f9b4d8d3b640839f8888af0dd2c76bdaf993e2e195979d017e4724fe0df089b"
     },
     "verdict": "pass"
   }

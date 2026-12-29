@@ -523,7 +523,8 @@ function useTaskDetailRouteFetch(args: TaskDetailRouteFetchArgs) {
     ) {
       return;
     }
-    if (routeDataMatchesSelection(routeInitialData, taskId, sessionId)) {
+    // Without a URL session, boot data is admitted only when it is the remembered session.
+    if (routeDataMatchesSelection(routeInitialData, taskId, sessionId ?? lastFocusedSessionId)) {
       const loadedState: TaskDetailRouteState = {
         routeKey,
         status: "loaded",

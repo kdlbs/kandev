@@ -49,6 +49,7 @@ function makeKanbanStore(args: {
       activeSessionId: args.activeSessionId,
       lastSessionByTaskId: args.lastSessionByTaskId ?? {},
     },
+    taskRemoval: { navigationRevision: 0 },
     taskPRs: { byTaskId: {} as Record<string, unknown[]> },
     environmentIdBySessionId: args.envIds,
     taskSessions: { items },
@@ -114,12 +115,16 @@ describe("selectTaskWithLayout after a page reload", () => {
   });
 
   it.each([
-    ["was deleted", async () => listed],
-    ["cannot be confirmed", async () => Promise.reject(new Error("offline"))],
-  ])("falls back to the primary when the stored session %s", async (_case, load) => {
+    ["was deleted", async () => listed, [TASK_ID, PRIMARY, null]],
+    [
+      "cannot be confirmed",
+      async () => Promise.reject(new Error("offline")),
+      [TASK_ID, PRIMARY, null, { remember: false }],
+    ],
+  ])("falls back to the primary when the stored session %s", async (_case, load, call) => {
     setStoredLastSession(TASK_ID, "deleted-session");
     const switchToSession = await selectAfterReload(load);
-    expect(switchToSession.mock.calls).toEqual([[TASK_ID, PRIMARY, null]]);
+    expect(switchToSession.mock.calls).toEqual([call]);
   });
 
   it("lets a pending action choose its owner over the stored session", async () => {
@@ -129,5 +134,36 @@ describe("selectTaskWithLayout after a page reload", () => {
       taskPendingAction: "clarification",
     });
     expect(switchToSession.mock.calls).toEqual([[TASK_ID, SECONDARY, null]]);
+  });
+});
+
+describe("selectTaskWithLayout while the session list loads", () => {
+  it("keeps a session the user picked while the list was loading", async () => {
+    let finishLoad!: (sessions: TaskSession[]) => void;
+    const pendingList = new Promise<TaskSession[]>((resolve) => {
+      finishLoad = resolve;
+    });
+    const switchToSession = vi.fn();
+    const store = makeKanbanStore({ activeSessionId: PRIMARY, envIds: {} });
+    selectTaskWithLayout({
+      taskId: TASK_ID,
+      task: { primarySessionId: PRIMARY },
+      store,
+      switchToSession,
+      loadTaskSessionsForTask: vi.fn(() => pendingList),
+      setActiveTask: vi.fn(),
+      setPreparingTaskId: vi.fn(),
+    });
+    // What setActiveSession does: select the session and advance the navigation revision.
+    (store.getState().tasks as { activeSessionId: string | null }).activeSessionId = SECONDARY;
+    store.getState().taskRemoval.navigationRevision += 1;
+
+    finishLoad([
+      { id: PRIMARY, task_id: TASK_ID, is_primary: true } as TaskSession,
+      { id: SECONDARY, task_id: TASK_ID } as TaskSession,
+    ]);
+    await flushTaskSelection();
+
+    expect(switchToSession).not.toHaveBeenCalled();
   });
 });

@@ -401,6 +401,15 @@ describe("TaskDetailRoute last focused session", () => {
     expect(await openedSession()).toBe("session-2");
   });
 
+  it("does not let a primary boot payload hide the stored session", async () => {
+    mocks.readTaskNavigationIdentity.mockResolvedValue(identityWithSecondary());
+    renderTaskRoute(
+      <TaskDetailRoute taskId={TASK_TWO_ID} initialData={makeFetchedData(TASK_TWO_ID)} />,
+    );
+    await waitFor(() => expect(mocks.fetchTaskNavigationEnrichment).toHaveBeenCalled());
+    expect(mocks.fetchTaskNavigationEnrichment.mock.calls[0][1]).toBe("secondary");
+  });
+
   it("does not trust the stored session while the list is unavailable", async () => {
     const identity = makeNavigationIdentity(TASK_TWO_ID, false);
     mocks.readTaskNavigationIdentity.mockResolvedValue({

@@ -29,6 +29,7 @@ export type SwitchToSessionFn = (
   taskId: string,
   sessionId: string,
   oldSessionId: string | null | undefined,
+  options?: { remember?: boolean },
 ) => void;
 
 type TaskSessionLoader = (
@@ -188,9 +189,9 @@ export function resolvePreferredSessionId(args: {
 
 export function buildSwitchToSession(
   store: StoreApi<AppState>,
-  setActiveSession: (taskId: string, sessionId: string) => void,
+  setActiveSession: (taskId: string, sessionId: string, options?: { remember?: boolean }) => void,
 ): SwitchToSessionFn {
-  return (taskId, sessionId, oldSessionId) => {
+  return (taskId, sessionId, oldSessionId, options) => {
     const state = store.getState();
     const oldEnvId = oldSessionId ? (state.environmentIdBySessionId[oldSessionId] ?? null) : null;
     const newEnvId = state.environmentIdBySessionId[sessionId] ?? null;
@@ -204,7 +205,8 @@ export function buildSwitchToSession(
         path: newEnvId ? "performLayoutSwitch" : "releaseToDefault",
       });
     }
-    setActiveSession(taskId, sessionId);
+    if (options) setActiveSession(taskId, sessionId, options);
+    else setActiveSession(taskId, sessionId);
     if (newEnvId) {
       performLayoutSwitch(oldEnvId, newEnvId, sessionId, getTaskSessionIds(state, taskId), {
         sessionListRestoreState: {
@@ -451,10 +453,14 @@ function selectTaskWithPrimarySession(runtime: TaskSelectionRuntime): void {
     navigateToTask(taskId, targetSessionId === task.primarySessionId ? undefined : targetSessionId);
     return;
   }
+  // A deliberate session selection advances the navigation revision; replacing the old session does not.
+  const navigationRevision = store.getState().taskRemoval.navigationRevision;
+  const superseded = () => store.getState().taskRemoval.navigationRevision !== navigationRevision;
   void loadTaskSessionsForSelection(params, !!taskPendingAction)
     .then((sessions) => {
       if (selectionGuard.wasSuperseded()) return;
       if (pendingOwnerHandled()) return;
+      if (superseded()) return;
       const currentOldSessionId = store.getState().tasks.activeSessionId;
       const resolvedSessionId = resolveTaskSessionId({
         sessions,
@@ -472,8 +478,11 @@ function selectTaskWithPrimarySession(runtime: TaskSelectionRuntime): void {
       if (isAbortError(error)) return;
       if (selectionGuard.wasSuperseded()) return;
       if (pendingOwnerHandled()) return;
+      if (superseded()) return;
       if (taskPendingAction) return openWithoutSession();
-      switchToSession(taskId, targetSessionId, store.getState().tasks.activeSessionId);
+      switchToSession(taskId, targetSessionId, store.getState().tasks.activeSessionId, {
+        remember: false,
+      });
       navigateToTask(
         taskId,
         targetSessionId === task.primarySessionId ? undefined : targetSessionId,

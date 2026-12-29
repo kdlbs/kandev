@@ -65,6 +65,8 @@ UI-02: Phone Sessions drawer, same task
   "version": 1,
   "deleted": ["apps/web/components/task/use-named-session-titles.ts"],
   "inputs": [
+    "apps/backend/internal/task/repository/sqlite/session_summary_model.go",
+    "apps/backend/internal/task/repository/sqlite/session_summary_model_cases_test.go",
     "apps/web/components/task/session-tab-title.ts",
     "apps/web/components/task/use-session-titles.ts",
     "apps/web/components/task/session-reopen-menu.tsx",
@@ -180,30 +182,32 @@ None
   {
     "id": "label-selection",
     "attempt": 1,
-    "revision": "1373a115a3 plus uncommitted inputs",
-    "digest": "8e51ea78b56ef9231dfff6139eef4e50c3a99284d5dc1a640ee1aef115db2cd6",
-    "observed": "517 tests passed across 37 affected suites, including the persisted-model label cases in session-tab-title, preview-session-tabs, session-reopen-menu and the phone list.",
+    "revision": "502337021f plus uncommitted inputs",
+    "digest": "a300321fd032c0ca1bec5d66862339e0f6fe12eeffc5af0464ba343e00e4ede9",
+    "observed": "The full web Vitest run on the final tree passed 36,984 tests in 3,953 files, including the persisted-model label cases in session-tab-title, preview-session-tabs, session-reopen-menu and the phone list. Four tests in two files failed outside these areas: three in lib/http-git-server.test.ts need Docker socket access, and one in app/stats/workflow-usage-format.test.ts is inherited from main. The SQLite session-summary label cases passed, including a model known only from config options.",
     "evidence": [
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/unit-recheck.log"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/verify-test-web-stub3000-clean.log",
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/backend-summary.log"
     ],
     "sha256": {
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/unit-recheck.log": "8a690e96d777b762e0865ed68b84fdfa3e28d4fe281db4c85d02c2cd09d5f020"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/verify-test-web-stub3000-clean.log": "7f9b4d8d3b640839f8888af0dd2c76bdaf993e2e195979d017e4724fe0df089b",
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/backend-summary.log": "7786f16db226fb8ce9f6c177d512efa4b432eaff1b456de6da5e5748d878060b"
     },
     "verdict": "pass"
   },
   {
     "id": "label-first-focus",
     "attempt": 1,
-    "revision": "1373a115a3 plus uncommitted inputs",
-    "digest": "8e51ea78b56ef9231dfff6139eef4e50c3a99284d5dc1a640ee1aef115db2cd6",
-    "observed": "Desktop tab-rename and preview specs passed 25 of 25 in the recheck run; the phone unicode and unopened-row spec passed 3 of 3. The unopened tab read Mock Smart before and after first focus.",
+    "revision": "502337021f plus uncommitted inputs",
+    "digest": "a300321fd032c0ca1bec5d66862339e0f6fe12eeffc5af0464ba343e00e4ede9",
+    "observed": "Desktop tab-rename, preview and multi-session specs passed 25 of 25 on the final code; the phone unicode and unopened-row spec passed 3 of 3. The unopened tab read Mock Smart before and after first focus.",
     "evidence": [
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/desktop-recheck.log",
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/phone-recheck.log"
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/desktop-final2.log",
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/phone-final2.log"
     ],
     "sha256": {
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/desktop-recheck.log": "24812dadaa89151faad574e98cdde48ae4536d8c39b9d7f22756ee932602b317",
-      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/phone-recheck.log": "6f1ea3a9f258ba2a3f6c670a7b8b257365b431bd85f726709de271b059b0cfda",
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/desktop-final2.log": "169306953f32d77b07a2c0bf87519a3ee1dcc3acf497bae4fb17be274b3f293d",
+      "/home/worker/.cache/kdev-control/runs/stable-session-tabs/phone-final2.log": "35f519bc53f8ccc8f6ed0057f86d3219ce82aa70877fa046a6a08bc4b0f4c198",
       "/home/worker/.cache/kdev-control/runs/stable-session-tabs/unopened.png": "406bfab75d94d797cca38b0fe649cef2beb3084423fa52b32a3fd5eb6c80d260",
       "/home/worker/.cache/kdev-control/runs/stable-session-tabs/focused.png": "a48d4292a81ac931a05def170f281e9e0637d65829342785f4b202132e3e65a8",
       "/home/worker/.cache/kdev-control/runs/stable-session-tabs/preview.png": "c9b11116f30d2ebb8e58b7e846d172790bc7e948a421529f6890fac19ee461a0",

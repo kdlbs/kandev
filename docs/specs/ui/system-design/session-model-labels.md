@@ -27,8 +27,10 @@ readable label using the existing options.
 When any session, named or unnamed, has no in-memory model entry, reconstruct
 one from its persisted session metadata with the policy-aware
 `buildSessionModelsState`. The task session list already carries the current
-model ID and label, so this needs no extra read. A live store entry remains
-authoritative over summary metadata. With no model available, keep the raw
+model ID and label, so this needs no extra read. The summary label resolves from
+the model catalog first, then from the model config option whose options list the
+current model ID, so a model listed only there keeps its name. A live store entry
+remains authoritative over summary metadata. With no model available, keep the raw
 custom name for a named session and each surface's profile or snapshot fallback
 for an unnamed one until state arrives.
 

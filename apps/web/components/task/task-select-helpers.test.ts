@@ -99,6 +99,7 @@ const OLD_SESSION_ID = "old-session";
 function makeStore(activeSessionId: string | null, hasLinkedPR = false): StoreApi<AppState> {
   const state = {
     tasks: { activeSessionId },
+    taskRemoval: { navigationRevision: 0 },
     taskPRs: {
       byTaskId: hasLinkedPR ? { [NEW_TASK_ID]: [{}] } : ({} as Record<string, unknown[]>),
     },
@@ -148,6 +149,7 @@ function makeKanbanStore(args: {
       activeSessionId: args.activeSessionId,
       lastSessionByTaskId: args.lastSessionByTaskId ?? {},
     },
+    taskRemoval: { navigationRevision: 0 },
     taskPRs: { byTaskId: {} as Record<string, unknown[]> },
     environmentIdBySessionId: args.envIds,
     taskSessions: { items },

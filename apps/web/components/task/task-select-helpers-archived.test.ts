@@ -29,6 +29,7 @@ vi.mock("@/lib/links", () => ({ replaceTaskUrl: vi.fn() }));
 function makeKanbanStore(activeSessionId: string | null): StoreApi<AppState> {
   const state = {
     tasks: { activeTaskId: null, activeSessionId, lastSessionByTaskId: {} },
+    taskRemoval: { navigationRevision: 0 },
     taskPRs: { byTaskId: {} as Record<string, unknown[]> },
     environmentIdBySessionId: activeSessionId ? { [activeSessionId]: "env-old" } : {},
     taskSessions: { items: {} as Record<string, TaskSession> },

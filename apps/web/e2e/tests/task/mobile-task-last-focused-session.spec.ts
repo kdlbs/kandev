@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { createMultiSessionTask } from "../../helpers/multi-session-task";
+import { watchWs } from "../../helpers/causal-waits";
 import { waitForActiveTaskSession } from "../../helpers/session-store";
 import { SessionPage } from "../../pages/session-page";
 
@@ -14,6 +15,7 @@ test("mobile: returning to a task after a reload opens its last chosen session",
   const other = await createMultiSessionTask(apiClient, seedData, "Phone other task", 1);
   const [primaryId, secondaryId] = home.sessionIds;
   const session = new SessionPage(testPage);
+  const ws = watchWs(testPage);
   const switchTask = async (title: string) => {
     await testPage.getByTestId("mobile-task-picker-trigger").tap();
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
@@ -33,8 +35,10 @@ test("mobile: returning to a task after a reload opens its last chosen session",
   await testPage.reload();
   await session.waitForLoad();
 
+  const conversationLoaded = ws.waitForResponse("message.list");
   await switchTask("Phone return task");
   await waitForActiveTaskSession(testPage, home.taskId, secondaryId);
+  await conversationLoaded;
   await expect(session.activeChat()).toHaveAttribute("data-session-id", secondaryId);
   await expect(session.activeChat().getByText("response from session 2").last()).toBeVisible();
   await testPage.screenshot({ path: test.info().outputPath("phone-returned.png") });

@@ -415,7 +415,7 @@ export type KanbanSliceActions = {
   setActiveTask: (taskId: string) => void;
   /** Automatic task selection that must not invalidate a user navigation revision. */
   setActiveTaskAuto: (taskId: string) => void;
-  setActiveSession: (taskId: string, sessionId: string) => void;
+  setActiveSession: (taskId: string, sessionId: string, options?: { remember?: boolean }) => void;
   // setActiveSessionAuto updates the active session without creating or
   // clearing a user pin. Callers that intentionally override a pin must clear
   // it explicitly after checking no non-terminal manual pin should be preserved.

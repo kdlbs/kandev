@@ -92,7 +92,9 @@ they left them.
   without naming a session, Kandev shall activate the session they last focused
   in that task. This applies to every in-app entry point, including the
   sidebar, board, command panel and phone task switcher, and also after the page
-  was reloaded while another task was open.
+  was reloaded while another task was open. If that session has a default
+  replacement, Kandev shall activate the replacement, as it does for the primary
+  session.
 - **AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.2:** When a user returns to a
   desktop task, its Agent tabs shall keep their previous relative order and
   split placement, whichever Agent tab is active and however many Agent tabs the

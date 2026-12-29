@@ -142,7 +142,7 @@ touch targets, and switching tasks on a phone opens the last focused session.
 - Typecheck, formatting, specification checks and `git diff --check` passed.
 - Web lint of the changed files failed at commit time (complexity, file length) and was fixed
   by extracting helpers, moving the restored-slot helpers to `dockview-session-slots.ts`, and
-  splitting two describe blocks and the reload tests into `task-select-helpers-reload.test.ts`.
+  splitting two describe blocks and the reload tests into `task-select-helpers-session-selection.test.ts`.
   The phone unit assertion for an unopened row was removed; the phone E2E covers that row.
 - Oxlint reports one `no-useless-spread` in `lib/ssr/session-page-state.ts`, which
   1373a115a3 also reports.

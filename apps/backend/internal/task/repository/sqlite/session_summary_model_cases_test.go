@@ -82,6 +82,21 @@ func sessionSummaryModelLabelCases() []sessionSummaryModelLabelCase {
 			},
 			wantID: "model-a", wantName: "model-a",
 		},
+		{
+			name: "model known only from config options keeps its name",
+			metadata: map[string]interface{}{
+				models.SessionMetaKeyACPModelState: map[string]interface{}{
+					"current_model_id": "model-d",
+					"config_options": []interface{}{
+						map[string]interface{}{
+							"id": "model", "category": "model",
+							"options": []interface{}{map[string]interface{}{"value": "model-d", "name": "Model D"}},
+						},
+					},
+				},
+			},
+			wantID: "model-d", wantName: "Model D",
+		},
 		{name: "empty metadata text has no label", rawMetadata: &empty},
 		{name: "null metadata text has no label", rawMetadata: &null},
 	}
