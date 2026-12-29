@@ -178,11 +178,6 @@ function ConversationGroup({
 
   return (
     <CommandGroup heading={t("workflows:continueConversation")}>
-      {agentRules(step).length > 0 && (
-        <p className="px-2 pb-1.5 text-xs text-muted-foreground">
-          {t("workflows:agentRulesBlockSession")}
-        </p>
-      )}
       {conversationSources(step, steps).map((source) => {
         const selected = selectedTarget?.kind === "step" && selectedTarget.step_id === source.id;
         return (
@@ -304,6 +299,7 @@ function ProfileOptionList({
   listClassName,
 }: ProfileOptionListProps) {
   const { t } = useTranslation();
+  const hasRules = agentRules(step).length > 0;
   return (
     <Command shouldFilter>
       <CommandInput
@@ -316,14 +312,17 @@ function ProfileOptionList({
         onWheel={(event) => event.stopPropagation()}
       >
         <CommandEmpty>{t("workflows:noStepsOrAgentsFound")}</CommandEmpty>
-        <ConversationGroup
-          step={step}
-          steps={steps}
-          profiles={profiles}
-          defaultAgentProfileId={defaultAgentProfileId}
-          targetsDisabled={profileSelectionDisabled || agentRules(step).length > 0}
-          onSelectTarget={onSelectTarget}
-        />
+        {/* A step cannot have both rules and a conversation, so keep only a saved conversation. */}
+        {(!hasRules || step.session_target) && (
+          <ConversationGroup
+            step={step}
+            steps={steps}
+            profiles={profiles}
+            defaultAgentProfileId={defaultAgentProfileId}
+            targetsDisabled={profileSelectionDisabled || hasRules}
+            onSelectTarget={onSelectTarget}
+          />
+        )}
         <AgentProfileGroup
           step={step}
           profiles={profiles}
@@ -331,6 +330,14 @@ function ProfileOptionList({
           readOnly={readOnly || profileSelectionDisabled}
           onSelect={onSelectProfile}
         />
+        {hasRules && (
+          <p
+            className="px-3 pb-2 pt-1 text-xs text-muted-foreground"
+            data-testid={step.id + "-session-targets-off"}
+          >
+            {t("workflows:agentRulesBlockSession")}
+          </p>
+        )}
       </CommandList>
     </Command>
   );

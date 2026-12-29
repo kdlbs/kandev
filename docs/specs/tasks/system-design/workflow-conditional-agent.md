@@ -260,9 +260,10 @@ responsive profile picker, and a remove action. Reuse `buildAgentChoices` and
 Adding a rule preselects the first unused family and an eligible profile of a
 different family when one exists. A line below the rules says that other agents
 use the choice above. With a session target or conditional session options, one
-sentence naming the cause replaces the add action. With rules present, session
-targets are disabled with a reason beside them, and agent overrides are not
-offered. Clearing rules
+sentence naming the cause replaces the add action. With rules present, the
+agent picker omits session targets and states how to get them back, and agent
+overrides are not offered. A step that already holds a session target keeps it
+visible. Clearing rules
 is always an explicit user action.
 
 Edits use the existing step draft, dirty tracking, and coordinated save, which

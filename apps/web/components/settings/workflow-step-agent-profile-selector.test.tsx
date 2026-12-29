@@ -217,7 +217,7 @@ describe("workflow session targets", () => {
     });
   });
 
-  it("explains why session targets are off while the step has agent rules", () => {
+  it("leaves out session targets and explains why while the step has agent rules", () => {
     const ruled = {
       ...step,
       events: {
@@ -229,12 +229,13 @@ describe("workflow session targets", () => {
         ],
       },
     } as WorkflowStep;
-    const { onUpdate, trigger } = renderSelector(ruled);
+    const { trigger } = renderSelector(ruled);
 
     fireEvent.click(trigger);
-    expect(screen.getByText("Not available while this step has agent rules.")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("step-1-session-target-initial"));
-    expect(onUpdate).not.toHaveBeenCalled();
+    expect(screen.getByTestId("step-1-session-targets-off").textContent).toBe(
+      "To continue an earlier conversation, remove this step's agent rules.",
+    );
+    expect(screen.queryByTestId("step-1-session-target-initial")).toBeNull();
   });
 
   it("offers earlier conversations nearest first and says which agent they use", () => {

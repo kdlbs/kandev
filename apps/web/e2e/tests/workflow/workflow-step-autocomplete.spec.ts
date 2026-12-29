@@ -15,6 +15,7 @@ test.describe("Workflow step prompt autocomplete", () => {
     // Click first step to open config panel
     const stepNodes = page.stepNodes(card);
     await stepNodes.first().click();
+    await page.openStepInstructions(card);
 
     // Wait for the ScriptEditor (Monaco) to mount inside the step config panel
     const monacoEditor = card.locator(".monaco-editor");
@@ -55,6 +56,7 @@ test.describe("Workflow step prompt autocomplete", () => {
 
     const stepNodes = page.stepNodes(card);
     await stepNodes.first().click();
+    await page.openStepInstructions(card);
 
     const monacoEditor = card.locator(".monaco-editor");
     await expect(monacoEditor).toBeVisible({ timeout: 10_000 });
@@ -94,6 +96,7 @@ test.describe("Workflow step prompt autocomplete", () => {
       // Click first step to open config panel
       const stepNodes = page.stepNodes(card);
       await stepNodes.first().click();
+      await page.openStepInstructions(card);
 
       // Wait for the ScriptEditor (Monaco) to mount inside the step config panel
       const monacoEditor = card.locator(".monaco-editor");
@@ -146,6 +149,7 @@ test.describe("Workflow step prompt autocomplete", () => {
     // Click first step to open config panel
     const stepNodes = page.stepNodes(card);
     await stepNodes.first().click();
+    await page.openStepInstructions(card);
 
     // Find the step agent profile select
     const agentSelect = card.getByTestId("step-agent-profile-select");

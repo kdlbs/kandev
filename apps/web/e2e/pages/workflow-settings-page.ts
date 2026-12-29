@@ -136,6 +136,11 @@ export class WorkflowSettingsPage {
     });
   }
 
+  /** Open the instructions editor of the selected step, which starts closed when empty. */
+  async openStepInstructions(card: Locator) {
+    await card.locator('[data-testid$="-instructions-add"]').click();
+  }
+
   /** The row of an option that the step uses. */
   stepOption(card: Locator, stepId: string, option: StepOptionId): Locator {
     return card.getByTestId(`${stepId}-option-${option}`);

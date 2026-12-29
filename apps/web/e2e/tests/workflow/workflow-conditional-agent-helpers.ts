@@ -86,8 +86,8 @@ export async function conditionalAgentJourney(
   await expect(saved.getByTestId("agent-rule-profile-0")).toContainText("Profile B");
   await capture(saved, touch, "rules");
   await activate(saved.getByTestId("step-agent-profile-select"), touch);
-  const initial = page.getByTestId(review.id + "-session-target-initial");
-  await expect(initial).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByTestId(review.id + "-session-targets-off")).toBeVisible();
+  await expect(page.getByTestId(review.id + "-session-target-initial")).toHaveCount(0);
   await capture(page.getByRole("listbox").last(), touch, "conflict");
   await page.keyboard.press("Escape");
   const create = async () =>

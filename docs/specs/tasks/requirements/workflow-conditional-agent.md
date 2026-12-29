@@ -108,8 +108,9 @@ definitions and step recipient selection. The agents system owns the profiles.
   remain editable and removable.
 - **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-002.4:** Rules shall be mutually exclusive
   with an explicit session target and with conditional session options. The
-  editor shall make the conflicting choice unavailable and explain why, only
-  while the conflict exists. Saving a conflict,
+  editor shall withhold the conflicting choice and explain why, only while the
+  conflict exists. While a step has agent rules, its agent picker shall leave out
+  the conversation choices and state how to get them back. Saving a conflict,
   an incomplete rule, or a duplicate family shall be rejected without a partial save.
 - **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-002.5:** Desktop and phone users shall have
   the same capabilities by keyboard and touch. Phone targets shall be at least
@@ -173,6 +174,9 @@ definitions and step recipient selection. The agents system owns the profiles.
 - **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-005.5:** Moves shall be edited in one list that names
   each trigger and destination. An author shall be able to change the trigger of a move
   without recreating it.
+- **AC-TASKS-WORKFLOW-CONDITIONAL-AGENT-005.6:** Empty step instructions shall take one row
+  that opens the editor with the cursor in it. An open editor shall stay open when cleared. A
+  read-only workflow shall show that the step has no instructions.
 
 ## Out of scope
 

@@ -285,7 +285,7 @@ async function openWorkflowStep(
   await expect(card).toBeVisible();
   const panel = await settings.selectStep(card, stepName, touch);
   await expect(panel).toBeVisible();
-  await expect(panel.locator(".monaco-editor").first()).toBeVisible();
+  await expect(panel.getByTestId("workflow-step-prompt-section")).toBeVisible();
   const condition = panel.getByTestId("workflow-step-completion-condition");
   await condition.scrollIntoViewIfNeeded();
   return { card, panel, condition };
@@ -446,7 +446,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
       state: "ready",
       required_ci: true,
     });
-    await expect(reloadedPanel.locator(".monaco-editor").first()).toBeVisible();
+    await expect(reloadedPanel.getByTestId("workflow-step-prompt-section")).toBeVisible();
     await frameSetting(reloadedPanel.getByTestId("workflow-step-completion-condition"));
     await shot(`${layout}-saved`, "Saved completion rule after reload and API readback.");
   }

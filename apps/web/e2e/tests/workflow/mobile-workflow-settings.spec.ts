@@ -170,7 +170,9 @@ test.describe("Workflow settings on mobile", () => {
     await page.goto(seedData.workspaceId);
     const card = await page.findWorkflowCard("Mobile Completion Sentence");
     const panel = await page.selectStep(card, "Working", true);
-    await expect(panel.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
+    await expect(panel.getByTestId("workflow-step-prompt-section")).toBeVisible({
+      timeout: 10_000,
+    });
     const condition = panel.getByTestId("workflow-step-completion-condition");
     await condition.evaluate((element) =>
       element.scrollIntoView({ block: "center", inline: "nearest" }),
