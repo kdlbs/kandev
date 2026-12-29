@@ -5,7 +5,7 @@ import { LOCATION_CHANGE_EVENT } from "@/lib/routing/navigation-event";
 import { RootErrorBoundary, RouteErrorBoundary } from "./app-error-boundary";
 
 const failure = vi.hoisted(() => ({
-  location: null as "provider" | "route" | null,
+  location: null as "boot" | "provider" | "route" | null,
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -42,8 +42,14 @@ vi.mock("./auth-gate", () => ({
 }));
 
 vi.mock("./boot-payload", () => ({
-  loadBootPayload: () => Promise.resolve({ initialState: {}, plugins: [] }),
+  loadBootPayload: () =>
+    failure.location === "boot"
+      ? Promise.reject(new Error("private boot diagnostics"))
+      : Promise.resolve({ initialState: {}, plugins: [] }),
 }));
+
+const clipboard = vi.hoisted(() => ({ copy: vi.fn<(text: string) => Promise<boolean>>() }));
+vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard: clipboard.copy }));
 
 vi.mock("./app-shell", () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => (
@@ -90,6 +96,7 @@ beforeEach(() => {
 
 afterEach(() => {
   failure.location = null;
+  clipboard.copy.mockReset();
   cleanup();
   document.body.replaceChildren();
   vi.restoreAllMocks();
@@ -104,6 +111,18 @@ describe("application failure containment", () => {
     const alert = await waitFor(() => screen.getByRole("alert"));
     expect(alert.textContent).toMatch(/reload/i);
     expect(alert.textContent).not.toContain("private provider diagnostics");
+  });
+
+  // @covers AC-UI-APPLICATION-RECOVERY-NOTICES-002.1
+  it("shows a recovery page when startup fails before mounting", async () => {
+    failure.location = "boot";
+
+    await bootApplication();
+
+    const alert = await waitFor(() => screen.getByRole("alert"));
+    expect(alert.textContent).toContain("Kandev could not start");
+    expect(alert.textContent).not.toContain("private boot diagnostics");
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
   });
 
   it("preserves shell navigation and shows recovery when a route throws", async () => {
@@ -132,11 +151,37 @@ describe("application recovery surfaces", () => {
     );
 
     const button = screen.getByRole("button", { name: "Reload" });
-    expect(button.className).toContain("min-h-11");
+    expect(button.className).toContain("max-md:min-h-[44px]");
 
     fireEvent.click(button);
 
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  // @covers AC-UI-APPLICATION-RECOVERY-NOTICES-002.2, AC-UI-APPLICATION-RECOVERY-NOTICES-002.3
+  it("copies route error details only on request and reports the result", async () => {
+    window.history.replaceState({}, "", "/office?token=secret-value#private");
+    clipboard.copy.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    render(
+      <RouteErrorBoundary>
+        <Boom />
+      </RouteErrorBoundary>,
+    );
+    expect(screen.getByRole("alert").textContent).toContain("The rest of Kandev still works.");
+    expect(screen.getByRole("alert").textContent).not.toContain("private render diagnostics");
+    expect(clipboard.copy).not.toHaveBeenCalled();
+
+    const copy = screen.getByRole("button", { name: "Copy error details" });
+    fireEvent.click(copy);
+    expect(await screen.findByText("Error details copied.")).toBeTruthy();
+    const details = clipboard.copy.mock.calls[0]![0];
+    expect(details).toContain("private render diagnostics");
+    expect(details).toContain("Boom");
+    expect(details).toContain("/office");
+    expect(details).not.toContain("secret-value");
+
+    fireEvent.click(copy);
+    expect(await screen.findByText("Could not copy the error details.")).toBeTruthy();
   });
 
   it("uses full-viewport geometry for a root failure", () => {

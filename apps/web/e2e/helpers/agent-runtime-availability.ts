@@ -70,13 +70,6 @@ export async function stubAgentRuntimeRestart(page: Page): Promise<() => number>
       body: JSON.stringify({ supported: true, mode: "supervisor", adapter: "supervisor" }),
     }),
   );
-  await page.route("**/api/v1/system/info", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ boot_id: "e2e-stable-boot" }),
-    }),
-  );
   await page.route("**/api/v1/system/restart", (route) => {
     restartRequests += 1;
     return route.fulfill({
