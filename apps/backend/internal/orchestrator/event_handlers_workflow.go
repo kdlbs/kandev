@@ -6927,6 +6927,8 @@ type autoStartStepPromptState struct {
 	promptReferenceContext         string
 	dispatchInputPresent           bool
 	userMessageRecorded            bool
+	autoStartTurnID                string
+	autoStartTurnCreated           bool
 	createdAdmission               *workflowStartPromptAttempt
 	createdHandoffRequeue          sync.Once
 }
@@ -7110,7 +7112,7 @@ func (s *Service) dispatchAutoStartStepPrompt(state *autoStartStepPromptState) e
 		}
 	}
 
-	state.userMessageRecorded = s.recordAutoStartMessage(
+	state.userMessageRecorded, state.autoStartTurnID, state.autoStartTurnCreated = s.recordAutoStartMessage(
 		state.ctx, state.taskID, state.sessionID, state.recordedPrompt,
 		state.planMode, state.origin, state.references, state.attachments,
 	)
@@ -7245,6 +7247,14 @@ func (s *Service) autoStartPromptOptions(state *autoStartStepPromptState) prompt
 		expectedSessionIdentity:   createdAutoStartSessionIdentity(state),
 		cancellationFence:         createdAutoStartCancellationFence(state),
 	}
+	if state.step != nil && state.step.AutoAdvanceRequiresSignal {
+		options.workflowEndpointHold = func(ctx context.Context, reason string) error {
+			return s.holdAutoStartPromptAtWorkflowEntry(ctx, state, reason)
+		}
+		if state.autoStartTurnCreated {
+			options.workflowEndpointHoldTurnID = state.autoStartTurnID
+		}
+	}
 	msg := state.takenMsg
 	if protocol, id, hash := msg.DeliverySubmission(); id != "" && !msg.IsDurableDelivery() {
 		options.deliveryProtocol, options.deliverySubmissionID, options.deliveryPayloadHash = protocol, id, hash
@@ -7292,6 +7302,9 @@ func (s *Service) handleAutoStartPromptAttemptError(
 	err error,
 ) (bool, error) {
 	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, errWorkflowEndpointPromptHeld) {
 		return true, nil
 	}
 	if s.autoStartCancellationFenceChanged(state) {
@@ -7601,15 +7614,11 @@ func (s *Service) recordAutoStartMessage(
 	origin workflowMessageOrigin,
 	references []v1.EntityReference,
 	attachments []v1.MessageAttachment,
-) bool {
+) (bool, string, bool) {
 	if s.messageCreator == nil || (prompt == "" && len(attachments) == 0) {
-		return false
+		return false, "", false
 	}
-	turnID := s.getActiveTurnID(sessionID)
-	if turnID == "" {
-		s.startTurnForSession(ctx, sessionID)
-		turnID = s.getActiveTurnID(sessionID)
-	}
+	turnID, createdTurn := s.turnForAutoStartMessage(ctx, sessionID)
 	// auto_start tags this seed prompt as automation-originated so the
 	// github cleanup filter (HasUserAuthoredMessage) skips it — without
 	// this tag, a workflow auto-start fired on a PR-watch task makes the
@@ -7626,9 +7635,21 @@ func (s *Service) recordAutoStartMessage(
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return false
+		return false, turnID, createdTurn
 	}
-	return true
+	return true, turnID, createdTurn
+}
+
+// turnForAutoStartMessage returns the session's turn and whether this call
+// created it. getActiveTurnID also creates a missing turn but does not report it.
+func (s *Service) turnForAutoStartMessage(ctx context.Context, sessionID string) (string, bool) {
+	activeTurnID, err := s.peekActiveTurnID(ctx, sessionID)
+	if err == nil && activeTurnID == "" && s.reservedPromptTurnID(sessionID) == "" {
+		if turnID, created := s.startTurnForSessionWithOwnership(ctx, sessionID); turnID != "" {
+			return turnID, created
+		}
+	}
+	return s.getActiveTurnID(sessionID), false
 }
 
 // queueAutoStartPromptIfRunning queues the workflow auto-start prompt only
@@ -7734,7 +7755,7 @@ func (s *Service) persistAutoStartPrompt(
 	return s.persistAutoStartPromptWithAdmission(
 		ctx, taskID, sessionID, prompt, planMode, attachments, origin,
 		userMessageRecorded, references, handoffText,
-		snapshot.dispatchInputPresentPtr(), snapshot.configModePtr(), identity, nil,
+		snapshot.dispatchInputPresentPtr(), snapshot.configModePtr(), identity, nil, "",
 	)
 }
 
@@ -7751,13 +7772,14 @@ func (s *Service) persistAutoStartPromptAtWorkflowEntry(
 	configMode bool,
 	identity messagequeue.QueueSessionIdentity,
 	entry messagequeue.WorkflowEntryIdentity,
+	holdReason string,
 ) (*messagequeue.QueuedMessage, error) {
 	inputPresent := dispatchInputPresent
 	launchConfigMode := configMode
 	return s.persistAutoStartPromptWithAdmission(
 		ctx, taskID, sessionID, prompt, planMode, attachments, origin,
 		userMessageRecorded, references, handoffText,
-		&inputPresent, &launchConfigMode, &identity, &entry,
+		&inputPresent, &launchConfigMode, &identity, &entry, holdReason,
 	)
 }
 
@@ -7794,6 +7816,7 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 	configMode *bool,
 	identity *messagequeue.QueueSessionIdentity,
 	entry *messagequeue.WorkflowEntryIdentity,
+	holdReason string,
 ) (*messagequeue.QueuedMessage, error) {
 	if s.messageQueue == nil {
 		return nil, fmt.Errorf("message queue is not configured")
@@ -7810,6 +7833,10 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 	}
 	if entry != nil {
 		meta[metaKeyWorkflowStartPromptEntry] = workflowStartPromptEntryMetadataValue(*entry)
+	}
+	if holdReason != "" {
+		meta[messagequeue.MetadataWorkflowEndpointHeld] = true
+		meta[metaKeyWorkflowEndpointUnattachedReason] = holdReason
 	}
 	var queued *messagequeue.QueuedMessage
 	if identity != nil && entry != nil {
@@ -9820,8 +9847,11 @@ func (s *Service) applyOnTurnStartWorkflowEngineTransition(
 }
 
 func isServerWorkflowWaitWake(msg *messagequeue.QueuedMessage) bool {
+	if msg == nil || msg.Metadata == nil || msg.QueuedBy != messagequeue.QueuedByServer {
+		return false
+	}
 	waitID, _ := msg.Metadata["workflow_wait_id"].(string)
-	return msg.QueuedBy == messagequeue.QueuedByServer && waitID != "" && msg.ID == "wfwait_wake_"+waitID
+	return waitID != "" && msg.ID == "wfwait_wake_"+waitID
 }
 
 func (s *Service) queuedWorkflowWaitWakeIsStale(

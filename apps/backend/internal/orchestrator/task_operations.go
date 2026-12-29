@@ -7800,7 +7800,9 @@ type promptTaskOptions struct {
 	cancellationFence       *promptCancellationFence
 	// configModeOverride preserves the launch-time mode for a deferred
 	// workflow prompt whose raw queue content is intentionally empty.
-	configModeOverride *bool
+	configModeOverride         *bool
+	workflowEndpointHold       func(context.Context, string) error
+	workflowEndpointHoldTurnID string
 	// expectedDeliveryGeneration fences an explicitly prepared continuation to
 	// the generation whose native candidate passed admission. A successor that
 	// rotates the session before the durable submission is created must force
@@ -8337,6 +8339,7 @@ func (s *Service) runPromptTurn(
 		resumeAttempt,
 	)
 	if bindErr != nil {
+		rollback, bindErr = s.holdPromptForUnattachedEndpoint(promptCtx, sessionID, rollback, options, bindErr)
 		return nil, s.failPromptDispatch(ctx, taskID, sessionID, foregroundDispatch, rollback, options, resumeAttempt, bindErr)
 	}
 	activityExecutionID, _ := s.agentManager.GetExecutionIDForSession(promptCtx, sessionID)
@@ -8905,7 +8908,13 @@ func (s *Service) preparePromptDispatchCallback(
 		s.retireContinuationForHumanDispatch(sessionID)
 	}
 	if err := s.bindPromptTurnID(promptCtx, session, rollback.turnID); err != nil {
-		return nil, nil, err
+		var unattached *lifecycle.WorkflowEndpointUnattachedError
+		if !errors.As(err, &unattached) || options.workflowEndpointHold != nil {
+			return nil, nil, err
+		}
+		if err := s.recordUnattachedWorkflowEndpoint(promptCtx, sessionID, rollback.turnID, unattached.Reason); err != nil {
+			return nil, nil, err
+		}
 	}
 	s.bindFixedProfileAttempt(sessionID, rollback.turnID)
 	s.beginInteractivePromptAttempt(

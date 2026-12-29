@@ -127,46 +127,47 @@ type Server struct {
 	providerInstructions string
 	// postedMessagePublisher is set only inside agentctl, where the agent
 	// output stream lives.
-	postedMessagePublisher     PostedMessagePublisher
-	builtinPackages            map[mcpprofile.PackageID]*builtinPackageServer
-	backend                    BackendClient
-	sessionID                  string
-	taskID                     string
-	disableAskQuestion         bool
-	mode                       string // "task" (default), "task-title-pending", "config", "external", "office", or "automation"
-	mcpProviders               []string
-	sseBaseURL                 string
-	nativeRoutePrefix          string
-	profile                    mcpprofile.Context
-	legacyModeCapabilities     []mcpprofile.Capability
-	namespacesMCPToolsByServer bool
-	mcpServer                  *server.MCPServer
-	sseServer                  *server.SSEServer
-	httpServer                 *server.StreamableHTTPServer
-	logger                     *logger.Logger
-	mcpLogger                  *zap.Logger // optional file logger for MCP debug traces
-	mu                         sync.RWMutex
-	running                    bool
-	attachmentMu               sync.RWMutex
-	attachmentAttempt          streams.MCPAttachmentAttempt
-	attachmentAttempts         map[string]streams.MCPAttachmentAttempt
-	workflowInvocationMu       sync.RWMutex
-	workflowInvocationTokens   map[string]string
-	attachmentReporter         func(streams.MCPAttachmentEvidence)
-	pendingAttachmentEvidence  map[string][]streams.MCPAttachmentEvidence
-	discardedAttachmentAttempt map[string]struct{}
-	discardedAttachmentOrder   []string
-	validatorMu                sync.RWMutex
-	toolValidators             map[string]toolArgumentValidator
-	pluginToolsUpdateMu        sync.Mutex
-	pluginToolsMu              sync.Mutex
-	pluginTools                plugintools.Snapshot
-	pluginToolsReady           bool
-	filteredPluginToolsMu      sync.Mutex
-	filteredPluginTools        plugintools.Snapshot
-	filteredPluginToolsReady   bool
-	pluginToolsEpoch           atomic.Uint64
-	keepAliveCalls             uint64
+	postedMessagePublisher       PostedMessagePublisher
+	builtinPackages              map[mcpprofile.PackageID]*builtinPackageServer
+	backend                      BackendClient
+	sessionID                    string
+	taskID                       string
+	disableAskQuestion           bool
+	mode                         string // "task" (default), "task-title-pending", "config", "external", "office", or "automation"
+	mcpProviders                 []string
+	sseBaseURL                   string
+	nativeRoutePrefix            string
+	profile                      mcpprofile.Context
+	legacyModeCapabilities       []mcpprofile.Capability
+	namespacesMCPToolsByServer   bool
+	mcpServer                    *server.MCPServer
+	sseServer                    *server.SSEServer
+	httpServer                   *server.StreamableHTTPServer
+	logger                       *logger.Logger
+	mcpLogger                    *zap.Logger // optional file logger for MCP debug traces
+	mu                           sync.RWMutex
+	running                      bool
+	attachmentMu                 sync.RWMutex
+	attachmentAttempt            streams.MCPAttachmentAttempt
+	attachmentAttempts           map[string]streams.MCPAttachmentAttempt
+	workflowInvocationMu         sync.RWMutex
+	workflowInvocationTokens     map[string]*workflowInvocationRegistration
+	workflowInvocationTurnTokens map[string]string
+	attachmentReporter           func(streams.MCPAttachmentEvidence)
+	pendingAttachmentEvidence    map[string][]streams.MCPAttachmentEvidence
+	discardedAttachmentAttempt   map[string]struct{}
+	discardedAttachmentOrder     []string
+	validatorMu                  sync.RWMutex
+	toolValidators               map[string]toolArgumentValidator
+	pluginToolsUpdateMu          sync.Mutex
+	pluginToolsMu                sync.Mutex
+	pluginTools                  plugintools.Snapshot
+	pluginToolsReady             bool
+	filteredPluginToolsMu        sync.Mutex
+	filteredPluginTools          plugintools.Snapshot
+	filteredPluginToolsReady     bool
+	pluginToolsEpoch             atomic.Uint64
+	keepAliveCalls               uint64
 }
 
 // ServerOption configures the per-instance MCP transport.
@@ -307,20 +308,21 @@ func newServerWithProfile(backend BackendClient, sessionID, taskID string, log *
 		setter.SetSessionID(sessionID)
 	}
 	s := &Server{
-		generationGate:             &builtinGenerationGate{accepted: true},
-		backend:                    backend,
-		sessionID:                  sessionID,
-		taskID:                     taskID,
-		disableAskQuestion:         !profileContext.HasCapability(mcpprofile.CapabilityUserQuestion),
-		mode:                       modeForProfile(profileContext),
-		mcpProviders:               mcpproviders.Normalize(profileContext.Providers),
-		profile:                    profileContext,
-		legacyModeCapabilities:     slices.Clone(profileContext.Capabilities),
-		logger:                     log.WithFields(zap.String("component", "mcp-server")),
-		attachmentAttempts:         make(map[string]streams.MCPAttachmentAttempt),
-		workflowInvocationTokens:   make(map[string]string),
-		pendingAttachmentEvidence:  make(map[string][]streams.MCPAttachmentEvidence),
-		discardedAttachmentAttempt: make(map[string]struct{}),
+		generationGate:               &builtinGenerationGate{accepted: true},
+		backend:                      backend,
+		sessionID:                    sessionID,
+		taskID:                       taskID,
+		disableAskQuestion:           !profileContext.HasCapability(mcpprofile.CapabilityUserQuestion),
+		mode:                         modeForProfile(profileContext),
+		mcpProviders:                 mcpproviders.Normalize(profileContext.Providers),
+		profile:                      profileContext,
+		legacyModeCapabilities:       slices.Clone(profileContext.Capabilities),
+		logger:                       log.WithFields(zap.String("component", "mcp-server")),
+		attachmentAttempts:           make(map[string]streams.MCPAttachmentAttempt),
+		workflowInvocationTokens:     make(map[string]*workflowInvocationRegistration),
+		workflowInvocationTurnTokens: make(map[string]string),
+		pendingAttachmentEvidence:    make(map[string][]streams.MCPAttachmentEvidence),
+		discardedAttachmentAttempt:   make(map[string]struct{}),
 	}
 	for _, option := range options {
 		if option != nil {
@@ -361,6 +363,7 @@ func newServerWithProfile(backend BackendClient, sessionID, taskID string, log *
 		s.registerMCPConnection(session.SessionID())
 	})
 	hooks.AddAfterInitialize(func(ctx context.Context, _ any, _ *mcp.InitializeRequest, _ *mcp.InitializeResult) {
+		s.markWorkflowInvocationConnected(ctx)
 		s.observeMCPRequest(ctx, streams.MCPAttachmentEvidenceInitializeObserved, 0, "")
 	})
 	hooks.AddBeforeCallTool(func(_ context.Context, id any, request *mcp.CallToolRequest) {
@@ -2269,6 +2272,9 @@ func (s *Server) stepCompleteHandler() server.ToolHandlerFunc {
 		}
 		if turnID := workflowInvocationIDFromContext(ctx); turnID != "" {
 			payload["workflow_invocation_id"] = turnID
+			if s.workflowInvocationIsConnected(ctx) {
+				payload["workflow_invocation_connected"] = true
+			}
 		}
 		var result map[string]interface{}
 		if err := s.backend.RequestPayload(ctx, ws.ActionMCPStepComplete, payload, &result); err != nil {

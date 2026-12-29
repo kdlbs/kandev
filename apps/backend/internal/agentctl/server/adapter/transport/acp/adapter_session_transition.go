@@ -160,6 +160,7 @@ func (a *Adapter) finishNewSession(span trace.Span, resp acp.NewSessionResponse,
 		}
 		return "", fmt.Errorf("failed to bind new session notifications: %w", barrierErr)
 	}
+	a.recordProviderSettlementStart(sessionID)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)
 	}
@@ -232,6 +233,7 @@ func (a *Adapter) finishSessionLoad(span trace.Span, resp acp.LoadSessionRespons
 	a.invalidatePromptTurnOwnership(priorPromptTurn)
 	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, true, a.copilotNativeSessionEvents)
+	a.recordProviderSettlementStart(sessionID)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)
 	}

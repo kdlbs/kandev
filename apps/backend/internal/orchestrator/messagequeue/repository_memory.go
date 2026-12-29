@@ -932,10 +932,15 @@ func (r *memoryRepository) CountBySession(_ context.Context, sessionID string) (
 	return len(r.entries[sessionID]), nil
 }
 
-func lowestPositionIndex(list []*QueuedMessage) int {
-	index := 0
-	for i := 1; i < len(list); i++ {
-		if queueOrderLess(list[i], list[index]) {
+// dispatchableHeadIndex returns the first entry in queue order that is not on
+// hold, or -1 when every entry is held.
+func dispatchableHeadIndex(list []*QueuedMessage) int {
+	index := -1
+	for i, entry := range list {
+		if entry.IsWorkflowEndpointHeld() {
+			continue
+		}
+		if index < 0 || queueOrderLess(entry, list[index]) {
 			index = i
 		}
 	}
@@ -955,10 +960,10 @@ func (r *memoryRepository) TakeHead(_ context.Context, sessionID string) (*Queue
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	list := r.entries[sessionID]
-	if len(list) == 0 {
+	headIndex := dispatchableHeadIndex(list)
+	if headIndex < 0 {
 		return nil, nil
 	}
-	headIndex := lowestPositionIndex(list)
 	head := list[headIndex]
 	r.entries[sessionID] = append(list[:headIndex], list[headIndex+1:]...)
 	if len(r.entries[sessionID]) == 0 {
@@ -982,10 +987,10 @@ func (r *memoryRepository) reserveHeadLocked(
 	retainOrdinary bool,
 ) *QueuedMessage {
 	list := r.entries[sessionID]
-	if len(list) == 0 {
+	headIndex := dispatchableHeadIndex(list)
+	if headIndex < 0 {
 		return nil
 	}
-	headIndex := lowestPositionIndex(list)
 	head := list[headIndex]
 	if r.sendNowClaimContainsLocked(sessionID, head.ID) {
 		return nil

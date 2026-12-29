@@ -33,11 +33,12 @@ import (
 
 // MCP server constants for kandev injection.
 const (
-	kandevMcpServerName = "kandev"
-	mcpTransportSSE     = "sse"
-	mcpTransportHTTP    = "http"
-	mcpPathSSE          = "/sse"
-	mcpPathHTTP         = "/mcp"
+	kandevMcpServerName              = "kandev"
+	mcpTransportSSE                  = "sse"
+	mcpTransportHTTP                 = "http"
+	mcpPathSSE                       = "/sse"
+	mcpPathHTTP                      = "/mcp"
+	workflowEndpointHandshakeTimeout = 10 * time.Second
 )
 
 // InitializeRequest is a request to initialize the agent session.
@@ -94,21 +95,23 @@ type NewSessionResponse struct {
 
 // LoadSessionRequest is a request to load an existing ACP session
 type LoadSessionRequest struct {
-	MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
-	SessionID             string                        `json:"session_id"`
-	McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
-	WorkflowInvocationID  string                        `json:"workflow_invocation_id,omitempty"`
-	AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
-	SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
+	MCPResolution                    []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
+	SessionID                        string                        `json:"session_id"`
+	McpServers                       []types.McpServer             `json:"mcp_servers,omitempty"`
+	WorkflowInvocationID             string                        `json:"workflow_invocation_id,omitempty"`
+	RequireWorkflowEndpointConnected bool                          `json:"require_workflow_endpoint_connected,omitempty"`
+	AdditionalDirectories            []string                      `json:"additional_directories,omitempty"`
+	SessionSettingsPolicy            streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
 }
 
 // LoadSessionResponse is the response to a load session call
 type LoadSessionResponse struct {
-	Success             bool                       `json:"success"`
-	SessionID           string                     `json:"session_id,omitempty"`
-	ModelState          *streams.SessionModelState `json:"model_state,omitempty"`
-	AttachmentAttemptID string                     `json:"attachment_attempt_id,omitempty"`
-	Error               string                     `json:"error,omitempty"`
+	Success                   bool                       `json:"success"`
+	SessionID                 string                     `json:"session_id,omitempty"`
+	ModelState                *streams.SessionModelState `json:"model_state,omitempty"`
+	AttachmentAttemptID       string                     `json:"attachment_attempt_id,omitempty"`
+	WorkflowEndpointConnected bool                       `json:"workflow_endpoint_connected,omitempty"`
+	Error                     string                     `json:"error,omitempty"`
 }
 
 // ResumeSessionRequest is a request to reconnect an existing ACP session
@@ -808,6 +811,8 @@ func (s *Server) handleAgentStreamRequest(ctx context.Context, msg *ws.Message) 
 		return s.handleWSStderr(ctx, msg)
 	case "agent.background.probe":
 		return s.handleWSBackgroundProbe(ctx, msg)
+	case agentActionReplacementProbe:
+		return s.handleWSReplacementProbe(ctx, msg)
 	case "agent.session.set_mode":
 		return s.handleWSSetMode(ctx, msg)
 	case "agent.session.set_model":
@@ -1290,6 +1295,10 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "session_id is required", nil)
 		return resp
 	}
+	if req.RequireWorkflowEndpointConnected && req.WorkflowInvocationID == "" {
+		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "workflow_invocation_id is required for endpoint verification", nil)
+		return resp
+	}
 	if req.SessionSettingsPolicy != "" && req.SessionSettingsPolicy != streams.SessionSettingsPolicyProviderRestored {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "unsupported session settings policy", nil)
 		return resp
@@ -1366,13 +1375,20 @@ func (s *Server) handleWSLoadSession(ctx context.Context, msg *ws.Message) *ws.M
 		return resp
 	}
 	s.finishMCPAttachmentAttempt(ctx, agentAdapter, attachmentContext.Attempt.AttemptID, mcpServers, nil)
+	workflowEndpointConnected := false
+	if req.RequireWorkflowEndpointConnected && s.mcpServer != nil {
+		handshakeCtx, handshakeCancel := context.WithTimeout(ctx, workflowEndpointHandshakeTimeout)
+		workflowEndpointConnected = s.mcpServer.WaitForWorkflowInvocationConnected(handshakeCtx, req.WorkflowInvocationID)
+		handshakeCancel()
+	}
 
 	s.procMgr.SyncOpenCodePluginSession(agentAdapter)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, LoadSessionResponse{
-		Success:             true,
-		SessionID:           req.SessionID,
-		ModelState:          sessionModelState(agentAdapter),
-		AttachmentAttemptID: attachmentContext.Attempt.AttemptID,
+		Success:                   true,
+		SessionID:                 req.SessionID,
+		ModelState:                sessionModelState(agentAdapter),
+		AttachmentAttemptID:       attachmentContext.Attempt.AttemptID,
+		WorkflowEndpointConnected: workflowEndpointConnected,
 	})
 	return resp
 }

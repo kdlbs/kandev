@@ -1028,6 +1028,17 @@ const (
 // turn authority, so every current-turn resolution site excludes it.
 const TurnMetaKeyLifecycleOnly = "lifecycle_only"
 
+// TurnMetaKeyWorkflowEndpointUnattachedReason records why a workflow turn did
+// not have a verified turn-scoped completion endpoint when it was dispatched.
+const TurnMetaKeyWorkflowEndpointUnattachedReason = "workflow_endpoint_unattached_reason"
+
+// Reasons why a prompt has no turn-scoped workflow completion endpoint.
+const (
+	WorkflowEndpointReasonUnsupported    = "unsupported"
+	WorkflowEndpointReasonBackgroundWork = "background_work"
+	WorkflowEndpointReasonUnverified     = "unverified"
+)
+
 // TurnMetaKeyTurnChangeActorUserID preserves the initiating settings identity
 // for an admitted turn whose prompt is dispatched from a detached goroutine.
 const TurnMetaKeyTurnChangeActorUserID = "turn_change_actor_user_id"

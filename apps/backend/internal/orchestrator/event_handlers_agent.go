@@ -1554,6 +1554,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		return
 	}
 
+	s.releaseWorkflowEndpointHolds(ctx, data.SessionID)
 	// Check for queued messages when no workflow transition occurred. Uses
 	// the Locked variant directly: the guard above is held for this
 	// entire function now, not just this final step.
@@ -2192,6 +2193,14 @@ func (s *Service) executeQueuedMessageWithReservation(
 		)
 		return
 	}
+	if queuedMsg.IsWorkflowEndpointHeld() {
+		allowFollowupDrain = false
+		s.finishQueuedMessageExecution(
+			promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
+			lifecyclePrompt, false, false, errWorkflowEndpointPromptHeld,
+		)
+		return
+	}
 	claimEntryID, handoffDone := s.claimQueuedMessageHandoff(
 		promptCtx, callerSessionID, queuedMsg, reservation,
 	)
@@ -2324,6 +2333,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 		afterDispatchAdmission:  afterDispatchAdmission,
 		disableDispatchRetry:    queuedMsg.IsDurablePlanComment() || managedInput,
 		configModeOverride:      workflowQueuedConfigModeOverride(queuedMsg),
+		workflowEndpointHold:    s.workflowEndpointHoldForQueuedPrompt(promptCtx, queuedMsg),
 		onAccepted: func(turnID string) {
 			reservation.markProviderAccepted()
 			s.bindQueuedCIAutoFixAttempt(promptCtx, queuedMsg, turnID)
@@ -2361,6 +2371,15 @@ func (s *Service) executeQueuedMessageWithReservation(
 		launchOriginAutomatic,
 		options)
 	var turnStartRestart *queuedTurnStartRestartError
+	if errors.Is(err, errWorkflowEndpointPromptHeld) {
+		// Head selection skips the held row, so entries behind it can run.
+		s.markQueuedDispatchDrainPending(reservedSessionID)
+		s.finishQueuedMessageExecution(
+			promptCtx, callerSessionID, reservedSessionID, queuedMsg, reservation,
+			lifecyclePrompt, userMessageRecorded, deliveryAttempted, err,
+		)
+		return
+	}
 	if errors.As(err, &turnStartRestart) {
 		// The entry is back in a queue and nothing was recorded or prompted:
 		// release this worker's reservation, then let the owning queue drain it.
@@ -2608,6 +2627,17 @@ func (s *Service) finishQueuedMessageExecution(
 	err error,
 ) {
 	exactReservation := reservation != nil && reservation.identity.SessionIncarnationID != ""
+	if errors.Is(err, errWorkflowEndpointPromptHeld) {
+		if userMessageRecorded {
+			markQueuedUserMessageRecorded(queuedMsg)
+		}
+		if exactReservation {
+			s.restoreQueuedMessageForSession(ctx, reservation.identity, queuedMsg)
+		} else {
+			s.restoreQueuedMessage(ctx, queuedMsg)
+		}
+		return
+	}
 	if errors.Is(err, errWorkflowStartPromptEntrySuperseded) {
 		if !s.recoverSupersededWorkflowPromptHandoff(ctx, queuedMsg, reservation) {
 			if exactReservation && queuedMsg.IsDurableDelivery() {

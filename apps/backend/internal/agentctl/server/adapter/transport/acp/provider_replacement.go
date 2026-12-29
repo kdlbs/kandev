@@ -47,6 +47,26 @@ func (a *Adapter) ProviderMCPReplacementReady(ctx context.Context) error {
 	return nil
 }
 
+// RecordedProviderSettlementStart returns the first prompt or session
+// attachment observed by this ACP adapter process for the named session.
+func (a *Adapter) RecordedProviderSettlementStart(id string) (time.Time, bool) {
+	a.asyncTurnMu.Lock()
+	defer a.asyncTurnMu.Unlock()
+	start, ok := a.providerSettlementStartedAt[id]
+	return start, ok && !start.IsZero()
+}
+
+func (a *Adapter) recordProviderSettlementStart(id string) {
+	if id == "" {
+		return
+	}
+	a.asyncTurnMu.Lock()
+	defer a.asyncTurnMu.Unlock()
+	if _, recorded := a.providerSettlementStartedAt[id]; !recorded {
+		a.providerSettlementStartedAt[id] = time.Now()
+	}
+}
+
 // LoadSession sends the complete filtered server list with the named resume
 // or load request and suppresses replay. It never creates a fresh session.
 func (a *Adapter) ResumeWithMCPConfig(ctx context.Context, id string, servers []types.McpServer) error {

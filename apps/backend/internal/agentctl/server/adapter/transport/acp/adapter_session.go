@@ -737,6 +737,7 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	})
 	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents)
+	a.recordProviderSettlementStart(sessionID)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)
 	}
