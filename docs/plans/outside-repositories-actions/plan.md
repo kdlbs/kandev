@@ -19,7 +19,7 @@ delete a file from its row, without locating it again in the Files panel.
 
 ## Scope
 
-- Row and header spacing, file sizes, and hover actions.
+- Row and header spacing, hover actions, and row menus.
 - Context menus for files, folders, and the group heading.
 - Delete confirmation on desktop and phone.
 - The **Files outside repositories** section in

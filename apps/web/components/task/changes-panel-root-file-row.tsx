@@ -13,7 +13,6 @@ import {
 import { FileIcon } from "@/components/ui/file-icon";
 import type { WorkspaceRootFilesResponse } from "@/lib/types/workspace-files";
 import { cn } from "@/lib/utils";
-import { formatBytes } from "@/lib/utils/format-bytes";
 import { splitChangesFilePath } from "./changes-file-tree-model";
 import type { RootFileDeleteRequest } from "./changes-panel-delete-root-file";
 import { ChangesPanelFileFolder, ChangesPanelFileName } from "./changes-panel-file-name";
@@ -135,6 +134,8 @@ function RootFileOpenButton({
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer",
         touchMode && "min-h-11",
+        // Keeps names clear of the hover actions, which overlay the row's right edge.
+        !touchMode && "pr-16",
       )}
       style={indentPx ? { paddingLeft: indentPx } : undefined}
       onClick={onOpen}
@@ -155,17 +156,6 @@ function RootFileOpenButton({
           <ChangesPanelFileName name={name} />
         </span>
       )}
-      <span
-        className={cn(
-          "shrink-0 text-right text-[11px] leading-4 tabular-nums text-muted-foreground",
-          // The minimum width keeps names clear of the three overlaid actions.
-          !touchMode &&
-            "min-w-13 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0",
-        )}
-        data-testid="workspace-root-file-size"
-      >
-        {formatBytes(file.size)}
-      </span>
     </button>
   );
 }

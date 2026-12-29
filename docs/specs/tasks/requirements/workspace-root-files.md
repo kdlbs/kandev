@@ -88,9 +88,9 @@ find them and decide later whether they belong in a commit.
   have the same height as repository file rows, and the group header shall align
   with repository headers. When the last repository group is collapsed, the
   group header shall follow it without an extra gap.
-- **AC-TASKS-WORKSPACE-ROOT-FILES-001.10:** Each file row shall show the file
-  size. With a fine pointer, hover or keyboard focus shall replace the size with
-  copy-path, delete, and overflow controls.
+- **AC-TASKS-WORKSPACE-ROOT-FILES-001.10:** With a fine pointer, hover or
+  keyboard focus shall reveal copy-path, delete, and overflow controls at the
+  row's right edge without overlapping the file name.
 
 ### REQ-TASKS-WORKSPACE-ROOT-FILES-002: Open workspace root files
 
