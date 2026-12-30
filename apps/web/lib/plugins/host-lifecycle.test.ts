@@ -312,16 +312,29 @@ describe("plugin registration staging", () => {
   });
 
   it("ignores foreign and late registrations without changing the matching bundle cache", async () => {
-    const importer = vi.fn(async (_url: string) => {
+    const importer = vi.fn(async (url: string) => {
       const register = (window as unknown as FakeWindow).registerKandevPlugin;
       register("foreign-registration", {
         initialize: (registry: PluginRegistry) =>
           registry.registerNavItem({ id: "foreign-nav", label: "Foreign", path: "/foreign" }),
       });
-      register(PLUGIN_STAGE_ID, {
-        initialize: (registry: PluginRegistry) =>
-          registry.registerNavItem({ id: "stage-nav", label: "Stage", path: "/stage" }),
-      });
+      register(
+        PLUGIN_STAGE_ID,
+        {
+          initialize: vi.fn(() => {
+            throw new Error("retired blob");
+          }),
+        },
+        "blob:https://example.test/retired",
+      );
+      register(
+        PLUGIN_STAGE_ID,
+        {
+          initialize: (registry: PluginRegistry) =>
+            registry.registerNavItem({ id: "stage-nav", label: "Stage", path: "/stage" }),
+        },
+        new URL(url, window.location.href).href,
+      );
       (window as unknown as { lateRegister?: typeof register }).lateRegister = register;
       return {};
     });

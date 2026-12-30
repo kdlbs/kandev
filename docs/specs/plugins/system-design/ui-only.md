@@ -142,6 +142,10 @@ enumeration. Never store credentials or personal selection in this record.
    manifest ID/version and ownership under os.Root. Never follow links, prune
    writable data, or infer success from extraction, boot or process status.
    Warn on cleanup failure and retry after the next confirmed promotion.
+   Keep the synced ownership marker until the verified payload is gone, then
+   journal it until the empty version directory is removed. Restore a missing
+   or incomplete marker only for a tracked revision whose manifest, bundle
+   and checksum list match the saved record.
    Unusable previous bytes block rollback. Offer disable and fresh reviewed
    installation. Failed trials never displace current.
 5. On restart revalidate record schema, approval binding, hashes, host floor,

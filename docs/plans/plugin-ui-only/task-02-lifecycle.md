@@ -43,6 +43,7 @@ Browser code, domain persistence changes and global changes to binary retention.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/plugins/ui_only_cleanup.go",
     "apps/backend/internal/plugins/ui_only_host_e2e.go",
     "apps/backend/internal/plugins/ui_only_host_release.go",
     "apps/backend/Makefile",

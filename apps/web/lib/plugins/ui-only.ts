@@ -161,11 +161,12 @@ function reconcileTrials(active: Inventory<Active> | null, byID: Map<string, Act
   for (const [id, trial] of trials) {
     const a = byID.get(id);
     const r = trial.record;
-    const baseline = r.Enabled
-      ? a?.Revision === r.Revision &&
+    const baseline = a
+      ? r.Enabled &&
+        a.Revision === r.Revision &&
         a.Installation === r.Installation &&
         a.Digest === r.Current?.Digest
-      : !a;
+      : !r.Enabled || r.Repair;
     const ownPromotion = !!trial.operation && sameEntry(a, trial.expected);
     if (!active || active.Blocked || (!baseline && !ownPromotion)) abandonTrial(id);
   }
@@ -198,8 +199,10 @@ async function refreshAdmin(generation: number) {
     if (
       admin?.Blocked ||
       !item ||
+      item.Removing ||
       item.Installation !== trial.record.Installation ||
-      (item.Revision !== trial.record.Revision && item.Operation !== trial.operation)
+      (item.Revision !== trial.record.Revision &&
+        (!trial.operation || item.Operation !== trial.operation))
     )
       abandonTrial(id);
   }

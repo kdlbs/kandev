@@ -78,6 +78,12 @@ dismissal or removal. Local loading and failure leave native controls usable.
 {
   "version": 1,
   "inputs": [
+    "apps/web/e2e/fixtures/backend.ts",
+    "apps/web/e2e/fixtures/containerized-backend.ts",
+    "apps/web/e2e/fixtures/kubernetes-tools.ts",
+    "apps/web/e2e/fixtures/upgrade-backend.ts",
+    "apps/web/e2e/upgrade-global-setup.ts",
+    "apps/web/lib/plugins/ui-only.test.ts",
     "apps/backend/internal/plugins/ui_only_host_e2e.go",
     "apps/backend/internal/plugins/ui_only_host_release.go",
     "apps/backend/Makefile",

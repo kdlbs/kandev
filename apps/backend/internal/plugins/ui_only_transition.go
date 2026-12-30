@@ -70,9 +70,7 @@ func (s *Service) reviewedBytes(root *os.Root, r *uiRecord, d *uiDescriptor) ([]
 	}
 	dir := filepath.Join(uiDir, r.ID, "versions", d.Version)
 	owner := uiOwned(root, dir, r.Installation, r.ID, d.Version)
-	expected := *d
-	expected.ApprovedAt = time.Time{}
-	expected.ApprovedBy = ""
+	expected := uiUnapproved(d)
 	if owner == nil || *owner != expected {
 		return nil, errUIConflict
 	}
@@ -222,21 +220,6 @@ func (s *Service) promoteUI(root *os.Root, r *uiRecord, d *uiDescriptor, actor, 
 	return nil
 }
 
-func (s *Service) deleteUIVersion(root *os.Root, r *uiRecord, d *uiDescriptor) error {
-	if d == nil {
-		return errUIConflict
-	}
-	dir := filepath.Join(uiDir, r.ID, "versions", d.Version)
-	owner := uiOwned(root, dir, r.Installation, r.ID, d.Version)
-	expected := *d
-	expected.ApprovedAt = time.Time{}
-	expected.ApprovedBy = ""
-	if owner == nil || *owner != expected {
-		return errUIConflict
-	}
-	return root.RemoveAll(dir)
-}
-
 func (s *Service) discardUI(root *os.Root, r *uiRecord, q uiRequestBody) error {
 	d := r.Pending
 	if d == nil || d.Digest != q.Digest {
@@ -246,11 +229,8 @@ func (s *Service) discardUI(root *os.Root, r *uiRecord, q uiRequestBody) error {
 		return errUIConflict
 	}
 	s.uiOnly.trials.Delete(r.ID)
-	dir := filepath.Join(uiDir, r.ID, "versions", d.Version)
-	if _, err := root.Lstat(dir); !os.IsNotExist(err) {
-		if err := s.deleteUIVersion(root, r, d); err != nil {
-			return err
-		}
+	if err := deleteUIVersion(root, r, d); err != nil {
+		return err
 	}
 	r.Pending = nil
 	return saveUI(root, r, q.Operation, uiActionDiscard)

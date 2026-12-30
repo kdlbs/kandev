@@ -400,7 +400,7 @@ func TestUIOnlyDiscardOwnershipAndRetry(t *testing.T) {
 			require.NotNil(t, readUI(t, s).Pending)
 		})
 	}
-	t.Run("missing-owner-retains-pending", func(t *testing.T) {
+	t.Run("missing-owner-with-unowned-data-retains-pending", func(t *testing.T) {
 		s, dir, _, _ := newTestServiceWithDir(t)
 		s.uiOnly.floor = "9.0.0"
 		s.SetKandevVersion("9.0.0")
@@ -412,14 +412,99 @@ func TestUIOnlyDiscardOwnershipAndRetry(t *testing.T) {
 		savedOwner, err := os.ReadFile(ownerPath)
 		require.NoError(t, err)
 		require.NoError(t, os.Remove(ownerPath))
+		note := filepath.Join(filepath.Dir(ownerPath), "note.txt")
+		require.NoError(t, os.WriteFile(note, []byte("keep"), 0600))
 		_, err = s.mutateUI(ctx, r.ID, "discard", uiCommand(r, r.Pending))
 		require.Error(t, err)
 		require.NotNil(t, readUI(t, s).Pending)
+		require.FileExists(t, note)
+		require.NoError(t, os.Remove(note))
 		require.NoError(t, os.WriteFile(ownerPath, savedOwner, 0600))
 		_, err = s.mutateUI(ctx, r.ID, "discard", uiCommand(readUI(t, s), r.Pending))
 		require.NoError(t, err)
 		require.Nil(t, readUI(t, s).Pending)
 	})
+}
+
+func TestUIOnlyCleanupInterruptedAcrossRestart(t *testing.T) {
+	for _, mode := range []string{"missing", "empty", "truncated", "partial-payload", "marker-last"} {
+		t.Run(mode, func(t *testing.T) {
+			s, dir, fs, _ := newTestServiceWithDir(t)
+			s.uiOnly.floor = "9.0.0"
+			s.SetKandevVersion("9.0.0")
+			ctx := authn.WithIdentity(t.Context(), operatorUI)
+			_, err := s.Install(ctx, bytes.NewReader(uiArchive(t, "1.0.0")))
+			require.NoError(t, err)
+			r := readUI(t, s)
+			base := filepath.Join(dir, uiDir, r.ID, "versions")
+			version := filepath.Join(base, r.Pending.Version)
+			ownerPath := filepath.Join(version, ownerFile)
+			switch mode {
+			case "missing":
+				require.NoError(t, os.Remove(ownerPath))
+			case "empty":
+				require.NoError(t, os.WriteFile(ownerPath, nil, 0600))
+			case "truncated":
+				require.NoError(t, os.WriteFile(ownerPath, []byte(`{"Installation":`), 0600))
+			case "partial-payload":
+				require.NoError(t, os.Remove(filepath.Join(version, "ui", "index.js")))
+			case "marker-last":
+				require.NoError(t, os.Remove(filepath.Join(version, "ui", "index.js")))
+				require.NoError(t, os.Remove(filepath.Join(version, "ui")))
+				require.NoError(t, os.Remove(filepath.Join(version, "checksums.txt")))
+				require.NoError(t, os.Remove(filepath.Join(version, manifestFileName)))
+				require.NoError(t, os.Rename(ownerPath, filepath.Join(base, ".cleanup-"+r.Pending.Version)))
+			}
+			again := NewService(fs, NewRegistry(), nil, testLogger(t))
+			t.Cleanup(func() { _ = again.Close() })
+			again.uiOnly.floor = "9.0.0"
+			again.SetKandevVersion("9.0.0")
+			require.NoError(t, again.SetPluginsDir(dir))
+			_, err = again.mutateUI(ctx, r.ID, "discard", uiCommand(r, r.Pending))
+			require.NoError(t, err)
+			require.Nil(t, readUI(t, again).Pending)
+			require.NoDirExists(t, version)
+			require.NoFileExists(t, filepath.Join(base, ".cleanup-"+r.Pending.Version))
+		})
+	}
+}
+
+func TestUIOnlyUninstallRetryPreservesUnownedVersionFile(t *testing.T) {
+	s, dir, fs, _ := newTestServiceWithDir(t)
+	s.uiOnly.floor = "9.0.0"
+	s.SetKandevVersion("9.0.0")
+	ctx := authn.WithIdentity(t.Context(), operatorUI)
+	_, err := s.Install(ctx, bytes.NewReader(uiArchive(t, "1.0.0")))
+	require.NoError(t, err)
+	r := readUI(t, s)
+	version := filepath.Join(dir, uiDir, r.ID, "versions", r.Pending.Version)
+	note := filepath.Join(version, "ui", "note.txt")
+	require.NoError(t, os.WriteFile(note, []byte("keep"), 0600))
+	_, err = s.mutateUI(ctx, r.ID, "remove", uiCommand(r, r.Pending))
+	require.ErrorIs(t, err, errUIConflict)
+	require.FileExists(t, filepath.Join(version, ownerFile))
+	// Simulate an interruption after unlinking one owned file.
+	require.NoError(t, os.Remove(filepath.Join(version, "ui", "index.js")))
+
+	again := NewService(fs, NewRegistry(), nil, testLogger(t))
+	t.Cleanup(func() { _ = again.Close() })
+	again.uiOnly.floor = "9.0.0"
+	again.SetKandevVersion("9.0.0")
+	require.NoError(t, again.SetPluginsDir(dir))
+	record := readUI(t, again)
+	require.True(t, record.Removing)
+	require.Equal(t, r.Installation, record.Installation)
+	_, err = again.mutateUI(ctx, r.ID, "remove", uiCommand(record, record.Pending))
+	require.ErrorIs(t, err, errUIConflict)
+	data, err := os.ReadFile(note)
+	require.NoError(t, err)
+	require.Equal(t, "keep", string(data))
+	require.NoError(t, os.Remove(note))
+
+	record = readUI(t, again)
+	_, err = again.mutateUI(ctx, r.ID, "remove", uiCommand(record, record.Pending))
+	require.NoError(t, err)
+	require.NoDirExists(t, filepath.Join(dir, uiDir, r.ID))
 }
 
 // @covers AC-PLUGINS-UI-ONLY-002.2

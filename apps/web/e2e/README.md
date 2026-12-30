@@ -38,8 +38,8 @@ For ordinary host projects, the managed runner uses the backend's `build-e2e-dev
 target, retaining the native binaries and development Linux helper without
 building every remote platform. Container projects and Docker runner mode retain
 the complete backend build. Delivery, send-now, and plugin fixtures still build.
-The E2E host includes the UI-only test policy, which is active only in the
-mock runtime. The UI-only upgrade journey repacks the standard managed fixture
+The dedicated `kandev-e2e` binary includes the UI-only test policy, which is
+active only in the mock runtime. The UI-only upgrade journey repacks the standard managed fixture
 with two manifest versions in its disposable output directory.
 
 Run the two test commands sequentially. The managed runner builds the backend,
@@ -59,16 +59,18 @@ project. See [Playwright projects](#playwright-projects) for the other suites.
 ## Prerequisites for raw runs
 
 E2E runs the **prebuilt** backend, not a live rebuild — `fixtures/backend.ts` spawns
-`apps/backend/bin/kandev`, and `pnpm run build:e2e` only rebuilds the Vite bundle.
+`apps/backend/bin/kandev-e2e`, and `pnpm run build:e2e` only rebuilds the Vite bundle.
 Before running specs (or after touching either fixture source or backend code),
 build in this order:
 
 ```sh
-make -C apps/backend build
+make -C apps/backend build-e2e-dev
 pnpm --dir apps/web run build:e2e
 make -C apps/backend e2e-plugin-ui
 make -C apps/backend e2e-plugin-package
 ```
+
+For container projects, use `build-e2e-container` to include remote helpers.
 
 The E2E web build sets `KANDEV_VERSION=e2e` so release-note generation falls back
 to the latest entry in `CHANGELOG.md` even in a checkout without Git tags. This

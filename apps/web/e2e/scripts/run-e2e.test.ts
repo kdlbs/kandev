@@ -520,7 +520,7 @@ describe("run-e2e.sh", () => {
     fakeExecutable(
       binDir,
       "docker",
-      '#!/usr/bin/env sh\nprintf \'%s\\n\' "$*" >> "$KANDEV_RUNNER_DOCKER_LOG"\ncase "$*" in *"/test-bin/kandev --version"*) exit 1 ;; *) exit 0 ;; esac\n',
+      '#!/usr/bin/env sh\nprintf \'%s\\n\' "$*" >> "$KANDEV_RUNNER_DOCKER_LOG"\ncase "$*" in *"/test-bin/kandev-e2e --version"*) exit 1 ;; *) exit 0 ;; esac\n',
     );
 
     const result = spawnSync(

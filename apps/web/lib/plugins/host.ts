@@ -197,7 +197,13 @@ function setPluginDeclarations(plugin: ActivePlugin): void {
 /** Defines `window.registerKandevPlugin` before any bundle loads. Idempotent. */
 export function installPluginGlobal(win: Window = window): void {
   (win as PluginGlobalWindow).registerKandevPlugin = (id, plugin, moduleUrl) => {
-    const stage = moduleUrl ? reviewedRegistrations.get(moduleUrl) : registrationStage;
+    const managed = registrationStage;
+    const managedUrl =
+      moduleUrl && managed && new URL(managed.bundleUrl, win.document.baseURI).href;
+    const stage =
+      moduleUrl === undefined || moduleUrl === managedUrl
+        ? managed
+        : reviewedRegistrations.get(moduleUrl);
     if (!stage || !stage.open || stage.pluginId !== id || stage.plugin) return;
     stage.plugin = plugin;
   };

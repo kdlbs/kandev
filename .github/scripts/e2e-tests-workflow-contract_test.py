@@ -274,8 +274,13 @@ fi
         )
         self.assertIn("e2e_send_now_not_delivered_fixture_test.go", fixture)
         self.assertNotIn(".TestGoFiles", fixture)
-        self.assertEqual(outputs(host + other + ["build-mock-agent-linux", "build-e2e-delivery-fixture", "build-e2e-send-now-fixture"]),
-                         outputs(["build", "build-mock-agent-linux", "build-e2e-delivery-fixture", "build-e2e-send-now-fixture"]))
+        fixtures = ["build-mock-agent-linux", "build-e2e-delivery-fixture", "build-e2e-send-now-fixture"]
+        normal = outputs(["build", *fixtures])
+        browser = outputs(host + other + fixtures)
+        self.assertEqual(browser - normal, {"bin/kandev-e2e"})
+        self.assertEqual(normal - browser, {"bin/kandev"})
+        self.assertIn('"bin/kandev-e2e",', build)
+        self.assertTrue(outputs(["build-agentctl-remote"]) <= outputs(["build-e2e-container"]))
         report = workflow.split("  e2e-report:\n", 1)[1]
         self.assertIn("needs: [changes, helper_compile, build,", report)
         self.assertIn("HELPER_COMPILE_RESULT: ${{ needs.helper_compile.result }}", report)

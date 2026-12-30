@@ -102,7 +102,7 @@ def outputs(group):
         files = [PLUGIN / "kandev-plugin-e2e-1.0.0.tar.gz", PLUGIN / "e2e-plugin-identity.json",
                  BACKEND / "cmd/plugin-fixture/fixture-package/ui/bundle.js"]
     else:
-        names = ["kandev", "agentctl", "mock-agent", "winjob", "acpdbg", "codexdbg"]
+        names = ["kandev-e2e", "agentctl", "mock-agent", "winjob", "acpdbg", "codexdbg"]
         targets = os.environ.get("KANDEV_E2E_HOST_FIXTURES", " ".join(FIXTURE_BINARIES)).split()
         if any(target not in FIXTURE_BINARIES for target in targets):
             raise ValueError("unknown backend fixture target")

@@ -13,6 +13,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"fmt"
 	"io"
 	"io/fs"
@@ -102,6 +103,10 @@ func readSource(root *os.Root, name string, limit int64) ([]byte, bool, error) {
 	}
 	linked := info.Mode()&os.ModeSymlink != 0
 	if linked && name == manifestFileName {
+		name, err = manifestTarget(root, name)
+		if err != nil {
+			return nil, false, err
+		}
 		info, err = root.Stat(name)
 		if err != nil {
 			return nil, false, err
@@ -127,6 +132,30 @@ func readSource(root *os.Root, name string, limit int64) ([]byte, bool, error) {
 		return nil, false, fmt.Errorf("plugin-pack: oversized %s", name)
 	}
 	return data, !linked && opened.Mode()&0111 == 0 && singleLink(f, opened), nil
+}
+
+func manifestTarget(root *os.Root, name string) (string, error) {
+	target, err := root.Readlink(name)
+	if err != nil || !filepath.IsAbs(target) {
+		return name, err
+	}
+	dir, err := filepath.Abs(root.Name())
+	if err != nil {
+		return "", err
+	}
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", err
+	}
+	target, err = filepath.EvalSymlinks(target)
+	if err != nil {
+		return "", err
+	}
+	relative, err := filepath.Rel(dir, target)
+	if err != nil || !filepath.IsLocal(relative) {
+		return "", fmt.Errorf("plugin-pack: manifest source escapes package")
+	}
+	return relative, nil
 }
 
 func packUIOnly(root *os.Root, w io.Writer, data []byte, m *manifest.Manifest, policy pkgtar.UIOnlyPolicy, output string) error {
@@ -377,6 +406,11 @@ func sourceMember(root *os.Root, m *manifest.Manifest, output string) bool {
 			return true
 		}
 		if dest != nil {
+			if name == manifestFileName {
+				if target, err := manifestTarget(root, name); err == nil {
+					name = target
+				}
+			}
 			if info, err := root.Stat(name); err == nil && os.SameFile(info, dest) {
 				return true
 			}
@@ -413,7 +447,8 @@ func packToFile(dir, out string, platformOnly bool) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(out), ".plugin-pack-*")
+	temp := filepath.Join(filepath.Dir(out), ".plugin-pack-"+rand.Text())
+	f, err := os.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
 	if err != nil {
 		return err
 	}

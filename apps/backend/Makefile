@@ -283,8 +283,9 @@ endif
 build-dev: build-kandev build-agentctl-dev build-mock-agent build-acpdbg build-codexdbg build-winjob
 
 # The E2E host is the only CLI build with the test-only UI package policy.
-.PHONY: build-e2e-dev build-kandev-e2e
+.PHONY: build-e2e-dev build-e2e-container build-kandev-e2e
 build-e2e-dev: build-kandev-e2e build-agentctl-dev build-mock-agent build-acpdbg build-codexdbg build-winjob
+build-e2e-container: build-e2e-dev build-agentctl-remote build-mock-agent-linux
 
 ## Build only the binaries shipped in a runtime bundle. Always includes remote
 ## agentctl helpers because SSH/Docker/Sprites executors upload or bind-mount
@@ -294,6 +295,7 @@ build-runtime: build-agentctl build-agentctl-remote build-kandev
 ## Build the native kandev binary used both by runtime bundles and by the
 ## copied make-dev launcher. Keep this separate from build-runtime so the
 ## launcher prebuild does not pull in agentctl helpers it does not use yet.
+build-kandev-e2e: BINARY_NAME := kandev-e2e
 build-kandev build-kandev-e2e:
 	@echo "Building $(BINARY_NAME)..."
 	@$(call MKDIR,$(BUILD_DIR))

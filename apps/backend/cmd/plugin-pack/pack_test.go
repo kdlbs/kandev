@@ -304,6 +304,10 @@ func TestPackToFileLegacyLink(t *testing.T) {
 			require.NoError(t, err)
 			require.Contains(t, tarEntryNames(t, valid), manifestFileName)
 			require.NoError(t, os.Remove(name))
+			require.NoError(t, os.Symlink(shared, name))
+			require.NoError(t, packToFile(dir, out, platform))
+			require.Error(t, packToFile(dir, shared, platform))
+			require.NoError(t, os.Remove(name))
 			outside := filepath.Join(t.TempDir(), "outside.yaml")
 			require.NoError(t, os.Rename(shared, outside))
 			require.NoError(t, os.Symlink(outside, name))
@@ -326,15 +330,10 @@ func TestPackToFileRepeated(t *testing.T) {
 			require.NoError(t, os.WriteFile(sentinel, []byte("removed content"), 0600))
 			out := filepath.Join(dir, "nested", "old.tar.gz")
 			require.NoError(t, packToFile(dir, out, platform))
-			info, err := os.Stat(out)
-			require.NoError(t, err)
-			if runtime.GOOS != "windows" {
-				assert.Zero(t, info.Mode().Perm()&0077)
-			}
 			require.NoError(t, os.Remove(sentinel))
 			require.NoError(t, os.Chmod(out, 0640))
 			require.NoError(t, packToFile(dir, dir+"/nested/../nested/./old.tar.gz", platform))
-			info, err = os.Stat(out)
+			info, err := os.Stat(out)
 			require.NoError(t, err)
 			if runtime.GOOS != "windows" {
 				require.Equal(t, os.FileMode(0640), info.Mode().Perm())

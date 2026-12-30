@@ -41,6 +41,7 @@ Service state, trust and browser imports.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/cmd/plugin-pack/pack_umask_test.go",
     "apps/backend/cmd/plugin-pack/pack.go",
     "apps/backend/cmd/plugin-pack/pack_test.go",
     "apps/backend/cmd/plugin-package-verify/main.go",

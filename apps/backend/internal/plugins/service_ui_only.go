@@ -25,6 +25,7 @@ const uiDir = ".ui-only"
 const uiRecordFile = "record.json"
 
 var errUIConflict = errors.New("UI-only installation unavailable or changed")
+var errUIInstallDenied = errors.New("UI-only installation requires an instance administrator")
 var uiID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 
 type uiLifecycle struct {
@@ -37,6 +38,7 @@ type uiLifecycle struct {
 
 type uiDescriptor struct {
 	DisplayName                                                                     string `json:"DisplayName,omitempty"`
+	Bundle                                                                          string `json:"Bundle,omitempty"`
 	ID, Kind, Version, Source, Digest, ManifestHash, EntryHash, Minimum, ApprovedBy string
 	ApprovedAt                                                                      time.Time
 }
@@ -113,7 +115,7 @@ func (s *Service) stageUI(root *os.Root, policy pkgtar.UIOnlyPolicy, data []byte
 		return "", nil, nil, err
 	}
 	d := &uiDescriptor{
-		ID: m.ID, Kind: m.PackageKind, Version: m.Version, Minimum: m.MinKandevVersion, DisplayName: m.DisplayName,
+		ID: m.ID, Kind: m.PackageKind, Version: m.Version, Minimum: m.MinKandevVersion, DisplayName: m.DisplayName, Bundle: m.UI.Bundle,
 		Source: source, Digest: uiHash(data), ManifestHash: uiHash(raw), EntryHash: uiHash(entry),
 	}
 	return temp, m, d, nil
@@ -121,8 +123,11 @@ func (s *Service) stageUI(root *os.Root, policy pkgtar.UIOnlyPolicy, data []byte
 
 func (s *Service) routePackage(ctx context.Context, r io.Reader, source string) (*store.Record, error) {
 	data, err := io.ReadAll(io.LimitReader(r, pkgtar.MaxPackageBytes+1))
-	if err != nil || len(data) > pkgtar.MaxPackageBytes {
-		return nil, errUIConflict
+	if err != nil {
+		return nil, fmt.Errorf("read plugin archive: %w", err)
+	}
+	if len(data) > pkgtar.MaxPackageBytes {
+		return nil, pkgtar.ErrPackageTooLarge
 	}
 	policy := pkgtar.UIOnlyPolicy{Floor: s.uiOnly.floor}
 	candidate, err := policy.Inspect(bytes.NewReader(data))
@@ -130,7 +135,10 @@ func (s *Service) routePackage(ctx context.Context, r io.Reader, source string) 
 		return s.install(ctx, bytes.NewReader(data), nil)
 	}
 	actor, ok := authn.IdentityFromContext(ctx)
-	if !ok || !s.uiAdmin(ctx, actor) || s.uiOnly.blocked {
+	if !ok || !s.uiAdmin(ctx, actor) {
+		return nil, errUIInstallDenied
+	}
+	if s.uiOnly.blocked {
 		return nil, errUIConflict
 	}
 	root, err := os.OpenRoot(s.pluginsDir)
@@ -163,7 +171,14 @@ func (s *Service) commitStagedUI(ctx context.Context, root *os.Root, actor authn
 	lock := s.lifecycleLocks.lockFor(m.ID)
 	lock.Lock()
 	defer lock.Unlock()
-	if current, err := uiRevision(root, m.ID); err != nil || current != expected || s.uiCollision(m.ID) || !s.uiAdmin(ctx, actor) {
+	if !s.uiAdmin(ctx, actor) {
+		return nil, errUIInstallDenied
+	}
+	current, err := uiRevision(root, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	if current != expected || s.uiCollision(m.ID) {
 		return nil, errUIConflict
 	}
 	rec, err := s.adoptUI(root, temp, d)
@@ -236,7 +251,7 @@ func (s *Service) adoptUI(root *os.Root, temp string, d *uiDescriptor) (*uiRecor
 	}
 	rec.Pending = d
 	if err := saveUI(root, rec, uuid.NewString(), "stage"); err != nil {
-		_ = root.RemoveAll(dest)
+		_ = deleteUIVersion(root, rec, d)
 		return nil, err
 	}
 	return rec, nil

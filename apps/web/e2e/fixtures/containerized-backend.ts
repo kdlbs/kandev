@@ -9,7 +9,7 @@ import { ApiClient } from "../helpers/api-client";
 import { dwell } from "../helpers/causal-waits";
 
 const REPO_ROOT = path.resolve(__dirname, "../../../..");
-const HOST_BACKEND_BIN = path.join(REPO_ROOT, "apps/backend/bin/kandev");
+const HOST_BACKEND_BIN = path.join(REPO_ROOT, "apps/backend/bin/kandev-e2e");
 const LINUX_BACKEND_BIN = path.join(REPO_ROOT, "apps/backend/bin/kandev-linux-amd64");
 const AGENTCTL_BIN = path.join(REPO_ROOT, "apps/backend/bin/agentctl-linux-amd64");
 const MOCK_AGENT_BIN = path.join(REPO_ROOT, "apps/backend/bin/mock-agent-linux-amd64");

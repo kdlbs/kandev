@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,7 +39,15 @@ func writeUIOwner(root *os.Root, dir, installation string, d *uiDescriptor) erro
 	if err != nil {
 		return err
 	}
-	return root.WriteFile(filepath.Join(dir, ownerFile), data, 0600)
+	f, err := root.OpenFile(filepath.Join(dir, ownerFile), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err := errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	return syncUIFolder(root, dir)
 }
 
 func uiOwned(root *os.Root, dir, installation, id, version string) *uiDescriptor {
@@ -46,9 +55,14 @@ func uiOwned(root *os.Root, dir, installation, id, version string) *uiDescriptor
 	if err != nil || !fi.IsDir() {
 		return nil
 	}
-	data, err := uiRead(root, filepath.Join(dir, ownerFile), 1<<20)
+	return readUIOwner(root, filepath.Join(dir, ownerFile), installation, id, version)
+}
+
+func readUIOwner(root *os.Root, path, installation, id, version string) *uiDescriptor {
+	data, err := uiRead(root, path, 1<<20)
 	var owner uiOwner
-	if err != nil || json.Unmarshal(data, &owner) != nil || owner.Installation != installation || owner.Descriptor.ID != id || owner.Descriptor.Version != version {
+	if err != nil || json.Unmarshal(data, &owner) != nil || owner.Installation != installation ||
+		owner.Descriptor.Version != version || !validUIDescriptor(id, &owner.Descriptor) {
 		return nil
 	}
 	return &owner.Descriptor
@@ -74,10 +88,6 @@ func (s *Service) recoverUIEntry(root *os.Root, entry os.DirEntry) {
 		return
 	}
 	if !entry.IsDir() || s.uiOnly.floor == "" {
-		return
-	}
-	if token, ok := strings.CutPrefix(id, ".stage-"); ok && uuid.Validate(token) == nil {
-		_ = root.RemoveAll(filepath.Join(uiDir, id))
 		return
 	}
 	if !uiID.MatchString(id) || s.uiCollision(id) {
@@ -137,15 +147,20 @@ func (s *Service) pruneUI(root *os.Root, r *uiRecord) {
 	}
 	for _, entry := range entries {
 		v := entry.Name()
+		if version, ok := strings.CutPrefix(v, uiCleanupPrefix); ok {
+			if err := finishUIVersionCleanup(root, r, base, version); err != nil {
+				s.log.Warn("UI-only cleanup deferred", zap.String("plugin_id", r.ID))
+			}
+			continue
+		}
 		if keep[v] || !entry.IsDir() {
 			continue
 		}
-		dir := filepath.Join(base, v)
-		d := uiOwned(root, dir, r.Installation, r.ID, v)
+		d := uiOwned(root, filepath.Join(base, v), r.Installation, r.ID, v)
 		if d == nil {
 			continue
 		}
-		if err := s.deleteUIVersion(root, r, d); err != nil {
+		if err := deleteUIVersion(root, r, d); err != nil {
 			s.log.Warn("UI-only cleanup deferred", zap.String("plugin_id", r.ID))
 		}
 	}
@@ -175,11 +190,17 @@ func removeOwnedUI(root *os.Root, r *uiRecord) error {
 		return err
 	}
 	for _, entry := range entries {
-		dir := filepath.Join(base, entry.Name())
-		if uiOwned(root, dir, r.Installation, r.ID, entry.Name()) == nil {
-			return errUIConflict
+		version := entry.Name()
+		if version, ok := strings.CutPrefix(version, uiCleanupPrefix); ok {
+			if err := finishUIVersionCleanup(root, r, base, version); err != nil {
+				return err
+			}
+			continue
 		}
-		if err = root.RemoveAll(dir); err != nil {
+		if _, err := root.Lstat(filepath.Join(base, version)); os.IsNotExist(err) {
+			continue
+		}
+		if err := deleteUIVersion(root, r, uiDescriptorForCleanup(root, r, base, version)); err != nil {
 			return err
 		}
 	}

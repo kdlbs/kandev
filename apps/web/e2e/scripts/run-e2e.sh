@@ -185,7 +185,7 @@ backend_runs_in() {  # $1=image — does the host-built binary run there? (glibc
   # Mount to a distinct path, not /bin — overlaying /bin would shadow the
   # container's system utilities (/bin/sh etc.).
   docker run --rm -v "$REPO_ROOT/apps/backend/bin":/test-bin:ro "$1" \
-    /test-bin/kandev --version >/dev/null 2>&1
+    /test-bin/kandev-e2e --version >/dev/null 2>&1
 }
 
 build_backend_in_build_image() {

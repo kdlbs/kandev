@@ -371,7 +371,7 @@ jobs:
 
           const backendDir = path.resolve("apps/backend");
           const artifacts = [
-            "bin/kandev",
+            "bin/kandev-e2e",
             "bin/mock-agent",
             "bin/e2e-delivery-fixture",
             "bin/e2e-send-now-fixture",
