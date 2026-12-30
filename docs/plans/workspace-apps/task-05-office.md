@@ -1,10 +1,10 @@
 ---
-id: "03-office"
+id: "05-office"
 specification_version: 1
 title: "Office registration"
 status: pending
-wave: 3
-depends_on: ["02-settings"]
+wave: 5
+depends_on: ["04-settings"]
 finishes_after: []
 plan: "plan.md"
 requirements:
@@ -15,7 +15,7 @@ system_design:
   - ../../specs/ui/system-design/workspace-apps.md
 ---
 
-# Task 03 · Office registration
+# Task 05 · Office registration
 
 ## Summary
 
@@ -48,7 +48,7 @@ Desktop sidebar | Phone menu -> Office [enabled] -> dashboard or setup
 Off -> core Home | Task identifier -> core detail
 ```
 
-Coordinator layout states for desktop and phone include dashboard, setup, nested page, Off, runtime unavailable, stale task link and workspace switch.
+Required layout states for desktop and phone include dashboard, setup, nested page, Off, runtime unavailable, stale task link and workspace switch.
 
 ## Scenarios
 
@@ -90,7 +90,7 @@ Coordinator layout states for desktop and phone include dashboard, setup, nested
       "ac": [
         "AC-UI-WORKSPACE-APPS-003.1"
       ],
-      "owner": "03-office",
+      "owner": "05-office",
       "setup": "bound and ordinary workspaces with conflicting cookies",
       "action": "open setup and nested links, disable Office, follow UUID and identifier, enable again, repeat with runtime absent",
       "expected": "eligible dashboard and setup only, no off fetch or cross-link, core task survives, runtime wins and binding persists",
@@ -153,7 +153,7 @@ git diff --check
 
 ## Dependencies
 
-02-settings.
+04-settings.
 
 ## Risks
 
@@ -165,7 +165,7 @@ sequential
 
 ## Inputs
 
-[Design](../../specs/ui/system-design/workspace-apps.md), REQ-UI-WORKSPACE-APPS-003, [source audit](audit.md) and the existing startup-page Playwright patterns.
+[Design](../../specs/ui/system-design/workspace-apps.md), REQ-UI-WORKSPACE-APPS-003, the source inventory above and the existing startup-page Playwright patterns.
 
 ## Results
 

@@ -24,9 +24,9 @@ A plugin may instead supply individual tools.
 
 #### Acceptance criteria
 
-- **AC-UI-WORKSPACE-APPS-001.1:** Without edits, existing workspaces shall retain their current Home, listing, startup, first-run and navigation behavior. A configurator shall be able to save app switches and a preferred enabled Home per workspace. Reload and a second member shall see the saved choice. A viewer without configuration rights shall see read-only controls. A failed or conflicting save shall preserve the last confirmed state and offer recovery.
+- **AC-UI-WORKSPACE-APPS-001.1:** Without edits, existing workspaces shall retain their current Home, listing, startup, first-run and navigation behavior. A configurator shall be able to save app switches and a preferred enabled Home per workspace. Reload and a second member shall see the saved choice. A viewer without configuration rights shall see read-only controls. A failed or conflicting save shall preserve the last confirmed state and retain the draft for retry. Unknown app IDs in submitted changes shall be rejected without losing previously stored entries.
 - **AC-UI-WORKSPACE-APPS-001.2:** Turning Kanban off shall remove board, pipeline, task listings including Threads, board creation actions, associated settings, palette commands and shortcuts from desktop and phone in that workspace. Home, brand, workspace switches, returns, stale listing links and unknown paths shall resolve to the selected eligible app, then the workspace default if enabled, then the first enabled app, otherwise an empty core workspace. No automatic switch to another workspace or disabled screen shall occur.
-- **AC-UI-WORKSPACE-APPS-001.3:** With Kanban off, authorized task and session links shall still open the requested content. Core workflows, plugin tools, task creation through existing authorized interfaces and running sessions shall remain usable. Re-enabling shall restore saved preferences and existing work without recreating it.
+- **AC-UI-WORKSPACE-APPS-001.3:** With Kanban off, authorized task and session links shall still open the requested content. Existing Quick Chats shall remain reachable from Home or navigation, including on phone. Core workflows, plugin tools, task creation through existing authorized interfaces and running sessions shall remain usable. Re-enabling shall restore saved preferences and existing work without recreating it.
 
 ### REQ-UI-WORKSPACE-APPS-002: Discoverable settings and recovery
 
@@ -51,7 +51,7 @@ A plugin may instead supply individual tools.
 
 #### Acceptance criteria
 
-- **AC-UI-WORKSPACE-APPS-004.1:** With no enabled app, desktop Home shall retain the sidebar and workspace picker and present a centred Quick Chat composer. Phone shall expose equivalent navigation and a keyboard-usable composer. Sending shall start one ordinary Quick Chat in the selected workspace. Failure shall retain the draft for retry without duplicating an accepted send.
+- **AC-UI-WORKSPACE-APPS-004.1:** With no enabled app, desktop Home shall retain the sidebar and workspace picker and present a centred Quick Chat composer. Phone shall expose equivalent navigation and a keyboard-usable composer. Home shall offer up to three recent chats for reopening and retain access to older chats. Sending shall start one ordinary Quick Chat in the selected workspace. Failure shall retain the draft for retry without duplicating an accepted send.
 - **AC-UI-WORKSPACE-APPS-004.2:** While agent availability is loading or failed, Home shall show progress or retry respectively. With no configured agent it shall offer “Connect an agent” to existing agent setup or explain missing permission. Returning after configuration shall expose the composer. With no readable workspace it shall offer permitted workspace selection or creation and prevent sending.
 
 ## Out of scope

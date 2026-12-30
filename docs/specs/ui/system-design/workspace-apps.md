@@ -14,8 +14,7 @@ requirements:
 
 UI owns the reusable shell and Home selection. Workspace storage supplies
 authorized choices. Domain services continue to enforce access and run jobs.
-See the [source audit](../../../plans/workspace-apps/audit.md) for existing
-entry points. The existing [listing preference](task-listing-display-preferences.md)
+The existing [listing preference](task-listing-display-preferences.md)
 applies *inside* the Kanban start destination. Its per-user startup enum
 retains its meaning. Workspace Home chooses the app above that decision.
 
@@ -69,7 +68,7 @@ and optional home (app ID). Null and missing keys inherit defaults. Decode
 once into the workspace model. Transport the same object through WorkspaceDTO,
 list/detail, workspace events, boot workspace items and web Workspace type.
 An old client omitting it leaves it unchanged. Keep old data readable after
-rollback. Preserve unknown IDs on round-trip. Log malformed persisted data
+rollback. Return unknown stored IDs unchanged on reads and ignore them for eligibility. Reject a patch naming an unknown ID in enabled or home, even if stored. Send only changed keys and merge them without disturbing unknown entries. Log malformed persisted data
 by workspace ID and use defaults with a repair warning.
 
 Extend the existing internal workspace update with optional changes to
@@ -84,7 +83,7 @@ Return fresh state via WorkspaceUpdated. No external API expansion.
 Keep server built-in eligibility and web projection aligned with shared
 input/output examples covering every row above and missing values.
 
-Use the existing workspace Save flow and [ADR 0046](../../../decisions/0046-settings-route-save-coordinator.md).
+Place app management on workspace Overview within the existing form. Use the existing workspace Save flow and [ADR 0046](../../../decisions/0046-settings-route-save-coordinator.md).
 Render confirmed navigation until success. On conflict refetch and let the
 editor reapply against current values. On failure retain edits with retry.
 Ignore stale workspace responses after switching. Refresh readable workspace
@@ -97,7 +96,12 @@ and app IDs through existing logging, excluding settings and chat content.
 
 REQ-UI-WORKSPACE-APPS-001 uses one pure destination resolver for boot
 consumers, brand, palette, picker, settings exits, task back/removal and
-phone. Keep auth, setup, explicit detail, other core and registered plugin
+phone. Keep the caller's intent explicit. Bare startup may resume a task.
+Explicit Home, palette, scoped overview, unscoped overview and a supplied
+return target have distinct legacy outcomes. Preserve explicit href overrides,
+workspace encoding, navigation history and plugin precedence. The resolver
+selects a destination and callers perform navigation. A board-specific
+view change can still build a board URL directly. Keep auth, setup, explicit detail, other core and registered plugin
 matches ahead of Home. Preserve /t/:id, /tasks/:id and session parameters.
 For disabled listing URLs carrying a task ID route directly to that task
 with its session hint. Resolve a session-only hint through authorized session
@@ -177,6 +181,12 @@ When off, send UUID task links to core detail and resolve human identifiers
 with the existing authorized lookup before navigating. Preserve ordinary
 unavailable behavior for missing access or unavailable lookup. Keep the
 install flag authoritative for APIs and runtime services.
+
+Keep Quick Chat history independent of Kanban task views. The core launcher
+must expose existing sessions while the board is off. Derive up to three
+recent entries from authorized sessions in the active workspace and open
+each by its existing session ID. Keep the full history accessible through
+the launcher even when setup is unavailable.
 
 REQ-UI-WORKSPACE-APPS-004 fills the core Home body using the existing
 QuickChatSetup and the single Quick Chat controller. Share the existing

@@ -1,10 +1,10 @@
 ---
-id: "02-settings"
+id: "04-settings"
 specification_version: 1
 title: "Apps settings and discovery"
 status: pending
-wave: 2
-depends_on: ["01-kanban"]
+wave: 4
+depends_on: ["03-home"]
 finishes_after: []
 plan: "plan.md"
 requirements:
@@ -16,7 +16,7 @@ system_design:
   - ../../specs/ui/system-design/workspace-apps.md
 ---
 
-# Task 02 · Apps settings and discovery
+# Task 04 · Apps settings and discovery
 
 ## Summary
 
@@ -24,7 +24,7 @@ Settings groups and search share one app catalog. A failed contribution cannot t
 
 ## In scope
 
-- Build dynamic Apps rows beside SETTINGS_MENU_SECTIONS and the matching resolveSettingsDiscovery projection. Keep the workspace switch independent. Move the startup card, contributor and target to the canonical Kanban page and redirect old focus links. Update startup-page helpers and tests.
+- Build dynamic Apps rows beside SETTINGS_MENU_SECTIONS and the matching resolveSettingsDiscovery projection. Keep the workspace switch independent. Link to eligible workspaces from each app page. Move the startup card, contributor and target to the canonical Kanban page and redirect old focus links. Update startup-page helpers and tests.
 - Share href resolution with headers and existing plugin targets. Isolate lazy app failures inside core. Exercise a second full app via test data only.
 
 ## Out of scope
@@ -49,7 +49,7 @@ Desktop Settings tree | Phone settings list -> Apps -> app page
 Search / header -> same target | No enabled apps -> group absent
 ```
 
-Coordinator layout states for desktop and phone include one or several apps, no group, search focus, inactive here, revoked access, broken page, Off and reactivation.
+Required layout states for desktop and phone include one or several apps, no group, search focus, inactive here, revoked access, broken page, Off and reactivation.
 
 ## Scenarios
 
@@ -91,11 +91,11 @@ Coordinator layout states for desktop and phone include one or several apps, no 
       "ac": [
         "AC-UI-WORKSPACE-APPS-002.1"
       ],
-      "owner": "02-settings",
+      "owner": "04-settings",
       "setup": "active Off, another readable On, small plugin and two app records",
       "action": "use menu, header, legacy target, app and plugin search",
       "expected": "one authorized row and canonical target each, workflows remain workspace-local",
-      "check": "Run discover in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/settings-discovery/search.test.ts case discover.",
+      "check": "Run discover in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/settings-discovery/search.test.ts case discover. Follow S4. Verify workspace links and the empty group, stale URL and failed contribution recovery states.",
       "surfaces": [
         "desktop/group",
         "desktop/search",
@@ -108,7 +108,7 @@ Coordinator layout states for desktop and phone include one or several apps, no 
       "ac": [
         "AC-UI-WORKSPACE-APPS-002.2"
       ],
-      "owner": "02-settings",
+      "owner": "04-settings",
       "setup": "throwing app, configured values and two viewers",
       "action": "disable from core, revoke last readable grant, open stale URL, enable again as owner",
       "expected": "frame survives, group and results vanish, Off control restores values",
@@ -166,7 +166,7 @@ git diff --check
 
 ## Dependencies
 
-01-kanban.
+03-home.
 
 ## Risks
 
@@ -178,7 +178,7 @@ sequential
 
 ## Inputs
 
-[Design](../../specs/ui/system-design/workspace-apps.md), REQ-UI-WORKSPACE-APPS-002, [source audit](audit.md) and the existing startup-page Playwright patterns.
+[Design](../../specs/ui/system-design/workspace-apps.md), REQ-UI-WORKSPACE-APPS-002, the source inventory above and the existing startup-page Playwright patterns.
 
 ## Results
 

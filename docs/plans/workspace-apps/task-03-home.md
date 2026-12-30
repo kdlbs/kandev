@@ -1,10 +1,10 @@
 ---
-id: "04-home"
+id: "03-home"
 specification_version: 1
 title: "Quick Chat on empty Home"
 status: pending
-wave: 4
-depends_on: ["03-office"]
+wave: 3
+depends_on: ["02-kanban"]
 finishes_after: []
 plan: "plan.md"
 requirements:
@@ -16,7 +16,7 @@ system_design:
   - ../../specs/ui/system-design/workspace-apps.md
 ---
 
-# Task 04 · Quick Chat on empty Home
+# Task 03 · Quick Chat on empty Home
 
 ## Summary
 
@@ -24,7 +24,7 @@ The empty workspace starts Quick Chat or guides the user to agent setup. It reta
 
 ## In scope
 
-- Fill the existing core Home body using QuickChatSetup and the single useQuickChatModal owner. Share draft and acceptance handling. Use selectable profiles and route permitted users to agent setup.
+- Fill the existing core Home body using QuickChatSetup and the single useQuickChatModal owner. Share draft and acceptance handling. Show up to three recent workspace chats and retain access to older sessions. Use selectable profiles and route permitted users to agent setup.
 - Retain the workspace picker, isolate drafts across switches and handle no workspace, profile failures and phone keyboard focus.
 
 ## Out of scope
@@ -46,10 +46,10 @@ AC-UI-WORKSPACE-APPS-004.1, AC-UI-WORKSPACE-APPS-004.2
 
 ```text
 Desktop sidebar + picker | Phone menu -> picker
-Home -> centred Quick Chat -> session | No profile -> Connect an agent
+Home -> centred Quick Chat + recent chats -> session | No profile -> Connect an agent
 ```
 
-Coordinator layout states for desktop and phone include loading, empty workspace, no agent, restricted setup, centred composer, keyboard open, sending, retry and accepted session.
+Required layout states for desktop and phone include loading, empty workspace, no agent, restricted setup, centred composer, keyboard open, sending, retry and accepted session.
 
 ## Scenarios
 
@@ -83,11 +83,11 @@ Coordinator layout states for desktop and phone include loading, empty workspace
       "ac": [
         "AC-UI-WORKSPACE-APPS-004.1"
       ],
-      "owner": "04-home",
+      "owner": "03-home",
       "setup": "all off, two workspaces and selectable profile",
       "action": "switch drafts, send, lose acknowledgement, reconnect and retry",
       "expected": "picker and composer remain usable, draft scoped, exactly one session and opening message",
-      "check": "Run send in both Playwright files below and review rendered states, focus and keyboard access. Compare with components/quick-chat/use-quick-chat-creation.test.tsx case send.",
+      "check": "Run send in both Playwright files below and review rendered states, focus and keyboard access. Compare with components/quick-chat/use-quick-chat-creation.test.tsx case send. Follow S2. Seed four chats and verify three recent entries, correct reopen identity, access to the fourth via history and no cross-workspace leakage.",
       "surfaces": [
         "desktop/composer",
         "desktop/keyboard",
@@ -98,7 +98,9 @@ Coordinator layout states for desktop and phone include loading, empty workspace
         "phone/keyboard",
         "phone/pending",
         "phone/retry",
-        "phone/session"
+        "phone/session",
+        "desktop/recent",
+        "phone/recent"
       ]
     },
     {
@@ -106,7 +108,7 @@ Coordinator layout states for desktop and phone include loading, empty workspace
       "ac": [
         "AC-UI-WORKSPACE-APPS-004.2"
       ],
-      "owner": "04-home",
+      "owner": "03-home",
       "setup": "no workspace then workspace with no profile",
       "action": "load, fail and retry profile fetch, check restricted viewer, configure agent and return",
       "expected": "no premature send or setup, permitted setup returns to usable chat",
@@ -162,7 +164,7 @@ git diff --check
 
 ## Dependencies
 
-03-office.
+02-kanban.
 
 ## Risks
 
@@ -174,7 +176,7 @@ sequential
 
 ## Inputs
 
-[Design](../../specs/ui/system-design/workspace-apps.md), REQ-UI-WORKSPACE-APPS-004, [source audit](audit.md) and the existing startup-page Playwright patterns.
+[Design](../../specs/ui/system-design/workspace-apps.md), REQ-UI-WORKSPACE-APPS-004, the source inventory above and the existing startup-page Playwright patterns.
 
 ## Results
 

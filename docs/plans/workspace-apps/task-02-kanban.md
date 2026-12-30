@@ -1,10 +1,10 @@
 ---
-id: "01-kanban"
+id: "02-kanban"
 specification_version: 1
-title: "Kanban switch and workspace Home"
+title: "Kanban switch"
 status: pending
-wave: 1
-depends_on: []
+wave: 2
+depends_on: ["01-resolver"]
 finishes_after: []
 plan: "plan.md"
 requirements:
@@ -17,7 +17,7 @@ system_design:
   - ../../specs/ui/system-design/workspace-apps.md
 ---
 
-# Task 01 · Kanban switch and workspace Home
+# Task 02 · Kanban switch
 
 ## Summary
 
@@ -25,9 +25,9 @@ A workspace can turn Kanban off and recover it from core settings. Home and task
 
 ## In scope
 
-- Add nullable app_preferences, conditional patch through updateWorkspaceAction and httpUpdateWorkspace, DTO/event projection and authorized workspace Save. Keep legacy Office routing operational through its existing mode check. Register only Kanban now.
-- Resolve Home before board effects and both Tasks boot calls. Keep shared context and a usable empty PageShell with picker, Settings and normal global Quick Chat entry. Reuse that same Home body in slice 4.
-- Apply active ownership to all navigation paths in the audit. Filter startup and board shortcut settings and discovery by readable union in their current locations until slice 2. Preserve direct details and core creation.
+- Add nullable app_preferences, conditional patch through updateWorkspaceAction and httpUpdateWorkspace, DTO/event projection and authorized workspace Save. Keep legacy Office routing operational through its existing mode check. Use the Kanban registration from 1A. Reject unknown app IDs in changes and preserve existing unknown keys on reads and unrelated saves.
+- Resolve Home before board effects and both Tasks boot calls. Keep shared context and a usable empty PageShell with picker, Settings and a single Start a chat action opening Quick Chat. Keep previous chats accessible from the launcher on desktop and phone.
+- Apply active ownership to the resolver and every navigation surface. Filter startup and board shortcut settings and discovery by readable union in their current locations until the Settings slice. Preserve direct details and core creation.
 
 ## Out of scope
 
@@ -42,16 +42,16 @@ Apps group, Office conversion and inline composer.
 
 [Combined views](plan.md#ascii-ui-preview)
 
-### UI-01 · Kanban switch and workspace Home
+### UI-01 · Kanban switch
 
 AC-UI-WORKSPACE-APPS-001.1, AC-UI-WORKSPACE-APPS-001.2, AC-UI-WORKSPACE-APPS-001.3
 
 ```text
 Desktop sidebar | Phone menu -> Workspace settings -> Kanban [On/Off] -> Save
-Home -> eligible start or empty shell | Task link -> task
+Home -> eligible start or Start a chat | Task link -> task
 ```
 
-Coordinator layout states for desktop and phone include default, Off, empty shell, saved sidebar, picker, read-only, save conflict, cold start and task return.
+Required layout states for desktop and phone include default, Off, interim Home, saved sidebar, picker, read-only, save conflict, cold start and task return.
 
 ## Scenarios
 
@@ -122,34 +122,21 @@ Coordinator layout states for desktop and phone include default, Off, empty shel
     "apps/web/components/task/task-page-content.tsx",
     "apps/web/hooks/use-task-removal.ts",
     "apps/web/hooks/task-removal-coordinator.ts",
-    "apps/web/lib/ws/handlers/task-lifecycle-side-effects.ts"
+    "apps/web/lib/ws/handlers/task-lifecycle-side-effects.ts",
+    "apps/web/hooks/use-quick-chat-launcher.ts",
+    "apps/web/components/quick-chat/quick-chat-modal.tsx"
   ],
   "scenarios": [
-    {
-      "id": "defaults",
-      "ac": [
-        "AC-UI-WORKSPACE-APPS-001.1"
-      ],
-      "owner": "01-kanban",
-      "setup": "legacy ordinary and Office fixtures, saved Threads and last_task variants",
-      "action": "cold start, brand and switch",
-      "expected": "legacy destination, task resume only on bare start, unchanged first-run rules",
-      "check": "Run defaults in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/navigation/workspace-apps.test.ts case defaults.",
-      "surfaces": [
-        "desktop/default",
-        "phone/default"
-      ]
-    },
     {
       "id": "save",
       "ac": [
         "AC-UI-WORKSPACE-APPS-001.1"
       ],
-      "owner": "01-kanban",
+      "owner": "02-kanban",
       "setup": "two members and a read-only viewer",
       "action": "save Off, reload both, try forbidden and stale writes, reapply",
       "expected": "same persisted result for both, rejected writes leave it intact and conflict recovers",
-      "check": "Run save in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/navigation/workspace-apps.test.ts case save. TestWorkspaceApps verifies migration, competing saves, forbidden updates and cross-member event readback. Test home selection with two eligible test registrations.",
+      "check": "Run save in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/navigation/workspace-apps.test.ts case save. TestWorkspaceApps verifies migration, competing saves, forbidden updates and cross-member event readback. Test home selection with two eligible test registrations. Reject unknown switch and Home keys on write. Verify a seeded unknown value survives an unrelated edit and fresh read.",
       "surfaces": [
         "desktop/off",
         "desktop/read-only",
@@ -164,10 +151,10 @@ Coordinator layout states for desktop and phone include default, Off, empty shel
       "ac": [
         "AC-UI-WORKSPACE-APPS-001.2"
       ],
-      "owner": "01-kanban",
+      "owner": "02-kanban",
       "setup": "Off with Threads, saved custom sidebar and second enabled workspace",
       "action": "load root, unknown, archive and threads, use picker, command, shortcut, brand and Back",
-      "expected": "empty shell stays scoped, no app actions or board/list requests, enabled workspace unaffected",
+      "expected": "interim Home stays scoped, no app actions or board/list requests, enabled workspace unaffected",
       "check": "Run routes in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/navigation/workspace-apps.test.ts case routes. TestWorkspaceApps verifies both Go boot branches. Inspect network and embedded payload during cold reload. Repeat without boot data, then remove an open task remotely.",
       "surfaces": [
         "desktop/shell",
@@ -183,7 +170,7 @@ Coordinator layout states for desktop and phone include default, Off, empty shel
       "ac": [
         "AC-UI-WORKSPACE-APPS-001.3"
       ],
-      "owner": "01-kanban",
+      "owner": "02-kanban",
       "setup": "Off with existing session, plugin creation and authorized workflow",
       "action": "open both task URL forms with session, create via plugin, return and enable",
       "expected": "correct session and one new task survive, workflow editable and listing preferences restored",
@@ -196,12 +183,29 @@ Coordinator layout states for desktop and phone include default, Off, empty shel
         "phone/return",
         "phone/restored"
       ]
+    },
+    {
+      "id": "history",
+      "owner": "02-kanban",
+      "ac": [
+        "AC-UI-WORKSPACE-APPS-001.3"
+      ],
+      "setup": "Seed two Quick Chats and disable Kanban",
+      "action": "Open the launcher from interim Home and resume an existing chat from history",
+      "expected": "Original session opens with prior messages and no duplicate creation",
+      "check": "Run history in both managed Kanban specs. Compare session ID before and after reload.",
+      "surfaces": [
+        "desktop/history",
+        "phone/history"
+      ]
     }
   ]
 }
 ```
 
 ## Verification
+
+Follow S1 and S3. Capture workspace controls, interim Home, changed sidebar, palette and phone menu in light and dark outside the repository. Verify the shared Save bar handles conflicts and the disabled state remains readable.
 
 A stale redirect or second boot read can resurrect a disabled board. Cold-load a disabled workspace with Threads saved and inspect both payload and screen. TestWorkspaceApps must cover legacy upgrade, two writers, denial, event readback and absent snapshots on both boot paths. Check the upgrade fixture and manifest. Run store conformance with KANDEV_TEST_POSTGRES_DSN for PostgreSQL and record database coverage separately.
 Run the scenario cases above on both projects. Record independent readback,
@@ -274,7 +278,7 @@ git diff --check
 
 ## Dependencies
 
-None.
+01-resolver.
 
 ## Risks
 
@@ -286,7 +290,7 @@ sequential
 
 ## Inputs
 
-[Design](../../specs/ui/system-design/workspace-apps.md), REQ-UI-WORKSPACE-APPS-001, [source audit](audit.md) and the existing startup-page Playwright patterns.
+[Design](../../specs/ui/system-design/workspace-apps.md), REQ-UI-WORKSPACE-APPS-001, the source inventory above and the existing startup-page Playwright patterns.
 
 ## Results
 
