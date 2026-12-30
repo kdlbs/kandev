@@ -48,7 +48,8 @@ retaining package context and changed-code enforcement.
 - **AC-PLATFORM-GO-PRE-COMMIT-LINT-001.7:** CI and the explicit full-backend lint
   command shall retain backend-wide analysis, including impacts on other packages.
 - **AC-PLATFORM-GO-PRE-COMMIT-LINT-001.8:** Selected-package lint shall default to
-  a 3 GiB per-process Go memory target, two analysis CPUs, and two build workers.
+  a 3 GiB per-process Go memory target. Analysis CPUs and build workers shall
+  default to the online CPU count, up to eight, or two when it is unavailable.
   Explicit memory, CPU, and build-parallelism overrides shall remain available;
   unrelated Go flags shall be preserved. The memory target shall be documented
   as soft rather than a limit on the entire process tree.

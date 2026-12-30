@@ -39,7 +39,10 @@ runs tests nor confirms CI coverage.
    blocked. Normal commits format Go files. For backend changes confirm
    `Backend Static Checks` runs the lint step. Diagnose a failure or fill a
    coverage gap with `bash scripts/lint-go-changed <changed-go-files>` from
-   the root. Run heavy jobs sequentially. On a constrained host a deliberate
+   the root. Never call `golangci-lint run` directly for backend packages, since
+   it bypasses the wrapper's memory and CPU limits. Run heavy jobs sequentially.
+   Do not chain broad checks into one unattended script. Finish or stop your
+   background checks before handing off. On a constrained host a deliberate
    manual run can set `KANDEV_GO_LINT_TIMEOUT=15m` (default 5m, range 1m–30m).
 
 Aim for 2–5 minutes per cheap check, 10–15 minutes across integration and

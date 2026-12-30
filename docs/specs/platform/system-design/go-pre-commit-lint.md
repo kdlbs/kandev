@@ -45,8 +45,10 @@ a deliberate manual run. Keep the host wrapper and lock limits active.
 Pre-commit may split exceptionally large filename lists into serial batches.
 Dependencies can still be loaded for type information.
 
-The wrapper exports `GOMEMLIMIT=3GiB` and `GOMAXPROCS=2` only when no non-empty
-value is supplied. It passes `--concurrency` from the effective `GOMAXPROCS`.
+The wrapper exports `GOMEMLIMIT=3GiB` and `GOMAXPROCS` only when no non-empty
+value is supplied. `GOMAXPROCS` defaults to the online CPU count from `getconf`,
+up to eight, or two when that count is unavailable. The memory target, not the
+CPU count, is the main control on lint memory. It passes `--concurrency` from the effective `GOMAXPROCS`.
 When `GOFLAGS` has no `-p=N` setting, the wrapper appends `-p=$GOMAXPROCS` to
 bound Go build workers without dropping other flags. An explicit `-p=N`
 remains authoritative.
