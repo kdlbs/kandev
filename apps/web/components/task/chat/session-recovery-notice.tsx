@@ -1,6 +1,6 @@
 "use client";
 
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconKey } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { ActiveSessionRecovery } from "@/lib/active-session-recovery";
@@ -40,13 +40,16 @@ import type { ProviderQuotaOutcome } from "./provider-quota-outcome";
 import { isManagedRuntimeFailure } from "./session-recovery-model-helpers";
 import {
   hasExplicitRecoveryGuidance,
-  recoveryAuthenticationSummary,
+  recoveryAuthenticationHeading,
   recoveryHeaderCopy,
   recoveryHeaderStatus,
   type RecoveryCopy,
 } from "./session-recovery-card-header";
-import { isLocalStorageCause, storageCauseFromError } from "@/lib/session-delivery-storage";
-import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
+import {
+  isLocalStorageCause,
+  storageCauseFromError,
+  storageCauseKind,
+} from "@/lib/session-delivery-storage";
 import type { useRecoveryPresentation } from "./session-recovery-model";
 import type { resolveAuthenticationRecovery } from "@/lib/session-authentication-recovery";
 
@@ -86,16 +89,6 @@ export function SessionRecoveryNotice(props: SessionRecoveryNoticeProps) {
   const controlsBlocked = recoveryControlsBlocked(workspace, actions);
   const handoffTaskId = useSessionTaskId(model.sessionId) ?? props.taskId;
   const setupProfileId = useSetupRecoveryProfileId(props.taskId);
-  const reason = recoveryReason({
-    copy,
-    actions,
-    failure,
-    workspaceRelevant: workspace.relevant,
-    authenticationRequired: authentication.required,
-    providerName: presentation.agentDisplayName,
-    environmentLabel: props.environmentLabel,
-    t,
-  });
   const cause = noticeCause({
     model,
     actions,
@@ -104,8 +97,6 @@ export function SessionRecoveryNotice(props: SessionRecoveryNoticeProps) {
     storageCause,
     routePending: Boolean(route),
   });
-  const routeCopy = routeCopyFor(route, cause, reason.text, t);
-  const heading = noticeHeading(actions, outcome, routeCopy, copy.title, reason.text);
   const busyNow = noticeIsBusy(busy, route, controlsBlocked);
   const busyLabel = noticeBusyLabel(route, busy, busyAction, t);
   const { choices, placement, slots } = placeNoticeActions({
@@ -118,6 +109,30 @@ export function SessionRecoveryNotice(props: SessionRecoveryNoticeProps) {
     handoffTaskId,
     t,
   });
+  const authenticationHeading = recoveryAuthenticationHeading({
+    required: authentication.required,
+    providerName: presentation.agentDisplayName,
+    environmentLabel: props.environmentLabel,
+    commandCount: authentication.methods.filter((method) => Boolean(method.terminal_auth)).length,
+    mainKind: placement.main?.kind,
+    t,
+  });
+  const reason = recoveryReason({
+    copy,
+    actions,
+    failure,
+    authenticationReason: authenticationHeading?.reason,
+  });
+  const routeCopy = routeCopyFor(route, cause, reason.text, t);
+  const causeCopy = authenticationHeading
+    ? {
+        ...copy,
+        title: authenticationHeading.title,
+        summary: authenticationHeading.reason,
+        showSummary: true,
+      }
+    : copy;
+  const heading = noticeHeading(actions, outcome, routeCopy, causeCopy.title, reason.text);
   const setupAction = setupProfileId ? setupProfileChoice(setupProfileId, t) : null;
   const setupSlot = setupAction ? (
     <NoticeChoiceButton choice={setupAction} primary recommended={false} disabled={false} />
@@ -125,12 +140,7 @@ export function SessionRecoveryNotice(props: SessionRecoveryNoticeProps) {
   return (
     <RecoveryNotice
       testId="session-recovery-notice"
-      icon={
-        <IconAlertTriangle
-          className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
-          aria-hidden="true"
-        />
-      }
+      icon={<NoticeStateIcon authentication={cause === "authentication"} />}
       title={heading.title}
       reason={busyLabel ? null : heading.reason}
       reasonTestId={noticeReasonTestId(actions)}
@@ -139,7 +149,7 @@ export function SessionRecoveryNotice(props: SessionRecoveryNoticeProps) {
       busy={busyNow}
       busyLabel={busyLabel}
       meta={<NoticeMeta props={props} copy={copy} choices={choices} placement={placement} />}
-      body={<NoticeBody props={props} choices={choices} />}
+      body={<NoticeBody props={props} />}
       main={setupSlot ?? slots.main}
       second={setupSlot ? null : slots.second}
       menu={setupSlot ? null : slots.menu}
@@ -147,7 +157,7 @@ export function SessionRecoveryNotice(props: SessionRecoveryNoticeProps) {
       details={
         <NoticeDetails
           route={route}
-          originalCause={heading.attempt ? copy : null}
+          originalCause={heading.attempt ? causeCopy : null}
           detailFields={detailFields}
           details={details}
           authenticationRequired={authentication.required}
@@ -157,6 +167,12 @@ export function SessionRecoveryNotice(props: SessionRecoveryNoticeProps) {
       detailsTestId="recovery-technical-details"
     />
   );
+}
+
+function NoticeStateIcon({ authentication }: { authentication: boolean }) {
+  const className = "mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400";
+  if (authentication) return <IconKey className={className} aria-hidden="true" />;
+  return <IconAlertTriangle className={className} aria-hidden="true" />;
 }
 
 function setupProfileChoice(profileId: string, t: TFunction): NoticeChoice {
@@ -304,33 +320,19 @@ function recoveryReason({
   copy,
   actions,
   failure,
-  workspaceRelevant,
-  authenticationRequired,
-  providerName,
-  environmentLabel,
-  t,
+  authenticationReason,
 }: {
   copy: RecoveryCopy;
   actions: SessionRecoveryActions;
   failure: string;
-  workspaceRelevant: boolean;
-  authenticationRequired: boolean;
-  providerName: string | undefined;
-  environmentLabel: string;
-  t: TFunction;
+  authenticationReason: string | undefined;
 }) {
-  const header = recoveryHeaderCopy(copy, actions, failure, workspaceRelevant);
-  const authenticationSummary = recoveryAuthenticationSummary(
-    authenticationRequired,
-    providerName,
-    environmentLabel,
-    t,
-  );
+  const header = recoveryHeaderCopy(copy, actions, failure);
   const status = recoveryHeaderStatus(
     actions,
     header.summary,
     header.suppressSummary,
-    authenticationSummary,
+    authenticationReason,
   );
   return {
     text: status.suppressSummary ? null : status.summary,
@@ -365,13 +367,17 @@ function noticeCause(input: {
   }
   if (input.authenticationRequired) return "authentication";
   if (input.storageCause) {
-    return isLocalStorageCause(input.storageCause) ? "storage_local" : "storage_other";
+    return isLocalCapacityStorage(input.storageCause) ? "storage_local" : "storage_other";
   }
   if (isManagedRuntimeFailure(model.kind)) return "runtime";
   if (input.routePending) return "route";
   const stopped = model.kind === "generic" || model.kind === "provider_interrupted";
   if (stopped && !actions.branchDetails) return "generic";
   return "other";
+}
+
+function isLocalCapacityStorage(cause: NonNullable<ReturnType<typeof storageCauseFromError>>) {
+  return isLocalStorageCause(cause) && storageCauseKind(cause.reason) === "capacity";
 }
 
 function noticeChoices({
@@ -388,7 +394,7 @@ function noticeChoices({
   t: TFunction;
 }): NoticeChoice[] {
   const storage: NoticeChoice[] =
-    storageCause && isLocalStorageCause(storageCause)
+    storageCause && isLocalCapacityStorage(storageCause)
       ? [
           {
             kind: "storage_settings",
@@ -449,34 +455,17 @@ function NoticeMeta({
   );
 }
 
-function NoticeBody({
-  props,
-  choices,
-}: {
-  props: SessionRecoveryNoticeProps;
-  choices: NoticeChoice[];
-}) {
+function NoticeBody({ props }: { props: SessionRecoveryNoticeProps }) {
   const { model, actions, authentication, workspace } = props;
-  const warnings = [
-    ...new Set(
-      choices.flatMap((choice) =>
-        choice.tooltip ? [sanitizeSessionErrorDetails(choice.tooltip)] : [],
-      ),
-    ),
-  ].filter(Boolean);
   return (
     <>
-      {!authentication.required && (
-        <RemediationLink url={model.metadata?.remediation_url ?? model.error?.remediationUrl} />
-      )}
+      <RemediationLink url={model.metadata?.remediation_url ?? model.error?.remediationUrl} />
       <SessionThinkingRecovery sessionId={model.sessionId} error={model.error} />
       <RecoveryAuthenticationGuidance
+        variant="notice"
         required={authentication.required}
         methods={authentication.methods}
-        metadata={model.metadata}
-        error={model.error}
         sessionId={model.sessionId}
-        environmentLabel={props.environmentLabel}
       />
       <WorkspaceRecoveryProgress
         projection={workspace.forActions}
@@ -485,9 +474,6 @@ function NoticeBody({
         onCheckStatus={() => void actions.checkWorkspaceRecoveryStatus()}
       />
       <AdditionalActions model={model} taskId={props.taskId} />
-      {warnings.length > 0 && (
-        <p className="mt-2 wrap-anywhere text-xs text-muted-foreground">{warnings.join(" ")}</p>
-      )}
     </>
   );
 }

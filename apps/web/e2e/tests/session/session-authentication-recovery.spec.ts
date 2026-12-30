@@ -128,11 +128,14 @@ async function recordedExecutorName(
 
 async function expectAuthenticationCard(session: SessionPage, executionHostName: string) {
   const card = session.activeChat().getByTestId("session-recovery-card");
+  await expect(card.getByRole("heading", { name: "Sign in to Cursor" })).toBeVisible();
   await expect(card).toContainText(
-    `Cursor authentication is required. Sign in on ${executionHostName} before retrying.`,
+    `Run this command on ${executionHostName}, then restart the session.`,
   );
-  await expect(card).toContainText("Cursor CLI login");
-  await expect(card).toContainText("cursor_login");
+  await expect(card).not.toContainText("Cursor authentication is required.");
+  await expect(card).not.toContainText("Cursor CLI login");
+  await expect(card).not.toContainText("cursor_login");
+  await expect(card).not.toContainText("cursor_cli_login");
   await session.checkRecoveryAction("recovery-fresh-button", (action) =>
     expect(action).toContainText("Restart session"),
   );

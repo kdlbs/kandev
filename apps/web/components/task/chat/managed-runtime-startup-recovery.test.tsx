@@ -71,14 +71,13 @@ it.each([
     reason: "early_exit",
     attempts: 2,
     title: "Agent stopped during startup",
-    summary: "The agent process exited before initialization. Startup was attempted 2 times.",
+    summary: "The agent process exited before initialization after 2 attempts.",
   },
   {
     reason: "cleanup_failed",
     attempts: 1,
     title: "Agent process could not be stopped",
-    summary:
-      "Kandev could not confirm that the first process had stopped. It did not start a replacement.",
+    summary: "Kandev could not confirm that the first process had stopped.",
   },
 ])(
   "shows accurate $reason recovery without exposing diagnostic prose",
@@ -95,6 +94,40 @@ it.each([
     expect(handleRecover).toHaveBeenCalledWith("runtime_retry");
   },
 );
+
+it("shows one short policy reason and keeps npm settings guidance in details", () => {
+  const model: ActiveSessionRecovery = {
+    sessionId: "session-1",
+    kind: "managed_runtime_npm_policy",
+    summary: "managed runtime policy blocked",
+    metadata: {
+      failure_kind: "managed_runtime_npm_policy",
+      error_output: "npm error notarget No matching version found",
+    } as never,
+  };
+  render(
+    <StateProvider
+      initialState={
+        {
+          taskSessions: {
+            items: { "session-1": { agent_profile_id: "profile-1" } },
+          },
+          agentProfiles: { items: [{ id: "profile-1" }] },
+        } as unknown as Partial<AppState>
+      }
+    >
+      <SessionRecoveryCard model={model} actions={actions} onNewSession={vi.fn()} />
+    </StateProvider>,
+  );
+
+  const card = screen.getByTestId("session-recovery-card");
+  expect(screen.getByRole("heading", { name: "npm blocked this runtime version" })).toBeTruthy();
+  expect(card.textContent).toContain("Wait until it is old enough, or select an older version.");
+  expect(card.textContent).not.toContain("min-release-age");
+  expect(screen.getByTestId("managed-runtime-npm-retry-button")).toBeTruthy();
+  openRecoveryTechnicalDetails();
+  expect(card.textContent).toContain("Check npm's min-release-age or before setting.");
+});
 
 it("keeps bootstrap causes visible on managed runtime recovery", () => {
   const model: ActiveSessionRecovery = {

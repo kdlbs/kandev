@@ -506,12 +506,11 @@ test.describe("mobile: dirty managed clone relocation", () => {
       "Open Technical details to see why.",
     );
     await openRecoveryTechnicalDetails(testPage, card);
-    await expect(card).toContainText(
-      "This worktree belongs to an older repository clone and has local changes.",
-    );
+    await expect(card).toContainText("Move your files to resume");
+    await expect(card).toContainText("They are safe in an older copy of the repository.");
     const recoveryWarning = testPage
       .getByRole("main")
-      .getByText("This worktree belongs to an older repository clone and has local changes.", {
+      .getByText("They are safe in an older copy of the repository.", {
         exact: false,
       });
     const relocate = testPage

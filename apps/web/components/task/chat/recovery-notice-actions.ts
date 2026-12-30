@@ -47,7 +47,19 @@ const CAUSE_SLOTS: Record<NoticeCause, Slots> = {
 };
 
 /** Causes without a fixed main action show the recommended choice, else the first eligible one. */
-const RECOMMENDED_CAUSES: ReadonlySet<NoticeCause> = new Set(["storage_other", "other"]);
+const RECOMMENDED_CAUSES: ReadonlySet<NoticeCause> = new Set([
+  "storage_local",
+  "storage_other",
+  "other",
+]);
+
+/** Causes whose fixed main action wins over the backend's first recommendation. */
+const FIXED_MAIN_CAUSES: ReadonlySet<NoticeCause> = new Set([
+  "authentication",
+  "storage_local",
+  "runtime",
+  "relocation",
+]);
 
 export function recoveryNoticeActions<T extends NoticeAction>(
   choices: readonly T[],
@@ -60,9 +72,9 @@ export function recoveryNoticeActions<T extends NoticeAction>(
 ): NoticePlacement<T> {
   const { cause, routePending = false } = options;
   const slots = routePending ? ROUTE_SLOTS : CAUSE_SLOTS[cause];
-  const mainKinds = routePending
-    ? slots.main
-    : [...(options.preferred ? [options.preferred] : []), ...slots.main];
+  const preferred =
+    !routePending && !FIXED_MAIN_CAUSES.has(cause) && options.preferred ? [options.preferred] : [];
+  const mainKinds = routePending ? slots.main : [...preferred, ...slots.main];
   const main =
     firstEligible(choices, mainKinds, new Set()) ?? fallbackMain(choices, cause, routePending);
   const second = firstEligible(choices, slots.second, new Set(main ? [main] : []));

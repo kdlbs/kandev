@@ -163,7 +163,8 @@ describe("composer workspace recovery projection", () => {
     expect(
       screen.getByTestId("workspace-recovery-progress").getAttribute("data-recovery-phase"),
     ).toBe("publishing");
-    expect(screen.getByText("Workspace needs repair")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Move your files to resume" })).toBeTruthy();
+    expect(screen.getByText("They are safe in an older copy of the repository.")).toBeTruthy();
     expect(screen.getByTestId(RELOCATE_BUTTON)).toBeTruthy();
   });
 
@@ -236,7 +237,8 @@ it("keeps the typed relocation guidance when the resume request also reports a g
 
   expect(screen.getByRole("heading", { name: "Couldn't resume the session" })).toBeTruthy();
   openRecoveryTechnicalDetails();
-  expect(screen.getByText(/This worktree belongs to an older repository clone/)).toBeTruthy();
+  expect(screen.getByText("Move your files to resume")).toBeTruthy();
+  expect(screen.getByText("They are safe in an older copy of the repository.")).toBeTruthy();
   expect(screen.getByTestId(RELOCATE_BUTTON)).toBeTruthy();
 });
 
@@ -583,6 +585,8 @@ it("shows only the confirmed managed clone relocation action", () => {
     </StateProvider>,
   );
 
+  expect(screen.getByRole("heading", { name: "Move your files to resume" })).toBeTruthy();
+  expect(screen.getByText("They are safe in an older copy of the repository.")).toBeTruthy();
   expect(screen.getByTestId(RELOCATE_BUTTON)).toBeTruthy();
   expect(screen.queryByTestId(RESUME_BUTTON)).toBeNull();
   expect(screen.queryByTestId(FRESH_BUTTON)).toBeNull();

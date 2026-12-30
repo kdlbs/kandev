@@ -14,6 +14,7 @@ import {
 } from "@kandev/ui/dropdown-menu";
 import Link from "@/components/routing/app-link";
 import { GridSpinner } from "@/components/grid-spinner";
+import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
 import type { NoticeAction, NoticePlacement } from "./recovery-notice-actions";
 
 /** A placed recovery action. Route, storage and recovery choices share this shape. */
@@ -86,10 +87,11 @@ export function NoticeChoiceButton({
 
 /** A menu entry for an action the notice moved out of the visible row. */
 export function NoticeMenuItem({ choice, disabled }: { choice: NoticeChoice; disabled: boolean }) {
-  const description = choice.disclosure ? (
-    <span className="block whitespace-normal text-xs text-muted-foreground">
-      {choice.disclosure}
-    </span>
+  const descriptionText =
+    choice.disclosure ??
+    (choice.tooltip ? sanitizeSessionErrorDetails(choice.tooltip, 240) : undefined);
+  const description = descriptionText ? (
+    <span className="block whitespace-normal text-xs text-muted-foreground">{descriptionText}</span>
   ) : null;
   if (choice.href) {
     return (

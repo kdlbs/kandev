@@ -264,9 +264,8 @@ test.describe("worktree branch resume recovery", () => {
         "Open Technical details to see why.",
       );
       await openRecoveryTechnicalDetails(testPage, card);
-      await expect(card).toContainText(
-        "This worktree belongs to an older repository clone and has local changes.",
-      );
+      await expect(card).toContainText("Move your files to resume");
+      await expect(card).toContainText("They are safe in an older copy of the repository.");
       const relocate = testPage
         .getByRole("main")
         .getByRole("button", { name: "Move files and resume", exact: true });

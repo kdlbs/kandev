@@ -205,10 +205,9 @@ describe("authentication recovery eligibility", () => {
     });
 
     const card = screen.getByTestId(RECOVERY_CARD_TEST_ID);
-    expect(card.textContent).toContain(PROVIDER_AUTH_SUMMARY);
-    expect(card.textContent).toContain(
-      "Sign in to the provider on the execution host, then retry.",
-    );
+    expect(screen.getByRole("heading", { name: "Sign in to Cursor" })).toBeTruthy();
+    expect(card.textContent).toContain("Sign in on the execution host, then restart the session.");
+    expect(card.textContent).not.toContain(PROVIDER_AUTH_SUMMARY);
     expect(screen.queryByRole("button", { name: "Open terminal" })).toBeNull();
     expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
     openRecoveryNoticeMenu();
@@ -227,10 +226,8 @@ describe("authentication recovery eligibility", () => {
     });
 
     const card = screen.getByTestId(RECOVERY_CARD_TEST_ID);
-    expect(card.textContent).toContain(
-      "Cursor authentication is required. Sign in on K8s · Dev before retrying.",
-    );
-    expect(card.textContent).toContain("Sign in to the provider on K8s · Dev, then retry.");
+    expect(screen.getByRole("heading", { name: "Sign in to Cursor" })).toBeTruthy();
+    expect(card.textContent).toContain("Sign in on K8s · Dev, then restart the session.");
   });
 
   it.each([
@@ -475,11 +472,8 @@ describe("authentication recovery executor identity", () => {
     });
 
     const card = screen.getByTestId(RECOVERY_CARD_TEST_ID);
-    expect(card.textContent).toContain(
-      "Cursor authentication is required. Sign in on build-ssh before retrying.",
-    );
+    expect(card.textContent).toContain("Sign in on build-ssh, then restart the session.");
     expect(screen.getByTestId(RESTART_BUTTON_TEST_ID)).toBeTruthy();
-    expect(card.textContent).toContain("Sign in to the provider on build-ssh, then retry.");
   });
 
   it("resolves the recorded executor ID when its snapshot is unavailable", () => {
@@ -516,13 +510,17 @@ describe("authentication recovery executor identity", () => {
     );
 
     expect(screen.getByTestId(RECOVERY_CARD_TEST_ID).textContent).toContain(
-      "Cursor authentication is required. Sign in on build-ssh before retrying.",
+      "Sign in on build-ssh, then restart the session.",
     );
   });
 });
 
+function openRecoveryTechnicalDetailsForCard() {
+  openRecoveryNoticeMenu();
+  fireEvent.click(document.querySelector('[data-testid="recovery-technical-details"]')!);
+}
 describe("authentication method guidance", () => {
-  it("shows persisted protocol method identity but does not turn it into a command", () => {
+  it("does not show a protocol-only method id or turn it into a command", () => {
     renderCard({
       sessionId: session.id,
       stamp: "auth-with-method",
@@ -540,8 +538,9 @@ describe("authentication method guidance", () => {
     });
 
     const card = screen.getByTestId(RECOVERY_CARD_TEST_ID);
-    expect(card.textContent).toContain(CURSOR_METHOD_NAME);
-    expect(card.textContent).toContain(CURSOR_METHOD_ID);
+    expect(card.textContent).not.toContain(CURSOR_METHOD_NAME);
+    expect(card.textContent).not.toContain(CURSOR_METHOD_ID);
+    expect(card.textContent).toContain("Sign in on the execution host, then restart the session.");
     expect(screen.queryByRole("button", { name: "Open terminal" })).toBeNull();
     expect(card.textContent).not.toContain("cursor_login login");
   });
@@ -567,8 +566,9 @@ describe("authentication method guidance", () => {
     expect(screen.getByRole("button", { name: "Copy command" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Run in terminal" })).toBeNull();
     expect(
-      screen.getByText("Sign in to the provider on the execution host, then retry."),
+      screen.getByText("Run this command on the execution host, then restart the session."),
     ).toBeTruthy();
+    expect(screen.getByTestId(RECOVERY_CARD_TEST_ID).textContent).toContain("Copy");
   });
 
   it("preserves safe remediation metadata without exposing raw authentication output", () => {
@@ -593,6 +593,7 @@ describe("authentication method guidance", () => {
     expect((screen.getByTestId("remediation-link") as HTMLAnchorElement).href).toBe(
       "https://opencode.ai/workspace/account/go",
     );
+    openRecoveryTechnicalDetailsForCard();
     expect(card.textContent).toContain("cursor-provider");
     expect(card.textContent).toContain("authentication_required");
     expect(card.textContent).toContain("-32000");
@@ -616,7 +617,7 @@ describe("authentication method guidance", () => {
     try {
       await act(() => i18n.changeLanguage("pt-pt"));
       expect(screen.getByTestId(RECOVERY_CARD_TEST_ID).textContent).toContain(
-        "É necessária autenticação em Cursor. Inicie sessão no anfitrião de execução antes de tentar novamente.",
+        "Iniciar sessão em CursorInicie sessão em ambiente de execução e reinicie a sessão.",
       );
     } finally {
       cleanup();

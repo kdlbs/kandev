@@ -22,9 +22,11 @@ backend user's environment. A remote agent uses the remote executor's
 environment.
 
 When Kandev confirms a provider authentication failure, the session recovery
-card names the configured provider and shows any login method the agent
-advertises. Some methods are protocol actions, not terminal commands. Follow
-the displayed guidance, then choose the available restart or resume action.
+card names the configured provider and asks you to sign in on the named
+execution environment. It shows each usable terminal login command with
+**Copy**; protocol-only login methods are not shown as commands. Use any
+provider sign-in link shown in the notice when one is available. Run the
+command, then choose **Restart session** or **Resume** when it is offered.
 Kandev keeps the recovery card until the agent confirms that it is ready.
 
 Provider account sign-in does not grant repository access or authenticate an
@@ -842,7 +844,8 @@ session, and initial prompt. It does not delete the selected npm execution tree
 or a sibling tree. While it waits, the existing session status shows the second
 attempt. If that attempt succeeds, the conversation continues without a
 recovery card. If it fails, the card reports the cause and actual attempt count
-and shows one **Retry runtime** action with collapsed technical details.
+in one short reason, shows one **Retry runtime** action, and keeps the detailed
+diagnostics in **Technical details**.
 
 This startup recovery applies to managed npm runtimes on a local PC, in a local
 Docker executor, or in a remote SSH executor. It does not establish that an npm
@@ -892,8 +895,10 @@ in the task repository does not change the managed runtime's package lookup.
 The task repository remains the command's working directory. User and global npm
 settings still apply, including `min-release-age` and `before` policies. If an
 age policy blocks the selected version, Kandev does not repair the npm cache or
-repeat the lookup online. Wait until the version meets the policy, or select an
-older trusted version, then choose **Retry runtime**.
+repeat the lookup online. The card states that the version is too new and
+offers **Retry runtime**; **Technical details** names `min-release-age` or
+`before` as the npm settings to check. Wait until the version meets the policy,
+or select an older trusted version, then choose **Retry runtime**.
 
 Do not use `npm cache clean --force` as the normal recovery step. It removes
 unrelated npm data and does not target the stale execution tree. If the

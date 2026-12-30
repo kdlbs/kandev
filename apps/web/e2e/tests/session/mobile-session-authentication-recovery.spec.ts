@@ -36,11 +36,14 @@ test("keeps authentication recovery touch-safe and pending on phone", async ({
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     const recovery = session.activeChat().getByTestId("session-recovery-card");
+    await expect(recovery.getByRole("heading", { name: "Sign in to Cursor" })).toBeVisible();
     await expect(recovery).toContainText(
-      `Cursor authentication is required. Sign in on ${executionHostName} before retrying.`,
+      `Run this command on ${executionHostName}, then restart the session.`,
     );
-    await expect(recovery).toContainText("Cursor CLI login");
-    await expect(recovery).toContainText("cursor_login");
+    await expect(recovery).not.toContainText("Cursor authentication is required.");
+    await expect(recovery).not.toContainText("Cursor CLI login");
+    await expect(recovery).not.toContainText("cursor_login");
+    await expect(recovery).not.toContainText("cursor_cli_login");
     await expect(recovery.getByRole("button", { name: "Open terminal" })).toHaveCount(0);
     await expect(recovery).toContainText("cursor-agent login");
     await expect(recovery.getByRole("button", { name: "Copy command" })).toBeVisible();

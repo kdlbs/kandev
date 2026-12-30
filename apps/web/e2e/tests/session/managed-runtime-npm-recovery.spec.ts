@@ -108,9 +108,8 @@ test("explains release-age policy failures with one retry action", async ({
   await expect(
     recovery.getByRole("heading", { name: "npm blocked this runtime version" }),
   ).toBeVisible();
-  await expect(recovery).toContainText(
-    "Check npm's min-release-age or before setting. Wait until this version is eligible or select an older version, then retry.",
-  );
+  await expect(recovery).toContainText("Wait until it is old enough, or select an older version.");
+  await expect(recovery).not.toContainText("min-release-age");
   await expect(recovery).not.toContainText("refreshed package data");
   await expect(recovery.locator("details")).toHaveCount(0);
   await expect(recovery.getByTestId("managed-runtime-npm-retry-button")).toHaveCount(1);
@@ -120,4 +119,7 @@ test("explains release-age policy failures with one retry action", async ({
     caption: "The recovery card explains an npm release-age policy block",
     fullPage: true,
   });
+  await openRecoveryTechnicalDetails(testPage, recovery);
+  await expect(recovery).toContainText("Check npm's min-release-age or before setting.");
+  await expect(recovery.locator("pre")).toContainText("Minimum release age policy applies.");
 });

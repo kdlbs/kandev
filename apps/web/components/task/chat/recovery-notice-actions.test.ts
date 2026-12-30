@@ -93,6 +93,20 @@ describe("recoveryNoticeActions causes", () => {
     expect(kindsOf(placement.menu)).toEqual(["fresh_start"]);
   });
 
+  it("keeps Open storage settings ahead of a preferred Resume for a local capacity failure", () => {
+    const placement = recoveryNoticeActions(
+      [choice("resume"), choice("storage_settings"), choice("fresh_start")],
+      {
+        cause: "storage_local",
+        handoffPossible: false,
+        preferred: "resume",
+      },
+    );
+    expect(placement.main?.kind).toBe("storage_settings");
+    expect(placement.second?.kind).toBe("resume");
+    expect(kindsOf(placement.menu)).toEqual(["fresh_start"]);
+  });
+
   it("keeps the recommended choice as the only visible action for other storage causes", () => {
     const placement = recoveryNoticeActions([choice("resume"), choice("fresh_start")], {
       cause: "storage_other",

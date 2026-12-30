@@ -9,6 +9,7 @@ import { AntigravityLoginDialog } from "@/components/settings/antigravity-login-
 import type { ActiveSessionRecovery } from "@/lib/active-session-recovery";
 import type { RecoveryAuthMethod } from "./types";
 import { ActionMessageDetails } from "./messages/action-message-details";
+import { AuthMethodsPanel } from "./messages/auth-methods-panel";
 
 export function RecoveryAuthenticationGuidance({
   required,
@@ -16,14 +17,16 @@ export function RecoveryAuthenticationGuidance({
   metadata,
   error,
   sessionId,
-  environmentLabel,
+  environmentLabel = "",
+  variant = "default",
 }: {
   required: boolean;
   methods: RecoveryAuthMethod[];
-  metadata: ActiveSessionRecovery["metadata"];
-  error: ActiveSessionRecovery["error"];
+  metadata?: ActiveSessionRecovery["metadata"];
+  error?: ActiveSessionRecovery["error"];
   sessionId: string;
-  environmentLabel: string;
+  environmentLabel?: string;
+  variant?: "default" | "notice";
 }) {
   const { t } = useTranslation();
   const [loginOpen, setLoginOpen] = useState(false);
@@ -39,6 +42,27 @@ export function RecoveryAuthenticationGuidance({
     runtimeAdapterVersion?.startsWith("antigravity-standalone/") ||
     (!runtimeAdapterVersion && savedAgentName === "antigravity-acp");
   if (!required) return null;
+  const loginButton = standaloneAntigravitySession && (
+    <div className="mt-2">
+      <Button
+        className={controlSizingClassName("standard")}
+        variant="outline"
+        onClick={() => setLoginOpen(true)}
+        data-testid="antigravity-standalone-recovery-login"
+      >
+        {t("agents:antigravityLoginStart")}
+      </Button>
+      <AntigravityLoginDialog open={loginOpen} onOpenChange={setLoginOpen} />
+    </div>
+  );
+  if (variant === "notice") {
+    return (
+      <>
+        <AuthMethodsPanel variant="notice" methods={methods} />
+        {loginButton}
+      </>
+    );
+  }
   return (
     <>
       <ActionMessageDetails
@@ -52,19 +76,7 @@ export function RecoveryAuthenticationGuidance({
         executionHostGuidance
         executionEnvironmentLabel={environmentLabel}
       />
-      {standaloneAntigravitySession && (
-        <div className="mt-3">
-          <Button
-            className={controlSizingClassName("standard")}
-            variant="outline"
-            onClick={() => setLoginOpen(true)}
-            data-testid="antigravity-standalone-recovery-login"
-          >
-            {t("agents:antigravityLoginStart")}
-          </Button>
-          <AntigravityLoginDialog open={loginOpen} onOpenChange={setLoginOpen} />
-        </div>
-      )}
+      {loginButton}
     </>
   );
 }

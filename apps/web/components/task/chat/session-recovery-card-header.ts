@@ -10,14 +10,7 @@ export function recoveryHeaderCopy(
   copy: RecoveryCopy,
   actions: SessionRecoveryActions,
   failure: string,
-  workspaceRecoveryRelevant: boolean,
 ) {
-  if ((actions.workspaceRecoveryStatusCheck ?? "idle") !== "idle") {
-    return { summary: "", suppressSummary: true };
-  }
-  if (actions.workspaceRecovery && workspaceRecoveryRelevant) {
-    return { summary: "", suppressSummary: true };
-  }
   const hasDistinctGuidance = Boolean(
     actions.recoveryError || actions.branchDetails || actions.guardDetails,
   );
@@ -43,24 +36,47 @@ export function hasExplicitRecoveryGuidance(actions: SessionRecoveryActions) {
   return Boolean(manual && !manual.causes?.some(isProcessExitCause));
 }
 
-export function recoveryAuthenticationSummary(
-  required: boolean,
-  providerName: string | undefined,
-  environmentLabel: string,
-  t: TFunction,
-) {
-  if (!required) return undefined;
-  if (environmentLabel) {
-    if (!providerName) {
-      return t("task:authenticationRequiredOnEnvironment", { environment: environmentLabel });
-    }
-    return t("task:authenticationRequiredForProviderOnEnvironment", {
-      provider: providerName,
-      environment: environmentLabel,
-    });
+export function recoveryAuthenticationHeading({
+  required,
+  providerName,
+  environmentLabel,
+  commandCount,
+  mainKind,
+  t,
+}: {
+  required: boolean;
+  providerName: string | undefined;
+  environmentLabel: string;
+  commandCount: number;
+  mainKind: string | undefined;
+  t: TFunction;
+}): { title: string; reason: string } | null {
+  if (!required) return null;
+  const provider = providerName?.trim();
+  const environment = environmentLabel.trim() || t("chat:recoverySignInExecutionHost");
+  const key = authenticationReasonKey(commandCount, mainKind);
+  return {
+    title: provider
+      ? t("chat:recoverySignInTitle", { provider })
+      : t("task:startupRecoverySignInTitle"),
+    reason: t(key, { environment }),
+  };
+}
+
+function authenticationReasonKey(commandCount: number, mainKind: string | undefined) {
+  if (commandCount === 0) {
+    if (mainKind === "fresh_start") return "chat:recoverySignInNoCommandRestart";
+    if (mainKind === "resume") return "chat:recoverySignInNoCommandResume";
+    return "chat:recoverySignInNoCommand";
   }
-  if (!providerName) return t("task:authenticationRequiredOnExecutionHost");
-  return t("task:authenticationRequiredForProvider", { provider: providerName });
+  if (commandCount > 1) {
+    if (mainKind === "fresh_start") return "chat:recoverySignInMethodsRestart";
+    if (mainKind === "resume") return "chat:recoverySignInMethodsResume";
+    return "chat:recoverySignInMethods";
+  }
+  if (mainKind === "fresh_start") return "chat:recoverySignInCommandRestart";
+  if (mainKind === "resume") return "chat:recoverySignInCommandResume";
+  return "chat:recoverySignInCommand";
 }
 
 /** The reason line: recovery outcomes win over the sign-in summary. */
