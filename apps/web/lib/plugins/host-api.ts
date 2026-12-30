@@ -128,6 +128,7 @@ import { TaskRowIndicator } from "@/components/integrations/task-row-indicator";
 import { IntegrationChangeRequestStatus } from "@/components/integrations/integration-change-request-status";
 import { PluginAction, PluginActionGroup } from "@/components/plugins/plugin-action";
 import { PluginActionMenu } from "@/components/plugins/plugin-action-menu";
+import { RecipeStatusFrame } from "@/components/plugins/recipe-status-frame";
 import { IntegrationIcon } from "@/components/integrations/integration-icon";
 import { TaskChangeRequestLinkForm } from "@/components/integrations/task-change-request-link-form";
 import { IntegrationAuthStatusBanner } from "@/components/integrations/auth-status-banner";
@@ -164,22 +165,20 @@ import { pluginConversationApi } from "./conversation-host";
 import { buildPluginDataApi } from "./host-data";
 import { usePluginTaskStatus, usePluginTaskUsage } from "./host-queries";
 import { issueHumanInteractionResponseReceipt } from "./human-interaction-receipts";
-import type {
-  PluginActionInput,
-  PluginActionOptions,
-  PluginHostApi,
-  PluginI18nApi,
-  PluginModalHandle,
-  PluginTaskLinkDialogOptions,
-  PluginTaskReviewOptions,
-  PluginTranslationOptions,
-} from "./types";
 import type { PluginUIApi, SettingsSaveContributor } from "@kdlbs/plugin-sdk";
 import {
   PluginStorageConflictError,
+  type PluginActionInput,
+  type PluginActionOptions,
+  type PluginHostApi,
+  type PluginI18nApi,
+  type PluginModalHandle,
   type PluginStorageApi,
   type PluginStorageEntry,
   type PluginStorageScope,
+  type PluginTaskLinkDialogOptions,
+  type PluginTaskReviewOptions,
+  type PluginTranslationOptions,
 } from "./types";
 
 const LazyChangeRequestDetail = React.lazy(async () => {
@@ -332,6 +331,7 @@ const PLUGIN_UI: PluginUIApi & Record<string, unknown> = {
   SheetTrigger,
   Skeleton,
   Spinner,
+  StatusFrame: RecipeStatusFrame,
   Switch,
   Table,
   TableBody,

@@ -1,0 +1,464 @@
+package plugins
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kandev/kandev/internal/plugins/tscompiler"
+)
+
+const validEmittedView = `export default function MyAgent({ openChat }) {
+    return React.createElement(StatusFrame, null, (status) => React.createElement(Card, null,
+        React.createElement(Badge, { variant: "secondary" }, status.state),
+        React.createElement(Action, { label: "Open chat", onClick: openChat })));
+}
+`
+
+type fakeRecipeCompiler struct {
+	mu      sync.Mutex
+	calls   int
+	last    map[string][]byte
+	compile func(ctx context.Context, files map[string][]byte) (tscompiler.Result, error)
+}
+
+func (f *fakeRecipeCompiler) Compile(ctx context.Context, files map[string][]byte) (tscompiler.Result, error) {
+	f.mu.Lock()
+	f.calls++
+	f.last = files
+	fn := f.compile
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, files)
+	}
+	return okCompileResult(validEmittedView), nil
+}
+
+func (f *fakeRecipeCompiler) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+func okCompileResult(viewJS string) tscompiler.Result {
+	return tscompiler.Result{OK: true, Output: map[string][]byte{"view.js": []byte(viewJS)}}
+}
+
+func viewCompiler(viewJS string) *fakeRecipeCompiler {
+	return &fakeRecipeCompiler{compile: func(context.Context, map[string][]byte) (tscompiler.Result, error) {
+		return okCompileResult(viewJS), nil
+	}}
+}
+
+func hasDiagnosticCode(diags []CheckDiagnostic, code string) bool {
+	for _, diag := range diags {
+		if diag.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+func firstDiagnostic(diags []CheckDiagnostic) CheckDiagnostic {
+	if len(diags) == 0 {
+		return CheckDiagnostic{}
+	}
+	return diags[0]
+}
+
+func TestRecipeCheckBuildsModuleAndVersions(t *testing.T) {
+	compiler := &fakeRecipeCompiler{}
+	source := []byte("export default function MyAgent({ openChat }: ViewProps) { return <StatusFrame>{() => null}</StatusFrame>; }")
+	result, err := NewRecipeChecker(compiler).Check(context.Background(), "kandev-plugin-demo", source)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if !result.OK || len(result.Diagnostics) != 0 {
+		t.Fatalf("Check = %+v, want OK", result)
+	}
+	module := string(result.Module)
+	for _, want := range []string{
+		`window.registerKandevPlugin("kandev-plugin-demo", {`,
+		"const React = host.React;",
+		"const { Card, CardHeader, CardTitle, CardContent, Badge, Action } = host.ui;",
+		"const openChat = () => host.dataV1.openChat();",
+		"const statusResource = host.dataV1.selectedAgent();",
+		"resource: statusResource, onStart: openChat",
+		"function MyAgent({ openChat }) {",
+		`registry.registerRoute("/plugins/kandev-plugin-demo", function PluginView() {`,
+		"React.createElement(MyAgent, { openChat })",
+	} {
+		if !strings.Contains(module, want) {
+			t.Errorf("module missing %q:\n%s", want, module)
+		}
+	}
+	if strings.Contains(module, "export default") {
+		t.Error("module must strip export default")
+	}
+	if strings.Count(module, "host.dataV1.selectedAgent()") != 1 {
+		t.Errorf("selectedAgent resource must be created once:\n%s", module)
+	}
+	if result.Digest != sha256Hex(result.Module) {
+		t.Errorf("Digest = %q, want module sha256", result.Digest)
+	}
+	if result.CompilerVersion != tscompiler.Version {
+		t.Errorf("CompilerVersion = %q, want %q", result.CompilerVersion, tscompiler.Version)
+	}
+	if result.RecipeVersion != sha256Hex(statusRecipeDTS) {
+		t.Errorf("RecipeVersion = %q, want recipe hash", result.RecipeVersion)
+	}
+	if compiler.count() != 1 {
+		t.Fatalf("compiler calls = %d, want 1", compiler.count())
+	}
+	if !bytes.Equal(compiler.last["status.d.ts"], statusRecipeDTS) || !bytes.Equal(compiler.last["view.tsx"], source) {
+		t.Fatalf("compiler files = %v", compiler.last)
+	}
+}
+
+func TestRecipeCheckRejectsInvalidPluginIDs(t *testing.T) {
+	for _, id := range []string{"", "Upper", "has space", "slash/id", "-leading", "plugin.config"} {
+		compiler := &fakeRecipeCompiler{}
+		if _, err := NewRecipeChecker(compiler).Check(context.Background(), id, statusRecipeStarter); !errors.Is(err, ErrInvalidPluginID) {
+			t.Errorf("id %q error = %v, want ErrInvalidPluginID", id, err)
+		}
+		if compiler.count() != 0 {
+			t.Errorf("id %q called compiler %d times", id, compiler.count())
+		}
+	}
+	compiler := &fakeRecipeCompiler{}
+	result, err := NewRecipeChecker(compiler).Check(context.Background(), "my.plugin_1-a", statusRecipeStarter)
+	if err != nil || !result.OK {
+		t.Fatalf("valid id result = %+v, %v", result, err)
+	}
+}
+
+func TestRecipeCheckSourceRules(t *testing.T) {
+	tooLarge := bytes.Repeat([]byte("a"), maxRecipeSourceBytes+1)
+	cases := []struct {
+		name   string
+		source []byte
+		code   string
+	}{
+		{"too large", tooLarge, "source_too_large"},
+		{"invalid utf8", []byte{0xff, 0xfe}, "invalid_utf8"},
+		{"reference directive", []byte("/// <reference path=\"/etc/hostname\" />\nexport default function A() {}"), "forbidden_directive"},
+		{"jsx pragma", []byte("/* @jsx h */\nexport default function A() {}"), "forbidden_comment"},
+		{"ts ignore", []byte("// @ts-ignore\nexport default function A() {}"), "forbidden_comment"},
+		{"any type", []byte("export default function A({ openChat }: ViewProps) { const x: any = 1; return <StatusFrame>{() => null}</StatusFrame>; }"), "forbidden_any"},
+		{"as any", []byte("export default function A({ openChat }: ViewProps) { return <StatusFrame>{() => openChat as any}</StatusFrame>; }"), "forbidden_any"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			compiler := &fakeRecipeCompiler{}
+			result, err := NewRecipeChecker(compiler).Check(context.Background(), "kandev-plugin-x", tc.source)
+			if err != nil {
+				t.Fatalf("Check: %v", err)
+			}
+			diag := firstDiagnostic(result.Diagnostics)
+			if result.OK || diag.Phase != "recipe" || diag.Code != tc.code {
+				t.Fatalf("Check = %+v, want recipe diagnostic %s", result, tc.code)
+			}
+			if compiler.count() != 0 {
+				t.Fatalf("compiler calls = %d, want 0", compiler.count())
+			}
+		})
+	}
+	for _, allowed := range []string{`const s = "value: any";`, `// value: any`, "const t = `x: any`;"} {
+		if diags := sourceRuleDiagnostics([]byte(allowed)); len(diags) != 0 {
+			t.Errorf("sourceRuleDiagnostics(%q) = %+v, want none", allowed, diags)
+		}
+	}
+}
+
+func TestRecipeCheckCompilerDiagnostics(t *testing.T) {
+	cases := []struct {
+		name      string
+		log       string
+		phase     string
+		code      string
+		line, col int
+	}{
+		{"syntax", "view.tsx(1,39): error TS1109: Expression expected.\n", "syntax", "TS1109", 1, 39},
+		{"type", "view.tsx(2,12): error TS2322: Type '\"oops\"' is not assignable to type '\"ok\"'.\n", "type", "TS2322", 2, 12},
+		{"continuation", "view.tsx(1,2): error TS2322: Bad.\n  Property 'x' does not exist.\n", "type", "TS2322", 1, 2},
+		{"status declaration", "status.d.ts(3,1): error TS2304: Cannot find name 'X'.\n", "type", "type_error", 1, 1},
+		{"unparsable", "something broke\n", "type", "type_error", 1, 1},
+		{"empty log", "", "type", "type_error", 1, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			compiler := &fakeRecipeCompiler{compile: func(context.Context, map[string][]byte) (tscompiler.Result, error) {
+				return tscompiler.Result{OK: false, Log: tc.log}, nil
+			}}
+			result, err := NewRecipeChecker(compiler).Check(context.Background(), "kandev-plugin-x", statusRecipeStarter)
+			if err != nil {
+				t.Fatalf("Check: %v", err)
+			}
+			if result.OK || len(result.Module) != 0 || result.Digest != "" || len(result.Diagnostics) != 1 {
+				t.Fatalf("Check = %+v, want one diagnostic and no module", result)
+			}
+			first := result.Diagnostics[0]
+			if first.Phase != tc.phase || first.Code != tc.code || first.Line != tc.line || first.Column != tc.col || first.File != viewFileName {
+				t.Fatalf("diagnostic = %+v, want phase %s code %s at %d:%d", first, tc.phase, tc.code, tc.line, tc.col)
+			}
+		})
+	}
+}
+
+func TestRecipeCheckCapsAndTruncatesDiagnostics(t *testing.T) {
+	long := strings.Repeat("x", 400)
+	var log strings.Builder
+	for i := 0; i < 25; i++ {
+		fmt.Fprintf(&log, "view.tsx(%d,2): error TS2322: %s\n", i+1, long)
+	}
+	compiler := &fakeRecipeCompiler{compile: func(context.Context, map[string][]byte) (tscompiler.Result, error) {
+		return tscompiler.Result{OK: false, Log: log.String()}, nil
+	}}
+	result, err := NewRecipeChecker(compiler).Check(context.Background(), "kandev-plugin-x", statusRecipeStarter)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if len(result.Diagnostics) != maxCheckDiagnostics {
+		t.Fatalf("diagnostics = %d, want %d", len(result.Diagnostics), maxCheckDiagnostics)
+	}
+	for _, diag := range result.Diagnostics {
+		if len([]rune(diag.Message)) > maxDiagnosticMessage {
+			t.Fatalf("message length = %d, want <= %d", len([]rune(diag.Message)), maxDiagnosticMessage)
+		}
+	}
+}
+
+func TestRecipeCheckCompilerErrors(t *testing.T) {
+	cases := []struct {
+		err       error
+		code      string
+		retryable bool
+	}{
+		{tscompiler.ErrUnsupportedPlatform, "compiler_unsupported", false},
+		{fmt.Errorf("wrapped: %w", tscompiler.ErrUnavailable), "compiler_unavailable", true},
+		{tscompiler.ErrIntegrity, "compiler_integrity", true},
+		{fmt.Errorf("run: %w", tscompiler.ErrTimeout), "timeout", true},
+		{tscompiler.ErrResourceLimit, "resource_limit", true},
+	}
+	for _, tc := range cases {
+		compiler := &fakeRecipeCompiler{compile: func(context.Context, map[string][]byte) (tscompiler.Result, error) {
+			return tscompiler.Result{}, tc.err
+		}}
+		result, err := NewRecipeChecker(compiler).Check(context.Background(), "kandev-plugin-x", statusRecipeStarter)
+		if err != nil {
+			t.Fatalf("%s: Check error = %v", tc.code, err)
+		}
+		if result.OK || len(result.Diagnostics) != 1 {
+			t.Fatalf("%s: result = %+v", tc.code, result)
+		}
+		diag := result.Diagnostics[0]
+		if diag.Phase != "compiler" || diag.Code != tc.code || diag.Retryable != tc.retryable || diag.Message == "" {
+			t.Fatalf("%s: diagnostic = %+v", tc.code, diag)
+		}
+	}
+	for _, unexpected := range []error{errors.New("unexpected failure"), context.Canceled} {
+		compiler := &fakeRecipeCompiler{compile: func(context.Context, map[string][]byte) (tscompiler.Result, error) {
+			return tscompiler.Result{}, unexpected
+		}}
+		if _, err := NewRecipeChecker(compiler).Check(context.Background(), "kandev-plugin-x", statusRecipeStarter); !errors.Is(err, unexpected) {
+			t.Fatalf("error = %v, want %v", err, unexpected)
+		}
+	}
+}
+
+func TestRecipeCheckStructureRules(t *testing.T) {
+	body := func(inner string) string {
+		return "export default function MyAgent({ openChat }) {\n" + inner + "\n}\n"
+	}
+	cases := []struct {
+		name string
+		view string
+		code string
+	}{
+		{"top level statement", "const x = 1;\n" + body("return React.createElement(StatusFrame);"), "top_level_code"},
+		{"trailing statement", body("return React.createElement(StatusFrame);") + "MyAgent();\n", "top_level_code"},
+		{"missing export", "function MyAgent() { return React.createElement(StatusFrame); }", "top_level_code"},
+		{"arrow default", "export default (props) => React.createElement(StatusFrame);", "top_level_code"},
+		{"missing status frame", body(`return React.createElement(Card, null, "hi");`), "missing_status_frame"},
+		{"status frame only in text", body(`return React.createElement("StatusFrame");`), "missing_status_frame"},
+		{"window", body(`return React.createElement(StatusFrame, null, window.location);`), "forbidden_identifier"},
+		{"escaped identifier", body(`return React.createElement(StatusFrame, null, \u0077indow.location);`), "forbidden_identifier"},
+		{"eval", body(`eval("1"); return React.createElement(StatusFrame);`), "forbidden_identifier"},
+		{"this", body(`return React.createElement(StatusFrame, null, this);`), "forbidden_identifier"},
+		{"constructor", body(`return React.createElement(StatusFrame, null, {}.constructor);`), "forbidden_identifier"},
+		{"template window", body("return React.createElement(StatusFrame, null, `${window}`);"), "forbidden_identifier"},
+		{"literal hex color", body(`const c = "#fff"; return React.createElement(StatusFrame, null, c);`), "literal_color"},
+		{"literal rgb color", body(`const c = "rgb(1, 2, 3)"; return React.createElement(StatusFrame, null, c);`), "literal_color"},
+		{"literal oklch color", body("const c = `oklch(0.5 0.1 20)`; return React.createElement(StatusFrame, null, c);"), "literal_color"},
+		{"regex", body(`const r = /abc/; return React.createElement(StatusFrame, null, r);`), "forbidden_slash"},
+		{"division", body(`const r = 4 / 2; return React.createElement(StatusFrame, null, r);`), "forbidden_slash"},
+		{"unterminated string", body(`const s = "abc; return React.createElement(StatusFrame);`), "invalid_view"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := NewRecipeChecker(viewCompiler(tc.view)).Check(context.Background(), "kandev-plugin-x", statusRecipeStarter)
+			if err != nil {
+				t.Fatalf("Check: %v", err)
+			}
+			if result.OK || len(result.Module) != 0 || result.Digest != "" {
+				t.Fatalf("result = %+v, want failed without module", result)
+			}
+			if !hasDiagnosticCode(result.Diagnostics, tc.code) {
+				t.Fatalf("Diagnostics = %+v, want code %s", result.Diagnostics, tc.code)
+			}
+		})
+	}
+}
+
+func TestRecipeCheckSerializesAndCancels(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	var mu sync.Mutex
+	active, maxActive, calls := 0, 0, 0
+	compiler := &fakeRecipeCompiler{compile: func(context.Context, map[string][]byte) (tscompiler.Result, error) {
+		mu.Lock()
+		calls++
+		active++
+		if active > maxActive {
+			maxActive = active
+		}
+		mu.Unlock()
+		once.Do(func() { close(started) })
+		<-release
+		mu.Lock()
+		active--
+		mu.Unlock()
+		return okCompileResult(validEmittedView), nil
+	}}
+	checker := NewRecipeChecker(compiler)
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := checker.Check(context.Background(), "kandev-plugin-x", statusRecipeStarter)
+		firstDone <- err
+	}()
+	<-started
+	waitCtx, cancel := context.WithCancel(context.Background())
+	secondDone := make(chan error, 1)
+	go func() {
+		_, err := checker.Check(waitCtx, "kandev-plugin-x", statusRecipeStarter)
+		secondDone <- err
+	}()
+	time.Sleep(30 * time.Millisecond)
+	cancel()
+	if err := <-secondDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled waiter error = %v, want context.Canceled", err)
+	}
+	mu.Lock()
+	callsWhileBlocked := calls
+	mu.Unlock()
+	if callsWhileBlocked != 1 {
+		t.Fatalf("compiler calls while blocked = %d, want 1", callsWhileBlocked)
+	}
+	close(release)
+	if err := <-firstDone; err != nil {
+		t.Fatalf("first check: %v", err)
+	}
+	mu.Lock()
+	max, total := maxActive, calls
+	mu.Unlock()
+	if max != 1 || total != 1 {
+		t.Fatalf("max concurrent = %d, calls = %d, want 1 and 1", max, total)
+	}
+	result, err := checker.Check(context.Background(), "kandev-plugin-x", statusRecipeStarter)
+	if err != nil || !result.OK {
+		t.Fatalf("after release result = %+v, %v", result, err)
+	}
+}
+
+func TestRecipeCheckRealCompiler(t *testing.T) {
+	if os.Getenv("KANDEV_TSC_REAL") != "1" {
+		t.Skip("set KANDEV_TSC_REAL=1 to download the real compiler")
+	}
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+	t.Cleanup(client.CloseIdleConnections)
+	checker := NewRecipeChecker(tscompiler.New(tscompiler.Options{Dir: t.TempDir(), HTTPClient: client}))
+	starter := string(statusRecipeStarter)
+	missingFrame := `export default function MyAgent({ openChat }: ViewProps) {
+  return (
+    <Card>
+      <CardHeader><CardTitle>No frame</CardTitle></CardHeader>
+      <CardContent>
+        <Badge variant="secondary">IDLE</Badge>
+        <Action label="Open chat" onClick={openChat} />
+      </CardContent>
+    </Card>
+  );
+}
+`
+	cases := []realRecipeCase{
+		{"valid", starter, true, "", ""},
+		{"wrong prop", strings.Replace(starter, `<Badge variant="secondary">`, `<Badge variant="loud">`, 1), false, "type", "TS"},
+		{"missing frame", missingFrame, false, "recipe", "missing_status_frame"},
+		{"broken syntax", strings.Replace(starter, "{status.agentLabel}", "{status.agentLabel", 1), false, "syntax", "TS1"},
+		{"style rejected", strings.Replace(starter, "<Card>", `<Card><p style={{ color: "red" }}>x</p>`, 1), false, "type", "TS"},
+		{"className rejected", strings.Replace(starter, "<Card>", `<Card className="x">`, 1), false, "type", "TS"},
+		{"import rejected", "import x from \"fs\";\n" + starter, false, "", "TS"},
+	}
+	for _, tc := range cases {
+		start := time.Now()
+		result, err := checker.Check(context.Background(), "kandev-plugin-demo", []byte(tc.source))
+		elapsed := time.Since(start)
+		if err != nil {
+			t.Fatalf("%s: Check: %v", tc.name, err)
+		}
+		if result.OK != tc.ok {
+			t.Fatalf("%s: OK = %v, want %v (diagnostics %+v)", tc.name, result.OK, tc.ok, result.Diagnostics)
+		}
+		if tc.ok {
+			assertRealSuccess(t, tc.name, result)
+		} else {
+			assertRealFailure(t, tc, result)
+		}
+		t.Logf("%s: ok=%v elapsed=%s module=%d bytes digest=%s diagnostics=%d first=%+v",
+			tc.name, result.OK, elapsed.Round(time.Microsecond), len(result.Module), result.Digest, len(result.Diagnostics), firstDiagnostic(result.Diagnostics))
+	}
+}
+
+type realRecipeCase struct {
+	name       string
+	source     string
+	ok         bool
+	phase      string
+	codePrefix string
+}
+
+func assertRealSuccess(t *testing.T, name string, result CheckResult) {
+	t.Helper()
+	if len(result.Module) == 0 || result.Digest == "" {
+		t.Fatalf("%s: missing module", name)
+	}
+	fixture := os.Getenv("KANDEV_TSC_FIXTURE_OUT")
+	if fixture == "" || name != "valid" {
+		return
+	}
+	if err := os.WriteFile(fixture, result.Module, 0o644); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+}
+
+func assertRealFailure(t *testing.T, tc realRecipeCase, result CheckResult) {
+	t.Helper()
+	first := firstDiagnostic(result.Diagnostics)
+	if tc.phase != "" && first.Phase != tc.phase {
+		t.Fatalf("%s: phase = %s, want %s (%+v)", tc.name, first.Phase, tc.phase, result.Diagnostics)
+	}
+	if tc.codePrefix != "" && !strings.HasPrefix(first.Code, tc.codePrefix) {
+		t.Fatalf("%s: code = %s, want prefix %s (%+v)", tc.name, first.Code, tc.codePrefix, result.Diagnostics)
+	}
+	if len(result.Module) != 0 || result.Digest != "" {
+		t.Fatalf("%s: failure must not emit a module", tc.name)
+	}
+}
