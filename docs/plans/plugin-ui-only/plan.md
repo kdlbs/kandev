@@ -179,3 +179,25 @@ measured 28px on the preceding build. The first failures remain in the
 verification directories.
 
 Proof, screenshots and the PR capture manifest are under `/root/.cache/kdev-control/runs/6215-a-s5.sNjuWF/final-touch`.
+
+### Lifecycle and compatibility review verification
+
+Verified `39436c0abdb41240df2d002e1746c572b13492bb` against `8c3c89b04dd7aae4e7831ffc15796bc2a8ff2053`. Version cleanup keeps a
+synced ownership marker until payload removal finishes and journals that
+marker through removal of the final empty directory. Restart tests covered
+missing, empty and truncated markers, interrupted cleanup and unrelated
+file retention. The install API preserves size, conflict, actor denial and
+read error status. Both pack modes preserved managed manifest symlinks
+confined to the package and respected the caller's umask.
+
+The ordinary binary and the E2E host have separate outputs. The ordinary
+binary remained byte-identical after building the E2E host and kept UI-only
+admission closed. Focused runner checks covered both host and container
+build selection. The approved generated archives passed registry
+verification and pinned v0.110.0 readback with a separate database.
+
+Installed and identity cases passed at five viewports in light and dark.
+Theme install, update and removal passed on desktop and phone. PR and
+theme capture manifests, first failures and runnable proof are under
+`/root/.cache/kdev-control/runs/6215-a-review.gM77tC`. The earlier verification sections retain the scope and limits of
+the original evidence.
