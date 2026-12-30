@@ -2,7 +2,7 @@
 id: "02-kanban"
 specification_version: 1
 title: "Kanban switch"
-status: in_progress
+status: done
 wave: 2
 depends_on: ["01-resolver"]
 finishes_after: []
@@ -697,6 +697,303 @@ The recovery replay checks the session response and task URL after retry.
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "save",
+    "attempt": 2,
+    "revision": "79bec384b4078507dae47d2bd82c4fc5ddb4ef76",
+    "digest": "22d8726b32b25c168b68658257cfc860e3d631ed87f0868908fcb2d1e0d569b3",
+    "verdict": "pass",
+    "observed": "Both projects saved the workspace preference and recovered from a conflict. An independent viewer read the value and could not change it.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-off-1440x900-light.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-desktop.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-error-1440x900-light.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-off-390x844-dark.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-phone.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-error-390x844-dark.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log": "4e6073823239f90d2160e5cac4c071ec7baa37f66e49eaf4e4403f804bf93aa4",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium.log": "2a40045af97cea35d45688b3b9cf5da7428a79b03b33c35b335c765df8c7a97f",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log": "619fc4aaae981631fe09202a34967959415e96c46281a764a4ed5ba8bc7acdbc",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth.log": "4a10d288a778e7d105e107a0e523ec8d937f0856081d08ac92fd184d83affe11",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-off-1440x900-light.png": "f40270adab1772eefa45ab48553b84e81e3446b7bc53c26708f8c354190cf294",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-desktop.png": "6531bd8d47d531cb9a3ef308fed8f2f95bdb317c698c4b6b9f5036df7724f44f",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-error-1440x900-light.png": "10a3dae6c1b9a034d5b66f0612b5ac0e125b0e8456ab576ea1308ab37b005ed4",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-off-390x844-dark.png": "a21090b51b9e46b42ab83aa27bae81212a500d12df96ea835c4dae4cc4111c4c",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-phone.png": "e60e3da4fd79593f0ac79ff1cec0a0e22d1e41beac9857fd549483b5861c5147",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-error-390x844-dark.png": "f4d2344c8679d3383fb6b5d64ce4768c8b9077b163afca7caf8e2cc5973a408c"
+    },
+    "review": {
+      "desktop/off": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-off-1440x900-light.png",
+        "simplicity": "One switch exposes the current workspace state.",
+        "simplicity_verdict": "pass",
+        "visual": "The switch and its explanatory text fit the settings group.",
+        "visual_verdict": "pass"
+      },
+      "desktop/read-only": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-desktop.png",
+        "simplicity": "The viewer can read the state and disabled reason.",
+        "simplicity_verdict": "pass",
+        "visual": "The disabled switch and explanation fit the row.",
+        "visual_verdict": "pass"
+      },
+      "desktop/conflict": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-error-1440x900-light.png",
+        "simplicity": "Retry is available with the draft retained.",
+        "simplicity_verdict": "pass",
+        "visual": "The settings group and retry surface both remain in view.",
+        "visual_verdict": "pass"
+      },
+      "phone/off": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-off-390x844-dark.png",
+        "simplicity": "One switch exposes the current workspace state.",
+        "simplicity_verdict": "pass",
+        "visual": "The switch and its explanatory text fit the settings group.",
+        "visual_verdict": "pass"
+      },
+      "phone/read-only": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-phone.png",
+        "simplicity": "The viewer can read the state and disabled reason.",
+        "simplicity_verdict": "pass",
+        "visual": "The disabled switch and explanation fit the row.",
+        "visual_verdict": "pass"
+      },
+      "phone/conflict": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-error-390x844-dark.png",
+        "simplicity": "Retry is available with the draft retained.",
+        "simplicity_verdict": "pass",
+        "visual": "The settings group and retry surface both remain in view.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Rechecked after integrating the Kanban fixes and submitting Home messages with creation."
+  },
+  {
+    "id": "routes",
+    "attempt": 2,
+    "revision": "79bec384b4078507dae47d2bd82c4fc5ddb4ef76",
+    "digest": "22d8726b32b25c168b68658257cfc860e3d631ed87f0868908fcb2d1e0d569b3",
+    "verdict": "pass",
+    "observed": "Cold Home and in-app navigation omitted board data when disabled. The workspace picker and menu stayed reachable on desktop and phone.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/home-off-1440x900-light.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-40f07-ed-and-omit-board-boot-data-chromium/workspace-picker.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/palette-1440x900-light.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/home-off-390x844-light.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--17953-ed-and-omit-board-boot-data-mobile-chrome/workspace-picker.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/menu-off-390x844-light.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log": "4e6073823239f90d2160e5cac4c071ec7baa37f66e49eaf4e4403f804bf93aa4",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium.log": "2a40045af97cea35d45688b3b9cf5da7428a79b03b33c35b335c765df8c7a97f",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log": "619fc4aaae981631fe09202a34967959415e96c46281a764a4ed5ba8bc7acdbc",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth.log": "4a10d288a778e7d105e107a0e523ec8d937f0856081d08ac92fd184d83affe11",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/home-off-1440x900-light.png": "e8eed46f56c7261d7a0b334d8d5179ecaa3ed4bbeb1b2bccb519b887ca4d5f40",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-40f07-ed-and-omit-board-boot-data-chromium/workspace-picker.png": "12f56c307674e2b92b23b72adcc88984743613a1c87e15d0e4ec16843911cb6a",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/palette-1440x900-light.png": "39dfd4cd6f63911a5e648ed7342027865dc97758b800e3e323265a571c766d03",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/home-off-390x844-light.png": "017a0207072b65553ac4f0767e3ccee773030f1ea481cecc42692ed9df150736",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--17953-ed-and-omit-board-boot-data-mobile-chrome/workspace-picker.png": "64725ec0d8f24ff5d73c71e3572f22bb82d259510f668b36c7669e510b742085",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/menu-off-390x844-light.png": "ab82d1fe9d52d5a31ed832d4749e48333d5b04d502e2ea7eff8901a31ec6bc20"
+    },
+    "review": {
+      "desktop/shell": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/home-off-1440x900-light.png",
+        "simplicity": "A single composer starts a chat from Home.",
+        "simplicity_verdict": "pass",
+        "visual": "The workspace shell leaves room for the heading and input.",
+        "visual_verdict": "pass"
+      },
+      "desktop/picker": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-40f07-ed-and-omit-board-boot-data-chromium/workspace-picker.png",
+        "simplicity": "The picker offers the alternate enabled workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The normal workspace rows remain readable.",
+        "visual_verdict": "pass"
+      },
+      "desktop/menu": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/palette-1440x900-light.png",
+        "simplicity": "Home remains available and Kanban actions disappear.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing navigation adapts to the available space.",
+        "visual_verdict": "pass"
+      },
+      "phone/shell": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/home-off-390x844-light.png",
+        "simplicity": "A single composer starts a chat from Home.",
+        "simplicity_verdict": "pass",
+        "visual": "The workspace shell leaves room for the heading and input.",
+        "visual_verdict": "pass"
+      },
+      "phone/picker": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--17953-ed-and-omit-board-boot-data-mobile-chrome/workspace-picker.png",
+        "simplicity": "The picker offers the alternate enabled workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The normal workspace rows remain readable.",
+        "visual_verdict": "pass"
+      },
+      "phone/menu": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/menu-off-390x844-light.png",
+        "simplicity": "Home remains available and Kanban actions disappear.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing navigation adapts to the available space.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Rechecked after integrating the Kanban fixes and submitting Home messages with creation."
+  },
+  {
+    "id": "detail",
+    "attempt": 3,
+    "revision": "79bec384b4078507dae47d2bd82c4fc5ddb4ef76",
+    "digest": "22d8726b32b25c168b68658257cfc860e3d631ed87f0868908fcb2d1e0d569b3",
+    "verdict": "fail",
+    "resolution": "Check the editor after both returns and move the capture to the return after archival.",
+    "observed": "After task recovery and the return to Home, the phone timed out capturing task-return.png.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log": "619fc4aaae981631fe09202a34967959415e96c46281a764a4ed5ba8bc7acdbc"
+    }
+  },
+  {
+    "id": "detail",
+    "attempt": 4,
+    "revision": "79bec384b4078507dae47d2bd82c4fc5ddb4ef76",
+    "digest": "22d8726b32b25c168b68658257cfc860e3d631ed87f0868908fcb2d1e0d569b3",
+    "verdict": "pass",
+    "observed": "Both projects confirmed the session response, active chat, task path and session ID after recovery. Returning reached Home and enabling Kanban restored the listing.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/detail.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/detail-mobile-chrome.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/detail-chromium.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/task-detail.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/task-return.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-detail.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-return.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log": "4e6073823239f90d2160e5cac4c071ec7baa37f66e49eaf4e4403f804bf93aa4",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium.log": "2a40045af97cea35d45688b3b9cf5da7428a79b03b33c35b335c765df8c7a97f",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log": "619fc4aaae981631fe09202a34967959415e96c46281a764a4ed5ba8bc7acdbc",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth.log": "4a10d288a778e7d105e107a0e523ec8d937f0856081d08ac92fd184d83affe11",
+      "/root/.cache/kdev-control/runs/blank-home/direct/detail.log": "050d438a98310794df3c3784afc706cd7724f45ae0d4417d8d0afeb7bf44124e",
+      "/root/.cache/kdev-control/runs/blank-home/direct/detail-mobile-chrome.log": "3f0747eafc05733274faee4fb70904c1c7586e893deeddf906f3220061930250",
+      "/root/.cache/kdev-control/runs/blank-home/direct/detail-chromium.log": "d00b8cf68219864b84c4a2d79d750b1833de5bfae0b886001dfc5d99dee10f96",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome.log": "1c0b2334df986eac650eb62039650645eb156251467ff4aec7cfbeca5cffbfa8",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium.log": "3c1e2447cacff45e29344aecce9f5cdede201a3aa896adb07c44b16b3db9bb71",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/task-detail.png": "301c948b10af4d2f4033417a2095f3a6bb728e02f56bfba879227281a6965d91",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/task-return.png": "8ec5f028736c2c263749f79c61eba83caebe3d935d828f20d2f5364a726d0e49",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "71fcc398b04873572f2ee693681c40bca2f4035d9e6d952c2a2bee103de6090c",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-detail.png": "7f4d2a2a06dc6b01df02f91a43b77be8f6155a8244fff9ff349d08543b695df5",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-return.png": "f06070eb762dd67b88423bb6e900c66eca174cd59f0ae11d405cc8911d8fdc6b",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "e19a750c0e5bdfa05cff112a77b43b0df4fc57cc9689c3311d4a2ab60d136cc6"
+    },
+    "review": {
+      "desktop/task": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/task-detail.png",
+        "simplicity": "The direct link opens its authorized session.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing session layout remains in place.",
+        "visual_verdict": "pass"
+      },
+      "desktop/return": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/task-return.png",
+        "simplicity": "Returning from a session reaches the inline composer.",
+        "simplicity_verdict": "pass",
+        "visual": "The composer is visible in the workspace shell.",
+        "visual_verdict": "pass"
+      },
+      "desktop/restored": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Re-enabling restores saved Threads.",
+        "simplicity_verdict": "pass",
+        "visual": "The normal Threads navigation and listing remain visible.",
+        "visual_verdict": "pass"
+      },
+      "phone/task": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-detail.png",
+        "simplicity": "The direct link opens its authorized session.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing session layout remains in place.",
+        "visual_verdict": "pass"
+      },
+      "phone/return": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-return.png",
+        "simplicity": "Returning from a session reaches the inline composer.",
+        "simplicity_verdict": "pass",
+        "visual": "The composer is visible in the workspace shell.",
+        "visual_verdict": "pass"
+      },
+      "phone/restored": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Re-enabling restores saved Threads.",
+        "simplicity_verdict": "pass",
+        "visual": "The normal Threads navigation and listing remain visible.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "The recovery document also stalled a desktop screenshot. Checked the editor on both returns and captured Home after archiving. Both projects passed twice without retries."
+  },
+  {
+    "id": "history",
+    "attempt": 2,
+    "revision": "79bec384b4078507dae47d2bd82c4fc5ddb4ef76",
+    "digest": "22d8726b32b25c168b68658257cfc860e3d631ed87f0868908fcb2d1e0d569b3",
+    "verdict": "pass",
+    "observed": "Retained chats opened from the existing launcher after a reload on both form factors.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-55a42--Chats-on-Home-after-reload-chromium/quick-chat-history.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--9d02b--Chats-on-Home-after-reload-mobile-chrome/quick-chat-history.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log": "4e6073823239f90d2160e5cac4c071ec7baa37f66e49eaf4e4403f804bf93aa4",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium.log": "2a40045af97cea35d45688b3b9cf5da7428a79b03b33c35b335c765df8c7a97f",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log": "619fc4aaae981631fe09202a34967959415e96c46281a764a4ed5ba8bc7acdbc",
+      "/root/.cache/kdev-control/runs/blank-home/direct/auth.log": "4a10d288a778e7d105e107a0e523ec8d937f0856081d08ac92fd184d83affe11",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-55a42--Chats-on-Home-after-reload-chromium/quick-chat-history.png": "47cf482398d984ead92db962d216258880692fdde4852f2df0c665bc0d6f7a77",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--9d02b--Chats-on-Home-after-reload-mobile-chrome/quick-chat-history.png": "0648ad73c1c5bd8c4d6611d6ef304bd796d6f1d564cfa151c4033b42a22a6119"
+    },
+    "review": {
+      "desktop/history": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-55a42--Chats-on-Home-after-reload-chromium/quick-chat-history.png",
+        "simplicity": "The existing launcher keeps older conversations reachable.",
+        "simplicity_verdict": "pass",
+        "visual": "Retained conversations appear inside Quick Chat.",
+        "visual_verdict": "pass"
+      },
+      "phone/history": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome/settings-mobile-workspace--9d02b--Chats-on-Home-after-reload-mobile-chrome/quick-chat-history.png",
+        "simplicity": "The existing launcher keeps older conversations reachable.",
+        "simplicity_verdict": "pass",
+        "visual": "Retained conversations appear inside Quick Chat.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Rechecked after integrating the Kanban fixes and submitting Home messages with creation."
   }
 ]
 ```
