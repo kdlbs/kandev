@@ -2,7 +2,7 @@
 id: "02-kanban"
 specification_version: 1
 title: "Kanban switch"
-status: done
+status: in_progress
 wave: 2
 depends_on: ["01-resolver"]
 finishes_after: []
@@ -171,7 +171,17 @@ Required layout states for desktop and phone include default, Off, interim Home,
     "apps/web/components/navigation/use-task-view-navigation.tsx",
     "apps/web/components/task/mobile/responsive-task-picker.tsx",
     "apps/web/lib/types/user-events.ts",
-    "apps/web/src/spa-routes.tasks-preferences.test.tsx"
+    "apps/web/src/spa-routes.tasks-preferences.test.tsx",
+    "apps/backend/cmd/plugin-fixture/fixture-package/ui/bundle.js",
+    "apps/backend/internal/backendapp/workspace_clone_test.go",
+    "apps/web/e2e/fixtures/plugins/prompt-history-plugin/bundle.js",
+    "apps/web/hooks/journey-metadata-resources.ts",
+    "apps/web/lib/api/domains/workflow-api.ts",
+    "apps/web/lib/plugins/plugin-context-api.test.ts",
+    "apps/web/lib/plugins/plugin-context-api.ts",
+    "apps/web/lib/plugins/use-plugin-task-creation-context.ts",
+    "apps/web/lib/state/slices/kanban/types.ts",
+    "apps/web/lib/ws/handlers/workflows.ts"
   ],
   "scenarios": [
     {
@@ -183,7 +193,7 @@ Required layout states for desktop and phone include default, Off, interim Home,
       "setup": "two members and a read-only viewer",
       "action": "save Off, reload both, try forbidden and stale writes, reapply",
       "expected": "same persisted result for both, rejected writes leave it intact and conflict recovers",
-      "check": "Run save in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/navigation/workspace-apps.test.ts case save. TestWorkspaceApps verifies migration, competing saves, forbidden updates and cross-member event readback. Test home selection with two eligible test registrations. Reject unknown switch and Home keys on write. Verify a seeded unknown value survives an unrelated edit and fresh read.",
+      "check": "Run save in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/navigation/workspace-apps.test.ts case save. TestWorkspaceApps verifies migration, competing saves, forbidden updates and cross-member event readback. Test home selection with two eligible test registrations. Reject unknown switch and Home keys on write. Verify a seeded unknown value survives an unrelated edit and fresh read. Check fresh creation and event versions, clone readback, HTTP 400 and 409, Office-bound refusal and atomic unit move.",
       "surfaces": [
         "desktop/off",
         "desktop/read-only",
@@ -221,7 +231,7 @@ Required layout states for desktop and phone include default, Off, interim Home,
       "setup": "Off with existing session, plugin creation and authorized workflow",
       "action": "open both task URL forms with session, create via plugin, return and enable",
       "expected": "correct session and one new task survive, workflow editable and listing preferences restored",
-      "check": "Run detail in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/navigation/workspace-apps.test.ts case detail.",
+      "check": "Run detail in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/navigation/workspace-apps.test.ts case detail. Verify the plugin host creation context on cold enabled, disabled and unset workspaces and via SPA navigation from empty Home. Create using the returned workflow and step.",
       "surfaces": [
         "desktop/task",
         "desktop/return",

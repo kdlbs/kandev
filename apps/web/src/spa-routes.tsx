@@ -4,6 +4,7 @@ import {
   readJourneyRepositoryInventory,
   readJourneyWorkspaces,
   readJourneyWorkflows,
+  readJourneyWorkspaceWorkflowSteps,
   readJourneyUserSettings,
 } from "@/hooks/journey-metadata-resources";
 /* eslint-disable max-lines -- route dispatch and its bootstrap remain one public boundary */
@@ -36,7 +37,6 @@ import {
 import { useAppStore, useAppStoreApi, useOptionalAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import type { BootRouteData } from "./boot-payload";
-import { fetchJson } from "@/lib/api/client";
 import { resolveDesiredWorkflowId } from "@/lib/kanban/resolve-workflow";
 import { usePathname, useSearchParams } from "@/lib/routing/client-router";
 import { pluginRegistry, usePluginRegistry } from "@/lib/plugins/registry";
@@ -60,12 +60,7 @@ import {
   isCurrentWorkspaceContext,
   retryAfterMilliseconds,
 } from "@/lib/state/workspace-context";
-import type {
-  ListWorkflowStepsResponse,
-  Repository,
-  Workflow,
-  WorkflowStep,
-} from "@/lib/types/http";
+import type { Repository, Workflow, WorkflowStep } from "@/lib/types/http";
 import { TaskDetailRoute } from "./task-detail-route";
 import { CanvasRoute } from "./canvas-route";
 import { CoordinatorRoute } from "./coordinator-route";
@@ -80,6 +75,7 @@ import {
 } from "@/lib/navigation/integrated-control";
 import { resolveHomeRoute } from "@/lib/navigation/workspace-home";
 import { WorkspaceListingGate } from "./workspace-listing-gate";
+import { usePluginTaskCreationContextLoading } from "@/lib/plugins/use-plugin-task-creation-context";
 import { resolveTopLevelRoute } from "./spa-top-level-routes";
 const IntegratedControlPage = lazy(() =>
   import("@/components/integrated-control/integrated-control-page").then((mod) => ({
@@ -483,7 +479,9 @@ function StandardSpaRoutes({
  */
 function PluginRoute({ path }: { path: string }) {
   const match = pluginRegistry.getRoutes().find((route) => route.path === path);
+  const loadingCreationContext = usePluginTaskCreationContextLoading();
   if (!match) return null;
+  if (loadingCreationContext) return <RouteLoading routeNameKey="common:tasks" />;
   const Component = match.Component;
   return (
     <PluginErrorBoundary context={`route "${path}"`} fallback={<PluginRouteFallback />}>
@@ -832,7 +830,11 @@ function useRouteData({
             retryTransient: false,
           }),
         ),
-        settleRouteRead(listWorkspaceWorkflowSteps(workspaceId)),
+        settleRouteRead(
+          readJourneyWorkspaceWorkflowSteps(store, workspaceId, {
+            signal: controller.signal,
+          }),
+        ),
       ]);
       if (cancelled || !isCurrentWorkspaceContext(store.getState(), workspaceId, generation)) {
         return;
@@ -940,12 +942,6 @@ async function settleRouteRead<T>(promise: Promise<T>): Promise<RouteReadResult<
   } catch (error) {
     return { ok: false, error };
   }
-}
-
-function listWorkspaceWorkflowSteps(workspaceId: string) {
-  return fetchJson<ListWorkflowStepsResponse>(`/api/v1/workspaces/${workspaceId}/workflow-steps`, {
-    cache: "no-store",
-  });
 }
 
 function firstKnownWorkspaceId(...ids: (string | null | undefined)[]): string | null {

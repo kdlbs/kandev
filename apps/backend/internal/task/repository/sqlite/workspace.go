@@ -28,7 +28,8 @@ func (r *Repository) prepareWorkspace(workspace *models.Workspace) {
 	if workspace.ID == "" {
 		workspace.ID = uuid.New().String()
 	}
-	now := time.Now().UTC()
+	// Match PostgreSQL timestamp precision before returning the write fence.
+	now := time.Now().UTC().Truncate(time.Microsecond)
 	workspace.CreatedAt = now
 	workspace.UpdatedAt = now
 	if workspace.TaskPrefix == "" {
@@ -41,6 +42,15 @@ func (r *Repository) prepareWorkspace(workspace *models.Workspace) {
 }
 
 func (r *Repository) insertWorkspace(ctx context.Context, exec sqlx.ExtContext, workspace *models.Workspace) error {
+	var appPreferences *string
+	if workspace.AppPreferences != nil {
+		encoded, err := json.Marshal(workspace.AppPreferences)
+		if err != nil {
+			return err
+		}
+		value := string(encoded)
+		appPreferences = &value
+	}
 	_, err := exec.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO workspaces (
 			id,
@@ -60,10 +70,11 @@ func (r *Repository) insertWorkspace(ctx context.Context, exec sqlx.ExtContext, 
 			acp_idle_suspension_enabled,
 			acp_idle_timeout_minutes,
 			created_at,
-			updated_at
+			updated_at,
+			app_preferences
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), workspace.ID, workspace.Name, workspace.Description, workspace.OwnerID, workspace.OwnershipRevision, workspace.OrgID, workspace.UnitID, workspace.DefaultExecutorID, workspace.DefaultEnvironmentID, workspace.DefaultAgentProfileID, workspace.DefaultConfigAgentProfileID, workspace.TaskPrefix, workspace.TaskSequence, workspace.OfficeWorkflowID, workspace.ACPIdleSuspensionEnabled, workspace.ACPIdleTimeoutMinutes, workspace.CreatedAt, workspace.UpdatedAt)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), workspace.ID, workspace.Name, workspace.Description, workspace.OwnerID, workspace.OwnershipRevision, workspace.OrgID, workspace.UnitID, workspace.DefaultExecutorID, workspace.DefaultEnvironmentID, workspace.DefaultAgentProfileID, workspace.DefaultConfigAgentProfileID, workspace.TaskPrefix, workspace.TaskSequence, workspace.OfficeWorkflowID, workspace.ACPIdleSuspensionEnabled, workspace.ACPIdleTimeoutMinutes, workspace.CreatedAt, workspace.UpdatedAt, appPreferences)
 
 	return err
 }

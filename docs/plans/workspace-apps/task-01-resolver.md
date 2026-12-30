@@ -2,7 +2,7 @@
 id: "01-resolver"
 specification_version: 1
 title: "One Home resolver"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -95,7 +95,12 @@ Settings, storage, toggles, boot optimizations, new UI, new copy and Office regi
     "apps/web/e2e/tests/settings/startup-page.spec.ts",
     "apps/web/e2e/tests/settings/mobile-startup-page.spec.ts",
     "apps/web/e2e/tests/settings/startup-page-helpers.ts",
-    "apps/web/e2e/fixtures/test-base.ts"
+    "apps/web/e2e/fixtures/test-base.ts",
+    "apps/backend/internal/backendapp/boot_state.go",
+    "apps/backend/internal/backendapp/boot_state_routes.go",
+    "apps/backend/internal/backendapp/workspace_apps_test.go",
+    "apps/web/lib/plugins/plugin-context-api.ts",
+    "apps/web/lib/plugins/use-plugin-task-creation-context.ts"
   ],
   "scenarios": [
     {

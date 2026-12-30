@@ -3,10 +3,37 @@ package sqlite
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWorkspaceAppsCreateVersionAndInheritedPreferences(t *testing.T) {
+	check := func(t *testing.T, repo *Repository) {
+		t.Helper()
+		ctx := t.Context()
+		inherited := &models.WorkspaceAppPreferences{
+			Enabled: map[string]bool{"kanban": false, "future": true},
+			Home:    "future",
+		}
+		workspace := &models.Workspace{Name: "Inherited", AppPreferences: inherited}
+		require.NoError(t, repo.CreateWorkspace(ctx, workspace))
+		require.Equal(t, workspace.UpdatedAt.Truncate(time.Microsecond), workspace.UpdatedAt)
+		readback, err := repo.GetWorkspace(ctx, workspace.ID)
+		require.NoError(t, err)
+		require.Equal(t, workspace.UpdatedAt, readback.UpdatedAt)
+		require.Equal(t, inherited, readback.AppPreferences)
+		enabled := &models.WorkspaceAppPreferences{Enabled: map[string]bool{"kanban": true}}
+		saved, err := repo.UpdateWorkspaceFields(ctx, workspace.ID, models.WorkspaceFieldUpdate{
+			AppPreferences: enabled,
+		}, &workspace.UpdatedAt)
+		require.NoError(t, err)
+		require.Equal(t, enabled, saved.AppPreferences)
+	}
+	t.Run("sqlite", func(t *testing.T) { check(t, newRepoForHealTests(t)) })
+	t.Run("postgres", func(t *testing.T) { check(t, openPostgresRepo(t)) })
+}
 
 // @covers AC-UI-WORKSPACE-APPS-001.1
 func TestWorkspaceAppsLegacyAndStoredValues(t *testing.T) {
