@@ -337,3 +337,24 @@ func TestPrimaryRecoveryAcceptedAttemptAllowsPromotionBeforeFinish(t *testing.T)
 	require.Len(t, entries, 1)
 	require.Equal(t, queued.ID, entries[0].ID)
 }
+
+// @covers AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.2
+func TestPrimaryRecoveryRoundFailureKeepsPrimary(t *testing.T) {
+	svc, repo := newPrimaryPromotionFixture(t, "",
+		&models.TaskSession{ID: "recovery-healthy", State: models.TaskSessionStateWaitingForInput},
+	)
+	svc.executor.SetOnSessionStateTransition(svc.transitionTaskSessionState)
+	round := &startupRecoveryRound{id: "round", taskID: primaryTaskID, sessionID: primaryStoppedID}
+	_, claimed := svc.claimStartupRound(round, false)
+	require.True(t, claimed)
+	defer svc.removeStartupRound(round)
+	ctx := context.WithValue(context.Background(), startupRoundKey{}, round)
+	require.NoError(t, repo.UpdateTaskSessionState(ctx, primaryStoppedID, models.TaskSessionStateStarting, ""))
+
+	svc.recordStartupFailure(ctx, round, errors.New("native state missing"))
+
+	session, err := repo.GetTaskSession(ctx, primaryStoppedID)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateFailed, session.State)
+	require.Equal(t, primaryStoppedID, primarySessionID(t, repo))
+}
