@@ -70,7 +70,7 @@ export function AutomationWorkspaceFields({
             )
           </p>
         ))}
-        <div className="max-h-64 space-y-1 overflow-y-auto overscroll-contain">
+        <div className="-m-0.5 p-0.5 max-h-64 space-y-1 overflow-y-auto overscroll-contain">
           {definitions.map((item) => (
             <label
               key={item.id}

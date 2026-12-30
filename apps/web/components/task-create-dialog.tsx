@@ -60,6 +60,7 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { isRecoverySubmitBlocked } from "@/components/task-create-dialog-recovery";
 import {
   shouldShowMobileTaskOptionsHeader,
+  shouldUseMobilePrimaryChoiceRow,
   TaskCreateDialogMobileHeader,
 } from "@/components/task-create-dialog-mobile-header";
 import {
@@ -108,8 +109,10 @@ function CreateModeBody(props: DialogFormBodyProps) {
     shouldShowTaskTitleField(isCreateMode, isEditMode, isTaskStarted) && !autoTitle;
   const taskNameAutoFocus = !autoTitle && !isEditMode;
   const mobileWorkflowSelector = shouldUseMobilePrimaryChoiceRow(props);
+  const { isMobile } = useResponsiveBreakpoint();
   const taskNameField = showTaskName && (
     <InlineTaskName
+      key="task-name"
       value={fs.taskName}
       onChange={onTaskNameChange}
       autoFocus={taskNameAutoFocus && !props.mobileWritingSpace}
@@ -117,6 +120,7 @@ function CreateModeBody(props: DialogFormBodyProps) {
   );
   const repositoryRow = (
     <RepoChipsRow
+      key="repository-row"
       fs={fs}
       repositories={repositories}
       isTaskStarted={isTaskStarted}
@@ -167,48 +171,52 @@ function CreateModeBody(props: DialogFormBodyProps) {
       compact={mobileWorkflowSelector}
     />
   );
+  const promptSection = (
+    <DialogPromptSection
+      key="prompt"
+      isSessionMode={false}
+      promptReferencesEnabled={isCreateMode}
+      isTaskStarted={isTaskStarted}
+      descriptionDisabled={isEditMode && editCanonicalReady === false}
+      initialDescription={props.initialDescription}
+      fs={fs}
+      onPendingAttachmentUploadsChange={fs.setHasPendingAttachmentUploads}
+      handleKeyDown={props.handleKeyDown}
+      enhance={props.enhance}
+      launchPreview={props.launchPreview}
+      workspaceId={workspaceId}
+      onJiraImport={onJiraImport}
+      onLinearImport={onLinearImport}
+      descriptionPlaceholder={props.descriptionPlaceholder}
+      aboveDescriptionSlot={props.aboveDescriptionSlot}
+      extraFormSlot={props.extraFormSlot}
+      mobileWritingSpace={props.mobileWritingSpace}
+      autoFocusDescription={
+        !isTaskStarted && (props.mobileWritingSpace || !(showTaskName && taskNameAutoFocus))
+      }
+      onComposerSubmit={props.onComposerSubmit}
+    />
+  );
+  const primaryChoices = mobileWorkflowSelector ? (
+    <div
+      key="primary-choices"
+      className="grid min-w-0 grid-cols-2 items-center gap-2"
+      data-testid="task-create-mobile-primary-choices"
+    >
+      <div className="min-w-0">{repositoryRow}</div>
+      <div className="min-w-0">{workflowSection}</div>
+    </div>
+  ) : (
+    repositoryRow
+  );
+  const fields = mobileWorkflowSelector
+    ? [taskNameField, primaryChoices]
+    : [primaryChoices, taskNameField];
+  // Phones lead with the prompt. Keys keep the editor mounted across breakpoints.
+  const leadingFields = isMobile ? [promptSection, ...fields] : [...fields, promptSection];
   return (
     <>
-      <DialogPromptSection
-        isSessionMode={false}
-        promptReferencesEnabled={isCreateMode}
-        isTaskStarted={isTaskStarted}
-        descriptionDisabled={isEditMode && editCanonicalReady === false}
-        initialDescription={props.initialDescription}
-        fs={fs}
-        onPendingAttachmentUploadsChange={fs.setHasPendingAttachmentUploads}
-        handleKeyDown={props.handleKeyDown}
-        enhance={props.enhance}
-        launchPreview={props.launchPreview}
-        workspaceId={workspaceId}
-        onJiraImport={onJiraImport}
-        onLinearImport={onLinearImport}
-        descriptionPlaceholder={props.descriptionPlaceholder}
-        aboveDescriptionSlot={props.aboveDescriptionSlot}
-        extraFormSlot={props.extraFormSlot}
-        mobileWritingSpace={props.mobileWritingSpace}
-        autoFocusDescription={
-          !isTaskStarted && (props.mobileWritingSpace || !(showTaskName && taskNameAutoFocus))
-        }
-        onComposerSubmit={props.onComposerSubmit}
-      />
-      {mobileWorkflowSelector ? (
-        <>
-          {taskNameField}
-          <div
-            className="grid min-w-0 grid-cols-2 items-center gap-2"
-            data-testid="task-create-mobile-primary-choices"
-          >
-            <div className="min-w-0">{repositoryRow}</div>
-            <div className="min-w-0">{workflowSection}</div>
-          </div>
-        </>
-      ) : (
-        <>
-          {repositoryRow}
-          {taskNameField}
-        </>
-      )}
+      {leadingFields}
       <CreateModeSelectors {...props} />
       {props.bottomSlot}
     </>
@@ -259,17 +267,6 @@ function SessionModeBody(props: DialogFormBodyProps) {
   );
 }
 
-function shouldUseMobilePrimaryChoiceRow(props: DialogFormBodyProps): boolean {
-  const selectableWorkflows = props.workflows.filter((workflow) => !workflow.hidden);
-  return (
-    !!props.mobileWritingSpace &&
-    props.isCreateMode &&
-    !props.isTaskStarted &&
-    !props.workflowLocked &&
-    (!props.effectiveWorkflowId || selectableWorkflows.length > 1)
-  );
-}
-
 function DialogFormBody({
   shortViewportContent,
   showShortViewportContent,
@@ -287,7 +284,7 @@ function DialogFormBody({
   return (
     <div
       ref={formBodyRef}
-      className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1"
+      className="-m-0.5 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-0.5 pr-1"
       data-testid="task-create-form-body"
     >
       {showShortViewportContent && shortViewportContent ? (
@@ -585,7 +582,7 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
             )}
             <form
               onSubmit={guardedHandleSubmit}
-              className={`flex min-h-0 min-w-0 flex-1 flex-col ${recoveryActive && compactPhone ? "overflow-x-hidden overflow-y-auto overscroll-contain" : "overflow-hidden"} ${compactPhone ? "gap-2" : "gap-4"}`}
+              className={`-m-0.5 flex min-h-0 min-w-0 flex-1 flex-col p-0.5 ${recoveryActive && compactPhone ? "overflow-x-hidden overflow-y-auto overscroll-contain" : "overflow-hidden"} ${compactPhone ? "gap-2" : "gap-4"}`}
             >
               <DialogFormBody
                 formBodyRef={formBodyRef}

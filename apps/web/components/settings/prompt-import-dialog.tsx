@@ -45,7 +45,7 @@ export function PromptImportDialog({
         <DialogHeader>
           <DialogTitle>{t("settings:promptImportTitle")}</DialogTitle>
         </DialogHeader>
-        <div className="min-h-0 space-y-5 overflow-y-auto">
+        <div className="-m-0.5 p-0.5 min-h-0 space-y-5 overflow-y-auto">
           <div className="space-y-2">
             <Label htmlFor="prompt-import-file">{t("settings:promptUploadYaml")}</Label>
             <input
