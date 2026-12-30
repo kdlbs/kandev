@@ -97,6 +97,43 @@ describe("useResourceDemand", () => {
     expect(releases.length).toBeGreaterThan(0);
   });
 
+  it("requests detail for the expanded task and all listed sessions while searching", async () => {
+    const { client, leases } = makeClient();
+    client.listResourceSessions.mockResolvedValue(page(["s1", "s2"]));
+    const { rerender, unmount } = renderHook(
+      ({ expanded, query }: { expanded: string | null; query: string }) =>
+        useResourceDemand({
+          open: true,
+          visible: true,
+          tab: "tasks",
+          selectedSessionId: null,
+          expandedSessionId: expanded,
+          query,
+          onSelectionInvalid: vi.fn(),
+        }),
+      { initialProps: { expanded: null as string | null, query: "" } },
+    );
+    await waitFor(() => expect(leases).toHaveLength(2));
+    expect(leases.every((lease) => lease.detail === undefined)).toBe(true);
+
+    rerender({ expanded: "s2", query: "" });
+    await waitFor(() =>
+      expect(leases.slice(-2)).toEqual([
+        { sessionId: "s1", active: true },
+        { sessionId: "s2", detail: true, active: true },
+      ]),
+    );
+
+    rerender({ expanded: null, query: "vit" });
+    await waitFor(() =>
+      expect(leases.slice(-2)).toEqual([
+        { sessionId: "s1", detail: true, active: true },
+        { sessionId: "s2", detail: true, active: true },
+      ]),
+    );
+    unmount();
+  });
+
   it("follows next_cursor so sessions after the first page are reachable", async () => {
     const { client, leases } = makeClient();
     const first = Array.from({ length: 50 }, (_, index) => `s${index + 1}`);

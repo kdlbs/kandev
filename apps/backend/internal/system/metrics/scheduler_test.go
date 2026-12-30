@@ -105,7 +105,7 @@ func TestResourceStreamCommandsOnlyForOpenDetails(t *testing.T) {
 	if frame.Processes != nil {
 		t.Fatalf("active summary viewer received processes: %#v", frame.Processes)
 	}
-	stream.Replace("viewer", ResourceDemand{Generation: 2, SessionIDs: []string{"s"}, Detail: true, Active: true})
+	stream.Replace("viewer", ResourceDemand{Generation: 2, SessionIDs: []string{"s"}, DetailSessionIDs: []string{"s"}, Active: true})
 	frame = awaitFrame(t, frames, func(d delivered) bool {
 		return d.clientID == "viewer" && len(d.frame.Processes) > 0
 	})

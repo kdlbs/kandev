@@ -56,8 +56,9 @@ type ResourceDeliverer func(clientID, sessionID string, frame ResourceFrame)
 type ResourceDemand struct {
 	Generation uint64   `json:"generation"`
 	SessionIDs []string `json:"session_ids"`
-	// Detail includes process rows. It is limited to a single session.
-	Detail bool `json:"detail"`
+	// DetailSessionIDs is a subset of SessionIDs whose frames include process
+	// rows and masked command lines.
+	DetailSessionIDs []string `json:"detail_session_ids,omitempty"`
 	// Active keeps the fast rate while the user is inspecting.
 	Active bool `json:"active"`
 }
@@ -458,7 +459,8 @@ func (s *ResourceStream) sessionInterval(sessionID string) time.Duration {
 	}
 	inspecting := false
 	for _, demand := range s.demands {
-		if (demand.Active || demand.Detail) && slices.Contains(demand.SessionIDs, sessionID) {
+		if slices.Contains(demand.DetailSessionIDs, sessionID) ||
+			(demand.Active && slices.Contains(demand.SessionIDs, sessionID)) {
 			inspecting = true
 			break
 		}
@@ -529,7 +531,7 @@ func (s *ResourceStream) wantsDetail(sessionID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, demand := range s.demands {
-		if demand.Detail && slices.Contains(demand.SessionIDs, sessionID) {
+		if slices.Contains(demand.DetailSessionIDs, sessionID) {
 			return true
 		}
 	}
@@ -561,7 +563,7 @@ func (s *ResourceStream) publish(ctx context.Context, frame ResourceFrame) {
 		out := frame
 		out.Generation = target.demand.Generation
 		out.Processes = nil
-		if target.demand.Detail {
+		if slices.Contains(target.demand.DetailSessionIDs, frame.SessionID) {
 			out.Processes = processes
 		}
 		s.deliver(target.clientID, frame.SessionID, out)

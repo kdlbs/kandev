@@ -123,12 +123,12 @@ describe("SessionResources", () => {
     ];
     render(<SessionResources sessionId="s1" detailActive />);
     await flushDemand();
-    expect(send.mock.lastCall?.[0].detail).toBe(false);
+    expect(send.mock.lastCall?.[0].detail_session_ids).toEqual([]);
     expect(screen.queryByText("go test ./...")).toBeNull();
 
     fireEvent.click(screen.getByTestId(CONTROL));
     await flushDemand();
-    expect(send.mock.lastCall?.[0].detail).toBe(true);
+    expect(send.mock.lastCall?.[0].detail_session_ids).toEqual(["s1"]);
     expect(screen.getByText("go test ./...")).toBeTruthy();
   });
 
@@ -138,23 +138,23 @@ describe("SessionResources", () => {
     render(<SessionResources sessionId="s1" detailActive />);
     await flushDemand();
     const control = screen.getByTestId(CONTROL);
-    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: false });
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail_session_ids: [], active: false });
 
     fireEvent.pointerEnter(control);
     act(() => void vi.advanceTimersByTime(299));
     await flushDemand();
-    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: true });
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail_session_ids: [], active: true });
     expect(screen.queryByTestId("session-resources-details")).toBeNull();
 
     act(() => void vi.advanceTimersByTime(1));
     await flushDemand();
-    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: true, active: true });
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail_session_ids: ["s1"], active: true });
     expect(screen.getByTestId("session-resources-details")).toBeTruthy();
 
     fireEvent.pointerLeave(control);
     act(() => void vi.advanceTimersByTime(150));
     await flushDemand();
-    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: false });
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail_session_ids: [], active: false });
   });
 
   // @covers AC-PLATFORM-RESOURCES-003.6
@@ -166,11 +166,11 @@ describe("SessionResources", () => {
     fireEvent.pointerEnter(control);
     act(() => void vi.advanceTimersByTime(500));
     await flushDemand();
-    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: true });
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail_session_ids: [], active: true });
     control.focus();
     fireEvent.click(control);
     await flushDemand();
-    expect(send.mock.lastCall?.[0].detail).toBe(true);
+    expect(send.mock.lastCall?.[0].detail_session_ids).toEqual(["s1"]);
     view.unmount();
     await flushDemand();
 
@@ -181,7 +181,7 @@ describe("SessionResources", () => {
     hoverControl.focus();
     fireEvent.click(hoverControl);
     await flushDemand();
-    expect(send.mock.lastCall?.[0].detail).toBe(true);
+    expect(send.mock.lastCall?.[0].detail_session_ids).toEqual(["s1"]);
     expect(screen.getByTestId("session-resources-details")).toBeTruthy();
   });
 });

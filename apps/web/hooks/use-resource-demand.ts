@@ -17,19 +17,43 @@ export function useDocumentVisible() {
   return visible;
 }
 
+function taskDetailSessionIds(
+  sessions: ResourceSessionRow[],
+  expandedSessionId: string | null,
+  query: string,
+) {
+  if (query.trim().length > 0) return new Set(sessions.map((row) => row.session_id));
+  return new Set(expandedSessionId ? [expandedSessionId] : []);
+}
+
+type TabLeaseOptions = {
+  selectedSessionId: string | null;
+  expandedSessionId: string | null;
+  query: string;
+};
+
 function useTabLeases(
   client: ReturnType<typeof useWebSocketClient>,
   active: boolean,
   tab: TaskManagerTab,
   sessions: ResourceSessionRow[],
-  selectedSessionId: string | null,
+  options: TabLeaseOptions,
 ) {
+  const { selectedSessionId, expandedSessionId, query } = options;
   useEffect(() => {
     if (!client || !active || sessions.length === 0) return;
     const releases: Array<() => void> = [];
     if (tab === "tasks") {
+      const detailIds = taskDetailSessionIds(sessions, expandedSessionId, query);
       for (const row of sessions) {
-        releases.push(client.resources.acquire({ sessionId: row.session_id, active: true }));
+        const detail = detailIds.has(row.session_id);
+        releases.push(
+          client.resources.acquire({
+            sessionId: row.session_id,
+            ...(detail ? { detail: true } : {}),
+            active: true,
+          }),
+        );
       }
     } else if (selectedSessionId) {
       releases.push(
@@ -41,7 +65,7 @@ function useTabLeases(
       );
     }
     return () => releases.forEach((release) => release());
-  }, [client, active, tab, sessions, selectedSessionId]);
+  }, [client, active, tab, sessions, selectedSessionId, expandedSessionId, query]);
 }
 
 async function loadAllSessionPages(
@@ -71,12 +95,16 @@ export function useResourceDemand({
   visible,
   tab,
   selectedSessionId,
+  expandedSessionId = null,
+  query = "",
   onSelectionInvalid,
 }: {
   open: boolean;
   visible: boolean;
   tab: TaskManagerTab;
   selectedSessionId: string | null;
+  expandedSessionId?: string | null;
+  query?: string;
   onSelectionInvalid: () => void;
 }) {
   const client = useWebSocketClient();
@@ -155,7 +183,7 @@ export function useResourceDemand({
     });
   }, [client, fetchPage]);
 
-  useTabLeases(client, active, tab, sessions, selectedSessionId);
+  useTabLeases(client, active, tab, sessions, { selectedSessionId, expandedSessionId, query });
 
   const retry = useCallback(() => fetchPage(), [fetchPage]);
   return { sessions, loading, error, retry };

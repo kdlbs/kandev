@@ -5,7 +5,7 @@
  */
 export type ResourceDemandLease = {
   sessionId: string;
-  /** Include process rows. Honored only while one session is demanded. */
+  /** Include process rows and masked command lines for this session. */
   detail?: boolean;
   /** Keep the fast sampling rate while the user is inspecting. */
   active?: boolean;
@@ -14,7 +14,7 @@ export type ResourceDemandLease = {
 export type ResourceDemandPayload = {
   generation: number;
   session_ids: string[];
-  detail: boolean;
+  detail_session_ids: string[];
   active: boolean;
 };
 
@@ -67,9 +67,12 @@ export class ResourceDemandRegistry {
     }
     const leases = [...this.leases.values()];
     const sessionIds = [...new Set(leases.map((lease) => lease.sessionId))].sort();
+    const detailIds = sessionIds.filter((sessionId) =>
+      leases.some((lease) => lease.sessionId === sessionId && lease.detail),
+    );
     const next = {
       session_ids: sessionIds,
-      detail: sessionIds.length === 1 && leases.some((lease) => lease.detail),
+      detail_session_ids: detailIds,
       active: leases.some((lease) => lease.active),
     };
     const revision = sessionIds.length === 0 ? "" : JSON.stringify(next);

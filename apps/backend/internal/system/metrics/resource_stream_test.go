@@ -10,8 +10,9 @@ import (
 var resourceTestStart = time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
 
 type fakeResourceReader struct {
-	mu    sync.Mutex
-	reads map[string]int
+	mu           sync.Mutex
+	reads        map[string]int
+	commandReads map[string]int
 	// tree replaces the default counters for a read number.
 	tree func(read int) *ResourceTreeCounters
 }
@@ -20,6 +21,12 @@ func (f *fakeResourceReader) ReadSessionResources(_ context.Context, sessionID s
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads[sessionID]++
+	if commands {
+		if f.commandReads == nil {
+			f.commandReads = make(map[string]int)
+		}
+		f.commandReads[sessionID]++
+	}
 	if sessionID == "stopped" {
 		return ResourceReading{}, ErrResourceSessionNotRunning
 	}
@@ -44,6 +51,12 @@ func (f *fakeResourceReader) count(sessionID string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.reads[sessionID]
+}
+
+func (f *fakeResourceReader) commandCount(sessionID string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.commandReads[sessionID]
 }
 
 type delivered struct {
@@ -85,7 +98,7 @@ func awaitFrame(t *testing.T, frames chan delivered, match func(delivered) bool)
 func TestResourceStreamLeases(t *testing.T) {
 	stream, reader, frames := newTestResourceStream()
 	defer stream.Close()
-	stream.Replace("a", ResourceDemand{Generation: 1, SessionIDs: []string{"s"}, Detail: true})
+	stream.Replace("a", ResourceDemand{Generation: 1, SessionIDs: []string{"s"}, DetailSessionIDs: []string{"s"}})
 	stream.Replace("b", ResourceDemand{Generation: 7, SessionIDs: []string{"s"}})
 
 	rated := awaitFrame(t, frames, func(d delivered) bool {
@@ -117,6 +130,35 @@ func TestResourceStreamLeases(t *testing.T) {
 	time.Sleep(40 * time.Millisecond)
 	if got := reader.count("s"); got != stopped {
 		t.Fatalf("reads continued after the last release: %d then %d", stopped, got)
+	}
+}
+
+// @covers AC-PLATFORM-RESOURCES-001.1, AC-PLATFORM-RESOURCES-004.2
+func TestResourceStreamSendsProcessesOnlyToDetailSubset(t *testing.T) {
+	stream, reader, frames := newTestResourceStream()
+	defer stream.Close()
+	stream.Replace("viewer", ResourceDemand{
+		Generation:       1,
+		SessionIDs:       []string{"s1", "s2", "s3"},
+		DetailSessionIDs: []string{"s1", "s2"},
+	})
+	got := map[string]ResourceFrame{}
+	for len(got) < 3 {
+		delivered := <-frames
+		if delivered.frame.Totals.CPUCores != nil {
+			got[delivered.frame.SessionID] = delivered.frame
+		}
+	}
+	for _, sessionID := range []string{"s1", "s2"} {
+		if len(got[sessionID].Processes) == 0 || got[sessionID].Processes[1].Command == "" {
+			t.Fatalf("%s detail frame lacks processes: %#v", sessionID, got[sessionID])
+		}
+		if reader.commandCount(sessionID) == 0 {
+			t.Fatalf("%s did not request commands for detail", sessionID)
+		}
+	}
+	if len(got["s3"].Processes) != 0 || reader.commandCount("s3") != 0 {
+		t.Fatalf("s3 received detail without requesting it: %#v", got["s3"])
 	}
 }
 

@@ -49,7 +49,7 @@ func TestResourceStreamBatch(t *testing.T) {
 
 	// Requests run concurrently, so an older one can finish last.
 	replace(`{"generation":4,"session_ids":["sess-a"]}`)
-	replace(`{"generation":3,"session_ids":["sess-a"],"detail":true}`)
+	replace(`{"generation":3,"session_ids":["sess-a"],"detail_session_ids":["sess-a"]}`)
 	replace(`{"generation":3,"session_ids":["sess-b"]}`)
 	if len(tracker.replaced) != 2 || tracker.released != 1 || len(client.resourceSessions) != 1 {
 		t.Fatalf("an older request changed newer demand: %#v", tracker)
@@ -236,5 +236,14 @@ func TestValidResourceDemandAllowsPagePlusFocusedSession(t *testing.T) {
 	}
 	if validResourceDemand(metrics.ResourceDemand{Generation: 1, SessionIDs: oversized[:501]}) {
 		t.Fatal("oversized resource demand was accepted")
+	}
+	if !validResourceDemand(metrics.ResourceDemand{Generation: 1, SessionIDs: ids[:2], DetailSessionIDs: ids[:2]}) {
+		t.Fatal("detail subset for multiple sessions was rejected")
+	}
+	if validResourceDemand(metrics.ResourceDemand{Generation: 1, SessionIDs: ids[:2], DetailSessionIDs: []string{ids[2]}}) {
+		t.Fatal("detail session outside session_ids was accepted")
+	}
+	if validResourceDemand(metrics.ResourceDemand{Generation: 1, SessionIDs: ids[:2], DetailSessionIDs: []string{ids[0], ids[0]}}) {
+		t.Fatal("duplicate detail session was accepted")
 	}
 }

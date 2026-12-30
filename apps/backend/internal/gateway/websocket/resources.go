@@ -233,7 +233,7 @@ func (c *Client) handleSystemResourcesReplace(msg *ws.Message) {
 }
 
 func validResourceDemand(demand metrics.ResourceDemand) bool {
-	if len(demand.SessionIDs) > maxResourceSessions || (demand.Detail && len(demand.SessionIDs) > 1) {
+	if len(demand.SessionIDs) > maxResourceSessions {
 		return false
 	}
 	seen := make(map[string]bool, len(demand.SessionIDs))
@@ -242,6 +242,13 @@ func validResourceDemand(demand metrics.ResourceDemand) bool {
 			return false
 		}
 		seen[sessionID] = true
+	}
+	details := make(map[string]bool, len(demand.DetailSessionIDs))
+	for _, sessionID := range demand.DetailSessionIDs {
+		if sessionID == "" || !seen[sessionID] || details[sessionID] {
+			return false
+		}
+		details[sessionID] = true
 	}
 	return true
 }

@@ -21,7 +21,7 @@ describe("ResourceDemandRegistry", () => {
     expect(send).toHaveBeenLastCalledWith({
       generation: 1,
       session_ids: ["a"],
-      detail: false,
+      detail_session_ids: [],
       active: false,
     });
 
@@ -30,21 +30,24 @@ describe("ResourceDemandRegistry", () => {
     expect(send).toHaveBeenLastCalledWith({
       generation: 2,
       session_ids: ["a", "b"],
-      detail: false,
+      detail_session_ids: ["b"],
       active: false,
     });
 
     first();
     duplicate();
     await nextTick();
-    expect(send.mock.lastCall?.[0]).toMatchObject({ session_ids: ["b"], detail: true });
+    expect(send.mock.lastCall?.[0]).toMatchObject({
+      session_ids: ["b"],
+      detail_session_ids: ["b"],
+    });
     second();
     second();
     await nextTick();
     expect(send).toHaveBeenLastCalledWith({
       generation: 4,
       session_ids: [],
-      detail: false,
+      detail_session_ids: [],
       active: false,
     });
     expect(send).toHaveBeenCalledTimes(4);
@@ -59,7 +62,7 @@ describe("ResourceDemandRegistry", () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[0]).toMatchObject({
       generation: 1,
-      detail: false,
+      detail_session_ids: [],
       active: true,
     });
     expect(send.mock.calls[0]?.[0].session_ids).toHaveLength(50);
