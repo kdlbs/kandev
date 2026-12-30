@@ -84,6 +84,9 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	}
 	repositorySets := b.repositorySetsForState(ctx, activeWorkspaceID, state)
 	repositoryBranchPolicies := b.repositoryBranchPoliciesForState(ctx, activeWorkspaceID, state)
+	if workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office) {
+		return state, nil
+	}
 	steps := b.workflowStepsForWorkspace(ctx, activeWorkspaceID)
 	workflowSelection, repositorySelection := settings.Settings.WorkflowFilterIDs, settingsRepositoryIDs
 	if !hasSettings || (storedWorkspaceID != "" && storedWorkspaceID != activeWorkspaceID) {
@@ -723,4 +726,13 @@ func soleWorkflowFilterID(ids []string) string {
 		return ids[0]
 	}
 	return ""
+}
+
+func workspaceKanbanOff(workspaces []*taskmodels.Workspace, workspaceID string, officeEnabled bool) bool {
+	for _, workspace := range workspaces {
+		if workspace != nil && workspace.ID == workspaceID {
+			return workspace.KanbanOff(officeEnabled)
+		}
+	}
+	return false
 }

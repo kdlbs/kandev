@@ -4,6 +4,7 @@ package models
 // For nullable defaults, a nil outer pointer omits the field and a nil inner
 // pointer clears it. UnitID contains only an admitted placement change.
 type WorkspaceFieldUpdate struct {
+	AppPreferences              *WorkspaceAppPreferences
 	Name                        *string
 	Description                 *string
 	DefaultExecutorID           **string

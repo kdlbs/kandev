@@ -333,6 +333,7 @@ func initCoreTaskServices(
 			DesktopRuntime:    strings.EqualFold(strings.TrimSpace(os.Getenv("KANDEV_DESKTOP_RUNTIME")), "true"),
 		},
 	)
+	taskSvc.SetOfficeRuntimeEnabled(cfg.Features.Office)
 	if cfg.Features.UsageHistory {
 		if reader, ok := repos.Analytics.(taskservice.SelectedUsageReader); ok {
 			taskSvc.SetSelectedWorkflowUsage(reader)

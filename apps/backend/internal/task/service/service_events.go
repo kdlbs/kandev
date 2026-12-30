@@ -1043,6 +1043,10 @@ func (s *Service) publishWorkspaceEvent(ctx context.Context, eventType string, w
 		"updated_at": workspace.UpdatedAt.Format(time.RFC3339),
 	}
 
+	if workspace.AppPreferences != nil {
+		data["app_preferences"] = workspace.AppPreferences
+		data["updated_at"] = workspace.UpdatedAt.Format(time.RFC3339Nano)
+	}
 	s.publishEventToBus(ctx, eventType, "workspace", workspace.ID, data)
 }
 

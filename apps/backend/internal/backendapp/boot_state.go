@@ -375,6 +375,10 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	b.addRepositoriesState(ctx, state, activeWorkspaceID)
 	b.addRepositorySetsState(ctx, state, activeWorkspaceID)
 	b.addRepositoryBranchPoliciesState(ctx, state, activeWorkspaceID)
+	if webapp.ClassifyRoute(req.URL.Path).Route != webapp.RouteHome ||
+		workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office) {
+		return
+	}
 	selected := bootSelectedWorkflowIDs(settings, hasSettings, activeWorkspaceID, workflows, queryValue(req, "workflowId"))
 	b.addKanbanSnapshotsStateFor(ctx, state, workflows, activeWorkflowID, selected)
 }

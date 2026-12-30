@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
+	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
@@ -68,26 +70,27 @@ func (r *Repository) insertWorkspace(ctx context.Context, exec sqlx.ExtContext, 
 
 // GetWorkspace retrieves a workspace by ID
 func (r *Repository) GetWorkspace(ctx context.Context, id string) (*models.Workspace, error) {
-	workspace, err := scanWorkspaceRow(db.QueryerFor(ctx, r.ro).QueryRowContext(ctx, r.ro.Rebind("SELECT "+workspaceSelectColumns+" FROM workspaces WHERE id = ?"), id))
+	workspace, err := r.scanWorkspaceRow(db.QueryerFor(ctx, r.ro).QueryRowContext(ctx, r.ro.Rebind("SELECT "+workspaceSelectColumns+" FROM workspaces WHERE id = ?"), id))
 	if err == sql.ErrNoRows {
 		return nil, workspaceNotFoundError(id)
 	}
 	return workspace, err
 }
 
-const workspaceSelectColumns = "id, name, description, owner_id, ownership_revision, org_id, unit_id, default_executor_id, default_environment_id, default_agent_profile_id, default_config_agent_profile_id, task_prefix, task_sequence, office_workflow_id, acp_idle_suspension_enabled, acp_idle_timeout_minutes, created_at, updated_at"
+const workspaceSelectColumns = "id, name, description, owner_id, ownership_revision, org_id, unit_id, default_executor_id, default_environment_id, default_agent_profile_id, default_config_agent_profile_id, task_prefix, task_sequence, office_workflow_id, acp_idle_suspension_enabled, acp_idle_timeout_minutes, created_at, updated_at, app_preferences"
 
 type workspaceScanner interface {
 	Scan(...any) error
 }
 
-func scanWorkspaceRow(scanner workspaceScanner) (*models.Workspace, error) {
+func (r *Repository) scanWorkspaceRow(scanner workspaceScanner) (*models.Workspace, error) {
 	workspace := &models.Workspace{}
 	var defaultExecutorID sql.NullString
 	var defaultEnvironmentID sql.NullString
 	var defaultAgentProfileID sql.NullString
 	var defaultConfigAgentProfileID sql.NullString
 	var acpIdleSuspensionEnabled bool
+	var appPreferences sql.NullString
 
 	err := scanner.Scan(
 		&workspace.ID,
@@ -108,6 +111,7 @@ func scanWorkspaceRow(scanner workspaceScanner) (*models.Workspace, error) {
 		&workspace.ACPIdleTimeoutMinutes,
 		&workspace.CreatedAt,
 		&workspace.UpdatedAt,
+		&appPreferences,
 	)
 	if defaultExecutorID.Valid && defaultExecutorID.String != "" {
 		workspace.DefaultExecutorID = &defaultExecutorID.String
@@ -125,6 +129,14 @@ func scanWorkspaceRow(scanner workspaceScanner) (*models.Workspace, error) {
 
 	if err != nil {
 		return nil, err
+	}
+	if appPreferences.Valid {
+		if err := json.Unmarshal([]byte(appPreferences.String), &workspace.AppPreferences); err != nil {
+			workspace.AppPreferences = nil
+			if r.log != nil {
+				r.log.Warn("invalid stored workspace app preferences", zap.String("workspace_id", workspace.ID))
+			}
+		}
 	}
 	return workspace, nil
 }
@@ -555,10 +567,7 @@ func (r *Repository) ClaimUnownedWorkspaces(ctx context.Context, ownerID string)
 }
 
 func (r *Repository) ListWorkspaces(ctx context.Context) ([]*models.Workspace, error) {
-	rows, err := r.ro.QueryContext(ctx, `
-		SELECT id, name, description, owner_id, org_id, unit_id, default_executor_id, default_environment_id, default_agent_profile_id, default_config_agent_profile_id, task_prefix, task_sequence, office_workflow_id, acp_idle_suspension_enabled, acp_idle_timeout_minutes, created_at, updated_at
-		FROM workspaces ORDER BY created_at DESC
-	`)
+	rows, err := r.ro.QueryContext(ctx, "SELECT "+workspaceSelectColumns+" FROM workspaces ORDER BY created_at DESC")
 	if err != nil {
 		return nil, err
 	}
@@ -566,45 +575,9 @@ func (r *Repository) ListWorkspaces(ctx context.Context) ([]*models.Workspace, e
 
 	var result []*models.Workspace
 	for rows.Next() {
-		workspace := &models.Workspace{}
-		var defaultExecutorID sql.NullString
-		var defaultEnvironmentID sql.NullString
-		var defaultAgentProfileID sql.NullString
-		var defaultConfigAgentProfileID sql.NullString
-		var acpIdleSuspensionEnabled bool
-		if err := rows.Scan(
-			&workspace.ID,
-			&workspace.Name,
-			&workspace.Description,
-			&workspace.OwnerID,
-			&workspace.OrgID,
-			&workspace.UnitID,
-			&defaultExecutorID,
-			&defaultEnvironmentID,
-			&defaultAgentProfileID,
-			&defaultConfigAgentProfileID,
-			&workspace.TaskPrefix,
-			&workspace.TaskSequence,
-			&workspace.OfficeWorkflowID,
-			&acpIdleSuspensionEnabled,
-			&workspace.ACPIdleTimeoutMinutes,
-			&workspace.CreatedAt,
-			&workspace.UpdatedAt,
-		); err != nil {
+		workspace, err := r.scanWorkspaceRow(rows)
+		if err != nil {
 			return nil, err
-		}
-		workspace.ACPIdleSuspensionEnabled = acpIdleSuspensionEnabled
-		if defaultExecutorID.Valid && defaultExecutorID.String != "" {
-			workspace.DefaultExecutorID = &defaultExecutorID.String
-		}
-		if defaultEnvironmentID.Valid && defaultEnvironmentID.String != "" {
-			workspace.DefaultEnvironmentID = &defaultEnvironmentID.String
-		}
-		if defaultAgentProfileID.Valid && defaultAgentProfileID.String != "" {
-			workspace.DefaultAgentProfileID = &defaultAgentProfileID.String
-		}
-		if defaultConfigAgentProfileID.Valid && defaultConfigAgentProfileID.String != "" {
-			workspace.DefaultConfigAgentProfileID = &defaultConfigAgentProfileID.String
 		}
 		result = append(result, workspace)
 	}

@@ -236,7 +236,12 @@ func (s *Service) UpdateWorkspace(ctx context.Context, id string, req *UpdateWor
 		return nil, repoerrors.ErrTaskVersionConflict
 	}
 
+	appPreferences, err := s.mergeWorkspaceAppPreferences(workspace, req)
+	if err != nil {
+		return nil, err
+	}
 	update := workspaceFieldUpdate(req)
+	update.AppPreferences = appPreferences
 	if req.UnitID != nil {
 		previousUnitID := workspace.UnitID
 		if err := s.moveWorkspaceToUnit(ctx, workspace, *req.UnitID); err != nil {
