@@ -2,7 +2,7 @@ import { createRemoteExecutorStatusRefresh } from "./remote-executor-status-refr
 import { getKubernetesTaskSession } from "@/lib/api/domains/kubernetes-api";
 import { t } from "@/lib/i18n";
 import type { KubernetesSession } from "@/lib/types/http-kubernetes";
-import { getWebSocketClient } from "@/lib/ws/connection";
+import { getWebSocketClient, onNextWebSocketStatus } from "@/lib/ws/connection";
 import { isWebSocketRequestTimeoutError } from "@/lib/ws/request-error";
 
 export type RemoteExecutorStatusData = {
@@ -167,6 +167,7 @@ function applyResult(
 }
 
 function prune(entries: Map<string, Entry>, current: Entry): void {
+  if (entries.size <= MAX_ENTRIES) return;
   const candidates = [...entries.entries()]
     .filter(([, entry]) => entry !== current && !entry.promise && entry.listeners.size === 0)
     .sort((left, right) => left[1].lastUsed - right[1].lastUsed);
@@ -221,10 +222,41 @@ function publishSprite(
   notify(entry);
 }
 
+/** Remembers scopes whose read was skipped and releases them on the next connection status. */
+function createSkippedReads(release: (scope: string) => void) {
+  const scopes = new Set<string>();
+  let stopObserving: (() => void) | undefined;
+  return {
+    add(scope: string) {
+      if (scopes.size === 0) {
+        stopObserving = onNextWebSocketStatus(() => {
+          const skipped = [...scopes];
+          scopes.clear();
+          skipped.forEach(release);
+        });
+      }
+      scopes.add(scope);
+    },
+    delete(scope: string) {
+      if (scopes.delete(scope) && scopes.size === 0) stopObserving?.();
+    },
+  };
+}
+
+/** Nothing has failed while the socket is opening: the page can render before it does. */
+function publishConnecting(entry: Entry): boolean {
+  if (getWebSocketClient()?.getStatus() !== "connecting") return false;
+  entry.snapshot = { ...entry.snapshot, loading: true };
+  notify(entry);
+  return true;
+}
+
 export function createRemoteExecutorStatusResource(requester: Requester = requestRemoteStatus) {
   const entries = new Map<string, Entry>();
   let usageCounter = 0;
   const refresh = createRemoteExecutorStatusRefresh(SUCCESS_FRESHNESS_MS);
+  // The scheduler waits for a visible document before it reads a released scope.
+  const skippedReads = createSkippedReads((scope) => refresh.settled(scope, 0));
 
   function touch(entry: Entry): void {
     entry.lastUsed = ++usageCounter;
@@ -262,7 +294,10 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
 
     const pending = requester(request);
     if (!pending) {
-      settle(null);
+      if (entry.listeners.size) skippedReads.add(scope);
+      if (publishConnecting(entry)) refresh.settled(scope);
+      else settle(null);
+      prune(entries, entry);
       return null;
     }
     function finish(
@@ -314,7 +349,10 @@ export function createRemoteExecutorStatusResource(requester: Requester = reques
       activate(scope, entry);
       return () => {
         entry.listeners.delete(listener);
-        if (entry.listeners.size === 0) refresh.deactivate(scope);
+        if (entry.listeners.size) return;
+        refresh.deactivate(scope);
+        skippedReads.delete(scope);
+        prune(entries, entry);
       };
     },
   };
