@@ -55,6 +55,7 @@ describe("resource history replies", () => {
     client.on("system.resources.history", (message) => seen.push(message.payload));
 
     const release = client.resources.acquire({ sessionId: "s1" });
+    await Promise.resolve();
     const request = socket.sent.find((message) => message.action === "system.resources.replace");
     if (!request) throw new Error("missing replace request");
     const history = {

@@ -22,6 +22,7 @@ export class ResourceDemandRegistry {
   private readonly leases = new Map<symbol, ResourceDemandLease>();
   private generation = 0;
   private sent = "";
+  private scheduled = false;
 
   constructor(
     private readonly send: (payload: ResourceDemandPayload) => void,
@@ -31,9 +32,9 @@ export class ResourceDemandRegistry {
   acquire(lease: ResourceDemandLease): () => void {
     const key = Symbol(lease.sessionId);
     this.leases.set(key, lease);
-    this.flush(false);
+    this.scheduleFlush();
     return () => {
-      if (this.leases.delete(key)) this.flush(false);
+      if (this.leases.delete(key)) this.scheduleFlush();
     };
   }
 
@@ -47,6 +48,15 @@ export class ResourceDemandRegistry {
   /** Sends the current demand again: after a reconnect, or to sample promptly. */
   resend() {
     this.flush(true);
+  }
+
+  private scheduleFlush() {
+    if (this.scheduled) return;
+    this.scheduled = true;
+    queueMicrotask(() => {
+      this.scheduled = false;
+      this.flush(false);
+    });
   }
 
   private flush(force: boolean) {

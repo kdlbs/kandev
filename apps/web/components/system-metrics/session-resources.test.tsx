@@ -1,3 +1,4 @@
+/* eslint-disable max-lines-per-function -- SessionResources interaction cases share one demand fixture. */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionResourceFrame } from "@/lib/types/session-resources";
@@ -58,6 +59,7 @@ function setState({
 
 const CONTROL = "session-resources";
 const demanded = () => send.mock.lastCall?.[0].session_ids;
+const flushDemand = () => Promise.resolve();
 
 describe("SessionResources", () => {
   beforeEach(() => {
@@ -71,17 +73,20 @@ describe("SessionResources", () => {
   });
 
   // @covers AC-PLATFORM-RESOURCES-001.4
-  it("requests samples only for the focused session with meters enabled", () => {
+  it("requests samples only for the focused session with meters enabled", async () => {
     setState({ focused: "other" });
     render(<SessionResources sessionId="s1" detailActive />);
     setState({ mode: "off" });
     render(<SessionResources sessionId="s1" detailActive />);
+    await flushDemand();
     expect(send).not.toHaveBeenCalled();
 
     setState();
     const view = render(<SessionResources sessionId="s1" detailActive />);
+    await flushDemand();
     expect(demanded()).toEqual(["s1"]);
     view.unmount();
+    await flushDemand();
     expect(demanded()).toEqual([]);
   });
 
@@ -108,7 +113,7 @@ describe("SessionResources", () => {
   });
 
   // @covers AC-PLATFORM-RESOURCES-001.1
-  it("asks for commands and shows them only once the details are open", () => {
+  it("asks for commands and shows them only once the details are open", async () => {
     setState({ mode: "always", cpu: 1 });
     const entry = (
       mocks.state.system as { resources: Record<string, { frame: SessionResourceFrame }> }
@@ -117,54 +122,65 @@ describe("SessionResources", () => {
       { pid: 7, parent_pid: 1, birth: "1", name: "go", command: "go test ./..." },
     ];
     render(<SessionResources sessionId="s1" detailActive />);
+    await flushDemand();
     expect(send.mock.lastCall?.[0].detail).toBe(false);
     expect(screen.queryByText("go test ./...")).toBeNull();
 
     fireEvent.click(screen.getByTestId(CONTROL));
-
+    await flushDemand();
     expect(send.mock.lastCall?.[0].detail).toBe(true);
     expect(screen.getByText("go test ./...")).toBeTruthy();
   });
 
   // @covers AC-PLATFORM-RESOURCES-003.6
-  it("opens on hover after 300 ms and requests details only once open", () => {
+  it("opens on hover after 300 ms and requests details only once open", async () => {
     setState({ mode: "always", trigger: "hover", cpu: 1 });
     render(<SessionResources sessionId="s1" detailActive />);
+    await flushDemand();
     const control = screen.getByTestId(CONTROL);
     expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: false });
 
     fireEvent.pointerEnter(control);
     act(() => void vi.advanceTimersByTime(299));
+    await flushDemand();
     expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: true });
     expect(screen.queryByTestId("session-resources-details")).toBeNull();
 
     act(() => void vi.advanceTimersByTime(1));
+    await flushDemand();
     expect(send.mock.lastCall?.[0]).toMatchObject({ detail: true, active: true });
     expect(screen.getByTestId("session-resources-details")).toBeTruthy();
 
     fireEvent.pointerLeave(control);
     act(() => void vi.advanceTimersByTime(150));
+    await flushDemand();
     expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: false });
   });
 
   // @covers AC-PLATFORM-RESOURCES-003.6
-  it("does not open on pointer pass in click mode and opens by keyboard activation in both modes", () => {
+  it("does not open on pointer pass in click mode and opens by keyboard activation in both modes", async () => {
     setState({ mode: "always", cpu: 1 });
     const view = render(<SessionResources sessionId="s1" detailActive />);
+    await flushDemand();
     const control = screen.getByTestId(CONTROL);
     fireEvent.pointerEnter(control);
     act(() => void vi.advanceTimersByTime(500));
+    await flushDemand();
     expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: true });
     control.focus();
     fireEvent.click(control);
+    await flushDemand();
     expect(send.mock.lastCall?.[0].detail).toBe(true);
     view.unmount();
+    await flushDemand();
 
     setState({ mode: "always", trigger: "hover", cpu: 1 });
     render(<SessionResources sessionId="s1" detailActive />);
+    await flushDemand();
     const hoverControl = screen.getByTestId(CONTROL);
     hoverControl.focus();
     fireEvent.click(hoverControl);
+    await flushDemand();
     expect(send.mock.lastCall?.[0].detail).toBe(true);
     expect(screen.getByTestId("session-resources-details")).toBeTruthy();
   });
