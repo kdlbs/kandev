@@ -69,14 +69,14 @@ test("renders the allowlisted OpenCode recovery link without leaking it into the
   // The URL must never leak into the card, the sanitized message, or details.
   await expect(recovery).not.toContainText("opencode.ai");
   await expect(recovery).not.toContainText("wrk_");
-  await expect(recovery).toContainText("5-hour usage limit reached");
 
   // The link is keyboard-reachable as a native anchor.
   await link.focus();
   await expect(link).toBeFocused();
 
   const technicalOutput = recovery.locator("details").locator("pre");
-  await recovery.getByText("Technical details", { exact: true }).click();
+  await recovery.getByRole("button", { name: "More actions" }).click();
+  await testPage.getByRole("menuitem", { name: "Technical details" }).click();
   await expect(technicalOutput).toBeVisible();
   await expect(technicalOutput).toContainText("5-hour usage limit reached");
   await expect(technicalOutput).not.toContainText("https://opencode.ai");

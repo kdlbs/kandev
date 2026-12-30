@@ -6,7 +6,7 @@ requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-002
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 created: 2026-12-02
-updated: 2026-12-25
+updated: 2026-12-30
 owners:
   - kandev
 ---
@@ -101,6 +101,31 @@ replays a prompt or a tool call.
   Before rolling back to a backend without this continuation-prompt selection,
   drain or cancel deferred `auto_provider_failover` ceiling launches so an older
   replay worker does not send the captured user prompt as the instruction.
+- The failed turn settles before the handoff, so its `last_agent_error` is
+  already stored. The successor starts without a resume-attempt error stamp, so
+  its boot does not retire that error. The shared dynamic relaunch therefore
+  retires it when the launch succeeds for an `auto_provider_failover` or
+  `auto_failed_route_retry` generation. It uses the session snapshot read before
+  the launch and the stamp-guarded metadata write, so a failure stored during
+  the launch keeps its controls. Direct launches and ceiling replays share this
+  step. A deferred or failed launch leaves the error active. The record and its
+  message remain as history.
+- For a dynamic session, the recovery message records the failed attempt's
+  `execution_profile_id` and classified `failure_code` when it is created. The
+  profile comes from the failure event, because the session row can already name
+  the successor. After
+  the error is retired, the relaunch adds `automatic_handoff` to that message:
+  `outcome` (`switched` or `retried`), `failure_code`, `from_name` and `to_name`.
+  The message is found by its stable ID from the session and error stamp. The
+  names are copies, so later profile changes do not alter history. The data
+  belongs to the message because the session keeps only its latest error, and a
+  second handoff would replace it. A failed message update is logged and does
+  not affect the launch or the retired error.
+- `MessageRenderer` renders a message with valid `automatic_handoff` data as the
+  handoff row before it selects `ActionMessage`, with or without stored recovery
+  actions. The row uses
+  one complete localized sentence for each reason and outcome. Missing or
+  invalid data falls back to the existing recovery history.
 - If the session ceiling defers a selected successor, the session keeps its
   current lifecycle state and the route remains `starting`. The durable deferred
   launch record owns the selected generation until admission becomes available.
@@ -179,7 +204,8 @@ copy, scroll ownership and target sizes are unchanged.
   task routed by it whose Fable candidate hits a rate limit after editing files, **WHEN**
   the failed turn settles, **THEN** Kandev submits one automatic Try next, the
   next candidate starts with the continuation package, and the failed prompt is
-  not resent. **WHEN** that chain returns to Fable and it hits the same rate
+  not resent. After that launch succeeds, one transcript row says that Fable
+  reached its limit and names the agent that continued. **WHEN** that chain returns to Fable and it hits the same rate
   limit again, **THEN** no further automatic handoff runs and the session keeps
   its recovery controls.
 

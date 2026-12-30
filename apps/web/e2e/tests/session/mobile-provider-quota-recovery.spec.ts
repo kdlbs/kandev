@@ -4,6 +4,8 @@ import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { refuseRecoveryWithGuard } from "../../helpers/session-error-recovery-ui";
+import { createOtherProfile, seedUsageLimitSession } from "../../helpers/usage-limit";
 import { SessionPage } from "../../pages/session-page";
 
 async function seedProviderQuotaRecovery(apiClient: ApiClient, seedData: SeedData) {
@@ -60,14 +62,14 @@ test("keeps OpenCode quota recovery touch-safe on mobile", async ({
   await expect(
     recovery.getByRole("heading", { name: "OpenCode usage limit reached" }),
   ).toBeVisible();
-  await expect(recovery).toContainText("kimi-k3");
-  await expect(recovery).toContainText("Capacity resets");
+  await expect(recovery.getByTestId("quota-reset")).toHaveText("The limit should have reset.");
 
-  const technicalDetails = recovery.locator("details");
-  const technicalOutput = technicalDetails.locator("pre");
-  await expect(technicalDetails).not.toHaveAttribute("open");
-  await recovery.getByText("Technical details", { exact: true }).tap();
+  const technicalOutput = recovery.locator("pre");
+  await expect(technicalOutput).toHaveCount(0);
+  await recovery.getByRole("button", { name: "More actions" }).tap();
+  await testPage.getByRole("menuitem", { name: "Technical details" }).tap();
   await expect(technicalOutput).toBeVisible();
+  await expect(recovery).toContainText("kimi-k3");
   await expect(technicalOutput).toContainText("5-hour usage limit reached");
   await expect(technicalOutput).not.toContainText("https://opencode.ai");
   await expect(technicalOutput).not.toContainText("wrk_");
@@ -104,4 +106,65 @@ test("keeps OpenCode quota recovery touch-safe on mobile", async ({
     caption: "OpenCode quota recovery remains touch-safe on mobile",
     fullPage: true,
   });
+});
+
+// @covers AC-AGENTS-CLAUDE-SESSION-LIMIT-001.13
+test("offers another agent from the phone usage limit bar", async ({
+  testPage,
+  apiClient,
+  seedData,
+}, testInfo) => {
+  const other = await createOtherProfile(apiClient);
+  const { task } = await seedUsageLimitSession(apiClient, seedData, 130);
+  await testPage.goto(`/t/${task.id}`);
+  const session = new SessionPage(testPage);
+  await session.waitForLoad();
+  const bar = session.activeChat().getByTestId("provider-quota-bar");
+  const resume = bar.getByTestId("recovery-resume-button");
+  const useAnother = bar.getByTestId("quota-use-another-agent");
+  const more = bar.getByRole("button", { name: "More actions" });
+  await expect(resume).toBeVisible();
+  const [text, first, second, third] = await Promise.all(
+    [bar.getByTestId("quota-reset"), resume, useAnother, more].map((item) => item.boundingBox()),
+  );
+  for (const box of [first, second, third]) expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(first!.y).toBeGreaterThanOrEqual(text!.y + text!.height);
+  expect(Math.abs(first!.y - second!.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(first!.width - second!.width)).toBeLessThanOrEqual(2);
+  await testPage.screenshot({ path: testInfo.outputPath("quota-bar-phone.png") });
+
+  await useAnother.tap();
+  const profile = session.handoffProfileItem(other.id);
+  await expect(profile).toBeVisible();
+  // The menu scales up while it opens.
+  await expect
+    .poll(async () => (await profile.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
+  await profile.tap();
+  await expect(session.handoffDialog()).toContainText("Another Agent");
+  await assertNoDocumentHorizontalOverflow(testPage, "mobile usage limit bar");
+});
+
+// @covers AC-AGENTS-CLAUDE-SESSION-LIMIT-001.15
+test("keeps the phone bar in place after a failed resume", async ({
+  testPage,
+  apiClient,
+  seedData,
+}, testInfo) => {
+  const { task, sessionId } = await seedUsageLimitSession(apiClient, seedData, -5);
+  await refuseRecoveryWithGuard(testPage, sessionId, ["executor_plugin_unavailable"]);
+  await testPage.goto(`/t/${task.id}`);
+  const session = new SessionPage(testPage);
+  await session.waitForLoad();
+  const bar = session.activeChat().getByTestId("provider-quota-bar");
+  const resume = bar.getByTestId("recovery-resume-button");
+  await expect(resume).toBeEnabled();
+  const before = await bar.boundingBox();
+  await resume.tap();
+  await expect(bar.getByTestId("session-recovery-error")).toBeVisible();
+  await expect(resume).toHaveText("Try again");
+  expect((await bar.boundingBox())!.height).toBeCloseTo(before!.height, 0);
+  expect((await resume.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await testPage.screenshot({ path: testInfo.outputPath("quota-failed-phone.png") });
+  await assertNoDocumentHorizontalOverflow(testPage, "mobile failed resume bar");
 });

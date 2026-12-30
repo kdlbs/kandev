@@ -227,3 +227,27 @@ it("routes retained provider turn failures through the settled action renderer",
   );
   expect(screen.queryByTestId("status-message-renderer")).toBeNull();
 });
+
+describe("MessageRenderer automatic handoff", () => {
+  const handoff = {
+    outcome: "switched",
+    failure_code: "quota_limited",
+    from_name: "Claude",
+    to_name: "Codex",
+  };
+  const actions = [{ type: "ws_request", label: "Resume session" }];
+
+  it.each([
+    ["with recovery buttons", { automatic_handoff: handoff, actions }, "automatic-handoff-row"],
+    ["without recovery buttons", { automatic_handoff: handoff }, "automatic-handoff-row"],
+    ["with an unreadable record", { automatic_handoff: {}, actions }, "action-message-renderer"],
+  ])("renders a failure %s", (_name, metadata, testId) => {
+    const { container } = render(
+      <MessageRenderer
+        comment={message({ type: "status", content: "limit", metadata })}
+        isTaskDescription={false}
+      />,
+    );
+    expect(within(container).getByTestId(testId)).toBeTruthy();
+  });
+});

@@ -211,7 +211,7 @@ function RecoveryWarnings({ id, warnings }: { id: string; warnings: string[] }) 
   );
 }
 
-function RecoveryBusyStatus({
+export function RecoveryBusyStatus({
   busy,
   busyAction,
 }: {

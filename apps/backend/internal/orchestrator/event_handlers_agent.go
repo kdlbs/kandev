@@ -4856,18 +4856,20 @@ func (s *Service) clearRecoveredAgentError(ctx context.Context, taskID string, s
 	s.dismissRecoveredAgentError(ctx, taskID, session, time.Now().UTC())
 }
 
+// dismissRecoveredAgentError reports whether it retired the error held by the
+// caller's session snapshot.
 func (s *Service) dismissRecoveredAgentError(
 	ctx context.Context,
 	taskID string,
 	session *models.TaskSession,
 	dismissedAt time.Time,
-) {
+) bool {
 	if session == nil || session.ID == "" {
-		return
+		return false
 	}
 	lastErr, ok := models.LoadLastAgentError(session.Metadata)
 	if !ok || lastErr.IsDismissed() {
-		return
+		return false
 	}
 	lastErr.DismissedAt = &dismissedAt
 	recoveryRepo := s.taskLaunchRecoveryRepo
@@ -4878,7 +4880,7 @@ func (s *Service) dismissRecoveredAgentError(
 			s.logger.Warn("cannot retire recovered agent error without stamp-CAS repository",
 				zap.String("task_id", taskID),
 				zap.String("session_id", session.ID))
-			return
+			return false
 		}
 	}
 	stored, err := recoveryRepo.SetSessionMetadataKeyIfStamp(
@@ -4893,12 +4895,12 @@ func (s *Service) dismissRecoveredAgentError(
 			zap.String("task_id", taskID),
 			zap.String("session_id", session.ID),
 			zap.Error(err))
-		return
+		return false
 	}
 	if !stored {
 		// A successor failure won the metadata race. Do not overwrite the
 		// caller's snapshot or publish an inactive event for the old stamp.
-		return
+		return false
 	}
 	// Keep the in-memory copy in step: the session-state publish below reads
 	// its `session_metadata` straight off this object.
@@ -4907,7 +4909,7 @@ func (s *Service) dismissRecoveredAgentError(
 	}
 	session.Metadata[models.SessionMetaKeyLastAgentError] = lastErr
 	if s.eventBus == nil {
-		return
+		return true
 	}
 	if err := s.eventBus.Publish(ctx, events.TaskSessionErrorChanged, bus.NewEvent(
 		events.TaskSessionErrorChanged,
@@ -4925,6 +4927,7 @@ func (s *Service) dismissRecoveredAgentError(
 			zap.String("session_id", session.ID),
 			zap.Error(err))
 	}
+	return true
 }
 
 // markRecoveryResolved persists the successful boot timestamp on the session.
@@ -5184,6 +5187,7 @@ func (s *Service) buildRecoveryStatusMessage(ctx context.Context, data watcher.A
 	if restorable, available := recoveryWorkspaceRestorable(ctx, s.repo, data); available {
 		meta["workspace_restorable"] = restorable
 	}
+	s.applyDynamicAttemptMetadata(ctx, meta, data, classified)
 	if causes := models.NormalizeAgentErrorCauses(data.Causes); len(causes) > 0 {
 		meta["causes"] = causes
 	}

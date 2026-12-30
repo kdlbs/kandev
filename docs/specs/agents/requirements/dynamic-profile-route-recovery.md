@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-12-02
-updated: 2026-12-25
+updated: 2026-12-30
 owners:
   - cfl
 ---
@@ -31,8 +31,11 @@ profile that drives the route enables it.
 - **AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.3:** With automatic failed-route retry enabled on the dynamic profile that drives the route, a Kanban/task route failing with classified `rate_limited`, `quota_limited`, `provider_unavailable`, `provider_overloaded`, or `model_capacity` and ending in `action_required` or `waiting` without eligible candidates shall submit the existing Retry action once per generation, using its transaction and continuation package without prompt/tool replay. Wait at least one minute after failure and until the earliest open circuit expiry among usable candidates; record `auto_failed_route_retry`. Between successful turns enforce the profile retry limit; do not retry a candidate/code already retried. Persist pending retries across backend restart, but duplicate failures, restarts, moved/superseded generations, sessions not waiting for input, held candidates, or a setting turned off shall not submit another or stale retry. Other failures, Office sessions, profiles with the setting off, deleted, disabled, or unreadable, and declined/stopped cases retain existing recovery. A manual Retry that claims a generation with a pending automatic retry clears that schedule and preserves attempt history. Only a successful turn that owns the current route generation clears the chain. Manual Retry with no eligible candidate reselects in candidate order, including when a stopped route has no candidate. When enabled, mid-turn Try next runs first; automatic retry applies only after entering these recovery states.
 - **AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.4:** Store automatic failed-route retry (default off) and its retry limit (1–3, default 1) on the versioned dynamic profile document for new and existing dynamic profiles. Return both in every profile response; an update that omits them keeps the stored values, a stale profile version is rejected, and a limit outside 1–3 is a validation error. While dynamic agent routing is enabled, show the toggle and limit in the dynamic profile editor independently of mid-turn failover.
 - **AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.5:** AC 001.1 shall also apply to a turn that the agent started after its dispatched prompt settled, for example when a background job finished, whether or not that turn produced output. The failure must come from the live execution's own terminal while no newer prompt owns the session. A failed turn that contained only provider maintenance, a recovered or replayed terminal, and a failure that a newer prompt owns shall not advance. The completed earlier prompt shall not be sent again.
+- **AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.6:** When the launch of an automatic mid-turn Try next or failed-route Retry succeeds, Kandev shall retire the session error that preceded it. Its recovery card and task error icon shall go away and the message composer shall return, also after a reload. A handoff that is declined, deferred or fails to launch shall not retire the error. A newer failure shall keep its own recovery actions.
+- **AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.7:** After that launch, the transcript shall show one quiet row in place of the error message. It shall name the agent profile that failed, the reason, and the profile that continued, or say that Kandev retried when the profile is the same. The original provider message shall be available through Show details. Each handoff shall keep its own row after later handoffs, reloads, and profile renames or deletion. If the row's data is missing, the existing error history shall appear. Desktop and phone shall show the same content without horizontal overflow.
 
 The [mid-turn launch package](../../../plans/dynamic-midturn-successor-launch/plan.md) plans the 001.5 behavior and the repair of the 001.1 successor launch.
+The [error retirement package](../../../plans/dynamic-handoff-error-retirement/plan.md) plans the 001.6 and 001.7 behavior.
 
 ### REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-002: Route-owned recovery actions
 

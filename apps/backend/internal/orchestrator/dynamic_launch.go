@@ -1871,9 +1871,13 @@ func (s *Service) relaunchDynamicTaskAfterFailureOutcomeWithBinding(
 			return dynamicRelaunchFailed, err
 		}
 	}
-	return s.launchPreparedDynamicRelaunch(
+	outcome, launchErr = s.launchPreparedDynamicRelaunch(
 		ctx, data, task, session, prompt, executionProfileID, launchMode, origin, seam5Res,
 	)
+	if outcome == dynamicRelaunchSucceeded {
+		s.finishAutomaticHandoff(context.WithoutCancel(ctx), data.TaskID, session, executionProfileID)
+	}
+	return outcome, launchErr
 }
 
 func (s *Service) prepareDynamicRelaunchAfterFailure(
