@@ -313,6 +313,7 @@ func TestOpenCodeStorageFailureUnsettledWorkIsIneligible(t *testing.T) {
 // @covers AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.4
 func TestOpenCodeStorageFailureUnresolvedPermissionIsIneligible(t *testing.T) {
 	a := newTestAdapterForAgent(openCodeAgentID)
+	t.Cleanup(func() { _ = a.Close() })
 	a.capabilities.LoadSession = true
 	a.sessionID = "session-1"
 	_, turn := a.registerPromptTurn(context.Background(), 7)
@@ -323,18 +324,64 @@ func TestOpenCodeStorageFailureUnresolvedPermissionIsIneligible(t *testing.T) {
 	options := []streams.PermissionOption{{OptionID: "allow", Kind: streams.PermissionOptionKindAllowOnce}}
 	finish := a.beginContinuationPermission(turn, "session-1", "tool-1", options)
 	require.NotNil(t, finish)
-	requestOpenCodeStorageContinuation(turn)
-	require.True(t, a.continuationSafetySnapshot(turn).Pending)
-	require.False(t, a.continuationSafetySnapshot(turn).SafeFor(7))
-
-	finish(&PermissionResponse{OptionID: "allow"}, nil)
 	completed := sdk.ToolCallStatusCompleted
 	a.handleACPUpdate(makeNotification("session-1", sdk.SessionUpdate{ToolCallUpdate: &sdk.SessionToolCallUpdate{
 		ToolCallId: "tool-1", Status: &completed,
 	}}), 7)
+	requestOpenCodeStorageContinuation(turn)
 	snapshot := a.continuationSafetySnapshot(turn)
+	require.True(t, snapshot.Pending, "the unresolved permission alone must keep the snapshot pending")
+	require.False(t, snapshot.SafeFor(7))
+
+	finish(&PermissionResponse{OptionID: "allow"}, nil)
+	snapshot = a.continuationSafetySnapshot(turn)
 	require.False(t, snapshot.Pending)
 	require.True(t, snapshot.SafeFor(7))
+}
+
+// @covers AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.3
+func TestOpenCodeContinuationPermissionLimitCountsOnlyUnresolved(t *testing.T) {
+	options := []streams.PermissionOption{{OptionID: "allow", Kind: streams.PermissionOptionKindAllowOnce}}
+	newPermissionTurn := func(t *testing.T, support streams.ContinuationSupport) (*Adapter, *promptTurnState) {
+		t.Helper()
+		a := newTestAdapterForAgent(openCodeAgentID)
+		t.Cleanup(func() { _ = a.Close() })
+		a.dialect.continuationSupport = support
+		a.capabilities.LoadSession = true
+		a.sessionID = "session-1"
+		_, turn := a.registerPromptTurn(context.Background(), 7)
+		t.Cleanup(func() { a.clearPromptTurn(turn) })
+		return a, turn
+	}
+	t.Run("opencode settled permissions do not consume the limit", func(t *testing.T) {
+		a, turn := newPermissionTurn(t, streams.ContinuationOpenCodeLiveSessionSettledTools)
+		for i := 0; i <= continuationToolLimit; i++ {
+			finish := a.beginContinuationPermission(turn, "session-1", fmt.Sprintf("permission-%d", i), options)
+			require.NotNil(t, finish, "permission %d", i+1)
+			finish(&PermissionResponse{OptionID: "allow"}, nil)
+		}
+		require.False(t, turn.continuationUnsafe)
+		require.Zero(t, turn.continuationPermissions)
+	})
+	t.Run("other support values keep the cumulative ID limit", func(t *testing.T) {
+		a, turn := newPermissionTurn(t, streams.ContinuationNativeSavedHistoryV2)
+		for i := 0; i < continuationToolLimit; i++ {
+			finish := a.beginContinuationPermission(turn, "session-1", fmt.Sprintf("permission-%d", i), options)
+			require.NotNil(t, finish)
+			finish(&PermissionResponse{OptionID: "allow"}, nil)
+		}
+		require.Nil(t, a.beginContinuationPermission(turn, "session-1", "permission-overflow", options))
+		require.True(t, turn.continuationUnsafe)
+	})
+	t.Run("duplicate tool permission IDs are rejected", func(t *testing.T) {
+		a, turn := newPermissionTurn(t, streams.ContinuationOpenCodeLiveSessionSettledTools)
+		finish := a.beginContinuationPermission(turn, "session-1", "permission-duplicate", options)
+		require.NotNil(t, finish)
+		finish(&PermissionResponse{OptionID: "allow"}, nil)
+		require.Nil(t, a.beginContinuationPermission(turn, "session-1", "permission-duplicate", options))
+		require.True(t, turn.continuationUnsafe)
+		require.Zero(t, turn.continuationPermissions)
+	})
 }
 
 // @covers AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.8
@@ -391,6 +438,7 @@ func TestOpenCodeNativeRetryFailurePublishesNoContinuationSafety(t *testing.T) {
 // @covers AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.3
 func TestOpenCodeObservationStaysActiveForStorageSnapshot(t *testing.T) {
 	a := newTestAdapterForAgent(openCodeAgentID)
+	t.Cleanup(func() { _ = a.Close() })
 	a.capabilities.LoadSession = true
 	a.sessionID = "store-session"
 	_, turn := a.registerPromptTurn(context.Background(), 7)

@@ -72,7 +72,7 @@ UI-03: Stopped, phone. Text wraps; controls are at least 44px high.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/task/chat/messages/store-failure-notice.tsx","apps/web/components/task/chat/messages/store-failure-notice.test.tsx","apps/web/components/task/chat/messages/transient-retry-notice.tsx","apps/web/components/task/chat/messages/action-message.tsx","apps/web/src/locales/en/chat.json","apps/web/e2e/tests/session/opencode-storage-retry.spec.ts","apps/web/e2e/tests/session/mobile-opencode-storage-retry.spec.ts","apps/backend/cmd/mock-agent/prompt_error_continuity.go","apps/backend/cmd/mock-agent/main.go","apps/backend/cmd/mock-agent/prompt_error_continuity_test.go","apps/web/components/task/chat/messages/action-message-details.tsx","apps/web/components/task/chat/messages/interruption-recovery-feedback.ts","apps/web/e2e/helpers/opencode-storage-retry.ts","apps/web/e2e/scripts/fixture-selection.cjs","apps/web/src/locales/fr/chat.json","apps/web/src/locales/ja/chat.json","apps/web/src/locales/ko/chat.json","apps/web/src/locales/pseudo/chat.json","apps/web/src/locales/pt-pt/chat.json","apps/web/src/locales/zh-cn/chat.json","apps/web/src/locales/zh-hk/chat.json","apps/web/src/locales/zh-tw/chat.json"],"scenarios":[{"id":"recovers","ac":["AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.6"],"owner":"02-amber-status","setup":"mock OpenCode failing once after a tool call","action":"send a prompt","expected":"amber row then agent output, no visible continue","check":"Playwright","surfaces":["desktop","phone"]},{"id":"paused","ac":["AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.7"],"owner":"02-amber-status","setup":"mock failing every attempt","action":"exhaust retries, open Details, press Continue","expected":"paused row, diagnostic, one visible continue","check":"Playwright and component tests","surfaces":["desktop","phone"]}]}
+{"version":1,"inputs":[".changelog/pr-6502.json","apps/backend/cmd/mock-agent/main.go","apps/backend/cmd/mock-agent/prompt_error_continuity.go","apps/backend/cmd/mock-agent/prompt_error_continuity_test.go","apps/web/components/task/chat/messages/action-message-details.tsx","apps/web/components/task/chat/messages/action-message.tsx","apps/web/components/task/chat/messages/interruption-recovery-feedback.test.ts","apps/web/components/task/chat/messages/interruption-recovery-feedback.ts","apps/web/components/task/chat/messages/store-failure-notice.test.tsx","apps/web/components/task/chat/messages/store-failure-notice.tsx","apps/web/components/task/chat/messages/transient-retry-notice.tsx","apps/web/e2e/helpers/opencode-storage-retry.ts","apps/web/e2e/scripts/fixture-selection.cjs","apps/web/e2e/tests/session/mobile-opencode-storage-retry.spec.ts","apps/web/e2e/tests/session/opencode-storage-retry.spec.ts","apps/web/src/locales/en/chat.json","apps/web/src/locales/fr/chat.json","apps/web/src/locales/ja/chat.json","apps/web/src/locales/ko/chat.json","apps/web/src/locales/pseudo/chat.json","apps/web/src/locales/pt-pt/chat.json","apps/web/src/locales/zh-cn/chat.json","apps/web/src/locales/zh-hk/chat.json","apps/web/src/locales/zh-tw/chat.json"],"scenarios":[{"id":"recovers","ac":["AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.6"],"owner":"02-amber-status","setup":"mock OpenCode failing once after a tool call","action":"send a prompt","expected":"amber row then agent output, no visible continue","check":"Playwright","surfaces":["desktop","phone"]},{"id":"paused","ac":["AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.7"],"owner":"02-amber-status","setup":"mock failing every attempt","action":"exhaust retries, open Details, press Continue","expected":"paused row, diagnostic, one visible continue","check":"Playwright and component tests","surfaces":["desktop","phone"]}]}
 ```
 
 ## Verification
@@ -83,7 +83,8 @@ UI-03: Stopped, phone. Text wraps; controls are at least 44px high.
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm test components/task/chat/messages)
-(cd apps/web && pnpm e2e:run tests/session/opencode-storage-retry.spec.ts tests/session/mobile-opencode-storage-retry.spec.ts)
+(cd apps/web && pnpm e2e:run --host --project chromium tests/session/opencode-storage-retry.spec.ts)
+(cd apps/web && pnpm e2e:run --host --project mobile-chrome tests/session/mobile-opencode-storage-retry.spec.ts)
 ```
 
 ## Files likely touched
@@ -275,6 +276,88 @@ UI-03: Stopped, phone. Text wraps; controls are at least 44px high.
         "simplicity": "Phone keeps the paused message, Details disclosure, filled Continue, and diagnostic actions in one card without extra steps.",
         "visual_verdict": "pass",
         "visual": "The paused text wraps cleanly across two lines, the diagnostic and buttons fit the card width, and no controls overlap or overflow."
+      }
+    }
+  },
+  {
+    "id": "recovers",
+    "attempt": 3,
+    "revision": "a59438c38182086ef8e7e67c11818a5c74d5e9cf+dirty",
+    "digest": "63b37535d7af158750439d8a812d0059de3aa6b37dc764814999df05f365d6c1",
+    "resolution": "Addressed PR review findings and refreshed digest; reran component and rebuilt Playwright checks and recaptured the desktop and phone screenshots on the fixed tree.",
+    "observed": "PR review fixup component suite passed (86 files / 942 tests), and rebuilt desktop and phone Playwright specs passed 2/2 each with fresh captures. The storage replay row now hides once the replay is RUNNING or STARTING and stays visible while waiting; the quiet amber Reconnecting row with spinner and plain Cancel (no icon) keeps the requested design.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-vitest.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-chromium.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-mobile-chrome.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-chromium.log": "9c063c7cdacab237b91aad387023147b4fa6709c1b8521264f94f6b3978f9719",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-mobile-chrome.log": "a98c5e79e4cda09a5ea7fb03f5965c81747aa7d69aef74d01dea03a03c855fa9",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-desktop-reconnecting.png": "b2e60fb6fd4f793cf1e45aa99385d3d0b1b534ebf61c4a7cedd453668fe58eab",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-phone-reconnecting.png": "9a145564dd58dda7be410fa0dd3d9c9e485b3c2ba2fac5910d0bb3784dd1b478",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-vitest.log": "48ffb29163ab00c84b0ce2b946483cd02b0762042eae5458f8db87ec11852ac2"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-desktop-reconnecting.png",
+        "proof_environment": "local host Chromium desktop light theme (chromium project, simulated OpenCode provider)",
+        "simulated_provider": "KANDEV_MOCK_PROVIDERS=opencode-acp",
+        "simplicity_verdict": "pass",
+        "simplicity": "One quiet in-chat amber row exposes only Cancel while reconnecting, so recovery stays visible without extra choices.",
+        "visual_verdict": "pass",
+        "visual": "Reconnecting… and plain amber Cancel without an icon sit inside the amber row with no clipping."
+      },
+      "phone": {
+        "capture": "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-phone-reconnecting.png",
+        "proof_environment": "local Chromium Pixel 5 emulation light theme (mobile-chrome project, simulated OpenCode provider)",
+        "simulated_provider": "KANDEV_MOCK_PROVIDERS=opencode-acp",
+        "simplicity_verdict": "pass",
+        "simplicity": "The single reconnecting row and plain Cancel remain the only needed action on the phone view.",
+        "visual_verdict": "pass",
+        "visual": "Reconnecting… and text Cancel fit the narrow chat width without wrapping or overflow, and the amber row remains clear."
+      }
+    }
+  },
+  {
+    "id": "paused",
+    "attempt": 3,
+    "revision": "a59438c38182086ef8e7e67c11818a5c74d5e9cf+dirty",
+    "digest": "63b37535d7af158750439d8a812d0059de3aa6b37dc764814999df05f365d6c1",
+    "resolution": "Addressed PR review findings and refreshed digest; reran component and rebuilt Playwright checks and recaptured the desktop and phone screenshots on the fixed tree.",
+    "observed": "PR review fixup component suite passed (86 files / 942 tests), and rebuilt desktop and phone Playwright specs passed 2/2 each after exhausting retries. Fresh captures show the paused amber row with Details revealing the raw Internal error: Failed to execute statement, Copy, Dismiss, and filled Continue; the browser runs confirmed Continue sends one visible continue and recovery output appears. Strict timestamp parsing and replay visibility changes do not alter this design.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-vitest.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-chromium.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-mobile-chrome.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-chromium.log": "9c063c7cdacab237b91aad387023147b4fa6709c1b8521264f94f6b3978f9719",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-mobile-chrome.log": "a98c5e79e4cda09a5ea7fb03f5965c81747aa7d69aef74d01dea03a03c855fa9",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-desktop-paused-details.png": "4c09015d0a831009e906a0c2cdbdf92b7493eb9de562725e9ba7cd49e628b2f2",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-phone-paused-details.png": "423d59aa398b8976ca4c8fe154b48034b249683d77854018abaab78f3bf3445a",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-vitest.log": "48ffb29163ab00c84b0ce2b946483cd02b0762042eae5458f8db87ec11852ac2"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-desktop-paused-details.png",
+        "proof_environment": "local host Chromium desktop light theme (chromium project, simulated OpenCode provider)",
+        "simulated_provider": "KANDEV_MOCK_PROVIDERS=opencode-acp",
+        "simplicity_verdict": "pass",
+        "simplicity": "The paused row keeps one title with Details and Continue, and the open disclosure reveals the diagnostic with Copy and Dismiss.",
+        "visual_verdict": "pass",
+        "visual": "The amber card groups the paused message, filled amber Continue, diagnostic panel, and action buttons with legible contrast and aligned controls."
+      },
+      "phone": {
+        "capture": "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/fixup-phone-paused-details.png",
+        "proof_environment": "local Chromium Pixel 5 emulation light theme (mobile-chrome project, simulated OpenCode provider)",
+        "simulated_provider": "KANDEV_MOCK_PROVIDERS=opencode-acp",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone keeps the paused message, Details disclosure, filled Continue, and diagnostic actions in one card without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "The paused text wraps cleanly, the diagnostic and buttons fit the card width, and no controls overlap or overflow."
       }
     }
   }

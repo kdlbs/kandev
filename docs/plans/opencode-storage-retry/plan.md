@@ -111,6 +111,13 @@ Both work orders completed on 2026-12-30 in the user-started session.
   OpenCode 2.6.7 probe remains valid because the probed adapter, dialect, and
   continuation inputs are unchanged by the sync.
 
+- PR review fixup: tightened OpenCode settled-permission accounting, refused
+  lost-runtime storage replays, preserved a human successor prompt across
+  storage replay retirement, and hid the reconnecting row once replay work
+  resumes. Post-fix Go package tests, the full orchestrator package
+  (443.560s), component tests (86 files, 942 tests), and rebuilt
+  desktop/phone Playwright specs passed with fresh captures.
+
 ## Risks
 
 - The error envelope may change in a later OpenCode release; recovery then stops

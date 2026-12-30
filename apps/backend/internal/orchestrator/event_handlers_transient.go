@@ -565,7 +565,7 @@ func (s *Service) retryTransientPrompt(ctx context.Context, taskID, sessionID, e
 			s.retryRetainedRuntimePrompt(ctx, taskID, sessionID, retryEntry, cp)
 			return
 		case retainedRuntimeRetryLost:
-			if !retryEntry.policy.windowEndsAt.IsZero() {
+			if !retryEntry.policy.windowEndsAt.IsZero() || retryEntry.failureCode == routingerr.CodeAgentStorageUnavailable {
 				s.finishRetainedRetryWithoutDispatch(ctx, taskID, sessionID, retryEntry, "refused")
 				return
 			}

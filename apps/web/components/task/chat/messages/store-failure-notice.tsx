@@ -11,6 +11,7 @@ import { useTaskTurnError } from "@/hooks/use-task-turn-error";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
 import { statusSummaryTurnError } from "@/lib/task-status-summary";
 import { timelineMessages } from "@/lib/state/slices/session/timeline";
+import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import type { Message } from "@/lib/types/http";
 import type { ActionMeta } from "./action-message-details";
@@ -51,21 +52,23 @@ export function isStorageFailureRowMessage(message: Message): boolean {
   );
 }
 
-function storageFailureRowFreshness(message: Message): number {
-  const parsed = Date.parse(message.updated_at ?? message.created_at ?? "");
-  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+function storageFailureRowFreshness(message: Message): bigint | null {
+  return parseTurnTimestamp(message.updated_at ?? message.created_at ?? "");
 }
 
 export function latestStorageFailureRowId(
   messages: readonly Message[] | undefined,
 ): string | undefined {
   let latestId: string | undefined;
-  let latestTime = Number.NEGATIVE_INFINITY;
+  let latestTime: bigint | null = null;
   let latestIndex = -1;
   (messages ?? []).forEach((message, index) => {
     if (!isStorageFailureRowMessage(message)) return;
     const time = storageFailureRowFreshness(message);
-    if (time > latestTime || (time === latestTime && index > latestIndex)) {
+    const newer =
+      latestId === undefined || (time !== null && (latestTime === null || time > latestTime));
+    const sameTimeLater = time === latestTime && index > latestIndex;
+    if (newer || sameTimeLater) {
       latestId = message.id;
       latestTime = time;
       latestIndex = index;

@@ -49,6 +49,8 @@ const DIAGNOSTIC = "Internal error: Failed to execute statement";
 const NOTICE_TEST_ID = "store-failure-notice";
 const PAUSED_TEXT = "The agent paused unexpectedly.";
 const CONTINUE_NAME = "Continue";
+const RETRYING_STATE: StoreFailureState = "retrying";
+const DATA_STATE_ATTR = "data-state";
 
 function session(overrides: Partial<TaskSession> = {}): TaskSession {
   return {
@@ -159,7 +161,7 @@ function renderNotice(
   options: Parameters<typeof wrapper>[0] & { messageId?: string; stamp?: string } = {},
 ) {
   const messages = options.messages ?? [
-    state === "retrying" ? retryingMessage() : stoppedMessage(),
+    state === RETRYING_STATE ? retryingMessage() : stoppedMessage(),
   ];
   return render(
     <StoreFailureNotice
@@ -167,7 +169,7 @@ function renderNotice(
       metadata={metadata}
       taskId={TASK_ID}
       sessionId={SESSION_ID}
-      messageId={options.messageId ?? (state === "retrying" ? "retry-store-1" : STAMP)}
+      messageId={options.messageId ?? (state === RETRYING_STATE ? "retry-store-1" : STAMP)}
       stamp={options.stamp ?? (state === "stopped" ? STAMP : undefined)}
       diagnosticFallback={DIAGNOSTIC}
     />,
@@ -212,9 +214,9 @@ afterEach(() => {
 
 describe("StoreFailureNotice retrying", () => {
   it("renders the quiet reconnecting row with only Cancel", async () => {
-    renderNotice("retrying", retryingMessage().metadata as ActionMeta);
+    renderNotice(RETRYING_STATE, retryingMessage().metadata as ActionMeta);
     const row = screen.getByTestId(NOTICE_TEST_ID);
-    expect(row.getAttribute("data-state")).toBe("retrying");
+    expect(row.getAttribute(DATA_STATE_ATTR)).toBe(RETRYING_STATE);
     expect(row.textContent).toContain("Reconnecting…");
     expect(row.textContent).not.toContain("attempt");
     expect(row.textContent).not.toContain("5s");
@@ -299,7 +301,7 @@ describe("StoreFailureNotice stopped", () => {
     render(
       <>
         <StoreFailureNotice
-          state="retrying"
+          state={RETRYING_STATE}
           metadata={olderRetrying.metadata as ActionMeta}
           taskId={TASK_ID}
           sessionId={SESSION_ID}
@@ -318,8 +320,21 @@ describe("StoreFailureNotice stopped", () => {
     );
     const rows = screen.getAllByTestId(NOTICE_TEST_ID);
     expect(rows).toHaveLength(1);
-    expect(rows[0].getAttribute("data-state")).toBe("stopped");
+    expect(rows[0].getAttribute(DATA_STATE_ATTR)).toBe("stopped");
     expect(latestStorageFailureRowId(messages)).toBe(newerStopped.id);
+  });
+
+  it("ignores impossible calendar timestamps when selecting the latest row", () => {
+    const valid = stoppedMessage({
+      id: "valid-row",
+      updated_at: "2026-12-30T11:00:00Z",
+    });
+    const malformed = stoppedMessage({
+      id: "malformed-row",
+      updated_at: "2027-02-30T00:00:00Z",
+    });
+    expect(latestStorageFailureRowId([valid, malformed])).toBe(valid.id);
+    expect(latestStorageFailureRowId([malformed, valid])).toBe(valid.id);
   });
 });
 
@@ -338,15 +353,34 @@ describe("StoreFailureNotice other failures", () => {
 });
 
 describe("ActionMessage storage failure integration", () => {
-  it("renders the retrying row while the session is running", () => {
+  it("renders the retrying row while a storage continuation is running", () => {
     const message = retryingMessage();
+    message.metadata = { ...(message.metadata as ActionMeta), recovery_mode: "continue" };
     render(<ActionMessage comment={message} />, {
       wrapper: actionWrapper([message], session({ state: "RUNNING" })),
     });
     const row = screen.getByTestId(NOTICE_TEST_ID);
-    expect(row.getAttribute("data-state")).toBe("retrying");
+    expect(row.getAttribute(DATA_STATE_ATTR)).toBe(RETRYING_STATE);
     expect(row.textContent).toContain("Reconnecting…");
     expect(screen.queryByTestId("transient-retry-card")).toBeNull();
+  });
+
+  it("hides the reconnecting row while a storage replay is running", () => {
+    const message = retryingMessage();
+    message.metadata = { ...(message.metadata as ActionMeta), recovery_mode: "replay" };
+    render(<ActionMessage comment={message} />, {
+      wrapper: actionWrapper([message], session({ state: "RUNNING" })),
+    });
+    expect(screen.queryByTestId(NOTICE_TEST_ID)).toBeNull();
+  });
+
+  it("shows the reconnecting row while a storage replay waits", () => {
+    const message = retryingMessage();
+    message.metadata = { ...(message.metadata as ActionMeta), recovery_mode: "replay" };
+    render(<ActionMessage comment={message} />, {
+      wrapper: actionWrapper([message], session({ state: "WAITING_FOR_INPUT" })),
+    });
+    expect(screen.getByTestId(NOTICE_TEST_ID).getAttribute(DATA_STATE_ATTR)).toBe(RETRYING_STATE);
   });
 
   it("derives the stopped row stamp from the task turn error attention", async () => {

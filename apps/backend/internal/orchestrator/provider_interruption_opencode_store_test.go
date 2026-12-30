@@ -267,6 +267,86 @@ func TestOpenCodeStoreExhaustionPersistsStoppedFailureCode(t *testing.T) {
 }
 
 // @covers AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.4
+func TestOpenCodeStoreReplayLostRuntimeRefusesWithoutRestore(t *testing.T) {
+	svc, mgr, mc, data := openCodeStoreFailureFixture(t)
+	t.Cleanup(svc.cancelAllTransientRetries)
+	data.OutputObserved, data.EffectObserved = false, false
+	data.ContinuationSafety = nil
+	svc.rememberTurnPrompt("s1", "original request", "", false, nil)
+	launches := 0
+	mgr.launchAgentFunc = func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+		launches++
+		return &executor.LaunchAgentResponse{AgentExecutionID: "replacement"}, nil
+	}
+	require.True(t, svc.handleTransientFailure(context.Background(), data))
+	value, ok := svc.transientRetries.Load("s1")
+	require.True(t, ok)
+	entry := value.(*transientRetryEntry)
+	t.Cleanup(entry.cancel)
+	require.Equal(t, recoveryModeReplay, entry.mode)
+	require.NotNil(t, entry.retainedRuntime)
+	mgr.isAgentRunning = false
+	require.True(t, entry.claim())
+	svc.retryTransientPrompt(entry.retryCtx, "t1", "s1", "execution-1")
+	_, owned := svc.transientRetries.Load("s1")
+	require.False(t, owned)
+	require.Zero(t, launches)
+	mgr.mu.Lock()
+	require.Empty(t, mgr.capturedPromptCalls)
+	require.Empty(t, mgr.capturedPrompts)
+	mgr.mu.Unlock()
+	last := mc.sessionMessages[len(mc.sessionMessages)-1]
+	require.Equal(t, "agent_storage_unavailable", last.metadata["failure_code"])
+	require.Equal(t, "refused", last.metadata["recovery_disposition"])
+}
+
+// @covers AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.5
+func TestOpenCodeStoreHumanPromptDuringReplayPreservesSuccessorReplay(t *testing.T) {
+	svc, mgr, _, data := openCodeStoreFailureFixture(t)
+	t.Cleanup(svc.cancelAllTransientRetries)
+	data.OutputObserved, data.EffectObserved = false, false
+	data.ContinuationSafety = nil
+	svc.rememberTurnPrompt("s1", "original request", "", false, nil)
+	require.True(t, svc.handleTransientFailure(context.Background(), data))
+	value, ok := svc.transientRetries.Load("s1")
+	require.True(t, ok)
+	entry := value.(*transientRetryEntry)
+	t.Cleanup(entry.cancel)
+	require.Equal(t, recoveryModeReplay, entry.mode)
+
+	_, err := svc.PromptTask(context.Background(), "t1", "s1", "new human request", "", false, nil, false)
+	require.NoError(t, err)
+	_, owned := svc.transientRetries.Load("s1")
+	require.False(t, owned)
+	value, ok = svc.lastTurnPrompt.Load("s1")
+	require.True(t, ok, "human dispatch must keep its newly cached prompt")
+	require.Equal(t, "new human request", value.(capturedPrompt).text)
+
+	failedB := openCodeStoreFailureData()
+	failedB.OutputObserved, failedB.EffectObserved = false, false
+	failedB.ContinuationSafety = nil
+	attempt, ok := svc.promptAttemptForSession("s1")
+	require.True(t, ok)
+	attempt.mu.Lock()
+	failedB.AgentExecutionID = attempt.executionID
+	failedB.PromptGeneration = attempt.promptGeneration
+	attempt.mu.Unlock()
+	svc.beginPromptAttempt("s1", failedB.AgentExecutionID, failedB.PromptGeneration, false)
+	require.True(t, svc.handleTransientFailure(context.Background(), failedB))
+	value, ok = svc.transientRetries.Load("s1")
+	require.True(t, ok)
+	replay := value.(*transientRetryEntry)
+	t.Cleanup(replay.cancel)
+	require.Equal(t, recoveryModeReplay, replay.mode)
+	require.True(t, replay.claim())
+	svc.retryTransientPrompt(replay.retryCtx, "t1", "s1", "execution-1")
+	mgr.mu.Lock()
+	defer mgr.mu.Unlock()
+	require.NotEmpty(t, mgr.capturedPrompts)
+	require.Equal(t, "new human request", mgr.capturedPrompts[len(mgr.capturedPrompts)-1])
+}
+
+// @covers AC-PLATFORM-OPENCODE-STORE-RECOVERY-001.4
 func TestOpenCodeStoreRuntimeUnavailableRefusesWithoutRestore(t *testing.T) {
 	svc, mgr, mc, _, entry := startOpenCodeStoreEpisode(t)
 	launches := 0

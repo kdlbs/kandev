@@ -8991,7 +8991,7 @@ func (s *Service) preparePromptDispatchCallback(
 	resumeAttempt *resumeAttempt,
 ) (onDispatched func(), dispatchOutcome *promptDispatchOutcome, err error) {
 	if !options.internalContinuation && !options.automaticReplay {
-		s.retireContinuationForHumanDispatch(sessionID)
+		s.retireContinuationForHumanDispatch(sessionID, true)
 	}
 	if err := s.bindPromptTurnID(promptCtx, session, rollback.turnID); err != nil {
 		var unattached *lifecycle.WorkflowEndpointUnattachedError
@@ -12764,7 +12764,7 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 		return ErrResumeAttemptCancelled
 	}
 	if expected, _ := ctx.Value(continuationCancelContextKey{}).(*transientRetryEntry); expected == nil {
-		s.retireContinuationForHumanDispatch(sessionID)
+		s.retireContinuationForHumanDispatch(sessionID, false)
 	}
 	cancelledResumeAttempt := s.invalidateResumeAttempt(sessionID)
 	prepared, err := s.prepareExplicitCancellation(ctx, sessionID, stopped)
