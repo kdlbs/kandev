@@ -1,4 +1,9 @@
 {
+  "appUsedIn": "使用中のワークスペース",
+  "appWorkflowsIn": "{{workspace}} のワークフロー",
+  "appPageLoadFailed": "このページを読み込めませんでした",
+  "appManageInWorkspace": "ワークスペース設定でアプリを管理",
+  "appOffEverywhere": "すべてのワークスペースで {{app}} がオフになっています",
   "workspaceAppsTitle": "アプリ",
   "workspaceAppsDescription": "このワークスペースで使うアプリを選択します。設定はこのワークスペースの全員に適用されます。",
   "workspaceAppsReadOnly": "このワークスペースの設定権限があるユーザーだけが変更できます。",

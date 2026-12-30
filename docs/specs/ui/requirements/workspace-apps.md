@@ -34,8 +34,8 @@ A plugin may instead supply individual tools.
 
 #### Acceptance criteria
 
-- **AC-UI-WORKSPACE-APPS-002.1:** Settings shall show one Apps row per full app enabled in any readable workspace, even while visiting another workspace. It shall omit the group when empty and retain small plugins under Plugins. Search and an optional app header link shall reach the same authorized settings as the menu. Workspace-specific controls including workflows shall remain on the owning workspace page.
-- **AC-UI-WORKSPACE-APPS-002.2:** Core workspace settings shall list switched-off apps as Off and permit reactivation even with no Apps group. A failing app shall leave the frame and disable control usable. A disabled app's saved values shall survive. Losing access to the last qualifying workspace shall remove its app entries and search hits without disclosing other workspaces.
+- **AC-UI-WORKSPACE-APPS-002.1:** Settings shall show one Apps row per full app enabled in any readable workspace, even while visiting another workspace. It shall omit the group when empty and retain small plugins under Plugins. Search and an optional app header link shall reach the same authorized settings as the menu. Core app pages shall show their readable workspaces and link to existing settings.
+- **AC-UI-WORKSPACE-APPS-002.2:** Core workspace settings shall list switched-off apps as Off and permit reactivation even with no Apps group. A failing app page shall leave the Settings frame usable, offer retry and link to workspace recovery. A disabled app's saved values shall survive. Losing access to the last qualifying workspace shall remove its app entries and search hits without disclosing other workspaces.
 
 ### REQ-UI-WORKSPACE-APPS-003: Office availability
 

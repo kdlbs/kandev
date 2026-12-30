@@ -1,4 +1,5 @@
-import { hasEnabledKanban } from "@/lib/navigation/workspace-apps";
+import { enabledWorkspaceAppSettings, hasEnabledKanban } from "@/lib/navigation/workspace-apps";
+import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import type {
   ResolvedSettingsDiscoveryItem,
   SettingsDiscoveryContext,
@@ -237,6 +238,52 @@ function dynamicDefinitions(context: SettingsDiscoveryContext): SettingsDiscover
   ];
 }
 
+function discoveryHref(entry: Pick<SettingsDiscoveryDefinition, "href" | "targetId">): string {
+  return entry.targetId ? `${entry.href}#${encodeURIComponent(entry.targetId)}` : entry.href;
+}
+
+function appDefinitions(
+  context: SettingsDiscoveryContext,
+  definitions: SettingsDiscoveryDefinition[],
+) {
+  const links = new Map<string, string[]>();
+  const addAliases = (href: string, ...aliases: string[]) =>
+    links.set(href, [...(links.get(href) ?? []), ...aliases]);
+  const pages = enabledWorkspaceAppSettings(context.workspaces, context.officeEnabled ?? false).map(
+    ({ app, workspaces }, order): SettingsDiscoveryDefinition => {
+      const title = context.t(app.labelKey);
+      for (const setting of app.settings) addAliases(discoveryHref(setting), title);
+      for (const workspace of workspaces) {
+        addAliases(
+          workspaceSettingsHref(workspace.id, "overview"),
+          title,
+          context.t("settings:appUsedIn"),
+        );
+        for (const { tab, labelKey } of app.workspaceSettings) {
+          addAliases(
+            workspaceSettingsHref(workspace.id, tab),
+            title,
+            context.t(labelKey, { workspace: workspace.name }),
+          );
+        }
+      }
+      return {
+        id: `app:${app.id}`,
+        kind: "page",
+        groupId: "apps",
+        href: app.settingsHref,
+        labelKey: app.labelKey,
+        order,
+      };
+    },
+  );
+  const linkedDefinitions = definitions.map((entry) => {
+    const aliases = links.get(discoveryHref(entry));
+    return aliases ? { ...entry, aliases: [...(entry.aliases ?? []), ...aliases] } : entry;
+  });
+  return [...linkedDefinitions, ...pages];
+}
+
 function isVisible(entry: SettingsDiscoveryDefinition, context: SettingsDiscoveryContext) {
   if (entry.id === "appearance-startup-page") {
     return hasEnabledKanban(context.workspaces, context.officeEnabled ?? false);
@@ -263,9 +310,10 @@ function aliasesFor(entry: SettingsDiscoveryDefinition, context: SettingsDiscove
 export function resolveSettingsDiscovery(
   context: SettingsDiscoveryContext,
 ): ResolvedSettingsDiscoveryItem[] {
-  const definitions = [...SETTINGS_DISCOVERY_DEFINITIONS, ...dynamicDefinitions(context)].filter(
-    (entry) => isVisible(entry, context),
-  );
+  const definitions = appDefinitions(context, [
+    ...SETTINGS_DISCOVERY_DEFINITIONS,
+    ...dynamicDefinitions(context),
+  ]).filter((entry) => isVisible(entry, context));
   const byId = new Map(definitions.map((entry) => [entry.id, entry]));
   const groups = new Map(SETTINGS_DISCOVERY_GROUPS.map((group) => [group.id, group]));
   const labelFor = (entry: SettingsDiscoveryDefinition) =>
@@ -279,9 +327,7 @@ export function resolveSettingsDiscovery(
       parent = parent.parentId ? byId.get(parent.parentId) : undefined;
     }
     const group = groups.get(entry.groupId);
-    const href = entry.targetId
-      ? `${entry.href}#${encodeURIComponent(entry.targetId)}`
-      : entry.href;
+    const href = discoveryHref(entry);
     return {
       id: entry.id,
       kind: entry.kind,

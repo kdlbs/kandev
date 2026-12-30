@@ -1,4 +1,9 @@
 {
+  "appUsedIn": "Usado em",
+  "appWorkflowsIn": "Fluxos de trabalho em {{workspace}}",
+  "appPageLoadFailed": "Não foi possível carregar esta página",
+  "appManageInWorkspace": "Gerir aplicações nas definições do espaço de trabalho",
+  "appOffEverywhere": "{{app}} está desativado em todos os teus espaços de trabalho",
   "workspaceAppsTitle": "Aplicações",
   "workspaceAppsDescription": "Escolha as aplicações deste espaço de trabalho. Esta escolha aplica-se a todos os membros.",
   "workspaceAppsReadOnly": "Só quem tem permissão para configurar este espaço de trabalho pode alterar esta opção.",

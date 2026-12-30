@@ -32,7 +32,11 @@ const integrationsEnabled = new Set<string>();
 const state = {
   workspaces: {
     activeId: MAIN_WORKSPACE_ID,
-    items: [{ id: MAIN_WORKSPACE_ID, name: MAIN_WORKSPACE_NAME }],
+    items: [{ id: MAIN_WORKSPACE_ID, name: MAIN_WORKSPACE_NAME }] as Array<{
+      id: string;
+      name: string;
+      app_preferences?: { enabled: { kanban: boolean } };
+    }>,
   },
   settingsAgents: {
     items: [
@@ -642,4 +646,31 @@ it("renders SSH as the active Executors leaf without adding to the profile count
     setMenuMode("flat");
     cleanup();
   }
+});
+
+describe("Apps settings navigation", () => {
+  afterEach(cleanup);
+  it("shows one Apps row for Kanban in another readable workspace and hides the empty group", () => {
+    state.workspaces.activeId = MAIN_WORKSPACE_ID;
+    state.workspaces.items = [{ id: MAIN_WORKSPACE_ID, name: MAIN_WORKSPACE_NAME }];
+    setMenuMode("flat");
+    state.workspaces.items[0].app_preferences = { enabled: { kanban: false } };
+    const { rerender } = render(<SettingsTree pathname="/settings" />);
+    expect(screen.queryByTestId("settings-section-apps")).toBeNull();
+    state.workspaces.items.push({ id: "another-workspace", name: "Another workspace" });
+    rerender(<SettingsTree pathname="/settings/apps/kanban" />);
+    const group = screen.getByTestId("settings-section-apps");
+    const [link] = within(group).getAllByRole("link");
+    expect(within(group).getAllByRole("link")).toHaveLength(1);
+    expect(link.getAttribute("href")).toBe("/settings/apps/kanban");
+    expect(link.textContent).toBe("Kanban");
+    expect(
+      screen.getByTestId("settings-section-agents").compareDocumentPosition(group) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      group.compareDocumentPosition(screen.getByTestId("settings-section-system")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

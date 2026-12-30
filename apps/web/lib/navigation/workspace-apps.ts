@@ -1,4 +1,5 @@
 import type { WorkspaceAppPreferences } from "@/lib/types/http";
+import { IconLayoutKanban } from "@tabler/icons-react";
 import { linkToTaskOverview } from "@/lib/links";
 import type { ConfigurableShortcutId } from "@/lib/keyboard/shortcut-overrides";
 import {
@@ -9,6 +10,7 @@ import {
 const KANBAN_APP = {
   id: "kanban",
   labelKey: "kanban:kanban",
+  icon: IconLayoutKanban,
   start: {
     kind: "kanban",
     path: "/",
@@ -16,7 +18,15 @@ const KANBAN_APP = {
   },
   destinationIds: ["tasks", "threads"],
   sidebarNodeIds: ["new-task"],
-  settings: [{ href: APPEARANCE_SETTINGS_HREF, targetId: GENERAL_SETTINGS_TARGETS.startupPage }],
+  settingsHref: "/settings/apps/kanban",
+  settings: [
+    {
+      href: APPEARANCE_SETTINGS_HREF,
+      targetId: GENERAL_SETTINGS_TARGETS.startupPage,
+      labelKey: "settings:startupPage",
+    },
+  ],
+  workspaceSettings: [{ tab: "workflows", labelKey: "settings:appWorkflowsIn" }],
   commandIds: [
     "nav-tasks",
     "nav-threads",
@@ -32,6 +42,8 @@ const KANBAN_APP = {
 } as const;
 
 export const WORKSPACE_APPS = [KANBAN_APP] as const;
+export type WorkspaceApp = (typeof WORKSPACE_APPS)[number];
+export const WORKSPACE_APPS_SETTINGS_TARGET = "workspace-apps";
 
 type WorkspaceAppContext = {
   office_workflow_id?: string | null;
@@ -57,6 +69,20 @@ export function hasEnabledKanban(
       (app) => app.id === KANBAN_APP.id && app.enabled,
     ),
   );
+}
+
+export function enabledWorkspaceAppSettings<Workspace extends WorkspaceAppContext>(
+  workspaces: readonly Workspace[],
+  officeEnabled: boolean,
+) {
+  return WORKSPACE_APPS.map((app) => ({
+    app,
+    workspaces: workspaces.filter((workspace) =>
+      resolveWorkspaceApps(workspace, officeEnabled).some(
+        (candidate) => candidate.id === app.id && candidate.enabled,
+      ),
+    ),
+  })).filter((app) => app.workspaces.length > 0);
 }
 
 export function selectWorkspaceHomeApp<T extends { id: string; enabled: boolean }>(

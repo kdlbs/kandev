@@ -47,7 +47,7 @@ export type ResolvedSettingsDiscoveryItem = {
 };
 
 export type SettingsDiscoveryContext = {
-  t: (key: string) => string;
+  t: (key: string, values?: { workspace: string }) => string;
   showAccount: boolean;
   showUsers: boolean;
   showOrganizations: boolean;

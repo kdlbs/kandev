@@ -216,6 +216,11 @@ export const SETTINGS_MENU_SECTIONS: SettingsMenuSection[] = [
     ],
   },
   {
+    id: "apps",
+    labelKey: "settings:workspaceAppsTitle",
+    items: [],
+  },
+  {
     id: "system",
     labelKey: "common:system",
     items: [

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ResolvedSettingsDiscoveryItem } from "./types";
+import { resolveSettingsDiscovery } from "./resolve";
 import { searchSettingsDiscovery } from "./search";
 
 function item(
@@ -83,4 +84,32 @@ describe("searchSettingsDiscovery", () => {
       "localized",
     ]);
   });
+});
+
+it("finds Kanban and its canonical links only across readable enabled workspaces", () => {
+  const title = "Kanban";
+  const design = { id: "design", name: "Design" };
+  const ops = { id: "ops", name: "Ops", app_preferences: { enabled: { kanban: false } } };
+  const appHref = "/settings/apps/kanban";
+  const definitions = (workspaces: Array<typeof design | typeof ops>) =>
+    resolveSettingsDiscovery({
+      t: (key, values) => {
+        if (key === "kanban:kanban") return title;
+        if (key === "settings:appWorkflowsIn") return `Workflows in ${values?.workspace}`;
+        return key;
+      },
+      workspaces,
+      agents: [],
+      executors: [],
+      showAccount: false,
+      showUsers: false,
+      showOrganizations: false,
+    });
+  const result = searchSettingsDiscovery(definitions([design, ops]), title).map(({ href }) => href);
+  expect(result[0]).toBe(appHref);
+  expect(result.filter((href) => href === "/settings/workspaces/design/workflows")).toHaveLength(1);
+  expect(result).not.toContain("/settings/workspaces/ops/workflows");
+  expect(searchSettingsDiscovery(definitions([ops]), title).map(({ href }) => href)).not.toContain(
+    appHref,
+  );
 });

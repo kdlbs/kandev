@@ -170,11 +170,13 @@ app settings URL with no eligible workspace shows recovery without mounting
 its content. On permission loss clear inaccessible results and close that
 content. Protect unsaved edits through the settings coordinator.
 
-Use /settings/apps/kanban as the canonical host for the existing startup
-card and board-specific preferences. Move their draft ownership and target
-registration together, forward old focus links, retain stored keys and avoid
-duplicate General controls. Keep general shortcut editing canonical with
-app-specific rows filtered by the union. For Office use /settings/apps/office
+Use /settings/apps/kanban as the core index for Kanban settings. It shows
+the workspaces that use Kanban and links to their existing workflow pages
+and Appearance's existing startup target. The Settings boot catalogue
+distinguishes a failed read from an authorized empty read and provides retry
+inside the page frame. Desktop and phone use the same Settings menu
+projection. Keep general shortcut editing canonical with app-specific rows
+filtered by the union. For Office use /settings/apps/office
 as a host index linking to eligible workspace configuration. Keep existing
 Office workspace settings, sync and export in their workspace context via
 links to the existing pages. Never duplicate forms. If the current workspace

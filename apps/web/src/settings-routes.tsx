@@ -31,6 +31,8 @@ import {
   KeyboardShortcutsSettings,
 } from "@/components/settings/general-settings";
 import { SettingsIndex } from "@/components/settings/settings-index";
+import { WorkspaceAppSettingsPage } from "@/components/settings/workspace-app-settings-page";
+import { WORKSPACE_APPS } from "@/lib/navigation/workspace-apps";
 import { LegacyExecutorSettingsRoute } from "@/components/settings/legacy-executor-settings-route";
 import { readLastSettingsPath } from "@/lib/settings/last-settings-page";
 import {
@@ -260,10 +262,9 @@ export function SettingsRoutes({ pathname }: { pathname: string }) {
   useRememberSettingsPath(normalizedPathname, SETTINGS_ROUTE_PATHS);
 
   return (
-    <>
-      <SettingsRouteBootstrap pathname={normalizedPathname} />
+    <SettingsRouteBootstrap pathname={normalizedPathname}>
       <SettingsLayoutClient>{renderSettingsRoute(normalizedPathname)}</SettingsLayoutClient>
-    </>
+    </SettingsRouteBootstrap>
   );
 }
 
@@ -272,6 +273,8 @@ export function settingsRouteKey(pathname: string): string {
 }
 
 export function renderSettingsRoute(pathname: string) {
+  const app = WORKSPACE_APPS.find((item) => item.settingsHref === pathname);
+  if (app) return <WorkspaceAppSettingsPage app={app} />;
   const dynamicRoute = renderDynamicSettingsRoute(pathname);
   if (dynamicRoute) return dynamicRoute;
   const staticRoute = SETTINGS_ROUTES[pathname]?.();

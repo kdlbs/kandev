@@ -2,10 +2,10 @@
 id: "04-settings"
 specification_version: 1
 title: "Apps settings and discovery"
-status: pending
+status: in_progress
 wave: 4
-depends_on: ["03-home"]
-finishes_after: []
+depends_on: ["02-kanban"]
+finishes_after: ["03-home"]
 plan: "plan.md"
 requirements:
   - REQ-UI-WORKSPACE-APPS-002
@@ -24,12 +24,12 @@ Settings groups and search share one app catalog. A failed contribution cannot t
 
 ## In scope
 
-- Build dynamic Apps rows beside SETTINGS_MENU_SECTIONS and the matching resolveSettingsDiscovery projection. Keep the workspace switch independent. Link to eligible workspaces from each app page. Move the startup card, contributor and target to the canonical Kanban page and redirect old focus links. Update startup-page helpers and tests.
-- Share href resolution with headers and existing plugin targets. Isolate lazy app failures inside core. Exercise a second full app via test data only.
+- Build dynamic Apps rows beside SETTINGS_MENU_SECTIONS and the matching resolveSettingsDiscovery projection. Keep the workspace switch independent. Link to eligible workspaces from each app page. Use the canonical Kanban page as an index linking to the existing startup target and workspace workflows.
+- Use the existing app declaration and keep small plugins in Plugins. Distinguish a failed workspace catalogue from a readable empty catalogue and offer retry inside the existing Settings frame.
 
 ## Out of scope
 
-Office registration, plugin SDK changes and workspace form copies.
+Office registration, plugin SDK changes and moving or copying existing forms.
 
 ## Acceptance
 
@@ -49,7 +49,7 @@ Desktop Settings tree | Phone settings list -> Apps -> app page
 Search / header -> same target | No enabled apps -> group absent
 ```
 
-Required layout states for desktop and phone include one or several apps, no group, search focus, inactive here, revoked access, broken page, Off and reactivation.
+Desktop and phone share the existing Settings sections and rows. The app page presents Used in followed by workspace and Appearance links. Capture the menu and page in both themes for initial review, then verify empty, failed, and read-only states.
 
 ## Scenarios
 
@@ -59,15 +59,11 @@ Required layout states for desktop and phone include one or several apps, no gro
   "inputs": [
     "apps/web/src/settings-routes.tsx",
     "apps/web/components/app-sidebar/sections/settings/settings-menu-sections.ts",
-    "apps/web/components/app-sidebar/sections/settings/settings-menu-branches.ts",
     "apps/web/hooks/domains/settings/use-settings-discovery.ts",
     "apps/web/lib/settings-discovery/resolve.ts",
     "apps/web/lib/settings-discovery/catalog/preferences.ts",
     "apps/web/lib/settings-discovery/search.test.ts",
     "apps/web/components/settings/general-settings.tsx",
-    "apps/web/components/settings/appearance-settings-state.ts",
-    "apps/web/components/settings/startup-page-settings-card.tsx",
-    "apps/web/components/settings/app-settings.tsx",
     "apps/web/e2e/tests/settings/startup-page-helpers.ts",
     "apps/web/e2e/tests/settings/startup-page.spec.ts",
     "apps/web/e2e/tests/settings/mobile-startup-page.spec.ts",
@@ -83,7 +79,21 @@ Required layout states for desktop and phone include one or several apps, no gro
     "apps/web/src/locales/pt-pt/settings.json",
     "apps/web/src/locales/zh-cn/settings.json",
     "apps/web/src/locales/zh-hk/settings.json",
-    "apps/web/src/locales/zh-tw/settings.json"
+    "apps/web/src/locales/zh-tw/settings.json",
+    "apps/web/lib/settings-discovery/catalog/groups.ts",
+    "apps/web/lib/settings-discovery/types.ts",
+    "apps/web/components/settings/workspace-app-settings-page.tsx",
+    "apps/web/components/settings/settings-workspace-catalogue.ts",
+    "apps/web/components/app-sidebar/sections/settings/settings-tree.tsx",
+    "apps/web/components/app-sidebar/sections/settings/settings-tree-render.test.tsx",
+    "apps/web/components/settings/settings-breadcrumbs.ts",
+    "apps/web/app/settings/workspace/workspace-apps-settings.tsx",
+    "apps/web/src/settings-routes.bootstrap.tsx",
+    "apps/web/src/settings-routes.initial-state.ts",
+    "apps/web/src/settings-routes.bootstrap.test.ts",
+    "apps/web/e2e/tests/settings/workspace-apps-settings-journeys.ts",
+    "apps/web/e2e/tests/settings/workspace-apps-kanban-helpers.ts",
+    "apps/web/components/settings/workspace-app-settings-page.test.tsx"
   ],
   "scenarios": [
     {
@@ -92,9 +102,9 @@ Required layout states for desktop and phone include one or several apps, no gro
         "AC-UI-WORKSPACE-APPS-002.1"
       ],
       "owner": "04-settings",
-      "setup": "active Off, another readable On, small plugin and two app records",
-      "action": "use menu, header, legacy target, app and plugin search",
-      "expected": "one authorized row and canonical target each, workflows remain workspace-local",
+      "setup": "Current workspace off, another readable workspace on, and an installed small plugin",
+      "action": "Open Apps, use Settings search, and follow workspace workflows and Appearance links",
+      "expected": "One authorized app row and canonical search result. Settings links reach their existing pages.",
       "check": "Run discover in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/settings-discovery/search.test.ts case discover. Follow S4. Verify workspace links and the empty group, stale URL and failed contribution recovery states.",
       "surfaces": [
         "desktop/group",
@@ -109,9 +119,9 @@ Required layout states for desktop and phone include one or several apps, no gro
         "AC-UI-WORKSPACE-APPS-002.2"
       ],
       "owner": "04-settings",
-      "setup": "throwing app, configured values and two viewers",
-      "action": "disable from core, revoke last readable grant, open stale URL, enable again as owner",
-      "expected": "frame survives, group and results vanish, Off control restores values",
+      "setup": "A readable enabled workspace, a read-only viewer, and a failed catalogue read",
+      "action": "Load the failed page, retry, disable the app from core and visit its saved URL",
+      "expected": "Core Settings and recovery remain usable. Off and inaccessible workspaces leave the Apps group and app search results.",
       "check": "Run recover in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/settings-discovery/search.test.ts case recover.",
       "surfaces": [
         "desktop/error",
@@ -128,7 +138,7 @@ Required layout states for desktop and phone include one or several apps, no gro
 
 ## Verification
 
-A partial workspace list can hide settings or leak names. Compare two viewers after revocation. Check existing appearance deep links and startup-page tests after moving the target. Inject an app render failure and verify the host switch still saves.
+A partial workspace list can hide settings or leak names. Compare two viewers after revocation. Check existing Appearance focus links and startup-page tests. Inject a workspace catalogue failure and verify retry and the host recovery link.
 Run the scenario cases above on both projects. Record independent readback,
 screens and keyboard review per state. Install dependencies once per fresh
 worktree. Apply the package checks in [the plan](plan.md#tests).
@@ -142,31 +152,9 @@ flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --
 git diff --check
 ```
 
-## Files likely touched
-
-- `apps/web/src/settings-routes.tsx`
-- `apps/web/components/app-sidebar/sections/settings/settings-menu-sections.ts`
-- `apps/web/components/app-sidebar/sections/settings/settings-menu-branches.ts`
-- `apps/web/hooks/domains/settings/use-settings-discovery.ts`
-- `apps/web/lib/settings-discovery/resolve.ts`
-- `apps/web/lib/settings-discovery/catalog/preferences.ts`
-- `apps/web/lib/settings-discovery/search.test.ts`
-- `apps/web/components/settings/general-settings.tsx`
-- `apps/web/components/settings/appearance-settings-state.ts`
-- `apps/web/components/settings/startup-page-settings-card.tsx`
-- `apps/web/components/settings/app-settings.tsx`
-- `apps/web/e2e/tests/settings/startup-page-helpers.ts`
-- `apps/web/e2e/tests/settings/startup-page.spec.ts`
-- `apps/web/e2e/tests/settings/mobile-startup-page.spec.ts`
-- `apps/web/lib/navigation/workspace-apps.ts`
-- `apps/web/e2e/tests/settings/workspace-apps-settings.spec.ts`
-- `apps/web/e2e/tests/settings/mobile-workspace-apps-settings.spec.ts`
-- `apps/web/e2e/fixtures/test-base.ts`
-- All supported settings locale files listed in Scenarios.
-
 ## Dependencies
 
-03-home.
+02-kanban supplies the app declaration and preferences. Task 03 can finish independently before this order is closed.
 
 ## Risks
 
@@ -174,7 +162,7 @@ A partial workspace list can hide settings or leak names. Compare two viewers af
 
 ## Parallelism
 
-sequential
+The implementation can start from published 1B while 03-home is in review.
 
 ## Inputs
 
