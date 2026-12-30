@@ -109,7 +109,12 @@ fi
 
 # Go's memory target is per process and soft; bound analysis and build workers too.
 export GOMEMLIMIT="${GOMEMLIMIT:-3GiB}"
-export GOMAXPROCS="${GOMAXPROCS:-2}"
+if [ -z "${GOMAXPROCS:-}" ]; then
+	GOMAXPROCS=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || GOMAXPROCS=2
+	[[ "$GOMAXPROCS" =~ ^[1-9][0-9]*$ ]] || GOMAXPROCS=2
+	[ "$GOMAXPROCS" -le 8 ] || GOMAXPROCS=8
+fi
+export GOMAXPROCS
 if [ "$has_p" -eq 0 ]; then
 	export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=$GOMAXPROCS"
 fi

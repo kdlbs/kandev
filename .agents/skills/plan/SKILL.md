@@ -84,6 +84,15 @@ Use `python3 scripts/list-docs.py decisions --text <capability-term> --format pa
 to locate relevant decisions. Stop when the requirements, system design, ADRs,
 and code disagree on a material boundary.
 
+Before handoff, prove any mechanism the design depends on that existing code
+or tests do not already demonstrate, such as process termination, locking,
+platform behavior or an external protocol. Run the smallest temporary
+[experiment](../interview-me/SKILL.md) on each target environment you can use.
+Record the command, observed result and untested environments in the plan's
+Risks, then remove the experiment. If it fails, revise the design first. If it
+cannot run now, make it the first scenario of the owning order, with
+`"risk":"high"` and `"cadence":"early"`.
+
 ### 2. Write `plan.md`
 
 Use this structure:
@@ -136,6 +145,10 @@ Required when rendered UI changes. Follow the preview contract in
 `docs/specs/guide/plans-and-work-orders.md`: show labelled views, relevant
 states, desktop/phone composition, and structural requirements. Omit for
 packages without UI changes.
+
+When approved mocks exist, list each workspace-relative path with the view,
+viewport and state it shows, for example `mocks/delete-dialog-phone.png`. Name
+any intended difference from the mock. Keep mocks uncommitted in the workspace.
 
 ## Tests
 
@@ -210,6 +223,7 @@ State the implementation outcome in two or three sentences.
 
 For a UI work order, include its relevant view or excerpt from the plan with
 the same view label, a link to the full preview, and applicable AC references.
+List the approved mock paths this order must match.
 Omit for work orders without rendered UI changes.
 
 ## Scenarios
@@ -250,8 +264,9 @@ Name prior work orders or write `None`.
 
 ## Inputs
 
-- Requirement and system-design sections.
-- Existing code and test patterns.
+- Exact requirement and system-design sections, linked by heading.
+- `path/to/file.go`: `SymbolName`, and why the implementer needs it.
+- `path/to/file_test.go`: `TestName`, the pattern to follow.
 
 ## Resume
 
@@ -280,6 +295,10 @@ If a batch cannot pass independently, keep it with its required integration in
 one work order. Add only dependencies that actually block the outcome. Preserve
 the exact acceptance IDs, likely files, and verification commands in each work order.
 
+List in Inputs the files and symbols you found while planning, so the
+implementer does not repeat the search. Confirm each exists. Name entry points,
+callers that must change and the test to extend. Omit general background.
+
 Use `parallel-safe` only when files are disjoint and the tasks share no schema,
 migration, generated contract, lockfile, or package configuration. A wave does
 not authorize subagents.
@@ -295,6 +314,10 @@ Name the owner and gate. Obtain explicit approval for later gates. Schedule
 high-risk checkpoints early. Assign each shared journey once to an integrated
 order after its contributors. Avoid repeating full suites across orders.
 Group compatible specs in one managed run per project and environment.
+When captures are required, enable them in that run's command
+(`CAPTURE_PR_ASSETS=1`) so the passing run also produces them. Do not schedule a
+separate capture run. Keep each project's captures before the next run, which
+[archives earlier assets](../pr/references/screenshot-publication.md).
 For repeated local host checks use [checked build reuse](../e2e/references/resource-safety.md).
 For Actions changes include workflow syntax and the relevant contract tests.
 
