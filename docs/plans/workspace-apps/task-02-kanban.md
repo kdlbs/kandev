@@ -161,7 +161,16 @@ Required layout states for desktop and phone include default, Off, interim Home,
     "apps/web/lib/ws/handlers/workspaces.ts",
     "apps/web/lib/ws/refresh-workspace-access.ts",
     "apps/web/lib/ws/use-websocket.tsx",
-    "apps/web/src/workspace-listing-gate.tsx"
+    "apps/web/src/workspace-listing-gate.tsx",
+    "apps/backend/internal/backendapp/main.go",
+    "apps/backend/internal/events/types.go",
+    "apps/backend/internal/gateway/websocket/user_notifications.go",
+    "apps/backend/internal/task/service/service_members.go",
+    "apps/backend/pkg/websocket/actions.go",
+    "apps/web/components/navigation/use-task-view-navigation.tsx",
+    "apps/web/components/task/mobile/responsive-task-picker.tsx",
+    "apps/web/lib/types/user-events.ts",
+    "apps/web/src/spa-routes.tasks-preferences.test.tsx"
   ],
   "scenarios": [
     {
