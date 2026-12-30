@@ -693,6 +693,62 @@ export interface PluginHostQueriesApi {
   ): PluginQueryState<PluginTaskUsageSnapshot>;
 }
 
+/** Outcome of a host data command: done, refused, or not possible right now. */
+export type PluginDataResult = "ok" | "denied" | "unavailable";
+
+/** Immutable read state exposed by a `host.dataV1` resource. */
+export type PluginDataSnapshot<T> =
+  | { kind: "loading" }
+  | { kind: "ready"; value: T }
+  | { kind: "error"; code: "denied" | "offline" | "unavailable" | "invalidCursor" };
+
+/** Shared live read for `useSyncExternalStore`; identity stays stable until a change. */
+export interface PluginDataResource<T> {
+  getSnapshot(): PluginDataSnapshot<T>;
+  subscribe(onChange: () => void): () => void;
+  refetch(): Promise<void>;
+}
+
+/** Agent session states, with UNKNOWN for values added by a newer host. */
+export type PluginDataState =
+  | "CREATED"
+  | "STARTING"
+  | "RUNNING"
+  | "IDLE"
+  | "WAITING_FOR_INPUT"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELLED"
+  | "UNKNOWN";
+
+export interface PluginDataTask {
+  id: string;
+  title: string;
+  workflowId: string;
+  stepId: string;
+  version: string;
+}
+
+export interface PluginDataSession {
+  id: string;
+  taskId: string;
+  agentLabel: string;
+  state: PluginDataState;
+}
+
+export type PluginDataStatus = Pick<PluginDataSession, "agentLabel" | "state">;
+
+export interface PluginDataPage<T> {
+  items: readonly T[];
+  next?: string;
+}
+
+/** Browser reads and navigation for typed plugin views. Every read is authorized by the host. */
+export interface PluginDataV1 {
+  selectedAgent(): PluginDataResource<PluginDataStatus | null>;
+  openChat(): Promise<PluginDataResult>;
+}
+
 export type PluginManagedConversationState =
   | "loading"
   | "ready"
@@ -1564,6 +1620,8 @@ export interface PluginHostApi {
   jsx: ElementFactory;
   ui: PluginUIApi;
   conversation: PluginConversationApi;
+  /** Optional on older runtimes; check before using scoped live reads. */
+  dataV1?: PluginDataV1;
   /** Optional on older runtimes; check before using this host read facade. */
   queries?: PluginHostQueriesApi;
   /** Optional on older runtimes; check before requesting human response receipts. */

@@ -11,6 +11,15 @@ import type {
   PluginConversationError as PublicPluginConversationError,
   PluginConversationMessage as PublicPluginConversationMessage,
   PluginConversationTurn as PublicPluginConversationTurn,
+  PluginDataPage as PublicPluginDataPage,
+  PluginDataResource as PublicPluginDataResource,
+  PluginDataResult as PublicPluginDataResult,
+  PluginDataSession as PublicPluginDataSession,
+  PluginDataSnapshot as PublicPluginDataSnapshot,
+  PluginDataState as PublicPluginDataState,
+  PluginDataStatus as PublicPluginDataStatus,
+  PluginDataTask as PublicPluginDataTask,
+  PluginDataV1 as PublicPluginDataV1,
   PluginHostApi as PublicPluginHostApi,
   PluginActionElement as PublicPluginActionElement,
   PluginActionGroupProps as PublicPluginActionGroupProps,
@@ -42,6 +51,15 @@ import type {
   PluginConversationError,
   PluginConversationMessage,
   PluginConversationTurn,
+  PluginDataPage,
+  PluginDataResource,
+  PluginDataResult,
+  PluginDataSession,
+  PluginDataSnapshot,
+  PluginDataState,
+  PluginDataStatus,
+  PluginDataTask,
+  PluginDataV1,
   PluginHostApi,
   PluginActionElement,
   PluginActionGroupProps,
@@ -278,6 +296,44 @@ describe("public plugin SDK", () => {
     expect(legacyTaskPanelRegistration.title).toBe("Legacy");
     expect(publicHostContract).toBeTypeOf("function");
     expect(publicRegistryContract).toBeTypeOf("function");
+  });
+});
+
+describe("plugin data v1 SDK contract", () => {
+  it("publishes the same data types as the host and keeps the surface optional", () => {
+    type HasDataV1 = "dataV1" extends keyof PublicPluginHostApi ? true : false;
+    const publicHostHasDataV1: HasDataV1 = true;
+    const hostWithoutDataV1: Pick<PublicPluginHostApi, "dataV1"> = {};
+    const dataV1IsCanonical: SameType<PluginDataV1, PublicPluginDataV1> = true;
+    const dataResultIsCanonical: SameType<PluginDataResult, PublicPluginDataResult> = true;
+    const dataSnapshotIsCanonical: SameType<
+      PluginDataSnapshot<PluginDataStatus>,
+      PublicPluginDataSnapshot<PublicPluginDataStatus>
+    > = true;
+    const dataResourceIsCanonical: SameType<
+      PluginDataResource<PluginDataStatus>,
+      PublicPluginDataResource<PublicPluginDataStatus>
+    > = true;
+    const dataStateIsCanonical: SameType<PluginDataState, PublicPluginDataState> = true;
+    const dataStatusIsCanonical: SameType<PluginDataStatus, PublicPluginDataStatus> = true;
+    const dataTaskIsCanonical: SameType<PluginDataTask, PublicPluginDataTask> = true;
+    const dataSessionIsCanonical: SameType<PluginDataSession, PublicPluginDataSession> = true;
+    const dataPageIsCanonical: SameType<
+      PluginDataPage<PluginDataTask>,
+      PublicPluginDataPage<PublicPluginDataTask>
+    > = true;
+
+    expect(publicHostHasDataV1).toBe(true);
+    expect(hostWithoutDataV1.dataV1).toBeUndefined();
+    expect(dataV1IsCanonical).toBe(true);
+    expect(dataResultIsCanonical).toBe(true);
+    expect(dataSnapshotIsCanonical).toBe(true);
+    expect(dataResourceIsCanonical).toBe(true);
+    expect(dataStateIsCanonical).toBe(true);
+    expect(dataStatusIsCanonical).toBe(true);
+    expect(dataTaskIsCanonical).toBe(true);
+    expect(dataSessionIsCanonical).toBe(true);
+    expect(dataPageIsCanonical).toBe(true);
   });
 });
 

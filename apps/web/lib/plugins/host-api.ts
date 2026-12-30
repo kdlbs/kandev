@@ -161,6 +161,7 @@ import { composeWriterId, subscribeToUserStateChanges } from "./user-state-sync"
 import { buildPluginContextApi } from "./plugin-context-api";
 import { pluginTranslationNamespace } from "./plugin-translations";
 import { pluginConversationApi } from "./conversation-host";
+import { buildPluginDataApi } from "./host-data";
 import { usePluginTaskStatus, usePluginTaskUsage } from "./host-queries";
 import { issueHumanInteractionResponseReceipt } from "./human-interaction-receipts";
 import type {
@@ -548,6 +549,7 @@ export function buildHostApi(pluginId: string, storeApi: StoreApi<AppState>): Pl
       },
     },
     conversation: pluginConversationApi,
+    dataV1: buildPluginDataApi(pluginId, storeApi),
     queries: {
       useTaskStatus: usePluginTaskStatus,
       useTaskUsage: usePluginTaskUsage,
