@@ -27,6 +27,7 @@ Only the working directory and error times are replaced before comparison. Never
 
 | Fixture | Order | Change |
 | --- | --- | --- |
+| `v1-messages` | main #6448 | Assistant image blocks are prepared for delivery; the fixture's placeholder bytes are not a decodable image, so the block becomes unavailable. |
 | `v1-usage-grok` | 17 | Cached input leaves ordinary input, and reasoning becomes a detail of output. |
 | `v1-usage-antigravity` | 17 | Reasoning becomes a detail of output. |
 | `v2-session-state` | 02, 09, 11 | The title, context state and cumulative USD cost are now forwarded. |

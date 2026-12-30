@@ -77,4 +77,4 @@ See [delivery and rollback](plan.md#delivery-and-rollback) and the [audit](audit
 
 ## Results
 
-See the [recorded baseline](compatibility.md#recorded-baseline). It was captured after the first consumer upgrade, by running the same test against an export of `d21a0236f1` on the original pin, so it does not depend on candidate code. The three approved cases await review in the PR.
+See the [recorded baseline](compatibility.md#recorded-baseline). It was captured after the first consumer upgrade, by running the same test against an export of `d21a0236f1` on the original pin, so it does not depend on candidate code. The four approved cases await review in the PR. `v1-messages` records a later main change (#6448) that normalizes image blocks for delivery. The test pins the recorded digests and also compares both frozen files with their merge-base copies, so changing an adapter and its golden in one PR still fails.

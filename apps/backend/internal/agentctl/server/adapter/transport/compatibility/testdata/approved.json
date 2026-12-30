@@ -1,4 +1,212 @@
 {
+ "v1-messages": {
+  "order": "main #6448",
+  "reason": "Assistant image blocks are prepared for delivery. The fixture's placeholder bytes are not a decodable image, so the block becomes an unavailable image without data.",
+  "outcome": {
+   "outbound": [
+    {
+     "method": "initialize",
+     "params": {
+      "clientCapabilities": {
+       "_meta": {
+        "terminal_output": true
+       },
+       "auth": {},
+       "fs": {},
+       "session": {
+        "compaction": {}
+       }
+      },
+      "clientInfo": {
+       "name": "kandev-agentctl",
+       "version": "1.0.0"
+      },
+      "protocolVersion": 1
+     }
+    },
+    {
+     "method": "session/new",
+     "params": {
+      "cwd": "<workdir>",
+      "mcpServers": []
+     }
+    },
+    {
+     "method": "session/prompt",
+     "params": {
+      "prompt": [
+       {
+        "text": "Explain the fixture.",
+        "type": "text"
+       }
+      ],
+      "sessionId": "session-1"
+     }
+    }
+   ],
+   "events": [
+    {
+     "auth_methods": [
+      {
+       "description": "Use the fixture login",
+       "id": "login",
+       "name": "Log in"
+      }
+     ],
+     "native_prompt_suggestions_supported": false,
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": true,
+     "supports_prompt_queueing": false,
+     "type": "agent_capabilities"
+    },
+    {
+     "data": {
+      "init": true,
+      "session_status": "new"
+     },
+     "session_id": "session-1",
+     "session_status": "new",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "session_status"
+    },
+    {
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "turn_started"
+    },
+    {
+     "prompt_generation": 1,
+     "role": "user",
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "text": "Explain the fixture.",
+     "type": "message_chunk"
+    },
+    {
+     "prompt_generation": 1,
+     "reasoning_text": "Thinking.",
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "reasoning"
+    },
+    {
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "text": "First ",
+     "type": "message_chunk"
+    },
+    {
+     "prompt_generation": 1,
+     "protocol_message_id": "m-1",
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "text": "second.",
+     "type": "message_chunk"
+    },
+    {
+     "content_blocks": [
+      {
+       "type": "image"
+      }
+     ],
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "message_chunk"
+    },
+    {
+     "content_blocks": [
+      {
+       "data": "aGk=",
+       "mime_type": "audio/wav",
+       "type": "audio"
+      }
+     ],
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "message_chunk"
+    },
+    {
+     "content_blocks": [
+      {
+       "name": "notes.md",
+       "type": "resource_link",
+       "uri": "file:///notes.md"
+      }
+     ],
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "message_chunk"
+    },
+    {
+     "content_blocks": [
+      {
+       "mime_type": "text/markdown",
+       "text": "Notes",
+       "type": "resource",
+       "uri": "file:///notes.md"
+      }
+     ],
+     "prompt_generation": 1,
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "message_chunk"
+    },
+    {
+     "data": {
+      "stop_reason": "end_turn"
+     },
+     "prompt_generation": 1,
+     "reply_disposition": "completed",
+     "session_id": "session-1",
+     "supports_audio": false,
+     "supports_embedded_context": false,
+     "supports_image": false,
+     "supports_prompt_queueing": false,
+     "type": "complete"
+    }
+   ],
+   "results": [
+    "initialize: ok",
+    "new: ok",
+    "prompt: ok"
+   ]
+  }
+ },
  "v1-usage-antigravity": {
   "order": "17",
   "reason": "Reported reasoning is already part of output, so it is recorded as a detail and not added to the total.",

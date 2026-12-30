@@ -14,6 +14,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -337,18 +338,61 @@ func readJSON(t *testing.T, name string, into any) {
 	require.NoError(t, json.Unmarshal(data, into))
 }
 
+// goldenDigest hashes a frozen golden with checkout line endings normalized.
+func goldenDigest(data []byte) string {
+	sum := sha256.Sum256(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// verifyFrozenGoldens checks the checked-in goldens against the recorded
+// digests and, when they already exist at the merge base, against that
+// committed copy too. Editing an adapter and a golden together therefore still
+// fails on later upgrades.
+func verifyFrozenGoldens(t *testing.T) {
+	t.Helper()
+	for name, want := range frozenDigests {
+		data, err := os.ReadFile(filepath.Join("testdata", name))
+		require.NoError(t, err)
+		require.Equal(t, want, goldenDigest(data), "%s is frozen", name)
+	}
+	// A source archive has no history to compare against.
+	rootOut, err := gitOutput("rev-parse", "--show-toplevel")
+	if err != nil {
+		return
+	}
+	root := strings.TrimSpace(string(rootOut))
+	var base string
+	for _, ref := range []string{"origin/main", "main"} {
+		out, err := gitOutput("-C", root, "merge-base", "HEAD", ref)
+		if err == nil {
+			base = strings.TrimSpace(string(out))
+			break
+		}
+	}
+	if base == "" {
+		return
+	}
+	for name, want := range frozenDigests {
+		path := "apps/backend/internal/agentctl/server/adapter/transport/compatibility/testdata/" + name
+		data, err := gitOutput("-C", root, "show", base+":"+path)
+		if err != nil {
+			// The baseline was introduced after this merge base.
+			continue
+		}
+		require.Equal(t, want, goldenDigest(data), "%s matches the merge base", name)
+	}
+}
+
+func gitOutput(args ...string) ([]byte, error) {
+	return exec.Command("git", args...).Output()
+}
+
 // TestACPCompatibilityBaseline compares every fixture with the output recorded
 // on SDK 6e5770a2bfe2. approved.json lists each intended difference with its
 // full replacement output, and baseline.json must never be recorded again.
 func TestACPCompatibilityBaseline(t *testing.T) {
 	if os.Getenv(recordEnv) == "" {
-		for name, want := range frozenDigests {
-			data, err := os.ReadFile(filepath.Join("testdata", name))
-			require.NoError(t, err)
-			// Checkouts may convert line endings.
-			sum := sha256.Sum256(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
-			require.Equal(t, want, hex.EncodeToString(sum[:]), "%s is frozen", name)
-		}
+		verifyFrozenGoldens(t)
 	}
 	var corpus []fixture
 	readJSON(t, "corpus.json", &corpus)
