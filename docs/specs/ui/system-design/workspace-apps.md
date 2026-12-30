@@ -195,7 +195,8 @@ install flag authoritative for APIs and runtime services.
 Keep Quick Chat history independent of Kanban task views. The core launcher
 must expose existing sessions while the board is off. Derive up to three
 recent entries from authorized sessions in the active workspace and open
-each by its existing session ID. Keep the full history accessible through
+each by its existing session ID. Sort by last activity and preserve the session
+order for ties. Keep the full history accessible through
 the launcher even when setup is unavailable.
 
 REQ-UI-WORKSPACE-APPS-004 fills the core Home body using the existing
@@ -203,7 +204,10 @@ QuickChatSetup and the single Quick Chat controller. Share the existing
 draft machinery with a distinct Home key per workspace and user for both
 content and pending receipts. Reuse profile selectability, environment, opening payload,
 creation identity, pending lock and accepted-session handoff. Mount one
-setup view at a time. On accepted send open the existing session view.
+setup view at a time. Respect explicit selections, the last used profile and
+the workspace default. If none applies, preselect a sole selectable profile
+on Home. Otherwise Send opens the picker and keeps the draft intact.
+On accepted send open the existing session view.
 On ambiguous failure reconcile the creation ID before retry. Switch draft
 keys on workspace change and prevent late opens in another workspace.
 After successful profile enumeration with no selectable profile link to

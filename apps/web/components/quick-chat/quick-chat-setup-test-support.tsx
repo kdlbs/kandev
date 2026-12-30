@@ -217,16 +217,19 @@ vi.mock("@/components/task-create-dialog-selectors", () => ({
 
 vi.mock("./quick-chat-agent-picker", () => ({
   QuickChatAgentPicker: ({
+    triggerId,
     value,
     onValueChange,
     placeholder,
   }: {
+    triggerId?: string;
     value: string;
     onValueChange: (value: string) => void;
     placeholder: string;
   }) => (
     <button
       type="button"
+      id={triggerId}
       data-testid={AGENT_SELECTOR_TEST_ID}
       className="border-input"
       onClick={() => onValueChange(AGENT_B_ID)}

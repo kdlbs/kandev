@@ -25,6 +25,7 @@ import type { PendingQuickChatCreation } from "./quick-chat-creation";
 import type { useQuickChatEnvironment } from "./use-quick-chat-environment";
 
 type QuickChatSetupLayoutProps = {
+  agentTriggerId?: string;
   surface?: QuickChatSetupProps["surface"];
   environment: ReturnType<typeof useQuickChatEnvironment>;
   environmentNotice?: string;
@@ -163,6 +164,7 @@ function QuickChatToolbarAttachmentActions({
 }
 
 function QuickChatToolbarActions({
+  agentTriggerId,
   kind,
   profiles,
   draft,
@@ -172,11 +174,19 @@ function QuickChatToolbarActions({
   handleSend,
 }: Pick<
   QuickChatSetupLayoutProps,
-  "kind" | "profiles" | "draft" | "isStarting" | "canSubmit" | "onDraftChange" | "handleSend"
+  | "agentTriggerId"
+  | "kind"
+  | "profiles"
+  | "draft"
+  | "isStarting"
+  | "canSubmit"
+  | "onDraftChange"
+  | "handleSend"
 >) {
   return (
     <div className="flex min-w-0 shrink items-center gap-1">
       <QuickChatAgentField
+        triggerId={agentTriggerId}
         kind={kind}
         profiles={profiles}
         draft={draft}
@@ -299,27 +309,26 @@ function useQuickChatSourceHelperText(
   return sources.sourceCount > 0 ? resolvedHint : null;
 }
 
-function QuickChatSetupComposer({
-  workspaceId,
-  surface,
-  kind,
-  canCreateConfigurationChat,
-  draft,
-  profiles,
-  sources,
-  environment,
-  environmentNotice,
-  pendingCreation,
-  formRef,
-  isStarting,
-  autoFocus,
-  composerSubmitDisabled,
-  canSubmit,
-  onDraftChange,
-  onKindChange,
-  handleSend,
-  handlePromptKeyDown,
-}: QuickChatSetupLayoutProps) {
+function QuickChatSetupComposer(props: QuickChatSetupLayoutProps) {
+  const {
+    workspaceId,
+    surface,
+    kind,
+    canCreateConfigurationChat,
+    draft,
+    sources,
+    environment,
+    environmentNotice,
+    pendingCreation,
+    formRef,
+    isStarting,
+    autoFocus,
+    composerSubmitDisabled,
+    onDraftChange,
+    onKindChange,
+    handleSend,
+    handlePromptKeyDown,
+  } = props;
   const { t } = useTranslation();
   const [sourceActionTarget, setSourceActionTarget] = useState<HTMLElement | null>(null);
   const handleDescriptionValueChange = useCallback(
@@ -377,17 +386,7 @@ function QuickChatSetupComposer({
           />
         }
         hideEmptyContextRow={kind === "chat" && sources.sourceCount === 0}
-        toolbarActions={
-          <QuickChatToolbarActions
-            kind={kind}
-            profiles={profiles}
-            draft={draft}
-            isStarting={isStarting}
-            canSubmit={canSubmit}
-            onDraftChange={onDraftChange}
-            handleSend={handleSend}
-          />
-        }
+        toolbarActions={<QuickChatToolbarActions {...props} />}
       />
       <QuickChatSetupNotices
         kind={kind}
@@ -491,7 +490,7 @@ function QuickChatInlineLayout(props: QuickChatSetupLayoutProps) {
       <fieldset
         disabled={isStarting}
         inert={isStarting}
-        className="min-w-0 disabled:opacity-50 [&_button:disabled]:opacity-100 [&_textarea]:min-h-20 [&_textarea]:max-h-[var(--workspace-home-prompt-height)] [&_textarea]:bg-transparent [&_textarea:disabled]:opacity-100"
+        className="min-w-0 bg-background disabled:opacity-50 [&_button:disabled]:opacity-100 [&_textarea]:min-h-20 [&_textarea]:max-h-[var(--workspace-home-prompt-height)] [&_textarea]:bg-transparent! [&_textarea:disabled]:opacity-100"
       >
         <QuickChatSetupComposer
           {...props}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
@@ -69,10 +69,7 @@ type QuickChatSetupProfileState = {
 };
 
 function useQuickChatSetupProfile(
-  workspaceId: string,
-  kind: QuickChatSessionKind,
-  defaultConfigProfileId: string | undefined,
-  draft: QuickChatSetupDraft,
+  { workspaceId, kind, defaultConfigProfileId, draft, surface }: QuickChatSetupProps,
   rememberedProfileId: string | null | undefined,
 ): QuickChatSetupProfileState {
   const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
@@ -97,6 +94,11 @@ function useQuickChatSetupProfile(
     fallbackProfileId = [defaultConfigProfileId, workspaceDefaultAgentId].find(isSelectable) ?? "";
   } else if (isSelectable(workspaceDefaultAgentId)) {
     fallbackProfileId = workspaceDefaultAgentId;
+  } else if (surface === "home") {
+    const choices = profiles.filter((profile) =>
+      isSelectableAgentProfile(profile, dynamicRoutingEnabled),
+    );
+    if (choices.length === 1) fallbackProfileId = choices[0]!.id;
   }
   const preferredProfileId =
     kind === "chat" && isSelectable(rememberedProfileId) ? rememberedProfileId! : fallbackProfileId;
@@ -115,6 +117,7 @@ function useQuickChatSetupActions(args: {
   draft: QuickChatSetupDraft;
   workspaceSources: WorkspaceSourceRequest[];
   destination?: QuickChatDestination;
+  agentTriggerId?: string;
   profileEnabled: boolean;
   selectionInvalid: boolean;
   isStarting: boolean;
@@ -125,10 +128,11 @@ function useQuickChatSetupActions(args: {
   const formRef = useRef<TaskFormInputsHandle>(null);
   const submitLock = useRef(false);
   const chatSubmitKey = useAppStore((state) => state.userSettings.chatSubmitKey);
+  const needsAgent = Boolean(args.agentTriggerId && !args.draft.agentProfileId);
   const composerSubmitDisabled =
     args.isStarting ||
     args.hasPendingCreation ||
-    !args.profileEnabled ||
+    (!args.profileEnabled && !needsAgent) ||
     args.selectionInvalid ||
     hasUnavailableAttachment(args.draft.attachments);
   const promptReady = (formRef.current?.getValue() ?? args.draft.message).trim().length > 0;
@@ -137,6 +141,10 @@ function useQuickChatSetupActions(args: {
   const handleSend = useCallback(async () => {
     if (submitLock.current || args.hasPendingCreation) return false;
     const message = formRef.current?.getValue() ?? args.draft.message;
+    if (needsAgent && message.trim() && !args.isStarting) {
+      document.getElementById(args.agentTriggerId!)?.click();
+      return false;
+    }
     const attachments = formRef.current?.getAttachments() ?? args.draft.attachments;
     if (
       isInvalidOpeningRequest({
@@ -164,7 +172,7 @@ function useQuickChatSetupActions(args: {
           });
     if (!accepted) submitLock.current = false;
     return accepted;
-  }, [args]);
+  }, [args, needsAgent]);
 
   const handlePromptKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
@@ -195,8 +203,7 @@ function useSetupAutoFocus(surface: QuickChatSetupProps["surface"]) {
 }
 
 export function QuickChatSetup(props: QuickChatSetupProps) {
-  const { workspaceId, kind, defaultConfigProfileId, pendingAgentId, configurationStarting } =
-    props;
+  const { workspaceId, kind, pendingAgentId, configurationStarting } = props;
   const autoFocus = useSetupAutoFocus(props.surface);
   const { t } = useTranslation();
   const isStarting =
@@ -206,13 +213,7 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
   const lastUsed = useAppStore(
     (state) => state.userSettings.quickChatLastUsedByWorkspace[workspaceId],
   );
-  const profile = useQuickChatSetupProfile(
-    workspaceId,
-    kind,
-    defaultConfigProfileId,
-    props.draft,
-    lastUsed?.agentProfileId,
-  );
+  const profile = useQuickChatSetupProfile(props, lastUsed?.agentProfileId);
   const setup = useQuickChatSetupEnvironment({
     workspaceId,
     kind,
@@ -227,7 +228,10 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
     ...setup.resolvedDraft,
     agentProfileId: profile.selectedProfileId,
   };
+  const triggerId = useId();
+  const agentTriggerId = props.surface === "home" ? triggerId : undefined;
   const actions = useQuickChatSetupActions({
+    agentTriggerId,
     kind,
     draft: resolvedDraft,
     workspaceSources: setup.workspaceSources,
@@ -255,6 +259,7 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
 
   return (
     <QuickChatSetupLayout
+      agentTriggerId={agentTriggerId}
       surface={props.surface}
       environment={setup.environment}
       environmentNotice={environmentNotice}
