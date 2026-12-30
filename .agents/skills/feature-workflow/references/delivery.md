@@ -24,6 +24,7 @@ evidence. If label access is unavailable, the maintainer handoff in
 
 Check the active workflow step, assigned reviewer and outstanding requests
 on entry. For any change to reviewed inputs, follow [renewal](renewal.md).
+Use [carried approval](#carried-approval) only when the step authorizes it.
 When authorized, send the request to the reviewer before yielding. On a
 matching verdict resume the interrupted action. Keep PR open during renewal.
 
@@ -72,6 +73,28 @@ inputs or missing proof to the assigned reviewer.
    limitations. Keep delivery open for failed or pending required checks,
    unresolved blocking findings or stale approval. A clean PR grants no
    permission to merge.
+
+## Carried approval
+
+Use only when the assigned step says the Review verdict stands for fixes that
+do not change visible UI or intended behavior. Examples are lint, types, test
+stability and a refactor that existing tests cover.
+
+1. On entry, independently check any commits the reviewer made. Keep their UI
+   decisions and raise disagreements with them.
+2. For each later fix, record the commit, reason and affected checks. State why
+   visible UI and intended behavior are unchanged.
+3. For a versioned package, require `action=complete` from the delivery handoff
+   on the approved head before the first fix. After the last fix, refresh the
+   affected evidence and require `action=complete` from
+   `handoff --phase implement`. The delivery handoff rejects the old report once
+   reviewed inputs change, so do not rerun it. Never edit the approved report
+   or its digests. If the package has delivery obligations that are still open,
+   follow [renewal](renewal.md) instead.
+4. If a fix changes visible UI or intended behavior, or you are unsure, follow
+   [renewal](renewal.md).
+
+Full CI and required checks must still pass on the final head.
 
 ## Publication outcome
 

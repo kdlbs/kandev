@@ -4,6 +4,10 @@ If delivery is active, follow [renewal](renewal.md) for a scoped independent
 recheck and direct verdict to delivery. Do not signal completion of PR.
 The full initial Review procedure follows.
 
+When the assigned step explicitly authorizes the reviewer to fix and push,
+follow [reviewer-owned corrections](#reviewer-owned-corrections). It replaces
+the read-only, patch handoff and external feedback rules below.
+
 When a PR exists, check the remote head and [CI obligations](ci.md).
 Use [integrated QA](../../../../VERIFICATION.md) while lightweight CI runs;
 don't wait for a full matrix that has not been requested. A held fork run may
@@ -149,3 +153,22 @@ action after partial failure to the implementer.
 Return to read-only review. Verify the integrated result and record who
 independently checked the patch and on which inputs. Self-checks alone
 cannot approve it. A changed patch needs another independent check.
+
+## Reviewer-owned corrections
+
+Use only when the assigned step explicitly authorizes the reviewer to edit and
+push. A step title or a request for review alone grants no such authority.
+
+1. Confirm the implementer's session is idle, the checkout is clean and HEAD
+   matches the PR. Only one session may edit a shared checkout at a time.
+2. Finish exploring before editing. Compare the running UI with the approved
+   mocks named in the plan, or its UI preview, in every state they show.
+   Report intentional differences.
+3. Fix findings directly, starting with UI. Add or update a focused test for
+   changed behavior. Send the implementer one batch only for a redesign or a
+   large backend, data or concurrency change. Do not edit until they reply.
+4. Recheck the affected states, refresh their evidence and save the approved
+   report for the final head. Commit with normal hooks and push to the same PR.
+5. List your commits in the handoff. Delivery checks them independently, which
+   satisfies the second check required for reviewer edits. Leave CI and
+   external comments to Delivery.
