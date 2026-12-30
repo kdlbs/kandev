@@ -295,7 +295,7 @@ func (s *Service) publish(ctx context.Context, settings GlobalSettings, version 
 
 func (s *Service) recordHostHistory(snapshot Snapshot) {
 	for _, source := range snapshot.Sources {
-		if source.Kind != "backend" {
+		if source.Kind != SourceKindBackend {
 			continue
 		}
 		observed := source.ObservedAt

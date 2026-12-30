@@ -64,7 +64,7 @@ func (c *Collector) sample(ctx context.Context, metricIDs []string, diskPath str
 	return SourceSnapshot{
 		ID:             "kandev-backend",
 		Label:          "Kandev backend",
-		Kind:           "backend",
+		Kind:           SourceKindBackend,
 		ObservedAt:     sampledAt.UTC(),
 		Metrics:        samples,
 		MemoryPressure: c.sampleMemoryPressure(sampledAt),
@@ -120,7 +120,7 @@ func canceledBackendSnapshot(metricIDs []string, err error, observed time.Time) 
 	return SourceSnapshot{
 		ID:         "kandev-backend",
 		Label:      "Kandev backend",
-		Kind:       "backend",
+		Kind:       SourceKindBackend,
 		ObservedAt: observed.UTC(),
 		Metrics:    samples,
 	}
