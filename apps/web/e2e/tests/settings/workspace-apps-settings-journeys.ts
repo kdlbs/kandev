@@ -4,6 +4,7 @@ import { readWorkspace, setKanban } from "./workspace-apps-kanban-helpers";
 const APP_PATH = "/settings/apps/kanban";
 
 export function workspaceAppsSettingsJourneys(mobile: boolean) {
+  const menuHost = mobile ? "settings-index" : "app-sidebar";
   test("first visual capture of Apps navigation and the Kanban settings page", async ({
     testPage,
     seedData,
@@ -17,7 +18,7 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
       await testPage.evaluate((value) => localStorage.setItem("theme", value), theme);
       await testPage.goto("/settings");
       await expect(testPage.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
-      const group = testPage.getByTestId("settings-section-apps");
+      const group = testPage.getByTestId(menuHost).getByTestId("settings-section-apps");
       await group.evaluate((element) => element.scrollIntoView({ block: "center" }));
       const row = group.getByRole("link", { name: "Kanban", exact: true });
       await expect(row).toBeInViewport();
@@ -57,7 +58,9 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
         testPage.getByRole("link", { name: "Manage apps in workspace settings" }),
       ).toHaveAttribute("href", /#workspace-apps$/);
       await testPage.goto("/settings");
-      await expect(testPage.getByTestId("settings-section-apps")).toHaveCount(0);
+      await expect(testPage.getByTestId(menuHost).getByTestId("settings-section-apps")).toHaveCount(
+        0,
+      );
 
       await setKanban(testPage, workspaces[0].id, true);
       await testPage.goto("/settings");
