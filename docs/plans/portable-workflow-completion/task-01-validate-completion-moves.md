@@ -90,7 +90,7 @@ Resolve portable positions before evaluating whether a step can use PR completio
       "owner": "01-validate-completion-moves",
       "setup": "Create a portable document whose second workflow has PR conditions and an unconditional self-move ahead of a valid fallback.",
       "action": "Submit through MCP config import and independently list saved workflows and steps.",
-      "expected": "The document fails preflight and the store contains no new workflows or steps.",
+      "expected": "Preflight reports invalid completion conditions on the second workflow's first step and the store contains no new workflows or steps.",
       "check": "TestHandleImportWorkflow_RejectsInvalidCompletionMoveBeforeAnyCreate through the real import service with SQLite readback.",
       "surfaces": []
     }
@@ -141,6 +141,8 @@ Use the source position as well as the target when mapping. Preserve position `0
 ## Results
 
 See the [implementation evidence](evidence/implementation.md) for the failing baseline and passing candidate.
+
+The [review follow-up](evidence/review-follow-up.md) records the assertion check and rerun.
 
 ```json
 [
@@ -230,6 +232,51 @@ See the [implementation evidence](evidence/implementation.md) for the failing ba
     },
     "verdict": "pass",
     "resolution": "Resolve validated move positions and the source ID before checking completion eligibility."
+  },
+  {
+    "id": "portable-move-eligibility",
+    "attempt": 3,
+    "revision": "c479c1055a1ef947cc7f44be7cf99d75ec1033d3+worktree",
+    "digest": "717bf97dca64c846b1ecc63f63e4055b084b57ab6c88cb233039aea2aac05d92",
+    "observed": "The YAML and JSON round-trip and eligibility checks passed on the updated worktree.",
+    "evidence": [
+      "docs/plans/portable-workflow-completion/evidence/review-follow-up.md"
+    ],
+    "sha256": {
+      "docs/plans/portable-workflow-completion/evidence/review-follow-up.md": "ace24c26e64faba55f033c5b3fc2fe25cc161d06b28fdc182bf3bc8e8a9d63df"
+    },
+    "verdict": "pass",
+    "resolution": "Assert the specific MCP validation message and rerun the focused command."
+  },
+  {
+    "id": "preview-and-commit",
+    "attempt": 3,
+    "revision": "c479c1055a1ef947cc7f44be7cf99d75ec1033d3+worktree",
+    "digest": "717bf97dca64c846b1ecc63f63e4055b084b57ab6c88cb233039aea2aac05d92",
+    "observed": "HTTP preview and import still agree. Readback confirmed the destination and completion policy.",
+    "evidence": [
+      "docs/plans/portable-workflow-completion/evidence/review-follow-up.md"
+    ],
+    "sha256": {
+      "docs/plans/portable-workflow-completion/evidence/review-follow-up.md": "ace24c26e64faba55f033c5b3fc2fe25cc161d06b28fdc182bf3bc8e8a9d63df"
+    },
+    "verdict": "pass",
+    "resolution": "Assert the specific MCP validation message and rerun the focused command."
+  },
+  {
+    "id": "invalid-later-workflow",
+    "attempt": 3,
+    "revision": "c479c1055a1ef947cc7f44be7cf99d75ec1033d3+worktree",
+    "digest": "717bf97dca64c846b1ecc63f63e4055b084b57ab6c88cb233039aea2aac05d92",
+    "observed": "MCP returned the second workflow's completion-policy error and saved no rows. The assertion failed for an unrelated error in the temporarily mutated fixture.",
+    "evidence": [
+      "docs/plans/portable-workflow-completion/evidence/review-follow-up.md"
+    ],
+    "sha256": {
+      "docs/plans/portable-workflow-completion/evidence/review-follow-up.md": "ace24c26e64faba55f033c5b3fc2fe25cc161d06b28fdc182bf3bc8e8a9d63df"
+    },
+    "verdict": "pass",
+    "resolution": "Assert the specific MCP validation message and rerun the focused command."
   }
 ]
 ```

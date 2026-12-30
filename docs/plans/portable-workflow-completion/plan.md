@@ -65,6 +65,8 @@ The existing focused tests in the work-order command passed across all six packa
 
 The new regressions exposed the failure in the model, HTTP and MCP packages. After the fix, the complete focused command passed across all six packages. [Implementation evidence](evidence/implementation.md)
 
+The MCP test now checks the validation message for the second workflow's completion policy. An unrelated validation error failed the new assertion, and the focused Go suite passed again. [Review follow-up evidence](evidence/review-follow-up.md)
+
 ## Risks
 
 - A tempting type-only check would admit a self-target or bypass the logic for guards and action order. Reuse the runtime policy validator after mapping both the source and destinations.

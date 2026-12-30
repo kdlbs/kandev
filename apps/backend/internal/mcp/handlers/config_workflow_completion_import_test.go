@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	ws "github.com/kandev/kandev/pkg/websocket"
@@ -45,5 +46,10 @@ workflows:
 	require.NoError(t, err)
 	assert.Empty(t, workflows)
 	assert.Empty(t, steps)
-	assertWSError(t, response, ws.ErrorCodeValidation)
+	require.NotNil(t, response)
+	assert.Equal(t, ws.MessageTypeError, response.Type)
+	var payload ws.ErrorPayload
+	require.NoError(t, json.Unmarshal(response.Payload, &payload))
+	assert.Equal(t, ws.ErrorCodeValidation, payload.Code)
+	assert.Contains(t, payload.Message, "workflow 1 step 0: invalid completion_conditions")
 }
