@@ -1,6 +1,6 @@
 ---
 created: 2026-12-26
-status: building
+status: implemented
 requirements:
   - REQ-PLUGINS-UI-ONLY-001
   - REQ-PLUGINS-UI-ONLY-002
@@ -103,8 +103,8 @@ Retain redacted per-role network and disk readback alongside UI captures.
 ## Work orders
 
 - [x] [Task 01: Validate portable browser archives](task-01-format.md)
-- [ ] [Task 02: Stage, promote and recover reviewed revisions](task-02-lifecycle.md)
-- [ ] [Task 03: Connect trusted trials and per-tab recovery](task-03-activation.md)
+- [x] [Task 02: Stage, promote and recover reviewed revisions](task-02-lifecycle.md)
+- [x] [Task 03: Connect trusted trials and per-tab recovery](task-03-activation.md)
 
 ## Decisions
 
@@ -154,6 +154,28 @@ across two restarts. Supplemental activation captures use the same test
 host and cover light and dark at desktop, tablet and phone widths.
 
 The two original managed archives are missing from the prior run directory.
-Orders 02 and 03 remain open for the managed readback and checked-in
+Orders 02 and 03 were still open for the managed readback and checked-in
 installed journey at each width. Evidence and first failures are under
 `/root/.cache/kdev-control/runs/6215-a-main.SAQfxA`.
+
+### Managed fixture and Installed row verification
+
+Verified `bdaf8df51adc5b3df9a48404dbdeaac99705dc05` against
+`8c3c89b04dd7aae4e7831ffc15796bc2a8ff2053`. The approved deterministic
+in-tree fixture versions replaced the missing private managed archives.
+Both versions pass registry verification and reproduce byte for byte. The
+pinned old-reader journey and canonical browser journeys passed. This
+evidence covers the generated fixtures. The earlier attempts record the
+lost private archives and their unresolved shipped-archive coverage.
+
+The five desktop, tablet and phone viewports passed in light and dark.
+The 390px viewport passed the pseudo review. The Installed row uses the
+standard badge, switch and uninstall surface. The English action group
+stayed on one line and the phone review control measured at least 44px in
+each dimension. Desktop and phone theme install, update and removal
+passed. The local CI catalog assigned both checked-in specs and the
+shard runner validated the build identity. The phone tap-target regression
+measured 28px on the preceding build. The first failures remain in the
+verification directories.
+
+Proof, screenshots and the PR capture manifest are under `/root/.cache/kdev-control/runs/6215-a-s5.sNjuWF/final-touch`.
