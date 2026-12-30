@@ -1,3 +1,9 @@
+import type {
+  SessionDetailsTrigger,
+  SystemMetricIndicator,
+  SystemMetricLabels,
+} from "@/lib/types/system";
+import type { SessionResourceVisibility } from "./session-resources";
 import type { WorkspaceId } from "./ids";
 
 export type MCPTaskAgentProfileDefault = "current_task" | "workspace_default";
@@ -344,7 +350,18 @@ export type UserSettings = {
   changes_panel_layout?: "flat" | "tree";
   last_seen_display?: LastSeenDisplay;
   message_time_display?: MessageTimeDisplay;
-  system_metrics_display?: { show_in_topbar?: boolean; simplified?: boolean };
+  system_metrics_display?: {
+    show_in_topbar?: boolean;
+    simplified?: boolean;
+    session_visibility?: SessionResourceVisibility;
+    indicator?: SystemMetricIndicator;
+    rings?: boolean;
+    values?: boolean;
+    session_details_trigger?: SessionDetailsTrigger;
+    collect_all_sessions?: boolean;
+    /** Null or missing until the user changes them. */
+    labels?: SystemMetricLabels | null;
+  };
   app_status_bar_enabled?: boolean;
   sidebar_fast_actions_enabled?: boolean;
   sidebar_new_task_style?: "simple" | "compact";
@@ -458,7 +475,18 @@ export type UserSettingsUpdatePayload = {
   changes_panel_layout?: "flat" | "tree";
   last_seen_display?: LastSeenDisplay;
   message_time_display?: MessageTimeDisplay;
-  system_metrics_display?: { show_in_topbar?: boolean; simplified?: boolean };
+  system_metrics_display?: {
+    show_in_topbar?: boolean;
+    simplified?: boolean;
+    session_visibility?: SessionResourceVisibility;
+    indicator?: SystemMetricIndicator;
+    rings?: boolean;
+    values?: boolean;
+    session_details_trigger?: SessionDetailsTrigger;
+    collect_all_sessions?: boolean;
+    /** Null or missing until the user changes them. */
+    labels?: SystemMetricLabels | null;
+  };
   app_status_bar_enabled?: boolean;
   sidebar_fast_actions_enabled?: boolean;
   sidebar_new_task_style?: "simple" | "compact";

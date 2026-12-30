@@ -53,15 +53,23 @@ func filetimeToUint64(ft windows.Filetime) uint64 {
 	return (uint64(ft.HighDateTime) << 32) | uint64(ft.LowDateTime)
 }
 
-func (c *Collector) memoryPercent() (float64, error) {
+func readMemoryStatus() (memoryStatusEx, error) {
 	var status memoryStatusEx
 	status.Length = uint32(unsafe.Sizeof(status))
 	r1, _, e := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&status)))
 	if r1 == 0 {
-		return 0, fmt.Errorf("GlobalMemoryStatusEx: %w", e)
+		return status, fmt.Errorf("GlobalMemoryStatusEx: %w", e)
 	}
 	if status.TotalPhys == 0 {
-		return 0, errors.New("total physical memory is zero")
+		return status, errors.New("total physical memory is zero")
+	}
+	return status, nil
+}
+
+func (c *Collector) memoryPercent() (float64, error) {
+	status, err := readMemoryStatus()
+	if err != nil {
+		return 0, err
 	}
 	used := status.TotalPhys - status.AvailPhys
 	return float64(used) / float64(status.TotalPhys) * 100, nil

@@ -4,12 +4,18 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/kandev/kandev/internal/system/metrics"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
 type metricsInterestRecorder struct {
-	subs   []string
-	unsubs []string
+	subs    []string
+	unsubs  []string
+	history metrics.ResourceHistory
+}
+
+func (r *metricsInterestRecorder) HostHistory() metrics.ResourceHistory {
+	return r.history
 }
 
 func (r *metricsInterestRecorder) MetricsSubscribe(clientID string) {
@@ -110,6 +116,32 @@ func TestHandleSystemMetricsSubscribe(t *testing.T) {
 		}
 	default:
 		t.Fatal("expected subscribe response")
+	}
+}
+
+func TestHandleSystemMetricsSubscribeCarriesHostHistory(t *testing.T) {
+	h := newTestHub(t)
+	rec := &metricsInterestRecorder{history: metrics.ResourceHistory{
+		IntervalSeconds: 5,
+		Samples:         []metrics.HistorySample{{Time: 1000}},
+	}}
+	h.SetSystemMetricsInterestTracker(rec)
+	c := newTestClient("c1")
+	c.hub = h
+	registerTestClient(h, c)
+
+	msg, _ := ws.NewRequest("req-1", ws.ActionSystemMetricsSubscribe, map[string]any{})
+	c.handleMessage(msg)
+	response := nextControlMessage(t, c)
+	var payload struct {
+		Success bool                    `json:"success"`
+		History metrics.ResourceHistory `json:"history"`
+	}
+	if err := json.Unmarshal(response.Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !payload.Success || len(payload.History.Samples) != 1 || payload.History.IntervalSeconds != 5 {
+		t.Fatalf("subscribe payload = %#v, want host history", payload)
 	}
 }
 

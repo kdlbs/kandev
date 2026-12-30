@@ -440,6 +440,9 @@ func (s *Service) StartBackground(ctx context.Context) {
 			}
 		}
 	}
+	if s.Metrics != nil {
+		s.Metrics.StartBackground(ctx)
+	}
 }
 
 // StopBackground joins owned storage background workers.
@@ -464,6 +467,9 @@ func (s *Service) StopBackground() {
 	}
 	if s.StorageRuntime != nil {
 		s.StorageRuntime.Stop()
+	}
+	if s.Metrics != nil {
+		s.Metrics.StopBackground()
 	}
 }
 

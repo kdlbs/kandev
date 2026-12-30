@@ -462,6 +462,7 @@ export type BackendMessageMap = SessionBackendMessageMap &
   import("@/lib/types/http").WalkthroughBackendMessageMap &
   import("@/lib/types/review").ReviewBackendMessageMap &
   import("./plugins").PluginBackendMessageMap &
+  import("./session-resource-events").SessionResourceBackendMessageMap &
   import("./task-environment-events").TaskEnvironmentBackendMessageMap &
   import("./user-events").UserBackendMessageMap & {
     "prompts.changed": BackendMessage<"prompts.changed", Record<string, never>>;

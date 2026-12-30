@@ -237,7 +237,10 @@ func (m *Manager) hasVerifiedTurnProcessGroup(identity turnProcessGroupIdentity)
 }
 
 func (m *Manager) liveAgentProcessIdentity() *processidentity.Identity {
-	identity := m.AgentProcessIdentity()
+	return liveIdentity(m.AgentProcessIdentity())
+}
+
+func liveIdentity(identity *processidentity.Identity) *processidentity.Identity {
 	if identity == nil || identity.Validate() != nil {
 		return nil
 	}

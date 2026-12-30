@@ -156,5 +156,6 @@
   "workflows:branchLabel": "Technical term kept in English across localized developer tooling.",
   "workflows:gitRemoteLabel": "Technical term kept in English across localized developer tooling.",
   "workspaces:globalSecretScope": "Technical term kept in English across localized developer tooling.",
-  "workspaces:sourceLocal": "Technical term kept in English across localized developer tooling."
+  "workspaces:sourceLocal": "Technical term kept in English across localized developer tooling.",
+  "system:metricsLastMinutes": "Abbreviated unit, the same in French and Portuguese."
 }

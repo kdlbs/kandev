@@ -1,3 +1,4 @@
+/* eslint-disable max-lines, max-lines-per-function -- Core and plugin shortcut precedence matrix shares one hook fixture. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, cleanup, screen } from "@testing-library/react";
 import { createElement, useLayoutEffect, useRef, type ReactNode } from "react";
@@ -28,6 +29,7 @@ vi.mock("@/hooks/domains/plugins/use-plugins", () => ({
 }));
 
 import { usePluginShortcuts } from "./use-plugin-shortcuts";
+import { closeTaskManager, getTaskManagerDialogState } from "@/lib/state/task-manager-dialog";
 import { useIntegrationShortcuts } from "./use-integration-shortcuts";
 const mockNavigate = vi.fn();
 vi.mock("@/lib/routing/client-router", () => ({
@@ -533,6 +535,46 @@ describe("core vs plugin shortcut precedence", () => {
     expect(mockToggleAppSidebar).toHaveBeenCalledTimes(1);
     expect(pluginHandler).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-004.2
+  it("routes Task Manager collisions and frees moved or cleared combos without rewriting overrides", () => {
+    closeTaskManager();
+    mockItems = [
+      makePlugin({
+        ui: {
+          keybindings: [{ id: "history", default: "mod+shift+escape", description: "History" }],
+        },
+      }),
+    ];
+    const plugin = vi.fn();
+    pluginRegistry.forPlugin(PLUGIN_ID).registerKeybinding("history", plugin);
+    renderHook(
+      () => {
+        useAppShortcuts();
+        usePluginShortcuts();
+      },
+      { wrapper: commandRegistryWrapper },
+    );
+    const pressNative = () => pressKey("Escape", { ctrlKey: true, shiftKey: true });
+    const event = pressNative();
+    expect(getTaskManagerDialogState().open).toBe(true);
+    expect(plugin).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(true);
+    expect(mockOverrides).toEqual({});
+    closeTaskManager();
+
+    mockOverrides = { TASK_MANAGER: { key: "m", modifiers: { alt: true } } };
+    pressNative();
+    expect(plugin).toHaveBeenCalledTimes(1);
+    pressKey("m", { altKey: true });
+    expect(getTaskManagerDialogState().open).toBe(true);
+    closeTaskManager();
+
+    mockOverrides = { TASK_MANAGER: { key: "" } };
+    pressNative();
+    expect(plugin).toHaveBeenCalledTimes(2);
+    expect(getTaskManagerDialogState().open).toBe(false);
   });
 
   it("still fires the plugin handler for a plugin-only combo (no core shortcut match)", () => {

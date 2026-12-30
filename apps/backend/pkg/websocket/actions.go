@@ -210,6 +210,8 @@ const (
 	ActionRunUnsubscribe           = "run.unsubscribe"
 	ActionSystemMetricsSubscribe   = "system.metrics.subscribe"
 	ActionSystemMetricsUnsubscribe = "system.metrics.unsubscribe"
+	ActionSystemResourcesReplace   = "system.resources.replace"
+	ActionSystemResourcesList      = "system.resources.list"
 
 	// Message actions
 	ActionMessageAdd                 = "message.add"
@@ -339,6 +341,7 @@ const (
 	ActionExecutorPrepareProgress         = "executor.prepare.progress"
 	ActionExecutorPrepareCompleted        = "executor.prepare.completed"
 	ActionSystemMetricsUpdated            = "system.metrics.updated"
+	ActionSystemResourcesUpdated          = "system.resources.updated"
 	ActionUpdateAvailable                 = "system.update_available"
 	ActionAgentSubscriptionChanged        = "agent_subscription.changed"
 

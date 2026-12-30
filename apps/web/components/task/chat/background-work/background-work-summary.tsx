@@ -29,6 +29,7 @@ type RunningWorkSummaryProps = {
   touchTargets?: boolean;
   initialFocusWorkId?: string;
   commandWait?: CommandWait | null;
+  onOpenResources?: () => void;
 };
 
 const ACTION_BASE_CLASS =
@@ -43,6 +44,7 @@ export function RunningWorkSummary({
   touchTargets = false,
   initialFocusWorkId,
   commandWait,
+  onOpenResources,
 }: RunningWorkSummaryProps) {
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement>(null);
@@ -72,35 +74,14 @@ export function RunningWorkSummary({
       aria-label={t("task:backgroundJobs", { count: workloads.length })}
       className="flex min-h-0 min-w-0 flex-1 flex-col text-xs text-muted-foreground"
     >
-      <div
-        className={cn(
-          "flex shrink-0 items-center gap-1 border-b border-border/60",
-          touchTargets ? "px-3 py-1" : "py-1.5 pr-1.5 pl-3",
-        )}
-      >
-        <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">
-          {t("task:backgroundActivity")}
-        </span>
-        <button
-          type="button"
-          className={actionClass}
-          onClick={onOpenAll}
-          data-testid="background-work-view-all-button"
-        >
-          {t("task:viewAllBackgroundWork")} <IconArrowUpRight aria-hidden size={14} />
-        </button>
-        {showClose && onClose && (
-          <button
-            type="button"
-            className={actionClass}
-            onClick={onClose}
-            aria-label={t("task:backgroundWorkClose")}
-            data-testid="background-work-summary-close"
-          >
-            <IconX aria-hidden size={15} />
-          </button>
-        )}
-      </div>
+      <SummaryHeader
+        actionClass={actionClass}
+        touchTargets={touchTargets}
+        onOpenAll={onOpenAll}
+        onOpenResources={onOpenResources}
+        onClose={onClose}
+        showClose={showClose}
+      />
       <div
         ref={listRef}
         className={cn(
@@ -261,4 +242,63 @@ function describeRow(
     default:
       return { detail: durationBetween(work.started_at, now, t), icon: <GridSpinner /> };
   }
+}
+
+function SummaryHeader({
+  actionClass,
+  touchTargets,
+  onOpenAll,
+  onOpenResources,
+  onClose,
+  showClose,
+}: {
+  actionClass: string;
+  touchTargets: boolean;
+  onOpenAll: () => void;
+  onOpenResources?: () => void;
+  onClose?: () => void;
+  showClose: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-1 border-b border-border/60",
+        touchTargets ? "px-3 py-1" : "py-1.5 pr-1.5 pl-3",
+      )}
+    >
+      <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">
+        {t("task:backgroundActivity")}
+      </span>
+      <button
+        type="button"
+        className={actionClass}
+        onClick={onOpenAll}
+        data-testid="background-work-view-all-button"
+      >
+        {t("task:viewAllBackgroundWork")} <IconArrowUpRight aria-hidden size={14} />
+      </button>
+      {onOpenResources && (
+        <button
+          type="button"
+          className={actionClass}
+          onClick={onOpenResources}
+          data-testid="background-work-resources-button"
+        >
+          {t("task:backgroundResources")}
+        </button>
+      )}
+      {showClose && onClose && (
+        <button
+          type="button"
+          className={actionClass}
+          onClick={onClose}
+          aria-label={t("task:backgroundWorkClose")}
+          data-testid="background-work-summary-close"
+        >
+          <IconX aria-hidden size={15} />
+        </button>
+      )}
+    </div>
+  );
 }

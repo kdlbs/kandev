@@ -2,6 +2,8 @@ package metrics
 
 import "time"
 
+const SourceKindBackend = "backend"
+
 type Snapshot struct {
 	Timestamp        time.Time        `json:"timestamp"`
 	IntervalSeconds  int              `json:"interval_seconds"`

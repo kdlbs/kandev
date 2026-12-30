@@ -9,6 +9,7 @@ export const defaultSystemState: SystemSliceState = {
     updates: null,
     jobs: {},
     metrics: null,
+    resources: {},
     storage: {
       policy: null,
       overview: null,
@@ -59,6 +60,15 @@ export const createSystemSlice: SliceCreator<SystemSlice> = (set: ImmerSet) => (
   clearSystemMetricsSnapshot: () =>
     set((draft) => {
       draft.system.metrics = null;
+    }),
+  setSessionResourceFrame: (frame, receivedAt) =>
+    set((draft) => {
+      draft.system.resources[frame.session_id] = { frame, receivedAt };
+    }),
+  clearSessionResources: (sessionId) =>
+    set((draft) => {
+      if (sessionId === undefined) draft.system.resources = {};
+      else delete draft.system.resources[sessionId];
     }),
   setSystemStoragePolicy: (policy) =>
     set((draft) => {
