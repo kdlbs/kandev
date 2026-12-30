@@ -2,7 +2,7 @@
 id: "03-home"
 specification_version: 1
 title: "Quick Chat on empty Home"
-status: in_progress
+status: done
 wave: 3
 depends_on: ["02-kanban"]
 finishes_after: []
@@ -266,8 +266,8 @@ desktop and phone layouts.
   {
     "id": "send",
     "attempt": 1,
-    "revision": "c9d3a2b03fd9219d101046e980ac2ddc49da3af0",
-    "digest": "ffeba2dfdd0b3b005d7229bf7f9bb39f8352152cdc05797a3477bc519b7471e1",
+    "revision": "e5c6f26369e421bea11175fc4ca709786b748df6",
+    "digest": "2e9b5fe594e7194723accc820a46fb7e8dc579153982518a53718fc9a51d896c",
     "verdict": "pass",
     "observed": "Opening a recent conversation during an upload preserved the file. Leaving Home before the start response delivered one opening message and cleared the draft. Rejection restored desktop focus and kept the text and file. Retry after a lost response kept one session and one message.",
     "evidence": [
@@ -414,8 +414,8 @@ desktop and phone layouts.
   {
     "id": "connect",
     "attempt": 1,
-    "revision": "c9d3a2b03fd9219d101046e980ac2ddc49da3af0",
-    "digest": "ffeba2dfdd0b3b005d7229bf7f9bb39f8352152cdc05797a3477bc519b7471e1",
+    "revision": "e5c6f26369e421bea11175fc4ca709786b748df6",
+    "digest": "2e9b5fe594e7194723accc820a46fb7e8dc579153982518a53718fc9a51d896c",
     "verdict": "pass",
     "observed": "Agent loading, retry, restricted access, setup and return passed on desktop and phone. A viewer with no remaining workspace saw the creation route.",
     "evidence": [

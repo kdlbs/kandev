@@ -2,7 +2,7 @@
 id: "02-kanban"
 specification_version: 1
 title: "Kanban switch"
-status: in_progress
+status: done
 wave: 2
 depends_on: ["01-resolver"]
 finishes_after: []
@@ -386,8 +386,8 @@ The recovery replay checks the session response and task URL after retry.
   {
     "id": "save",
     "attempt": 1,
-    "revision": "c9d3a2b03fd9219d101046e980ac2ddc49da3af0",
-    "digest": "709d9ef841c24928e53172b1d548092cfcda73430b5a85a0544f867866bc733e",
+    "revision": "e5c6f26369e421bea11175fc4ca709786b748df6",
+    "digest": "3995d1f52e9e104586947682994bb45e982496f27960cc4d24115ab4bab716ae",
     "verdict": "pass",
     "observed": "Both projects saved the workspace preference and recovered from a conflict. An independent viewer read the value and could not change it.",
     "evidence": [
@@ -402,7 +402,9 @@ The recovery replay checks the session response and task URL after retry.
       "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-error-1440x900-light.png",
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-off-390x844-dark.png",
       "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-phone.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-error-390x844-dark.png"
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-error-390x844-dark.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/desktop-latest.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/merged-units.log"
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96",
@@ -416,7 +418,9 @@ The recovery replay checks the session response and task URL after retry.
       "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-error-1440x900-light.png": "5216028a809790b89ebd75c86b19e7393f5b4bf2d0cd9d8b3bed967a60515d16",
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-off-390x844-dark.png": "a21090b51b9e46b42ab83aa27bae81212a500d12df96ea835c4dae4cc4111c4c",
       "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-phone.png": "e60e3da4fd79593f0ac79ff1cec0a0e22d1e41beac9857fd549483b5861c5147",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-error-390x844-dark.png": "3395c6b5b29629555755214ac0032ebbb72240a06345c9aea05396aa688b77da"
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-error-390x844-dark.png": "3395c6b5b29629555755214ac0032ebbb72240a06345c9aea05396aa688b77da",
+      "/root/.cache/kdev-control/runs/blank-home/follow/desktop-latest.log": "b08a1cfa57fc720d4a38a1ecdfbbecdcc8c95693ebfe39037e4034fc1351e1a0",
+      "/root/.cache/kdev-control/runs/blank-home/follow/merged-units.log": "9cf4bb64d9efb29caab6c7bda0ecce86846495e9f9bc3e5ebf428326e6a27231"
     },
     "review": {
       "desktop/off": {
@@ -466,8 +470,8 @@ The recovery replay checks the session response and task URL after retry.
   {
     "id": "routes",
     "attempt": 1,
-    "revision": "c9d3a2b03fd9219d101046e980ac2ddc49da3af0",
-    "digest": "709d9ef841c24928e53172b1d548092cfcda73430b5a85a0544f867866bc733e",
+    "revision": "e5c6f26369e421bea11175fc4ca709786b748df6",
+    "digest": "3995d1f52e9e104586947682994bb45e982496f27960cc4d24115ab4bab716ae",
     "verdict": "pass",
     "observed": "Cold Home and in-app navigation omitted board data when disabled. The workspace picker and menu stayed reachable on desktop and phone.",
     "evidence": [
@@ -481,7 +485,9 @@ The recovery replay checks the session response and task URL after retry.
       "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/palette-1440x900-light.png",
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/home-off-390x844-light.png",
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--17953-ed-and-omit-board-boot-data-mobile-chrome/workspace-picker.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/menu-off-390x844-light.png"
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/menu-off-390x844-light.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/desktop-latest.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/merged-units.log"
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96",
@@ -494,7 +500,9 @@ The recovery replay checks the session response and task URL after retry.
       "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/palette-1440x900-light.png": "39dfd4cd6f63911a5e648ed7342027865dc97758b800e3e323265a571c766d03",
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/home-off-390x844-light.png": "942e016683131bce0845b8b9d592c60dd892f35ced224bd720e48a361a918ce5",
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--17953-ed-and-omit-board-boot-data-mobile-chrome/workspace-picker.png": "64725ec0d8f24ff5d73c71e3572f22bb82d259510f668b36c7669e510b742085",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/menu-off-390x844-light.png": "ab82d1fe9d52d5a31ed832d4749e48333d5b04d502e2ea7eff8901a31ec6bc20"
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/menu-off-390x844-light.png": "ab82d1fe9d52d5a31ed832d4749e48333d5b04d502e2ea7eff8901a31ec6bc20",
+      "/root/.cache/kdev-control/runs/blank-home/follow/desktop-latest.log": "b08a1cfa57fc720d4a38a1ecdfbbecdcc8c95693ebfe39037e4034fc1351e1a0",
+      "/root/.cache/kdev-control/runs/blank-home/follow/merged-units.log": "9cf4bb64d9efb29caab6c7bda0ecce86846495e9f9bc3e5ebf428326e6a27231"
     },
     "review": {
       "desktop/shell": {
@@ -559,8 +567,8 @@ The recovery replay checks the session response and task URL after retry.
   {
     "id": "detail",
     "attempt": 2,
-    "revision": "c9d3a2b03fd9219d101046e980ac2ddc49da3af0",
-    "digest": "709d9ef841c24928e53172b1d548092cfcda73430b5a85a0544f867866bc733e",
+    "revision": "e5c6f26369e421bea11175fc4ca709786b748df6",
+    "digest": "3995d1f52e9e104586947682994bb45e982496f27960cc4d24115ab4bab716ae",
     "verdict": "pass",
     "observed": "Both projects confirmed the session response, active chat, task path and session ID after recovery. Returning reached Home and enabling Kanban restored the listing.",
     "evidence": [
@@ -576,7 +584,9 @@ The recovery replay checks the session response and task URL after retry.
       "/root/.cache/kdev-control/runs/blank-home/follow/chromium-detail/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-detail2/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-detail.png",
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-detail2/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-return.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-detail2/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png"
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-detail2/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/desktop-latest.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/merged-units.log"
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96",
@@ -591,7 +601,9 @@ The recovery replay checks the session response and task URL after retry.
       "/root/.cache/kdev-control/runs/blank-home/follow/chromium-detail/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "71fcc398b04873572f2ee693681c40bca2f4035d9e6d952c2a2bee103de6090c",
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-detail2/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-detail.png": "7f4d2a2a06dc6b01df02f91a43b77be8f6155a8244fff9ff349d08543b695df5",
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-detail2/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-return.png": "f06070eb762dd67b88423bb6e900c66eca174cd59f0ae11d405cc8911d8fdc6b",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-detail2/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "e19a750c0e5bdfa05cff112a77b43b0df4fc57cc9689c3311d4a2ab60d136cc6"
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-detail2/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "e19a750c0e5bdfa05cff112a77b43b0df4fc57cc9689c3311d4a2ab60d136cc6",
+      "/root/.cache/kdev-control/runs/blank-home/follow/desktop-latest.log": "b08a1cfa57fc720d4a38a1ecdfbbecdcc8c95693ebfe39037e4034fc1351e1a0",
+      "/root/.cache/kdev-control/runs/blank-home/follow/merged-units.log": "9cf4bb64d9efb29caab6c7bda0ecce86846495e9f9bc3e5ebf428326e6a27231"
     },
     "review": {
       "desktop/task": {
@@ -642,8 +654,8 @@ The recovery replay checks the session response and task URL after retry.
   {
     "id": "history",
     "attempt": 1,
-    "revision": "c9d3a2b03fd9219d101046e980ac2ddc49da3af0",
-    "digest": "709d9ef841c24928e53172b1d548092cfcda73430b5a85a0544f867866bc733e",
+    "revision": "e5c6f26369e421bea11175fc4ca709786b748df6",
+    "digest": "3995d1f52e9e104586947682994bb45e982496f27960cc4d24115ab4bab716ae",
     "verdict": "pass",
     "observed": "Retained chats opened from the existing launcher after a reload on both form factors.",
     "evidence": [
@@ -653,7 +665,9 @@ The recovery replay checks the session response and task URL after retry.
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome.log",
       "/root/.cache/kdev-control/runs/blank-home/follow/auth.log",
       "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-55a42--Chats-on-Home-after-reload-chromium/quick-chat-history.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--9d02b--Chats-on-Home-after-reload-mobile-chrome/quick-chat-history.png"
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--9d02b--Chats-on-Home-after-reload-mobile-chrome/quick-chat-history.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/desktop-latest.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/merged-units.log"
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96",
@@ -662,7 +676,9 @@ The recovery replay checks the session response and task URL after retry.
       "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome.log": "1d0013b8ab98407ea590c0d6051ca1695d12d95e3360fb09adac720944fdfb88",
       "/root/.cache/kdev-control/runs/blank-home/follow/auth.log": "77ff270e340c2e590d251c0d63f8228c48af937be945428686c3c8ad736c5b68",
       "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-55a42--Chats-on-Home-after-reload-chromium/quick-chat-history.png": "47cf482398d984ead92db962d216258880692fdde4852f2df0c665bc0d6f7a77",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--9d02b--Chats-on-Home-after-reload-mobile-chrome/quick-chat-history.png": "edf2f0aa3fd851cb90b753b7d2e146da11245aad77ca54a2a552cf0dc7d82984"
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome/settings-mobile-workspace--9d02b--Chats-on-Home-after-reload-mobile-chrome/quick-chat-history.png": "edf2f0aa3fd851cb90b753b7d2e146da11245aad77ca54a2a552cf0dc7d82984",
+      "/root/.cache/kdev-control/runs/blank-home/follow/desktop-latest.log": "b08a1cfa57fc720d4a38a1ecdfbbecdcc8c95693ebfe39037e4034fc1351e1a0",
+      "/root/.cache/kdev-control/runs/blank-home/follow/merged-units.log": "9cf4bb64d9efb29caab6c7bda0ecce86846495e9f9bc3e5ebf428326e6a27231"
     },
     "review": {
       "desktop/history": {

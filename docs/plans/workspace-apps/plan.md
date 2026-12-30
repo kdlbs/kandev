@@ -153,8 +153,8 @@ focus recovery, translations, narrow overflow and independent state readback.
 ## Work orders
 
 - [x] [Task 01 · One Home resolver](task-01-resolver.md)
-- [ ] [Task 02 · Kanban switch](task-02-kanban.md)
-- [ ] [Task 03 · Quick Chat on empty Home](task-03-home.md)
+- [x] [Task 02 · Kanban switch](task-02-kanban.md)
+- [x] [Task 03 · Quick Chat on empty Home](task-03-home.md)
 - [ ] [Task 04 · Apps settings and discovery](task-04-settings.md)
 - [ ] [Task 05 · Office registration](task-05-office.md)
 
