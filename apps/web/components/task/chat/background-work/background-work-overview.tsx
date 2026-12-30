@@ -19,11 +19,13 @@ import {
   selectWorkloadsForTab,
   type BackgroundWorkTab,
 } from "@/lib/background-work/workload-views";
+import { workloadStartedAt } from "@/lib/background-work/timing";
 import { cn } from "@/lib/utils";
 
 const TOUCH_TARGET_CLASS = "min-h-11 min-w-11";
 import { workloadKindLabelKey } from "./presentation";
 import { WorkloadStateBadge } from "./workload-state-badge";
+import { WorkloadStartTime } from "./workload-timing";
 
 export type BackgroundWorkOverviewProps = {
   workloads: WorkloadRunObservation[];
@@ -420,9 +422,10 @@ export function WorkloadCard({
               aria-hidden="true"
             />
           </span>
-          {(title || outputNotice) && (
+          {(title || outputNotice || workloadStartedAt(workload) !== null) && (
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-[11px] text-muted-foreground">
               {title && <span className="max-w-full truncate">{kindLabel}</span>}
+              <WorkloadStartTime workload={workload} />
               {outputNotice && <span>{outputNotice}</span>}
             </span>
           )}

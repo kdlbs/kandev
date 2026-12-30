@@ -3,6 +3,7 @@ package testharness
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -30,6 +31,8 @@ type recordBackgroundWorkRequest struct {
 	ExitCode     *int                          `json:"exit_code"`
 	Output       string                        `json:"output"`
 	Capabilities *streams.WorkloadCapabilities `json:"capabilities"`
+	StartedAt    *time.Time                    `json:"started_at"`
+	FinishedAt   *time.Time                    `json:"finished_at"`
 	Revision     int64                         `json:"revision"`
 }
 
@@ -62,16 +65,18 @@ func recordBackgroundWorkHandler(
 		}
 
 		obs := streams.WorkloadRunObservation{
-			SessionID: req.SessionID,
-			WorkID:    req.WorkID,
-			RunID:     req.RunID,
-			Kind:      streams.NormalizeWorkloadKind(req.Kind),
-			Title:     req.Title,
-			Command:   req.Command,
-			State:     streams.RunState(req.State),
-			ExitCode:  req.ExitCode,
-			Output:    req.Output,
-			Revision:  req.Revision,
+			SessionID:  req.SessionID,
+			WorkID:     req.WorkID,
+			RunID:      req.RunID,
+			Kind:       streams.NormalizeWorkloadKind(req.Kind),
+			Title:      req.Title,
+			Command:    req.Command,
+			State:      streams.RunState(req.State),
+			ExitCode:   req.ExitCode,
+			Output:     req.Output,
+			StartedAt:  req.StartedAt,
+			FinishedAt: req.FinishedAt,
+			Revision:   req.Revision,
 		}
 		if req.Capabilities != nil {
 			obs.Capabilities = *req.Capabilities

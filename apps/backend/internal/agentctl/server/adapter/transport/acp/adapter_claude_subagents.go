@@ -341,7 +341,8 @@ func (a *Adapter) completeClaudeSubagentSettlementsLocked(
 // claudeSubagentSettlementObservation builds the typed terminal observation for
 // an async subagent whose launching prompt ended. The normalized payload stays
 // unchanged so the settlement remains presentation-only for in-memory turn
-// activity.
+// activity. Claude does not report when each subagent ended, so the observation
+// carries no finish time.
 func (a *Adapter) claudeSubagentSettlementObservation(
 	sessionID string,
 	record *claudeSubagentRecord,
@@ -349,7 +350,6 @@ func (a *Adapter) claudeSubagentSettlementObservation(
 	if record == nil || record.payload == nil || record.payload.SubagentTask() == nil {
 		return nil
 	}
-	finishedAt := time.Now().UTC()
 	observation := &streams.WorkloadRunObservation{
 		SessionID:    sessionID,
 		WorkID:       record.toolCallID,
@@ -358,7 +358,6 @@ func (a *Adapter) claudeSubagentSettlementObservation(
 		State:        streams.RunStateCompleted,
 		ParentWorkID: a.toolCallParents[record.toolCallID],
 		SourceCallID: record.toolCallID,
-		FinishedAt:   &finishedAt,
 	}
 	if background := record.payload.BackgroundWork(); background != nil {
 		observation.RunID = background.RunID

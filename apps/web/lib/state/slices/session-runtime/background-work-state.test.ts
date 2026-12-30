@@ -246,3 +246,51 @@ describe("background workload capability declarations", () => {
     expect(canRunWorkloadAction(workload, "stop")).toBe(false);
   });
 });
+
+// @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.4, AC-AGENTS-BACKGROUND-WORK-TIMING-001.5
+describe("background workload run times", () => {
+  const STARTED_AT = "2026-12-01T09:00:00Z";
+  const FINISHED_AT = "2026-12-01T09:03:05Z";
+
+  function applyUpdate(
+    stored: Partial<WorkloadRunObservation>,
+    ...updates: Partial<WorkloadRunObservation>[]
+  ) {
+    const store = makeStore();
+    store.getState().setBackgroundWorkloads(SESSION_ID, [observation(stored)]);
+    updates.forEach((update, index) =>
+      store
+        .getState()
+        .updateBackgroundWorkload(SESSION_ID, observation({ ...update, revision: index + 2 })),
+    );
+    return store.getState().backgroundWork.workloadsBySessionId[SESSION_ID]![0]!;
+  }
+
+  it("keeps the start when a same-run update or the first run ID omits it", () => {
+    const started = { started_at: STARTED_AT };
+    expect(applyUpdate({ ...started, run_id: "run-1" }, { run_id: "run-1" }).started_at).toBe(
+      STARTED_AT,
+    );
+    expect(applyUpdate(started, { run_id: "run-1" }).started_at).toBe(STARTED_AT);
+  });
+
+  it("clears both times when a replacement run omits them", () => {
+    const workload = applyUpdate(
+      { run_id: "run-1", state: "unknown", started_at: STARTED_AT, finished_at: FINISHED_AT },
+      { run_id: "run-2" },
+    );
+    expect(workload.run_id).toBe("run-2");
+    expect(workload.started_at).toBeUndefined();
+    expect(workload.finished_at).toBeUndefined();
+  });
+
+  it("clears the settlement time when a late outcome has no finish", () => {
+    const workload = applyUpdate(
+      { state: "ended", started_at: STARTED_AT, finished_at: FINISHED_AT },
+      { state: "completed" },
+    );
+    expect(workload.state).toBe("completed");
+    expect(workload.started_at).toBe(STARTED_AT);
+    expect(workload.finished_at).toBeUndefined();
+  });
+});

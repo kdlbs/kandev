@@ -475,7 +475,7 @@ func TestClaudeSubagentKeepsStableToolCallWorkIDAcrossAsyncAndForegroundLifecycl
 	})
 }
 
-// @covers AC-AGENTS-BACKGROUND-WORK-002.2, AC-AGENTS-BACKGROUND-WORK-002.5, AC-AGENTS-SUBAGENT-LIFECYCLE-003.6, AC-AGENTS-SUBAGENT-LIFECYCLE-003.7
+// @covers AC-AGENTS-BACKGROUND-WORK-002.2, AC-AGENTS-BACKGROUND-WORK-002.5, AC-AGENTS-SUBAGENT-LIFECYCLE-003.6, AC-AGENTS-SUBAGENT-LIFECYCLE-003.7, AC-AGENTS-BACKGROUND-WORK-TIMING-001.4
 func TestClaudeSubagentSettlementEmitsTerminalBackgroundWorkOnce(t *testing.T) {
 	adapter := newClaudeSubagentTestAdapter(t)
 	payload := startClaudeAsyncSubagent(t, adapter, "session-1", "task-1", "agent-123", "", false, 7)
@@ -492,8 +492,8 @@ func TestClaudeSubagentSettlementEmitsTerminalBackgroundWorkOnce(t *testing.T) {
 		t.Fatalf("observation identity = %+v, want the launch tool call id", observation)
 	}
 	if observation.Kind != streams.WorkloadKindSubagent || observation.State != streams.RunStateCompleted ||
-		observation.FinishedAt == nil || observation.Title != "Resume a child" {
-		t.Fatalf("observation = %+v, want a completed subagent with title and finish time", observation)
+		observation.FinishedAt != nil || observation.Title != "Resume a child" {
+		t.Fatalf("observation = %+v, want a completed subagent with title and no finish time", observation)
 	}
 	if observation.Capabilities.Discovery == "" {
 		t.Fatal("terminal observation lost the workload capability declaration")

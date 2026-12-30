@@ -77,6 +77,12 @@ func (runContext backgroundWorkRunContext) isNewRun(runID string) bool {
 	return runID != "" && runID != runContext.currentRunID && !runContext.incomingKnown
 }
 
+// replacesKnownRun excludes the first run ID of a workload recorded without
+// one, which identifies the run already observed.
+func (runContext backgroundWorkRunContext) replacesKnownRun(runID string) bool {
+	return runContext.currentRunID != "" && runContext.isNewRun(runID)
+}
+
 func (runContext backgroundWorkRunContext) isStaleRun(runID string) bool {
 	return runID != "" && runID != runContext.currentRunID && runContext.incomingKnown
 }
@@ -131,11 +137,14 @@ func applyWorkloadOutputBounds(work *models.BackgroundWorkload, obsOutput string
 // observation. A launch fills missing history and preserves stronger live or
 // terminal state. An explicit Unknown withdraws an open run's liveness.
 // Current live evidence establishes its own run. A terminal observation may
-// refine an existing terminal outcome but never replaces a live sibling.
+// refine an existing terminal outcome but never replaces a live sibling. The
+// stored start belongs to the current run, so a run that replaces an open one
+// brings its own.
 func applyWorkloadObservationPrecedence(
 	work *models.BackgroundWorkload,
 	existing *models.BackgroundWorkload,
 	obs streams.WorkloadRunObservation,
+	replacesRun bool,
 ) {
 	if existing == nil {
 		if work.Revision == 0 {
@@ -143,19 +152,21 @@ func applyWorkloadObservationPrecedence(
 		}
 		return
 	}
-	if existing.StartedAt != nil {
+	existingState := streams.RunState(existing.State)
+	work.ReplaceStart = replacesRun && !existingState.IsTerminal()
+	if existing.StartedAt != nil && !work.ReplaceStart {
 		work.StartedAt = existing.StartedAt
 	}
-	if existing.FinishedAt != nil {
-		work.FinishedAt = existing.FinishedAt
-	}
-	if streams.RunState(existing.State).IsTerminal() {
+	if existingState.IsTerminal() {
+		work.FinishedAt = terminalWorkloadFinish(existing, obs)
 		if !obs.State.IsTerminal() {
 			work.State = existing.State
 			work.ExitCode = existing.ExitCode
-			work.FinishedAt = existing.FinishedAt
 		}
 		return
+	}
+	if existing.FinishedAt != nil {
+		work.FinishedAt = existing.FinishedAt
 	}
 	switch {
 	case obs.LaunchOnly:
@@ -173,6 +184,21 @@ func applyWorkloadObservationPrecedence(
 	default:
 		work.State = string(obs.State)
 	}
+}
+
+// terminalWorkloadFinish keeps the finish recorded when the workload ended. An
+// outcome learned after settlement has none: the settlement time is only when
+// Kandev noticed the end, and the late report does not say when the job ended.
+func terminalWorkloadFinish(
+	existing *models.BackgroundWorkload,
+	obs streams.WorkloadRunObservation,
+) *time.Time {
+	lateOutcome := streams.RunState(existing.State) == streams.RunStateEnded &&
+		obs.State.IsTerminal() && obs.State != streams.RunStateEnded
+	if lateOutcome {
+		return nil
+	}
+	return existing.FinishedAt
 }
 
 func applyWorkloadRevision(
@@ -205,6 +231,7 @@ func backgroundWorkloadDataChanged(before, after *models.BackgroundWorkload) boo
 	a.UpdatedAt, b.UpdatedAt = time.Time{}, time.Time{}
 	a.RunID, b.RunID = "", ""
 	a.ClearCommand, b.ClearCommand = false, false
+	a.ReplaceStart, b.ReplaceStart = false, false
 	return !reflect.DeepEqual(a, b)
 }
 
@@ -288,6 +315,7 @@ func (s *Service) buildBackgroundWorkloadModel(
 		work := *existing
 		work.RunID = runContext.currentRunID
 		work.ClearCommand = false
+		work.ReplaceStart = false
 		return &work
 	}
 
@@ -376,7 +404,7 @@ func (s *Service) buildBackgroundWorkloadModel(
 	}
 	preserveTerminalShellObservation(work, existing, obs)
 
-	applyWorkloadObservationPrecedence(work, existing, obs)
+	applyWorkloadObservationPrecedence(work, existing, obs, runContext.replacesKnownRun(obs.RunID))
 	applyWorkloadRevision(work, existing, obs)
 	if existing != nil {
 		work.CreatedAt = existing.CreatedAt
@@ -796,8 +824,8 @@ func (s *Service) applyReplayShellExit(ctx context.Context, job *models.Backgrou
 			return nil, nil
 		}
 		next := *job
-		now := time.Now().UTC()
-		next.State, next.ExitCode, next.FinishedAt = string(exit.State), exit.ExitCode, &now
+		// Replay reports the outcome but not when the shell exited.
+		next.State, next.ExitCode, next.FinishedAt = string(exit.State), exit.ExitCode, nil
 		next.Revision++
 		saved, _, err := s.backgroundWork.CompareAndSwapBackgroundWorkloadAndRun(ctx, &next, nil, &job.Revision)
 		if err == nil {

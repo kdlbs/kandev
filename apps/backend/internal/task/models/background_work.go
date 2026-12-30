@@ -44,6 +44,9 @@ type BackgroundWorkload struct {
 	Revision        int64      `json:"revision" db:"revision"`
 	CreatedAt       time.Time  `json:"created_at" db:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at" db:"updated_at"`
+	// ReplaceStart writes StartedAt as given, including nil, because a new run
+	// replaced the stored one. Other writes keep the first stored start.
+	ReplaceStart bool `json:"-" db:"-"`
 }
 
 // BackgroundRun tracks an individual execution run of a workload.

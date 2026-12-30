@@ -11,8 +11,10 @@ import { expectPausedOutputStaysInPlace } from "./background-work-paused-output.
 import { expectNewestOutputAfterTabReturn } from "./background-work-output-following.helpers";
 import { expectLiveJobSurvivesSnapshot } from "./background-work-snapshot.helpers";
 import {
+  expectStartTime,
   measureCommandActions,
   moveWorkloadPanelToRightDock,
+  readElapsedSeconds,
 } from "./background-work-viewer-helpers";
 
 test("a live background job survives an older empty snapshot", async ({
@@ -57,6 +59,8 @@ async function seedWorkloads(
     state: string;
     exit_code?: number;
     output?: string;
+    started_at?: string;
+    finished_at?: string;
   }>,
   ws?: WsWatcher,
 ) {
@@ -71,6 +75,8 @@ async function seedWorkloads(
       state: row.state,
       exit_code: row.exit_code,
       output: row.output,
+      started_at: row.started_at,
+      finished_at: row.finished_at,
       revision: 10,
     });
     await update;
@@ -663,6 +669,136 @@ test.describe("Background work viewer", () => {
     } finally {
       releaseSnapshot();
     }
+  });
+
+  // @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.1, AC-AGENTS-BACKGROUND-WORK-TIMING-001.2
+  // @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.3, AC-AGENTS-BACKGROUND-WORK-TIMING-001.4
+  test("shows when jobs started and how long they ran", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Background work timing",
+      seedData.agentProfileId,
+      {
+        description: "background work timing",
+        repository_ids: [seedData.repositoryId],
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+      },
+    );
+    const ws = watchWs(testPage);
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    const sessionId = await firstSessionId(apiClient, task.id);
+    const endedId = "bg-ended";
+    const runningStart = new Date(Date.now() - 134_000).toISOString();
+    const finishedStart = "2026-12-01T09:00:00Z";
+    const finishedAt = "2026-12-01T09:03:05Z";
+    await seedWorkloads(
+      apiClient,
+      sessionId,
+      [
+        {
+          work_id: RUNNING_ID,
+          title: "Watch the build",
+          state: "running",
+          output: Array.from({ length: 200 }, (_, index) => `line ${index}`).join("\n"),
+          started_at: runningStart,
+        },
+        {
+          work_id: COMPLETED_ID,
+          title: "Finished job",
+          state: "completed",
+          exit_code: 0,
+          started_at: finishedStart,
+          finished_at: finishedAt,
+        },
+        {
+          work_id: endedId,
+          title: "Ended job",
+          state: "ended",
+          started_at: finishedStart,
+          finished_at: finishedAt,
+        },
+        { work_id: UNKNOWN_ID, title: "Unknown poller", state: "unknown" },
+      ],
+      ws,
+    );
+
+    const card = (workId: string) => testPage.getByTestId(`background-workload-card-${workId}`);
+    const openJob = async (tab: "active" | "history", workId: string) => {
+      await openBackgroundWorkFromPanelMenu(testPage);
+      await testPage.getByTestId(`background-work-tab-${tab}`).click();
+      await card(workId).getByRole("button").click();
+      const detail = testPage.getByTestId(`background-work-detail-${workId}`);
+      await expect(detail).toBeVisible();
+      return detail;
+    };
+
+    await openBackgroundWorkFromPanelMenu(testPage);
+    await expectStartTime(card(RUNNING_ID), runningStart);
+    await prCapture.screenshot("background-work-timing-active-rows", {
+      caption: "Active job rows show when each job started",
+    });
+    await testPage.getByTestId("background-work-tab-history").click();
+    await expectStartTime(card(COMPLETED_ID), finishedStart);
+    await expectStartTime(card(endedId), finishedStart);
+    await expect(card(UNKNOWN_ID)).toBeVisible();
+    await expect(card(UNKNOWN_ID).getByTestId("background-work-started-at")).toHaveCount(0);
+    await prCapture.screenshot("background-work-timing-history-rows", {
+      caption: "History rows show the start and omit it when it is unknown",
+    });
+
+    const running = await openJob("active", RUNNING_ID);
+    await expectStartTime(running, runningStart);
+    const output = running.getByTestId("background-work-detail-scroll");
+    const scrolled = await output.evaluate((element) => {
+      element.scrollTop = Math.floor((element.scrollHeight - element.clientHeight) / 2);
+      return element.scrollTop;
+    });
+    expect(scrolled).toBeGreaterThan(0);
+    const elapsed = await readElapsedSeconds(running);
+    expect(elapsed).toBeGreaterThanOrEqual(134);
+    await expect.poll(() => readElapsedSeconds(running)).toBeGreaterThan(elapsed + 1);
+    expect(await output.evaluate((element) => element.scrollTop)).toBe(scrolled);
+    // Assistive technology must not announce every tick.
+    await expect(
+      running
+        .getByTestId("background-work-timing")
+        .locator("xpath=ancestor-or-self::*[@aria-live or @role='status' or @role='timer']"),
+    ).toHaveCount(0);
+    await prCapture.screenshot("background-work-timing-running-detail", {
+      caption: "A running job shows its start and live elapsed time",
+    });
+
+    const unknown = await openJob("history", UNKNOWN_ID);
+    await expect(unknown.getByTestId("background-work-timing")).toHaveCount(0);
+
+    const expectFinishedDetails = async () => {
+      const ended = await openJob("history", endedId);
+      await expectStartTime(ended, finishedStart);
+      await expect(ended.getByTestId("background-work-timing")).not.toContainText(
+        /Elapsed|Duration/,
+      );
+      const completed = await openJob("history", COMPLETED_ID);
+      await expectStartTime(completed, finishedStart);
+      await expect(completed.getByTestId("background-work-duration")).toHaveText("Duration 3m 5s");
+    };
+    await expectFinishedDetails();
+    await prCapture.screenshot("background-work-timing-completed-detail", {
+      caption: "A completed job shows its start and fixed duration",
+    });
+
+    // The open job tab, not the chat, is the one restored in front.
+    await testPage.reload();
+    await expect(testPage.getByTestId(`background-work-detail-${COMPLETED_ID}`)).toBeVisible();
+    await expectFinishedDetails();
   });
 
   test("independent entry reaches history without a chip and contains long commands", async ({

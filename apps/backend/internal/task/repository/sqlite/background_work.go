@@ -432,7 +432,7 @@ func upsertBackgroundWorkloadTx(
 			output = excluded.output,
 			output_truncated = excluded.output_truncated,
 			output_offset = excluded.output_offset,
-			started_at = COALESCE(task_session_background_work.started_at, excluded.started_at),
+			started_at = CASE WHEN ? THEN excluded.started_at ELSE COALESCE(task_session_background_work.started_at, excluded.started_at) END,
 			finished_at = CASE WHEN task_session_background_work.state IN (?) AND excluded.state NOT IN (?)
   THEN task_session_background_work.finished_at ELSE excluded.finished_at END,
 			revision = excluded.revision,
@@ -447,6 +447,7 @@ func upsertBackgroundWorkloadTx(
 		workload.ClearCommand,
 		streams.TerminalRunStates, streams.TerminalRunStates,
 		streams.TerminalRunStates, streams.TerminalRunStates,
+		workload.ReplaceStart,
 		streams.TerminalRunStates, streams.TerminalRunStates,
 	)
 	if err != nil {

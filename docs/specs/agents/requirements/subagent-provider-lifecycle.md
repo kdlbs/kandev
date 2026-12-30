@@ -95,9 +95,11 @@ final report, using only evidence available on the existing tool-call frames.
 - **AC-AGENTS-SUBAGENT-LIFECYCLE-003.7:** Each Claude subagent tool call shall retain one
   stable durable workload identity across launch, incremental updates, and completion.
   When a prompt ends normally without transferring ownership to a successor, async subagents
-  started by that prompt shall settle their durable background-work row to `completed` with
-  a completion timestamp; transferred, cancelled, or failed prompts and resumed-card
-  presentation updates shall not prematurely settle or reopen those workloads.
+  started by that prompt shall settle their durable background-work row to `completed`
+  without a completion timestamp, because Claude does not report when each one finished.
+  Foreground subagents shall keep the finish observed when they complete. Transferred,
+  cancelled, or failed prompts and resumed-card presentation updates shall not prematurely
+  settle or reopen those workloads.
 
 ### REQ-AGENTS-SUBAGENT-LIFECYCLE-004: Control operation labels
 

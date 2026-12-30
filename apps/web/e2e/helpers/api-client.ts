@@ -2013,6 +2013,8 @@ export class ApiClient {
       exit_code?: number;
       output?: string;
       capabilities?: WorkloadCapabilities;
+      started_at?: string;
+      finished_at?: string;
       revision?: number;
     },
   ): Promise<void> {

@@ -87,7 +87,7 @@ test.describe("Subagent row and details", () => {
     expect(sessionId).toBeTruthy();
     if (!sessionId) throw new Error("agent task did not return a session id");
     await waitForPersistedSubagentMetrics(apiClient, sessionId);
-    await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
+    await expectSingleCompletedSubagentWorkload(apiClient, sessionId, "foreground");
 
     // One one-line row renders, not the generic tool_call row or a duplicate.
     const rows = session.activeChat().locator('[data-testid="subagent-row"]');
@@ -182,7 +182,7 @@ test.describe("Subagent row and details", () => {
     const row = rows.first();
     await expect(row).toBeVisible();
     await expect(row).toHaveAttribute("data-state", "completed");
-    const workload = await readSingleCompletedSubagentWorkload(apiClient, sessionId);
+    const workload = await readSingleCompletedSubagentWorkload(apiClient, sessionId, "async");
     await expectNoBackgroundJobsChip(testPage);
 
     await testPage.reload();

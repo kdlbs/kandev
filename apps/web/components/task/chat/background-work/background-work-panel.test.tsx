@@ -245,6 +245,26 @@ describe("BackgroundWorkPanel detail actions", () => {
   });
 });
 
+// @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.2, AC-AGENTS-BACKGROUND-WORK-TIMING-001.3
+describe("BackgroundWorkPanel detail timing", () => {
+  beforeEach(resetPanelTestState);
+  afterEach(() => void vi.useRealTimers());
+  afterEach(cleanup);
+
+  it.each([
+    ["waiting", "Elapsed 2m 14s", "Elapsed 2m 16s"],
+    ["completed", "Duration 1m 5s", "Duration 1m 5s"],
+  ] as const)("advances only active timing: %s", (state, before, after) => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-01T11:02:14Z") });
+    const times = { started_at: "2026-12-01T11:00:00Z", finished_at: "2026-12-01T11:01:05Z" };
+    mockWorkloads = [workload({ state, ...times })];
+    render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
+    expect(screen.getByTestId("background-work-timing").textContent).toContain(before);
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(screen.getByTestId("background-work-timing").textContent).toContain(after);
+  });
+});
+
 describe("BackgroundWorkPanel detail input and failures", () => {
   beforeEach(resetPanelTestState);
   afterEach(cleanup);

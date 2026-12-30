@@ -3,7 +3,6 @@ package orchestrator
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -161,7 +160,7 @@ func TestClaudeSubagentDurableProjectionSingleRowAndSettlement(t *testing.T) {
 			claudeSubagentProjectionObservation(sessionID, toolCallID))
 		settled := requireClaudeSubagentRow(t, repo, sessionID, toolCallID)
 		require.Equal(t, string(streams.RunStateCompleted), settled.State)
-		require.NotNil(t, settled.FinishedAt)
+		require.Nil(t, settled.FinishedAt)
 		require.Greater(t, settled.Revision, running.Revision)
 		require.Equal(t, 1, svc.ActiveSubagentCount(sessionID),
 			"settlement must not mutate in-memory turn activity")
@@ -173,7 +172,7 @@ func TestClaudeSubagentDurableProjectionSingleRowAndSettlement(t *testing.T) {
 
 		resent := requireClaudeSubagentRow(t, repo, sessionID, toolCallID)
 		require.Equal(t, settled.Revision, resent.Revision, "resume and re-settlement must not rewrite the row")
-		require.Equal(t, settled.FinishedAt, resent.FinishedAt)
+		require.Nil(t, resent.FinishedAt)
 		rows, err := repo.ListBackgroundWorkloadsBySession(context.Background(), sessionID)
 		require.NoError(t, err)
 		require.Len(t, rows, 1, "the async lifecycle must keep exactly one durable row")
@@ -213,7 +212,7 @@ func TestClaudeSubagentDurableProjectionSingleRowAndSettlement(t *testing.T) {
 		first := requireClaudeSubagentRow(t, repo, sessionID, "toolu_first")
 		second := requireClaudeSubagentRow(t, repo, sessionID, "toolu_second")
 		require.Equal(t, string(streams.RunStateCompleted), first.State)
-		require.NotNil(t, first.FinishedAt)
+		require.Nil(t, first.FinishedAt)
 		require.Equal(t, string(streams.RunStateRunning), second.State)
 		require.Nil(t, second.FinishedAt)
 	})
@@ -275,7 +274,6 @@ func claudeForegroundSubagentProjectionPayload(toolCallID, agentID string) *stre
 }
 
 func claudeSubagentProjectionObservation(sessionID, toolCallID string) *streams.WorkloadRunObservation {
-	finishedAt := time.Now().UTC()
 	return &streams.WorkloadRunObservation{
 		SessionID:    sessionID,
 		WorkID:       toolCallID,
@@ -283,7 +281,6 @@ func claudeSubagentProjectionObservation(sessionID, toolCallID string) *streams.
 		Title:        "Review changes",
 		State:        streams.RunStateCompleted,
 		SourceCallID: toolCallID,
-		FinishedAt:   &finishedAt,
 		Capabilities: streams.InspectionOnlyWorkloadCapabilities(),
 	}
 }

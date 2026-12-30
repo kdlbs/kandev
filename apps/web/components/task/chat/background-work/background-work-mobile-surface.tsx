@@ -25,6 +25,7 @@ import {
   workloadOutputUnavailableKey,
 } from "./presentation";
 import { WorkloadStateBadge } from "./workload-state-badge";
+import { WorkloadTiming } from "./workload-timing";
 
 function focusWorkloadRow(overview: HTMLElement | null, workId?: string) {
   requestAnimationFrame(() => {
@@ -276,6 +277,7 @@ function MobileWorkloadDetailHeader({
         <span className="min-w-0 truncate text-[10px] text-muted-foreground">
           {t(workloadKindLabelKey(workload.kind))}
         </span>
+        <WorkloadTiming workload={workload} className="basis-full" />
         <MobileWorkloadActions
           workload={workload}
           actionsEnabled={actionsEnabled}

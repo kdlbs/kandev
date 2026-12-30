@@ -101,7 +101,12 @@ func (a *Adapter) trackCopilotShellLocked(
 			return nil, false
 		}
 		delete(a.copilotShells, key)
-		return launch.settle(sessionID, result), false
+		settlement := launch.settle(sessionID, result)
+		if result.phase == copilotShellExited {
+			// The shell can have exited long before this result was read.
+			settlement.BackgroundWork.FinishedAt = nil
+		}
+		return settlement, false
 	}
 	if historical || payload == nil || payload.ShellExec() == nil || payload.ShellExec().Command == "" {
 		return nil, false

@@ -44,7 +44,7 @@ func (s *Service) handleBackgroundWorkUpdatedEvent(ctx context.Context, payload 
 		}
 	}
 	s.stampBackgroundWorkSourceEvidence(payload, &obs)
-	published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, sessionID)
+	published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload)
 	if changed && obs.CommandWait != "" {
 		s.refreshCommands(ctx, sessionID, "event")
 	}
@@ -80,6 +80,15 @@ func (s *Service) stampBackgroundWorkSourceEvidence(
 	obs.SourceVerified = obs.Capabilities.HasDeclaration()
 }
 
+// backgroundWorkEventTime is when the event happened as far as Kandev knows. An
+// event replayed during recovery keeps the time at which it was recorded.
+func backgroundWorkEventTime(payload *runtime.AgentStreamEventPayload) time.Time {
+	if payload.Data.RecoveredActivityAt != nil {
+		return payload.Data.RecoveredActivityAt.UTC()
+	}
+	return time.Now().UTC()
+}
+
 // recordBackgroundWorkObservation persists one observation and returns the
 // projection to publish. Observers that can report the committed row let the
 // publication carry its durable revision, output, and exit status; providers'
@@ -87,10 +96,11 @@ func (s *Service) stampBackgroundWorkSourceEvidence(
 func (s *Service) recordBackgroundWorkObservation(
 	ctx context.Context,
 	obs streams.WorkloadRunObservation,
-	taskID, sessionID string,
+	payload *runtime.AgentStreamEventPayload,
 ) (streams.WorkloadRunObservation, bool) {
+	taskID, sessionID := payload.TaskID, payload.SessionID
 	if obs.StartedAt == nil && streams.WorkloadActionableState(obs.State) {
-		startedAt := time.Now().UTC()
+		startedAt := backgroundWorkEventTime(payload)
 		obs.StartedAt = &startedAt
 	}
 	if s.backgroundWorkObserver == nil {
@@ -218,7 +228,7 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 		obs.Capabilities = *bw.Capabilities
 	}
 	if state.IsTerminal() {
-		finishedAt := time.Now().UTC()
+		finishedAt := backgroundWorkEventTime(payload)
 		obs.FinishedAt = &finishedAt
 	}
 	return obs
@@ -350,7 +360,7 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayloadWithOrigin(
 	s.stampBackgroundWorkSourceEvidence(payload, &obs)
 
 	if s.backgroundWorkObserver != nil {
-		published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload.TaskID, payload.SessionID)
+		published, changed := s.recordBackgroundWorkObservation(ctx, obs, payload)
 		if s.eventBus != nil && changed {
 			subject := events.BuildBackgroundWorkUpdatedSubject(payload.SessionID)
 			_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &published))

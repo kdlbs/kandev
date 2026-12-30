@@ -864,6 +864,14 @@ Background Work stays reachable when no jobs are running. On desktop, open it fr
 appears in History with its actual **Unknown** status and never implies
 completion. Unknown work can return to Active when new evidence arrives.
 
+Each row shows when its job started, in your language and time zone. The job's
+detail view adds the elapsed time while the job is running or waiting, and the
+total duration once it completes, fails, or is interrupted. Kandev leaves out a
+time it does not know. For example, an **Ended** or **Unknown** job shows only its
+start, and so does a job whose result Kandev learned only after a restart. In the
+Agents views, a Claude background subagent shows no final time because Claude does
+not report when each one finishes.
+
 Background Work is available in all managed sessions. Each provider determines
 which jobs and controls are available. Observation-only jobs have no controls.
 The Claude background prompt handoff experiment remains independent.

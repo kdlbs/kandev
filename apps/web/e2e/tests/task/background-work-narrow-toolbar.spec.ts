@@ -89,6 +89,7 @@ async function openLocalizedNarrowDetail({
     command: COMMAND,
     state: "running",
     output: "Review Portuguese output",
+    started_at: new Date(Date.now() - (2 * 3600 + 14 * 60) * 1000).toISOString(),
     capabilities: {
       discovery: "snapshot",
       output: "stream",
@@ -96,6 +97,7 @@ async function openLocalizedNarrowDetail({
       parentage: false,
       reasoning_summary: false,
       attributable_usage: false,
+      actions: { stop: { supported: true, available: true } },
     },
     revision: 10,
   });
@@ -135,6 +137,8 @@ async function measureOutputActions(detail: Locator) {
       width: pane.width,
       innerWidth: toolbar.clientWidth,
       contentWidth: toolbar.scrollWidth,
+      timing: describe("background-work-timing"),
+      stop: describe("stop-workload-button"),
       autoScroll: describe("background-work-output-auto-scroll"),
       clear: describe("background-work-output-clear"),
     };
@@ -152,6 +156,20 @@ async function saveGeometry(
     path,
     contentType: "application/json",
   });
+}
+
+async function expectTimingContained(
+  detail: Locator,
+  toolbar: Awaited<ReturnType<typeof measureOutputActions>>,
+) {
+  const timing = detail.getByTestId("background-work-timing");
+  await expect(timing.getByTestId("background-work-started-at")).toContainText("Início: ");
+  await expect(timing.getByTestId("background-work-elapsed")).toHaveText(
+    /^Decorrido: 2h 1\dm \d+s$/,
+  );
+  for (const control of [toolbar.timing, toolbar.stop]) {
+    expectControlReachable(control, toolbar);
+  }
 }
 
 test("wraps Portuguese output and command controls within a 200px right dock", async ({
@@ -176,6 +194,7 @@ test("wraps Portuguese output and command controls within a 200px right dock", a
 
   expect(toolbar.width).toBe(200);
   expect(toolbar.contentWidth).toBeLessThanOrEqual(toolbar.innerWidth);
+  await expectTimingContained(detail, toolbar);
   expectControlReachable(toolbar.autoScroll, toolbar);
   expectControlReachable(toolbar.clear, toolbar);
   expect(command.contentWidth).toBeLessThanOrEqual(command.innerWidth);
@@ -227,6 +246,7 @@ test("wraps Portuguese output and command controls within a 200px right dock", a
   );
 });
 
+// @covers AC-AGENTS-BACKGROUND-WORK-TIMING-001.6
 test("keeps both Portuguese auto-scroll labels and Clear reachable at 180px", async ({
   apiClient,
   seedData,
@@ -247,6 +267,7 @@ test("keeps both Portuguese auto-scroll labels and Clear reachable at 180px", as
   const initial = await measureOutputActions(detail);
   expect(initial.width).toBe(180);
   await expect(autoScroll).toHaveText("Rolagem automática: ligada");
+  await expectTimingContained(detail, initial);
   expectControlReachable(initial.autoScroll, initial);
   expectControlReachable(initial.clear, initial);
   await saveGeometry(

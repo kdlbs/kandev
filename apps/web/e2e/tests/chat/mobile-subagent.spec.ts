@@ -47,7 +47,7 @@ test.describe("Mobile subagent row and details", () => {
     const sessionId = task.session_id ?? task.primary_session_id;
     expect(sessionId).toBeTruthy();
     if (!sessionId) throw new Error("agent task did not return a session id");
-    await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
+    await expectSingleCompletedSubagentWorkload(apiClient, sessionId, "foreground");
 
     const rows = session.activeChat().locator('[data-testid="subagent-row"]');
     await expect(rows).toHaveCount(1);
@@ -139,7 +139,7 @@ test.describe("Mobile subagent row and details", () => {
     await expect(rows).toHaveCount(1);
     const row = rows.first();
     await expect(row).toHaveAttribute("data-state", "completed");
-    const workload = await readSingleCompletedSubagentWorkload(apiClient, sessionId);
+    const workload = await readSingleCompletedSubagentWorkload(apiClient, sessionId, "async");
     await expectNoBackgroundJobsChip(testPage);
 
     await testPage.reload();
