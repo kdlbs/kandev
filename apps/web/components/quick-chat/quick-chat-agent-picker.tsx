@@ -92,7 +92,7 @@ function QuickChatMobileAgentPicker({
         title={selected?.label ?? placeholder}
         className={
           triggerId
-            ? "h-11 min-h-11 w-fit min-w-0 max-w-full cursor-pointer gap-1 px-2 text-xs [&>svg]:ml-0"
+            ? "h-11 min-h-11 w-fit min-w-0 max-w-full cursor-pointer gap-1 px-2 text-xs [&>svg]:ml-0 [&_span.border]:inline-flex [&_span.border]:items-center"
             : `h-11 min-h-11 justify-between cursor-pointer ${compact ? "w-[min(23vw,88px)] min-w-0 max-w-full shrink px-1 text-xs" : "w-full"}`
         }
         onClick={() => setOpen(true)}

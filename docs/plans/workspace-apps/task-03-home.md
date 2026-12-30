@@ -2,7 +2,7 @@
 id: "03-home"
 specification_version: 1
 title: "Quick Chat on empty Home"
-status: pending
+status: in_progress
 wave: 3
 depends_on: ["02-kanban"]
 finishes_after: []
@@ -24,10 +24,10 @@ The empty workspace starts Quick Chat or guides the user to agent setup. It reta
 
 ## In scope
 
-- Fill the existing core Home body using QuickChatSetup and the single useQuickChatModal owner. Share draft and acceptance handling. Show up to three recent workspace chats and retain access to older sessions. Use selectable profiles and route permitted users to agent setup.
+- Fill the existing core Home body using QuickChatSetup and the single useQuickChatModal owner. Share draft and acceptance handling. Show up to three recent workspace chats and retain access to older sessions. Respect the saved profile and workspace default. Preselect a sole available profile or open the picker on Send. Route permitted users without a profile to agent setup.
 - Keep setup work behind the empty Home route. Scope drafts and pending receipts by surface, user and workspace. Lock synchronously before dispatch and reconcile ambiguous results with the existing creation ID. Preserve text and attachments on rejection. Ignore stale completions after switching.
 - Keep the existing mobile menu sheet for the picker. Compose inline for direct access on every visit. Let PageShell scroll when space runs out, respect safe areas and keep touch targets at least 44px. Focus automatically only on desktop.
-- Check every state in both themes and pseudo-localization. Compare cold JavaScript bytes, HTTP requests and WebSocket actions against the parent with Kanban on and off. Require no extra startup requests with Kanban on. Leave sidebar and future app tiles out of scope.
+- Check every state in both themes. Verify the layout with pseudo-localization and the longest picker label. Compare cold JavaScript bytes, HTTP requests and WebSocket actions against the parent with Kanban on and off. Require no extra startup requests with Kanban on. Leave sidebar and future app tiles out of scope.
 
 ## Out of scope
 
@@ -35,7 +35,7 @@ New chat transport, task creation rules and onboarding redesign.
 
 ## Acceptance
 
-- Keep the composer usable with the phone keyboard open. Retries after lost acknowledgement must leave exactly one session and opening message.
+- Keep the composer usable with the phone keyboard open. Keep the editor still when sending or showing a rejection. Retries after lost acknowledgement must leave exactly one session and opening message.
 - Preserve the recovery path and confirm it after reload on both form factors.
 
 ## ASCII UI preview
@@ -59,11 +59,16 @@ Required layout states for desktop and phone include loading, empty workspace, n
 {
   "version": 1,
   "inputs": [
+    "docs/public/use-kandev.md",
+    "apps/web/components/quick-chat/quick-chat-agent-picker.tsx",
     "apps/web/components/quick-chat/quick-chat-home-setup.tsx",
     "apps/web/components/quick-chat/quick-chat-home-target.ts",
     "apps/web/components/quick-chat/quick-chat-modal.tsx",
     "apps/web/components/quick-chat/quick-chat-provider.tsx",
+    "apps/web/components/quick-chat/quick-chat-setup-fields.tsx",
     "apps/web/components/quick-chat/quick-chat-setup-layout.tsx",
+    "apps/web/components/quick-chat/quick-chat-setup-profile-validation.test.tsx",
+    "apps/web/components/quick-chat/quick-chat-setup-test-support.tsx",
     "apps/web/components/quick-chat/quick-chat-setup.tsx",
     "apps/web/components/quick-chat/use-quick-chat-agent-selection.ts",
     "apps/web/components/quick-chat/use-quick-chat-creation.test.tsx",
@@ -78,7 +83,9 @@ Required layout states for desktop and phone include loading, empty workspace, n
     "apps/web/e2e/tests/settings/mobile-workspace-apps-home.spec.ts",
     "apps/web/e2e/tests/settings/workspace-apps-home-journeys.ts",
     "apps/web/e2e/tests/settings/workspace-apps-home.spec.ts",
+    "apps/web/e2e/tests/settings/workspace-apps-kanban-helpers.ts",
     "apps/web/e2e/tests/settings/workspace-apps-kanban-journeys.ts",
+    "apps/web/e2e/tests/settings/workspace-apps-kanban-visual.ts",
     "apps/web/hooks/domains/settings/agent-list-resource.test.ts",
     "apps/web/hooks/domains/settings/agent-list-resource.ts",
     "apps/web/hooks/domains/settings/use-settings-data.ts",
@@ -160,9 +167,10 @@ worktree. Apply the package checks in [the plan](plan.md#tests).
 ```bash
 set -e
 pnpm --dir apps install --frozen-lockfile
-pnpm --dir apps/web exec vitest run components/quick-chat/use-quick-chat-creation.test.tsx hooks/domains/settings/agent-list-resource.test.ts components/quick-chat/use-quick-chat-setup-draft-generation.test.ts
+pnpm --dir apps/web exec vitest run components/quick-chat/use-quick-chat-creation.test.tsx hooks/domains/settings/agent-list-resource.test.ts components/quick-chat/use-quick-chat-setup-draft-generation.test.ts components/quick-chat/quick-chat-setup-profile-validation.test.tsx
 flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/settings/workspace-apps-home.spec.ts
 flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-workspace-apps-home.spec.ts
+flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --project auth tests/auth/workspace-apps-kanban-access.spec.ts
 git diff --check
 ```
 
