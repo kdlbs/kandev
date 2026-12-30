@@ -146,17 +146,15 @@ over marker-bearing positions reads:
 | `reset_agent_context` | marker | no |
 | `set_session_mode` | marker | no |
 | `configure_session` | marker | no |
+| `select_agent_profile` | marker | no |
 
-`configure_session` is the tenth row, produced by neither seed and written in by
-hand. `CompileOnEnterAction` has no case for it, so the engine has
-no `ActionKind` for it and `DispatchStepEntry` can never reach it; only
-`processOnEnter` executes it, inline before `dispatchOnEnterActions`. It is
-marker-owned and not marker-bearing, like the other four session-shaped kinds.
-**Do not express that by adding it to `sessionShapedActionKinds`**:
-`entrydispatch_test.go` asserts both engine maps list only kinds
-`CompileOnEnterAction` emits, so that edit fails the suite. The ownership table
-is wider than either engine map: AC-OFFICE-STEP-ENTRY-DISPATCH-002.1 classifies
-every kind *either* dispatcher can reach, not every kind the engine compiles.
+The last two rows are explicit additions to the ownership table.
+The orchestrator resolves `select_agent_profile` before choosing a session.
+`processOnEnter` executes `configure_session` before `dispatchOnEnterActions`.
+Neither produces an engine action. Keep both out of `sessionShapedActionKinds`.
+`entrydispatch_test.go` limits both engine maps to kinds emitted by
+`CompileOnEnterAction`. AC-OFFICE-STEP-ENTRY-DISPATCH-002.1 also covers
+declarations handled directly by the orchestrator.
 
 Marker-bearing stays at exactly the two kinds that carry a marker today. This
 convergence moves ownership; it does not extend durability to kinds that never

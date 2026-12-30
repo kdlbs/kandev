@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { IconLoader2 } from "@tabler/icons-react";
 import {
   Dialog,
   DialogContent,
@@ -27,7 +28,9 @@ type Props = {
   description?: string;
   testIdPrefix?: string;
   startSession: StartPtySession;
-  onDone?: () => void;
+  onDone?: () => void | Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
+  doneLabel?: string;
   initialInput?: string;
   command?: string[];
   presentation?: "standard" | "quick";
@@ -62,13 +65,17 @@ function PtySessionView({
   testIdPrefix,
   initialInput,
   onDone,
+  doneLabel,
   presentation,
+  isDonePending,
 }: {
   startSession: StartPtySession;
   testIdPrefix?: string;
   initialInput?: string;
   onDone: () => void;
+  doneLabel?: string;
   presentation: "standard" | "quick";
+  isDonePending: boolean;
 }) {
   const [state, setState] = useState<PtyTerminalState>({
     status: "connecting" as PtySessionStatus,
@@ -92,13 +99,22 @@ function PtySessionView({
       />
       <SessionStatus {...state} />
       <DialogFooter className={presentation === "quick" ? "shrink-0" : undefined}>
+        {isDonePending && (
+          <span role="status" className="sr-only">
+            {t("agents:hostSetupChecking")}
+          </span>
+        )}
         <Button
           type="button"
           onClick={onDone}
-          className="cursor-pointer"
+          disabled={isDonePending}
+          className="cursor-pointer [@media(pointer:coarse)]:min-h-12 [@media(max-width:767px)]:min-h-12"
           data-testid={`${testIdPrefix ?? "pty"}-done`}
         >
-          {t("agents:done")}
+          {isDonePending && (
+            <IconLoader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+          )}
+          {doneLabel ?? t("agents:done")}
         </Button>
       </DialogFooter>
     </>
@@ -114,13 +130,28 @@ export function PtyTerminalDialog({
   testIdPrefix,
   startSession,
   onDone,
+  onCloseAutoFocus,
+  doneLabel,
   initialInput,
   command,
   presentation = "standard",
 }: Props) {
-  const handleDone = () => {
-    onDone?.();
-    onOpenChange(false);
+  const [pendingEpoch, setPendingEpoch] = useState<number | null>(null);
+  const openEpochRef = useRef(0);
+  useEffect(() => {
+    openEpochRef.current += 1;
+  }, [open]);
+  const isDonePending = pendingEpoch === openEpochRef.current;
+  const handleDone = async () => {
+    if (isDonePending) return;
+    const epoch = openEpochRef.current;
+    setPendingEpoch(epoch);
+    try {
+      await onDone?.();
+      if (openEpochRef.current === epoch) onOpenChange(false);
+    } finally {
+      setPendingEpoch((current) => (current === epoch ? null : current));
+    }
   };
   const cmdLine = command && command.length > 0 ? command.join(" ") : null;
   const dialogClassName =
@@ -130,7 +161,7 @@ export function PtyTerminalDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={dialogClassName}>
+      <DialogContent className={dialogClassName} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
@@ -159,7 +190,9 @@ export function PtyTerminalDialog({
             testIdPrefix={testIdPrefix}
             initialInput={initialInput}
             onDone={handleDone}
+            doneLabel={doneLabel}
             presentation={presentation}
+            isDonePending={isDonePending}
           />
         )}
       </DialogContent>

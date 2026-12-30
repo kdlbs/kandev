@@ -13,6 +13,7 @@ import type {
   WorkflowSessionTarget,
   WorkflowAgentOverrides,
   WorkflowCompletionConditions,
+  WorkflowProfileSnapshot,
 } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { BeginTaskRemovalInput, TaskRemovalState } from "@/lib/state/task-removal";
@@ -108,6 +109,7 @@ export type KanbanState = {
     workflowId: string;
     workflowStepId: string;
     workflowAgentOverrides?: WorkflowAgentOverrides;
+    workflowProfileSnapshot?: WorkflowProfileSnapshot;
     title: string;
     /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
     identifier?: string;
@@ -413,7 +415,7 @@ export type KanbanSliceActions = {
   setActiveTask: (taskId: string) => void;
   /** Automatic task selection that must not invalidate a user navigation revision. */
   setActiveTaskAuto: (taskId: string) => void;
-  setActiveSession: (taskId: string, sessionId: string) => void;
+  setActiveSession: (taskId: string, sessionId: string, options?: { remember?: boolean }) => void;
   // setActiveSessionAuto updates the active session without creating or
   // clearing a user pin. Callers that intentionally override a pin must clear
   // it explicitly after checking no non-terminal manual pin should be preserved.

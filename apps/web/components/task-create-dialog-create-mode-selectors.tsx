@@ -2,7 +2,11 @@
 
 import type { AgentProfileOption } from "@/lib/state/slices";
 import type { ComboboxOption } from "@/components/combobox";
-import type { AgentCompatState, DialogFormState } from "@/components/task-create-dialog-types";
+import type {
+  AgentCompatState,
+  DialogFormBodyProps,
+  DialogFormState,
+} from "@/components/task-create-dialog-types";
 import { CreateEditSelectors } from "@/components/task-create-dialog-form-body";
 import { AgentSelector, ExecutorProfileSelector } from "@/components/task-create-dialog-selectors";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
@@ -16,6 +20,8 @@ type CreateModeSelectorsProps = {
   executorsLoading: boolean;
   isCreatingSession: boolean;
   fs: DialogFormState;
+  repositories: DialogFormBodyProps["repositories"];
+  effectiveAgentProfileId: string;
   onAgentProfileChange: (v: string) => void;
   onExecutorProfileChange: (v: string) => void;
   workflowAgentLocked: boolean;
@@ -40,6 +46,7 @@ export function CreateModeSelectors(props: CreateModeSelectorsProps) {
       agentProfilesLoading={props.agentProfilesLoading}
       agentProfileOptions={props.agentProfileOptions}
       agentProfileId={props.fs.agentProfileId}
+      effectiveAgentProfileId={props.effectiveAgentProfileId}
       onAgentProfileChange={props.onAgentProfileChange}
       isCreatingSession={props.isCreatingSession}
       executorProfileOptions={props.executorProfileOptions}
@@ -53,6 +60,8 @@ export function CreateModeSelectors(props: CreateModeSelectorsProps) {
       executorProfileName={props.executorProfileName}
       runnerEditable={props.runnerEditable}
       runnerIneligibleReason={props.runnerIneligibleReason}
+      selectedRepositories={props.fs.noRepository ? [] : props.fs.repositories}
+      repositories={props.repositories}
       AgentSelectorComponent={AgentSelector}
       ExecutorProfileSelectorComponent={ExecutorProfileSelector}
     />

@@ -56,6 +56,7 @@ type BootstrapOverrides = {
    * anywhere"; anything else is scoped to something this flow never uses.
    */
   healthIssues?: Array<Record<string, string>>;
+  healthAuthentication?: "available" | "not_configured" | "unusable" | "unknown";
 };
 
 function githubHealthIssue(id: string, message: string): Record<string, string> {
@@ -91,6 +92,9 @@ async function mockImproveKandevApis(
       body: JSON.stringify({
         healthy: (overrides.healthIssues ?? []).length === 0,
         issues: overrides.healthIssues ?? [],
+        ...(overrides.healthAuthentication
+          ? { github_authentication: overrides.healthAuthentication }
+          : {}),
       }),
     }),
   );
@@ -880,5 +884,78 @@ test.describe("Improve Kandev dialog", () => {
     await prCapture.screenshot("gh-auth-notice", {
       caption: "The gh-auth notice renders the CLI name instead of {{binary}}",
     });
+  });
+
+  test("saved skip-intro recovers after GitHub setup is completed", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    for (const workspace of (await apiClient.listWorkspaces()).workspaces.filter(
+      (item) => item.name === "Improve Kandev",
+    )) {
+      await apiClient.deleteWorkspace(workspace.id, "Improve Kandev");
+    }
+    await apiClient.createWorkspace("Improve Kandev");
+    await mockImproveKandevApis(testPage, seedData, {
+      healthAuthentication: "not_configured",
+    });
+    await testPage.addInitScript(() =>
+      window.localStorage.setItem("kandev.improveKandev.skipIntro", "true"),
+    );
+    let healthAuthentication: "available" | "not_configured" = "not_configured";
+    await testPage.unroute(HEALTH_URL);
+    await testPage.route(HEALTH_URL, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          healthy: healthAuthentication === "available",
+          issues: [],
+          checks: [],
+          github_authentication: healthAuthentication,
+        }),
+      }),
+    );
+    let bootstrapRequests = 0;
+    testPage.on("request", (request) => {
+      if (request.method() === "POST" && BOOTSTRAP_PATH.test(new URL(request.url()).pathname)) {
+        bootstrapRequests += 1;
+      }
+    });
+
+    await testPage.goto("/");
+    await testPage.getByTestId("sidebar-footer-more-button").click();
+    await testPage.getByTestId("sidebar-improve-kandev-button").click();
+
+    const dialog = testPage.getByRole("dialog", { name: "Improve Kandev" });
+    await expect(dialog.getByText("Configure a GitHub connection for a workspace.")).toBeVisible();
+    const configure = dialog.getByRole("link", { name: "Configure GitHub" });
+    await expect(configure).toBeVisible();
+    await expect(dialog.getByTestId("improve-kandev-proceed")).toHaveCount(0);
+    expect(bootstrapRequests).toBe(0);
+    await prCapture.screenshot("skip-intro-github-setup-required", {
+      caption: "Saved skip-intro opens the GitHub setup recovery guidance",
+    });
+
+    await configure.click();
+    await expect(testPage).toHaveURL(/\/settings\/integrations\/github$/);
+
+    healthAuthentication = "available";
+    await testPage.goto("/");
+    await testPage.getByTestId("sidebar-footer-more-button").click();
+    await testPage.getByTestId("sidebar-improve-kandev-button").click();
+
+    const recoveredDialog = testPage.getByTestId("create-task-dialog");
+    await expect(recoveredDialog).toBeVisible({ timeout: 10_000 });
+    await recoveredDialog.getByTestId("task-title-input").fill("GitHub setup recovery");
+    await recoveredDialog
+      .getByTestId("task-description-input")
+      .fill("Confirm Improve Kandev resumes after GitHub setup.");
+    await expect(recoveredDialog.getByTestId("submit-start-agent")).toBeEnabled({
+      timeout: 10_000,
+    });
+    await expect.poll(() => bootstrapRequests).toBe(1);
   });
 });

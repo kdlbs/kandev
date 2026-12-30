@@ -13,6 +13,7 @@ import uuid
 
 sys.dont_write_bytecode = True
 import plan
+import task_artifacts
 
 
 def exact(record, fields, label):
@@ -65,8 +66,10 @@ def browser_capture(capture, used, label, implementation, scope):
         run = str(uuid.UUID(data["run"]))
     except ValueError as exc:
         raise ValueError(f"{label}: invalid capture run") from exc
-    directory = Path.home() / ".cache/kdev-control/runs" / ("review-" + run)
-    if (path != directory / "receipt.json" or image != directory / "capture.png"
+    roots = (task_artifacts.legacy_runs_root(), task_artifacts.runs_root())
+    directory = path.parent
+    if (directory not in [root / ("review-" + run) for root in roots]
+            or path != directory / "receipt.json" or image != directory / "capture.png"
             or image.stat().st_nlink != 1 or path.stat().st_nlink != 1):
         raise ValueError(f"{label}: expected separate capture files for this run")
     with image.open("rb") as stream:

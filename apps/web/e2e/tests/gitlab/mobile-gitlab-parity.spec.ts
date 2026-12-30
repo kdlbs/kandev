@@ -1,7 +1,9 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { switchMobileTaskView, openMobileTaskViews } from "../../helpers/mobile-task-views";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import type { Page } from "@playwright/test";
 import { test, expect, type SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import {
@@ -15,6 +17,7 @@ import { GitLabSettingsPage } from "../../pages/gitlab-settings-page";
 import { KanbanPage } from "../../pages/kanban-page";
 import { expectContentSizedBottomConfirmation } from "../../helpers/mobile-confirmations";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { waitForHttp } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 
 async function expectTouchTarget(locator: ReturnType<GitLabPage["mrRow"]>, label: string) {
@@ -26,6 +29,22 @@ async function expectTouchTarget(locator: ReturnType<GitLabPage["mrRow"]>, label
   // turn a conforming touch target into a retry-only failure.
   expect(Math.round(box.width), `${label} width`).toBeGreaterThanOrEqual(44);
   expect(Math.round(box.height), `${label} height`).toBeGreaterThanOrEqual(44);
+}
+
+const WATCH_TRIGGER_PATH = /^\/api\/v1\/gitlab\/watches\/review\/[^/]+\/trigger$/;
+
+// The connection and quick-action sections sit above the watch list, and their
+// heights change when their responses apply. A watch control is at a stable
+// position only after those responses have rendered, so wait for them first.
+async function openWatchSettings(page: Page, settings: GitLabSettingsPage, workspaceId: string) {
+  const sectionsLoaded = Promise.all([
+    waitForHttp(page, "GET", /^\/api\/v1\/gitlab\/status$/),
+    waitForHttp(page, "GET", /^\/api\/v1\/gitlab\/action-presets$/),
+  ]);
+  await settings.goto(workspaceId);
+  await sectionsLoaded;
+  await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Reset quick actions to defaults" })).toBeEnabled();
 }
 
 async function seedMultiRepoGitLabTask(
@@ -310,7 +329,7 @@ test.describe("Mobile GitLab parity", () => {
     await session.waitForLoad();
     await expect(testPage.getByTestId("mr-topbar-button")).toHaveCount(0);
 
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const taskDrawer = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = taskDrawer.getByTestId("sidebar-task-item").filter({ hasText: title });
     await expect(taskRow).toBeVisible({ timeout: 10_000 });
@@ -419,7 +438,7 @@ test.describe("Mobile GitLab parity", () => {
     await seedGitLabReview(apiClient, seedData.workspaceId, 112, "Mobile watch dispatch MR");
 
     const settings = new GitLabSettingsPage(testPage);
-    await settings.goto(seedData.workspaceId);
+    await openWatchSettings(testPage, settings, seedData.workspaceId);
     const mobileList = settings.reviewWatches.getByTestId("gitlab-watch-mobile-list");
     await expect(mobileList).toBeVisible();
     await expect(mobileList.getByText(GITLAB_PROJECT, { exact: true })).toBeVisible();
@@ -427,7 +446,9 @@ test.describe("Mobile GitLab parity", () => {
     const check = mobileList.getByRole("button", { name: "Check now" });
     await expectTouchTarget(pause, "pause watch button");
     await expectTouchTarget(check, "check watch button");
+    const triggered = waitForHttp(testPage, "POST", WATCH_TRIGGER_PATH);
     await check.tap();
+    await triggered;
     await expect(
       testPage.getByTestId("toast-message").filter({ hasText: /Found 1 matching merge request/ }),
     ).toBeVisible();
@@ -437,15 +458,17 @@ test.describe("Mobile GitLab parity", () => {
     await expect(kanban.taskCardByTitle(taskTitle)).toHaveCount(1, {
       timeout: 20_000,
     });
-    await settings.goto(seedData.workspaceId);
+    await openWatchSettings(testPage, settings, seedData.workspaceId);
+    const retriggered = waitForHttp(testPage, "POST", WATCH_TRIGGER_PATH);
     await check.tap();
+    await retriggered;
     await expect(
       testPage.getByTestId("toast-message").filter({ hasText: "No new merge requests matched" }),
     ).toBeVisible();
     await kanban.goto();
     await expect(kanban.taskCardByTitle(taskTitle)).toHaveCount(1);
 
-    await settings.goto(seedData.workspaceId);
+    await openWatchSettings(testPage, settings, seedData.workspaceId);
     await pause.tap();
     const save = testPage
       .getByTestId("settings-floating-save")

@@ -137,6 +137,8 @@ function decodeShellClaims(data) {
 function decodeClaim(value, path) {
   const record = asRecord(value, path);
   const claim = {
+    waitVersion: asOptionalInteger(record.waitVersion),
+    candidate: record.candidate === true,
     shellId: asString(record.shellId, `${path}.shellId`),
     nativeSessionId: asString(record.nativeSessionId, `${path}.nativeSessionId`),
     nativeGeneration: asInteger(record.nativeGeneration, `${path}.nativeGeneration`),
@@ -649,7 +651,7 @@ function abortableSleep(ms, signal) {
 async function startCore(context, requestedBehaviors) {
   const bootstrap = await readBootstrapFile(bootstrapOption(context.options));
   const hosted = new Set(bootstrap.behaviors.map((behavior) => behavior.id));
-  const behaviors = requestedBehaviors.filter((behavior) => hosted.has(behavior.id));
+  const hostedBehaviors = requestedBehaviors.filter((behavior) => hosted.has(behavior.id));
   const controller = new AbortController();
   const client = new BridgeClient({
     endpoint: bootstrap.endpoint,
@@ -662,6 +664,8 @@ async function startCore(context, requestedBehaviors) {
     const details = fields ? ` ${JSON.stringify(fields)}` : "";
     console.warn(`[kandev-opencode-plugin] ${event}${details}`);
   };
+  const behaviors = await prepareBehaviors(hostedBehaviors, log);
+  const held = new Set(behaviors);
   if (behaviors.length === 0) {
     log("no_negotiated_behaviors");
     throw new Error("no_negotiated_behaviors");
@@ -669,6 +673,9 @@ async function startCore(context, requestedBehaviors) {
   let sequence = 0;
   const startedBehaviors = [];
   const reportDeliveryGap = (observation, reason) => {
+    if (observation.behaviorId === SHELL_OUTCOMES_BEHAVIOR && isShellCoverageGap(observation.payload)) {
+      controller.abort();
+    }
     const behavior = startedBehaviors.find(
       (candidate) => candidate.id === observation.behaviorId && candidate.version === observation.behaviorVersion
     );
@@ -729,7 +736,11 @@ async function startCore(context, requestedBehaviors) {
     await subscription.started;
     const hello = await withSubscription(
       client.hello(
-        behaviors.map((behavior) => ({ id: behavior.id, version: behavior.version })),
+        behaviors.map((behavior) => ({
+          id: behavior.id,
+          version: behavior.version,
+          ...behavior.commandWait ? { commandWait: true } : {}
+        })),
         controller.signal
       ),
       subscription.failed
@@ -739,6 +750,11 @@ async function startCore(context, requestedBehaviors) {
       throw new Error("host_not_ready");
     }
     negotiated = negotiate(behaviors, hello, log);
+    for (const behavior of behaviors) {
+      if (negotiated.includes(behavior)) continue;
+      held.delete(behavior);
+      behavior.dispose?.();
+    }
     if (negotiated.length === 0) {
       log("no_negotiated_behaviors");
       throw new Error("no_negotiated_behaviors");
@@ -763,7 +779,7 @@ async function startCore(context, requestedBehaviors) {
   } catch (error) {
     controller.abort();
     await subscription.finished.catch(() => void 0);
-    for (const behavior of startedBehaviors) behavior.dispose?.();
+    for (const behavior of held) behavior.dispose?.();
     await outbox.close();
     throw error;
   }
@@ -774,6 +790,13 @@ async function startCore(context, requestedBehaviors) {
     for (const behavior of startedBehaviors) behavior.dispose?.();
     await outbox.close();
   };
+}
+async function prepareBehaviors(behaviors, log) {
+  const result = [];
+  for (const behavior of behaviors) {
+    if (!behavior.prepare || await behavior.prepare(log)) result.push(behavior);
+  }
+  return result;
 }
 function negotiate(behaviors, hello, log) {
   const enabled = new Map(hello.behaviors.map((behavior) => [behavior.id, behavior.version]));
@@ -919,6 +942,10 @@ function sleep(ms, signal) {
     signal.addEventListener("abort", onAbort, { once: true });
   });
 }
+function isShellCoverageGap(payload) {
+  if (typeof payload !== "object" || payload === null || !("wait" in payload)) return false;
+  return payload.wait === "exited" || payload.wait === "consumed" || payload.wait === "cancelled" || payload.wait === "lost";
+}
 
 // src/behaviors/automatic-control.ts
 var marker = "kandev-wakeup-paused";
@@ -975,31 +1002,33 @@ var AutomaticControl = class {
   sequence = 0;
   activePause;
   pending = Promise.resolve();
-  async start(context) {
-    this.context = context;
+  async prepare(log) {
     try {
+      const { storage, session, tool } = this.runtime;
+      const primitives = [storage.get, storage.set, storage.remove, session.interrupt];
+      if (primitives.some((primitive) => typeof primitive !== "function"))
+        throw new Error("missing control primitive");
       this.registrations.push(
-        await this.runtime.session.hook(
-          "model.request",
-          (input) => this.check(input.sessionID, "model")
-        )
+        await session.hook("model.request", (input) => this.check(input.sessionID, "model"))
       );
       this.registrations.push(
-        await this.runtime.tool.hook(
-          "execute.before",
-          (input) => this.check(input.sessionID, "tool", input.id)
-        )
+        await tool.hook("execute.before", (input) => this.check(input.sessionID, "tool", input.id))
       );
       this.registrations.push(
-        await this.runtime.session.hook("context", (input) => {
+        await session.hook("context", (input) => {
           if (this.binding?.nativeSessionId === input.sessionID) describeCancellation(input);
         })
       );
-      if (context.signal.aborted) this.dispose();
+      return true;
     } catch {
-      this.dispose();
-      context.log("automatic_control_unavailable");
+      await Promise.allSettled(this.registrations.splice(0).map(async (r) => r.dispose()));
+      log("automatic_control_unavailable");
+      return false;
     }
+  }
+  start(context) {
+    this.context = context;
+    if (context.signal.aborted) this.dispose();
   }
   async check(id, source, callID) {
     if (this.activePause !== id && await this.runtime.storage.get("pause:" + id) !== true) return;
@@ -2211,9 +2240,43 @@ function positiveInteger(value) {
 
 // src/behaviors/shell-outcomes.ts
 var ShellOutcomesBehavior = class {
+  constructor(runtime) {
+    this.runtime = runtime;
+  }
   id = SHELL_OUTCOMES_BEHAVIOR;
   version = SHELL_OUTCOMES_VERSION;
   eventTypes = ["shell.created", "shell.exited", "shell.deleted"];
+  registration;
+  get commandWait() {
+    return !!this.registration;
+  }
+  async prepare(log) {
+    if (!this.runtime) return true;
+    try {
+      this.registration = await this.runtime.session.hook(
+        "experimental.idle",
+        ({ sessionID, background }) => {
+          if (!Array.isArray(background)) return;
+          for (const job of background) {
+            if (job.kind !== "shell" || job.sessionID !== sessionID || !job.shellID) continue;
+            const fact = this.facts.get(job.shellID);
+            if (!fact || fact.nativeSessionId !== sessionID || fact.status) continue;
+            fact.live = Date.now();
+            if (fact.phase === "live") delete fact.phase;
+            this.tryEmit(job.shellID);
+          }
+        }
+      );
+      this.eventTypes.push(
+        "session.inbox.enqueued",
+        "session.inbox.delivered",
+        "session.inbox.cancelled"
+      );
+    } catch {
+      log("shell_snapshot_unavailable");
+    }
+    return true;
+  }
   facts = /* @__PURE__ */ new Map();
   claims = /* @__PURE__ */ new Map();
   context;
@@ -2231,20 +2294,80 @@ var ShellOutcomesBehavior = class {
     }
     for (const claim of claims) {
       this.tryEmit(claim.shellId);
+      this.confirmCoverage(claim);
     }
   }
+  // Only a running native subscription receives config responses. A new
+  // plugin instance must obtain its own idle snapshot before confirming.
+  confirmCoverage(claim) {
+    const fact = this.facts.get(claim.shellId);
+    if (!fact?.live || fact.phase !== "live" || fact.status || fact.ambiguous || !this.registration || claim.waitVersion !== 1 || this.context?.signal?.aborted)
+      return;
+    const now = Date.now();
+    if (now - fact.live < 15e3) return;
+    fact.live = now;
+    this.context?.emit(
+      {
+        kind: "shell.live",
+        shellId: fact.shellId,
+        startedAt: fact.startedAt,
+        wait: "confirmed",
+        confirmedAt: now
+      },
+      claim.nativeSessionId,
+      claim.nativeGeneration
+    );
+  }
   observationKey(payload, nativeSessionId, nativeGeneration) {
-    if (!isShellTerminalPayload(payload)) return "";
+    const value = asRecord4(payload);
+    if (!value || !stringValue3(value.shellId)) return "";
     return [
       nativeSessionId,
-      String(nativeGeneration),
-      payload.shellId,
-      payload.status,
-      payload.exitCode === void 0 ? "-" : String(payload.exitCode)
+      nativeGeneration,
+      value.shellId,
+      value.wait ?? value.status,
+      value.confirmedAt ?? "-",
+      value.exitCode ?? "-"
     ].join(":");
+  }
+  observeNotice(type, data) {
+    const session = stringValue3(data?.sessionID);
+    const inbox = stringValue3(data?.inboxID);
+    if (!session || !inbox || inbox.length > 256) return;
+    const owner = Array.from(this.facts.values()).find(
+      (f) => f.nativeSessionId === session && f.notice?.inbox === inbox
+    );
+    if (type === "session.inbox.enqueued") {
+      const item = asRecord4(data?.item);
+      if (item?.type !== "synthetic") return;
+      const meta = asRecord4(asRecord4(item.payload)?.metadata);
+      const shell = stringValue3(meta?.shellID);
+      const job = stringValue3(meta?.jobID);
+      if (!shell || !job || job.length > 256) return;
+      const fact = this.facts.get(shell);
+      if (owner && owner !== fact) this.cancelNotice(owner);
+      if (!fact || fact.nativeSessionId !== session) return;
+      if (owner && owner !== fact || fact.notice && (fact.notice.inbox !== inbox || fact.notice.job !== job)) {
+        this.cancelNotice(fact);
+        return;
+      }
+      fact.notice = { inbox, job };
+      this.trimFacts();
+    } else if (owner && !owner.wake) {
+      owner.wake = type === "session.inbox.delivered" ? "consumed" : "cancelled";
+      this.tryEmit(owner.shellId);
+    }
+  }
+  cancelNotice(fact) {
+    fact.wake ??= "cancelled";
+    this.tryEmit(fact.shellId);
   }
   handleEvent(event) {
     const data = asRecord4(event.data);
+    if (this.registration && event.type.startsWith("session.inbox.")) {
+      this.observeNotice(event.type, data);
+      return;
+    }
     if (event.type === "shell.created") {
       this.observeCreated(data);
       return;
@@ -2255,12 +2378,14 @@ var ShellOutcomesBehavior = class {
     }
     if (event.type === "shell.deleted") {
       const shellId = stringValue3(data?.id);
-      if (shellId) this.facts.delete(shellId);
+      if (shellId && !this.facts.get(shellId)?.status) this.drop(shellId);
     }
   }
   dispose() {
     if (this.pruneTimer) clearInterval(this.pruneTimer);
     this.pruneTimer = void 0;
+    void this.registration?.dispose().catch(() => {
+    });
     this.facts.clear();
     this.claims.clear();
   }
@@ -2271,27 +2396,29 @@ var ShellOutcomesBehavior = class {
     const nativeSessionId = stringValue3(metadata?.sessionID);
     if (!shellId || !nativeSessionId) return;
     const now = Date.now();
-    const startedAt = numberValue(info?.time, "started") ?? now;
+    const startedAt = numberValue(info?.time, "started");
     const existing = this.facts.get(shellId);
     if (existing) {
-      existing.lastSeen = now;
+      if (existing.nativeSessionId !== nativeSessionId || startedAt !== void 0 && existing.startedAt !== startedAt) {
+        existing.ambiguous = true;
+      }
       return;
     }
     this.facts.set(shellId, {
       shellId,
       nativeSessionId,
-      startedAt,
-      lastSeen: now,
-      emitted: /* @__PURE__ */ new Set()
+      startedAt: startedAt ?? now,
+      lastSeen: now
     });
     this.trimFacts();
+    this.tryEmit(shellId);
   }
   observeExited(data, eventCreated) {
     const shellId = stringValue3(data?.id);
     const status = terminalStatus(data?.status);
     if (!shellId || !status) return;
     const fact = this.facts.get(shellId);
-    if (!fact) return;
+    if (!fact || fact.status || fact.ambiguous) return;
     fact.status = status;
     const exitCode = integerValue(data?.exit);
     if (exitCode !== void 0) fact.exitCode = exitCode;
@@ -2303,16 +2430,46 @@ var ShellOutcomesBehavior = class {
     const fact = this.facts.get(shellId);
     const claim = this.claims.get(shellId);
     const context = this.context;
-    if (!fact || !claim || !context || !fact.status) return;
+    if (!fact || fact.ambiguous || !claim || !context) return;
     if (fact.nativeSessionId !== claim.nativeSessionId) {
-      context.log("claim_session_mismatch", { shellId });
+      context.log("claim_session_mismatch");
       return;
     }
-    const eventId = stableEventID(claim, fact);
-    if (fact.emitted.has(eventId)) return;
-    fact.emitted.add(eventId);
+    const { nativeGeneration, sourceCallId } = claim;
+    if (!fact.owner) {
+      fact.owner = { nativeGeneration, sourceCallId };
+      this.trimFacts();
+      if (!this.facts.has(shellId)) return;
+    }
+    if (fact.owner.nativeGeneration !== nativeGeneration || fact.owner.sourceCallId !== sourceCallId) {
+      fact.ambiguous = true;
+      return;
+    }
+    const enabled = this.registration && claim.waitVersion === 1;
+    if (!fact.status) {
+      if (enabled && fact.live && !fact.phase) {
+        fact.phase = "live";
+        context.emit(
+          {
+            kind: "shell.live",
+            shellId,
+            startedAt: fact.startedAt,
+            wait: "live",
+            confirmedAt: fact.live
+          },
+          claim.nativeSessionId,
+          nativeGeneration
+        );
+      }
+      return;
+    }
+    if (claim.candidate && !enabled) return;
+    const phase = enabled ? fact.wake ?? "exited" : "legacy";
+    if (fact.phase === phase) return;
+    fact.phase = phase;
     const payload = {
       kind: "shell.terminal",
+      ...enabled ? { wait: phase } : {},
       shellId,
       status: fact.status,
       ...fact.exitCode !== void 0 ? { exitCode: fact.exitCode } : {},
@@ -2321,49 +2478,40 @@ var ShellOutcomesBehavior = class {
     };
     context.emit(payload, claim.nativeSessionId, claim.nativeGeneration);
   }
+  drop(shellId) {
+    const fact = this.facts.get(shellId);
+    if (fact?.phase === "live" && fact.owner) {
+      this.context?.emit(
+        { kind: "shell.lost", shellId, startedAt: fact.startedAt, wait: "lost" },
+        fact.nativeSessionId,
+        fact.owner.nativeGeneration
+      );
+    }
+    if (fact?.phase === "exited") this.cancelNotice(fact);
+    this.facts.delete(shellId);
+  }
   prune() {
-    const cutoff = Date.now() - UNCLAIMED_FACT_LIFETIME_MS;
+    const now = Date.now();
     for (const [shellId, fact] of this.facts) {
-      if (fact.lastSeen >= cutoff) continue;
-      if (!this.claims.has(shellId)) {
-        this.facts.delete(shellId);
-      } else if (fact.emitted.size > 0) {
-        this.facts.delete(shellId);
-      }
+      const lifetime = fact.phase === "exited" ? 30 * 6e4 : UNCLAIMED_FACT_LIFETIME_MS;
+      if ((fact.status || fact.ambiguous) && now - fact.lastSeen > lifetime) this.drop(shellId);
     }
   }
   trimFacts() {
     let bytes = 0;
     for (const fact of this.facts.values()) bytes += approximateBytes(fact);
     while (this.facts.size > MAX_UNCLAIMED_FACTS || bytes > MAX_UNCLAIMED_BYTES) {
-      const oldest = this.facts.keys().next().value;
-      if (!oldest) break;
-      const fact = this.facts.get(oldest);
+      const facts = Array.from(this.facts.values());
+      const fact = facts.find((f) => f.status && !f.owner) ?? facts.find((f) => !f.owner) ?? facts.find((f) => f.status) ?? facts[0];
       if (!fact) break;
       bytes -= approximateBytes(fact);
-      this.facts.delete(oldest);
-      this.context?.log("unclaimed_fact_gap", { shellId: oldest });
+      this.drop(fact.shellId);
+      this.context?.log("unclaimed_fact_gap");
     }
   }
 };
-function stableEventID(claim, fact) {
-  return [
-    SHELL_OUTCOMES_BEHAVIOR,
-    String(SHELL_OUTCOMES_VERSION),
-    claim.nativeSessionId,
-    String(claim.nativeGeneration),
-    claim.shellId,
-    fact.status ?? "unknown",
-    fact.exitCode === void 0 ? "-" : String(fact.exitCode)
-  ].join(":");
-}
 function approximateBytes(fact) {
-  return 256 + fact.shellId.length + fact.nativeSessionId.length;
-}
-function isShellTerminalPayload(value) {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const record = value;
-  return record.kind === "shell.terminal" && typeof record.shellId === "string" && typeof record.status === "string";
+  return 256 + (fact.notice?.inbox.length ?? 0) + (fact.notice?.job.length ?? 0) + fact.shellId.length + fact.nativeSessionId.length + (fact.owner?.sourceCallId.length ?? 0);
 }
 function terminalStatus(value) {
   if (value === "exited" || value === "timeout" || value === "killed") return value;
@@ -2407,8 +2555,12 @@ function supportsContextWindow(runtimeVersion) {
   return supportsMinimumVersion(runtimeVersion, CONTEXT_WINDOW_MINIMUM_VERSION);
 }
 function productionBehaviors(runtimeVersion, options = {}) {
-  const behaviors = [new ShellOutcomesBehavior()];
-  const control = options.runtime && runtimeVersion && ["2.4.2", "2.5.1", "2.6.3"].includes(runtimeVersion) ? new AutomaticControl(options.runtime) : void 0;
+  const behaviors = [
+    new ShellOutcomesBehavior(
+      supportsMinimumVersion(runtimeVersion ?? "", { major: 2, minor: 6, patch: 7 }) ? options.runtime : void 0
+    )
+  ];
+  const control = options.runtime ? new AutomaticControl(options.runtime) : void 0;
   if (control) behaviors.push(control);
   if (runtimeVersion === void 0 || supportsScheduledTurns(runtimeVersion)) {
     behaviors.push(new ScheduledTurnsBehavior((id) => control?.paused(id) ?? false));

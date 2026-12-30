@@ -127,46 +127,47 @@ type Server struct {
 	providerInstructions string
 	// postedMessagePublisher is set only inside agentctl, where the agent
 	// output stream lives.
-	postedMessagePublisher     PostedMessagePublisher
-	builtinPackages            map[mcpprofile.PackageID]*builtinPackageServer
-	backend                    BackendClient
-	sessionID                  string
-	taskID                     string
-	disableAskQuestion         bool
-	mode                       string // "task" (default), "task-title-pending", "config", "external", "office", or "automation"
-	mcpProviders               []string
-	sseBaseURL                 string
-	nativeRoutePrefix          string
-	profile                    mcpprofile.Context
-	legacyModeCapabilities     []mcpprofile.Capability
-	namespacesMCPToolsByServer bool
-	mcpServer                  *server.MCPServer
-	sseServer                  *server.SSEServer
-	httpServer                 *server.StreamableHTTPServer
-	logger                     *logger.Logger
-	mcpLogger                  *zap.Logger // optional file logger for MCP debug traces
-	mu                         sync.RWMutex
-	running                    bool
-	attachmentMu               sync.RWMutex
-	attachmentAttempt          streams.MCPAttachmentAttempt
-	attachmentAttempts         map[string]streams.MCPAttachmentAttempt
-	workflowInvocationMu       sync.RWMutex
-	workflowInvocationTokens   map[string]string
-	attachmentReporter         func(streams.MCPAttachmentEvidence)
-	pendingAttachmentEvidence  map[string][]streams.MCPAttachmentEvidence
-	discardedAttachmentAttempt map[string]struct{}
-	discardedAttachmentOrder   []string
-	validatorMu                sync.RWMutex
-	toolValidators             map[string]toolArgumentValidator
-	pluginToolsUpdateMu        sync.Mutex
-	pluginToolsMu              sync.Mutex
-	pluginTools                plugintools.Snapshot
-	pluginToolsReady           bool
-	filteredPluginToolsMu      sync.Mutex
-	filteredPluginTools        plugintools.Snapshot
-	filteredPluginToolsReady   bool
-	pluginToolsEpoch           atomic.Uint64
-	keepAliveCalls             uint64
+	postedMessagePublisher       PostedMessagePublisher
+	builtinPackages              map[mcpprofile.PackageID]*builtinPackageServer
+	backend                      BackendClient
+	sessionID                    string
+	taskID                       string
+	disableAskQuestion           bool
+	mode                         string // "task" (default), "task-title-pending", "config", "external", "office", or "automation"
+	mcpProviders                 []string
+	sseBaseURL                   string
+	nativeRoutePrefix            string
+	profile                      mcpprofile.Context
+	legacyModeCapabilities       []mcpprofile.Capability
+	namespacesMCPToolsByServer   bool
+	mcpServer                    *server.MCPServer
+	sseServer                    *server.SSEServer
+	httpServer                   *server.StreamableHTTPServer
+	logger                       *logger.Logger
+	mcpLogger                    *zap.Logger // optional file logger for MCP debug traces
+	mu                           sync.RWMutex
+	running                      bool
+	attachmentMu                 sync.RWMutex
+	attachmentAttempt            streams.MCPAttachmentAttempt
+	attachmentAttempts           map[string]streams.MCPAttachmentAttempt
+	workflowInvocationMu         sync.RWMutex
+	workflowInvocationTokens     map[string]*workflowInvocationRegistration
+	workflowInvocationTurnTokens map[string]string
+	attachmentReporter           func(streams.MCPAttachmentEvidence)
+	pendingAttachmentEvidence    map[string][]streams.MCPAttachmentEvidence
+	discardedAttachmentAttempt   map[string]struct{}
+	discardedAttachmentOrder     []string
+	validatorMu                  sync.RWMutex
+	toolValidators               map[string]toolArgumentValidator
+	pluginToolsUpdateMu          sync.Mutex
+	pluginToolsMu                sync.Mutex
+	pluginTools                  plugintools.Snapshot
+	pluginToolsReady             bool
+	filteredPluginToolsMu        sync.Mutex
+	filteredPluginTools          plugintools.Snapshot
+	filteredPluginToolsReady     bool
+	pluginToolsEpoch             atomic.Uint64
+	keepAliveCalls               uint64
 }
 
 // ServerOption configures the per-instance MCP transport.
@@ -307,20 +308,21 @@ func newServerWithProfile(backend BackendClient, sessionID, taskID string, log *
 		setter.SetSessionID(sessionID)
 	}
 	s := &Server{
-		generationGate:             &builtinGenerationGate{accepted: true},
-		backend:                    backend,
-		sessionID:                  sessionID,
-		taskID:                     taskID,
-		disableAskQuestion:         !profileContext.HasCapability(mcpprofile.CapabilityUserQuestion),
-		mode:                       modeForProfile(profileContext),
-		mcpProviders:               mcpproviders.Normalize(profileContext.Providers),
-		profile:                    profileContext,
-		legacyModeCapabilities:     slices.Clone(profileContext.Capabilities),
-		logger:                     log.WithFields(zap.String("component", "mcp-server")),
-		attachmentAttempts:         make(map[string]streams.MCPAttachmentAttempt),
-		workflowInvocationTokens:   make(map[string]string),
-		pendingAttachmentEvidence:  make(map[string][]streams.MCPAttachmentEvidence),
-		discardedAttachmentAttempt: make(map[string]struct{}),
+		generationGate:               &builtinGenerationGate{accepted: true},
+		backend:                      backend,
+		sessionID:                    sessionID,
+		taskID:                       taskID,
+		disableAskQuestion:           !profileContext.HasCapability(mcpprofile.CapabilityUserQuestion),
+		mode:                         modeForProfile(profileContext),
+		mcpProviders:                 mcpproviders.Normalize(profileContext.Providers),
+		profile:                      profileContext,
+		legacyModeCapabilities:       slices.Clone(profileContext.Capabilities),
+		logger:                       log.WithFields(zap.String("component", "mcp-server")),
+		attachmentAttempts:           make(map[string]streams.MCPAttachmentAttempt),
+		workflowInvocationTokens:     make(map[string]*workflowInvocationRegistration),
+		workflowInvocationTurnTokens: make(map[string]string),
+		pendingAttachmentEvidence:    make(map[string][]streams.MCPAttachmentEvidence),
+		discardedAttachmentAttempt:   make(map[string]struct{}),
 	}
 	for _, option := range options {
 		if option != nil {
@@ -361,6 +363,7 @@ func newServerWithProfile(backend BackendClient, sessionID, taskID string, log *
 		s.registerMCPConnection(session.SessionID())
 	})
 	hooks.AddAfterInitialize(func(ctx context.Context, _ any, _ *mcp.InitializeRequest, _ *mcp.InitializeResult) {
+		s.markWorkflowInvocationConnected(ctx)
 		s.observeMCPRequest(ctx, streams.MCPAttachmentEvidenceInitializeObserved, 0, "")
 	})
 	hooks.AddBeforeCallTool(func(_ context.Context, id any, request *mcp.CallToolRequest) {
@@ -1697,6 +1700,33 @@ func (s *Server) registerDiagnosticBundleTool() {
 	)
 }
 
+func (s *Server) registerSubscriptionTools() {
+	s.mcpServer.AddTool(
+		mcp.NewToolWithRawSchema(
+			"subscribe_kandev",
+			"Get a queued message when a session or task changes; returns at once. Use instead of polling. target: session:<id> or task:<id>. events: settled|needs_input|failed. Endings always arrive. Mode observe is the default; wait blocks settlement. Same target updates events and preserves an omitted mode. Max 20.",
+			json.RawMessage(`{"type":"object","properties":{"target":{"type":"string"},"events":{"type":"array","items":{"type":"string"},"minItems":1},"mode":{"type":"string","enum":["observe","wait"]}},"required":["target","events"],"additionalProperties":false}`),
+		),
+		s.wrapHandler("subscribe_kandev", s.subscriptionToolHandler(ws.ActionMCPSubscribe)),
+	)
+	s.mcpServer.AddTool(
+		mcp.NewToolWithRawSchema(
+			"unsubscribe_kandev",
+			"Stop one of your subscriptions.",
+			json.RawMessage(`{"type":"object","properties":{"subscription_id":{"type":"string"}},"required":["subscription_id"],"additionalProperties":false}`),
+		),
+		s.wrapHandler("unsubscribe_kandev", s.subscriptionToolHandler(ws.ActionMCPUnsubscribe)),
+	)
+	s.mcpServer.AddTool(
+		mcp.NewToolWithRawSchema(
+			"list_subscriptions_kandev",
+			"List your active subscriptions.",
+			json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
+		),
+		s.wrapHandler("list_subscriptions_kandev", s.subscriptionToolHandler(ws.ActionMCPListSubscriptions)),
+	)
+}
+
 func (s *Server) registerTaskExecutionTools() {
 	s.registerCreateTaskTool()
 	s.registerUpdateTaskTool()
@@ -1974,7 +2004,7 @@ func (s *Server) registerSpawnSessionTool() {
 			mcp.WithDescription(`Start an additional Kandev session on an existing task. This creates a persistent session/tab, not a native subagent; call it only when the user explicitly requests another Kandev session or a Kandev workflow requires session coordination. It does not create a task. Returns {task_id, session_id, state, agent_profile_id} for a distinct session; the resolved profile takes precedence over workflow session routing. Exception: a sole session that was prepared but never used, matches profile and executor, and has no workflow owner is started instead.`),
 			mcp.WithString("prompt", mcp.Required(), mcp.Description("The Kandev session's initial prompt. This is the ONLY context the new agent receives — be specific and detailed.")),
 			mcp.WithString("agent_profile_id", mcp.Description("Requested agent profile takes precedence over workflow profiles. Omit to inherit your same-task session's profile, then the target task's primary-session profile. If neither resolves a profile, normal launch defaults or errors apply.")),
-			mcp.WithString("name", mcp.Description("Optional session name shown on the session tab (e.g. 'reviewer'). Helps the user tell concurrent sessions apart.")),
+			mcp.WithString("name", mcp.Description("Optional session purpose without a model prefix (e.g. 'Mobile UX alternatives'). Kandev displays the model separately.")),
 			mcp.WithString("task_id", mcp.Description("Task to spawn the session on. Omit to use your current task.")),
 		),
 		s.wrapHandler("spawn_session_kandev", s.spawnSessionHandler()),
@@ -2269,6 +2299,9 @@ func (s *Server) stepCompleteHandler() server.ToolHandlerFunc {
 		}
 		if turnID := workflowInvocationIDFromContext(ctx); turnID != "" {
 			payload["workflow_invocation_id"] = turnID
+			if s.workflowInvocationIsConnected(ctx) {
+				payload["workflow_invocation_connected"] = true
+			}
 		}
 		var result map[string]interface{}
 		if err := s.backend.RequestPayload(ctx, ws.ActionMCPStepComplete, payload, &result); err != nil {

@@ -107,27 +107,42 @@ type WorkloadCapabilities struct {
 	Actions           map[WorkloadActionKind]ActionCapability `json:"actions,omitempty"`
 }
 
+// Command wait states shared by the provider, journal and task projection.
+const (
+	CommandWaitLive      = "live"
+	CommandWaitLost      = "lost"
+	CommandWaitCancelled = "cancelled"
+	CommandWaitConsumed  = "consumed"
+	CommandWaitExited    = "exited"
+	CommandWaitConfirmed = "confirmed"
+	CommandWaitRetired   = "retired"
+	CommandWaitManual    = "manual"
+)
+
 // WorkloadRunObservation captures a normalized observation of a background workload and run.
 type WorkloadRunObservation struct {
-	SessionID       string               `json:"session_id,omitempty"`
-	WorkID          string               `json:"work_id"`
-	RunID           string               `json:"run_id,omitempty"`
-	Kind            WorkloadKind         `json:"kind"`
-	Title           string               `json:"title"`
-	Command         string               `json:"command,omitempty"`
-	State           RunState             `json:"state"`
-	ParentWorkID    string               `json:"parent_work_id,omitempty"`
-	OriginTurnID    string               `json:"origin_turn_id,omitempty"`
-	SourceMessageID string               `json:"source_message_id,omitempty"`
-	SourceCallID    string               `json:"source_call_id,omitempty"`
-	ExitCode        *int                 `json:"exit_code,omitempty"`
-	Capabilities    WorkloadCapabilities `json:"capabilities"`
-	Output          string               `json:"output,omitempty"`
-	OutputTruncated bool                 `json:"output_truncated,omitempty"`
-	OutputOffset    int64                `json:"output_offset,omitempty"`
-	StartedAt       *time.Time           `json:"started_at,omitempty"`
-	FinishedAt      *time.Time           `json:"finished_at,omitempty"`
-	Revision        int64                `json:"revision"`
+	CommandConfirmed  int64                `json:"command_confirmed,omitempty"`
+	CommandWait       string               `json:"command_wait,omitempty"`
+	CommandGeneration uint64               `json:"command_generation,omitempty"`
+	SessionID         string               `json:"session_id,omitempty"`
+	WorkID            string               `json:"work_id"`
+	RunID             string               `json:"run_id,omitempty"`
+	Kind              WorkloadKind         `json:"kind"`
+	Title             string               `json:"title"`
+	Command           string               `json:"command,omitempty"`
+	State             RunState             `json:"state"`
+	ParentWorkID      string               `json:"parent_work_id,omitempty"`
+	OriginTurnID      string               `json:"origin_turn_id,omitempty"`
+	SourceMessageID   string               `json:"source_message_id,omitempty"`
+	SourceCallID      string               `json:"source_call_id,omitempty"`
+	ExitCode          *int                 `json:"exit_code,omitempty"`
+	Capabilities      WorkloadCapabilities `json:"capabilities"`
+	Output            string               `json:"output,omitempty"`
+	OutputTruncated   bool                 `json:"output_truncated,omitempty"`
+	OutputOffset      int64                `json:"output_offset,omitempty"`
+	StartedAt         *time.Time           `json:"started_at,omitempty"`
+	FinishedAt        *time.Time           `json:"finished_at,omitempty"`
+	Revision          int64                `json:"revision"`
 	// ReplacedWorkIDs lists retired workload identities consolidated into this
 	// projection. It travels only with live publications and is never stored.
 	ReplacedWorkIDs []string `json:"replaced_work_ids,omitempty"`

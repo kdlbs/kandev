@@ -205,6 +205,8 @@ type continuationCheckpoint struct {
 
 // LaunchSessionRequest is the unified request for session.launch.
 type LaunchSessionRequest struct {
+	AdHoc             bool   `json:"ad_hoc,omitempty"`
+	StartupOpenIntent string `json:"startup_open_intent,omitempty"`
 	// reusePreparedPrimary is reserved for the recorded dependency launch consumer.
 	reusePreparedPrimary   bool
 	transientLaunchFailure *transientLaunchFailureIdentity
@@ -212,7 +214,10 @@ type LaunchSessionRequest struct {
 	Intent                 SessionIntent                 `json:"intent,omitempty"`
 	SessionID              string                        `json:"session_id,omitempty"`
 	SessionSettingsPolicy  executor.ResumeSettingsPolicy `json:"-"`
-	AgentProfileID         string                        `json:"agent_profile_id,omitempty"`
+	// journalReplacement is set only by an explicit recovery of a damaged
+	// delivery journal.
+	journalReplacement journalReplacement
+	AgentProfileID     string `json:"agent_profile_id,omitempty"`
 	// Explicit MCP spawn intent also sets ProfileExplicit, even for an empty
 	// profile. Workflow session-target routing is bypassed; normal empty-profile
 	// defaults still apply.
@@ -460,6 +465,22 @@ func IsWorkflowSwitchLaunchSuperseded(err error) bool {
 	return executor.IsSessionStateSwitched(err)
 }
 
+var ErrInvalidAdHocLaunch = errors.New("ad_hoc requires a user start or prepare without session, workflow or recovery options")
+
+var ErrAdHocOfficeSessionUnsupported = errors.New("ad hoc sessions are not supported for Office tasks; start or wake the task through Office")
+
+func (req *LaunchSessionRequest) ValidateAdHoc() error {
+	if !req.AdHoc {
+		return nil
+	}
+	intent := ResolveIntent(req)
+	if (intent != IntentStart && intent != IntentPrepare) || req.SessionID != "" || req.WorkflowStepID != "" ||
+		req.AutoStart || req.RecoveryAction != "" || (req.ActivationSource != "" && req.ActivationSource != LaunchActivationSourceUserAction) {
+		return ErrInvalidAdHocLaunch
+	}
+	return nil
+}
+
 func (s *Service) prepareLaunchRequest(
 	ctx context.Context,
 	req *LaunchSessionRequest,
@@ -469,6 +490,9 @@ func (s *Service) prepareLaunchRequest(
 	}
 	ctx = worktree.WithRecoveryLifecycleContext(ctx, s.recoveryLifecycleContext())
 	req.Prompt = strings.TrimSpace(req.Prompt)
+	if err := req.ValidateAdHoc(); err != nil {
+		return nil, "", err
+	}
 	if err := validateLaunchActivationSource(req.ActivationSource); err != nil {
 		return nil, "", err
 	}
@@ -490,6 +514,15 @@ func (s *Service) prepareLaunchRequest(
 	if err := s.authorizeTaskSessionPair(ctx, req.TaskID, req.SessionID); err != nil {
 		return nil, "", err
 	}
+	if req.AdHoc || req.PreserveWorkflowSourceBinding {
+		isOfficeTask, err := s.lookupOfficeTask(ctx, req.TaskID)
+		if err != nil {
+			return nil, "", fmt.Errorf("check Office ownership for ad hoc launch: %w", err)
+		}
+		if isOfficeTask {
+			return nil, "", ErrAdHocOfficeSessionUnsupported
+		}
+	}
 	return ctx, intent, nil
 }
 
@@ -503,6 +536,22 @@ func (s *Service) LaunchSession(ctx context.Context, req *LaunchSessionRequest) 
 		return nil, err
 	}
 	ctx = preparedCtx
+	if intent == IntentResume && req.ActivationSource == LaunchActivationSourceSessionOpen && req.StartupOpenIntent != "" &&
+		req.RecoveryAction == "" && req.InitialPromptSubmission == nil && req.InitialPromptOverride == nil &&
+		!req.ForceContextContinuation && !req.RequireIdleSuspensionProvenance {
+		request := *req
+		resp, err := s.startRecoveryRound(ctx, req.TaskID, req.SessionID, req.StartupOpenIntent, false, func(runCtx context.Context) (*LaunchSessionResponse, error) {
+			return s.LaunchSession(runCtx, &request)
+		})
+		if err != nil || resp != nil {
+			return resp, err
+		}
+	}
+	if intent == IntentResume && req.RecoveryAction == "" && startupRoundFromContext(ctx) == nil {
+		if round := s.startupRound(req.SessionID); round != nil && round.taskID == req.TaskID {
+			return round.response(), nil
+		}
+	}
 	if req.SessionID != "" {
 		admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, req.SessionID)
 		if admitErr != nil {
@@ -604,7 +653,7 @@ func (s *Service) finishLaunchIntent(
 	err error,
 ) (*LaunchSessionResponse, error) {
 	if err != nil {
-		if req.RecoveryAction == "" {
+		if req.RecoveryAction == "" && startupRoundFromContext(ctx) == nil {
 			if blockErr := s.recordRecoveryBlockForError(ctx, req, err); blockErr != nil {
 				err = errors.Join(err, blockErr)
 			}
@@ -1095,7 +1144,10 @@ func (s *Service) launchPrepare(ctx context.Context, req *LaunchSessionRequest) 
 	ctx = models.WithExplicitManualCreation(ctx, manualTaskID)
 	prepareCtx := withInitialPromptPreview(ctx, req.InitialPromptPreview)
 	prepareCtx = withInitialPromptSubmission(prepareCtx, req.InitialPromptSubmission)
-	if s.shouldUpgradePassthroughPrepare(ctx, req) {
+	if req.AdHoc {
+		prepareCtx = context.WithValue(prepareCtx, adHocPrepareKey{}, true)
+	}
+	if !req.AdHoc && s.shouldUpgradePassthroughPrepare(ctx, req) {
 		return s.launchStart(prepareCtx, req)
 	}
 	sessionID, err := s.PrepareTaskSession(
@@ -1172,6 +1224,7 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 		req.ExecutorProfileID, req.Priority, req.Prompt,
 		req.WorkflowStepID, req.PlanMode, autoStart, req.Attachments,
 		startTaskOptions{
+			AdHoc:                         req.AdHoc,
 			ProfileExplicit:               req.ProfileExplicit,
 			SpawnOrigin:                   req.SpawnOrigin,
 			Origin:                        agentLaunchOrigin(req),
@@ -1340,11 +1393,19 @@ func (s *Service) launchResume(ctx context.Context, req *LaunchSessionRequest) (
 		StartAgentSynchronously: req.transientLaunchFailure != nil ||
 			(req.DeferRecoveryResolution && (req.ForceContextContinuation || req.RecoveryAction == recoveryActionResume)),
 	}
+	round := startupRoundFromContext(resumeCtx)
+	if round != nil {
+		resumeOptions.RequiredNativeConversationID = round.nativeID
+		resumeOptions.NoInitialPrompt = true
+		resumeOptions.SuppressInitialMessageBackfill = true
+	}
+
 	if req.transientLaunchFailure != nil {
 		resumeOptions.TransientRetryAttemptID = req.transientLaunchFailure.attemptID
 		resumeOptions.TransientRetryErrorStamp = req.transientLaunchFailure.errorStamp
 		resumeOptions.TransientRetryUpdatedAt = req.transientLaunchFailure.updatedAt
 	}
+	req.journalReplacement.apply(&resumeOptions)
 	if resumeOptions.InitialPromptOverride != nil {
 		s.installLegacyRecoveryPromptGuard(ctx, req.TaskID, &resumeOptions)
 	}
@@ -1365,6 +1426,9 @@ func (s *Service) launchResume(ctx context.Context, req *LaunchSessionRequest) (
 		)
 	} else {
 		execution, err = s.ResumeTaskSessionWithOptions(resumeCtx, req.TaskID, req.SessionID, resumeOptions)
+	}
+	if err != nil && round != nil {
+		return nil, err
 	}
 	if err != nil {
 		if req.InitialPromptSubmission != nil {
@@ -1649,6 +1713,9 @@ func (s *Service) launchRestoreWorkspace(ctx context.Context, req *LaunchSession
 		return nil, err
 	}
 
+	if err := s.retireStartupRecovery(ctx, req.TaskID, req.SessionID); err != nil {
+		return nil, err
+	}
 	agentExecutionID, err := s.ensureRestoreWorkspaceExecutionReady(ctx, req.TaskID, req.SessionID)
 	if err != nil {
 		return nil, err
@@ -1810,6 +1877,7 @@ func (s *Service) RecoverSessionWithOptions(
 	if err != nil {
 		return nil, err
 	}
+
 	if action == recoveryActionResume || action == recoveryActionRuntimeRetry {
 		response, handled, err := s.foregroundRemoteRecoveryLaunchResponse(ctx, taskID, session)
 		if err != nil || handled {
@@ -1836,6 +1904,18 @@ func (s *Service) RecoverSessionWithOptions(
 	} else if response != nil {
 		return response, nil
 	}
+	if action == recoveryActionResume && options.ManualAttempt && options.SettingsPolicy == "" &&
+		startupRoundFromContext(ctx) == nil {
+		resp, err := s.startRecoveryRound(ctx, taskID, sessionID, "", true, func(runCtx context.Context) (*LaunchSessionResponse, error) {
+			return s.RecoverSessionWithOptions(runCtx, taskID, sessionID, action, options)
+		})
+		if err != nil || resp != nil {
+			return resp, err
+		}
+	}
+	if err := s.retireStartupRecovery(ctx, taskID, sessionID); err != nil {
+		return nil, err
+	}
 	recoveryObservation, launchCtx, err := s.prepareSessionRecoveryLaunchContext(ctx, session, action, options.ErrorStamp)
 	if err != nil {
 		return nil, err
@@ -1860,6 +1940,13 @@ func (s *Service) RecoverSessionWithOptions(
 	}
 	resumeOptions := executor.ResumeOptions{}
 	resumeOptions.Origin = options.Origin
+	var replacement journalReplacement
+	if action == recoveryActionResume && options.ManualAttempt {
+		replacement, err = s.damagedJournalReplacement(ctx, sessionID)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if options.transientLaunchFailure != nil {
 		resumeOptions.TransientRetryAttemptID = options.transientLaunchFailure.attemptID
 		resumeOptions.TransientRetryErrorStamp = options.transientLaunchFailure.errorStamp
@@ -1977,7 +2064,7 @@ func (s *Service) RecoverSessionWithOptions(
 		}
 	}
 
-	resp, err := s.LaunchSession(launchCtx, &LaunchSessionRequest{
+	launchRequest := &LaunchSessionRequest{
 		TaskID:                           taskID,
 		SessionID:                        sessionID,
 		Intent:                           IntentResume,
@@ -1988,6 +2075,7 @@ func (s *Service) RecoverSessionWithOptions(
 		SessionSettingsPolicy:            options.SettingsPolicy,
 		Origin:                           options.Origin,
 		transientLaunchFailure:           options.transientLaunchFailure,
+		journalReplacement:               replacement,
 		ForceContextContinuation:         resumeOptions.ForceContextContinuation,
 		ContinuationPrompt:               resumeOptions.ContinuationPrompt,
 		RecoveryAction:                   action,
@@ -1995,7 +2083,16 @@ func (s *Service) RecoverSessionWithOptions(
 		InitialPromptSubmission:          initialSubmission,
 		InitialPromptOverride:            initialPromptOverride,
 		initialPromptRecovery:            initialPromptRecovery,
-	})
+	}
+	replacesDamaged := action == recoveryActionResume && options.ManualAttempt
+	firstCtx := launchCtx
+	if replacesDamaged && launchRequest.journalReplacement.recoveryID == "" {
+		firstCtx = executor.WithDamagedJournalRetry(launchCtx)
+	}
+	resp, err := s.LaunchSession(firstCtx, launchRequest)
+	if err != nil && replacesDamaged {
+		resp, err = s.launchReplacingDamagedJournal(launchCtx, launchRequest, err)
+	}
 	if err == nil && action == recoveryActionResume {
 		err = s.acknowledgeNativeResumeDelivery(launchCtx, sessionID)
 	}

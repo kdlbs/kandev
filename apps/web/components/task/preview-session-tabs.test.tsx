@@ -241,6 +241,8 @@ function setTaskPlansState(patch: Partial<TaskPlansState>) {
 }
 
 type TestAppState = FakeAppState & {
+  sessionModels: { bySessionId: object };
+  activeModel: { bySessionId: object };
   taskSessions: { items: Record<string, TaskSession> };
   messages: { bySession: Record<string, never[]> };
   kanban: {
@@ -266,6 +268,8 @@ vi.mock("@/components/state-provider", () => ({
         ...state,
         taskSessions: { items: mocks.taskSessionItems },
         messages: { bySession: {} },
+        sessionModels: { bySessionId: {} },
+        activeModel: { bySessionId: {} },
         agentProfiles: { items: mocks.agentProfiles },
         kanban: {
           tasks: mocks.kanbanTasks.map((task) => ({
@@ -452,11 +456,50 @@ describe("PreviewSessionBody delivery", () => {
 });
 
 describe("PreviewSessionTabs tab label", () => {
-  it("shows the session's custom name instead of the agent-derived label", () => {
-    mocks.sessions = [makeSession("session-a", { state: "COMPLETED", name: "My renamed agent" })];
+  it("shows the running model of an unnamed session", () => {
+    mocks.sessions = [
+      makeSession("session-a", {
+        state: "COMPLETED",
+        metadata: {
+          acp_model_state: {
+            current_model_id: "mock-fast",
+            models: [{ model_id: "mock-fast", name: "Mock Fast" }],
+          },
+        },
+      }),
+    ];
+    mocks.taskSessionItems = { "session-a": mocks.sessions[0] };
     render(<PreviewSessionTabs taskId={TASK_ID} sessionId="session-a" />);
 
-    expect(screen.getByTestId(SESSION_A_TAB_TESTID).textContent).toContain("My renamed agent");
+    expect(screen.getByTestId("preview-session-tab-session-a").textContent).toContain("Mock Fast");
+  });
+
+  it("shows the model prefix and edits the raw saved session purpose", async () => {
+    const savedName = "Opus 5.6 · Mobile UX alternatives";
+    mocks.sessions = [
+      makeSession("session-a", {
+        state: "COMPLETED",
+        name: savedName,
+        metadata: {
+          acp_model_state: {
+            current_model_id: "mock-smart",
+            models: [{ model_id: "mock-smart", name: "Mock Smart" }],
+          },
+        },
+      }),
+    ];
+    mocks.taskSessionItems = { "session-a": mocks.sessions[0] };
+    render(<PreviewSessionTabs taskId={TASK_ID} sessionId="session-a" />);
+
+    expect(screen.getByTestId(SESSION_A_TAB_TESTID).textContent).toContain(
+      "Mock Smart · Mobile UX alternatives",
+    );
+    fireEvent.contextMenu(screen.getByTestId(SESSION_A_TAB_TESTID));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename…" }));
+    expect(await screen.findByTestId("preview-session-tab-rename-input")).toHaveProperty(
+      "value",
+      savedName,
+    );
   });
 
   it("passes the owning task archive state to session recovery", () => {

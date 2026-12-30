@@ -103,7 +103,7 @@ func TestDeliveryRetentionWorkerDiscoveryFrontiers(t *testing.T) {
 	}
 	for _, step := range steps {
 		t.Run(step.name, func(t *testing.T) {
-			if got := progress.advance(before, step.after); got != step.want {
+			if got := progress.moveForward(before, step.after); got != step.want {
 				t.Fatalf("discovery productive=%t, want %t", got, step.want)
 			}
 		})

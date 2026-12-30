@@ -25,8 +25,10 @@ import {
   createJiraSlice,
   createLinearSlice,
   createOfficeSlice,
+  createAgentSubscriptionsSlice,
   createAgentProjectsSlice,
   createFeaturesSlice,
+  createEnvironmentSetupSlice,
   createAuthSlice,
   createAutomationsSlice,
   createCoordinatorsSlice,
@@ -52,6 +54,7 @@ export function createAppStore(initialState?: HydrationState) {
     withTaskOverviewNormalization(
       immer((set, get, api) => ({
         ...merged,
+        ...createAgentSubscriptionsSlice(set, get),
         ...createTaskOverviewSlice(set, get, api),
         ...createKanbanSlice(set, get),
         ...createWorkspaceSlice(set, get),
@@ -65,6 +68,7 @@ export function createAppStore(initialState?: HydrationState) {
         ...createOfficeSlice(set, get),
         ...createAgentProjectsSlice<AppState>(set),
         ...createFeaturesSlice(set),
+        ...createEnvironmentSetupSlice(set),
         ...createAuthSlice(set),
         ...createSystemSlice(set, get),
         setAgentRuntime: (snapshot) =>

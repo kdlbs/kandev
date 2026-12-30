@@ -1560,8 +1560,11 @@ func (h *MessageHandlers) resolveSessionAfterTurnStart(
 		h.enrichWorkspaceRecovery(ctx, reloaded, &sessionDTO)
 		return &dto.GetTaskSessionResponse{Session: sessionDTO}, nil
 	}
+	if reloaded.IsAdHoc() {
+		return nil, errors.New("submitted auxiliary session completed during on_turn_start")
+	}
 	primary, err := h.service.GetPrimarySession(ctx, taskID)
-	if err != nil || primary == nil {
+	if err != nil || primary == nil || primary.IsAdHoc() {
 		if err != nil {
 			h.logger.Warn("failed to load primary session after on_turn_start switch",
 				zap.String("task_id", taskID),
@@ -2008,7 +2011,7 @@ func (h *MessageHandlers) forwardMessageAsSteer(
 	} else {
 		_, err = h.orchestrator.SteerTask(steerCtx, taskID, sessionID, content, model, planMode, attachments)
 	}
-	if err == nil {
+	if err == nil || isPromptStoppedError(err) {
 		return
 	}
 	if errors.Is(err, orchestrator.ErrSteerNotEligible) {
@@ -2105,7 +2108,7 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 				h.markDeliveryMessageBlocked(ctx, sessionID, projection.deliverySubmissionID)
 				return
 			}
-			if isPromptErrorOwnedByRecovery(err) {
+			if isPromptErrorOwnedByRecovery(err) || isPromptStoppedError(err) {
 				return
 			}
 			if h.queueSuspendedPrompt(ctx, suspendedPrompt{
@@ -2183,6 +2186,9 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 			ctx, taskID, sessionID, content, model, planMode, attachments,
 			trustedPromptContext, promptReferencesPrepared, references, initialTaskBriefDispatchOwner, deliverySubmissionID, queueResume.StopID, err,
 		)
+	}
+	if isPromptStoppedError(err) {
+		return
 	}
 	if err != nil && h.queueSuspendedPrompt(ctx, suspendedPrompt{
 		taskID: taskID, sessionID: sessionID, content: content, model: model,
@@ -2337,6 +2343,12 @@ func isTerminalSessionState(state models.TaskSessionState) bool {
 // sentinel wrapped in).
 func isAgentReportedError(err error) bool {
 	return errors.Is(err, lifecycle.ErrAgentReported)
+}
+
+// isPromptStoppedError reports a prompt that Stop kept from the agent. The
+// cancellation writes its own status message, so the send reports no failure.
+func isPromptStoppedError(err error) bool {
+	return errors.Is(err, lifecycle.ErrPromptCancelledBeforeDispatch)
 }
 
 var errPromptRecoveryCardOwnsFailure = errors.New("session recovery owns prompt failure")

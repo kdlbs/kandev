@@ -98,7 +98,7 @@ running agents unattended.
 | `task_blockers` table + BFS cycle detection (`office/dashboard.AddTaskBlocker`) | The dependency edge store and cycle validator, promoted from Office-only to a core task relationship. |
 | Deferred launch intent (`tasks.metadata.deferred_launch`, claimed atomically) | Storage and idempotent consumption of "start automatically when unblocked". |
 | Automated launch guards | `autoStartTaskForStep` gates ordinary moves, watchers and resolution. `launchStart` downgrades blocked auto-starts, including `session.ensure`, to workspace preparation. |
-| WIP admission and queue promotion ([`tasks/wip-limit-pull-system`](wip-limit-pull-system.md)) | Decides whether an unblocked, auto-start-intent task launches now or on promotion. |
+| WIP admission and queue promotion ([`tasks/wip-limit-pull-system`](wip-limit-pull-system.md)) | Skips blocked tasks; decides whether an unblocked, auto-start-intent task launches now or on promotion. |
 
 Feeder (`task.moved`) and same-step (`task.queue_promoted`) promotions check
 `dependencyBlocksAutoStart` before claiming. A real block keeps admission and
@@ -339,21 +339,18 @@ Transitions and their actors:
 | blocked | unblocked | last blocking edge removed | user, agent, API |
 | unblocked | blocked | a resolved predecessor is reopened to a non-terminal state | user, system |
 
-On the `blocked -> unblocked` transition caused by successful resolution, and
-only then, Kandev publishes `task.dependencies_resolved` and evaluates
-auto-start:
+After successful resolution, Kandev publishes `task.dependencies_resolved`.
 
 ```text
-task.dependencies_resolved
-  -> task has deferred launch intent?      no  -> stop (task is merely unblocked)
-  -> task is WIP-admitted?                 no  -> stop; WIP promotion will retry
-  -> claim deferred launch intent          lost -> stop; the winner launches
-  -> launch with the recorded parameters
+AdmitUnblockedTask
+  -> enters an auto-start step?  Entry owns the start, even without an intent.
+  -> waits for that step?        Wait for capacity.
+  -> otherwise                   Claim a saved start once if admitted.
 ```
 
-Removing the last edge unblocks the task but does **not** fire auto-start: the
-intent is consumed by dependency *resolution*, not by the absence of
-dependencies. A user who removes the edge is taking manual control.
+Only failed dependency checks and admissions enter periodic recovery.
+Removing the last blocker or failing a launch marks the saved intent
+`skip_dependency_recovery` so even a restart cannot replay it through this path.
 
 ## Permissions
 
@@ -434,8 +431,8 @@ Gating:
   view sends `session.ensure`, **THEN** no agent starts. The move creates no
   session; focus may create only a workspace-ready `CREATED` session.
 - **GIVEN** B depends on an unfinished A and B is queued for a WIP-limited
-  auto-start step, **WHEN** capacity opens and B is promoted, **THEN** B is
-  admitted, its queued badge clears, and no session is created.
+  auto-start step, **WHEN** capacity opens, **THEN** B stays queued
+  and no session is created.
 - **GIVEN** B depends on an unfinished A, **WHEN** the user clicks Start on B,
   **THEN** B starts, because manual start is an explicit override.
 
@@ -449,8 +446,8 @@ Auto-start and chaining:
   completes, **THEN** B starts; **WHEN** B completes, **THEN** C starts, and A
   is never restarted.
 - **GIVEN** B depends on A and B has **no** start-when-unblocked intent,
-  **WHEN** A completes, **THEN** B unblocks, no session is created, and B's
-  card shows no blocked badge.
+  **WHEN** A completes, **THEN** B unblocks. No session starts unless B
+  enters an auto-start step.
 - **GIVEN** B depends on A, B has an intent, and B is queued (not WIP-admitted)
   for a full step, **WHEN** A completes, **THEN** no session is created and B
   stays queued; **WHEN** capacity later opens and B is promoted, **THEN**

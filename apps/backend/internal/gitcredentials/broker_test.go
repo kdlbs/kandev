@@ -21,6 +21,16 @@ func (scratchProvider) Supports(provider string) bool { return provider == "gith
 
 // @covers AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.25
 func TestScratchGitHubCLI(t *testing.T) {
+	testRepositoryFreeLease(t, func(s *Scope) { s.ScratchCLI = true }, func(r *Redemption) { r.ScratchCLI = true })
+}
+
+// @covers AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.31
+func TestAccountScopeLease(t *testing.T) {
+	testRepositoryFreeLease(t, func(s *Scope) { s.AccountScope = true }, func(r *Redemption) { r.AccountScope = true })
+}
+
+func testRepositoryFreeLease(t *testing.T, markScope func(*Scope), markRedemption func(*Redemption)) {
+	t.Helper()
 	ctx := t.Context()
 	auth := &recordingAuthorizer{}
 	b := NewBroker(scratchProvider{&rotatingProvider{binding: "active", username: "personal", secret: "test"}}, auth)
@@ -29,17 +39,20 @@ func TestScratchGitHubCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.SetReissueCapabilitySigner(signer)
-	scope := Scope{ScratchCLI: true, WorkspaceID: "w", TaskID: "t", SessionID: "s", ExecutorID: "e", Generation: 1, Host: "github.com", ProviderID: "github"}
+	scope := Scope{WorkspaceID: "w", TaskID: "t", SessionID: "s", ExecutorID: "e", Generation: 1, Host: "github.com", ProviderID: "github"}
+	markScope(&scope)
 	lease, capability, err := b.IssueWithReissueCapability(ctx, scope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := Redemption{ScratchCLI: true, TaskID: "t", SessionID: "s", Lease: lease.Token, Host: "github.com"}
+	req := Redemption{TaskID: "t", SessionID: "s", Lease: lease.Token, Host: "github.com"}
+	markRedemption(&req)
 	if cred, err := b.Redeem(ctx, req); err != nil || cred.Username != "personal" {
 		t.Fatalf("scratch redemption failed: %v", err)
 	}
 	for _, change := range []func(*Redemption){
-		func(r *Redemption) { r.ScratchCLI = false },
+		func(r *Redemption) { r.ScratchCLI, r.AccountScope = false, false },
+		func(r *Redemption) { r.ScratchCLI, r.AccountScope = !r.ScratchCLI, !r.AccountScope },
 		func(r *Redemption) { r.Host = "other.example" },
 		func(r *Redemption) { r.SessionID = "other" },
 		func(r *Redemption) { r.Path = "/o/r.git"; r.RepositoryID = "repo" },
@@ -56,7 +69,11 @@ func TestScratchGitHubCLI(t *testing.T) {
 	if _, err := b.Redeem(ctx, req); !errors.Is(err, ErrLeaseExpired) {
 		t.Fatalf("expired lease: %v", err)
 	}
-	reissued, err := b.Reissue(ctx, ReissueRequest{ScratchCLI: true, Capability: capability.Token, TaskID: "t", SessionID: "s", Host: "github.com"})
+	reissue := ReissueRequest{
+		ScratchCLI: req.ScratchCLI, AccountScope: req.AccountScope,
+		Capability: capability.Token, TaskID: "t", SessionID: "s", Host: "github.com",
+	}
+	reissued, err := b.Reissue(ctx, reissue)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +82,7 @@ func TestScratchGitHubCLI(t *testing.T) {
 	if _, err := b.Redeem(ctx, req); !errors.Is(err, ErrScopeDenied) {
 		t.Fatalf("stale redemption: %v", err)
 	}
-	if _, err := b.Reissue(ctx, ReissueRequest{ScratchCLI: true, Capability: capability.Token, TaskID: "t", SessionID: "s", Host: "github.com"}); !errors.Is(err, ErrScopeDenied) {
+	if _, err := b.Reissue(ctx, reissue); !errors.Is(err, ErrScopeDenied) {
 		t.Fatalf("stale reissue: %v", err)
 	}
 }

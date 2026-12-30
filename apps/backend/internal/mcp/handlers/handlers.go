@@ -385,6 +385,7 @@ type Handlers struct {
 	taskChangeLinks             TaskChangeLinkService
 	taskChangeRequestReader     TaskChangeRequestReadService
 	taskChangeRequestAutomation TaskChangeRequestAutomationService
+	agentSubscriptions          AgentSubscriptionMCPService
 	taskPRAutoFixOutcome        TaskPRAutoFixOutcomeService
 	remoteContributionSvc       RemoteContributionService
 	diagnosticBundles           DiagnosticBundleProvider
@@ -409,6 +410,8 @@ type Handlers struct {
 	transferAuthorizer TaskTransferCoordinatorAuthorizer
 	agentProjectSvc    AgentProjectMCPService
 
+	// Optional environment setup proposal capability boundary.
+	environmentSetup environmentSetupService
 	// Optional coordinator.propose_task dependency (coordinator MCP surface
 	// only, set via SetCoordinatorService). Without it the action is not
 	// registered and a coordinator principal's propose call 404s via the
@@ -437,6 +440,10 @@ func (h *Handlers) releaseWorkspacePolicyAfterCreateRollback(ctx context.Context
 // SetTaskChangeLinkService wires provider-neutral PR/MR association changes.
 func (h *Handlers) SetTaskChangeLinkService(links TaskChangeLinkService) {
 	h.taskChangeLinks = links
+}
+
+func (h *Handlers) SetAgentSubscriptionService(svc AgentSubscriptionMCPService) {
+	h.agentSubscriptions = svc
 }
 
 // NewHandlers creates new MCP handlers.
@@ -614,6 +621,7 @@ func (h *Handlers) registerTaskModeHandlers(d *guardedMCPDispatcher) {
 	h.registerAgentProjectHandlers(d)
 	h.registerReviewHandlers(d)
 	h.registerCanvasHandlers(d)
+	h.registerEnvironmentSetupHandlers(d)
 }
 
 func (h *Handlers) registerTaskReadHandlers(d *guardedMCPDispatcher) {
@@ -628,6 +636,9 @@ func (h *Handlers) registerTaskReadHandlers(d *guardedMCPDispatcher) {
 	d.RegisterFunc(ws.ActionMCPListTasks, h.handleListTasks)
 	d.RegisterFunc(ws.ActionMCPGetTaskChangeRequests, h.handleGetTaskChangeRequests)
 	d.RegisterFunc(ws.ActionMCPUpdateTaskChangeRequestAutomation, h.handleUpdateTaskChangeRequestAutomation)
+	d.RegisterFunc(ws.ActionMCPSubscribe, h.handleSubscribeAgent)
+	d.RegisterFunc(ws.ActionMCPUnsubscribe, h.handleUnsubscribeAgent)
+	d.RegisterFunc(ws.ActionMCPListSubscriptions, h.handleListAgentSubscriptions)
 	d.RegisterFunc(ws.ActionMCPGetTaskPRAutomation, h.handleGetTaskPRAutomation)
 	d.RegisterFunc(ws.ActionMCPUpdateTaskPRAutomation, h.handleUpdateTaskPRAutomation)
 	d.RegisterFunc(ws.ActionMCPReportPRAutoFixOutcome, h.handleReportTaskPRAutoFixOutcome)
@@ -2892,14 +2903,15 @@ func classifyAddBranchError(err error) string {
 // orchestrator treats the first signal as authoritative.
 func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	var req struct {
-		TaskID               string   `json:"task_id"`
-		SessionID            string   `json:"session_id"`
-		WorkflowInvocationID string   `json:"workflow_invocation_id"`
-		Summary              string   `json:"summary"`
-		Handoff              string   `json:"handoff"`
-		Blockers             string   `json:"blockers"`
-		ReviewRequest        bool     `json:"review_request"`
-		AcknowledgedMessages []string `json:"acknowledged_message_ids"`
+		TaskID                      string   `json:"task_id"`
+		SessionID                   string   `json:"session_id"`
+		WorkflowInvocationID        string   `json:"workflow_invocation_id"`
+		WorkflowInvocationConnected bool     `json:"workflow_invocation_connected"`
+		Summary                     string   `json:"summary"`
+		Handoff                     string   `json:"handoff"`
+		Blockers                    string   `json:"blockers"`
+		ReviewRequest               bool     `json:"review_request"`
+		AcknowledgedMessages        []string `json:"acknowledged_message_ids"`
 	}
 	if err := json.Unmarshal(msg.Payload, &req); err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
@@ -2928,6 +2940,7 @@ func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws
 			zap.Error(err))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to resolve calling turn", nil)
 	}
+	launch.InvocationConnected = req.WorkflowInvocationConnected
 	launchStepID := launch.StepID
 	ownerMessage := h.stepCompletionOwnerMessage(ctx, task, req.SessionID, launch)
 	// An exact retained receipt is a read-only duplicate. Check it before the
@@ -2939,6 +2952,9 @@ func (h *Handlers) handleStepComplete(ctx context.Context, msg *ws.Message) (*ws
 			return h.handleHistoricalStepCompletionReceipt(ctx, msg, req.TaskID, req.SessionID, *receipt)
 		}
 		return h.handleDuplicateStepComplete(ctx, msg, req.TaskID, req.SessionID, launchStepID, session, models.SignalFromReceipt(*receipt))
+	}
+	if unattachedMessage := h.workflowEndpointUnattachedMessage(ctx, task, req.SessionID, launch); unattachedMessage != "" {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, unattachedMessage, nil)
 	}
 	// A terminal session cannot accept a new signal; no future turn-end can
 	// consume it. An exact retained receipt was already returned above.

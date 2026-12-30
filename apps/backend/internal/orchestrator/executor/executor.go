@@ -685,12 +685,16 @@ type LaunchAgentRequest struct {
 	// Durable delivery identity is persisted with the session continuity
 	// record and propagated to agentctl for generation fencing.
 	DeliveryStreamID            string
+	DeliveryJournalSetAsideID   string
 	DeliveryIncarnationID       string
 	DeliveryHarnessGeneration   uint64
 	InitialDeliverySubmissionID string
 	// SuppressBootStatusMessage is set only for silent restart restore so
 	// startup does not create a lifecycle-only transcript turn.
 	SuppressBootStatusMessage bool
+	// StartupRoundAttempt marks a launch whose failure an automatic startup
+	// retry round reports itself.
+	StartupRoundAttempt bool
 	// BeforeAgentStart runs inside the executor before it starts the harness.
 	// It receives the final prompt after handover context is composed.
 	// The callback is never forwarded into the runtime request.
@@ -720,6 +724,10 @@ type LaunchAgentRequest struct {
 	WorkspacePath         string              // Optional host folder for repo-less tasks (overrides scratch fallback)
 	OriginalWorkspacePath string              // First agent-visible path used for native restore policy
 	WorkspaceLayout       string              // Persisted Worktree agent-root layout
+	// NativeWorkspacePath is the recorded agent directory; empty keeps the stored layout.
+	NativeWorkspacePath string
+	// NativeWorkspaceLayout replaces WorkspaceLayout when NativeWorkspacePath is set.
+	NativeWorkspaceLayout string
 
 	// IsPassthrough is the session's mode snapshot (TaskSession.IsPassthrough)
 	// at session-creation time. Forwarded to the lifecycle manager so
@@ -731,6 +739,10 @@ type LaunchAgentRequest struct {
 
 	// Setup script from executor profile (runs in execution environment before agent starts)
 	SetupScript string
+	// EnvironmentSetup carries resolved remote environment setup scripts for
+	// this launch. Server-owned; never accepted from clients or persisted in
+	// session metadata.
+	EnvironmentSetup *lifecycle.EnvironmentSetupLaunch
 
 	// CopyFiles is the per-repository copy_files spec resolved from
 	// Repository.CopyFiles. Used by the worktree path (host-side copy via
@@ -1296,6 +1308,10 @@ type Executor struct {
 	// (unset) means the coordinator feature is off or this executor was
 	// never wired with it — a coordinator-origin task then fails to start.
 	coordinators CoordinatorLookup
+
+	// environmentSetupReader resolves saved/candidate remote environment setup
+	// scripts at launch and authorizes the setup task's MCP capability.
+	environmentSetupReader EnvironmentSetupReader
 
 	gitCredentialIssuer            GitCredentialLeaseIssuer
 	gitCredentialBrokerURL         string

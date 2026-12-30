@@ -180,6 +180,12 @@ type SessionModelStateProvider interface {
 	GetSessionModelState() *streams.SessionModelState
 }
 
+// SessionTitleSetter is an optional interface implemented by adapters whose
+// agent advertises session/set_title support.
+type SessionTitleSetter interface {
+	SetSessionTitle(ctx context.Context, sessionID, title string) (string, error)
+}
+
 // AuthenticatableAdapter is an optional interface implemented by adapters that
 // support ACP authentication (session/authenticate).
 type AuthenticatableAdapter interface {
@@ -342,6 +348,12 @@ type AgentAdapter interface {
 // interruption through a provider-native control surface.
 type NativeInterruptConfirmer interface {
 	CancelWithEvidence(ctx context.Context) (nativeInterruptionConfirmed bool, err error)
+}
+
+// BackgroundRequestBlocker refuses later requests from the background subagents
+// that are running now, until the next prompt.
+type BackgroundRequestBlocker interface {
+	BlockBackgroundRequests()
 }
 
 // ProviderTurnEndEvidenceReporter reports whether this adapter can emit

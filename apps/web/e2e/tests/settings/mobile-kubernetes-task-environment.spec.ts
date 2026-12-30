@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import path from "node:path";
 import type { Locator } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
@@ -143,7 +144,7 @@ test("Kubernetes task disclosure exposes live Pod details and safe actions by to
     await testPage.goto(`/t/${navigationTaskId}`);
     await new SessionPage(testPage).waitForLoad(30_000);
 
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const taskSwitcher = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = taskSwitcher.locator(`[data-task-row-id="${task.id}"]`);
     const statusTrigger = taskRow.getByTestId("remote-executor-status-trigger");

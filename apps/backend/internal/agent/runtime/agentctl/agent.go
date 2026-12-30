@@ -173,13 +173,14 @@ func normalizeManagedStartupEvidence(evidence *types.ManagedStartupEvidence) {
 
 // NewSessionResponse from agentctl
 type NewSessionResponse struct {
-	Success             bool                       `json:"success"`
-	SessionID           string                     `json:"session_id,omitempty"`
-	ModelState          *streams.SessionModelState `json:"model_state,omitempty"`
-	CatalogDiscovery    *sessioncatalog.Discovery  `json:"catalog_discovery,omitempty"`
-	SessionSource       uint64                     `json:"session_source,omitempty"`
-	AttachmentAttemptID string                     `json:"attachment_attempt_id,omitempty"`
-	Error               string                     `json:"error,omitempty"`
+	Success                   bool                       `json:"success"`
+	SessionID                 string                     `json:"session_id,omitempty"`
+	ModelState                *streams.SessionModelState `json:"model_state,omitempty"`
+	CatalogDiscovery          *sessioncatalog.Discovery  `json:"catalog_discovery,omitempty"`
+	SessionSource             uint64                     `json:"session_source,omitempty"`
+	AttachmentAttemptID       string                     `json:"attachment_attempt_id,omitempty"`
+	WorkflowEndpointConnected bool                       `json:"workflow_endpoint_connected,omitempty"`
+	Error                     string                     `json:"error,omitempty"`
 }
 
 // createSessionRequest sends a session creation request and parses the response.
@@ -326,13 +327,14 @@ func (c *Client) loadSessionRequest(
 		return NewSessionResponse{}, fmt.Errorf("unsupported session settings policy %q", policy)
 	}
 	payload := struct {
-		SessionID             string                        `json:"session_id"`
-		McpServers            []types.McpServer             `json:"mcp_servers,omitempty"`
-		WorkflowInvocationID  string                        `json:"workflow_invocation_id,omitempty"`
-		MCPResolution         []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
-		AdditionalDirectories []string                      `json:"additional_directories,omitempty"`
-		SessionSettingsPolicy streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
-	}{SessionID: sessionID, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), AdditionalDirectories: directories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
+		SessionID                        string                        `json:"session_id"`
+		McpServers                       []types.McpServer             `json:"mcp_servers,omitempty"`
+		WorkflowInvocationID             string                        `json:"workflow_invocation_id,omitempty"`
+		RequireWorkflowEndpointConnected bool                          `json:"require_workflow_endpoint_connected,omitempty"`
+		MCPResolution                    []streams.MCPResolutionEntry  `json:"mcp_resolution,omitempty"`
+		AdditionalDirectories            []string                      `json:"additional_directories,omitempty"`
+		SessionSettingsPolicy            streams.SessionSettingsPolicy `json:"session_settings_policy,omitempty"`
+	}{SessionID: sessionID, McpServers: mcpServers, WorkflowInvocationID: streams.WorkflowInvocationIDFromContext(ctx), RequireWorkflowEndpointConnected: streams.WorkflowEndpointHandshakeRequiredFromContext(ctx), AdditionalDirectories: directories, MCPResolution: streams.MCPResolutionFromContext(ctx)}
 	if policy != streams.SessionSettingsPolicyStrict {
 		payload.SessionSettingsPolicy = policy
 	}
@@ -520,6 +522,32 @@ func (c *Client) SetMode(ctx context.Context, sessionID, modeID string) (ModeRes
 		result.Requested = modeID
 	}
 	return result, nil
+}
+
+// SetSessionTitle forwards a local session label to the running capable agent.
+func (c *Client) SetSessionTitle(ctx context.Context, sessionID, title string) (string, error) {
+	payload := struct {
+		SessionID string `json:"session_id"`
+		Title     string `json:"title"`
+	}{SessionID: sessionID, Title: title}
+	resp, err := c.sendStreamRequest(ctx, "agent.session.set_title", payload)
+	if err != nil {
+		return "", fmt.Errorf("set session title request failed: %w", err)
+	}
+	if resp.Type == ws.MessageTypeError {
+		var errPayload ws.ErrorPayload
+		if err := resp.ParsePayload(&errPayload); err != nil {
+			return "", fmt.Errorf("set session title failed: unable to parse error")
+		}
+		return "", fmt.Errorf("set session title failed: %s", errPayload.Message)
+	}
+	var result struct {
+		Title string `json:"title"`
+	}
+	if err := resp.ParsePayload(&result); err != nil {
+		return "", nil
+	}
+	return result.Title, nil
 }
 
 // SetModel changes the agent's model via the agent WebSocket stream.
@@ -818,7 +846,19 @@ func (c *Client) StreamUpdatesFromWithOwner(
 	after uint64,
 	onConnected func(ownerID uint64),
 ) error {
-	attempt, streamCtx, err := c.beginUpdatesStreamDial(ctx)
+	return c.StreamUpdatesFromWithDialContext(ctx, ctx, handler, mcpHandler, onDisconnect, after, onConnected)
+}
+
+// StreamUpdatesFromWithDialContext bounds the pending dial independently of the installed reader.
+func (c *Client) StreamUpdatesFromWithDialContext(
+	ctx, dialParent context.Context,
+	handler func(AgentEvent),
+	mcpHandler MCPHandler,
+	onDisconnect func(err error),
+	after uint64,
+	onConnected func(ownerID uint64),
+) error {
+	attempt, streamCtx, err := c.beginUpdatesStreamDialWithParent(ctx, dialParent)
 	if err != nil {
 		return err
 	}
@@ -833,6 +873,9 @@ func (c *Client) StreamUpdatesFromWithOwner(
 		return c.registerUpdatesStreamDialConn(attempt, conn)
 	})
 	if err != nil {
+		if ctxErr := updatesStreamDialContextError(attempt); ctxErr != nil {
+			err = ctxErr
+		}
 		c.retireUpdatesStreamDial(attempt)
 		return fmt.Errorf("failed to connect to updates stream: %w", err)
 	}
@@ -1332,6 +1375,23 @@ func (c *Client) CancelWithEvidence(ctx context.Context) (CancelEvidence, error)
 		return evidence, fmt.Errorf("cancel failed: %s", result.Error)
 	}
 	return evidence, nil
+}
+
+// BlockBackgroundRequests refuses later permission requests and questions from
+// the background subagents running now, until the next prompt.
+func (c *Client) BlockBackgroundRequests(ctx context.Context) error {
+	resp, err := c.sendStreamRequest(ctx, "agent.background.block_requests", nil)
+	if err != nil {
+		return fmt.Errorf("block background requests failed: %w", err)
+	}
+	if resp.Type == ws.MessageTypeError {
+		var payload ws.ErrorPayload
+		if err := resp.ParsePayload(&payload); err != nil {
+			return errors.New("block background requests failed: unable to parse error")
+		}
+		return fmt.Errorf("block background requests failed: %s", payload.Message)
+	}
+	return nil
 }
 
 // GetAgentStderr returns recent stderr lines from the agent process via the agent WebSocket stream.

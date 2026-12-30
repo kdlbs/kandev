@@ -34,9 +34,43 @@ const SSO_PATHS = Object.freeze([
 
 const FULL_ADMISSION_JOB = "Full CI Request Admitted";
 const CANDIDATE_REVISION_STEP_PREFIX = "Verify tested revision ";
+const TRANSIENT_RETRY_DELAYS_MS = Object.freeze([1000, 3000, 8000]);
+const TRANSIENT_NETWORK_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EAI_AGAIN",
+  "ENOTFOUND",
+  "EPIPE",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
 
 function result(admit, reason, runSso = false) {
   return { admit, reason, runSso };
+}
+
+function isTransientGitHubError(error) {
+  const status = error?.status ?? error?.response?.status;
+  if (Number.isInteger(status)) return status === 429 || status >= 500;
+  return typeof error?.code === "string" && TRANSIENT_NETWORK_CODES.has(error.code);
+}
+
+async function withTransientRetry(operation, options = {}) {
+  const delays = Array.isArray(options.delays) ? options.delays : TRANSIENT_RETRY_DELAYS_MS;
+  const sleep =
+    typeof options.sleep === "function"
+      ? options.sleep
+      : (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs));
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!isTransientGitHubError(error) || attempt >= delays.length) throw error;
+      await sleep(delays[attempt]);
+    }
+  }
 }
 
 function matchesPath(path, pattern) {
@@ -269,7 +303,14 @@ async function listPullRequestFiles(github, owner, repo, pullNumber) {
   return null;
 }
 
-async function decideFullCiAdmission({
+async function decideFullCiAdmission(input) {
+  return withTransientRetry(() => decideFullCiAdmissionOnce(input), {
+    delays: input?.retryDelaysMs ?? TRANSIENT_RETRY_DELAYS_MS,
+    sleep: input?.sleep,
+  });
+}
+
+async function decideFullCiAdmissionOnce({
   github,
   owner,
   repo,

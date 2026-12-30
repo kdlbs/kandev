@@ -235,6 +235,24 @@ describe("agent-generated task title defaults", () => {
   });
 });
 
+// @covers AC-UI-IGNORED-FILES-VISIBILITY-001.2
+describe("ignored files preference defaults", () => {
+  it("defaults Changes off and Files on", () => {
+    const fields = buildCoreFields({});
+    expect(fields.changesPanelShowIgnored).toBe(false);
+    expect(fields.filesPanelShowIgnored).toBe(true);
+  });
+
+  it("preserves explicit choices", () => {
+    const fields = buildCoreFields({
+      changes_panel_show_ignored: true,
+      files_panel_show_ignored: false,
+    });
+    expect(fields.changesPanelShowIgnored).toBe(true);
+    expect(fields.filesPanelShowIgnored).toBe(false);
+  });
+});
+
 // @covers AC-UI-PROMPT-SUGGEST-001.1
 describe("prompt suggestion preference defaults", () => {
   it("defaults the switch to disabled", () => {
@@ -906,6 +924,17 @@ describe("task creation auto-focus preference", () => {
       buildCoreFields({}, { ...createDefaultUserSettings(), autoFocusNewTasks: false }),
     ).toHaveProperty("autoFocusNewTasks", false);
   });
+});
+
+// @covers AC-UI-MARKDOWN-PREVIEW-WIDTH-001.3
+it("keeps a saved preview width across partial updates and falls back on unknown values", () => {
+  const fresh = createDefaultUserSettings();
+  expect(fresh.markdownPreviewWidth).toBe("compact");
+  const wide = mapUserSettingsData({ markdown_preview_width: "wide" }, fresh);
+  expect(mapUserSettingsData({}, wide).markdownPreviewWidth).toBe("wide");
+  expect(mapUserSettingsData({ markdown_preview_width: "future" }, wide).markdownPreviewWidth).toBe(
+    "compact",
+  );
 });
 
 it("defaults Markdown Preview on and preserves explicit false across partial updates", () => {

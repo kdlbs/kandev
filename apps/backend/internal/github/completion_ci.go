@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"net/url"
 	"path"
 	"slices"
@@ -15,8 +16,13 @@ func readWorkflowCompletionCIEvidence(
 	candidate *TaskPR,
 	pr *PR,
 	evidence CompletionProviderEvidence,
+	threads bool,
 ) (CompletionProviderEvidence, error) {
 	if pr == nil {
+		return evidence, nil
+	}
+	if err := workflowCompletionCIAuthorization(resolved); err != nil {
+		evidence.CheckAccessDenied = errors.Is(err, ErrGitHubCapabilityDenied)
 		return evidence, nil
 	}
 	inputs, available, err := readWorkflowCompletionCIInputs(ctx, resolved, candidate, pr)
@@ -29,15 +35,21 @@ func readWorkflowCompletionCIEvidence(
 	evidence.CheckInventoryComplete = true
 	evidence.CheckRegistrationKnown = true
 	if len(inputs.inventory.RequiredChecks) == 0 && len(inputs.inventory.RequiredWorkflows) == 0 {
+		if err := inputs.prepare(ctx, resolved.Client, candidate, pr, nil); err != nil {
+			return CompletionProviderEvidence{}, err
+		}
 		evidence.CheckRegistrationProven = true
 		stable, err := confirmWorkflowCompletionCISnapshot(ctx, resolved, candidate, pr, inputs, nil, true)
 		evidence.CheckRegistrationProven = stable
 		return evidence, err
 	}
+	inputs.proof.readThreads = threads
 	checks, registered, err := readRequiredWorkflowCompletionChecks(ctx, resolved.Client, candidate, pr, inputs)
 	if err != nil {
 		return CompletionProviderEvidence{}, err
 	}
+	evidence.ThreadsComplete = inputs.proof.threadsComplete
+	evidence.UnresolvedThreads = inputs.proof.unresolved
 	evidence.Checks = append(evidence.Checks, checks...)
 	stable, err := confirmWorkflowCompletionCISnapshot(ctx, resolved, candidate, pr, inputs, checks, registered)
 	evidence.CheckRegistrationProven = registered && stable
@@ -73,11 +85,13 @@ func confirmWorkflowCompletionCISnapshot(
 	if !workflowCompletionRuleInventoriesEqual(initial.inventory, current.inventory) {
 		return false, nil
 	}
+	current.proof.files = initial.proof.files
+	current.proof.readThreads = initial.proof.readThreads
 	currentChecks, currentRegistered, err := readRequiredWorkflowCompletionChecks(ctx, resolved.Client, candidate, currentPR, current)
 	if err != nil || !currentRegistered {
 		return false, err
 	}
-	return slices.Equal(initialChecks, currentChecks), nil
+	return initial.proof.threadsComplete == current.proof.threadsComplete && initial.proof.unresolved == current.proof.unresolved && initial.proof.epoch == current.proof.epoch && slices.Equal(initialChecks, currentChecks), nil
 }
 
 func workflowCompletionPRSnapshotMatches(initial, current *PR) bool {
@@ -120,6 +134,7 @@ func workflowCompletionRuleInventoriesEqual(initial, current WorkflowCompletionR
 }
 
 type workflowCompletionCIInputs struct {
+	proof        *completionProof
 	inventory    WorkflowCompletionRuleInventory
 	checkRuns    []CheckRun
 	workflowRuns []WorkflowRun
@@ -131,9 +146,6 @@ func readWorkflowCompletionCIInputs(
 	candidate *TaskPR,
 	pr *PR,
 ) (workflowCompletionCIInputs, bool, error) {
-	if !workflowCompletionCIReadIsAuthorized(resolved) {
-		return workflowCompletionCIInputs{}, false, nil
-	}
 	reader, ok := resolved.Client.(WorkflowCompletionRuleInventoryReader)
 	if !ok {
 		return workflowCompletionCIInputs{}, false, nil
@@ -144,15 +156,19 @@ func readWorkflowCompletionCIInputs(
 	if err != nil {
 		return workflowCompletionCIInputs{}, false, err
 	}
-	checkRuns, err := resolved.Client.ListCheckRuns(ctx, candidate.Owner, candidate.Repo, pr.HeadSHA)
+	checkCtx := withWorkflowCompletionRequiredStatusChecks(ctx, inventory.RequiredChecks)
+	checkRuns, err := resolved.Client.ListCheckRuns(checkCtx, candidate.Owner, candidate.Repo, pr.HeadSHA)
 	if err != nil {
+		return workflowCompletionCIInputs{}, false, err
+	}
+	if err := resolveStatusProducers(ctx, resolved.Client, checkRuns, inventory.RequiredChecks); err != nil {
 		return workflowCompletionCIInputs{}, false, err
 	}
 	workflowRuns, err := resolved.Client.ListWorkflowRuns(ctx, candidate.Owner, candidate.Repo, pr.HeadSHA)
 	if err != nil {
 		return workflowCompletionCIInputs{}, false, err
 	}
-	return workflowCompletionCIInputs{inventory: inventory, checkRuns: checkRuns, workflowRuns: workflowRuns}, true, nil
+	return workflowCompletionCIInputs{proof: newCompletionProof(), inventory: inventory, checkRuns: checkRuns, workflowRuns: workflowRuns}, true, nil
 }
 
 func readRequiredWorkflowCompletionChecks(
@@ -162,12 +178,18 @@ func readRequiredWorkflowCompletionChecks(
 	pr *PR,
 	inputs workflowCompletionCIInputs,
 ) ([]CompletionCheckEvidence, bool, error) {
-	selection := selectCurrentPRChecks(pr, inputs.checkRuns, inputs.workflowRuns)
-	epoch := workflowCompletionReadinessEpoch(ctx, client, pr)
+	checks := selectWorkflowCompletionChecks(pr, inputs.checkRuns, inputs.workflowRuns)
+	if inputs.proof == nil {
+		inputs.proof = newCompletionProof()
+	}
+	if err := inputs.prepare(ctx, client, candidate, pr, checks); err != nil {
+		return nil, false, err
+	}
+	epoch := inputs.proof.epoch
 	evidence := make([]CompletionCheckEvidence, 0, len(inputs.inventory.RequiredChecks)+len(inputs.inventory.RequiredWorkflows))
 	registered := true
 	for _, required := range inputs.inventory.RequiredChecks {
-		check, proven, err := readRequiredStatusCheckEvidence(ctx, client, candidate, pr, selection.Checks, inputs, required, epoch)
+		check, proven, err := readRequiredStatusCheckEvidence(ctx, client, candidate, pr, checks, inputs, required, epoch)
 		if err != nil {
 			return nil, false, err
 		}
@@ -178,7 +200,7 @@ func readRequiredWorkflowCompletionChecks(
 		evidence = append(evidence, check)
 	}
 	for _, required := range inputs.inventory.RequiredWorkflows {
-		check, proven, err := readRequiredWorkflowEvidence(ctx, client, candidate, pr, inputs, required, epoch)
+		check, proven, err := readRequiredWorkflowEvidence(ctx, client, candidate, pr, inputs, required)
 		if err != nil {
 			return nil, false, err
 		}
@@ -189,6 +211,10 @@ func readRequiredWorkflowCompletionChecks(
 		evidence = append(evidence, check)
 	}
 	return evidence, registered, nil
+}
+
+func selectWorkflowCompletionChecks(pr *PR, checks []CheckRun, runs []WorkflowRun) []CheckRun {
+	return selectCurrentPRChecks(pr, checks, runs).Checks
 }
 
 func readRequiredStatusCheckEvidence(
@@ -208,26 +234,21 @@ func readRequiredStatusCheckEvidence(
 	if check.Source == checkSourceStatusContext {
 		evidence, proven, err := completionCheckFromStatusContext(pr, check, required, epoch)
 		if proven {
+			if evidence.Status == checkStatusInProgress {
+				evidence.Status = checkStatusPending
+			}
 			evidence.Link = workflowCompletionSafeProviderURL(check.HTMLURL, candidate.GitHubHost)
 			evidence.Held = workflowCompletionRunIsHeld(check.Status, check.Conclusion, "", "")
 		}
 		return evidence, proven, err
 	}
 	proven, err := proveWorkflowRunRegistration(
-		ctx, client, candidate, pr, inputs.workflowRuns, run, check.ID, inputs.inventory.RequiredWorkflows, epoch,
+		ctx, client, candidate, pr, inputs, run, &check,
 	)
 	if err != nil || !proven {
 		return CompletionCheckEvidence{}, false, err
 	}
-	link := workflowCompletionSafeProviderURL(check.HTMLURL, candidate.GitHubHost)
-	if link == "" {
-		link = workflowCompletionSafeProviderURL(run.HTMLURL, candidate.GitHubHost)
-	}
-	return CompletionCheckEvidence{
-		Name: required.Context, Status: check.Status, Conclusion: check.Conclusion, Required: true, Current: true,
-		Held: workflowCompletionRunIsHeld(check.Status, check.Conclusion, run.Status, run.Conclusion),
-		Link: link,
-	}, true, nil
+	return inputs.proof.runEvidence(ctx, client, candidate, run, required.Context, &check), true, nil
 }
 
 func completionCheckFromStatusContext(
@@ -240,7 +261,7 @@ func completionCheckFromStatusContext(
 		return CompletionCheckEvidence{}, false, nil
 	}
 	return CompletionCheckEvidence{
-		Name: required.Context, Status: check.Status, Conclusion: check.Conclusion, Required: true, Current: true,
+		checkID: check.ID, appID: check.AppID, creatorID: check.creator.ID, Name: required.Context, Status: check.Status, Conclusion: check.Conclusion, Required: true, Current: true,
 	}, true, nil
 }
 
@@ -252,10 +273,7 @@ func statusContextBelongsToReadinessEpoch(epoch PullRequestReadinessEpoch, check
 		check.StartedAt == nil || check.StartedAt.IsZero() {
 		return false
 	}
-	if strings.HasPrefix(epoch.EventID, "created:") {
-		return !check.StartedAt.Before(epoch.StartedAt)
-	}
-	return check.StartedAt.After(epoch.StartedAt)
+	return strings.HasPrefix(epoch.EventID, "created:") && !check.StartedAt.Before(epoch.StartedAt)
 }
 
 func readRequiredWorkflowEvidence(
@@ -265,29 +283,48 @@ func readRequiredWorkflowEvidence(
 	pr *PR,
 	inputs workflowCompletionCIInputs,
 	required RequiredWorkflow,
-	epoch PullRequestReadinessEpoch,
 ) (CompletionCheckEvidence, bool, error) {
 	run, found := findCurrentRequiredWorkflow(pr, inputs.workflowRuns, required)
 	if !found {
 		return CompletionCheckEvidence{}, false, nil
 	}
+	if isForkApprovalGate(run) && isForkWorkflowRun(run, candidate.Owner, candidate.Repo) {
+		if !pinnedForkHold(pr, run, required, inputs.proof.keys[run.ID]) {
+			return CompletionCheckEvidence{}, false, nil
+		}
+		jobs, err := inputs.proof.jobsFor(ctx, client, candidate, run)
+		if err != nil {
+			return CompletionCheckEvidence{}, false, err
+		}
+		if len(jobs) == 0 {
+			hold := inputs.proof.runEvidence(ctx, client, candidate, run, required.Path, nil)
+			hold.holdReason = "workflow_approval_required"
+			return hold, true, nil
+		}
+	}
 	proven, err := proveWorkflowRunRegistration(
-		ctx, client, candidate, pr, inputs.workflowRuns, run, 0, inputs.inventory.RequiredWorkflows, epoch,
+		ctx, client, candidate, pr, inputs, run, nil,
 	)
 	if err != nil || !proven {
 		return CompletionCheckEvidence{}, false, err
 	}
-	return CompletionCheckEvidence{
-		Name: required.Path, Status: run.Status, Conclusion: run.Conclusion, Required: true,
-		Current: run.HeadSHA == pr.HeadSHA, Held: workflowCompletionRunIsHeld("", "", run.Status, run.Conclusion),
-		Link: workflowCompletionSafeProviderURL(run.HTMLURL, candidate.GitHubHost),
-	}, true, nil
+	return inputs.proof.runEvidence(ctx, client, candidate, run, required.Path, nil), true, nil
+}
+
+func pinnedForkHold(pr *PR, run WorkflowRun, rule RequiredWorkflow, key workflowFileKey) bool {
+	pin := rule.SHA
+	if pin == "" {
+		pin = rule.Ref
+	}
+	return isWorkflowRevisionSHA(pin) && key.revision == pin && key.path == rule.Path &&
+		run.HeadRepoID == pr.HeadRepoID && run.HeadBranch == pr.HeadBranch &&
+		workflowRunHasExactCandidate(run, pr.Number, pr.HeadSHA, pr.HeadBranch, pr.HeadRepoID)
 }
 
 func workflowCompletionRunIsHeld(checkStatus, checkConclusion, runStatus, runConclusion string) bool {
 	isHeld := func(value string) bool {
 		value = strings.TrimSpace(value)
-		return strings.EqualFold(value, "waiting") || strings.EqualFold(value, "action_required")
+		return strings.EqualFold(value, workflowStatusWaiting) || strings.EqualFold(value, "action_required")
 	}
 	return isHeld(checkStatus) || isHeld(checkConclusion) || isHeld(runStatus) || isHeld(runConclusion)
 }
@@ -313,24 +350,13 @@ func workflowCompletionSafeProviderURL(raw, expectedHost string) string {
 	return parsed.String()
 }
 
-func workflowCompletionCIReadIsAuthorized(resolved *resolvedServiceClient) bool {
-	return requireGitHubCapability(resolved, CapabilityRepositoryRead) == nil &&
-		requireGitHubCapability(resolved, CapabilityChecksRead) == nil &&
-		requireGitHubCapability(resolved, CapabilityStatusesRead) == nil &&
-		requireGitHubCapability(resolved, CapabilityActionsRead) == nil &&
-		requireGitHubCapability(resolved, CapabilityBranchProtectionRead) == nil
-}
-
-func workflowCompletionReadinessEpoch(ctx context.Context, client Client, pr *PR) PullRequestReadinessEpoch {
-	executor, ok := client.(GraphQLExecutor)
-	if !ok || pr == nil {
-		return PullRequestReadinessEpoch{}
+func workflowCompletionCIAuthorization(resolved *resolvedServiceClient) error {
+	for _, capability := range []GitHubAppCapability{CapabilityRepositoryRead, CapabilityChecksRead, CapabilityStatusesRead, CapabilityActionsRead, CapabilityBranchProtectionRead} {
+		if err := requireGitHubCapability(resolved, capability); err != nil {
+			return err
+		}
 	}
-	epoch, err := readPullRequestReadinessEpoch(ctx, executor, pr.RepoOwner, pr.RepoName, pr.Number, pr.CreatedAt, pr.Draft)
-	if err != nil {
-		return PullRequestReadinessEpoch{}
-	}
-	return epoch
+	return nil
 }
 
 func findCurrentRequiredCheck(
@@ -368,7 +394,7 @@ func workflowCompletionCheckMatchesRequired(check CheckRun, required RequiredSta
 		return check.AppID > 0 && (required.AppID == 0 || required.AppID == check.AppID) &&
 			check.CheckSuiteID > 0 && check.WorkflowRunID > 0
 	case checkSourceStatusContext:
-		return required.AppID == 0
+		return required.AppID == 0 || check.AppID == required.AppID
 	default:
 		return false
 	}
@@ -378,7 +404,7 @@ func workflowCompletionCheckMatchesRequired(check CheckRun, required RequiredSta
 // commit queried by the provider and when its identity and timestamps are known.
 func currentCommitStatusIsProven(pr *PR, check CheckRun, required RequiredStatusCheck) bool {
 	if pr == nil || pr.HeadSHA == "" || check.CommitRef != pr.HeadSHA || check.Source != checkSourceStatusContext || check.ID <= 0 ||
-		check.Name != required.Context || required.AppID != 0 || check.StartedAt == nil || check.StartedAt.IsZero() {
+		!workflowCompletionCheckMatchesRequired(check, required) || check.StartedAt == nil || check.StartedAt.IsZero() {
 		return false
 	}
 	if strings.EqualFold(check.Status, checkStatusCompleted) {
@@ -435,43 +461,24 @@ func findCurrentRequiredWorkflow(pr *PR, runs []WorkflowRun, required RequiredWo
 	return verified, found && verified.RunAttempt == latest.RunAttempt
 }
 
-func proveWorkflowRunRegistration(
-	ctx context.Context,
-	client Client,
-	candidate *TaskPR,
-	pr *PR,
-	runs []WorkflowRun,
-	run WorkflowRun,
-	checkRunID int64,
-	requiredWorkflows []RequiredWorkflow,
-	epoch PullRequestReadinessEpoch,
-) (bool, error) {
-	if !latestWorkflowRunAttempt(run, runs) {
+func proveWorkflowRunRegistration(ctx context.Context, client Client, candidate *TaskPR, pr *PR, inputs workflowCompletionCIInputs, run WorkflowRun, check *CheckRun) (bool, error) {
+	proof := inputs.proof
+	epoch := proof.epoch
+	key, ok := proof.keys[run.ID]
+	headPush := strings.TrimSpace(run.Event) == workflowEventPush
+	if !ok || !latestWorkflowRunAttempt(run, inputs.workflowRuns) || (!epoch.Known && !headPush) ||
+		run.CreatedAt.IsZero() || run.CreatedAt.Before(pr.CreatedAt) {
 		return false, nil
 	}
-	workflowPath, pathRevision, ok := splitWorkflowRunPath(run.Path)
-	if !ok {
-		return false, nil
-	}
-	required, requiredOK := requiredWorkflowForRun(pr, workflowPath, requiredWorkflows)
-	if !requiredOK {
-		return false, nil
-	}
-	owner, repo, revision, revisionOK := workflowDefinitionReadTarget(candidate, pr, run, required, pathRevision)
-	if !revisionOK {
-		return false, nil
-	}
-	content, err := client.GetRepoFileContent(ctx, owner, repo, workflowPath, revision)
-	if err != nil {
-		return false, err
-	}
+	content := proof.files[key]
+	revision := key.revision
 	definition, err := ParseWorkflowTriggerDefinition(content)
 	if err != nil {
 		return false, nil
 	}
-	if checkRunID > 0 {
-		registered, err := requiredCheckRunHasCurrentJob(ctx, client, candidate, run, checkRunID)
-		if err != nil || !registered {
+	if check != nil {
+		jobs, err := proof.jobsFor(ctx, client, candidate, run)
+		if err != nil || !requiredCheckRunHasCurrentJob(jobs, *check) {
 			return false, err
 		}
 	}
@@ -510,7 +517,7 @@ func workflowDefinitionReadTarget(
 	if candidate == nil || pr == nil {
 		return "", "", "", false
 	}
-	if strings.EqualFold(run.Event, "push") {
+	if strings.EqualFold(run.Event, workflowEventPush) {
 		if run.HeadRepoID != pr.HeadRepoID || run.HeadRepoOwner == "" || run.HeadRepoName == "" || !isWorkflowRevisionSHA(run.HeadSHA) {
 			return "", "", "", false
 		}
@@ -541,42 +548,30 @@ func latestWorkflowRunAttempt(run WorkflowRun, runs []WorkflowRun) bool {
 	return found && latest.RunAttempt == run.RunAttempt
 }
 
-func requiredCheckRunHasCurrentJob(
-	ctx context.Context,
-	client Client,
-	candidate *TaskPR,
-	run WorkflowRun,
-	checkRunID int64,
-) (bool, error) {
-	if client == nil || candidate == nil || run.ID <= 0 || run.RunAttempt <= 0 || checkRunID <= 0 {
-		return false, nil
-	}
-	jobs, err := client.ListWorkflowRunJobs(ctx, candidate.Owner, candidate.Repo, run.ID, run.RunAttempt)
-	if err != nil {
-		return false, err
-	}
+func requiredCheckRunHasCurrentJob(jobs []WorkflowJob, check CheckRun) bool {
 	matches := 0
 	for _, job := range jobs {
-		if job.CheckRunID != checkRunID {
+		if job.CheckRunID != check.ID {
 			continue
 		}
 		matches++
-		if !strings.EqualFold(strings.TrimSpace(job.Status), "completed") ||
-			!strings.EqualFold(strings.TrimSpace(job.Conclusion), "success") {
-			return false, nil
+		if !strings.EqualFold(job.Status, check.Status) || !strings.EqualFold(job.Conclusion, check.Conclusion) {
+			return false
 		}
 	}
-	return matches == 1, nil
+	return matches == 1
 }
 
 func splitWorkflowRunPath(value string) (string, string, bool) {
 	value = strings.TrimSpace(value)
 	separator := strings.LastIndex(value, "@")
-	if separator <= 0 || separator == len(value)-1 {
+	if separator == 0 || separator == len(value)-1 {
 		return "", "", false
 	}
-	workflowPath := value[:separator]
-	revision := value[separator+1:]
+	workflowPath, revision := value, ""
+	if separator > 0 {
+		workflowPath, revision = value[:separator], value[separator+1:]
+	}
 	cleanPath := path.Clean(workflowPath)
 	if cleanPath != workflowPath || strings.HasPrefix(cleanPath, "/") ||
 		!strings.HasPrefix(cleanPath, ".github/workflows/") ||

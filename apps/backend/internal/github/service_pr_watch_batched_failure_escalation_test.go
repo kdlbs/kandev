@@ -570,7 +570,7 @@ func TestBatchedFailureEscalationPreservesSettledDisplayWithoutBudget(t *testing
 	}
 
 	service.escalateBatchedFailure(
-		batchedPRWatchSync{ctx: ctx, client: client, cacheScope: "legacy"},
+		ctx, batchedPRWatchSync{ctx: ctx, client: client, cacheScope: "legacy"},
 		group, statuses, now, &batchedFailureEscalationBudget{},
 	)
 	if client.statusCalls != 0 {

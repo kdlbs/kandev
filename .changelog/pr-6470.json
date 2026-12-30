@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Sessions that stopped responding after a queued message was refused now recover when the agent becomes idle, and queued messages are delivered instead of leaving the queue full."}

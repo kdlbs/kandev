@@ -10,7 +10,7 @@ owners:
 
 ## Overview
 
-The task topbar identifies a task's repository, but its current `owner/repo`
+The desktop task topbar identifies a task's repository, but its current `owner/repo`
 label takes space and does not open the code host. UI owns this presentation and
 navigation affordance. The workspace system remains the source of repository
 identity, provider, and remote URL.
@@ -40,12 +40,9 @@ the repository and open it directly from the task topbar.
 - **AC-UI-REMOTE-REPO-TOPBAR-001.4:** When a remote repository has no usable
   browser URL, the topbar shall still show its provider icon and short name,
   but shall not present an inert or unsafe link.
-- **AC-UI-REMOTE-REPO-TOPBAR-001.5:** On a phone, the same repository
-  label shall be visible beside the task picker, and its link shall be
-  touch-reachable when a browser URL is available.
-  Long names shall truncate without hiding the task picker or causing
-  horizontal page overflow. The full repository identity shall remain
-  available to assistive technology.
+- **AC-UI-REMOTE-REPO-TOPBAR-001.5:** The phone task header follows the
+  [phone task identity requirements](mobile-task-chrome.md#req-ui-mobile-task-chrome-002-phone-task-and-session-context).
+  The task title opens context and Git details are available in Changes.
 
 ## Out of scope
 

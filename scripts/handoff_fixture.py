@@ -16,7 +16,8 @@ class HandoffFixture(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        self.env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+        self.env = {k: v for k, v in os.environ.items()
+                    if not k.upper().startswith("GIT_") and k != "KANDEV_TASK_ARTIFACTS_DIR"}
         self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         self.git("init", "-q")
         self.git("config", "user.name", "Fixture")

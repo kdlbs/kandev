@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 import { SessionPage } from "../../pages/session-page";
@@ -26,7 +27,7 @@ test.describe("Mobile subtask detachment", () => {
     await testPage.goto(`/t/${parent.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
 
     const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const childRow = taskSheet
@@ -57,7 +58,7 @@ test.describe("Mobile subtask detachment", () => {
         workspaceMode: "shared_group",
       });
 
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const promotedBlock = taskSheet.locator(
       `[data-testid="sortable-task-block"][data-task-id="${child.id}"]`,
     );

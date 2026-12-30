@@ -1,10 +1,13 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { IconSearch } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { PanelHeaderBarSplit } from "./panel-primitives";
 import { PanelSearchHeader } from "./panel-search-header";
 import { PanelToolbarIconButton } from "./panel-toolbar-icon-button";
+import { PanelSettingsMenu } from "./panel-settings-menu";
+import type { ChangesViewSettings } from "./use-changes-ignored";
 import type { ChangesFileFilter } from "./changes-panel-file-filter";
 import type { GitCredentialDisplay } from "./changes-git-credential-display";
 import type { RemoteContributionRelation } from "@/hooks/domains/session/remote-contribution-relation";
@@ -18,7 +21,7 @@ import { buildBranchRows, type PerRepoStatus } from "./changes-panel-branch-rows
 import {
   BranchHoverCard,
   ChangesPanelHeaderLeft,
-  ChangesPanelHeaderOverflowActions,
+  ChangesPanelHeaderMenuActions,
   PullDropdown,
 } from "./changes-panel-header-actions";
 import type { RenameBranchResult } from "./changes-panel-header-actions";
@@ -36,6 +39,8 @@ function buildHeaderBranchRows(props: ChangesPanelHeaderProps) {
     props.repoDisplayName,
   );
 }
+
+const VIEW_SETTINGS_TEST_ID = "changes-view-settings";
 
 type ChangesPanelHeaderProps = {
   refreshStatus: ChangesPanelRefreshStatus;
@@ -80,6 +85,7 @@ type ChangesPanelHeaderProps = {
   remoteContributionUrl?: string;
   remoteContributionNumber?: number;
   fileFilter?: ChangesFileFilter;
+  viewSettings: ChangesViewSettings;
 };
 
 function isSearchAvailable(
@@ -93,7 +99,9 @@ function ChangesPanelHeaderRight({
   props,
   branchRows,
   showSearch,
+  children,
 }: {
+  children?: ReactNode;
   props: ChangesPanelHeaderProps;
   branchRows: ReturnType<typeof buildHeaderBranchRows>;
   showSearch: boolean;
@@ -167,6 +175,7 @@ function ChangesPanelHeaderRight({
           icon={<IconSearch className="h-3.5 w-3.5" />}
         />
       ) : null}
+      {children}
     </>
   );
 }
@@ -198,6 +207,8 @@ export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
   }
   const branchRows = buildHeaderBranchRows(props);
   const showDiffReview = hasChanges || hasCommits || !!hasPRFiles || !!hasPRCommits;
+  // Listed ignored files are searchable even when there is nothing to review.
+  const showSearch = showDiffReview || props.viewSettings.showIgnored;
   return (
     <PanelHeaderBarSplit
       className="max-md:px-2"
@@ -217,23 +228,29 @@ export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
         />
       }
       right={
-        <ChangesPanelHeaderRight
-          props={props}
-          branchRows={branchRows}
-          showSearch={showDiffReview}
-        />
+        <ChangesPanelHeaderRight props={props} branchRows={branchRows} showSearch={showSearch}>
+          <PanelSettingsMenu testId={VIEW_SETTINGS_TEST_ID} {...props.viewSettings} />
+        </ChangesPanelHeaderRight>
+      }
+      rightWhenOverflow={
+        <ChangesPanelHeaderRight props={props} branchRows={branchRows} showSearch={showSearch} />
       }
       overflow={
-        showDiffReview ? (
-          <ChangesPanelHeaderOverflowActions
-            onOpenDiffAll={onOpenDiffAll}
-            onRequestWalkthrough={onRequestWalkthrough}
-            requestWalkthroughDisabled={requestWalkthroughDisabled}
-          />
-        ) : null
+        <PanelSettingsMenu
+          testId={VIEW_SETTINGS_TEST_ID}
+          {...props.viewSettings}
+          actions={
+            showDiffReview ? (
+              <ChangesPanelHeaderMenuActions
+                onOpenDiffAll={onOpenDiffAll}
+                onRequestWalkthrough={onRequestWalkthrough}
+                requestWalkthroughDisabled={requestWalkthroughDisabled}
+              />
+            ) : undefined
+          }
+        />
       }
       overflowAt={350}
-      hideRightWhenOverflow={false}
     />
   );
 }

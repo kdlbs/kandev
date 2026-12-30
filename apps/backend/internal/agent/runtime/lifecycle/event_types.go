@@ -99,6 +99,9 @@ type AgentEventPayload struct {
 	// MaintenanceOnlyCompletion marks a native idle terminal whose turn
 	// contained only provider maintenance and must not evaluate workflow actions.
 	MaintenanceOnlyCompletion bool `json:"maintenance_only_completion,omitempty"`
+	// CancelledPromptEnd marks an agent that ended a prompt after its cancelled
+	// outcome was settled. It closes a reopened turn without workflow evaluation.
+	CancelledPromptEnd bool `json:"cancelled_prompt_end,omitempty"`
 	// ScheduledTurnCompletion marks a native scheduled-run terminal that must
 	// settle the conversation without evaluating workflow placement.
 	ScheduledTurnCompletion bool   `json:"scheduled_turn_completion,omitempty"`
@@ -208,31 +211,33 @@ type ACPSessionCreatedPayload struct {
 
 // PrepareProgressEventPayload is the payload for environment preparation progress events.
 type PrepareProgressEventPayload struct {
-	Transfer             *repoclone.Transfer            `json:"transfer,omitempty"`
-	Sequence             uint64                         `json:"sequence,omitempty"`
-	TaskID               string                         `json:"task_id"`
-	SessionID            string                         `json:"session_id"`
-	ExecutionID          string                         `json:"execution_id"`
-	PreparationID        string                         `json:"preparation_id,omitempty"`
-	PreparationStartedAt string                         `json:"preparation_started_at,omitempty"`
-	StepName             string                         `json:"step_name"`
-	StepKind             string                         `json:"step_kind,omitempty"`
-	MCPProvider          string                         `json:"mcp_provider,omitempty"`
-	MCPServerID          string                         `json:"mcp_server_id,omitempty"`
-	Diagnostic           *mcpconfig.NativeMCPDiagnostic `json:"mcp_diagnostic,omitempty"`
-	RemotePlatform       string                         `json:"remote_platform,omitempty"`
-	FailureCode          string                         `json:"failure_code,omitempty"`
-	StepCommand          string                         `json:"step_command,omitempty"`
-	StepIndex            int                            `json:"step_index"`
-	TotalSteps           int                            `json:"total_steps"`
-	Status               string                         `json:"status"`
-	Output               string                         `json:"output,omitempty"`
-	Error                string                         `json:"error,omitempty"`
-	Warning              string                         `json:"warning,omitempty"`
-	WarningDetail        string                         `json:"warning_detail,omitempty"`
-	StartedAt            *time.Time                     `json:"started_at,omitempty"`
-	EndedAt              *time.Time                     `json:"ended_at,omitempty"`
-	Timestamp            string                         `json:"timestamp"`
+	Transfer                     *repoclone.Transfer            `json:"transfer,omitempty"`
+	Sequence                     uint64                         `json:"sequence,omitempty"`
+	TaskID                       string                         `json:"task_id"`
+	SessionID                    string                         `json:"session_id"`
+	ExecutionID                  string                         `json:"execution_id"`
+	PreparationID                string                         `json:"preparation_id,omitempty"`
+	PreparationStartedAt         string                         `json:"preparation_started_at,omitempty"`
+	StepName                     string                         `json:"step_name"`
+	StepKind                     string                         `json:"step_kind,omitempty"`
+	MCPProvider                  string                         `json:"mcp_provider,omitempty"`
+	MCPServerID                  string                         `json:"mcp_server_id,omitempty"`
+	Diagnostic                   *mcpconfig.NativeMCPDiagnostic `json:"mcp_diagnostic,omitempty"`
+	RemotePlatform               string                         `json:"remote_platform,omitempty"`
+	FailureCode                  string                         `json:"failure_code,omitempty"`
+	StepCommand                  string                         `json:"step_command,omitempty"`
+	EnvironmentSetupKind         string                         `json:"environment_setup_kind,omitempty"`
+	EnvironmentSetupRepositoryID string                         `json:"environment_setup_repository_id,omitempty"`
+	StepIndex                    int                            `json:"step_index"`
+	TotalSteps                   int                            `json:"total_steps"`
+	Status                       string                         `json:"status"`
+	Output                       string                         `json:"output,omitempty"`
+	Error                        string                         `json:"error,omitempty"`
+	Warning                      string                         `json:"warning,omitempty"`
+	WarningDetail                string                         `json:"warning_detail,omitempty"`
+	StartedAt                    *time.Time                     `json:"started_at,omitempty"`
+	EndedAt                      *time.Time                     `json:"ended_at,omitempty"`
+	Timestamp                    string                         `json:"timestamp"`
 }
 
 // GetSessionID returns the session ID for this event (used by event routing).
@@ -393,9 +398,10 @@ type AgentStreamEventData struct {
 	ModelSelectionWarning *streams.ModelSelectionWarning `json:"model_selection_warning,omitempty"`
 
 	// Session info (from "session_info" event)
-	SessionTitle     string         `json:"session_title,omitempty"`
-	SessionUpdatedAt string         `json:"session_updated_at,omitempty"`
-	SessionMeta      map[string]any `json:"session_meta,omitempty"`
+	SessionTitle       string         `json:"session_title,omitempty"`
+	TaskTitleCandidate bool           `json:"task_title_candidate,omitempty"`
+	SessionUpdatedAt   string         `json:"session_updated_at,omitempty"`
+	SessionMeta        map[string]any `json:"session_meta,omitempty"`
 
 	// Usage (attached to "complete" event)
 	Usage            *streams.PromptUsage            `json:"usage,omitempty"`
@@ -649,7 +655,10 @@ type PermissionRequestEventPayload struct {
 	Options          []PermissionOption `json:"options"`
 	// HumanInput marks a provider-native question only a person can answer.
 	// Automatic consumers must leave it pending.
-	HumanInput bool   `json:"human_input,omitempty"`
+	HumanInput bool `json:"human_input,omitempty"`
+	// Background marks a request from a background subagent, which must not
+	// open a turn.
+	Background bool   `json:"background,omitempty"`
 	ActionType string `json:"action_type"`
 	// AutoApprovedOptionID names the option agentctl already selected. A
 	// nonempty value makes this payload an audit record of an answered
@@ -735,6 +744,7 @@ type ContextWindowEventPayload struct {
 	ContextWindowUsed      int64   `json:"context_window_used"`
 	ContextWindowRemaining int64   `json:"context_window_remaining"`
 	ContextEfficiency      float64 `json:"context_efficiency"`
+	ContextWindowState     string  `json:"context_window_state,omitempty"`
 	// CompactionInferenceDisabled excludes this sample from usage-drop
 	// compaction inference. It is derived from the trusted provider type, not
 	// from the payload's agent_id execution identifier, and is omitted for

@@ -26,6 +26,9 @@ describe("feature flag repository contract", () => {
   it("omits the retired LSP browser continuity toggle", () => {
     expect(defaultFeatureFlags).not.toHaveProperty("lspBrowserContinuity");
   });
+  it("omits the retired environment setup toggle", () => {
+    expect(defaultFeatureFlags).not.toHaveProperty("environmentSetup");
+  });
 
   it("keeps dynamic agent routing disabled by default", () => {
     expect(defaultFeatureFlags.dynamicAgentRouting).toBe(false);

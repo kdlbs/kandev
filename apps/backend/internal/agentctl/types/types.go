@@ -42,6 +42,8 @@ type (
 	FileTreeNode                   = streams.FileTreeNode
 	FileTreeRequest                = streams.FileTreeRequest
 	FileTreeResponse               = streams.FileTreeResponse
+	IgnoredEntry                   = streams.IgnoredEntry
+	WorkspaceIgnoredFiles          = streams.WorkspaceIgnoredFiles
 	FileContentRequest             = streams.FileContentRequest
 	FileContentResponse            = streams.FileContentResponse
 	FileSearchRequest              = streams.FileSearchRequest
@@ -143,6 +145,10 @@ type PermissionRequest struct {
 	// answer. The host classifies it before any automatic permission policy
 	// runs; it is never inferred from question prose or option count.
 	HumanInput bool `json:"human_input,omitempty"`
+
+	// Background marks a request from a subagent that works independently of
+	// the foreground turn.
+	Background bool `json:"-"`
 
 	// ActionType categorizes the action requiring approval.
 	// Use ActionType* constants: "command", "file_write", "network", "mcp_tool", etc.

@@ -624,7 +624,8 @@ export const test = backendFixture.extend<
   // When enabled, provides screenshot/recording helpers for PR descriptions.
   // Destructure in tests that need it: { testPage, prCapture }
   prCapture: async ({ testPage }, use, testInfo) => {
-    const capture = new PrAssetCapture(testPage, testInfo.file);
+    // Keep captures from different tests in one spec file in the same manifest.
+    const capture = new PrAssetCapture(testPage, testInfo.file, { captureKey: testInfo.title });
     await use(capture);
     capture.flush();
   },

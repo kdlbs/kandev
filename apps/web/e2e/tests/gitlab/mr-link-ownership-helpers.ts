@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -32,7 +33,7 @@ async function openLink(page: Page, taskId: string, mobile: boolean) {
   let surface: Locator;
   if (mobile) {
     surface = page.getByRole("dialog", { name: "Tasks", exact: true });
-    if (!(await surface.isVisible())) await page.getByTestId("mobile-task-picker-trigger").tap();
+    if (!(await surface.isVisible())) await openPhoneTaskSwitcher(page);
   } else surface = page.getByTestId("task-sidebar");
   const row = surface.locator(`[data-task-row-id="${taskId}"]`);
   await expect(row).toHaveCount(1);

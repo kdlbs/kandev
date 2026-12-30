@@ -10,8 +10,8 @@ owners:
 
 ## Overview
 
-Keep the next workflow step in the same phone composer row as the status icons
-and transcript utilities, leading that row, so the tray spends as few rows as
+Keep the next workflow step at the right edge of the phone composer tray,
+sharing a row with status and transcript controls when they fit so the tray spends as few rows as
 possible above the composer. UI owns this presentation-only
 contract; Tasks retains workflow movement, eligibility, and preview semantics.
 
@@ -25,15 +25,15 @@ toolbar without it taking a row of its own.
 #### Acceptance criteria
 
 - **AC-UI-COMPOSER-ACTION-WRAP-001.1:** At or above 768 CSS pixels, when transcript controls and the next-step action fit on one line, the action shall remain after those controls at the right edge of the toolbar action group. When they wrap at those widths, the action shall retain right alignment.
-- **AC-UI-COMPOSER-ACTION-WRAP-001.2:** Below 768 CSS pixels, the visible next-step action shall lead the shared status and utility row, with utilities aligned to the trailing edge, whenever their complete targets fit on one line. When they do not fit, controls shall wrap without overlapping or clipping the action.
+- **AC-UI-COMPOSER-ACTION-WRAP-001.2:** Below 768 CSS pixels, the visible next-step action shall follow the transcript utilities at the right edge of the tray. When the complete targets exceed the available width, the action shall retain right alignment and remain fully visible.
 - **AC-UI-COMPOSER-ACTION-WRAP-001.3:** At phone widths of 360 and 393 CSS pixels, including with a longer workflow-step label that fits within the toolbar, the action shall remain fully inside the toolbar and viewport, retain an active target of at least 44 CSS pixels in each dimension, and cause no document horizontal overflow. The same phone placement shall apply with a fine pointer.
 - **AC-UI-COMPOSER-ACTION-WRAP-001.4:** Activating the next-step action shall perform the existing workflow move. Busy and clarification gates, movement disabling, preview and options behavior, accessible naming, and the relative order of utility controls shall retain their current behavior. Keyboard traversal shall follow the rendered action/control order. A hidden action shall reserve no row, and a disabled moving action shall retain its position.
 - **AC-UI-COMPOSER-ACTION-WRAP-001.5:** On desktop with enough width, status items, transcript controls, and the next-step action shall retain their existing single-line order and density.
 - **AC-UI-COMPOSER-ACTION-WRAP-001.6:** Below 768 CSS pixels, status icons,
   including todo and CI indicators, and transcript utilities shall share one row
   when their complete targets and existing gaps fit within the composer tray.
-  Status icons shall lead and utilities shall align to the trailing edge.
-  A visible workflow action shall precede the status icons in that row.
+  Status icons shall lead. Utilities and the visible workflow action shall
+  align to the trailing edge in that order.
   A hidden workflow action shall leave no empty row.
 - **AC-UI-COMPOSER-ACTION-WRAP-001.7:** When status and utility controls cannot
   fit on one row, they shall wrap without clipped or overlapping targets.
@@ -61,9 +61,13 @@ The 2026-10-20 revision extends that placement with a shared status/utility row.
 The workflow action retained its separate upper row. Acceptance criteria .6
 and .7 were implemented and verified through Task 03.
 
-The 2026-11-11 user correction (kdlbs/kandev#5270) replaces the dedicated phone
-workflow row: the action now leads the shared status/utility row so the tray,
+The 2026-11-11 user correction (kdlbs/kandev#5270) replaced the dedicated phone
+workflow row. The action led the shared status/utility row so the tray,
 together with the touch selection Comment action, fits on one row.
+
+The 2026-12-28 user correction moves the workflow action to the right edge of
+the phone tray. The shared row and right-aligned wrapped action retain their
+full touch targets.
 
 ## References
 

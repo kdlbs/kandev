@@ -589,7 +589,11 @@ func (n *Normalizer) normalizeExecute(args map[string]any) *streams.NormalizedPa
 	workDir := shared.GetString(rawInput, "cwd")
 	timeout := shared.GetInt(rawInput, "max_wait_seconds")
 
-	return streams.NewShellExec(command, workDir, "", timeout, isBackgroundExecInputFor(n.agentID, rawInput))
+	desc := ""
+	if n.agentID == openCodeAgentID {
+		desc = shared.GetString(rawInput, "description")
+	}
+	return streams.NewShellExec(command, workDir, desc, timeout, isBackgroundExecInputFor(n.agentID, rawInput))
 }
 
 // isBackgroundExecInput reports whether an execute/bash rawInput carries any

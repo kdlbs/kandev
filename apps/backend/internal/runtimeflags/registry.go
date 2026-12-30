@@ -64,6 +64,7 @@ var retiredRuntimeFlagIdentities = []runtimeFlagIdentity{
 	{key: "features.agentBackgroundWork", envVar: "KANDEV_FEATURES_AGENT_BACKGROUND_WORK"},
 	{key: "features.acpV2", envVar: "KANDEV_FEATURES_ACP_V2"},
 	{key: "features.opencodePlugin", envVar: "KANDEV_FEATURES_OPENCODE_PLUGIN"},
+	{key: "features.environmentSetup", envVar: "KANDEV_FEATURES_ENVIRONMENT_SETUP"},
 }
 
 var registrations = []runtimeFlagRegistration{

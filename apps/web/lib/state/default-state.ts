@@ -2,6 +2,7 @@ import type { ThemeInventory } from "@/lib/theme/theme-types";
 import { defaultPRAttentionState } from "./slices/pr-attention/pr-attention-slice";
 import { mapSidebarWorkspaces } from "./slices/ui/sidebar-workspace-state";
 import {
+  defaultAgentSubscriptionsState,
   defaultKanbanState,
   defaultWorkspaceState,
   defaultSettingsState,
@@ -14,6 +15,7 @@ import {
   defaultLinearState,
   defaultOfficeState,
   defaultFeaturesState,
+  defaultEnvironmentSetupState,
   defaultAuthState,
   defaultAutomationsState,
   defaultCoordinatorsState,
@@ -42,6 +44,7 @@ import {
 import { mergeAgentProjectsState } from "./slices/agent-projects/hydration";
 
 export const defaultState = {
+  agentSubscriptions: defaultAgentSubscriptionsState.agentSubscriptions,
   themeInventory: null as ThemeInventory | null,
   kanban: defaultKanbanState.kanban,
   kanbanMulti: defaultKanbanState.kanbanMulti,
@@ -140,6 +143,7 @@ export const defaultState = {
   linearIssueWatches: defaultLinearState.linearIssueWatches,
   office: defaultOfficeState.office,
   agentProjects: defaultAgentProjectsState.agentProjects,
+  environmentSetup: defaultEnvironmentSetupState.environmentSetup,
   features: defaultFeaturesState.features,
   auth: defaultAuthState.auth,
   sessionHostnames: defaultAuthState.sessionHostnames,
@@ -555,6 +559,16 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
       },
     },
     inboxHistory: { ...defaultState.inboxHistory, ...initialState.inboxHistory },
+    environmentSetup: {
+      tasksByWorkspaceId: {
+        ...defaultState.environmentSetup.tasksByWorkspaceId,
+        ...(initialState.environmentSetup?.tasksByWorkspaceId ?? {}),
+      },
+      byProfileId: {
+        ...defaultState.environmentSetup.byProfileId,
+        ...(initialState.environmentSetup?.byProfileId ?? {}),
+      },
+    },
     features: { ...defaultState.features, ...initialState.features },
     auth: { ...defaultState.auth, ...initialState.auth },
     ...mergeSessionHostnamesState(initialState),

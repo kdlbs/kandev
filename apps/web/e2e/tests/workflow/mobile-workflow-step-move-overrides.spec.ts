@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expectPreviewFooter } from "./workflow-move-preview-assertions";
 import { expect, test } from "../../fixtures/test-base";
 import type { Locator, Page } from "@playwright/test";
@@ -67,7 +68,7 @@ async function expectTargetStep(
 }
 
 /**
- * Verifies phone progression leads the utility row, stays contained when crowded, and moves the task.
+ * Verifies the trailing phone workflow action stays contained and moves the task.
  * @covers AC-UI-COMPOSER-ACTION-WRAP-001.2, .3, .4
  */
 test("keeps the mobile workflow action inline with the utilities and moves the task", async ({
@@ -251,7 +252,7 @@ test("opens move options from the mobile task-switcher context menu", async ({
     seedData,
     "Mobile Task Switcher Move",
   );
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
 
   const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
   const taskRow = taskSheet

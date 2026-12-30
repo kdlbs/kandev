@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/sshconnections"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -52,6 +51,7 @@ import (
 	editorcontroller "github.com/kandev/kandev/internal/editors/controller"
 	editorhandlers "github.com/kandev/kandev/internal/editors/handlers"
 	"github.com/kandev/kandev/internal/entityrefs"
+	environmentsetup "github.com/kandev/kandev/internal/environmentsetup"
 	"github.com/kandev/kandev/internal/events/bus"
 	reachabilitypkg "github.com/kandev/kandev/internal/executors/reachability"
 	externalmcp "github.com/kandev/kandev/internal/externalagent/mcp"
@@ -98,6 +98,7 @@ import (
 	"github.com/kandev/kandev/internal/sentry"
 	spriteshandlers "github.com/kandev/kandev/internal/sprites"
 	sshhandlers "github.com/kandev/kandev/internal/ssh"
+	"github.com/kandev/kandev/internal/sshconnections"
 	"github.com/kandev/kandev/internal/startup"
 	systemsvc "github.com/kandev/kandev/internal/system"
 	"github.com/kandev/kandev/internal/system/maintenance"
@@ -1193,6 +1194,7 @@ type routeParams struct {
 	webInternalURL                string
 	webTitlePrefix                string
 	devMode                       bool
+	pprofEnabled                  bool
 	httpPort                      int
 	features                      config.FeaturesConfig
 	planCoalesceWindow            time.Duration
@@ -1745,7 +1747,15 @@ func pluginStyleURLs(rec pluginstore.Record) []string {
 	}
 	urls := make([]string, 0, len(rec.UI.Styles))
 	for _, style := range rec.UI.Styles {
-		urls = append(urls, "/api/plugins/"+rec.ID+"/ui"+style)
+		pathAndQuery, fragment, hasFragment := strings.Cut(style, "#")
+		path, rawQuery, _ := strings.Cut(pathAndQuery, "?")
+		query, _ := url.ParseQuery(rawQuery)
+		query.Set("v", rec.Version)
+		styleURL := "/api/plugins/" + rec.ID + "/ui" + path + "?" + query.Encode()
+		if hasFragment {
+			styleURL += "#" + fragment
+		}
+		urls = append(urls, styleURL)
 	}
 	return urls
 }
@@ -1935,12 +1945,20 @@ func configureTaskHandler(p routeParams, taskH *taskhandlers.TaskHandlers, hando
 	if p.services != nil && p.services.OfficeSvcs != nil && p.services.OfficeSvcs.Dashboard != nil {
 		taskH.SetOfficeTaskPolicy(p.services.OfficeSvcs.Dashboard)
 	}
+	if p.services != nil && p.services.EnvironmentSetup != nil {
+		taskH.SetAgentReadinessEvaluator(p.services.EnvironmentSetup)
+	}
 	if p.services != nil && p.services.User != nil {
 		taskH.SetTaskCreateLastUsedRecorder(p.services.User)
 		taskH.SetQuickChatLastUsedRecorder(p.services.User)
 		taskH.SetAgentProfileRecentUseRecorder(p.services.User)
 		taskH.SetRepositoryRecentUseRecorder(p.services.User)
 		taskH.SetSidebarTaskSettingsReader(p.services.User)
+	}
+	if p.services != nil {
+		taskH.SetTaskPRAutomationSummaryReader(newTaskChangeRequestReader(
+			p.taskSvc, p.services.GitHub, p.services.GitLab,
+		))
 	}
 	if handoffSvc != nil {
 		taskH.SetHandoffService(handoffSvc)
@@ -2063,6 +2081,13 @@ func registerTaskRoutes(
 	taskhandlers.RegisterRepositoryBranchPolicyRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	taskhandlers.RegisterExecutorRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	taskhandlers.RegisterExecutorProfileRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.agentList, p.log)
+	if p.services != nil && p.services.EnvironmentSetup != nil {
+		if recoverErr := p.services.EnvironmentSetup.Recover(p.ctx); recoverErr != nil {
+			p.log.Warn("environment setup recovery failed", zap.Error(recoverErr))
+		}
+		p.services.EnvironmentSetup.Start(p.ctx)
+		environmentsetup.RegisterRoutes(p.router, p.services.EnvironmentSetup, p.log)
+	}
 	p.registerLLMProxyCatalogRoutes(p.router)
 	taskhandlers.RegisterEnvironmentRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	var referenceValidators []entityrefs.SubmissionValidator
@@ -2911,6 +2936,14 @@ func (a mcpTaskMRListerAdapter) ListTaskMRsByTaskIDs(
 	return out, nil
 }
 
+func registerAgentctlProfileRoute(p routeParams) {
+	if !p.pprofEnabled || p.lifecycleMgr == nil {
+		return
+	}
+	admin := p.router.Group("/api/v1/debug", authn.RequireAdmin())
+	debughandlers.RegisterAgentctlProfileRoutes(admin, p.lifecycleMgr, p.log)
+}
+
 // registerMCPAndDebugRoutes registers MCP and debug routes and wires the MCP handler.
 func registerMCPAndDebugRoutes(
 	p routeParams,
@@ -3010,6 +3043,7 @@ func registerMCPAndDebugRoutes(
 			p.addCleanup(func() error { stopRetention(); return nil })
 		}
 	}
+	mcpHandlers.SetEnvironmentSetupService(p.services.EnvironmentSetup)
 	mcpHandlers.SetPromptReader(p.services.Prompts)
 	mcpHandlers.SetPromptWriter(p.services.Prompts, func() bool { return p.authSvc != nil && p.authSvc.Mode() != auth.ModeDisabled })
 	mcpHandlers.SetPromptTransfer(p.services.Prompts)
@@ -3055,6 +3089,7 @@ func registerMCPAndDebugRoutes(
 	mcpHandlers.SetTaskChangeRequestAutomationService(newTaskChangeRequestAutomationCoordinator(
 		p.taskSvc, p.services.GitHub, p.services.GitLab, p.eventBus, p.log,
 	))
+	mcpHandlers.SetAgentSubscriptionService(p.orchestratorSvc)
 	mcpHandlers.SetTaskChangeLinkService(taskChangeLinkCoordinator{
 		tasks: p.taskSvc, github: p.services.GitHub, gitlab: p.services.GitLab,
 		logger: p.log, singleUserIdentity: taskChangeLinkIdentityResolver(p.authSvc),
@@ -3140,6 +3175,7 @@ func registerMCPAndDebugRoutes(
 	registerExternalMCP(p)
 
 	debughandlers.RegisterRoutes(p.router, p.log)
+	registerAgentctlProfileRoute(p)
 	p.log.Debug("Registered Debug handlers (HTTP)")
 
 	if gateways.DeliveryTimingEnabled() {
@@ -3228,6 +3264,7 @@ func runGracefulShutdown(
 	lifecycleMgr *lifecycle.Manager,
 	runCleanups func(),
 	log *logger.Logger,
+	setupShutdown ...interface{ Shutdown(context.Context) error },
 ) []error {
 	start := time.Now()
 	var shutdownErrs []error
@@ -3240,6 +3277,17 @@ func runGracefulShutdown(
 	// can be created after the server begins closing its listeners.
 	if listeners != nil {
 		listeners.Stop()
+	}
+	for _, setup := range setupShutdown {
+		if setup == nil {
+			continue
+		}
+		setupCtx, setupCancel := context.WithTimeout(context.Background(), agentShutdownTimeout)
+		if err := setup.Shutdown(setupCtx); err != nil {
+			shutdownErrs = append(shutdownErrs, err)
+			log.Error("Environment setup shutdown error", zap.Error(err))
+		}
+		setupCancel()
 	}
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), httpShutdownTimeout)

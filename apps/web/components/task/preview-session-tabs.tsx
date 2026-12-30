@@ -23,6 +23,7 @@ import {
 import { PassthroughToolbar } from "./passthrough-toolbar";
 import { PreviewSessionTabMenu } from "./preview-session-tab-menu";
 import { SessionTabDialogs } from "./session-tab-menu";
+import { useSessionTitles } from "./use-session-titles";
 import { TabRenameInput } from "./tab-rename-input";
 import { PreviewPlanPanel, usePreviewPlanSummary } from "./preview-plan-panel";
 import { PreviewRecoveryRegion } from "./preview-plan-recovery";
@@ -140,17 +141,17 @@ function useBuildPreviewTabs({
   isPrimarySession: (session: TaskSession) => boolean;
   dialogs: PreviewDialogsState;
 }): SessionTab[] {
+  const titles = useSessionTitles(sortedSessions);
   return useMemo(
     () =>
       sortedSessions.map((session) => {
         const profile = session.agent_profile_id ? profilesById[session.agent_profile_id] : null;
-        // Custom name wins over the agent-derived label, mirroring the
-        // full-page tab title (resolveSessionTabTitle) so a rename is
-        // visible here, not just persisted.
-        const label = session.name || resolveProfileSubLabel(session, profile, agentLabelsById);
+        const label =
+          titles[session.id] || resolveProfileSubLabel(session, profile, agentLabelsById);
 
         return {
           id: session.id,
+          truncate: !session.name,
           label,
           icon: (
             <span className="inline-flex min-w-0 items-center gap-1">
@@ -182,7 +183,7 @@ function useBuildPreviewTabs({
           content:
             dialogs.renamingSessionId === session.id ? (
               <TabRenameInput
-                initial={label}
+                initial={session.name || label}
                 seqBadge={null}
                 onCommit={dialogs.handleCommitRename}
                 onCancel={() => dialogs.setRenamingSessionId(null)}
@@ -192,7 +193,7 @@ function useBuildPreviewTabs({
             ) : undefined,
         };
       }),
-    [sortedSessions, agentLabelsById, profilesById, taskId, isPrimarySession, dialogs],
+    [sortedSessions, titles, agentLabelsById, profilesById, taskId, isPrimarySession, dialogs],
   );
 }
 

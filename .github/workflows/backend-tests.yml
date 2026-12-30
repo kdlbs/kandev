@@ -1537,7 +1537,7 @@ jobs:
           output_file="$(mktemp)"
           go test -v -race \
             ./internal/task/repository/sqlite ./internal/office/repository/sqlite \
-            -run '^(TestPostgresMaterializationSerializesAndRechecksOwner|TestPostgresWorkspaceGroupOwnershipRoundTrip|TestWorkspaceBindingRetryOwnership|TestPostgresQuickChatHistoryCAS|TestPostgresPrimaryPromotionAndStaleWrite|TestPostgresTurnEntryStampAcrossRevisit|TestPostgresTurnEntryReceiptStampAcrossRevisit|TestPostgresStateRepairRequiresCurrentEntry)$' \
+            -run '^(TestPostgresMaterializationSerializesAndRechecksOwner|TestPostgresWorkspaceGroupOwnershipRoundTrip|TestWorkspaceBindingRetryOwnership|TestPostgresQuickChatHistoryCAS|TestPostgresPrimaryPromotionAndStaleWrite|TestPostgresTurnEntryStampAcrossRevisit|TestPostgresTurnEntryReceiptStampAcrossRevisit|TestPostgresStateRepairRequiresCurrentEntry|TestAgentSubscriptionAdmissionPostgres|TestAgentSubscriptionStorePostgres)$' \
             2>&1 | tee "${output_file}"
 
           for test_name in \
@@ -1548,7 +1548,9 @@ jobs:
             TestPostgresPrimaryPromotionAndStaleWrite \
             TestPostgresTurnEntryStampAcrossRevisit \
             TestPostgresTurnEntryReceiptStampAcrossRevisit \
-            TestPostgresStateRepairRequiresCurrentEntry; do
+            TestPostgresStateRepairRequiresCurrentEntry \
+            TestAgentSubscriptionAdmissionPostgres \
+            TestAgentSubscriptionStorePostgres; do
             if ! grep -q "^=== RUN   ${test_name}$" "${output_file}" || \
                ! grep -q "^--- PASS: ${test_name} " "${output_file}"; then
               echo "::error::PostgreSQL 18 repository gate did not run and pass ${test_name}"
@@ -1790,6 +1792,15 @@ jobs:
         run: |
           go test -trimpath -tags fts5 -race -p=1 -count=1 -timeout=5m ./internal/agent/runtime/routingerr ./internal/agentctl/server/adapter/transport/acp -run '^(TestClassifyClaudeFiveHourLimit.*|TestClassifyClaudeUsageLimit|TestClassifyCodexWorkspaceCredits|TestProviderQuotaNoticeCollisionsAndPrecedence|TestCodexWorkspaceCreditsProjectsMatchingGenericPromptError|TestCodexWorkspaceCreditsPreservesPromptIsolation)$'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Exercise the native Windows job probe, not just its build-tagged package.
+      - name: Test Windows provider replacement workload probe
+        if: matrix.suite == 'native'
+        timeout-minutes: 10
+        env:
+          GOMAXPROCS: '2'
+          GOMEMLIMIT: 2GiB
+        run: go test -trimpath -tags fts5 -race -v -timeout 10m ./internal/agentctl/server/process -run '^TestProviderReplacementWindowsJob$'
 
       # Keep this targeted: these packages have broader tests, while these
       # native tests verify hidden consoles retain handles for descendants.

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChangesPanelHeader, PullDropdown } from "./changes-panel-header";
 import {
   ChangesPanelHeaderLeft,
-  ChangesPanelHeaderOverflowActions,
+  ChangesPanelHeaderMenuActions,
 } from "./changes-panel-header-actions";
 import { useChangesFileFilter } from "./changes-panel-file-filter";
 
@@ -18,8 +18,18 @@ vi.mock("@kandev/ui/dropdown-menu", () => ({
   DropdownMenu: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  DropdownMenuItem: ({ children, ...props }: { children: React.ReactNode }) => (
-    <div role="menuitem" {...props}>
+  DropdownMenuLabel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuSeparator: () => <hr />,
+  DropdownMenuCheckboxItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuItem: ({
+    children,
+    onSelect,
+    ...props
+  }: {
+    children: React.ReactNode;
+    onSelect?: () => void;
+  }) => (
+    <div role="menuitem" onClick={onSelect} {...props}>
       {children}
     </div>
   ),
@@ -61,6 +71,8 @@ vi.mock("./remote-contribution-header-actions", () => ({
   RemoteContributionHeaderActions: () => null,
 }));
 
+const VIEW_SETTINGS = { showIgnored: false, saving: false, onShowIgnoredChange: () => {} };
+
 afterEach(cleanup);
 
 describe("PullDropdown remote safety", () => {
@@ -92,20 +104,12 @@ describe("PullDropdown remote safety", () => {
   });
 });
 
-describe("ChangesPanelHeaderOverflowActions", () => {
-  it("does not expose Diff or Review when the Changes panel has no reviewable content", () => {
-    render(<ChangesPanelHeaderOverflowActions showDiffReview={false} onOpenDiffAll={vi.fn()} />);
-
-    expect(screen.queryByText("Diff")).toBeNull();
-    expect(screen.queryByText("Review")).toBeNull();
-  });
-
-  it("offers only the hidden Diff action, without duplicating visible toolbar actions", () => {
-    render(<ChangesPanelHeaderOverflowActions showDiffReview onOpenDiffAll={vi.fn()} />);
-
-    expect(screen.getByText("Diff")).toBeTruthy();
-    expect(screen.queryByText("Review")).toBeNull();
-    expect(screen.queryByText("Walk me through these changes")).toBeNull();
+describe("ChangesPanelHeaderMenuActions", () => {
+  it("offers Diff for the narrow settings menu", () => {
+    const onOpenDiffAll = vi.fn();
+    render(<ChangesPanelHeaderMenuActions onOpenDiffAll={onOpenDiffAll} />);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Diff" }));
+    expect(onOpenDiffAll).toHaveBeenCalledOnce();
   });
 });
 
@@ -173,6 +177,7 @@ function headerProps(overrides: Partial<HeaderProps> = {}): HeaderProps {
     credentialDisplay: null,
     comparisonTargets: [],
     taskId: null,
+    viewSettings: VIEW_SETTINGS,
     ...overrides,
   };
 }
@@ -182,11 +187,13 @@ function ChangesHeaderWithFilter({
   hasCommits = true,
   hasPRFiles = false,
   hasPRCommits = false,
+  showIgnored = false,
 }: {
   hasChanges?: boolean;
   hasCommits?: boolean;
   hasPRFiles?: boolean;
   hasPRCommits?: boolean;
+  showIgnored?: boolean;
 } = {}) {
   const fileFilter = useChangesFileFilter("task/session/environment");
   return (
@@ -197,6 +204,7 @@ function ChangesHeaderWithFilter({
         hasCommits,
         hasPRFiles,
         hasPRCommits,
+        viewSettings: { ...VIEW_SETTINGS, showIgnored },
       })}
     />
   );
@@ -207,13 +215,14 @@ const SEARCH_FILES_PLACEHOLDER = "Search files...";
 const CLOSE_SEARCH = "Close search";
 
 describe("ChangesPanelHeader file search", () => {
-  it("shows the search button as the last right-side action outside overflow", () => {
+  it("shows search then view settings as the last right-side actions", () => {
     render(<ChangesHeaderWithFilter />);
 
     const right = screen.getByTestId("header-right");
     const searchButton = within(right).getByRole("button", { name: SEARCH_FILES });
     const rightButtons = within(right).getAllByRole("button");
-    expect(rightButtons.at(-1)).toBe(searchButton);
+    expect(rightButtons.at(-2)).toBe(searchButton);
+    expect(rightButtons.at(-1)).toBe(within(right).getByRole("button", { name: "View settings" }));
     expect(
       screen.getAllByTestId("tooltip-content").some((item) => item.textContent === SEARCH_FILES),
     ).toBe(true);
@@ -226,6 +235,12 @@ describe("ChangesPanelHeader file search", () => {
 
   it("offers search when only provider commits are present", () => {
     render(<ChangesHeaderWithFilter hasChanges={false} hasCommits={false} hasPRCommits />);
+
+    expect(screen.getByRole("button", { name: SEARCH_FILES })).toBeTruthy();
+  });
+
+  it("offers search on a clean branch while ignored files are shown", () => {
+    render(<ChangesHeaderWithFilter hasChanges={false} hasCommits={false} showIgnored />);
 
     expect(screen.getByRole("button", { name: SEARCH_FILES })).toBeTruthy();
   });

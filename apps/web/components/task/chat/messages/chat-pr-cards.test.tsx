@@ -62,8 +62,8 @@ const MERGED_COLOR = "text-purple-500";
 const CLOSED_COLOR = "text-red-500";
 const WARNING_COLOR = "text-yellow-500";
 const PASSING_COLOR = "text-green-500";
-const REVIEW_COLOR = "text-sky-400";
-const READY_COLOR = "text-emerald-400";
+const OPEN_COLOR = "text-green-500";
+const OPEN_BADGE_BG = "bg-green-500/15";
 const MERGED_BADGE_BG = "bg-purple-500/15";
 const MERGED_BADGE_TEXT = "text-purple-700";
 const MERGED_BADGE_TEXT_DARK = "dark:text-purple-300";
@@ -261,6 +261,7 @@ function expectNoCardMetadata() {
 
 beforeEach(() => {
   fetchPRInfoMock.mockReset();
+  fetchPRInfoMock.mockRejectedValue(new Error("provider unavailable"));
   __resetChatPRProviderMetadataCache();
 });
 
@@ -415,6 +416,7 @@ describe("user message workflow instructions", () => {
 
 describe("task PR metadata join", () => {
   it("joins viewer-authorized task PR data by full normalized identity", () => {
+    fetchPRInfoMock.mockReturnValue(new Promise(() => {}));
     const state = makeState({
       repositoriesByWorkspace: { [WORKSPACE_ID]: [makeRepository()] },
       taskPRs: [
@@ -436,14 +438,11 @@ describe("task PR metadata join", () => {
     const cards = screen.getAllByTestId(CARD);
     expect(cards).toHaveLength(2);
     expect(details(cards[0]).getByTestId(CARD_TITLE).textContent).toContain("Core task PR");
-    expect(iconClassesOf(cards[0])).toContain(REVIEW_COLOR);
+    expect(iconClassesOf(cards[0])).toContain(OPEN_COLOR);
     expect(iconClassesOf(cards[1])).toContain(NEUTRAL_COLOR);
-    expect(iconClassesOf(cards[1])).not.toContain(REVIEW_COLOR);
     const stateBadge = details(cards[0]).getByTestId(CARD_STATE);
     expect(stateBadge.textContent).toBe("Open");
-    expect(stateBadge.className).toContain("bg-muted");
-    expect(stateBadge.className).toContain(NEUTRAL_COLOR);
-    expect(stateBadge.className).not.toContain("purple");
+    expect(stateBadge.className).toContain(OPEN_BADGE_BG);
     expect(details(cards[0]).getByTestId(CARD_CHECKS).textContent).toBe("Checks passed");
     const checksAccent = checksAccentOf(cards[0]);
     expect(checksAccent?.className).toContain(PASSING_COLOR);
@@ -452,12 +451,13 @@ describe("task PR metadata join", () => {
       "Core task PR",
     );
     expect(details(cards[1]).queryByTestId(CARD_STATE)).toBeNull();
-    expect(fetchPRInfoMock).not.toHaveBeenCalled();
+    expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
+    expect(fetchPRInfoMock.mock.calls[0]?.slice(1, 4)).toEqual(["other", "repo", 43]);
   });
 });
 
 describe("chat card status colors", () => {
-  it("shows independent terminal and checks colors across live PR updates", () => {
+  it("keeps the icon on the PR state while checks change", () => {
     const storeRef: { current: ReturnType<typeof useAppStoreApi> | null } = { current: null };
     const state = makeState({
       taskPRs: [
@@ -506,10 +506,9 @@ describe("chat card status colors", () => {
         ?.getState()
         .setTaskPR(TASK_ID, makeTaskPR({ state: "open", checks_state: "pending" }));
     });
-    expect(iconClassesOf(card)).toContain(WARNING_COLOR);
-    expect(details().getByTestId(CARD_STATE).className).toContain("bg-muted");
-    expect(details().getByTestId(CARD_STATE).className).not.toContain("purple");
-    expect(card.querySelector('[data-testid="pr-ci-bubble-in-progress"]')).not.toBeNull();
+    expect(iconClassesOf(card)).toContain(OPEN_COLOR);
+    expect(details().getByTestId(CARD_STATE).className).toContain(OPEN_BADGE_BG);
+    expect(card.querySelector('[data-testid^="pr-ci-bubble"]')).toBeNull();
     expect(details().getByTestId(CARD_CHECKS).textContent).toBe("Checks running");
     expect(checksAccentOf(card)?.className).toContain(WARNING_COLOR);
 
@@ -518,9 +517,8 @@ describe("chat card status colors", () => {
         ?.getState()
         .setTaskPR(TASK_ID, makeTaskPR({ state: "open", checks_state: "failure" }));
     });
-    expect(iconClassesOf(card)).toContain(CLOSED_COLOR);
-    expect(iconClassesOf(card)).not.toContain(WARNING_COLOR);
-    expect(card.querySelector('[data-testid="pr-ci-bubble-failed"]')).not.toBeNull();
+    expect(iconClassesOf(card)).toContain(OPEN_COLOR);
+    expect(card.querySelector('[data-testid^="pr-ci-bubble"]')).toBeNull();
     expect(details().getByTestId(CARD_CHECKS).textContent).toBe("Checks failed");
     expect(checksAccentOf(card)?.className).toContain(CLOSED_COLOR);
 
@@ -529,7 +527,7 @@ describe("chat card status colors", () => {
         ?.getState()
         .setTaskPR(TASK_ID, makeTaskPR({ state: "open", checks_state: "unstable" }));
     });
-    expect(iconClassesOf(card)).toContain(NEUTRAL_COLOR);
+    expect(iconClassesOf(card)).toContain(OPEN_COLOR);
     expect(details().getByTestId(CARD_CHECKS).textContent).toBe("Checks not successful");
     expect(checksAccentOf(card)).toBeNull();
     expect(details().getByTestId(CARD_CHECKS).className).toContain(NEUTRAL_COLOR);
@@ -619,7 +617,7 @@ describe("task PR draft state", () => {
       );
     });
     expect(details().getByTestId(CARD_STATE).textContent).toBe("Open");
-    expect(iconClassesOf(screen.getByTestId(CARD))).toContain(READY_COLOR);
+    expect(iconClassesOf(screen.getByTestId(CARD))).toContain(OPEN_COLOR);
     expect(iconClassesOf(screen.getByTestId(CARD))).not.toContain(NEUTRAL_COLOR);
     expect(checksAccentOf(screen.getByTestId(CARD))?.className).toContain(PASSING_COLOR);
     expect(fetchPRInfoMock).not.toHaveBeenCalled();
@@ -638,7 +636,7 @@ describe("task PR draft state", () => {
     expect(details().getByTestId(CARD_STATE).textContent).toBe("Merged");
     expect(details().getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_BG);
     expect(iconClassesOf(screen.getByTestId(CARD))).toContain(MERGED_COLOR);
-    expect(iconClassesOf(screen.getByTestId(CARD))).not.toContain(READY_COLOR);
+    expect(iconClassesOf(screen.getByTestId(CARD))).not.toContain(OPEN_COLOR);
     expect(fetchPRInfoMock).not.toHaveBeenCalled();
   });
 
@@ -671,6 +669,27 @@ describe("task PR draft state", () => {
       expect(details().getByTestId(CARD_TITLE).textContent).toBe("Linked title");
     },
   );
+});
+
+describe("task PR draft fallback", () => {
+  it("treats mergeable_state draft as a draft when is_draft is missing", () => {
+    const state = makeState({
+      repositoriesByWorkspace: { [WORKSPACE_ID]: [makeRepository()] },
+      taskPRs: [
+        makeTaskPR({
+          github_host: PUBLIC_HOST,
+          state: "open",
+          is_draft: undefined,
+          mergeable_state: "draft",
+          pr_title: "Legacy draft",
+        }),
+      ],
+    });
+    renderMessage("assistant", `[Core](${CORE_URL})`, { initialState: state });
+    const card = screen.getByTestId(CARD);
+    expect(iconClassesOf(card)).toContain(NEUTRAL_COLOR);
+    expect(details().getByTestId(CARD_STATE).textContent).toBe("Draft");
+  });
 });
 
 describe("provider metadata fallback", () => {
@@ -733,25 +752,52 @@ describe("provider metadata fallback", () => {
     );
   });
 
-  it("never fetches unknown repositories or arbitrary destinations", async () => {
-    const state = makeState({
-      repositoriesByWorkspace: {
-        [WORKSPACE_ID]: [makeRepository({ provider_owner: "other", provider_name: "known" })],
-      },
-    });
-    renderMessage("assistant", `Unknown ${CORE_URL} and http://github.com/kdlbs/kandev/pull/42`, {
-      initialState: state,
-    });
-    expect(screen.getAllByTestId(CARD)).toHaveLength(1);
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(fetchPRInfoMock).not.toHaveBeenCalled();
+  it("looks up PRs in repositories outside the workspace list but not other hosts", async () => {
+    fetchPRInfoMock.mockResolvedValue({ number: 42, title: "Plugin PR", state: "open" });
+    renderMessage("assistant", `Plugin ${CORE_URL} and http://github.com/kdlbs/kandev/pull/43`);
+    const card = screen.getByTestId(CARD);
+    expect((await details(card).findByTestId(CARD_TITLE)).textContent).toBe("Plugin PR");
+    expect(iconClassesOf(card)).toContain(OPEN_COLOR);
+    expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("limits simultaneous lookups and still resolves every PR", async () => {
+    const gates: Array<() => void> = [];
+    fetchPRInfoMock.mockImplementation(
+      (_workspaceId, _owner, _repo, number) =>
+        new Promise((resolve) =>
+          gates.push(() => resolve({ number, title: `PR ${number}`, state: "open" })),
+        ),
+    );
+    const urls = Array.from(
+      { length: 8 },
+      (_, index) => `https://github.com/kdlbs/kandev/pull/${200 + index}`,
+    );
+    renderMessage("assistant", urls.join(" "));
+    await waitFor(() => expect(fetchPRInfoMock).toHaveBeenCalledTimes(6));
+    await act(async () => gates[0]());
+    await waitFor(() => expect(fetchPRInfoMock).toHaveBeenCalledTimes(7));
+    await act(async () => gates[1]());
+    await waitFor(() => expect(fetchPRInfoMock).toHaveBeenCalledTimes(8));
+    await act(async () => gates.forEach((open) => open()));
+    for (const card of screen.getAllByTestId(CARD)) {
+      await waitFor(() => expect(iconClassesOf(card)).toContain(OPEN_COLOR));
+    }
+  });
+
+  it("reuses a recent successful lookup after remount", async () => {
+    fetchPRInfoMock.mockResolvedValue({ number: 42, title: "Core PR", state: "open" });
+    const first = renderMessage("assistant", CORE_URL);
+    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("Core PR");
+    first.unmount();
+    renderMessage("assistant", CORE_URL);
+    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("Core PR");
+    expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("provider-only card colors", () => {
-  it("colors merged and closed cards and keeps open provider-only cards neutral", async () => {
+  it("colors open, merged and closed cards", async () => {
     fetchPRInfoMock.mockImplementation(async (_workspaceId, _owner, _repo, number) => {
       if (number === 42) {
         return { number, title: "Merged in provider", state: "merged", draft: false };
@@ -769,7 +815,7 @@ describe("provider-only card colors", () => {
     for (const [index, label, color, bg, light, dark] of [
       [0, "Merged", MERGED_COLOR, MERGED_BADGE_BG, MERGED_BADGE_TEXT, MERGED_BADGE_TEXT_DARK],
       [1, "Closed", CLOSED_COLOR, CLOSED_BADGE_BG, CLOSED_BADGE_TEXT, CLOSED_BADGE_TEXT_DARK],
-      [2, "Open", NEUTRAL_COLOR, "bg-muted", NEUTRAL_COLOR, null],
+      [2, "Open", OPEN_COLOR, OPEN_BADGE_BG, "text-green-700", "dark:text-green-300"],
     ] as const) {
       const card = cards[index];
       const tooltip = details(card);
@@ -778,7 +824,7 @@ describe("provider-only card colors", () => {
       expect(iconClassesOf(card)).toContain(color);
       expect(badge.className).toContain(bg);
       expect(badge.className).toContain(light);
-      if (dark) expect(badge.className).toContain(dark);
+      expect(badge.className).toContain(dark);
       expect(tooltip.queryByTestId(CARD_CHECKS)).toBeNull();
       expect(checksAccentOf(card)).toBeNull();
     }
@@ -889,47 +935,7 @@ describe("streaming and tool records", () => {
   });
 });
 
-describe("provider lookup access and failure recovery", () => {
-  it("hides and invalidates provider metadata when a repository leaves the authorized list", async () => {
-    fetchPRInfoMock
-      .mockResolvedValueOnce({ number: 42, title: "First lookup", state: "merged", draft: false })
-      .mockResolvedValueOnce({ number: 42, title: "Fresh lookup", state: "closed", draft: false });
-    const storeRef: { current: ReturnType<typeof useAppStoreApi> | null } = { current: null };
-    render(
-      <Providers initialState={repositoryState()}>
-        <StoreCapture storeRef={storeRef} />
-        <ChatPrMarkdown taskId={TASK_ID} content={CORE_URL} />
-      </Providers>,
-    );
-    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("First lookup");
-    expect(screen.getByTestId(CARD)).toBeTruthy();
-    expect(iconClassesOf(screen.getByTestId(CARD))).toContain(MERGED_COLOR);
-    expect(details().getByTestId(CARD_STATE).className).toContain(MERGED_BADGE_BG);
-    expect(details().queryByTestId(CARD_CHECKS)).toBeNull();
-    expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      storeRef.current?.getState().setRepositories(WORKSPACE_ID, []);
-    });
-    await waitFor(() => expect(details().queryByTestId(CARD_TITLE)).toBeNull());
-    expect(details().queryByTestId(CARD_STATE)).toBeNull();
-    expect(iconClassesOf(screen.getByTestId(CARD))).toContain(NEUTRAL_COLOR);
-    expect(iconClassesOf(screen.getByTestId(CARD))).not.toContain(MERGED_COLOR);
-    expect(fetchPRInfoMock).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      storeRef.current?.getState().setRepositories(WORKSPACE_ID, [makeRepository()]);
-    });
-    await waitFor(() => expect(fetchPRInfoMock).toHaveBeenCalledTimes(2));
-    expect((await details().findByTestId(CARD_TITLE)).textContent).toBe("Fresh lookup");
-    expect(screen.queryByText("First lookup")).toBeNull();
-    expect(details().getByTestId(CARD_STATE).textContent).toBe("Closed");
-    expect(iconClassesOf(screen.getByTestId(CARD))).toContain(CLOSED_COLOR);
-    expect(iconClassesOf(screen.getByTestId(CARD))).not.toContain(MERGED_COLOR);
-    expect(details().getByTestId(CARD_STATE).className).toContain(CLOSED_BADGE_BG);
-    expect(details().queryByTestId(CARD_CHECKS)).toBeNull();
-  });
-
+describe("provider lookup failure recovery", () => {
   it("retries a transient lookup failure after remount", async () => {
     fetchPRInfoMock
       .mockRejectedValueOnce(new Error("temporary provider failure"))

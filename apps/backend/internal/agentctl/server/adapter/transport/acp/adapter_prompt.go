@@ -118,6 +118,7 @@ func (a *Adapter) sendPrompt(
 
 	a.mu.Lock()
 	conn := a.acpConn
+	promptFrames := a.promptFrames
 	sessionID := a.sessionID
 	closed := a.closed
 	// A pinned prompt that no longer matches the active session (or a closed
@@ -225,6 +226,9 @@ func (a *Adapter) sendPrompt(
 	var err error
 	monitorReaderPrompt := a.beginClaudeMonitorPrompt(sessionID)
 	defer a.endClaudeMonitorPrompt(sessionID, monitorReaderPrompt)
+	if started := streams.PromptStarted(ctx); started != nil && promptFrames != nil {
+		promptFrames.notifyNextPrompt(started)
+	}
 	go func() {
 		defer close(turn.rpcDone)
 		resp, err = conn.Prompt(traceCtx, acp.PromptRequest{

@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+
 	"errors"
 	"strings"
 	"testing"
@@ -31,6 +32,7 @@ const (
 
 type currentStepPromptCase struct {
 	name                    string
+	adHoc                   bool
 	currentTemplate         string
 	otherTemplate           string
 	workflowPrompt          string
@@ -251,8 +253,9 @@ func TestStartTask_CurrentStepPromptRetainsDirectPromptWhenStoredStepLookupFails
 	messages := &mockMessageCreator{}
 	service.messageCreator = messages
 	lookupErr := errors.New("temporary workflow step lookup failure")
-	// The project admission and Office checks must succeed before the omitted-step lookup.
-	const currentStepRead = 5
+	// Project admission, profile capture and resolution, and the Office check
+	// must succeed before the omitted-step lookup.
+	const currentStepRead = 8
 	failingRepo := &currentStepPromptLookupFailureRepository{
 		Repository: repo, failOnRead: currentStepRead, err: lookupErr,
 	}
@@ -350,7 +353,13 @@ func runCurrentStepPromptCase(t *testing.T, tc currentStepPromptCase) {
 		options.Env = validOfficeRuntimeEnv()
 		options.Env["KANDEV_TASK_ID"] = "task1"
 	}
-	_, err = service.startTask(ctx, "task1", callerProfileID, "", "", "", tc.callerPrompt, tc.requestStepID, false, false, nil, options)
+	if tc.adHoc {
+		req := &LaunchSessionRequest{TaskID: "task1", Intent: IntentStart, AgentProfileID: callerProfileID, Prompt: tc.callerPrompt}
+		req.AdHoc = true
+		_, err = service.LaunchSession(ctx, req)
+	} else {
+		_, err = service.startTask(ctx, "task1", callerProfileID, "", "", "", tc.callerPrompt, tc.requestStepID, false, false, nil, options)
+	}
 	require.NoError(t, err)
 
 	require.Equal(t, 1, capture.calls, "the start must launch one agent and must not repeat the step entry action")
@@ -370,6 +379,9 @@ func runCurrentStepPromptCase(t *testing.T, tc currentStepPromptCase) {
 	if tc.wantSavedReference {
 		assert.Equal(t, 1, strings.Count(storedPrompt, currentPromptReferenceResult))
 		assert.Equal(t, 1, strings.Count(capture.prompt, currentPromptReferenceResult))
+	}
+	if tc.adHoc {
+		require.False(t, capture.hasRuntimeConfig)
 	}
 	if tc.wantRuntimeConfig {
 		require.True(t, capture.hasRuntimeConfig)
@@ -428,4 +440,40 @@ type currentStepPromptLaunchCapture struct {
 	runtimeConfig    models.SessionRuntimeConfig
 	hasRuntimeConfig bool
 	sessionErr       error
+}
+
+func TestAdHocLaunch(t *testing.T) {
+	for _, template := range []string{currentStepPromptTestMarker, currentStepPromptTestMarker + " {{task_prompt}}", ""} {
+		runCurrentStepPromptCase(t, currentStepPromptCase{adHoc: true, callerPrompt: currentTaskPromptTestInput, currentTemplate: template, workflowPrompt: currentWorkflowInstructions, currentStepProfileID: "review-profile", stepEnablesPlanMode: true, wantCurrentTaskStepID: currentStepPromptTestID, wantContains: []string{currentTaskPromptTestInput}, wantAbsent: []string{currentStepPromptTestMarker, currentWorkflowInstructions}})
+	}
+}
+
+func TestAdHocPrepared(t *testing.T) {
+	f := newSpawnBindingFixture(t)
+	ctx := t.Context()
+	req := spawnLaunchRequest()
+	req.Intent = IntentPrepare
+	req.AdHoc = true
+	req.PreserveWorkflowSourceBinding = false
+	req.Prompt = ""
+	req.AgentProfileID = "profile-b"
+	f.source.Prompt = "wrong step"
+	res, err := f.svc.LaunchSession(ctx, req)
+	require.NoError(t, err)
+	session, err := f.repo.GetTaskSession(ctx, res.SessionID)
+	require.NoError(t, err)
+	require.True(t, session.IsAdHoc())
+	require.Equal(t, models.TaskSessionStateCreated, session.State)
+	var launch *executor.LaunchAgentRequest
+	original := f.agentMgr.launchAgentFunc
+	f.agentMgr.launchAgentFunc = func(ctx context.Context, r *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+		launch = r
+		return original(ctx, r)
+	}
+	_, err = f.svc.LaunchSession(ctx, &LaunchSessionRequest{TaskID: "t1", Intent: IntentStartCreated, SessionID: session.ID, Prompt: "my request"})
+	require.NoError(t, err)
+	require.NotNil(t, launch)
+	require.Equal(t, "profile-b", launch.AgentProfileID)
+	require.Contains(t, launch.TaskDescription, "my request")
+	require.NotContains(t, launch.TaskDescription, "wrong step")
 }

@@ -89,6 +89,9 @@ type FileTreeNode struct {
 
 	// Children contains child nodes (for directories only).
 	Children []*FileTreeNode `json:"children,omitempty"`
+
+	// IsIgnored indicates Git ignores this entry. Set only on request.
+	IsIgnored bool `json:"is_ignored,omitempty"`
 }
 
 // FileTreeRequest represents a request for file tree.
@@ -109,6 +112,9 @@ type FileTreeResponse struct {
 
 	// Root is the root node of the file tree.
 	Root *FileTreeNode `json:"root"`
+
+	// IgnoreStatusFailed names repositories whose ignore status is unknown.
+	IgnoreStatusFailed []string `json:"ignore_status_failed,omitempty"`
 
 	// Error contains error message if the request failed.
 	Error string `json:"error,omitempty"`
@@ -175,6 +181,9 @@ type FileSearchResponse struct {
 
 	// Results carries repository identity for grouping-aware consumers.
 	Results []FileSearchResult `json:"results"`
+
+	// IgnoredTruncated reports that the ignored-file search hit a bound.
+	IgnoredTruncated bool `json:"ignored_truncated,omitempty"`
 
 	// Error contains error message if the request failed.
 	Error string `json:"error,omitempty"`
@@ -342,4 +351,27 @@ type FileRenameResponse struct {
 
 	// Error contains error message if the request failed.
 	Error string `json:"error,omitempty"`
+}
+
+// IgnoredEntry is one file or wholly ignored folder.
+type IgnoredEntry struct {
+	// RepositoryName is empty for single-repository workspaces.
+	RepositoryName string `json:"repository_name"`
+
+	// Path is repository-relative.
+	Path string `json:"path"`
+
+	// TreePath is task-root-relative.
+	TreePath string `json:"tree_path"`
+
+	IsDir bool `json:"is_dir"`
+}
+
+// WorkspaceIgnoredFiles lists ignored entries across task repositories.
+//
+// HTTP endpoint: GET /api/v1/workspace/ignored
+type WorkspaceIgnoredFiles struct {
+	Entries               []IgnoredEntry `json:"entries"`
+	TruncatedRepositories []string       `json:"truncated_repositories"`
+	FailedRepositories    []string       `json:"failed_repositories"`
 }

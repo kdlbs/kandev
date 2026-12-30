@@ -27,8 +27,8 @@ func TestExtractUsage(t *testing.T) {
 			name: "claude-acp result.usage (typed Usage)",
 			resp: &acp.PromptResponse{
 				Usage: &acp.Usage{
-					InputTokens:       6,
-					OutputTokens:      7,
+					InputTokens:       acp.Ptr(6),
+					OutputTokens:      acp.Ptr(7),
 					CachedReadTokens:  intp(16634),
 					CachedWriteTokens: intp(8421),
 					TotalTokens:       25068,
@@ -40,8 +40,8 @@ func TestExtractUsage(t *testing.T) {
 			name: "opencode-acp result.usage with thoughtTokens",
 			resp: &acp.PromptResponse{
 				Usage: &acp.Usage{
-					InputTokens:   10639,
-					OutputTokens:  2,
+					InputTokens:   acp.Ptr(10639),
+					OutputTokens:  acp.Ptr(2),
 					ThoughtTokens: intp(11),
 					TotalTokens:   10652,
 				},
@@ -52,8 +52,8 @@ func TestExtractUsage(t *testing.T) {
 			name: "typed Usage preserves an observed zero output count",
 			resp: &acp.PromptResponse{
 				Usage: &acp.Usage{
-					InputTokens:  10,
-					OutputTokens: 0,
+					InputTokens:  acp.Ptr(10),
+					OutputTokens: acp.Ptr(0),
 					TotalTokens:  10,
 				},
 			},

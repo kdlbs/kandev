@@ -117,6 +117,8 @@ type Manager struct {
 	// before it reads execution state under the store lock. Tests use it to order
 	// a recovery generation change against a live completion callback.
 	beforeUnnumberedCompletionStoreLock func()
+	// beforeIdleReplay pauses the replay of a held idle report in tests.
+	beforeIdleReplay func()
 
 	// taskRuntimeFences serialize runtime creation with task-scoped cleanup.
 	taskRuntimeFences taskRuntimeOwnershipFences
@@ -652,6 +654,7 @@ func NewManager(
 	// Set session manager dependencies for full orchestration
 	sessionManager.SetDependencies(eventPublisher, mgr.streamManager, executionStore, historyManager)
 	sessionManager.SetPromptStarter(mgr.BeginPrompt)
+	sessionManager.promptHandoffEnded = mgr.endPromptHandoff
 	sessionManager.preparePromptMCP = mgr.preparePromptMCP
 	sessionManager.persistPromptTurnBinding = mgr.persistExecutorRunningResult
 	sessionManager.SetInitialPromptFailureHandler(mgr.handleInitialPromptFailure)

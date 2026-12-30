@@ -8,7 +8,7 @@ import type { ApiClient } from "../../helpers/api-client";
  * agent, so callers first restart it with `KANDEV_MOCK_PROVIDERS: "codex-acp"`
  * to get that second type; the remote-credentials catalog is then mocked so
  * the seeded agent needs an env secret the Docker profile does not carry and
- * the Codex alias needs nothing.
+ * the Codex profile has its own test API key.
  */
 export const SECOND_AGENT_ID = "codex-acp";
 const SECOND_AGENT_DISPLAY_NAME = "Mock Codex";
@@ -39,7 +39,10 @@ export async function seedIncompatibleAgentScenario(
   const compatibleProfile = await apiClient.createAgentProfile(
     secondAgent.id,
     names.compatibleProfile,
-    { model: "mock-fast" },
+    {
+      model: "mock-fast",
+      env_vars: [{ key: "OPENAI_API_KEY", value: "e2e-openai-key" }],
+    },
   );
   const dockerExec = await apiClient.createExecutor(names.executor, "local_docker");
   const dockerProfile = await apiClient.createExecutorProfile(dockerExec.id, {
@@ -60,7 +63,17 @@ export async function seedIncompatibleAgentScenario(
             display_name: seedProfile.agentDisplayName,
             methods: [{ method_id: "test-token", type: "env", env_var: "TEST_TOKEN" }],
           },
-          { id: SECOND_AGENT_ID, display_name: SECOND_AGENT_DISPLAY_NAME, methods: [] },
+          {
+            id: SECOND_AGENT_ID,
+            display_name: SECOND_AGENT_DISPLAY_NAME,
+            methods: [
+              {
+                method_id: "agent:codex-acp:env:OPENAI_API_KEY",
+                type: "env",
+                env_var: "OPENAI_API_KEY",
+              },
+            ],
+          },
         ],
       }),
     });

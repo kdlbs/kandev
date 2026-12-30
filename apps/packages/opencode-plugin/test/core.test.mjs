@@ -282,6 +282,26 @@ test("a behavior version mismatch leaves the behavior inactive", async () => {
   }
 });
 
+test("a behavior is offered only after it prepares, and is disposed when unused", async () => {
+  const bridge = await startFakeBridge({ behaviorVersions: { "shell-outcomes": 2 } });
+  const events = makeEventSource();
+  const context = makeContext({ bootstrapFile: bridge.bootstrapFile, eventSource: events.stream });
+  let disposed = 0;
+  const unready = Object.assign(new ShellOutcomesBehavior(), { prepare: async () => false });
+  const declined = Object.assign(new ShellOutcomesBehavior(), {
+    prepare: async () => true,
+    dispose: () => (disposed += 1),
+  });
+  try {
+    await assert.rejects(() => startCore(context, [unready]), /no_negotiated_behaviors/);
+    assert.equal(bridge.state.hellos.length, 0);
+    await assert.rejects(() => startCore(context, [declined]), /no_negotiated_behaviors/);
+    assert.equal(disposed, 1);
+  } finally {
+    await bridge.close();
+  }
+});
+
 async function until(predicate, timeoutMs = 3000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -337,6 +357,42 @@ test("a compiled non-shell behavior negotiates and delivers without core shell b
     assert.equal(observation.nativeSessionId, "native-1");
     assert.equal(observation.nativeGeneration, 2);
     assert.deepEqual(observation.payload, { kind: "test.completed", resource: "r1" });
+  } finally {
+    await cleanup();
+    await bridge.close();
+  }
+});
+
+test("terminal delivery rejection withdraws the shell coverage lease", async () => {
+  const bridge = await startFakeBridge({
+    claims: [{ ...claim(), waitVersion: 1 }],
+    eventResponse: (events) => ({
+      accepted: [],
+      rejected: events.map(({ eventId }) => ({ eventId, code: "admission_revoked" })),
+    }),
+  });
+  const events = makeEventSource();
+  let subscriptionSignal;
+  const context = makeContext({
+    bootstrapFile: bridge.bootstrapFile,
+    eventSource: (signal) => {
+      subscriptionSignal = signal;
+      return events.stream(signal);
+    },
+  });
+  const runtime = { session: { hook: async () => ({ dispose: async () => {} }) } };
+  const cleanup = await startCore(context, [new ShellOutcomesBehavior(runtime)]);
+  try {
+    await until(() => bridge.state.configPolls.length > 0);
+    events.push({
+      type: "shell.created",
+      data: {
+        info: { id: "shell-1", metadata: { sessionID: "session-1" }, time: { started: 1000 } },
+      },
+    });
+    events.push({ type: "shell.exited", data: { id: "shell-1", status: "exited", exit: 0 } });
+    await until(() => subscriptionSignal?.aborted);
+    assert.equal(bridge.state.events[0].payload.wait, "exited");
   } finally {
     await cleanup();
     await bridge.close();

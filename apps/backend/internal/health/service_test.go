@@ -2,6 +2,7 @@ package health
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/kandev/kandev/internal/common/logger"
@@ -24,6 +25,37 @@ func TestRunChecks_NoCheckers(t *testing.T) {
 	}
 	if len(result.Issues) != 0 {
 		t.Errorf("expected 0 issues, got %d", len(result.Issues))
+	}
+	if result.GitHubAuthentication != "" {
+		t.Errorf("GitHub authentication = %q, want omitted without its checker", result.GitHubAuthentication)
+	}
+}
+
+func TestRunChecks_UnconfiguredGitHubIsPassing(t *testing.T) {
+	svc := NewService(newTestLogger(), NewGitHubChecker(&mockGitHubProvider{}))
+	result := svc.RunChecks(context.Background())
+	if !result.Healthy || len(result.Issues) != 0 {
+		t.Fatalf("result = %+v, want healthy with no issues", result)
+	}
+	if result.GitHubAuthentication != GitHubAuthenticationNotConfigured {
+		t.Errorf("GitHub authentication = %q, want %q", result.GitHubAuthentication, GitHubAuthenticationNotConfigured)
+	}
+	if len(result.Checks) != 1 || !result.Checks[0].Passing {
+		t.Errorf("checks = %+v, want GitHub check passing", result.Checks)
+	}
+}
+
+func TestRunChecks_GitHubAuthenticationUsesSameProviderRead(t *testing.T) {
+	provider := &countingGitHubProvider{health: GitHubConnectionHealth{Active: 1, Invalid: 1}}
+	result := NewService(newTestLogger(), NewGitHubChecker(provider)).RunChecks(context.Background())
+	if provider.reads != 1 {
+		t.Fatalf("provider reads = %d, want one", provider.reads)
+	}
+	if result.GitHubAuthentication != GitHubAuthenticationAvailable {
+		t.Errorf("GitHub authentication = %q, want %q", result.GitHubAuthentication, GitHubAuthenticationAvailable)
+	}
+	if len(result.Issues) != 1 || result.Issues[0].ID != "github_workspace_connections_unhealthy" {
+		t.Errorf("issues = %+v, want the degraded connection issue from the same snapshot", result.Issues)
 	}
 }
 
@@ -55,6 +87,20 @@ func TestRunChecks_WithWarnings(t *testing.T) {
 	}
 	if result.Issues[0].ID != "github_unavailable" {
 		t.Errorf("issue ID = %q, want %q", result.Issues[0].ID, "github_unavailable")
+	}
+	if result.GitHubAuthentication != GitHubAuthenticationUnknown {
+		t.Errorf("GitHub authentication = %q, want %q", result.GitHubAuthentication, GitHubAuthenticationUnknown)
+	}
+}
+
+func TestRunChecks_GitHubStatusFailureRemainsUnknown(t *testing.T) {
+	svc := NewService(newTestLogger(), NewGitHubChecker(&mockGitHubProvider{err: errors.New("read failed")}))
+	result := svc.RunChecks(context.Background())
+	if result.GitHubAuthentication != GitHubAuthenticationUnknown {
+		t.Errorf("GitHub authentication = %q, want %q", result.GitHubAuthentication, GitHubAuthenticationUnknown)
+	}
+	if len(result.Issues) != 1 || result.Issues[0].ID != "github_status_unavailable" {
+		t.Errorf("issues = %+v, want github_status_unavailable", result.Issues)
 	}
 }
 
@@ -101,3 +147,13 @@ func (c *staticChecker) Check(_ context.Context) []Issue {
 
 func (c *staticChecker) Name() string     { return "Static check" }
 func (c *staticChecker) Category() string { return "system" }
+
+type countingGitHubProvider struct {
+	health GitHubConnectionHealth
+	reads  int
+}
+
+func (p *countingGitHubProvider) GitHubConnectionHealth(context.Context) (GitHubConnectionHealth, error) {
+	p.reads++
+	return p.health, nil
+}

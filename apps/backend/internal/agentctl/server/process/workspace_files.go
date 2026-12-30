@@ -151,6 +151,12 @@ func workspaceFileRecordPath(record string) (string, bool, error) {
 
 // GetFileTree returns the file tree for a given path and depth
 func (wt *WorkspaceTracker) GetFileTree(reqPath string, depth int) (*types.FileTreeNode, error) {
+	return wt.getFileTree(reqPath, depth, false)
+}
+
+// getFileTree builds the tree. includeDependencyDirs keeps folders that are
+// otherwise hidden by name, so only Git metadata is skipped.
+func (wt *WorkspaceTracker) getFileTree(reqPath string, depth int, includeDependencyDirs bool) (*types.FileTreeNode, error) {
 	if err := workspacepath.ValidateTreePath(reqPath); err != nil {
 		return nil, err
 	}
@@ -173,7 +179,7 @@ func (wt *WorkspaceTracker) GetFileTree(reqPath string, depth int) (*types.FileT
 	}
 
 	// Build the tree
-	node, err := wt.buildFileTreeNode(safePath, reqPath, info, depth, 0)
+	node, err := wt.buildFileTreeNode(safePath, reqPath, info, fileTreeBuild{depth, includeDependencyDirs}, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -185,8 +191,26 @@ func (wt *WorkspaceTracker) GetFileTree(reqPath string, depth int) (*types.FileT
 	return node, nil
 }
 
+type fileTreeBuild struct {
+	maxDepth              int
+	includeDependencyDirs bool
+}
+
+func (b fileTreeBuild) skips(name string) bool {
+	if name == gitMetadataDir {
+		return true
+	}
+	return !b.includeDependencyDirs && isDependencyOrBuildDir(name)
+}
+
+const gitMetadataDir = ".git"
+
+func isDependencyOrBuildDir(name string) bool {
+	return name == "node_modules" || name == ".next" || name == "dist" || name == "build"
+}
+
 // buildFileTreeNode recursively builds a file tree node
-func (wt *WorkspaceTracker) buildFileTreeNode(safePath, relPath string, info os.FileInfo, maxDepth, currentDepth int) (*types.FileTreeNode, error) {
+func (wt *WorkspaceTracker) buildFileTreeNode(safePath, relPath string, info os.FileInfo, build fileTreeBuild, currentDepth int) (*types.FileTreeNode, error) {
 	node := &types.FileTreeNode{
 		Name:  info.Name(),
 		Path:  relPath,
@@ -195,7 +219,7 @@ func (wt *WorkspaceTracker) buildFileTreeNode(safePath, relPath string, info os.
 	}
 
 	// If it's a file or we've reached max depth, return
-	if !info.IsDir() || (maxDepth > 0 && currentDepth >= maxDepth) {
+	if !info.IsDir() || (build.maxDepth > 0 && currentDepth >= build.maxDepth) {
 		return node, nil
 	}
 
@@ -224,7 +248,7 @@ func (wt *WorkspaceTracker) buildFileTreeNode(safePath, relPath string, info os.
 		if excluded {
 			continue
 		}
-		if name == ".git" || name == "node_modules" || name == ".next" || name == "dist" || name == "build" {
+		if build.skips(name) {
 			continue
 		}
 
@@ -243,7 +267,7 @@ func (wt *WorkspaceTracker) buildFileTreeNode(safePath, relPath string, info os.
 			continue
 		}
 
-		childNode, err := wt.buildFileTreeNode(childFullPath, childRelPath, childInfo, maxDepth, currentDepth+1)
+		childNode, err := wt.buildFileTreeNode(childFullPath, childRelPath, childInfo, build, currentDepth+1)
 		if err != nil {
 			continue
 		}
@@ -436,6 +460,9 @@ func sameStringSlice(left, right []string) bool {
 }
 
 func filterFileList(update types.FileListUpdate, exclusions []string) types.FileListUpdate {
+	if len(exclusions) == 0 && update.Files != nil {
+		return update
+	}
 	filtered := update
 	filtered.Files = make([]types.FileEntry, 0, len(update.Files))
 	for _, file := range update.Files {
@@ -1196,13 +1223,16 @@ func (wt *WorkspaceTracker) SearchFiles(query string, limit int) []string {
 // Multi-repo results retain their task-root-relative repository prefix so
 // existing file consumers can open the returned path without extra metadata.
 func (m *Manager) SearchWorkspaceFileResults(query string, limit int) []types.FileSearchResult {
+	return searchFileCandidates(m.fileSearchCandidates(), query, limit)
+}
+
+func (m *Manager) fileSearchCandidates() []fileSearchCandidate {
 	root, repositories := m.snapshotTrackers()
 	if len(repositories) == 0 {
 		if root == nil {
-			return []types.FileSearchResult{}
+			return nil
 		}
-		candidates := appendTrackerFileSearchCandidates(nil, root)
-		return searchFileCandidates(candidates, query, limit)
+		return appendTrackerFileSearchCandidates(nil, root)
 	}
 
 	candidates := make([]fileSearchCandidate, 0)
@@ -1212,16 +1242,7 @@ func (m *Manager) SearchWorkspaceFileResults(query string, limit int) []types.Fi
 	for _, tracker := range repositories {
 		candidates = appendTrackerFileSearchCandidates(candidates, tracker)
 	}
-	return searchFileCandidates(candidates, query, limit)
-}
-
-func (m *Manager) SearchWorkspaceFileResultsWithError(query string, limit int) ([]types.FileSearchResult, error) {
-	revision := m.currentWorkspaceFileExclusionRevision()
-	results := m.SearchWorkspaceFileResults(query, limit)
-	if m.currentWorkspaceFileExclusionRevision() != revision {
-		return nil, ErrWorkspaceExclusionsChanged
-	}
-	return results, nil
+	return candidates
 }
 
 func appendTrackerFileSearchCandidates(

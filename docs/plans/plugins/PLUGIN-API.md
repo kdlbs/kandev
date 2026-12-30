@@ -1478,6 +1478,10 @@ interface PluginRegistry {
   // installationForm.ref to one empty div inside the personal contribution
   // to move the host editor there. Unmounting restores the default layout.
   // dirty and savedRevision let actions wait for a save without reading values.
+  // Optional shortcutEditor(bindingId) returns { ref } for a declared binding,
+  // or null. Attach ref to an empty div beside your own label to place the host
+  // recorder there. The ref is stable per binding. Placed bindings leave the
+  // shortcuts card, and the card disappears when all are placed.
   //
   // "plugin-settings" renders the administrator-only contribution alongside
   // the schema-driven form and forwards `{ pluginId, status, savedRevision }`.
@@ -1813,6 +1817,16 @@ interface PluginComposerCapability {
     status: "submitted" | "blocked" | "unavailable";
     reason?: string;
   }>;
+  /** Optional. Inserts one newline at the caret. */
+  insertLineBreak?(): { status: "inserted" | "unavailable" };
+  /**
+   * Optional. Reverts the latest insertText, insertLineBreak or clear made
+   * through this capability; repeat for earlier ones. "nothing" means no
+   * change is left or the draft was edited since. A send clears the history.
+   */
+  undo?(): { status: "undone" | "nothing" | "unavailable" };
+  /** Optional. Empties the draft text, keeps attachments; undo restores it. */
+  clear?(): { status: "cleared" | "nothing" | "unavailable" };
   /**
    * For an explicit human interruption in the current chat. The host checks
    * the caller's permission and cancels only the observed active turn.

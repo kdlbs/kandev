@@ -230,6 +230,7 @@ Criteria 010.1 through 010.6 apply to the standalone server.
 
 - **AC-AGENTS-ANTIGRAVITY-ACP-013.1:** Structured auth, entitlement, model-access, quota, throttling, and provider errors shall map to existing normalized codes.
   Generic `-32000` shall not always mean authentication failure. Unknown errors shall retain a sanitized cause.
+  A standalone refusal without structured evidence shall fail the turn and state that no reason was given.
 - **AC-AGENTS-ANTIGRAVITY-ACP-013.2:** A failed current turn shall not appear successful solely because ACP returned `end_turn`.
   A bounded, read-only native error record may establish failure. Earlier errors, assistant prose, and tool output shall not establish new failures.
   If required native outcome evidence cannot be verified, Kandev shall expose that limitation and withhold success completion.

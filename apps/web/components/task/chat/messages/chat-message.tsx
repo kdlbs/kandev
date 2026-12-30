@@ -5,6 +5,7 @@ import { IconWand, IconMessageDots, IconFile, IconFolder } from "@tabler/icons-r
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { visiblePrompt } from "@/lib/utils/system-tags";
+import { MessageDisclosureSurface } from "./message-action-disclosure";
 import type { Message } from "@/lib/types/http";
 import { TASK_DESCRIPTION_SYNTHETIC_ID } from "@/hooks/initial-prompt-preview";
 import { MessageActions } from "@/components/task/chat/messages/message-actions";
@@ -129,6 +130,20 @@ function userMessageSenderTask(metadata: UserMessageMetadata | undefined): Sende
   };
 }
 
+type DeliveryBadge = { testId: string; messageKey: string };
+
+const DELIVERY_BADGES: Record<string, DeliveryBadge | undefined> = {
+  blocked: { testId: "user-message-delivery-blocked", messageKey: "task:deliveryMessageBlocked" },
+  not_delivered: {
+    testId: "user-message-delivery-not-delivered",
+    messageKey: "task:deliveryMessageNotDelivered",
+  },
+  interrupted: {
+    testId: "user-message-delivery-interrupted",
+    messageKey: "task:deliveryMessageInterrupted",
+  },
+};
+
 function userMessageMetadataFlags(
   metadata: UserMessageMetadata | undefined,
   hasContent: boolean,
@@ -140,8 +155,7 @@ function userMessageMetadataFlags(
     hasHiddenPrompts: !!metadata?.has_hidden_prompts,
     hasContent,
     hasAttachments,
-    deliveryBlocked: metadata?.delivery_status === "blocked",
-    deliveryNotDelivered: metadata?.delivery_status === "not_delivered",
+    deliveryBadge: DELIVERY_BADGES[metadata?.delivery_status ?? ""],
   };
 }
 
@@ -169,8 +183,7 @@ function UserContextBadges({
   contextFiles,
   senderTask,
   workflowMessage,
-  deliveryBlocked,
-  deliveryNotDelivered,
+  deliveryBadge,
 }: {
   destinationTaskId: string;
   hasPlanMode: boolean;
@@ -178,8 +191,7 @@ function UserContextBadges({
   contextFiles: Array<{ path: string; name: string; is_directory?: boolean }>;
   senderTask: SenderTaskInfo | null;
   workflowMessage: WorkflowStepMessageInfo | null;
-  deliveryBlocked: boolean;
-  deliveryNotDelivered: boolean;
+  deliveryBadge: DeliveryBadge | undefined;
 }) {
   const { t } = useTranslation();
   if (
@@ -188,29 +200,19 @@ function UserContextBadges({
     contextFiles.length === 0 &&
     !senderTask &&
     !workflowMessage &&
-    !deliveryBlocked &&
-    !deliveryNotDelivered
+    !deliveryBadge
   )
     return null;
   return (
     <div className="flex justify-end gap-1.5 mb-1 flex-wrap">
       {workflowMessage && <WorkflowStepMessageBadge workflow={workflowMessage} />}
-      {deliveryBlocked && (
+      {deliveryBadge && (
         <span
           role="status"
-          data-testid="user-message-delivery-blocked"
+          data-testid={deliveryBadge.testId}
           className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-700 dark:text-amber-300"
         >
-          {t("task:deliveryMessageBlocked")}
-        </span>
-      )}
-      {deliveryNotDelivered && (
-        <span
-          role="status"
-          data-testid="user-message-delivery-not-delivered"
-          className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-700 dark:text-amber-300"
-        >
-          {t("task:deliveryMessageNotDelivered")}
+          {t(deliveryBadge.messageKey)}
         </span>
       )}
       {senderTask && <SenderTaskBadge sender={senderTask} destinationTaskId={destinationTaskId} />}
@@ -350,8 +352,7 @@ function UserMessageContent({
     hasAttachments,
     senderTask,
     workflowMessage,
-    deliveryBlocked,
-    deliveryNotDelivered,
+    deliveryBadge,
   } = parseUserMessageMetadata(comment);
 
   return (
@@ -364,8 +365,7 @@ function UserMessageContent({
           contextFiles={contextFiles}
           senderTask={senderTask}
           workflowMessage={workflowMessage}
-          deliveryBlocked={deliveryBlocked}
-          deliveryNotDelivered={deliveryNotDelivered}
+          deliveryBadge={deliveryBadge}
         />
         <div
           data-testid="user-message-bubble"
@@ -486,6 +486,13 @@ export const ChatMessage = memo(function ChatMessage({
       />
     );
   const wakeTurnId = wakeTurnIdOf(comment.metadata);
-  if (wakeTurnId) return <WokenByEntry comment={comment} turnId={wakeTurnId} fallback={ordinary} />;
-  return ordinary;
+  return (
+    <MessageDisclosureSurface messageId={comment.id}>
+      {wakeTurnId ? (
+        <WokenByEntry comment={comment} turnId={wakeTurnId} fallback={ordinary} />
+      ) : (
+        ordinary
+      )}
+    </MessageDisclosureSurface>
+  );
 });

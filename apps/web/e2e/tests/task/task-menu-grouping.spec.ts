@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 
@@ -73,7 +74,7 @@ test.describe("Desktop task-row menu grouping", () => {
 
     await testPage.setViewportSize({ width: 767, height: 480 });
     expect(await testPage.evaluate(() => matchMedia("(pointer: fine)").matches)).toBe(true);
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const sheet = testPage.getByRole("dialog", { name: "Tasks", exact: true });
     const opener = sheet
       .getByTestId("sidebar-task-item")

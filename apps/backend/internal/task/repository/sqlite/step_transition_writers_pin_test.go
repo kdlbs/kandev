@@ -49,7 +49,7 @@ var registeredStepMutators = []string{
 	"task/repository/sqlite/Repository.insertTaskTx",
 	"task/repository/sqlite/Repository.buildTaskUpdateQuery",
 	"task/repository/sqlite/Repository.UpdateTaskIfWorkflowStepHasCapacity",
-	"task/repository/sqlite/Repository.PromoteQueuedTaskIfWorkflowStepHasCapacity",
+	"task/repository/sqlite/Repository.promoteQueuedTaskIfWorkflowStepHasCapacity",
 	"task/repository/sqlite/Repository.RestoreTaskMessageRollbackIfSessionState",
 	"task/repository/sqlite/Repository.AddTaskToWorkflow",
 	"task/repository/sqlite/Repository.RemoveTaskFromWorkflow",

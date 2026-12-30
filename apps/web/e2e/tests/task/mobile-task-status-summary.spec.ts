@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
@@ -58,7 +59,7 @@ test.describe("Mobile task status summary", () => {
     await testPage.goto(`/t/${navTask.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const sheet = testPage.getByRole("dialog");
     const targetRow = sheet.getByTestId("sidebar-task-item").filter({
       hasText: TARGET_TITLE,
@@ -84,7 +85,7 @@ test.describe("Mobile task status summary", () => {
       type: "clarification_request",
       content: "Choose a mobile-safe approach",
     });
-    await expect(targetRow.getByTestId("task-state-waiting-for-input")).toBeVisible({
+    await expect(targetRow.getByTestId("mobile-task-activity")).toHaveText("Question", {
       timeout: 15_000,
     });
 
@@ -126,7 +127,7 @@ test.describe("Mobile task status summary", () => {
     await session.tapPRStatusChip();
     const author = session.prStatusChipDrawer().getByTestId("pr-popover-author");
     await expect(author).toBeInViewport({ ratio: 1 });
-    await expect(author).toHaveText("by e2e");
+    await expect(author).toContainText("· e2e");
     await prCapture.screenshot("mobile-task-status-summary-author", {
       caption: "Mobile PR status drawer with the linked author identity",
     });

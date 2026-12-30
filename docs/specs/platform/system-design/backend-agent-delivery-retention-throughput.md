@@ -31,8 +31,8 @@ Never infer continuation from global counts or cursor magnitude alone.
 Continue immediately after such a productive pass, without creating a timer. Use configured Interval
 (default 60 seconds) after idle/exhausted passes and busy-only passes. Existing
 structural/transient failure backoff takes precedence and cancellation interrupts all
-waits. A protected frontier that advances can continue; wrapping without forward
-progress drains the phase queue and returns to idle cadence. Persisted repository
+waits. A protected frontier that advances can continue; when the payload and receipt
+sources both find nothing in a row, the phase queue drains to idle cadence. Persisted repository
 progress makes restart safe; this scheduling hint is process-local and disposable.
 
 A batch deadline halves that phase's process-local candidate ceiling, down to one,
@@ -41,8 +41,12 @@ reduced ceiling until it reaches the configured limit again, so a transient writ
 wait cannot leave the worker on single-row batches for the life of the process.
 Recovery never exceeds the configured ceiling or the 50-candidate event ceiling.
 Other phases keep their own limits. Failed transactions still count
-as failures and use the existing retry backoff; parent cancellation and other errors
-do not reduce the ceiling. A new worker starts from the configured limits. This
+as failures and use the existing retry backoff. When a pass removed data and failed
+only at batch deadlines, that backoff restarts at its first step. A busy host can
+expire one batch in every pass, and an increasing delay would stop the drain. Passes
+without removals, including those that only pass retained rows, and passes with
+any other error keep the increasing delay. Parent
+cancellation and other errors do not reduce the ceiling. A new worker starts from the configured limits. This
 allows a heavy page to make progress within the unchanged transaction and byte
 budgets without weakening its eligibility proofs or persisting tuning state.
 Batch-failure logs include the phase, previous and next candidate ceilings, and
@@ -72,7 +76,8 @@ The worker keeps a component-wise maximum vector for one uninterrupted chain
 of immediate passes. Seed it from the first committed batch's before vector.
 Count discovery as productive only if at least one after frontier exceeds its
 corresponding maximum, then advance each maximum independently. A wrapping
-frontier never lowers that source's maximum. Phase preference changes are not
+frontier never lowers that source's maximum. The receipt maximum restarts
+when a sweep that removed data wraps. Phase preference changes are not
 frontier movement. Comparing only to the previous batch, or resetting maxima at
 each five-second pass, lets staggered wraps repeatedly certify old records.
 
@@ -91,29 +96,22 @@ and drain the retention phase, even when its three sources wrap out of phase.
 A stream with new higher-key candidates may continue discovering within the
 existing pass bounds. A later idle cycle must still revisit earlier keys.
 
-## Replay-expiry receipt pre-filtering and read-only idle preflight
+## Receipt discovery and read-only idle preflight
 
-Receipt discovery (`selectAgentDeliveryReceiptCandidates` in
-`internal/task/repository/sqlite/agent_delivery_retention_discovery.go`) uses a
-SQL superset pre-filter so it does not walk thousands of recent already-pruned
-receipts still inside the replay window. Keep `i.payload_pruned_at IS NOT NULL`,
-join `agent_delivery_cursors c ON c.stream_id = i.stream_id`, and require
-`i.projected_at IS NOT NULL AND i.sequence <= c.projected_sequence AND
-i.sequence > c.retired_sequence AND (i.projected_at <= ageCutoff OR
-i.sequence <= c.projected_sequence - replayEvents)`. Because full retirement
-eligibility also requires contiguous prefix order (`sequence ==
-expectedSequence`) and `sequence < firstTerminalSequence` (as checked by
-`agentDeliveryRetentionSequenceExpired` and `agentDeliveryRetentionCandidateReady`),
-this SQL clause is a superset pre-filter, not a standalone retirement proof.
+[Automatic reclamation](automatic-delivery-reclamation.md#bounded-discovery)
+defines receipt discovery. It replaces the filtered receipt scan that this
+section described. `selectAgentDeliveryReceiptCandidates` reads ordered pages of
+`agent_delivery_cursors` and one exact receipt per stream, then loads the expired
+range of each due stream. No query sorts receipts or reads recent ones to find
+an expired one, on either engine and with any planner statistics.
 Orphan streams lacking a cursor remain handled by `RunAgentDeliveryOrphanBatch`.
 
 Before `runAgentDeliveryRetentionBatch` opens a writer transaction
 (`r.db.BeginTxx`), run a bounded read-only preflight on `r.ro` (using the same
 `workCtx`) that reads `agent_delivery_retention_state` and evaluates the same
-compaction, prompt, and contiguous/terminal-bounded receipt eligibility rules
-used by the writer path. When the preflight finds zero actionable mutations
-(zero prunable event payloads, zero prunable prompt payloads, zero retirable
-contiguous prefix rows) and all persisted scan cursors are already at reset
+compaction, prompt and receipt expiry rules used by the writer path. When the preflight finds zero actionable mutations
+(zero prunable event payloads, zero prunable prompt payloads, zero checkpoint
+advances) and all persisted scan cursors are already at reset
 (`!lastCompactionAt.Valid`, `lastStreamID == ""`, `lastSubmissionID == ""`),
 return a read-only `AgentDeliveryRetentionBatchResult` with `EligibleCandidates
 = 0`, `OldestEligibleAgeSeconds = -1`, and matching `DiscoveryBefore ==
@@ -126,8 +124,7 @@ returns to idle cadence (`Interval`), and `AC-PLATFORM-DELIVERY-RETENTION-006.3`
 aggregate logs and expvar metrics remain accurate. When any mutation is
 eligible or a non-empty persisted cursor must advance/wrap, run the existing
 atomic writer transaction with all locks, reloads, hashes, and proofs
-unchanged. Both SQLite and PostgreSQL share this exact SQL with zero schema
-or index migrations.
+unchanged. SQLite and PostgreSQL share this SQL. It needs no schema or index migrations.
 
 ## Evidence and criteria
 
@@ -151,3 +148,5 @@ promise a total storage quota or physical file shrinkage.
 [Multi-repository status, start capture, and retention load fixes](../../../plans/capture-and-retention-load-fixes/plan.md).
 
 [Instance performance and DB contention](../../../plans/instance-performance-and-db-contention/plan.md).
+
+[Receipt discovery query plan](../../../plans/delivery-receipt-discovery-plan/plan.md).

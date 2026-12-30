@@ -170,7 +170,9 @@ test.describe("Workflow settings on mobile", () => {
     await page.goto(seedData.workspaceId);
     const card = await page.findWorkflowCard("Mobile Completion Sentence");
     const panel = await page.selectStep(card, "Working", true);
-    await expect(panel.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
+    await expect(panel.getByTestId("workflow-step-prompt-section")).toBeVisible({
+      timeout: 10_000,
+    });
     const condition = panel.getByTestId("workflow-step-completion-condition");
     await condition.evaluate((element) =>
       element.scrollIntoView({ block: "center", inline: "nearest" }),
@@ -178,7 +180,7 @@ test.describe("Workflow settings on mobile", () => {
     await expect(condition).toContainText("the turn ends");
     const touchControls = [
       ["step color", panel.getByRole("combobox", { name: "Color" }), true],
-      ["rename step", panel.getByTestId("workflow-step-rename"), true],
+      ["rename step", panel.getByTestId("workflow-step-name"), true],
       ["step actions", panel.getByTestId("workflow-step-actions"), true],
       ["start mode", panel.getByRole("combobox", { name: "Start mode" }), false],
       ["completion condition", condition, false],
@@ -248,11 +250,11 @@ test.describe("Workflow settings on mobile", () => {
     await testPage.emulateMedia({ colorScheme: "light" });
     await expect(testPage.locator("html")).not.toHaveClass(/dark/);
 
-    for (const width of [320, 639, 640, 767]) {
+    for (const width of [320, 639, 640, 767, 768]) {
       await testPage.setViewportSize({ width, height: 640 });
       await assertCompletionDrawerContained(testPage, drawer, width, 640);
     }
-    await testPage.setViewportSize({ width: 768, height: 640 });
+    await testPage.setViewportSize({ width: 768, height: 852 });
     await expect(drawer).toBeHidden();
     const breakpointMenu = testPage.getByRole("menu");
     await expect(breakpointMenu).toBeVisible();
@@ -431,16 +433,7 @@ test.describe("Workflow settings on mobile", () => {
     await page.goto(seedData.workspaceId);
     const card = await page.findWorkflowCard("Mobile Session Settings");
     await expect(card).toBeVisible();
-    await page.openStepSettingsGroup(card, "Work", "Agent & conversation", true);
-
-    const agentProfileHelpId = `${workStep.id}-agent-profile-help`;
-    const originalSessionHelpId = `${workStep.id}-override-original-session-help`;
-    const helpOrder = await card
-      .locator(`[data-testid="${agentProfileHelpId}"], [data-testid="${originalSessionHelpId}"]`)
-      .evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")));
-    expect(helpOrder).toEqual([agentProfileHelpId, originalSessionHelpId]);
-
-    await card.getByLabel("Override session options").tap();
+    await page.addStepOption(card, "Work", "agent-overrides", true);
     const editor = card.getByTestId(`${workStep.id}-session-config-editor`);
     const rule = editor.getByTestId("session-config-rule-0");
     await expect(rule).toBeVisible();
@@ -570,7 +563,7 @@ test.describe("Workflow settings on mobile", () => {
     const card = await page.findWorkflowCard("Mobile Child Completion Settings");
     await expect(card).toBeVisible();
     const panel = await page.selectStep(card, "Waiting", true);
-    const childCompletionSelect = await page.addEventRule(panel, "All child tasks finish", true);
+    const childCompletionSelect = await page.addEventRule(panel, "all child tasks finish", true);
 
     const childrenCompletedHelp = card.getByTestId(`${waitStep.id}-children-completed-help`);
     await expect(childrenCompletedHelp).toBeVisible();
@@ -609,7 +602,7 @@ test.describe("Workflow settings on mobile", () => {
 
     const viewportWidth = await testPage.evaluate(() => window.innerWidth);
     const editorControls = [
-      panel.getByTestId("workflow-step-rename"),
+      panel.getByTestId("workflow-step-name"),
       childCompletionSelect,
       panel.getByTestId("workflow-step-actions"),
     ];
@@ -619,6 +612,50 @@ test.describe("Workflow settings on mobile", () => {
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(viewportWidth);
     }
+    expect(
+      await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+  });
+
+  test("stacks the step cards, lists other moves as text and shows the selected step", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Mobile Step Flow");
+    const plan = await apiClient.createWorkflowStep(workflow.id, "Plan", 0, {
+      is_start_step: true,
+    });
+    const review = await apiClient.createWorkflowStep(workflow.id, "Review", 1);
+    await apiClient.updateWorkflowStep(plan.id, {
+      events: { on_turn_complete: [{ type: "move_to_next" }] },
+    });
+    await apiClient.updateWorkflowStep(review.id, {
+      events: { on_turn_start: [{ type: "move_to_step", config: { step_id: plan.id } }] },
+    });
+
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("Mobile Step Flow");
+    const planCard = page.stepNodeByName(card, "Plan");
+    const reviewCard = page.stepNodeByName(card, "Review");
+    const [planBox, reviewBox] = await Promise.all([
+      planCard.boundingBox(),
+      reviewCard.boundingBox(),
+    ]);
+    expect(reviewBox!.y).toBeGreaterThan(planBox!.y + planBox!.height);
+    expect(reviewBox!.x).toBe(planBox!.x);
+    await expect(card.getByTestId("workflow-step-connector")).toHaveText("turn ends");
+    await expect(reviewCard.getByTestId("workflow-step-card-move")).toHaveText(
+      "message sent: Plan",
+    );
+    const gripBox = await reviewCard.getByTestId("workflow-step-card-grip").boundingBox();
+    expect(gripBox!.height).toBeGreaterThanOrEqual(44);
+
+    const panel = await page.selectStep(card, "Review", true);
+    await expect(panel.getByTestId("workflow-step-name")).toBeInViewport();
+    const labelBox = await panel.locator("label").filter({ hasText: "Start step" }).boundingBox();
+    expect(labelBox!.height).toBeGreaterThanOrEqual(44);
     expect(
       await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
     ).toBe(false);
@@ -741,7 +778,7 @@ test.describe("Workflow settings on mobile", () => {
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);
     const card = await page.findWorkflowCard("Mobile WIP Guidance");
-    await page.openStepSettingsGroup(card, "Review", "Capacity & queue", true);
+    await page.addStepOption(card, "Review", "pull-from", true);
 
     const guidanceHelp = card.getByTestId(`${reviewStep.id}-pull-from-guidance-help`);
     await expect(guidanceHelp).toBeVisible();
@@ -751,7 +788,10 @@ test.describe("Workflow settings on mobile", () => {
     await guidanceHelp.tap();
     const guidanceDrawer = testPage.getByRole("dialog", { name: "More information" });
     await expect(guidanceDrawer).toContainText(
-      "No feeder is selected. Direct moves and automatic transitions queue in this destination",
+      "Optional automatic feeder intake. Destination-queued tasks are admitted first",
+    );
+    await expect(guidanceDrawer).toContainText(
+      "Direct moves and automatic transitions queue in the destination",
     );
     await expect(guidanceDrawer).toContainText(
       "WIP limits active work, not visibility. Overflow remains on the board until capacity opens",
@@ -760,18 +800,14 @@ test.describe("Workflow settings on mobile", () => {
     await expect(guidanceDrawer).toHaveCount(0);
     await expect(guidanceHelp).toBeFocused();
 
-    await card.getByTestId(`${reviewStep.id}-pull-from-step-select`).tap();
-    await testPage.getByRole("option", { name: "Backlog" }).tap();
-    await guidanceHelp.tap();
-    await expect(guidanceDrawer).toContainText(
-      "Optional automatic feeder intake. Destination-queued tasks are admitted first",
-    );
-    await expect(guidanceDrawer).toContainText(
-      "Direct moves and automatic transitions queue in the destination",
-    );
+    const feeder = card.getByTestId(`${reviewStep.id}-pull-from-step-select`);
+    await expect(feeder).toContainText("Backlog");
+    expect((await feeder.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
     expect(
       await testPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
+    await guidanceHelp.tap();
+    await expect(guidanceDrawer).toBeVisible();
     await prCapture.screenshot("mobile-wip-guidance-drawer", {
       caption: "WIP feeder guidance stays open in a readable touch drawer.",
     });

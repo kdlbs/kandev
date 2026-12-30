@@ -57,7 +57,7 @@ test("phone creates while another task streams and keeps the other task's saved 
   const openDrawer = async () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await session.mobileSessionMenu.tap();
+    await session.openPhoneTaskSwitcher();
     const drawer = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(drawer).toBeVisible();
     return drawer;

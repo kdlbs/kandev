@@ -55,6 +55,13 @@ export type UsageTurnsPage = {
 };
 
 export type SessionUsageTotals = {
+  display?: {
+    source: "native" | "selected";
+    pending: boolean;
+    cost_known: boolean;
+    cost_partial?: boolean;
+    tokens_known: boolean;
+  };
   scope: "session";
   scope_id: string;
   tokens_in: number;

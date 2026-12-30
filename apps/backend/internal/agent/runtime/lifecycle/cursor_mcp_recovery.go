@@ -445,19 +445,10 @@ func (m *Manager) ensureCursorMCPRecoveryAgentStream(ctx context.Context, execut
 	if m.streamManager == nil {
 		return ErrCursorMCPRecoveryUnavailable
 	}
-	ready := make(chan struct{})
-	m.streamManager.ConnectAll(execution, ready)
-	select {
-	case <-ready:
-		if !client.HasAgentStream() {
-			return ErrCursorMCPRecoveryUnavailable
-		}
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(10 * time.Second):
-		return ErrCursorMCPRecoveryUnavailable
+	if err := m.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
+		return errors.Join(ErrCursorMCPRecoveryUnavailable, err)
 	}
+	return nil
 }
 
 func seedCursorMCPRecoverySteps(execution *AgentExecution, recorder *prepareProgressRecorder, targetServerID string) {

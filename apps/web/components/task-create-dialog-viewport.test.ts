@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { VisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
-import { taskCreateDialogViewportStyle } from "./task-create-dialog-viewport";
+import {
+  shouldUseCompactPhoneViewport,
+  taskCreateDialogViewportStyle,
+} from "./task-create-dialog-viewport";
+
+describe("shouldUseCompactPhoneViewport", () => {
+  it("keeps standard portrait and wide phone creation controls compact", () => {
+    expect(shouldUseCompactPhoneViewport(true, 812)).toBe(true);
+    expect(shouldUseCompactPhoneViewport(true, 669)).toBe(true);
+    expect(shouldUseCompactPhoneViewport(false, 812)).toBe(false);
+  });
+});
 
 describe("taskCreateDialogViewportStyle", () => {
   it("keeps the dialog centered when the keyboard changes the viewport", () => {

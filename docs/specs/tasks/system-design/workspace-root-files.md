@@ -5,6 +5,7 @@ requirements:
   - REQ-TASKS-WORKSPACE-ROOT-FILES-001
   - REQ-TASKS-WORKSPACE-ROOT-FILES-002
   - REQ-TASKS-WORKSPACE-ROOT-FILES-003
+  - REQ-TASKS-WORKSPACE-ROOT-FILES-004
 ---
 
 # Workspace Root Files System Design
@@ -39,6 +40,7 @@ No Git command runs on this path. Workspace root files never enter
 | `REQ-TASKS-WORKSPACE-ROOT-FILES-001` | [Discovery](#discovery), [Change notification](#change-notification), [Frontend](#frontend) |
 | `REQ-TASKS-WORKSPACE-ROOT-FILES-002` | [Frontend](#frontend), [Security](#security) |
 | `REQ-TASKS-WORKSPACE-ROOT-FILES-003` | [Move](#move) |
+| `REQ-TASKS-WORKSPACE-ROOT-FILES-004` | [File actions](#file-actions) |
 
 ## Components and responsibilities
 
@@ -148,6 +150,26 @@ section. The destination's repository tracker then reports the file as
 untracked through normal polling (`AC-TASKS-WORKSPACE-ROOT-FILES-003.2`). No
 staging call is made.
 
+### File actions
+
+`changes-panel-root-file-menu.tsx` builds one action list per file, folder, and
+group. The context menu and the overflow dropdown render the same file list.
+The section mounts one context menu, because a menu per row makes a full
+500-file listing slow to expand. Rows claim it as the pointer or context-menu
+event bubbles; elsewhere in the section it shows the group actions. The shared
+menu closes without an exit animation. A fading menu would cover other rows and
+keep its previous target when the user right-clicks again.
+Copy uses `useCopyRepositoryPath`. Full paths join the session's
+`workspace_path` with the root-relative path, and are omitted when it is empty.
+
+Download and delete use `useFileOperations` without `repo`, so agentctl resolves
+the path under the root tracker. `DeleteFile` emits a root-scoped file change,
+and the listing refetches as in [Control flow](#control-flow); there is no
+optimistic removal. The section owns one pending delete request and clears it
+when the session changes. Confirmation uses the anchored popover with a fine
+pointer and the shared drawer on phones or with a coarse pointer. It opens after
+the menu closes so that menu focus restoration cannot dismiss it.
+
 ### Frontend
 
 `ChangesPanelBody` renders `ChangesPanelRootFiles` after the Git timeline in
@@ -174,11 +196,15 @@ the folder prefix (`AC-TASKS-WORKSPACE-ROOT-FILES-001.7`).
 
 The group reads `WorkspaceRootFile` entries directly. A file button opens the
 root-relative path through `onEditFile(path, undefined)`, which is the same
-root-scoped editor action that chat uses. The row menu offers **Open** and
-offers **Move to repository** when an active session and destinations exist.
-Repository context menus and Git actions attach to Git rows only. The existing
-localized labels cover the group and both actions
+root-scoped editor action that chat uses. The row menu offers the
+[file actions](#file-actions), including **Move to repository** when an active
+session and destinations exist.
+Repository context menus and Git actions attach to Git rows only
 (`AC-TASKS-WORKSPACE-ROOT-FILES-002.1`, `AC-TASKS-WORKSPACE-ROOT-FILES-003.1`).
+
+The timeline drops its bottom padding when its last row is a collapsed
+repository header, so the group header follows it flush
+(`AC-TASKS-WORKSPACE-ROOT-FILES-001.9`).
 
 #### Phone layout
 

@@ -154,7 +154,8 @@ Disclosure:
 Popover content and actions:
 
 - **GIVEN** an open MR with 6 of 10 pipeline jobs passing, **WHEN** its chip
-  popover opens, **THEN** the pass-rate row reads `6/10 (60%)`.
+  popover opens, **THEN** the passed row counts 6 and the other 4 jobs are
+  counted in the failed or running rows.
 - **GIVEN** an open MR whose pipeline has not started (`pipeline_jobs_total: 0`
   and no fetched jobs), **WHEN** its chip popover opens, **THEN**
   `mr-pipeline-empty` is rendered.
@@ -338,18 +339,10 @@ Each of these is a deliberate exclusion, not an oversight. Each is its own card.
 - **Re-tuning the GitLab MR status colour priority.** For example, making a
   green pipeline with no approval requirement read green rather than falling to
   `neutral`. The chip inherits today's priority table verbatim.
-- **A GitLab multi-MR tabbed popover.** GitHub has `MultiPRCIPopover` with
-  segmented per-PR tabs, backing `PRStatusChipMultiHoverCard` and
-  `PRStatusChipMultiDrawer`. GitLab has no such component, and
-  `mr-topbar-button.tsx` already carries this exact exclusion. The multi-MR chip
-  therefore shows the aggregate status plus a count on the trigger, and exactly
-  one MR (the selected MR) inside its popover.
-- **Reaching a terminal MR from the chip.** Because there is no multi-MR
-  surface, the chip renders only for open MRs, and a merged or closed
-  association is not reachable from it. Unlinking a terminal association stays
-  with the topbar dropdown and the MR detail panel. This is a deliberate
-  divergence from `PRStatusChip`, which keeps terminal PRs in its multi-PR
-  surface for exactly that reason.
+- **Reaching a terminal MR from the chip.** The chip and its tabbed popover
+  cover open MRs only, so a merged or closed association is not reachable from
+  them. Unlinking a terminal association stays with the topbar control and the
+  MR detail panel.
 - **GitLab equivalents of `PRMergedBanner` / `PRClosedBanner`.** GitHub's chip
   row shows an archive-prompt banner when a task's PR merges or closes. No
   GitLab counterpart is added here.

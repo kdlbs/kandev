@@ -1256,7 +1256,6 @@
     "components/settings/workflow-card-dialogs.test.tsx",
     "components/settings/workflow-card-header-actions.test.tsx",
     "components/settings/workflow-cycle-diagnostic.test.tsx",
-    "components/settings/workflow-pipeline-editor-step-actions.test.tsx",
     "components/settings/workflow-prompt-section.test.tsx",
     "components/settings/workflow-read-only-actions.test.ts",
     "components/settings/workflow-reorder-actions.test.ts",

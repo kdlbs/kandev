@@ -1,5 +1,6 @@
 "use client";
 
+import { useMarkdownPreviewWidthClass } from "@/hooks/use-markdown-preview-width-class";
 import { SymlinkIndicator } from "@/components/shared/symlink-indicator";
 
 import {
@@ -433,6 +434,7 @@ export const MarkdownPreviewContent = memo(function MarkdownPreviewContent({
   onDownload,
   onTogglePreview,
 }: MarkdownPreviewContentProps) {
+  const widthClass = useMarkdownPreviewWidthClass();
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [overlayRoot, setOverlayRoot] = useState<HTMLElement | null>(null);
@@ -491,7 +493,11 @@ export const MarkdownPreviewContent = memo(function MarkdownPreviewContent({
         onTogglePreview={onTogglePreview}
       />
       <div ref={scrollRef} className="flex-1 overflow-auto p-6">
-        <div ref={rootRef} className="markdown-body max-w-3xl" tabIndex={commentsEnabled ? 0 : -1}>
+        <div
+          ref={rootRef}
+          className={`markdown-body ${widthClass}`}
+          tabIndex={commentsEnabled ? 0 : -1}
+        >
           <PreviewCommentContext.Provider value={previewCommentContextValue}>
             <MarkdownPreviewRenderer content={content} taskId={taskId} />
           </PreviewCommentContext.Provider>

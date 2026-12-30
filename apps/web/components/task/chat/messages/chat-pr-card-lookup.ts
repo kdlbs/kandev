@@ -2,10 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fetchPRInfo } from "@/lib/api/domains/github-api";
-import { normalizeGitHubHost, PUBLIC_GITHUB_HOST } from "@/lib/github/host";
+import { PUBLIC_GITHUB_HOST } from "@/lib/github/host";
 import { stateReadScopeIdentity } from "@/lib/state/shared-resource-reads";
 import type { AppState } from "@/lib/state/store";
-import type { Repository } from "@/lib/types/http";
 import { useAppStoreApi } from "@/components/state-provider";
 
 export type ChatPRProviderMetadata = {
@@ -30,15 +29,21 @@ export type ChatPRLookupScope = {
 
 const EMPTY_METADATA: Record<string, ChatPRProviderMetadata> = {};
 const MAX_LOOKUP_ENTRIES = 256;
-const inFlightLookups = new Map<string, Promise<ChatPRProviderMetadata | null>>();
+const MAX_CONCURRENT_LOOKUPS = 6;
+const LOOKUP_REUSE_MS = 60_000;
 
-function lookupCacheKey(
-  scopeIdentity: string,
-  workspaceId: string,
-  accessKey: string,
-  identity: string,
-): string {
-  return `${scopeIdentity}\u0000${workspaceId}\u0000${accessKey}\u0000${identity}`;
+type LookupEntry = {
+  expiresAt: number;
+  result: Promise<ChatPRProviderMetadata | null>;
+};
+
+const lookups = new Map<string, LookupEntry>();
+let queuedLookups: Array<() => void> = [];
+let activeLookups = 0;
+let queueGeneration = 0;
+
+function lookupCacheKey(scopeIdentity: string, workspaceId: string, identity: string): string {
+  return `${scopeIdentity}\u0000${workspaceId}\u0000${identity}`;
 }
 
 function normalizedProviderMetadata(
@@ -54,72 +59,69 @@ function normalizedProviderMetadata(
 }
 
 function trimLookupCache(): void {
-  if (inFlightLookups.size < MAX_LOOKUP_ENTRIES) return;
-  const oldestKey = inFlightLookups.keys().next().value;
-  if (oldestKey !== undefined) inFlightLookups.delete(oldestKey);
+  if (lookups.size <= MAX_LOOKUP_ENTRIES) return;
+  const oldestKey = lookups.keys().next().value;
+  if (oldestKey !== undefined) lookups.delete(oldestKey);
 }
 
-/** Deduplicates concurrent workspace-scoped provider metadata lookups. */
+function startQueuedLookups(): void {
+  while (activeLookups < MAX_CONCURRENT_LOOKUPS) {
+    const start = queuedLookups.shift();
+    if (!start) return;
+    activeLookups += 1;
+    start();
+  }
+}
+
+/** Runs a provider read once one of the shared lookup slots is free. */
+function withLookupSlot<T>(read: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const generation = queueGeneration;
+    queuedLookups.push(() => {
+      read()
+        .then(resolve, reject)
+        .finally(() => {
+          if (generation !== queueGeneration) return;
+          activeLookups -= 1;
+          startQueuedLookups();
+        });
+    });
+    startQueuedLookups();
+  });
+}
+
+/** Shares workspace-scoped provider lookups and briefly reuses successful results. */
 export function ensureChatPRProviderMetadata(args: {
   workspaceId: string;
   scopeIdentity: string;
-  accessKey: string;
   target: ChatPRLookupTarget;
 }): Promise<ChatPRProviderMetadata | null> {
-  const { workspaceId, scopeIdentity, accessKey, target } = args;
-  const key = lookupCacheKey(scopeIdentity, workspaceId, accessKey, target.identity);
-  const existing = inFlightLookups.get(key);
-  if (existing) return existing;
-  const lookup = fetchPRInfo(workspaceId, target.owner, target.repo, target.number, {
-    expectedHost: PUBLIC_GITHUB_HOST,
-    cache: "no-store",
-  })
-    .then((pr) => normalizedProviderMetadata(pr))
-    .catch(() => null)
-    .finally(() => {
-      if (inFlightLookups.get(key) === lookup) inFlightLookups.delete(key);
-    });
-  inFlightLookups.set(key, lookup);
+  const { workspaceId, scopeIdentity, target } = args;
+  const key = lookupCacheKey(scopeIdentity, workspaceId, target.identity);
+  const existing = lookups.get(key);
+  if (existing && existing.expiresAt > Date.now()) return existing.result;
+  const entry: LookupEntry = {
+    expiresAt: Number.POSITIVE_INFINITY,
+    result: withLookupSlot(() =>
+      fetchPRInfo(workspaceId, target.owner, target.repo, target.number, {
+        expectedHost: PUBLIC_GITHUB_HOST,
+        cache: "no-store",
+      }),
+    ).then(
+      (pr) => {
+        entry.expiresAt = Date.now() + LOOKUP_REUSE_MS;
+        return normalizedProviderMetadata(pr);
+      },
+      () => {
+        if (lookups.get(key) === entry) lookups.delete(key);
+        return null;
+      },
+    ),
+  };
+  lookups.delete(key);
+  lookups.set(key, entry);
   trimLookupCache();
-  return lookup;
-}
-
-function isPublicGitHubRepositoryHost(repository: Repository): boolean {
-  const configuredHost = repository.provider_host?.trim();
-  return !configuredHost || normalizeGitHubHost(configuredHost) === PUBLIC_GITHUB_HOST;
-}
-
-export function publicGitHubRepositoryAccessKey(
-  repositories: readonly Repository[] | undefined,
-): string {
-  if (!repositories?.length) return "";
-  const entries: string[] = [];
-  for (const repository of repositories) {
-    if (repository.provider !== "github" || !isPublicGitHubRepositoryHost(repository)) continue;
-    entries.push(
-      `${repository.id}\u0001${repository.provider_owner.toLowerCase()}\u0001${repository.provider_name.toLowerCase()}`,
-    );
-  }
-  return entries.sort().join("\u0002");
-}
-
-export function isKnownPublicGitHubRepository(
-  repositories: readonly Repository[] | undefined,
-  owner: string,
-  repo: string,
-): boolean {
-  if (!repositories?.length) return false;
-  const ownerKey = owner.toLowerCase();
-  const repoKey = repo.toLowerCase();
-  return repositories.some((repository) => {
-    if (repository.provider !== "github" || !isPublicGitHubRepositoryHost(repository)) {
-      return false;
-    }
-    return (
-      repository.provider_owner.toLowerCase() === ownerKey &&
-      repository.provider_name.toLowerCase() === repoKey
-    );
-  });
+  return entry.result;
 }
 
 export function isChatPRLookupScopeCurrent(state: AppState, scope: ChatPRLookupScope): boolean {
@@ -135,12 +137,11 @@ export function useChatPRProviderMetadata(args: {
   taskId: string | null;
   scopeIdentity: string;
   requireActiveWorkspace: boolean;
-  accessKey: string;
   targets: readonly ChatPRLookupTarget[];
 }): Record<string, ChatPRProviderMetadata> {
-  const { workspaceId, taskId, scopeIdentity, requireActiveWorkspace, accessKey, targets } = args;
+  const { workspaceId, taskId, scopeIdentity, requireActiveWorkspace, targets } = args;
   const store = useAppStoreApi();
-  const scopeKey = `${taskId ?? ""}\u0000${workspaceId ?? ""}\u0000${scopeIdentity}\u0000${accessKey}`;
+  const scopeKey = `${taskId ?? ""}\u0000${workspaceId ?? ""}\u0000${scopeIdentity}`;
   const [state, setState] = useState<{
     scopeKey: string;
     metadataByIdentity: Record<string, ChatPRProviderMetadata>;
@@ -175,44 +176,30 @@ export function useChatPRProviderMetadata(args: {
     };
     let cancelled = false;
     for (const target of pendingTargets) {
-      void ensureChatPRProviderMetadata({ workspaceId, scopeIdentity, accessKey, target }).then(
-        (metadata) => {
-          if (cancelled) return;
-          const currentState = store.getState();
-          if (!isChatPRLookupScopeCurrent(currentState, scope)) return;
-          const currentRepositories = currentState.repositories.itemsByWorkspaceId[workspaceId];
-          if (publicGitHubRepositoryAccessKey(currentRepositories) !== accessKey) return;
-          if (!isKnownPublicGitHubRepository(currentRepositories, target.owner, target.repo)) {
-            return;
-          }
-          setState((previous) => ({
-            scopeKey,
-            metadataByIdentity: {
-              ...(previous.scopeKey === scopeKey ? previous.metadataByIdentity : {}),
-              [target.identity]: metadata ?? {},
-            },
-          }));
-        },
-      );
+      void ensureChatPRProviderMetadata({ workspaceId, scopeIdentity, target }).then((metadata) => {
+        if (cancelled) return;
+        if (!isChatPRLookupScopeCurrent(store.getState(), scope)) return;
+        setState((previous) => ({
+          scopeKey,
+          metadataByIdentity: {
+            ...(previous.scopeKey === scopeKey ? previous.metadataByIdentity : {}),
+            [target.identity]: metadata ?? {},
+          },
+        }));
+      });
     }
     return () => {
       cancelled = true;
     };
-  }, [
-    accessKey,
-    requireActiveWorkspace,
-    scopeIdentity,
-    scopeKey,
-    store,
-    targets,
-    taskId,
-    workspaceId,
-  ]);
+  }, [requireActiveWorkspace, scopeIdentity, scopeKey, store, targets, taskId, workspaceId]);
 
   return state.scopeKey === scopeKey ? state.metadataByIdentity : EMPTY_METADATA;
 }
 
 /** Test-only cache reset so provider failure cases stay independent. */
 export function __resetChatPRProviderMetadataCache(): void {
-  inFlightLookups.clear();
+  lookups.clear();
+  queuedLookups = [];
+  activeLookups = 0;
+  queueGeneration += 1;
 }

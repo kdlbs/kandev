@@ -452,6 +452,30 @@ describe("task edit MCP save transaction", () => {
 
 // eslint-disable-next-line max-lines-per-function -- grouped edit regressions share one fixture.
 describe("useTaskSubmitHandlers — started task edits", () => {
+  it("persists a changed priority in an unstarted task edit", async () => {
+    const deps = makeDeps({
+      isEditMode: true,
+      priority: "high",
+      taskName: ORIGINAL_TITLE,
+      editingTask: {
+        id: TASK_ID,
+        title: ORIGINAL_TITLE,
+        description: ORIGINAL_PROMPT,
+        workflowStepId: "step-1",
+        state: TODO_STATE,
+        priority: "low",
+      },
+      descriptionInputRef: makeRef(ORIGINAL_PROMPT),
+    });
+    const { result } = renderHook(() => useTaskSubmitHandlers(deps));
+
+    await act(async () => {
+      await result.current.handleUpdateWithoutAgent();
+    });
+
+    expect(updateTaskMock).toHaveBeenCalledWith(TASK_ID, { priority: "high" });
+  });
+
   it("preserves a legacy overlong title when it was not edited", async () => {
     const legacyTitle = "x".repeat(80);
     const deps = makeDeps({

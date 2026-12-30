@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { writeFileSync } from "node:fs";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
@@ -34,8 +35,7 @@ function immediateArchiveSurface(page: Page, mobile: boolean): ImmediateArchiveS
     else await locator.click();
   };
   const openPicker = async () => {
-    if (mobile && !(await sheet.isVisible()))
-      await page.getByTestId("mobile-task-picker-trigger").tap();
+    if (mobile && !(await sheet.isVisible())) await openPhoneTaskSwitcher(page);
   };
   const openArchive = async () => {
     await openPicker();
@@ -238,7 +238,7 @@ export async function checkImmediateArchive(options: {
 
 async function openArchiveModal(page: Page, sheet: Locator, mobile: boolean) {
   if (mobile) {
-    if (!(await sheet.isVisible())) await page.getByTestId("mobile-task-picker-trigger").tap();
+    if (!(await sheet.isVisible())) await openPhoneTaskSwitcher(page);
   } else {
     await new AppSidebarPage(page).expandNavigationIfCollapsed();
     await page.getByTestId("create-task-button").first().click();

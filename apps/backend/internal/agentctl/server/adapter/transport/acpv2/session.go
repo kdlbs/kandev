@@ -153,7 +153,7 @@ func (a *Adapter) commitAttachment(
 	a.detachOpenCodePluginScheduledSession()
 	a.detachOpenCodePluginContextSession()
 	a.project(func(batch *eventBatch) {
-		a.retireInteractionScopeLocked("session_replaced")
+		a.retireInteractionsLocked("session_replaced")
 		previous = a.session
 		a.session = session
 		if previous != session {
@@ -164,6 +164,20 @@ func (a *Adapter) commitAttachment(
 			attach.state.mergeBackgroundWork(a.state.backgroundWork)
 		}
 		a.state = attach.state
+		// Establish the native counter identity state for this attachment. A
+		// fresh session starts from zero; a resumed session carries start mode
+		// restored plus only a trusted replay baseline from this staging.
+		counter := &sessionUsageCounter{startMode: "fresh"}
+		if resume {
+			counter.startMode = "restored"
+			if usage := attach.state.usage[session]; usage != nil && usage.costValid {
+				counter.baselinePresent = true
+				counter.baselineSubcents = usage.costSubcents
+				usage.costPatched = false
+				usage.costNeedsGap = false
+			}
+		}
+		a.sessionUsage = map[wire.SessionID]*sessionUsageCounter{session: counter}
 		a.state.unsolicitedRunning = false
 		a.state.unsolicitedActivity = false
 		a.state.unsolicitedOtherActivity = false
@@ -178,6 +192,9 @@ func (a *Adapter) commitAttachment(
 		a.configGeneration++
 		a.projectSettings(options, policy, map[string]any{streams.ConfigOptionsSourceKey: streams.ConfigOptionsSourceSessionSetup}, batch)
 		a.projectCommands(commands, batch)
+		if usage := a.state.usage[session]; usage != nil && usage.observed {
+			a.emitUsageMeasurement(&a.state, session, batch)
+		}
 		if resume && a.cfg.AgentBackgroundWorkEnabled && a.cfg.AgentID == codexACPAgentID {
 			a.projectReplayShellExits(batch)
 		}
@@ -251,4 +268,30 @@ func safeRPCError(operation string, err error) error {
 		return &acp.RequestError{Code: rpcErr.Code, Message: fmt.Sprintf("ACP v2 %s failed (code %d)", operation, rpcErr.Code)}
 	}
 	return fmt.Errorf("ACP v2 %s failed", operation)
+}
+
+// SetSessionTitle forwards an explicit local label to the connected capable
+// agent. It never starts a process and does not emit an echo. Later provider
+// titles may repeat the label, so they no longer qualify to name the task.
+func (a *Adapter) SetSessionTitle(ctx context.Context, sessionID, title string) (string, error) {
+	a.mu.Lock()
+	client, session, info, blocked := a.client, a.session, a.info, a.blocked
+	a.mu.Unlock()
+	if client == nil || info == nil || blocked {
+		return "", errors.New("ACP v2 session is unavailable")
+	}
+	if info.Capabilities == nil || info.Capabilities.Session == nil || info.Capabilities.Session.Title == nil {
+		return "", errors.New("agent does not advertise session.title")
+	}
+	if session == "" || sessionID == "" || string(session) != sessionID {
+		return "", errors.New("ACP v2 session changed before title update")
+	}
+	a.mu.Lock()
+	a.titleForwarded = true
+	a.mu.Unlock()
+	reply, err := client.SetSessionTitle(ctx, wire.SetSessionTitleRequest{SessionID: session, Title: title})
+	if err != nil {
+		return "", safeRPCError("session set title", err)
+	}
+	return reply.Title, nil
 }

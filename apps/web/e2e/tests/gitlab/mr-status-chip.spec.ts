@@ -4,6 +4,7 @@ import { SessionPage } from "../../pages/session-page";
 import { GITLAB_HOST, GITLAB_PROJECT } from "../../helpers/gitlab";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
+import { dwell } from "../../helpers/causal-waits";
 
 type E2EGitLabMRStoreWindow = Window & {
   __KANDEV_E2E_STORE__?: {
@@ -216,7 +217,15 @@ test.describe("GitLab MR status chip", () => {
     const inner = session.mrStatusChipPopoverInner();
     await expect(inner).toBeVisible({ timeout: 5_000 });
 
-    await inner.getByRole("button", { name: `Unlink !${MR_IID}` }).click();
+    await inner.getByTestId("mr-popover-menu").click();
+    await dwell(
+      testPage,
+      400,
+      "negative-assertion",
+      "a resting pointer must not let the popover close under its open actions menu",
+    );
+    await expect(inner).toBeVisible();
+    await testPage.getByRole("menuitem", { name: `Unlink !${MR_IID}` }).click();
     await expect(chip).toHaveCount(0, { timeout: 10_000 });
   });
 

@@ -10,7 +10,7 @@ import {
 } from "react";
 import { TranscriptInspectionContext } from "../chat-motion";
 import type { Message } from "@/lib/types/http";
-import { TimelineInspection } from "../timeline-inspection";
+import { TimelineInspection, PendingReveal } from "../timeline-inspection";
 
 type ActivityDisclosureState = {
   open: Set<string>;
@@ -81,6 +81,7 @@ export function ActivityDisclosures({
     [sessionId],
   );
   const timeline = useContext(TimelineInspection);
+  const reveals = useMemo(() => new Map<string, HTMLElement>(), [timeline?.view, sessionId]);
   // A hidden panel drops its read context but still shows projected history.
   const projected = useRef<string | null | undefined>(undefined);
   useLayoutEffect(() => {
@@ -93,7 +94,11 @@ export function ActivityDisclosures({
       for (const key of values) if (!live.has(key.slice(key.indexOf(":") + 1))) values.delete(key);
     }
   }, [messages, nested, open, timeline, sessionId]);
-  return <OpenActivity.Provider value={open}>{children}</OpenActivity.Provider>;
+  return (
+    <OpenActivity.Provider value={open}>
+      <PendingReveal.Provider value={reveals}>{children}</PendingReveal.Provider>
+    </OpenActivity.Provider>
+  );
 }
 
 // Member IDs let an inspected partial run survive a prepend that changes its first ID.
@@ -106,6 +111,15 @@ export function useActivityDisclosure(
   const open = useContext(OpenActivity);
   const group = useContext(ActivityGroup);
   const inspect = useContext(TranscriptInspectionContext);
+  const requests = useContext(PendingReveal);
+  // Agent output is unbounded. Only activity groups reveal their full row on load.
+  const memberKey = kind === "group" ? "activity:" + id : null;
+  useLayoutEffect(
+    () => () => {
+      if (memberKey) requests?.delete(memberKey);
+    },
+    [requests, memberKey],
+  );
   const keys = useMemo(
     () => members?.map((m) => kind + ":" + m.id) ?? [kind + ":" + id],
     [kind, id, members],
@@ -113,6 +127,7 @@ export function useActivityDisclosure(
   const [local, toggleLocal] = useReducer(
     (v: boolean, next?: boolean) => next ?? !v,
     initiallyOpen,
+    (initial) => expandedFromState(open, keys, initial, initial),
   );
   useLayoutEffect(() => {
     if (initiallyOpen && open) {
@@ -125,7 +140,9 @@ export function useActivityDisclosure(
   const toggle = useCallback(
     (event?: React.MouseEvent<HTMLElement> | boolean) => {
       const nextExpanded = typeof event === "boolean" ? event : !expanded;
+      if (memberKey) requests?.delete(memberKey);
       if (event && typeof event !== "boolean") {
+        if (memberKey && nextExpanded) requests?.set(memberKey, event.currentTarget);
         inspect?.({
           anchor: event.currentTarget,
           revealGroup: kind === "group" && nextExpanded,
@@ -136,7 +153,7 @@ export function useActivityDisclosure(
       storeDisclosureState(open, keys, nextExpanded);
       toggleLocal(nextExpanded);
     },
-    [inspect, kind, open, keys, expanded, group, id],
+    [inspect, requests, memberKey, kind, open, keys, expanded, group, id],
   );
   return [expanded, toggle] as const;
 }

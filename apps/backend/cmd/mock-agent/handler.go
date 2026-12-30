@@ -510,6 +510,9 @@ func handlePrompt(e *emitter, prompt, model string) {
 	} else if scenario, ok := parseOfficeScenarioDirective(prompt); ok {
 		cmd = "/e2e:" + scenario
 	}
+	if handleEnvironmentSetupPrompt(e, prompt) {
+		return
+	}
 	if handleAutopilotParentQuestion(e, cmd) {
 		return
 	}

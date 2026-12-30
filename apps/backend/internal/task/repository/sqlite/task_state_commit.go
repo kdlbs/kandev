@@ -111,6 +111,10 @@ func (r *Repository) writeTaskStateCommit(
 		query += ` AND COALESCE(workflow_step_id, '') = ?`
 		args = append(args, *write.ExpectedWorkflowStepID)
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, taskID)
+	if err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {
 		return err
@@ -122,7 +126,7 @@ func (r *Repository) writeTaskStateCommit(
 	if rows == 0 {
 		return fmt.Errorf("task state changed while committing task %s", taskID)
 	}
-	return nil
+	return recordClosure()
 }
 
 func (r *Repository) readTaskStateSnapshot(ctx context.Context, tx *sql.Tx, taskID string) (*models.Task, error) {

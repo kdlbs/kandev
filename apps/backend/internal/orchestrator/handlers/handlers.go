@@ -160,10 +160,19 @@ func (h *Handlers) wsLaunchSession(ctx context.Context, msg *ws.Message) (*ws.Me
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "task_id is required", nil)
 	}
 
+	if req.AdHoc {
+		var fields map[string]json.RawMessage
+		if err := msg.ParsePayload(&fields); err != nil || fields["recovery_action"] != nil || req.ValidateAdHoc() != nil {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, orchestrator.ErrInvalidAdHocLaunch.Error(), nil)
+		}
+	}
 	resp, err := h.service.LaunchSession(ctx, &req)
 	if err != nil {
 		if code := policy.ErrorCode(err); code != "" {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeConflict, policy.DescribeDenial(err).Message, map[string]interface{}{"error_code": code})
+		}
+		if isLaunchValidationError(err) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
 		}
 		if orchestrator.IsWorkflowSwitchLaunchSuperseded(err) {
 			return ws.NewResponse(msg.ID, msg.Action, &orchestrator.LaunchSessionResponse{
@@ -221,6 +230,11 @@ func (h *Handlers) wsLaunchSession(ctx context.Context, msg *ws.Message) (*ws.Me
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to launch session: "+publicErr.Error(), nil)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, resp)
+}
+
+func isLaunchValidationError(err error) bool {
+	return errors.Is(err, orchestrator.ErrInvalidAdHocLaunch) ||
+		errors.Is(err, orchestrator.ErrAdHocOfficeSessionUnsupported)
 }
 
 type wsForkConversationRequest struct {
@@ -528,6 +542,11 @@ func (h *Handlers) wsRecoverSession(ctx context.Context, msg *ws.Message) (*ws.M
 	// Cancel an in-progress transient provider retry loop and surface
 	// the manual recovery banner. Distinct from resume/fresh_start: it does not
 	// relaunch the agent, it stops the backoff timer.
+	if req.Action == "cancel_startup_recovery" {
+		cancelled := h.service.CancelStartupRecovery(ctx, req.TaskID, req.SessionID, req.IdempotencyKey)
+		return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"cancelled": cancelled})
+	}
+
 	if req.Action == "cancel_retry" {
 		cancelled := h.service.CancelTransientRetry(ctx, req.TaskID, req.SessionID)
 		return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"cancelled": cancelled})

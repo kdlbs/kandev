@@ -48,6 +48,7 @@ function makeSelectionHarness(args: {
       activeSessionId: args.activeSessionId,
       lastSessionByTaskId: {},
     },
+    taskRemoval: { navigationRevision: 0 },
     taskPRs: { byTaskId: {} as Record<string, unknown[]> },
     environmentIdBySessionId: args.envIds ?? {},
     taskSessions: { items: (args.sessions ?? {}) as Record<string, TaskSession> },
@@ -600,6 +601,7 @@ describe("selectTaskWithLayout old-session changes", () => {
         PENDING_TASK_ID,
         PENDING_SESSION_ID,
         replacementSessionId,
+        { remember: false },
       ),
     );
   });

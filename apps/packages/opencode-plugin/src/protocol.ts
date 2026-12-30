@@ -81,6 +81,8 @@ export interface HelloResponse {
 }
 
 export interface ShellClaim {
+  readonly waitVersion?: number;
+  readonly candidate?: boolean;
   readonly shellId: string;
   readonly nativeSessionId: string;
   readonly nativeGeneration: number;
@@ -349,6 +351,8 @@ export function decodeShellClaims(data: unknown): ShellClaim[] {
 function decodeClaim(value: unknown, path: string): ShellClaim {
   const record = asRecord(value, path);
   const claim: ShellClaim = {
+    waitVersion: asOptionalInteger(record.waitVersion),
+    candidate: record.candidate === true,
     shellId: asString(record.shellId, `${path}.shellId`),
     nativeSessionId: asString(record.nativeSessionId, `${path}.nativeSessionId`),
     nativeGeneration: asInteger(record.nativeGeneration, `${path}.nativeGeneration`),

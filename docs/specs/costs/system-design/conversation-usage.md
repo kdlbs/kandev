@@ -2,6 +2,7 @@
 status: current
 system: costs
 requirements:
+  - REQ-COSTS-CONVERSATION-USAGE-008
   - REQ-COSTS-CONVERSATION-USAGE-001
   - REQ-COSTS-CONVERSATION-USAGE-002
   - REQ-COSTS-CONVERSATION-USAGE-003
@@ -429,3 +430,7 @@ dependent effect cannot participate safely.
 Verify readback, resume by receipt after interruption and skip completed digests.
 Undo by reviewed inverse against the unchanged current version, never resurrect
 erased evidence or repeat past routing actions. Apply existing cleanup to receipts.
+
+## Account for ACP v2 spend once
+
+[ACP v2 cost design](acp-v2-cost.md) defines the counter lifecycle and coverage rules for REQ-COSTS-CONVERSATION-USAGE-008.

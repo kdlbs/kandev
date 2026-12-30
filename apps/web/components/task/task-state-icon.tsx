@@ -55,6 +55,9 @@ export type TaskStateIconProps = {
   runningSubtaskCount?: number;
   accessibleLabel?: string;
   showBackgroundTooltip?: boolean;
+  /** Phone task rows use a green running signal and suppress coarse wait state. */
+  greenRunning?: boolean;
+  suppressGenericPendingInput?: boolean;
 };
 
 const BACKGROUND_WORK_RUNNING_LABEL_KEY = "task:backgroundWorkIsRunning";
@@ -202,7 +205,11 @@ function visibleTaskWaitReason(
 export function isInterruptedTaskWarningVisible(props: TaskStateIconProps): boolean {
   if (!props.interrupted || props.isPendingRemoval) return false;
   if (props.hasPendingPermission) return false;
-  if (shouldUseQuestionTaskIcon(props.state, props.hasPendingClarification)) return false;
+  if (
+    shouldUseQuestionTaskIcon(props.state, props.hasPendingClarification) &&
+    !props.suppressGenericPendingInput
+  )
+    return false;
   if (props.foregroundActivity === "generating" || props.foregroundActivity === "background") {
     return false;
   }
@@ -226,7 +233,59 @@ function resolveActiveTaskIcon({
   quotaWait,
   accessibleLabel,
   showBackgroundTooltip = false,
+  greenRunning = false,
+  suppressGenericPendingInput = false,
 }: TaskStateIconProps) {
+  const directActivity = resolveDirectActivityTaskIcon({
+    hasPendingPermission,
+    hasPendingClarification,
+    foregroundActivity,
+    parkedOnBackgroundWork,
+    accessibleLabel,
+    showBackgroundTooltip,
+    greenRunning,
+  });
+  if (directActivity) return directActivity;
+
+  // A recorded wait outranks the coarse WAITING_FOR_INPUT state, which alone
+  // does not establish that a question needs an answer.
+  const visibleWait = visibleTaskWaitReason(waitReason, state, interrupted);
+  if (visibleWait) {
+    return (
+      <WaitingReasonTaskIcon reason={visibleWait} launchQueue={launchQueue} quotaWait={quotaWait} />
+    );
+  }
+  if (!suppressGenericPendingInput && shouldUseQuestionTaskIcon(state)) {
+    return withAccessibleLabel(
+      <IconMessageQuestion
+        aria-hidden="true"
+        data-testid="task-state-waiting-for-input"
+        className="mt-[1px] h-3.5 w-3.5 shrink-0 text-yellow-500"
+      />,
+      accessibleLabel,
+    );
+  }
+  return null;
+}
+
+function resolveDirectActivityTaskIcon({
+  hasPendingClarification,
+  hasPendingPermission,
+  foregroundActivity,
+  parkedOnBackgroundWork,
+  accessibleLabel,
+  showBackgroundTooltip = false,
+  greenRunning = false,
+}: Pick<
+  TaskStateIconProps,
+  | "hasPendingClarification"
+  | "hasPendingPermission"
+  | "foregroundActivity"
+  | "parkedOnBackgroundWork"
+  | "accessibleLabel"
+  | "showBackgroundTooltip"
+  | "greenRunning"
+>) {
   if (hasPendingPermission ?? false) {
     return withAccessibleLabel(
       <IconShieldQuestion
@@ -249,7 +308,10 @@ function resolveActiveTaskIcon({
   }
   if (foregroundActivity === "generating") {
     return withAccessibleLabel(
-      <TaskRunningIcon phase="running" className="mt-[1px] h-3.5 w-3.5 shrink-0 text-yellow-500" />,
+      <TaskRunningIcon
+        phase="running"
+        className={`mt-[1px] h-3.5 w-3.5 shrink-0 ${greenRunning ? "text-green-500" : "text-yellow-500"}`}
+      />,
       accessibleLabel,
     );
   }
@@ -265,24 +327,6 @@ function resolveActiveTaskIcon({
     return withAccessibleLabel(
       <BackgroundWorkTaskIcon showTooltip={showBackgroundTooltip} />,
       showBackgroundTooltip ? undefined : accessibleLabel,
-    );
-  }
-  // A recorded wait outranks the coarse WAITING_FOR_INPUT state, which alone
-  // does not establish that a question needs an answer.
-  const visibleWait = visibleTaskWaitReason(waitReason, state, interrupted);
-  if (visibleWait) {
-    return (
-      <WaitingReasonTaskIcon reason={visibleWait} launchQueue={launchQueue} quotaWait={quotaWait} />
-    );
-  }
-  if (shouldUseQuestionTaskIcon(state)) {
-    return withAccessibleLabel(
-      <IconMessageQuestion
-        aria-hidden="true"
-        data-testid="task-state-waiting-for-input"
-        className="mt-[1px] h-3.5 w-3.5 shrink-0 text-yellow-500"
-      />,
-      accessibleLabel,
     );
   }
   return null;
@@ -303,6 +347,8 @@ function TaskStateIconContent(props: TaskStateIconProps) {
     quotaWait,
     accessibleLabel,
     showBackgroundTooltip = false,
+    greenRunning = false,
+    suppressGenericPendingInput = false,
   } = props;
   const activeIcon = resolveActiveTaskIcon({
     foregroundActivity,
@@ -319,6 +365,8 @@ function TaskStateIconContent(props: TaskStateIconProps) {
     quotaWait,
     accessibleLabel,
     showBackgroundTooltip,
+    greenRunning,
+    suppressGenericPendingInput,
   });
   if (activeIcon) return activeIcon;
   if (isInterruptedTaskWarningVisible(props)) {
@@ -347,6 +395,7 @@ function TaskStateIconContent(props: TaskStateIconProps) {
       state={state}
       isOnLastWorkflowStep={isOnLastWorkflowStep}
       accessibleLabel={accessibleLabel}
+      greenRunning={greenRunning}
     />
   );
 }
@@ -356,9 +405,10 @@ function TaskSessionStateIcon({
   state,
   isOnLastWorkflowStep,
   accessibleLabel,
+  greenRunning,
 }: Pick<
   TaskStateIconProps,
-  "sessionState" | "state" | "isOnLastWorkflowStep" | "accessibleLabel"
+  "sessionState" | "state" | "isOnLastWorkflowStep" | "accessibleLabel" | "greenRunning"
 >) {
   if (sessionState === "IDLE" && state !== "SCHEDULING") {
     return <TaskReadyIcon accessibleLabel={accessibleLabel} />;
@@ -374,7 +424,10 @@ function TaskSessionStateIcon({
   }
   if (computeIsInProgress(state, sessionState)) {
     return withAccessibleLabel(
-      <TaskRunningIcon phase="running" className="mt-[1px] h-3.5 w-3.5 shrink-0 text-yellow-500" />,
+      <TaskRunningIcon
+        phase="running"
+        className={`mt-[1px] h-3.5 w-3.5 shrink-0 ${greenRunning ? "text-green-500" : "text-yellow-500"}`}
+      />,
       accessibleLabel,
     );
   }
@@ -415,6 +468,7 @@ function activeTaskStateIconLabel({
   parkedOnBackgroundWork,
   interrupted,
   waitReason,
+  suppressGenericPendingInput,
 }: TaskStateIconProps) {
   if ((hasPendingPermission ?? false) || hasPendingClarification) {
     return "common:taskStateWaitingForInput";
@@ -424,7 +478,9 @@ function activeTaskStateIconLabel({
   if (parkedOnBackgroundWork) return BACKGROUND_WORK_RUNNING_LABEL_KEY;
   const visibleWait = visibleTaskWaitReason(waitReason, state, interrupted);
   if (visibleWait) return waitReasonLabelKey(visibleWait);
-  if (shouldUseQuestionTaskIcon(state)) return "common:taskStateWaitingForInput";
+  if (!suppressGenericPendingInput && shouldUseQuestionTaskIcon(state)) {
+    return "common:taskStateWaitingForInput";
+  }
   return undefined;
 }
 
@@ -438,6 +494,7 @@ export function getTaskStateIconLabelKey({
   interrupted,
   parkedOnBackgroundWork,
   waitReason,
+  suppressGenericPendingInput,
 }: TaskStateIconProps) {
   const active = activeTaskStateIconLabel({
     state,
@@ -447,6 +504,7 @@ export function getTaskStateIconLabelKey({
     parkedOnBackgroundWork,
     interrupted,
     waitReason,
+    suppressGenericPendingInput,
   });
   if (active) return active;
   if (computeIsPreparing(state, sessionState)) return "common:taskStateScheduling";

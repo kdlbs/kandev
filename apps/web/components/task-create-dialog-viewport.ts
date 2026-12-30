@@ -1,6 +1,6 @@
 import type { VisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 
-const COMPACT_PHONE_VIEWPORT_HEIGHT = 520;
+const COMPACT_PHONE_VIEWPORT_HEIGHT = 1000;
 
 export function shouldUseCompactPhoneViewport(isMobile: boolean, viewportHeight: number) {
   return isMobile && viewportHeight > 0 && viewportHeight < COMPACT_PHONE_VIEWPORT_HEIGHT;

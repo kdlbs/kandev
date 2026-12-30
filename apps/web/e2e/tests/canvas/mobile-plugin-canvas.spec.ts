@@ -1,3 +1,7 @@
+import {
+  closePhoneTaskCreationOptions,
+  openPhoneTaskCreationOptions,
+} from "../../helpers/create-task-dialog";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
@@ -200,7 +204,8 @@ test.describe("Plugin-backed canvases on mobile", () => {
       ].join("\n");
       await dialog.getByTestId("task-title-input").fill(taskTitle);
       await dialog.getByTestId("task-description-input").fill(description);
-      await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
+      const options = await openPhoneTaskCreationOptions(testPage);
+      await closePhoneTaskCreationOptions(options);
 
       const formBody = dialog.getByTestId("task-create-form-body");
       const formGeometry = await testPage.evaluate(() => {

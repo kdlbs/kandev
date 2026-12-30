@@ -10,6 +10,7 @@ import (
 
 	settingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	analyticsrepository "github.com/kandev/kandev/internal/analytics/repository"
+	analyticssqlite "github.com/kandev/kandev/internal/analytics/repository/sqlite"
 	analyticsservice "github.com/kandev/kandev/internal/analytics/service"
 	"github.com/kandev/kandev/internal/auth/hostnames"
 	authstore "github.com/kandev/kandev/internal/auth/store"
@@ -24,6 +25,7 @@ import (
 	"github.com/kandev/kandev/internal/startup"
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
 	"github.com/kandev/kandev/internal/task/repository"
+	tasksqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/telemetrycontract"
 	terminalrepo "github.com/kandev/kandev/internal/terminal/repository"
 	utilitystore "github.com/kandev/kandev/internal/utility/store"
@@ -273,6 +275,11 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 		return nil, nil, nil, fmt.Errorf("analytics store does not support usage history toggle")
 	}
 	toggler.SetUsageHistoryEnabled(enabled)
+	if statistics, ok := analyticsRepo.(interface {
+		SetStepUsageSource(analyticssqlite.StepUsageSource)
+	}); ok {
+		statistics.SetStepUsageSource(tasksqliterepo.OpenStepUsageSnapshot)
+	}
 	taskRepoImpl.SetUsageHistoryEnabled(enabled)
 	if err := checkStartupContext(ctx, "usage history reconciliation"); err != nil {
 		return nil, nil, nil, err

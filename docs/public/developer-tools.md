@@ -116,6 +116,12 @@ opens. The topbar menu button shows Quick Chat activity: a blue dot while a chat
 is running and a green dot when a reply is ready to read. Terminal tabs do not
 contribute to this activity indicator.
 
+To open your host shell from the keyboard, go to **Settings > Preferences > Keyboard Shortcuts**,
+select **Unbound** next to **Quick Terminal**, press a key combination and select **Save changes**.
+The shortcut opens your most recent terminal in this workspace or creates the first one.
+Press it again to hide the dialog and keep the shell running. From Quick Chat, the shortcut
+switches to the terminal. Reset the binding and save to turn it off.
+
 On a phone, Quick Terminal includes the same shortcut row as a task terminal:
 **Esc**, navigation keys, **Enter**, and **Tab**, followed by **Ctrl**, **Shift**,
 **^C**, **^D**, and symbols. A horizontal swipe icon shows that the row scrolls.
@@ -226,7 +232,7 @@ Turn on **Suggest next prompt** in **Settings > Task behavior > Conversation** t
 
 Suggestions come only from agents whose adapter establishes native support. Today the only implemented source is Claude Code. Claude Code's suggestion arrives about two seconds after the turn ends and reuses the conversation's prompt cache.
 
-Kandev recognizes the official Claude ACP bridge it pins (`@agentclientprotocol/claude-agent-acp` versions 0.81.2 and 0.100.0) when it reports the expected package identity and metadata shape. This includes a custom Kandev agent definition that launches that bridge. A bridge with any other name or version qualifies only when it explicitly declares the vendor extension `agentCapabilities._meta.claudeCode.promptSuggestions: true` and implements the matching suggestion options and raw-message forwarding. That declaration is a Kandev opt-in contract, not a standard ACP capability, and upstream bridges do not advertise it yet.
+Kandev recognizes the official Claude ACP bridge it pins (`@agentclientprotocol/claude-agent-acp`, at any version) when it reports the expected package identity and metadata shape. This includes a custom Kandev agent definition that launches that bridge. A bridge with any other name qualifies only when it explicitly declares the vendor extension `agentCapabilities._meta.claudeCode.promptSuggestions: true` and implements the matching suggestion options and raw-message forwarding. That declaration is a Kandev opt-in contract, not a standard ACP capability, and upstream bridges do not advertise it yet.
 
 The model does not matter: OpenCode or Codex running an Anthropic model have no suggestions. Turning the setting on or off affects a supported session from its next start or resume. Claude stays silent when the next step is not obvious, early in a conversation, after an error, or in plan mode.
 
@@ -354,8 +360,12 @@ re-picks their engine and language: preferences are not carried over.
 
 Markdown files open in Preview by default on desktop and phones. To start new files in the source view, turn off **Open Markdown files in Preview** in **Settings > Preferences > Terminal & Editors > Editors**, then save. You can switch modes in an open file at any time. The setting applies to newly opened files and preserves the mode of files already open.
 
+In the same section, set **Markdown preview width** to **Compact** (the default), **Wide**, or **Full**. Choose **Full** to use all available panel space for a wide table or diagram. Save the change to update open file previews and Markdown previews in Review. You can set the width even when files open in source view.
 
-To open a task folder in your file manager, open the **Open in editor** dropdown in the task toolbar and select **Open folder**. On a phone, use **Files → Workspace actions → Open workspace folder**. For tasks with several worktrees, choose the repository and branch to open.
+
+**Files** shows Git-ignored files by default, in muted text. Clear **Show ignored files** in **View settings** (the gear button in the **Files** toolbar) to hide them from the tree and from file search. **Changes** has its own setting, described in [Ignored files](git-operations.md#ignored-files).
+
+To open a task folder in your file manager, open the **Open in editor** dropdown in the task toolbar and select **Open folder**. On a phone, use **Files → View settings → Open workspace folder**. For tasks with several worktrees, choose the repository and branch to open.
 
 This opens Finder on macOS, the default file manager on Linux, or Explorer on Windows on the machine running Kandev. A browser connected to a remote Kandev instance does not open that folder on your own device. The host needs a desktop session and an available file manager.
 

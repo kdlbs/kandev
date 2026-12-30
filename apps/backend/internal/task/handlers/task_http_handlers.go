@@ -1526,6 +1526,15 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		}
 	}
 
+	if body.StartAgent && !isExternalCreateSurface(c) {
+		if blocked := h.checkCreateStartReadiness(
+			c.Request.Context(), body.WorkspaceID, body.WorkflowID, body.AgentProfileID,
+			body.ExecutorProfileID, body.ExecutorID, body.WorkflowAgentOverrides,
+		); blocked != nil {
+			writeAgentReadinessBlockedHTTP(c, blocked)
+			return createTaskResponse{}, false
+		}
+	}
 	req := h.buildServiceCreateRequest(body, labels, metadata, wsPolicy, repos, deferredLaunch)
 	req.WorkspaceSources = workspaceSources
 	result, err := h.service.CreateTask(c.Request.Context(), req)
@@ -2525,6 +2534,7 @@ type httpMoveTaskRequest struct {
 	Position           int                                        `json:"position"`
 	EntryOptions       *workflowmove.EntryOptions                 `json:"entry_options,omitempty"`
 	WorkflowChange     *models.WorkflowChangeRequest              `json:"workflow_change,omitempty"`
+	StepAgentProfileID *string                                    `json:"step_agent_profile_id,omitempty"`
 	CompletionOverride *service.TaskCompletionMoveOverrideRequest `json:"completion_override,omitempty"`
 }
 
@@ -2606,6 +2616,7 @@ func (h *TaskHandlers) httpMoveTask(c *gin.Context) {
 			StepHistoryActor:          wfmodels.StepTransitionActorHuman,
 			EntryOptions:              body.EntryOptions,
 			WorkflowChange:            body.WorkflowChange,
+			StepAgentProfileID:        body.StepAgentProfileID,
 			CompletionOverride:        body.CompletionOverride,
 		},
 	)

@@ -54,17 +54,9 @@ without a registered icon uses the current generic repository fallback.
 
 ## Phone composition
 
-The nearest shipped exemplar is `SessionMobileTopBar`: it has a title-triggered
-task picker and a second line for branch context. Keep the back control and
-task picker. For the eligible single remote repository, render the provider
-icon and short repository name as a separate link before the task picker, with
-the separator between them. The picker retains the task name, chevron, and
-branch/diff summary. The link must not be nested inside the picker button.
-Constrain the repository link before the task title, preserve the existing
-header's single scroll-free row, and give the link at least a 44px touch
-target. No drawer or saved mobile preference is needed for a direct external
-destination. Local and multi-repository tasks keep the current secondary-line
-repository label. The same descriptor and URL decision serve both viewports.
+The [phone task chrome](mobile-task-chrome.md) owns the phone header. Its title
+opens task context and Git details remain available in Changes. The repository
+breadcrumb described here belongs to the desktop task header.
 
 ## Browser URL and fallback
 
@@ -92,12 +84,10 @@ named link. Add copy in all required locale catalogs.
 Unit tests cover exactly-one/remote eligibility, local and multi-repository
 fallback, short name, provider icon, valid and invalid URL handling, the
 Bitbucket Server clone-route fallback, plugin-provider fallback, registry
-changes after mount on desktop and phone, and the external anchor attributes.
-Desktop and mobile Playwright scenarios assert that a supported first-party
-remote link has the expected browser URL while the task title remains usable.
-The phone scenario also checks a touch target of at least 44px, truncation, and
-no horizontal document overflow. A focused rendered check at desktop and Pixel
-5 widths compares the final structure with the plan preview.
+changes after mount, and the external anchor attributes. The desktop Playwright
+scenarios verify the browser URL, repository truncation, and task title access.
+The phone scenario verifies that a task with a long remote repository name keeps
+the task context control reachable without horizontal overflow.
 
 ## Related contracts
 

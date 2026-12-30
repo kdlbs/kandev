@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@kandev/ui/popover";
 import { useMRPopoverInteractions } from "./mr-topbar-button";
-import { MRCIPopover } from "./mr-ci-popover";
+import { MultiMRCIPopover } from "./multi-mr-ci-popover";
 import { MRStatusChipTriggerContent, useMRChipTriggerAttrs } from "./mr-status-chip-trigger";
 import {
   useFrozenChipSelection,
@@ -90,6 +90,8 @@ export function MRStatusChipPopover({
         onMouseEnter={onContentEnter}
         onMouseMove={onContentEnter}
         onMouseLeave={onContentLeave}
+        onFocus={onContentEnter}
+        onBlur={onContentLeave}
         onPointerDownOutside={onPointerDownOutside}
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
@@ -101,13 +103,14 @@ export function MRStatusChipPopover({
             user did not open it on (spec: "an action target that swaps
             under the pointer mid-interaction is a hazard"). */}
         {!shouldForceClose && (
-          <MRCIPopover
-            mr={actedOnMR}
+          <MultiMRCIPopover
+            mrs={mrs.filter((mr) => mr.state === "open")}
+            defaultId={actedOnMR.id}
             taskId={taskId}
             enabled={open}
             canLink={canLink}
             onLink={handleLink}
-            onUnlink={() => onUnlink(actedOnMR.id)}
+            onUnlink={onUnlink}
           />
         )}
       </PopoverContent>

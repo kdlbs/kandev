@@ -78,6 +78,7 @@ test.describe("Background work viewer on a phone", () => {
       },
     );
     const ws = watchWs(testPage);
+    await testPage.emulateMedia({ colorScheme: "dark" });
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
@@ -101,6 +102,16 @@ test.describe("Background work viewer on a phone", () => {
     await openBackgroundWorkFromPanels(testPage);
 
     const overview = testPage.getByTestId("background-work-mobile-overview");
+    const activeTab = overview.getByTestId("background-work-tab-active");
+    const search = overview.getByTestId("background-work-search");
+    await expect(activeTab).toHaveCSS("height", "44px");
+    await expect(search).toHaveCSS("height", "36px");
+    const searchBounds = (await search.boundingBox())!;
+    const tabBounds = (await activeTab.boundingBox())!;
+    expect(searchBounds.y + searchBounds.height / 2).toBeCloseTo(
+      tabBounds.y + tabBounds.height / 2,
+      0,
+    );
     await expect(overview).toBeVisible();
     await expect(overview.getByText("Background Work", { exact: true })).toBeVisible();
     await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(

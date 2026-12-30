@@ -1,3 +1,8 @@
+import {
+  closePhoneTaskCreationOptions,
+  openPhoneTaskCreationOptions,
+  phoneTaskCreationAction,
+} from "../../helpers/create-task-dialog";
 import { expectMCPChoiceDetails } from "../../helpers/mcp-picker-consistency";
 import { checkMCPOriginSections } from "../../helpers/mcp-origin-sections";
 import { openMCPComposerCustomization } from "../../helpers/mcp-composer";
@@ -129,26 +134,23 @@ test.describe("Task MCP selection on mobile", () => {
 
     const dialog = testPage.getByTestId("create-task-dialog");
     await expect(dialog).toBeVisible();
-    const advanced = dialog.getByTestId("task-create-advanced-settings");
-    const advancedTrigger = advanced.getByTestId("task-create-advanced-settings-trigger");
-    await expect(advancedTrigger).toHaveAttribute("aria-expanded", "false");
-    await expect(dialog.getByTestId("task-create-mcp-selection")).toHaveCount(0);
+    const advancedTrigger = dialog.getByRole("button", { name: "Options", exact: true });
+    const options = testPage.getByTestId("task-create-mobile-options");
+    await expect(options).toBeHidden();
     await expect
       .poll(async () => (await advancedTrigger.boundingBox())?.height ?? 0, { timeout: 5_000 })
       .toBeGreaterThanOrEqual(44);
-    await advancedTrigger.tap();
-
-    await expect(advancedTrigger).toHaveAttribute("aria-expanded", "true");
-    const mcpSelection = dialog.getByTestId("task-create-mcp-selection");
+    await openPhoneTaskCreationOptions(testPage);
+    const mcpSelection = options.getByTestId("task-create-mcp-selection");
     await expect(mcpSelection).toBeVisible();
     await expect(mcpSelection).toContainText("MCP servers");
 
     const pickerTrigger = mcpSelection.getByRole("button", { name: "MCP servers", exact: true });
-    const priorityBox = (await dialog.getByTestId("task-create-priority-select").boundingBox())!;
+    const priorityBox = (await options.getByTestId("task-create-priority-select").boundingBox())!;
     expect((await pickerTrigger.boundingBox())!.width).toBeLessThanOrEqual(priorityBox.width + 1);
     await expect(mcpSelection.locator(":scope > p")).toHaveCount(0);
     await mcpSelection.getByRole("button", { name: "About MCP servers", exact: true }).tap();
-    const help = testPage.locator('[data-slot="drawer-content"][data-state="open"]');
+    const help = testPage.getByRole("dialog", { name: "MCP servers", exact: true });
     await expect(help).toHaveCount(1);
     await expect(help).toContainText(
       "Servers selected in its agent profile or repositories are included automatically.",
@@ -183,7 +185,7 @@ test.describe("Task MCP selection on mobile", () => {
     await pickerTrigger.tap();
     await expect(drawer.getByRole("checkbox", { name: /Mobile task MCP/ })).toBeChecked();
     await drawer.getByRole("button", { name: "Close", exact: true }).tap();
-    const layout = dialog.getByTestId("task-create-initial-workspace-layout-setting");
+    const layout = options.getByTestId("task-create-initial-workspace-layout-setting");
     await layout.getByTestId("task-create-initial-workspace-layout-info").tap();
     const layoutHelp = testPage.getByTestId("task-create-initial-workspace-layout-help-drawer");
     await expect(layoutHelp).toBeVisible();
@@ -193,9 +195,6 @@ test.describe("Task MCP selection on mobile", () => {
     const layoutCheckbox = layout.getByTestId("task-create-initial-workspace-layout-checkbox");
     await layoutCheckbox.tap();
     await expect(layoutCheckbox).toHaveAttribute("data-state", "checked");
-    const taskTitle = "Mobile MCP task";
-    await dialog.getByTestId("task-title-input").fill(taskTitle);
-    await dialog.getByTestId("task-description-input").fill("Persist the mobile MCP selection.");
     if (prCapture.capturing) {
       await layout.scrollIntoViewIfNeeded();
       await expect(mcpSelection).toBeInViewport();
@@ -204,8 +203,12 @@ test.describe("Task MCP selection on mobile", () => {
         caption: "Task MCP additions and parent workspace layout in mobile Advanced settings",
       });
     }
+    await closePhoneTaskCreationOptions(options);
+    const taskTitle = "Mobile MCP task";
+    await dialog.getByTestId("task-title-input").fill(taskTitle);
+    await dialog.getByTestId("task-description-input").fill("Persist the mobile MCP selection.");
     await expect(dialog.getByTestId("submit-start-agent")).toBeEnabled({ timeout: 30_000 });
-    await dialog.getByTestId("mobile-create-without-agent").tap();
+    await (await phoneTaskCreationAction(dialog)).tap();
 
     await expect(dialog).not.toBeVisible({ timeout: 15_000 });
     const findCreatedTask = async () => {

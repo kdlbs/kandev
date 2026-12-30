@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { cn } from "@/lib/utils";
+import { useEffect, useId, useRef, useState } from "react";
 import { PRCIPopover } from "@/components/github/pr-ci-popover";
 import {
   getPRStatusAccessibleLabels,
@@ -21,6 +20,13 @@ import { taskPRUnlinkErrorDescription } from "@/hooks/domains/github/task-pr-mut
 import { useTaskWorkspaceId } from "@/components/task/task-workspace-context";
 import { useToast } from "@/components/toast-provider";
 import type { TaskPR } from "@/lib/types/github";
+import type { ChangeRequestUnlinkAction } from "@/components/integrations/change-request-link-menu";
+import {
+  ChangeRequestTabs,
+  changeRequestTabDomId,
+  type ChangeRequestTab,
+} from "@/components/integrations/change-request-tabs";
+import { prLink } from "./pr-link";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -34,75 +40,38 @@ function PRFeedbackWarmer({ pr }: { pr: TaskPR }) {
   return null;
 }
 
-/**
- * DOM id for a PR tab's roving-tabindex button.
- *
- * @param uid - The popover instance's `useId()` value, so ids stay unique
- *   across multiple popovers mounted at once.
- * @param pr - The PR the tab renders; identity-scoped so two PRs never
- *   collide within one popover.
- */
-function prTabDomId(uid: string, pr: TaskPR): string {
-  return `${uid}-pr-tab-${prIdentitySlug(pr)}`;
-}
-
-function PRTab({
-  pr,
-  uid,
-  panelId,
-  active,
-  onSelect,
-}: {
-  pr: TaskPR;
-  uid: string;
-  panelId: string;
-  active: boolean;
-  onSelect: (pr: TaskPR) => void;
-}) {
+function usePRTabs(
+  prs: TaskPR[],
+  unlinkAction: (pr: TaskPR) => ChangeRequestUnlinkAction | undefined,
+): ChangeRequestTab[] {
   const { t } = useTranslation();
-  const identity = `${pr.owner ? `${pr.owner}/` : ""}${pr.repo} #${pr.pr_number}`;
-  const accessibleName = [
-    identity,
-    ...getPRStatusAccessibleLabels(pr, t),
-    ...(hasPRMergeConflict(pr) ? [t("github:conflicts")] : []),
-  ].join(", ");
-  const singlePR = [pr];
-  return (
-    <button
-      type="button"
-      role="tab"
-      id={prTabDomId(uid, pr)}
-      // Roving tabindex (WAI-ARIA tabs pattern): only the active tab is in the
-      // page tab order; ArrowLeft/ArrowRight move between tabs.
-      tabIndex={active ? 0 : -1}
-      aria-label={accessibleName}
-      aria-selected={active}
-      aria-controls={panelId}
-      title={identity}
-      data-testid={`pr-popover-tab-${prIdentitySlug(pr)}`}
-      data-active={active ? "true" : "false"}
-      onClick={() => onSelect(pr)}
-      className={cn(
-        "flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md border border-transparent px-2 py-1 text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [@media(pointer:coarse)]:min-h-12 [@media(max-width:767px)]:min-h-12 max-md:flex-1 max-md:basis-32",
-        active
-          ? "border-primary/50 bg-card text-foreground"
-          : "text-muted-foreground hover:border-border/70 hover:bg-muted",
-      )}
-    >
-      <PRStatusGlyph
-        size="task"
-        colorClassName={getPRMultiStatusColor(pr)}
-        hasMergeConflicts={hasPRMergeConflict(pr)}
-        ciState={getPRCIState(pr)}
-        cornerHasProgress={getTaskPRCornerProgress(singlePR)}
-        cornerHasFailure={conflictHasFailure(singlePR)}
-      />
-      <span className="flex min-w-0 gap-1 font-medium">
-        <span className="min-w-0 max-w-[11rem] truncate max-md:max-w-full">{pr.repo}</span>
-        <span className="shrink-0">#{pr.pr_number}</span>
-      </span>
-    </button>
-  );
+  return prs.map((pr) => {
+    const identity = `${pr.owner ? `${pr.owner}/` : ""}${pr.repo} #${pr.pr_number}`;
+    const singlePR = [pr];
+    return {
+      key: prIdentitySlug(pr),
+      label: `#${pr.pr_number}`,
+      accessibleName: [
+        identity,
+        ...getPRStatusAccessibleLabels(pr, t),
+        ...(hasPRMergeConflict(pr) ? [t("github:conflicts")] : []),
+      ].join(", "),
+      title: identity,
+      testId: `pr-popover-tab-${prIdentitySlug(pr)}`,
+      link: prLink(pr, t),
+      unlink: unlinkAction(pr),
+      icon: (
+        <PRStatusGlyph
+          size="task"
+          colorClassName={getPRMultiStatusColor(pr)}
+          hasMergeConflicts={hasPRMergeConflict(pr)}
+          ciState={getPRCIState(pr)}
+          cornerHasProgress={getTaskPRCornerProgress(singlePR)}
+          cornerHasFailure={conflictHasFailure(singlePR)}
+        />
+      ),
+    };
+  });
 }
 
 type MultiPRCIPopoverProps = {
@@ -154,7 +123,7 @@ function useMultiPRUnlink({
       const next = prs[removedIndex + 1] ?? prs[removedIndex - 1];
       if (next && prs.length > 2 && selectedIdRef.current === pr.id) {
         selectPR(next.id);
-        document.getElementById(prTabDomId(uid, next))?.focus();
+        document.getElementById(changeRequestTabDomId(uid, prIdentitySlug(next)))?.focus();
       } else if (next && prs.length === 2) {
         onCollapseFocus?.(next);
       }
@@ -210,20 +179,17 @@ export function MultiPRCIPopover({
     onRemovePR,
     onCollapseFocus,
   });
-  if (!selected) return null;
   const canRemovePR = prs.length > 1 && Boolean(onRemovePR);
-
-  // ArrowLeft/ArrowRight move selection (and focus) within the tablist,
-  // wrapping at the ends — selection follows focus, per the ARIA tabs pattern.
-  const onTablistKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    const idx = prs.findIndex((p) => p.id === selected.id);
-    const delta = e.key === "ArrowRight" ? 1 : -1;
-    const next = prs[(idx + delta + prs.length) % prs.length];
-    selectPR(next.id);
-    document.getElementById(prTabDomId(uid, next))?.focus();
-  };
+  const tabs = usePRTabs(prs, (pr) =>
+    canRemovePR
+      ? {
+          run: () => void removePR(pr),
+          pending: removingId !== null,
+          testId: `pr-popover-remove-${prIdentitySlug(pr)}`,
+        }
+      : undefined,
+  );
+  if (!selected) return null;
 
   return (
     <div data-testid="pr-multi-popover" className="flex min-h-0 flex-1 flex-col gap-2">
@@ -232,28 +198,22 @@ export function MultiPRCIPopover({
         .map((pr) => (
           <PRFeedbackWarmer key={pr.id} pr={pr} />
         ))}
-      <div
-        role="tablist"
-        aria-label={t("github:pullRequests")}
-        data-testid="pr-multi-popover-tabs"
-        className="flex shrink-0 flex-wrap content-start gap-1 overflow-x-hidden overflow-y-auto overscroll-contain border-b border-border/50 pb-2 max-h-24 max-md:h-[min(8rem,20dvh)] max-md:max-h-none"
-        onKeyDown={onTablistKeyDown}
-      >
-        {prs.map((pr) => (
-          <PRTab
-            key={pr.id}
-            pr={pr}
-            uid={uid}
-            panelId={panelId}
-            active={pr.id === selected.id}
-            onSelect={(p) => selectPR(p.id)}
-          />
-        ))}
-      </div>
+      <ChangeRequestTabs
+        tabs={tabs}
+        selectedKey={prIdentitySlug(selected)}
+        onSelect={(key) => {
+          const next = prs.find((pr) => prIdentitySlug(pr) === key);
+          if (next) selectPR(next.id);
+        }}
+        uid={uid}
+        panelId={panelId}
+        ariaLabel={t("github:pullRequests")}
+        testId="pr-multi-popover-tabs"
+      />
       <div
         role="tabpanel"
         id={panelId}
-        aria-labelledby={prTabDomId(uid, selected)}
+        aria-labelledby={changeRequestTabDomId(uid, prIdentitySlug(selected))}
         className="flex min-h-0 flex-1 flex-col"
       >
         <PRCIPopover
@@ -264,14 +224,6 @@ export function MultiPRCIPopover({
           onRemovePR={canRemovePR ? () => removePR(selected) : undefined}
           removing={canRemovePR ? removingId !== null : undefined}
           removeTestId={canRemovePR ? `pr-popover-remove-${prIdentitySlug(selected)}` : undefined}
-          removeLabel={
-            canRemovePR
-              ? t("github:removeFromTask", {
-                  repo: selected.owner ? `${selected.owner}/${selected.repo}` : selected.repo,
-                  prnumber: selected.pr_number,
-                })
-              : undefined
-          }
         />
       </div>
     </div>

@@ -84,10 +84,9 @@ func TestValidateWorkflowSessionTargetSource(t *testing.T) {
 			wantErr: "not earlier",
 		},
 		{
-			name:    "source without direct profile",
-			dest:    &wfmodels.WorkflowStep{ID: "review", WorkflowID: "workflow", Position: 2},
-			source:  &wfmodels.WorkflowStep{ID: "implement", WorkflowID: "workflow", Position: 1},
-			wantErr: "must use a direct agent profile",
+			name:   "earlier step with the default agent",
+			dest:   &wfmodels.WorkflowStep{ID: "review", WorkflowID: "workflow", Position: 2},
+			source: &wfmodels.WorkflowStep{ID: "implement", WorkflowID: "workflow", Position: 1},
 		},
 		{
 			name: "indirect source",
@@ -96,7 +95,7 @@ func TestValidateWorkflowSessionTargetSource(t *testing.T) {
 				ID: "implement", WorkflowID: "workflow", Position: 1, AgentProfileID: "profile-a",
 				SessionTarget: &wfmodels.WorkflowSessionTarget{Kind: wfmodels.WorkflowSessionTargetInitial},
 			},
-			wantErr: "must use a direct agent profile",
+			wantErr: "must not continue another conversation",
 		},
 	}
 
@@ -219,10 +218,10 @@ func TestWorkflowSessionTargetUsesTaskEffectiveSourceProfile(t *testing.T) {
 		{StepID: "step-a", SourceProfileID: "profile-a", ReplacementProfileID: "profile-b"},
 	})
 	require.NoError(t, err)
-	task, err := fixture.repo.GetTask(ctx, "t1")
+	encodedOverrides, err := models.EncodeWorkflowAgentOverrides(overrides)
 	require.NoError(t, err)
-	task.WorkflowAgentOverrides = overrides
-	require.NoError(t, fixture.repo.UpdateTask(ctx, task))
+	_, err = fixture.repo.DB().ExecContext(ctx, `UPDATE tasks SET workflow_agent_overrides = ? WHERE id = ?`, encodedOverrides, "t1")
+	require.NoError(t, err)
 
 	source := &wfmodels.WorkflowStep{ID: "step-a", WorkflowID: "wf1", Position: 0, AgentProfileID: "profile-a"}
 	target := &wfmodels.WorkflowStep{

@@ -1,3 +1,4 @@
+import type { InstallJob } from "@/lib/api";
 import { expect, type Page } from "@playwright/test";
 import type {
   ListAgentDiscoveryResponse,
@@ -7,6 +8,11 @@ import { waitForHttp } from "../../helpers/causal-waits";
 import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
 
 const AGENT_NAME = "antigravity-acp";
+const INSTALL_FAILED_STARTED_AT = "2026-01-01T00:00:00.000Z";
+const INSTALL_FAILED_FINISHED_AT = "2026-01-01T00:00:01.000Z";
+const INSTALL_SUCCEEDED_STARTED_AT = "2026-01-01T00:00:02.000Z";
+const INSTALL_SUCCEEDED_FINISHED_AT = "2026-01-01T00:00:03.000Z";
+const POST_INSTALL_CHECKED_AT = "2026-01-01T00:00:04.000Z";
 const LOGIN_COMMAND = {
   cmd: ["/opt/antigravity cli/agy", "acp", "--login"],
   variants: {
@@ -188,7 +194,7 @@ export async function installAntigravityRuntimeFixture(
 
 async function setupInstallCatalog(page: Page) {
   const installed = new Set(["cursor-acp"]);
-  const jobs = new Map<string, object>();
+  const jobs = new Map<string, InstallJob>();
   const catalog = [
     ["cursor-acp", "Cursor"],
     ["grok-acp", "Grok"],
@@ -208,6 +214,15 @@ async function setupInstallCatalog(page: Page) {
       install_script,
       installation_paths: [],
       capabilities: {},
+      host_setup:
+        name === "claude-acp" && jobs.get(name)?.status === "succeeded"
+          ? {
+              state: "sign_in_required",
+              reason_code: "not_signed_in",
+              scope: "kandev_server",
+              checked_at: POST_INSTALL_CHECKED_AT,
+            }
+          : undefined,
       model_config: {
         status: installed.has(name) ? "auth_required" : "not_installed",
         available_models: [],
@@ -229,7 +244,8 @@ async function setupInstallCatalog(page: Page) {
       job_id: name + (failed ? "-1" : "-2"),
       agent_name: name,
       status: failed ? "failed" : "succeeded",
-      started_at: new Date().toISOString(),
+      started_at: failed ? INSTALL_FAILED_STARTED_AT : INSTALL_SUCCEEDED_STARTED_AT,
+      finished_at: failed ? INSTALL_FAILED_FINISHED_AT : INSTALL_SUCCEEDED_FINISHED_AT,
       error: failed ? "Download failed" : "",
     };
     jobs.set(name, job);
@@ -300,12 +316,20 @@ export async function exerciseInstallCatalog(
   const retryRefresh = waitForHttp(page, "GET", /\/api\/v1\/agents\/available$/);
   await retry.click();
   await Promise.all([retried, retryRefresh]);
-  await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Antigravity", "Grok"]);
+  await expect(cards).toHaveText([
+    "Codex",
+    "OpenCode",
+    "GitHub Copilot",
+    "Antigravity",
+    "Grok",
+    "Claude",
+  ]);
+  await expect(page.getByTestId("host-setup-status-claude-acp")).toBeVisible();
   const installed = waitForHttp(page, "POST", /\/api\/v1\/agent-install\/antigravity-acp$/);
   const installRefresh = waitForHttp(page, "GET", /\/api\/v1\/agents\/available$/);
   await install.click();
   await Promise.all([installed, installRefresh]);
-  await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Grok"]);
+  await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Grok", "Claude"]);
   await page.reload();
   await expect(cards).toHaveText(["Codex", "OpenCode", "GitHub Copilot", "Grok"]);
   await installAntigravityRuntimeFixture(page, "cli");

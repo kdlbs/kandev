@@ -982,15 +982,8 @@ func (s *Service) editLeaseBlocksHead(ctx context.Context, sessionID string) (bo
 	if err != nil {
 		return false, err
 	}
-	s.editLeaseMu.Lock()
-	defer s.editLeaseMu.Unlock()
-	now := time.Now().UTC()
-	for _, entry := range entries {
-		key := s.editLeaseKey(sessionID, entry.ID)
-		s.expireEditLeaseLocked(key, now)
-		return s.editLeases[key] != nil, nil
-	}
-	return false, nil
+	head := dispatchableHead(entries)
+	return head != nil && s.editLeaseBlocksEntryLocked(sessionID, head.ID), nil
 }
 
 func (s *Service) editLeaseBlocksEntryLocked(sessionID, entryID string) bool {
@@ -2730,7 +2723,7 @@ func (s *Service) TakeQueued(ctx context.Context, sessionID string) (*QueuedMess
 		if err != nil {
 			return err
 		}
-		if len(entries) > 0 && entries[0].IsReservedInFlight() {
+		if head := dispatchableHead(entries); head == nil || head.IsReservedInFlight() {
 			return nil
 		}
 		blocked, err := s.editLeaseBlocksHead(admittedCtx, sessionID)
@@ -2774,12 +2767,12 @@ func (s *Service) TakeQueuedIfAutoRun(ctx context.Context, sessionID string) (*Q
 		if err != nil {
 			return err
 		}
-		if len(entries) == 0 || entries[0].IsDurableLifecycle() || entries[0].IsReservedInFlight() {
+		head := dispatchableHead(entries)
+		if head == nil || head.IsDurableLifecycle() || head.IsReservedInFlight() {
 			return nil
 		}
-		blocked, err := s.editLeaseBlocksHead(admittedCtx, sessionID)
-		if err != nil || blocked {
-			return err
+		if s.editLeaseBlocksEntryLocked(sessionID, head.ID) {
+			return nil
 		}
 		msg, err = s.repo.TakeHead(admittedCtx, sessionID)
 		if err == nil && msg != nil {
@@ -2802,6 +2795,17 @@ func (s *Service) TakeQueuedIfAutoRun(ctx context.Context, sessionID string) (*Q
 		zap.String("session_id", sessionID),
 		zap.String("entry_id", msg.ID))
 	return msg, true
+}
+
+// dispatchableHead returns the first entry of an ordered queue listing that is
+// not on hold.
+func dispatchableHead(entries []QueuedMessage) *QueuedMessage {
+	for i := range entries {
+		if !entries[i].IsWorkflowEndpointHeld() {
+			return &entries[i]
+		}
+	}
+	return nil
 }
 
 // TakeQueuedEntry atomically removes and returns the entry identified by

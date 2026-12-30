@@ -17,6 +17,8 @@ var (
 	deliveryJournalErrorsTotal        = expvar.NewMap("agent_delivery_journal_errors_total")
 	deliveryJournalBytes              = expvar.NewInt("agent_delivery_journal_bytes")
 	deliveryUnacknowledgedBytes       = expvar.NewInt("agent_delivery_unacknowledged_bytes")
+	deliveryJournalReclaimsTotal      = expvar.NewMap("agent_delivery_journal_reclaims_total")
+	deliveryJournalReclaimedBytes     = expvar.NewInt("agent_delivery_journal_reclaimed_bytes_total")
 )
 
 var boundedDeliveryLabels = map[string]struct{}{
@@ -72,6 +74,11 @@ func RecordUncertainSubmission(cause string) {
 
 func RecordJournalError(reason string) {
 	deliveryJournalErrorsTotal.Add(boundedDeliveryLabel(reason), 1)
+}
+
+func recordJournalReclaim(result ReclaimResult) {
+	deliveryJournalReclaimsTotal.Add(string(result.Outcome), 1)
+	deliveryJournalReclaimedBytes.Add(maxInt64(result.ReclaimedBytes, 0))
 }
 
 func SetJournalGauges(bytes, unacknowledgedBytes int64) {

@@ -29,6 +29,15 @@ func compareSSOOrder05Snapshots(
 	if err != nil {
 		return err
 	}
+	environmentTables, err := ssoEnvironmentSetupTableAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	fullStartupTables, err := ssoCandidateFullStartupTableAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	featureTables = mergeSSOTableSets(featureTables, environmentTables, fullStartupTables)
 	expected, err = ssoExpectedCandidateTemplateSnapshot(expected, current, expectedRevision, featureTables)
 	if err != nil {
 		return err
@@ -53,13 +62,16 @@ func compareSSOOrder05Snapshots(
 			return fmt.Errorf("table %s was removed", name)
 		}
 		additions := mergeSSOColumnAdditions(ssoOrder05CoverageColumn[name], featureColumns[name])
+		if environmentSetupTokenColumnAdded(expectedTable, actual) {
+			additions = mergeSSOColumnAdditions(additions, ssoEnvironmentSetupTokenColumns)
+		}
 		if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, additions); err != nil {
 			return err
 		}
 		if err := checkOrder04AddedColumnValues(name, actual, additions); err != nil {
 			return err
 		}
-		if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
+		if err := compareSSOCandidateIndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
 			return err
 		}
 		if err := compareSSOForeignKeySet(name, expectedTable.ForeignKeys, actual.ForeignKeys, nil); err != nil {
@@ -220,6 +232,33 @@ func testSSOOrder05Comparator(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		require.NoError(t, compareSSOOrder05Snapshots(control, ssoOrder05Candidate(control),
 			"control", "candidate", nil))
+	})
+	t.Run("environment-setup-additions", func(t *testing.T) {
+		expected := ssoOrder05BaseSnapshot("control")
+		expected.Tables["task_environments"] = ssoTableData{
+			Columns:      []string{"id"},
+			ColumnSchema: []ssoColumnSchema{{Name: "id", Type: "TEXT", PrimaryKeyOrder: 1}},
+			Rows:         [][]ssoCellValue{{{Kind: "string", Value: "environment-1"}}},
+		}
+		current := ssoOrder05Candidate(expected)
+		for _, name := range ssoEnvironmentSetupTableNames {
+			current.Tables[name] = ssoTableData{}
+		}
+		taskEnvironments := current.Tables["task_environments"]
+		taskEnvironments = appendColumns(taskEnvironments,
+			[]ssoColumnSchema{{Name: "sprites_token_secret_id", Type: "TEXT", Nullable: false, Default: "''", HasDefault: true}},
+			[]ssoCellValue{{Kind: "string", Value: ""}})
+		current.Tables["task_environments"] = taskEnvironments
+
+		require.NoError(t, compareSSOOrder05Snapshots(expected, current, "control", "candidate", nil))
+	})
+	t.Run("new full-startup table is allowed only when empty", func(t *testing.T) {
+		mutated := ssoOrder05Candidate(control)
+		mutated.Tables["github_workspace_connection_versions"] = ssoTableData{}
+		require.NoError(t, compareSSOOrder05Snapshots(control, mutated, "control", "candidate", nil))
+
+		mutated.Tables["github_workspace_connection_versions"] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+		require.ErrorContains(t, compareSSOOrder05Snapshots(control, mutated, "control", "candidate", nil), "new full-startup table github_workspace_connection_versions must be empty")
 	})
 	t.Run("missing-coverage-column", func(t *testing.T) {
 		mutated := ssoOrder05Candidate(control)

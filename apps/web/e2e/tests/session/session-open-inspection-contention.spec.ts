@@ -1,6 +1,7 @@
 import { expect, test } from "../../fixtures/test-base";
 import { routeSessionOpenInspectionContention } from "../../helpers/session-open-inspection-contention";
 import { waitForRestorableSessionWorkspace, waitForSessionState } from "../../helpers/session";
+import { readSessionRuntimeIdentity } from "../../helpers/session-resume-prompt-queue";
 import { SessionPage } from "../../pages/session-page";
 
 test.describe("session open inspection contention", () => {
@@ -33,6 +34,7 @@ test.describe("session open inspection contention", () => {
       .poll(() => apiClient.getTask(task.id).then((result) => result.state))
       .toBe("REVIEW");
 
+    const { acpSessionId } = await readSessionRuntimeIdentity(apiClient, task.id, sessionId);
     const identityBefore = await apiClient.getQueueSessionIdentity(task.id, sessionId);
     const draft = "keep this draft through inspection contention";
     await session.idleInput().fill(draft);
@@ -97,7 +99,20 @@ test.describe("session open inspection contention", () => {
     };
     expect(retryResponse).toMatchObject({
       type: "response",
-      payload: { session_id: sessionId, state: "WAITING_FOR_INPUT" },
+      payload: {
+        session_id: sessionId,
+        state: expect.stringMatching(/^(STARTING|WAITING_FOR_INPUT)$/),
+      },
+    });
+    await waitForSessionState(apiClient, {
+      taskId: task.id,
+      sessionId,
+      expectedState: "WAITING_FOR_INPUT",
+      message: "Waiting for the session to finish resuming after retry",
+      timeout: 60_000,
+    });
+    expect(await readSessionRuntimeIdentity(apiClient, task.id, sessionId)).toMatchObject({
+      acpSessionId,
     });
     const editor = session.activeChat().getByTestId("chat-input-editor");
     await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 60_000 });
@@ -116,6 +131,9 @@ test.describe("session open inspection contention", () => {
       })
       .toBe(true);
     await session.expectChatResponseVisible("simple mock response", 1, { timeout: 45_000 });
+    expect(await readSessionRuntimeIdentity(apiClient, task.id, sessionId)).toMatchObject({
+      acpSessionId,
+    });
     expect(await apiClient.getQueueSessionIdentity(task.id, sessionId)).toEqual(identityBefore);
     await expect
       .poll(() => apiClient.getTask(task.id).then((result) => result.state))

@@ -275,3 +275,26 @@ identity and capabilities. The orchestrator projects the same call as failed
 with a finish time. No terminal exit or synthetic exit code is needed.
 A successful launch, missing status or denial text alone gives no such evidence.
 Existing terminal evidence retains precedence.
+
+## Exit before listing (002.2 and 010.6)
+
+The ACP v2 bridge can report a short command's exit before the launch call
+completes. It then never adds that terminal to `state_update.background`. The
+launch call has already created the job, so its exit must settle that job
+without waiting for a list entry.
+
+In `projectBackgroundEntityUpdate`, a terminal update with an exit status and
+no background record creates one when all of these conditions hold:
+
+1. The configured agent is Claude.
+2. The terminal is bound to a launch call in the same native session.
+3. The retained payload of that call is a detached shell that has not ended.
+
+Create the record as unlisted through `projectBackgroundRecord`, so it keeps
+the launch origin, name, output and unavailable outcome. It never counts as
+active. Exact terminal matching resolves it to the launch row, and existing
+terminal precedence rejects the later launch completion. Repeated exits change
+nothing. Foreground commands, unbound terminals, other providers and replayed
+frames keep their current behavior. An empty background list alone still
+settles nothing. See the
+[repair plan](../../../plans/claude-exit-before-listing/plan.md).

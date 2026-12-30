@@ -19,6 +19,13 @@ registry.registerComponent("task-create-input-actions", TaskCreateActions);
 
 const ChatActions: PluginComponent<{ slotProps?: PluginComposerSlotProps }> = ({ slotProps }) => {
   void slotProps?.composer.interrupt?.(new AbortController().signal);
+  const lineBreak: "inserted" | "unavailable" | undefined =
+    slotProps?.composer.insertLineBreak?.().status;
+  const undo: "undone" | "nothing" | "unavailable" | undefined =
+    slotProps?.composer.undo?.().status;
+  const clear: "cleared" | "nothing" | "unavailable" | undefined =
+    slotProps?.composer.clear?.().status;
+  void [lineBreak, undo, clear];
   return null;
 };
 registry.registerComponent("chat-input-actions", ChatActions);

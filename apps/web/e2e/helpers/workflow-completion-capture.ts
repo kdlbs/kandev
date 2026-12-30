@@ -285,7 +285,7 @@ async function openWorkflowStep(
   await expect(card).toBeVisible();
   const panel = await settings.selectStep(card, stepName, touch);
   await expect(panel).toBeVisible();
-  await expect(panel.locator(".monaco-editor").first()).toBeVisible();
+  await expect(panel.getByTestId("workflow-step-prompt-section")).toBeVisible();
   const condition = panel.getByTestId("workflow-step-completion-condition");
   await condition.scrollIntoViewIfNeeded();
   return { card, panel, condition };
@@ -307,30 +307,6 @@ async function frameSetting(target: Locator) {
 
 async function dismissMenu(page: Page) {
   await page.keyboard.press("Escape");
-}
-
-type CaptureGroupInput = {
-  settings: WorkflowSettingsPage;
-  workspaceId: string;
-  workflowName: string;
-  group: string;
-  touch: boolean;
-  shot: CaptureShot;
-  name: string;
-  caption: string;
-  stepName?: string;
-};
-
-async function captureGroup(input: CaptureGroupInput) {
-  const { settings, workspaceId, workflowName, group, touch, shot, name, caption } = input;
-  const stepName = input.stepName ?? "In Progress";
-  await settings.goto(workspaceId);
-  const card = await settings.findWorkflowCard(workflowName, { waitForName: true });
-  const panel = await settings.openStepSettingsGroup(card, stepName, group, touch);
-  const toggle = panel.getByRole("button", { name: group, exact: false });
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await frameSetting(toggle);
-  await shot(name, caption);
 }
 
 export async function captureWorkflowEditorAndSettingsSurfaces(input: {
@@ -413,7 +389,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     );
   }
 
-  // Expanded Step settings with all five groups visible.
+  // Step settings with the options that the step uses.
   {
     const { panel } = await openWorkflowStep(
       settings,
@@ -422,18 +398,10 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
       "In Progress",
       touch,
     );
-    const toggle = panel.getByTestId("workflow-step-settings").getByRole("button", {
-      name: /^Step settings/,
-    });
-    await activate(toggle, touch);
-    await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(panel.getByRole("button", { name: "Agent & conversation" })).toBeVisible();
-    await expect(panel.getByRole("button", { name: "Step behavior" })).toBeVisible();
-    await expect(panel.getByRole("button", { name: "Capacity & queue" })).toBeVisible();
-    await expect(panel.getByRole("button", { name: "Board & access" })).toBeVisible();
-    await expect(panel.getByRole("button", { name: "Hold & archive" })).toBeVisible();
-    await frameSetting(panel.getByTestId("workflow-step-settings"));
-    await shot(`${layout}-expanded`, "Expanded Step settings showing the five settings groups.");
+    const options = panel.getByTestId("workflow-step-settings");
+    await expect(options.getByRole("listitem").first()).toBeVisible();
+    await frameSetting(options);
+    await shot(`${layout}-settings`, "Step settings listing the options that the step uses.");
   }
 
   // Unrelated manual step with no PR policy.
@@ -478,7 +446,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
       state: "ready",
       required_ci: true,
     });
-    await expect(reloadedPanel.locator(".monaco-editor").first()).toBeVisible();
+    await expect(reloadedPanel.getByTestId("workflow-step-prompt-section")).toBeVisible();
     await frameSetting(reloadedPanel.getByTestId("workflow-step-completion-condition"));
     await shot(`${layout}-saved`, "Saved completion rule after reload and API readback.");
   }
@@ -517,7 +485,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     );
     await expect(condition).toContainText("required checks pass");
     await activate(page.getByTestId("workflow-step-add-rule"), touch);
-    await activate(page.getByRole("option", { name: "A PR is closed" }), touch);
+    await activate(page.getByRole("option", { name: "a PR is closed" }), touch);
     const conflict = panel.getByTestId("workflow-step-rule-conflict");
     await expect(conflict).toBeVisible();
     await expect(conflict).toContainText("These rules conflict. PR checks need an open PR.");
@@ -540,7 +508,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     await expect(condition).toContainText("required checks pass");
     const addRule = page.getByTestId("workflow-step-add-rule");
     await activate(addRule, touch);
-    await activate(page.getByRole("option", { name: "A PR is closed" }), touch);
+    await activate(page.getByRole("option", { name: "a PR is closed" }), touch);
     await frameSetting(page.getByTestId("workflow-step-rule-conflict"));
     await shot(
       `${layout}-invalid`,
@@ -559,9 +527,9 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     );
     await expect(condition).toContainText("required checks pass");
     await activate(page.getByTestId("workflow-step-add-rule"), touch);
-    await activate(page.getByRole("option", { name: "A turn starts" }), touch);
+    await activate(page.getByRole("option", { name: "a message is sent" }), touch);
     const conflict = panel.getByTestId("workflow-step-rule-conflict");
-    await expect(conflict).toContainText("A turn starts");
+    await expect(conflict).toContainText("a message is sent");
     await conflict.scrollIntoViewIfNeeded();
     await shot(
       `${layout}-conflicting-trigger`,
@@ -572,26 +540,16 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
   // Rule editor (UI-01e) on a valid three-move step with Add rule open.
   {
     const { panel } = await openWorkflowStep(settings, workspaceId, names.rules, "Draft", touch);
-    await expect(panel.getByTestId("workflow-step-event-rules")).toContainText("A PR is merged");
+    await expect(panel.getByTestId("workflow-step-event-rules")).toContainText("a PR is merged");
     const addRule = page.getByTestId("workflow-step-add-rule");
     await addRule.scrollIntoViewIfNeeded();
     await activate(addRule, touch);
-    await expect(page.getByRole("option", { name: "A PR is closed" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "a PR is closed" })).toBeVisible();
     await shot(`${layout}-rules`, "Add rule menu on a valid step with three configured moves.");
     await dismissMenu(page);
   }
 
-  // Settings group views (UI-01b, UI-01f–j).
-  await captureGroup({
-    settings,
-    workspaceId,
-    workflowName: names.reference,
-    group: "Agent & conversation",
-    touch,
-    shot,
-    name: `${layout}-session`,
-    caption: "Agent and conversation settings.",
-  });
+  // Agent picker and the menu of options to add.
   {
     const { panel } = await openWorkflowStep(
       settings,
@@ -610,51 +568,19 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     );
     await dismissMenu(page);
   }
-  await captureGroup({
-    settings,
-    workspaceId,
-    workflowName: names.reference,
-    group: "Step behavior",
-    touch,
-    shot,
-    name: `${layout}-exit`,
-    caption: "Completion and cancellation settings.",
-  });
-  await captureGroup({
-    settings,
-    workspaceId,
-    workflowName: names.reference,
-    group: "Capacity & queue",
-    touch,
-    shot,
-    name: `${layout}-advanced`,
-    caption: "Capacity and queue settings.",
-  });
-  await captureGroup({
-    settings,
-    workspaceId,
-    workflowName: names.reference,
-    group: "Board & access",
-    touch,
-    shot,
-    name: `${layout}-board`,
-    caption: "Board and access settings.",
-  });
-  await captureGroup({
-    settings,
-    workspaceId,
-    workflowName: names.reference,
-    group: "Hold & archive",
-    touch,
-    shot,
-    name: `${layout}-archive`,
-    caption: "Hold and archive settings.",
-  });
+  {
+    await settings.goto(workspaceId);
+    const card = await settings.findWorkflowCard(names.reference, { waitForName: true });
+    await settings.openStepOptionMenu(card, "In Progress", touch);
+    await expect(settings.stepOptionChoice("auto-archive")).toBeVisible();
+    await shot(`${layout}-add-option`, "Searchable menu of the options a step can add.");
+    await dismissMenu(page);
+  }
 
   // Read-only synced workflow state.
   {
     const { panel } = await openWorkflowStep(settings, workspaceId, names.readonly, "Open", touch);
-    await expect(panel.getByTestId("workflow-step-rename")).toBeDisabled();
+    await expect(panel.getByTestId("workflow-step-name")).toBeDisabled();
     await expect(panel.getByTestId("workflow-step-completion-condition")).toBeDisabled();
     await panel.scrollIntoViewIfNeeded();
     await shot(
@@ -802,7 +728,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
   {
     const { panel } = await openWorkflowStep(settings, workspaceId, names.closed, "Draft", touch);
     await activate(page.getByTestId("workflow-step-add-rule"), touch);
-    await activate(page.getByRole("option", { name: "A PR is closed" }), touch);
+    await activate(page.getByRole("option", { name: "a PR is closed" }), touch);
     await captureSetting(
       panel.getByTestId("workflow-step-rule-conflict"),
       "validation",
@@ -827,14 +753,9 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
   {
     await settings.goto(workspaceId);
     const card = await settings.findWorkflowCard(names.untouched, { waitForName: true });
-    const panel = await settings.openStepSettingsGroup(
-      card,
-      "Manual Start",
-      "Board & access",
-      touch,
-    );
+    const panel = await settings.selectStep(card, "Manual Start", touch);
     await captureSetting(
-      panel.getByRole("button", { name: /Board & access/ }),
+      panel.getByTestId("workflow-step-settings"),
       "unrelated",
       "Workflow settings card for a manual step with unrelated access settings.",
     );
@@ -849,7 +770,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     );
     await expect(condition).toContainText("required checks pass");
     await activate(page.getByTestId("workflow-step-add-rule"), touch);
-    await activate(page.getByRole("option", { name: "A turn starts" }), touch);
+    await activate(page.getByRole("option", { name: "a message is sent" }), touch);
     await captureSetting(
       panel.getByTestId("workflow-step-rule-conflict"),
       "conflicting-trigger",
@@ -957,7 +878,7 @@ export async function captureWorkflowRecoveryAndTaskSurfaces(input: {
     await page.goto(`/t/${task.id}`);
     const status = page.getByTestId("task-workflow-completion-status");
     await expect(status).toBeVisible();
-    await expect(status).toContainText("Cannot read checks. Ask a maintainer for access.");
+    await expect(status).toContainText("Kandev couldn't verify all required checks.");
     await shot(
       `${layout}-blocked`,
       "Task status shows blocked completion evidence, linked PR and safe recovery actions.",

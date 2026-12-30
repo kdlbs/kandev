@@ -143,7 +143,7 @@ func (s *Service) loadSilentRestoreSession(
 	taskID string,
 ) (*models.TaskSession, models.AgentDeliveryRecovery, bool, error) {
 	session, err := s.repo.GetTaskSession(ctx, candidate.SessionID)
-	if err != nil || session == nil || session.TaskID != taskID || !silentRestoreSessionEligible(session) {
+	if err != nil || session == nil || session.TaskID != taskID || !silentRestoreSessionEligible(session) || hasInterruptedStartupRound(session) {
 		return nil, models.AgentDeliveryRecovery{}, false, err
 	}
 	session, err = s.repairRestartRecoveryPresentation(ctx, session)

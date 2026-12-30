@@ -37,6 +37,7 @@ type MobileTaskViewSwitcherProps = {
   sessionId?: string | null;
   sessionKind?: "managed" | "passthrough" | null;
   onOpenPorts?: () => void;
+  environmentSetupAvailable?: boolean;
 };
 
 const CORE_VIEWS = [
@@ -199,7 +200,9 @@ export function MobileTaskViewSwitcher(props: MobileTaskViewSwitcherProps) {
         backgroundWorkAvailable={Boolean(
           props.taskId && props.sessionId && props.sessionKind === "managed",
         )}
+        subscriptionsAvailable={Boolean(props.taskId)}
         environmentAvailable={Boolean(props.taskId && props.sessionId)}
+        environmentSetupAvailable={props.environmentSetupAvailable}
         onOpenPorts={props.onOpenPorts}
         onCloseAutoFocus={(event) => {
           if (status.drawerOpen) event.preventDefault();

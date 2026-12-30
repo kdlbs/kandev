@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kandev/kandev/internal/common/securityutil"
 	"go.uber.org/zap"
 )
 
@@ -45,7 +46,7 @@ func (s *Server) handleSetBaseBranches(c *gin.Context) {
 		if !hasOriginPrefix {
 			check = v
 		}
-		if !safeBranchRefPattern.MatchString(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
+		if !safeBranchRefPattern.MatchString(check) || securityutil.ContainsInvisibleGitRefCharacters(check) || strings.Contains(check, "..") || strings.HasSuffix(check, ".lock") {
 			continue
 		}
 		safe[k] = v

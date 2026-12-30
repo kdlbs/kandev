@@ -8,6 +8,7 @@ import (
 )
 
 var dockerStorageProfileKeys = []string{
+	"docker_memory_limit",
 	"docker_tmp_size",
 	"docker_log_max_size",
 	"docker_log_max_files",

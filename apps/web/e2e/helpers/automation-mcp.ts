@@ -15,6 +15,7 @@ export const OPTIONAL_AUTOMATION_PACKAGES = [
   "rich-output",
   "walkthroughs",
   "diagnostics",
+  "subscriptions",
 ] as const;
 /** Open the editor's collapsed Tools row, which holds MCP access and plugin tools. */
 export async function openAutomationTools(page: Page, touch = false) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { ModeSelector } from "./mode-selector";
@@ -11,6 +11,7 @@ import {
   configOptionToModelOptions,
   isModelConfigOption,
   ModelConfigSelector,
+  triggerLabelText,
   type ModelSelectorOption,
   type SelectConfigOption,
   usableConfigOptions,
@@ -24,14 +25,10 @@ import {
   useModelChangeHandlers,
   type SessionModelsEntry,
 } from "@/components/task/model-selector-change-handlers";
-import {
-  usePickerConfigurationFeedback,
-  type PickerConfigurationFeedbackController,
-} from "@/components/task/session-configuration-feedback";
+import { usePickerConfigurationFeedback } from "@/components/task/session-configuration-feedback";
 import type { Agent, AgentProfile, AvailableAgent, TaskSession } from "@/lib/types/http";
 import type { SessionModelEntry } from "@/lib/state/slices/session-runtime/types";
-import { useSessionCatalogRefresh } from "@/hooks/domains/session/use-session-catalog-refresh";
-import { projectSessionModelChoices } from "./model-selector-catalog-refresh";
+import { useRefreshableModelSelection } from "./use-refreshable-model-selection";
 import { SessionCatalogRefreshConfirmation } from "./session-catalog-refresh-confirmation";
 
 type ModelSelectorProps = {
@@ -389,6 +386,70 @@ function resolveModelSelectorInputs({
   return { configOptions, currentModel, availableModels };
 }
 
+/** Read-only model summary shared with the mobile session list. */
+function resolveSessionSummaryModel(
+  session: TaskSession,
+  activeModel: string | null | undefined,
+  sessionModelsData: SessionModelsEntry | undefined,
+): string | null {
+  if (
+    sessionModelsData?.settingsPolicy !== "provider_restored" &&
+    sessionModelsData?.savedModelPreferenceId
+  ) {
+    return sessionModelsData.savedModelPreferenceId;
+  }
+  return resolveCurrentModel(
+    activeModel ?? null,
+    sessionModelsData?.currentModelId || null,
+    resolveSnapshotModel(session.agent_profile_snapshot),
+    null,
+    sessionModelsData?.settingsPolicy,
+  );
+}
+
+function resolveSessionSummaryOptions(
+  modelConfig: SelectConfigOption | undefined,
+  sessionModelsData: SessionModelsEntry | undefined,
+  currentModel: string,
+): ModelSelectorOption[] {
+  if (modelConfig) return configOptionToModelOptions(modelConfig);
+  if (sessionModelsData?.models.length) return sessionModelsToOptions(sessionModelsData.models);
+  return [{ id: currentModel, name: currentModel }];
+}
+
+export function resolveSessionModelSummary(
+  session: TaskSession,
+  activeModel: string | null | undefined,
+  sessionModelsData: SessionModelsEntry | undefined,
+  profiles: ReadonlyArray<{ id: string; agent_id: string; agent_name: string }>,
+): string | null {
+  const configOptions = usableConfigOptions(sessionModelsData?.configOptions);
+  const modelConfig = configOptions.find(isModelConfigOption);
+  const currentModel = resolveSessionSummaryModel(session, activeModel, sessionModelsData);
+  if (!currentModel) {
+    return sessionModelsData?.settingsPolicy === "provider_restored" && sessionModelsData
+      ? t("common:unknown")
+      : null;
+  }
+  const availableModels = resolveSessionSummaryOptions(
+    modelConfig,
+    sessionModelsData,
+    currentModel,
+  );
+  const modelOptions = annotateFallbackOptions(
+    buildModelOptions(availableModels, currentModel),
+    sessionModelsData?.fallbackModel,
+  );
+  const agentName = resolveModelSelectorAgentName(session, profiles);
+  const currentModelSuffix = sessionModelsData?.fallbackModel
+    ? ` ${t("settings:modelFallbackSuffix")}`
+    : undefined;
+  return triggerLabelText(modelOptions, currentModel, configOptions, {
+    agentName,
+    currentModelSuffix,
+  });
+}
+
 /** Resolves available models, config options and current model from store state. */
 function useModelSelectorState(
   sessionId: string | null,
@@ -483,84 +544,6 @@ function useSessionModelResolver(sessionId: string | null) {
   return { agentName: resolverAgentName, resolveConfigurationOptions };
 }
 
-function useRefreshableModelSelection(
-  sessionId: string | null,
-  feedback: PickerConfigurationFeedbackController,
-) {
-  const state = useModelSelectorState(sessionId, feedback);
-  const {
-    currentModel,
-    modelOptions: baseModelOptions,
-    configOptions: baseConfigOptions,
-    providerModelIds,
-    handleModelChange,
-    handleConfigChange,
-    handleConfigurationApply,
-  } = state;
-  const refresh = useSessionCatalogRefresh(sessionId);
-  const { modelOptions, configOptions, refreshModelIds } = useMemo(
-    () =>
-      projectSessionModelChoices({
-        session: refresh.session,
-        record: refresh.entry?.record,
-        sourceOwner: refresh.sourceOwner,
-        modelOptions: baseModelOptions,
-        configOptions: baseConfigOptions,
-        currentModel,
-        providerModelIds,
-        provider: refresh.entry?.provider,
-      }),
-    [
-      refresh.session,
-      refresh.entry?.record,
-      refresh.sourceOwner,
-      baseModelOptions,
-      baseConfigOptions,
-      currentModel,
-      providerModelIds,
-      refresh.entry?.provider,
-    ],
-  );
-  const onModelChange = useCallback(
-    (value: string) => {
-      if (!sessionId) return;
-      if (refreshModelIds.has(value)) {
-        refresh.requestRefresh();
-        return;
-      }
-      handleModelChange(sessionId, value);
-    },
-    [sessionId, handleModelChange, refreshModelIds, refresh.requestRefresh],
-  );
-  const onConfigChange = useCallback(
-    (configId: string, value: string) => {
-      if (!sessionId) return;
-      handleConfigChange(sessionId, configId, value);
-    },
-    [sessionId, handleConfigChange],
-  );
-  const onConfigurationApply = useCallback(
-    (selection: { model: string; configOptions: Record<string, string> }) => {
-      if (!sessionId) return;
-      if (refreshModelIds.has(selection.model)) {
-        refresh.requestRefresh();
-        return;
-      }
-      void handleConfigurationApply(sessionId, selection);
-    },
-    [sessionId, handleConfigurationApply, refreshModelIds, refresh.requestRefresh],
-  );
-  return {
-    state,
-    refresh,
-    modelOptions,
-    configOptions,
-    onModelChange,
-    onConfigChange,
-    onConfigurationApply,
-  };
-}
-
 export const ModelSelector = memo(function ModelSelector({
   sessionId,
   triggerClassName,
@@ -571,22 +554,23 @@ export const ModelSelector = memo(function ModelSelector({
   const feedback = usePickerConfigurationFeedback(sessionId, "model");
   // Requests can outlive a sheet and settle after the next mode selection.
   const modeFeedback = usePickerConfigurationFeedback(sessionId, "mode");
+  const state = useModelSelectorState(sessionId, feedback);
   const {
-    state: {
-      currentModel,
-      fallbackModel,
-      configHydrated,
-      requiredKeys,
-      rawConfigOptionIds,
-      restoredModelUnknown,
-    },
+    currentModel,
+    fallbackModel,
+    configHydrated,
+    requiredKeys,
+    rawConfigOptionIds,
+    restoredModelUnknown,
+  } = state;
+  const {
     refresh,
     modelOptions,
     configOptions,
     onModelChange,
     onConfigChange,
     onConfigurationApply,
-  } = useRefreshableModelSelection(sessionId, feedback);
+  } = useRefreshableModelSelection(sessionId, state);
   const { agentName, resolveConfigurationOptions } = useSessionModelResolver(sessionId);
   const providerIcon = useModelProviderIcon(showAgentIcon ? agentName : null);
   const modelConfig = configOptions.find(isModelConfigOption);

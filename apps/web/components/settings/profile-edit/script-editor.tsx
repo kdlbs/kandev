@@ -78,6 +78,8 @@ type ScriptEditorProps = {
   testId?: string;
   /** Reports the rendered content height, including wrapped lines. */
   onContentHeightChange?: (height: number) => void;
+  /** Put the cursor in the editor when it loads. */
+  autoFocus?: boolean;
 };
 
 type CompletionProviderOptions = Pick<
@@ -194,6 +196,7 @@ export function ScriptEditor({
   ariaLabel,
   testId,
   onContentHeightChange,
+  autoFocus = false,
 }: ScriptEditorProps) {
   const handleMount = useCompletionProviders({
     language,
@@ -202,11 +205,18 @@ export function ScriptEditor({
     executorType,
     mentionPrompts,
   });
-  const onMount = useContentHeightReporter(handleMount, onContentHeightChange);
+  const reportingMount = useContentHeightReporter(handleMount, onContentHeightChange);
+  const onMount = useCallback<OnMount>(
+    (editor, monaco) => {
+      reportingMount(editor, monaco);
+      if (autoFocus) editor.focus();
+    },
+    [autoFocus, reportingMount],
+  );
   const { effectiveTheme, resolvedTheme } = useTheme();
 
   return (
-    <div data-testid={testId} className="h-full w-full">
+    <div data-testid={testId} className="w-full" style={{ height }}>
       <MonacoEditor
         height={height}
         language={language}

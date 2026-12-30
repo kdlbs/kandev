@@ -110,7 +110,7 @@ func (j *Journal) OperationEvidence(
 		}
 		record := &storedOperation{OperationID: operationID}
 		found := false
-		if err := scanRetainedOperationEvents(tx, streamID, func(event Event, payload operationEventPayload) error {
+		if err := scanRetainedOperationEvents(ctx, tx, streamID, func(event Event, payload operationEventPayload) error {
 			if operationEventID(event, payload) != operationID || !operationEventRelevant(event) {
 				return nil
 			}
@@ -125,7 +125,13 @@ func (j *Journal) OperationEvidence(
 		}
 		return nil
 	})
-	return evidence, err
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return OperationEvidence{}, err
+	}
+	return evidence, nil
 }
 
 // OpenOperations returns every operation in the stream that has committed start
@@ -152,33 +158,33 @@ func (j *Journal) OpenOperations(ctx context.Context, streamID string) ([]Operat
 		if stream.StreamID == "" {
 			return nil
 		}
-		records, durable, err := loadStoredOperationsTx(tx, streamID)
+		records, err := j.readOperationRecords(ctx, tx, streamID, stream)
 		if err != nil {
-			return err
-		}
-		if err := mergeRetainedOperationRecords(tx, streamID, records, durable); err != nil {
 			return err
 		}
 		open = openOperationEvidence(records)
 		return nil
 	})
-	return open, err
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return open, nil
 }
 
 // recoveryScheduledOperationsTx returns bounded lifecycle evidence for the
 // most recent scheduled operations in one stream, independently of retained
 // event pruning.
-func recoveryScheduledOperationsTx(
-	tx *bolt.Tx, streamID string,
+func (j *Journal) recoveryScheduledOperationsTx(
+	ctx context.Context, tx *bolt.Tx, stream *Stream,
 ) ([]ScheduledOperationSummary, error) {
-	if streamID == "" {
+	if stream == nil {
 		return nil, nil
 	}
-	records, durable, err := loadStoredOperationsTx(tx, streamID)
+	records, err := j.readOperationRecords(ctx, tx, stream.StreamID, *stream)
 	if err != nil {
-		return nil, err
-	}
-	if err := mergeRetainedOperationRecords(tx, streamID, records, durable); err != nil {
 		return nil, err
 	}
 	candidates := make([]*storedOperation, 0, len(records))
@@ -236,6 +242,8 @@ func loadStoredOperationsTx(
 		}
 		if record.OperationID == "" {
 			record.OperationID = string(key)
+		} else if record.OperationID != string(key) {
+			return ErrJournalCorrupt
 		}
 		copyRecord := record
 		records[copyRecord.OperationID] = &copyRecord
@@ -246,10 +254,10 @@ func loadStoredOperationsTx(
 }
 
 func mergeRetainedOperationRecords(
-	tx *bolt.Tx, streamID string,
+	ctx context.Context, tx *bolt.Tx, streamID string,
 	records map[string]*storedOperation, durable map[string]bool,
 ) error {
-	return scanRetainedOperationEvents(tx, streamID, func(event Event, payload operationEventPayload) error {
+	return scanRetainedOperationEvents(ctx, tx, streamID, func(event Event, payload operationEventPayload) error {
 		operationID := operationEventID(event, payload)
 		if operationID == "" || durable[operationID] || !operationEventRelevant(event) {
 			return nil
@@ -304,19 +312,25 @@ func (j *Journal) OperationEvents(
 	}
 	var events []Event
 	err = db.View(func(tx *bolt.Tx) error {
-		return scanRetainedOperationEvents(tx, streamID, func(event Event, payload operationEventPayload) error {
+		return scanRetainedOperationEvents(ctx, tx, streamID, func(event Event, payload operationEventPayload) error {
 			if operationEventID(event, payload) == operationID {
 				events = append(events, event)
 			}
 			return nil
 		})
 	})
-	return events, err
+	if err != nil {
+		return nil, err
+	}
+	return events, nil
 }
 
 func scanRetainedOperationEvents(
-	tx *bolt.Tx, streamID string, visit func(Event, operationEventPayload) error,
+	ctx context.Context, tx *bolt.Tx, streamID string, visit func(Event, operationEventPayload) error,
 ) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	streams := tx.Bucket(bucketEvents)
 	if streams == nil {
 		return nil
@@ -325,13 +339,24 @@ func scanRetainedOperationEvents(
 	if bucket == nil {
 		return nil
 	}
-	return bucket.ForEach(func(_, value []byte) error {
+	err := bucket.ForEach(func(_, value []byte) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		var event Event
 		if err := json.Unmarshal(value, &event); err != nil {
 			return ErrJournalCorrupt
 		}
-		return visit(event, decodeOperationEventPayload(event.Payload))
+		payload := decodeOperationEventPayload(event.Payload)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return visit(event, payload)
 	})
+	if err != nil {
+		return err
+	}
+	return ctx.Err()
 }
 
 func loadStoredOperationTx(

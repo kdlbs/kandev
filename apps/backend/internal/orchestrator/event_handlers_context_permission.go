@@ -36,12 +36,26 @@ func (s *Service) handleContextWindowUpdated(ctx context.Context, data watcher.C
 	}
 
 	contextWindowData := map[string]interface{}{
-		"size":                          size,
-		"used":                          data.ContextWindowUsed,
-		"remaining":                     remaining,
-		"efficiency":                    efficiency,
 		"source":                        source,
 		"compaction_inference_disabled": data.CompactionInferenceDisabled,
+	}
+	switch data.ContextWindowState {
+	case streams.ContextWindowStateSizeUnknown:
+		contextWindowData["state"] = streams.ContextWindowStateSizeUnknown
+	case streams.ContextWindowStateUsedUnknown:
+		contextWindowData["state"] = streams.ContextWindowStateUsedUnknown
+		contextWindowData["size"] = size
+	case streams.ContextWindowStateKnown:
+		contextWindowData["state"] = streams.ContextWindowStateKnown
+		contextWindowData["size"] = size
+		contextWindowData["used"] = data.ContextWindowUsed
+		contextWindowData["remaining"] = remaining
+		contextWindowData["efficiency"] = efficiency
+	default:
+		contextWindowData["size"] = size
+		contextWindowData["used"] = data.ContextWindowUsed
+		contextWindowData["remaining"] = remaining
+		contextWindowData["efficiency"] = efficiency
 	}
 	if data.PluginObservation {
 		contextWindowData["plugin_observation"] = true
@@ -147,6 +161,17 @@ func (s *Service) persistAndPublishContextWindowUpdate(
 }
 
 func (s *Service) resolveContextWindowValues(ctx context.Context, data watcher.ContextWindowData) (int64, int64, float64, string, bool) {
+	switch data.ContextWindowState {
+	case streams.ContextWindowStateSizeUnknown:
+		return 0, 0, 0, contextWindowSourceACP, true
+	case streams.ContextWindowStateUsedUnknown, streams.ContextWindowStateKnown:
+		if data.ContextWindowSize > 0 {
+			return data.ContextWindowSize, data.ContextWindowRemaining, data.ContextEfficiency, contextWindowSourceACP, true
+		}
+		if data.ContextWindowState == streams.ContextWindowStateUsedUnknown {
+			return data.ContextWindowSize, 0, 0, contextWindowSourceACP, true
+		}
+	}
 	if data.ContextWindowSize > 0 {
 		return data.ContextWindowSize, data.ContextWindowRemaining, data.ContextEfficiency, contextWindowSourceACP, true
 	}
@@ -200,6 +225,7 @@ func (s *Service) handlePermissionRequest(ctx context.Context, data watcher.Perm
 		zap.String("pending_id", data.PendingID),
 		zap.String("title", data.Title))
 
+	defer s.refreshCommands(ctx, data.TaskSessionID, "input")
 	if !permissionRequestCanBeHandled(data) {
 		return
 	}
@@ -230,7 +256,7 @@ func (s *Service) processPermissionRequest(ctx context.Context, data watcher.Per
 	if autoCandidate {
 		presentation = models.PermissionPresentationAutomatic
 	}
-	permissionStored := s.persistPermissionRequestMessage(ctx, data, decision, presentation)
+	turnID, permissionStored := s.persistPermissionRequestMessage(ctx, data, decision, presentation)
 	if !permissionStored && (autoCandidate || autoApproved) {
 		if autoCandidate {
 			s.setSessionWaitingForInput(ctx, data.TaskID, data.TaskSessionID)
@@ -243,7 +269,7 @@ func (s *Service) processPermissionRequest(ctx context.Context, data watcher.Per
 	}
 
 	if permissionStored && s.unattendedPermissionHandler != nil {
-		s.unattendedPermissionHandler(ctx, data.TaskID, data.TaskSessionID, data.PendingID, s.getActiveTurnID(data.TaskSessionID))
+		s.unattendedPermissionHandler(ctx, data.TaskID, data.TaskSessionID, data.PendingID, turnID)
 	}
 
 	// Automation tasks are hidden from the kanban, so there is no UI for the
@@ -274,13 +300,14 @@ func (s *Service) resolveAutomaticPermissionRequest(
 // persistPermissionRequestMessage writes the initial transcript row with its
 // presentation intent before any resolution claim or provider delivery. The
 // automatic candidate retries storage because the first row is the only place
-// its non-interactive presentation can be observed before resolution.
+// its non-interactive presentation can be observed before resolution. It
+// returns the turn that owns the stored row.
 func (s *Service) persistPermissionRequestMessage(
 	ctx context.Context,
 	data watcher.PermissionRequestData,
 	decision *models.PermissionDecision,
 	presentation models.PermissionPresentation,
-) bool {
+) (string, bool) {
 	options := models.PermissionRequestMessageOptions{Decision: decision, Presentation: presentation}
 	if s.messageCreator == nil {
 		if presentation == models.PermissionPresentationAutomatic || decision != nil {
@@ -290,17 +317,17 @@ func (s *Service) persistPermissionRequestMessage(
 				zap.String("request_id", data.RequestID),
 				zap.String("pending_id", data.PendingID))
 		}
-		return false
+		return "", false
 	}
 
-	turnID, originErr := s.getActiveTurnIDForOrigin(ctx, data.TaskSessionID, data.DeliveryStreamID, data.DeliverySequence)
+	turnID, originErr := s.permissionRequestTurnID(ctx, data)
 	if originErr != nil {
 		s.logger.Error("failed to establish permission request turn origin",
 			zap.String("task_id", data.TaskID),
 			zap.String("session_id", data.TaskSessionID),
 			zap.String("pending_id", data.PendingID),
 			zap.Error(originErr))
-		return false
+		return "", false
 	}
 	attempts := 0
 	var err error
@@ -350,12 +377,47 @@ permissionWrite:
 			)
 		}
 		s.logger.Error(message, fields...)
-		return false
+		return "", false
 	}
 	s.logger.Debug("created permission request message",
 		zap.String("task_id", data.TaskID),
 		zap.String("pending_id", data.PendingID))
-	return true
+	return turnID, true
+}
+
+type currentConversationTurnReader interface {
+	CurrentClarificationTurnID(ctx context.Context, sessionID string) (string, error)
+}
+
+// permissionRequestTurnID selects the turn that owns a permission row. A
+// background subagent can ask while the foreground is idle, when no idle
+// boundary would settle a new turn. Its row joins the session's current turn,
+// completed or not, which is where pending actions are read from.
+func (s *Service) permissionRequestTurnID(ctx context.Context, data watcher.PermissionRequestData) (string, error) {
+	if data.Background && !s.sessionHasForegroundTurn(ctx, data.TaskSessionID) {
+		if turnID, err := s.currentConversationTurnID(ctx, data.TaskSessionID); err != nil || turnID != "" {
+			return turnID, err
+		}
+	}
+	return s.getActiveTurnIDForOrigin(ctx, data.TaskSessionID, data.DeliveryStreamID, data.DeliverySequence)
+}
+
+func (s *Service) currentConversationTurnID(ctx context.Context, sessionID string) (string, error) {
+	reader, ok := s.repo.(currentConversationTurnReader)
+	if !ok {
+		return "", nil
+	}
+	return reader.CurrentClarificationTurnID(ctx, sessionID)
+}
+
+// sessionHasForegroundTurn reports whether a turn is open or reserved. An
+// unreadable turn counts as open so callers keep the foreground behavior.
+func (s *Service) sessionHasForegroundTurn(ctx context.Context, sessionID string) bool {
+	if s.turnService == nil || s.reservedPromptTurnID(sessionID) != "" {
+		return true
+	}
+	turnID, err := s.peekActiveTurnID(ctx, sessionID)
+	return err != nil || turnID != ""
 }
 
 // handleAutomaticPermissionFailure settles the presentation of a failed

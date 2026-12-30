@@ -215,6 +215,10 @@ const (
 	// MetaKeyWorkflowInitialSession is a write-once task-local snapshot of
 	// the first session identity used by workflow session targeting.
 	MetaKeyWorkflowInitialSession = "workflow_initial_session"
+	// MetaKeyWorkflowInitialAgent holds the first workflow agent that ran on
+	// the task. An empty object means that no agent has run yet; an absent key
+	// means that the initial agent cannot be known.
+	MetaKeyWorkflowInitialAgent = "workflow_initial_agent"
 	// MetaKeyWorkflowSessionRoute stores the bounded prepared/committed route
 	// identity used to retry an explicit workflow session selection.
 	MetaKeyWorkflowSessionRoute = "workflow_session_route"
@@ -265,6 +269,10 @@ const (
 	// its own intents and keeps a WIP-only intent from being read as a chain
 	// step (and vice versa).
 	DeferredLaunchStartWhenUnblockedKey = "start_when_unblocked"
+
+	// DeferredLaunchSkipDependencyRecoveryKey preserves the intent for explicit
+	// use after manual unblocking or a failed launch.
+	DeferredLaunchSkipDependencyRecoveryKey = "skip_dependency_recovery"
 	// DeferredLaunchUserIDKey preserves the authenticated creator so a
 	// selector-backed deferred task-create launch can update that user's
 	// task_create history after the launch is promoted by the workflow engine.
@@ -530,6 +538,33 @@ type WorkflowInitialSessionSnapshot struct {
 	AgentProfileID string `json:"agent_profile_id,omitempty"`
 }
 
+// DynamicAgentFamily is the agent family of a task whose first agent was routed
+// by a Dynamic profile.
+const DynamicAgentFamily = "dynamic"
+
+// WorkflowInitialAgent identifies the family of the first workflow agent that
+// ran on a task and the step the task occupied at that time.
+type WorkflowInitialAgent struct {
+	AgentName      string `json:"agent_name"`
+	WorkflowStepID string `json:"workflow_step_id"`
+}
+
+// LoadWorkflowInitialAgent decodes the initial agent. It reports false unless
+// both the family and the step are known.
+func LoadWorkflowInitialAgent(metadata map[string]interface{}) (WorkflowInitialAgent, bool) {
+	object, _ := metadata[MetaKeyWorkflowInitialAgent].(map[string]interface{})
+	agentName, _ := object["agent_name"].(string)
+	stepID, _ := object["workflow_step_id"].(string)
+	return WorkflowInitialAgent{AgentName: agentName, WorkflowStepID: stepID}, agentName != "" && stepID != ""
+}
+
+// WorkflowInitialAgentPending reports whether the task still waits for its
+// first workflow agent to run.
+func WorkflowInitialAgentPending(metadata map[string]interface{}) bool {
+	object, ok := metadata[MetaKeyWorkflowInitialAgent].(map[string]interface{})
+	return ok && len(object) == 0
+}
+
 // WorkflowSessionRoute records one in-flight or committed explicit recipient
 // selection. It is replaced by the next route operation rather than growing a
 // task history.
@@ -693,6 +728,7 @@ const (
 	SessionMetaKeyWorkflowProfileSwitchStopIntent = "workflow_profile_switch_stop_intent"
 	// SessionMetaKeyOrigin identifies immutable task-session provenance. Unlike
 	// IsPrimary, it never changes when the user selects another conversation tab.
+	SessionMetaKeyAdHoc      = "ad_hoc"
 	SessionMetaKeyOrigin     = "origin"
 	SessionOriginTaskInitial = "task_initial"
 	// SessionMetaKeyAcceptedLaunchPending marks an accepted first launch until
@@ -1009,6 +1045,9 @@ const TurnMetaKeyWorkflowStepIDAtStart = "workflow_step_id_at_start"
 // observed under the same task lock as the turn's workflow-step stamp.
 const TurnMetaKeyWorkflowStepTransitionIDAtStart = "workflow_step_transition_id_at_start"
 
+// TurnMetaKeyEndUnknown marks an abandoned turn whose real end was not recorded.
+const TurnMetaKeyEndUnknown = "turn_end_unknown"
+
 // TurnMetaKeyWorkflowSessionOwnerEpochAtStart records the committed route
 // generation observed with the turn's workflow-entry stamp.
 const TurnMetaKeyWorkflowSessionOwnerEpochAtStart = "workflow_session_owner_epoch_at_start"
@@ -1026,6 +1065,17 @@ const (
 // A lifecycle turn never reflects real agent work and must never be current-
 // turn authority, so every current-turn resolution site excludes it.
 const TurnMetaKeyLifecycleOnly = "lifecycle_only"
+
+// TurnMetaKeyWorkflowEndpointUnattachedReason records why a workflow turn did
+// not have a verified turn-scoped completion endpoint when it was dispatched.
+const TurnMetaKeyWorkflowEndpointUnattachedReason = "workflow_endpoint_unattached_reason"
+
+// Reasons why a prompt has no turn-scoped workflow completion endpoint.
+const (
+	WorkflowEndpointReasonUnsupported    = "unsupported"
+	WorkflowEndpointReasonBackgroundWork = "background_work"
+	WorkflowEndpointReasonUnverified     = "unverified"
+)
 
 // TurnMetaKeyTurnChangeActorUserID preserves the initiating settings identity
 // for an admitted turn whose prompt is dispatched from a detached goroutine.
@@ -1613,12 +1663,19 @@ type Task struct {
 	// WorkflowAgentOverrides is scoped to WorkflowID and expands the grouped
 	// create choice into fixed step bindings. It is nil for ordinary tasks.
 	WorkflowAgentOverrides *WorkflowAgentOverrides `json:"workflow_agent_overrides,omitempty"`
-	Title                  string                  `json:"title"`
-	Description            string                  `json:"description"`
-	FlagNote               string                  `json:"flag_note"`
-	State                  v1.TaskState            `json:"state"`
-	Priority               string                  `json:"priority"`
-	Position               int                     `json:"position"` // Order within workflow step
+	// WorkflowProfileSnapshot is the task-owned routing record captured at the
+	// first admitted agent start. Nil means the task stays on live settings.
+	WorkflowProfileSnapshot *WorkflowProfileSnapshot `json:"workflow_profile_snapshot,omitempty"`
+	// WorkflowProfilePinning is the durable capture eligibility: "eligible",
+	// "live", or empty for an unclassified legacy row. It is internal state and
+	// never serialized to clients.
+	WorkflowProfilePinning string       `json:"-"`
+	Title                  string       `json:"title"`
+	Description            string       `json:"description"`
+	FlagNote               string       `json:"flag_note"`
+	State                  v1.TaskState `json:"state"`
+	Priority               string       `json:"priority"`
+	Position               int          `json:"position"` // Order within workflow step
 	// WIPAdmitted indicates whether this task consumes an active slot in its
 	// current workflow step. Queued tasks remain visible but do not consume the
 	// destination step's WIP capacity.
@@ -1846,6 +1903,16 @@ func HasStartWhenUnblockedIntent(task *Task) bool {
 	}
 	flag, ok := launch[DeferredLaunchStartWhenUnblockedKey].(bool)
 	return ok && flag
+}
+
+// CanRecoverDependencyLaunch reports whether a saved start is eligible for background recovery.
+func CanRecoverDependencyLaunch(task *Task) bool {
+	if !HasStartWhenUnblockedIntent(task) {
+		return false
+	}
+	launch, _ := task.Metadata[MetaKeyDeferredLaunch].(map[string]interface{})
+	skip, _ := launch[DeferredLaunchSkipDependencyRecoveryKey].(bool)
+	return !skip
 }
 
 // DropWIPDeferredLaunch removes a deferred launch record that only existed
@@ -2096,6 +2163,9 @@ const (
 	// claim could neither deliver nor restore it. The message stays in the
 	// history so the user can send it again.
 	MessageDeliveryStatusNotDelivered = "not_delivered"
+	// MessageDeliveryStatusInterrupted marks a user message whose delivery
+	// outcome can no longer be proven.
+	MessageDeliveryStatusInterrupted = "interrupted"
 )
 
 const (
@@ -3392,7 +3462,11 @@ type TaskEnvironment struct {
 	// agentctl control-token reference for a running Docker container. It is
 	// deliberately separate from a session's agent runtime/auth metadata.
 	ContainerControlAuthTokenSecretID string `json:"-"`
-	SandboxID                         string `json:"sandbox_id,omitempty"`
+	// SpritesTokenSecretID identifies the encrypted Sprites API token used to
+	// allocate this environment's sandbox. It is internal and never returned
+	// through TaskEnvironment.ToAPI.
+	SpritesTokenSecretID string `json:"-"`
+	SandboxID            string `json:"sandbox_id,omitempty"`
 
 	// TaskDirName is the semantic directory name for the task (e.g. "fix-bug_ab12").
 	// Set when the task uses the multi-repo task-directory layout
@@ -3430,7 +3504,7 @@ func (te *TaskEnvironment) EffectiveExecutorType() (ExecutorType, bool) {
 		return executorType, true
 	}
 	if te.ExecutorID != "" || te.ExecutorProfileID != "" || te.ContainerID != "" || te.SandboxID != "" ||
-		te.ContainerBootstrapNonceSecretID != "" || te.ContainerControlAuthTokenSecretID != "" {
+		te.ContainerBootstrapNonceSecretID != "" || te.ContainerControlAuthTokenSecretID != "" || te.SpritesTokenSecretID != "" {
 		return "", false
 	}
 	return ExecutorTypeLocal, true

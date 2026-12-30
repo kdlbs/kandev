@@ -14,6 +14,7 @@ import { resolveMessageTimeLocale } from "@/lib/i18n/message-time";
 import { MessageActions } from "./message-actions";
 
 const TOUCH_DRAWER = vi.hoisted(() => ({ enabled: false }));
+const RESPONSIVE = vi.hoisted(() => ({ isMobile: false }));
 const { copyToClipboard } = vi.hoisted(() => ({
   copyToClipboard: vi.fn().mockResolvedValue(true),
 }));
@@ -25,6 +26,10 @@ vi.mock("@/lib/services/session-launch-service", () => ({
 
 vi.mock("@/hooks/use-compact-task-chrome", () => ({
   useTouchDrawer: () => TOUCH_DRAWER.enabled,
+}));
+
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => ({ isMobile: RESPONSIVE.isMobile }),
 }));
 
 vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard }));
@@ -75,14 +80,14 @@ function StoreCapture() {
 }
 
 function renderMessageActions(message: Message, messageTurn?: Turn, nativeCodexEnabled = false) {
-  render(
+  const view = render(
     <StateProvider>
       <StoreCapture />
       <MessageActions message={message} />
     </StateProvider>,
   );
 
-  if (!messageTurn) return;
+  if (!messageTurn) return view;
 
   const capturedStore = storeApi;
   if (!capturedStore) throw new Error("App store was not captured");
@@ -96,10 +101,12 @@ function renderMessageActions(message: Message, messageTurn?: Turn, nativeCodexE
   act(() => {
     capturedStore.getState().addTurn(messageTurn);
   });
+  return view;
 }
 
 afterEach(() => {
   TOUCH_DRAWER.enabled = false;
+  RESPONSIVE.isMobile = false;
   cleanup();
   storeApi = null;
   copyToClipboard.mockClear();
@@ -118,6 +125,15 @@ describe("MessageActions copy", () => {
     fireEvent.click(screen.getByRole("button", { name: /copy message to clipboard/i }));
 
     expect(copyToClipboard).toHaveBeenCalledWith(content);
+  });
+
+  it("keeps mobile actions visible when a disclosure provider is unavailable", () => {
+    RESPONSIVE.isMobile = true;
+    const { container } = renderMessageActions(userMessage());
+
+    const row = container.querySelector("[data-message-action-row]");
+    expect(row?.hasAttribute("hidden")).toBe(false);
+    expect(screen.getByRole("button", { name: /copy message to clipboard/i })).toBeTruthy();
   });
 });
 

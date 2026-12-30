@@ -215,6 +215,8 @@ func TestEpisode_LostLeaseBeforeBindingArchivesTheTask(t *testing.T) {
 		return "task-y", nil
 	})
 	f.sch.Tick(context.Background(), f.coord.ID)
+	// Losing the lease marks the row finished before the worker archives the task.
+	f.sch.wg.Wait()
 	got := f.waitFinished()
 	if got.Reason != ReasonPaused || got.EpisodeTaskID != "" {
 		t.Fatalf("row = %+v", got)

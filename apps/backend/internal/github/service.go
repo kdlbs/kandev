@@ -314,7 +314,10 @@ func NewService(client Client, authMethod string, secrets SecretProvider, store 
 	}
 	if store != nil {
 		service.resolver = NewCredentialResolver(store, secrets)
-		service.resolver.SetWorkspacePATReadLock(func(workspaceID string) func() {
+		service.resolver.SetWorkspacePATReadLock(func(ctx context.Context, workspaceID string) func() {
+			if service.holdsWorkspaceMutation(ctx, workspaceID) {
+				return func() {}
+			}
 			lock := service.workspaceConnectionMutationLock(workspaceID)
 			lock.RLock()
 			return lock.RUnlock

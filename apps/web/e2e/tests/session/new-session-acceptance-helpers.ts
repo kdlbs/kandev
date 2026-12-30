@@ -1,3 +1,5 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
+import { SessionPage } from "../../pages/session-page";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Page, type TestInfo } from "@playwright/test";
@@ -166,15 +168,7 @@ export async function expectAcceptedLaunchLifecycle(options: AcceptedLaunchOptio
     await expect(session.recoveryFreshButton()).toBeEnabled();
     await expect(session.recoveryRestoreWorkspaceButton()).toBeEnabled();
 
-    await page.reload();
-    await session.waitForLoad();
-    if (mobile) {
-      // A phone reload opens the primary session; desktop restores its open tab.
-      await page.getByTestId("mobile-sessions-pill").tap();
-      await page.getByTestId(`mobile-session-row-${launched.id}`).tap();
-      await expect(page.getByTestId("mobile-launch-session")).not.toBeVisible();
-    }
-    await expect(chat).toHaveAttribute("data-session-id", launched.id);
+    await reloadConversation(page, session, mobile, launched.id);
     await expect(bubble).toHaveCount(1);
     await expect(recoveryCard).toContainText("could not start", { timeout: 30_000 });
     await expect(session.recoveryFreshButton()).toBeEnabled();
@@ -187,5 +181,98 @@ export async function expectAcceptedLaunchLifecycle(options: AcceptedLaunchOptio
     gate?.release();
     await apiClient.deleteAgentProfile(profile.id, true).catch(() => undefined);
     prCapture.flush();
+  }
+}
+
+async function reloadConversation(
+  page: AcceptedLaunchOptions["page"],
+  session: SessionPage,
+  mobile: boolean,
+  sessionId: string,
+) {
+  await page.reload();
+  await session.waitForLoad();
+  if (mobile) {
+    // A phone reload opens the primary session; desktop restores its open tab.
+    await openPhoneTaskContext(page);
+    await page.getByTestId(`mobile-session-row-${sessionId}`).tap();
+    await expect(page.getByTestId("mobile-launch-session")).not.toBeVisible();
+  }
+  await expect(session.activeChat()).toHaveAttribute("data-session-id", sessionId);
+}
+
+export async function expectIndependentSession({
+  page,
+  apiClient,
+  seedData,
+  mobile,
+  testInfo,
+  prCapture,
+}: Omit<AcceptedLaunchOptions, "tmpDir"> & { prCapture?: PrAssetCapture }) {
+  const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Independent session");
+  const step = await apiClient.createWorkflowStep(workflow.id, "Review", 0);
+  await apiClient.updateWorkflow(workflow.id, { prompt: "Workflow reviewer only" });
+  await apiClient.updateWorkflowStep(step.id, {
+    is_start_step: true,
+    prompt: "Run the review assignment.",
+    events: { on_enter: [{ type: "auto_start_agent" }] },
+  });
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    "Independent launch",
+    seedData.agentProfileId,
+    {
+      description: "Review this task",
+      workflow_id: workflow.id,
+      workflow_step_id: step.id,
+      repository_ids: [seedData.repositoryId],
+    },
+  );
+  if (!task.session_id) throw new Error("Missing workflow session");
+  await waitForSessionDone(apiClient, task.id, task.session_id, "Waiting for reviewer");
+  await page.goto(`/t/${task.id}`);
+  const session = new SessionPage(page);
+  await session.waitForLoad();
+  const layout = await page.screenshot();
+  if (mobile) await session.openMobileNewSessionDialog();
+  else await session.openNewSessionDialog();
+  const dialog = session.newSessionDialog();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "layout.png",
+    mimeType: "image/png",
+    buffer: layout,
+  });
+  const prompt = "Suggest layout changes.";
+  await session.newSessionPromptInput().fill(prompt);
+  if (mobile) await session.newSessionStartButton().tap();
+  else await session.newSessionStartButton().click();
+  await expect(dialog).not.toBeVisible();
+  const chat = session.activeChat();
+  await expect(chat.getByText(/analysis of your request: "Suggest layout changes\."/)).toBeVisible({
+    timeout: 30000,
+  });
+  const { sessions } = await apiClient.listTaskSessions(task.id);
+  const peer = sessions.find((candidate) => candidate.id !== task.session_id);
+  if (!peer) throw new Error("Missing auxiliary session");
+  const { messages } = await apiClient.listSessionMessages(peer.id);
+  const inputs = messages.filter((m) => m.author_type === "user");
+  expect(inputs).toHaveLength(1);
+  expect(inputs[0].content).toContain(prompt);
+  expect(inputs[0].content).not.toMatch(/review assignment|Workflow reviewer only/);
+  expect(inputs[0].metadata?.attachments).toMatchObject([{ name: "layout.png" }]);
+  for (const phase of ["sent", "reloaded"]) {
+    if (phase === "reloaded") await reloadConversation(page, session, mobile, peer.id);
+    await expect(chat).toHaveAttribute("data-session-id", peer.id);
+    await expect(chat.getByText(prompt, { exact: true })).toHaveCount(1);
+    await expect(chat.getByRole("button", { name: "Open Attachment 1" })).toBeVisible();
+    await expect(chat).not.toContainText(/review assignment|Workflow reviewer only/);
+    await page.screenshot({
+      path: testInfo.outputPath(`independent-${mobile ? "phone" : "desktop"}-${phase}.png`),
+    });
+    if (phase === "reloaded") {
+      await prCapture?.screenshot(`independent-${mobile ? "phone" : "desktop"}`, {
+        caption: `${mobile ? "Phone" : "Desktop"} New session request after reload`,
+      });
+    }
   }
 }

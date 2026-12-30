@@ -74,7 +74,7 @@ func (s *Service) resolveInitialWorkflowSession(ctx context.Context, taskID stri
 	if profileID == "" && initial != nil {
 		profileID = initial.AgentProfileID
 	}
-	if profileID == "" && len(sessions) == 0 {
+	if profileID == "" && !models.HasWorkflowSession(sessions) {
 		profileID, _ = task.Metadata[models.MetaKeyAgentProfileID].(string)
 	}
 	if profileID == "" {
@@ -137,9 +137,12 @@ func (s *Service) resolveSourceWorkflowSessionTargetWithTask(
 	if err != nil {
 		return workflowSessionTargetResolution{}, err
 	}
-	session, err := s.resolveBoundSourceWorkflowSessionWithProfile(
+	session, profileID, err := s.resolveBoundSourceWorkflowSession(
 		ctx, taskID, step.WorkflowID, sourceStep, profileID,
 	)
+	if err == nil && profileID == "" {
+		session, profileID, err = s.resolveInitialWorkflowSession(ctx, taskID)
+	}
 	if err != nil {
 		return workflowSessionTargetResolution{}, err
 	}
@@ -156,8 +159,8 @@ func validateWorkflowSessionTargetSource(destination, source *wfmodels.WorkflowS
 	if source.Position >= destination.Position {
 		return fmt.Errorf("session target source step %q is not earlier than destination step %q", source.ID, destination.ID)
 	}
-	if source.AgentProfileID == "" || source.SessionTarget != nil {
-		return fmt.Errorf("session target source step %q must use a direct agent profile", source.ID)
+	if source.SessionTarget != nil {
+		return fmt.Errorf("session target source step %q must not continue another conversation", source.ID)
 	}
 	return nil
 }
@@ -169,41 +172,49 @@ func (s *Service) resolveWorkflowSessionTargetProfile(
 	sourceStep *wfmodels.WorkflowStep,
 ) (string, error) {
 	if effectiveTask != nil {
-		return s.resolveStepAgentProfileForTask(ctx, effectiveTask, sourceStep), nil
+		return s.resolveStepAgentProfileForTask(ctx, effectiveTask, sourceStep)
 	}
 	return s.resolveStepAgentProfileForTaskID(ctx, taskID, sourceStep)
 }
 
-func (s *Service) resolveBoundSourceWorkflowSessionWithProfile(
+// resolveBoundSourceWorkflowSession returns the conversation the source step
+// used and the profile it runs with. A source with a fixed profile matches only
+// that profile. Other sources take the profile of the conversation they used,
+// because the task decides it. effectiveProfileID applies when the source step
+// has no usable binding.
+func (s *Service) resolveBoundSourceWorkflowSession(
 	ctx context.Context,
 	taskID string,
 	workflowID string,
 	sourceStep *wfmodels.WorkflowStep,
 	effectiveProfileID string,
-) (*models.TaskSession, error) {
+) (*models.TaskSession, string, error) {
 	store, ok := s.repo.(workflowSessionBindingStore)
 	if !ok {
-		return nil, nil
+		return nil, effectiveProfileID, nil
 	}
 	binding, err := store.GetWorkflowSessionBinding(ctx, taskID, workflowSessionBindingTargetKey(sourceStep.ID))
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if binding == nil || binding.TaskID != taskID || binding.WorkflowID != workflowID ||
-		binding.AgentProfileID != effectiveProfileID || binding.SessionID == "" {
-		return nil, nil
+	if binding == nil || binding.TaskID != taskID || binding.WorkflowID != workflowID {
+		return nil, effectiveProfileID, nil
+	}
+	if sourceStep.AgentProfileID == "" {
+		effectiveProfileID = binding.AgentProfileID
+	}
+	if binding.AgentProfileID != effectiveProfileID || binding.SessionID == "" {
+		return nil, effectiveProfileID, nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, binding.SessionID)
 	if err != nil {
-		return nil, fmt.Errorf("load session target binding %q: %w", sourceStep.ID, err)
+		return nil, "", fmt.Errorf("load session target binding %q: %w", sourceStep.ID, err)
 	}
-	if session == nil || session.TaskID != taskID || session.AgentProfileID != effectiveProfileID {
-		return nil, nil
+	if session == nil || session.IsAdHoc() || session.TaskID != taskID ||
+		session.AgentProfileID != effectiveProfileID || isTerminalSessionState(session.State) {
+		return nil, effectiveProfileID, nil
 	}
-	if isTerminalSessionState(session.State) {
-		return nil, nil
-	}
-	return session, nil
+	return session, effectiveProfileID, nil
 }
 
 func (s *Service) persistWorkflowSessionRoute(ctx context.Context, taskID string, route models.WorkflowSessionRoute) error {
@@ -303,6 +314,18 @@ func (s *Service) promoteWorkflowSessionRoute(
 	destination *models.TaskSession,
 	route *models.WorkflowSessionRoute,
 ) (bool, error) {
+	return s.commitWorkflowSessionDestination(ctx, taskID, destination, route, false)
+}
+
+// commitWorkflowSessionDestination assigns destination to the route. keepPrimary
+// leaves the task's primary session as it is and requires a route.
+func (s *Service) commitWorkflowSessionDestination(
+	ctx context.Context,
+	taskID string,
+	destination *models.TaskSession,
+	route *models.WorkflowSessionRoute,
+	keepPrimary bool,
+) (bool, error) {
 	if destination == nil {
 		return false, nil
 	}
@@ -324,6 +347,10 @@ func (s *Service) promoteWorkflowSessionRoute(
 			destinationParkingStamp = s.captureWorkflowParkingStamp(admissionCtx, destination.ID)
 		} else {
 			destinationParkingStamp = workflowParkingStamp(destination)
+		}
+		if keepPrimary {
+			promoted, promoteErr = s.commitWorkflowRouteKeepingPrimary(admissionCtx, destination.ID, route)
+			return
 		}
 		if hasAtomicRoutePromotion && route != nil {
 			committed := *route
@@ -350,21 +377,27 @@ func (s *Service) promoteWorkflowSessionRoute(
 	if promoteErr != nil || !promoted {
 		return promoted, promoteErr
 	}
+	s.finishWorkflowSessionDestination(ctx, taskID, destination.ID, route, destinationParkingStamp)
+	return true, nil
+}
+
+func (s *Service) finishWorkflowSessionDestination(
+	ctx context.Context, taskID, destinationID string, route *models.WorkflowSessionRoute, parkingStamp string,
+) {
 	// Promotion is the workflow's explicit selection of this destination,
 	// whether the compatibility path has a route object or only a primary
 	// session. Clear the selected destination's current parking projection;
 	// the stamped stop-intent tombstone remains for delayed callbacks.
 	if route != nil {
-		s.bindWorkflowReviewReviewer(ctx, taskID, route.DestinationStepID, destination.ID)
+		s.bindWorkflowReviewReviewer(ctx, taskID, route.DestinationStepID, destinationID)
 	}
-	s.clearWorkflowParkingForExplicitExecution(ctx, destination.ID, destinationParkingStamp)
+	s.clearWorkflowParkingForExplicitExecution(ctx, destinationID, parkingStamp)
 	if task, err := s.repo.GetTask(ctx, taskID); err == nil && task != nil {
 		s.publishTaskUpdated(ctx, task)
 	} else if err != nil {
 		s.logger.Warn("failed to fetch task after workflow session route promotion",
 			zap.String("task_id", taskID), zap.Error(err))
 	}
-	return true, nil
 }
 
 func workflowParkingStamp(session *models.TaskSession) string {
@@ -724,7 +757,7 @@ func (s *Service) recordWorkflowSourceBinding(
 	session *models.TaskSession,
 	entryIDs ...int64,
 ) error {
-	if step == nil || session == nil || step.AgentProfileID == "" || step.SessionTarget != nil {
+	if step == nil || session == nil || session.IsAdHoc() || step.SessionTarget != nil {
 		return nil
 	}
 	store, ok := s.repo.(workflowSessionBindingStore)
@@ -738,9 +771,14 @@ func (s *Service) recordWorkflowSourceBinding(
 	if task == nil || (task.WorkflowStepID != "" && task.WorkflowStepID != step.ID) {
 		return nil
 	}
-	effectiveProfileID := s.resolveStepAgentProfileForTask(ctx, task, step)
-	if effectiveProfileID == "" {
-		effectiveProfileID = step.AgentProfileID
+	profileID := session.AgentProfileID
+	if step.AgentProfileID != "" {
+		if profileID, err = s.resolveStepAgentProfileForTask(ctx, task, step); err != nil {
+			return err
+		}
+	}
+	if profileID == "" {
+		return nil
 	}
 	updatedAt := task.UpdatedAt
 	if updatedAt.IsZero() {
@@ -753,7 +791,7 @@ func (s *Service) recordWorkflowSourceBinding(
 		TaskID:         taskID,
 		TargetKey:      workflowSessionBindingTargetKey(step.ID),
 		WorkflowID:     step.WorkflowID,
-		AgentProfileID: effectiveProfileID,
+		AgentProfileID: profileID,
 		SessionID:      session.ID,
 		OperationID:    operationID,
 		UpdatedAt:      updatedAt,
@@ -815,4 +853,34 @@ func (s *Service) selectExplicitWorkflowStartSession(
 		return nil, resolution.profileID, nil
 	}
 	return resolution.session, resolution.profileID, nil
+}
+
+// activeWorkflowSession preserves ordinary task lookup unless the active
+// conversation was opened independently of the workflow.
+func (s *Service) activeWorkflowSession(ctx context.Context, task *models.Task, sourceStepID string) (*models.TaskSession, error) {
+	session, err := s.repo.GetActiveTaskSessionByTaskID(ctx, task.ID)
+	if err != nil || !session.IsAdHoc() {
+		return session, err
+	}
+	sessions, err := s.repo.ListTaskSessions(ctx, task.ID)
+	if err != nil {
+		return nil, err
+	}
+	return models.WorkflowRecipient(ctx, task, sourceStepID, sessions, s.repo)
+}
+
+func (s *Service) workflowSessionForTrigger(ctx context.Context, taskID string, source *wfmodels.WorkflowStep) (*models.TaskSession, error) {
+	task, err := s.loadTaskForWorkflowProfile(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	stepID := task.WorkflowStepID
+	if source != nil {
+		stepID = source.ID
+	}
+	return models.WorkflowRecipient(ctx, task, stepID, sessions, s.repo)
 }

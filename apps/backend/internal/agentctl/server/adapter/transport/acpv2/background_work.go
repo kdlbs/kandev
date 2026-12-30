@@ -352,9 +352,28 @@ func (a *Adapter) projectBackgroundEntityUpdate(
 	default:
 		return
 	}
-	if record, ok := state.backgroundWork[key]; ok {
+	record, ok := state.backgroundWork[key]
+	if ok || a.exitedBeforeListing(state, key) {
 		a.projectBackgroundRecord(state, key, record.listed, batch)
 	}
+}
+
+// exitedBeforeListing reports a launched Claude shell whose terminal exited
+// while no background list named it. Its launch already created a job.
+func (a *Adapter) exitedBeforeListing(state *projection, key backgroundWorkKey) bool {
+	if a.cfg.AgentID != claudeShellAgentID || key.kind != streams.WorkloadKindShell {
+		return false
+	}
+	terminal, ok := state.terminals[entityID(key.session, "terminal:"+key.id)]
+	if !ok || !terminal.exit.IsSet() {
+		return false
+	}
+	payload := state.toolPayloads[terminal.sourceCallID]
+	if payload == nil {
+		return false
+	}
+	work := payload.BackgroundWork()
+	return work != nil && work.Kind == streams.BackgroundWorkKindShell && work.Detached && !work.Ended
 }
 
 func (a *Adapter) projectBackgroundToolReferences(

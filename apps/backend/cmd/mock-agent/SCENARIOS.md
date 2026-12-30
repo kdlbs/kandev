@@ -48,10 +48,17 @@ progress for deterministic startup UI checks. The delay is context-cancellable.
 For a browser-controlled handshake, set `E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE` to a new file path.
 The mock waits for the test to create the file or for the request to be cancelled. This takes precedence over the delay.
 For dynamic fallback delivery, set `E2E_MOCK_AGENT_DYNAMIC_FALLBACK_RELEASE_FILE` to hold the successful successor after its first answer line. The test can inspect delivery state while the turn is still active, then create the file to let the turn finish.
+The mock refreshes MCP endpoints on a live conversation with `session/resume`. A new process falls back to `session/load` for saved history.
+Set `E2E_MOCK_AGENT_LOAD_ONLY=true` to exercise providers that require a fresh process for reattachment.
+`E2E_MOCK_AGENT_CONNECT_DURING_LOAD=false` disables the mock's synchronous Kandev MCP connection during `session/load`; it defaults to enabled. Use it when testing an unattached endpoint that should connect only after a prompt is delivered.
+`E2E_MOCK_AGENT_DISABLE_SESSION_LOAD=true` makes the mock advertise no native restore method. `e2e:provider_workload()` starts a child mock process that stays alive until the profile's `E2E_MOCK_AGENT_PROVIDER_WORKLOAD_RELEASE_FILE` exists; the child writes its PID to the same path with `.pid` appended. `e2e:process_id()` emits the current agent process ID for reuse checks.
 
 The ACP v2 fixture accepts `/e2e:acp-v2-hold` to send an answer and hold
 foreground work until cancellation. Other prompts complete with a fixed
 answer. The fixture stores its replay history in the task workspace.
+
+The ACP v2 prompt `/e2e:acp-v2-late-turn-end` ignores `session/cancel`. Set `E2E_MOCK_AGENT_LATE_TURN_END_FILE` in the
+agent environment. Write `output` to that file to stream one more tool call. Write `end` to end the turn.
 
 ## Emitter helpers
 

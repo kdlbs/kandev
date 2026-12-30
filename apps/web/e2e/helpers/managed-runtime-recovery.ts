@@ -136,6 +136,7 @@ export type ManagedRuntimePreparationOptions = {
   runtimeFamily?: "v1" | "v2";
   cliFlags?: string[];
   mockAgentACPV2?: boolean;
+  executorProfileId?: string;
 };
 
 export type IncompleteManagedRuntimeFixture = {
@@ -252,11 +253,33 @@ function managedRuntimeProfileCLIFlags(flags: string[] | undefined) {
   }));
 }
 
+async function prepareOpenCodeExecutorAuth(
+  apiClient: ApiClient,
+  executorProfileId: string | undefined,
+): Promise<void> {
+  if (!executorProfileId) return;
+  const { executors } = await apiClient.listExecutors();
+  const executor = executors.find((item) =>
+    item.profiles?.some((profile) => profile.id === executorProfileId),
+  );
+  if (!executor) throw new Error(`executor for profile ${executorProfileId} was not found`);
+  const profile = await apiClient.getExecutorProfile(executor.id, executorProfileId);
+  await apiClient.updateExecutorProfile(executor.id, executorProfileId, {
+    config: { ...profile.config, auth_mode: "executor" },
+  });
+  const envVars = (profile.env_vars ?? []).filter((entry) => entry.key !== "OPENAI_API_KEY");
+  await apiClient.updateExecutorProfileEnvVars(executor.id, executorProfileId, [
+    ...envVars,
+    { key: "OPENAI_API_KEY", value: "e2e-openai-key" },
+  ]);
+}
+
 export async function prepareIncompleteManagedRuntimeProfile(
   apiClient: ApiClient,
   backend: BackendContext,
   options: ManagedRuntimePreparationOptions & { seedHealthyCache?: boolean } = {},
 ): Promise<IncompleteManagedRuntimeFixture> {
+  await prepareOpenCodeExecutorAuth(apiClient, options.executorProfileId);
   const launchId = options.launchId ?? randomUUID();
   const cacheRoot =
     options.cacheRoot ?? `/tmp/kandev-managed-npm-cache-${createSha512(launchId).slice(0, 12)}`;
@@ -447,6 +470,7 @@ export async function prepareManagedRuntimeProfile(
   backend: BackendContext,
   options: ManagedRuntimePreparationOptions = {},
 ): Promise<ManagedRuntimePreparation> {
+  await prepareOpenCodeExecutorAuth(apiClient, options.executorProfileId);
   const mockAgentPath = path.resolve(__dirname, "../../../backend/bin/mock-agent");
   let hostFixturePath: string | undefined;
   if (options.hostSubprocess) {

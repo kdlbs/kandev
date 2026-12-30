@@ -40,7 +40,7 @@ differ from standalone:
   some provider errors itself, and a recovered error is followed by more steps.
 - An unverifiable CLI store returns no reason, so the ACP success stands.
 
-The standalone 1.4.5 refusal mapping stays standalone only. A wire prompt
+Standalone refusal handling stays standalone only. A wire prompt
 error still returns before the outcome check, so it wins for both runtimes.
 
 The ACP quota notice buffer holds a possible CLI warning from one assistant

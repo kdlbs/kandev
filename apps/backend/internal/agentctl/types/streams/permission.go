@@ -177,7 +177,10 @@ type PendingAgentPermission struct {
 	Options    []PermissionChoice `json:"options"`
 	// HumanInput marks a provider-native question that only a person can
 	// answer. Automatic consumers must leave it pending.
-	HumanInput bool      `json:"human_input,omitempty"`
+	HumanInput bool `json:"human_input,omitempty"`
+	// Background marks a request from a background subagent. It does not hold
+	// the foreground, so prompts may proceed while it waits.
+	Background bool      `json:"background,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 	Status     string    `json:"status"`
 }

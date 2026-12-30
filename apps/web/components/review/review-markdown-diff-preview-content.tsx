@@ -1,8 +1,10 @@
+import { useMarkdownPreviewWidthClass } from "@/hooks/use-markdown-preview-width-class";
 import { MarkdownPreviewRenderer } from "@/components/task/markdown-preview-content";
 import type { ReviewMarkdownPreview } from "./review-markdown-diff-preview";
 import { useTranslation } from "react-i18next";
 
 export function ReviewMarkdownDiffPreviewContent({ preview }: { preview: ReviewMarkdownPreview }) {
+  const widthClass = useMarkdownPreviewWidthClass();
   const { t } = useTranslation();
   return (
     <section className="px-4 py-6" data-testid="review-markdown-diff-preview">
@@ -11,7 +13,7 @@ export function ReviewMarkdownDiffPreviewContent({ preview }: { preview: ReviewM
           {t("review:markdownPreviewPartialNotice")}
         </p>
       )}
-      <div className="markdown-body max-w-3xl">
+      <div className={`markdown-body ${widthClass}`}>
         {preview.fragments.map((fragment, index) => (
           <div
             key={`${index}:${fragment}`}

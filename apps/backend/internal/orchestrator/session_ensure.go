@@ -111,7 +111,13 @@ func (s *Service) EnsureSession(ctx context.Context, taskID string, opts ...Ensu
 		return nil, fmt.Errorf("task not found: %w", err)
 	}
 
-	agentProfileID, step := s.resolveTaskAgentProfile(ctx, task)
+	agentProfileID, step, err := s.resolveTaskAgentProfile(ctx, task)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkRuleProfile(ctx, task, step, false); err != nil {
+		return nil, err
+	}
 	autoStart := stepAllowsAutoStart(step)
 	if o.AutoStart != nil {
 		autoStart = *o.AutoStart
@@ -319,7 +325,10 @@ func (s *Service) findOfficeSessionForResume(ctx context.Context, taskID string)
 		// metadata. Match the profile resolution used by EnsureSession so an
 		// already-created run session is reused while still avoiding a
 		// participant-agnostic newest-session fallback.
-		agentID, _ = s.resolveTaskAgentProfile(ctx, task)
+		agentID, _, err = s.resolveTaskAgentProfile(ctx, task)
+		if err != nil {
+			return nil, true
+		}
 	}
 	if agentID == "" {
 		return nil, true
@@ -444,7 +453,7 @@ func (s *Service) tryEnsureExecutionWithBinding(
 // Returns the resolved profile id (or "" when none resolve) along with the
 // workflow step it loaded (or nil). Returning the step lets callers reuse it
 // (e.g. to gate auto-start) without a second DB lookup.
-func (s *Service) resolveTaskAgentProfile(ctx context.Context, task *models.Task) (string, *wfmodels.WorkflowStep) {
+func (s *Service) resolveTaskAgentProfile(ctx context.Context, task *models.Task) (string, *wfmodels.WorkflowStep, error) {
 	step := s.lookupWorkflowStep(ctx, task.WorkflowStepID)
 	in := agentprofile.Input{Assignee: task.AssigneeAgentProfileID}
 	if v, ok := task.Metadata["agent_profile_id"].(string); ok {
@@ -454,25 +463,32 @@ func (s *Service) resolveTaskAgentProfile(ctx context.Context, task *models.Task
 		in.HasStep = true
 		in.StepSessionTarget = step.SessionTarget != nil
 		if !in.StepSessionTarget {
+			id, err := s.ruleProfile(task, step)
+			if err != nil {
+				return "", step, err
+			}
+			if id != "" {
+				return id, step, nil
+			}
 			var replaced bool
 			in.StepReplacement, replaced, in.StepProfile = s.stepProfileInputs(task, step)
 			if replaced && in.StepReplacement == "" {
 				in.StepSessionTarget = true
 			}
 			if !in.StepSessionTarget && in.StepReplacement == "" && in.StepProfile == "" {
-				in.WorkflowDefault = s.workflowDefaultProfile(ctx, step)
+				in.WorkflowDefault = s.workflowDefaultProfileForTask(ctx, task, step)
 			}
 		}
 	}
 	if id, src := agentprofile.Resolve(in); src != agentprofile.SourceNone {
-		return id, step
+		return id, step, nil
 	}
 	ws, err := s.repo.GetWorkspace(ctx, task.WorkspaceID)
 	if err == nil && ws != nil && ws.DefaultAgentProfileID != nil {
 		in.WorkspaceDefault = *ws.DefaultAgentProfileID
 	}
 	id, _ := agentprofile.Resolve(in)
-	return id, step
+	return id, step, nil
 }
 
 // lookupWorkflowStep loads a workflow step by id, returning nil when the id

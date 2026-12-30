@@ -634,22 +634,30 @@ func TestGrokContextParkReleasesOnAdapterClose(t *testing.T) {
 	}
 }
 
-func TestGrokDialect_NormalizesPrivateReasoningTokens(t *testing.T) {
-	response := &acp.PromptResponse{Meta: map[string]any{
-		"usage": map[string]any{
-			"inputTokens":     float64(5),
-			"outputTokens":    float64(3),
-			"totalTokens":     float64(8),
-			"reasoningTokens": float64(2),
-		},
-	}}
-	dialect := newGrokACPDialect()
-	usage := dialect.promptUsage(extractUsage(response), response.Meta)
-	if usage == nil {
-		t.Fatal("expected non-nil usage")
-	}
-	if usage.ThoughtTokens != 2 {
-		t.Fatalf("ThoughtTokens = %d, want 2", usage.ThoughtTokens)
+func TestGrokDialect_CountsEachTokenOnce(t *testing.T) {
+	for name, tc := range map[string]struct {
+		total, input, thought int64
+		detail                bool
+	}{
+		"cache in input and reasoning in output": {total: 18870, input: 16254, detail: true},
+		"reasoning reported separately":          {total: 18905, input: 16254, thought: 35},
+		"cache reported separately":              {total: 21430, input: 18814, detail: true},
+		"both reported separately":               {total: 21465, input: 18814, thought: 35},
+	} {
+		t.Run(name, func(t *testing.T) {
+			response := &acp.PromptResponse{Meta: map[string]any{"usage": map[string]any{
+				"inputTokens": float64(18814), "cachedReadTokens": float64(2560),
+				"outputTokens": float64(56), "reasoningTokens": float64(35), "totalTokens": float64(tc.total),
+			}}}
+			usage := newGrokACPDialect().promptUsage(extractUsage(response), response.Meta)
+			if usage.InputTokens != tc.input || usage.ThoughtTokens != tc.thought ||
+				(usage.ReasoningOutputTokens != nil) != tc.detail {
+				t.Fatalf("usage = %+v", usage)
+			}
+			if sum := usage.InputTokens + usage.CachedReadTokens + usage.OutputTokens + usage.ThoughtTokens; sum != tc.total {
+				t.Fatalf("ledger total = %d, want %d", sum, tc.total)
+			}
+		})
 	}
 }
 

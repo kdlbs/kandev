@@ -673,6 +673,10 @@ func (a *Adapter) LoadSessionWithAdditionalDirectories(ctx context.Context, sess
 // replay. It is used for idle MCP reconfiguration when initialize advertised
 // sessionCapabilities.resume.
 func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServers []types.McpServer) error {
+	if err := a.lockSessionTransition(ctx); err != nil {
+		return err
+	}
+	defer a.sessionTransitionMu.Unlock()
 	a.configChangeMu.Lock()
 	defer a.configChangeMu.Unlock()
 	a.beginCatalogHandshake()
@@ -716,16 +720,10 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	}
 	a.emitAcceptedSessionServers(ctx, decisions, filteredServers)
 	initialModels, initialConfigOptions := a.initialSessionConfigState(resp.Meta, resp.ConfigOptions, resp.LegacyModels)
-	var settingsPolicy streams.SessionSettingsPolicy
-	retiredWatches := a.withNativeGenerationTransition(sessionID, func() {
-		clear(a.contextSamples)
-		clear(a.nativeGaugeMaxSize)
-		a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
-		a.configGeneration++
-		settingsPolicy = a.installResumedSessionSettingsLocked(resp, initialModels, initialConfigOptions)
-	})
+	retiredWatches, settingsPolicy := a.finishNativeSessionResume(sessionID, resp, initialModels, initialConfigOptions)
 	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents)
+	a.recordProviderSettlementStart(sessionID)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)
 	}
@@ -809,6 +807,28 @@ func (a *Adapter) emitResumedSessionSettings(sessionID string, resp acp.ResumeSe
 	} else if len(initialConfigOptions) > 0 {
 		a.emitSessionConfigOptionsState(sessionID, initialConfigOptions, settingsPolicy)
 	}
+}
+
+func (a *Adapter) finishNativeSessionResume(
+	sessionID string, resp acp.ResumeSessionResponse, initialModels *sessionModelState,
+	initialConfigOptions []streams.ConfigOption,
+) ([]AgentEvent, streams.SessionSettingsPolicy) {
+	a.openCodeChildDispatchMu.Lock()
+	defer a.openCodeChildDispatchMu.Unlock()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	var retired []AgentEvent
+	// Reattaching MCP on the bound OpenCode conversation keeps the same
+	// process, shell claims and child notification stream.
+	if a.agentID != openCodeAgentID || a.sessionID != sessionID || a.nativeGeneration == 0 {
+		retired = a.advanceNativeGenerationLocked(sessionID)
+	}
+	clear(a.contextSamples)
+	clear(a.nativeGaugeMaxSize)
+	a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
+	a.configGeneration++
+	return retired, a.installResumedSessionSettingsLocked(resp, initialModels, initialConfigOptions)
 }
 
 // ResetSession creates a new session on the existing connection, effectively resetting

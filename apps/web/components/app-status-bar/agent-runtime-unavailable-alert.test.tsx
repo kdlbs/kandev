@@ -90,37 +90,37 @@ function renderAlert() {
   );
 }
 
+beforeEach(() => {
+  restartCapability.value = {
+    status: "resolved",
+    capability: { supported: true, mode: "supervisor", adapter: "supervisor" },
+  };
+  restartController.value = {
+    phase: "idle",
+    errorMessage: null,
+    isRestarting: false,
+    start: vi.fn(),
+    dismiss: vi.fn(),
+  };
+  runtimeRecovery.value = {
+    canRetry: false,
+    error: null,
+    isAdmin: true,
+    isRecovering: false,
+    isRetrying: false,
+    retry: vi.fn(),
+  };
+});
+
+afterEach(cleanup);
+
 describe("AgentRuntimeUnavailableAlert", () => {
-  beforeEach(() => {
-    restartCapability.value = {
-      status: "resolved",
-      capability: { supported: true, mode: "supervisor", adapter: "supervisor" },
-    };
-    restartController.value = {
-      phase: "idle",
-      errorMessage: null,
-      isRestarting: false,
-      start: vi.fn(),
-      dismiss: vi.fn(),
-    };
-    runtimeRecovery.value = {
-      canRetry: false,
-      error: null,
-      isAdmin: true,
-      isRecovering: false,
-      isRetrying: false,
-      retry: vi.fn(),
-    };
-  });
-
-  afterEach(cleanup);
-
   it("renders one persistent alert with the supported restart flow", () => {
     renderAlert();
 
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(screen.getByText("Local agent runtime stopped")).toBeTruthy();
-    expect(screen.getByText(/saved data remains safe/i)).toBeTruthy();
+    expect(screen.getByText("Agents are stopped")).toBeTruthy();
+    expect(screen.getByText(/your work is saved/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: RESTART_BUTTON_LABEL })).toBeTruthy();
     expect(screen.getByTestId("retained-route-content")).toBeTruthy();
 
@@ -154,22 +154,29 @@ describe("AgentRuntimeUnavailableAlert", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("keeps the phone action at the touch-target size and stacks the content", () => {
-    renderAlert();
+  it.each([
+    ["failed", true, "Agents did not restart", /try again, or restart kandev\.$/i],
+    ["failed", false, "Agents did not restart", /from your terminal or service manager/i],
+    ["stale", true, "Agents are stopped", /status changed/i],
+  ] as const)(
+    "explains a %s retry when restart support is %s",
+    (error, supported, title, guidance) => {
+      runtimeRecovery.value.canRetry = true;
+      runtimeRecovery.value.error = error;
+      if (!supported) restartCapability.value = { status: "unavailable", capability: null };
+      renderAlert();
 
-    const alert = screen.getByRole("alert");
-    const action = screen.getByRole("button", { name: RESTART_BUTTON_LABEL });
-    expect(alert.className).toContain("min-w-0");
-    expect(action.className).toContain("h-11");
-    expect(action.className).toContain("w-full");
-    expect(action.className).toContain("sm:w-auto");
-  });
+      expect(screen.getByText(title)).toBeTruthy();
+      expect(screen.getByText(guidance)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+    },
+  );
 
   it("offers administrator retry and keeps restart as the secondary fallback", () => {
     runtimeRecovery.value.canRetry = true;
     renderAlert();
 
-    fireEvent.click(screen.getByRole("button", { name: "Retry agent runtime" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(runtimeRecovery.value.retry).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: RESTART_BUTTON_LABEL })).toBeTruthy();
   });
@@ -193,7 +200,7 @@ describe("AgentRuntimeUnavailableAlert", () => {
 
     const status = screen.getByRole("status");
     expect(status.getAttribute("aria-live")).toBe("polite");
-    expect(status.textContent).toContain("Recovering the local agent runtime");
+    expect(status.textContent).toContain("Restarting agents");
     expect(screen.getByTestId("agent-runtime-alert").querySelector("button")).toBeNull();
   });
 
@@ -201,7 +208,7 @@ describe("AgentRuntimeUnavailableAlert", () => {
     runtimeRecovery.value.isAdmin = false;
     renderAlert();
 
-    expect(screen.getByText(/workspace administrator/i)).toBeTruthy();
+    expect(screen.getByText(/workspace admin/i)).toBeTruthy();
     expect(screen.getByTestId("agent-runtime-alert").querySelector("button")).toBeNull();
   });
 });

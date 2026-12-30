@@ -115,17 +115,22 @@ function BackLink({
   href,
   label,
   isHome = href === "/",
+  isMobile = false,
 }: {
   href: string;
   label: string;
   isHome?: boolean;
+  isMobile?: boolean;
 }) {
   if (isHome) {
     return (
       <Link
         href={href}
         aria-label={label}
-        className="cursor-pointer text-muted-foreground hover:text-foreground transition-colors"
+        className={cn(
+          "cursor-pointer text-muted-foreground hover:text-foreground transition-colors",
+          isMobile && "flex size-11 shrink-0 items-center justify-center",
+        )}
       >
         <IconHome className="h-4 w-4" />
       </Link>
@@ -163,6 +168,7 @@ function TopbarBreadcrumb({
   crumbsCollapsed: boolean;
 }) {
   const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
   // The Home prefix is redundant on desktop, where the AppSidebar always shows
   // a Home nav item. Only render the back link when a page sets a non-root
   // backHref (e.g. a true ancestor route within a section).
@@ -171,7 +177,7 @@ function TopbarBreadcrumb({
   // phone users with no way back. "always" covers desktop states where the
   // sidebar swapped its Home row out (the settings tree takeover).
   const showHomeCrumb = !showBackLink && homeAffordance !== "none";
-  const homeCrumbClass = cn("shrink-0", homeAffordance === "phone" && "md:hidden");
+  const homeCrumbClass = cn("shrink-0", homeAffordance === "phone" && !isMobile && "hidden");
   return (
     <Breadcrumb className="relative z-10 min-w-0 select-none" aria-label={t("common:breadcrumb")}>
       <BreadcrumbList className="flex-nowrap text-sm">
@@ -191,7 +197,7 @@ function TopbarBreadcrumb({
               <BreadcrumbLink asChild>
                 {/* The crumb is icon-only, so this label is its accessible
                     name — same catalog key the nav manifest's Home row uses. */}
-                <BackLink href={homeHref} label={t("sidebar:home")} isHome />
+                <BackLink href={homeHref} label={t("sidebar:home")} isHome isMobile={isMobile} />
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator className={homeCrumbClass} />
@@ -275,13 +281,13 @@ function ParentCrumbs({
   const collapseAll = isMobile && parents.length > 1;
   const collapsed = collapseAll ? parents : parents.slice(0, -1);
   const lastParent = parents[parents.length - 1];
-  const expandedClass = forceCollapsed ? "hidden shrink-0" : "max-md:hidden shrink-0";
-  const collapsedClass = forceCollapsed ? "shrink-0" : "shrink-0 md:hidden";
+  const expandedClass = forceCollapsed || isMobile ? "hidden shrink-0" : "shrink-0";
+  const collapsedClass = forceCollapsed || isMobile ? "shrink-0" : "hidden shrink-0";
   return (
     <>
       {collapsed.flatMap((p) => [
         <BreadcrumbItem key={`${p.href ?? p.label}-item`} className={expandedClass}>
-          <ParentCrumbLabel crumb={p} />
+          <ParentCrumbLabel crumb={p} isMobile={isMobile} />
         </BreadcrumbItem>,
         <BreadcrumbSeparator key={`${p.href ?? p.label}-sep`} className={expandedClass} />,
       ])}
@@ -319,7 +325,7 @@ function ParentCrumbs({
       {!collapseAll && (
         <>
           <BreadcrumbItem key={`${lastParent.href ?? lastParent.label}-item`} className="shrink-0">
-            <ParentCrumbLabel crumb={lastParent} />
+            <ParentCrumbLabel crumb={lastParent} isMobile={isMobile} />
           </BreadcrumbItem>
           <BreadcrumbSeparator className="shrink-0" />
         </>
@@ -358,6 +364,7 @@ type TopbarGhostProps = {
   parents: ParentCrumb[] | undefined;
   title: string;
   subtitle?: string;
+  isMobile: boolean;
 };
 
 /**
@@ -373,6 +380,7 @@ function TopbarGhost({
   parents,
   title,
   subtitle,
+  isMobile,
 }: TopbarGhostProps) {
   const showBack = backHref !== "/" && !!backLabel;
   const chain = parents ?? [];
@@ -380,7 +388,10 @@ function TopbarGhost({
   const homeLead =
     !showBack && homeAffordance !== "none" ? (
       <span
-        className={cn("flex items-center gap-1.5", homeAffordance === "phone" && "md:hidden")}
+        className={cn(
+          "flex items-center gap-1.5",
+          homeAffordance === "phone" && !isMobile && "hidden",
+        )}
         data-testid="topbar-ghost-home"
       >
         <IconHome className="h-4 w-4 shrink-0" />
@@ -535,6 +546,30 @@ function TopbarRightZone({
   );
 }
 
+function TopbarLeadingZone({
+  leadZoneRef,
+  actionsClaimFreeWidth,
+  children,
+}: {
+  leadZoneRef: RefObject<HTMLDivElement | null>;
+  actionsClaimFreeWidth: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      ref={leadZoneRef}
+      className={cn(
+        "flex min-w-0 items-center gap-3",
+        // Only one zone can own the slack. When actions take it, this one
+        // sizes to its content instead of spreading across the empty middle.
+        actionsClaimFreeWidth ? "shrink" : "grow",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** Trailing "…" menu the designated overflow actions fold into under pressure. */
 function TopbarActionsOverflow({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -586,6 +621,7 @@ export const PageTopbar = forwardRef<HTMLElement, PageTopbarProps>(function Page
   },
   ref,
 ) {
+  const { isMobile } = useResponsiveBreakpoint();
   const leadZoneRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
   const rightZoneRef = useRef<HTMLDivElement>(null);
@@ -616,17 +652,10 @@ export const PageTopbar = forwardRef<HTMLElement, PageTopbarProps>(function Page
           parents={parents}
           title={title}
           subtitle={subtitle}
+          isMobile={isMobile}
         />
       )}
-      <div
-        ref={leadZoneRef}
-        className={cn(
-          "flex min-w-0 items-center gap-3",
-          // Only one zone can own the slack. When the actions take it, this one
-          // sizes to its content instead of spreading across the empty middle.
-          actionsClaimFreeWidth ? "shrink" : "grow",
-        )}
-      >
+      <TopbarLeadingZone leadZoneRef={leadZoneRef} actionsClaimFreeWidth={actionsClaimFreeWidth}>
         {leading}
         <TopbarBreadcrumb
           backHref={backHref}
@@ -645,7 +674,7 @@ export const PageTopbar = forwardRef<HTMLElement, PageTopbarProps>(function Page
             {leftActions}
           </div>
         )}
-      </div>
+      </TopbarLeadingZone>
       {center && <TopbarCenter center={center} centerClassName={centerClassName} />}
       <TopbarRightZone
         zoneRef={rightZoneRef}

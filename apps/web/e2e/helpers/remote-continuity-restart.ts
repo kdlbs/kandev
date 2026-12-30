@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "./phone-task-navigation";
 import { startContinuityProvider } from "./remote-continuity-agentctl";
 import { expect, type TestInfo } from "@playwright/test";
 import type { BackendContext } from "../fixtures/backend";
@@ -172,7 +173,7 @@ async function verifyCheckingDraftAndWake(ctx: RestartJourneyContext): Promise<v
   if (mobile) {
     await expectMobilePillIndicator(ctx, fixture.luna, "progress");
     await expectMobilePillIndicator(ctx, fixture.opus, null);
-    await ctx.page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(ctx.page);
     await expectMobileRowIndicator(ctx, fixture.luna, "progress");
     await expectMobileRowIndicator(ctx, fixture.opus, null);
     await ctx.page.getByTestId(`mobile-session-row-${fixture.luna.id}`).tap();
@@ -322,7 +323,7 @@ async function expectMobileRowIndicatorAfterOpen(
   fixture: ContinuityRestartFixture,
   indicator: "progress" | "attention",
 ): Promise<void> {
-  await ctx.page.getByTestId("mobile-sessions-pill").tap();
+  await openPhoneTaskContext(ctx.page);
   await expectMobileRowIndicator(ctx, fixture.luna, indicator);
   await expectMobileRowIndicator(ctx, fixture.opus, null);
   await ctx.page.getByTestId(`mobile-session-row-${fixture.luna.id}`).tap();
@@ -367,7 +368,7 @@ async function verifyRechecksAndRecovery(ctx: RestartJourneyContext): Promise<vo
   await expect(activeEditor(ctx)).toHaveText(OPUS_DRAFT);
   await expect(activeSubmit(ctx)).toBeEnabled();
   if (ctx.mobile) {
-    await ctx.page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(ctx.page);
     await expectMobileRowIndicator(ctx, fixture.luna, "attention");
     await expectMobileRowIndicator(ctx, fixture.opus, null);
     await captureSurface(

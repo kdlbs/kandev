@@ -4,7 +4,6 @@
 import {
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   memo,
@@ -73,11 +72,15 @@ import { PluginSlot } from "@/components/plugins/plugin-slot";
 import { TaskCreateDialogTaskCreatedContext } from "./task-create-dialog-task-created";
 import {
   composerIdentity,
-  composerInsertionText,
   useStablePluginComposerCapability,
 } from "@/lib/plugins/composer-capability";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
+import {
+  useCreationComposerDraft,
+  useTextareaDraftField,
+  type CreationComposerDraft,
+} from "@/components/creation-composer-draft";
 import { ChatInputPluginActions } from "@/components/task/chat/chat-input-plugin-actions";
 
 export { BranchSelector } from "./branch-selector";
@@ -451,6 +454,7 @@ type TaskFormInputsProps = {
   taskId?: string | null;
   workspaceId?: string | null;
   autoFocus?: boolean;
+  mobileWritingSpace?: boolean;
   initialDescription: string;
   onDescriptionChange: (hasContent: boolean) => void;
   onDescriptionValueChange?: (value: string) => void;
@@ -639,10 +643,7 @@ function useDescriptionInput({
   const [description, setDescription] = useState(initialDescription);
   const descriptionRef = useRef(initialDescription);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  // Caret offset to restore after a non-typed value mutation (e.g. a plugin
-  // transcript splice). Consumed inside useLayoutEffect so the cursor lands
-  // before the next paint and the user sees no jump.
-  const pendingCursorRef = useRef<number | null>(null);
+  const draftRevisionRef = useRef(0);
 
   const setDescriptionValue = useCallback(
     (newValue: string) => {
@@ -661,7 +662,10 @@ function useDescriptionInput({
     if (ref) {
       ref.current = {
         getValue: () => descriptionRef.current,
-        setValue: setDescriptionValue,
+        setValue: (value) => {
+          draftRevisionRef.current += 1;
+          setDescriptionValue(value);
+        },
         getAttachments: () => attachments,
         clearAttachments,
         resetAttachmentClaims,
@@ -682,16 +686,6 @@ function useDescriptionInput({
     textarea.style.height = `${textarea.scrollHeight}px`;
   }, [description]);
 
-  useLayoutEffect(() => {
-    const pos = pendingCursorRef.current;
-    if (pos === null) return;
-    pendingCursorRef.current = null;
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    textarea.focus();
-    textarea.setSelectionRange(pos, pos);
-  }, [description]);
-
   useEffect(() => {
     if (!autoFocus) return;
     const textarea = textareaRef.current;
@@ -700,30 +694,21 @@ function useDescriptionInput({
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
   }, [autoFocus]);
 
-  const insertAtCursor = useCallback(
-    (text: string) => {
-      // Read the synchronous ref, not the render snapshot: a plugin can
-      // insert twice (or insert then submit) inside one callback, before React
-      // has re-rendered with the first insertion.
-      const current = descriptionRef.current;
-      const textarea = textareaRef.current;
-      // A caret we set but have not applied yet outranks the DOM's: after a
-      // programmatic insertion the textarea still reports the pre-insert
-      // selection until the layout effect below runs, so a second insertion in
-      // the same callback would splice at the old offset.
-      const pending = pendingCursorRef.current;
-      const start = pending ?? textarea?.selectionStart ?? current.length;
-      const end = pending ?? textarea?.selectionEnd ?? current.length;
-      const insert = composerInsertionText(text, start > 0 ? current.charAt(start - 1) : "");
-      if (!insert) return;
-      const next = current.slice(0, start) + insert + current.slice(end);
-      pendingCursorRef.current = start + insert.length;
-      setDescriptionValue(next);
-    },
-    [setDescriptionValue],
-  );
+  const textareaField = useTextareaDraftField({
+    description,
+    descriptionRef,
+    textareaRef,
+    setDescriptionValue,
+  });
 
-  return { description, descriptionRef, textareaRef, setDescriptionValue, insertAtCursor };
+  return {
+    description,
+    descriptionRef,
+    draftRevisionRef,
+    textareaRef,
+    setDescriptionValue,
+    textareaField,
+  };
 }
 
 type FormInputsToolbarProps = {
@@ -839,7 +824,7 @@ function useCreationComposerPluginActions(args: {
   description: string;
   descriptionRef: React.RefObject<string>;
   focusComposer: () => boolean;
-  insertAtCursor: (text: string) => void;
+  draft: CreationComposerDraft;
   submit?: () => boolean | Promise<boolean>;
 }) {
   const { isMobile } = useResponsiveBreakpoint();
@@ -847,10 +832,8 @@ function useCreationComposerPluginActions(args: {
   const surface = getCreationComposerSurface(args);
   const composer = useStablePluginComposerCapability(
     {
-      insertText: (text) => {
-        args.insertAtCursor(text);
-        return true;
-      },
+      insertText: args.draft.insertText,
+      draft: args.draft,
       focus: args.focusComposer,
       // Gate on the synchronous ref for the same reason the chat composer
       // reads its editor: insert-then-submit in one callback happens before
@@ -991,6 +974,7 @@ type TaskDescriptionInputProps = {
   isSessionMode: boolean;
   autoFocus?: boolean;
   disabled?: boolean;
+  mobileWritingSpace?: boolean;
   onKeyDown: TaskFormInputsProps["onKeyDown"];
   onPaste: React.ClipboardEventHandler<HTMLElement>;
   handleChange: React.ChangeEventHandler<HTMLTextAreaElement>;
@@ -1010,6 +994,7 @@ function TaskDescriptionInput({
   isSessionMode,
   autoFocus,
   disabled,
+  mobileWritingSpace,
   onKeyDown,
   onPaste,
   handleChange,
@@ -1030,6 +1015,7 @@ function TaskDescriptionInput({
         placeholder={descriptionPlaceholder}
         autoFocus={autoFocus}
         disabled={disabled}
+        className={mobileWritingSpace ? "min-h-[50dvh] max-h-[60dvh] overflow-y-auto" : undefined}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
@@ -1047,7 +1033,13 @@ function TaskDescriptionInput({
       onPaste={onPaste}
       data-testid="task-description-input"
       rows={2}
-      className={`min-w-0 max-w-full field-sizing-fixed wrap-anywhere border-0 focus-visible:ring-0 focus-visible:ring-offset-0 ${isSessionMode ? "min-h-[120px] max-h-[240px] resize-none overflow-auto text-[13px]" : "min-h-[96px] max-h-[240px] resize-y overflow-auto text-[13px]"}`}
+      className={cn(
+        "min-w-0 max-w-full field-sizing-fixed wrap-anywhere border-0 focus-visible:ring-0 focus-visible:ring-offset-0",
+        isSessionMode
+          ? "min-h-[120px] max-h-[240px] resize-none overflow-auto text-[13px]"
+          : "min-h-[96px] max-h-[240px] resize-y overflow-auto text-[13px]",
+        mobileWritingSpace && "min-h-[50dvh] max-h-[50dvh] resize-none",
+      )}
       required={isSessionMode}
       disabled={disabled}
     />
@@ -1061,6 +1053,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
   isSessionMode,
   promptReferencesEnabled = false,
   autoFocus,
+  mobileWritingSpace,
   initialDescription,
   onDescriptionChange,
   onDescriptionValueChange,
@@ -1128,17 +1121,23 @@ export const TaskFormInputs = memo(function TaskFormInputs({
       ),
     [attachments, attachmentsMutable, handleRemoveAttachment, handleRetryAttachment],
   );
-  const { description, descriptionRef, textareaRef, setDescriptionValue, insertAtCursor } =
-    useDescriptionInput({
-      initialDescription,
-      autoFocus,
-      descriptionValueRef,
-      onDescriptionChange,
-      onDescriptionValueChange,
-      attachments,
-      clearAttachments,
-      resetAttachmentClaims,
-    });
+  const {
+    description,
+    descriptionRef,
+    draftRevisionRef,
+    textareaRef,
+    setDescriptionValue,
+    textareaField,
+  } = useDescriptionInput({
+    initialDescription,
+    autoFocus,
+    descriptionValueRef,
+    onDescriptionChange,
+    onDescriptionValueChange,
+    attachments,
+    clearAttachments,
+    resetAttachmentClaims,
+  });
   useEffect(() => {
     onAttachmentsChange?.(attachments);
   }, [attachments, onAttachmentsChange]);
@@ -1158,23 +1157,13 @@ export const TaskFormInputs = memo(function TaskFormInputs({
   const descriptionPlaceholder =
     placeholder ??
     (isSessionMode ? t("task:describeWhatYouWantTheAgent") : t("task:writeAPromptForTheAgent"));
-  const insertComposerText = useCallback(
-    (text: string) => {
-      if (!promptReferencesEnabled) {
-        insertAtCursor(text);
-        return;
-      }
-      const input = referenceInputRef.current;
-      if (!input) return;
-      const current = descriptionRef.current;
-      const start = input.getSelectionStart();
-      const end = input.getSelectionEnd();
-      const insert = composerInsertionText(text, start > 0 ? current.charAt(start - 1) : "");
-      if (!insert) return;
-      input.insertText(insert, start, end);
-    },
-    [descriptionRef, insertAtCursor, promptReferencesEnabled],
-  );
+  const composerDraft = useCreationComposerDraft({
+    promptReferencesEnabled: Boolean(promptReferencesEnabled),
+    referenceInputRef,
+    textareaField,
+    descriptionRef,
+    draftRevisionRef,
+  });
   const focusComposer = useCallback(() => {
     if (promptReferencesEnabled) {
       const input = referenceInputRef.current;
@@ -1203,7 +1192,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
     description,
     descriptionRef,
     focusComposer,
-    insertAtCursor: insertComposerText,
+    draft: composerDraft,
     submit: onComposerSubmit,
   });
   const launchPromptPreview =
@@ -1247,6 +1236,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
           descriptionPlaceholder={descriptionPlaceholder}
           isSessionMode={isSessionMode}
           autoFocus={autoFocus}
+          mobileWritingSpace={mobileWritingSpace}
           disabled={disabled}
           onKeyDown={onKeyDown}
           onPaste={handlePaste}

@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kandev/kandev/internal/common/taskdependencies"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/steptelemetry"
 	"github.com/kandev/kandev/internal/task/models"
@@ -532,6 +533,10 @@ type MoveTaskOptions struct {
 	// WorkflowChange opts this single-task move into source/version checks and
 	// atomically replaces the task's destination workflow agent overrides.
 	WorkflowChange *models.WorkflowChangeRequest
+	// StepAgentProfileID chooses (nonempty) or clears (empty) the destination
+	// step's task-only agent profile. Omitted keeps the saved choice.
+	StepAgentProfileID *string
+	stepChoicePlan     *workflowStepChoicePlan
 }
 
 // ExactTaskMoveOperation binds a move to the approved Host command and the
@@ -601,6 +606,21 @@ type workflowChangeAdmissionRepository interface {
 	) (bool, error)
 }
 
+type workflowStepChoiceAdmissionRepository interface {
+	UpdateTaskWithWorkflowStepChoiceAdmissionAndState(
+		context.Context,
+		*models.Task,
+		string,
+		string,
+		int,
+		*v1.TaskState,
+		bool,
+		string,
+		*completion.Admission,
+		*models.WorkflowStepChoiceEdit,
+	) (bool, error)
+}
+
 // workflowMoveConflictRepository is the same-step counterpart of
 // workflowMoveAdmissionWithStateRepository's expectedWorkflowID guard: when a
 // move does not change workflow step, updateMovedTask writes through plain
@@ -642,6 +662,10 @@ type metadataKeyRemoverRepository interface {
 
 type workflowQueuedTaskPromoter interface {
 	PromoteQueuedTaskIfWorkflowStepHasCapacity(ctx context.Context, task *models.Task, fromStepID, destinationStepID string, limit int) (bool, error)
+}
+
+type workflowDependencyAwareQueuedTaskPromoter interface {
+	PromoteQueuedTaskIfWorkflowStepHasCapacityAndDependenciesResolved(ctx context.Context, task *models.Task, fromStepID, destinationStepID string, limit int) (bool, error)
 }
 
 type workflowPullRepository interface {
@@ -730,6 +754,13 @@ func (s *Service) MoveTaskWithOptions(
 			return nil, err
 		}
 	}
+	if opts.StepAgentProfileID != nil {
+		plan, planErr := s.prepareWorkflowStepChoice(ctx, task, workflowID, targetStep, opts.WorkflowChange, *opts.StepAgentProfileID)
+		if planErr != nil {
+			return nil, planErr
+		}
+		opts.stepChoicePlan = plan
+	}
 
 	oldWorkflowID := task.WorkflowID
 	oldStepID := task.WorkflowStepID
@@ -775,15 +806,19 @@ func (s *Service) MoveTaskWithOptions(
 	if stepChanged && targetStep != nil && s.workflowMovePreflight != nil {
 		currentSession := s.resolvePrimaryOrActiveSession(ctx, id)
 		var preflightErr error
-		if opts.WorkflowChange != nil {
+		if opts.WorkflowChange != nil || opts.stepChoicePlan != nil {
 			preflight, ok := s.workflowMovePreflight.(WorkflowChangeMovePreflight)
 			if !ok {
-				return nil, fmt.Errorf("workflow change preflight does not accept candidate task state")
+				return nil, fmt.Errorf("workflow move preflight does not accept candidate task state")
 			}
 			candidate := *task
 			candidate.WorkflowID = workflowID
 			candidate.WorkflowStepID = workflowStepID
-			candidate.WorkflowAgentOverrides = candidateOverrides
+			if opts.WorkflowChange != nil {
+				candidate.WorkflowAgentOverrides = candidateOverrides
+			} else {
+				candidate.WorkflowAgentOverrides = opts.stepChoicePlan.CandidateOverrides
+			}
 			preflightErr = preflight.PreflightWorkflowStepChange(ctx, &candidate, currentSession, targetStep)
 		} else {
 			preflightErr = s.workflowMovePreflight.PreflightWorkflowStepMove(ctx, id, currentSession, targetStep)
@@ -1105,6 +1140,13 @@ func (s *Service) ReconcileVacatedStep(ctx context.Context, vacatedStepID string
 }
 
 func (s *Service) pullNextTaskOnVacate(ctx context.Context, vacatedStepID, excludeTaskID string) {
+	pull := &queuedPull{skipped: map[string]struct{}{excludeTaskID: {}}}
+	if err := s.runQueuedPull(ctx, vacatedStepID, pull); err != nil {
+		s.logger.Warn("cannot reconcile queued task", zap.String("step_id", vacatedStepID), zap.Error(err))
+	}
+}
+
+func (s *Service) runQueuedPull(ctx context.Context, vacatedStepID string, pull *queuedPull) error {
 	// A queue/WIP reconciliation is always wip_pull, unconditionally
 	// overriding whatever trigger the caller that vacated the step declared
 	// — the vacating move and the resulting pull are two distinct ledger
@@ -1114,85 +1156,97 @@ func (s *Service) pullNextTaskOnVacate(ctx context.Context, vacatedStepID, exclu
 		Trigger:   steptelemetry.TriggerWIPPull,
 		ActorKind: steptelemetry.ActorSystem,
 	})
-	vacatedStep := s.reconcilableStep(ctx, vacatedStepID)
-	if vacatedStep == nil {
-		return
+	step, err := s.reconcilableStep(ctx, vacatedStepID)
+	if err != nil || step == nil {
+		return err
 	}
-	occupants, ok := s.currentAdmittedOccupants(ctx, vacatedStep.ID)
-	if !ok || (vacatedStep.WIPLimit > 0 && occupants >= vacatedStep.WIPLimit) {
-		return
-	}
-	skipped := map[string]struct{}{excludeTaskID: {}}
-	for vacatedStep.WIPLimit <= 0 || occupants < vacatedStep.WIPLimit {
-		pulled := s.promoteNextQueuedTask(ctx, vacatedStep, occupants, skipped)
-		if !pulled {
-			return
-		}
-		occupants++
-	}
-}
-
-func (s *Service) reconcilableStep(ctx context.Context, vacatedStepID string) *wfmodels.WorkflowStep {
-	if s.workflowStepGetter == nil || vacatedStepID == "" {
-		return nil
-	}
-	vacatedStep, err := s.workflowStepGetter.GetStep(ctx, vacatedStepID)
-	if err != nil || vacatedStep == nil {
-		return nil
-	}
-	return vacatedStep
-}
-
-func (s *Service) currentAdmittedOccupants(ctx context.Context, stepID string) (int, bool) {
-	limitsRepo, ok := s.tasks.(workflowAdmittedCountRepository)
-	if !ok {
-		fallback, fallbackOK := s.tasks.(workflowMoveLimitsRepository)
-		if !fallbackOK {
-			s.logger.Warn("cannot reconcile queued task: WIP count repository unavailable", zap.String("step_id", stepID))
-			return 0, false
-		}
-		occupants, err := fallback.CountTasksByWorkflowStepExcludingTask(ctx, stepID, "")
-		if err != nil {
-			s.logger.Warn("cannot reconcile queued task: failed to count step", zap.String("step_id", stepID), zap.Error(err))
-			return 0, false
-		}
-		return occupants, true
-	}
-	occupants, err := limitsRepo.CountAdmittedTasksByWorkflowStep(ctx, stepID)
+	occupants, err := s.currentAdmittedOccupants(ctx, step.ID)
 	if err != nil {
-		s.logger.Warn("cannot reconcile queued task: failed to count step",
-			zap.String("step_id", stepID), zap.Error(err))
-		return 0, false
+		return err
 	}
-	return occupants, true
+	if step.WIPLimit > 0 && occupants >= step.WIPLimit {
+		return nil
+	}
+	pull.step = step
+	pull.requireDependenciesResolved = pull.requireDependenciesResolved || step.WIPLimit > 0
+	if pull.requireDependenciesResolved {
+		blocked, err := s.ListBlockedPullCandidates(ctx, step)
+		if err != nil {
+			return fmt.Errorf("read dependencies: %w", err)
+		}
+		for _, taskID := range blocked {
+			pull.skipped[taskID] = struct{}{}
+		}
+	}
+	for pull.position = occupants; step.WIPLimit <= 0 || pull.position < step.WIPLimit; pull.position++ {
+		if !s.promoteNextQueuedTask(ctx, pull) {
+			break
+		}
+	}
+	return pull.err
 }
 
-func (s *Service) promoteNextQueuedTask(ctx context.Context, targetStep *wfmodels.WorkflowStep, position int, skipped map[string]struct{}) bool {
-	candidate, err := s.nextQueuedCandidate(ctx, targetStep, skipped)
-	if err != nil || candidate == nil {
+// reconcilableStep loads a step. It returns nil without an error when the step
+// does not exist, because a retry cannot help.
+func (s *Service) reconcilableStep(ctx context.Context, stepID string) (*wfmodels.WorkflowStep, error) {
+	if s.workflowStepGetter == nil || stepID == "" {
+		return nil, nil
+	}
+	step, err := s.workflowStepGetter.GetStep(ctx, stepID)
+	if errors.Is(err, wfmodels.ErrWorkflowStepNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load workflow step %s: %w", stepID, err)
+	}
+	return step, nil
+}
+
+func (s *Service) currentAdmittedOccupants(ctx context.Context, stepID string) (int, error) {
+	if limitsRepo, ok := s.tasks.(workflowAdmittedCountRepository); ok {
+		return limitsRepo.CountAdmittedTasksByWorkflowStep(ctx, stepID)
+	}
+	if fallback, ok := s.tasks.(workflowMoveLimitsRepository); ok {
+		return fallback.CountTasksByWorkflowStepExcludingTask(ctx, stepID, "")
+	}
+	return 0, errors.New("WIP count repository unavailable")
+}
+
+func (s *Service) promoteNextQueuedTask(ctx context.Context, pull *queuedPull) bool {
+	targetStep := pull.step
+	candidate, err := s.nextQueuedCandidate(ctx, targetStep, pull.skipped)
+	if err != nil {
+		return pull.stop(fmt.Errorf("select queued candidate: %w", err))
+	}
+	if candidate == nil {
 		return false
 	}
 	fromStepID := candidate.WorkflowStepID
 	oldWorkflowID := candidate.WorkflowID
 	promotionSessionID := ""
 	if fromStepID != targetStep.ID {
-		promotionSession, blocked := s.feederCandidateSession(ctx, candidate.ID)
-		if blocked {
-			skipped[candidate.ID] = struct{}{}
-			return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
+		stay, err := s.feederStartIntentMustStayInPlace(ctx, candidate)
+		if err != nil || stay {
+			pull.skip(candidate.ID, err)
+			return s.promoteNextQueuedTask(ctx, pull)
+		}
+		promotionSession, blocked, err := s.feederCandidateSession(ctx, candidate.ID)
+		if err != nil || blocked {
+			pull.skip(candidate.ID, err)
+			return s.promoteNextQueuedTask(ctx, pull)
 		}
 		if promotionSession != nil {
 			promotionSessionID = promotionSession.ID
 		}
 	}
 	if moveLifecyclePending(candidate) {
-		skipped[candidate.ID] = struct{}{}
-		return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
+		pull.skip(candidate.ID, nil)
+		return s.promoteNextQueuedTask(ctx, pull)
 	}
 	if candidate.WorkflowStepID == targetStep.ID {
-		return s.promoteSameStepQueuedTask(ctx, candidate, fromStepID, targetStep, position, skipped)
+		return s.promoteSameStepQueuedTask(ctx, pull, candidate, fromStepID)
 	}
-	return s.promoteFeederQueuedTask(ctx, candidate, fromStepID, oldWorkflowID, targetStep, position, skipped, promotionSessionID)
+	return s.promoteFeederQueuedTask(ctx, pull, candidate, fromStepID, oldWorkflowID, promotionSessionID)
 }
 
 func queuedMoveExitPending(task *models.Task) bool {
@@ -1222,7 +1276,8 @@ func moveLifecyclePending(task *models.Task) bool {
 	return queuedMoveExitPending(task) || manualMoveLifecyclePending(task)
 }
 
-func (s *Service) promoteSameStepQueuedTask(ctx context.Context, candidate *models.Task, fromStepID string, targetStep *wfmodels.WorkflowStep, position int, skipped map[string]struct{}) bool {
+func (s *Service) promoteSameStepQueuedTask(ctx context.Context, pull *queuedPull, candidate *models.Task, fromStepID string) bool {
+	targetStep := pull.step
 	oldState := candidate.State
 	if candidate.Metadata == nil {
 		candidate.Metadata = make(map[string]interface{})
@@ -1230,31 +1285,24 @@ func (s *Service) promoteSameStepQueuedTask(ctx context.Context, candidate *mode
 	candidate.WIPAdmitted = true
 	candidate.QueuedForStepID = ""
 	candidate.QueuedAt = nil
-	candidate.Position = position
+	candidate.Position = pull.position
 	candidate.Metadata[models.MetaKeyQueuePromotionPending] = map[string]interface{}{
 		"from_step_id": fromStepID,
 	}
 	if err := s.syncTaskStateForQueuePromotion(ctx, candidate, targetStep); err != nil {
 		s.logger.Warn("failed to prepare same-step queued promotion", zap.String("task_id", candidate.ID), zap.Error(err))
-		skipped[candidate.ID] = struct{}{}
-		return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
+		pull.skip(candidate.ID, err)
+		return s.promoteNextQueuedTask(ctx, pull)
 	}
-	supported, claimed, err := promoteQueuedTaskAtomically(ctx, s.tasks, candidate, fromStepID, targetStep.ID, targetStep.WIPLimit)
-	if supported {
-		return s.finishAtomicQueuedPromotion(ctx, candidate, targetStep, position, skipped, claimed, err, oldState)
-	} else if admissionRepo, ok := s.tasks.(workflowMoveAdmissionRepository); ok {
-		claimed, err := admissionRepo.UpdateTaskWithWorkflowStepAdmission(ctx, candidate, fromStepID, targetStep.ID, targetStep.WIPLimit)
-		if err != nil {
-			s.logger.Warn("failed to promote same-step queued task", zap.String("task_id", candidate.ID), zap.Error(err))
-			skipped[candidate.ID] = struct{}{}
-			return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
-		}
-		if !claimed {
-			skipped[candidate.ID] = struct{}{}
-			return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
-		}
-	} else if err := s.tasks.UpdateTask(ctx, candidate); err != nil {
+	switch s.claimQueuedCandidate(ctx, pull, candidate, fromStepID) {
+	case queuedClaimStopped:
 		return false
+	case queuedClaimSkipped:
+		return s.promoteNextQueuedTask(ctx, pull)
+	case queuedClaimUnsupported:
+		if err := s.tasks.UpdateTask(ctx, candidate); err != nil {
+			return pull.stop(fmt.Errorf("promote task %s: %w", candidate.ID, err))
+		}
 	}
 	s.publishTaskEvent(ctx, events.TaskUpdated, candidate, nil)
 	if oldState != candidate.State {
@@ -1264,24 +1312,15 @@ func (s *Service) promoteSameStepQueuedTask(ctx context.Context, candidate *mode
 	return true
 }
 
-func (s *Service) finishAtomicQueuedPromotion(ctx context.Context, candidate *models.Task, targetStep *wfmodels.WorkflowStep, position int, skipped map[string]struct{}, claimed bool, err error, oldState v1.TaskState) bool {
-	if err != nil {
-		s.logger.Warn("failed to promote same-step queued task", zap.String("task_id", candidate.ID), zap.Error(err))
-		return false
+func promoteQueuedTaskAtomically(ctx context.Context, tasks interface{}, task *models.Task, fromStepID, destinationStepID string, limit int, requireDependenciesResolved bool) (bool, bool, error) {
+	if requireDependenciesResolved {
+		if promoter, ok := tasks.(workflowDependencyAwareQueuedTaskPromoter); ok {
+			unlock := taskdependencies.AcquireMutationLock()
+			defer unlock()
+			claimed, err := promoter.PromoteQueuedTaskIfWorkflowStepHasCapacityAndDependenciesResolved(ctx, task, fromStepID, destinationStepID, limit)
+			return true, claimed, err
+		}
 	}
-	if !claimed {
-		skipped[candidate.ID] = struct{}{}
-		return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
-	}
-	s.publishTaskEvent(ctx, events.TaskUpdated, candidate, nil)
-	if oldState != candidate.State {
-		s.publishTaskEvent(ctx, events.TaskStateChanged, candidate, &oldState)
-	}
-	s.publishTaskEvent(ctx, events.TaskQueuePromoted, candidate, nil)
-	return true
-}
-
-func promoteQueuedTaskAtomically(ctx context.Context, tasks interface{}, task *models.Task, fromStepID, destinationStepID string, limit int) (bool, bool, error) {
 	promoter, ok := tasks.(workflowQueuedTaskPromoter)
 	if !ok {
 		return false, false, nil
@@ -1290,7 +1329,8 @@ func promoteQueuedTaskAtomically(ctx context.Context, tasks interface{}, task *m
 	return true, claimed, err
 }
 
-func (s *Service) promoteFeederQueuedTask(ctx context.Context, candidate *models.Task, fromStepID, oldWorkflowID string, targetStep *wfmodels.WorkflowStep, position int, skipped map[string]struct{}, sessionID string) bool {
+func (s *Service) promoteFeederQueuedTask(ctx context.Context, pull *queuedPull, candidate *models.Task, fromStepID, oldWorkflowID, sessionID string) bool {
+	targetStep := pull.step
 	oldState := candidate.State
 	if candidate.Metadata == nil {
 		candidate.Metadata = make(map[string]interface{})
@@ -1301,42 +1341,20 @@ func (s *Service) promoteFeederQueuedTask(ctx context.Context, candidate *models
 	candidate.Metadata[models.MetaKeyQueuePromotionPending] = map[string]interface{}{
 		"from_step_id": fromStepID,
 	}
-	candidate.Position = position
+	candidate.Position = pull.position
 	candidate.WorkflowID = targetStep.WorkflowID
 	candidate.WorkflowStepID = targetStep.ID
 	if err := s.syncTaskStateForQueuePromotion(ctx, candidate, targetStep); err != nil {
 		s.logger.Warn("failed to prepare feeder queued promotion", zap.String("task_id", candidate.ID), zap.Error(err))
-		skipped[candidate.ID] = struct{}{}
-		return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
+		pull.skip(candidate.ID, err)
+		return s.promoteNextQueuedTask(ctx, pull)
 	}
-	if promoter, ok := s.tasks.(workflowQueuedTaskPromoter); ok {
-		claimed, err := promoter.PromoteQueuedTaskIfWorkflowStepHasCapacity(ctx, candidate, fromStepID, targetStep.ID, targetStep.WIPLimit)
-		if err != nil {
-			s.logger.Warn("failed to promote feeder queued task", zap.String("task_id", candidate.ID), zap.Error(err))
-			return false
-		}
-		if !claimed {
-			skipped[candidate.ID] = struct{}{}
-			return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
-		}
-		s.publishTaskEvent(ctx, events.TaskUpdated, candidate, nil, oldWorkflowID)
-		if oldState != candidate.State {
-			s.publishTaskEvent(ctx, events.TaskStateChanged, candidate, &oldState)
-		}
-		s.recordQueuedPromotion(ctx, candidate.ID, fromStepID, targetStep.ID)
-		s.publishTaskMovedEvent(ctx, candidate, oldWorkflowID, fromStepID, targetStep.ID, sessionID, "", oldState)
-		return true
-	} else if admissionRepo, ok := s.tasks.(workflowMoveAdmissionRepository); ok {
-		claimed, err := admissionRepo.UpdateTaskWithWorkflowStepAdmission(ctx, candidate, fromStepID, targetStep.ID, targetStep.WIPLimit)
-		if err != nil {
-			s.logger.Warn("failed to promote feeder queued task", zap.String("task_id", candidate.ID), zap.Error(err))
-			skipped[candidate.ID] = struct{}{}
-			return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
-		}
-		if !claimed {
-			skipped[candidate.ID] = struct{}{}
-			return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
-		}
+	switch s.claimQueuedCandidate(ctx, pull, candidate, fromStepID) {
+	case queuedClaimStopped:
+		return false
+	case queuedClaimSkipped:
+		return s.promoteNextQueuedTask(ctx, pull)
+	case queuedClaimAdmitted:
 		s.publishTaskEvent(ctx, events.TaskUpdated, candidate, nil, oldWorkflowID)
 		if oldState != candidate.State {
 			s.publishTaskEvent(ctx, events.TaskStateChanged, candidate, &oldState)
@@ -1358,10 +1376,10 @@ func (s *Service) promoteFeederQueuedTask(ctx context.Context, candidate *models
 	// they cannot see is the worse outcome, and the atomic promoter above (which
 	// the SQLite repository implements, so it is the only path production takes)
 	// does not go through a guarded method at all.
-	if _, err := s.MoveTaskWithOptions(ctx, candidate.ID, targetStep.WorkflowID, targetStep.ID, position, MoveTaskOptions{PreserveDeferredLaunch: true}); err != nil {
-		skipped[candidate.ID] = struct{}{}
+	if _, err := s.MoveTaskWithOptions(ctx, candidate.ID, targetStep.WorkflowID, targetStep.ID, pull.position, MoveTaskOptions{PreserveDeferredLaunch: true}); err != nil {
+		pull.skip(candidate.ID, err)
 		s.logger.Warn("skipping queued task that could not be promoted", zap.String("task_id", candidate.ID), zap.String("to_step_id", targetStep.ID), zap.Error(err))
-		return s.promoteNextQueuedTask(ctx, targetStep, position, skipped)
+		return s.promoteNextQueuedTask(ctx, pull)
 	}
 	return true
 }
@@ -1386,11 +1404,11 @@ func (s *Service) recordQueuedPromotion(ctx context.Context, taskID, fromStepID,
 	}
 }
 
-func (s *Service) feederCandidateSession(ctx context.Context, taskID string) (*models.TaskSession, bool) {
+func (s *Service) feederCandidateSession(ctx context.Context, taskID string) (*models.TaskSession, bool, error) {
 	sessions, err := s.sessions.ListTaskSessions(ctx, taskID)
 	if err != nil {
 		s.logger.Warn("skipping feeder task after active session lookup failed", zap.String("task_id", taskID), zap.Error(err))
-		return nil, true
+		return nil, true, err
 	}
 	var primary, fallback *models.TaskSession
 	for _, session := range sessions {
@@ -1398,7 +1416,7 @@ func (s *Service) feederCandidateSession(ctx context.Context, taskID string) (*m
 			continue
 		}
 		if isSessionMoveBlocked(session.State) {
-			return nil, true
+			return nil, true, nil
 		}
 		if !isSessionActive(session.State) {
 			continue
@@ -1411,9 +1429,9 @@ func (s *Service) feederCandidateSession(ctx context.Context, taskID string) (*m
 		}
 	}
 	if primary != nil {
-		return primary, false
+		return primary, false, nil
 	}
-	return fallback, false
+	return fallback, false, nil
 }
 
 func (s *Service) nextQueuedCandidate(ctx context.Context, targetStep *wfmodels.WorkflowStep, skipped map[string]struct{}) (*models.Task, error) {
@@ -1663,16 +1681,26 @@ func (s *Service) updateMovedTaskCrossStep(
 			admittedState, true, workflowChangeGuard(opts.WorkflowChange), completionAdmission,
 		)
 	}
+	expectedWorkflowID := ""
+	if opts.ExpectedWorkflowID != nil {
+		expectedWorkflowID = *opts.ExpectedWorkflowID
+	}
+	if opts.stepChoicePlan != nil {
+		choiceRepo, ok := s.tasks.(workflowStepChoiceAdmissionRepository)
+		if !ok {
+			return false, fmt.Errorf("workflow step choice admission repository unavailable for step %s", targetStep.ID)
+		}
+		return choiceRepo.UpdateTaskWithWorkflowStepChoiceAdmissionAndState(
+			ctx, task, oldStepID, targetStep.ID, targetStep.WIPLimit,
+			admittedState, true, expectedWorkflowID, completionAdmission, opts.stepChoicePlan.Edit,
+		)
+	}
 	if opts.ExpectedStepID != "" {
 		return s.updateMovedTaskAtStep(ctx, task, targetStep, admittedState, opts, completionAdmission)
 	}
 	admissionRepo, ok := s.tasks.(workflowMoveAdmissionRepository)
 	if !ok {
 		return false, fmt.Errorf("workflow step admission repository unavailable for step %s", targetStep.ID)
-	}
-	expectedWorkflowID := ""
-	if opts.ExpectedWorkflowID != nil {
-		expectedWorkflowID = *opts.ExpectedWorkflowID
 	}
 	if admissionWithState, ok := s.tasks.(workflowMoveAdmissionWithStateRepository); ok {
 		if completionAdmission != nil {
@@ -1815,12 +1843,26 @@ func moveFocusDisposition(task *models.Task, step *wfmodels.WorkflowStep, entryO
 
 func (s *Service) resolvePrimaryOrActiveSessionWithEvidence(ctx context.Context, taskID string) (*models.TaskSession, bool) {
 	primary, primaryErr := s.sessions.GetPrimarySessionByTaskID(ctx, taskID)
-	if primary != nil && isSessionActive(primary.State) {
+	if primary != nil && !primary.IsAdHoc() && isSessionActive(primary.State) {
 		return primary, false
 	}
 	active, err := s.sessions.GetActiveTaskSessionByTaskID(ctx, taskID)
 	if err != nil && !errors.Is(err, models.ErrTaskSessionNotFound) {
 		return nil, false
+	}
+	if active.IsAdHoc() || primary.IsAdHoc() {
+		task, loadErr := s.tasks.GetTask(ctx, taskID)
+		if loadErr != nil || task == nil {
+			return nil, false
+		}
+		sessions, listErr := s.sessions.ListTaskSessions(ctx, taskID)
+		if listErr != nil {
+			return nil, false
+		}
+		active, err = models.WorkflowRecipient(ctx, task, task.WorkflowStepID, sessions, s.sessions)
+		if err != nil {
+			return nil, false
+		}
 	}
 	return active, active == nil &&
 		(primaryErr == nil || errors.Is(primaryErr, taskrepo.ErrNoPrimarySession))

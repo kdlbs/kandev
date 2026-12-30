@@ -71,15 +71,15 @@ Additional spawns preserve the workflow's existing source-session binding, inclu
 
 Delivery behaviour depends on the target session's state at the moment of the call:
 
-| Target session state | What happens | Return value |
-|---|---|---|
-| Running or starting | Message is queued; delivered when the current turn ends | `"queued"` |
-| Running or starting, direct parent uses `delivery_mode="interrupt"` | Kandev queues the message, then tries to interrupt the current turn and deliver it immediately | `"sent"` if interrupted and delivered immediately; otherwise `"queued"` |
-| Waiting on a live clarification, default or queued delivery | Message waits behind the question and is delivered after its turn finishes or the question detaches | `"queued"` |
-| Idle with no live clarification (waiting for input, or turn just finished) | Message starts a new turn immediately | `"sent"` |
-| Waiting for input while restart recovery is still reconciling the runtime | Message is accepted into the session queue; delivered after recovery resolves under the normal queue policy | `"queued"` |
-| Created (agent not yet started) | Agent is started with this message as its first prompt | `"started"` |
-| Failed or cancelled | Error is returned | N/A |
+| Target session state                                                       | What happens                                                                                                | Return value                                                            |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Running or starting                                                        | Message is queued; delivered when the current turn ends                                                     | `"queued"`                                                              |
+| Running or starting, direct parent uses `delivery_mode="interrupt"`        | Kandev queues the message, then tries to interrupt the current turn and deliver it immediately              | `"sent"` if interrupted and delivered immediately; otherwise `"queued"` |
+| Waiting on a live clarification, default or queued delivery                | Message waits behind the question and is delivered after its turn finishes or the question detaches         | `"queued"`                                                              |
+| Idle with no live clarification (waiting for input, or turn just finished) | Message starts a new turn immediately                                                                       | `"sent"`                                                                |
+| Waiting for input while restart recovery is still reconciling the runtime  | Message is accepted into the session queue; delivered after recovery resolves under the normal queue policy | `"queued"`                                                              |
+| Created (agent not yet started)                                            | Agent is started with this message as its first prompt                                                      | `"started"`                                                             |
+| Failed or cancelled                                                        | Error is returned                                                                                           | N/A                                                                     |
 
 The `queued` outcome is normal and correct. It does not mean the message was dropped; it means the receiving agent will process it on its very next turn. When a `queued` response includes `queue_paused: true`, the target session's Auto-run was OFF when Kandev read the queue snapshot. The user can resume the queue at any time after that; absence of `queue_paused` means unknown or not paused, not proof that Auto-run is ON. Design your messages to be self-contained so that a small delay between delivery and processing does not matter.
 
@@ -130,13 +130,13 @@ After a timeout or lost response, call
 It reads the sending session's retained operation and delivers nothing.
 Use `operation_state` and `failure_code` to interpret the result.
 
-| Result | Meaning and next action |
-| --- | --- |
-| `pending` | The first attempt may still commit. Wait and read again. |
-| `committed` | Dispatch was accepted as `sent`, `queued`, or `started`. Do not resend; a queued receipt does not prove a provider reply. |
-| `failed/dispatch_rejected` | Definite rejection. `retry_safe=true` permits a fresh operation ID. |
-| `failed/outcome_unknown` | The delivery outcome remains unknown. Do not resend. |
-| `claimed=false` | No retained record exists. Bounded retention means this does not prove no historical delivery; `retry_safe=false`. |
+| Result                     | Meaning and next action                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `pending`                  | The first attempt may still commit. Wait and read again.                                                                  |
+| `committed`                | Dispatch was accepted as `sent`, `queued`, or `started`. Do not resend; a queued receipt does not prove a provider reply. |
+| `failed/dispatch_rejected` | Definite rejection. `retry_safe=true` permits a fresh operation ID.                                                       |
+| `failed/outcome_unknown`   | The delivery outcome remains unknown. Do not resend.                                                                      |
+| `claimed=false`            | No retained record exists. Bounded retention means this does not prove no historical delivery; `retry_safe=false`.        |
 
 A replay with the same retained ID returns its recorded outcome without another
 message, queue entry, turn, or interrupt. Different target task, prompt, delivery
@@ -157,7 +157,11 @@ critical decision, it calls `ask_parent_question_kandev`:
 ```json
 {
   "questions": [
-    {"id": "database", "prompt": "Which database should I use?", "options": ["SQLite", "Postgres"]}
+    {
+      "id": "database",
+      "prompt": "Which database should I use?",
+      "options": ["SQLite", "Postgres"]
+    }
   ],
   "context": "The migration needs a database choice before implementation."
 }
@@ -226,15 +230,17 @@ execution:
   "layout": {
     "selected_option": "q1_opt1",
     "selected_label": "Approve",
-    "attachments": [{
-      "attachment_id": "opaque-id",
-      "type": "image",
-      "name": "screenshot.png",
-      "mime_type": "image/png",
-      "size_bytes": 123,
-      "delivery_mode": "path",
-      "path": "/workspace/.kandev/attachments/<session>/screenshot.png"
-    }]
+    "attachments": [
+      {
+        "attachment_id": "opaque-id",
+        "type": "image",
+        "name": "screenshot.png",
+        "mime_type": "image/png",
+        "size_bytes": 123,
+        "delivery_mode": "path",
+        "path": "/workspace/.kandev/attachments/<session>/screenshot.png"
+      }
+    ]
   }
 }
 ```
@@ -309,19 +315,31 @@ For example, pass this payload to `ask_user_question_kandev`:
     {
       "id": "layout",
       "prompt": "Approve this layout?",
-      "images": [{"id": "screen", "path": "design/screen.png", "alt": "Proposed account page"}],
+      "images": [
+        {
+          "id": "screen",
+          "path": "design/screen.png",
+          "alt": "Proposed account page"
+        }
+      ],
       "options": [
-        {"label": "Approve", "description": "Keep this layout"},
-        {"label": "Revise", "description": "Change the layout"}
+        { "label": "Approve", "description": "Keep this layout" },
+        { "label": "Revise", "description": "Change the layout" }
       ]
     },
     {
       "id": "copy",
       "prompt": "Does the heading need a change?",
-      "images": [{"id": "screen", "path": "design/screen.png", "alt": "Proposed account page"}],
+      "images": [
+        {
+          "id": "screen",
+          "path": "design/screen.png",
+          "alt": "Proposed account page"
+        }
+      ],
       "options": [
-        {"label": "Keep", "description": "Keep this heading"},
-        {"label": "Shorten", "description": "Use fewer words"}
+        { "label": "Keep", "description": "Keep this heading" },
+        { "label": "Shorten", "description": "Use fewer words" }
       ]
     }
   ]
@@ -362,22 +380,36 @@ control opens inspection without selecting, advancing, or submitting an answer.
 
 ```json
 {
-  "questions": [{
-    "id": "layout",
-    "prompt": "Which layout do you prefer?",
-    "options": [
-      {
-        "label": "Wide layout",
-        "description": "Arrange the cards side by side",
-        "images": [{"id": "wide", "path": "design/wide.png", "alt": "Cards arranged side by side"}]
-      },
-      {
-        "label": "Compact layout",
-        "description": "Arrange the cards in one column",
-        "images": [{"id": "compact", "path": "design/compact.png", "alt": "Cards arranged in one column"}]
-      }
-    ]
-  }]
+  "questions": [
+    {
+      "id": "layout",
+      "prompt": "Which layout do you prefer?",
+      "options": [
+        {
+          "label": "Wide layout",
+          "description": "Arrange the cards side by side",
+          "images": [
+            {
+              "id": "wide",
+              "path": "design/wide.png",
+              "alt": "Cards arranged side by side"
+            }
+          ]
+        },
+        {
+          "label": "Compact layout",
+          "description": "Arrange the cards in one column",
+          "images": [
+            {
+              "id": "compact",
+              "path": "design/compact.png",
+              "alt": "Cards arranged in one column"
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }
 ```
 
@@ -411,19 +443,39 @@ still pick two of them to compare. Parent questions do not accept `image_groups`
   "id": "screens",
   "prompt": "Approve the settings change and the two new screens?",
   "images": [
-    {"id": "before", "path": "shots/settings-before.png", "alt": "Settings before", "label": "before"},
-    {"id": "after", "path": "shots/settings-after.png", "alt": "Settings after", "label": "after"},
-    {"id": "billing", "path": "shots/billing.png", "alt": "New billing screen", "label": "billing"},
-    {"id": "invoices", "path": "shots/invoices.png", "alt": "New invoices screen", "label": "invoices"}
+    {
+      "id": "before",
+      "path": "shots/settings-before.png",
+      "alt": "Settings before",
+      "label": "before"
+    },
+    {
+      "id": "after",
+      "path": "shots/settings-after.png",
+      "alt": "Settings after",
+      "label": "after"
+    },
+    {
+      "id": "billing",
+      "path": "shots/billing.png",
+      "alt": "New billing screen",
+      "label": "billing"
+    },
+    {
+      "id": "invoices",
+      "path": "shots/invoices.png",
+      "alt": "New invoices screen",
+      "label": "invoices"
+    }
   ],
   "image_groups": [
-    {"kind": "pair", "image_ids": ["before", "after"]},
-    {"kind": "single", "image_ids": ["billing"]},
-    {"kind": "single", "image_ids": ["invoices"]}
+    { "kind": "pair", "image_ids": ["before", "after"] },
+    { "kind": "single", "image_ids": ["billing"] },
+    { "kind": "single", "image_ids": ["invoices"] }
   ],
   "options": [
-    {"label": "Approve", "description": "Ship all three"},
-    {"label": "Revise", "description": "Request changes"}
+    { "label": "Approve", "description": "Ship all three" },
+    { "label": "Revise", "description": "Request changes" }
   ]
 }
 ```
@@ -592,10 +644,10 @@ Task B processes each incoming message as a normal turn. When it receives Agent 
 
 Kandev normalizes the object, omits empty optional strings, and validates the destination with its options.
 
-| Option | Effect |
-| --- | --- |
-| `reset_context` | Adds a reset. It cannot remove a reset required by the destination step. |
-| `instructions` | Adds one instruction block after the normal destination prompt. |
+| Option             | Effect                                                                                                                                                                                                |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reset_context`    | Adds a reset. It cannot remove a reset required by the destination step.                                                                                                                              |
+| `instructions`     | Adds one instruction block after the normal destination prompt.                                                                                                                                       |
 | `skip_step_prompt` | Suppresses the destination prompt and task-description fallback. With instructions, the agent starts a turn with them. Without instructions, the task moves without starting a turn and remains idle. |
 
 - `disposition: "deferred"` means the source session is `RUNNING` or `STARTING` and a step change waits for the turn to end. Deferred options persist through the turn boundary, WIP promotion, and backend restart.
@@ -613,12 +665,40 @@ Kandev normalizes the object, omits empty optional strings, and validates the de
   A step accepts options when it has an `auto_start_agent`, `queue_run`, `queue_run_for_each_participant`, or `run_code_review` entry action, or a pull source.
 
   </details>
+
 - A rejected move names a recognized reason, such as a WIP limit, an active session, an archived task, a different workspace, or a step outside the requested workflow. Other failures return generic text.
 - Pull-request draft and review status are not generic move options.
 
 **No secrets or large dumps.** Messages are coordination, not a code-delivery channel. Do not send credentials, private keys, or large file contents through cross-task messages. Reference files by path; share access via the repository, not the message.
 
 **Failed/cancelled tasks cannot receive messages.** If `message_task_kandev` returns an error, the target task is in a terminal state. Create a fresh task with `create_task_kandev` and start over.
+
+## Subscribe to session and task activity
+
+Messaging sends a prompt to a task; a subscription instead queues a wake in
+your own session when another session or task changes. With the optional
+`kandev-subscriptions` package, use `subscribe_kandev` for `session:<id>` or
+`task:<id>` targets and the `settled`, `needs_input`, or `failed` events.
+`list_subscriptions_kandev` shows your active watches, and
+`unsubscribe_kandev` stops one. See [Task MCP](automation-and-mcp.md#subscribe-to-session-and-task-activity)
+for package availability and limits.
+
+New subscriptions default to `observe`, so an open watch does not keep its
+owner unsettled. Use `mode: "wait"` when the owner should remain unsettled
+until the subscription ends. Existing subscriptions retain their blocking
+behavior after upgrade. Subscribing again without a mode preserves its mode.
+
+Read the current target state when a wake arrives. Multiple undelivered
+changes of the same kind coalesce into the latest notification. Deduplication
+retains a bounded set of recent keys, and recovery can replay a wake with the
+same occurrence ID. An observation can still trigger another turn after the
+owner settles, so avoid watching your own task's `settled` event or setting up
+mutual `settled` watches unless you intend recurring wakes.
+
+Kandev retries temporary delivery failures with increasing delays. The
+Subscriptions panel shows the mode and delivery status, including pending
+wakes with no eligible recipient and retries that take longer than expected.
+You can remove a subscription while delivery is pending.
 
 ## Related built-in actions
 

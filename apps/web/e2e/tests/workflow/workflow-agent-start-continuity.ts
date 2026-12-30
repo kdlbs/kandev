@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -330,7 +331,7 @@ async function selectWorkflowSession(
   expectPrimary = false,
 ) {
   if (mobile) {
-    await page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(page);
     const row = page.getByTestId(`mobile-session-row-${sessionId}`);
     await expect(row).toBeVisible();
     if (expectPrimary) await expect(row.locator(".tabler-icon-star")).toBeVisible();

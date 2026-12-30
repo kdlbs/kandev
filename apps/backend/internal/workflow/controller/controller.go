@@ -571,9 +571,6 @@ func (c *Controller) validateSessionTarget(ctx context.Context, step *models.Wor
 	if target.Position >= step.Position {
 		return fmt.Errorf("session_target must reference an earlier step")
 	}
-	if target.AgentProfileID == "" {
-		return fmt.Errorf("session_target must reference a step with an agent profile")
-	}
 	if target.SessionTarget != nil {
 		return fmt.Errorf("session_target cannot reference a step with another session target")
 	}
@@ -640,8 +637,8 @@ func validateIncomingSessionTarget(
 	if sourcePosition >= currentPosition {
 		return fmt.Errorf("session_target source step %q must remain earlier than %q", source.ID, current.ID)
 	}
-	if source.AgentProfileID == "" || source.SessionTarget != nil {
-		return fmt.Errorf("session_target source step %q must keep a direct agent profile", source.ID)
+	if source.SessionTarget != nil {
+		return fmt.Errorf("session_target source step %q must not continue another conversation", source.ID)
 	}
 	return nil
 }

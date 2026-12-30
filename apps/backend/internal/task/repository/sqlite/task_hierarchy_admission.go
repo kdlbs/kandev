@@ -212,6 +212,7 @@ func (r *Repository) preserveTaskHierarchySnapshot(ctx context.Context, tx *sql.
 		}
 	}
 	preserveHierarchyWorkspace(task, metadata)
+	preserveWorkflowInitialAgent(task, metadata)
 	result, err := json.Marshal(task.Metadata)
 	if err != nil {
 		return nil, err

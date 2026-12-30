@@ -282,7 +282,10 @@ func BuildWorkflowExportWithError(workflows []*taskmodels.Workflow, stepsByWorkf
 				version = ExportVersion
 			}
 			if step != nil && step.CompletionConditions != nil {
-				version = CompletionConditionsExportVersion
+				version = max(version, CompletionConditionsExportVersion)
+			}
+			if step != nil && step.HasOnEnterAction(OnEnterSelectAgentProfile) {
+				version = AgentRulesExportVersion
 			}
 		}
 		workflow, err := buildWorkflowPortable(wf, steps, resolveProfile)
@@ -361,6 +364,9 @@ func buildWorkflowPortable(wf *taskmodels.Workflow, steps []*WorkflowStep, resol
 			WIPLimit:                    s.WIPLimit,
 			StageType:                   s.StageType,
 		}
+		if err := exportAgentRules(sp.Events, resolveProfile); err != nil {
+			return WorkflowPortable{}, fmt.Errorf("workflow %q step %q: %w", wf.Name, s.Name, err)
+		}
 		if pos, ok := idToPos[s.PullFromStepID]; ok {
 			sp.PullFromStepPosition = &pos
 		}
@@ -402,8 +408,8 @@ func buildPortableSessionTarget(target *WorkflowSessionTarget, idToPos map[strin
 
 // Validate checks that the export data is well-formed.
 func (e *WorkflowExport) Validate() error {
-	if e.Version < LegacyExportVersion || e.Version > CompletionConditionsExportVersion {
-		return fmt.Errorf("unsupported export version: %d (expected 1, 2, 3 or 4)", e.Version)
+	if e.Version < LegacyExportVersion || e.Version > AgentRulesExportVersion {
+		return fmt.Errorf("unsupported export version: %d (expected 1, 2, 3, 4 or 5)", e.Version)
 	}
 	if e.Type != ExportType {
 		return fmt.Errorf("unsupported export type: %q (expected %q)", e.Type, ExportType)
@@ -444,6 +450,11 @@ func (e *WorkflowExport) Validate() error {
 				return fmt.Errorf("workflow %d step %d agent profile: %w", i, j, err)
 			}
 			for _, action := range step.Events.OnEnter {
+				if action.Type == OnEnterSelectAgentProfile {
+					if err := validatePortableAgentRules(action, e.Version); err != nil {
+						return fmt.Errorf("workflow %d step %d: %w", i, j, err)
+					}
+				}
 				if action.Type != OnEnterRunCodeReview {
 					continue
 				}
@@ -539,9 +550,9 @@ func validatePortableSessionTargets(steps []StepPortable) error {
 		if step.SessionTarget.StepPosition == nil {
 			return fmt.Errorf("step %q session target requires step_position", step.Name)
 		}
-		target := byPosition[*step.SessionTarget.StepPosition]
-		if target.AgentProfile == nil || target.SessionTarget != nil {
-			return fmt.Errorf("step %q session target must reference a direct-profile step", step.Name)
+		target, ok := byPosition[*step.SessionTarget.StepPosition]
+		if !ok || target.SessionTarget != nil {
+			return fmt.Errorf("step %q session target must reference a step that starts its own conversation", step.Name)
 		}
 	}
 	return nil
@@ -645,7 +656,7 @@ func (s StepPortable) PullFromStepID(posToID map[int]string) string {
 // an import would "succeed" with an inert action. See issue #1183. This mirrors
 // the embedded-YAML loader's allow-list check.
 func validateOnEnterActions(step StepPortable) error {
-	if err := ValidateStepEventsWithRouting(step.Events, step.AgentProfile != nil, step.SessionTarget != nil); err != nil {
+	if err := validateStepEventsWithRouting(step.Events, step.AgentProfile != nil, step.SessionTarget != nil, true); err != nil {
 		return fmt.Errorf("step %q on_enter: %w", step.Name, err)
 	}
 	return nil

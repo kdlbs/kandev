@@ -11,6 +11,13 @@ requirements:
 
 # OpenCode background-work continuity
 
+The [qualified command wait extension](../../disambiguate-waiting/system-design/command-wait.md)
+supersedes the terminal-only, explicit background input and liveness limits
+below for negotiated ACP 1 shell claims. A foreground timeout can supply a
+candidate. Live status additionally requires the native snapshot. All other
+paths retain the baseline contract below.
+
+
 ## Purpose and boundaries
 
 Agents owns OpenCode workload identity and its protocol observations. This design
@@ -513,7 +520,19 @@ native execution evidence in the ordered journal. Suppress only identified
 guard failures and their synthetic activity before turn creation, including
 scheduled projections. Preserve unrelated errors and history. Verify native
 failures do not trigger retries, workflow transitions or poison later context.
-Do not enable on unproven versions or transports.
+
+Negotiate control from capabilities, not a release list. Before the handshake,
+register all three hooks and check the storage and interrupt functions. Offer
+control only if every step succeeds. Otherwise dispose of any registered hook
+and omit control.
+
+| Handshake result | Interrupt and pause behavior |
+| --- | --- |
+| Complete, with control | Use native control. Confirm from its result. |
+| Complete, without control | Use ordinary cancel and the hold's process guard. |
+| Missing or incomplete on an eligible runtime | Report interruption as unconfirmed. |
+
+Run packaged conformance against the managed version on every pin change.
 
 Restore the native pause before replay on reconnect or replacement. Ending the
 hold resumes the plugin before the next model request. Deliver queued messages

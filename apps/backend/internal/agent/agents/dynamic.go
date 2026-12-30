@@ -4,12 +4,13 @@ import (
 	"context"
 
 	"github.com/kandev/kandev/internal/agent/usage"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 const (
 	// DynamicAgentID is the stable registry and settings-family identity for
 	// dynamic profiles. It is also used as the durable parent-agent row ID.
-	DynamicAgentID = "dynamic"
+	DynamicAgentID = models.DynamicAgentFamily
 
 	dynamicAgentName        = "Dynamic"
 	dynamicAgentDescription = "Routes one logical session through ordered concrete agent profiles."

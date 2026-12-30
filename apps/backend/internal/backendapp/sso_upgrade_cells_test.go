@@ -267,7 +267,13 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 		_, hasOrder02Schema := snapshot.Tables["auth_sso_schema_version"]
 		_, hasOrder03Schema := snapshot.Tables["sso_unit_grant_schema_version"]
 		addedTables, addedColumns := ssoCandidateSchemaAdditions(snapshot)
-		if err := compareSSOUpgradeSnapshots(adjustedExpected, snapshot, expectedVersion, version,
+		comparisonSnapshot := snapshot
+		if expectedVersion == h.control.Revision {
+			// The pinned control is the baseline for candidate startup checkpoints.
+			adjustedExpected = ssoSnapshotWithoutLocalBackupReceipt(adjustedExpected)
+			comparisonSnapshot = ssoSnapshotWithoutLocalBackupReceipt(snapshot)
+		}
+		if err := compareSSOUpgradeSnapshots(adjustedExpected, comparisonSnapshot, expectedVersion, version,
 			addedTables, addedColumns, allowedExtra); err != nil {
 			t.Fatalf("%s comparison failed: %v", label, err)
 		}

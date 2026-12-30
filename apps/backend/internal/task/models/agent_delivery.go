@@ -42,11 +42,40 @@ type AgentDeliveryRetentionBatchResult struct {
 	OldestEligibleAgeSeconds int64
 	EventPayloadsPruned      int
 	EventRowsRetired         int
+	EventRowsRetained        AgentDeliveryRetainedReceipts
 	PromptPayloadsPruned     int
 	PayloadBytesRead         int64
 	PayloadBytesPruned       int64
 	PromptPayloadBytesPruned int64
 	ProtectedAccountingSkips int
+}
+
+// AgentDeliveryRetainedReceipts counts replay-expired receipts that one batch
+// kept as evidence, by the first removal check that did not pass.
+type AgentDeliveryRetainedReceipts struct {
+	Terminal    int
+	Permission  int
+	Unsupported int
+	Submission  int
+	Effect      int
+	Accounting  int
+	Oversize    int
+}
+
+// Total returns the number of retained receipts across all reasons.
+func (r AgentDeliveryRetainedReceipts) Total() int {
+	return r.Terminal + r.Permission + r.Unsupported + r.Submission + r.Effect + r.Accounting + r.Oversize
+}
+
+// Add accumulates another batch into the receiver.
+func (r *AgentDeliveryRetainedReceipts) Add(other AgentDeliveryRetainedReceipts) {
+	r.Terminal += other.Terminal
+	r.Permission += other.Permission
+	r.Unsupported += other.Unsupported
+	r.Submission += other.Submission
+	r.Effect += other.Effect
+	r.Accounting += other.Accounting
+	r.Oversize += other.Oversize
 }
 
 // AgentDeliveryRetirementBatchOptions bounds one transaction that purges a

@@ -16,55 +16,43 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
-func (r *Repository) retireAgentDeliveryPrefixes(
+// expireAgentDeliveryStreams removes proven replay-expired receipts and moves
+// each stream checkpoint past the removed and retained positions.
+func (r *Repository) expireAgentDeliveryStreams(
 	ctx context.Context,
 	tx *sqlx.Tx,
 	candidates []agentDeliveryRetentionCandidate,
 	now time.Time,
-	replayAge time.Duration,
-	replayEvents int,
+	window agentDeliveryExpiryWindow,
 	result *models.AgentDeliveryRetentionBatchResult,
 ) error {
-	groups := retentionCandidateStreamGroups(candidates)
-	ageCutoff := now.Add(-replayAge)
-	for _, group := range groups {
+	for _, group := range retentionCandidateStreamGroups(candidates) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if len(group) == 0 || !group[0].cursorIdentityValid {
+		plan := planAgentDeliveryStreamExpiry(group, window)
+		if !plan.advances(group[0].retiredSequence) {
 			continue
 		}
-		if err := r.retireAgentDeliveryStreamPrefix(ctx, tx, group, now, ageCutoff, replayEvents, result); err != nil {
+		if err := r.expireAgentDeliveryStream(ctx, tx, &group[0], plan, now, result); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *Repository) retireAgentDeliveryStreamPrefix(
+func (r *Repository) expireAgentDeliveryStream(
 	ctx context.Context,
 	tx *sqlx.Tx,
-	group []agentDeliveryRetentionCandidate,
-	now, ageCutoff time.Time,
-	replayEvents int,
+	owner *agentDeliveryRetentionCandidate,
+	plan agentDeliveryStreamExpiry,
+	now time.Time,
 	result *models.AgentDeliveryRetentionBatchResult,
 ) error {
-	retiredSequence := group[0].retiredSequence
-	nextRetired := retiredSequence
-	for _, candidate := range group {
-		if err := ctx.Err(); err != nil {
+	if len(plan.removed) > 0 {
+		if err := r.deleteAgentDeliveryReceipts(ctx, tx, owner.event.StreamID, plan.removed); err != nil {
 			return err
 		}
-		if !agentDeliveryRetentionCandidateReady(candidate, nextRetired+1, group[0].projectedSequence, ageCutoff, replayEvents) {
-			break
-		}
-		nextRetired = candidate.event.Sequence
-	}
-	if nextRetired == retiredSequence {
-		return nil
-	}
-	if err := r.deleteAgentDeliveryPrefixReceipts(ctx, tx, group, retiredSequence+1, nextRetired, result); err != nil {
-		return err
 	}
 	if err := r.failAgentDeliveryRetention("before_retired_cursor"); err != nil {
 		return err
@@ -72,7 +60,7 @@ func (r *Repository) retireAgentDeliveryStreamPrefix(
 	updated, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE agent_delivery_cursors SET retired_sequence = ?, updated_at = ?
 		WHERE stream_id = ? AND retired_sequence = ?`),
-		nextRetired, now, group[0].event.StreamID, retiredSequence)
+		plan.checkpoint, now, owner.event.StreamID, owner.retiredSequence)
 	if err != nil {
 		return fmt.Errorf("advance retired delivery cursor: %w", err)
 	}
@@ -83,109 +71,92 @@ func (r *Repository) retireAgentDeliveryStreamPrefix(
 		}
 		return err
 	}
+	result.EventRowsRetired += len(plan.removed)
+	result.EventRowsRetained.Add(plan.retained)
 	return r.failAgentDeliveryRetention("after_retired_cursor")
 }
 
-func agentDeliveryRetentionCandidateReady(
-	candidate agentDeliveryRetentionCandidate,
-	expectedSequence, projectedSequence int64,
-	ageCutoff time.Time,
-	replayEvents int,
-) bool {
-	return candidate.event.Sequence == expectedSequence && candidate.event.Sequence <= projectedSequence &&
-		candidate.canRetire && candidate.payloadPrunedAt.Valid &&
-		candidate.event.HashVersion == agentDeliveryPayloadHashVersion && candidate.event.ContentHash != "" &&
-		candidate.event.PayloadBytes >= 0 && candidate.genericEffectComplete && !candidate.hasPendingEffect &&
-		agentDeliveryRetentionSequenceExpired(
-			candidate.event.Sequence, expectedSequence, projectedSequence,
-			candidate.firstTerminalSequence, candidate.projectedAt, ageCutoff, replayEvents,
-		)
-}
-
-func agentDeliveryRetentionSequenceExpired(
-	sequence, expectedSequence, projectedSequence int64,
-	firstTerminalSequence sql.NullInt64,
-	projectedAt sql.NullTime,
-	ageCutoff time.Time,
-	replayEvents int,
-) bool {
-	if sequence != expectedSequence || sequence > projectedSequence ||
-		(firstTerminalSequence.Valid && sequence >= firstTerminalSequence.Int64) {
-		return false
-	}
-	ageExpired := projectedAt.Valid && !projectedAt.Time.After(ageCutoff)
-	countExpired := sequence <= projectedSequence-int64(replayEvents)
-	return ageExpired || countExpired
-}
-
+// retentionCandidateStreamGroups splits ordered candidates into one subslice for
+// each stream. The groups share storage with the input.
 func retentionCandidateStreamGroups(candidates []agentDeliveryRetentionCandidate) [][]agentDeliveryRetentionCandidate {
 	var groups [][]agentDeliveryRetentionCandidate
-	for _, candidate := range candidates {
-		if len(groups) == 0 || groups[len(groups)-1][0].event.StreamID != candidate.event.StreamID {
-			groups = append(groups, []agentDeliveryRetentionCandidate{candidate})
-			continue
+	start := 0
+	for index := 1; index <= len(candidates); index++ {
+		if index == len(candidates) || candidates[index].event.StreamID != candidates[start].event.StreamID {
+			groups = append(groups, candidates[start:index])
+			start = index
 		}
-		groups[len(groups)-1] = append(groups[len(groups)-1], candidate)
 	}
 	return groups
 }
 
-func (r *Repository) deleteAgentDeliveryPrefixReceipts(
+func (r *Repository) deleteAgentDeliveryReceipts(
 	ctx context.Context,
 	tx *sqlx.Tx,
-	group []agentDeliveryRetentionCandidate,
-	first, last int64,
-	result *models.AgentDeliveryRetentionBatchResult,
+	streamID string,
+	removed []*agentDeliveryRetentionCandidate,
 ) error {
-	streamID := group[0].event.StreamID
 	if err := r.failAgentDeliveryRetention("before_generic_effect"); err != nil {
 		return err
 	}
-	deleted, err := tx.ExecContext(ctx, r.db.Rebind(`
-		DELETE FROM agent_delivery_effects
-		WHERE stream_id = ? AND sequence BETWEEN ? AND ?
-		  AND effect_key = 'agent_delivery.event:' || stream_id || ':' || CAST(sequence AS TEXT)
-		  AND effect_type = 'agent_delivery.event'
-		  AND state = 'completed' AND completed_at IS NOT NULL`), streamID, first, last)
+	expected := int64(len(removed))
+	query, args := agentDeliveryReceiptEffectDelete(streamID, removed)
+	deleted, err := tx.ExecContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {
 		return fmt.Errorf("delete completed agent delivery event effects: %w", err)
 	}
-	expected := last - first + 1
 	if err := requireAgentDeliveryRetentionRows(deleted, expected); err != nil {
 		return err
 	}
 	if err := r.failAgentDeliveryRetention("after_generic_effect"); err != nil {
 		return err
 	}
-	// Only the exact raw keys validated as a contiguous expired prefix can
-	// bypass persistent compaction. Other receipts retain compact-hash guards.
-	query, args := agentDeliveryPrefixReceiptDelete(group, streamID, first, last)
-	removed, err := tx.ExecContext(ctx, r.db.Rebind(query), args...)
+	query, args = agentDeliveryReceiptDelete(streamID, removed)
+	receipts, err := tx.ExecContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {
 		return fmt.Errorf("delete retired agent delivery events: %w", err)
 	}
-	if err := requireAgentDeliveryRetentionRows(removed, expected); err != nil {
-		return err
-	}
-	result.EventRowsRetired += int(expected)
-	return nil
+	return requireAgentDeliveryRetentionRows(receipts, expected)
 }
 
-func agentDeliveryPrefixReceiptDelete(group []agentDeliveryRetentionCandidate, streamID string, first, last int64) (string, []any) {
-	args := []any{streamID, first, last, agentDeliveryPayloadHashVersion}
+func agentDeliveryReceiptSequences(removed []*agentDeliveryRetentionCandidate) (string, []any) {
+	args := make([]any, 0, len(removed))
+	for _, candidate := range removed {
+		args = append(args, candidate.event.Sequence)
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", len(removed)), ","), args
+}
+
+func agentDeliveryReceiptEffectDelete(streamID string, removed []*agentDeliveryRetentionCandidate) (string, []any) {
+	placeholders, sequences := agentDeliveryReceiptSequences(removed)
+	return `
+		DELETE FROM agent_delivery_effects
+		WHERE stream_id = ? AND sequence IN (` + placeholders + `)
+		  AND effect_key = 'agent_delivery.event:' || stream_id || ':' || CAST(sequence AS TEXT)
+		  AND effect_type = 'agent_delivery.event'
+		  AND state = 'completed' AND completed_at IS NOT NULL`, append([]any{streamID}, sequences...)
+}
+
+// Only the exact raw keys validated in this batch can bypass persistent
+// compaction. Other receipts keep the compact-hash guards.
+func agentDeliveryReceiptDelete(streamID string, removed []*agentDeliveryRetentionCandidate) (string, []any) {
+	placeholders, sequences := agentDeliveryReceiptSequences(removed)
+	args := append([]any{streamID}, sequences...)
+	args = append(args, agentDeliveryPayloadHashVersion)
 	query := `
 		DELETE FROM agent_delivery_inbox
-		WHERE stream_id = ? AND sequence BETWEEN ? AND ?
+		WHERE stream_id = ? AND sequence IN (` + placeholders + `)
 		  AND ((payload_pruned_at IS NOT NULL AND content_hash <> '' AND hash_version = ?)`
-	var direct []string
-	for _, candidate := range group {
-		if candidate.directRetirement && candidate.event.Sequence >= first && candidate.event.Sequence <= last {
-			direct = append(direct, "?")
-			args = append(args, candidate.event.Sequence)
+	var direct []*agentDeliveryRetentionCandidate
+	for _, candidate := range removed {
+		if candidate.directRetirement {
+			direct = append(direct, candidate)
 		}
 	}
 	if len(direct) > 0 {
-		query += ` OR (payload_pruned_at IS NULL AND sequence IN (` + strings.Join(direct, ",") + `))`
+		directPlaceholders, directSequences := agentDeliveryReceiptSequences(direct)
+		query += ` OR (payload_pruned_at IS NULL AND sequence IN (` + directPlaceholders + `))`
+		args = append(args, directSequences...)
 	}
 	return query + ")", args
 }
@@ -206,12 +177,10 @@ func (r *Repository) compactAgentDeliveryCandidates(
 	tx *sqlx.Tx,
 	candidates []agentDeliveryRetentionCandidate,
 	now time.Time,
-	byteLimit int64,
-	replayAge time.Duration,
-	replayEvents int,
+	window agentDeliveryExpiryWindow,
 	result *models.AgentDeliveryRetentionBatchResult,
 ) error {
-	compact, err := agentDeliveryCandidatesForCompaction(ctx, candidates, byteLimit, result)
+	compact, err := agentDeliveryCandidatesForCompaction(ctx, candidates, window.maxPayloadBytes, result)
 	if err != nil || len(compact) == 0 {
 		return err
 	}
@@ -220,9 +189,12 @@ func (r *Repository) compactAgentDeliveryCandidates(
 		return err
 	}
 	for _, candidate := range compact {
-		candidate.directRetirement = true
+		candidate.event.HashVersion = agentDeliveryPayloadHashVersion
+		candidate.event.PayloadBytes = int64(len(candidate.event.Payload))
+		candidate.payloadPrunedAt = sql.NullTime{Time: now, Valid: true}
+		candidate.event.PayloadPrunedAt = &candidate.payloadPrunedAt.Time
 	}
-	selectAgentDeliveryDirectPrefixes(candidates, now.Add(-replayAge), replayEvents)
+	markAgentDeliveryDirectRetirements(candidates, compact, window)
 	var retained []*agentDeliveryRetentionCandidate
 	for _, candidate := range compact {
 		if !candidate.directRetirement {
@@ -233,10 +205,6 @@ func (r *Repository) compactAgentDeliveryCandidates(
 		return err
 	}
 	for _, candidate := range compact {
-		candidate.event.HashVersion = agentDeliveryPayloadHashVersion
-		candidate.event.PayloadBytes = int64(len(candidate.event.Payload))
-		candidate.payloadPrunedAt = sql.NullTime{Time: now, Valid: true}
-		candidate.event.PayloadPrunedAt = &candidate.payloadPrunedAt.Time
 		candidate.event.Payload = []byte{}
 		result.EventPayloadsPruned++
 		result.PayloadBytesPruned += candidate.event.PayloadBytes
@@ -244,26 +212,23 @@ func (r *Repository) compactAgentDeliveryCandidates(
 	return nil
 }
 
-func selectAgentDeliveryDirectPrefixes(candidates []agentDeliveryRetentionCandidate, ageCutoff time.Time, replayEvents int) {
-	var streamID string
-	var nextRetired, projectedSequence int64
-	for index := range candidates {
-		candidate := &candidates[index]
-		if candidate.event.StreamID != streamID {
-			streamID = candidate.event.StreamID
-			nextRetired, projectedSequence = candidate.retiredSequence, candidate.projectedSequence
+// markAgentDeliveryDirectRetirements selects the raw rows that this batch also
+// deletes, so their payload is not rewritten first.
+func markAgentDeliveryDirectRetirements(
+	candidates []agentDeliveryRetentionCandidate,
+	compact []*agentDeliveryRetentionCandidate,
+	window agentDeliveryExpiryWindow,
+) {
+	raw := make(map[*agentDeliveryRetentionCandidate]struct{}, len(compact))
+	for _, candidate := range compact {
+		raw[candidate] = struct{}{}
+	}
+	for _, group := range retentionCandidateStreamGroups(candidates) {
+		for _, candidate := range planAgentDeliveryStreamExpiry(group, window).removed {
+			if _, ok := raw[candidate]; ok {
+				candidate.directRetirement = true
+			}
 		}
-		ready := *candidate
-		if candidate.directRetirement {
-			ready.payloadPrunedAt.Valid = true
-			ready.event.HashVersion = agentDeliveryPayloadHashVersion
-			ready.event.PayloadBytes = int64(len(ready.event.Payload))
-		}
-		if !agentDeliveryRetentionCandidateReady(ready, nextRetired+1, projectedSequence, ageCutoff, replayEvents) {
-			candidate.directRetirement = false
-			continue
-		}
-		nextRetired = candidate.event.Sequence
 	}
 }
 
@@ -310,6 +275,7 @@ func (r *Repository) verifiedAgentDeliveryCompactionCandidates(
 			return nil, err
 		}
 		if !proven {
+			candidate.accountingProtected = true
 			result.ProtectedAccountingSkips++
 			continue
 		}

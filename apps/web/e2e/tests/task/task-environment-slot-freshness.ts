@@ -487,10 +487,10 @@ async function expectVerifiedCurrent(
   await expect(async () => {
     const status = panel.getByTestId("env-pending-status");
     if ((await status.getAttribute("data-status")) === "unknown") {
-      await panel.getByRole("button", { name: "Retry", exact: true }).click();
+      await panel.getByTestId("env-retry-pending").click();
     }
-    await expect(status).toHaveAttribute("data-status", "current");
-  }).toPass({ timeout: 15_000 });
+    await expect(status).toHaveAttribute("data-status", "current", { timeout: 10_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(page.getByTestId("env-chat-warning")).toHaveCount(0);
 }
 
@@ -576,7 +576,7 @@ async function unbindAndRetryUnknown(
   await expect(status).toHaveAttribute("data-status", "unknown");
   await expect(status).toHaveAttribute("role", "status");
   await expect(panel.getByTestId("env-pending-unavailable")).toBeVisible();
-  const retryButton = panel.getByRole("button", { name: "Retry", exact: true });
+  const retryButton = panel.getByTestId("env-retry-pending");
   await expect(retryButton).toBeVisible();
   await retryButton.click();
   await expect(status).toHaveAttribute("data-status", "unknown");

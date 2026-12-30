@@ -26,7 +26,7 @@ func TestRequestFileTree_BuildsQueryAndDecodesNestedTree(t *testing.T) {
 		}
 	}`))
 
-	resp, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "src/deep dir", 3)
+	resp, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "src/deep dir", 3, false)
 	if err != nil {
 		t.Fatalf("RequestFileTree: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestRequestFileTree_BuildsQueryAndDecodesNestedTree(t *testing.T) {
 func TestRequestFileTree_SurfacesResponseErrorField(t *testing.T) {
 	srv, _ := captureServer(t, jsonResponder(http.StatusOK, `{"error":"path escapes workspace"}`))
 
-	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "../etc", 1)
+	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "../etc", 1, false)
 	if err == nil {
 		t.Fatal("RequestFileTree returned nil error for error-bearing body")
 	}
@@ -84,7 +84,7 @@ func TestRequestFileTree_SurfacesResponseErrorField(t *testing.T) {
 func TestRequestFileTree_RejectsMalformedBody(t *testing.T) {
 	srv, _ := captureServer(t, jsonResponder(http.StatusOK, `{"root":`))
 
-	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "src", 1)
+	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(context.Background(), "src", 1, false)
 	if err == nil {
 		t.Fatal("RequestFileTree returned nil error for truncated JSON")
 	}
@@ -99,7 +99,7 @@ func TestRequestFileTree_HonoursContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(ctx, "src", 1)
+	_, err := newHTTPOnlyClient(srv.URL).RequestFileTree(ctx, "src", 1, false)
 	if err == nil {
 		t.Fatal("RequestFileTree returned nil error for cancelled context")
 	}
@@ -117,7 +117,7 @@ func TestSearchFiles_BuildsQueryAndDecodesBothResultShapes(t *testing.T) {
 		]
 	}`))
 
-	resp, err := newHTTPOnlyClient(srv.URL).SearchFiles(context.Background(), "b.go&x", 25)
+	resp, err := newHTTPOnlyClient(srv.URL).SearchFiles(context.Background(), "b.go&x", 25, false)
 	if err != nil {
 		t.Fatalf("SearchFiles: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestSearchFiles_BuildsQueryAndDecodesBothResultShapes(t *testing.T) {
 func TestSearchFiles_RejectsNonOKStatus(t *testing.T) {
 	srv, _ := captureServer(t, jsonResponder(http.StatusServiceUnavailable, `{"files":[]}`))
 
-	_, err := newHTTPOnlyClient(srv.URL).SearchFiles(context.Background(), "q", 5)
+	_, err := newHTTPOnlyClient(srv.URL).SearchFiles(context.Background(), "q", 5, false)
 	if err == nil {
 		t.Fatal("SearchFiles returned nil error for 503")
 	}

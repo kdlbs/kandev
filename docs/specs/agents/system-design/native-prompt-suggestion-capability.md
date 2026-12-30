@@ -83,8 +83,8 @@ All external evidence was inspected on 2026-10-28 and 2026-11-05.
 | [Bridge 0.99.0 source at 106e3031](https://github.com/agentclientprotocol/claude-agent-acp/blob/106e3031e393daebc7170c3fe9ed46d0e0ee6c40/src/acp-agent.ts) and [its suggestion projection](https://github.com/agentclientprotocol/claude-agent-acp/blob/106e3031e393daebc7170c3fe9ed46d0e0ee6c40/src/prompt-suggestions.ts) | Still no feature advertisement. It additionally projects suggestions through session-info metadata and sets the SDK option on by default before client overrides. These changes do not establish a compatible version range. |
 | [ACP Go SDK PR #6](https://github.com/kdlbs/acp-go-sdk/pull/6) | Merged at `48a57e4292e88991b6e6e22342b4dd5c901c1258`. Current `go.mod` already uses the fork revision with extension-notification routing. No SDK change is required. |
 
-Kandev pins the official bridge through the trusted catalogue. The current
-catalogue selects `0.100.0`; `0.81.2` remains a verified legacy fallback.
+Kandev pins the official bridge through the trusted catalogue. Support does not
+depend on which release the catalogue selects.
 
 The pinned bridge includes `promptSuggestions` and raw filters in its session
 fingerprint. Changed options on load/resume rebuild the SDK query when required.
@@ -141,17 +141,14 @@ When the feature field is absent, a small Claude compatibility function returns
 support only when all these observed facts match:
 
 - `agentInfo.name == "@agentclientprotocol/claude-agent-acp"`;
-- `agentInfo.version` is exactly `0.81.2` or `0.100.0`;
 - `agentCapabilities._meta.claudeCode` is a non-null object;
 - its `promptQueueing` value is literal `true`.
 
-The identity/version pair supplies compatibility evidence from the inspected
-implementation. Queueing remains an independent feature. A queueing namespace
-on any other identity or version fails this rule.
-
-Require exact strings. Do not accept a version prefix, prerelease, build suffix,
-unknown version, alias, or range such as `>= 0.100.0`. The rule is local to the
-Claude integration, with no shared provider registry.
+The official identity and metadata shape supply compatibility evidence. Do not
+read the bridge version. The contract is present in the inspected 0.81.2,
+0.100.0 and 0.120.1 sources. A bridge that ignores the option produces no
+suggestion. Without an explicit declaration, queueing on any other identity
+fails this rule. The rule is local to the Claude integration, with no shared provider registry.
 
 A custom Kandev definition that launches the pinned official bridge qualifies
 because the bridge still reports its own implementation identity. A fork that
@@ -163,13 +160,13 @@ correct while its handshake remains insufficient for automatic detection.
 | Evidence | Provider support |
 | --- | --- |
 | Valid explicit `true`, arbitrary configured and reported names | true |
-| Explicit `false`, including verified legacy identity/version | false |
-| Present malformed feature field, including verified legacy identity/version | false |
-| Absent feature field and complete verified legacy tuple | true |
+| Explicit `false`, including the official identity | false |
+| Present malformed feature field, including the official identity | false |
+| Absent feature field, official identity and complete metadata, any version | true |
 | Absent metadata, empty namespace, wrong namespace type, or unrelated metadata | false |
 | Only `promptQueueing: true` with an arbitrary identity | false |
 | Claude-looking configured name or model, without sufficient wire evidence | false |
-| Official bridge name with an unverified version and no declaration | false |
+| Official bridge name with incomplete metadata and no declaration | false |
 
 ## Generic contract
 
@@ -339,11 +336,11 @@ no new preview or duplicate browser suite is required for data normalization.
 
 ## Compatibility limits and upstream work
 
-The legacy exception preserves Kandev's current pin. It does not certify every
-historical or later release. Bridge `0.99.0` is evidence of protocol/default drift,
-not an approved runtime bump in this package.
+The compatibility rule accepts the official identity at any version. It does not
+certify that a release produces suggestions. A release that drops the contract
+yields none, and the composer keeps its ordinary behavior.
 
-To remove the identity/version exception, upstream must advertise the explicit
+To remove the identity rule, upstream must advertise the explicit
 feature only when its options and notification contract are implemented.
 Its tests must cover true/false configuration on new/load/resume and retained
 query reconstruction. A custom bridge must implement those same promises before
@@ -351,7 +348,7 @@ setting the bit. Upstream can choose another advertisement shape; Kandev must
 then reconcile this proposed extension before relying on the released contract.
 
 No external publication or upstream dependency change is authorized here.
-Implementation preserves the pinned bridge and recognizes the documented opt-in
+Implementation preserves the official bridge and recognizes the documented opt-in
 extension while upstream adoption remains separate. Do not claim upstream
 adoption from a passing mock test.
 

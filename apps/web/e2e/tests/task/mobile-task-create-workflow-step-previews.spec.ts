@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { expectTaskDescription } from "../../pages/task-description-editor";
@@ -47,7 +48,7 @@ test("keeps long workflow previews contained and touch-usable on a phone", async
     expect(await testPage.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
     await testPage.goto("/t/" + scenario.taskId);
     await expect(testPage).toHaveURL(new RegExp("/t/" + scenario.taskId + "$"));
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     await testPage
       .getByRole("dialog", { name: "Tasks", exact: true })
       .getByRole("button", { name: "New", exact: true })
@@ -231,7 +232,7 @@ test("touch scrolls ten workflow options and selects either end", async ({
     expect(await testPage.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
     await testPage.goto("/t/" + scenario.taskId);
     await expect(testPage).toHaveURL(new RegExp("/t/" + scenario.taskId + "$"));
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     await testPage
       .getByRole("dialog", { name: "Tasks", exact: true })
       .getByRole("button", { name: "New", exact: true })

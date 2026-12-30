@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
@@ -34,16 +35,16 @@ test("mobile: blocks Send during restart and preserves an editable draft", async
         ).length,
     )
     .toBe(2);
-  await testPage.getByTestId("mobile-sessions-pill").tap();
+  await openPhoneTaskContext(testPage);
   await testPage.getByTestId(`mobile-session-row-${fixture.sessionId}`).tap();
-  await expect(testPage.getByRole("dialog", { name: "Sessions", exact: true })).not.toBeVisible();
+  await expect(testPage.getByTestId("mobile-task-context-drawer")).not.toBeVisible();
   const before = await captureRestartBaseline(apiClient, fixture.task.id, fixture.sessionId);
   const draftText = "Keep this phone draft during restart";
   await fixture.session.fillMessage(draftText);
   gate.hold((request) => request.action === "session.stop");
   try {
-    await testPage.getByTestId("mobile-sessions-pill").tap();
-    const sheet = testPage.getByRole("dialog", { name: "Sessions", exact: true });
+    await openPhoneTaskContext(testPage);
+    const sheet = testPage.getByTestId("mobile-task-context-drawer");
     const row = sheet.getByTestId(`mobile-session-row-${fixture.sessionId}`);
     await row.getByRole("button", { name: "Session actions" }).click();
     const action = testPage.getByRole("menuitem", { name: "Restart session", exact: true });
@@ -107,13 +108,13 @@ test("mobile: restarts from the session actions sheet and retains the conversati
         ).length,
     )
     .toBe(2);
-  await testPage.getByTestId("mobile-sessions-pill").tap();
+  await openPhoneTaskContext(testPage);
   await testPage.getByTestId(`mobile-session-row-${fixture.sessionId}`).tap();
-  await expect(testPage.getByRole("dialog", { name: "Sessions", exact: true })).not.toBeVisible();
+  await expect(testPage.getByTestId("mobile-task-context-drawer")).not.toBeVisible();
   const draft = await fixture.session.fillMessage("Keep this phone draft");
   const before = await captureRestartBaseline(apiClient, fixture.task.id, fixture.sessionId);
-  await testPage.getByTestId("mobile-sessions-pill").tap();
-  const sheet = testPage.getByRole("dialog", { name: "Sessions", exact: true });
+  await openPhoneTaskContext(testPage);
+  const sheet = testPage.getByTestId("mobile-task-context-drawer");
   const row = sheet.getByTestId(`mobile-session-row-${fixture.sessionId}`);
   const trigger = row.getByRole("button", { name: "Session actions" });
   expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -168,8 +169,8 @@ test("mobile: keeps typed continuation guidance after Restart closes its menus",
       timeoutAfter: stop,
     })
     .catch((error: unknown) => error);
-  await testPage.getByTestId("mobile-sessions-pill").tap();
-  const sheet = testPage.getByRole("dialog", { name: "Sessions", exact: true });
+  await openPhoneTaskContext(testPage);
+  const sheet = testPage.getByTestId("mobile-task-context-drawer");
   const row = sheet.getByTestId(`mobile-session-row-${fixture.sessionId}`);
   await row.getByRole("button", { name: "Session actions" }).tap();
   const menu = testPage.getByRole("menu");

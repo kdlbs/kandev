@@ -56,6 +56,7 @@ export type {
   ThreadViewSortApi,
   ThreadViewApi,
   ThreadViewDraftApi,
+  MarkdownPreviewWidth,
   LspStatusLocation,
   LastSeenDisplay,
   MessageTimeDisplay,
@@ -267,11 +268,30 @@ export type WorkflowAgentOverrideBinding = {
   step_id: string;
   source_profile_id: string;
   replacement_profile_id: string;
+  /** Set when the agent was picked in a move; absent for a creation-time replacement. */
+  chosen?: boolean;
 };
 
 export type WorkflowAgentOverrides = {
   workflow_id: string;
   steps: WorkflowAgentOverrideBinding[];
+};
+
+export type WorkflowProfileSnapshotRule = {
+  initial_agent_name: string;
+  profile_id: string;
+};
+
+export type WorkflowProfileSnapshotStep = {
+  step_id: string;
+  profile_id: string;
+  agent_rules?: WorkflowProfileSnapshotRule[];
+};
+
+export type WorkflowProfileSnapshot = {
+  workflow_id: string;
+  default_profile_id: string;
+  steps: WorkflowProfileSnapshotStep[];
 };
 
 export function normalizeWorkflowProfileSessionStartPolicy(
@@ -483,6 +503,8 @@ export type Task = ActiveSubagentCountFields & {
   workflow_step_id: string;
   /** Task-only replacements for fixed workflow step agent profiles. */
   workflow_agent_overrides?: WorkflowAgentOverrides;
+  /** Workflow profiles pinned at the task's first agent start. */
+  workflow_profile_snapshot?: WorkflowProfileSnapshot;
   position: number;
   title: string;
   /** Card identifier (e.g. "KAN-42"); shown in place of the title where the UI calls for it. */
@@ -941,6 +963,7 @@ export type TaskSession = ActiveSubagentCountFields & {
    * Outranked by pending-input and any live foreground_activity.
    */
   parked_on_background_work?: boolean;
+  command_wait?: CommandWait | null;
   parked_on_process?: boolean;
   /**
    * Process-local transition generation for parked_on_background_work; used
@@ -1564,3 +1587,18 @@ export function stepHasOnEnterAction(
   return step.events?.on_enter?.some((a) => a.type === actionType) ?? false;
 }
 export * from "./http-usage-history";
+
+export interface CommandWait {
+  live_work_ids?: string[];
+  finished_work_ids?: string[];
+  unconfirmed_work_ids?: string[];
+  last_confirmed?: number;
+  phase: "live" | "awaiting" | "inspect" | "lost" | "unknown";
+  active: number;
+  started: number;
+  observed: number;
+  completed: number;
+  failed: number;
+  interrupted: number;
+  deadline?: number;
+}

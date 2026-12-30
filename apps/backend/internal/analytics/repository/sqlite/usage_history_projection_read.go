@@ -123,6 +123,10 @@ func (r *Repository) readUsageCanonicalFacts(ctx context.Context, filter models.
 }
 
 func (r *Repository) usageProjectionMetadataTx(ctx context.Context, tx *sqlx.Tx, scope string) (usageProjectionSnapshot, error) {
+	return r.usageProjectionMetadata(ctx, tx, scope, true)
+}
+
+func (r *Repository) usageProjectionMetadata(ctx context.Context, tx *sqlx.Tx, scope string, lock bool) (usageProjectionSnapshot, error) {
 	metadata := usageProjectionSnapshot{UsageProjectionMetadata: models.UsageProjectionMetadata{UsageProjectionState: models.UsageProjectionState{Status: "preparing", Pending: true}}, providerOptionsReady: true}
 	var head, replay, facts, dated, lifetime, intervals, native int64
 	var indexedVersion, requiredVersion, segmentVersion int64
@@ -132,7 +136,7 @@ func (r *Repository) usageProjectionMetadataTx(ctx context.Context, tx *sqlx.Tx,
 		g.earliest, g.latest, g.collected_at, COALESCE(g.work_version,0), u.work_version, u.segment_version,
 		s.native_accounting_source_version,s.native_accounting_required_sequence FROM usage_projection_scopes s JOIN usage_scopes u ON u.scope_id=s.scope_id LEFT JOIN usage_projection_generations g
 		ON g.scope_id = s.scope_id AND g.generation = s.active_generation WHERE s.scope_id = ?`
-	if r.db.DriverName() == usageDriverPostgres {
+	if lock && r.db.DriverName() == usageDriverPostgres {
 		query += ` FOR SHARE OF s`
 	}
 	err := tx.QueryRowxContext(ctx, r.db.Rebind(query), scope).
@@ -171,6 +175,17 @@ func (r *Repository) usageProjectionMetadataTx(ctx context.Context, tx *sqlx.Tx,
 }
 
 func projectedUsageFactQuery(scope, generation string, filter models.SessionUsageFilter) (string, []any) {
+	query, args := projectedUsageFactBaseQuery(scope, generation, filter)
+	limit := projectionLimit(filter.Limit)
+	if filter.Limit == 201 {
+		limit = 201
+	}
+	offset := max(filter.Offset, 0)
+	query += ` ORDER BY f.coverage_start, f.fact_key LIMIT ? OFFSET ?`
+	return query, append(args, limit, offset)
+}
+
+func projectedUsageFactBaseQuery(scope, generation string, filter models.SessionUsageFilter) (string, []any) {
 	query := `SELECT f.payload,(` + usageProjectedMetricMask(filter, projectionMetricTokens) + `) AS keep_tokens,(` + usageProjectedMetricMask(filter, projectionMetricCost) + `) AS keep_cost FROM usage_canonical_facts f JOIN usage_projection_applied a
 		ON a.scope_id = f.scope_id AND a.generation = f.generation AND a.work_key = f.work_key AND a.build_id = f.build_id
 		WHERE f.scope_id = ? AND f.generation = ?`
@@ -194,14 +209,7 @@ func projectedUsageFactQuery(scope, generation string, filter models.SessionUsag
 		query += ` AND (f.token_source = ? OR f.cost_source = ?)`
 		args = append(args, filter.Source, filter.Source)
 	}
-	query, args = projectedUsageTimeQuery(query, args, filter)
-	limit := projectionLimit(filter.Limit)
-	if filter.Limit == 201 {
-		limit = 201
-	}
-	offset := max(filter.Offset, 0)
-	query += ` ORDER BY f.coverage_start, f.fact_key LIMIT ? OFFSET ?`
-	return query, append(args, limit, offset)
+	return projectedUsageTimeQuery(query, args, filter)
 }
 
 func projectedUsageTimeQuery(query string, args []any, filter models.SessionUsageFilter) (string, []any) {

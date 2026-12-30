@@ -113,6 +113,10 @@ run. A failure is logged and leaves the hold, which the user can end with Allow
 wakeups. A backend stop between the two writes follows the restart policy, which
 never starts agents.
 
+The Auto-run switch releases the current hold when it turns ON. The session may
+still be starting or reconnecting, so the switch cannot rely on its own drain.
+Later automatic drains skip held sessions and would leave the message queued.
+
 ### Order and concurrency
 
 With entry A parked, a direct message B runs as B, then A. A queued message B

@@ -32,10 +32,13 @@ import { useTimelineVisit } from "@/hooks/domains/session/use-session-timeline";
 import { useSessionTurnChanges } from "@/hooks/domains/session/use-turn-changes";
 import { TurnChangedFilesCard } from "./turn-changed-files-card";
 import { isTurnChangeCardVisible } from "@/lib/turn-changes/projection";
+import { usePrepareSummary } from "@/hooks/domains/session/use-prepare-summary";
+import { isPreparingPhase } from "@/lib/prepare/summarize";
 import { hasPrepareProgressItem, type RenderItem } from "@/hooks/use-processed-messages";
 import { OLDER_PAGE_LIMIT, useLazyLoadMessages } from "@/hooks/use-lazy-load-messages";
 import { useSessionTurn } from "@/hooks/domains/session/use-session-turn";
 import { MessageListFooter } from "./message-list-footer";
+import { MessageActionDisclosureProvider } from "./messages/message-action-disclosure";
 import { ActivityDisplayContext } from "./messages/agent-status-mode";
 import { useLiveStatusOwner } from "./live-status-owner";
 import {
@@ -947,6 +950,8 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
     canHoldReadingPosition,
   } = props;
   const liveStatusOwnerId = useLiveStatusOwner(props);
+  const preparePhase = usePrepareSummary(sessionId).phase;
+  const preparationShown = isPreparingPhase(preparePhase) || preparePhase === "failed";
 
   return (
     <div className="p-4" data-chat-content>
@@ -963,6 +968,7 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
           messages.length +
           (pendingOpeningMessage || items.some((item) => item.type === "turn_group") ? 1 : 0)
         }
+        preparationShown={preparationShown}
         sessionId={sessionId}
         sessionState={sessionState}
         historyStatus={historyStatus}
@@ -1463,6 +1469,7 @@ export const NativeMessageList = memo(
       dividerBeforeItemKey,
       anchoredBarHeight,
       isVisible = true,
+      dockviewHosted = false,
       launchErrorOwned = false,
       launchErrorStamp,
       launchErrorOccurredAt,
@@ -1584,6 +1591,7 @@ export const NativeMessageList = memo(
 
     return (
       <SessionPanelContent
+        restoreScroll={!dockviewHosted}
         ref={scrollRef}
         sessionId={sessionId ?? undefined}
         tabIndex={-1}
@@ -1611,57 +1619,59 @@ export const NativeMessageList = memo(
               messages={visibleMessages}
               nested={childrenByParentToolCallId}
             >
-              <TranscriptReadingAnchorBoundary
-                scrollRef={scrollRef}
-                sessionId={sessionId}
-                items={visibleItems}
-                enabled={autoScrollEnabled}
-                isVisible={isVisible}
-                initialPlacementPending={initialPlacementPending}
-                isLoadingMore={isLoadingMore}
-                canHoldReadingPosition={canHoldReadingPosition}
-                onBeforeCorrection={noteInternalTranscriptScroll}
-              >
-                <NativeMessageListBody
-                  canHoldReadingPosition={canHoldReadingPosition}
-                  items={visibleItems}
-                  messages={visibleMessages}
-                  pendingOpeningMessage={pendingOpeningMessage}
-                  footerActionMessages={visibleFooterActionMessages}
-                  permissionsByToolCallId={permissionsByToolCallId}
-                  childrenByParentToolCallId={childrenByParentToolCallId}
-                  taskId={taskId}
+              <MessageActionDisclosureProvider sessionId={sessionId}>
+                <TranscriptReadingAnchorBoundary
+                  scrollRef={scrollRef}
                   sessionId={sessionId}
-                  isWorking={isWorking}
-                  messagesLoading={messagesLoading}
-                  sessionState={sessionState}
-                  worktreePath={worktreePath}
-                  onOpenFile={onOpenFile}
-                  onOpenHistoricalDiff={onOpenHistoricalDiff}
-                  turnChangeSummaries={turnChanges.summaries}
-                  messageHistoryHasMore={hasMore}
-                  showTurnChangedFiles={showTurnChangedFiles}
-                  hasMore={hasMore}
+                  items={visibleItems}
+                  enabled={autoScrollEnabled}
+                  isVisible={isVisible}
+                  initialPlacementPending={initialPlacementPending}
                   isLoadingMore={isLoadingMore}
-                  isInitialLoading={isInitialLoading}
-                  showLoadingState={showLoadingState}
-                  historyStatus={historyPresentation.historyStatus}
-                  historyError={historyError}
-                  onRetryHistory={onRetryHistory}
-                  retryLoadMore={retryLoadMore}
-                  showRecovery={showRecovery}
-                  sentinelRef={sentinelRef}
-                  lastTurnGroupId={lastTurnGroupId}
-                  activeTurnId={effectiveActiveTurnId}
-                  streamingMessageId={streamingMessageId}
-                  onScrollToMessage={handleScrollToMessage}
-                  autoScrollEnabled={autoScrollEnabled}
-                  dividerBeforeItemKey={dividerBeforeItemKey}
-                  launchErrorOwned={launchErrorOwned}
-                  launchErrorStamp={launchErrorStamp}
-                  launchErrorOccurredAt={launchErrorOccurredAt}
-                />
-              </TranscriptReadingAnchorBoundary>
+                  canHoldReadingPosition={canHoldReadingPosition}
+                  onBeforeCorrection={noteInternalTranscriptScroll}
+                >
+                  <NativeMessageListBody
+                    canHoldReadingPosition={canHoldReadingPosition}
+                    items={visibleItems}
+                    messages={visibleMessages}
+                    pendingOpeningMessage={pendingOpeningMessage}
+                    footerActionMessages={visibleFooterActionMessages}
+                    permissionsByToolCallId={permissionsByToolCallId}
+                    childrenByParentToolCallId={childrenByParentToolCallId}
+                    taskId={taskId}
+                    sessionId={sessionId}
+                    isWorking={isWorking}
+                    messagesLoading={messagesLoading}
+                    sessionState={sessionState}
+                    worktreePath={worktreePath}
+                    onOpenFile={onOpenFile}
+                    onOpenHistoricalDiff={onOpenHistoricalDiff}
+                    turnChangeSummaries={turnChanges.summaries}
+                    messageHistoryHasMore={hasMore}
+                    showTurnChangedFiles={showTurnChangedFiles}
+                    hasMore={hasMore}
+                    isLoadingMore={isLoadingMore}
+                    isInitialLoading={isInitialLoading}
+                    showLoadingState={showLoadingState}
+                    historyStatus={historyPresentation.historyStatus}
+                    historyError={historyError}
+                    onRetryHistory={onRetryHistory}
+                    retryLoadMore={retryLoadMore}
+                    showRecovery={showRecovery}
+                    sentinelRef={sentinelRef}
+                    lastTurnGroupId={lastTurnGroupId}
+                    activeTurnId={effectiveActiveTurnId}
+                    streamingMessageId={streamingMessageId}
+                    onScrollToMessage={handleScrollToMessage}
+                    autoScrollEnabled={autoScrollEnabled}
+                    dividerBeforeItemKey={dividerBeforeItemKey}
+                    launchErrorOwned={launchErrorOwned}
+                    launchErrorStamp={launchErrorStamp}
+                    launchErrorOccurredAt={launchErrorOccurredAt}
+                  />
+                </TranscriptReadingAnchorBoundary>
+              </MessageActionDisclosureProvider>
             </ActivityDisclosures>
           </TimelineInspection.Provider>
         </ChatMotionProvider>

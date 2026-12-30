@@ -25,6 +25,7 @@ function completeCatalog(binding: BuiltinMCPProviderBinding) {
     "kandev-rich-output",
     "kandev-walkthroughs",
     "kandev-diagnostics",
+    "kandev-subscriptions",
   ];
   return (
     selected &&

@@ -250,7 +250,20 @@
   "workflows:colorOrange": "French uses the same word or technical term for this UI label.",
   "workflows:cycle": "French uses the same word or technical term for this UI label.",
   "workflows:templatePlan": "French uses the same word or technical term for this UI label.",
-  "workflows:transitions": "French uses the same word or technical term for this UI label.",
+  "workflows:stepOptionGroupAgent": "French uses the same word or technical term for this UI label.",
   "workflows:workflowDescription": "French uses the same word or technical term for this UI label.",
-  "task:envPanelBindingSecret": "French uses the same word or technical term for this UI label."
+  "task:envPanelBindingSecret": "French uses the same word or technical term for this UI label.",
+  "task:startupRecoveryCauseLabel": "French uses the same word or technical term for this UI label.",
+  "integrations:pullRequests": "French keeps the technical term \"pull requests\".",
+  "task:workflowUsage.conversationTab": "French uses the same word or technical term for this UI label.",
+  "task:workflowUsage.sessions": "French uses the same word or technical term for this UI label.",
+  "task:workflowUsage.agents": "French uses the same word or technical term for this UI label.",
+  "stats:workflows.agent": "Same word in French",
+  "task:workflowUsage.sessionCount_one": "Session is spelled the same in French.",
+  "task:workflowUsage.sessionCount_other": "Sessions is spelled the same in French.",
+  "task:workflowMoveInstructionsLabel": "French uses the same word or technical term for this UI label.",
+  "task:options": "French uses the same word or technical term for this UI label.",
+  "task:question": "French uses the same word or technical term for this UI label.",
+  "executors:environmentSetupAgentsTitle": "French uses the same word for this UI label.",
+  "executors:environmentSetupColumnAgent": "French uses the same word for this UI label."
 }

@@ -104,6 +104,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// from the trusted execution owner when it is available.
 	_ = r.migrate.Apply("task_step_transitions.causing_run_id", `ALTER TABLE task_step_transitions ADD COLUMN causing_run_id TEXT`)
 	for _, migration := range []struct{ name, query string }{
+		{"agent_subscriptions.mode", `ALTER TABLE agent_subscriptions ADD COLUMN mode TEXT NOT NULL DEFAULT 'wait'`},
 		{"task_sessions.admitted_execution_grade", `ALTER TABLE task_sessions ADD COLUMN admitted_execution_grade TEXT NOT NULL DEFAULT ''`},
 		{"task_sessions.admitted_execution_grade_known", `ALTER TABLE task_sessions ADD COLUMN admitted_execution_grade_known INTEGER NOT NULL DEFAULT 0`},
 		{"tasks.execution_grade", `ALTER TABLE tasks ADD COLUMN execution_grade TEXT NOT NULL DEFAULT ''`},
@@ -125,10 +126,17 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 		{"agent_delivery_effects.outcome", `ALTER TABLE agent_delivery_effects ADD COLUMN outcome TEXT NOT NULL DEFAULT ''`},
 		{"task_session_background_work.capabilities", `ALTER TABLE task_session_background_work ADD COLUMN capabilities TEXT NOT NULL DEFAULT ''`},
 		{"task_session_background_work.source_provenance", `ALTER TABLE task_session_background_work ADD COLUMN source_provenance TEXT NOT NULL DEFAULT ''`},
+		{"task_session_background_runs.command_wait_json", `ALTER TABLE task_session_background_runs ADD COLUMN command_wait_json TEXT`},
 		{"task_session_background_work.command", `ALTER TABLE task_session_background_work ADD COLUMN command TEXT NOT NULL DEFAULT ''`},
 		{"task_session_turns.usage_binding_id", `ALTER TABLE task_session_turns ADD COLUMN usage_binding_id TEXT NOT NULL DEFAULT ''`},
 		{"task_sessions.usage_execution_binding_id", `ALTER TABLE task_sessions ADD COLUMN usage_execution_binding_id TEXT NOT NULL DEFAULT ''`},
 		{"task_usage_events.usage_binding_id", `ALTER TABLE task_usage_events ADD COLUMN usage_binding_id TEXT NOT NULL DEFAULT ''`},
+		{"task_usage_events.workflow_step_id", `ALTER TABLE task_usage_events ADD COLUMN workflow_step_id TEXT`},
+		{"task_usage_events.workflow_transition_id", `ALTER TABLE task_usage_events ADD COLUMN workflow_transition_id BIGINT`},
+		{"task_usage_corrections.step_stamps", `ALTER TABLE task_usage_corrections ADD COLUMN step_stamps TEXT`},
+		{"task_step_transitions.to_workspace_id", `ALTER TABLE task_step_transitions ADD COLUMN to_workspace_id TEXT`},
+		{"task_step_transitions.to_workflow_name", `ALTER TABLE task_step_transitions ADD COLUMN to_workflow_name TEXT`},
+		{"task_step_transitions.to_workflow_step_name", `ALTER TABLE task_step_transitions ADD COLUMN to_workflow_step_name TEXT`},
 		{"task_workflow_completions.selected_candidate_id", `ALTER TABLE task_workflow_completions ADD COLUMN selected_candidate_id TEXT NOT NULL DEFAULT ''`},
 		{"task_workflow_completions.owner_turn_id", `ALTER TABLE task_workflow_completions ADD COLUMN owner_turn_id TEXT NOT NULL DEFAULT ''`},
 		{"task_workflow_completions.cause", `ALTER TABLE task_workflow_completions ADD COLUMN cause TEXT NOT NULL DEFAULT ''`},
@@ -305,6 +313,10 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// Store task-local fixed-step profile substitutions after the workflow-FK
 	// rebuild so legacy databases cannot lose the column during that recreate.
 	_ = r.migrate.Apply("tasks.workflow_agent_overrides", `ALTER TABLE tasks ADD COLUMN workflow_agent_overrides TEXT`)
+	// Capture eligibility and the pinned profile record share the same
+	// post-rebuild placement as the explicit task overrides.
+	_ = r.migrate.Apply("tasks.workflow_profile_snapshot", `ALTER TABLE tasks ADD COLUMN workflow_profile_snapshot TEXT`)
+	_ = r.migrate.Apply("tasks.workflow_profile_pinning", `ALTER TABLE tasks ADD COLUMN workflow_profile_pinning TEXT`)
 	// Must run AFTER migrateTasksRemoveWorkflowFK: that migration recreates
 	// tasks from an explicit column list. Adding this column beforehand would
 	// have it silently dropped by the recreate on any database still carrying
@@ -344,6 +356,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("task_environments.materialization_session_id", `ALTER TABLE task_environments ADD COLUMN materialization_session_id TEXT DEFAULT ''`)
 	r.migrate.Apply("task_environments.container_bootstrap_nonce_secret_id", `ALTER TABLE task_environments ADD COLUMN container_bootstrap_nonce_secret_id TEXT DEFAULT ''`)
 	r.migrate.Apply("task_environments.container_control_auth_token_secret_id", `ALTER TABLE task_environments ADD COLUMN container_control_auth_token_secret_id TEXT DEFAULT ''`)
+	if err := r.migrate.Apply("task_environments.sprites_token_secret_id", `ALTER TABLE task_environments ADD COLUMN sprites_token_secret_id TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	r.migrate.Apply("task_environments.ownership_generation", `ALTER TABLE task_environments ADD COLUMN ownership_generation INTEGER NOT NULL DEFAULT 1`)
 	if err := r.migrate.Apply("task_environments.worktree_preparation_root", `ALTER TABLE task_environments ADD COLUMN worktree_preparation_root TEXT`); err != nil {
 		return err
@@ -626,6 +641,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("task_status_summaries.workspace", `
 		CREATE INDEX IF NOT EXISTS idx_task_status_summaries_workspace
 			ON task_status_summaries(workspace_id)`)
+	if err := r.ensureAgentSubscriptionIndexes(); err != nil {
+		return err
+	}
 
 	if err := r.clearRecoveredAgentErrors(); err != nil {
 		return err
@@ -925,7 +943,48 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 		`ALTER TABLE task_environment_kubernetes ADD COLUMN storage_layout TEXT NOT NULL DEFAULT ''`); err != nil {
 		return fmt.Errorf("migrate Kubernetes environment storage layout: %w", err)
 	}
+	if err := r.classifyWorkflowProfilePinning(ctx); err != nil {
+		return fmt.Errorf("classify workflow profile pinning: %w", err)
+	}
 
+	return nil
+}
+
+func (r *Repository) ensureAgentSubscriptionIndexes() error {
+	indexes := []struct {
+		name  string
+		query string
+	}{
+		{
+			name:  "idx_agent_subscriptions_active_target",
+			query: `CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_subscriptions_active_target ON agent_subscriptions(subscriber_session_id, target_key) WHERE status = 'active'`,
+		},
+		{
+			name:  "idx_agent_subscriptions_active_target_key",
+			query: `CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_active_target_key ON agent_subscriptions(workspace_id, target_key, status)`,
+		},
+		{
+			name:  "idx_agent_subscriptions_subscriber_session",
+			query: `CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_subscriber_session ON agent_subscriptions(subscriber_session_id, status)`,
+		},
+		{
+			name:  "idx_agent_subscriptions_subscriber_task",
+			query: `CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_subscriber_task ON agent_subscriptions(subscriber_task_id, status, created_at)`,
+		},
+		{
+			name:  "idx_agent_subscriptions_target_task",
+			query: `CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_target_task ON agent_subscriptions(target_task_id, target_kind, status)`,
+		},
+		{
+			name:  "idx_agent_subscriptions_plugin_installation",
+			query: `CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_plugin_installation ON agent_subscriptions(plugin_installation_id, status) WHERE plugin_installation_id != ''`,
+		},
+	}
+	for _, index := range indexes {
+		if err := r.migrate.Apply(index.name, index.query); err != nil {
+			return fmt.Errorf("apply migration %q: %w", index.name, err)
+		}
+	}
 	return nil
 }
 
@@ -1760,6 +1819,7 @@ func (r *Repository) migrateTaskEnvironmentsRemoveAgentExecutionID() error {
 			container_id TEXT DEFAULT '',
 			container_bootstrap_nonce_secret_id TEXT DEFAULT '',
 			container_control_auth_token_secret_id TEXT DEFAULT '',
+			sprites_token_secret_id TEXT NOT NULL DEFAULT '',
 			sandbox_id TEXT DEFAULT '',
 			task_dir_name TEXT DEFAULT '',
 			created_at TIMESTAMP NOT NULL,
@@ -1771,7 +1831,7 @@ func (r *Repository) migrateTaskEnvironmentsRemoveAgentExecutionID() error {
 		fmt.Sprintf(`INSERT INTO task_environments_new SELECT
 			id, task_id, ownership_generation, repository_id, executor_type, executor_id, executor_profile_id,
 			control_port, status, '', worktree_id, worktree_path, worktree_branch,
-			workspace_path, '', container_id, COALESCE(container_bootstrap_nonce_secret_id, ''), COALESCE(container_control_auth_token_secret_id, ''), sandbox_id,
+			workspace_path, '', container_id, COALESCE(container_bootstrap_nonce_secret_id, ''), COALESCE(container_control_auth_token_secret_id, ''), COALESCE(sprites_token_secret_id, ''), sandbox_id,
 			COALESCE(task_dir_name, ''), created_at, updated_at, %s, worktree_preparation_root
 		FROM task_environments`, retiredAtExpr),
 		`DROP TABLE task_environments`,

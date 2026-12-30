@@ -39,6 +39,8 @@ test.describe("System storage database footprint", () => {
     const backupDirectory = path.join(backend.tmpDir, "backups");
     const firstBackup = path.join(backupDirectory, "e2e-manual.db");
     const secondBackup = path.join(backupDirectory, "e2e-second.db");
+    // The backend is shared by every test in this worker, so earlier specs can leave backups here.
+    fs.rmSync(backupDirectory, { recursive: true, force: true });
     fs.mkdirSync(backupDirectory, { recursive: true });
     fs.writeFileSync(firstBackup, "first database snapshot");
 

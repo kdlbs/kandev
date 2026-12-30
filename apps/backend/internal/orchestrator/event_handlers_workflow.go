@@ -752,6 +752,10 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 			)
 			return
 		}
+		if currentSession.IsAdHoc() && targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
+			s.launchProcessOnEnter(withoutWorkflowProfileSwitchGuard(context.WithoutCancel(ctx)), taskID, currentSession, targetStep, task.Description, task.WorkflowStepTransitionID, fromStep, nil)
+			return
+		}
 		effectiveSession, _, prepareErr := s.prepareWorkflowStepSession(
 			ctx, taskID, currentSession, targetStep, fromStep,
 		)
@@ -768,7 +772,9 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 			)
 			return
 		}
-		markWorkflowTurnStartRecipient(ctx, effectiveSession.ID)
+		if !currentSession.IsAdHoc() {
+			markWorkflowTurnStartRecipient(ctx, effectiveSession.ID)
+		}
 		s.reportWorkflowTurnStartPreparationError(
 			ctx,
 			taskID,
@@ -887,6 +893,13 @@ func cancellationTransitionAttribution(ctx context.Context) context.Context {
 // When no session exists yet, it checks if the target step has auto_start_agent
 // and creates a new session via StartTask if needed.
 func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEventData) {
+	s.commandSessions.Range(func(key, value any) bool {
+		id := key.(string)
+		if value.(*commandSession).taskID.Load() == data.TaskID {
+			s.refreshCommands(ctx, id, "move")
+		}
+		return true
+	})
 	if data.FromStepID == "" || data.ToStepID == "" {
 		s.logger.Debug("task.moved: skipping (missing step IDs)",
 			zap.String("task_id", data.TaskID))
@@ -1349,7 +1362,7 @@ func (s *Service) handleTaskQueuePromotedWithAutoStartOnCreateClaimed(ctx contex
 		restoreCreateIntent()
 		return
 	}
-	session, sessionErr := s.repo.GetActiveTaskSessionByTaskID(ctx, task.ID)
+	session, sessionErr := s.activeWorkflowSession(ctx, task, queuePromotionSourceStep(task))
 	if errors.Is(sessionErr, models.ErrTaskSessionNotFound) {
 		// Queued tasks deliberately have no session until promotion. Continue
 		// into the no-session destination-entry path so deferred auto-start can run.
@@ -1881,7 +1894,7 @@ func (s *Service) recoverTaskLifecycleAttempt(ctx context.Context, taskID string
 
 func (s *Service) recoverQueuedMoveExit(ctx context.Context, task *models.Task) bool {
 	sourceStepID := queuedMoveExitSourceStep(task)
-	session, err := s.repo.GetActiveTaskSessionByTaskID(ctx, task.ID)
+	session, err := s.activeWorkflowSession(ctx, task, sourceStepID)
 	if sourceStepID == "" || err != nil || session == nil || s.workflowStepGetter == nil {
 		return false
 	}
@@ -1904,7 +1917,7 @@ func (s *Service) recoverManualMoveLifecycle(ctx context.Context, task *models.T
 	if sourceStepID == "" {
 		return false
 	}
-	session, err := s.repo.GetActiveTaskSessionByTaskID(ctx, task.ID)
+	session, err := s.activeWorkflowSession(ctx, task, sourceStepID)
 	if err != nil {
 		return false
 	}
@@ -2134,13 +2147,16 @@ func (s *Service) autoStartTaskForStep(ctx context.Context, taskID, stepID, even
 	// marker. This check stays before launchDeferredTask so a blocked task never
 	// starts a session. A genuine block still consumes the caller's launch
 	// intent: evaluateDependentAfterPredecessorChange and
-	// reconcileDependencyLaunchesOnStartup independently launch this task once
+	// reconcilePendingDependencyLaunches independently launch this task once
 	// its dependency resolves. A blocked promotion with no saved request settles
 	// its entry without launching. A failed dependency read has no such
 	// fallback, so it restores the token instead of stranding it.
 	if blocked, gateErrored := s.dependencyBlocksAutoStart(ctx, taskID, eventName); blocked {
 		if !gateErrored {
 			s.settleBlockedQueuePromotionWithoutDeferredStart(ctx, task, stepTransitionID)
+		}
+		if gateErrored && models.CanRecoverDependencyLaunch(task) {
+			s.dependencyLaunchSweeper.enqueue(taskID)
 		}
 		if gateErrored && autoStartOnCreateClaimed {
 			s.restoreAutoStartOnCreate(ctx, taskID, eventName)
@@ -2408,7 +2424,7 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 			}
 			return
 		}
-		if len(sessions) > 0 {
+		if models.HasWorkflowSession(sessions) {
 			s.completeAutoStartOnCreate(ctx, task.ID, eventName)
 			return
 		}
@@ -2461,7 +2477,15 @@ func (s *Service) autoStartTaskForLoadedStep(ctx context.Context, task *models.T
 		return
 	}
 
-	workflowAgentProfileID := s.resolveStepAgentProfileForTask(ctx, task, step)
+	workflowAgentProfileID, ruleErr := s.resolveStepAgentProfileForTask(ctx, task, step)
+	if ruleErr == nil {
+		ruleErr = s.checkRuleProfile(ctx, task, step, false)
+	}
+	if ruleErr != nil {
+		s.logger.Error("cannot resolve step agent", zap.Error(ruleErr))
+		s.handleAutoStartFailure(ctx, task.ID, eventName, autoStartLaunchTokens{restoreQueuePromotion: restoreQueuePromotion, queuePromotionToken: queuePromotionLifecycleToken(task), restoreAutoStartOnCreate: restoreAutoStartOnCreate})
+		return
+	}
 	agentProfileID := workflowAgentProfileID
 	if agentProfileID == "" {
 		agentProfileID, _ = task.Metadata[models.MetaKeyAgentProfileID].(string)
@@ -2794,6 +2818,9 @@ func (s *Service) launchDeferredTask(ctx context.Context, task *models.Task, eve
 				launchErr = errors.New("deferred launch returned an unsuccessful response")
 			}
 			s.logger.Error(eventName+": failed to launch deferred task", zap.String("task_id", task.ID), zap.Error(launchErr))
+			if chain, _ := wip[models.DeferredLaunchStartWhenUnblockedKey].(bool); chain {
+				wip[models.DeferredLaunchSkipDependencyRecoveryKey] = true
+			}
 			s.restoreDeferredLaunch(launchCtx, task.ID, wip, eventName)
 			if restoreQueuePromotion {
 				s.restoreTaskLifecycleToken(launchCtx, task.ID, models.MetaKeyQueuePromotionPending, queuePromotionLifecycleToken(task), eventName)
@@ -3427,14 +3454,38 @@ func (s *Service) workflowDefaultProfile(ctx context.Context, step *wfmodels.Wor
 	return meta.AgentProfileID
 }
 
+// workflowProfileSnapshotForStep returns the task's pinned record when it routes
+// the step. Steps with a session target never consult it.
+func workflowProfileSnapshotForStep(task *models.Task, step *wfmodels.WorkflowStep) *models.WorkflowProfileSnapshot {
+	if step == nil || step.SessionTarget != nil {
+		return nil
+	}
+	return task.WorkflowProfileSnapshotFor(step.WorkflowID)
+}
+
 // stepProfileInputs returns the task's fixed-step replacement and the step's
-// own agent profile. replaced reports whether the task carries a replacement
-// for the step at all, which an empty replacement still settles.
+// effective own agent profile. replaced reports whether the task carries a
+// replacement for the step at all, which an empty replacement still settles.
+// For a pinned task the own profile comes from the recorded step, or the live
+// profile for a step added after capture.
 func (s *Service) stepProfileInputs(task *models.Task, step *wfmodels.WorkflowStep) (replacement string, replaced bool, own string) {
-	if task != nil && step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
+	if task == nil || step == nil {
+		return "", false, ""
+	}
+	if step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
 		replacement, replaced = task.WorkflowAgentOverrides.ReplacementFor(task.WorkflowID, step.ID)
 	}
-	return replacement, replaced, step.AgentProfileID
+	return replacement, replaced, workflowProfileSnapshotForStep(task, step).OwnStepProfile(step.ID, step.AgentProfileID)
+}
+
+// workflowDefaultProfileForTask resolves the workflow default for routing. A
+// pinned task uses its recorded default instead of reading live settings for
+// the steps present at capture; a new step still inherits the pinned default.
+func (s *Service) workflowDefaultProfileForTask(ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep) string {
+	if snapshot := workflowProfileSnapshotForStep(task, step); snapshot != nil {
+		return strings.TrimSpace(snapshot.DefaultProfileID)
+	}
+	return s.workflowDefaultProfile(ctx, step)
 }
 
 // completingEntryKeepsCurrentSession reports whether entering a completing
@@ -3447,10 +3498,13 @@ func (s *Service) completingEntryKeepsCurrentSession(
 	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
 ) (bool, error) {
 	if task == nil || step == nil || !step.CompleteTaskOnEnter ||
-		step.SessionTarget != nil || step.AgentProfileID != "" || len(step.Events.OnEnter) > 0 {
+		step.SessionTarget != nil || step.HasEntryEffects() {
 		return false, nil
 	}
-	if _, replaced, _ := s.stepProfileInputs(task, step); replaced {
+	if id, err := s.ruleProfile(task, step); err != nil || id != "" {
+		return false, err
+	}
+	if replacement, replaced, own := s.stepProfileInputs(task, step); replaced || own != "" || replacement != "" {
 		return false, nil
 	}
 	return s.workflowStepCompletesTaskOnEnter(ctx, step)
@@ -3475,16 +3529,63 @@ func (s *Service) workflowStepCompletesTaskOnEnter(
 	return wfmodels.CompletesTaskOnEnter(step, nextStep), nil
 }
 
-// resolveStepAgentProfileForTask applies a task's fixed-step substitution
-// before the ordinary workflow profile resolution. Explicit session targets
-// remain authoritative and therefore never consult this map.
-func (s *Service) resolveStepAgentProfileForTask(ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep) string {
-	if task != nil && step != nil && step.SessionTarget == nil && task.WorkflowID == step.WorkflowID {
-		if replacement, ok := task.WorkflowAgentOverrides.ReplacementFor(task.WorkflowID, step.ID); ok {
-			return replacement
-		}
+// Sources of a resolved step profile, reported in routing logs.
+const (
+	stepProfileSourceNone          = "none"
+	stepProfileSourceChoice        = "choice"
+	stepProfileSourceRule          = "rule"
+	stepProfileSourceReplacement   = "replacement"
+	stepProfileSourcePinnedStep    = "pinned_step"
+	stepProfileSourcePinnedDefault = "pinned_default"
+	stepProfileSourceLive          = "live"
+)
+
+// resolveStepAgentProfileForTask applies the single routing order shared by
+// every task-aware path: the agent chosen in a move, the matching agent rule,
+// the creation-time replacement, the pinned step or pinned default, then live
+// settings for unpinned tasks and steps added after capture.
+// Explicit session targets remain authoritative and never consult this order.
+func (s *Service) resolveStepAgentProfileForTask(ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep) (string, error) {
+	profileID, source, err := s.resolveStepAgentProfileForTaskWithSource(ctx, task, step)
+	if err != nil {
+		return "", err
 	}
-	return s.resolveStepAgentProfile(ctx, step)
+	if s.logger != nil && task != nil && step != nil {
+		s.logger.Debug("resolved workflow step agent profile",
+			zap.String("task_id", task.ID),
+			zap.String("step_id", step.ID),
+			zap.String("source", source))
+	}
+	return profileID, nil
+}
+
+func (s *Service) resolveStepAgentProfileForTaskWithSource(
+	ctx context.Context, task *models.Task, step *wfmodels.WorkflowStep,
+) (string, string, error) {
+	if step == nil || step.SessionTarget != nil {
+		return "", stepProfileSourceNone, nil
+	}
+	if ruled, err := s.ruleProfile(task, step); err != nil || ruled != "" {
+		return ruled, stepProfileSourceRule, err
+	}
+	if replacement, replaced, _ := s.stepProfileInputs(task, step); replaced {
+		if chosenForStep(task, step) {
+			return replacement, stepProfileSourceChoice, nil
+		}
+		return replacement, stepProfileSourceReplacement, nil
+	}
+	snapshot := workflowProfileSnapshotForStep(task, step)
+	if snapshot == nil {
+		return s.resolveStepAgentProfile(ctx, step), stepProfileSourceLive, nil
+	}
+	own := snapshot.OwnStepProfile(step.ID, step.AgentProfileID)
+	if own == "" {
+		return strings.TrimSpace(snapshot.DefaultProfileID), stepProfileSourcePinnedDefault, nil
+	}
+	if _, recorded := snapshot.StepProfile(step.ID); !recorded {
+		return own, stepProfileSourceLive, nil
+	}
+	return own, stepProfileSourcePinnedStep, nil
 }
 
 func (s *Service) resolveStepAgentProfileForTaskID(ctx context.Context, taskID string, step *wfmodels.WorkflowStep) (string, error) {
@@ -3492,7 +3593,7 @@ func (s *Service) resolveStepAgentProfileForTaskID(ctx context.Context, taskID s
 	if err != nil {
 		return "", err
 	}
-	return s.resolveStepAgentProfileForTask(ctx, task, step), nil
+	return s.resolveStepAgentProfileForTask(ctx, task, step)
 }
 
 // loadTaskForWorkflowProfile loads the task whose fixed-step replacements may
@@ -3540,7 +3641,7 @@ func (s *Service) resolveWorkflowStepProfileForTask(
 	if keepCurrent {
 		return "", nil
 	}
-	return s.resolveStepAgentProfileForTask(ctx, task, step), nil
+	return s.resolveStepAgentProfileForTask(ctx, task, step)
 }
 
 // resolveStepProfileSessionStartPolicy returns the destination step's session
@@ -3766,6 +3867,15 @@ func (s *Service) switchSessionForStepWithPoliciesAndCandidateAndRoute(
 		}
 		if !errors.Is(err, errReusableSessionNoLongerActive) {
 			return nil, err
+		}
+		if workflowRoute != nil && s.workflowStepGetter != nil {
+			step, loadErr := s.workflowStepGetter.GetStep(ctx, workflowRoute.DestinationStepID)
+			if loadErr != nil {
+				return nil, loadErr
+			}
+			if err := s.checkRuleProfile(ctx, dbTask, step, false); err != nil {
+				return nil, err
+			}
 		}
 		s.logger.Info("reusable session became terminal before workflow promotion; creating fresh session",
 			zap.String("task_id", taskID),
@@ -4482,10 +4592,24 @@ func (s *Service) prepareWorkflowStepSession(
 		return nil, false, fmt.Errorf("workflow step is nil")
 	}
 	ctx = withWorkflowMetaCache(ctx)
+	if session.IsAdHoc() {
+		managed, err := s.workflowSessionForTrigger(ctx, taskID, sourceStep)
+		if err != nil {
+			return nil, false, err
+		}
+		if managed == nil {
+			return nil, false, fmt.Errorf("no managed conversation available for step %s", step.ID)
+		}
+		session = managed
+	}
 	if step.SessionTarget != nil {
 		return s.prepareExplicitWorkflowSession(ctx, taskID, session, step, sourceStep, entryIDs...)
 	}
-	effectiveProfile, err := s.resolveWorkflowEntryProfile(ctx, taskID, step)
+	task, err := s.loadTaskForWorkflowProfile(ctx, taskID)
+	if err != nil {
+		return nil, false, err
+	}
+	effectiveProfile, err := s.resolveWorkflowStepProfileForTask(ctx, task, step)
 	if err != nil {
 		return nil, false, err
 	}
@@ -4501,6 +4625,9 @@ func (s *Service) prepareWorkflowStepSession(
 	if shouldKeepCurrentWorkflowStepSession(effectiveProfile, session.AgentProfileID, startPolicy) {
 		requiresFreshSession, err := s.workflowEntryRequiresFreshExactModelSession(ctx, session, step, sourceStep, effectiveProfile)
 		if err != nil {
+			return nil, false, err
+		}
+		if err := s.checkRuleProfile(ctx, task, step, !requiresFreshSession); err != nil {
 			return nil, false, err
 		}
 		if requiresFreshSession {
@@ -4519,7 +4646,14 @@ func (s *Service) prepareWorkflowStepSession(
 	if err != nil {
 		return nil, false, err
 	}
+	if err := s.checkRuleProfile(ctx, task, step, validatedExisting != nil); err != nil {
+		return nil, false, err
+	}
 	endPolicy := s.resolveStepProfileSessionEndPolicy(sourceStep)
+	if s.hasAgentRules(task, step) {
+		initial, _ := models.LoadWorkflowInitialAgent(task.Metadata)
+		s.logger.Debug("workflow rule profile switch", zap.String("task_id", taskID), zap.String("initial_agent", initial.AgentName), zap.String("new_profile", effectiveProfile))
+	}
 	newSession, err := s.switchSessionForStepWithPoliciesAndCandidateAndRoute(ctx, taskID, session, effectiveProfile, startPolicy, endPolicy, validatedExisting, profileRoute)
 	if err != nil {
 		return nil, false, err
@@ -4659,20 +4793,8 @@ func (s *Service) keepCurrentWorkflowStepSession(
 	entryIDs ...int64,
 ) (*models.TaskSession, bool, error) {
 	s.tagSessionAsWorkflowSwitchedForSnapshot(ctx, session)
-	if workflowRoute != nil {
-		if err := s.promoteKeptWorkflowStepSession(ctx, taskID, session, workflowRoute); err != nil {
-			return nil, false, err
-		}
-	} else if !session.IsPrimary {
-		if err := s.SetPrimarySession(ctx, session.ID); err != nil {
-			s.logger.Warn("failed to preserve session as primary for workflow step",
-				zap.String("task_id", taskID),
-				zap.String("session_id", session.ID),
-				zap.String("step_id", step.ID),
-				zap.Error(err))
-		} else {
-			session.IsPrimary = true
-		}
+	if err := s.assignKeptWorkflowStepSession(ctx, taskID, session, step, workflowRoute); err != nil {
+		return nil, false, err
 	}
 	if err := s.recordWorkflowSourceBinding(ctx, taskID, step, session, entryIDs...); err != nil {
 		return nil, false, err
@@ -4685,6 +4807,7 @@ func (s *Service) promoteKeptWorkflowStepSession(
 	taskID string,
 	session *models.TaskSession,
 	workflowRoute *models.WorkflowSessionRoute,
+	keepPrimary bool,
 ) error {
 	preparedRoute := *workflowRoute
 	preparedRoute.DestinationID = session.ID
@@ -4692,7 +4815,7 @@ func (s *Service) promoteKeptWorkflowStepSession(
 	if err := s.persistWorkflowSessionRoute(ctx, taskID, preparedRoute); err != nil {
 		return err
 	}
-	promoted, err := s.promoteWorkflowSessionRoute(ctx, taskID, session, &preparedRoute)
+	promoted, err := s.commitWorkflowSessionDestination(ctx, taskID, session, &preparedRoute, keepPrimary)
 	if err != nil {
 		return err
 	}
@@ -4718,8 +4841,18 @@ func (s *Service) preflightWorkflowStepCredentialsWithCandidate(
 	currentSession *models.TaskSession,
 	targetStep *wfmodels.WorkflowStep,
 ) error {
-	if currentSession == nil || targetStep == nil {
+	if targetStep == nil {
 		return nil
+	}
+	if candidate == nil && targetStep.SessionTarget == nil {
+		task, err := s.loadTaskForWorkflowProfile(ctx, taskID)
+		if err != nil {
+			return err
+		}
+		candidate = task
+	}
+	if currentSession == nil {
+		return s.checkRuleProfile(ctx, candidate, targetStep, false)
 	}
 	ctx = withWorkflowMetaCache(ctx)
 	if targetStep.SessionTarget != nil {
@@ -4787,7 +4920,7 @@ func (s *Service) preflightFixedWorkflowStepCredentials(
 			return err
 		}
 		if !drifted {
-			return nil
+			return s.checkRuleProfile(ctx, candidate, targetStep, true)
 		}
 	}
 	targetSession := currentSession
@@ -4796,9 +4929,21 @@ func (s *Service) preflightFixedWorkflowStepCredentials(
 		if err != nil {
 			return fmt.Errorf("find reusable session for credential preflight: %w", err)
 		}
+		if existing != nil && s.hasAgentRules(candidate, targetStep) {
+			drifted, driftErr := s.sessionHasUnauthorizedExactModelDrift(ctx, existing, effectiveProfile)
+			if driftErr != nil {
+				return driftErr
+			}
+			if drifted {
+				existing = nil
+			}
+		}
 		if existing != nil {
 			targetSession = existing
 		}
+	}
+	if err := s.checkRuleProfile(ctx, candidate, targetStep, targetSession != currentSession); err != nil {
+		return err
 	}
 	task, err := s.preflightTaskProjection(ctx, taskID, candidate)
 	if err != nil {
@@ -4942,7 +5087,7 @@ func (s *Service) dispatchOnEnterActions(ctx context.Context, taskID string, ses
 			s.applyStepSessionMode(ctx, session, mode, isPassthrough)
 		case wfmodels.OnEnterAutoStartAgent:
 			result.hasAutoStart = true
-		case wfmodels.OnEnterResetAgentContext, wfmodels.OnEnterConfigureSession:
+		case wfmodels.OnEnterResetAgentContext, wfmodels.OnEnterConfigureSession, wfmodels.OnEnterSelectAgentProfile:
 			// Already handled earlier in processOnEnter (context reset must run
 			// before auto_start_agent; session config runs right after it).
 		default:
@@ -5006,6 +5151,25 @@ func (s *Service) processOnEnterWithCompletion(
 	ctx = context.WithoutCancel(ctx)
 	// One GetWorkflowMeta read shared by profile resolution and prompt build.
 	ctx = withWorkflowMetaCache(ctx)
+	if session.IsAdHoc() {
+		managed, err := s.workflowSessionForTrigger(ctx, taskID, sourceStep)
+		if err != nil {
+			s.logger.Warn("failed to resolve workflow recipient", zap.Error(err))
+			complete(false)
+			return
+		}
+		if managed == nil {
+			task, loadErr := s.repo.GetTask(ctx, taskID)
+			if loadErr != nil || task == nil || task.WorkflowStepID != step.ID || !s.workflowEntryDispatchIsCurrentForSession(ctx, taskID, "", step, transitionID) {
+				complete(false)
+				return
+			}
+			s.autoStartTaskForLoadedStep(ctx, task, step, events.TaskMoved, false, transitionID, false)
+			complete(false)
+			return
+		}
+		session = managed
+	}
 	if !s.workflowEntryDispatchIsCurrentForSession(ctx, taskID, session.ID, step, transitionID) {
 		complete(false)
 		return
@@ -5036,7 +5200,7 @@ func (s *Service) processOnEnterWithCompletion(
 
 	hasPlanMode := s.resolveStepPlanMode(ctx, session, step, isPassthrough)
 
-	if len(step.Events.OnEnter) == 0 && !sessionSwitched {
+	if !step.HasEntryEffects() && !sessionSwitched {
 		// Active-turn case (e.g. move_task_kandev mid-turn): the agent is still
 		// running and will fire agent.ready when the turn ends. Don't flip state
 		// to WAITING here — handleAgentReady's RUNNING/STARTING guard would then
@@ -6371,6 +6535,9 @@ func (s *Service) drainQueuedMessageForPromptableSessionLockedWithWakeupHoldPoli
 	requiredExecutionID string,
 	allowWakeupHold bool,
 ) queueDrainOutcome {
+	if s.startupRound(sessionID) != nil {
+		return queueDrainSkipped
+	}
 	if s.builtinApplicationBlocksQueue(ctx, sessionID) {
 		return queueDrainPaused
 	}
@@ -6903,6 +7070,8 @@ type autoStartStepPromptState struct {
 	promptReferenceContext         string
 	dispatchInputPresent           bool
 	userMessageRecorded            bool
+	autoStartTurnID                string
+	autoStartTurnCreated           bool
 	createdAdmission               *workflowStartPromptAttempt
 	createdHandoffRequeue          sync.Once
 }
@@ -7086,7 +7255,7 @@ func (s *Service) dispatchAutoStartStepPrompt(state *autoStartStepPromptState) e
 		}
 	}
 
-	state.userMessageRecorded = s.recordAutoStartMessage(
+	state.userMessageRecorded, state.autoStartTurnID, state.autoStartTurnCreated = s.recordAutoStartMessage(
 		state.ctx, state.taskID, state.sessionID, state.recordedPrompt,
 		state.planMode, state.origin, state.references, state.attachments,
 	)
@@ -7221,6 +7390,14 @@ func (s *Service) autoStartPromptOptions(state *autoStartStepPromptState) prompt
 		expectedSessionIdentity:   createdAutoStartSessionIdentity(state),
 		cancellationFence:         createdAutoStartCancellationFence(state),
 	}
+	if state.step != nil && state.step.AutoAdvanceRequiresSignal {
+		options.workflowEndpointHold = func(ctx context.Context, reason string) error {
+			return s.holdAutoStartPromptAtWorkflowEntry(ctx, state, reason)
+		}
+		if state.autoStartTurnCreated {
+			options.workflowEndpointHoldTurnID = state.autoStartTurnID
+		}
+	}
 	msg := state.takenMsg
 	if protocol, id, hash := msg.DeliverySubmission(); id != "" && !msg.IsDurableDelivery() {
 		options.deliveryProtocol, options.deliverySubmissionID, options.deliveryPayloadHash = protocol, id, hash
@@ -7268,6 +7445,9 @@ func (s *Service) handleAutoStartPromptAttemptError(
 	err error,
 ) (bool, error) {
 	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, errWorkflowEndpointPromptHeld) {
 		return true, nil
 	}
 	if s.autoStartCancellationFenceChanged(state) {
@@ -7577,15 +7757,11 @@ func (s *Service) recordAutoStartMessage(
 	origin workflowMessageOrigin,
 	references []v1.EntityReference,
 	attachments []v1.MessageAttachment,
-) bool {
+) (bool, string, bool) {
 	if s.messageCreator == nil || (prompt == "" && len(attachments) == 0) {
-		return false
+		return false, "", false
 	}
-	turnID := s.getActiveTurnID(sessionID)
-	if turnID == "" {
-		s.startTurnForSession(ctx, sessionID)
-		turnID = s.getActiveTurnID(sessionID)
-	}
+	turnID, createdTurn := s.turnForAutoStartMessage(ctx, sessionID)
 	// auto_start tags this seed prompt as automation-originated so the
 	// github cleanup filter (HasUserAuthoredMessage) skips it — without
 	// this tag, a workflow auto-start fired on a PR-watch task makes the
@@ -7602,9 +7778,21 @@ func (s *Service) recordAutoStartMessage(
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return false
+		return false, turnID, createdTurn
 	}
-	return true
+	return true, turnID, createdTurn
+}
+
+// turnForAutoStartMessage returns the session's turn and whether this call
+// created it. getActiveTurnID also creates a missing turn but does not report it.
+func (s *Service) turnForAutoStartMessage(ctx context.Context, sessionID string) (string, bool) {
+	activeTurnID, err := s.peekActiveTurnID(ctx, sessionID)
+	if err == nil && activeTurnID == "" && s.reservedPromptTurnID(sessionID) == "" {
+		if turnID, created := s.startTurnForSessionWithOwnership(ctx, sessionID); turnID != "" {
+			return turnID, created
+		}
+	}
+	return s.getActiveTurnID(sessionID), false
 }
 
 // queueAutoStartPromptIfRunning queues the workflow auto-start prompt only
@@ -7710,7 +7898,7 @@ func (s *Service) persistAutoStartPrompt(
 	return s.persistAutoStartPromptWithAdmission(
 		ctx, taskID, sessionID, prompt, planMode, attachments, origin,
 		userMessageRecorded, references, handoffText,
-		snapshot.dispatchInputPresentPtr(), snapshot.configModePtr(), identity, nil,
+		snapshot.dispatchInputPresentPtr(), snapshot.configModePtr(), identity, nil, "",
 	)
 }
 
@@ -7727,13 +7915,14 @@ func (s *Service) persistAutoStartPromptAtWorkflowEntry(
 	configMode bool,
 	identity messagequeue.QueueSessionIdentity,
 	entry messagequeue.WorkflowEntryIdentity,
+	holdReason string,
 ) (*messagequeue.QueuedMessage, error) {
 	inputPresent := dispatchInputPresent
 	launchConfigMode := configMode
 	return s.persistAutoStartPromptWithAdmission(
 		ctx, taskID, sessionID, prompt, planMode, attachments, origin,
 		userMessageRecorded, references, handoffText,
-		&inputPresent, &launchConfigMode, &identity, &entry,
+		&inputPresent, &launchConfigMode, &identity, &entry, holdReason,
 	)
 }
 
@@ -7770,6 +7959,7 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 	configMode *bool,
 	identity *messagequeue.QueueSessionIdentity,
 	entry *messagequeue.WorkflowEntryIdentity,
+	holdReason string,
 ) (*messagequeue.QueuedMessage, error) {
 	if s.messageQueue == nil {
 		return nil, fmt.Errorf("message queue is not configured")
@@ -7786,6 +7976,10 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 	}
 	if entry != nil {
 		meta[metaKeyWorkflowStartPromptEntry] = workflowStartPromptEntryMetadataValue(*entry)
+	}
+	if holdReason != "" {
+		meta[messagequeue.MetadataWorkflowEndpointHeld] = true
+		meta[metaKeyWorkflowEndpointUnattachedReason] = holdReason
 	}
 	var queued *messagequeue.QueuedMessage
 	if identity != nil && entry != nil {
@@ -8293,6 +8487,13 @@ func (s *Service) resolveSessionMCPSupport(ctx context.Context, session *models.
 // This is called before transitioning to the next step. Only side-effect actions
 // are supported (no transitions — those are decided by on_turn_complete).
 func (s *Service) processOnExit(ctx context.Context, taskID string, session *models.TaskSession, step *wfmodels.WorkflowStep) {
+	if session.IsAdHoc() {
+		managed, err := s.workflowSessionForTrigger(ctx, taskID, step)
+		if err != nil || managed == nil {
+			return
+		}
+		session = managed
+	}
 	if len(step.Events.OnExit) == 0 {
 		return
 	}
@@ -8907,6 +9108,10 @@ func (s *Service) prepareEngineTurnCompletion(
 	}
 	ctx, ownerAllowed := s.withWorkflowSessionOwnerGuardForCompletion(ctx, task, session, currentStep)
 	if !ownerAllowed {
+		if cause != turnCompletionCauseUserCancellation && s.workflowOwnerLacksSignal(ctx, task, session, currentStep) &&
+			!s.sessionHasPendingClarification(ctx, session.ID) {
+			s.recordMissingSignalOutcome(ctx, task, session, currentStep)
+		}
 		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
 		return currentStep, false, ctx
 	}
@@ -8964,6 +9169,9 @@ func (s *Service) allowEngineSignalCompletion(
 			zap.String("task_id", taskID),
 			zap.String("session_id", session.ID),
 			zap.String("step_id", currentStep.ID))
+		if signal != nil || !hasPendingStepSignal(session, currentStep.ID) {
+			s.recordMissingSignalOutcome(ctx, task, session, currentStep)
+		}
 		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
 		return false
 	}
@@ -9359,13 +9567,12 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		s.processOnExit(ctx, taskID, session, fromStep)
 	}
 
-	// A ResultHolder is only attached when this transition will actually
-	// trigger on_enter (triggerOnEnter) — an on_turn_start transition never
-	// reaches launchProcessOnEnter below, and a guarded decision is dispatched
-	// through the repository's session-independent step-entry path.
+	// An independent Chat send stays on its own tab. If it moves the task
+	// into an auto-start step, dispatch separately using the committed entry.
+	independentStart := mode == transitionLifecycleOnTurnStart && session.IsAdHoc() && targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent)
 	var stepEntry *stepentry.AllocationResult
 	applyCtx := ctx
-	if mode == transitionLifecycleWithOnEnter {
+	if mode == transitionLifecycleWithOnEnter || independentStart {
 		stepEntry = &stepentry.AllocationResult{}
 		applyCtx = stepentry.WithResultHolder(applyCtx, stepEntry)
 	}
@@ -9459,6 +9666,10 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		return true
 	}
 	if mode == transitionLifecycleOnTurnStart {
+		if independentStart {
+			s.launchProcessOnEnter(withoutWorkflowProfileSwitchGuard(context.WithoutCancel(ctx)), taskID, session, targetStep, taskDescription, stepEntry.TransitionID, fromStep, onEnterComplete)
+			return true
+		}
 		// on_turn_start transitions: user is about to send a message, no
 		// on_enter needed. We still need to switch the agent profile if the
 		// target step requires a different one — the next prompt should go
@@ -9475,7 +9686,9 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 			s.reportWorkflowTurnStartPreparationError(ctx, taskID, session.ID, err)
 			return false
 		}
-		markWorkflowTurnStartRecipient(ctx, effectiveSession.ID)
+		if !session.IsAdHoc() {
+			markWorkflowTurnStartRecipient(ctx, effectiveSession.ID)
+		}
 		if err := s.prepareWorkflowTurnStartSessionState(ctx, taskID, effectiveSession.ID); err != nil {
 			s.reportWorkflowTurnStartPreparationError(ctx, taskID, effectiveSession.ID, err)
 			return false
@@ -9752,12 +9965,13 @@ func (s *Service) processOnTurnStartViaWorkflowEngine(
 			return false, err
 		}
 	}
-	return s.applyOnTurnStartWorkflowEngineTransition(ctx, taskID, session, result)
+	return s.applyOnTurnStartWorkflowEngineTransition(ctx, taskID, task, session, result)
 }
 
 func (s *Service) applyOnTurnStartWorkflowEngineTransition(
 	ctx context.Context,
 	taskID string,
+	task *models.Task,
 	session *models.TaskSession,
 	result engine.HandleResult,
 ) (bool, error) {
@@ -9770,7 +9984,9 @@ func (s *Service) applyOnTurnStartWorkflowEngineTransition(
 	// on_turn_start does NOT trigger on_enter (user's message is the next prompt).
 	transitionCapture := &workflowTransitionErrorCapture{}
 	transitionCtx := withWorkflowTransitionErrorCapture(ctx, transitionCapture)
-	transitioned := s.applyEngineTransitionWithMode(transitionCtx, taskID, session, result, engine.TriggerOnTurnStart, "", transitionLifecycleOnTurnStart)
+	transitioned := s.applyEngineTransitionWithMode(
+		transitionCtx, taskID, session, result, engine.TriggerOnTurnStart, task.Description, transitionLifecycleOnTurnStart,
+	)
 	if transitionCapture.err != nil {
 		return false, transitionCapture.err
 	}
@@ -9781,8 +9997,11 @@ func (s *Service) applyOnTurnStartWorkflowEngineTransition(
 }
 
 func isServerWorkflowWaitWake(msg *messagequeue.QueuedMessage) bool {
+	if msg == nil || msg.Metadata == nil || msg.QueuedBy != messagequeue.QueuedByServer {
+		return false
+	}
 	waitID, _ := msg.Metadata["workflow_wait_id"].(string)
-	return msg.QueuedBy == messagequeue.QueuedByServer && waitID != "" && msg.ID == "wfwait_wake_"+waitID
+	return waitID != "" && msg.ID == "wfwait_wake_"+waitID
 }
 
 func (s *Service) queuedWorkflowWaitWakeIsStale(

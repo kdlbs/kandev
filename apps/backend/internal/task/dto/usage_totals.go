@@ -21,29 +21,31 @@ const (
 // return (AC-18, AC-19, AC-20). FirstEventAt/LastEventAt serialize to JSON
 // null, never omitted, when the scope has no contributing rows.
 type TaskUsageTotalsDTO struct {
-	Scope                TaskUsageTotalsScope `json:"scope"`
-	ScopeID              string               `json:"scope_id"`
-	TokensIn             int64                `json:"tokens_in"`
-	TokensCachedRead     int64                `json:"tokens_cached_read"`
-	TokensCachedWrite    int64                `json:"tokens_cached_write"`
-	TokensOut            int64                `json:"tokens_out"`
-	TokensThought        int64                `json:"tokens_thought"`
-	TokensTotal          int64                `json:"tokens_total"`
-	CostSubcents         int64                `json:"cost_subcents"`
-	CostSubcentsDecimal  string               `json:"cost_subcents_decimal"`
-	EventCount           int64                `json:"event_count"`
-	EstimatedEventCount  int64                `json:"estimated_event_count"`
-	UnpricedEventCount   int64                `json:"unpriced_event_count"`
-	OutputTokensComplete bool                 `json:"output_tokens_complete"`
-	CoverageComplete     bool                 `json:"coverage_complete"`
-	FirstEventAt         *time.Time           `json:"first_event_at"`
-	LastEventAt          *time.Time           `json:"last_event_at"`
+	Display              *models.UsageDisplayMetadata `json:"display,omitempty"`
+	Scope                TaskUsageTotalsScope         `json:"scope"`
+	ScopeID              string                       `json:"scope_id"`
+	TokensIn             int64                        `json:"tokens_in"`
+	TokensCachedRead     int64                        `json:"tokens_cached_read"`
+	TokensCachedWrite    int64                        `json:"tokens_cached_write"`
+	TokensOut            int64                        `json:"tokens_out"`
+	TokensThought        int64                        `json:"tokens_thought"`
+	TokensTotal          int64                        `json:"tokens_total"`
+	CostSubcents         int64                        `json:"cost_subcents"`
+	CostSubcentsDecimal  string                       `json:"cost_subcents_decimal"`
+	EventCount           int64                        `json:"event_count"`
+	EstimatedEventCount  int64                        `json:"estimated_event_count"`
+	UnpricedEventCount   int64                        `json:"unpriced_event_count"`
+	OutputTokensComplete bool                         `json:"output_tokens_complete"`
+	CoverageComplete     bool                         `json:"coverage_complete"`
+	FirstEventAt         *time.Time                   `json:"first_event_at"`
+	LastEventAt          *time.Time                   `json:"last_event_at"`
 }
 
 // ToTaskUsageTotalsDTO combines a repository-layer aggregate with the scope
 // and scope ID the HTTP route resolved it for.
 func ToTaskUsageTotalsDTO(scope TaskUsageTotalsScope, scopeID string, totals *models.TaskUsageTotals) TaskUsageTotalsDTO {
 	return TaskUsageTotalsDTO{
+		Display:              totals.Display,
 		Scope:                scope,
 		ScopeID:              scopeID,
 		TokensIn:             totals.TokensIn,

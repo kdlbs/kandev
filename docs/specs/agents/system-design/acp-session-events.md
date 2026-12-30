@@ -2,6 +2,9 @@
 status: current
 system: agents
 requirements:
+  - REQ-AGENTS-ACP-SESSION-EVENTS-012
+  - REQ-AGENTS-ACP-SESSION-EVENTS-011
+  - REQ-AGENTS-ACP-SESSION-EVENTS-010
   - REQ-AGENTS-ACP-SESSION-EVENTS-001
   - REQ-AGENTS-ACP-SESSION-EVENTS-002
   - REQ-AGENTS-ACP-SESSION-EVENTS-003
@@ -493,3 +496,29 @@ Live ACP inputs use the existing raw and normalized event logs and traces.
 
 - [ACP compatibility dialects](../../../decisions/0044-acp-agent-compatibility-dialects.md)
 - [agentclientprotocol codex-acp](../../../decisions/0034-agentclientprotocol-codex-acp.md)
+
+## Keep session setup and names compatible
+
+Delivered for REQ-AGENTS-ACP-SESSION-EVENTS-010 by the [delivery plan](../../../plans/acp-schema-upgrade/plan.md).
+
+Use v1 session/options only for a configuration-only utility probe with advertised support, known config-based model discovery, no requested mode/model, no dependency on legacy setup fields and no ZCode credential check. Send cwd and supported additional directories, with sessionId only for an existing target. For missing required data or method-not-found use the existing setup probe. Propagate auth and transport failures. Preserve setup then mode/model selection for dependent probes. Utility discovery remains v1. The v2 SDK exposes options for callers without expanding utility negotiation.
+
+The ordered setters after setup are the only path in use. Sending settings with setup is not built, because the extra options request [costs more than it saves](../../../plans/acp-schema-upgrade/task-08-settings.md#results). The rules below apply if it is added later.
+
+Lifecycle owns ordered explicit choices for the current launch. Resolve only supported config IDs from the existing option mapping and deduplicate by ID before setup. Never translate an ambiguous legacy model or mode. On resume/load send only fresh explicit overrides, never replay defaults over restored values. Only send arrays to capable peers. Compare each requested value with the setup snapshot. Suppress later SetModel, SetMode and SetConfigOption for confirmed entries. Reconcile a mismatch against refreshed valid choices once, report unsupported choices, and read back uncertain outcomes before retry. Never blindly repeat setup. Preserve the old setter path for unsent choices. Speed uses the existing selector and provider labels.
+
+After an authorized local RenameSession write and broadcast, forward the trimmed, 120-rune-limited nonempty label once over an existing capable connection for that native ID. An inactive target may share a live connection. Skip absent processes and local clears without queuing. Serialize by session and ignore stale acknowledgements. Keep session_info_update separate from explicit tab labels in both adapters. A live root update may also satisfy the [pending task-title contract](../../tasks/system-design/agent-generated-titles.md). Never write it back through RenameSession. Local labels win over normalized titles. A remote failure leaves local success intact with a sanitized diagnostic. Route explicit MCP spawn labels through the same path. Do not send generated labels.
+
+## Route stable instructions separately
+
+No client is qualified for REQ-AGENTS-ACP-SESSION-EVENTS-011, so every session uses the existing prompt path. See the [assessment](../../../plans/acp-schema-upgrade/task-16-context-routing.md#results). The rules below apply before any client is qualified.
+
+Qualify separately by adapter version, protocol and operation. Check sessionCapabilities.systemPrompt in v1 and session.systemPrompt in v2. An empty capability supports append. Use append with text content only, never override. Split trusted application-owned instructions before rendering. Do not promote user, repository or tool text. Keep changing context, IDs, title eligibility, step rules and user messages scoped to each turn. Recheck title contamination even with the remaining dynamic envelope.
+
+Negotiate on the actual connection. Send only to qualified peers. For new, resume and v1 load supply the same stable block for that native session when supported. Verify retained prompts cannot accumulate duplicates. Avoid replaying an uncertain setup request. If support is missing or unresolved, use the existing wrapped prompt. Recompute the route on v1 fallback. Preserve display stripping, history reconstruction, retries, tool availability and instruction adherence. Never put secrets in systemPrompt. Roll back per peer with a fresh attachment and check retained context before restoring inline instructions.
+
+## Preserve legacy ACP behavior across SDK upgrades
+
+The [recorded baseline](../../../plans/acp-schema-upgrade/compatibility.md#recorded-baseline) covers REQ-AGENTS-ACP-SESSION-EVENTS-012.
+
+Capture deterministic adapter outputs on the pinned fork revision 6e5770a2bfe2. Reuse mock process and paired-stream tests. Compare ordered events and outbound frames with volatile identifiers mapped consistently. Preserve presence, nulls, error origins and correlations. Record each approved change by named fixture and work order. Never regenerate expectations wholesale in a version bump. Keep the compatibility tests in normal backend CI. The [fork checklist](../../../plans/acp-schema-upgrade/compatibility.md) defines the test boundaries. Inventory concrete registry entries separately from dynamic routing, user-defined ACP configurations and test doubles.

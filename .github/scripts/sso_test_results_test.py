@@ -449,6 +449,8 @@ class UnitGrantResultsTests(unittest.TestCase):
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/grant-emptiness",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/unexpected-schema",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/environment_setup_tables_are_allowed_only_as_a_complete_empty_set",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/new_full-startup_table_is_allowed_only_when_empty",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/valid",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/wrong-backfill",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/missing-audit-index",
@@ -842,6 +844,15 @@ class AccessUiCheckerProfileTests(unittest.TestCase):
     def test_upgrade_negative_05_profile_is_pinned_and_rejects_bad_results(self):
         required = RESULTS.upgrade_negative_05_tests()
         self.assertIn("TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05/wrong-backfill", required)
+        self.assertIn(
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05/environment-setup-additions",
+            required,
+        )
+        self.assertIn(
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/"
+            "order05/new_full-startup_table_is_allowed_only_when_empty",
+            required,
+        )
         self.assertIn("TestSSOUpgradeManifestPinsHistoricalRevision/05", required)
         events = self.events(required)
         RESULTS.verify_upgrade_negative_05(events)

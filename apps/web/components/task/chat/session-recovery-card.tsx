@@ -11,6 +11,7 @@ import type { ActiveSessionRecovery } from "@/lib/active-session-recovery";
 import type { RecoveryAuthMethod } from "./types";
 import type { SessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
 import { RecoveryActions } from "../recovery-actions";
+import { SetupRecoveryAction } from "../environment-setup/setup-recovery-action";
 import { SessionErrorDetails } from "../session-error-details";
 import { ActionButtons } from "./messages/action-message-actions";
 import { ActionMessageDetails, type ActionMeta } from "./messages/action-message-details";
@@ -169,26 +170,26 @@ export function SessionRecoveryCard({
           sessionId={model.sessionId}
           environmentLabel={environmentLabel}
         />
-        <RecoveryActions
-          actions={choices}
-          busy={busy}
-          busyAction={busyAction}
-          preferred={preferredRecoveryAction(model, profileExists)}
-          blocked={Boolean(
-            effectiveActions.guardDetails && !effectiveActions.guardDetails.retryable,
-          )}
-          workspaceRecovery={workspaceRecoveryForActions}
-          workspaceRecoveryReadyApplies={projectionMatchesModel}
-          workspaceRecoveryRepositoryName={actions.workspaceRecoveryRepositoryName}
-          workspaceRecoveryStatusCheck={
-            workspaceRecoveryRelevant ? actions.workspaceRecoveryStatusCheck : "idle"
-          }
-          onCheckWorkspaceRecoveryStatus={() => void actions.checkWorkspaceRecoveryStatus()}
-        />
+        <SetupRecoveryAction taskId={context?.taskId}>
+          <RecoveryActions
+            actions={choices}
+            busy={busy}
+            busyAction={busyAction}
+            preferred={preferredRecoveryAction(model, profileExists)}
+            blocked={Boolean(
+              effectiveActions.guardDetails && !effectiveActions.guardDetails.retryable,
+            )}
+            workspaceRecovery={workspaceRecoveryForActions}
+            workspaceRecoveryReadyApplies={projectionMatchesModel}
+            workspaceRecoveryRepositoryName={actions.workspaceRecoveryRepositoryName}
+            workspaceRecoveryStatusCheck={
+              workspaceRecoveryRelevant ? actions.workspaceRecoveryStatusCheck : "idle"
+            }
+            onCheckWorkspaceRecoveryStatus={() => void actions.checkWorkspaceRecoveryStatus()}
+          />
+        </SetupRecoveryAction>
         <AdditionalActions model={model} taskId={context?.taskId} />
-        <div className="mt-3 min-w-0 border-t border-border pt-1 empty:hidden [&_pre]:bg-muted">
-          <SessionErrorDetails structuredFields={detailFields}>{details}</SessionErrorDetails>
-        </div>
+        <RecoveryErrorDetails fields={detailFields}>{details}</RecoveryErrorDetails>
         <RecoveryTranscriptDetails required={authentication.required} model={model} />
       </div>
       <ManagedCloneRelocationConfirmation
@@ -202,7 +203,21 @@ export function SessionRecoveryCard({
   );
 }
 
-function RecoveryAuthenticationGuidance({
+function RecoveryErrorDetails({
+  fields,
+  children,
+}: {
+  fields: React.ComponentProps<typeof SessionErrorDetails>["structuredFields"];
+  children: React.ComponentProps<typeof SessionErrorDetails>["children"];
+}) {
+  return (
+    <div className="mt-3 min-w-0 border-t border-border pt-1 empty:hidden [&_pre]:bg-muted">
+      <SessionErrorDetails structuredFields={fields}>{children}</SessionErrorDetails>
+    </div>
+  );
+}
+
+export function RecoveryAuthenticationGuidance({
   required,
   methods,
   metadata,

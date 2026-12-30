@@ -1,6 +1,6 @@
 ---
 created: 2026-12-28
-status: in_progress
+status: done
 requirements:
   - REQ-AGENTS-MCP-APPLY-001
   - REQ-AGENTS-BACKGROUND-WORK-010
@@ -48,7 +48,7 @@ These work orders are independent and can run in any order.
 
 - [x] [Task 01: Gate Codex replacement on evidence, not version](task-01-codex-evidence-gate.md)
 - [x] [Task 02: Decouple Claude tests from the pinned version](task-02-claude-pin-tests.md)
-- [ ] [Task 03: Make download tests portable](task-03-windows-tests.md)
+- [x] [Task 03: Make download tests portable](task-03-windows-tests.md)
 
 ## Delivery
 

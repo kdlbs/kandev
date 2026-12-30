@@ -1,3 +1,4 @@
+import { checkPreviewWidth } from "./markdown-preview-width";
 import { switchMobileTaskView } from "./mobile-task-views";
 import fs from "node:fs";
 import path from "node:path";
@@ -45,7 +46,11 @@ export async function checkMarkdownOpening({
     )
     .toBe(true);
   fs.writeFileSync(path.join(root, "preview-on.md"), "# Preview On\n\nRead this file.");
-  fs.writeFileSync(path.join(root, "preview-off.md"), "# Preview Off\n\nRead this file.");
+  fs.writeFileSync(
+    path.join(root, "preview-off.md"),
+    "# Preview Off\n\n" +
+      "A long paragraph to show how the available panel width changes the line breaks. ".repeat(20),
+  );
   const original = await apiClient.rawRequest("GET", "/api/v1/user/settings");
   const originalValue = (await original.json()).settings.markdown_preview_by_default;
   try {
@@ -80,6 +85,22 @@ export async function checkMarkdownOpening({
       else await previewToggle.click();
       await expect(preview).toBeVisible();
     }
+    await checkPreviewWidth(
+      testPage.getByTestId("markdown-preview"),
+      apiClient,
+      "file",
+      mobile,
+      async () => {
+        const session = new SessionPage(testPage);
+        if (mobile) await switchMobileTaskView(testPage, "Files");
+        else await session.clickTab("Files");
+        const file = await session.fileTree.waitForFileTreeNode("preview-off.md");
+        await file.click();
+        const toggle = testPage.getByTestId("markdown-preview-toggle");
+        await expect(toggle).toBeVisible();
+        if (!(await testPage.getByTestId("markdown-preview").isVisible())) await toggle.click();
+      },
+    );
   } finally {
     await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
       markdown_preview_by_default: originalValue,

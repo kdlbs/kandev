@@ -18,7 +18,6 @@ import { cn } from "@/lib/utils";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { settingsControlClassName } from "@/components/settings/settings-control";
 import { ModelConfigSelectorContent } from "@/components/model-config-selector-content";
-import { SelectorPresentation } from "@/components/model-config-selector-presentation";
 import type { ModelCatalog } from "@kandev/types/model-catalog";
 import { composedPairingLabel } from "@/lib/model-catalog-selection";
 import {
@@ -33,6 +32,7 @@ import { Button } from "@kandev/ui/button";
 import { PopoverTrigger } from "@kandev/ui/popover";
 import { Spinner } from "@kandev/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
+import { SelectorPresentation } from "@/components/model-config-selector-presentation";
 
 export type ModelSelectorOption = {
   source?: "static" | "dynamic" | "cli" | "acp";
@@ -148,6 +148,26 @@ function chatEffort(options: SelectConfigOption[]) {
   const option = thinking.length === 1 ? thinking[0] : undefined;
   if (!option?.currentValue.trim()) return "";
   return currentOptionName(option).trim() || option.currentValue;
+}
+
+export function triggerLabelText(
+  modelOptions: ModelSelectorOption[],
+  currentModel: string,
+  configOptions: DynamicConfigOption[],
+  chat?: { agentName?: string | null; currentModelSuffix?: string },
+): string {
+  if (!currentModel) return "";
+  const modelConfig = configOptions.find(isModelConfigOption);
+  const pairing = composedPairingLabel(modelConfig?.catalog, currentModel);
+  const name = modelConfig
+    ? currentOptionName(modelConfig)
+    : displayModelName(modelOptions, currentModel);
+  const suffix = pairing ? ` (${pairing})` : "";
+  const extras = configOptions.filter((option) => !isModelConfigOption(option));
+  if (!chat) return [name + suffix, ...extras.map(currentOptionName).filter(Boolean)].join(" / ");
+  const model = chatModelName(name, modelConfig?.currentValue ?? currentModel, chat.agentName);
+  const effort = chatEffort(usableConfigOptions(extras));
+  return [`${model}${suffix}${chat.currentModelSuffix ?? ""}`, effort].filter(Boolean).join(" ");
 }
 
 export function triggerLabel(

@@ -33,6 +33,8 @@ type Adapter struct {
 
 	// projectMu keeps projected events ordered across state changes and channel delivery.
 	projectMu sync.Mutex
+	// toolImages is guarded by projectMu.
+	toolImages map[string]*toolImageOwner
 	// commands serializes setup and configuration RPCs with prompt admission.
 	// Notifications and server requests use mu and can run during those RPCs.
 	commands               chan struct{}
@@ -48,8 +50,11 @@ type Adapter struct {
 	blocked                bool
 	turn                   *promptTurn
 	scope                  *interactionScope
+	childScopes            map[wire.SessionID]*interactionScope
 	settings               []streams.ConfigOption
 	settingsComplete       bool
+	titleForwarded         bool
+	sessionUsage           map[wire.SessionID]*sessionUsageCounter
 	verifiedOptionIDs      []string
 	revision               uint64
 	configGeneration       uint64
@@ -67,6 +72,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		updates:                make(chan streams.AgentEvent, 128),
 		scheduledOwnership:     shared.NewScheduledTurnOwnership(),
 		contextWindowOwnership: shared.NewContextWindowOwnership(),
+		sessionUsage:           make(map[wire.SessionID]*sessionUsageCounter),
 		updateOrder:            newUpdateSequencer(),
 	}
 }
@@ -101,7 +107,7 @@ func (a *Adapter) watchConnection(client *wire.ClientSideConnection) {
 		}
 		a.mu.Lock()
 		if a.client == client {
-			a.retireInteractionScopeLocked("connection_lost")
+			a.retireInteractionsLocked("connection_lost")
 		}
 		a.mu.Unlock()
 	case <-a.ctx.Done():
@@ -372,7 +378,14 @@ func (a *Adapter) project(update func(*eventBatch)) {
 		if event.SessionID != "" {
 			shared.LogNormalizedEvent(shared.ProtocolACP, a.cfg.AgentID, event.SessionID, event)
 		}
-		a.emit(*event)
+		prepared, images := a.splitImages(*event)
+		if len(images) == 0 || prepared.Type != streams.EventTypeMessageChunk ||
+			prepared.Text != "" || prepared.ReplaceMessageContent {
+			a.emit(prepared)
+		}
+		for _, message := range images {
+			a.emit(message)
+		}
 	}
 	if settled != nil {
 		a.mu.Lock()
@@ -404,7 +417,7 @@ func (a *Adapter) Close() error {
 		}
 		a.revokeContextWindowOwnership()
 		a.mu.Lock()
-		a.retireInteractionScopeLocked("closed")
+		a.retireInteractionsLocked("closed")
 		a.mu.Unlock()
 		if a.updateOrder != nil {
 			a.updateOrder.close()

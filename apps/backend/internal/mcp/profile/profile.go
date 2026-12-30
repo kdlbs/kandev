@@ -164,6 +164,9 @@ const (
 	// CapabilityWorkspaceCollaborationReport exposes the report-only delivery
 	// mode on the task message tool while collaboration enforcement is enabled.
 	CapabilityWorkspaceCollaborationReport Capability = "workspace-collaboration-report"
+	// CapabilityEnvironmentSetup exposes propose_environment_setup_kandev to
+	// the active environment setup run's task session only.
+	CapabilityEnvironmentSetup Capability = "environment-setup"
 )
 
 // Context is the complete, backend-resolved MCP profile for one agent

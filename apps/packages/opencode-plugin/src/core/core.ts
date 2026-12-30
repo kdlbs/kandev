@@ -1,4 +1,5 @@
 import {
+  SHELL_OUTCOMES_BEHAVIOR,
   RETRY_INITIAL_MS,
   RETRY_MAX_MS,
   type BehaviorConfig,
@@ -42,7 +43,7 @@ export async function startCore(
 ): Promise<Cleanup> {
   const bootstrap = await readBootstrapFile(bootstrapOption(context.options));
   const hosted = new Set(bootstrap.behaviors.map((behavior) => behavior.id));
-  const behaviors = requestedBehaviors.filter((behavior) => hosted.has(behavior.id));
+  const hostedBehaviors = requestedBehaviors.filter((behavior) => hosted.has(behavior.id));
   const controller = new AbortController();
   const client = new BridgeClient({
     endpoint: bootstrap.endpoint,
@@ -55,6 +56,9 @@ export async function startCore(
     const details = fields ? ` ${JSON.stringify(fields)}` : "";
     console.warn(`[kandev-opencode-plugin] ${event}${details}`);
   };
+  const behaviors = await prepareBehaviors(hostedBehaviors, log);
+  // Behaviors that may hold registrations and have not been disposed.
+  const held = new Set(behaviors);
   if (behaviors.length === 0) {
     log("no_negotiated_behaviors");
     throw new Error("no_negotiated_behaviors");
@@ -62,6 +66,14 @@ export async function startCore(
   let sequence = 0;
   const startedBehaviors: Behavior[] = [];
   const reportDeliveryGap = (observation: Observation, reason: string) => {
+    if (
+      observation.behaviorId === SHELL_OUTCOMES_BEHAVIOR &&
+      isShellCoverageGap(observation.payload)
+    ) {
+      // Configuration polls renew the host lease. Stop them once the
+      // native lifecycle is no longer represented faithfully at the host.
+      controller.abort();
+    }
     const behavior = startedBehaviors.find(
       (candidate) =>
         candidate.id === observation.behaviorId &&
@@ -133,7 +145,11 @@ export async function startCore(
     await subscription.started;
     const hello = await withSubscription(
       client.hello(
-        behaviors.map((behavior) => ({ id: behavior.id, version: behavior.version })),
+        behaviors.map((behavior) => ({
+          id: behavior.id,
+          version: behavior.version,
+          ...(behavior.commandWait ? { commandWait: true } : {}),
+        })),
         controller.signal,
       ),
       subscription.failed,
@@ -143,6 +159,11 @@ export async function startCore(
       throw new Error("host_not_ready");
     }
     negotiated = negotiate(behaviors, hello, log);
+    for (const behavior of behaviors) {
+      if (negotiated.includes(behavior)) continue;
+      held.delete(behavior);
+      behavior.dispose?.();
+    }
     if (negotiated.length === 0) {
       log("no_negotiated_behaviors");
       throw new Error("no_negotiated_behaviors");
@@ -168,7 +189,7 @@ export async function startCore(
   } catch (error) {
     controller.abort();
     await subscription.finished.catch(() => undefined);
-    for (const behavior of startedBehaviors) behavior.dispose?.();
+    for (const behavior of held) behavior.dispose?.();
     await outbox.close();
     throw error;
   }
@@ -181,6 +202,17 @@ export async function startCore(
     for (const behavior of startedBehaviors) behavior.dispose?.();
     await outbox.close();
   };
+}
+
+async function prepareBehaviors(
+  behaviors: readonly Behavior[],
+  log: (event: string, fields?: Record<string, unknown>) => void,
+): Promise<Behavior[]> {
+  const result: Behavior[] = [];
+  for (const behavior of behaviors) {
+    if (!behavior.prepare || (await behavior.prepare(log))) result.push(behavior);
+  }
+  return result;
 }
 
 function negotiate(
@@ -377,4 +409,14 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     }
     signal.addEventListener("abort", onAbort, { once: true });
   });
+}
+
+function isShellCoverageGap(payload: unknown): boolean {
+  if (typeof payload !== "object" || payload === null || !("wait" in payload)) return false;
+  return (
+    payload.wait === "exited" ||
+    payload.wait === "consumed" ||
+    payload.wait === "cancelled" ||
+    payload.wait === "lost"
+  );
 }

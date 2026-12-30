@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconDotsVertical, IconPencil, IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import { Checkbox } from "@kandev/ui/checkbox";
 import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@kandev/ui/select";
 import {
@@ -55,12 +56,15 @@ function StepColorControl({
       <SelectTrigger
         aria-label={t("workflows:color")}
         className={cn(
-          "order-1 shrink-0 justify-center gap-0 rounded-md border-0 bg-transparent p-0 shadow-none hover:bg-muted/60 focus-visible:ring-2 [&>svg]:hidden",
+          "shrink-0 justify-center gap-0 rounded-md border-0 bg-transparent p-0 shadow-none hover:bg-muted/60 focus-visible:ring-2 [&>svg]:hidden",
           isTouchPointer ? "size-11" : "size-8",
         )}
         data-settings-dirty={isWorkflowStepValueDirty(step, savedStep, (item) => item.color)}
       >
-        <span className={cn("size-[11px] shrink-0 rounded-full", step.color)} aria-hidden="true" />
+        <span
+          className={cn("size-[11px] shrink-0 rounded-full bg-slate-500", step.color)}
+          aria-hidden="true"
+        />
       </SelectTrigger>
       <SelectContent position="popper" side="bottom" align="start">
         {STEP_COLORS.map((color) => (
@@ -134,7 +138,7 @@ function StepNameEditor({
         disabled={readOnly}
         className={settingsControlClassName(
           cn(
-            "order-2 min-w-0 max-w-[240px] flex-1 text-base font-semibold",
+            "min-w-0 max-w-[240px] flex-1 text-base font-semibold",
             isTouchPointer ? "h-11" : "h-8",
           ),
         )}
@@ -144,27 +148,53 @@ function StepNameEditor({
   }
 
   return (
-    <div className="order-2 flex min-w-0 flex-1 items-center gap-1">
-      <span
-        className="min-w-0 flex-1 whitespace-normal break-words text-[15px] font-semibold leading-tight sm:text-base"
+    <div className="flex min-w-0 flex-1">
+      <button
+        ref={triggerRef}
+        type="button"
+        className={cn(
+          "min-w-0 max-w-full cursor-text break-words rounded-md px-1.5 text-left text-[15px] font-semibold leading-tight enabled:hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default sm:text-base",
+          isTouchPointer ? "min-h-11" : "min-h-8",
+        )}
+        aria-label={t("workflows:renameStep", { stepName: localName })}
+        title={readOnly ? undefined : t("common:rename")}
+        disabled={readOnly}
+        onClick={() => onEditingChange(true)}
         data-testid="workflow-step-name"
       >
         {localName}
-      </span>
-      <Button
-        ref={triggerRef}
-        type="button"
-        variant="ghost"
-        size="icon"
-        className={cn("shrink-0 text-muted-foreground", isTouchPointer ? "size-11" : "size-7")}
-        aria-label={t("common:rename")}
-        disabled={readOnly}
-        onClick={() => onEditingChange(true)}
-        data-testid="workflow-step-rename"
-      >
-        <IconPencil className="size-4" aria-hidden="true" />
-      </Button>
+      </button>
     </div>
+  );
+}
+
+function StartStepControl({
+  step,
+  savedStep,
+  onUpdate,
+  readOnly,
+}: Pick<StepConfigHeaderProps, "step" | "savedStep" | "onUpdate" | "readOnly">) {
+  const { t } = useTranslation();
+  const id = `${step.id}-start-step`;
+  return (
+    <label
+      htmlFor={id}
+      title={t("workflows:startStepHelp")}
+      className="flex shrink-0 cursor-pointer items-center gap-2 text-[13px] max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+    >
+      <Checkbox
+        id={id}
+        checked={step.is_start_step === true}
+        onCheckedChange={(checked) => onUpdate({ is_start_step: checked === true })}
+        disabled={readOnly}
+        data-settings-dirty={isWorkflowStepValueDirty(
+          step,
+          savedStep,
+          (item) => item.is_start_step ?? false,
+        )}
+      />
+      {t("workflows:startStep")}
+    </label>
   );
 }
 
@@ -184,7 +214,7 @@ function StepActionsMenu({
           type="button"
           variant="ghost"
           size="icon"
-          className={cn("order-3 shrink-0 sm:order-5", isTouchPointer ? "size-11" : "size-8")}
+          className={cn("shrink-0", isTouchPointer ? "size-11" : "size-8")}
           aria-label={t("workflows:stepActions")}
           disabled={readOnly}
           data-testid="workflow-step-actions"
@@ -217,12 +247,11 @@ export function StepConfigHeader({
   readOnly,
   debouncedUpdateName,
 }: StepConfigHeaderProps) {
-  const { t } = useTranslation();
   const { isMobile, isTablet } = useResponsiveBreakpoint();
   const isTouchPointer = isMobile || isTablet;
   const [editingName, setEditingName] = useState(false);
   return (
-    <div className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border px-3.5 py-[13px] sm:flex-nowrap sm:gap-3 sm:px-5 sm:py-3.5">
+    <div className="flex min-h-14 min-w-0 items-center gap-1.5 border-b border-border px-2 py-1.5 sm:gap-2 sm:px-3.5">
       <StepColorControl
         step={step}
         savedStep={savedStep}
@@ -241,17 +270,8 @@ export function StepConfigHeader({
         onEditingChange={setEditingName}
         isTouchPointer={isTouchPointer}
       />
-      {step.is_start_step && (
-        <span className="order-4 flex w-full sm:contents">
-          <span
-            className="w-fit shrink-0 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground sm:order-3"
-            data-testid="workflow-step-start-badge"
-          >
-            {t("workflows:startStep")}
-          </span>
-        </span>
-      )}
-      <span className="order-5 hidden flex-1 sm:order-4 sm:block" />
+      {editingName && <span className="flex-1 max-sm:hidden" />}
+      <StartStepControl step={step} savedStep={savedStep} onUpdate={onUpdate} readOnly={readOnly} />
       <StepActionsMenu
         onRemove={onRemove}
         onRename={() => setEditingName(true)}

@@ -155,7 +155,7 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.3.3 // indirect
 )
 
-replace github.com/coder/acp-go-sdk => github.com/kdlbs/acp-go-sdk v0.13.6-0.20261223003450-6e5770a2bfe2
+replace github.com/coder/acp-go-sdk => github.com/kdlbs/acp-go-sdk v0.13.6-0.20261230131830-d74653de4417
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
@@ -166,6 +166,7 @@ require (
 	github.com/pelletier/go-toml/v2 v2.0.8
 	github.com/superfly/sprites-go/v2 v2.0.0-beta.1
 	go.yaml.in/yaml/v3 v3.0.5
+	golang.org/x/image v0.46.0
 )
 
 replace github.com/kdlbs/kandev/pluginsdk => ../../pluginsdk

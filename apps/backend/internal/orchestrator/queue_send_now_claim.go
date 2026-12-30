@@ -23,6 +23,7 @@ type sendNowCreatedLaunchDetails struct {
 	skipTaskDescriptionFallback bool
 	promptAlreadyComposed       bool
 	retryPrompt                 string
+	adHoc                       bool
 	preserveDirectPrompt        bool
 	recordQueueMessage          bool
 }
@@ -51,7 +52,8 @@ func sendNowCreatedLaunchInput(
 
 	payload := deferral.Payload
 	input.skipMessageRecord = boolField(payload, "skip_message_record")
-	input.skipTaskDescriptionFallback = boolField(payload, "skip_task_description_fallback")
+	input.adHoc = boolField(payload, "ad_hoc")
+	input.skipTaskDescriptionFallback = input.adHoc || boolField(payload, "skip_task_description_fallback")
 	input.promptAlreadyComposed = boolField(payload, "prompt_already_composed")
 	input.preserveDirectPrompt = boolField(payload, "preserve_direct_prompt")
 	input.planMode = input.planMode || boolField(payload, metaKeyPlanMode)

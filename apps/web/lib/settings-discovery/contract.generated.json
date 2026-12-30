@@ -4239,6 +4239,36 @@
           "settings_href": "/settings/preferences"
         },
         {
+          "key": "user_settings.changes_panel_show_ignored",
+          "field_path": "changes_panel_show_ignored",
+          "label": "show git-ignored files in Changes",
+          "description": "Portable preference owned by the current user.",
+          "json_type": "boolean",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "user-settings",
+          "writable": true,
+          "validator": "user-settings",
+          "authority": "user.self",
+          "change_timing": "future_views",
+          "settings_href": "/settings/preferences"
+        },
+        {
+          "key": "user_settings.files_panel_show_ignored",
+          "field_path": "files_panel_show_ignored",
+          "label": "show git-ignored files in Files",
+          "description": "Portable preference owned by the current user.",
+          "json_type": "boolean",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "user-settings",
+          "writable": true,
+          "validator": "user-settings",
+          "authority": "user.self",
+          "change_timing": "future_views",
+          "settings_href": "/settings/preferences"
+        },
+        {
           "key": "user_settings.confirm_task_archive",
           "field_path": "confirm_task_archive",
           "label": "confirm task archive",
@@ -4573,6 +4603,30 @@
           "authority": "user.self",
           "change_timing": "future_views",
           "settings_href": "/settings/preferences"
+        },
+        {
+          "key": "user_settings.markdown_preview_width",
+          "field_path": "markdown_preview_width",
+          "label": "Markdown preview width",
+          "description": "Portable preference owned by the current user.",
+          "json_type": "string",
+          "support": "supported",
+          "classification": "writable",
+          "owner": "user-settings",
+          "writable": true,
+          "validator": "user-settings",
+          "authority": "user.self",
+          "default_behavior": "compact",
+          "change_timing": "immediate",
+          "settings_href": "/settings/preferences/terminal-editors#setting-markdown-preview-width",
+          "schema": {
+            "enum": [
+              "compact",
+              "wide",
+              "full"
+            ],
+            "type": "string"
+          }
         },
         {
           "key": "user_settings.lsp_status_location",
@@ -6171,6 +6225,7 @@
       "app_status_bar_order",
       "auto_focus_new_tasks",
       "changes_panel_layout",
+      "changes_panel_show_ignored",
       "chat_submit_key",
       "confirm_task_archive",
       "default_editor_id",
@@ -6179,6 +6234,7 @@
       "default_utility_model",
       "enable_preview_on_click",
       "escape_cancels_agent",
+      "files_panel_show_ignored",
       "github_default_query_presets",
       "github_saved_presets",
       "gitlab_saved_presets",
@@ -6197,6 +6253,7 @@
       "lsp_server_configs",
       "lsp_status_location",
       "markdown_preview_by_default",
+      "markdown_preview_width",
       "mcp_task_agent_profile_default",
       "message_time_display",
       "preferred_shell",

@@ -803,6 +803,7 @@ func (s *Service) replayCeilingLaunchStart(ctx context.Context, task *models.Tas
 		EntryOptions:         entryOptions,
 		WorkflowEntryID:      int64Field(payload, "workflow_entry_id"),
 		// Older records carry no policy key; its absent value stays false.
+		AdHoc:                         boolField(payload, "ad_hoc"),
 		PreserveWorkflowSourceBinding: boolField(payload, "preserve_workflow_source_binding"),
 		AgentRequested:                boolField(payload, "agent_requested"),
 		// Origin must round-trip rather than be re-derived from auto_start:
@@ -871,6 +872,7 @@ func (s *Service) replayCeilingLaunchStartCreated(ctx context.Context, task *mod
 		canvasGuidanceResolved:      boolField(payload, "canvas_guidance_resolved"),
 		includeCanvasGuidance:       boolField(payload, "include_canvas_guidance"),
 		promptReferencesPrepared:    boolField(payload, "prompt_references_prepared"),
+		adHoc:                       boolField(payload, "ad_hoc"),
 		preserveDirectPrompt:        boolField(payload, "preserve_direct_prompt"),
 		ceilingEntryBinding:         entryBinding,
 		origin:                      launchOrigin(stringField(payload, "origin")),

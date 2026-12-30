@@ -87,16 +87,18 @@ function pressWorkspacePicker(
   return event;
 }
 
-/**
- * jsdom has no `window.matchMedia`; the WORKSPACE_PICKER branch queries it to
- * suppress the shortcut where the sidebar is display:none (below md/768px).
- * Default every test to a desktop-sized answer.
- */
-function stubMatchMedia(matches: boolean) {
-  window.matchMedia = vi.fn(
-    (query: string) => ({ media: query, matches }) as unknown as MediaQueryList,
-  );
+function stubViewport(width: number, height: number, finePointer: boolean) {
+  vi.stubGlobal("innerWidth", width);
+  vi.stubGlobal("innerHeight", height);
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    media: query,
+    matches: query === "(pointer: fine)" && finePointer,
+  }));
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 // Cover both `ctrlOrCmd` branches: Ctrl on Windows/Linux, Cmd (metaKey) on macOS.
 const pressCtrlB = (target?: EventTarget) => pressB("ctrlKey", target);
@@ -111,7 +113,7 @@ function resetShortcutMocks() {
   mockActiveTaskId = "task-1";
   mockActiveSessionId = "session-1";
   mockSessionTaskId = "task-1";
-  stubMatchMedia(true);
+  stubViewport(1280, 900, true);
 }
 
 describe("useAppShortcuts", () => {
@@ -299,10 +301,11 @@ describe("useAppShortcuts — workspace picker", () => {
     expect(mockToggleAppSidebar).not.toHaveBeenCalled();
   });
 
-  it("is a no-op below the sidebar's md boundary and leaves the event alone", () => {
-    // Below 768px the sidebar is display:none; opening the portaled menu there
-    // would float it detached over the mobile nav.
-    stubMatchMedia(false);
+  it.each([
+    { layout: "portrait", width: 390, height: 844 },
+    { layout: "landscape", width: 915, height: 412 },
+  ])("leaves the event alone on a phone in $layout", ({ width, height }) => {
+    stubViewport(width, height, false);
     renderHook(() => useAppShortcuts());
 
     // Built inline rather than via pressWorkspacePicker so the spy is attached
@@ -322,6 +325,5 @@ describe("useAppShortcuts — workspace picker", () => {
     expect(mockSetWorkspacePickerOpen).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(false);
     expect(stopPropagation).not.toHaveBeenCalled();
-    expect(window.matchMedia).toHaveBeenCalledWith("(min-width: 768px)");
   });
 });

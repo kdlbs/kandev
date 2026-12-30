@@ -286,6 +286,10 @@ type backgroundWorkOutputGapRecorder interface {
 // selection and promotion rules.
 type FeederPullReconciler interface {
 	ReconcileFeederPulls(ctx context.Context, workflowID, feederStepID string) error
+	// AdmitUnblockedTask pulls for a task whose dependencies have resolved. It
+	// reports whether the caller must still launch the task's recorded start;
+	// false means that admission into its destination step starts it.
+	AdmitUnblockedTask(ctx context.Context, taskID string) (startInPlace bool, err error)
 }
 
 type taskQueuePromotionPublisher interface {
@@ -473,6 +477,7 @@ type repoStore interface {
 	UpdateTaskSession(ctx context.Context, session *models.TaskSession) error
 	ListActiveTaskSessionsByTaskID(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	ListTaskSessionWorktrees(ctx context.Context, sessionID string) ([]*models.TaskEnvironmentRepo, error)
+	ListSessionWatchWorktrees(ctx context.Context, sessionID string) ([]models.SessionWatchWorktree, error)
 	ListSessionsWithBranches(ctx context.Context) ([]models.SessionBranchInfo, error)
 	GetRepository(ctx context.Context, id string) (*models.Repository, error)
 	UpdateRepository(ctx context.Context, repository *models.Repository) error
@@ -491,6 +496,9 @@ type repoStore interface {
 
 // sessionExecutorStore is the minimal repository interface needed by the orchestrator service.
 type sessionExecutorStore interface {
+	// CaptureWorkflowProfileSnapshot pins the task's workflow profiles at its
+	// first agent start. captured reports whether this call wrote the record.
+	CaptureWorkflowProfileSnapshot(ctx context.Context, taskID string, adHoc bool) (snapshot *models.WorkflowProfileSnapshot, captured bool, err error)
 	ListActiveTaskSessions(ctx context.Context) ([]*models.TaskSession, error)
 	// Session
 	GetTaskSession(ctx context.Context, id string) (*models.TaskSession, error)
@@ -949,8 +957,9 @@ type Service struct {
 	// (spec: Data model -> Parked projection). One critical section covers
 	// the boolean, its revision, and the last probe sample together (D1),
 	// mirroring CancellationPendingSnapshot (task_operations.go).
-	parkedMu     sync.Mutex
-	parkedStates map[string]*parkedSessionState
+	commandSessions sync.Map
+	parkedMu        sync.Mutex
+	parkedStates    map[string]*parkedSessionState
 
 	// taskParkedStates is the task-level parked_on_background_work OR-aggregate
 	// (spec: Data model -> Task-level projection), keyed by task ID. Guarded by
@@ -1057,6 +1066,10 @@ type Service struct {
 	// installations that do not configure an agent runtime.
 	titleBranchRuntime titleBranchRuntime
 
+	// pendingTaskTitles adopts qualified provider titles as task titles.
+	pendingTaskTitles  pendingTaskTitleSetter
+	titleBranchWorkers titleBranchWorkers
+
 	// Workflow step getter for prompt building
 	workflowStepGetter WorkflowStepGetter
 
@@ -1087,7 +1100,8 @@ type Service struct {
 	// Resolves the agent family names written in configure_session rules onto
 	// canonical agent IDs. Nil-safe: when unset, rule matching falls back to an
 	// exact string comparison.
-	agentFamilyResolver AgentFamilyResolver
+	agentFamilyResolver  AgentFamilyResolver
+	workflowRuleProfiles workflowRuleProfileReader
 
 	// Prompt reference expander for resolving "@name" saved-prompt
 	// references in the effective workflow-step prompt. Nil-safe: when
@@ -1372,8 +1386,9 @@ type Service struct {
 	// reservations (AC-7) and retries deferred launches (AC-15, AC-17a).
 	// Nil-safe like idleReaper: callers that don't need it leave it nil and
 	// startCeilingSweeper / stopCeilingSweeper no-op. See ceiling_sweep.go.
-	ceilingSweeper *ceilingSweeper
-	idleQueueDrain idleQueueDrainBackoff
+	ceilingSweeper          *ceilingSweeper
+	dependencyLaunchSweeper *dependencyLaunchSweeper
+	idleQueueDrain          idleQueueDrainBackoff
 
 	// launchCredentialReminter re-mints short-lived Office runtime
 	// credentials immediately before a launch that carries Office run
@@ -1389,7 +1404,7 @@ type Service struct {
 
 	// lifecycleSweepCancel / lifecycleSweepWorkers own the one-shot
 	// background goroutine that runs reconcileTaskLifecycleTokens and
-	// reconcileDependencyLaunchesOnStartup after the watcher and scheduler
+	// reconcilePendingDependencyLaunches after the watcher and scheduler
 	// have started. See startLifecycleSweepAsync / stopLifecycleSweepAsync.
 	// lifecycleSweepMu guards lifecycleSweepCancel and lifecycleSweepStopped:
 	// Start sets running=true well before it reaches startLifecycleSweepAsync,
@@ -1562,13 +1577,15 @@ type Service struct {
 	// and launchRetries tracks the workers so Stop and tests can wait for
 	// them. launchRetryDelay and launchRetry are test seams; production leaves
 	// both zero-valued.
-	launchRetryMu      sync.Mutex
-	launchRetryCtx     context.Context
-	launchRetryCancel  context.CancelFunc
-	launchRetryStopped bool
-	launchRetries      *sync.WaitGroup
-	launchRetryDelay   time.Duration
-	launchRetry        func(context.Context, string, string) error
+	startupRecoveryMu     sync.Mutex
+	startupRecoveryRounds map[string]*startupRecoveryRound
+	launchRetryMu         sync.Mutex
+	launchRetryCtx        context.Context
+	launchRetryCancel     context.CancelFunc
+	launchRetryStopped    bool
+	launchRetries         *sync.WaitGroup
+	launchRetryDelay      time.Duration
+	launchRetry           func(context.Context, string, string) error
 
 	// steerInFlight tracks sessions with an unacknowledged mid-turn steer.
 	// The spec allows at most one in-flight steer per session; a second attempt
@@ -1757,6 +1774,11 @@ type Service struct {
 	recoveryLifecycleCtx    context.Context
 	recoveryLifecycleCancel context.CancelFunc
 	stopRecoveryParent      func() bool
+
+	agentSubscriptionRetryDone  chan struct{}
+	agentSubscriptionRetryClock func() time.Time
+	agentSubscriptionReleases   sync.Map
+	agentSubscriptionEnqueues   sync.Map
 
 	// sendNowWorkers owns one generation of asynchronous replacement handoffs.
 	// Stop cancels the generation and waits only for a bounded interval; a late
@@ -2058,6 +2080,7 @@ func NewService(
 		dynamicSuccessorCancel:       dynamicSuccessorCancel,
 		idleReaper:                   newIdleSessionReaper(),
 		ceilingSweeper:               newCeilingSweeper(),
+		dependencyLaunchSweeper:      newDependencyLaunchSweeper(),
 		sessionCeiling:               newSessionCeilingForRepo(repo, cfg.SessionCapacity, svcLogger.Zap()),
 		messageCapacityWaits:         newMessageCapacityWaitRegistry(),
 		backgroundProbeConfig:        LoadBackgroundProbeConfig(svcLogger),
@@ -2567,6 +2590,15 @@ func (s *Service) SetTaskAccessChecker(check func(ctx context.Context, taskID st
 }
 
 // SetTaskLifecycleDeleter wires durable task cleanup for automation rollback.
+// SetEnvironmentSetupReader wires remote environment setup resolution into
+// the executor and MCP capability projection.
+func (s *Service) SetEnvironmentSetupReader(reader executor.EnvironmentSetupReader) {
+	if s == nil || s.executor == nil {
+		return
+	}
+	s.executor.SetEnvironmentSetupReader(reader)
+}
+
 func (s *Service) SetTaskLifecycleDeleter(deleter taskLifecycleDeleter) {
 	s.taskLifecycleDeleter = deleter
 }
@@ -2864,6 +2896,7 @@ func (s *Service) initWorkflowEngine() {
 	}
 	store := newWorkflowStore(s.repo, s.workflowStepGetter, s.agentManager, s.publishTaskUpdated, s.logger, &s.operationLedger, s.publishTaskMoved, s.publishTaskQueuePromoted, s.publishTaskStateChanged, s.stepHistoryRecorder)
 	store.setGuardedTransitionLifecycle(s.applyGuardedTransitionLifecycle)
+	store.blockedPullCandidates = s.blockedPullCandidates
 	callbacks := buildWorkflowCallbacks(s)
 	s.workflowStore = store
 	// AC-24/24a: the engine's own structured "guard did not fire" log needs
@@ -3765,8 +3798,12 @@ func (s *Service) Start(ctx context.Context) (startErr error) {
 		s.setNotRunning()
 		return err
 	}
+	s.restoreCommandWaits(ctx)
 	s.subscribeStartupEvents()
-	startup.AfterReady(ctx, func() { s.startBackgroundRecovery(ctx) })
+	startup.AfterReady(ctx, func() {
+		s.startBackgroundRecovery(ctx)
+		s.startAgentSubscriptionRetries(recoveryLifecycleCtx)
+	})
 	s.logger.Info("orchestrator service started successfully")
 	return nil
 }
@@ -3848,13 +3885,13 @@ func (s *Service) startWatcherAndScheduler(ctx context.Context) error {
 
 		// Run the startup lifecycle sweep (reconcileSchedulingOrphansOnStartup,
 		// reconcileTaskLifecycleTokens, then
-		// reconcileDependencyLaunchesOnStartup — sequenced so an
+		// reconcilePendingDependencyLaunches — sequenced so an
 		// admitted-by-promotion task is already eligible for the dependency sweep
 		// when reconcileTaskLifecycleTokens returns normally) in the background,
 		// now that the watcher is subscribed. That sequencing only holds when
 		// reconcileTaskLifecycleTokens's own worker pool drains before it
 		// returns: on its deadline/cancel paths it returns with workers still
-		// in flight, so reconcileDependencyLaunchesOnStartup can run concurrently
+		// in flight, so reconcilePendingDependencyLaunches can run concurrently
 		// with lifecycle recovery for the tasks that had not finished yet.
 		// Recovery it drives (recoverManualMoveLifecycle -> ... ->
 		// waitForSessionReady) polls the DB for a session state that only
@@ -3908,10 +3945,14 @@ func (s *Service) subscribeStartupEvents() {
 	s.subscribeWorkflowCompletionEvents()
 	s.subscribeWorkflowProcessEvents()
 	s.subscribeRuntimeRecoveryEvents()
+	s.subscribeAgentSubscriptionEvents()
 }
 
 func (s *Service) startBackgroundRecovery(ctx context.Context) {
 	s.recoverPendingNativeUsageObservations(ctx)
+	if err := s.reconcileAgentSubscriptions(ctx); err != nil {
+		s.logger.Warn("agent subscription startup reconciliation failed", zap.Error(err))
+	}
 	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil {
 		s.startWorkflowWaitRecovery(lifecycleCtx)
 		s.startWorkflowCompletionRecovery(lifecycleCtx)
@@ -3933,6 +3974,7 @@ func (s *Service) startBackgroundRecovery(ctx context.Context) {
 	s.startIdleSessionReaper(ctx)
 	s.startCeilingSweeper(ctx)
 	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil {
+		s.startDependencyLaunchSweeper(lifecycleCtx)
 		s.startLowDiskResumeRecovery(lifecycleCtx)
 		s.startSilentRestoreRecovery(lifecycleCtx)
 	}
@@ -3978,6 +4020,8 @@ func (s *Service) Stop() error {
 		return ErrServiceNotRunning
 	}
 	s.running = false
+	subscriptionRetryDone := s.agentSubscriptionRetryDone
+	s.agentSubscriptionRetryDone = nil
 	cancelLaunchRetries, launchRetryWorkers := s.closeTransientLaunchRetries()
 	recoveryLifecycleCancel := s.recoveryLifecycleCancel
 	stopRecoveryParent := s.stopRecoveryParent
@@ -3990,6 +4034,9 @@ func (s *Service) Stop() error {
 	}
 	if recoveryLifecycleCancel != nil {
 		recoveryLifecycleCancel()
+	}
+	if subscriptionRetryDone != nil {
+		<-subscriptionRetryDone
 	}
 	s.stopLowDiskResumeWorkers()
 
@@ -4010,6 +4057,7 @@ func (s *Service) Stop() error {
 	s.stopWorkflowWaitRecovery()
 	s.stopWorkflowCompletionRecovery()
 	s.stopDynamicPolicyRecovery()
+	s.stopDependencyLaunchSweeper()
 	s.stopLifecycleSweepAsync()
 	s.stopOrphanReentryWorkers()
 
@@ -4029,6 +4077,8 @@ func (s *Service) Stop() error {
 		errs = append(errs, err)
 	}
 
+	// The watcher is stopped, so no new title can start a rename.
+	s.titleBranchWorkers.shutdown()
 	s.cancelAllClarificationWatchdogs()
 	s.cancelAllTransientRetries()
 	s.stopSendNowWorkers()
@@ -4053,7 +4103,7 @@ func (s *Service) resetLifecycleSweepWorkers() {
 }
 
 // startLifecycleSweepAsync launches the startup lifecycle sweep
-// (reconcileTaskLifecycleTokens, then reconcileDependencyLaunchesOnStartup —
+// (reconcileTaskLifecycleTokens, then reconcilePendingDependencyLaunches —
 // sequenced so an admitted-by-promotion task is already eligible for the
 // dependency sweep when reconcileTaskLifecycleTokens's worker pool drains
 // before it returns; on its deadline/cancel paths the two can run
@@ -4085,7 +4135,7 @@ func (s *Service) startLifecycleSweepAsync(ctx context.Context) bool {
 		// detached launch created a session.
 		s.reconcileSchedulingOrphansOnStartup(sweepCtx)
 		s.reconcileTaskLifecycleTokens(sweepCtx)
-		s.reconcileDependencyLaunchesOnStartup(sweepCtx)
+		s.reconcilePendingDependencyLaunches(sweepCtx)
 	}()
 	return true
 }

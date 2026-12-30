@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import {
@@ -58,7 +59,7 @@ test("mobile task drawer retains rows while workspace context refresh recovers",
   await failedWorkflowRead;
   await session.waitForLoad();
   const drawer = testPage.getByRole("dialog", { name: "Tasks", exact: true });
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   await expect(drawer).toBeVisible();
   await expect(drawer.getByText("Mobile retained task", { exact: true })).toBeVisible();
   await expect(drawer.getByTestId("sidebar-task-load-error")).toBeVisible();
@@ -153,7 +154,7 @@ test("mobile task drawer surfaces a failed sidebar page and recovers", async ({
     new RegExp(`^/api/v1/workspaces/${seedData.workspaceId}/sidebar/query$`),
     { predicate: (response) => response.status() === 503 },
   );
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   await expect(drawer).toBeVisible();
   await failedSidebarPageRead;
   await expect(drawer.getByTestId("sidebar-task-page-load-error")).toHaveCount(0);

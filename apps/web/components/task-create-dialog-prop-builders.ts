@@ -104,7 +104,7 @@ export function buildDialogFormBodyProps(
     branchLocked: !!props.lockedFields?.branch,
     initialDescription: fs.currentDefaults.description,
     workspaceId: props.workspaceId,
-    taskId: props.taskId,
+    taskId: props.taskId ?? props.editingTask?.id,
     parentTaskId: props.parentTaskId,
     defaultStepId: props.defaultStepId,
     onJiraImport: setup.handleJiraImport,
@@ -119,6 +119,7 @@ export function buildDialogFormBodyProps(
     workflows: setup.workflows,
     snapshots: setup.snapshots,
     effectiveWorkflowId,
+    effectiveAgentProfileId: computed.effectiveAgentProfileId,
     launchPreview: resolveDialogLaunchPreview(
       setup.isCreateMode,
       effectiveWorkflowId,
@@ -189,6 +190,7 @@ export function buildDialogFormBodyProps(
     mcpInheritedSelections: setup.mcpInheritedSelections,
     mcpSelectionRecovery: setup.mcpSelectionRecovery,
     initialWorkspaceLayoutMode: setup.initialWorkspaceLayoutMode,
+    environmentSetupReadiness: setup.environmentSetupReadiness,
   };
 }
 
@@ -240,6 +242,7 @@ export function buildDialogFooterProps(
       workflowAgentOverridesBlockedReason ??
       setup.executorOwnershipBlockedReason ??
       (computed.executorSourcePolicy?.incompatible ? computed.sourcePolicyReason : null),
+    startBlockedReason: props.submitBlockedReason ? null : setup.readinessBlockedReason,
     editDependenciesReady: setup.isEditMode ? setup.editDependencies.ready : undefined,
     editCanonicalReady: setup.isEditMode ? setup.editCanonicalReady : undefined,
   };

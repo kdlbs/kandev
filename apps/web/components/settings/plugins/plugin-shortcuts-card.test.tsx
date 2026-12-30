@@ -1,9 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginRecord } from "@/lib/types/plugins";
 import { defaultSettingsState } from "@/lib/state/slices/settings/settings-slice";
 import type { UserSettingsState } from "@/lib/state/slices/settings/types";
+import { SETTINGS_TARGET_REQUEST_EVENT } from "@/lib/settings-discovery/target";
+import { pluginShortcutTargetId } from "@/lib/settings-discovery/plugin-targets";
+import { SettingsTargetProvider } from "../settings-target-provider";
 import { SettingsSaveProvider } from "../settings-save-provider";
 import { PluginShortcutsCard } from "./plugin-shortcuts-card";
 
@@ -31,6 +34,10 @@ vi.mock("@kandev/ui/kbd", () => ({
   Kbd: ({ children }: { children: ReactNode }) => <kbd>{children}</kbd>,
 }));
 
+const BUNDLE = "ui/bundle.js";
+const OPEN_PANEL_ID = "open-panel";
+const OPEN_PANEL_LABEL = "Open panel";
+const CARD_TEST_ID = "plugin-shortcuts-card";
 const PLUGIN_ID = "session-cost";
 const SHORTCUT_ID = `plugin:${PLUGIN_ID}:open-panel`;
 const SAVE_CHANGES = "Save changes";
@@ -50,8 +57,8 @@ function plugin(overrides: Partial<PluginRecord> = {}): PluginRecord {
     installed_at: "",
     restart_count: 0,
     ui: {
-      bundle: "ui/bundle.js",
-      keybindings: [{ id: "open-panel", default: "mod+u", description: "Open panel" }],
+      bundle: BUNDLE,
+      keybindings: [{ id: OPEN_PANEL_ID, default: "mod+u", description: OPEN_PANEL_LABEL }],
     },
     ...overrides,
   };
@@ -135,7 +142,7 @@ afterEach(() => {
 it("direct conflict labels name only accepted peers across the Mod bridge", () => {
   vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
   const mod = plugin({
-    ui: { keybindings: [{ id: "open-panel", default: "mod+q", description: "Open" }] },
+    ui: { keybindings: [{ id: OPEN_PANEL_ID, default: "mod+q", description: "Open" }] },
   });
   const ctrl = plugin({
     id: "ctrl",
@@ -164,17 +171,17 @@ describe("PluginShortcutsCard", () => {
       id: "other-plugin",
       display_name: "Other Plugin",
       ui: {
-        bundle: "ui/bundle.js",
-        keybindings: [{ id: "open-panel", default: "mod+u", description: "Open panel" }],
+        bundle: BUNDLE,
+        keybindings: [{ id: OPEN_PANEL_ID, default: "mod+u", description: OPEN_PANEL_LABEL }],
       },
     });
 
     renderCard(plugin(), [plugin(), other]);
 
-    expect(screen.getByTestId("plugin-shortcuts-card")).toBeTruthy();
+    expect(screen.getByTestId(CARD_TEST_ID)).toBeTruthy();
     expect(screen.getByTestId(`shortcut-recorder-${SHORTCUT_ID}`)).toBeTruthy();
     expect(screen.queryByTestId("shortcut-recorder-plugin:other-plugin:open-panel")).toBeNull();
-    expect(screen.getByText("Open panel")).toBeTruthy();
+    expect(screen.getByText(OPEN_PANEL_LABEL)).toBeTruthy();
     expect(screen.getByTitle("Same shortcut as: Other Plugin: Open panel")).toBeTruthy();
   });
 
@@ -182,13 +189,13 @@ describe("PluginShortcutsCard", () => {
     renderCard(
       plugin({
         ui: {
-          bundle: "ui/bundle.js",
+          bundle: BUNDLE,
           keybindings: [{ id: "bad", default: "banana", description: "Bad" }],
         },
       }),
     );
 
-    expect(screen.queryByTestId("plugin-shortcuts-card")).toBeNull();
+    expect(screen.queryByTestId(CARD_TEST_ID)).toBeNull();
   });
 
   it("saves the complete override map through user settings only", async () => {
@@ -429,4 +436,85 @@ it("names conflicts with host integration navigation without moving plugin actio
   renderCard(plugin());
   expect(screen.getByTitle("Same shortcut as: Open GitHub")).toBeTruthy();
   expect(screen.queryByTestId("shortcut-recorder-integration:github")).toBeNull();
+});
+
+describe("PluginShortcutsCard inline placement", () => {
+  const twoBindings = plugin({
+    ui: {
+      bundle: BUNDLE,
+      keybindings: [
+        { id: OPEN_PANEL_ID, default: "mod+u", description: OPEN_PANEL_LABEL },
+        { id: "talk", default: "mod+j", description: "Talk" },
+      ],
+    },
+  });
+
+  function renderInline(...ids: string[]) {
+    const targets = new Map(ids.map((id) => [id, document.createElement("div")]));
+    for (const element of targets.values()) document.body.append(element);
+    const view = render(
+      <SettingsTargetProvider>
+        <SettingsSaveProvider>
+          <PluginShortcutsCard
+            plugin={twoBindings}
+            plugins={[twoBindings]}
+            inlineTargets={targets}
+          />
+        </SettingsSaveProvider>
+      </SettingsTargetProvider>,
+    );
+    return { targets, view };
+  }
+
+  afterEach(() => document.body.replaceChildren());
+
+  it("moves a placed row out of the card without repeating its label", () => {
+    const { targets } = renderInline(OPEN_PANEL_ID);
+    const target = targets.get(OPEN_PANEL_ID)!;
+
+    expect(within(target).getByRole("button", { name: OPEN_PANEL_LABEL })).toBeTruthy();
+    expect(within(target).queryByText(OPEN_PANEL_LABEL)).toBeNull();
+    const card = within(screen.getByTestId(CARD_TEST_ID));
+    expect(card.queryByRole("button", { name: OPEN_PANEL_LABEL })).toBeNull();
+    expect(card.getByText("Talk")).toBeTruthy();
+  });
+
+  it("saves inline edits through the shared contributor once the card is gone", async () => {
+    const { targets } = renderInline(OPEN_PANEL_ID, "talk");
+    expect(screen.queryByTestId(CARD_TEST_ID)).toBeNull();
+
+    fireEvent.click(within(targets.get("talk")!).getByRole("button", { name: "Talk" }));
+    fireEvent.keyDown(window, { key: "u", ctrlKey: true });
+    expect(screen.getByTitle("Same shortcut as: Session Cost: Open panel")).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole("button", { name: SAVE_CHANGES }));
+    await waitFor(() => expect(apiMocks.updateUserSettings).toHaveBeenCalledOnce());
+    expect(apiMocks.updateUserSettings.mock.calls[0][0].keyboard_shortcuts).toMatchObject({
+      "plugin:session-cost:talk": { key: "u", modifiers: { ctrlOrCmd: true } },
+    });
+  });
+
+  it("reveals the inline row for a deep link", () => {
+    const reveal = vi.fn();
+    const target = document.createElement("div");
+    document.body.append(target);
+    render(
+      <SettingsTargetProvider revealTarget={reveal}>
+        <SettingsSaveProvider>
+          <PluginShortcutsCard
+            plugin={twoBindings}
+            plugins={[twoBindings]}
+            inlineTargets={new Map([["talk", target]])}
+          />
+        </SettingsSaveProvider>
+      </SettingsTargetProvider>,
+    );
+    fireEvent(
+      window,
+      new CustomEvent(SETTINGS_TARGET_REQUEST_EVENT, {
+        detail: { targetId: pluginShortcutTargetId(PLUGIN_ID, "talk") },
+      }),
+    );
+    expect(target.contains(reveal.mock.lastCall![0])).toBe(true);
+  });
 });

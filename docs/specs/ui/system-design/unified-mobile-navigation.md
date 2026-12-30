@@ -10,6 +10,7 @@ requirements:
   - REQ-UI-MOBILE-MENU-006
   - REQ-UI-MOBILE-MENU-007
   - REQ-UI-MOBILE-MENU-008
+  - REQ-UI-MOBILE-MENU-009
 ---
 
 # Unified mobile navigation design
@@ -382,3 +383,36 @@ app-navigation outlet and controller lifetime. A presentation capability removes
 editing only from the contextual List menu; dedicated task pickers keep their
 existing editor. The [mobile List package](../../../plans/mobile-list-layout/plan.md)
 owns the header search icon, fixed-picker spacing, and rendered preview evidence.
+
+## Compact phone menu and disclosure
+
+REQ-UI-MOBILE-MENU-009. For .1, use AppNavSheet and its existing workspace
+picker in the fixed header with an accessible customization action and Close.
+Keep Menu as the accessible drawer name. Use the existing search and launch
+handlers. Place three equal quick actions together below search, allowing
+long labels to wrap. Retain Home, eligible destinations, project actions,
+saved navigation, optional metrics and utilities in one safe-area-aware
+scroller. Use the existing inset drawer with a stable dynamic viewport
+bound while expanding details. Retain 44px targets, focus return and one
+menu instance from List and the task context drawer.
+
+For .2 and .3, preserve MobilePluginNavSection slot selection, registration
+order, error boundaries and existing task-over-workspace precedence.
+PluginAction already suppresses mobile tooltips. Within the phone app menu
+only, present host action labels with distinct text or badge values. Use
+plugin-provided metadata. Never infer units, thresholds or meaning from an
+icon or number. If help duplicates the label or is absent, omit the empty
+disclosure. Give informational content one full-row button with aria-expanded
+and aria-controls, supporting Enter and Space. Render its explanation
+immediately below, allowing wrapping. Keep one disclosure open. Preserve
+focus and scroll anchor, revealing content within the existing scroll owner.
+
+For interactive contributions keep the original SurfaceAction, event handlers,
+busy and disabled policies. Use a sibling info button for distinct tooltip
+content. Do not nest controls, synthesize hover, intercept plugin events or
+invoke an action to read its explanation. Keep destination navigation and
+modal handoff intact. Clear disclosure state on context or registration
+change. Inspect the reported plugins' actual slots during implementation.
+Arbitrary plugin-owned hover markup has no guaranteed host metadata. Retain
+that UI and document any plugin-side work needed for a mobile tap fallback.
+No provider-specific code, SDK extension or persisted menu state is proposed.

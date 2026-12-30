@@ -21,7 +21,7 @@ func policyLabel(name string) string {
 
 // CompletionContext is added only to the outbound prompt, after routing.
 func CompletionContext(p CompletionPolicy) string {
-	text := "Current workflow guidance supersedes earlier completion instructions."
+	text := "Follow the user's request regardless of the current step. This guidance replaces earlier generated workflow progression rules only."
 	if p.Step != "" {
 		text += " Step " + policyLabel(p.Step) + "."
 	}
@@ -47,7 +47,7 @@ func CompletionContext(p CompletionPolicy) string {
 	case "automatic":
 		text += " Automatic transition evaluation."
 	case "manual":
-		text += " Manual progression. Answer the user and wait for them to advance."
+		text += " Manual progression. The user controls step changes."
 	case "event":
 		text += " Event-driven progression."
 	case "final":

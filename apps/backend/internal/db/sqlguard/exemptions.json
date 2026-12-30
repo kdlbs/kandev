@@ -108,6 +108,7 @@
     {"file": "internal/orchestrator/messagequeue/repository_sqlite.go", "symbol": "NewSQLiteRepository", "rule": "sqlite-catalog", "reason": "The SQLite message queue repository is explicitly SQLite-only"},
     {"file": "internal/persistence/meta.go", "symbol": "hasUserTables", "rule": "sqlite-catalog", "reason": "This helper inspects a SQLite database candidate"},
     {"file": "internal/persistence/provider.go", "symbol": "provideSQLite", "rule": "sqlite-catalog", "reason": "SQLite-only database cleanup runs PRAGMA optimize before close"},
+    {"file": "internal/persistence/snapshot_compare.go", "symbol": "prepareSQLiteBackupComparison", "rule": "sqlite-catalog", "reason": "Startup backup verification uses SQLite-only journal, checkpoint and page-size PRAGMAs before comparing database bytes"},
     {"file": "internal/persistence/sqlite_selection.go", "symbol": "inspectSQLiteCandidateWithMode", "rule": "sqlite-catalog", "reason": "This helper inspects a SQLite database candidate"},
     {"file": "internal/sentry/store.go", "symbol": "sentryWatchesColumns", "rule": "boolean-integer", "reason": "The provider schema template is rendered by dialect.MustRenderSchema"},
     {"file": "internal/sentry/store.go", "symbol": "sentryWatchesColumns", "rule": "datetime-type", "reason": "The provider schema template is rendered by dialect.MustRenderSchema"},

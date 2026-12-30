@@ -29,7 +29,7 @@ type UseBootstrapKandevOptions = {
   open: boolean;
   mode: "intro" | "create";
   workspaceId: string | null;
-  gate: { workspaceChoiceConfirmed: boolean; createWorkspace: boolean };
+  gate: { workspaceChoiceConfirmed: boolean; createWorkspace: boolean; authReady: boolean };
   setBootstrap: (state: BootstrapState) => void;
   retry: number;
 };
@@ -44,9 +44,10 @@ export function useBootstrapKandev({
 }: UseBootstrapKandevOptions) {
   const { toast } = useToast();
   const setRepositories = useAppStore((state) => state.setRepositories);
-  const { workspaceChoiceConfirmed, createWorkspace } = gate;
+  const { workspaceChoiceConfirmed, createWorkspace, authReady } = gate;
   useEffect(() => {
-    if (!open || mode !== "create" || !workspaceId || !workspaceChoiceConfirmed) return;
+    if (!open || mode !== "create" || !workspaceId || !workspaceChoiceConfirmed || !authReady)
+      return;
     let cancelled = false;
     const controller = new AbortController();
     setBootstrap({ kind: "loading" });
@@ -106,6 +107,7 @@ export function useBootstrapKandev({
     workspaceId,
     workspaceChoiceConfirmed,
     createWorkspace,
+    authReady,
     setBootstrap,
     setRepositories,
     toast,

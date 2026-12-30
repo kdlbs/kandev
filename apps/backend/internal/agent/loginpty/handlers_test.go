@@ -82,6 +82,7 @@ func newHostShellRouterWithBinder(t *testing.T, mgr *Manager, binder HostShellSe
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
+	useSyntheticPTYIdentity(router)
 	handlers := NewHandlers(mgr, nil, mgr.log.Zap(), nil)
 	handlers.SetHostShellSessionBinder(binder)
 	handlers.RegisterRoutes(router)

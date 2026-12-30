@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => {
     ],
     push: vi.fn(),
     quickChat: vi.fn(),
+    terminal: vi.fn(),
     quickChatLauncherCalls: [] as unknown[][],
     keyboardShortcutCalls: [] as unknown[][],
     setTheme: vi.fn(),
@@ -40,7 +41,9 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
-      userSettings: { keyboardShortcuts: {} },
+      userSettings: {
+        keyboardShortcuts: { QUICK_TERMINAL: { key: "y", modifiers: { ctrlOrCmd: true } } },
+      },
       workspaces: { activeId: mocks.workspaceId },
     }),
 }));
@@ -74,7 +77,9 @@ vi.mock("@/hooks/use-register-commands", () => ({
     mocks.commands = commands;
   },
 }));
-vi.mock("@/lib/keyboard/shortcut-overrides", () => ({ getShortcut: () => undefined }));
+vi.mock("@/hooks/use-quick-terminal-launcher", () => ({
+  useQuickTerminalLauncher: () => mocks.terminal,
+}));
 vi.mock("@/lib/routing/client-router", () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
@@ -158,11 +163,23 @@ describe("GlobalCommands navigation commands", () => {
   it("@covers AC-UI-QUICK-TERMINAL-001.10 captures the toggle before xterm can consume it", () => {
     render(<GlobalCommands />);
 
-    expect(mocks.keyboardShortcutCalls).toHaveLength(1);
     expect(mocks.keyboardShortcutCalls[0]?.[2]).toEqual({
       capture: true,
       stopPropagation: true,
     });
+  });
+
+  // @covers AC-UI-QUICK-TERMINAL-004.2
+  it("captures the saved terminal chord", () => {
+    render(<GlobalCommands />);
+    const [shortcut, launch, options] = mocks.keyboardShortcutCalls[1]!;
+    expect(shortcut).toEqual({ key: "y", modifiers: { ctrlOrCmd: true } });
+    expect(options).toMatchObject({ capture: true, stopPropagation: true, enabled: true });
+    const press = launch as (event: KeyboardEvent) => void;
+    press(new KeyboardEvent("keydown", { repeat: true }));
+    expect(mocks.terminal).not.toHaveBeenCalled();
+    press(new KeyboardEvent("keydown"));
+    expect(mocks.terminal).toHaveBeenCalledTimes(1);
   });
 
   // Drives a real locale switch rather than a stubbed `t`. The point of the

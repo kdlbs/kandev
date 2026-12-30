@@ -160,7 +160,7 @@ func (s *Service) readWorkflowCompletionPredicateEvidence(
 	predicate CompletionPredicateInput,
 	evidence CompletionProviderEvidence,
 ) (CompletionProviderEvidence, error) {
-	if predicate.ResolvedThreads {
+	if predicate.ResolvedThreads && !predicate.RequiredCI {
 		executor, ok := resolved.Client.(GraphQLExecutor)
 		if !ok {
 			return evidence, nil
@@ -186,19 +186,18 @@ func (s *Service) readWorkflowCompletionPredicateEvidence(
 		evidence.HumanApproved, evidence.ReviewsComplete = currentHumanApproval(reviews, pr)
 	}
 	if predicate.RequiredCI {
-		return s.readWorkflowCompletionCI(ctx, resolved, candidate, pr, evidence)
+		verified, err := readWorkflowCompletionCIEvidence(ctx, resolved, candidate, pr, evidence, predicate.ResolvedThreads)
+		if err != nil || !verified.CheckRegistrationProven || !predicate.HumanApproval || !verified.HumanApproved {
+			return verified, err
+		}
+		reviews, err := resolved.Client.ListPRReviews(ctx, candidate.Owner, candidate.Repo, candidate.PRNumber)
+		if err != nil {
+			return CompletionProviderEvidence{}, err
+		}
+		verified.HumanApproved, verified.ReviewsComplete = currentHumanApproval(reviews, pr)
+		return verified, nil
 	}
 	return evidence, nil
-}
-
-func (s *Service) readWorkflowCompletionCI(
-	ctx context.Context,
-	resolved *resolvedServiceClient,
-	candidate *TaskPR,
-	pr *PR,
-	evidence CompletionProviderEvidence,
-) (CompletionProviderEvidence, error) {
-	return readWorkflowCompletionCIEvidence(ctx, resolved, candidate, pr, evidence)
 }
 
 func hasCurrentHumanApproval(reviews []PRReview, pr *PR) bool {

@@ -30,6 +30,15 @@ describe("parseContextWindowEntry", () => {
     });
   });
 
+  it.each(["known", "used_unknown", "size_unknown"] as const)("retains the %s state", (state) => {
+    expect(parseContextWindowEntry({ size: 128_000, state })?.state).toBe(state);
+  });
+
+  it("treats a missing or unrecognized state as a legacy reading", () => {
+    expect(parseContextWindowEntry({ size: 128_000, used: 1 })).not.toHaveProperty("state");
+    expect(parseContextWindowEntry({ size: 128_000, state: "later" })).not.toHaveProperty("state");
+  });
+
   it("drops an unknown source from older or malformed metadata", () => {
     expect(parseContextWindowEntry({ size: 128_000, source: "cache" })).toEqual(
       expect.objectContaining({ source: undefined }),

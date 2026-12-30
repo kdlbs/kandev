@@ -55,7 +55,7 @@ func TestMoveInstructionSavedPromptFreshLaunch(t *testing.T) {
 			}
 			stepGetter := newMockStepGetter()
 			if tc.hasStep {
-				stepGetter.steps[stepID] = &wfmodels.WorkflowStep{ID: stepID, Prompt: durablePrompt}
+				stepGetter.steps[stepID] = &wfmodels.WorkflowStep{ID: stepID, WorkflowID: "wf1", Prompt: durablePrompt}
 			}
 			var dispatched string
 			agentMgr := &mockAgentManager{

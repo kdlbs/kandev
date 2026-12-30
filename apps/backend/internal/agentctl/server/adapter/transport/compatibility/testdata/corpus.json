@@ -1,0 +1,2673 @@
+[
+ {
+  "id": "v1-messages",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "user_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Explain the fixture."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_thought_chunk",
+     "content": {
+      "type": "text",
+      "text": "Thinking."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "First "
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "second."
+     },
+     "messageId": "m-1"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "image",
+      "data": "aGk=",
+      "mimeType": "image/png"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "audio",
+      "data": "aGk=",
+      "mimeType": "audio/wav"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "resource_link",
+      "uri": "file:///notes.md",
+      "name": "notes.md"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "resource",
+      "resource": {
+       "uri": "file:///notes.md",
+       "text": "Notes",
+       "mimeType": "text/markdown"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-tools",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "read-1",
+     "title": "Read notes",
+     "kind": "read",
+     "status": "pending",
+     "locations": [
+      {
+       "path": "/repo/notes.md",
+       "line": 3
+      }
+     ],
+     "rawInput": {
+      "path": "/repo/notes.md"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "read-1",
+     "status": "completed",
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "type": "text",
+        "text": "Notes"
+       }
+      }
+     ],
+     "rawOutput": {
+      "text": "Notes"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "edit-1",
+     "title": "Edit notes",
+     "kind": "edit",
+     "status": "in_progress",
+     "content": [
+      {
+       "type": "diff",
+       "path": "/repo/notes.md",
+       "oldText": "a",
+       "newText": "b"
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "edit-1",
+     "status": "completed"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "run-1",
+     "title": "ls",
+     "kind": "execute",
+     "status": "in_progress",
+     "rawInput": {
+      "command": "ls"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "run-1",
+     "status": "failed",
+     "rawOutput": {
+      "exitCode": 2,
+      "stderr": "missing"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "unknown-1",
+     "status": "completed"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "odd-1",
+     "title": "Odd",
+     "kind": "new_kind",
+     "status": "new_status"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-plans",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "plan",
+     "entries": [
+      {
+       "content": "Read",
+       "priority": "high",
+       "status": "completed"
+      },
+      {
+       "content": "Write",
+       "priority": "low",
+       "status": "pending"
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "plan_update",
+     "plan": {
+      "type": "items",
+      "planId": "p1",
+      "entries": [
+       {
+        "content": "Check",
+        "priority": "medium",
+        "status": "in_progress"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "plan_update",
+     "plan": {
+      "type": "markdown",
+      "planId": "p2",
+      "content": "# Plan"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "plan_update",
+     "plan": {
+      "type": "file",
+      "planId": "p3",
+      "uri": "file:///repo/plan.md"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "plan_removed",
+     "planId": "p1"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-session-state",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1",
+   "modes": {
+    "currentModeId": "ask",
+    "availableModes": [
+     {
+      "id": "ask",
+      "name": "Ask"
+     },
+     {
+      "id": "code",
+      "name": "Code",
+      "description": "Write code"
+     }
+    ]
+   }
+  },
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "available_commands_update",
+     "availableCommands": [
+      {
+       "name": "review",
+       "description": "Review changes",
+       "input": {
+        "hint": "path"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "current_mode_update",
+     "currentModeId": "ask"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "session_info_update",
+     "title": "Fixture title",
+     "updatedAt": "2026-01-02T03:04:05Z",
+     "_meta": {
+      "vendor": {
+       "a": 1
+      }
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "session_info_update",
+     "title": null
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "usage_update",
+     "used": 20,
+     "size": 100,
+     "cost": {
+      "amount": 0.15,
+      "currency": "USD"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "usage_update",
+     "used": 0,
+     "size": 100
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ],
+  "mode": "code"
+ },
+ {
+  "id": "v1-config-options",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1",
+   "configOptions": [
+    {
+     "id": "model",
+     "name": "Model",
+     "category": "model",
+     "type": "select",
+     "currentValue": "m1",
+     "options": [
+      {
+       "value": "m1",
+       "name": "M1"
+      },
+      {
+       "value": "m2",
+       "name": "M2"
+      }
+     ]
+    },
+    {
+     "id": "mode",
+     "name": "Mode",
+     "category": "mode",
+     "type": "select",
+     "currentValue": "ask",
+     "options": [
+      {
+       "value": "ask",
+       "name": "ASK"
+      },
+      {
+       "value": "code",
+       "name": "CODE"
+      }
+     ]
+    },
+    {
+     "id": "effort",
+     "name": "Effort",
+     "category": "thought_level",
+     "type": "select",
+     "currentValue": "low",
+     "options": [
+      {
+       "value": "low",
+       "name": "LOW"
+      },
+      {
+       "value": "high",
+       "name": "HIGH"
+      }
+     ]
+    },
+    {
+     "id": "fast",
+     "name": "Fast",
+     "type": "boolean",
+     "currentValue": false
+    }
+   ]
+  },
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "config_option_update",
+     "configOptions": [
+      {
+       "id": "model",
+       "name": "Model",
+       "category": "model",
+       "type": "select",
+       "currentValue": "m2",
+       "options": [
+        {
+         "value": "m1",
+         "name": "M1"
+        },
+        {
+         "value": "m2",
+         "name": "M2"
+        }
+       ]
+      },
+      {
+       "id": "effort",
+       "name": "Effort",
+       "category": "thought_level",
+       "type": "select",
+       "currentValue": "high",
+       "options": [
+        {
+         "value": "low",
+         "name": "LOW"
+        },
+        {
+         "value": "high",
+         "name": "HIGH"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ],
+  "model": "m2",
+  "mode": "code",
+  "optionReply": {
+   "configOptions": [
+    {
+     "id": "model",
+     "name": "Model",
+     "category": "model",
+     "type": "select",
+     "currentValue": "m2",
+     "options": [
+      {
+       "value": "m1",
+       "name": "M1"
+      },
+      {
+       "value": "m2",
+       "name": "M2"
+      }
+     ]
+    },
+    {
+     "id": "mode",
+     "name": "Mode",
+     "category": "mode",
+     "type": "select",
+     "currentValue": "code",
+     "options": [
+      {
+       "value": "ask",
+       "name": "ASK"
+      },
+      {
+       "value": "code",
+       "name": "CODE"
+      }
+     ]
+    },
+    {
+     "id": "effort",
+     "name": "Effort",
+     "category": "thought_level",
+     "type": "select",
+     "currentValue": "low",
+     "options": [
+      {
+       "value": "low",
+       "name": "LOW"
+      },
+      {
+       "value": "high",
+       "name": "HIGH"
+      }
+     ]
+    },
+    {
+     "id": "fast",
+     "name": "Fast",
+     "type": "boolean",
+     "currentValue": false
+    }
+   ]
+  },
+  "options": {
+   "effort": "high"
+  }
+ },
+ {
+  "id": "v1-unknown-updates",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "future_update",
+     "value": 1
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "hologram",
+      "data": "x"
+     }
+    }
+   },
+   {
+    "notify": "_vendor/progress",
+    "params": {
+     "percent": 50
+    }
+   },
+   {
+    "notify": "auth/status_update",
+    "params": {
+     "accounts": []
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-nested-session",
+  "agent": "claude-acp",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "task-1",
+     "title": "Inspect files",
+     "kind": "think",
+     "status": "in_progress",
+     "rawInput": {
+      "description": "Inspect",
+      "prompt": "Find it",
+      "subagent_type": "Explore"
+     },
+     "_meta": {
+      "claudeCode": {
+       "toolName": "Task"
+      }
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "child-1",
+     "title": "Read",
+     "kind": "read",
+     "status": "completed",
+     "_meta": {
+      "claudeCode": {
+       "toolName": "Read",
+       "parentToolUseId": "task-1"
+      }
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Child text."
+     }
+    },
+    "session": "session-2"
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "task-1",
+     "status": "completed",
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "type": "text",
+        "text": "Found it"
+       }
+      }
+     ],
+     "_meta": {
+      "claudeCode": {
+       "toolName": "Task"
+      }
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-client-requests",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "run-1",
+     "title": "ls",
+     "kind": "execute",
+     "status": "pending"
+    }
+   },
+   {
+    "request": "session/request_permission",
+    "params": {
+     "sessionId": "session-1",
+     "toolCall": {
+      "toolCallId": "run-1",
+      "title": "ls",
+      "kind": "execute"
+     },
+     "options": [
+      {
+       "optionId": "yes",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "no",
+       "name": "Reject",
+       "kind": "reject_once"
+      }
+     ]
+    }
+   },
+   {
+    "request": "elicitation/create",
+    "params": {
+     "sessionId": "session-1",
+     "mode": "form",
+     "message": "Pick one",
+     "requestedSchema": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": "vendor/unknown",
+    "params": {
+     "a": 1
+    }
+   },
+   {
+    "request": "_vendor/unknown",
+    "params": {
+     "a": 1
+    }
+   },
+   {
+    "request": "fs/read_text_file",
+    "params": {
+     "sessionId": "session-1",
+     "path": "/outside/file"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-cursor-task",
+  "agent": "cursor-acp",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "tool_call",
+     "toolCallId": "tool-1",
+     "title": "Task",
+     "kind": "other",
+     "status": "in_progress"
+    }
+   },
+   {
+    "request": "cursor/task",
+    "params": {
+     "toolCallId": "tool-1",
+     "prompt": "Summarize",
+     "description": "Summary",
+     "subagentType": "explore",
+     "model": "fast"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "tool-1",
+     "status": "completed"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-auggie-legacy-models",
+  "agent": "auggie",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1",
+   "models": {
+    "currentModelId": "a1",
+    "availableModels": [
+     {
+      "modelId": "a1",
+      "name": "A1"
+     },
+     {
+      "modelId": "a2",
+      "name": "A2",
+      "description": "Second"
+     }
+    ]
+   }
+  },
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ],
+  "model": "a2"
+ },
+ {
+  "id": "v1-load-replay",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {},
+  "prompt": {
+   "stopReason": "end_turn"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ],
+  "load": true,
+  "replay": [
+   {
+    "sessionUpdate": "user_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "Old prompt"
+    }
+   },
+   {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "Old answer"
+    }
+   },
+   {
+    "sessionUpdate": "usage_update",
+    "used": 12,
+    "size": 100
+   }
+  ]
+ },
+ {
+  "id": "v1-usage-typed",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn",
+   "usage": {
+    "inputTokens": 40,
+    "outputTokens": 8,
+    "totalTokens": 48
+   }
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-usage-opencode",
+  "agent": "opencode-acp",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn",
+   "usage": {
+    "inputTokens": 600,
+    "outputTokens": 20,
+    "thoughtTokens": 11,
+    "cachedReadTokens": 100,
+    "totalTokens": 731
+   }
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "usage_update",
+     "used": 731,
+     "size": 1000,
+     "cost": {
+      "amount": 0,
+      "currency": "USD"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-usage-grok",
+  "agent": "grok-acp",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn",
+   "_meta": {
+    "usage": {
+     "inputTokens": 500,
+     "cachedReadTokens": 100,
+     "outputTokens": 50,
+     "reasoningTokens": 30,
+     "totalTokens": 550
+    }
+   }
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-usage-antigravity",
+  "agent": "antigravity-acp",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn",
+   "usage": {
+    "inputTokens": 500,
+    "outputTokens": 50,
+    "thoughtTokens": 20,
+    "totalTokens": 550
+   }
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-usage-quota",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "end_turn",
+   "_meta": {
+    "quota": {
+     "model_usage": [
+      {
+       "model": "g",
+       "token_count": {
+        "input_tokens": 70,
+        "output_tokens": 5
+       }
+      }
+     ]
+    }
+   }
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-stop-max-tokens",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "max_tokens"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-stop-max-turn-requests",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "max_turn_requests"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-stop-refusal",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "refusal"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-stop-cancelled",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "stopReason": "cancelled"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v1-prompt-error",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   }
+  ],
+  "promptError": {
+   "code": -32603,
+   "message": "Fixture failure",
+   "data": {
+    "detail": "broken"
+   }
+  }
+ },
+ {
+  "id": "v1-auth-required",
+  "agent": "gemini",
+  "protocol": 1,
+  "initialize": {
+   "protocolVersion": 1,
+   "agentInfo": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "agentCapabilities": {
+    "loadSession": true,
+    "promptCapabilities": {
+     "image": true
+    }
+   },
+   "authMethods": [
+    {
+     "id": "login",
+     "name": "Log in",
+     "description": "Use the fixture login"
+    }
+   ]
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "promptError": {
+   "code": -32000,
+   "message": "Authentication required"
+  }
+ },
+ {
+  "id": "v2-messages",
+  "agent": "gemini",
+  "protocol": 2,
+  "initialize": {
+   "protocolVersion": 2,
+   "info": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "capabilities": {
+    "session": {
+     "prompt": {
+      "image": {}
+     },
+     "mcp": {
+      "http": {}
+     }
+    }
+   }
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "messageId": "user-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "running"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "user_message",
+     "messageId": "user-1",
+     "content": [
+      {
+       "type": "text",
+       "text": "Explain the fixture."
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_thought_chunk",
+     "messageId": "t-1",
+     "content": {
+      "type": "text",
+      "text": "Thinking."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_thought",
+     "messageId": "t-1",
+     "content": [
+      {
+       "type": "text",
+       "text": "Thinking. Done."
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "a-1",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message",
+     "messageId": "a-1",
+     "content": [
+      {
+       "type": "text",
+       "text": "Answer. More."
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message",
+     "messageId": "a-1",
+     "content": [
+      {
+       "type": "text",
+       "text": "Replaced."
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message",
+     "messageId": "a-2",
+     "content": null
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "idle",
+     "stopReason": "end_turn"
+    }
+   }
+  ]
+ },
+ {
+  "id": "v2-tools",
+  "agent": "gemini",
+  "protocol": 2,
+  "initialize": {
+   "protocolVersion": 2,
+   "info": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "capabilities": {
+    "session": {
+     "prompt": {
+      "image": {}
+     },
+     "mcp": {
+      "http": {}
+     }
+    }
+   }
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "messageId": "user-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "running"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "read-1",
+     "title": "Read notes",
+     "kind": "read",
+     "status": "in_progress",
+     "rawInput": {
+      "path": "/repo/notes.md"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_content_chunk",
+     "toolCallId": "read-1",
+     "content": {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "Notes"
+      }
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "read-1",
+     "status": "completed",
+     "rawOutput": {
+      "text": "Notes"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "run-1",
+     "title": "ls",
+     "kind": "execute",
+     "status": "in_progress",
+     "content": [
+      {
+       "type": "terminal",
+       "terminalId": "term-1"
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "terminal_update",
+     "terminalId": "term-1",
+     "command": "ls"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "terminal_output_chunk",
+     "terminalId": "term-1",
+     "data": "bm90ZXM="
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "terminal_update",
+     "terminalId": "term-1",
+     "exitStatus": {
+      "exitCode": 0
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "run-1",
+     "status": "completed"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "a-1",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "idle",
+     "stopReason": "end_turn"
+    }
+   }
+  ]
+ },
+ {
+  "id": "v2-session-state",
+  "agent": "gemini",
+  "protocol": 2,
+  "initialize": {
+   "protocolVersion": 2,
+   "info": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "capabilities": {
+    "session": {
+     "prompt": {
+      "image": {}
+     },
+     "mcp": {
+      "http": {}
+     }
+    }
+   }
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "messageId": "user-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "running"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "available_commands_update",
+     "availableCommands": [
+      {
+       "name": "review",
+       "description": "Review changes"
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "session_info_update",
+     "title": "Fixture title",
+     "updatedAt": "2026-01-02T03:04:05Z"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "usage_update",
+     "used": 20,
+     "size": 100
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "usage_update",
+     "used": 30,
+     "size": 100,
+     "cost": {
+      "amount": 0.15,
+      "currency": "USD"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "plan_update",
+     "plan": {
+      "type": "items",
+      "planId": "p1",
+      "entries": [
+       {
+        "content": "Check",
+        "priority": "medium",
+        "status": "in_progress"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "plan_update",
+     "plan": {
+      "type": "markdown",
+      "planId": "p2",
+      "content": "# Plan"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "plan_removed",
+     "planId": "p1"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "notice",
+     "noticeId": "n-1",
+     "severity": "warning",
+     "content": [
+      {
+       "type": "text",
+       "text": "Careful"
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "a-1",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "idle",
+     "stopReason": "end_turn"
+    }
+   }
+  ]
+ },
+ {
+  "id": "v2-config-options",
+  "agent": "gemini",
+  "protocol": 2,
+  "initialize": {
+   "protocolVersion": 2,
+   "info": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "capabilities": {
+    "session": {
+     "prompt": {
+      "image": {}
+     },
+     "mcp": {
+      "http": {}
+     }
+    }
+   }
+  },
+  "session": {
+   "sessionId": "session-1",
+   "configOptions": [
+    {
+     "name": "Model",
+     "category": "model",
+     "type": "select",
+     "currentValue": "m1",
+     "options": [
+      {
+       "value": "m1",
+       "name": "M1"
+      },
+      {
+       "value": "m2",
+       "name": "M2"
+      }
+     ],
+     "configId": "model"
+    },
+    {
+     "name": "Mode",
+     "category": "mode",
+     "type": "select",
+     "currentValue": "ask",
+     "options": [
+      {
+       "value": "ask",
+       "name": "ASK"
+      },
+      {
+       "value": "code",
+       "name": "CODE"
+      }
+     ],
+     "configId": "mode"
+    },
+    {
+     "name": "Effort",
+     "category": "thought_level",
+     "type": "select",
+     "currentValue": "low",
+     "options": [
+      {
+       "value": "low",
+       "name": "LOW"
+      },
+      {
+       "value": "high",
+       "name": "HIGH"
+      }
+     ],
+     "configId": "effort"
+    },
+    {
+     "name": "Fast",
+     "type": "boolean",
+     "currentValue": false,
+     "configId": "fast"
+    }
+   ]
+  },
+  "prompt": {
+   "messageId": "user-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "running"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "config_option_update",
+     "configOptions": [
+      {
+       "name": "Model",
+       "category": "model",
+       "type": "select",
+       "currentValue": "m1",
+       "options": [
+        {
+         "value": "m1",
+         "name": "M1"
+        },
+        {
+         "value": "m2",
+         "name": "M2"
+        }
+       ],
+       "configId": "model"
+      }
+     ]
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "a-1",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "idle",
+     "stopReason": "end_turn"
+    }
+   }
+  ],
+  "model": "m2",
+  "mode": "code",
+  "optionReply": {
+   "configOptions": [
+    {
+     "name": "Model",
+     "category": "model",
+     "type": "select",
+     "currentValue": "m2",
+     "options": [
+      {
+       "value": "m1",
+       "name": "M1"
+      },
+      {
+       "value": "m2",
+       "name": "M2"
+      }
+     ],
+     "configId": "model"
+    },
+    {
+     "name": "Mode",
+     "category": "mode",
+     "type": "select",
+     "currentValue": "code",
+     "options": [
+      {
+       "value": "ask",
+       "name": "ASK"
+      },
+      {
+       "value": "code",
+       "name": "CODE"
+      }
+     ],
+     "configId": "mode"
+    },
+    {
+     "name": "Effort",
+     "category": "thought_level",
+     "type": "select",
+     "currentValue": "low",
+     "options": [
+      {
+       "value": "low",
+       "name": "LOW"
+      },
+      {
+       "value": "high",
+       "name": "HIGH"
+      }
+     ],
+     "configId": "effort"
+    },
+    {
+     "name": "Fast",
+     "type": "boolean",
+     "currentValue": false,
+     "configId": "fast"
+    }
+   ]
+  },
+  "options": {
+   "fast": "true"
+  }
+ },
+ {
+  "id": "v2-children-and-compaction",
+  "agent": "claude-acp",
+  "protocol": 2,
+  "initialize": {
+   "protocolVersion": 2,
+   "info": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "capabilities": {
+    "session": {
+     "prompt": {
+      "image": {}
+     },
+     "mcp": {
+      "http": {}
+     }
+    }
+   }
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "messageId": "user-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "running"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "subagent_update",
+     "sessionId": "child-1",
+     "title": "Child",
+     "description": "Inspect",
+     "state": {
+      "state": "running"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "c-1",
+     "content": {
+      "type": "text",
+      "text": "Child text."
+     }
+    },
+    "session": "child-1"
+   },
+   {
+    "update": {
+     "sessionUpdate": "subagent_update",
+     "sessionId": "child-1",
+     "state": {
+      "state": "idle",
+      "stopReason": "end_turn"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "compaction_update",
+     "compactionId": "k-1",
+     "status": "in_progress"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "compaction_summary_chunk",
+     "compactionId": "k-1",
+     "content": {
+      "type": "text",
+      "text": "Summary"
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "compaction_update",
+     "compactionId": "k-1",
+     "status": "completed"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "a-1",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "idle",
+     "stopReason": "end_turn"
+    }
+   }
+  ]
+ },
+ {
+  "id": "v2-client-requests",
+  "agent": "gemini",
+  "protocol": 2,
+  "initialize": {
+   "protocolVersion": 2,
+   "info": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "capabilities": {
+    "session": {
+     "prompt": {
+      "image": {}
+     },
+     "mcp": {
+      "http": {}
+     }
+    }
+   }
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "messageId": "user-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "running"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "run-1",
+     "title": "ls",
+     "kind": "execute",
+     "status": "pending"
+    }
+   },
+   {
+    "request": "session/request_permission",
+    "params": {
+     "sessionId": "session-1",
+     "toolCall": {
+      "toolCallId": "run-1",
+      "title": "ls"
+     },
+     "title": "Run ls",
+     "options": [
+      {
+       "optionId": "yes",
+       "name": "Allow",
+       "kind": "allow_once"
+      },
+      {
+       "optionId": "no",
+       "name": "Reject",
+       "kind": "reject_once"
+      }
+     ]
+    }
+   },
+   {
+    "request": "_vendor/unknown",
+    "params": {
+     "a": 1
+    }
+   },
+   {
+    "notify": "auth/status_update",
+    "params": {
+     "accounts": []
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "future_update",
+     "value": 1
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "a-1",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "idle",
+     "stopReason": "end_turn"
+    }
+   }
+  ]
+ },
+ {
+  "id": "v2-provider-error",
+  "agent": "gemini",
+  "protocol": 2,
+  "initialize": {
+   "protocolVersion": 2,
+   "info": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "capabilities": {
+    "session": {
+     "prompt": {
+      "image": {}
+     },
+     "mcp": {
+      "http": {}
+     }
+    }
+   }
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "messageId": "user-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "running"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "a-1",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "idle",
+     "stopReason": "error",
+     "error": {
+      "code": 10,
+      "message": "Fixture failure"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "v2-stop-cancelled",
+  "agent": "gemini",
+  "protocol": 2,
+  "initialize": {
+   "protocolVersion": 2,
+   "info": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "capabilities": {
+    "session": {
+     "prompt": {
+      "image": {}
+     },
+     "mcp": {
+      "http": {}
+     }
+    }
+   }
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "messageId": "user-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "running"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "a-1",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "idle",
+     "stopReason": "cancelled"
+    }
+   }
+  ]
+ },
+ {
+  "id": "v2-stop-refusal",
+  "agent": "gemini",
+  "protocol": 2,
+  "initialize": {
+   "protocolVersion": 2,
+   "info": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "capabilities": {
+    "session": {
+     "prompt": {
+      "image": {}
+     },
+     "mcp": {
+      "http": {}
+     }
+    }
+   }
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "messageId": "user-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "running"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "a-1",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "idle",
+     "stopReason": "refusal"
+    }
+   }
+  ]
+ },
+ {
+  "id": "v2-stop-max-tokens",
+  "agent": "gemini",
+  "protocol": 2,
+  "initialize": {
+   "protocolVersion": 2,
+   "info": {
+    "name": "fixture",
+    "version": "1.0.0"
+   },
+   "capabilities": {
+    "session": {
+     "prompt": {
+      "image": {}
+     },
+     "mcp": {
+      "http": {}
+     }
+    }
+   }
+  },
+  "session": {
+   "sessionId": "session-1"
+  },
+  "prompt": {
+   "messageId": "user-1"
+  },
+  "turn": [
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "running"
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "messageId": "a-1",
+     "content": {
+      "type": "text",
+      "text": "Answer."
+     }
+    }
+   },
+   {
+    "update": {
+     "sessionUpdate": "state_update",
+     "state": "idle",
+     "stopReason": "max_tokens"
+    }
+   }
+  ]
+ }
+]

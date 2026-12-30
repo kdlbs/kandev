@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
@@ -50,7 +51,7 @@ async function switchTask(page: Page, phone: boolean, title: string) {
     await new SessionPage(page).clickTaskInSidebar(title);
     return;
   }
-  await page.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(page);
   const sheet = page.getByRole("dialog", { name: "Tasks" });
   await sheet.getByTestId("sidebar-task-item").filter({ hasText: title }).click();
   await expect(sheet).not.toBeVisible();
@@ -360,7 +361,10 @@ function readerParity(phone: boolean) {
     else await toStart.click();
     await expect(chat.getByText("Repeat this request", { exact: true }).first()).toBeInViewport();
     await expect(chat.getByText("Earlier note 1", { exact: true })).toBeVisible();
-    await expect(chat.getByTestId("prepare-progress-panel").first()).toBeVisible();
+    const preparation = chat.getByTestId("prepare-progress-panel");
+    await expect(preparation).toBeVisible();
+    await preparation.getByRole("button", { name: "Show preparation details" }).click();
+    await expect(preparation).toContainText("make deps");
     await capture(testPage, "fold");
 
     // Reload so the dialog reads the prompt from a partial window again.

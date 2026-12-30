@@ -60,6 +60,7 @@ type AgentEventData struct {
 	NativeAsyncCompletion     bool                                  `json:"native_async_completion,omitempty"`
 	NativeAsyncFailure        bool                                  `json:"native_async_failure,omitempty"`
 	MaintenanceOnlyCompletion bool                                  `json:"maintenance_only_completion,omitempty"`
+	CancelledPromptEnd        bool                                  `json:"cancelled_prompt_end,omitempty"`
 	ScheduledTurnCompletion   bool                                  `json:"scheduled_turn_completion,omitempty"`
 	ScheduledTurnID           string                                `json:"scheduled_turn_id,omitempty"`
 	ScheduledTurnError        string                                `json:"scheduled_turn_error,omitempty"`
@@ -149,7 +150,10 @@ type PermissionRequestData struct {
 	Options          []map[string]interface{} `json:"options"`
 	// HumanInput marks a provider-native question only a person can answer.
 	// Automatic consumers must leave it pending.
-	HumanInput    bool                   `json:"human_input,omitempty"`
+	HumanInput bool `json:"human_input,omitempty"`
+	// Background marks a request from a background subagent, which must not
+	// open a turn.
+	Background    bool                   `json:"background,omitempty"`
 	ActionType    string                 `json:"action_type"`
 	ActionDetails map[string]interface{} `json:"action_details"`
 	// AutoApprovedOptionID names the option agentctl already selected on the
@@ -189,6 +193,7 @@ type ContextWindowData struct {
 	ContextWindowUsed           int64   `json:"context_window_used"`
 	ContextWindowRemaining      int64   `json:"context_window_remaining"`
 	ContextEfficiency           float64 `json:"context_efficiency"`
+	ContextWindowState          string  `json:"context_window_state,omitempty"`
 	CompactionInferenceDisabled bool    `json:"compaction_inference_disabled,omitempty"`
 	CopilotNativeSessionEvents  bool    `json:"copilot_native_session_events,omitempty"`
 	PluginObservation           bool    `json:"plugin_observation,omitempty"`

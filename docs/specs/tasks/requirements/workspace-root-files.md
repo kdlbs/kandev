@@ -16,9 +16,9 @@ checkouts. These files exist on disk and can be opened from chat, but no
 repository reports them, so **Changes** omits them. The user then has no
 place to find agent output that does not belong to a checkout yet.
 
-This capability shows those files in Changes. The user can open them. The
-user can also move a file into a chosen checkout, where the existing Git
-actions take over. The tasks system owns the contract because it owns the
+This capability shows those files in Changes. The user can open, copy the path
+of, download, or delete them. The user can also move a file into a chosen
+checkout, where the existing Git actions take over. The tasks system owns the contract because it owns the
 multi-repository task workspace layout ([multi-branch tasks](multi-branch.md)).
 Per-repository Git status remains owned by
 [workspace Git status](../../platform/requirements/workspace-git-status.md).
@@ -84,6 +84,13 @@ find them and decide later whether they belong in a commit.
   pointer, group, folder, file, and overflow controls shall have touch
   targets at least 44 pixels high. Each file shall have a visible overflow
   control for its available actions.
+- **AC-TASKS-WORKSPACE-ROOT-FILES-001.9:** With a fine pointer, file rows shall
+  have the same height as repository file rows, and the group header shall align
+  with repository headers. When the last repository group is collapsed, the
+  group header shall follow it without an extra gap.
+- **AC-TASKS-WORKSPACE-ROOT-FILES-001.10:** With a fine pointer, hover or
+  keyboard focus shall reveal copy-path, delete, and overflow controls at the
+  row's right edge without overlapping the file name.
 
 ### REQ-TASKS-WORKSPACE-ROOT-FILES-002: Open workspace root files
 
@@ -118,11 +125,32 @@ existing Stage, Commit, and Push actions can handle the file.
   exists, the move shall fail without overwriting anything. Changes shall show a
   localized error, and the source file shall stay unchanged.
 
+### REQ-TASKS-WORKSPACE-ROOT-FILES-004: Manage workspace root files from a menu
+
+**Intent:** Let users act on agent output where they find it, without locating
+the same file again in the Files panel.
+
+#### Acceptance criteria
+
+- **AC-TASKS-WORKSPACE-ROOT-FILES-004.1:** A file's context menu and its
+  overflow control shall offer the same actions: open, copy relative path, copy
+  full path, download, move to repository when a destination exists, and delete.
+- **AC-TASKS-WORKSPACE-ROOT-FILES-004.2:** A folder's context menu shall copy
+  its relative or full path and toggle the folder. The group header's context
+  menu shall copy the task workspace path and, when folders are shown, expand
+  or collapse all of them.
+- **AC-TASKS-WORKSPACE-ROOT-FILES-004.3:** Full-path and workspace-path actions
+  shall be offered only when the task workspace path is known.
+- **AC-TASKS-WORKSPACE-ROOT-FILES-004.4:** Delete shall ask for confirmation,
+  show the root-relative path, and state that the action cannot be undone.
+  Cancelling shall leave the file unchanged. A failed delete shall show a
+  localized error and keep the file listed.
+
 ## Out of scope
 
 - Copying, rather than moving, a file into a checkout.
-- Directory-level moves, bulk moves, and deleting workspace root files from
-  Changes. The Files panel continues to own general file management.
+- Directory-level moves and deletes, multi-selection, and renaming. The Files
+  panel continues to own general file management.
 - Diffs for workspace root files. They have no Git base.
 - Single-repository tasks and Git-repository task roots. A Git root already
   reports such files as untracked paths.

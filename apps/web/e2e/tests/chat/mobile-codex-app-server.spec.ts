@@ -17,6 +17,10 @@ test("confirms a native conversation fork in the mobile drawer", async ({
   );
 
   const trigger = testPage.getByTestId("fork-conversation-trigger");
+  const actionRow = trigger.locator("xpath=ancestor::*[@data-message-action-row]");
+  const actionRowID = await actionRow.getAttribute("id");
+  expect(actionRowID).toBeTruthy();
+  await testPage.locator(`[aria-controls="${actionRowID}"]`).press("Enter");
   await expect(trigger).toBeVisible();
   const triggerBox = await trigger.boundingBox();
   expect(triggerBox).not.toBeNull();

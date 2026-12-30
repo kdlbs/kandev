@@ -28,7 +28,8 @@ import { usePluginShortcuts } from "@/hooks/use-plugin-shortcuts";
 import { useIntegrationShortcuts } from "@/hooks/use-integration-shortcuts";
 import { useAppStore } from "@/components/state-provider";
 import { useQuickChatLauncher } from "@/hooks/use-quick-chat-launcher";
-import { getShortcut } from "@/lib/keyboard/shortcut-overrides";
+import { useQuickTerminalLauncher } from "@/hooks/use-quick-terminal-launcher";
+import { getShortcut, isUnboundShortcut } from "@/lib/keyboard/shortcut-overrides";
 import type { CommandItem } from "@/lib/commands/types";
 import { SettingsDiscoveryCommands } from "@/components/settings-discovery-commands";
 
@@ -175,6 +176,24 @@ function useChangeThemeCommand(t: TFunction) {
   }, [theme, savedTheme, themeInventory, selectTheme, t]);
 }
 
+function useQuickTerminalShortcut(workspaceId: string | null) {
+  const shortcut = useAppStore((s) =>
+    getShortcut("QUICK_TERMINAL", s.userSettings.keyboardShortcuts),
+  );
+  const toggle = useQuickTerminalLauncher(workspaceId, { toggleWhenActive: true });
+  useKeyboardShortcut(
+    shortcut,
+    (event) => {
+      if (!event.repeat) void toggle();
+    },
+    {
+      enabled: !!workspaceId && !isUnboundShortcut(shortcut),
+      capture: true,
+      stopPropagation: true,
+    },
+  );
+}
+
 export function GlobalCommands() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -261,6 +280,7 @@ export function GlobalCommands() {
     capture: true,
     stopPropagation: true,
   });
+  useQuickTerminalShortcut(activeWorkspaceId);
   useIntegrationShortcuts();
   usePluginShortcuts();
 

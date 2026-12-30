@@ -88,6 +88,8 @@ async function checkRuleRotation(page: Page) {
   const [selected] = await unit.selectOption({ index: 3 });
   await role.selectOption("viewer");
   await page.setViewportSize({ width: 844, height: 390 });
+  await expect(back).toBeVisible();
+  await page.setViewportSize({ width: 844, height: 900 });
   await expect(back).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(back).toBeVisible();

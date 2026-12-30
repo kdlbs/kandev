@@ -15,6 +15,7 @@ import { getSessionStateIcon } from "@/lib/ui/state-icons";
 import { AgentLogo } from "@/components/agent-logo";
 import { markSessionTabUserActivationIntent } from "@/components/task/session-tab-activation-intent";
 import { clearHiddenSessionPanel } from "./dockview-hidden-session-panels";
+import { useSessionTitles } from "./use-session-titles";
 import { useSessionPendingInput } from "@/hooks/use-task-pending-input";
 import type { ForegroundActivity, TaskSession, TaskSessionState } from "@/lib/types/http";
 import type { AgentProfileOption } from "@/lib/state/slices";
@@ -56,12 +57,12 @@ function sessionPanelId(id: string): string {
 function resolveAgentInfo(
   session: TaskSession,
   profilesById: Record<string, AgentProfileOption>,
+  sessionTitle?: string,
 ): AgentInfo {
   const profile = session.agent_profile_id ? profilesById[session.agent_profile_id] : null;
   const agentName = profile?.agent_name ?? "";
-  // A user-supplied session name wins over the derived profile label,
-  // matching the session tab title precedence (resolveSessionTabTitle).
-  if (session.name) return { label: session.name, agentName };
+  const title = sessionTitle || session.name;
+  if (title) return { label: title, agentName };
   if (!profile) return { label: t("task:unknownAgent"), agentName: "" };
   const parts = profile.label.split(" \u2022 ");
   return { label: parts[1] || parts[0] || profile.label, agentName };
@@ -107,6 +108,7 @@ export function SessionReopenMenuItems({
       ),
     [sessions],
   );
+  const sessionTitles = useSessionTitles(sortedSessions);
 
   const handleClick = useCallback(
     (sessionId: string, label: string, groupId?: string) => {
@@ -147,7 +149,7 @@ export function SessionReopenMenuItems({
           <SessionReopenMenuItem
             key={session.id}
             session={session}
-            info={resolveAgentInfo(session, profilesById)}
+            info={resolveAgentInfo(session, profilesById, sessionTitles[session.id])}
             index={index}
             isPrimary={session.id === primarySessionId}
             isOpen={Boolean(api?.getPanel(panelId))}

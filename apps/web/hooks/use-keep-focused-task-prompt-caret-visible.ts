@@ -23,15 +23,22 @@ function readFocusedCaretRect(prompt: HTMLElement): DOMRect | null {
   return rect.height > 0 ? rect : null;
 }
 
-function keepCaretInsideBody(prompt: HTMLElement, body: HTMLElement) {
-  const bodyRect = body.getBoundingClientRect();
-  const caretRect = readFocusedCaretRect(prompt) ?? prompt.getBoundingClientRect();
+function scrollCaretIntoView(container: HTMLElement, caretRect: DOMRect) {
+  const bounds = container.getBoundingClientRect();
   const inset = 8;
-  if (caretRect.bottom > bodyRect.bottom - inset) {
-    body.scrollTop += Math.ceil(caretRect.bottom - bodyRect.bottom + inset);
-  } else if (caretRect.top < bodyRect.top + inset) {
-    body.scrollTop = Math.max(0, body.scrollTop - Math.ceil(bodyRect.top - caretRect.top + inset));
+  if (caretRect.bottom > bounds.bottom - inset) {
+    container.scrollTop += Math.ceil(caretRect.bottom - bounds.bottom + inset);
+  } else if (caretRect.top < bounds.top + inset) {
+    container.scrollTop -= Math.ceil(bounds.top - caretRect.top + inset);
   }
+}
+
+function keepCaretInsideBody(prompt: HTMLElement, body: HTMLElement) {
+  const caret = readFocusedCaretRect(prompt);
+  if (caret && prompt.scrollHeight > prompt.clientHeight) {
+    scrollCaretIntoView(prompt, caret);
+  }
+  scrollCaretIntoView(body, readFocusedCaretRect(prompt) ?? prompt.getBoundingClientRect());
 }
 
 export function useKeepFocusedTaskPromptCaretVisible(
@@ -74,11 +81,13 @@ export function useKeepFocusedTaskPromptCaretVisible(
     };
     body.addEventListener("focusin", updateFocusedPrompt);
     body.addEventListener("focusout", updateFocusedPrompt);
+    document.addEventListener("selectionchange", updateFocusedPrompt);
     updateFocusedPrompt();
 
     return () => {
       body.removeEventListener("focusin", updateFocusedPrompt);
       body.removeEventListener("focusout", updateFocusedPrompt);
+      document.removeEventListener("selectionchange", updateFocusedPrompt);
       resizeObserver.disconnect();
       cancelAnimationFrame(firstFrame);
       cancelAnimationFrame(secondFrame);

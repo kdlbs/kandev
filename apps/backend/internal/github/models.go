@@ -421,6 +421,8 @@ type PRComment struct {
 
 // CheckRun represents a CI check result.
 type CheckRun struct {
+	deploymentEnv string
+	creator       statusCreator
 	ID            int64      `json:"id,omitempty"`
 	AppID         int64      `json:"app_id,omitempty"`
 	AppSlug       string     `json:"app_slug,omitempty"`
@@ -513,6 +515,7 @@ type WorkflowAttention struct {
 // WorkflowRun is the provider-neutral subset of a GitHub Actions run needed
 // to match a run to one pull-request head and classify action_required.
 type WorkflowRun struct {
+	nodeID        string
 	ID            int64                    `json:"id"`
 	CheckSuiteID  int64                    `json:"check_suite_id,omitempty"`
 	RunAttempt    int                      `json:"run_attempt"`
@@ -537,6 +540,8 @@ type WorkflowRun struct {
 // WorkflowRunPullRequest is an association included in a workflow-run API
 // response. GitHub can return no associations for a fork pull_request run.
 type WorkflowRunPullRequest struct {
+	baseSHA       string
+	baseRepoID    int64
 	Number        int    `json:"number"`
 	HeadSHA       string `json:"head_sha"`
 	HeadBranch    string `json:"head_branch"`

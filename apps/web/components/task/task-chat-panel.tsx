@@ -908,8 +908,7 @@ function useSessionAgentIdentity(sessionId: string | null | undefined): {
   name: string | null;
 } {
   const profile = useSessionAgentProfile(sessionId);
-  // User-supplied session name wins over the derived profile label,
-  // matching the session tab title precedence (resolveSessionTabTitle).
+  // Chat content identifies a named session independently from navigation titles.
   const sessionName = useAppStore((state) =>
     sessionId ? (state.taskSessions.items[sessionId]?.name ?? null) : null,
   );
@@ -2035,6 +2034,7 @@ function SessionChatPanel({
                     onFirstMessageHiddenChange={setIsFirstMessageHidden}
                     anchoredBarHeight={showAnchoredBar && canMountBar ? anchoredBarHeight : 0}
                     isVisible={transcriptIsVisible}
+                    dockviewHosted={panelId !== null}
                     launchErrorOwned={launchErrorOwned}
                     launchErrorStamp={launchErrorOwned ? taskLaunchError?.stamp : undefined}
                     launchErrorOccurredAt={

@@ -12,7 +12,7 @@ import (
 )
 
 func TestTaskBlocker_CRUD(t *testing.T) {
-	repo := newTestRepo(t)
+	repo, _ := newTestRepoWithTaskSchema(t)
 	ctx := context.Background()
 
 	blocker := &models.TaskBlocker{
@@ -44,7 +44,7 @@ func TestTaskBlocker_CRUD(t *testing.T) {
 }
 
 func TestListTasksBlockedBy(t *testing.T) {
-	repo := newTestRepo(t)
+	repo, _ := newTestRepoWithTaskSchema(t)
 	ctx := context.Background()
 
 	// No edges yet: empty, non-nil result.
@@ -496,7 +496,7 @@ func TestTaskBlocker_SelfReferenceBlocked(t *testing.T) {
 }
 
 func TestReplaceTaskBlockers_ReplacesSetAndPreservesExistingEdges(t *testing.T) {
-	repo := newTestRepo(t)
+	repo, _ := newTestRepoWithTaskSchema(t)
 	ctx := context.Background()
 
 	for _, blocker := range []*models.TaskBlocker{
@@ -559,7 +559,7 @@ func TestReplaceTaskBlockers_ReplacesSetAndPreservesExistingEdges(t *testing.T) 
 }
 
 func TestReplaceTaskBlockers_RollsBackPartialDiffOnWriteError(t *testing.T) {
-	repo := newTestRepo(t)
+	repo, _ := newTestRepoWithTaskSchema(t)
 	ctx := context.Background()
 	if err := repo.CreateTaskBlocker(ctx, &models.TaskBlocker{
 		TaskID: "task-1", BlockerTaskID: "task-2",

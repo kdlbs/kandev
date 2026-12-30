@@ -14,12 +14,16 @@ import { test, expect } from "../../fixtures/test-base";
  * exercise a full task launch here because that's both slow and redundant.
  */
 test.describe("Agent profile — CLI flags", () => {
-  test("cli-flags section renders on profile editor", async ({ testPage, apiClient }) => {
+  test("cli-flags section renders on profile editor", async ({ testPage, apiClient, seedData }) => {
     test.setTimeout(60_000);
 
+    // Other tests add and remove agents and profiles, so list order proves nothing.
     const { agents } = await apiClient.listAgents();
-    const agent = agents[0];
-    const profileId = agent.profiles[0].id;
+    const profileId = seedData.agentProfileId;
+    const agent = agents.find((candidate) =>
+      candidate.profiles.some((profile) => profile.id === profileId),
+    );
+    if (!agent) throw new Error("No agent owns the seeded profile");
 
     await testPage.goto(`/settings/agents/${agent.name}/profiles/${profileId}`);
 

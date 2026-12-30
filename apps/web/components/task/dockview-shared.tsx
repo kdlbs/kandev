@@ -1,6 +1,8 @@
 "use client";
 
+import { selectSessionTabTitle } from "./session-tab-title";
 import { TaskGraphPanel } from "@/components/task-graph/task-graph-panel";
+import { WorkflowUsagePanel } from "@/components/task/usage/workflow-usage-panel";
 import React, { useCallback, useEffect } from "react";
 import {
   DockviewDefaultTab,
@@ -29,6 +31,7 @@ import { PanelRoot, PanelBody } from "./panel-primitives";
 import { ContextMenuTab } from "./tab-context-menu";
 import { ChangesTab } from "./changes-tab";
 import { PlanTab } from "./plan-tab";
+import { EnvironmentSetupTab } from "./environment-setup/environment-setup-tab";
 import { PreviewFileTab, PreviewDiffTab, PreviewCommitTab, PinnedDefaultTab } from "./preview-tab";
 import { SessionTab } from "./session-tab";
 import { TerminalTab } from "./terminal-tab";
@@ -134,6 +137,7 @@ export const dockviewComponents: Record<string, React.FunctionComponent<IDockvie
   "review-detail": PortalSlot,
   "background-work": PortalSlot,
   "task-graph": PortalSlot,
+  "workflow-usage": PortalSlot,
   // Generic component every plugin-contributed task panel shares (Approach
   // A1) — panel identity lives in params.pluginId/params.panelKey, resolved
   // by PluginTaskPanel. See lib/state/layout-manager/plugin-panels.ts.
@@ -157,6 +161,7 @@ export const dockviewTabComponents: Record<
   permanentTab: PermanentTab,
   changesTab: ChangesTab,
   planTab: PlanTab,
+  environmentSetupTab: EnvironmentSetupTab,
   sessionTab: SessionTab,
   terminalTab: TerminalTab,
   previewFileTab: PreviewFileTab,
@@ -178,20 +183,9 @@ export { ContextMenuTab };
 /** Push the session's agent label (or "Agent" fallback) as the panel title;
  *  the label is only applied when `isSessionTab` is set. */
 function useChatSessionTitle(panelId: string, sessionId: string | null, isSessionTab: boolean) {
-  const agentLabel = useAppStore((state) => {
-    if (!sessionId) return null;
-    const session = state.taskSessions.items[sessionId];
-    // User-supplied session name wins over the derived profile label,
-    // matching the session tab title precedence (resolveSessionTabTitle).
-    if (session?.name) return session.name;
-    if (!session?.agent_profile_id) return null;
-    const profile = state.agentProfiles.items.find(
-      (p: { id: string }) => p.id === session.agent_profile_id,
-    );
-    if (!profile) return null;
-    const parts = profile.label.split(" \u2022 ");
-    return parts[1] || parts[0] || profile.label;
-  });
+  const agentLabel = useAppStore((state) =>
+    sessionId ? selectSessionTabTitle(state, sessionId) : null,
+  );
   useEffect(() => {
     let label = "Agent";
     if (isSessionTab && agentLabel) {
@@ -435,6 +429,7 @@ const PANEL_RENDERERS: Record<string, PanelRenderer> = {
   ),
   "background-work": (panelId, params) => <BackgroundWorkPanel panelId={panelId} params={params} />,
   "task-graph": () => <TaskGraphPanel />,
+  "workflow-usage": () => <WorkflowUsagePanel />,
 };
 
 /** Render a dockview panel's portal content by looking up its (alias-resolved)

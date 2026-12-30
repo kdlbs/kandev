@@ -33,6 +33,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.initWalkthroughsSchema,
 		r.initDocumentsSchema,
 		r.initSessionSchema,
+		r.initAgentSubscriptionsSchema,
 		r.initWorkflowWaitSchema,
 		r.initBuiltinMCPApplicationsSchema,
 		r.initMessageShellOutputSchema,
@@ -86,6 +87,8 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.initConversationSourceSchema,
 		r.cleanupLegacyConversationJournal,
 		r.initConversationSearch,
+		r.initStepUsageSchema,
+		r.initEnvironmentSetupSchema,
 	}
 	// Every boundary is checked before and after its step. The task repository
 	// passes the same context to startup SQL through migrationContext, so a
@@ -1378,6 +1381,40 @@ func (r *Repository) initSessionSchema() error {
 	return r.initSubagentContextSchema()
 }
 
+func (r *Repository) initAgentSubscriptionsSchema() error {
+	_, err := r.db.ExecContext(r.migrationContext(), `
+	CREATE TABLE IF NOT EXISTS agent_subscriptions (
+		id TEXT PRIMARY KEY,
+		workspace_id TEXT NOT NULL,
+		subscriber_task_id TEXT NOT NULL,
+		subscriber_session_id TEXT NOT NULL,
+		target_kind TEXT NOT NULL,
+		target_key TEXT NOT NULL,
+		target_task_id TEXT NOT NULL,
+		target_session_id TEXT NOT NULL DEFAULT '',
+		target_url TEXT NOT NULL DEFAULT '',
+		target_label TEXT NOT NULL DEFAULT '',
+		target_ref TEXT NOT NULL DEFAULT '{}',
+		plugin_installation_id TEXT NOT NULL DEFAULT '',
+		events TEXT NOT NULL,
+		mode TEXT NOT NULL DEFAULT 'wait',
+		status TEXT NOT NULL,
+		end_reason TEXT NOT NULL DEFAULT '',
+		occurrences TEXT NOT NULL DEFAULT '{}',
+		revision BIGINT NOT NULL DEFAULT 1,
+		last_event TEXT NOT NULL DEFAULT '',
+		last_wake_at TIMESTAMP,
+		last_recipient_session_id TEXT NOT NULL DEFAULT '',
+		wake_count BIGINT NOT NULL DEFAULT 0,
+		last_observed_at TIMESTAMP,
+		created_at TIMESTAMP NOT NULL,
+		updated_at TIMESTAMP NOT NULL,
+		ended_at TIMESTAMP
+	);
+	`)
+	return err
+}
+
 // initSubagentContextSchema creates task_session_subagents, the durable
 // relational record of a subagent (Task tool) invocation. See
 // docs/specs/agents/requirements/subagent-context-persistence.md. The three measurement
@@ -1606,6 +1643,7 @@ const sessionWorktreeSchemaDDL = `
 		container_id TEXT DEFAULT '',
 		container_bootstrap_nonce_secret_id TEXT DEFAULT '',
 		container_control_auth_token_secret_id TEXT DEFAULT '',
+		sprites_token_secret_id TEXT NOT NULL DEFAULT '',
 		sandbox_id TEXT DEFAULT '',
 		task_dir_name TEXT DEFAULT '',
 		created_at TIMESTAMP NOT NULL,

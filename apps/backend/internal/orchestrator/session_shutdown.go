@@ -365,6 +365,7 @@ func (s *Service) StopSessionAndWaitWithIdentity(
 	if err := s.validateExpectedStopIdentity(operationCtx, sessionID, expected); err != nil {
 		return err
 	}
+	s.cancelStartupRound(sessionID, "")
 	s.logger.Info("stopping session execution",
 		zap.String("session_id", sessionID),
 		zap.String("reason", reason),

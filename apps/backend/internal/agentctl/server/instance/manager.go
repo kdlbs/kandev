@@ -205,6 +205,7 @@ func (m *Manager) CreateInstance(ctx context.Context, req *CreateRequest) (*Crea
 		return nil, err
 	}
 	cleanupPending = false
+	bundle.procMgr.StartJournalReclamation()
 
 	// Clamp to a minimum of 1ms so a genuinely sub-millisecond creation can't
 	// be stored as 0, which CreateReadyMillis's zero value reserves to mean
@@ -474,6 +475,7 @@ func (m *Manager) buildInstanceOverrides(id string, req *CreateRequest, agentCmd
 		DurableJournalPath:           req.DurableJournalPath,
 		DurableJournalInitialize:     req.DurableJournalInitialize,
 		DeliveryStreamID:             req.DeliveryStreamID,
+		DeliveryJournalSetAsideID:    req.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:        req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:    req.DeliveryHarnessGeneration,
 		OpenCodePluginRuntime:        req.OpenCodePluginRuntime,

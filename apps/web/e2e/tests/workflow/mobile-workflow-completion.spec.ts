@@ -11,6 +11,10 @@ import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 
+test.afterEach(async ({ testPage }) => {
+  await testPage.unrouteAll({ behavior: "wait" });
+});
+
 test("keeps completion recovery readable and touch-sized on phone", async ({
   testPage,
   apiClient,
@@ -30,9 +34,9 @@ test("keeps completion recovery readable and touch-sized on phone", async ({
 
   const status = testPage.getByTestId("task-workflow-completion-status");
   await expect(status).toBeVisible();
-  await expect(status).toContainText("Cannot read checks. Ask a maintainer for access.");
+  await expect(status).toContainText("Kandev couldn't verify all required checks.");
   await expect(status).toContainText("A ready PR with required checks passing.");
-  await expect(status).toContainText("PR #42 is a draft.");
+  await expect(status).toContainText("Check registration is unconfirmed.");
   await expect(status.getByRole("status")).toHaveCount(1);
   const statusBox = await status.boundingBox();
   const messageBox = await status.getByTestId("task-workflow-completion-live-status").boundingBox();
@@ -56,6 +60,11 @@ test("keeps completion recovery readable and touch-sized on phone", async ({
     caption: "Phone task shows completion evidence and reachable actions in the dark theme.",
   });
 
+  await recovery.showApprovals(async (name) => {
+    await prCapture.screenshot(`workflow-phone-${name}`, {
+      caption: `phone workflow recovery for ${name}`,
+    });
+  });
   const chooser = status.getByRole("button", { name: "Choose linked PR" });
   await chooser.tap();
   const drawer = testPage.getByRole("dialog", { name: "Choose a linked pull request" });
@@ -79,6 +88,9 @@ test("keeps completion recovery readable and touch-sized on phone", async ({
   await expect(status.getByTestId("task-workflow-completion-live-status")).toHaveText(
     "Checking workflow completion",
   );
+  await prCapture.screenshot("workflow-phone-retry", {
+    caption: "Checking the current PR after retry.",
+  });
   expect(recovery.calls[1]).toMatchObject({ action: "retry", body: { version: "completion-v1" } });
   await assertNoDocumentHorizontalOverflow(testPage, "workflow completion recovery after retry");
 });
@@ -108,7 +120,7 @@ test("replays a workflow settings edit through reload and execution on phone", a
   await settings.goto(seedData.workspaceId);
   const card = await settings.findWorkflowCard(workflow.name, { waitForName: true });
   const panel = await settings.selectStep(card, "Working", true);
-  await expect(panel.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
+  await expect(panel.getByTestId("workflow-step-prompt-section")).toBeVisible({ timeout: 10_000 });
   const condition = panel.getByTestId("workflow-step-completion-condition");
   await condition.evaluate((element) =>
     element.scrollIntoView({ block: "center", inline: "nearest" }),

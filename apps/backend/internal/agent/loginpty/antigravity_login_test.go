@@ -111,6 +111,7 @@ func antigravityLoginRouter(t *testing.T, agent *agents.AntigravityACP) (*Manage
 	}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
+	useSyntheticPTYIdentity(router)
 	NewHandlers(mgr, reg, mgr.log.Zap(), nil).RegisterRoutes(router)
 	return mgr, router
 }

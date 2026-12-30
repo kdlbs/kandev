@@ -34,9 +34,14 @@ type wireFixture struct {
 
 func newWireFixture(t *testing.T) *wireFixture {
 	t.Helper()
+	return newWireFixtureWithTimeout(t, 8*time.Second)
+}
+
+func newWireFixtureWithTimeout(t *testing.T, timeout time.Duration) *wireFixture {
+	t.Helper()
 	adapter := NewAdapter(&shared.Config{AgentID: "claude-acp", WorkDir: t.TempDir()}, logger.Default())
 	local, remote := net.Pipe()
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	t.Cleanup(func() {
 		cancel()
 		_ = local.Close()
@@ -149,8 +154,13 @@ func (f *wireFixture) wait(done <-chan error) error {
 
 func (f *wireFixture) prompt() (<-chan error, peerFrame) {
 	f.t.Helper()
+	return f.promptGeneration(27)
+}
+
+func (f *wireFixture) promptGeneration(generation uint64) (<-chan error, peerFrame) {
+	f.t.Helper()
 	ctx := streams.WithPromptSubmissionID(f.ctx, "prompt:stable")
-	done := asyncCall(func() error { return f.adapter.Prompt(ctx, "prompt text", nil, 27) })
+	done := asyncCall(func() error { return f.adapter.Prompt(ctx, "prompt text", nil, generation) })
 	request := f.read("session/prompt")
 	started := f.event(streams.EventTypeTurnStarted)
 	require.Equal(f.t, string(fixtureSession), started.SessionID)

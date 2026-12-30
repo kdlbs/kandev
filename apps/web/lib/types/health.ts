@@ -16,8 +16,11 @@ export type HealthCheckSummary = {
   passing: boolean;
 };
 
+export type GitHubAuthenticationState = "available" | "not_configured" | "unusable" | "unknown";
+
 export type SystemHealthResponse = {
   healthy: boolean;
   issues: HealthIssue[];
   checks: HealthCheckSummary[];
+  github_authentication?: GitHubAuthenticationState;
 };

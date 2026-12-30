@@ -196,7 +196,7 @@ export async function seedPreparedHistoryTask(
     const marker = index === 27 ? HOLD_ROW_STEP_MARKER : `HOLD-HISTORY-ROW-${index}`;
     await apiClient.seedSessionMessage(sessionId, {
       type: "message",
-      content: `${marker} history row ${index} for reading stability`,
+      content: `${marker} history row ${index} for reading stability.  \nThis note is part of the earlier conversation.`,
     });
   }
   await page.goto(`/t/${task.id}`);

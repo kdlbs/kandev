@@ -35,6 +35,8 @@ type UserSettingsDTO struct {
 	EscapeCancelsAgent                bool                                    `json:"escape_cancels_agent"`
 	ChatSubmitKey                     string                                  `json:"chat_submit_key"`
 	ReviewAutoMarkOnScroll            bool                                    `json:"review_auto_mark_on_scroll"`
+	ChangesPanelShowIgnored           bool                                    `json:"changes_panel_show_ignored"`
+	FilesPanelShowIgnored             bool                                    `json:"files_panel_show_ignored"`
 	ConfirmTaskArchive                bool                                    `json:"confirm_task_archive"`
 	PreventAutoStartAgentOnOpen       bool                                    `json:"prevent_auto_start_agent_on_open"`
 	UnreadDivider                     bool                                    `json:"unread_divider"`
@@ -57,6 +59,7 @@ type UserSettingsDTO struct {
 	LspAutoInstallLanguages           []string                                `json:"lsp_auto_install_languages"`
 	LspServerConfigs                  map[string]map[string]interface{}       `json:"lsp_server_configs,omitempty"`
 	MarkdownPreviewByDefault          bool                                    `json:"markdown_preview_by_default"`
+	MarkdownPreviewWidth              string                                  `json:"markdown_preview_width"`
 	LspStatusLocation                 string                                  `json:"lsp_status_location"`
 	SavedLayouts                      []models.SavedLayout                    `json:"saved_layouts"`
 	SidebarViews                      []models.SidebarView                    `json:"sidebar_views"`
@@ -184,6 +187,8 @@ type UpdateUserSettingsRequest struct {
 	EscapeCancelsAgent                *bool                              `json:"escape_cancels_agent,omitempty"`
 	ChatSubmitKey                     *string                            `json:"chat_submit_key,omitempty"`
 	ReviewAutoMarkOnScroll            *bool                              `json:"review_auto_mark_on_scroll,omitempty"`
+	ChangesPanelShowIgnored           *bool                              `json:"changes_panel_show_ignored,omitempty"`
+	FilesPanelShowIgnored             *bool                              `json:"files_panel_show_ignored,omitempty"`
 	ConfirmTaskArchive                *bool                              `json:"confirm_task_archive,omitempty"`
 	PreventAutoStartAgentOnOpen       *bool                              `json:"prevent_auto_start_agent_on_open,omitempty"`
 	UnreadDivider                     *bool                              `json:"unread_divider,omitempty"`
@@ -206,6 +211,7 @@ type UpdateUserSettingsRequest struct {
 	LspAutoInstallLanguages           *[]string                          `json:"lsp_auto_install_languages,omitempty"`
 	LspServerConfigs                  *map[string]map[string]interface{} `json:"lsp_server_configs,omitempty"`
 	MarkdownPreviewByDefault          *bool                              `json:"markdown_preview_by_default,omitempty"`
+	MarkdownPreviewWidth              *string                            `json:"markdown_preview_width,omitempty"`
 	LspStatusLocation                 *string                            `json:"lsp_status_location,omitempty"`
 	SavedLayouts                      *[]models.SavedLayout              `json:"saved_layouts,omitempty"`
 	SidebarViews                      *[]models.SidebarView              `json:"sidebar_views,omitempty"`
@@ -400,6 +406,8 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		EscapeCancelsAgent:                settings.EscapeCancelsAgent,
 		ChatSubmitKey:                     settings.ChatSubmitKey,
 		ReviewAutoMarkOnScroll:            settings.ReviewAutoMarkOnScroll,
+		ChangesPanelShowIgnored:           settings.ChangesPanelShowIgnored,
+		FilesPanelShowIgnored:             settings.FilesPanelShowIgnored,
 		ConfirmTaskArchive:                settings.ConfirmTaskArchive,
 		PreventAutoStartAgentOnOpen:       settings.PreventAutoStartAgentOnOpen,
 		UnreadDivider:                     settings.UnreadDivider,
@@ -422,6 +430,7 @@ func FromUserSettings(settings *models.UserSettings) UserSettingsDTO {
 		LspAutoInstallLanguages:           settings.LspAutoInstallLanguages,
 		LspServerConfigs:                  settings.LspServerConfigs,
 		MarkdownPreviewByDefault:          settings.MarkdownPreviewByDefault,
+		MarkdownPreviewWidth:              models.NormalizeMarkdownPreviewWidth(settings.MarkdownPreviewWidth),
 		LspStatusLocation:                 models.NormalizeLspStatusLocation(settings.LspStatusLocation),
 		SavedLayouts:                      settings.SavedLayouts,
 		SidebarViews:                      settings.SidebarViews,

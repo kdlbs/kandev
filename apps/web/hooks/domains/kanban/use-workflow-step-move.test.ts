@@ -96,6 +96,32 @@ describe("useWorkflowStepMove", () => {
     });
   });
 
+  it("sends a chosen or reset step agent profile with the move", async () => {
+    vi.mocked(moveTask).mockResolvedValue({} as Awaited<ReturnType<typeof moveTask>>);
+    const { result } = renderHook(() =>
+      useWorkflowStepMove({ taskId: TASK_ID, workflowId: WORKFLOW_ID, presentationToken: 0 }),
+    );
+
+    await act(async () => {
+      await result.current.handleMove("step-b", { instructions: "go" }, "profile-b");
+      await result.current.handleMove("step-b", undefined, "");
+    });
+
+    expect(moveTask).toHaveBeenNthCalledWith(1, TASK_ID, {
+      workflow_id: WORKFLOW_ID,
+      workflow_step_id: "step-b",
+      position: 0,
+      entry_options: { instructions: "go" },
+      step_agent_profile_id: "profile-b",
+    });
+    expect(moveTask).toHaveBeenNthCalledWith(2, TASK_ID, {
+      workflow_id: WORKFLOW_ID,
+      workflow_step_id: "step-b",
+      position: 0,
+      step_agent_profile_id: "",
+    });
+  });
+
   it("binds the committed response identity and reconciles its task route", async () => {
     const task = {
       metadata: {
@@ -229,7 +255,7 @@ describe("useWorkflowStepMove", () => {
     );
 
     await act(async () => {
-      await result.current.handleMove("step-b");
+      await expect(result.current.handleMove("step-b")).rejects.toBe(error);
     });
 
     expect(onMoveError).toHaveBeenCalledWith(error);
@@ -412,7 +438,7 @@ describe("useWorkflowStepMove presentation token handling", () => {
 
     await act(async () => {
       rejectMove(new Error("stale failure"));
-      await movePromise;
+      await expect(movePromise).rejects.toThrow("stale failure");
     });
 
     expect(onMoveError).not.toHaveBeenCalled();
@@ -445,7 +471,7 @@ describe("useWorkflowStepMove presentation token handling", () => {
 
     await act(async () => {
       rejectFirst(new Error("stale"));
-      await firstPromise;
+      await expect(firstPromise).rejects.toThrow("stale");
     });
 
     expect(onMoveError).not.toHaveBeenCalled();

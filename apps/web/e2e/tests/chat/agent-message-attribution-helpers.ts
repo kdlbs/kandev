@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import type { SessionSlice, QueuedMessage } from "../../../lib/state/slices/session/types";
 import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { expect } from "@playwright/test";
@@ -68,7 +69,7 @@ export async function startSameTaskReceiverSession(
   const session = new SessionPage(page);
   const isTouch = await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches);
   if (isTouch) {
-    await page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(page);
     await page.getByTestId("mobile-launch-session").tap();
   } else {
     await session.openNewSessionDialog();
@@ -108,11 +109,9 @@ export async function selectSameTaskSession(
 ): Promise<void> {
   const isTouch = await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches);
   if (isTouch) {
-    const sessionsPill = page.getByTestId("mobile-sessions-pill");
-    if ((await sessionsPill.getAttribute("aria-expanded")) !== "true") {
-      await sessionsPill.tap();
-    }
-    await page.getByTestId(`mobile-session-row-${sessionId}`).tap();
+    const context = page.getByTestId("mobile-task-context-drawer");
+    if (!(await context.isVisible())) await openPhoneTaskContext(page);
+    await context.getByTestId(`mobile-session-row-${sessionId}`).tap();
   } else {
     await session.sessionTabBySessionId(sessionId).click();
   }

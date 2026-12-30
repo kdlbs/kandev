@@ -222,7 +222,7 @@ ordinary sync. Do not migrate rows, force refreshes, or change polling.
 identity and permission checks.
 
 The real `MRCIPopover` owns its existing gated `useMRFeedback` read. When the
-latest pipeline contains jobs it uses `bucketJobCounts` for its pass-rate bar
+latest pipeline contains jobs it uses `bucketJobCounts` for its check rows
 and `groupJobsByStage` for stage counts, icons and links. With no live job list,
 including before feedback or on an unavailable initial read, it uses the
 `TaskMR` aggregate counts and renders no invented stage rows. Live job data
@@ -441,18 +441,21 @@ existing lifecycle.
 - **GIVEN** a linked MR reaches `merged`, `closed`, or `locked`, **WHEN**
   auto-fix is still enabled, **THEN** no further auto-fix prompt is
   dispatched for that MR.
-- **GIVEN** a task with exactly one linked MR on desktop, **WHEN** the user
-  hovers the topbar button past the open delay, **THEN** a preview popover
-  shows the pass-rate bar, approval row, unresolved-discussions row,
-  Automation controls, a merge action when ready, and link/open/unlink
-  actions, all without a click.
+- **GIVEN** a task with a linked MR on desktop, **WHEN** the user hovers the
+  topbar button past the open delay, **THEN** a preview popover shows the check
+  rows, approval row, unresolved-discussions row, Automation controls, a merge
+  action when ready, and link/open/unlink actions, all without a click.
 - **GIVEN** a task with exactly one linked MR on desktop, **WHEN** the user
   clicks the topbar button, **THEN** the MR detail panel opens directly (no
   dropdown) and any open hover popover closes.
-- **GIVEN** a task with two or more linked MRs, or any touch/coarse-pointer
-  viewport regardless of MR count, **WHEN** the user interacts with the
-  topbar button, **THEN** no hover popover is ever rendered and
-  clicking/tapping opens the existing per-MR dropdown.
+- **GIVEN** a task with two or more linked MRs on desktop, **WHEN** the user
+  hovers the topbar button, **THEN** the popover shows one pill per MR and the
+  selected MR's details; clicking the button lists the MRs to review.
+- **GIVEN** an open popover, **WHEN** the user opens its actions menu or a
+  pill's context menu and rests the pointer, **THEN** the popover and menu stay
+  open.
+- **GIVEN** a touch/coarse-pointer viewport, **WHEN** the user taps the topbar
+  button, **THEN** no hover popover is rendered and the per-MR dropdown opens.
 - **GIVEN** a task with two linked MRs, one merged and one open with a failing
   pipeline, **WHEN** the Kanban card renders its MR badge, **THEN** the badge
   shows a count of two and the open MR's (red) colour, not the merged MR's.
@@ -495,9 +498,6 @@ existing lifecycle.
 - OAuth-based Kandev sign-in, GitLab Duo, repository migration between hosts,
   and Bitbucket parity.
 - Multiple named GitLab connections inside one Kandev workspace.
-- A multi-MR aggregate hover preview (the popover only covers the single-MR
-  topbar case; a task with 2+ linked MRs keeps the existing click-only
-  dropdown).
 - GitLab's per-reviewer `requested_changes` states as a three-way review
   label; "awaiting review" is approvals-count-based only (version/tier
   dependent otherwise).

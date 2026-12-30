@@ -410,12 +410,20 @@ function handleTaskUpsert(
   );
 }
 
+/** Setup task links have their own list, so a deleted setup task must leave it too. */
+function refreshSetupTaskLinks(store: StoreApi<AppState>, taskId: string): void {
+  const lists = Object.values(store.getState().environmentSetup?.tasksByWorkspaceId ?? {});
+  if (!lists.some((list) => list.items.some((task) => task.task_id === taskId))) return;
+  store.getState().invalidateEnvironmentSetupTasks();
+}
+
 type TaskDeletedMessage = Parameters<NonNullable<WsHandlers["task.deleted"]>>[0];
 
 function handleTaskDeleted(store: StoreApi<AppState>, message: TaskDeletedMessage): void {
   const deletedId = message.payload.task_id;
   retireTaskMembership(store, deletedId);
   forgetTaskRunningFlag(store, deletedId);
+  refreshSetupTaskLinks(store, deletedId);
   const currentState = store.getState();
   currentState.cancelWorkflowSessionFocus?.({ taskId: deletedId });
   removeRecentTask(deletedId);

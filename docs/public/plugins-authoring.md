@@ -4113,6 +4113,25 @@ On phones, task chat and active Quick Chat show `chat-input-actions` in
 **More actions**. Closing the sheet keeps the action mounted for that session.
 Task creation and new session dialogs keep their own toolbar actions.
 
+Newer hosts also expose optional draft commands on every composer. Check for
+each method before calling it.
+
+| Method | Effect | Results |
+| --- | --- | --- |
+| `insertLineBreak()` | Inserts one newline at the caret. | `inserted`, `unavailable` |
+| `clear()` | Empties the draft text. Attachments stay. | `cleared`, `nothing`, `unavailable` |
+| `undo()` | Reverts your latest insert, line break or clear. Call it again for earlier changes. | `undone`, `nothing`, `unavailable` |
+
+`undo()` returns `nothing` if the user edited the draft after your change, so it
+never overwrites their work. Sending the draft clears the undo history. You can
+call several commands in one callback:
+
+```js
+composer.insertText("First line");
+composer.insertLineBreak?.();
+composer.insertText("Second line");
+```
+
 On a host that supports interruption, a mounted task or Quick Chat composer also
 exposes optional `composer.interrupt(signal)`. Check for the method before calling
 it. Kandev checks session-control permission and stops the observed active turn
@@ -4295,6 +4314,16 @@ scope visible. Kandev owns the fields, secret masking and Save action. Use
 to refresh after a successful save. Older hosts and pages without a mounted
 target keep the separate installation section.
 
+Use the optional `shortcutEditor` to place Kandev's shortcut recorder beside the
+option it belongs to. Attach the returned `ref` to an empty div and render your
+own label. Kandev keeps the recorder, conflict warnings and Save action.
+Bindings you do not place stay in the separate shortcuts card:
+
+```js
+const editor = slotProps.shortcutEditor?.("toggle-dictation");
+return editor ? jsx("div", { ref: editor.ref }) : null;
+```
+
 ```ts
 type PluginPersonalSettingsSlotProps = {
   pluginId: string; // the plugin whose settings page is being viewed (always yours)
@@ -4309,6 +4338,10 @@ type PluginPersonalSettingsSlotProps = {
   shortcutLink(bindingId: string): {
     href: string;
     onClick(event: PluginShortcutLinkEvent): void;
+  } | null;
+  // Returns null for an undeclared binding. The ref is stable per binding.
+  shortcutEditor?(bindingId: string): {
+    ref: (node: HTMLDivElement | null) => void;
   } | null;
 };
 

@@ -154,6 +154,16 @@ func TestValidate(t *testing.T) {
 		require.ErrorContains(t, e.Validate(), "requires export version")
 	})
 
+	t.Run("target accepts a source without a fixed profile but not a continued one", func(t *testing.T) {
+		e := validExport()
+		source := 0
+		steps := e.Workflows[0].Steps
+		steps[1].SessionTarget = &WorkflowSessionTargetPortable{Kind: WorkflowSessionTargetStep, StepPosition: &source}
+		require.NoError(t, e.Validate())
+		steps[0].SessionTarget = &WorkflowSessionTargetPortable{Kind: WorkflowSessionTargetInitial}
+		require.ErrorContains(t, e.Validate(), "must reference a step that starts its own conversation")
+	})
+
 	t.Run("wrong version fails", func(t *testing.T) {
 		e := validExport()
 		e.Version = 99

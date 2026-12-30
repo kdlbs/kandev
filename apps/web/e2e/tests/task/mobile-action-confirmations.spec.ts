@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -145,8 +146,8 @@ for (const presentation of presentations) {
     await testPage.reload();
     await new SessionPage(testPage).waitForLoad();
     await expect(testPage.locator("html")).toHaveAttribute("lang", presentation.locale);
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
-    const row = testPage
+    const switcher = await openPhoneTaskSwitcher(testPage);
+    const row = switcher
       .getByTestId("mobile-task-switcher-list")
       .getByTestId("sidebar-task-item")
       .filter({ hasText: target.title });
@@ -227,7 +228,7 @@ test("archive is a step in the Tasks drawer and Cancel restores the scrolled lis
   }
   await testPage.goto(`/t/${active.id}`);
   await new SessionPage(testPage).waitForLoad();
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const sheet = testPage
     .locator('[data-slot="drawer-content"]')
     .filter({ has: testPage.getByRole("heading", { name: "Tasks", exact: true }) });

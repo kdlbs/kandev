@@ -6,12 +6,13 @@ const PromptsChanged = "prompts.changed"
 
 // Event types for tasks
 const (
-	TaskCreated       = "task.created"
-	TaskUpdated       = "task.updated"
-	TaskStateChanged  = "task.state_changed"
-	TaskDeleted       = "task.deleted"
-	TaskMoved         = "task.moved" // Manual step change via MoveTask
-	TaskQueuePromoted = "task.queue_promoted"
+	TaskCreated              = "task.created"
+	TaskUpdated              = "task.updated"
+	TaskStateChanged         = "task.state_changed"
+	TaskDeleted              = "task.deleted"
+	TaskMoved                = "task.moved" // Manual step change via MoveTask
+	TaskQueuePromoted        = "task.queue_promoted"
+	AgentSubscriptionChanged = "agent_subscription.changed"
 	// TaskReordered fires when a within-step band reorder commits
 	// (REQ-TASKS-KANBAN-TASK-REORDERING-001.16). Payload:
 	// {workflow_step_id, band, revision, tasks: [{id, position}]}, the whole
@@ -243,6 +244,9 @@ const (
 	ExecutorProfileCreated = "executor.profile.created"
 	ExecutorProfileUpdated = "executor.profile.updated"
 	ExecutorProfileDeleted = "executor.profile.deleted"
+	// ExecutorEnvironmentSetupUpdated invalidates the profile's environment
+	// setup read model; clients refetch the profile-scoped snapshot.
+	ExecutorEnvironmentSetupUpdated = "executor.environment_setup.updated"
 )
 
 // Event types for executor preparation

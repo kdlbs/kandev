@@ -19,6 +19,7 @@ const (
 	durableDeliveryAckDelay       = 20 * time.Millisecond
 	durableDeliveryAckBatchSize   = 256
 	durableDeliveryAckRequestTime = 3 * time.Second
+	durableDeliveryAckStallTime   = 5 * time.Minute
 )
 
 // durableDeliveryAckWorker coalesces projected cursors for one transport
@@ -41,6 +42,7 @@ type durableDeliveryAckWorker struct {
 	flushImmediately bool
 	pendingSince     time.Time
 	lastSuccess      time.Time
+	stallReported    bool
 }
 
 func newDurableDeliveryAckWorker(send func(context.Context, uint64) error) *durableDeliveryAckWorker {
@@ -84,15 +86,43 @@ func (w *durableDeliveryAckWorker) snapshot() (uint64, bool) {
 func (w *durableDeliveryAckWorker) clearFlush(sequence uint64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if sequence > w.acknowledged {
-		w.acknowledged = sequence
-	}
+	w.recordProgressLocked(sequence, time.Now())
 	w.pendingEvents = 0
-	w.lastSuccess = time.Now()
-	if w.pending <= w.acknowledged {
-		w.pendingSince = time.Time{}
-	}
 	w.flushImmediately = false
+}
+
+func (w *durableDeliveryAckWorker) recordProgress(sequence uint64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.recordProgressLocked(sequence, time.Now())
+}
+
+func (w *durableDeliveryAckWorker) recordProgressLocked(sequence uint64, now time.Time) {
+	if sequence <= w.acknowledged {
+		return
+	}
+	w.acknowledged = sequence
+	w.lastSuccess = now
+	w.stallReported = false
+	w.pendingSince = time.Time{}
+	if w.pending > sequence {
+		w.pendingSince = now
+	}
+}
+
+func (w *durableDeliveryAckWorker) failureLog(now time.Time) (fields []zap.Field, stalled, suppress bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.stallReported || w.ctx.Err() != nil {
+		return nil, false, true
+	}
+	fields = []zap.Field{zap.Time("pending_since", w.pendingSince), zap.Time("last_success", w.lastSuccess)}
+	if !w.pendingSince.IsZero() && now.Sub(w.pendingSince) >= durableDeliveryAckStallTime {
+		w.stallReported = true
+		return append(fields, zap.Duration("stalled_for", now.Sub(w.pendingSince)),
+			zap.Uint64("acknowledged", w.acknowledged), zap.Uint64("pending", w.pending)), true, false
+	}
+	return fields, false, false
 }
 
 func (w *durableDeliveryAckWorker) run() {
@@ -209,15 +239,10 @@ func (sm *StreamManager) scheduleDurableDeliveryAck(execution *AgentExecution, c
 				worker.cancel()
 				previous = worker.done
 			}
-			worker = newDurableDeliveryAckWorker(sm.deliveryAckSender(execution, streamID))
+			worker = newDurableDeliveryAckWorker(nil)
+			worker.send = sm.deliveryAckSender(execution, streamID, worker.recordProgress)
 			worker.execution, worker.done = execution, make(chan struct{})
-			worker.onFailure = func(err error, delay time.Duration) {
-				worker.mu.Lock()
-				pendingSince, lastSuccess := worker.pendingSince, worker.lastSuccess
-				worker.mu.Unlock()
-				sm.logger.Warn("durable delivery acknowledgment deferred", zap.String("stream_id", streamID),
-					zap.String("execution_id", execution.ID), zap.String("reason", deliveryAckFailureReason(err)), zap.Duration("retry_after", delay), zap.Time("pending_since", pendingSince), zap.Time("last_success", lastSuccess))
-			}
+			worker.onFailure = sm.deliveryAckFailureLogger(worker, execution, streamID)
 			sm.ackWorkers[streamID] = worker
 			sm.ackWG.Add(1)
 			go func(w *durableDeliveryAckWorker) {
@@ -238,9 +263,28 @@ func (sm *StreamManager) scheduleDurableDeliveryAck(execution *AgentExecution, c
 	})
 }
 
+func (sm *StreamManager) deliveryAckFailureLogger(worker *durableDeliveryAckWorker, execution *AgentExecution, streamID string) func(error, time.Duration) {
+	return func(err error, delay time.Duration) {
+		if sm.isExecutionCurrent != nil && !sm.isExecutionCurrent(execution) {
+			return
+		}
+		fields, stalled, suppress := worker.failureLog(time.Now())
+		if suppress {
+			return
+		}
+		fields = append(fields, zap.String("stream_id", streamID), zap.String("execution_id", execution.ID),
+			zap.String("reason", deliveryAckFailureReason(err)), zap.Duration("retry_after", delay))
+		if stalled {
+			sm.logger.Error("durable delivery acknowledgment stalled", fields...)
+		} else {
+			sm.logger.Warn("durable delivery acknowledgment deferred", fields...)
+		}
+	}
+}
+
 // Each request pins the execution's current authenticated connection. Pending
 // cursors survive connection replacement, including streams with no new output.
-func (sm *StreamManager) deliveryAckSender(execution *AgentExecution, streamID string) func(context.Context, uint64) error {
+func (sm *StreamManager) deliveryAckSender(execution *AgentExecution, streamID string, progress func(uint64)) func(context.Context, uint64) error {
 	return func(ctx context.Context, sequence uint64) error {
 		if sm.isExecutionCurrent != nil && !sm.isExecutionCurrent(execution) {
 			return errDeliveryAckOwnerRetired
@@ -253,7 +297,7 @@ func (sm *StreamManager) deliveryAckSender(execution *AgentExecution, streamID s
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		status, err := client.GetDeliveryStatus(ctx, streamID)
+		status, err := client.GetDeliveryCursorStatus(ctx, streamID)
 		if err != nil {
 			return err
 		}
@@ -263,11 +307,14 @@ func (sm *StreamManager) deliveryAckSender(execution *AgentExecution, streamID s
 		if err := validateRecoveredReplayStream(*status.Stream, execution, streamID, sequence); err != nil {
 			return journal.ErrOwnerMismatch
 		}
-		if status.Stream.Acknowledged >= sequence {
-			return nil
-		}
 		if sm.isExecutionCurrent != nil && !sm.isExecutionCurrent(execution) {
 			return context.Canceled
+		}
+		if progress != nil {
+			progress(status.Stream.Acknowledged)
+		}
+		if status.Stream.Acknowledged >= sequence {
+			return nil
 		}
 		return sm.deliveryJournalReleaser().acknowledge(ctx, client, streamID, sequence)
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/config/workflows"
@@ -12,10 +13,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ssoCandidateFeatureTables are the additive workflow-completion tables created
-// by the full candidate startup. Historical controls and auth-only fault probes
-// do not create them, so comparisons allow them only when present.
+// Historical controls and auth-only fault probes may lack tables created by
+// full candidate startup. A new table must be explicitly listed and empty.
 var ssoCandidateFeatureTables = map[string]bool{
+	"agent_subscriptions":                 true,
+	"plugin_cost_estimates":               true,
+	"ssh_workspace_removals":              true,
+	"task_closure_events":                 true,
+	"task_deleted_session_intervals":      true,
+	"task_turn_pauses":                    true,
 	"task_workflow_completion_operations": true,
 	"task_workflow_completions":           true,
 	"workflow_review_candidates":          true,
@@ -26,12 +32,88 @@ var ssoCandidateFeatureTables = map[string]bool{
 }
 
 var ssoCandidateFeatureColumns = map[string]map[string]ssoColumnExpectation{
+	"tasks": {
+		// The historical fixtures seed tasks with no agent start.
+		"workflow_profile_pinning":  {Type: "text", Nullable: true, Backfill: "eligible"},
+		"workflow_profile_snapshot": {Type: "text", Nullable: true},
+	},
+	"task_step_transitions": {
+		"to_workspace_id":       {Type: "text", Nullable: true},
+		"to_workflow_name":      {Type: "text", Nullable: true},
+		"to_workflow_step_name": {Type: "text", Nullable: true},
+	},
+	"task_usage_corrections": {
+		"step_stamps": {Type: "text", Nullable: true},
+	},
+	"task_usage_events": {
+		"workflow_step_id":       {Type: "text", Nullable: true},
+		"workflow_transition_id": {Type: "bigint", Nullable: true},
+	},
 	"workflow_steps": {
 		"completion_conditions": {Type: "text", Nullable: true},
 	},
 	"task_message_send_operations": {
 		"requested_workflow_message": {Type: "text", Nullable: false, Default: "''", HasDefault: true},
 	},
+	"task_session_background_runs": {
+		"command_wait_json": {Type: "text", Nullable: true},
+	},
+	"usage_projection_generations": {
+		"selection_version": {Type: "integer", Default: "0", HasDefault: true},
+	},
+}
+
+var ssoCandidateFeatureIndexes = map[string]ssoIndexSchema{
+	"task_step_transitions": {
+		Name:       "idx_task_step_transitions_session",
+		Definition: "CREATE INDEX idx_task_step_transitions_session ON task_step_transitions(session_id) WHERE session_id IS NOT NULL",
+		Partial:    true,
+	},
+	"usage_canonical_facts": {
+		Name:       "idx_usage_canonical_task",
+		Definition: "CREATE INDEX idx_usage_canonical_task ON usage_canonical_facts(scope_id, generation, task_id, coverage_start, fact_key)",
+	},
+}
+
+func compareSSOCandidateIndexSet(table string, expected, actual []ssoIndexSchema) error {
+	if addition, ok := ssoCandidateFeatureIndexes[table]; ok && !slices.ContainsFunc(expected, func(index ssoIndexSchema) bool {
+		return index.Name == addition.Name
+	}) {
+		for _, index := range actual {
+			normalized := index
+			normalized.Definition = strings.Join(strings.Fields(index.Definition), " ")
+			normalized.Definition = strings.Replace(normalized.Definition,
+				" ON public."+table+" USING btree (", " ON "+table+"(", 1)
+			if normalized == addition {
+				expected = append(slices.Clone(expected), index)
+				break
+			}
+		}
+	}
+	return compareSSOIndexSet(table, expected, actual, nil)
+}
+
+func TestSSOUpgradeCandidateTransitionIndex(t *testing.T) {
+	index := ssoIndexSchema{
+		Name:       "idx_task_step_transitions_session",
+		Definition: "CREATE INDEX idx_task_step_transitions_session ON task_step_transitions(session_id) WHERE session_id IS NOT NULL",
+		Partial:    true,
+	}
+	require.NoError(t, compareSSOCandidateIndexSet("task_step_transitions", nil, []ssoIndexSchema{index}))
+	index.Definition = strings.ReplaceAll(index.Definition, "session_id", "task_id")
+	require.ErrorContains(t, compareSSOCandidateIndexSet("task_step_transitions", nil, []ssoIndexSchema{index}),
+		"unexpected index idx_task_step_transitions_session")
+}
+
+func TestSSOUpgradeCandidateUsageIndex(t *testing.T) {
+	index := ssoIndexSchema{
+		Name:       "idx_usage_canonical_task",
+		Definition: "CREATE INDEX idx_usage_canonical_task ON public.usage_canonical_facts USING btree (scope_id, generation, task_id, coverage_start, fact_key)",
+	}
+	require.NoError(t, compareSSOCandidateIndexSet("usage_canonical_facts", nil, []ssoIndexSchema{index}))
+	index.Definition = strings.ReplaceAll(index.Definition, "task_id", "subject_id")
+	require.ErrorContains(t, compareSSOCandidateIndexSet("usage_canonical_facts", nil, []ssoIndexSchema{index}),
+		"unexpected index idx_usage_canonical_task")
 }
 
 func ssoCandidateFeatureAdditions(
@@ -116,6 +198,24 @@ func ssoExpectedCandidateTemplateSnapshot(
 	snapshot.Tables = maps.Clone(expected.Tables)
 	snapshot.Tables["workflow_templates"] = refreshed
 	return &snapshot, nil
+}
+
+func TestSSOCandidateFeatureAdditionRequiresEmptyAgentSubscriptionsTable(t *testing.T) {
+	expected := &ssoSnapshot{Tables: map[string]ssoTableData{}}
+	current := &ssoSnapshot{Tables: map[string]ssoTableData{
+		"agent_subscriptions": {},
+	}}
+
+	tables, columns, err := ssoCandidateFeatureAdditions(expected, current)
+	require.NoError(t, err)
+	require.True(t, tables["agent_subscriptions"])
+	require.Empty(t, columns)
+
+	current.Tables["agent_subscriptions"] = ssoTableData{
+		Rows: [][]ssoCellValue{{{Kind: "string", Value: "existing-subscription"}}},
+	}
+	_, _, err = ssoCandidateFeatureAdditions(expected, current)
+	require.ErrorContains(t, err, "new candidate feature table agent_subscriptions must be empty")
 }
 
 // expectedStarterTemplateRefresh allows only the bundled starter content and

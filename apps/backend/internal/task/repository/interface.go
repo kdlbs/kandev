@@ -10,6 +10,7 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/managedconversation"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/task/statussummary"
+	"github.com/kandev/kandev/internal/task/stepusage"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -897,10 +898,16 @@ type SessionUnreadStateRepository interface {
 // the task environment's repository rows. Sessions reference worktrees only
 // through task_sessions.task_environment_id.
 type SessionWorktreeRepository interface {
+	ListSessionWatchWorktrees(ctx context.Context, sessionID string) ([]models.SessionWatchWorktree, error)
 	UpdateTaskSessionWorktreeBranch(ctx context.Context, sessionID, branch string) error
 	UpdateTaskSessionWorktreeBranchByRepository(ctx context.Context, sessionID, repositoryID, branch string) error
 	ListTaskSessionWorktrees(ctx context.Context, sessionID string) ([]*models.TaskEnvironmentRepo, error)
 	ListWorktreesBySessionIDs(ctx context.Context, sessionIDs []string) (map[string][]*models.TaskEnvironmentRepo, error)
+}
+
+// ActiveSessionMonitoringReader provides task-scoped stall classification data.
+type ActiveSessionMonitoringReader interface {
+	ListActiveSessionMonitoring(ctx context.Context, taskID string) ([]*models.ActiveSessionMonitoring, error)
 }
 
 // TaskResourceCleanupRepository persists restart-safe task lifecycle cleanup.
@@ -1307,6 +1314,14 @@ type UsageEventReader interface {
 type UsageSpendReader interface {
 	SumUsageForTasks(ctx context.Context, taskIDs []string, from, to time.Time) (models.UsageSum, error)
 	SumUsageForTurn(ctx context.Context, sessionID, turnID string, notAfter time.Time) (int64, error)
+}
+
+// StepUsageReader reads one task's workflow step evidence from a single
+// snapshot.
+type StepUsageReader interface {
+	ReadTaskStepUsage(
+		ctx context.Context, taskID, workspaceID string, now time.Time,
+	) (*stepusage.Evidence, error)
 }
 
 // BackgroundWorkRepository stores the background workload and run inspection projection.

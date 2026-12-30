@@ -92,27 +92,26 @@ while preserving safe, accessible PR unlinking.
   bounded region while keeping the selected PR header and detail scroll body
   visible and reachable.
 - **AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.2:** Each multi-PR tab shall
-  truncate long repository names with an ellipsis on both desktop and phone
-  while keeping the `#number` suffix visible without clipping. Hovering or
-  inspecting a tab with assistive technology shall expose the full repository
-  and PR number identity.
-- **AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3:** When a task has more than
-  one linked GitHub PR, the popover and phone drawer shall remove the
-  per-tab inline unlink button from tab pills and instead render an unlink
-  icon control alongside **Open PR** in the selected PR's header. Activating
-  that control shall unlink only the currently selected PR with an
-  association-specific localized accessible name, duplicate-activation guard,
-  pending spinner, error toast with retry on failure, and deterministic focus
-  restoration (adjacent tab when multiple PRs remain, or the surviving trigger
-  when collapsing from two PRs to one). On phones and coarse pointers, the
-  header unlink control shall provide a hit target of at least 44 by 44 pixels
-  without clipping or horizontal page overflow.
+  show the PR status glyph and `#number` only, on both desktop and phone.
+  Hovering or inspecting a tab with assistive technology shall expose the full
+  repository and PR number identity. The tab strip shall not appear for a task
+  with one linked PR.
+- **AC-INTEGRATIONS-GITHUB-MULTI-PR-STATUS-002.3:** Tab pills shall have no
+  inline unlink button. Unlinking shall be available from the selected PR
+  header's actions menu and from each tab's context menu, and shall remove only
+  that PR, with an association-specific localized accessible name, duplicate
+  activation guard, pending state, error toast with retry on failure, and
+  deterministic focus restoration (adjacent tab when the selected PR is removed
+  and multiple PRs remain, or the surviving trigger when collapsing from two
+  PRs to one). On phones and coarse pointers, the header actions button shall
+  provide a hit target of at least 44 by 44 pixels without clipping or
+  horizontal page overflow.
 
 ## Out of scope
 
 - Changing single-PR icon colors, single-draft conflict/CI visibility, merge
   readiness (`isPRReadyToMerge`), or auto-fix / auto-merge eligibility.
-- Changing right-click context menus or sidebar/Kanban card `Edit` unlink
+- Changing the PR trigger context menus or sidebar/Kanban card `Edit` unlink
   menus (`AC-INTEGRATIONS-GITHUB-PR-UNLINK-MENUS-001.1` through `.7`).
 - Changing GitLab merge request or third-party plugin change-request badges.
 - Adding new GitHub API calls, polling intervals, or database schema columns.

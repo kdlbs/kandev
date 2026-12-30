@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -83,7 +84,7 @@ export async function expectSendNowWorkflowRunning(
   expect(runningTask.workflow_step_id).toBe(working.id);
   await expect(session.cancelAgentButton()).toBeVisible();
 
-  if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
+  if (mobile) await openPhoneTaskSwitcher(page);
   const surface = mobile
     ? page.getByRole("dialog", { name: "Tasks", exact: true })
     : session.sidebar;

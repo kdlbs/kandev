@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import type { Page, Response } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
@@ -444,7 +445,7 @@ test.describe("inactive task PR summary hydration", () => {
     await expect(icon).toBeFocused();
 
     await testPage.setViewportSize({ width: 767, height: 600 });
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const picker = testPage.getByRole("dialog", { name: "Tasks" });
     const narrowRow = picker.locator(`[data-task-row-id="${targetTask.task_id}"]`);
     const narrowIcon = narrowRow.getByTestId(`pr-task-icon-${targetTask.task_id}`);

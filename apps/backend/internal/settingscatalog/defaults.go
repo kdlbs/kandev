@@ -606,7 +606,7 @@ func userSettingsDomain() DomainDescriptor {
 		"workflow_filter_id", "workflow filter", "string", "workflow_filter_ids", "workflow selection", "array", "repository_ids", "repository selection", "array", "tasks_list_sort", "task sort", "string",
 		"tasks_list_group", "task grouping", "string", "tasks_list_show_details", "task details", "boolean", "initial_setup_complete", "setup complete", "boolean",
 		"preferred_shell", "preferred shell", "string", "default_editor_id", "default editor", "string", "enable_preview_on_click", "preview on click", "boolean",
-		"chat_submit_key", "chat submit key", "string", "escape_cancels_agent", "Escape pauses the agent", "boolean", "review_auto_mark_on_scroll", "review auto mark", "boolean", "confirm_task_archive", "confirm task archive", "boolean",
+		"chat_submit_key", "chat submit key", "string", "escape_cancels_agent", "Escape pauses the agent", "boolean", "review_auto_mark_on_scroll", "review auto mark", "boolean", "changes_panel_show_ignored", "show git-ignored files in Changes", "boolean", "files_panel_show_ignored", "show git-ignored files in Files", "boolean", "confirm_task_archive", "confirm task archive", "boolean",
 		"prevent_auto_start_agent_on_open", "prevent auto start", "boolean", "unread_divider", "unread divider", "boolean", "unread_task_dot", "unread task dot", "boolean",
 		"unread_task_dot_hide_delay_seconds", "unread task dot hide delay", "integer",
 		"agent_generated_task_titles", "generated titles", "boolean", "prompt_suggestions", "prompt suggestions", "boolean", "auto_focus_new_tasks", "auto focus new tasks", "boolean",
@@ -615,7 +615,7 @@ func userSettingsDomain() DomainDescriptor {
 		"show_todo_list_panel_only_when_not_empty", "todo list empty state", "boolean", "show_turn_changed_files", "turn changed files", "boolean",
 		"show_release_notification", "release notification", "boolean", "release_notes_last_seen_version", "release notes version", "string",
 		"lsp_auto_start_languages", "LSP auto start", "array", "lsp_auto_install_languages", "LSP auto install", "array", "lsp_server_configs", "LSP server configs", "object",
-		"markdown_preview_by_default", "Open Markdown files in Preview", "boolean", "lsp_status_location", "LSP status location", "string", "saved_layouts", "saved layouts", "array", "sidebar_views", "sidebar views", "array", "sidebar_layout_state", "sidebar layout state", "object",
+		"markdown_preview_by_default", "Open Markdown files in Preview", "boolean", "markdown_preview_width", "Markdown preview width", "string", "lsp_status_location", "LSP status location", "string", "saved_layouts", "saved layouts", "array", "sidebar_views", "sidebar views", "array", "sidebar_layout_state", "sidebar layout state", "object",
 		"sidebar_active_view_id", "active sidebar view", "string", "sidebar_draft", "sidebar draft", "object", "thread_views", "thread views", "array",
 		"thread_active_view_id", "active thread view", "string", "thread_view_draft", "thread draft", "object", "sidebar_task_prefs", "sidebar task preferences", "object",
 		"sidebar_task_color_automation", "sidebar color automation", "object", "sidebar_task_colors", "sidebar task colors", "object", "sidebar_task_color_patch", "sidebar task color patch", "object", "task_create_last_used", "last task create values", "object",
@@ -642,6 +642,11 @@ func userSettingsDomain() DomainDescriptor {
 			field.Schema = map[string]any{"type": "object"}
 		}
 		switch values[index] {
+		case "markdown_preview_width":
+			field.SettingsHref = "/settings/preferences/terminal-editors#setting-markdown-preview-width"
+			field.DefaultBehavior = "compact"
+			field.ChangeTiming = "immediate"
+			field.Schema = map[string]any{"type": "string", "enum": []string{"compact", "wide", "full"}}
 		case "sidebar_fast_actions_enabled":
 			field.SettingsHref = "/settings/preferences/layouts?tab=sidebar"
 			field.DefaultBehavior = "false for new users; true for existing users without a saved value"

@@ -12,6 +12,7 @@ import type {
   SavedLayout,
   SidebarTaskColorAutomation,
   ToolStatus,
+  MarkdownPreviewWidth,
   LspStatusLocation,
   LastSeenDisplay,
   MessageTimeDisplay,
@@ -484,6 +485,8 @@ export type UserSettingsState = {
   escapeCancelsAgent: boolean;
   chatSubmitKey: "enter" | "cmd_enter";
   reviewAutoMarkOnScroll: boolean;
+  changesPanelShowIgnored: boolean;
+  filesPanelShowIgnored: boolean;
   confirmTaskArchive: boolean;
   preventAutoStartAgentOnOpen: boolean;
   unreadDivider: boolean;
@@ -508,6 +511,7 @@ export type UserSettingsState = {
   lspAutoInstallLanguages: string[];
   lspServerConfigs: Record<string, Record<string, unknown>>;
   markdownPreviewByDefault: boolean;
+  markdownPreviewWidth: MarkdownPreviewWidth;
   lspStatusLocation: LspStatusLocation;
   savedLayouts: SavedLayout[];
   sidebarViews: SidebarView[];

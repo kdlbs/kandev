@@ -140,5 +140,5 @@ export async function seedAndOpenChat(
   const session = new SessionPage(page);
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 30_000 });
-  return { session, sessionId: task.session_id };
+  return { session, sessionId: task.session_id, taskId: task.id };
 }

@@ -46,6 +46,7 @@ var (
 	ErrDeliveryOwnerMismatch              = lifecycle.ErrDeliveryOwnerMismatch
 	ErrUncertainPromptDelivery            = lifecycle.ErrUncertainPromptDelivery
 	ErrPromptNotDispatched                = lifecycle.ErrPromptNotDispatched
+	ErrPromptCancelledBeforeDispatch      = lifecycle.ErrPromptCancelledBeforeDispatch
 	ErrDurableAdoptionBlocked             = lifecycle.ErrDurableAdoptionBlocked
 	ErrDurableAdoptionEvidenceUnavailable = lifecycle.ErrDurableAdoptionEvidenceUnavailable
 	ErrDurableAdoptionIdentityMismatch    = lifecycle.ErrDurableAdoptionIdentityMismatch

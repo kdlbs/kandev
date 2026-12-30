@@ -239,5 +239,19 @@ var ErrTaskHierarchyConflict = errors.New("task has children at final deletion; 
 // ErrChatTaskWriteScope reports that an Office chat no longer has write scope for a task.
 var ErrChatTaskWriteScope = errors.New("task out of scope")
 
+// ErrAgentSubscriptionLimit reports that a subscriber reached the active-row limit.
+var ErrAgentSubscriptionLimit = errors.New("active subscription limit reached")
+
+// ErrAgentSubscriptionWouldNeverSettle reports a settled watch cycle that is self-blocking.
+var ErrAgentSubscriptionWouldNeverSettle = errors.New("settled subscription would never complete")
+
 // ErrRepositoryActiveTaskSessions reports a conditional delete blocked by active sessions.
 var ErrRepositoryActiveTaskSessions = errors.New("repository has active task sessions")
+
+// ErrWorkflowStepRoutingConflict reports that a move's validated step agent
+// choice no longer matches the task, workflow, step, or saved choice rows at
+// commit time. The task, saved map, and destination queue stay unchanged.
+var ErrWorkflowStepRoutingConflict = errors.New("workflow step routing changed while validating")
+
+// ErrAgentSubscriptionTargetUnavailable reports a stale or ended admission target.
+var ErrAgentSubscriptionTargetUnavailable = errors.New("subscription target unavailable")

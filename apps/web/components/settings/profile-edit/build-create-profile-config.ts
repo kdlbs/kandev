@@ -6,6 +6,10 @@ import type {
 import type { AdditionalNetworkRow } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { applyDockerNetworks } from "@/components/settings/profile-edit/build-docker-network-config";
 import {
+  applySpriteResources,
+  type SpriteResources,
+} from "@/components/settings/profile-edit/sprite-resources";
+import {
   splitSpriteLogin,
   AUTH_MODE_CONFIG_KEY,
   type AgentAuthMode,
@@ -24,6 +28,7 @@ export type BuildProfileConfigInput = {
   isLocalDocker: boolean;
   authMode: AgentAuthMode;
   networkPolicyRules: NetworkPolicyRule[];
+  spriteResources: SpriteResources;
   remoteCredentials: string[];
   configBundleIds: string[];
   agentEnvVars: Record<string, string | null>;
@@ -63,6 +68,7 @@ export function buildProfileConfig(
   if (isSprites && networkPolicyRules.length > 0) {
     config.sprites_network_policy_rules = JSON.stringify(networkPolicyRules);
   }
+  applySpriteResources(config, isSprites, input.spriteResources);
   applyDockerCreateConfig(config, input);
   return Object.keys(config).length > 0 ? config : undefined;
 }

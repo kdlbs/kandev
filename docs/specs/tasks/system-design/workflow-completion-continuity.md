@@ -1,9 +1,11 @@
 ---
-status: draft
+status: current
 system: tasks
 created: 2026-12-20
 requirements:
+  - REQ-TASKS-STEP-AUTHORITY-003
   - REQ-TASKS-STEP-AUTHORITY-004
+  - REQ-TASKS-STEP-AUTHORITY-005
   - REQ-TASKS-STEP-AUTHORITY-006
   - REQ-TASKS-STEP-AUTHORITY-007
   - REQ-TASKS-STEP-AUTHORITY-008
@@ -86,6 +88,44 @@ Deduplicate transport retries by trusted origin, task, recipient incarnation, so
 
 ProcessInfo has no incarnation. Capture the lifecycle-owned InstanceConfig.InstanceID and authenticated session mapping at process registration with the process ID. Bind observations to the adopted control server identity where available. Require a positive X-Instance-ID match on capable process reads using exactInstanceRequest. Instance identity discovery alone advertises capabilities. Reject missing or recycled identity. For locks define only an optional executor capability to observe an owned ticket by queue ID, ticket ID, incarnation and cursor, returning queued, granted, expired or lost. Test a fake implementation and the unsupported default. Do not create a lock service.
 
+## Approval and recovery
+
+REQ-TASKS-STEP-AUTHORITY-003, REQ-TASKS-STEP-AUTHORITY-004 and REQ-TASKS-STEP-AUTHORITY-005
+
+A verified hold explains why completion cannot proceed. It never authorizes
+movement. Use the current authorized candidate and latest attempt. For a
+required workflow pinned by rule, a verified fork approval gate with
+action_required and a successfully decoded empty jobs array yields
+workflow_approval_required. Missing or null jobs data stays unknown. Without
+jobs, a named status rule alone cannot identify its producer. Leave it
+unverified. Ignore optional holds. Never infer approval from a failed read.
+Only surface the approval reason and run link after the hold survives snapshot
+confirmation; drift returns registration unknown without the stale link.
+
+For a waiting required workflow or uniquely linked waiting required job,
+read pending_deployments within budget. Require outstanding reviewer
+evidence for the applicable environment. A timer, custom rule or ambiguous
+job association cannot prove deployment_approval_required. Never propagate
+a run-level wait to a successful required job. Keep required_check_held
+for generic holds. All three use inspect_required_checks. Only verified
+active execution yields required_check_running with wait_for_checks.
+Keep queued results pending. A missing required human review independently
+uses approval_missing with request_review.
+
+Add the three specific hold/running codes and checks_access_denied to the
+task summary reason allowlist. Use refresh_evidence for a confirmed missing
+required CI capability. Do not diagnose access from an ambiguous HTTP error.
+Keep the existing actions. Never send provider credentials or raw errors.
+
+In UI-02 on desktop and phone, distinguish workflow approval, deployment
+approval and PR review. Show "Required checks are running" only for active
+execution. The backend validates host, repository and run ID before exposing
+a canonical run link. Otherwise use the safe PR link if available. Choose
+"View run" or "View PR" from the actual validated destination. Recheck all
+conditions after approval under the existing schedule and budget. Never
+approve on the user's behalf. Respect retry_at after exhaustion. A current
+empty condition response clears its banner without clearing an independent
+wait. Ignore late responses from earlier requests or tasks.
 
 ## Read budgets and one delivery
 

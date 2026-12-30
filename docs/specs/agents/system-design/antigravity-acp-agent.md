@@ -347,7 +347,9 @@ Reject symlinks or replacement files. Never scan other sessions or import their 
 Before submitting a prompt, record the current high-water index or prove the file is absent.
 After the result, inspect only newly appended current-turn records, capped at 16 KiB of relevant error payload.
 An old error is not a new failure. A resumed session keeps the same before/after boundary rule.
-Native `refusal` is evidence of quota only for the qualified version whose mapping has been verified.
+Read current-turn structured errors before interpreting `refusal`. A structured error decides the cause.
+Without one, a standalone `refusal` fails the turn with an unknown cause. It never implies quota or success.
+An unverifiable journal follows the outcome-verification failure below.
 Other agents retain ordinary refusal semantics.
 The validated native `/usage` command uses its RPC result without requiring a model trajectory record.
 Do not exempt arbitrary slash-prefixed prompts from outcome checks.
@@ -356,7 +358,7 @@ If the native version hides failures and the required outcome check is unavailab
 Do not emit success completion or auto-advance the workflow from an unverified outcome.
 Classify this as an unknown provider/runtime compatibility failure, not fabricated quota or auth.
 Missing journal data never triggers a replay or model switch.
-The refusal heuristic applies to standalone only. CLI ACP reads its own store as described in [CLI end_turn errors](antigravity-cli-end-turn-errors.md).
+CLI ACP reads its own store as described in [CLI end_turn errors](antigravity-cli-end-turn-errors.md).
 
 ### Recovery ownership
 

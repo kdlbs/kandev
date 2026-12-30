@@ -68,14 +68,14 @@ func TestDeliveryClientStatusDoesNotOverwriteStableCapability(t *testing.T) {
 		Version: journal.CurrentVersion,
 		Durable: true,
 	})
-	c.setDeliveryStatus(&DeliveryStatus{
+	_ = c.applyDeliveryStatus(1, &DeliveryStatus{
 		StorageCapability: journal.StorageCapability{
 			Version:    journal.CurrentVersion,
 			Durable:    true,
 			Unresolved: true,
 			Reason:     "unresolved_durable_work",
 		},
-	})
+	}, false)
 
 	capability, advertised := c.DurableDeliveryCapability()
 	if !advertised || !capability.Durable || capability.Unresolved || capability.Reason != "" {

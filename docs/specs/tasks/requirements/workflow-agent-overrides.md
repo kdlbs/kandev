@@ -45,11 +45,12 @@ session. One replacement changes Implement and the conversation that PR reuses.
 
 - **AC-TASKS-WORKFLOW-AGENT-OVERRIDES-001.11:** Workflow-step previews in the task topbar and above the chat input shall show this task's effective recipient profile and model. Both surfaces shall honor task overrides and existing session bindings. Reused sessions shall show their effective model, including applicable session settings. Before an earlier-step session exists, previews shall show its expected model as planned when determinable. Once the session exists, previews shall show its actual effective model. Indeterminate models shall remain explicitly unknown. Other tasks shall show their own selections. Phone tap disclosures shall provide the same information.
 
-- **AC-TASKS-WORKFLOW-AGENT-OVERRIDES-001.12:** When a shared workflow changes an affected step's fixed profile, the task shall retain its explicit replacement for that step. Tasks without that override shall use their normal defaults. New steps shall not inherit an existing task override automatically.
+- **AC-TASKS-WORKFLOW-AGENT-OVERRIDES-001.12:** When a shared workflow changes an affected step's fixed profile, the task shall retain its explicit replacement for that step. Tasks without that override shall use their [pinned or current profiles](workflow-step-profile-pinning.md). New steps shall not inherit an existing task override automatically.
 
 ## Out of scope
 
-- Editing overrides after task creation, per-step exceptions, and new saved workflow templates.
+- Editing overrides after task creation and per-step exceptions, except the
+  [step choice during a move](workflow-step-profile-pinning.md); new saved workflow templates.
 - Replacing Initial Agent through Advanced settings or changing workflow-level agent defaults.
 - Replacing review-action profiles, Office participants, quorum seats, or dynamic profile candidates.
 - Changing session start/end policies, explicit recipient bindings, or conditional session configuration.
@@ -59,6 +60,8 @@ session. One replacement changes Implement and the conversation that PR reuses.
 
 - [Delivery package](../../../plans/task-workflow-agent-overrides/plan.md)
 - [Selected workflow metadata repair](../../../plans/task-create-workflow-agent-metadata/plan.md)
+- [Conditional step agent](workflow-conditional-agent.md) proposes initial-agent
+  rules that take precedence over a replacement on steps where a rule matches.
 - [Change workflow extension](change-workflow.md) defines a proposed opt-in
   replacement of the map during a workflow change. General editing of overrides
   within the current workflow remains outside this creation contract.

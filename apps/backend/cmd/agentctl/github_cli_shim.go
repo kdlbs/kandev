@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/githubauth"
 )
@@ -64,15 +63,8 @@ func runGitHubCLIShim(
 	if err != nil {
 		return err
 	}
-	client, err := newGitHubCLIShimCredentialBrokerClient(ctx, args, getenv, httpClient)
+	client, host, err := selectGitHubCLICredential(ctx, args, getenv, httpClient)
 	if err != nil {
-		return err
-	}
-	host, err := githubhost.Parse(client.request.Host)
-	if err != nil {
-		return fmt.Errorf("invalid authorized GitHub host: %w", err)
-	}
-	if err := validateGitHubCLITargets(args, getenv, client.request, host); err != nil {
 		return err
 	}
 	credential, err := client.resolveWithReissue(ctx)

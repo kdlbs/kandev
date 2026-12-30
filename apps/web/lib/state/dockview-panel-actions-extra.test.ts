@@ -302,6 +302,20 @@ describe("addPluginPanel / closePluginPanels", () => {
   });
 });
 
+describe("addEnvironmentSetupPanel", () => {
+  it("opens as a background tab in the center group beside the session tab", () => {
+    const api = makeApi();
+    const store = makeStore(api);
+    const actions = buildExtraPanelActions(store.set, store.get);
+
+    actions.addEnvironmentSetupPanel({ quiet: true });
+
+    const panel = api.getPanel("environment-setup") as unknown as MockPanel;
+    expect(panel.group.id).toBe(CENTER_GROUP);
+    expect(panel.isActive).toBe(false);
+  });
+});
+
 describe("addReviewPanel", () => {
   const providerId = "bitbucket";
   const reviewKey = "project/repository/42";

@@ -22,7 +22,7 @@ test.describe("Mobile task loading state", () => {
     try {
       await expect(testPage).toHaveURL(new RegExp(`/t/${task.id}$`));
       await expect(
-        testPage.getByRole("button", { name: `Open task switcher: ${title}` }),
+        testPage.getByRole("button", { name: `Open task context: ${title}` }),
       ).toBeInViewport();
       await expect(testPage.getByTestId("task-loading-state")).toHaveCount(0);
       await expect(testPage.getByTestId("task-load-error-state")).toHaveCount(0);

@@ -92,7 +92,8 @@ func (m *Manager) SetOpenCodePluginHost(host *opencodeplugin.Host) {
 func (m *Manager) sendAutomaticControl(ctx context.Context, id string, generation uint64, mode string) (string, error) {
 	host := m.openCodePlugin()
 	if !host.SupportsControl() {
-		if mode == "interrupt" && m.expectsAutomaticControl() {
+		handshakeDone := host != nil && host.Ready()
+		if mode == "interrupt" && !handshakeDone && m.expectsAutomaticControl() {
 			return "", fmt.Errorf("OpenCode interruption unconfirmed")
 		}
 		return "", nil
@@ -213,6 +214,21 @@ func (m *Manager) composeOpenCodePluginShellConfig(
 		return nil, false, false
 	}
 	claims := source.OpenCodePluginClaims()
+	// Unqualified runtimes cannot observe a timeout candidate. Release its
+	// slot immediately so explicit launches retain their terminal tracking.
+	if host := m.openCodePlugin(); host != nil && !host.CommandWaitEnabled() {
+		if retirer, ok := agentAdapter.(openCodePluginClaimRetirer); ok {
+			retained := claims[:0]
+			for _, c := range claims {
+				if !c.Candidate {
+					retained = append(retained, c)
+					continue
+				}
+				retirer.RetireOpenCodePluginClaim(opencodeplugin.Admission{BehaviorID: opencodeplugin.BehaviorShellOutcomes, NativeSessionID: c.NativeSessionID, NativeGeneration: c.NativeGeneration, ClaimKey: c.ShellID, Observation: streams.WorkloadRunObservation{WorkID: c.WorkID}})
+			}
+			claims = retained
+		}
+	}
 	for index := range claims {
 		if claims[index].SubmissionID == "" {
 			claims[index].SubmissionID = m.submissionForGeneration(claims[index].PromptGeneration)

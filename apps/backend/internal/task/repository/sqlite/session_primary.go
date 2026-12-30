@@ -117,6 +117,16 @@ func (r *Repository) SetSessionPrimaryWithWorkflowSessionRouteIfNonterminal(
 	return r.setSessionPrimary(ctx, sessionID, true, &route, nil)
 }
 
+// CommitWorkflowSessionRouteIfNonterminal binds route and its owner to the
+// current step entry without changing the task's primary session.
+func (r *Repository) CommitWorkflowSessionRouteIfNonterminal(
+	ctx context.Context,
+	sessionID string,
+	route models.WorkflowSessionRoute,
+) (bool, error) {
+	return r.setSessionPrimary(ctx, sessionID, true, &route, &automaticPrimaryPromotionEligibility{keepPrimary: true})
+}
+
 func (r *Repository) PromoteNewerLiveSession(ctx context.Context, taskID, expectedPrimary, candidate string) (bool, error) {
 	if expectedPrimary == "" {
 		return false, nil
@@ -127,6 +137,8 @@ func (r *Repository) PromoteNewerLiveSession(ctx context.Context, taskID, expect
 }
 
 type automaticPrimaryPromotionEligibility struct {
+	// keepPrimary commits the route only; the other fields do not apply.
+	keepPrimary            bool
 	expectedPrimary        string
 	taskID                 string
 	activeOnly             bool
@@ -165,6 +177,10 @@ func (r *Repository) setSessionPrimary(
 	if err != nil {
 		return false, err
 	}
+	keepPrimary := automatic != nil && automatic.keepPrimary
+	if keepPrimary {
+		automatic = nil
+	}
 	if automatic != nil && taskID != automatic.taskID {
 		return false, nil
 	}
@@ -192,9 +208,12 @@ func (r *Repository) setSessionPrimary(
 		}
 	}
 	var promoted bool
-	if automatic != nil {
+	switch {
+	case keepPrimary:
+		promoted = true
+	case automatic != nil:
 		promoted, err = r.promoteAutomaticPrimaryCandidateTx(ctx, tx, taskID, sessionID, automatic, now)
-	} else {
+	default:
 		promoted, err = r.promotePrimaryCandidateTx(ctx, tx, taskID, sessionID, requireNonterminal, now)
 	}
 	if err != nil || !promoted {

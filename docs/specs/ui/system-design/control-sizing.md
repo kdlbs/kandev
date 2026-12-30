@@ -21,6 +21,8 @@ It does not add a backend contract or a density preference.
 | .1, .2, .3, .6 | Shared sizes and caller migration |
 | .4, .5, .9 | Responsive contract |
 | .7, .8, .10 | Exceptions and interaction preservation |
+| .11, .12, .13, .14 | Phone action rows |
+| .15 | Painted face |
 
 ## Current source
 
@@ -84,6 +86,22 @@ Settings actions continue to wrap within their existing page scroll owner.
 Workflow navigation retains its Popover and coarse-pointer Drawer split.
 The existing drawer owns scrolling and safe-area clearance.
 
+## Painted face
+
+The standard and icon roles carry the `control-face` class. In
+`apps/web/app/globals.css` it applies below 768px or for `any-pointer: coarse`,
+which matches the condition for the 44px minimum. Transparent 0.375rem block
+borders stay part of the control, so its box and hit area remain 44px. Padding-box
+background clipping leaves a 32px face. Icon actions use the same inline inset.
+
+Borders cannot outline the face, so an inset shadow draws the outline, and
+Tailwind rings switch to inset. The outline color follows the shared state
+classes. Add a rule there when a caller needs another border color on phones.
+`phone-action` sets a 0.25rem inset for its 36px face. A caller can set
+`--control-inset: 0px` to paint its whole target. Fixed floating buttons and
+calendar days are excluded. Compact buttons that add their own `min-h-11` do
+not carry the class and still paint 44px.
+
 ## Phone action rows
 
 For .11 and .12, add an opt-in phone action treatment to the shared Button.
@@ -91,7 +109,7 @@ Keep the native button as the 44px focus and pointer owner. Paint the variant
 background within the padding box below md. Transparent block borders create a centered 2.25rem surface with
 a 2.25rem square face for icon actions. Preserve hover, pressed, disabled
 and focus feedback. Keep text scalable. Allow the surface to grow for wrapped
-labels. Leave field sizing, desktop variants and coarse tablets unchanged.
+labels. Leave desktop variants unchanged. Coarse tablets use the shared face.
 Measure the inner surface separately from the outer button. The transparent
 inset replaces redundant row padding. A smaller painted area alone cannot
 recover page space.

@@ -23,7 +23,7 @@ test("shows turn and session usage in the desktop popover", async ({
   expect(triggerBox!.width).toBe(24);
   expect(triggerBox!.height).toBe(24);
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
-  const tooltip = testPage.getByRole("tooltip");
+  const tooltip = testPage.getByRole("tooltip", { name: "Usage", exact: true });
   await trigger.focus();
   await expect(tooltip).toHaveText("Usage");
   await trigger.press("Enter");
@@ -33,13 +33,26 @@ test("shows turn and session usage in the desktop popover", async ({
   await expect(popover).toBeVisible();
   await expect(tooltip).toBeHidden();
   await expect(popover.getByTestId("usage-turn-summary")).toContainText("1,200");
-  await expect(popover).toContainText("Estimated cost");
-  await expect(popover).toContainText("$1.23");
+  await expect(popover).toContainText("Estimated cost$1.23");
+  await expect(popover).toContainText("From cache60%");
+  await popover
+    .getByTestId("usage-token-mix")
+    .getByRole("img", { name: /^Cached input/ })
+    .hover();
+  await expect(testPage.getByRole("tooltip", { name: "Cached input 600, 50%" })).toBeVisible();
+  const chart = popover.getByTestId("usage-turn-chart").getByRole("img");
+  await expect(chart).toHaveCount(12);
+  await expect(chart.last()).toHaveAccessibleName("Last turn: 1,200 tokens, $1.23");
+  await chart.nth(10).hover();
+  await expect(testPage.getByRole("tooltip", { name: "1 turn earlier 900 tokens" })).toBeVisible();
+  await prCapture.screenshot("conversation-usage-chart");
+  await popover.getByRole("button", { name: "Last turn details" }).click();
   await expect(popover).toContainText("Last response");
   await expect(popover.getByTestId("usage-last-response")).toContainText("80");
-  await expect(popover).toContainText("Session recorded total");
-  await expect(popover).toContainText("Estimated cost");
   await expect(popover).toBeVisible();
+  // Escape closes the topmost layer, so the bar's tooltip has to be gone first.
+  await popover.getByRole("button", { name: "Close", exact: true }).hover();
+  await expect(testPage.getByRole("tooltip", { name: /Cached input|turn earlier/ })).toHaveCount(0);
   await testPage.keyboard.press("Escape");
   await expect(popover).toBeHidden();
   await expect(trigger).toBeFocused();

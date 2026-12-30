@@ -939,7 +939,7 @@ func (s *Service) ImportWorkflows(ctx context.Context, workspaceID string, expor
 		}
 		result.Created = append(result.Created, pw.Name)
 	}
-	result.Warnings = s.exclusionWarnings(ctx, workspaceID, selectedWorkflows(export, selection.indexes))
+	result.Warnings = s.importWarnings(ctx, workspaceID, selectedWorkflows(export, selection.indexes))
 
 	s.logger.Info("imported workflows",
 		zap.String("workspace_id", workspaceID),
@@ -1075,8 +1075,8 @@ func validateWorkflowSessionTargets(steps []*models.WorkflowStep) error {
 		if source.Position >= step.Position {
 			return fmt.Errorf("step %q session target source %q must be earlier", step.Name, source.Name)
 		}
-		if source.AgentProfileID == "" || source.SessionTarget != nil {
-			return fmt.Errorf("step %q session target source %q must use a direct agent profile", step.Name, source.Name)
+		if source.SessionTarget != nil {
+			return fmt.Errorf("step %q session target source %q must not continue another conversation", step.Name, source.Name)
 		}
 	}
 	return nil
@@ -1113,6 +1113,10 @@ func (s *Service) stepFromPortableWithMatcherOptions(
 	suppressLookup bool,
 ) *models.WorkflowStep {
 	events := models.ConvertPositionToStepID(sp.Events, posToID)
+	if !suppressLookup {
+		rules, _ := s.bindRules(sp, nil, false)
+		applyAgentRules(&events, rules)
+	}
 	if s.lookupProfile != nil && !suppressLookup {
 		events = models.ConvertReviewProfileToIDWithLookup(events, func(profile *models.AgentProfilePortable) string { return s.matchPortableProfile(profile, "") })
 	} else {
