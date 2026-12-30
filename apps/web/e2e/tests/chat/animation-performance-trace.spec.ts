@@ -299,8 +299,8 @@ async function installCssFallbackControl(page: Page): Promise<() => Promise<void
     content: `
       *,*::before,*::after{animation:none!important;transition:none!important}
       .spinner-grid-cube{animation:spinner-grid 1.3s ease-in-out infinite!important}
-      .chat-input-glow-running{animation:chat-input-glow-pulse 3s ease-in-out infinite!important}
-      .chat-input-glow-starting{animation:chat-input-glow-pulse 2s ease-in-out infinite!important}
+      .chat-input-glow-running{animation:chat-input-glow-pulse 3s linear infinite!important}
+      .chat-input-glow-starting{animation:chat-input-glow-pulse 2s linear infinite!important}
     `,
   });
   await page.locator("[data-compositor-pulse], .spinner-grid-cube").evaluateAll((elements) => {

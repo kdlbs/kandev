@@ -34,6 +34,11 @@ const SORT_OPTIONS: Array<{ key: SortKey; labelKey: string; descriptionKey: stri
     descriptionKey: "task:sortTitleDescription",
   },
   {
+    key: "priority",
+    labelKey: "task:priority",
+    descriptionKey: "task:sortPriorityDescription",
+  },
+  {
     key: "running",
     labelKey: "task:sortRunning",
     descriptionKey: "task:sortRunningDescription",

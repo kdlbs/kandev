@@ -30,11 +30,11 @@ import {
 } from "@/components/settings/profile-edit/profile-env-vars-section";
 import {
   errorMessage,
-  useProfileDelete,
   useProfileEditorState,
   useProfileSave,
-  useSyncAgentsToStore,
+  useProfileDeletedHandler,
 } from "@/components/settings/agent-profile-page-state";
+import { useAgentProfileDelete } from "@/hooks/domains/settings/use-agent-profile-delete";
 import {
   profileSaveInvalidReason,
   resolveProfileEditorInvalidReason,
@@ -347,10 +347,8 @@ function ProfileEditor({
   const { t } = useTranslation();
   const { toast } = useToast();
   const [modelConfigResolutionPending, setModelConfigResolutionPending] = useState(false);
-  const settingsAgents = useAppStore((state) => state.settingsAgents.items);
   const nativeCodexAvailable = useAppStore((state) => state.features?.codexAppServer ?? false);
   const nativeCodexUnavailable = agent.name === "codex-app-server" && !nativeCodexAvailable;
-  const syncAgentsToStore = useSyncAgentsToStore();
   const {
     items: secrets,
     loading: secretsLoading,
@@ -426,7 +424,12 @@ function ProfileEditor({
     save: () => handleSave(),
     discard: discardProfileDraft,
   });
-  const deleteState = useProfileDelete(agent, draft, settingsAgents, syncAgentsToStore, toast);
+  const handleProfileDeleted = useProfileDeletedHandler(agent.id, draft.id);
+  const deleteState = useAgentProfileDelete({
+    profileId: draft.id,
+    onDeleted: handleProfileDeleted,
+    toast,
+  });
   const { handleDuplicate: handleDuplicateProfile, duplicating } = useProfileDuplicateAction({
     agent,
     draft,
@@ -502,7 +505,7 @@ function ProfileEditor({
         onDelete={deleteState.requestDelete}
         open={deleteState.showDeleteConfirm}
         onOpenChange={deleteState.setShowDeleteConfirm}
-        onConfirm={deleteState.handleDeleteProfile}
+        onConfirm={() => void deleteState.handleDeleteProfile()}
       />
       <AgentProfileDisableConflictDialog
         agents={profileConflict.utilityAgents}
@@ -515,10 +518,14 @@ function ProfileEditor({
       />
       <AgentProfileDeleteConflictDialog
         conflict={deleteState.conflict}
+        profileName={savedProfile.name}
         onOpenChange={(open) => {
-          if (!open) deleteState.setConflict(null);
+          if (!open && !deleteState.isBusy) deleteState.clearConflict();
         }}
-        onConfirm={deleteState.handleForceDelete}
+        onConfirm={deleteState.handleConflictConfirm}
+        isBusy={deleteState.isBusy}
+        archiveProgress={deleteState.archiveProgress}
+        failedTaskIds={deleteState.failedTaskIds}
       />
     </div>
   );

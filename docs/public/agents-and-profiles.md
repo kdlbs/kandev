@@ -2008,6 +2008,13 @@ Deleting a profile is irreversible. Kandev checks references before deletion:
 - feature-flagged Office routing-tier references are hard conflicts and cannot be forced;
 - Kandev attempts to clean every ephemeral task with a session using the profile, including matching Quick Chat and Configuration Chat. A cleanup failure is logged and does not prevent profile deletion, so audit leftover resources afterward.
 
+When tasks still use a profile, the conflict dialog lists them with their
+session activity. **Also archive these tasks** is off by default. Selecting it
+deletes each task's Git worktree and local changes, and stops its sessions;
+subtasks stay active. Kandev deletes the profile only after all listed tasks
+are archived. If any archive fails, the profile stays, the failed tasks are
+shown, and you can retry or continue without archiving.
+
 You can also disable a profile that live dynamic profiles or utility agents use.
 The confirmation lists both kinds of references. A dynamic profile skips a
 disabled candidate. If that profile has no other eligible candidate, routing

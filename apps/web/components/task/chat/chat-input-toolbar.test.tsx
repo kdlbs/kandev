@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- toolbar variants share one responsive mock harness. */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, act, cleanup } from "@testing-library/react";
 import { StateProvider } from "@/components/state-provider";
@@ -471,6 +472,27 @@ describe("ChatInputToolbar submit button", () => {
     );
     expect(screen.getByText("The agent is still being set up.")).toBeTruthy();
   });
+});
+
+// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.12
+describe("ChatInputToolbar refused send", () => {
+  it.each(["desktop", "mobile"] as const)(
+    "keeps the %s send control dimmed but able to explain the refusal",
+    (breakpoint) => {
+      responsiveMock.breakpoint = breakpoint;
+      const onSubmit = vi.fn();
+      const onRefusedSubmit = vi.fn();
+      renderFullToolbar({ isDisabled: true, hasContent: true, onSubmit, onRefusedSubmit });
+
+      const button = screen.getByTestId(SUBMIT_MESSAGE_BUTTON_TEST_ID) as HTMLButtonElement;
+      expect(button.disabled).toBe(false);
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(button.getAttribute("aria-label")).toBe("Send");
+      fireEvent.click(button);
+      expect(onRefusedSubmit).toHaveBeenCalledOnce();
+      expect(onSubmit).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("ChatInputToolbar responsive wrapper", () => {

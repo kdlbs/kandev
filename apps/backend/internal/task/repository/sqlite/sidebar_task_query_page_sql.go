@@ -483,6 +483,8 @@ func sidebarSortExpression(
 				OR COALESCE(activity.tree_has_running, 0) = 1 THEN 1 ELSE 0 END ` + order, nil
 		}
 		return `COALESCE(running.has_running, 0) ` + order, nil
+	case sidebarPrioritySortField:
+		return "v.priority_rank " + order, nil
 	case "color":
 		return "CASE WHEN v.effective_color = ? THEN 1 ELSE 0 END " + order, []any{criterion.Color}
 	case "createdAt":

@@ -12,7 +12,7 @@ import (
 
 type sidebarBaseNeeds struct {
 	state, statusSort, activity, executor      bool
-	color                                      bool
+	color, priority                            bool
 	repositoryGroup, repositoryFilter          bool
 	diff, pullRequest, reviewWatch, issueWatch bool
 	workflowNames, summary                     bool
@@ -25,6 +25,7 @@ func sidebarBaseNeedsFor(query models.SidebarTaskViewQuery) sidebarBaseNeeds {
 		state:            query.Group == sidebarStateKey || statusSort || sidebarQueryHasFilter(query, sidebarStateKey),
 		activity:         sidebarQueryHasSort(query, sidebarActivitySortField),
 		color:            sidebarQueryHasSort(query, "color"),
+		priority:         sidebarQueryHasSort(query, sidebarPrioritySortField),
 		repositoryGroup:  query.Group == sidebarRepositoryKey,
 		repositoryFilter: sidebarQueryHasFilter(query, sidebarRepositoryKey),
 		executor:         query.Group == "executorType" || sidebarQueryHasFilter(query, "executorType"),
@@ -107,6 +108,7 @@ func sidebarBaseCandidateFields(driver string, needs sidebarBaseNeeds) []string 
 	}
 	fields = append(fields, sidebarStateFields(driver, needs)...)
 	fields = append(fields, sidebarActivityFields(driver, needs)...)
+	fields = append(fields, sidebarPriorityFields(needs)...)
 	fields = append(fields, sidebarWorkflowFields(needs)...)
 	fields = append(fields, sidebarRepositoryFields(needs)...)
 	fields = append(fields, sidebarExecutorFields(needs)...)
@@ -163,6 +165,15 @@ func sidebarActivityFields(driver string, needs sidebarBaseNeeds) []string {
 	}
 	value := `COALESCE(NULLIF(` + dialect.JSONExtract(driver, "summary.summary", "last_activity_at") + `, ''), CAST(t.updated_at AS TEXT), CAST(t.created_at AS TEXT))`
 	return []string{value + " AS activity_source"}
+}
+
+// A higher rank is more severe. A missing or unknown priority ranks below low.
+func sidebarPriorityFields(needs sidebarBaseNeeds) []string {
+	if !needs.priority {
+		return nil
+	}
+	return []string{`CASE t.priority WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2
+		WHEN 'low' THEN 1 ELSE 0 END AS priority_rank`}
 }
 
 func sidebarWorkflowFields(needs sidebarBaseNeeds) []string {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"strconv"
 	"strings"
 
 	taskmodels "github.com/kandev/kandev/internal/task/models"
@@ -427,20 +428,9 @@ func (e *WorkflowExport) Validate() error {
 		if err := validatePortableProfile(wf.AgentProfile, e.Version); err != nil {
 			return fmt.Errorf("workflow %d agent profile: %w", i, err)
 		}
-		positions := make(map[int]bool, len(wf.Steps))
+		stepIDsByPosition := make(map[int]string, len(wf.Steps))
 		for j, step := range wf.Steps {
-			if step.CompletionConditions != nil {
-				if e.Version < CompletionConditionsExportVersion {
-					return fmt.Errorf("workflow %d step %d: completion_conditions requires export version %d", i, j, CompletionConditionsExportVersion)
-				}
-				if err := validateWorkflowStepCompletionConditions(&WorkflowStep{
-					CompletionConditions: step.CompletionConditions,
-					CompleteTaskOnEnter:  step.CompleteTaskOnEnter,
-					Events:               step.Events,
-				}); err != nil {
-					return fmt.Errorf("workflow %d step %d: invalid completion_conditions: %w", i, j, err)
-				}
-			} else if step.CompletionConditionsIsExplicit() && e.Version < CompletionConditionsExportVersion {
+			if e.Version < CompletionConditionsExportVersion && (step.CompletionConditions != nil || step.CompletionConditionsIsExplicit()) {
 				return fmt.Errorf("workflow %d step %d: completion_conditions requires export version %d", i, j, CompletionConditionsExportVersion)
 			}
 			if step.StageType != "" && !step.StageType.IsValid() {
@@ -473,10 +463,10 @@ func (e *WorkflowExport) Validate() error {
 			if step.Name == "" {
 				return fmt.Errorf("workflow %d step %d: name is required", i, j)
 			}
-			if positions[step.Position] {
+			if _, exists := stepIDsByPosition[step.Position]; exists {
 				return fmt.Errorf("workflow %d: duplicate step position %d", i, step.Position)
 			}
-			positions[step.Position] = true
+			stepIDsByPosition[step.Position] = strconv.Itoa(step.Position)
 			if e.Version >= ExportVersion && !step.completionTaskOnEnterIsExplicit() {
 				return fmt.Errorf("workflow %d step %d: complete_task_on_enter must be explicitly set", i, j)
 			}
@@ -487,16 +477,18 @@ func (e *WorkflowExport) Validate() error {
 				return fmt.Errorf("workflow %d step %d: wip_limit must be non-negative", i, j)
 			}
 		}
+		if err := validateStepPositionRefs(wf.Steps, stepIDsByPosition); err != nil {
+			return fmt.Errorf("workflow %d: %w", i, err)
+		}
 		for j, step := range wf.Steps {
-			if err := validatePortableSessionTarget(e.Version, step, positions); err != nil {
+			if err := validatePortableStepCompletionConditions(step, stepIDsByPosition); err != nil {
+				return fmt.Errorf("workflow %d step %d: invalid completion_conditions: %w", i, j, err)
+			}
+			if err := validatePortableSessionTarget(e.Version, step, stepIDsByPosition); err != nil {
 				return fmt.Errorf("workflow %d step %d: %w", i, j, err)
 			}
 		}
-		// Validate that move_to_step references point to valid positions.
-		if err := validateStepPositionRefs(wf.Steps, positions); err != nil {
-			return fmt.Errorf("workflow %d: %w", i, err)
-		}
-		if err := validatePullSourceRefs(wf.Steps, positions); err != nil {
+		if err := validatePullSourceRefs(wf.Steps, stepIDsByPosition); err != nil {
 			return fmt.Errorf("workflow %d: %w", i, err)
 		}
 		if err := validatePortableSessionTargets(wf.Steps); err != nil {
@@ -506,7 +498,20 @@ func (e *WorkflowExport) Validate() error {
 	return nil
 }
 
-func validatePortableSessionTarget(version int, step StepPortable, validPositions map[int]bool) error {
+func validatePortableStepCompletionConditions(step StepPortable, stepIDsByPosition map[int]string) error {
+	if step.CompletionConditions == nil {
+		return nil
+	}
+	// Positions supply temporary IDs so eligibility can detect self-targets.
+	return validateWorkflowStepCompletionConditions(&WorkflowStep{
+		ID:                   stepIDsByPosition[step.Position],
+		CompletionConditions: step.CompletionConditions,
+		CompleteTaskOnEnter:  step.CompleteTaskOnEnter,
+		Events:               ConvertPositionToStepID(step.Events, stepIDsByPosition),
+	})
+}
+
+func validatePortableSessionTarget(version int, step StepPortable, stepIDsByPosition map[int]string) error {
 	if step.SessionTarget == nil {
 		return nil
 	}
@@ -523,7 +528,7 @@ func validatePortableSessionTarget(version int, step StepPortable, validPosition
 			return fmt.Errorf("step session target requires step_position")
 		}
 		position := *step.SessionTarget.StepPosition
-		if !validPositions[position] {
+		if _, exists := stepIDsByPosition[position]; !exists {
 			return fmt.Errorf("session target step_position %d does not match any step", position)
 		}
 		if position >= step.Position {
@@ -589,7 +594,7 @@ func (e *WorkflowExport) NormalizeCompletionPolicy() error {
 	return nil
 }
 
-func validatePullSourceRefs(steps []StepPortable, validPositions map[int]bool) error {
+func validatePullSourceRefs(steps []StepPortable, stepIDsByPosition map[int]string) error {
 	pullSources := make(map[int]int, len(steps))
 	for _, step := range steps {
 		if step.PullFromStepPosition == nil {
@@ -599,7 +604,7 @@ func validatePullSourceRefs(steps []StepPortable, validPositions map[int]bool) e
 		if pos == step.Position {
 			return fmt.Errorf("step %q: pull_from_step_position cannot reference itself", step.Name)
 		}
-		if !validPositions[pos] {
+		if _, exists := stepIDsByPosition[pos]; !exists {
 			return fmt.Errorf("step %q: pull_from_step_position %d does not match any step", step.Name, pos)
 		}
 		pullSources[step.Position] = pos
@@ -674,23 +679,23 @@ func (s StepPortable) WorkflowSessionTarget(posToID map[int]string) *WorkflowSes
 	return target
 }
 
-func validateStepPositionRefs(steps []StepPortable, validPositions map[int]bool) error {
+func validateStepPositionRefs(steps []StepPortable, stepIDsByPosition map[int]string) error {
 	for _, step := range steps {
 		for _, a := range step.Events.OnTurnStart {
 			if a.Type == OnTurnStartMoveToStep {
-				if err := checkPositionRef(a.Config, validPositions); err != nil {
+				if err := checkPositionRef(a.Config, stepIDsByPosition); err != nil {
 					return fmt.Errorf("step %q on_turn_start: %w", step.Name, err)
 				}
 			}
 		}
 		for _, a := range step.Events.OnTurnComplete {
 			if a.Type == OnTurnCompleteMoveToStep {
-				if err := checkPositionRef(a.Config, validPositions); err != nil {
+				if err := checkPositionRef(a.Config, stepIDsByPosition); err != nil {
 					return fmt.Errorf("step %q on_turn_complete: %w", step.Name, err)
 				}
 			}
 		}
-		if err := validateGenericStepPositionRefs(step, validPositions); err != nil {
+		if err := validateGenericStepPositionRefs(step, stepIDsByPosition); err != nil {
 			return err
 		}
 	}
@@ -699,7 +704,7 @@ func validateStepPositionRefs(steps []StepPortable, validPositions map[int]bool)
 
 // validateGenericStepPositionRefs checks move_to_step position refs across
 // every GenericAction trigger.
-func validateGenericStepPositionRefs(step StepPortable, validPositions map[int]bool) error {
+func validateGenericStepPositionRefs(step StepPortable, stepIDsByPosition map[int]string) error {
 	triggers := map[string][]GenericAction{
 		"on_comment":            step.Events.OnComment,
 		"on_blocker_resolved":   step.Events.OnBlockerResolved,
@@ -714,7 +719,7 @@ func validateGenericStepPositionRefs(step StepPortable, validPositions map[int]b
 	for _, trigger := range genericTriggerOrder {
 		for _, a := range triggers[trigger] {
 			if a.Type == GenericActionMoveToStep {
-				if err := checkPositionRef(a.Config, validPositions); err != nil {
+				if err := checkPositionRef(a.Config, stepIDsByPosition); err != nil {
 					return fmt.Errorf("step %q %s: %w", step.Name, trigger, err)
 				}
 			}
@@ -731,7 +736,7 @@ var genericTriggerOrder = []string{
 	"on_pr_merged", "on_pr_closed",
 }
 
-func checkPositionRef(config map[string]any, validPositions map[int]bool) error {
+func checkPositionRef(config map[string]any, stepIDsByPosition map[int]string) error {
 	if config == nil {
 		return fmt.Errorf("move_to_step action missing config")
 	}
@@ -743,7 +748,7 @@ func checkPositionRef(config map[string]any, validPositions map[int]bool) error 
 	if !ok {
 		return fmt.Errorf("step_position has unexpected type %T", pos)
 	}
-	if !validPositions[posInt] {
+	if _, exists := stepIDsByPosition[posInt]; !exists {
 		return fmt.Errorf("step_position %d does not match any step", posInt)
 	}
 	return nil

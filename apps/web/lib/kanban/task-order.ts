@@ -21,7 +21,7 @@ export function compareTasksByCreatedDesc(a: CreatedTask, b: CreatedTask): numbe
 }
 
 /** Unranked (absent or out-of-vocabulary) sorts after all four tokens. */
-function priorityRank(priority: TaskPriority | null | undefined): number {
+export function priorityRank(priority: TaskPriority | null | undefined): number {
   const index = priority ? (TASK_PRIORITY_TOKENS as readonly string[]).indexOf(priority) : -1;
   return index === -1 ? TASK_PRIORITY_TOKENS.length : index;
 }

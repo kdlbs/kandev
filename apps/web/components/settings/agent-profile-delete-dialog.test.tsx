@@ -2,13 +2,17 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { fireEvent, render, screen, cleanup, waitFor, within } from "@testing-library/react";
 import { useRef, useState } from "react";
 
-import { StateProvider } from "@/components/state-provider";
+import { linkToTask } from "@/lib/links";
+import {
+  ARCHIVE_LABEL,
+  PROFILE_NAME,
+  renderConflictDialog,
+} from "./agent-profile-delete-dialog.test-helpers";
+import type { AgentProfileDeleteConflict } from "@/lib/types/agent-profile-errors";
 import {
   AgentProfileDeleteConfirmation,
-  AgentProfileDeleteConflictDialog,
   AgentProfileDisableConflictDialog,
 } from "./agent-profile-delete-dialog";
-import type { AgentProfileDeleteConflict } from "./agent-profile-delete-dialog";
 
 afterEach(() => {
   cleanup();
@@ -30,7 +34,7 @@ function renderLocalConfirmation(
         </button>
         <AgentProfileDeleteConfirmation
           profileId="profile-1"
-          profileName="Code reviewer"
+          profileName={PROFILE_NAME}
           open={open}
           isFinePointer={isFinePointer}
           anchorRef={anchorRef}
@@ -52,7 +56,7 @@ describe("AgentProfileDeleteConfirmation", () => {
     renderLocalConfirmation(false, onConfirm);
     const sheet = screen.getByRole("dialog", { name: "Delete agent profile?" });
     expect(sheet.getAttribute("data-slot")).toBe("drawer-content");
-    expect(within(sheet).getByText("Code reviewer", { selector: "p" })).toBeTruthy();
+    expect(within(sheet).getByText(PROFILE_NAME, { selector: "p" })).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByTestId("profile-delete-trigger")),
@@ -132,63 +136,11 @@ describe("AgentProfileDisableConflictDialog", () => {
   });
 });
 
-const FIXTURE_TIMESTAMP = "2026-01-01T00:00:00.000Z";
-
-function renderConflictDialog(
-  conflict: AgentProfileDeleteConflict | null,
-  extraWorkspaces: Array<{ id: string; name: string }> = [],
-  onConfirm: () => void = () => {},
-) {
-  return render(
-    <StateProvider
-      initialState={{
-        workspaces: {
-          activeId: "ws-1",
-          items: [
-            {
-              id: "ws-1",
-              name: "Office Workspace",
-              owner_id: "user-1",
-              created_at: FIXTURE_TIMESTAMP,
-              updated_at: FIXTURE_TIMESTAMP,
-            },
-            ...extraWorkspaces.map((workspace) => ({
-              id: workspace.id,
-              name: workspace.name,
-              owner_id: "user-1",
-              created_at: FIXTURE_TIMESTAMP,
-              updated_at: FIXTURE_TIMESTAMP,
-            })),
-          ],
-        },
-        settingsAgents: {
-          items: [
-            {
-              id: "codex-acp",
-              name: "Codex",
-              supports_mcp: false,
-              profiles: [],
-              created_at: FIXTURE_TIMESTAMP,
-              updated_at: FIXTURE_TIMESTAMP,
-            },
-          ],
-        },
-      }}
-    >
-      <AgentProfileDeleteConflictDialog
-        conflict={conflict}
-        onOpenChange={() => {}}
-        onConfirm={onConfirm}
-      />
-    </StateProvider>,
-  );
-}
-
 describe("AgentProfileDeleteConflictDialog", () => {
   // An automation is configuration, not a session: nothing is running, so it
   // never reaches activeSessions. Before this was rendered, an automation-only
   // conflict popped a dialog that listed nothing at all and then offered
-  // "Delete Anyway".
+  // "Delete anyway".
   it("names the automations on an automation-only conflict", () => {
     renderConflictDialog({
       activeSessions: [],
@@ -236,6 +188,8 @@ describe("AgentProfileDeleteConflictDialog", () => {
 
     expect(screen.getByText(/Tasks:/)).toBeTruthy();
     expect(screen.getByText("Live task")).toBeTruthy();
+    expect(screen.getByText(/1 task still uses this profile/)).toBeTruthy();
+    expect(screen.queryByText(/These sessions will no longer/)).toBeNull();
     expect(screen.queryByText(/Watchers \(will be disabled\)/)).toBeNull();
   });
 
@@ -250,6 +204,10 @@ describe("AgentProfileDeleteConflictDialog", () => {
     expect(screen.getByText("Live task")).toBeTruthy();
     expect(screen.getByText(/Jira:/)).toBeTruthy();
     expect(screen.getByText(/project = ENG/)).toBeTruthy();
+    expect(
+      screen.getByText("This profile is currently in use. Deleting it will affect the following:"),
+    ).toBeTruthy();
+    expect(screen.getByText(/These sessions will no longer/)).toBeTruthy();
   });
 
   it("renders tier mappings as a hard blocker", () => {
@@ -260,7 +218,7 @@ describe("AgentProfileDeleteConflictDialog", () => {
       automations: [],
     });
 
-    expect(screen.getByText(/Cannot delete agent profile/i)).toBeTruthy();
+    expect(screen.getByText(`Cannot delete "${PROFILE_NAME}"`)).toBeTruthy();
     expect(screen.getByText(/Workspace tier mappings:/)).toBeTruthy();
     expect(
       screen.getByText((_content, element) =>
@@ -272,9 +230,12 @@ describe("AgentProfileDeleteConflictDialog", () => {
         ),
       ),
     ).toBeTruthy();
-    expect(screen.queryByText(/Delete Anyway/)).toBeNull();
+    expect(screen.queryByText(/Delete anyway/)).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: ARCHIVE_LABEL })).toBeNull();
   });
+});
 
+describe("AgentProfileDeleteConflictDialog watcher labels", () => {
   // The watcher `kind` is the wire enum and its label is a catalog key, so a
   // renamed key or a dropped entry must fail here rather than silently render
   // the raw enum value to the user.
@@ -309,7 +270,7 @@ describe("AgentProfileDeleteConflictDialog", () => {
 });
 
 describe("AgentProfileDeleteConflictDialog dynamic profiles", () => {
-  it("names live dynamic profiles and offers Delete Anyway", () => {
+  it("names live dynamic profiles and offers Delete anyway", () => {
     const onConfirm = vi.fn();
     renderConflictDialog(
       {
@@ -325,7 +286,7 @@ describe("AgentProfileDeleteConflictDialog dynamic profiles", () => {
 
     const section = screen.getByTestId("profile-conflict-dynamic-profiles");
     expect(within(section).getByText(DYNAMIC_PROFILE_REFERENCE.name)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Delete Anyway" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete anyway" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });
@@ -426,44 +387,78 @@ describe("AgentProfileDeleteConflictDialog workspace groups", () => {
   });
 });
 
-describe("AgentProfileDeleteConflictDialog layout", () => {
-  it("keeps conflict details scrollable and decisions outside the scroll region", () => {
-    renderConflictDialog({
-      activeSessions: [{ task_id: "t1", task_title: "Live task", is_ephemeral: false }],
-      watchers: [],
-      routingTiers: [],
-      automations: [],
-    });
+describe("AgentProfileDeleteConflictDialog task activity", () => {
+  it("links task rows and shows available activity while keeping missing facts optional", () => {
+    const currentYear = new Date().getFullYear();
+    const currentYearDate = `${currentYear}-09-21T09:00:00Z`;
+    const previousYearDate = `${currentYear - 1}-09-25T09:00:00Z`;
+    const activeSessions = [
+      {
+        task_id: "task/running",
+        task_title: "Live task",
+        is_ephemeral: false,
+        session_state: "RUNNING",
+        last_active_at: currentYearDate,
+      },
+      {
+        task_id: "task/starting",
+        task_title: "Starting task",
+        is_ephemeral: false,
+        session_state: "STARTING",
+        last_active_at: currentYearDate,
+      },
+      {
+        task_id: "task/waiting",
+        task_title: "Waiting task",
+        is_ephemeral: false,
+        session_state: "WAITING_FOR_INPUT",
+        last_active_at: currentYearDate,
+      },
+      {
+        task_id: "task/older-year",
+        task_title: "Older year task",
+        is_ephemeral: false,
+        session_state: "WAITING_FOR_INPUT",
+        last_active_at: previousYearDate,
+      },
+      { task_id: "task/old", task_title: "Older backend task", is_ephemeral: false },
+      {
+        task_id: "task/invalid-date",
+        task_title: "Invalid date task",
+        is_ephemeral: false,
+        last_active_at: "2026-02-30T09:00:00Z",
+      },
+    ] as unknown as AgentProfileDeleteConflict["activeSessions"];
+    renderConflictDialog({ activeSessions, watchers: [], routingTiers: [], automations: [] });
 
-    const dialog = screen.getByTestId("agent-profile-delete-conflict-dialog");
-    const body = screen.getByTestId("agent-profile-delete-conflict-body");
-    const footer = screen.getByTestId("agent-profile-delete-conflict-footer");
+    const runningLink = screen.getByRole("link", { name: /Live task/ });
+    expect(runningLink.getAttribute("href")).toBe(linkToTask("task/running"));
+    expect(runningLink.getAttribute("target")).toBe("_blank");
+    expect(runningLink.getAttribute("rel")).toContain("noopener");
+    expect(within(runningLink).getByText("Running")).toBeTruthy();
+    expect(within(runningLink).queryByText(/Last active/)).toBeNull();
 
-    expect(dialog.getAttribute("data-layout")).toBe("contained");
-    expect(dialog.contains(body)).toBe(true);
-    expect(body.contains(footer)).toBe(false);
-    expect(within(footer).getByRole("button", { name: "Cancel" })).toBeTruthy();
-  });
+    const startingLink = screen.getByRole("link", { name: /Starting task/ });
+    expect(within(startingLink).getByText("Starting")).toBeTruthy();
+    expect(within(startingLink).queryByText(/Last active/)).toBeNull();
 
-  // @covers AC-UI-SURFACE-TEXT-HIERARCHY-001.2, AC-UI-SURFACE-TEXT-HIERARCHY-001.3
-  it("keeps long conflict labels in one left-aligned semantic description", () => {
-    const longTaskTitle = `Profile task ${"x".repeat(320)}`;
-    renderConflictDialog({
-      activeSessions: [{ task_id: "long-task", task_title: longTaskTitle, is_ephemeral: false }],
-      watchers: [],
-      routingTiers: [],
-      automations: [],
-    });
+    const waitingLink = screen.getByRole("link", { name: /Waiting task/ });
+    expect(within(waitingLink).getByText("Waiting for input")).toBeTruthy();
+    expect(within(waitingLink).getByText(/Last active/).textContent).toContain("21");
+    expect(within(waitingLink).getByText(/Last active/).textContent).not.toContain(
+      `${currentYear}`,
+    );
 
-    const body = screen.getByTestId("agent-profile-delete-conflict-body");
-    expect(body.className).toContain("min-w-0");
-    expect(body.className).toContain("text-left");
-    expect(body.className).toContain("space-y-2");
-    const directParagraphs = body.querySelectorAll(":scope > p");
-    expect(directParagraphs).toHaveLength(2);
-    expect(directParagraphs[1]?.className).not.toContain("mt-2");
+    const olderYearLink = screen.getByRole("link", { name: /Older year task/ });
+    expect(within(olderYearLink).getByText(/Last active/).textContent).toContain(
+      `${currentYear - 1}`,
+    );
 
-    const taskItem = screen.getByText(longTaskTitle);
-    expect(taskItem.tagName).toBe("LI");
+    const olderLink = screen.getByRole("link", { name: "Older backend task" });
+    expect(within(olderLink).queryByText(/Last active/)).toBeNull();
+    const invalidDateLink = screen.getByRole("link", { name: "Invalid date task" });
+    expect(within(invalidDateLink).queryByText(/Last active/)).toBeNull();
+    fireEvent.click(runningLink);
+    expect(screen.getByTestId("agent-profile-delete-conflict-dialog")).toBeTruthy();
   });
 });
