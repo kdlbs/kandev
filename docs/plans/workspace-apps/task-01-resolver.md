@@ -585,6 +585,69 @@ Office routes. Bare-root entry links still apply the existing startup policy.
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "defaults",
+    "attempt": 6,
+    "revision": "2866b2b03be81f8851128fae76ca09159c54e3f0",
+    "digest": "684484e04ceab0c058cd3a4623adab46777dc10c258c8b03cfb11ab833104e06",
+    "verdict": "pass",
+    "observed": "The resolver kept the original startup destination for enabled workspaces.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md": "315d338ee07efefaf4c281ed829aefcf6a6c56891c0da9098c71b53130dd65c1"
+    },
+    "resolution": "Replayed the affected journeys and focused checks after the plugin and sidebar review."
+  },
+  {
+    "id": "fallback",
+    "attempt": 6,
+    "revision": "2866b2b03be81f8851128fae76ca09159c54e3f0",
+    "digest": "684484e04ceab0c058cd3a4623adab46777dc10c258c8b03cfb11ab833104e06",
+    "verdict": "pass",
+    "observed": "Explicit task links opened and returning Home kept the selected workspace.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md": "315d338ee07efefaf4c281ed829aefcf6a6c56891c0da9098c71b53130dd65c1"
+    },
+    "resolution": "Replayed the affected journeys and focused checks after the plugin and sidebar review."
+  },
+  {
+    "id": "startup",
+    "attempt": 6,
+    "revision": "2866b2b03be81f8851128fae76ca09159c54e3f0",
+    "digest": "684484e04ceab0c058cd3a4623adab46777dc10c258c8b03cfb11ab833104e06",
+    "verdict": "pass",
+    "observed": "The desktop and phone startup cases passed, including returning to saved Threads.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md": "315d338ee07efefaf4c281ed829aefcf6a6c56891c0da9098c71b53130dd65c1",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Replayed the affected journeys and focused checks after the plugin and sidebar review."
   }
 ]
 ```
