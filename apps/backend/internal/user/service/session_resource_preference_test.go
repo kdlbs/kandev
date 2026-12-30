@@ -48,6 +48,7 @@ func TestSystemMetricsDisplayIndicatorRingsAndTrigger(t *testing.T) {
 	defaults := models.SystemMetricsDisplaySettings{}
 	if defaults.EffectiveIndicator() != models.SystemMetricsIndicatorLabels ||
 		!defaults.EffectiveRings() ||
+		!defaults.EffectiveValues() ||
 		defaults.EffectiveSessionDetailsTrigger() != models.SessionDetailsTriggerClick {
 		t.Fatalf("unexpected defaults: %#v", defaults)
 	}
@@ -101,5 +102,38 @@ func TestSystemMetricsDisplayIndicatorRingsAndTrigger(t *testing.T) {
 		if err := applySystemMetricsDisplay(legacy, &SystemMetricsDisplaySettingsPatch{SessionDetailsTrigger: &invalid}); !errors.Is(err, ErrValidation) {
 			t.Fatalf("trigger %q: err = %v, want validation error", value, err)
 		}
+	}
+}
+
+// @covers AC-PLATFORM-RESOURCES-003.5
+func TestSystemMetricsDisplayValues(t *testing.T) {
+	defaults := models.SystemMetricsDisplaySettings{}
+	if !defaults.EffectiveValues() {
+		t.Fatal("values must default on when absent")
+	}
+
+	settings := &models.UserSettings{}
+	valuesOff := false
+	if err := applySystemMetricsDisplay(settings, &SystemMetricsDisplaySettingsPatch{Values: &valuesOff}); err != nil {
+		t.Fatal(err)
+	}
+	if got := settings.SystemMetricsDisplay; got.Values == nil || *got.Values || got.EffectiveValues() {
+		t.Fatalf("values patch = %#v, want off", got)
+	}
+	valuesOn := true
+	if err := applySystemMetricsDisplay(settings, &SystemMetricsDisplaySettingsPatch{Values: &valuesOn}); err != nil {
+		t.Fatal(err)
+	}
+	if got := settings.SystemMetricsDisplay; got.Values == nil || !*got.Values || !got.EffectiveValues() {
+		t.Fatalf("values patch = %#v, want on", got)
+	}
+
+	legacy := &models.UserSettings{SystemMetricsDisplay: models.SystemMetricsDisplaySettings{Simplified: true}}
+	if err := applySystemMetricsDisplay(legacy, &SystemMetricsDisplaySettingsPatch{Values: &valuesOff}); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacy.SystemMetricsDisplay; got.Indicator != models.SystemMetricsIndicatorIcons ||
+		got.Rings == nil || *got.Rings || got.Values == nil || *got.Values || got.Simplified {
+		t.Fatalf("legacy values patch = %#v, want icons without rings or values and legacy flag cleared", got)
 	}
 }

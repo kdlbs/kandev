@@ -159,6 +159,7 @@ type SystemMetricsDisplaySettingsPatch struct {
 	Labels                *models.SystemMetricsLabels
 	Indicator             *string
 	Rings                 *bool
+	Values                *bool
 	SessionDetailsTrigger *string
 	CollectAllSessions    *bool
 }
@@ -976,10 +977,14 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 		rings := *value.Rings
 		settings.SystemMetricsDisplay.Rings = &rings
 	}
+	if value.Values != nil {
+		values := *value.Values
+		settings.SystemMetricsDisplay.Values = &values
+	}
 	if err := applySystemMetricsDetailsTrigger(&settings.SystemMetricsDisplay, value.SessionDetailsTrigger); err != nil {
 		return err
 	}
-	if value.Indicator != nil || value.Rings != nil {
+	if value.Indicator != nil || value.Rings != nil || value.Values != nil {
 		migrateSystemMetricsDisplay(&settings.SystemMetricsDisplay)
 	}
 	if value.CollectAllSessions != nil {
@@ -1041,6 +1046,10 @@ func migrateSystemMetricsDisplay(display *models.SystemMetricsDisplaySettings) {
 	if display.Rings == nil {
 		rings := !display.Simplified
 		display.Rings = &rings
+	}
+	if display.Values == nil {
+		values := display.EffectiveValues()
+		display.Values = &values
 	}
 	display.Simplified = false
 }

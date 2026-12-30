@@ -111,6 +111,7 @@ func mapUserSettingsPreferenceState(settings userdto.UserSettingsDTO) map[string
 			"simplified":            settings.SystemMetricsDisplay.Simplified,
 			"indicator":             settings.SystemMetricsDisplay.EffectiveIndicator(),
 			"rings":                 settings.SystemMetricsDisplay.EffectiveRings(),
+			"values":                settings.SystemMetricsDisplay.EffectiveValues(),
 			"sessionDetailsTrigger": settings.SystemMetricsDisplay.EffectiveSessionDetailsTrigger(),
 			"collectAllSessions":    settings.SystemMetricsDisplay.WantsAllSessionCollection(),
 			"sessionVisibility":     sessionVisibility(settings.SystemMetricsDisplay.SessionVisibility),

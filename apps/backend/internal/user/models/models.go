@@ -264,6 +264,8 @@ type SystemMetricsDisplaySettings struct {
 	Indicator string `json:"indicator,omitempty"`
 	// Rings is nil until explicitly saved. Nil resolves from Simplified.
 	Rings *bool `json:"rings,omitempty"`
+	// Values is nil until explicitly saved. Nil means on.
+	Values *bool `json:"values,omitempty"`
 	// SessionDetailsTrigger is click or hover. Empty means click.
 	SessionDetailsTrigger string `json:"session_details_trigger,omitempty"`
 	// CollectAllSessions is nil until explicitly saved. Nil means on.
@@ -290,6 +292,13 @@ func (s SystemMetricsDisplaySettings) EffectiveRings() bool {
 		return *s.Rings
 	}
 	return !s.Simplified
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveValues() bool {
+	if s.Values != nil {
+		return *s.Values
+	}
+	return true
 }
 
 func (s SystemMetricsDisplaySettings) EffectiveSessionDetailsTrigger() string {

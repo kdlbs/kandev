@@ -379,6 +379,9 @@ func TestMapUserSettingsStateIncludesSystemMetricsDisplayPreference(t *testing.T
 	if rings, ok := got["rings"].(bool); !ok || rings {
 		t.Fatalf("rings = %#v, want false", got["rings"])
 	}
+	if values, ok := got["values"].(bool); !ok || !values {
+		t.Fatalf("values = %#v, want true by default", got["values"])
+	}
 	if trigger, ok := got["sessionDetailsTrigger"].(string); !ok || trigger != usermodels.SessionDetailsTriggerClick {
 		t.Fatalf("sessionDetailsTrigger = %#v, want click", got["sessionDetailsTrigger"])
 	}

@@ -263,6 +263,7 @@ type SystemMetricsDisplaySettingsPatch struct {
 	SessionVisibility     *string `json:"session_visibility,omitempty"`
 	Indicator             *string `json:"indicator,omitempty"`
 	Rings                 *bool   `json:"rings,omitempty"`
+	Values                *bool   `json:"values,omitempty"`
 	SessionDetailsTrigger *string `json:"session_details_trigger,omitempty"`
 	CollectAllSessions    *bool   `json:"collect_all_sessions,omitempty"`
 
