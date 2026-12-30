@@ -316,6 +316,73 @@ Office routes. Bare-root entry links still apply the existing startup policy.
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "defaults",
+    "attempt": 2,
+    "revision": "34e20da5f4786a7830ad6388c87e877a00c3b69a",
+    "digest": "e506ee4a5e20c4098e3d278e9ec344e947c0ce0918c1de3022d177919bc9058d",
+    "verdict": "pass",
+    "observed": "The original 327 focused cases passed again against the Task 02 candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log": "e6fbb8cd785feff0d95ec44160deb46435097105fb10b02a2dbca57304309e01"
+    },
+    "resolution": "Replayed the compatibility suite after Task 02 changed shared inputs."
+  },
+  {
+    "id": "fallback",
+    "attempt": 2,
+    "revision": "34e20da5f4786a7830ad6388c87e877a00c3b69a",
+    "digest": "e506ee4a5e20c4098e3d278e9ec344e947c0ce0918c1de3022d177919bc9058d",
+    "verdict": "pass",
+    "observed": "The original 327 focused cases passed again against the Task 02 candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log": "e6fbb8cd785feff0d95ec44160deb46435097105fb10b02a2dbca57304309e01"
+    },
+    "resolution": "Replayed the compatibility suite after Task 02 changed shared inputs."
+  },
+  {
+    "id": "startup",
+    "attempt": 2,
+    "revision": "34e20da5f4786a7830ad6388c87e877a00c3b69a",
+    "digest": "e506ee4a5e20c4098e3d278e9ec344e947c0ce0918c1de3022d177919bc9058d",
+    "verdict": "pass",
+    "observed": "The original six desktop and three phone startup cases still pass with Kanban enabled. The restore journeys also confirm the saved Threads preference.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt7.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt7.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log": "e6fbb8cd785feff0d95ec44160deb46435097105fb10b02a2dbca57304309e01",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt7.log": "2a777281f93a2e79642d0d42915a8ab44c31540f086d7dd1371a856b5810cc43",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt7.log": "62e8c5ba73237251f10e8174c8674424a3557adc70b9fe5ec7feb0d3fd5e8f92",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt7/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "1250fb56b9b5743a2756f77812632a1c7dd2bf4e7f93c15310fab29b49e24e8e",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt7/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "resolution": "Replayed the compatibility suite after Task 02 changed shared inputs.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt7/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home reaches Threads after the existing preference is restored.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop Threads header, sidebar and listing controls stay in their usual positions.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt7/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home reaches the saved Threads listing from a phone workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The Threads header and menu remain visible at phone width.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```
