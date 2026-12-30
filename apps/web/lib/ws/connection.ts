@@ -25,6 +25,29 @@ export function subscribeWebSocketClient(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+/**
+ * Calls `listener` once, on the next status of the active client other than
+ * `connecting`. Returns a function that cancels the observation.
+ */
+export function onNextWebSocketStatus(listener: () => void) {
+  let stopStatus: (() => void) | undefined;
+  function stop() {
+    stopStatus?.();
+    stopClient();
+  }
+  function watchClient() {
+    stopStatus?.();
+    stopStatus = activeClient?.onConnectionStatus((status) => {
+      if (status === "connecting") return;
+      stop();
+      listener();
+    });
+  }
+  const stopClient = subscribeWebSocketClient(watchClient);
+  watchClient();
+  return stop;
+}
+
 export function useWebSocketClient() {
   return useSyncExternalStore(subscribeWebSocketClient, getWebSocketClient, () => null);
 }
