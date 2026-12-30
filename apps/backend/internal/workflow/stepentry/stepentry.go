@@ -144,10 +144,8 @@ type Ownership struct {
 // ownership from the marker-bearing seed would silently drop queue_run,
 // run_code_review and ensure_participant_seat; seeding marker-bearing from
 // the ownership seed would promise a marker for three kinds that have never
-// carried one. configure_session is written in by hand — CompileOnEnterAction
-// has no case for it, so no engine ActionKind ever reaches this table for it,
-// but AC-OFFICE-STEP-ENTRY-DISPATCH-002.1 still requires it classified in
-// both columns as one of the five session-shaped kinds Out of scope names.
+// carried one. The session configuration and profile selection declarations
+// belong to the orchestrator and do not compile to engine actions.
 var ownershipTable = map[string]Ownership{
 	string(wfmodels.OnEnterClearDecisions):             {Dispatcher: DispatcherLedger, MarkerBearing: true},
 	string(wfmodels.OnEnterQueueRunForEachParticipant): {Dispatcher: DispatcherLedger, MarkerBearing: true},
@@ -159,6 +157,7 @@ var ownershipTable = map[string]Ownership{
 	string(wfmodels.OnEnterResetAgentContext):          {Dispatcher: DispatcherMarker, MarkerBearing: false},
 	string(wfmodels.OnEnterSetSessionMode):             {Dispatcher: DispatcherMarker, MarkerBearing: false},
 	string(wfmodels.OnEnterConfigureSession):           {Dispatcher: DispatcherMarker, MarkerBearing: false},
+	string(wfmodels.OnEnterSelectAgentProfile):         {Dispatcher: DispatcherMarker, MarkerBearing: false},
 }
 
 // Owner returns the declared ownership for kind and false when kind is not

@@ -84,10 +84,9 @@ func TestValidateWorkflowSessionTargetSource(t *testing.T) {
 			wantErr: "not earlier",
 		},
 		{
-			name:    "source without direct profile",
-			dest:    &wfmodels.WorkflowStep{ID: "review", WorkflowID: "workflow", Position: 2},
-			source:  &wfmodels.WorkflowStep{ID: "implement", WorkflowID: "workflow", Position: 1},
-			wantErr: "must use a direct agent profile",
+			name:   "earlier step with the default agent",
+			dest:   &wfmodels.WorkflowStep{ID: "review", WorkflowID: "workflow", Position: 2},
+			source: &wfmodels.WorkflowStep{ID: "implement", WorkflowID: "workflow", Position: 1},
 		},
 		{
 			name: "indirect source",
@@ -96,7 +95,7 @@ func TestValidateWorkflowSessionTargetSource(t *testing.T) {
 				ID: "implement", WorkflowID: "workflow", Position: 1, AgentProfileID: "profile-a",
 				SessionTarget: &wfmodels.WorkflowSessionTarget{Kind: wfmodels.WorkflowSessionTargetInitial},
 			},
-			wantErr: "must use a direct agent profile",
+			wantErr: "must not continue another conversation",
 		},
 	}
 

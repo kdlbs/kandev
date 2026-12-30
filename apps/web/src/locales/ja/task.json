@@ -4093,5 +4093,6 @@
   "allPRsClosedNoticeMobile_other": "全 {{count}} 件の PR は未マージで終了",
   "questionReviewChoiceImageRef": "画像エリアの画像 {{index}}",
   "questionReviewShowingA": "A を表示中：{{alt}}",
-  "questionReviewShowingB": "B を表示中：{{alt}}"
+  "questionReviewShowingB": "B を表示中：{{alt}}",
+  "workflowMovePreviewNoticeUnknownInitialAgent": "最初のエージェントが不明です。通常のステップエージェントを使います。"
 }

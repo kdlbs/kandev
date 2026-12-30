@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorkflowStep } from "@/lib/types/http";
 import { StepPromptSection } from "./workflow-step-prompt-section";
@@ -47,5 +47,41 @@ describe("StepPromptSection", () => {
         placeholders: expect.arrayContaining([expect.objectContaining({ key: "task_prompt" })]),
       }),
     );
+  });
+
+  it("shows one row for empty instructions until the author opens the editor", () => {
+    const empty = { ...step, prompt: "" };
+    const view = render(
+      <StepPromptSection
+        step={empty}
+        savedStep={empty}
+        localPrompt=""
+        onLocalPromptChange={vi.fn()}
+        debouncedUpdatePrompt={vi.fn()}
+        readOnly={false}
+      />,
+    );
+    expect(view.queryByTestId("workflow-step-prompt-step-1")).toBeNull();
+
+    fireEvent.click(view.getByTestId("step-1-instructions-add"));
+
+    expect(view.getByTestId("workflow-step-prompt-step-1")).toBeTruthy();
+    expect(promptEditor).toHaveBeenLastCalledWith(expect.objectContaining({ autoFocus: true }));
+  });
+
+  it("keeps empty instructions closed in a read-only workflow", () => {
+    const empty = { ...step, prompt: "" };
+    const view = render(
+      <StepPromptSection
+        step={empty}
+        savedStep={empty}
+        localPrompt=""
+        onLocalPromptChange={vi.fn()}
+        debouncedUpdatePrompt={vi.fn()}
+        readOnly
+      />,
+    );
+
+    expect(view.getByTestId("step-1-instructions-add").hasAttribute("disabled")).toBe(true);
   });
 });

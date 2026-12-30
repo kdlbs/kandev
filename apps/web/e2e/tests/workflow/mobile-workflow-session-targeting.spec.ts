@@ -48,9 +48,9 @@ test.describe("mobile: workflow session targeting", () => {
       ),
     ).toBe(true);
 
-    const search = picker.getByPlaceholder("Search agent profiles...");
+    const search = picker.getByPlaceholder("Search steps and agents");
     await search.fill("no mobile target");
-    await expect(picker.getByText("Profile not found.", { exact: true })).toBeVisible();
+    await expect(picker.getByText("No steps or agents found", { exact: true })).toBeVisible();
     await expect(lifecycle).toBeVisible();
     await search.fill("");
     await expect(

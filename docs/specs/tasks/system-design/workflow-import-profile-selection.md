@@ -10,7 +10,7 @@ requirements:
 ## Purpose and boundaries
 
 The manual import flow resolves explicit step profiles before workflow persistence.
-It preserves the direct-profile invariant for earlier-step session targets.
+Earlier-step session targets keep their own validation and need no profile binding.
 The existing matcher remains authoritative for automatic exact matches.
 Selections use profile IDs, so duplicate descriptors cannot redirect a user's choice to another local profile.
 

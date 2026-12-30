@@ -54,6 +54,7 @@ func SetWorkflowStepChoice(
 			StepID:               stepID,
 			SourceProfileID:      sourceProfileID,
 			ReplacementProfileID: chosenProfileID,
+			Chosen:               true,
 		})
 	}
 	if len(next.Steps) == 0 {

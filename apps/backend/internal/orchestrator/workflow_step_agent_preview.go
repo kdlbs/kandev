@@ -45,12 +45,11 @@ func (s *Service) buildWorkflowMovePreviewStepAgent(
 		return projection
 	}
 	if originalTask != nil && originalTask.WorkflowAgentOverrides != nil {
-		if _, ok := originalTask.WorkflowAgentOverrides.BindingFor(destination.WorkflowID, destination.ID); ok {
-			projection.HasSavedChoice = true
-		}
+		binding, ok := originalTask.WorkflowAgentOverrides.BindingFor(destination.WorkflowID, destination.ID)
+		projection.HasSavedChoice = ok && (binding.Chosen || !s.ruleSelectsProfile(originalTask, destination))
 	}
 	if destination.SessionTarget != nil {
-		s.projectFollowedStepAgent(ctx, originalTask, profileTask, destination.SessionTarget, projection)
+		s.projectFollowedStepAgent(ctx, originalTask, profileTask, destination, projection)
 		return projection
 	}
 	if noWork, err := s.completingEntryKeepsCurrentSession(ctx, profileTask, destination); err == nil && noWork {
@@ -72,9 +71,10 @@ func (s *Service) buildWorkflowMovePreviewStepAgent(
 func (s *Service) projectFollowedStepAgent(
 	ctx context.Context,
 	originalTask, profileTask *models.Task,
-	target *wfmodels.WorkflowSessionTarget,
+	destination *wfmodels.WorkflowStep,
 	projection *WorkflowMovePreviewStepAgent,
 ) {
+	target := destination.SessionTarget
 	if target.Kind == wfmodels.WorkflowSessionTargetInitial {
 		projection.Mode = WorkflowStepAgentModeFollowsInitial
 		if _, profileID, err := s.resolvePreviewInitialWorkflowSession(ctx, originalTask.ID); err == nil {
@@ -89,9 +89,16 @@ func (s *Service) projectFollowedStepAgent(
 		return
 	}
 	projection.SourceStepName = strings.TrimSpace(sourceStep.Name)
-	if profileID, err := s.previewStepAgentProfile(ctx, sourceStep, profileTask, true); err == nil {
+	if _, profileID, err := s.resolvePreviewWorkflowSessionTarget(ctx, originalTask.ID, profileTask, destination); err == nil {
 		projection.EffectiveProfileID = profileID
 	}
+}
+
+// ruleSelectsProfile reports whether a matching agent rule outranks the task's
+// creation-time replacement for the step.
+func (s *Service) ruleSelectsProfile(task *models.Task, step *wfmodels.WorkflowStep) bool {
+	ruled, err := s.ruleProfile(task, step)
+	return err == nil && ruled != ""
 }
 
 func (s *Service) previewStepChoiceBaseline(
@@ -105,6 +112,11 @@ func (s *Service) previewStepChoiceBaseline(
 		copyTask := *task
 		copyTask.WorkflowAgentOverrides = nil
 		baseTask = &copyTask
+	}
+	if ruled, err := s.ruleProfile(baseTask, step); err != nil {
+		return "", WorkflowStepAgentBaselineNone
+	} else if ruled != "" {
+		return ruled, WorkflowStepAgentBaselineStep
 	}
 	_, _, own := s.stepProfileInputs(baseTask, step)
 	if strings.TrimSpace(own) != "" {

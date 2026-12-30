@@ -1072,7 +1072,7 @@ func (s *Service) startCreatedSession(
 	// the caller profile only when neither a step override nor a workflow
 	// default applies; either of those overrides a non-empty caller.
 	if !direct {
-		effectiveProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, "", effectiveProfileID)
+		effectiveProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, "", effectiveProfileID, session.AgentProfileID)
 	}
 	if err != nil {
 		return nil, err
@@ -2047,7 +2047,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	// ad hoc or not.
 	if (!opts.AdHoc && !opts.ProfileExplicit) || agentProfileID == "" {
 		var err error
-		preflightProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID)
+		preflightProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID, "")
 		if err != nil {
 			return nil, err
 		}
@@ -2119,7 +2119,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		return nil, err
 	}
 	if pinned && (!opts.ProfileExplicit || agentProfileID == "") {
-		resolved, resolveErr := s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID)
+		resolved, resolveErr := s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID, "")
 		if resolveErr != nil {
 			return nil, resolveErr
 		}
@@ -3266,7 +3266,7 @@ func (s *Service) moveTaskToWorkflowStep(ctx context.Context, taskID, workflowSt
 // profile, that profile is returned instead of the caller-provided one.
 // This ensures the initial task start uses the step's agent — not just the
 // workspace default the frontend sends.
-func (s *Service) resolveEffectiveAgentProfile(ctx context.Context, taskID, workflowStepID, callerProfileID string) (string, error) {
+func (s *Service) resolveEffectiveAgentProfile(ctx context.Context, taskID, workflowStepID, callerProfileID, existingProfileID string) (string, error) {
 	if s.workflowStepGetter == nil {
 		s.logger.Debug("resolveEffectiveAgentProfile: no workflowStepGetter, using caller profile",
 			zap.String("task_id", taskID),
@@ -3317,8 +3317,16 @@ func (s *Service) resolveEffectiveAgentProfile(ctx context.Context, taskID, work
 		zap.String("step_agent_profile_id", step.AgentProfileID),
 		zap.String("step_workflow_id", step.WorkflowID))
 
-	stepProfile, err := s.resolveStepAgentProfileForTaskID(ctx, taskID, step)
+	profileTask, err := s.loadTaskForWorkflowProfile(ctx, taskID)
 	if err != nil {
+		return "", err
+	}
+	stepProfile, err := s.resolveStepAgentProfileForTask(ctx, profileTask, step)
+	if err != nil {
+		return "", err
+	}
+	reuse := existingProfileID != "" && existingProfileID == stepProfile
+	if err := s.checkRuleProfile(ctx, profileTask, step, reuse); err != nil {
 		return "", err
 	}
 	s.logger.Debug("resolveEffectiveAgentProfile: resolved step profile",

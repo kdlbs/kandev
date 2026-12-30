@@ -1416,6 +1416,51 @@ For reset recovery, see [Workflow Tips](workflow-tips.md#recover-from-a-context-
 Use [Workflow import and export](workflow-import-export.md) to copy definitions,
 or [Workflow sync](workflow-sync.md) to keep them in a GitHub repository.
 
+### Choose a reviewer based on the initial agent
+
+Open the review step and select **Add agent rule** below the agent selector.
+Choose the family that started the task, then the profile to use for review.
+For example, send tasks started by any Codex profile to Claude. Add a second
+rule for Claude to send those tasks to Codex.
+
+A matching rule takes priority over a replacement chosen when creating the task.
+Without a match, the usual replacement or step default applies. An **Agent**
+picked while moving the task takes priority over the rule. Choose **Workflow
+default** to return to the rule.
+
+Tasks keep the rules that were in place when their first agent started. Later
+edits affect tasks that have not started an agent.
+
+The initial agent is the first one that runs on the task. Opening a task without
+running its agent does not count. The step where that agent first ran always uses
+its normal agent, even on return. Tasks started before Kandev recorded the
+initial family ignore rules. Dynamic counts as its own family.
+
+Choose an agent instead of a conversation, and remove agent overrides, before
+adding rules. If a selected profile is unavailable, edit or remove the rule. A
+disabled profile can still resume an existing session. Import skips unmatched
+rules with a warning. Repository sync leaves the affected workflow unchanged.
+
+### Read and edit steps at a glance
+
+Each step card shows its agent, whether it starts automatically, and its changed
+settings. Arrows show where tasks move and what triggers each move. On a phone,
+the cards are stacked and list other moves as text.
+
+- Select a card to edit its step.
+- Select the step name to rename it.
+- Select **Start step** beside the name to create new tasks in that step.
+- Select **Add option** under **Step settings** to change a default. The list
+  shows only options that the step uses. Remove an option to restore its default.
+- Agent overrides appear below the agent selector. Select **Edit** to change them.
+
+### Continue the conversation of an earlier step
+
+Open the agent selector and choose a step under **Continue a conversation**. You
+can choose any earlier step that starts its own conversation, including one that
+uses the default agent or agent rules. For example, let **Review** use a rule to
+pick another agent, then let **Fix** continue **In Progress**.
+
 ### Queue and session limits
 
 Workflow WIP limits and the instance-wide session limit control different things:

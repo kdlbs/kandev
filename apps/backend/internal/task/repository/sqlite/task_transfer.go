@@ -402,6 +402,9 @@ func (r *Repository) applyTaskTransfer(
 	if err != nil {
 		return nil, err
 	}
+	if err := r.remapTransferInitialStep(ctx, tx, command, destinationStepID); err != nil {
+		return nil, err
+	}
 	afterSessions, err := r.taskTransferSessions(ctx, tx, command.TaskID)
 	if err != nil {
 		return nil, err

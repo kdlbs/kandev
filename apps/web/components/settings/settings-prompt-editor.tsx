@@ -33,6 +33,7 @@ export type SettingsPromptEditorProps = {
   inlineHint?: boolean;
   /** Fit the height to the rendered content and let the user drag it. */
   resizable?: boolean;
+  autoFocus?: boolean;
 };
 
 function completionHint(
@@ -127,6 +128,7 @@ export function SettingsPromptEditor(props: SettingsPromptEditorProps) {
           tabFocusMode={options.tabFocusMode}
           ariaLabel={props.ariaLabel ?? t("settings:promptEditorAriaLabel")}
           testId={options.testId ? `${options.testId}-editor` : undefined}
+          autoFocus={props.autoFocus}
         />
         {options.inlineHint && <InlineCompletionHint hint={hint} />}
         {options.resizable && (

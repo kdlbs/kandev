@@ -21,9 +21,10 @@ one, because the recorded session no longer matches the edited profile.
 ## Terminology
 
 - **Pinned profiles:** The step agent profiles and workflow default profile
-  recorded for one task.
+  recorded for one task, with each step's agent rules.
 - **Step choice:** A profile selected for one step of one task during a move.
 - **Baseline profile:** The profile a step uses without a step choice: the
+  profile of a matching [agent rule](workflow-conditional-agent.md), then the
   pinned profile, or the workflow's current profile for an unpinned task.
 - **First agent start:** The first admitted start of a workflow agent on a task.
   Creating or opening a task, preparing its workspace, waiting for capacity, and

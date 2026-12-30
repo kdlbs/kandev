@@ -60,6 +60,8 @@ session. One replacement changes Implement and the conversation that PR reuses.
 
 - [Delivery package](../../../plans/task-workflow-agent-overrides/plan.md)
 - [Selected workflow metadata repair](../../../plans/task-create-workflow-agent-metadata/plan.md)
+- [Conditional step agent](workflow-conditional-agent.md) proposes initial-agent
+  rules that take precedence over a replacement on steps where a rule matches.
 - [Change workflow extension](change-workflow.md) defines a proposed opt-in
   replacement of the map during a workflow change. General editing of overrides
   within the current workflow remains outside this creation contract.

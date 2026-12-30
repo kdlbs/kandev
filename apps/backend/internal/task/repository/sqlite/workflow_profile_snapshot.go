@@ -3,12 +3,14 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/kandev/kandev/internal/db/dialect"
 	"github.com/kandev/kandev/internal/task/models"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
 type workflowSnapshotQueryer interface {
@@ -31,7 +33,7 @@ func (r *Repository) buildWorkflowProfileSnapshotTx(
 	}
 	rows, err := queryer.QueryContext(ctx, r.db.Rebind(`
 		SELECT COALESCE(w.agent_profile_id, ''), COALESCE(s.id, ''),
-			COALESCE(s.agent_profile_id, ''), s.session_target
+			COALESCE(s.agent_profile_id, ''), s.session_target, COALESCE(s.events, '')
 		FROM workflows w
 		LEFT JOIN workflow_steps s ON s.workflow_id = w.id
 		WHERE w.id = ?
@@ -43,9 +45,9 @@ func (r *Repository) buildWorkflowProfileSnapshotTx(
 	defer func() { _ = rows.Close() }()
 	var snapshot *models.WorkflowProfileSnapshot
 	for rows.Next() {
-		var defaultProfileID, stepID, profileID string
+		var defaultProfileID, stepID, profileID, events string
 		var sessionTarget sql.NullString
-		if err := rows.Scan(&defaultProfileID, &stepID, &profileID, &sessionTarget); err != nil {
+		if err := rows.Scan(&defaultProfileID, &stepID, &profileID, &sessionTarget, &events); err != nil {
 			return nil, fmt.Errorf("scan workflow %q profiles: %w", workflowID, err)
 		}
 		if snapshot == nil {
@@ -54,8 +56,12 @@ func (r *Repository) buildWorkflowProfileSnapshotTx(
 		if stepID == "" || jsonColumnPresent(sessionTarget) {
 			continue
 		}
+		rules, err := snapshotAgentRules(events)
+		if err != nil {
+			return nil, fmt.Errorf("read step %q agent rules: %w", stepID, err)
+		}
 		snapshot.Steps = append(snapshot.Steps, models.WorkflowProfileSnapshotStep{
-			StepID: stepID, ProfileID: profileID,
+			StepID: stepID, ProfileID: profileID, AgentRules: rules,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -68,6 +74,27 @@ func (r *Repository) buildWorkflowProfileSnapshotTx(
 		return nil, fmt.Errorf("%w: %v", models.ErrInvalidWorkflowProfileSnapshot, err)
 	}
 	return snapshot, nil
+}
+
+func snapshotAgentRules(rawEvents string) ([]models.WorkflowProfileSnapshotRule, error) {
+	if rawEvents == "" {
+		return nil, nil
+	}
+	var events wfmodels.StepEvents
+	if err := json.Unmarshal([]byte(rawEvents), &events); err != nil {
+		return nil, err
+	}
+	rules, err := events.AgentRules()
+	if err != nil {
+		return nil, err
+	}
+	var recorded []models.WorkflowProfileSnapshotRule
+	for _, rule := range rules {
+		recorded = append(recorded, models.WorkflowProfileSnapshotRule{
+			InitialAgentName: rule.InitialAgentName, ProfileID: rule.AgentProfileID,
+		})
+	}
+	return recorded, nil
 }
 
 // jsonColumnPresent reports whether a nullable JSON column holds a value.

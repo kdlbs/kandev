@@ -4093,5 +4093,6 @@
   "allPRsClosedNoticeMobile_other": "PR {{count}}개 모두 병합 없이 종료됨",
   "questionReviewChoiceImageRef": "이미지 영역의 이미지 {{index}}",
   "questionReviewShowingA": "A 표시 중: {{alt}}",
-  "questionReviewShowingB": "B 표시 중: {{alt}}"
+  "questionReviewShowingB": "B 표시 중: {{alt}}",
+  "workflowMovePreviewNoticeUnknownInitialAgent": "초기 에이전트를 알 수 없어 단계의 일반 에이전트를 사용합니다."
 }

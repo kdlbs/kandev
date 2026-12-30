@@ -4093,5 +4093,6 @@
   "allPRsClosedNoticeMobile_other": "Todos os {{count}} PRs fechados sem integração",
   "questionReviewChoiceImageRef": "Imagem {{index}} na área de imagem",
   "questionReviewShowingA": "A mostrar A: {{alt}}",
-  "questionReviewShowingB": "A mostrar B: {{alt}}"
+  "questionReviewShowingB": "A mostrar B: {{alt}}",
+  "workflowMovePreviewNoticeUnknownInitialAgent": "O agente inicial é desconhecido. Aplica-se o agente habitual da etapa."
 }

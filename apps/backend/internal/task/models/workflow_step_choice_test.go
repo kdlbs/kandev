@@ -15,6 +15,9 @@ func TestSetWorkflowStepChoiceKeepsEqualBaselineAndPersistsAcrossValidation(t *t
 	if !ok || binding.SourceProfileID != "profile-a" || binding.ReplacementProfileID != "profile-b" {
 		t.Fatalf("binding = %#v, %v", binding, ok)
 	}
+	if !binding.Chosen {
+		t.Fatalf("move choice is not marked as chosen: %#v", binding)
+	}
 	if replacement, ok := chosen.ReplacementFor("wf-1", "implement"); !ok || replacement != "profile-b" {
 		t.Fatalf("ReplacementFor = %q, %v", replacement, ok)
 	}

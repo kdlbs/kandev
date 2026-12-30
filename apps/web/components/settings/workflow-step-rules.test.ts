@@ -3,9 +3,9 @@ import type { WorkflowStep } from "@/lib/types/http";
 import { workflowId } from "@/lib/types/ids";
 import type { TransitionConfig } from "@/lib/types/workflow-actions";
 import {
+  changeMoveEvent,
   completionPolicyConflict,
   signalMoveEligible,
-  transitionLabelKey,
   completionPolicyForPreset,
   setEventMove,
   type CompletionPreset,
@@ -184,27 +184,17 @@ describe("event move updates", () => {
   });
 });
 
-it("summarizes the actual event, signal and verification behind moves", () => {
-  const next = [{ type: "move_to_next" as const }];
-  const completion = { on_turn_complete: next };
-  expect(transitionLabelKey(makeStep())).toBe("workflows:transitionManual");
-  expect(transitionLabelKey(makeStep({ events: { on_turn_start: next } }))).toBe(
-    "workflows:transitionStart",
+it("keeps a move's destination and guards when its event changes", () => {
+  const guarded = {
+    type: "move_to_step" as const,
+    config: { step_id: "review", requires_approval: true },
+  };
+  const events = changeMoveEvent(
+    { on_turn_start: [guarded], on_pr_merged: [] },
+    "on_turn_start",
+    "on_pr_merged",
   );
-  expect(transitionLabelKey(makeStep({ events: { on_pr_closed: next, on_pr_merged: next } }))).toBe(
-    "workflows:transitionPRFinished",
-  );
-  expect(
-    transitionLabelKey(makeStep({ events: completion, auto_advance_requires_signal: true })),
-  ).toBe("workflows:transitionSignal");
-  expect(
-    transitionLabelKey(
-      makeStep({
-        events: completion,
-        completion_conditions: completionPolicyForPreset("ready_with_ci"),
-      }),
-    ),
-  ).toBe("workflows:transitionCI");
+  expect(events).toEqual({ on_turn_start: [], on_pr_merged: [guarded] });
 });
 
 it("only enables signals for reachable automatic destinations", () => {

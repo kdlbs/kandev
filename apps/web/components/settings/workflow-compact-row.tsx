@@ -79,7 +79,10 @@ function WorkflowCompactSteps({
             />
           )}
           <span className="flex shrink-0 items-center gap-1">
-            <span className={cn("h-2 w-2 shrink-0 rounded-full", step.color)} aria-hidden="true" />
+            <span
+              className={cn("h-2 w-2 shrink-0 rounded-full bg-slate-500", step.color)}
+              aria-hidden="true"
+            />
             <span data-testid="workflow-compact-step">{step.name}</span>
           </span>
         </Fragment>

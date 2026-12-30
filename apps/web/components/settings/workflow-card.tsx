@@ -348,6 +348,7 @@ function WorkflowCardBody({
             steps={workflowSteps}
             savedSteps={savedWorkflowSteps}
             diagnostics={diagnostics}
+            defaultAgentProfileId={workflow.agent_profile_id}
             onUpdateStep={stepActions.handleUpdateWorkflowStep}
             onAddStep={stepActions.handleAddWorkflowStep}
             onRemoveStep={stepActions.handleRemoveWorkflowStep}

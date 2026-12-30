@@ -139,9 +139,17 @@ func ValidateStepEvents(events StepEvents, hasAgentProfile bool) error {
 // ValidateStepEventsWithRouting validates on-enter action invariants for a
 // step shape that may select an explicit session target.
 func ValidateStepEventsWithRouting(events StepEvents, hasAgentProfile, hasSessionTarget bool) error {
-	configureCount := 0
+	return validateStepEventsWithRouting(events, hasAgentProfile, hasSessionTarget, false)
+}
+func validateStepEventsWithRouting(events StepEvents, hasAgentProfile, hasSessionTarget, portable bool) error {
+	configureCount, ruleCount := 0, 0
 	for _, action := range events.OnEnter {
 		switch action.Type {
+		case OnEnterSelectAgentProfile:
+			ruleCount++
+			if _, err := ParseAgentRules(action, portable); err != nil {
+				return err
+			}
 		case OnEnterConfigureSession:
 			configureCount++
 			if hasAgentProfile {
@@ -158,6 +166,9 @@ func ValidateStepEventsWithRouting(events StepEvents, hasAgentProfile, hasSessio
 				return fmt.Errorf("set_session_mode requires a non-empty string \"mode\" config")
 			}
 		}
+	}
+	if ruleCount > 1 || ruleCount > 0 && (configureCount > 0 || hasSessionTarget) {
+		return fmt.Errorf("select_agent_profile must be unique and cannot use a session target or configure_session")
 	}
 	if configureCount > 1 {
 		return fmt.Errorf("workflow step may contain at most one configure_session action")

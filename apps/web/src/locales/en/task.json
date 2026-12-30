@@ -4093,5 +4093,6 @@
   "allPRsClosedNoticeMobile_other": "All {{count}} PRs closed without merging",
   "questionReviewChoiceImageRef": "Image {{index}} on the stage",
   "questionReviewShowingA": "Showing A: {{alt}}",
-  "questionReviewShowingB": "Showing B: {{alt}}"
+  "questionReviewShowingB": "Showing B: {{alt}}",
+  "workflowMovePreviewNoticeUnknownInitialAgent": "The initial agent is unknown. The normal step agent applies."
 }

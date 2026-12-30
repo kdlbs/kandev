@@ -161,17 +161,20 @@ func (s *Service) fallbackWorkflowReviewReviewer(
 	if err != nil {
 		return ""
 	}
-	profileID := s.workflowReviewProfileID(ctx, task, destinationStepID)
+	profileID, err := s.workflowReviewProfileID(ctx, task, destinationStepID)
+	if err != nil {
+		return ""
+	}
 	return selectWorkflowReviewSession(sessions, sourceSessionID, profileID)
 }
 
-func (s *Service) workflowReviewProfileID(ctx context.Context, task *models.Task, destinationStepID string) string {
+func (s *Service) workflowReviewProfileID(ctx context.Context, task *models.Task, destinationStepID string) (string, error) {
 	if s.workflowStepGetter == nil {
-		return ""
+		return "", nil
 	}
 	step, err := s.workflowStepGetter.GetStep(ctx, destinationStepID)
 	if err != nil || step == nil {
-		return ""
+		return "", err
 	}
 	return s.resolveStepAgentProfileForTask(ctx, task, step)
 }

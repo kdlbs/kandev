@@ -25,23 +25,23 @@ func TestResolveStepAgentProfileForTaskUsesPinnedOrderAndIgnoresLiveEdits(t *tes
 			},
 		},
 	}
-	if got := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, step); got != "profile-pinned-step" {
+	if got, err := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, step); err != nil || got != "profile-pinned-step" {
 		t.Fatalf("pinned step profile = %q", got)
 	}
 	step.AgentProfileID = "profile-edited-step"
-	if got := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, step); got != "profile-pinned-step" {
+	if got, err := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, step); err != nil || got != "profile-pinned-step" {
 		t.Fatalf("after settings edit = %q, want pinned profile", got)
 	}
 	inheritStep := &wfmodels.WorkflowStep{ID: "inherit", WorkflowID: "wf-1", AgentProfileID: "profile-edited-step"}
-	if got := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, inheritStep); got != "profile-pinned-default" {
+	if got, err := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, inheritStep); err != nil || got != "profile-pinned-default" {
 		t.Fatalf("inherited step = %q, want pinned default", got)
 	}
 	newStep := &wfmodels.WorkflowStep{ID: "added-later", WorkflowID: "wf-1", AgentProfileID: "profile-live-step"}
-	if got := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, newStep); got != "profile-live-step" {
+	if got, err := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, newStep); err != nil || got != "profile-live-step" {
 		t.Fatalf("step added later = %q, want live step profile", got)
 	}
 	newStep.AgentProfileID = ""
-	if got := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, newStep); got != "profile-pinned-default" {
+	if got, err := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, newStep); err != nil || got != "profile-pinned-default" {
 		t.Fatalf("step added later without profile = %q, want pinned default", got)
 	}
 
@@ -50,7 +50,7 @@ func TestResolveStepAgentProfileForTaskUsesPinnedOrderAndIgnoresLiveEdits(t *tes
 		t.Fatalf("SetWorkflowStepChoice: %v", err)
 	}
 	pinnedTask.WorkflowAgentOverrides = overridden
-	if got := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, step); got != "profile-choice" {
+	if got, err := svc.resolveStepAgentProfileForTask(ctx, pinnedTask, step); err != nil || got != "profile-choice" {
 		t.Fatalf("choice profile = %q", got)
 	}
 }
@@ -62,7 +62,7 @@ func TestResolveStepAgentProfileForTaskUnpinnedUsesLiveAndChoice(t *testing.T) {
 	svc := createTestService(setupTestRepo(t), stepGetter, newMockTaskRepo())
 	step := &wfmodels.WorkflowStep{ID: "implement", WorkflowID: "wf-1"}
 	task := &models.Task{ID: "task-live", WorkflowID: "wf-1"}
-	if got := svc.resolveStepAgentProfileForTask(ctx, task, step); got != "profile-default" {
+	if got, err := svc.resolveStepAgentProfileForTask(ctx, task, step); err != nil || got != "profile-default" {
 		t.Fatalf("unpinned default = %q", got)
 	}
 	overrides, err := models.SetWorkflowStepChoice(nil, "wf-1", "implement", "profile-default", "profile-choice")
@@ -70,7 +70,7 @@ func TestResolveStepAgentProfileForTaskUnpinnedUsesLiveAndChoice(t *testing.T) {
 		t.Fatalf("SetWorkflowStepChoice: %v", err)
 	}
 	task.WorkflowAgentOverrides = overrides
-	if got := svc.resolveStepAgentProfileForTask(ctx, task, step); got != "profile-choice" {
+	if got, err := svc.resolveStepAgentProfileForTask(ctx, task, step); err != nil || got != "profile-choice" {
 		t.Fatalf("unpinned choice = %q", got)
 	}
 }
@@ -90,12 +90,12 @@ func TestResolveTaskAgentProfileUsesPinnedDefaultWithoutLiveFallback(t *testing.
 			Steps: []models.WorkflowProfileSnapshotStep{{StepID: "implement", ProfileID: ""}},
 		},
 	}
-	if got, _ := svc.resolveTaskAgentProfile(ctx, task); got != "profile-pinned-default" {
+	if got, _, err := svc.resolveTaskAgentProfile(ctx, task); err != nil || got != "profile-pinned-default" {
 		t.Fatalf("pinned default resolution = %q", got)
 	}
 	// A pinned task with no recorded default must not fall back to live settings.
 	task.WorkflowProfileSnapshot.DefaultProfileID = ""
-	if got, _ := svc.resolveTaskAgentProfile(ctx, task); got == "profile-live-default" || got == "profile-live" {
+	if got, _, _ := svc.resolveTaskAgentProfile(ctx, task); got == "profile-live-default" || got == "profile-live" {
 		t.Fatalf("pinned task fell back to live profile %q", got)
 	}
 }
