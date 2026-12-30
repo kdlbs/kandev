@@ -26,7 +26,7 @@ test("mobile: returning to a task after a reload opens its last chosen session",
     await expect(sheet).toBeHidden();
   };
 
-  await testPage.goto(`/t/${home.taskId}`);
+  await testPage.goto(`/t/${home.taskId}?sessionId=${primaryId}`);
   await session.waitForLoad();
   await waitForActiveTaskSession(testPage, home.taskId, primaryId);
   await openTaskContext();
