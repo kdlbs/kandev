@@ -78,6 +78,9 @@ dismissal or removal. Local loading and failure leave native controls usable.
 {
   "version": 1,
   "inputs": [
+    "pluginsdk/sdk-release.json",
+    "apps/packages/plugin-sdk/package.json",
+    "apps/packages/plugin-sdk/sdk-release.json",
     "apps/backend/cmd/plugin-pack/pack_umask_test.go",
     "apps/backend/internal/plugins/ui_only_cleanup.go",
     "apps/web/e2e/fixtures/backend.ts",

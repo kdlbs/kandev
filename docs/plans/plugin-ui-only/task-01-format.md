@@ -41,6 +41,9 @@ Service state, trust and browser imports.
 {
   "version": 1,
   "inputs": [
+    "pluginsdk/sdk-release.json",
+    "apps/packages/plugin-sdk/package.json",
+    "apps/packages/plugin-sdk/sdk-release.json",
     "apps/backend/cmd/plugin-pack/pack_umask_test.go",
     "apps/backend/cmd/plugin-pack/pack.go",
     "apps/backend/cmd/plugin-pack/pack_test.go",
