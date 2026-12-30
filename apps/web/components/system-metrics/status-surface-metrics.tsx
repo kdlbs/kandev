@@ -27,6 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 import { MachineMetrics } from "./machine-metrics";
 import { MetricIcon } from "./metric-icon";
+import { UsageRing, useMetricDisplay } from "./usage-graphics";
 
 type StatusSurfaceMetricsProps = {
   presentation: "bar" | "mobile-drawer";
@@ -45,7 +46,7 @@ export function StatusSurfaceMetrics({
 }: StatusSurfaceMetricsProps) {
   // Wire/storage name stays stable for existing user settings and API payloads.
   const enabled = useAppStore((state) => state.userSettings.systemMetricsDisplay.showInTopbar);
-  const simplified = useAppStore((state) => state.userSettings.systemMetricsDisplay.simplified);
+  const display = useMetricDisplay();
   const snapshot = useAppStore((state) => state.system.metrics);
   const activeTaskId = useAppStore((state) => state.tasks.activeTaskId);
   const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
@@ -84,7 +85,7 @@ export function StatusSurfaceMetrics({
         selection={selection}
         source={source}
         timestamp={snapshot?.timestamp}
-        simplified={simplified}
+        display={display}
         iconSize={iconSize}
       />
     );
@@ -97,7 +98,7 @@ export function StatusSurfaceMetrics({
       unavailableReason={selection.kind === "remote" ? selection.unavailableReason : null}
       updatedAt={snapshot?.timestamp}
       metricLimit={density === "compact" ? 2 : 4}
-      simplified={simplified}
+      display={display}
       iconSize={iconSize}
     />
   );
@@ -124,13 +125,13 @@ function MobileMetricsSurface({
   selection,
   source,
   timestamp,
-  simplified,
+  display,
   iconSize,
 }: {
   selection: MetricsSelection;
   source: SystemMetricsSource | null;
   timestamp?: string;
-  simplified: boolean;
+  display: ReturnType<typeof useMetricDisplay>;
   iconSize: string;
 }) {
   const { t } = useTranslation();
@@ -146,7 +147,7 @@ function MobileMetricsSurface({
         <h3 className="text-[10px] font-semibold uppercase tracking-[0.12em]">
           {t("system:systemMetrics")}
         </h3>
-        {hostSource && !simplified ? (
+        {hostSource && display.showHostMarker ? (
           <SourceBadge source={hostSource} updatedAt={timestamp} showLabel iconSize={iconSize} />
         ) : null}
         {remote ? <RemoteSourceBadge updatedAt={timestamp} iconSize={iconSize} /> : null}
@@ -157,7 +158,7 @@ function MobileMetricsSurface({
         <MobileMetricValues
           source={source}
           timestamp={timestamp}
-          simplified={simplified}
+          display={display}
           iconSize={iconSize}
           selection={selection}
         />
@@ -169,13 +170,13 @@ function MobileMetricsSurface({
 function MobileMetricValues({
   source,
   timestamp,
-  simplified,
+  display,
   iconSize,
   selection,
 }: {
   source: SystemMetricsSource;
   timestamp?: string;
-  simplified: boolean;
+  display: ReturnType<typeof useMetricDisplay>;
   iconSize: string;
   selection: MetricsSelection;
 }) {
@@ -187,7 +188,7 @@ function MobileMetricValues({
       <MetricValues
         source={source}
         updatedAt={timestamp}
-        simplified={simplified}
+        display={display}
         iconSize={iconSize}
         remote={remote}
         unavailableReason={unavailableReason}
@@ -294,14 +295,14 @@ function RemoteSourceBadge({ updatedAt, iconSize }: { updatedAt?: string; iconSi
 function MetricValues({
   source,
   updatedAt,
-  simplified,
+  display,
   iconSize,
   remote,
   unavailableReason,
 }: {
   source: SystemMetricsSource;
   updatedAt?: string;
-  simplified: boolean;
+  display: ReturnType<typeof useMetricDisplay>;
   iconSize: string;
   remote: boolean;
   unavailableReason: RemoteMetricsUnavailableReason | null;
@@ -315,7 +316,7 @@ function MetricValues({
           metric={metric}
           source={source}
           updatedAt={updatedAt}
-          simplified={simplified}
+          display={display}
           iconSize={iconSize}
           remote={remote}
           unavailableReason={unavailableReason}
@@ -325,11 +326,37 @@ function MetricValues({
   );
 }
 
+function metricRingShare(metric: SystemMetricSample) {
+  if (metric.unit !== "%" || !metric.available || typeof metric.value !== "number") return null;
+  return Math.min(1, Math.max(0, metric.value / 100));
+}
+
+function MetricValueIndicator({
+  metric,
+  display,
+  iconSize,
+}: {
+  metric: SystemMetricSample;
+  display: ReturnType<typeof useMetricDisplay>;
+  iconSize: string;
+}) {
+  const { t } = useTranslation();
+  if (display.indicator === "labels") {
+    return (
+      <span className="flex min-h-8 items-center gap-1 text-xs text-muted-foreground">
+        <span className="min-w-0 break-words">{metricLabel(t, metric.id)}</span>
+      </span>
+    );
+  }
+  if (display.indicator === "icons") return <MetricIcon id={metric.id} className={iconSize} />;
+  return null;
+}
+
 function MetricValue({
   metric,
   source,
   updatedAt,
-  simplified,
+  display,
   iconSize,
   remote,
   unavailableReason,
@@ -337,7 +364,7 @@ function MetricValue({
   metric: SystemMetricSample;
   source: SystemMetricsSource;
   updatedAt?: string;
-  simplified: boolean;
+  display: ReturnType<typeof useMetricDisplay>;
   iconSize: string;
   remote: boolean;
   unavailableReason: RemoteMetricsUnavailableReason | null;
@@ -345,7 +372,8 @@ function MetricValue({
   const { t } = useTranslation();
   const locale = useDateLocale();
   const help = metric.id === "io_load" ? t("system:ioLoadHelp") : null;
-  const detailedTile = !simplified;
+  const detailedTile = display.indicator === "labels";
+  const share = metricRingShare(metric);
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -357,15 +385,15 @@ function MetricValue({
           )}
           aria-label={`${metricLabel(t, metric.id)} ${formatMetric(metric)}`}
         >
-          {detailedTile ? (
-            <span className="flex min-h-8 items-center gap-1 text-xs text-muted-foreground">
-              <MetricIcon id={metric.id} className={iconSize} />
-              <span className="min-w-0 break-words">{metricLabel(t, metric.id)}</span>
-            </span>
-          ) : (
-            <MetricIcon id={metric.id} className={iconSize} />
-          )}
-          {!simplified ? <MetricMeter metric={metric} /> : null}
+          <MetricValueIndicator metric={metric} display={display} iconSize={iconSize} />
+          {display.rings && share !== null ? (
+            <UsageRing
+              share={share}
+              tone={metricColor(metric)}
+              testId="system-metric-meter"
+              className="size-4"
+            />
+          ) : null}
           <span
             className={cn(
               "font-medium tracking-[-0.015em] [font-family:var(--font-geist-mono)]",
@@ -417,20 +445,6 @@ function displaySource(
     task_id: selection.source?.task_id,
     metrics: selection.metrics,
   };
-}
-
-function MetricMeter({ metric }: { metric: SystemMetricSample }) {
-  if (metric.unit !== "%" || typeof metric.value !== "number") return null;
-  const width = `${Math.max(0, Math.min(100, metric.value))}%`;
-  return (
-    <span
-      data-testid="system-metric-meter"
-      className="order-last mt-1 h-1 w-full shrink-0 overflow-hidden rounded-full bg-muted-foreground/20"
-      aria-hidden="true"
-    >
-      <span className="block h-full rounded-full bg-current opacity-65" style={{ width }} />
-    </span>
-  );
 }
 
 function metricColor(metric: SystemMetricSample) {

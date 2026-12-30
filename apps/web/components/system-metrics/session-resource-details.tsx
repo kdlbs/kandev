@@ -4,9 +4,17 @@ import { useTranslation } from "react-i18next";
 import { sessionHistoryKey } from "@/lib/system-metric-history";
 import type { SessionResourceFrame, SessionResourceProcess } from "@/lib/types/session-resources";
 import { formatBytes } from "@/lib/utils/format-bytes";
-import { CPU_TONE, MEMORY_TONE, Trend, usageTone, useTrend } from "./usage-graphics";
+import {
+  CPU_TONE,
+  MEMORY_TONE,
+  Trend,
+  usageTone,
+  useTrend,
+  type TrendData,
+} from "./usage-graphics";
 
 const TOP_PROCESS_LIMIT = 5;
+export type SessionResourceTrends = { cpu: TrendData; memory: TrendData };
 
 export function useResourceFormat() {
   const { t, i18n } = useTranslation();
@@ -126,12 +134,16 @@ function TrendRow({
   );
 }
 
-function SessionTotals({ frame }: { frame: SessionResourceFrame }) {
+function SessionTotals({
+  frame,
+  trends,
+}: {
+  frame: SessionResourceFrame;
+  trends: SessionResourceTrends;
+}) {
   const { t } = useTranslation();
   const format = useResourceFormat();
-  const source = sessionHistoryKey(frame.session_id, frame.execution_id ?? "");
-  const cpu = useTrend(source, "cpu", frame.observed_at);
-  const memory = useTrend(source, "memory", frame.observed_at);
+  const { cpu, memory } = trends;
   const { totals, cpu_capacity_cores: cores, memory_limit_bytes: limit } = frame;
   const of = (total: string) => t("task:sessionResourcesOfTotal", { total });
   const peak = Math.max(1, ...memory.points.map((point) => point.value ?? 0));
@@ -164,7 +176,18 @@ function SessionTotals({ frame }: { frame: SessionResourceFrame }) {
   );
 }
 
-export function SessionResourceDetails({ frame }: { frame: SessionResourceFrame | undefined }) {
+const EMPTY_TRENDS: SessionResourceTrends = {
+  cpu: { points: [], end: 0 },
+  memory: { points: [], end: 0 },
+};
+
+export function SessionResourceDetailsView({
+  frame,
+  trends = EMPTY_TRENDS,
+}: {
+  frame: SessionResourceFrame | undefined;
+  trends?: SessionResourceTrends;
+}) {
   const { t } = useTranslation();
   if (!frame?.available) {
     return (
@@ -175,11 +198,18 @@ export function SessionResourceDetails({ frame }: { frame: SessionResourceFrame 
   }
   return (
     <div className="space-y-3 text-xs" data-testid="session-resources-details">
-      <SessionTotals frame={frame} />
+      <SessionTotals frame={frame} trends={trends} />
       {frame.processes?.length ? <ProcessTable processes={frame.processes} /> : null}
       {frame.partial && (
         <p className="text-muted-foreground">{t("task:sessionResourcesPartial")}</p>
       )}
     </div>
   );
+}
+
+export function SessionResourceDetails({ frame }: { frame: SessionResourceFrame | undefined }) {
+  const source = frame ? sessionHistoryKey(frame.session_id, frame.execution_id ?? "") : "";
+  const cpu = useTrend(source, "cpu", frame?.observed_at);
+  const memory = useTrend(source, "memory", frame?.observed_at);
+  return <SessionResourceDetailsView frame={frame} trends={{ cpu, memory }} />;
 }

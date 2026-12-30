@@ -1,8 +1,13 @@
 import type { SettingsMenuMode } from "@/lib/settings/settings-menu-mode";
 import type { Theme } from "@/lib/settings/types";
+import { resolveMetricDisplay } from "@/lib/system-metric-display";
 import { DEFAULT_METRIC_LABELS } from "@/lib/system-metric-labels";
 import type { SessionResourceVisibility } from "@/lib/types/session-resources";
-import type { SystemMetricLabels } from "@/lib/types/system";
+import type {
+  SessionDetailsTrigger,
+  SystemMetricIndicator,
+  SystemMetricLabels,
+} from "@/lib/types/system";
 import type { UserSettingsState } from "@/lib/state/slices/settings/types";
 import type { UserSettingsUpdatePayload } from "@/lib/types/http";
 
@@ -17,7 +22,9 @@ export type AppearanceState = {
   sidebarHoverEnabled: boolean;
   sidebarHoverDelayMs: string;
   showMetrics: boolean;
-  simplifiedMetrics: boolean;
+  indicator: SystemMetricIndicator;
+  rings: boolean;
+  sessionDetailsTrigger: SessionDetailsTrigger;
   sessionVisibility: SessionResourceVisibility;
   labels: SystemMetricLabels;
 };
@@ -37,6 +44,7 @@ export function createAppearanceSavedState(
   >,
   chatAnimationsEnabled = true,
 ): AppearanceState {
+  const display = resolveMetricDisplay(userSettings.systemMetricsDisplay);
   return {
     theme,
     sidebarHoverEnabled: userSettings.sidebarHoverEnabled,
@@ -49,7 +57,9 @@ export function createAppearanceSavedState(
     changesPanelLayout: userSettings.changesPanelLayout,
     startupPage: userSettings.startupPage,
     showMetrics: userSettings.systemMetricsDisplay.showInTopbar,
-    simplifiedMetrics: userSettings.systemMetricsDisplay.simplified,
+    indicator: display.indicator,
+    rings: display.rings,
+    sessionDetailsTrigger: display.sessionDetailsTrigger,
     sessionVisibility: userSettings.systemMetricsDisplay.sessionVisibility ?? "active",
     labels: userSettings.systemMetricsDisplay.labels ?? DEFAULT_METRIC_LABELS,
   };
@@ -82,8 +92,14 @@ export function buildAppearanceUserSettingsPatch(
   if (submitted.showMetrics !== saved.showMetrics) {
     metrics.show_in_topbar = submitted.showMetrics;
   }
-  if (submitted.simplifiedMetrics !== saved.simplifiedMetrics) {
-    metrics.simplified = submitted.simplifiedMetrics;
+  if (submitted.indicator !== saved.indicator) {
+    metrics.indicator = submitted.indicator;
+  }
+  if (submitted.rings !== saved.rings) {
+    metrics.rings = submitted.rings;
+  }
+  if (submitted.sessionDetailsTrigger !== saved.sessionDetailsTrigger) {
+    metrics.session_details_trigger = submitted.sessionDetailsTrigger;
   }
   if (submitted.sessionVisibility !== saved.sessionVisibility) {
     metrics.session_visibility = submitted.sessionVisibility;
@@ -118,7 +134,9 @@ export function rebaseAppearanceDraft(
     changesPanelLayout: rebase("changesPanelLayout"),
     appStatusBarEnabled: rebase("appStatusBarEnabled"),
     showMetrics: rebase("showMetrics"),
-    simplifiedMetrics: rebase("simplifiedMetrics"),
+    indicator: rebase("indicator"),
+    rings: rebase("rings"),
+    sessionDetailsTrigger: rebase("sessionDetailsTrigger"),
     sessionVisibility: rebase("sessionVisibility"),
     // Saved values arrive as new objects, so compare the text.
     labels:
@@ -140,7 +158,9 @@ export function appearanceRevision(state: AppearanceState): string {
     state.changesPanelLayout,
     state.appStatusBarEnabled,
     state.showMetrics,
-    state.simplifiedMetrics,
+    state.indicator,
+    state.rings,
+    state.sessionDetailsTrigger,
     state.sessionVisibility,
     state.labels,
   ]);

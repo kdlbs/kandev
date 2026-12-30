@@ -258,9 +258,12 @@ type UpdateUserSettingsRequest struct {
 }
 
 type SystemMetricsDisplaySettingsPatch struct {
-	ShowInTopbar      *bool   `json:"show_in_topbar,omitempty"`
-	Simplified        *bool   `json:"simplified,omitempty"`
-	SessionVisibility *string `json:"session_visibility,omitempty"`
+	ShowInTopbar          *bool   `json:"show_in_topbar,omitempty"`
+	Simplified            *bool   `json:"simplified,omitempty"`
+	SessionVisibility     *string `json:"session_visibility,omitempty"`
+	Indicator             *string `json:"indicator,omitempty"`
+	Rings                 *bool   `json:"rings,omitempty"`
+	SessionDetailsTrigger *string `json:"session_details_trigger,omitempty"`
 
 	Labels *models.SystemMetricsLabels `json:"labels,omitempty"`
 }

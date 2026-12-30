@@ -122,7 +122,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     changesPanelLayout: "tree",
     lastSeenDisplay: "absolute",
     messageTimeDisplay: "relative",
-    systemMetricsDisplay: { showInTopbar: false, simplified: false, sessionVisibility: "active" },
+    systemMetricsDisplay: defaultSystemMetricsDisplay(),
     appStatusBarEnabled: false,
     sidebarFastActionsEnabled: false,
     sidebarNewTaskStyle: "simple",
@@ -187,13 +187,38 @@ export function parseLspStatusLocation(value: string | undefined): LspStatusLoca
   return value === "status_bar" ? "status_bar" : "toolbar";
 }
 
+function defaultSystemMetricsDisplay(): UserSettingsState["systemMetricsDisplay"] {
+  return {
+    showInTopbar: false,
+    simplified: false,
+    sessionVisibility: "active",
+    indicator: "labels",
+    rings: true,
+    sessionDetailsTrigger: "click",
+  };
+}
+
+function resolvedIndicator(
+  value: UserSettingsData["system_metrics_display"],
+  simplified: boolean,
+): NonNullable<UserSettingsState["systemMetricsDisplay"]["indicator"]> {
+  if (value?.indicator) return value.indicator;
+  return simplified ? "icons" : "labels";
+}
+
 /** Parses the system metrics display fields with defaults. */
-export function parseSystemMetricsDisplay(value: UserSettingsData["system_metrics_display"]) {
+export function parseSystemMetricsDisplay(
+  value: UserSettingsData["system_metrics_display"],
+): UserSettingsState["systemMetricsDisplay"] {
+  const simplified = value?.simplified ?? false;
   return {
     showInTopbar: value?.show_in_topbar ?? false,
-    simplified: value?.simplified ?? false,
+    simplified,
     sessionVisibility: value?.session_visibility ?? "active",
     labels: value?.labels ?? undefined,
+    indicator: resolvedIndicator(value, simplified),
+    rings: value?.rings ?? !simplified,
+    sessionDetailsTrigger: value?.session_details_trigger === "hover" ? "hover" : "click",
   };
 }
 

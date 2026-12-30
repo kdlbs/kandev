@@ -153,10 +153,13 @@ type UpdateUserSettingsRequest struct {
 }
 
 type SystemMetricsDisplaySettingsPatch struct {
-	ShowInTopbar      *bool
-	Simplified        *bool
-	SessionVisibility *string
-	Labels            *models.SystemMetricsLabels
+	ShowInTopbar          *bool
+	Simplified            *bool
+	SessionVisibility     *string
+	Labels                *models.SystemMetricsLabels
+	Indicator             *string
+	Rings                 *bool
+	SessionDetailsTrigger *string
 }
 
 // NewService builds the user settings service with its repository, event bus,
@@ -970,6 +973,29 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 			return fmt.Errorf("%w: session_visibility must be 'active', 'always' or 'off'", ErrValidation)
 		}
 	}
+	if value.Indicator != nil {
+		switch *value.Indicator {
+		case models.SystemMetricsIndicatorLabels, models.SystemMetricsIndicatorIcons, models.SystemMetricsIndicatorNone:
+			settings.SystemMetricsDisplay.Indicator = *value.Indicator
+		default:
+			return fmt.Errorf("%w: indicator must be 'labels', 'icons' or 'none'", ErrValidation)
+		}
+	}
+	if value.Rings != nil {
+		rings := *value.Rings
+		settings.SystemMetricsDisplay.Rings = &rings
+	}
+	if value.SessionDetailsTrigger != nil {
+		switch *value.SessionDetailsTrigger {
+		case models.SessionDetailsTriggerClick, models.SessionDetailsTriggerHover:
+			settings.SystemMetricsDisplay.SessionDetailsTrigger = *value.SessionDetailsTrigger
+		default:
+			return fmt.Errorf("%w: session_details_trigger must be 'click' or 'hover'", ErrValidation)
+		}
+	}
+	if value.Indicator != nil || value.Rings != nil {
+		migrateSystemMetricsDisplay(&settings.SystemMetricsDisplay)
+	}
 	if value.ShowInTopbar != nil {
 		settings.SystemMetricsDisplay.ShowInTopbar = *value.ShowInTopbar
 	}
@@ -977,6 +1003,17 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 		settings.SystemMetricsDisplay.Simplified = *value.Simplified
 	}
 	return nil
+}
+
+func migrateSystemMetricsDisplay(display *models.SystemMetricsDisplaySettings) {
+	if display.Indicator == "" {
+		display.Indicator = display.EffectiveIndicator()
+	}
+	if display.Rings == nil {
+		rings := !display.Simplified
+		display.Rings = &rings
+	}
+	display.Simplified = false
 }
 
 func normalizeSystemMetricsLabels(labels models.SystemMetricsLabels) (models.SystemMetricsLabels, error) {

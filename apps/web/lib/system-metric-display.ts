@@ -1,8 +1,48 @@
 import type { Locale } from "date-fns";
 import type { TFunction } from "i18next";
 import { formatTimeDistance } from "@/lib/i18n/date-locale";
-import type { SystemMetricSample } from "@/lib/types/system";
+import { DEFAULT_METRIC_LABELS } from "@/lib/system-metric-labels";
+import type {
+  SessionDetailsTrigger,
+  SystemMetricIndicator,
+  SystemMetricLabels,
+  SystemMetricSample,
+} from "@/lib/types/system";
+import type { SessionResourceVisibility } from "@/lib/types/session-resources";
 import type { RemoteMetricsUnavailableReason } from "./remote-session-metrics";
+
+export type SystemMetricsDisplayPreference = {
+  showInTopbar?: boolean;
+  simplified?: boolean;
+  sessionVisibility?: SessionResourceVisibility;
+  labels?: SystemMetricLabels;
+  indicator?: SystemMetricIndicator;
+  rings?: boolean;
+  sessionDetailsTrigger?: SessionDetailsTrigger;
+};
+
+export type ResolvedMetricDisplay = {
+  indicator: SystemMetricIndicator;
+  rings: boolean;
+  labels: SystemMetricLabels;
+  /** Legacy Compact users keep the host source icon hidden. */
+  showHostMarker: boolean;
+  sessionDetailsTrigger: SessionDetailsTrigger;
+};
+
+export function resolveMetricDisplay(
+  display: SystemMetricsDisplayPreference | undefined,
+  defaults: SystemMetricLabels = DEFAULT_METRIC_LABELS,
+): ResolvedMetricDisplay {
+  const simplified = display?.simplified === true;
+  return {
+    indicator: display?.indicator ?? (simplified ? "icons" : "labels"),
+    rings: display?.rings ?? !simplified,
+    labels: display?.labels ?? defaults,
+    showHostMarker: !simplified,
+    sessionDetailsTrigger: display?.sessionDetailsTrigger === "hover" ? "hover" : "click",
+  };
+}
 
 export function unavailableReasonText(
   t: TFunction,

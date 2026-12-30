@@ -1826,5 +1826,19 @@
   "resourceLabelsNote": "Texto junto a cada anel na caixa de mensagem, na barra superior e na barra de estado. Deixe vazio para mostrar apenas o anel.",
   "resourceLabelCpu": "CPU",
   "resourceLabelMemory": "Memória",
-  "resourceLabelDisk": "Disco"
+  "resourceLabelDisk": "Disco",
+  "resourcePreview": "Pré-visualização",
+  "resourcePreviewComposer": "Compositor",
+  "resourcePreviewBar": "Barra de estado",
+  "resourceIndicator": "Junto aos valores",
+  "resourceIndicatorNote": "Aplica-se aos medidores de sessão, à barra superior e à barra de estado.",
+  "resourceIndicatorLabels": "Etiquetas",
+  "resourceIndicatorIcons": "Ícones",
+  "resourceIndicatorNone": "Nada",
+  "resourceRings": "Anéis",
+  "resourceRingsNote": "Desenha um anel junto de cada leitura que tenha capacidade.",
+  "resourceOpenDetails": "Abrir detalhes",
+  "resourceOpenDetailsNote": "Os detalhes dos recursos da sessão abrem ao clicar ou também ao passar o rato.",
+  "resourceOpenDetailsClick": "Ao clicar",
+  "resourceOpenDetailsHover": "Ao passar o rato ou clicar"
 }

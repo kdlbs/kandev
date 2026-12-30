@@ -504,6 +504,9 @@ describe("user settings websocket handler", () => {
       showInTopbar: true,
       simplified: true,
       sessionVisibility: "active",
+      indicator: "icons",
+      rings: false,
+      sessionDetailsTrigger: "click",
     });
   });
 

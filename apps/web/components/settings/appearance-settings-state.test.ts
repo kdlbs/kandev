@@ -86,3 +86,32 @@ it("saves metric labels as text and keeps an edit across a reload of equal value
   expect(rebaseAppearanceDraft(draft, saved, reloaded).labels).toBe(labels);
   expect(rebaseAppearanceDraft(saved, saved, draft).labels).toBe(labels);
 });
+
+// @covers AC-PLATFORM-RESOURCES-003.5, AC-PLATFORM-RESOURCES-003.6
+it("migrates legacy Compact and saves indicator, rings and details trigger", () => {
+  const legacyUser = {
+    ...defaultState.userSettings,
+    systemMetricsDisplay: { showInTopbar: true, simplified: true },
+  };
+  const legacy = createAppearanceSavedState("dark", "flat", true, legacyUser);
+  expect(legacy).toMatchObject({
+    indicator: "icons",
+    rings: false,
+    sessionDetailsTrigger: "click",
+  });
+  const draft = {
+    ...legacy,
+    indicator: "none" as const,
+    rings: true,
+    sessionDetailsTrigger: "hover" as const,
+  };
+  expect(buildAppearanceUserSettingsPatch(draft, legacy)).toEqual({
+    system_metrics_display: { indicator: "none", rings: true, session_details_trigger: "hover" },
+  });
+  const next = { ...legacy, appStatusBarEnabled: true };
+  expect(rebaseAppearanceDraft(draft, legacy, next)).toEqual({
+    ...draft,
+    appStatusBarEnabled: true,
+  });
+  expect(appearanceRevision(draft)).not.toBe(appearanceRevision(legacy));
+});

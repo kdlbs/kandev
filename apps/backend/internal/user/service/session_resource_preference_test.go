@@ -42,3 +42,50 @@ func TestSessionResourcePreferencePatch(t *testing.T) {
 		t.Fatalf("unexpected settings: %#v", got)
 	}
 }
+
+// @covers AC-PLATFORM-RESOURCES-003.5, AC-PLATFORM-RESOURCES-003.6
+func TestSystemMetricsDisplayIndicatorRingsAndTrigger(t *testing.T) {
+	defaults := models.SystemMetricsDisplaySettings{}
+	if defaults.EffectiveIndicator() != models.SystemMetricsIndicatorLabels ||
+		!defaults.EffectiveRings() ||
+		defaults.EffectiveSessionDetailsTrigger() != models.SessionDetailsTriggerClick {
+		t.Fatalf("unexpected defaults: %#v", defaults)
+	}
+
+	legacy := &models.UserSettings{SystemMetricsDisplay: models.SystemMetricsDisplaySettings{Simplified: true}}
+	rings := true
+	if err := applySystemMetricsDisplay(legacy, &SystemMetricsDisplaySettingsPatch{Rings: &rings}); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacy.SystemMetricsDisplay; got.Indicator != models.SystemMetricsIndicatorIcons ||
+		got.Rings == nil || !*got.Rings || got.Simplified {
+		t.Fatalf("legacy rings patch = %#v, want icons with rings and legacy flag cleared", got)
+	}
+
+	legacy = &models.UserSettings{SystemMetricsDisplay: models.SystemMetricsDisplaySettings{Simplified: true}}
+	labels := models.SystemMetricsIndicatorLabels
+	if err := applySystemMetricsDisplay(legacy, &SystemMetricsDisplaySettingsPatch{Indicator: &labels}); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacy.SystemMetricsDisplay; got.Indicator != labels ||
+		got.Rings == nil || *got.Rings || got.Simplified {
+		t.Fatalf("legacy indicator patch = %#v, want labels without rings and legacy flag cleared", got)
+	}
+
+	hover := models.SessionDetailsTriggerHover
+	if err := applySystemMetricsDisplay(legacy, &SystemMetricsDisplaySettingsPatch{SessionDetailsTrigger: &hover}); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacy.SystemMetricsDisplay.SessionDetailsTrigger; got != hover {
+		t.Fatalf("session details trigger = %q, want %q", got, hover)
+	}
+	for _, value := range []string{"stars", ""} {
+		invalid := value
+		if err := applySystemMetricsDisplay(legacy, &SystemMetricsDisplaySettingsPatch{Indicator: &invalid}); !errors.Is(err, ErrValidation) {
+			t.Fatalf("indicator %q: err = %v, want validation error", value, err)
+		}
+		if err := applySystemMetricsDisplay(legacy, &SystemMetricsDisplaySettingsPatch{SessionDetailsTrigger: &invalid}); !errors.Is(err, ErrValidation) {
+			t.Fatalf("trigger %q: err = %v, want validation error", value, err)
+		}
+	}
+}

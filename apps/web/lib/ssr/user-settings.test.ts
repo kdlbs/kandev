@@ -346,11 +346,17 @@ describe("buildCoreFields", () => {
       showInTopbar: true,
       simplified: true,
       sessionVisibility: "active",
+      indicator: "icons",
+      rings: false,
+      sessionDetailsTrigger: "click",
     });
     expect(parseSystemMetricsDisplay(undefined)).toEqual({
       showInTopbar: false,
       simplified: false,
       sessionVisibility: "active",
+      indicator: "labels",
+      rings: true,
+      sessionDetailsTrigger: "click",
     });
     expect(
       parseSystemMetricsDisplay({ session_visibility: "off" } as never).sessionVisibility,
@@ -437,6 +443,27 @@ describe("buildCoreFields", () => {
     const result = buildCoreFields(settings);
     expect(result.defaultUtilityAgentProfileId).toBe("profile-1");
   });
+});
+
+it("normalizes indicator, rings and details trigger preferences", () => {
+  expect(
+    parseSystemMetricsDisplay({
+      indicator: "none",
+      rings: false,
+      session_details_trigger: "hover",
+    } as never),
+  ).toMatchObject({
+    indicator: "none",
+    rings: false,
+    sessionDetailsTrigger: "hover",
+  });
+  expect(
+    parseSystemMetricsDisplay({
+      simplified: false,
+      indicator: "icons",
+      rings: true,
+    } as never),
+  ).toMatchObject({ indicator: "icons", rings: true });
 });
 
 describe("buildCoreFields task-create last-used mapping", () => {

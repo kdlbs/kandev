@@ -1826,5 +1826,19 @@
   "resourceLabelsNote": "输入框、顶部栏和状态栏中每个圆环旁的文字。留空则只显示圆环。",
   "resourceLabelCpu": "CPU",
   "resourceLabelMemory": "内存",
-  "resourceLabelDisk": "磁盘"
+  "resourceLabelDisk": "磁盘",
+  "resourcePreview": "预览",
+  "resourcePreviewComposer": "输入框",
+  "resourcePreviewBar": "状态栏",
+  "resourceIndicator": "数值旁",
+  "resourceIndicatorNote": "适用于会话仪表、顶部栏和状态栏。",
+  "resourceIndicatorLabels": "标签",
+  "resourceIndicatorIcons": "图标",
+  "resourceIndicatorNone": "无",
+  "resourceRings": "圆环",
+  "resourceRingsNote": "在有容量的每个读数旁绘制圆环。",
+  "resourceOpenDetails": "打开详情",
+  "resourceOpenDetailsNote": "会话资源详情可在点击时打开，也可在悬停时打开。",
+  "resourceOpenDetailsClick": "点击时",
+  "resourceOpenDetailsHover": "悬停或点击时"
 }

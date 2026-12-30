@@ -1826,5 +1826,19 @@
   "resourceLabelsNote": "Text beside each ring in the composer, top bar and status bar. Leave empty to show only the ring.",
   "resourceLabelCpu": "CPU",
   "resourceLabelMemory": "Memory",
-  "resourceLabelDisk": "Disk"
+  "resourceLabelDisk": "Disk",
+  "resourcePreview": "Preview",
+  "resourcePreviewComposer": "Composer",
+  "resourcePreviewBar": "Status bar",
+  "resourceIndicator": "Beside values",
+  "resourceIndicatorNote": "Applies to session meters, the top bar and the status bar.",
+  "resourceIndicatorLabels": "Labels",
+  "resourceIndicatorIcons": "Icons",
+  "resourceIndicatorNone": "Nothing",
+  "resourceRings": "Rings",
+  "resourceRingsNote": "Draw a ring beside each reading that has a capacity.",
+  "resourceOpenDetails": "Open details",
+  "resourceOpenDetailsNote": "Session resource details open on click, or also when you hover.",
+  "resourceOpenDetailsClick": "On click",
+  "resourceOpenDetailsHover": "On hover or click"
 }

@@ -2,7 +2,7 @@
 id: "10-display-preview"
 specification_version: 1
 title: "Preview and choose the display"
-status: pending
+status: done
 wave: 2
 depends_on: ["09-host-trend"]
 finishes_after: []
@@ -120,4 +120,12 @@ sequential
 
 ## Results
 
-Pending.
+2026-12-30: Added `indicator` (labels, icons, none), `rings` and `session_details_trigger` (click, hover) to the persisted display preferences, API patch shape, boot state, SSR parser, Appearance draft/save patch and validation. Legacy `simplified: true` resolves to icons with rings off and keeps the host marker hidden; the collect-all display row is left to order 11. Added a preview row built from the shared session meter/details and machine metrics components with fixed sample data and no subscription. Session details open after 300 ms hover (and still on click or keyboard) when configured, while touch keeps the drawer. Added new settings copy in all locales.
+
+Verified:
+- `go test -trimpath ./internal/user/... -count=1` and `go test -trimpath ./internal/backendapp -run TestMapUserSettingsStateIncludesSystemMetricsDisplayPreference -count=1` passed.
+- `pnpm exec vitest run components/system-metrics components/settings` passed (382 files, 2874 tests), including new preview, indicator/ring/trigger and migration coverage.
+- `pnpm exec vitest run components/settings/appearance-settings-state.test.ts hooks/use-ensure-user-settings.test.ts` passed (21 tests).
+- `pnpm typecheck` and `pnpm i18n:check` passed from `apps/web`.
+
+Not yet verified: updated Playwright settings specs (`resource-metrics-display.spec.ts` and `mobile-resource-metrics-display.spec.ts`) were not run in this order; they await the integrated E2E build.

@@ -1826,5 +1826,19 @@
   "resourceLabelsNote": "입력창, 상단 바, 상태 표시줄의 각 링 옆에 표시되는 글자입니다. 비워 두면 링만 표시합니다.",
   "resourceLabelCpu": "CPU",
   "resourceLabelMemory": "메모리",
-  "resourceLabelDisk": "디스크"
+  "resourceLabelDisk": "디스크",
+  "resourcePreview": "미리보기",
+  "resourcePreviewComposer": "입력창",
+  "resourcePreviewBar": "상태 표시줄",
+  "resourceIndicator": "값 옆",
+  "resourceIndicatorNote": "세션 미터, 상단 표시줄, 상태 표시줄에 적용됩니다.",
+  "resourceIndicatorLabels": "라벨",
+  "resourceIndicatorIcons": "아이콘",
+  "resourceIndicatorNone": "없음",
+  "resourceRings": "링",
+  "resourceRingsNote": "용량이 있는 각 값 옆에 링을 표시합니다.",
+  "resourceOpenDetails": "세부 정보 열기",
+  "resourceOpenDetailsNote": "세션 리소스 세부 정보는 클릭하거나 마우스를 올리면 열 수 있습니다.",
+  "resourceOpenDetailsClick": "클릭 시",
+  "resourceOpenDetailsHover": "호버 또는 클릭 시"
 }

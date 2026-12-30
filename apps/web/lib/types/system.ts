@@ -696,3 +696,6 @@ export interface LicenseEntry {
 
 /** Short texts beside the compact meters. An empty one shows only the ring. */
 export type SystemMetricLabels = { cpu: string; memory: string; disk: string };
+
+export type SystemMetricIndicator = "labels" | "icons" | "none";
+export type SessionDetailsTrigger = "click" | "hover";

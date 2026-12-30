@@ -35,9 +35,16 @@ function frame(cpu: number): SessionResourceFrame {
   };
 }
 
-function setState({ mode = "active", focused = "s1", cpu = null as number | null } = {}) {
+function setState({
+  mode = "active",
+  focused = "s1",
+  cpu = null as number | null,
+  trigger = "click",
+} = {}) {
   mocks.state = {
-    userSettings: { systemMetricsDisplay: { sessionVisibility: mode } },
+    userSettings: {
+      systemMetricsDisplay: { sessionVisibility: mode, sessionDetailsTrigger: trigger },
+    },
     tasks: { activeSessionId: focused },
     taskSessions: { items: { s1: { state: "RUNNING" } } },
     turns: { activeBySession: {} },
@@ -117,5 +124,48 @@ describe("SessionResources", () => {
 
     expect(send.mock.lastCall?.[0].detail).toBe(true);
     expect(screen.getByText("go test ./...")).toBeTruthy();
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-003.6
+  it("opens on hover after 300 ms and requests details only once open", () => {
+    setState({ mode: "always", trigger: "hover", cpu: 1 });
+    render(<SessionResources sessionId="s1" detailActive />);
+    const control = screen.getByTestId(CONTROL);
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: false });
+
+    fireEvent.pointerEnter(control);
+    act(() => void vi.advanceTimersByTime(299));
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: false });
+    expect(screen.queryByTestId("session-resources-details")).toBeNull();
+
+    act(() => void vi.advanceTimersByTime(1));
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: true, active: true });
+    expect(screen.getByTestId("session-resources-details")).toBeTruthy();
+
+    fireEvent.pointerLeave(control);
+    act(() => void vi.advanceTimersByTime(150));
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: false });
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-003.6
+  it("does not open on pointer pass in click mode and opens by keyboard activation in both modes", () => {
+    setState({ mode: "always", cpu: 1 });
+    const view = render(<SessionResources sessionId="s1" detailActive />);
+    const control = screen.getByTestId(CONTROL);
+    fireEvent.pointerEnter(control);
+    act(() => void vi.advanceTimersByTime(500));
+    expect(send.mock.lastCall?.[0].detail).toBe(false);
+    control.focus();
+    fireEvent.click(control);
+    expect(send.mock.lastCall?.[0].detail).toBe(true);
+    view.unmount();
+
+    setState({ mode: "always", trigger: "hover", cpu: 1 });
+    render(<SessionResources sessionId="s1" detailActive />);
+    const hoverControl = screen.getByTestId(CONTROL);
+    hoverControl.focus();
+    fireEvent.click(hoverControl);
+    expect(send.mock.lastCall?.[0].detail).toBe(true);
+    expect(screen.getByTestId("session-resources-details")).toBeTruthy();
   });
 });

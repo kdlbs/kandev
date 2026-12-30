@@ -9,12 +9,15 @@ import { Switch } from "@kandev/ui/switch";
 import { fetchSystemMetricsSettings, updateSystemMetricsSettings } from "@/lib/api";
 import type { SessionResourceVisibility } from "@/lib/types/session-resources";
 import type {
+  SessionDetailsTrigger,
   SystemMetricId,
+  SystemMetricIndicator,
   SystemMetricLabels,
   SystemMetricsGlobalSettings,
 } from "@/lib/types/system";
 import { useSettingsSaveContributor } from "./settings-save-provider";
 import { SettingsRow } from "./settings-group";
+import { SystemMetricsPreview } from "./system-metrics-preview";
 import { useSettingsTargetRegistration } from "./settings-target-provider";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
 import { METRIC_LABEL_MAX_LENGTH } from "@/lib/system-metric-labels";
@@ -39,9 +42,15 @@ type DisplayPreferencesProps = {
   showInTopbar: boolean;
   isShowInTopbarDirty?: boolean;
   onShowInTopbarChange: (checked: boolean) => void;
-  simplified: boolean;
-  isSimplifiedDirty?: boolean;
-  onSimplifiedChange: (checked: boolean) => void;
+  indicator: SystemMetricIndicator;
+  isIndicatorDirty?: boolean;
+  onIndicatorChange: (value: SystemMetricIndicator) => void;
+  rings: boolean;
+  isRingsDirty?: boolean;
+  onRingsChange: (checked: boolean) => void;
+  sessionDetailsTrigger: SessionDetailsTrigger;
+  isSessionDetailsTriggerDirty?: boolean;
+  onSessionDetailsTriggerChange: (value: SessionDetailsTrigger) => void;
   sessionVisibility: SessionResourceVisibility;
   isSessionVisibilityDirty?: boolean;
   onSessionVisibilityChange: (value: SessionResourceVisibility) => void;
@@ -54,10 +63,39 @@ function DisplayPreferences(props: DisplayPreferencesProps) {
   const { t } = useTranslation();
   return (
     <>
-      <MetricLabelInputs
-        labels={props.labels}
-        isDirty={Boolean(props.isLabelsDirty)}
-        onChange={props.onLabelsChange}
+      <SettingsRow
+        label={t("settings:resourcePreview")}
+        control={
+          <SystemMetricsPreview
+            indicator={props.indicator}
+            rings={props.rings}
+            sessionDetailsTrigger={props.sessionDetailsTrigger}
+            labels={props.labels}
+          />
+        }
+        controlWrapperClassName="md:max-w-none md:flex-1"
+      />
+      <IndicatorSelect
+        value={props.indicator}
+        isDirty={Boolean(props.isIndicatorDirty)}
+        onValueChange={props.onIndicatorChange}
+      />
+      {props.indicator === "labels" && (
+        <MetricLabelInputs
+          labels={props.labels}
+          isDirty={Boolean(props.isLabelsDirty)}
+          onChange={props.onLabelsChange}
+        />
+      )}
+      <RingsToggle
+        checked={props.rings}
+        isDirty={Boolean(props.isRingsDirty)}
+        onCheckedChange={props.onRingsChange}
+      />
+      <SessionDetailsTriggerSelect
+        value={props.sessionDetailsTrigger}
+        isDirty={Boolean(props.isSessionDetailsTriggerDirty)}
+        onValueChange={props.onSessionDetailsTriggerChange}
       />
       <GroupTitle
         divided
@@ -79,19 +117,19 @@ function DisplayPreferences(props: DisplayPreferencesProps) {
         isDirty={Boolean(props.isShowInTopbarDirty)}
         onCheckedChange={props.onShowInTopbarChange}
       />
-      {props.showInTopbar && (
-        <SimplifiedMetricsToggle
-          checked={props.simplified}
-          isDirty={Boolean(props.isSimplifiedDirty)}
-          onCheckedChange={props.onSimplifiedChange}
-        />
-      )}
     </>
   );
 }
 
 export function SystemMetricsSettingsCard(props: DisplayPreferencesProps) {
-  const { isShowInTopbarDirty, isSimplifiedDirty, isSessionVisibilityDirty, isLabelsDirty } = props;
+  const {
+    isShowInTopbarDirty,
+    isIndicatorDirty,
+    isRingsDirty,
+    isSessionDetailsTriggerDirty,
+    isSessionVisibilityDirty,
+    isLabelsDirty,
+  } = props;
   const { t } = useTranslation();
   const registerTarget = useSettingsTargetRegistration(GENERAL_SETTINGS_TARGETS.resourceMetrics);
   const [settings, setSettings] = useState<SystemMetricsGlobalSettings>(DEFAULT_METRICS_SETTINGS);
@@ -148,7 +186,9 @@ export function SystemMetricsSettingsCard(props: DisplayPreferencesProps) {
       data-settings-dirty={[
         isDirty,
         isShowInTopbarDirty,
-        isSimplifiedDirty,
+        isIndicatorDirty,
+        isRingsDirty,
+        isSessionDetailsTriggerDirty,
         isSessionVisibilityDirty,
         isLabelsDirty,
       ].some(Boolean)}
@@ -183,38 +223,55 @@ const SESSION_VISIBILITY_OPTIONS: Array<{ value: SessionResourceVisibility; labe
   { value: "off", labelKey: "settings:sessionResourcesOff" },
 ];
 
-function SessionVisibilitySelect({
+const INDICATOR_OPTIONS: Array<{ value: SystemMetricIndicator; labelKey: string }> = [
+  { value: "labels", labelKey: "settings:resourceIndicatorLabels" },
+  { value: "icons", labelKey: "settings:resourceIndicatorIcons" },
+  { value: "none", labelKey: "settings:resourceIndicatorNone" },
+];
+
+const DETAILS_TRIGGER_OPTIONS: Array<{ value: SessionDetailsTrigger; labelKey: string }> = [
+  { value: "click", labelKey: "settings:resourceOpenDetailsClick" },
+  { value: "hover", labelKey: "settings:resourceOpenDetailsHover" },
+];
+
+function SelectRow<T extends string>({
+  id,
+  label,
+  description,
   value,
+  options,
   isDirty,
   onValueChange,
 }: {
-  value: SessionResourceVisibility;
+  id: string;
+  label: string;
+  description: string;
+  value: T;
+  options: Array<{ value: T; labelKey: string }>;
   isDirty: boolean;
-  onValueChange: (value: SessionResourceVisibility) => void;
+  onValueChange: (value: T) => void;
 }) {
   const { t } = useTranslation();
+  const descriptionId = `${id}-description`;
   return (
     <SettingsRow
       isDirty={isDirty}
-      label={t("settings:sessionResources")}
-      description={t("settings:sessionResourcesDescription")}
-      descriptionId="session-resource-visibility-description"
-      controlId="session-resource-visibility"
+      label={label}
+      description={description}
+      descriptionId={descriptionId}
+      controlId={id}
       control={
-        <Select
-          value={value}
-          onValueChange={(next) => onValueChange(next as SessionResourceVisibility)}
-        >
+        <Select value={value} onValueChange={(next) => onValueChange(next as T)}>
           <SelectTrigger
-            id="session-resource-visibility"
-            aria-describedby="session-resource-visibility-description"
+            id={id}
+            aria-describedby={descriptionId}
             className="w-44 cursor-pointer"
             data-settings-dirty={isDirty}
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {SESSION_VISIBILITY_OPTIONS.map((option) => (
+            {options.map((option) => (
               <SelectItem key={option.value} value={option.value} className="cursor-pointer">
                 {t(option.labelKey)}
               </SelectItem>
@@ -226,7 +283,76 @@ function SessionVisibilitySelect({
   );
 }
 
-function SimplifiedMetricsToggle({
+function SessionVisibilitySelect({
+  value,
+  isDirty,
+  onValueChange,
+}: {
+  value: SessionResourceVisibility;
+  isDirty: boolean;
+  onValueChange: (value: SessionResourceVisibility) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SelectRow
+      id="session-resource-visibility"
+      label={t("settings:sessionResources")}
+      description={t("settings:sessionResourcesDescription")}
+      value={value}
+      options={SESSION_VISIBILITY_OPTIONS}
+      isDirty={isDirty}
+      onValueChange={onValueChange}
+    />
+  );
+}
+
+function IndicatorSelect({
+  value,
+  isDirty,
+  onValueChange,
+}: {
+  value: SystemMetricIndicator;
+  isDirty: boolean;
+  onValueChange: (value: SystemMetricIndicator) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SelectRow
+      id="system-metric-indicator"
+      label={t("settings:resourceIndicator")}
+      description={t("settings:resourceIndicatorNote")}
+      value={value}
+      options={INDICATOR_OPTIONS}
+      isDirty={isDirty}
+      onValueChange={onValueChange}
+    />
+  );
+}
+
+function SessionDetailsTriggerSelect({
+  value,
+  isDirty,
+  onValueChange,
+}: {
+  value: SessionDetailsTrigger;
+  isDirty: boolean;
+  onValueChange: (value: SessionDetailsTrigger) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SelectRow
+      id="session-details-trigger"
+      label={t("settings:resourceOpenDetails")}
+      description={t("settings:resourceOpenDetailsNote")}
+      value={value}
+      options={DETAILS_TRIGGER_OPTIONS}
+      isDirty={isDirty}
+      onValueChange={onValueChange}
+    />
+  );
+}
+
+function RingsToggle({
   checked,
   isDirty,
   onCheckedChange,
@@ -239,13 +365,13 @@ function SimplifiedMetricsToggle({
   return (
     <SettingsRow
       isDirty={isDirty}
-      label={t("settings:simplifiedMetrics")}
-      description={t("settings:removesTheHostMarkerAndProgress")}
-      controlId="simplified-system-metrics"
+      label={t("settings:resourceRings")}
+      description={t("settings:resourceRingsNote")}
+      controlId="system-metric-rings"
       touchTarget="switch"
       control={
         <Switch
-          id="simplified-system-metrics"
+          id="system-metric-rings"
           checked={checked}
           data-settings-dirty={isDirty}
           onCheckedChange={onCheckedChange}

@@ -252,13 +252,44 @@ type UserSettings struct {
 
 type SystemMetricsDisplaySettings struct {
 	ShowInTopbar bool `json:"show_in_topbar"`
-	Simplified   bool `json:"simplified"`
+	// Simplified is the legacy display flag retained for stored preferences.
+	Simplified bool `json:"simplified"`
 	// SessionVisibility controls the composer's session meters. Empty means
 	// SessionVisibilityActive.
 	SessionVisibility string `json:"session_visibility,omitempty"`
 	// Labels is nil until the user changes them. An empty label shows only
 	// the ring.
 	Labels *SystemMetricsLabels `json:"labels,omitempty"`
+	// Indicator is labels, icons or none. Empty resolves from Simplified.
+	Indicator string `json:"indicator,omitempty"`
+	// Rings is nil until explicitly saved. Nil resolves from Simplified.
+	Rings *bool `json:"rings,omitempty"`
+	// SessionDetailsTrigger is click or hover. Empty means click.
+	SessionDetailsTrigger string `json:"session_details_trigger,omitempty"`
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveIndicator() string {
+	if s.Indicator != "" {
+		return s.Indicator
+	}
+	if s.Simplified {
+		return SystemMetricsIndicatorIcons
+	}
+	return SystemMetricsIndicatorLabels
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveRings() bool {
+	if s.Rings != nil {
+		return *s.Rings
+	}
+	return !s.Simplified
+}
+
+func (s SystemMetricsDisplaySettings) EffectiveSessionDetailsTrigger() string {
+	if s.SessionDetailsTrigger == SessionDetailsTriggerHover {
+		return SessionDetailsTriggerHover
+	}
+	return SessionDetailsTriggerClick
 }
 
 // SystemMetricsLabels are the short texts next to the compact meters.
@@ -275,6 +306,17 @@ const (
 	SessionVisibilityActive = "active"
 	SessionVisibilityAlways = "always"
 	SessionVisibilityOff    = "off"
+)
+
+const (
+	SystemMetricsIndicatorLabels = "labels"
+	SystemMetricsIndicatorIcons  = "icons"
+	SystemMetricsIndicatorNone   = "none"
+)
+
+const (
+	SessionDetailsTriggerClick = "click"
+	SessionDetailsTriggerHover = "hover"
 )
 
 type AppStatusBarOrder struct {

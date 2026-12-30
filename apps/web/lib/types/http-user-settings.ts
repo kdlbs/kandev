@@ -1,4 +1,8 @@
-import type { SystemMetricLabels } from "@/lib/types/system";
+import type {
+  SessionDetailsTrigger,
+  SystemMetricIndicator,
+  SystemMetricLabels,
+} from "@/lib/types/system";
 import type { SessionResourceVisibility } from "./session-resources";
 import type { WorkspaceId } from "./ids";
 
@@ -350,6 +354,9 @@ export type UserSettings = {
     show_in_topbar?: boolean;
     simplified?: boolean;
     session_visibility?: SessionResourceVisibility;
+    indicator?: SystemMetricIndicator;
+    rings?: boolean;
+    session_details_trigger?: SessionDetailsTrigger;
     /** Null or missing until the user changes them. */
     labels?: SystemMetricLabels | null;
   };
@@ -470,6 +477,9 @@ export type UserSettingsUpdatePayload = {
     show_in_topbar?: boolean;
     simplified?: boolean;
     session_visibility?: SessionResourceVisibility;
+    indicator?: SystemMetricIndicator;
+    rings?: boolean;
+    session_details_trigger?: SessionDetailsTrigger;
     /** Null or missing until the user changes them. */
     labels?: SystemMetricLabels | null;
   };

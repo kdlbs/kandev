@@ -23,8 +23,8 @@ import {
   Trend,
   UsageRing,
   usageTone,
-  useMetricLabels,
   useTrend,
+  type TrendData,
 } from "./usage-graphics";
 
 const OPEN_DELAY_MS = 150;
@@ -32,14 +32,25 @@ const CLOSE_DELAY_MS = 150;
 const OTHER_TONE = "text-sky-500";
 const TONES: Record<string, string> = { cpu_percent: CPU_TONE, memory_percent: MEMORY_TONE };
 
+export type MachineMetricsDisplay = {
+  indicator: "labels" | "icons" | "none";
+  rings: boolean;
+  labels: { cpu: string; memory: string; disk: string };
+  showHostMarker: boolean;
+};
+
+export type MachineTrends = Record<string, TrendData | undefined>;
+
 type MachineMetricsProps = {
   source: SystemMetricsSource;
   remote: boolean;
   unavailableReason: RemoteMetricsUnavailableReason | null;
   updatedAt?: string;
   metricLimit: number;
-  simplified: boolean;
+  display: MachineMetricsDisplay;
   iconSize: string;
+  testId?: string;
+  popoverTestId?: string;
 };
 
 function metricShare(metric: SystemMetricSample) {
@@ -57,34 +68,50 @@ function valueTone(metric: SystemMetricSample) {
   return usageTone(share ?? 0, "");
 }
 
-function useCustomLabels(): Record<string, string> {
-  const labels = useMetricLabels();
-  return { cpu_percent: labels.cpu, memory_percent: labels.memory, disk_percent: labels.disk };
+function BarMetricIndicator({
+  metricId,
+  label,
+  indicator,
+  iconSize,
+}: {
+  metricId: string;
+  label: string;
+  indicator: MachineMetricsDisplay["indicator"];
+  iconSize: string;
+}) {
+  if (indicator === "icons") return <MetricIcon id={metricId} className={iconSize} />;
+  if (indicator === "labels" && label)
+    return <span className="text-muted-foreground">{label}</span>;
+  return null;
 }
 
 function BarMetric({
   metric,
   label,
-  simplified,
+  indicator,
+  rings,
   iconSize,
 }: {
   metric: SystemMetricSample;
-  /** Undefined for metrics without a configurable label. */
-  label: string | undefined;
-  simplified: boolean;
+  label: string;
+  indicator: MachineMetricsDisplay["indicator"];
+  rings: boolean;
   iconSize: string;
 }) {
   const { t } = useTranslation();
-  const plain = simplified || label === undefined;
   return (
     <span
       role="img"
       className={cn("flex shrink-0 items-center gap-1 tabular-nums", valueTone(metric))}
       aria-label={`${metricLabel(t, metric.id)} ${formatMetric(metric)}`}
     >
-      {plain && <MetricIcon id={metric.id} className={iconSize} />}
-      {!plain && label && <span className="text-muted-foreground">{label}</span>}
-      {!simplified && metric.unit === "%" && (
+      <BarMetricIndicator
+        metricId={metric.id}
+        label={label}
+        indicator={indicator}
+        iconSize={iconSize}
+      />
+      {rings && metric.unit === "%" && (
         <UsageRing
           share={metricShare(metric) ?? 0}
           tone={usageTone(metricShare(metric) ?? 0, TONES[metric.id] ?? OTHER_TONE)}
@@ -112,16 +139,19 @@ function SourceIcon({ remote, iconSize }: { remote: boolean; iconSize: string })
   );
 }
 
-function useMachineTrends(source: SystemMetricsSource, remote: boolean, updatedAt?: string) {
+function useMachineTrends(
+  source: SystemMetricsSource,
+  remote: boolean,
+  updatedAt?: string,
+): MachineTrends {
   let key: string | null = null;
   if (remote) {
     // An unidentified remote environment must not borrow the host's history.
     key = machineHistoryKey(source.task_id ?? "", source.session_id ?? "", source.id);
   }
-  return {
-    cpu_percent: useTrend(key, "cpu", updatedAt),
-    memory_percent: useTrend(key, "memory", updatedAt),
-  } as Record<string, ReturnType<typeof useTrend> | undefined>;
+  const cpu = useTrend(key, "cpu", updatedAt);
+  const memory = useTrend(key, "memory", updatedAt);
+  return { cpu_percent: cpu, memory_percent: memory };
 }
 
 function MetricRow({
@@ -129,7 +159,7 @@ function MetricRow({
   trend,
 }: {
   metric: SystemMetricSample;
-  trend: ReturnType<typeof useTrend> | undefined;
+  trend: TrendData | undefined;
 }) {
   const { t } = useTranslation();
   const share = metricShare(metric);
@@ -154,10 +184,21 @@ function MetricRow({
   );
 }
 
-function MachineDetails({ source, remote, unavailableReason, updatedAt }: MachineMetricsProps) {
+function MachineDetails({
+  source,
+  remote,
+  unavailableReason,
+  updatedAt,
+  trends,
+}: {
+  source: SystemMetricsSource;
+  remote: boolean;
+  unavailableReason: RemoteMetricsUnavailableReason | null;
+  updatedAt?: string;
+  trends: MachineTrends;
+}) {
   const { t } = useTranslation();
   const locale = useDateLocale();
-  const trends = useMachineTrends(source, remote, updatedAt);
   const errors = remote ? [] : source.metrics.filter((metric) => metric.error);
   return (
     <>
@@ -191,10 +232,14 @@ function MachineDetails({ source, remote, unavailableReason, updatedAt }: Machin
   );
 }
 
-/** One control for the machine: compact readings, with trends on hover, focus or tap. */
-export function MachineMetrics(props: MachineMetricsProps) {
-  const { source, remote, metricLimit, simplified, iconSize } = props;
-  const labels = useCustomLabels();
+export type MachineMetricsViewProps = MachineMetricsProps & { trends: MachineTrends };
+
+/** Presentational machine control shared by live surfaces and the settings preview. */
+export function MachineMetricsView(props: MachineMetricsViewProps) {
+  const { source, remote, metricLimit, display, iconSize, updatedAt, trends } = props;
+  const testId = props.testId ?? "app-status-metrics";
+  const popoverTestId = props.popoverTestId ?? "machine-metrics-popover";
+  const { t } = useTranslation();
   const hover = useHoverPopover({ openDelayMs: OPEN_DELAY_MS, closeDelayMs: CLOSE_DELAY_MS });
   const byPointer = (handler: () => void) => (event: PointerEvent) => {
     if (event.pointerType !== "touch") handler();
@@ -205,24 +250,30 @@ export function MachineMetrics(props: MachineMetricsProps) {
     const touch = (event.nativeEvent as globalThis.PointerEvent).pointerType === "touch";
     hover.onOpenChange(touch ? !hover.open : true);
   };
+  const customLabels: Record<string, string> = {
+    cpu_percent: display.labels.cpu,
+    memory_percent: display.labels.memory,
+    disk_percent: display.labels.disk,
+  };
   return (
     <Popover open={hover.open} onOpenChange={hover.onOpenChange}>
       <PopoverTrigger asChild onClick={toggle}>
         <button
           type="button"
-          data-testid="app-status-metrics"
+          data-testid={testId}
           className="flex h-full max-w-[52vw] cursor-pointer items-center gap-2.5 overflow-hidden rounded-md px-1.5 text-[11px] leading-4 hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
           onPointerEnter={byPointer(hover.onTriggerEnter)}
           onPointerLeave={byPointer(hover.onTriggerLeave)}
           onBlur={hover.onTriggerLeave}
         >
-          {(remote || !simplified) && <SourceIcon remote={remote} iconSize={iconSize} />}
+          {(remote || display.showHostMarker) && <SourceIcon remote={remote} iconSize={iconSize} />}
           {source.metrics.slice(0, metricLimit).map((metric) => (
             <BarMetric
               key={metric.id}
               metric={metric}
-              label={labels[metric.id]}
-              simplified={simplified}
+              label={customLabels[metric.id] ?? metricLabel(t, metric.id)}
+              indicator={display.indicator}
+              rings={display.rings}
               iconSize={iconSize}
             />
           ))}
@@ -232,14 +283,26 @@ export function MachineMetrics(props: MachineMetricsProps) {
       <PopoverContent
         align="end"
         className="w-60 gap-1.5 p-2.5 text-xs"
-        data-testid="machine-metrics-popover"
+        data-testid={popoverTestId}
         onPointerEnter={byPointer(hover.onContentEnter)}
         onPointerLeave={byPointer(hover.onContentLeave)}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
-        <MachineDetails {...props} />
+        <MachineDetails
+          source={source}
+          remote={remote}
+          unavailableReason={props.unavailableReason}
+          updatedAt={updatedAt}
+          trends={trends}
+        />
       </PopoverContent>
     </Popover>
   );
+}
+
+/** One control for the machine: compact readings, with trends on hover, focus or tap. */
+export function MachineMetrics(props: MachineMetricsProps) {
+  const trends = useMachineTrends(props.source, props.remote, props.updatedAt);
+  return <MachineMetricsView {...props} trends={trends} />;
 }

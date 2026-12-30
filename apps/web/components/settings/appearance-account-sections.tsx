@@ -109,9 +109,17 @@ export function AppearanceAccountSections({
           showInTopbar={draft.showMetrics}
           isShowInTopbarDirty={draft.showMetrics !== saved.showMetrics}
           onShowInTopbarChange={(showMetrics) => updateDraft({ showMetrics })}
-          simplified={draft.simplifiedMetrics}
-          isSimplifiedDirty={draft.simplifiedMetrics !== saved.simplifiedMetrics}
-          onSimplifiedChange={(simplifiedMetrics) => updateDraft({ simplifiedMetrics })}
+          indicator={draft.indicator}
+          isIndicatorDirty={draft.indicator !== saved.indicator}
+          onIndicatorChange={(indicator) => updateDraft({ indicator })}
+          rings={draft.rings}
+          isRingsDirty={draft.rings !== saved.rings}
+          onRingsChange={(rings) => updateDraft({ rings })}
+          sessionDetailsTrigger={draft.sessionDetailsTrigger}
+          isSessionDetailsTriggerDirty={draft.sessionDetailsTrigger !== saved.sessionDetailsTrigger}
+          onSessionDetailsTriggerChange={(sessionDetailsTrigger) =>
+            updateDraft({ sessionDetailsTrigger })
+          }
           sessionVisibility={draft.sessionVisibility}
           isSessionVisibilityDirty={draft.sessionVisibility !== saved.sessionVisibility}
           onSessionVisibilityChange={(sessionVisibility) => updateDraft({ sessionVisibility })}

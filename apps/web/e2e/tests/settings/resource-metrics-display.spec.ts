@@ -101,41 +101,50 @@ test.describe("Resource metrics display", () => {
     });
   });
 
-  test("renders simplified metrics in the status bar", async ({ testPage, prCapture }) => {
+  test("previews and saves indicator and ring choices", async ({ testPage, prCapture }) => {
     await testPage.goto("/settings/preferences/appearance");
-    const showMetrics = testPage.getByRole("switch", {
-      name: "Show machine metrics",
-    });
-    const simplified = testPage.getByRole("switch", { name: "Compact" });
+    const showMetrics = testPage.getByRole("switch", { name: "Show machine metrics" });
     await expect(showMetrics).toBeVisible();
     await showMetrics.scrollIntoViewIfNeeded();
     await expect(showMetrics).toBeInViewport();
-    // The compact option applies only while machine metrics are shown.
     if ((await showMetrics.getAttribute("aria-checked")) !== "true") await showMetrics.click();
-    await expect(simplified).toBeVisible();
-    await expect(simplified).toBeInViewport();
+
+    const indicator = testPage.getByRole("combobox", { name: "Beside values" });
+    const rings = testPage.getByRole("switch", { name: "Rings" });
+    const preview = testPage.getByTestId("system-metrics-preview");
+    await expect(indicator).toBeVisible();
+    await expect(rings).toBeVisible();
+    await expect(preview.getByText("C").first()).toBeVisible();
+    await indicator.click();
+    await testPage.getByRole("option", { name: "Icons" }).click();
+    await expect(rings).toBeVisible();
+    if ((await rings.getAttribute("aria-checked")) === "true") await rings.click();
+    await expect(preview.getByText("C")).toHaveCount(0);
+    await expect(preview.getByTestId("system-metric-meter")).toHaveCount(0);
+    await expect(indicator).toHaveAttribute("data-settings-dirty", "true");
     if (prCapture.capturing) {
       await prCapture.screenshot("appearance-resource-metrics-options", {
-        caption: "Appearance explains resource metric display and the compact layout option",
+        caption: "Appearance previews unsaved resource indicator and ring choices",
       });
     }
-    if ((await simplified.getAttribute("aria-checked")) !== "true") await simplified.click();
 
-    await expect(simplified).toHaveAttribute("data-settings-dirty", "true");
     const floatingSave = testPage.getByTestId("settings-floating-save");
     await floatingSave.getByRole("button", { name: "Save changes" }).click();
     await expect(floatingSave).not.toBeVisible();
     await observeMetricsUnavailable(testPage);
     await testPage.reload();
-    await expect(simplified).toHaveAttribute("aria-checked", "true");
+    await expect(testPage.getByRole("combobox", { name: "Beside values" })).toHaveText("Icons");
+    await expect(testPage.getByRole("switch", { name: "Rings" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
     await expect(testPage.getByTestId("app-status-metrics").getByLabel(/^CPU /)).toBeVisible();
     expect(await metricsUnavailableWasRendered(testPage)).toBe(false);
 
     await testPage.goto("/");
-
     const metrics = testPage.getByTestId("app-status-metrics");
     await expect(metrics.getByLabel(/^CPU /)).toBeVisible();
-    await expect(metrics.getByLabel("Host metrics")).toHaveCount(0);
+    await expect(metrics.getByLabel("Host metrics")).toBeVisible();
     await expect(metrics.getByTestId("system-metric-meter")).toHaveCount(0);
   });
 });

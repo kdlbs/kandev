@@ -1826,5 +1826,19 @@
   "resourceLabelsNote": "Ţēxţ ƀēśĩďē ēàćĥ ŕĩńĝ ĩń ţĥē ćōḿƥōśēŕ, ţōƥ ƀàŕ àńď śţàţũś ƀàŕ. Ĺēàvē ēḿƥţŷ ţō śĥōŵ ōńĺŷ ţĥē ŕĩńĝ.",
   "resourceLabelCpu": "ĆƤŨ",
   "resourceLabelMemory": "Ḿēḿōŕŷ",
-  "resourceLabelDisk": "Ďĩśķ"
+  "resourceLabelDisk": "Ďĩśķ",
+  "resourcePreview": "Ƥŕēvĩēŵ",
+  "resourcePreviewComposer": "Ćōḿƥōśēŕ",
+  "resourcePreviewBar": "Śţàţũś ƀàŕ",
+  "resourceIndicator": "Ɓēśĩďē vàĺũēś",
+  "resourceIndicatorNote": "Àƥƥĺĩēś ţō śēśśĩōń ḿēţēŕś, ţĥē ţōƥ ƀàŕ àńď ţĥē śţàţũś ƀàŕ.",
+  "resourceIndicatorLabels": "Ĺàƀēĺś",
+  "resourceIndicatorIcons": "Ĩćōńś",
+  "resourceIndicatorNone": "Ńōţĥĩńĝ",
+  "resourceRings": "Ŕĩńĝś",
+  "resourceRingsNote": "Ďŕàŵ à ŕĩńĝ ƀēśĩďē ēàćĥ ŕēàďĩńĝ ţĥàţ ĥàś à ćàƥàćĩţŷ.",
+  "resourceOpenDetails": "Ōƥēń ďēţàĩĺś",
+  "resourceOpenDetailsNote": "Śēśśĩōń ŕēśōũŕćē ďēţàĩĺś ōƥēń ōń ćĺĩćķ, ōŕ àĺśō ŵĥēń ŷōũ ĥōvēŕ.",
+  "resourceOpenDetailsClick": "Ōń ćĺĩćķ",
+  "resourceOpenDetailsHover": "Ōń ĥōvēŕ ōŕ ćĺĩćķ"
 }

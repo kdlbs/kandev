@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SystemMetricsGlobalSettings } from "@/lib/types/system";
 import { SettingsSaveProvider } from "./settings-save-provider";
@@ -23,63 +23,74 @@ afterEach(() => {
   updateSystemMetricsSettingsMock.mockReset();
 });
 
-describe("SystemMetricsSettingsCard", () => {
-  it("explains the simplified metrics choice", () => {
-    const onSimplifiedChange = vi.fn();
-    render(
-      <SettingsSaveProvider>
-        <SystemMetricsSettingsCard
-          showInTopbar
-          onShowInTopbarChange={vi.fn()}
-          simplified={false}
-          isSimplifiedDirty
-          onSimplifiedChange={onSimplifiedChange}
-          sessionVisibility="active"
-          onSessionVisibilityChange={vi.fn()}
-          labels={{ cpu: "C", memory: "M", disk: "D" }}
-          onLabelsChange={vi.fn()}
-        />
-      </SettingsSaveProvider>,
-    );
+function renderCard(overrides: Partial<Parameters<typeof SystemMetricsSettingsCard>[0]> = {}) {
+  return render(
+    <SettingsSaveProvider>
+      <SystemMetricsSettingsCard
+        showInTopbar
+        onShowInTopbarChange={vi.fn()}
+        indicator="labels"
+        onIndicatorChange={vi.fn()}
+        rings
+        onRingsChange={vi.fn()}
+        sessionDetailsTrigger="click"
+        onSessionDetailsTriggerChange={vi.fn()}
+        sessionVisibility="active"
+        onSessionVisibilityChange={vi.fn()}
+        labels={{ cpu: "C", memory: "M", disk: "D" }}
+        onLabelsChange={vi.fn()}
+        {...overrides}
+      />
+    </SettingsSaveProvider>,
+  );
+}
 
-    const simplified = screen.getByRole("switch", { name: "Compact" });
-    const settingsRoot = screen.getByTestId("system-metrics-settings-card");
-    expect(simplified.getAttribute(DIRTY_ATTRIBUTE)).toBe("true");
-    expect(settingsRoot.getAttribute(DIRTY_ATTRIBUTE)).toBe("true");
-    expect(simplified.closest('[data-settings-row="true"]')).toBeTruthy();
+describe("SystemMetricsSettingsCard", () => {
+  it("previews unsaved indicator and ring choices from the live components", () => {
+    renderCard();
+
+    const preview = screen.getByTestId("system-metrics-preview");
+    expect(within(preview).getAllByText("C").length).toBeGreaterThan(0);
+    expect(within(preview).getAllByText("M").length).toBeGreaterThan(0);
+    expect(within(preview).getAllByTestId("system-metric-meter").length).toBeGreaterThan(0);
     expect(
       screen.getByTestId("metric-label-cpu").closest('[data-settings-row="true"]'),
     ).toBeTruthy();
-    expect(
-      screen
-        .getByRole("combobox", { name: "Session resources" })
-        .closest('[data-settings-row="true"]'),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("Only icons and values, without rings, labels and the host marker."),
-    ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
 
-    fireEvent.click(simplified);
-    expect(onSimplifiedChange).toHaveBeenCalledWith(true);
+    const onRingsChange = vi.fn();
+    cleanup();
+    renderCard({ indicator: "icons", isIndicatorDirty: true, rings: false, onRingsChange });
+
+    const iconsPreview = screen.getByTestId("system-metrics-preview");
+    expect(within(iconsPreview).queryByText("C")).toBeNull();
+    expect(within(iconsPreview).queryAllByTestId("system-metric-meter")).toHaveLength(0);
+    expect(screen.queryByTestId("metric-label-cpu")).toBeNull();
+    const settingsRoot = screen.getByTestId("system-metrics-settings-card");
+    expect(settingsRoot.getAttribute(DIRTY_ATTRIBUTE)).toBe("true");
+    expect(
+      screen.getByRole("combobox", { name: "Beside values" }).getAttribute(DIRTY_ATTRIBUTE),
+    ).toBe("true");
+
+    const rings = screen.getByRole("switch", { name: "Rings" });
+    expect(rings.getAttribute("data-state")).toBe("unchecked");
+    fireEvent.click(rings);
+    expect(onRingsChange).toHaveBeenCalledWith(true);
+  });
+
+  it("offers click and hover details opening on a SettingsRow", () => {
+    const onSessionDetailsTriggerChange = vi.fn();
+    renderCard({ sessionDetailsTrigger: "hover", onSessionDetailsTriggerChange });
+
+    const trigger = screen.getByRole("combobox", { name: "Open details" });
+    expect(trigger.closest('[data-settings-row="true"]')).toBeTruthy();
+    expect(trigger.textContent).toContain("On hover or click");
+    expect(screen.getByRole("combobox", { name: "Session resources" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 
   it("keeps metric changes local until Save changes is pressed", async () => {
     updateSystemMetricsSettingsMock.mockImplementation(async (next) => ({ settings: next }));
-    render(
-      <SettingsSaveProvider>
-        <SystemMetricsSettingsCard
-          showInTopbar
-          onShowInTopbarChange={vi.fn()}
-          simplified={false}
-          onSimplifiedChange={vi.fn()}
-          sessionVisibility="active"
-          onSessionVisibilityChange={vi.fn()}
-          labels={{ cpu: "C", memory: "M", disk: "D" }}
-          onLabelsChange={vi.fn()}
-        />
-      </SettingsSaveProvider>,
-    );
+    renderCard();
 
     const cpuMetric = await screen.findByRole("checkbox", { name: "CPU %" });
     expect(screen.getByRole("checkbox", { name: "System load (1 min)" })).toBeTruthy();

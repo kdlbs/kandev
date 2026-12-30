@@ -1,4 +1,8 @@
-import type { SystemMetricLabels } from "@/lib/types/system";
+import type {
+  SessionDetailsTrigger,
+  SystemMetricIndicator,
+  SystemMetricLabels,
+} from "@/lib/types/system";
 import type { SessionResourceVisibility } from "@/lib/types/session-resources";
 import type { SidebarWorkspaceStateApi } from "@/lib/types/http-user-settings";
 import type {
@@ -551,6 +555,12 @@ export type UserSettingsState = {
     sessionVisibility?: SessionResourceVisibility;
     /** Missing means the default labels. */
     labels?: SystemMetricLabels;
+    /** Missing resolves from simplified (icons for legacy Compact). */
+    indicator?: SystemMetricIndicator;
+    /** Missing resolves from simplified (off for legacy Compact). */
+    rings?: boolean;
+    /** Missing means click. */
+    sessionDetailsTrigger?: SessionDetailsTrigger;
   };
   appStatusBarEnabled: boolean;
   sidebarFastActionsEnabled: boolean;

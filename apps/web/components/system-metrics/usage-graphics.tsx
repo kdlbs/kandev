@@ -1,10 +1,12 @@
 "use client";
 
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { DEFAULT_METRIC_LABELS } from "@/lib/system-metric-labels";
+import { resolveMetricDisplay } from "@/lib/system-metric-display";
 import { getMetricsHistory } from "@/lib/system-metric-history";
+import type { SystemMetricIndicator } from "@/lib/types/system";
 import { cn } from "@/lib/utils";
 import { strictTimestampMs } from "@/lib/utils/strict-timestamp";
+import { MetricIcon } from "./metric-icon";
 
 const RADIUS = 5;
 const LENGTH = 2 * Math.PI * RADIUS;
@@ -14,13 +16,29 @@ const TREND_BUCKETS = 120;
 export const CPU_TONE = "text-emerald-500";
 export const MEMORY_TONE = "text-violet-500";
 
-type TrendPoint = { time: number; value: number | null };
-type TrendData = { points: TrendPoint[]; end: number };
+export type TrendPoint = { time: number; value: number | null };
+export type TrendData = { points: TrendPoint[]; end: number };
 
-export function useMetricLabels() {
-  return (
-    useAppStore((state) => state.userSettings.systemMetricsDisplay.labels) ?? DEFAULT_METRIC_LABELS
-  );
+export function useMetricDisplay() {
+  const display = useAppStore((state) => state.userSettings.systemMetricsDisplay);
+  return resolveMetricDisplay(display);
+}
+
+/** Draws the chosen label, icon or nothing for one metric reading. */
+export function MetricIndicatorGlyph({
+  id,
+  label,
+  indicator,
+  iconClassName,
+}: {
+  id: string;
+  label: string;
+  indicator: SystemMetricIndicator;
+  iconClassName: string;
+}) {
+  if (indicator === "none") return null;
+  if (indicator === "icons") return <MetricIcon id={id} className={iconClassName} />;
+  return label ? <span className="min-w-0 truncate text-muted-foreground">{label}</span> : null;
 }
 
 /** `share` is 0 to 1. High use replaces the metric's own color. */

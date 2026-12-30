@@ -107,11 +107,13 @@ func mapUserSettingsPreferenceState(settings userdto.UserSettingsDTO) map[string
 		"messageTimeDisplay":                usermodels.NormalizeMessageTimeDisplay(settings.MessageTimeDisplay),
 		"agentTabCloseBehavior":             usermodels.NormalizeAgentTabCloseBehavior(settings.AgentTabCloseBehavior),
 		"systemMetricsDisplay": map[string]any{
-			"showInTopbar": settings.SystemMetricsDisplay.ShowInTopbar,
-			"simplified":   settings.SystemMetricsDisplay.Simplified,
-
-			"sessionVisibility": sessionVisibility(settings.SystemMetricsDisplay.SessionVisibility),
-			"labels":            settings.SystemMetricsDisplay.Labels,
+			"showInTopbar":          settings.SystemMetricsDisplay.ShowInTopbar,
+			"simplified":            settings.SystemMetricsDisplay.Simplified,
+			"indicator":             settings.SystemMetricsDisplay.EffectiveIndicator(),
+			"rings":                 settings.SystemMetricsDisplay.EffectiveRings(),
+			"sessionDetailsTrigger": settings.SystemMetricsDisplay.EffectiveSessionDetailsTrigger(),
+			"sessionVisibility":     sessionVisibility(settings.SystemMetricsDisplay.SessionVisibility),
+			"labels":                settings.SystemMetricsDisplay.Labels,
 		},
 		"appStatusBarEnabled":               settings.AppStatusBarEnabled,
 		"sidebarFastActionsEnabled":         settings.SidebarFastActionsEnabled,

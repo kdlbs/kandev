@@ -1848,5 +1848,19 @@
   "resourceLabelsNote": "Texte près de chaque anneau dans la zone de saisie, la barre supérieure et la barre d’état. Laissez vide pour n’afficher que l’anneau.",
   "resourceLabelCpu": "CPU",
   "resourceLabelMemory": "Mémoire",
-  "resourceLabelDisk": "Disque"
+  "resourceLabelDisk": "Disque",
+  "resourcePreview": "Aperçu",
+  "resourcePreviewComposer": "Zone de saisie",
+  "resourcePreviewBar": "Barre d’état",
+  "resourceIndicator": "À côté des valeurs",
+  "resourceIndicatorNote": "S’applique aux compteurs de session, à la barre supérieure et à la barre d’état.",
+  "resourceIndicatorLabels": "Libellés",
+  "resourceIndicatorIcons": "Icônes",
+  "resourceIndicatorNone": "Aucun",
+  "resourceRings": "Anneaux",
+  "resourceRingsNote": "Affiche un anneau près de chaque valeur disposant d’une capacité.",
+  "resourceOpenDetails": "Ouvrir les détails",
+  "resourceOpenDetailsNote": "Les détails des ressources de session s’ouvrent au clic ou aussi au survol.",
+  "resourceOpenDetailsClick": "Au clic",
+  "resourceOpenDetailsHover": "Au survol ou au clic"
 }

@@ -210,35 +210,40 @@ test.describe("Mobile resource metrics display", () => {
     await assertNoDocumentHorizontalOverflow(testPage);
   });
 
-  test("renders simplified metrics in the Status drawer", async ({ testPage, prCapture }) => {
+  test("renders chosen icons and rings in the Status drawer", async ({ testPage, prCapture }) => {
     await testPage.goto("/settings");
     await testPage.getByTestId("settings-index").getByRole("link", { name: "Appearance" }).click();
 
-    const showMetrics = testPage.getByRole("switch", {
-      name: "Show machine metrics",
-    });
-    const simplified = testPage.getByRole("switch", { name: "Compact" });
+    const showMetrics = testPage.getByRole("switch", { name: "Show machine metrics" });
     await expect(showMetrics).toBeVisible();
     await showMetrics.scrollIntoViewIfNeeded();
     await expect(showMetrics).toBeInViewport();
-    // The compact option applies only while machine metrics are shown.
     if ((await showMetrics.getAttribute("aria-checked")) !== "true") await showMetrics.click();
-    await expect(simplified).toBeVisible();
-    await simplified.scrollIntoViewIfNeeded();
-    await expect(simplified).toBeInViewport();
+    const indicator = testPage.getByRole("combobox", { name: "Beside values" });
+    const rings = testPage.getByRole("switch", { name: "Rings" });
+    await expect(indicator).toBeVisible();
+    await indicator.scrollIntoViewIfNeeded();
+    await expect(indicator).toBeInViewport();
     if (prCapture.capturing) {
       await prCapture.screenshot("appearance-resource-metrics-options-mobile", {
         caption: "Appearance resource metrics controls remain readable on phone",
       });
     }
-    if ((await simplified.getAttribute("aria-checked")) !== "true") await simplified.click();
+    await indicator.tap();
+    await testPage.getByRole("option", { name: "Icons" }).tap();
+    await expect(rings).toBeVisible();
+    if ((await rings.getAttribute("aria-checked")) === "true") await rings.tap();
+    await expect(indicator).toHaveAttribute("data-settings-dirty", "true");
 
-    await expect(simplified).toHaveAttribute("data-settings-dirty", "true");
     const floatingSave = testPage.getByTestId("settings-floating-save");
     await floatingSave.getByRole("button", { name: "Save changes" }).click();
     await expect(floatingSave).not.toBeVisible();
     await testPage.reload();
-    await expect(simplified).toHaveAttribute("aria-checked", "true");
+    await expect(testPage.getByRole("combobox", { name: "Beside values" })).toHaveText("Icons");
+    await expect(testPage.getByRole("switch", { name: "Rings" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
 
     await observeMetricsUnavailable(testPage);
     await testPage.goto("/");
@@ -249,7 +254,7 @@ test.describe("Mobile resource metrics display", () => {
     const metrics = drawer.getByTestId("app-status-metrics");
     await expect(metrics.getByLabel(/^CPU /)).toBeVisible();
     expect(await metricsUnavailableWasRendered(testPage)).toBe(false);
-    await expect(metrics.getByLabel("Host metrics")).toHaveCount(0);
+    await expect(metrics.getByLabel("Host metrics")).toBeVisible();
     await expect(metrics.getByTestId("system-metric-meter")).toHaveCount(0);
 
     const metricsRow = drawer.locator('[data-status-item-id="builtin:metrics"]');

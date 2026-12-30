@@ -373,6 +373,15 @@ func TestMapUserSettingsStateIncludesSystemMetricsDisplayPreference(t *testing.T
 	if simplified, ok := got["simplified"].(bool); !ok || !simplified {
 		t.Fatalf("simplified = %#v, want true", got["simplified"])
 	}
+	if indicator, ok := got["indicator"].(string); !ok || indicator != usermodels.SystemMetricsIndicatorIcons {
+		t.Fatalf("indicator = %#v, want icons", got["indicator"])
+	}
+	if rings, ok := got["rings"].(bool); !ok || rings {
+		t.Fatalf("rings = %#v, want false", got["rings"])
+	}
+	if trigger, ok := got["sessionDetailsTrigger"].(string); !ok || trigger != usermodels.SessionDetailsTriggerClick {
+		t.Fatalf("sessionDetailsTrigger = %#v, want click", got["sessionDetailsTrigger"])
+	}
 }
 
 // TestMapUserSettingsStateIncludesPromptSuggestions verifies boot state carries the prompt suggestion flag.

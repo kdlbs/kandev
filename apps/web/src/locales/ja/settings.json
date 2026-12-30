@@ -1826,5 +1826,19 @@
   "resourceLabelsNote": "入力欄、トップバー、ステータスバーの各リングの横に表示する文字です。空欄にするとリングだけを表示します。",
   "resourceLabelCpu": "CPU",
   "resourceLabelMemory": "メモリ",
-  "resourceLabelDisk": "ディスク"
+  "resourceLabelDisk": "ディスク",
+  "resourcePreview": "プレビュー",
+  "resourcePreviewComposer": "入力欄",
+  "resourcePreviewBar": "ステータスバー",
+  "resourceIndicator": "値の横",
+  "resourceIndicatorNote": "セッションメーター、トップバー、ステータスバーに適用されます。",
+  "resourceIndicatorLabels": "ラベル",
+  "resourceIndicatorIcons": "アイコン",
+  "resourceIndicatorNone": "なし",
+  "resourceRings": "リング",
+  "resourceRingsNote": "容量がある各値の横にリングを描画します。",
+  "resourceOpenDetails": "詳細を開く",
+  "resourceOpenDetailsNote": "セッションリソースの詳細はクリックで開き、ホバーでも開くようにできます。",
+  "resourceOpenDetailsClick": "クリック時",
+  "resourceOpenDetailsHover": "ホバー時またはクリック時"
 }

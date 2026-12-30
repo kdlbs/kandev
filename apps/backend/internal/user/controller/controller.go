@@ -200,11 +200,13 @@ func systemMetricsDisplayPatch(patch *dto.SystemMetricsDisplaySettingsPatch) *se
 		return nil
 	}
 	return &service.SystemMetricsDisplaySettingsPatch{
-		ShowInTopbar: patch.ShowInTopbar,
-		Simplified:   patch.Simplified,
-
-		SessionVisibility: patch.SessionVisibility,
-		Labels:            patch.Labels,
+		ShowInTopbar:          patch.ShowInTopbar,
+		Simplified:            patch.Simplified,
+		SessionVisibility:     patch.SessionVisibility,
+		Labels:                patch.Labels,
+		Indicator:             patch.Indicator,
+		Rings:                 patch.Rings,
+		SessionDetailsTrigger: patch.SessionDetailsTrigger,
 	}
 }
 
