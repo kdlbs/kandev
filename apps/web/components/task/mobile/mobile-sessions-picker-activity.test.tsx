@@ -47,6 +47,7 @@ vi.mock("@/components/state-provider", () => ({
       activeModel: { bySessionId: mocks.activeModelsById },
       sessionModels: { bySessionId: mocks.sessionModelsById },
       repositories: { itemsByWorkspaceId: mocks.repositoriesByWorkspaceId },
+      agentSubscriptions: { byTaskId: {} },
       messages: { bySession: mocks.messagesBySession },
       turns: { bySession: mocks.turnsBySession },
       executors: { items: [] },
