@@ -66,6 +66,7 @@ type CredentialLease struct {
 
 type BrokerCredentialRequest struct {
 	ScratchCLI       bool
+	AccountScope     bool
 	Lease            string
 	TaskID           string
 	SessionID        string
@@ -83,6 +84,7 @@ type BrokerCredentialRequest struct {
 // capability; it deliberately has no lease field.
 type CredentialLeaseReissueRequest struct {
 	ScratchCLI       bool
+	AccountScope     bool
 	Capability       string
 	TaskID           string
 	SessionID        string
@@ -163,12 +165,12 @@ func (b *CredentialBroker) Resolve(ctx context.Context, req BrokerCredentialRequ
 		return nil, ErrGitHubNotConfigured
 	}
 	path := req.Path
-	if !req.ScratchCLI && strings.TrimSpace(path) == "" {
+	if !req.ScratchCLI && !req.AccountScope && strings.TrimSpace(path) == "" {
 		path = githubCredentialPath(req.Owner, req.Repo)
 	}
 	credential, err := b.broker.Redeem(ctx, gitcredentials.Redemption{
-		ScratchCLI: req.ScratchCLI,
-		Lease:      req.Lease, TaskID: req.TaskID, SessionID: req.SessionID, RepositoryID: req.RepositoryID,
+		ScratchCLI: req.ScratchCLI, AccountScope: req.AccountScope,
+		Lease: req.Lease, TaskID: req.TaskID, SessionID: req.SessionID, RepositoryID: req.RepositoryID,
 		Scheme: req.Protocol, Host: req.Host, Path: path, IdentityProviderID: req.ProviderID, ParentProviderID: req.ParentProviderID,
 	})
 	if err != nil {
@@ -185,11 +187,11 @@ func (b *CredentialBroker) Reissue(ctx context.Context, req CredentialLeaseReiss
 		return nil, ErrGitHubNotConfigured
 	}
 	path := req.Path
-	if !req.ScratchCLI && strings.TrimSpace(path) == "" {
+	if !req.ScratchCLI && !req.AccountScope && strings.TrimSpace(path) == "" {
 		path = githubCredentialPath(req.Owner, req.Repo)
 	}
 	lease, err := b.broker.Reissue(ctx, gitcredentials.ReissueRequest{
-		ScratchCLI: req.ScratchCLI,
+		ScratchCLI: req.ScratchCLI, AccountScope: req.AccountScope,
 		Capability: req.Capability, TaskID: req.TaskID, SessionID: req.SessionID,
 		RepositoryID: req.RepositoryID, Scheme: req.Protocol, Host: req.Host, Path: path,
 		IdentityProviderID: req.ProviderID, ParentProviderID: req.ParentProviderID,
@@ -263,7 +265,7 @@ func (p *gitHubCredentialProvider) Binding(ctx context.Context, scope gitcredent
 	if !githubCredentialHostMatches(scope.Host, connection.GitHubHost) {
 		return "", fmt.Errorf("%w: host does not match the active workspace connection", ErrCredentialScopeDenied)
 	}
-	if scope.ScratchCLI && (connection.CredentialGeneration != scope.Generation ||
+	if scope.RepositoryFree() && (connection.CredentialGeneration != scope.Generation ||
 		(connection.Source != ConnectionSourcePAT && connection.Source != ConnectionSourceGHCLI)) {
 		return "", ErrCredentialLeaseRevoked
 	}
@@ -318,7 +320,7 @@ func (p *gitHubCredentialProvider) Resolve(ctx context.Context, scope gitcredent
 		return gitcredentials.Credential{}, ErrGitHubNotConfigured
 	}
 	req := ResolveCredentialRequest{WorkspaceID: scope.WorkspaceID, Purpose: CredentialPurposeGitTransport}
-	if scope.ScratchCLI {
+	if scope.RepositoryFree() {
 		req.ScratchGeneration = scope.Generation
 	} else {
 		owner, repo, err := githubOwnerRepo(scope.Path)

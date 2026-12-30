@@ -260,22 +260,8 @@ func (a *githubBrokerScopeAuthorizer) AuthorizeGitCredential(ctx context.Context
 	if err := a.authorizeTaskSession(ctx, scope.WorkspaceID, scope.TaskID, scope.SessionID); err != nil {
 		return err
 	}
-	if scope.ScratchCLI {
-		authority, ok := a.provider.(interface {
-			AuthorizeScratchCLI(context.Context, string, string, int64) error
-		})
-		if !ok || scope.ProviderID != gitCredentialGitHubProviderID {
-			return gitcredentials.ErrScopeDenied
-		}
-		session, err := a.repo.GetTaskSession(ctx, scope.SessionID)
-		if err != nil || session == nil || session.ExecutorID != scope.ExecutorID || session.ExecutorActorUserID != scope.ActorID || session.RepositoryID != "" {
-			return gitcredentials.ErrScopeDenied
-		}
-		repositories, err := a.repo.ListTaskRepositories(ctx, scope.TaskID)
-		if err != nil || len(repositories) != 0 {
-			return gitcredentials.ErrScopeDenied
-		}
-		return authority.AuthorizeScratchCLI(ctx, scope.WorkspaceID, scope.ActorID, scope.Generation)
+	if scope.RepositoryFree() {
+		return a.authorizeWorkspaceAccount(ctx, scope)
 	}
 	if _, err := a.authorizeTaskRepository(ctx, scope.TaskID, scope.RepositoryID); err != nil {
 		return err
@@ -309,6 +295,39 @@ func (a *githubBrokerScopeAuthorizer) AuthorizeGitCredential(ctx context.Context
 		return fmt.Errorf("repository identity does not match lease scope")
 	}
 	return a.authorizeLegacyGitHubRepositoryIdentity(ctx, scope)
+}
+
+// authorizeWorkspaceAccount covers both repository-free grants. Only the
+// scratch grant also requires that the task has no repository.
+func (a *githubBrokerScopeAuthorizer) authorizeWorkspaceAccount(ctx context.Context, scope gitcredentials.Scope) error {
+	authority, ok := a.provider.(interface {
+		AuthorizeScratchCLI(context.Context, string, string, int64) error
+	})
+	if !ok || scope.ProviderID != gitCredentialGitHubProviderID {
+		return gitcredentials.ErrScopeDenied
+	}
+	session, err := a.repo.GetTaskSession(ctx, scope.SessionID)
+	if err != nil || session == nil || session.ExecutorID != scope.ExecutorID || session.ExecutorActorUserID != scope.ActorID {
+		return gitcredentials.ErrScopeDenied
+	}
+	if scope.ScratchCLI {
+		if err := a.requireScratchInventory(ctx, session); err != nil {
+			return err
+		}
+	}
+	return authority.AuthorizeScratchCLI(ctx, scope.WorkspaceID, scope.ActorID, scope.Generation)
+}
+
+// requireScratchInventory keeps the scratch grant away from repository tasks.
+func (a *githubBrokerScopeAuthorizer) requireScratchInventory(ctx context.Context, session *taskmodels.TaskSession) error {
+	if session.RepositoryID != "" {
+		return gitcredentials.ErrScopeDenied
+	}
+	repositories, err := a.repo.ListTaskRepositories(ctx, session.TaskID)
+	if err != nil || len(repositories) != 0 {
+		return gitcredentials.ErrScopeDenied
+	}
+	return nil
 }
 
 func gitCredentialScopeOwnerRepo(path string) (string, string, error) {
