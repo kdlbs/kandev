@@ -101,6 +101,10 @@ func (s *Service) SaveSettings(ctx context.Context, settings GlobalSettings) (Gl
 	if !saved.CollectExecution {
 		s.publish(ctx, saved, version)
 	}
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
 	return saved, nil
 }
 

@@ -451,7 +451,7 @@
   "makeTheSelectedSplit40Pixels2": "使所選拆分區域加寬 40 像素。",
   "makeTheSelectedSplit40Pixels3": "使所選拆分區域縮短 40 像素。",
   "makeTheSelectedSplit40Pixels4": "使所選拆分區域增高 40 像素。",
-  "makesAgentctlValuesAvailableToPlugins": "為狀態欄、任務環境面板和外掛程式收集所有遠端環境的機器指標。工作階段用量無需開啓即可使用。",
+  "makesAgentctlValuesAvailableToPlugins": "為狀態欄、任務環境面板和外掛程式收集所有遠端環境的機器指標。工作階段儀表與任務管理員分開運作。",
   "manageApiKeysAndCredentialsSecrets": "密鑰在靜態存儲時會加密。儲存密鑰只會存儲它，不會將其新增到工作階段環境。要使用密鑰，請將其綁定到代理程式設定檔、執行器設定檔或儲存庫環境。",
   "globalScope": "全局",
   "modelWithValue": "模型：{{model}}",

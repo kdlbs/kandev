@@ -448,7 +448,7 @@
   "makeTheSelectedSplit40Pixels2": "Make the selected split 40 pixels wider.",
   "makeTheSelectedSplit40Pixels3": "Make the selected split 40 pixels shorter.",
   "makeTheSelectedSplit40Pixels4": "Make the selected split 40 pixels taller.",
-  "makesAgentctlValuesAvailableToPlugins": "Collects machine readings from all remote environments for the status bar, task environment panel and plugins. Session usage works without it.",
+  "makesAgentctlValuesAvailableToPlugins": "Collects machine readings from all remote environments for the status bar, task environment panel and plugins. Session meters and Task Manager work separately.",
   "manageApiKeysAndCredentialsSecrets": "Secrets are encrypted at rest. Saving a secret stores it but does not add it to a session environment. Bind it in an agent profile, executor profile, or repository environment to make it available.",
   "globalScope": "Global",
   "modelWithValue": "Model: {{model}}",

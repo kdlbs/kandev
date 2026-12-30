@@ -2,7 +2,7 @@
 id: "08-resource-access"
 specification_version: 1
 title: "Document and exercise resource access across devices"
-status: pending
+status: done
 wave: 6
 depends_on: ["01-attribution", "02-subscriptions", "03-history", "04-composer", "05-monitor", "06-manager", "07-shortcuts"]
 finishes_after: []
@@ -263,4 +263,19 @@ sequential
 
 ## Results
 
-Pending.
+2026-12-30: Updated the Resource metrics section of `docs/public/operations.md` to match the localized Appearance controls and behavior: unsaved live preview, indicator/labels/rings/open-details choices, When active/Always/Off thresholds, cooldown, unavailable counters, independent background job controls, and instance-wide **Sample remote environments** scope for status, task environment panel, plugins and other existing consumers. Documented that the default-off machine toggle leaves authorized focused remote meters available, Session resources Off stops focused demand sampling for that viewer without changing background collection, and the explicit Task Manager opens with scoped data even with both off, releases demand on close and never changes saved settings. Also documented background collection, per-user **Collect all running sessions** and its union across users, 15-minute in-memory history, privacy, authorization, disconnect/replacement clearing and concurrent viewers. Aligned the **Sample remote environments** description in all nine settings locales.
+
+Added desktop and tablet journeys in `apps/web/e2e/tests/task/session-resources.spec.ts` and phone journeys in `apps/web/e2e/tests/task/mobile-session-resources.spec.ts`: preview reacts to unsaved choices, save and reload persist indicator/rings/collect-all, Task Manager opens from the status popover and native shortcut with Tasks/Processes/Performance navigation, collapsed search and no global environment selector, tablet width stays overflow-free, passive display Off plus remote collection off still opens scoped Task Manager and leaves both saved settings unchanged, and phone Status offers Task Manager without overflow. Fixed the duplicate Task Manager dialog close button, existing exact-text/display setup regressions in `resource-metrics-display.spec.ts`, and made metrics settings saves wake the background host loop so a shorter sampling interval applies immediately.
+
+Verification (`KANDEV_*` unset; explicit `E2E_PORT_OFFSET` avoided shared-machine port clashes):
+- `cd apps/backend && go test ./internal/system/metrics -count=1` passed.
+- `cd apps/web && pnpm exec vitest run components/system-metrics/task-manager.test.tsx components/settings/system-metrics-settings-card.test.tsx` passed (9 tests).
+- `cd apps/web && pnpm typecheck`, `pnpm i18n:check` and changed-file Oxlint (including e2e sleep guard) passed.
+- `python3 scripts/lint-spec-files.py --all` passed.
+- `E2E_PORT_OFFSET=16 pnpm --dir apps/web e2e:raw --project=chromium tests/task/session-resources.spec.ts` passed (4 tests).
+- `E2E_PORT_OFFSET=17 pnpm --dir apps/web e2e:raw --project=mobile-chrome tests/task/mobile-session-resources.spec.ts` passed (2 tests).
+- `E2E_PORT_OFFSET=22 pnpm --dir apps/web e2e:raw --project=chromium tests/settings/resource-metrics-display.spec.ts` passed (3 tests).
+- `E2E_PORT_OFFSET=21 pnpm --dir apps/web e2e:raw --project=mobile-chrome tests/settings/mobile-resource-metrics-display.spec.ts` passed (3 tests).
+- `E2E_PORT_OFFSET=25 pnpm --dir apps/web e2e:raw --project=chromium tests/task/remote-03-metrics.spec.ts` passed (controlled host/remote machine facts, stale/disabled/ambiguous placeholders and scoped facts).
+
+Limits: browser journeys cover local tasks plus the existing controlled remote fixture for machine facts/stale/disabled/ambiguous states; multi-viewer lease sharing, delayed same-task replies and policy union are covered by focused Go and Web unit tests rather than a separate browser multi-context run. Light/dark screenshot capture for every named surface was not added.

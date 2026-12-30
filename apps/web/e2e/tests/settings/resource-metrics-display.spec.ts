@@ -50,6 +50,10 @@ test.describe("Resource metrics display", () => {
 
   test("draws host CPU and memory trends from real samples", async ({ testPage, apiClient }) => {
     test.setTimeout(45_000);
+    const displayUpdate = await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
+      system_metrics_display: { show_in_topbar: true, simplified: false },
+    });
+    expect(displayUpdate.ok).toBe(true);
     const update = await apiClient.rawRequest("PATCH", "/api/v1/system/metrics/settings", {
       ...globalMetricsBaseline,
       metrics: ["cpu_percent", "memory_percent"],
@@ -114,12 +118,12 @@ test.describe("Resource metrics display", () => {
     const preview = testPage.getByTestId("system-metrics-preview");
     await expect(indicator).toBeVisible();
     await expect(rings).toBeVisible();
-    await expect(preview.getByText("C").first()).toBeVisible();
+    await expect(preview.getByText("C", { exact: true }).first()).toBeVisible();
     await indicator.click();
     await testPage.getByRole("option", { name: "Icons" }).click();
     await expect(rings).toBeVisible();
     if ((await rings.getAttribute("aria-checked")) === "true") await rings.click();
-    await expect(preview.getByText("C")).toHaveCount(0);
+    await expect(preview.getByText("C", { exact: true })).toHaveCount(0);
     await expect(preview.getByTestId("system-metric-meter")).toHaveCount(0);
     await expect(indicator).toHaveAttribute("data-settings-dirty", "true");
     if (prCapture.capturing) {

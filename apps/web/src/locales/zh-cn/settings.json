@@ -451,7 +451,7 @@
   "makeTheSelectedSplit40Pixels2": "使所选拆分区域加宽 40 像素。",
   "makeTheSelectedSplit40Pixels3": "使所选拆分区域缩短 40 像素。",
   "makeTheSelectedSplit40Pixels4": "使所选拆分区域增高 40 像素。",
-  "makesAgentctlValuesAvailableToPlugins": "为状态栏、任务环境面板和插件收集所有远程环境的机器指标。会话用量无需开启即可使用。",
+  "makesAgentctlValuesAvailableToPlugins": "为状态栏、任务环境面板和插件收集所有远程环境的机器指标。会话仪表和任务管理器单独工作。",
   "manageApiKeysAndCredentialsSecrets": "密钥在静态存储时会加密。保存密钥只会存储它，不会将其添加到会话环境。要使用密钥，请将其绑定到智能体配置、执行器配置或仓库环境。",
   "globalScope": "全局",
   "modelWithValue": "模型：{{model}}",

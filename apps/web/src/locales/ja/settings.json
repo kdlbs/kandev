@@ -448,7 +448,7 @@
   "makeTheSelectedSplit40Pixels2": "選択した split を 40 ピクセル広くする。",
   "makeTheSelectedSplit40Pixels3": "選択した split を 40 ピクセル低くする。",
   "makeTheSelectedSplit40Pixels4": "選択した split を 40 ピクセル高くする。",
-  "makesAgentctlValuesAvailableToPlugins": "ステータスバー、タスク環境パネル、プラグイン向けに、すべてのリモート環境のマシン指標を収集します。セッションの使用量はこの設定なしで利用できます。",
+  "makesAgentctlValuesAvailableToPlugins": "ステータスバー、タスク環境パネル、プラグイン向けに、すべてのリモート環境のマシン指標を収集します。セッションメーターとタスクマネージャーは別々に動作します。",
   "manageApiKeysAndCredentialsSecrets": "シークレットは保存時に暗号化されます。保存してもセッション環境には追加されません。使用するには、エージェントプロファイル、エグゼキュータープロファイル、またはリポジトリ環境にバインドしてください。",
   "globalScope": "グローバル",
   "modelWithValue": "モデル: {{model}}",

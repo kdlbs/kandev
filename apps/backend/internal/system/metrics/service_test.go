@@ -266,6 +266,52 @@ func TestExecutionMetricsCacheIsScopedFreshAndPrivate(t *testing.T) {
 	}
 }
 
+func TestSaveSettingsAppliesNewIntervalWithoutWaitingForOldTimer(t *testing.T) {
+	ctx := context.Background()
+	svc := newTestService(t)
+	settings, err := svc.store.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.IntervalSeconds = 60
+	settings.CollectExecution = true
+	if _, err := svc.store.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	published := make(chan Snapshot, 4)
+	svc.SetBroadcaster(func(message *ws.Message) {
+		var snapshot Snapshot
+		if err := json.Unmarshal(message.Payload, &snapshot); err == nil {
+			published <- snapshot
+		}
+	})
+	svc.MetricsSubscribe("client-1")
+	svc.StartBackground(ctx)
+	t.Cleanup(svc.StopBackground)
+	select {
+	case <-published:
+	case <-time.After(time.Second):
+		t.Fatal("initial background publish did not arrive")
+	}
+
+	settings.IntervalSeconds = 1
+	started := time.Now()
+	if _, err := svc.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case snapshot := <-published:
+		if snapshot.IntervalSeconds != 1 {
+			t.Fatalf("publish interval = %d, want 1 after settings wake", snapshot.IntervalSeconds)
+		}
+		if elapsed := time.Since(started); elapsed > time.Second {
+			t.Fatalf("settings wake took %s, want immediate refresh", elapsed)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("saving a shorter interval did not wake the background host loop")
+	}
+}
+
 func TestDisablingExecutionCollectionPublishesImmediately(t *testing.T) {
 	ctx := context.Background()
 	svc := newTestService(t)

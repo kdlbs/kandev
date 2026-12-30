@@ -448,7 +448,7 @@
   "makeTheSelectedSplit40Pixels2": "선택한 분할을 40픽셀 넓힙니다.",
   "makeTheSelectedSplit40Pixels3": "선택한 분할을 40픽셀 낮춥니다.",
   "makeTheSelectedSplit40Pixels4": "선택한 분할을 40픽셀 높입니다.",
-  "makesAgentctlValuesAvailableToPlugins": "상태 표시줄, 작업 환경 패널, 플러그인을 위해 모든 원격 환경의 머신 지표를 수집합니다. 세션 사용량은 이 설정 없이도 작동합니다.",
+  "makesAgentctlValuesAvailableToPlugins": "상태 표시줄, 작업 환경 패널, 플러그인을 위해 모든 원격 환경의 머신 지표를 수집합니다. 세션 미터와 작업 관리자는 별도로 작동합니다.",
   "manageApiKeysAndCredentialsSecrets": "비밀은 저장 시 암호화됩니다. 비밀을 저장해도 세션 환경에는 추가되지 않습니다. 사용하려면 에이전트 프로필, 실행기 프로필 또는 리포지토리 환경에 바인딩하세요.",
   "globalScope": "전역",
   "modelWithValue": "모델: {{model}}",
