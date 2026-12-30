@@ -1662,11 +1662,12 @@ func startsMainAgentTurn(event agentctl.AgentEvent) bool {
 		return false
 	}
 	switch event.Type {
-	case "message_chunk", agentEventReasoning, "tool_call", "plan", "agent_plan":
+	case streams.EventTypeMessageChunk, agentEventReasoning, streams.EventTypeToolCall,
+		streams.EventTypePlan, streams.EventTypeAgentPlan:
 		return true
-	case "permission_request":
+	case streams.EventTypePermissionRequest:
 		return !event.PermissionBackground && event.PermissionParentToolCallID == ""
-	case "tool_update":
+	case streams.EventTypeToolUpdate:
 		return startsMainAgentToolUpdate(event)
 	default:
 		return false
