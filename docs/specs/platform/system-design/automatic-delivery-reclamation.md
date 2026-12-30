@@ -166,10 +166,13 @@ excluding pending pages and outstanding reservations. These internal cutoffs tar
 Skip if disk evidence is unavailable or capacity cannot cover the full
 sibling copy plus existing reserves.
 
-`Journal.ReclaimSmall` copies one read snapshot to the sibling `<journal>.reclaim` while normal
-operations continue, and checks cancellation at every record. It releases the
-snapshot, then takes the exclusive lock only if it is free. Under that lock it
-compares the database handle, file identity and transaction ID with the copy.
+`Journal.ReclaimSmall` copies one read snapshot to the sibling `<journal>.reclaim`
+while an already-admitted agent stream may continue; new foreground admissions
+wait until the attempt releases them. It checks the snapshot against the 4 MiB
+bound before copying any records and checks cancellation at every record. It
+releases the snapshot, then takes the exclusive lock only if it is free. Under
+that lock it compares the database handle, file identity and transaction ID
+with the copy, and rechecks that only its own admission and agent streams remain.
 A difference discards the candidate.
 
 The candidate stays open and locked. It replaces the canonical file by rename
