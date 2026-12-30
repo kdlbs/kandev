@@ -263,7 +263,10 @@ test.describe("Mobile task unread dot", () => {
           .getByRole("button", { name: "Start fresh session", exact: true }),
       ).toBeVisible();
       await expect(
-        session.activeChat().getByText("Failed to resume agent Mock", { exact: false }).first(),
+        session
+          .activeChat()
+          .getByTestId("session-recovery-card")
+          .getByRole("heading", { name: "The agent could not start" }),
       ).toBeVisible();
       await expect
         .poll(async () => (await failingState()).cursor, { timeout: 15_000 })
