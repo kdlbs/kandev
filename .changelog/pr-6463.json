@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Stop now works while a message is still being sent: the agent no longer runs a prompt you stopped, and a session recovers if an agent finishes after Stop instead of staying stuck with delivery blocked."}

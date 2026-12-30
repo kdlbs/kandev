@@ -98,6 +98,9 @@ type AgentEventPayload struct {
 	// MaintenanceOnlyCompletion marks a native idle terminal whose turn
 	// contained only provider maintenance and must not evaluate workflow actions.
 	MaintenanceOnlyCompletion bool `json:"maintenance_only_completion,omitempty"`
+	// CancelledPromptEnd marks an agent that ended a prompt after its cancelled
+	// outcome was settled. It closes a reopened turn without workflow evaluation.
+	CancelledPromptEnd bool `json:"cancelled_prompt_end,omitempty"`
 	// ScheduledTurnCompletion marks a native scheduled-run terminal that must
 	// settle the conversation without evaluating workflow placement.
 	ScheduledTurnCompletion bool   `json:"scheduled_turn_completion,omitempty"`

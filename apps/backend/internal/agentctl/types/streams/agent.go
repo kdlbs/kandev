@@ -166,6 +166,7 @@ const (
 	SyntheticReasonAsyncTurnIdle               = "async_turn_idle"
 	SyntheticReasonScheduleWakeup              = "schedule_wakeup"
 	SyntheticReasonOpencodeScheduledTurn       = "opencode_scheduled_turn"
+	SyntheticReasonCancelledPromptEnd          = "cancelled_prompt_end"
 	AgentEventDataMaintenanceOnly              = "maintenance_only"
 	AgentEventDataScheduledTurn                = "scheduled_turn"
 	AgentEventDataScheduledTurnUncertain       = "scheduled_turn_uncertain"
@@ -195,6 +196,16 @@ func IsSyntheticAsyncTurnIdle(data any) bool {
 	synthetic, _ := values[AgentEventDataSynthetic].(bool)
 	reason, _ := values[AgentEventDataSyntheticReason].(string)
 	return synthetic && reason == SyntheticReasonAsyncTurnIdle
+}
+
+// IsCancelledPromptEnd reports whether event data marks the turn end of a prompt
+// whose cancelled outcome was already stored.
+func IsCancelledPromptEnd(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	return values[AgentEventDataSyntheticReason] == SyntheticReasonCancelledPromptEnd
 }
 
 // IsMaintenanceOnlyCompletion reports whether event data marks a synthetic

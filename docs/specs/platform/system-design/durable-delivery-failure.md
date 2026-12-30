@@ -75,6 +75,9 @@ When the adapter supplies an actual terminal event, try to commit that compact e
 Only a committed actual terminal can settle the journal submission.
 A cancellation request, health snapshot, process idle status, or failed write cannot manufacture that terminal.
 When terminal persistence also fails, retain uncertainty and the failure snapshot.
+A second terminal for a submission that is already settled as cancelled is not a
+write failure. The [cancellation design](../../agents/system-design/acp-prompt-cancellation.md#late-turn-end)
+owns that case.
 
 Do not publish uncommitted ordinary output or claim complete delivery after losing observations.
 Previously accepted records remain intact and replayable.

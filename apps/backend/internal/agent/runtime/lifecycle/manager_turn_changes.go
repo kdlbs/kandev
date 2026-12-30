@@ -94,6 +94,11 @@ func (m *Manager) failTurnChangeDispatch(ctx context.Context, execution *AgentEx
 	if dispatchErr != nil {
 		terminal.Outcome = "dispatch_error: " + dispatchErr.Error()
 	}
+	if errors.Is(dispatchErr, ErrPromptCancelledBeforeDispatch) {
+		// The agent never ran, so there is no end state to capture.
+		m.abandonTurnChangeSummary(execution, terminal, dispatchErr)
+		return
+	}
 	ctx, cancel := context.WithTimeout(ctx, turnChangeTerminalCaptureTimeout)
 	defer cancel()
 	client, release := execution.AcquireAgentCtlClient()

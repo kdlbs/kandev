@@ -57,6 +57,9 @@ The ACP v2 fixture accepts `/e2e:acp-v2-hold` to send an answer and hold
 foreground work until cancellation. Other prompts complete with a fixed
 answer. The fixture stores its replay history in the task workspace.
 
+The ACP v2 prompt `/e2e:acp-v2-late-turn-end` ignores `session/cancel`. Set `E2E_MOCK_AGENT_LATE_TURN_END_FILE` in the
+agent environment. Write `output` to that file to stream one more tool call. Write `end` to end the turn.
+
 ## Emitter helpers
 
 Use `emitter.go` for text, thoughts, plans, tool calls, permissions, monitor events, and subagent events.

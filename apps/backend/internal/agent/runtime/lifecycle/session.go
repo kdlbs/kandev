@@ -2566,6 +2566,9 @@ func (sm *SessionManager) sendPrompt(
 			return nil, err
 		}
 	}
+	if execution.promptHandover.stopped() {
+		return nil, sm.abandonStoppedPrompt(preparedCtx, execution, initialDelivery, 0, callbacks, finishHandover)
+	}
 	promptGeneration, err := sm.admitPrompt(execution, validateStatus)
 	if err != nil {
 		err = sm.settleUnsentInitialDelivery(
@@ -2574,6 +2577,7 @@ func (sm *SessionManager) sendPrompt(
 		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
+	execution.promptHandover.admit(promptGeneration)
 	defer func() {
 		if sm.promptHandoffEnded != nil {
 			sm.promptHandoffEnded(execution, promptGeneration, err != nil && (!transportStarted || isUnsentPrompt(err)))
@@ -2594,8 +2598,15 @@ func (sm *SessionManager) sendPrompt(
 		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
+	dispatchCtx, cancelDispatch := context.WithCancel(preparedCtx)
+	defer cancelDispatch()
+	stopDispatchCancellation := context.AfterFunc(handoverCtx, cancelDispatch)
+	defer stopDispatchCancellation()
+	if handoverCtx.Err() != nil {
+		cancelDispatch()
+	}
 	if sm.turnChangeAdmitted != nil {
-		if err := sm.turnChangeAdmitted(preparedCtx, execution, promptGeneration); err != nil {
+		if err := sm.turnChangeAdmitted(dispatchCtx, execution, promptGeneration); err != nil {
 			sm.logger.Warn("failed to capture turn-change start checkpoint",
 				zap.String("execution_id", execution.ID), zap.Uint64("prompt_generation", promptGeneration), zap.Error(err))
 		}
@@ -2613,27 +2624,16 @@ func (sm *SessionManager) sendPrompt(
 			promptGeneration, initialWorkStartupGeneration, initialWorkAttemptID,
 		)
 	}
-	transportStarted = true
-	dispatchCtx, cancelDispatch := context.WithCancel(preparedCtx)
-	defer cancelDispatch()
-	stopDispatchCancellation := context.AfterFunc(handoverCtx, cancelDispatch)
-	defer stopDispatchCancellation()
-	if handoverCtx.Err() != nil {
-		cancelDispatch()
-	}
-	for {
-		err = sm.triggerPrompt(
-			dispatchCtx, execution, effectivePrompt, materializedAttachments,
-			promptGeneration, steer, callbacks.deliverySubmissionID,
+	err = sm.dispatchAdmittedPrompt(
+		dispatchCtx, execution, effectivePrompt, materializedAttachments,
+		promptGeneration, steer, callbacks.deliverySubmissionID,
+	)
+	if errors.Is(err, ErrPromptCancelledBeforeDispatch) {
+		return nil, sm.abandonStoppedPrompt(
+			preparedCtx, execution, initialDelivery, promptGeneration, callbacks, finishHandover,
 		)
-		if !errors.Is(err, agentctl.ErrScheduledTurnActive) {
-			break
-		}
-		if waitErr := sm.waitForScheduledTurnRelease(dispatchCtx, execution, promptGeneration); waitErr != nil {
-			err = &agentctl.RequestNotSentError{Err: errors.Join(err, waitErr)}
-			break
-		}
 	}
+	transportStarted = true
 	if err != nil {
 		if errors.Is(err, streams.ErrPromptAdmissionDeferred) {
 			err = MarkPromptNotDispatched(err)
@@ -3055,6 +3055,9 @@ func (sm *SessionManager) dispatchPrompt(
 		return err
 	}
 
+	// The refusal proves the prompt was not sent, so the decision reopens and Stop
+	// can win while the stream reconnects.
+	execution.promptHandover.reopenDispatch(false)
 	sm.logger.Warn("agent stream not connected, reconnecting and retrying prompt once",
 		zap.String("execution_id", execution.ID))
 	retryErr := sm.retryPromptAfterReconnect(ctx, execution, prompt, attachments, promptGeneration, steer, submissionID)
@@ -3119,6 +3122,9 @@ func (sm *SessionManager) retryPromptAfterReconnect(
 		hasAgentStream = client.HasAgentStream()
 		releaseClient()
 		if hasAgentStream {
+			if !execution.promptHandover.claimDispatch() {
+				return &agentctl.RequestNotSentError{Err: ErrPromptCancelledBeforeDispatch}
+			}
 			if err := sm.callAgentctlPrompt(
 				reconnectCtx, execution, prompt, attachments, promptGeneration, steer, submissionID,
 			); err == nil {
@@ -3127,6 +3133,7 @@ func (sm *SessionManager) retryPromptAfterReconnect(
 				return err
 			} else {
 				lastErr = err
+				execution.promptHandover.reopenDispatch(false)
 			}
 		} else {
 			lastErr = &agentctl.RequestNotSentError{Err: agentctl.ErrAgentStreamNotConnected}

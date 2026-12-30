@@ -11210,6 +11210,10 @@ func (s *Service) handlePromptError(ctx context.Context, taskID, sessionID strin
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
 			zap.Error(err))
+	} else if errors.Is(err, lifecycle.ErrPromptCancelledBeforeDispatch) {
+		s.logger.Info("prompt stopped before dispatch",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID))
 	} else {
 		s.logger.Error("prompt failed",
 			zap.String("task_id", taskID),
@@ -11228,7 +11232,8 @@ func (s *Service) handlePromptError(ctx context.Context, taskID, sessionID strin
 	// wake transition; the flag only matters when going WAITING_FOR_INPUT → RUNNING.
 	s.updateTaskSessionState(ctx, taskID, sessionID, previousSessionState, "", false)
 	// ErrCancelEscalated means the user cancelled and the lifecycle manager had to
-	// force-unblock a hung agent. Service.CancelAgent owns the cancel reconcile
+	// force-unblock a hung agent. ErrPromptCancelledBeforeDispatch means the
+	// cancel arrived before the agent received the prompt. Service.CancelAgent owns the cancel reconcile
 	// (session → WAITING_FOR_INPUT, task → REVIEW, cancel message, complete
 	// turn); skip the REVIEW write here so we don't race that path with a
 	// duplicate update.
@@ -11239,6 +11244,7 @@ func (s *Service) handlePromptError(ctx context.Context, taskID, sessionID strin
 		!errors.Is(err, lifecycle.ErrUncertainPromptDelivery) &&
 		!isSessionRecoveryRequiredError(err) &&
 		!isTransientPromptError(err) && !errors.Is(err, lifecycle.ErrCancelEscalated) &&
+		!errors.Is(err, lifecycle.ErrPromptCancelledBeforeDispatch) &&
 		!routingerr.IsTransientProviderError(err.Error()) {
 		s.writeTaskReviewState(ctx, taskID, sessionID)
 	}
@@ -12655,6 +12661,7 @@ func (s *Service) CancelAgent(ctx context.Context, sessionID string) (err error)
 	if s.repo == nil {
 		return errors.New("cancel agent: repository is not configured")
 	}
+	s.markQueuedDispatchStoppedByUser(sessionID)
 	s.cancelStartupRound(sessionID, "")
 	var operation *cancelOperation
 	var owner bool
@@ -12700,15 +12707,17 @@ func (s *Service) runExplicitCancellation(requestCtx context.Context, sessionID 
 func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID string, operation *cancelOperation) (err error) {
 	s.logger.Debug("cancelling agent turn", zap.String("session_id", sessionID))
 
-	guard, err := s.lockCancelInFlightGuardWithContext(ctx, sessionID)
+	guard, stopped, err := s.lockGuardForExplicitCancellation(ctx, sessionID, operation)
 	if err != nil {
 		return err
 	}
 	defer guard.release()
 	s.supersedeWorkflowWaitsForCancellation(ctx, sessionID)
 
-	if err := s.verifyCancelTarget(ctx, sessionID); err != nil {
-		return err
+	if stopped == nil {
+		if err := s.verifyCancelTarget(ctx, sessionID); err != nil {
+			return err
+		}
 	}
 
 	// A plain composer cancel targets the confirmed continuation that still
@@ -12726,7 +12735,7 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 	// the control is still visible. A fully idle target has nothing to
 	// interrupt, so succeed without creating a turn or a status message.
 	// Background subagents can still be running, so the stop must reach them.
-	if s.explicitCancellationTargetIsIdle(ctx, sessionID) {
+	if stopped == nil && s.explicitCancellationTargetIsIdle(ctx, sessionID) {
 		s.logger.Debug("ignoring explicit cancel for idle session",
 			zap.String("session_id", sessionID))
 		executionID, promptGeneration := s.captureCancellationAgentIdentity(ctx, sessionID)
@@ -12750,7 +12759,7 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 		s.retireContinuationForHumanDispatch(sessionID)
 	}
 	cancelledResumeAttempt := s.invalidateResumeAttempt(sessionID)
-	prepared, err := s.prepareCancelAgent(ctx, sessionID)
+	prepared, err := s.prepareExplicitCancellation(ctx, sessionID, stopped)
 	if err != nil {
 		return err
 	}
@@ -12782,15 +12791,8 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 	}
 	s.setCancellationIdentity(sessionID, operation, prepared.identity)
 	s.setCancellationCompletionEligible(sessionID, operation, prepared.completionEligible)
-	stoppedResumeStartup, err := s.stopCancelledResumeStartup(
-		ctx, cancelledResumeAttempt, guard.unlock, guard.relockWithContext,
-	)
-	if err != nil {
-		discardWakeupHold()
-		return err
-	}
-	if !stoppedResumeStartup {
-		if err := s.cancelAgentWhileUnlocked(ctx, sessionID, operation, guard.unlock, guard.relockWithContext); err != nil {
+	if stopped == nil {
+		if err := s.cancelProviderTurn(ctx, sessionID, operation, cancelledResumeAttempt, guard); err != nil {
 			discardWakeupHold()
 			return err
 		}

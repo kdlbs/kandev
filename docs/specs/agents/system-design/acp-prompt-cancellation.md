@@ -4,6 +4,7 @@ system: agents
 requirements:
   - REQ-AGENTS-ACP-PROMPT-CANCELLATION-001
   - REQ-AGENTS-ACP-PROMPT-CANCELLATION-002
+  - REQ-AGENTS-ACP-PROMPT-CANCELLATION-003
 created: 2026-12-26
 owners:
   - kandev
@@ -32,6 +33,8 @@ owns late updates to settled turns.
 | `REQ-AGENTS-ACP-PROMPT-CANCELLATION-002`: 002.1 | [Prompt-end cleanup](#prompt-end-cleanup), [ACP v2](#acp-v2) |
 | 002.2 | [Late results](#late-results), [ACP v2](#acp-v2) |
 | 002.3 | [Turn-end storage](#turn-end-storage) |
+| `REQ-AGENTS-ACP-PROMPT-CANCELLATION-003`: 003.1, 003.2, 003.3 | [Stop before handover](#stop-before-handover) |
+| 003.4, 003.5 | [Late turn end](#late-turn-end) |
 
 ## Abort signal
 
@@ -151,6 +154,84 @@ card and neither end the hold nor start a turn. The evidence that
 `completePendingToolCallsForTurnTx` excludes `cancelled` with the other final
 statuses, on SQLite and PostgreSQL. Existing rows are not migrated, because the
 original status of a changed row is not known.
+
+## Stop before handover
+
+The backend lifecycle manager owns the interval between prompt admission and the
+agentctl acknowledgement. `promptHandover` already tracks it for shutdown. Stop
+uses the same object, so there is one owner for the interval.
+
+`promptHandover` adds one decision under its existing mutex. The sender claims
+dispatch immediately before `triggerPrompt`, and Stop claims cancellation. The
+first claim wins:
+
+- **Stop wins.** The sender never writes the prompt. Stop cancels the handover
+  context, which also ends a running turn-change checkpoint. The sender returns
+  `RequestNotSentError` with the cause `ErrPromptCancelledBeforeDispatch`. The
+  [unsent settlement](../../platform/system-design/undelivered-prompt-recovery.md)
+  then records the submission as failed, without a recovery block. Lifecycle
+  completes the admitted generation and marks the execution ready. Stop sends no
+  `agent.cancel`, and the orchestrator records the cancelled turn as it does now.
+  When agentctl refused the prompt because a scheduled turn owns the agent, Stop
+  cancels that turn instead. If the cancel fails, Stop returns the error and does
+  not finalize as cancelled, because the turn may still run.
+  A refusal because the agent updates stream is down also proves nothing was
+  sent. The decision reopens for it, so Stop can still win while the stream
+  reconnects, and each retry claims dispatch again before it writes.
+- **The sender wins.** Stop does not cancel the handover context, because an
+  interrupted write has an unknown outcome. It waits for the acknowledgement
+  within the existing five-second handover limit, and then sends `agent.cancel`.
+
+The claim belongs to one handover. It cannot affect a later prompt.
+
+A queued or Send Now sender holds the per-session guard until the agent accepts
+its prompt. Stop therefore cannot wait for that guard first, because the prompt
+would go out while it waits. When the guard is busy, Stop reads the current turn,
+resolves the handover, and only then waits for the guard. `StopPromptBeforeDispatch`
+reports whether it stopped an unsent prompt. If not, Stop continues on its normal
+path.
+
+A user Stop also ends the queue entry of the stopped prompt, so nothing sends it
+again. The Stop marks the entry's reservation, and queue settlement acknowledges a
+marked entry. An internal cancel, such as a peer interrupt, does not mark it, and
+that entry stays queued.
+
+An acknowledgement must mean that a cancel can reach the prompt. Agentctl replies
+before it calls the adapter, so its API server owns the interval from the reply to
+the first prompt frame. A cancel in that interval waits until the adapter reports
+the start or its call returns. An earlier turn, such as a scheduled wakeup, can
+hold the prompt back. After two seconds the server cancels that turn, waits for
+the prompt to start, and then cancels the prompt. The 30-second cancel deadline
+bounds the wait.
+
+ACP v1 reports the start when `session/prompt` is written. ACP v2 reserves its turn
+before the reply and waits for the start in its own cancel, so the server opens no
+interval for it. In the Codex app-server adapter, an interrupt needs the turn ID,
+so a cancel waits for the `turn/start` reply.
+
+## Late turn end
+
+An agent can ignore a cancel and finish later. Kandev has already stored a
+`cancelled` terminal for the submission, and the journal keeps exactly one. The
+journal rule does not change.
+
+Before agentctl writes a terminal, it checks whether the submission already has a
+retained terminal and is `cancelled`:
+
+- With no other active submission, it writes an unattributed `complete` with the
+  stop reason `cancelled` and the synthetic reason `cancelled_prompt_end`. The
+  event has no submission and no prompt generation. Lifecycle already accepts such
+  an event after an escalated cancel and closes the reopened turn.
+- With another active submission, it drops the terminal and logs that decision.
+
+A late `error` follows the same rule, because the user already stopped the prompt.
+Its text goes to the log. The event cannot start a turn, and existing sequence and
+native-session guards reject a stale one. A terminal for a submission in any other
+state keeps the current path, so a real conflict still reports a write failure.
+
+The orchestrator closes the reopened turn without workflow evaluation. The
+cancelled turn already applied the workflow rules, so a late end must not apply
+them again.
 
 ## Failure and observability
 
