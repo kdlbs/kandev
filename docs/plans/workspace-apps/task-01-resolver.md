@@ -2,7 +2,7 @@
 id: "01-resolver"
 specification_version: 1
 title: "One Home resolver"
-status: pending
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -71,6 +71,23 @@ Settings, storage, toggles, boot optimizations, new UI, new copy and Office regi
     "apps/web/src/spa-routes.workspace.test.tsx",
     "apps/web/app/page-client.test.tsx",
     "apps/web/components/app-sidebar/app-sidebar-workspace-navigation.test.ts",
+    "apps/web/src/kanban-route-startup.test.tsx",
+    "apps/web/src/kanban-route.test.ts",
+    "apps/web/components/settings/settings-navigation-provider.test.tsx",
+    "apps/web/lib/navigation/resolve-destinations.test.ts",
+    "apps/web/lib/ws/handlers/tasks.deleted.test.ts",
+    "apps/web/hooks/use-task-removal.test.ts",
+    "apps/web/hooks/use-task-removal-coordinator.test.ts",
+    "apps/web/components/app-sidebar/app-sidebar-workspace-picker.test.tsx",
+    "apps/web/components/app-sidebar/app-sidebar-footer.test.tsx",
+    "apps/web/components/app-sidebar/app-sidebar-header.test.tsx",
+    "apps/web/components/page-topbar.test.tsx",
+    "apps/web/components/app-sidebar/app-sidebar-primary-nav.test.tsx",
+    "apps/web/components/task/mobile/session-mobile-top-bar.test.tsx",
+    "apps/web/components/task/task-load-progress-state.test.tsx",
+    "apps/web/components/task/task-page-content.test.tsx",
+    "apps/web/hooks/use-home-affordance.test.ts",
+    "apps/web/app/office/workspace/settings/components/danger-zone-section.test.ts",
     "apps/web/e2e/tests/settings/startup-page.spec.ts",
     "apps/web/e2e/tests/settings/mobile-startup-page.spec.ts",
     "apps/web/e2e/tests/settings/startup-page-helpers.ts",

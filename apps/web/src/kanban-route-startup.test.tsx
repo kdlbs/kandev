@@ -326,16 +326,22 @@ describe("Home startup fallback", () => {
     );
   });
 
-  it("keeps Office priority over fixed Threads", async () => {
-    mocks.listWorkspaces.mockResolvedValue({
-      workspaces: [workspace("ws-1", "office-wf")],
-      total: 1,
-    });
-    render(<Subject initialState={{ features: { ...defaultState.features, office: true } }} />);
-    await waitFor(() =>
-      expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith("/office?workspaceId=ws-1"),
-    );
-  });
+  // @covers AC-UI-WORKSPACE-APPS-001.1
+  it.each([
+    [true, "office-wf", "/office?workspaceId=ws%2F1%26x"],
+    [false, "office-wf", "/threads?workspace=ws%2F1%26x"],
+    [true, null, "/threads?workspace=ws%2F1%26x"],
+  ] as const)(
+    "preserves startup with Office flag %s and binding %s",
+    async (office, binding, href) => {
+      mocks.listWorkspaces.mockResolvedValue({
+        workspaces: [workspace("ws/1&x", binding)],
+        total: 1,
+      });
+      render(<Subject initialState={{ features: { ...defaultState.features, office } }} />);
+      await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith(href));
+    },
+  );
 
   it("settles an empty workspace list without sending onboarding to Threads", async () => {
     mocks.listWorkspaces.mockResolvedValue({ workspaces: [], total: 0 });

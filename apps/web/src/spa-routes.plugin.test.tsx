@@ -24,6 +24,20 @@ describe("resolveSpaRoute — plugin fallthrough", () => {
     });
   });
 
+  // @covers AC-UI-WORKSPACE-APPS-001.1
+  it("carries explicit board hints through the unknown-path fallback", () => {
+    const query = new URLSearchParams(
+      "workspaceId=ws%2F1&workflowId=wf&taskId=task&sessionId=session",
+    );
+    expect(resolveSpaRoute(PLUGIN_PATH, query)).toEqual({
+      kind: "kanban",
+      workspaceId: "ws/1",
+      workflowId: "wf",
+      taskId: "task",
+      sessionId: "session",
+    });
+  });
+
   it("resolves to the plugin route once a plugin registers the path", () => {
     function HelloPage() {
       return null;

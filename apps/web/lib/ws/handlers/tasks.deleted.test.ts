@@ -232,6 +232,7 @@ describe("task.deleted live notification + redirect", () => {
     (path) => {
       window.history.replaceState({}, "", path);
       const store = makeInactiveStore();
+      const historyLength = window.history.length;
 
       registerTasksHandlers(store)["task.deleted"]!(
         makeDeletedMessage({
@@ -244,6 +245,7 @@ describe("task.deleted live notification + redirect", () => {
 
       expect(window.location.pathname).toBe("/");
       expect(window.location.search).toBe("?home=overview");
+      expect(window.history.length).toBe(historyLength);
       expect(store.getState().setTaskDeletedNotification).toHaveBeenCalledWith({
         taskId: "t1",
         title: REVIEW_TITLE,
