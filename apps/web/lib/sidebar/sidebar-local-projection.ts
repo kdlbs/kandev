@@ -75,6 +75,7 @@ function projectLocalSidebarTask(
   const ids = [...new Set(links.map((link) => link.repository_id))];
   const names = repositoryNames(ids, lookups.repos);
   const summary = task.statusSummary;
+  const pending = summary ? summary.pending_action : task.taskPendingAction;
   const step = lookups.metadata.kanbanMulti.snapshots[task.workflowId]?.steps.find(
     (candidate) => candidate.id === task.workflowStepId,
   );
@@ -96,6 +97,10 @@ function projectLocalSidebarTask(
     parentTaskId: task.parentTaskId ?? undefined,
     isArchived: task.isArchived,
     sessionState: summary?.primary_session?.state,
+    foregroundActivity: summary ? summary.foreground_activity : task.foregroundActivity,
+    parkedOnBackgroundWork: task.parkedOnBackgroundWork,
+    hasPendingPermission: pending === "permission",
+    hasPendingClarification: pending === "clarification",
     hasRunningSession: summary?.has_running_session,
     remoteExecutorType: task.primaryExecutorType ?? undefined,
     repositoryLinks: links,

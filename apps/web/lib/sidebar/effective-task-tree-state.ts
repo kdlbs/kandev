@@ -3,7 +3,7 @@ import type { TaskSwitcherItem } from "@/components/task/task-switcher";
 import type { TaskState } from "@/lib/types/http";
 import { formatTaskStateLabel } from "@/lib/ui/state-labels";
 
-export const STATE_BUCKET_ORDER: Record<TaskBucket, number> = {
+const STATE_BUCKET_ORDER: Record<TaskBucket, number> = {
   review: 0,
   in_progress: 1,
   backlog: 2,
@@ -15,9 +15,11 @@ export type EffectiveTaskTreeState = {
   groupKey: string;
   label: string;
   bucket: TaskBucket;
+  activityRank?: number;
 };
 
 type StateAggregate = {
+  activityRank: number;
   hasActive: boolean;
   hasScheduling: boolean;
   allCompleted: boolean;
@@ -64,8 +66,35 @@ function compareStateCandidates(a: TaskSwitcherItem, b: TaskSwitcherItem): numbe
   );
 }
 
+const STATUS_SORT_ORDER = { review: 0, background: 1, in_progress: 2, backlog: 3 };
+
+function memberActivityRank(task: TaskSwitcherItem): number {
+  if (!task.hasPendingPermission && !task.hasPendingClarification) {
+    if (task.foregroundActivity === "generating") return STATUS_SORT_ORDER.in_progress;
+    if (task.foregroundActivity === "background" || task.parkedOnBackgroundWork)
+      return STATUS_SORT_ORDER.background;
+  }
+  return task.state === "IN_PROGRESS" ||
+    task.state === "SCHEDULING" ||
+    task.sessionState === "RUNNING"
+    ? STATUS_SORT_ORDER.in_progress
+    : 0;
+}
+
+export function stateSortRank(
+  task: TaskSwitcherItem,
+  states?: ReadonlyMap<string, EffectiveTaskTreeState>,
+): number {
+  const state = states?.get(task.id);
+  const rank = state?.activityRank ?? memberActivityRank(task);
+  if (rank) return rank;
+  const bucket = state?.bucket ?? getStateBucket(task);
+  return STATUS_SORT_ORDER[bucket];
+}
+
 function createStateAggregate(task: TaskSwitcherItem): StateAggregate {
   return {
+    activityRank: memberActivityRank(task),
     hasActive: task.state === "IN_PROGRESS" || task.sessionState === "RUNNING",
     hasScheduling: task.state === "SCHEDULING",
     allCompleted: task.state === "COMPLETED",
@@ -76,6 +105,7 @@ function createStateAggregate(task: TaskSwitcherItem): StateAggregate {
 }
 
 function mergeStateAggregate(target: StateAggregate, source: StateAggregate): void {
+  target.activityRank = Math.max(target.activityRank, source.activityRank);
   target.hasActive ||= source.hasActive;
   target.hasScheduling ||= source.hasScheduling;
   target.allCompleted &&= source.allCompleted;
@@ -216,7 +246,11 @@ export function resolveEffectiveStateMap(
   const resolved = new Map<string, EffectiveTaskTreeState>();
   for (const task of tasks) {
     const aggregate = aggregates.get(task.id);
-    if (aggregate) resolved.set(task.id, resolveEffectiveState(task, aggregate));
+    if (aggregate)
+      resolved.set(task.id, {
+        ...resolveEffectiveState(task, aggregate),
+        activityRank: aggregate.activityRank,
+      });
   }
   return resolved;
 }

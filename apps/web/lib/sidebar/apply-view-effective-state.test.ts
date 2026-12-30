@@ -433,3 +433,47 @@ describe("applyView — effective state consistency (integration)", () => {
     expect(subMap.lookups).toBeLessThan(depth * 4);
   });
 });
+
+it("ranks background trees between idle and generating work", () => {
+  const rows = [
+    task({ id: "idle", state: "REVIEW" }),
+    task({ id: "parked", state: "COMPLETED", parkedOnBackgroundWork: true }),
+    task({ id: "parent", state: "REVIEW" }),
+    task({
+      id: "active",
+      state: "REVIEW",
+      foregroundActivity: "generating",
+      parkedOnBackgroundWork: true,
+    }),
+  ];
+  const children = new Map([
+    ["parent", [task({ id: "child", sessionState: "RUNNING", foregroundActivity: "background" })]],
+  ]);
+  const order = () =>
+    applySort(rows, { key: "state", direction: "desc" }, [], children).map((t) => t.id);
+  expect(order()).toEqual(["active", "parked", "parent", "idle"]);
+  expect(
+    applySort(rows, { key: "state", direction: "asc" }, [], children).map((t) => t.id),
+  ).toEqual(["idle", "parked", "parent", "active"]);
+  children.set("child", [task({ id: "grandchild", foregroundActivity: "generating" })]);
+  expect(order()).toEqual(["parent", "active", "parked", "idle"]);
+  children.clear();
+  expect(order()).toEqual(["active", "parked", "idle", "parent"]);
+});
+
+it.each(["hasPendingPermission", "hasPendingClarification"] as const)(
+  "keeps %s ahead of background icon overrides",
+  (prompt) => {
+    const prompted = task({
+      id: "prompt",
+      state: "REVIEW",
+      parkedOnBackgroundWork: true,
+      foregroundActivity: "background",
+      [prompt]: true,
+    });
+    const background = task({ id: "background", state: "REVIEW", parkedOnBackgroundWork: true });
+    expect(
+      applySort([prompted, background], { key: "state", direction: "desc" }).map((t) => t.id),
+    ).toEqual(["background", "prompt"]);
+  },
+);

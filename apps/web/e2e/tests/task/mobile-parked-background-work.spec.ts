@@ -20,7 +20,7 @@
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
-import { showProcessFallback } from "./parked-background-work-helpers";
+import { checkLiveStatusOrder, showProcessFallback } from "./parked-background-work-helpers";
 
 const PARKED_PROBE_INTERVAL = "1s";
 const PARKED_FIXTURE_SCRIPT = "/parked-fixture 3s";
@@ -108,6 +108,24 @@ test.describe("mobile: parked on background work", () => {
 
   test.afterAll(async ({ backend }) => {
     await backend.restart();
+  });
+
+  test("live Status order while a background job settles", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const { agents } = await apiClient.listAgents();
+    const agent = agents.find((a) => a.name === "claude-acp");
+    if (!agent) throw new Error("Missing claude-acp fixture");
+    const { id: profile } = await apiClient.createAgentProfile(agent.id, "Status fixture", {
+      model: "mock-fast",
+    });
+    await checkLiveStatusOrder(testPage, apiClient, seedData, { mobile: true, prCapture }, () =>
+      createParkedTask(apiClient, seedData, profile, "Status order tests"),
+    );
   });
 
   test("AC-51/AC-34: session switcher row reflects the parked reading, pending input still wins", async ({

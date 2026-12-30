@@ -1,0 +1,500 @@
+---
+id: "01-status-order"
+specification_version: 1
+title: "Rank background tasks in Status views"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003
+system_design:
+  - ../../specs/ui/system-design/sidebar-effective-task-tree-state.md
+acceptance_criteria:
+  - AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.1
+  - AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.2
+  - AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.3
+---
+
+# Task 01: Rank background tasks in Status views
+
+## Summary
+
+Make Status distinguish background-only trees. Keep the same ordering across
+complete lists, bounded queries and live activity changes.
+
+## In scope
+
+Add shared failing cases first. Propagate both purple signals into local and
+server ranking, then verify refresh, selection and recovery.
+
+## Out of scope
+
+Runtime policy, schema changes, new controls and changes to Running.
+
+## Acceptance
+
+- Shared fixtures agree on both directions and tree precedence.
+- Server ranking promotes an off-page task before slicing.
+- Desktop and phone converge after live transitions and reconnect.
+
+## ASCII UI preview
+
+UI-01. Desktop sidebar and phone task list, Status descending then newest activity.
+Covers AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.1, AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.2, AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.3 in the desktop and phone live-order tests.
+
+```text
+Before                      After                       After tests finish
+(yellow) Build    45m       (yellow) Build    45m       (yellow) Build    45m
+(green)  Review    1m       (purple) Tests     5m       (green)  Review    1m
+(purple) Tests     5m       (green)  Review    1m       (green)  Tests     5m
+```
+
+Only row order changes. Parentheses stand for existing icons. Times and names
+are illustrative, with no newer activity on job exit. Keep the selected row
+and its current styling on both layouts.
+
+See the [full preview](plan.md#ascii-ui-preview).
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/backendapp/helpers.go",
+    "apps/backend/internal/orchestrator/parked_projection.go",
+    "apps/backend/internal/orchestrator/parked_projection_test.go",
+    "apps/backend/internal/orchestrator/turn_activity.go",
+    "apps/backend/internal/task/models/sidebar_task_view.go",
+    "apps/backend/internal/task/repository/sqlite/sidebar_task_query_base.go",
+    "apps/backend/internal/task/repository/sqlite/sidebar_task_query_conformance_test.go",
+    "apps/backend/internal/task/repository/sqlite/sidebar_task_query_page_sql.go",
+    "apps/backend/internal/task/repository/sqlite/sidebar_task_query_page_window.go",
+    "apps/backend/internal/task/repository/sqlite/sidebar_task_query_running_test.go",
+    "apps/backend/internal/task/repository/testdata/sidebar-local-conformance.json",
+    "apps/backend/internal/task/service/service.go",
+    "apps/backend/internal/task/service/sidebar_task.go",
+    "apps/backend/internal/task/service/sidebar_task_test.go",
+    "apps/web/components/task/mobile/session-task-switcher-sheet-item.test.ts",
+    "apps/web/components/task/mobile/session-task-switcher-sheet-item.ts",
+    "apps/web/components/task/task-session-sidebar-item.ts",
+    "apps/web/components/task/task-state-icon.tsx",
+    "apps/web/e2e/tests/task/mobile-parked-background-work.spec.ts",
+    "apps/web/e2e/tests/task/mobile-sidebar-running-first-activity-sort.spec.ts",
+    "apps/web/e2e/tests/task/parked-background-work-helpers.ts",
+    "apps/web/e2e/tests/task/parked-background-work.spec.ts",
+    "apps/web/e2e/tests/task/sidebar-running-first-activity-sort-helpers.ts",
+    "apps/web/e2e/tests/task/sidebar-running-first-activity-sort.spec.ts",
+    "apps/web/lib/sidebar/apply-view-effective-state.test.ts",
+    "apps/web/lib/sidebar/apply-view.ts",
+    "apps/web/lib/sidebar/effective-task-tree-state.ts",
+    "apps/web/lib/sidebar/sidebar-local-conformance.test.ts",
+    "apps/web/lib/sidebar/sidebar-local-order.ts",
+    "apps/web/lib/sidebar/sidebar-local-projection.ts",
+    "apps/web/lib/sidebar/sidebar-local-view.ts",
+    "apps/web/lib/sidebar/sidebar-task-page-cache.ts",
+    "apps/web/lib/ws/handlers/session-activity.ts",
+    "apps/web/lib/ws/handlers/task-lookup.ts",
+    "apps/web/lib/ws/handlers/task-status-summary.ts",
+    "apps/web/lib/ws/handlers/tasks-activity.test.ts",
+    "apps/web/lib/ws/handlers/tasks-status-summary.test.ts"
+  ],
+  "scenarios": [
+    {
+      "id": "tree-rank",
+      "ac": [
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.1",
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.2"
+      ],
+      "owner": "01-status-order",
+      "setup": "Seed generating, parked, explicit background with RUNNING, idle, backlog and nested mixed trees. Include two purple peers.",
+      "action": "Compare ascending and descending Status with activity ties. Filter the active child, collapse its parent and repeat with Running and grouping.",
+      "expected": "Exact same IDs locally and in SQL. Foreground wins over parked, then background beats idle descending. Reverse ranks ascending, keep secondary direction, counts, groups and Running intact.",
+      "check": "Run Go and Vitest conformance and effective state tests. Save ordered IDs and unchanged control results.",
+      "surfaces": []
+    },
+    {
+      "id": "page-refresh",
+      "ac": [
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.3"
+      ],
+      "owner": "01-status-order",
+      "setup": "Use small pages with a later idle row and missing signals.",
+      "action": "Turn on parking for that row, fetch pages again then clear it.",
+      "expected": "Global first page promotes then releases that ID. Concatenated stable pages contain every ID once.",
+      "check": "Run TestSidebarBackgroundPageRefresh and retain page IDs for each snapshot. Check authorized snapshot injection, foreign scope exclusion, tombstones and prompt invalidation in the service, orchestrator and WebSocket suites.",
+      "surfaces": []
+    },
+    {
+      "id": "live-order",
+      "ac": [
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.1",
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.2",
+        "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.3"
+      ],
+      "owner": "01-status-order",
+      "setup": "Seed UI-01 with a selected task, nested child and two purple peers in covered and paged views.",
+      "action": "Choose Status descending then latest activity. Filter and restore child. Start a background job off page, resume generation, park again and finish. Reconnect and reload.",
+      "expected": "UI-01 order follows accepted updates without reload, including page-one promotion. Selection survives. Reconnect and reload agree with the final order.",
+      "check": "Run both live Status order Playwright cases. Assert row IDs and icon identity, capture ordered and settled states, inspect against UI-01 and shared UI review.",
+      "surfaces": [
+        "desktop/ordered",
+        "desktop/settled",
+        "phone/ordered",
+        "phone/settled"
+      ]
+    }
+  ]
+}
+```
+
+## Verification
+
+Run the scenario checks above locally. The highest risk is a correct-looking
+first page that omits an older background task. Force a page boundary before
+the job starts and retain before/after IDs plus screenshots on each viewport.
+Use a real server projection for the paged case. Run the existing shared
+[UI review](../../../.agents/skills/qa/references/ui-review.md) on those captures.
+Record the revision, commands and observed results per scenario.
+
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/backend && go test ./internal/orchestrator -run TestParked -count=1 && go test ./internal/task/service -run TestQuerySidebarTaskPage -count=1)
+(cd apps/backend && go test ./internal/task/repository/sqlite -run 'TestSidebar(LocalViewSQLiteConformance|BackgroundPageRefresh|TaskWideRunningRank)' -count=1)
+(cd apps/web && pnpm test lib/sidebar/sidebar-local-conformance.test.ts lib/sidebar/apply-view-effective-state.test.ts lib/ws/handlers/tasks-status-summary.test.ts components/task/mobile/session-task-switcher-sheet-item.test.ts lib/ws/handlers/tasks-activity.test.ts)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project chromium e2e/tests/task/sidebar-running-first-activity-sort.spec.ts -- --retries=0)
+(cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/task/mobile-sidebar-running-first-activity-sort.spec.ts -- --retries=0)
+(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/task/parked-background-work.spec.ts -- --retries=0 -g "live Status order")
+(cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/task/mobile-parked-background-work.spec.ts -- --retries=0 -g "live Status order")
+git diff --check
+```
+
+## Files likely touched
+
+See the scenario inputs for the exact paths. Update the manifest for any
+additional service wiring, query model and invalidation files before recording proof.
+
+## Dependencies
+
+None.
+
+## Risks
+
+A generic RUNNING state can mask purple activity. A stale read can undo promotion.
+Check both SQL dialects when adapting the query. SQLite fixtures alone leave
+PostgreSQL execution unverified.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+Requirement 003, Background priority in the paired design and the existing
+Running and local conformance cases listed above.
+
+## Results
+
+Initial failures are retained in the private run folder. The original comparators misplaced
+parked and generating rows (`sb-web.log`, `sb-go.log`). Narrowed invalidation after a
+display-only prompt refreshed idle data (`sw2`). The phone mapper omitted the parked
+flag (`phone-red.md`). After wiring it, the HTTP assertion also needed to exclude
+group headers (`phone-header.log`). The runner rejected a build during a test edit
+and rebuilt on stable inputs. The following receipts cover the final integrated checks.
+The live test uses the parked fixture suite for the real probe. Tree filtering, mixed
+activity and page promotion use deterministic fixtures. Reload exercises a fresh connection.
+
+```json
+[
+  {
+    "id": "tree-rank",
+    "attempt": 1,
+    "revision": "d4e3867497 + working tree",
+    "digest": "440fb97628caf20bbfc1ba322c096d2456e0f8731bb798119df0a55a69f08cd1",
+    "observed": "Vitest passed 196 tests. SQL and local order were yellow, purple, older, idle descending and idle, purple, older, yellow ascending. A generating grandchild promoted the parent. Clearing the included children restored idle placement. Existing group and Running controls passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/web.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/go.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/typecheck.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/web.log": "ec349b98d7b20f2f3c22c24b81f9abb1a2866496bdb58285d5f93610931590ef",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/go.log": "5e262d14797cda2e85f66302c4307b059c319c51e471a46ae7f5adf8b33dbd57",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/typecheck.log": "c51dbe8aa94ac2c3638181ec4c43c60b7540f89a95b47a0f08bae2b02648f846"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "page-refresh",
+    "attempt": 1,
+    "revision": "d4e3867497 + working tree",
+    "digest": "440fb97628caf20bbfc1ba322c096d2456e0f8731bb798119df0a55a69f08cd1",
+    "observed": "TestSidebarBackgroundPageRefresh passed on PostgreSQL 17 and SQLite. First page contained c-active and b-background, then c-active and a-idle while parked, then the original pair. The remaining ID appeared alone on page two in every snapshot.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/go.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/go.log": "5e262d14797cda2e85f66302c4307b059c319c51e471a46ae7f5adf8b33dbd57"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "live-order",
+    "attempt": 1,
+    "revision": "d4e3867497 + working tree",
+    "digest": "440fb97628caf20bbfc1ba322c096d2456e0f8731bb798119df0a55a69f08cd1",
+    "observed": "Desktop Chromium and emulated mobile Chrome each showed build, tests, review then build, review, tests without reload. The two-task HTTP page and selected URL agreed. Reload confirmed final order. Separate controls exercised running trees and foreground resume. Peer ties, filtered subtree and off-page promotion were verified in focused tests.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/desktop.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/phone.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/desktop-control.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/phone-control.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/resume.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/desktop.log": "abbe8d227ca92a522fef7c19f6d60d028d14833a2c07b041043bdf83544890ca",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/phone.log": "18de9199ea223b1aa69b069b87f005c7133351f8562800474d01e50a9f49da05",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/desktop-control.log": "5f86fcba9e1b38f6f5fab691aa42b863f942df4ce12d423fc64508c3c7e445ce",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/phone-control.log": "77eaddba085ac6bd90d1db6c8d3ff648fecc7232b3f2f42af5f8e572479c6ab8",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/resume.log": "e158469d9fb6037a3ac157780db2f76a1b1cab7e4fa21a6df5fc48e61cdf9ad7",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/parked-background-work-live-status-order-while-a-background-job-settles--desktop-ordered.png": "758ad055a18def6856e8039534a42bad04510d5de502cfd76bf7a22dd87f50cd",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/parked-background-work-live-status-order-while-a-background-job-settles--desktop-settled.png": "f65f164e12b81e62aad8054c6a96a717788161cbd84b127e289a2e548af00c61",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-ordered.png": "bc3ac5554b6fb3b3ba7fa5ae6682c614b71b53d7b1fa5ce486ff607166f10b30",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-settled.png": "33880d67b9e4ecc4254cc82e2e935a1874054295a036c740497df20bcf0be928"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/ordered": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/parked-background-work-live-status-order-while-a-background-job-settles--desktop-ordered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No extra control or manual refresh. Selection follows the same task.",
+        "visual_verdict": "pass",
+        "visual": "Purple ring between the running indicator and the selected check.The time and repository lines remain aligned."
+      },
+      "desktop/settled": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/parked-background-work-live-status-order-while-a-background-job-settles--desktop-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No extra control or manual refresh. Selection follows the same task.",
+        "visual_verdict": "pass",
+        "visual": "The selected review row is second. The last row has a check.The time and repository lines remain aligned."
+      },
+      "phone/ordered": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-ordered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No extra control or manual refresh. Selection follows the same task.",
+        "visual_verdict": "pass",
+        "visual": "Purple ring between the running indicator and the selected check. The phone labels and menus fit inside the drawer."
+      },
+      "phone/settled": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No extra control or manual refresh. Selection follows the same task.",
+        "visual_verdict": "pass",
+        "visual": "The selected review row is second. The last row has a check. The phone labels and menus fit inside the drawer."
+      }
+    }
+  },
+  {
+    "id": "tree-rank",
+    "attempt": 2,
+    "resolution": "Extended the shared cases and phone projection coverage.",
+    "revision": "d4e3867497 + review corrections",
+    "digest": "17379c458e03ec1df80890fc8745e56c546101149b8069dc91ed73e68c4b4fdf",
+    "observed": "205 web tests passed. SQLite and local views agreed on nested RUNNING background work, prompt masking, backlog, both directions, state grouping, filtering and the independent Running sort.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/web.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/go.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/typecheck.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/web.log": "fd33eea5d40281a6b2d2d2a889ea75d7cd50afde9a9dfe829c91884828b7a3bb",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/go.log": "60ddb0b95ca864159f63cb735f0a2e80c65b50f32eb53709902dbe91d0328db8",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/typecheck.log": "c51dbe8aa94ac2c3638181ec4c43c60b7540f89a95b47a0f08bae2b02648f846"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "page-refresh",
+    "attempt": 2,
+    "resolution": "Three prompt transition regressions failed before the change. Use board fallback and refresh unknown off-page rows on prompt transitions.",
+    "revision": "d4e3867497 + review corrections",
+    "digest": "17379c458e03ec1df80890fc8745e56c546101149b8069dc91ed73e68c4b4fdf",
+    "observed": "Both engines placed a collapsed parked tree on page one ahead of b-background, then removed it on a permission prompt. Service and orchestrator tests verified authorization, snapshot replacement, sort eligibility and removal of settled or deleted IDs. Single and multi-board caches and off-page rows refreshed when prompts appeared and cleared.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/parked.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/service.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/go.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/web.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/red.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/parked.log": "c8d188218f65f43922c95f8ae0783b12b2e40a5611fa304fad0b62d5896dd67d",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/service.log": "14825d7c636374d74c25550e6fdde33fee3fde0b062ac5b41323037e264a17df",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/go.log": "60ddb0b95ca864159f63cb735f0a2e80c65b50f32eb53709902dbe91d0328db8",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/web.log": "fd33eea5d40281a6b2d2d2a889ea75d7cd50afde9a9dfe829c91884828b7a3bb",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/red.log": "701ea0151c24518c02ce2dedd5ce2d1e57079b181b0007ad0ff59977c8059115"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "live-order",
+    "attempt": 2,
+    "resolution": "Mounted both views before the launch and resumed work while the list remained open.",
+    "revision": "d4e3867497 + review corrections",
+    "digest": "17379c458e03ec1df80890fc8745e56c546101149b8069dc91ed73e68c4b4fdf",
+    "observed": "Desktop and emulated phone showed tests below build when parked, above build after a user message and below it again after settling into background work. Finishing the job moved tests below the newer review peer without reload. Server page membership and selection agreed before and after reload. Both Running control suites passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/desktop.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/phone.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/desktop-control.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/phone-control.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/desktop.log": "6643db83b818df18868f24952591aa2239eba29c14b2b6b24099895b206946f3",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/phone.log": "fec1f290aa1315ac28152dbf72883fa69f5e3e0d5af5aad767097fadbf045ec1",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/desktop-control.log": "4facb2cf827fb720740bd22955b2abfb7060a9b741b7ad46f3e5645d5af1a11f",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/phone-control.log": "f747fa996a50d1c0aa7d7fbac6df3877b6d64d1762de5a202b19ceb835a6fce5",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/parked-background-work-live-status-order-while-a-background-job-settles--desktop-ordered.png": "92ad1a2893d93316e7b67971a0da773c080f28b9a3a2e7ad786cab97c9a24a07",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/parked-background-work-live-status-order-while-a-background-job-settles--desktop-settled.png": "dc66c4ca5c753514e682788bd77d8c7dc81b6351397479e9b65af6ed7b27310c",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-ordered.png": "704ca2f242c0f4bf23d651326a661516a6c676ee9579f0a17338f97ba32aeb52",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-settled.png": "2aa8d984431f8687355656858cad7cd8a46757202af0501c34b803db11c3ecfb"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/ordered": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/parked-background-work-live-status-order-while-a-background-job-settles--desktop-ordered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No manual refresh or selection change. The selected build remains highlighted.",
+        "visual_verdict": "pass",
+        "visual": "Purple task clearly separates the selected running row and the completed row.Timestamps remain aligned under the titles."
+      },
+      "desktop/settled": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/parked-background-work-live-status-order-while-a-background-job-settles--desktop-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No manual refresh or selection change. The selected build remains highlighted.",
+        "visual_verdict": "pass",
+        "visual": "Two check icons align under the running row. Review now precedes tests.Timestamps remain aligned under the titles."
+      },
+      "phone/ordered": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-ordered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No manual refresh or selection change. The selected build remains highlighted.",
+        "visual_verdict": "pass",
+        "visual": "Purple task clearly separates the selected running row and the completed row. Labels and menus fit the drawer."
+      },
+      "phone/settled": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-review/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No manual refresh or selection change. The selected build remains highlighted.",
+        "visual_verdict": "pass",
+        "visual": "Two check icons align under the running row. Review now precedes tests. Labels and menus fit the drawer."
+      }
+    }
+  },
+  {
+    "id": "tree-rank",
+    "attempt": 3,
+    "resolution": "The shared SQL case initially failed without a runtime snapshot. Populate parked IDs from fixture tasks. Removed the unused state bucket export and corrected the comparator references.",
+    "revision": "d4e3867497 + review corrections",
+    "digest": "25ad891e961717081b4bfc48a1d74b499fee3b09dc147ba2b2b835f06a64c5d6",
+    "observed": "All 135 web conformance cases passed, also covered in the 205-test focused run. Typecheck and changed-file lint passed. Both SQL and local paths ranked a parked-only root and a parked child of a resting parent, with generating and permission signals taking precedence. SQLite and local views agreed on nested RUNNING background work, prompt masking, backlog, both directions, state grouping, filtering and the independent Running sort.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/web.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/web-all.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/go.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/typecheck.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/red.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/oxlint.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/web.log": "59314cb04b1dbaad4324807894421779fe6dd2639b7049b2a491fcdba3fb36d5",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/web-all.log": "6d7cadb16c0dec26d635fc13769fb8fd7bc8b4dafee276c8c1cf321acd5a7e2a",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/go.log": "93172ada3ed237809b99d997b3918a6004ffb942769c78ebfab7932039abb607",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/typecheck.log": "c51dbe8aa94ac2c3638181ec4c43c60b7540f89a95b47a0f08bae2b02648f846",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/red.log": "a70319eab25e630f73af633bc5f4efb19edb6803404c86f1c52f45ab4e724186",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/oxlint.log": "349563866298a31d91636ad38e36acd6a49b5e1b89a033c3a0d3540cf87bfa62"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "page-refresh",
+    "attempt": 3,
+    "resolution": "Reran both engines and the projection and authorization checks alongside the extended shared fixture.",
+    "revision": "d4e3867497 + review corrections",
+    "digest": "25ad891e961717081b4bfc48a1d74b499fee3b09dc147ba2b2b835f06a64c5d6",
+    "observed": "Both engines placed a collapsed parked tree on page one ahead of b-background, then removed it on a permission prompt. Service and orchestrator tests verified authorization, snapshot replacement, sort eligibility and removal of settled or deleted IDs. Single and multi-board caches and off-page rows refreshed when prompts appeared and cleared.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/parked.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/service.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/engines.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/web-all.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/parked.log": "18a232998055d378db343def4193fb7da5b0cc7e39a74162aa7b8ed4a4b901ec",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/service.log": "1662ba6ec5c40663cd4366f4d194ad1fbdbced3290b194d325663d73c069e74c",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/engines.log": "bbeda45f27fc474e0ffe3b3cf377976dd6bb226d0e32d2e5e247db8c5053a459",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/web-all.log": "6d7cadb16c0dec26d635fc13769fb8fd7bc8b4dafee276c8c1cf321acd5a7e2a"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "live-order",
+    "attempt": 3,
+    "resolution": "Reran the live and control cases together per browser after making the bucket order private.",
+    "revision": "d4e3867497 + review corrections",
+    "digest": "25ad891e961717081b4bfc48a1d74b499fee3b09dc147ba2b2b835f06a64c5d6",
+    "observed": "Desktop and emulated phone showed tests below build when parked, above build after a user message and below it again after settling into background work. Finishing the job moved tests below the newer review peer without reload. Server page membership and selection agreed before and after reload. Both Running control suites passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/desktop.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/phone.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/desktop.log": "71e0914da968c9b2d960820e88d6155008c3a0c8f24f4569b21d37536cb2a291",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/phone.log": "dcf8c2a791864db4caacc43ddbefe2030c8d523095af51bd5d016d5c651dc8e2",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/parked-background-work-live-status-order-while-a-background-job-settles--desktop-ordered.png": "a4335ed8d2eff3b4a2bc2ecdd6c3a8cabe99852935fce03a1ff39ef3355e9838",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/parked-background-work-live-status-order-while-a-background-job-settles--desktop-settled.png": "a1615c2d4cec5d4fd312c3b4ec500ec32206e9d9ac500ec15c6b34b8bf76af8c",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-ordered.png": "45d08775646e9a195eb35d1f6f5f9e56954a48ee4040e7ba3232a5f8ba38de90",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-settled.png": "ad983d2e04f618834f5adc257469b087dbbf62bc0c73bca4634996864a3554b9"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/ordered": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/parked-background-work-live-status-order-while-a-background-job-settles--desktop-ordered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No manual refresh or selection change. The selected build remains highlighted.",
+        "visual_verdict": "pass",
+        "visual": "Purple task clearly separates the selected running row and the completed row.Timestamps remain aligned under the titles."
+      },
+      "desktop/settled": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/parked-background-work-live-status-order-while-a-background-job-settles--desktop-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No manual refresh or selection change. The selected build remains highlighted.",
+        "visual_verdict": "pass",
+        "visual": "Two check icons align under the running row. Review now precedes tests.Timestamps remain aligned under the titles."
+      },
+      "phone/ordered": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-ordered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No manual refresh or selection change. The selected build remains highlighted.",
+        "visual_verdict": "pass",
+        "visual": "Purple task clearly separates the selected running row and the completed row. Labels and menus fit the drawer."
+      },
+      "phone/settled": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-parity/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No manual refresh or selection change. The selected build remains highlighted.",
+        "visual_verdict": "pass",
+        "visual": "Two check icons align under the running row. Review now precedes tests. Labels and menus fit the drawer."
+      }
+    }
+  }
+]
+```
