@@ -133,8 +133,8 @@ ownership from an unrelated recent task.
    projection so task creation also works when the available board snapshot
    belongs to a different workflow. With Kanban off, load the steps without
    task workflow coverage or board data. A warm plugin route can load missing
-   context for its active workspace. This projection carries zero tasks and cannot satisfy a
-   board snapshot read when Kanban is re-enabled. Guard both calls to
+   context for its active workspace. Creation steps are independent of
+   board snapshot readiness. Guard both calls to
    tasksPageBootData before list queries. Preserve task detail hydration,
    including its kanban slice. Ignore late board data for inactive selections.
 5. Filter default sections, saved sidebar nodes, shortcut editor, phone
@@ -145,6 +145,10 @@ ownership from an unrelated recent task.
    boards and require two. Keep integrations, core search, agents, projects,
    inbox independent of Office, chat, settings and unrelated tools subject
    to their own permissions. Retain task-level workflow actions.
+   The expanded default desktop sidebar keeps its Quick Chat and Quick
+   terminal utilities below the picker and above Home when Kanban is off.
+   Saved layouts retain ownership of their sidebar actions. Interim Home
+   uses the shared phone button target and the standard desktop face.
 
 ## Settings and failures
 

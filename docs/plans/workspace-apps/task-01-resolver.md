@@ -2,7 +2,7 @@
 id: "01-resolver"
 specification_version: 1
 title: "One Home resolver"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -100,7 +100,8 @@ Settings, storage, toggles, boot optimizations, new UI, new copy and Office regi
     "apps/backend/internal/backendapp/boot_state_routes.go",
     "apps/backend/internal/backendapp/workspace_apps_test.go",
     "apps/web/lib/plugins/plugin-context-api.ts",
-    "apps/web/lib/plugins/use-plugin-task-creation-context.ts"
+    "apps/web/lib/plugins/use-plugin-task-creation-context.ts",
+    "apps/web/components/app-sidebar/app-sidebar-new-task-item.tsx"
   ],
   "scenarios": [
     {

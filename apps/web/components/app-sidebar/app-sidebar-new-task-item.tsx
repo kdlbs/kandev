@@ -157,9 +157,7 @@ export function AppSidebarNewTaskItem({ collapsed }: AppSidebarNewTaskItemProps)
   const setActiveTask = useAppStore((s) => s.setActiveTask);
   const setActiveSession = useAppStore((s) => s.setActiveSession);
   const inOffice = useInOffice();
-  const handleOpenQuickChat = useQuickChatLauncher(workspaceId);
-  const { activity: quickChatActivity, label: quickChatLabel } = useQuickChatActivity(workspaceId);
-  const handleOpenQuickTerminal = useQuickTerminalLauncher(workspaceId);
+  const utilities = useWorkspaceUtilities(workspaceId);
   const [open, setOpen] = useState(false);
   const isImproveWorkspace = activeWorkspace?.name === IMPROVE_KANDEV_WORKSPACE_NAME;
 
@@ -198,10 +196,7 @@ export function AppSidebarNewTaskItem({ collapsed }: AppSidebarNewTaskItemProps)
         workspaceId={workspaceId}
         workspaceName={activeWorkspace?.name}
         handleOpenNewTask={handleOpenNewTask}
-        handleOpenQuickTerminal={handleOpenQuickTerminal}
-        handleOpenQuickChat={handleOpenQuickChat}
-        quickChatActivity={quickChatActivity}
-        quickChatLabel={quickChatLabel}
+        {...utilities}
       />
       <RoutedNewTaskDialog
         workspaceId={workspaceId}
@@ -214,6 +209,31 @@ export function AppSidebarNewTaskItem({ collapsed }: AppSidebarNewTaskItemProps)
         onRegularTaskCreated={handleRegularTaskCreated}
       />
     </>
+  );
+}
+
+function useWorkspaceUtilities(workspaceId: string | null) {
+  const handleOpenQuickChat = useQuickChatLauncher(workspaceId);
+  const { activity: quickChatActivity, label: quickChatLabel } = useQuickChatActivity(workspaceId);
+  const handleOpenQuickTerminal = useQuickTerminalLauncher(workspaceId);
+  return { handleOpenQuickChat, handleOpenQuickTerminal, quickChatActivity, quickChatLabel };
+}
+
+export function AppSidebarWorkspaceUtilities() {
+  const activeWorkspace = useAppStore((s) =>
+    s.workspaces.items.find((workspace) => workspace.id === s.workspaces.activeId),
+  );
+  const utilities = useWorkspaceUtilities(activeWorkspace?.id ?? null);
+  if (!activeWorkspace) return null;
+  return (
+    <div className="min-w-0 space-y-1">
+      <NewTaskUtilityActions {...utilities} />
+      <AppSidebarWorkspaceActions
+        workspaceId={activeWorkspace.id}
+        workspaceLabel={activeWorkspace.name}
+        presentation="desktop"
+      />
+    </div>
   );
 }
 
