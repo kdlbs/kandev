@@ -772,6 +772,73 @@ Office routes. Bare-root entry links still apply the existing startup policy.
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "defaults",
+    "attempt": 9,
+    "revision": "8db2d3bf56166d332cfe8121598ed7860bb2d1c1",
+    "digest": "4c84dc99b58d39f38bb08dac33994df0df350b70b9856b1bdaa6d89e263dc266",
+    "verdict": "pass",
+    "observed": "The focused Home policies passed alongside the managed Settings checks.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/settings-apps-review-replay.md",
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/settings-apps-review-replay.md": "1e7a1e9376d7d30f88414cf54362688ee9d66122b8c0e3bc5a7fb79e2dba381f",
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md": "e55f6699a85875dd39dbf00071cec85eff39a05d686c0b51db648e2768a54dc7"
+    },
+    "resolution": "Replayed affected checks after the Settings review and the final Kanban-switch base update."
+  },
+  {
+    "id": "fallback",
+    "attempt": 9,
+    "revision": "8db2d3bf56166d332cfe8121598ed7860bb2d1c1",
+    "digest": "4c84dc99b58d39f38bb08dac33994df0df350b70b9856b1bdaa6d89e263dc266",
+    "verdict": "pass",
+    "observed": "The focused Home fallbacks and the disabled workspace plugin journeys passed.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/settings-apps-review-replay.md",
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/settings-apps-review-replay.md": "1e7a1e9376d7d30f88414cf54362688ee9d66122b8c0e3bc5a7fb79e2dba381f",
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md": "e55f6699a85875dd39dbf00071cec85eff39a05d686c0b51db648e2768a54dc7"
+    },
+    "resolution": "Replayed affected checks after the Settings review and the final Kanban-switch base update."
+  },
+  {
+    "id": "startup",
+    "attempt": 9,
+    "revision": "8db2d3bf56166d332cfe8121598ed7860bb2d1c1",
+    "digest": "4c84dc99b58d39f38bb08dac33994df0df350b70b9856b1bdaa6d89e263dc266",
+    "verdict": "pass",
+    "observed": "Desktop Settings restored its saved Kanban page. The earlier Threads restoration was unaffected.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/settings-apps-review-replay.md",
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/settings-apps-review-replay.md": "1e7a1e9376d7d30f88414cf54362688ee9d66122b8c0e3bc5a7fb79e2dba381f",
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md": "e55f6699a85875dd39dbf00071cec85eff39a05d686c0b51db648e2768a54dc7"
+    },
+    "resolution": "Replayed affected checks after the Settings review and the final Kanban-switch base update.",
+    "review": {
+      "desktop/startup": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

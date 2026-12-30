@@ -199,6 +199,11 @@ capture index is in `../s4-final-previews/index.txt` from the worktree root.
 [The replay summary](evidence/settings-apps-merged-replay.md) records the
 merged runs and affected resolver and workspace-switch receipts.
 
+[The review replay](evidence/settings-apps-review-replay.md) records the
+permission-aware recovery, desktop route restoration, and keyboard focus
+checks, plus the affected plugin and pinned Quick Chat checks on the final
+Kanban-switch base.
+
 ## Resume
 
 ```json
