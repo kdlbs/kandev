@@ -41,25 +41,28 @@ function activityDescriptionId(shortcut: ProjectedShortcut, suffix: string): str
   return `sidebar-shortcut-activity-${encodeURIComponent(shortcut.id)}-${suffix}`;
 }
 
+function isQuickChatTarget(shortcut: ProjectedShortcut) {
+  return shortcut.target.kind === "host_action" && shortcut.target.id === "quick_chat";
+}
+
 function isQuickChat(shortcut: ProjectedShortcut) {
-  return (
-    shortcut.available &&
-    shortcut.target.kind === "host_action" &&
-    shortcut.target.id === "quick_chat"
-  );
+  return shortcut.available && isQuickChatTarget(shortcut);
+}
+
+function usePinnedChatActivityLabel(shortcut: ProjectedShortcut): string | undefined {
+  const workspaceId = useAppStore((state) => state.workspaces.activeId);
+  const { activity, label } = useQuickChatActivity(workspaceId);
+  const kanbanOff = useKanbanOff();
+  if (!isQuickChatTarget(shortcut) || !kanbanOff || !activity) return undefined;
+  return label;
 }
 
 function PinnedChatActivity({ className }: { className?: string }) {
   const workspaceId = useAppStore((state) => state.workspaces.activeId);
-  const { activity, label } = useQuickChatActivity(workspaceId);
+  const { activity } = useQuickChatActivity(workspaceId);
   const kanbanOff = useKanbanOff();
   if (!kanbanOff || !activity) return null;
-  return (
-    <>
-      <QuickChatActivityIndicator activity={activity} className={className} />
-      <span className="sr-only">{label}</span>
-    </>
-  );
+  return <QuickChatActivityIndicator activity={activity} className={className} />;
 }
 
 function ShortcutIcon({
@@ -105,6 +108,8 @@ export function ShortcutAction({
   children,
 }: ShortcutActionProps) {
   const { t } = useTranslation();
+  const pinnedChatLabel = usePinnedChatActivityLabel(shortcut);
+  const ariaLabel = pinnedChatLabel ?? shortcut.label;
   const description = activityDescription(shortcut, activity, t, descriptionSuffix);
   const describedBy = description ? activityDescriptionId(shortcut, descriptionSuffix) : undefined;
   const baseClass = cn(
@@ -122,7 +127,7 @@ export function ShortcutAction({
       <>
         <span
           className={baseClass}
-          aria-label={shortcut.label}
+          aria-label={ariaLabel}
           aria-disabled="true"
           aria-describedby={describedBy}
           data-testid={`sidebar-shortcut-${shortcut.id}`}
@@ -140,7 +145,7 @@ export function ShortcutAction({
       href={shortcut.href}
       onClick={onNavigate}
       className={baseClass}
-      aria-label={shortcut.label}
+      aria-label={ariaLabel}
       aria-describedby={describedBy}
       data-testid={`sidebar-shortcut-${shortcut.id}`}
     >
@@ -152,7 +157,7 @@ export function ShortcutAction({
       type="button"
       className={baseClass}
       onClick={() => onActivate?.(shortcut)}
-      aria-label={shortcut.label}
+      aria-label={ariaLabel}
       aria-describedby={describedBy}
       data-testid={`sidebar-shortcut-${shortcut.id}`}
     >
