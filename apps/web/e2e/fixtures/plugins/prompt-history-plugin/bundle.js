@@ -317,6 +317,7 @@
           "div",
           { id: "hello-plugin-page-root" },
           jsx("h1", { id: "hello-plugin-page" }, "Hello E2E"),
+          jsx("input", { "aria-label": "Plugin draft", type: "text" }),
           jsx("span", {
             hidden: true,
             "data-testid": "fixture-task-creation-context",

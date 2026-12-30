@@ -241,6 +241,14 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     );
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
     if (mobile) await expect(testPage.getByTestId("mobile-task-picker-trigger")).toHaveCount(0);
+    if (!mobile) {
+      await testPage.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+      const palette = testPage.getByRole("dialog");
+      await palette.getByRole("combobox").fill("Create New Task");
+      await expect(palette.getByText("Create New Task", { exact: true })).toHaveCount(0);
+      await testPage.keyboard.press("Escape");
+      await expect(palette).toBeHidden();
+    }
     await capture(testPage, info, "task-detail.png");
     await testPage.route(
       `**/api/v1/task-sessions/${task.session_id}`,

@@ -2,7 +2,7 @@
 id: "03-home"
 specification_version: 1
 title: "Quick Chat on empty Home"
-status: done
+status: in_progress
 wave: 3
 depends_on: ["02-kanban"]
 finishes_after: []
