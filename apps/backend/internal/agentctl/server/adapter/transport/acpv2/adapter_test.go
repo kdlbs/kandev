@@ -34,9 +34,14 @@ type wireFixture struct {
 
 func newWireFixture(t *testing.T) *wireFixture {
 	t.Helper()
+	return newWireFixtureWithTimeout(t, 8*time.Second)
+}
+
+func newWireFixtureWithTimeout(t *testing.T, timeout time.Duration) *wireFixture {
+	t.Helper()
 	adapter := NewAdapter(&shared.Config{AgentID: "claude-acp", WorkDir: t.TempDir()}, logger.Default())
 	local, remote := net.Pipe()
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	t.Cleanup(func() {
 		cancel()
 		_ = local.Close()
