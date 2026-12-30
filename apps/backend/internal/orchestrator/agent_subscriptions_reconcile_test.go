@@ -62,6 +62,11 @@ func TestAgentSubscriptionReconcileEndsRowsForMissingResources(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := newLifecycleDeliveryFixture(t, false)
 			ctx := context.Background()
+			// A busy subscriber keeps queued terminal notices pending instead of
+			// racing an asynchronous auto-drain before the assertions below.
+			require.NoError(t, fixture.repo.UpdateTaskSessionState(
+				ctx, "s1", models.TaskSessionStateRunning, "",
+			))
 			subscriberSessionID := "s1"
 			if test.subscriberTaskID != "t1" {
 				subscriberSessionID = "missing-subscriber-session"
