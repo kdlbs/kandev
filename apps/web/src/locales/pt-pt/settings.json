@@ -1842,5 +1842,6 @@
   "resourceOpenDetailsClick": "Ao clicar",
   "resourceOpenDetailsHover": "Ao passar o rato ou clicar",
   "resourceCollectAllSessions": "Recolher todas as sessões em execução",
-  "resourceCollectAllSessionsNote": "Ativado, as sessões em execução a que tem acesso são recolhidas em segundo plano. Desativado, apenas a tarefa que está a ver é recolhida."
+  "resourceCollectAllSessionsNote": "Ativado, as sessões em execução a que tem acesso são recolhidas em segundo plano. Desativado, apenas a tarefa que está a ver é recolhida.",
+  "shortcutTaskManager": "Gestor de tarefas"
 }

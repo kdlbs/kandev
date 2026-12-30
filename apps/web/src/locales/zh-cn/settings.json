@@ -1842,5 +1842,6 @@
   "resourceOpenDetailsClick": "点击时",
   "resourceOpenDetailsHover": "悬停或点击时",
   "resourceCollectAllSessions": "收集所有运行中的会话",
-  "resourceCollectAllSessionsNote": "开启后，后台会收集您可访问的运行中会话。关闭后，仅收集您正在查看的任务。"
+  "resourceCollectAllSessionsNote": "开启后，后台会收集您可访问的运行中会话。关闭后，仅收集您正在查看的任务。",
+  "shortcutTaskManager": "任务管理器"
 }

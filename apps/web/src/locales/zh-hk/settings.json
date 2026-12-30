@@ -1842,5 +1842,6 @@
   "resourceOpenDetailsClick": "點擊時",
   "resourceOpenDetailsHover": "懸停或點擊時",
   "resourceCollectAllSessions": "收集所有執行中的工作階段",
-  "resourceCollectAllSessionsNote": "開啓後，後台會收集您可存取的執行中工作階段。關閉後，僅收集您正在查看的任務。"
+  "resourceCollectAllSessionsNote": "開啓後，後台會收集您可存取的執行中工作階段。關閉後，僅收集您正在查看的任務。",
+  "shortcutTaskManager": "任務管理員"
 }

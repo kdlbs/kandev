@@ -1842,5 +1842,6 @@
   "resourceOpenDetailsClick": "클릭 시",
   "resourceOpenDetailsHover": "호버 또는 클릭 시",
   "resourceCollectAllSessions": "실행 중인 모든 세션 수집",
-  "resourceCollectAllSessionsNote": "켜면 액세스할 수 있는 실행 중인 세션이 백그라운드에서 수집됩니다. 끄면 보고 있는 작업만 수집됩니다."
+  "resourceCollectAllSessionsNote": "켜면 액세스할 수 있는 실행 중인 세션이 백그라운드에서 수집됩니다. 끄면 보고 있는 작업만 수집됩니다.",
+  "shortcutTaskManager": "작업 관리자"
 }

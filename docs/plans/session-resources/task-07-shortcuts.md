@@ -2,7 +2,7 @@
 id: "07-shortcuts"
 specification_version: 1
 title: "Route native and plugin shortcuts"
-status: pending
+status: done
 wave: 5
 depends_on: ["06-manager"]
 finishes_after: []
@@ -124,4 +124,10 @@ sequential
 
 ## Results
 
-Pending.
+2026-12-30: Registered `TASK_MANAGER` as a configurable shortcut defaulting to Mod+Shift+Escape in the shared constants and overrides map, added the localized shortcut label in all locales, and dispatched it in the capture-phase app shortcut layer before the plugin dispatcher. Effective core reservations include the resolved native binding, so a colliding plugin action does not fire, native opens once, stored overrides are untouched, moving or clearing the native binding frees the old combination for the plugin and distinct remaps remain available. Existing shortcut settings rows and conflict warnings show the effective binding and plugin conflict without new controls.
+
+Verified:
+- `pnpm exec vitest run lib/keyboard/shortcut-overrides.test.ts hooks/use-plugin-shortcuts.test.ts components/settings/keyboard-shortcuts-card.test.tsx` passed (61 tests).
+- `pnpm typecheck` and `pnpm i18n:check` passed from `apps/web`; changed-file Oxlint passed.
+
+Not yet verified: no Playwright coverage was run for recording, collision warnings or shortcut settings on phone; those are owned by order 08.

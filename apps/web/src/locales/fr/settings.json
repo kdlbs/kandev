@@ -1864,5 +1864,6 @@
   "resourceOpenDetailsClick": "Au clic",
   "resourceOpenDetailsHover": "Au survol ou au clic",
   "resourceCollectAllSessions": "Collecter toutes les sessions en cours",
-  "resourceCollectAllSessionsNote": "Activé, les sessions en cours auxquelles vous avez accès sont collectées en arrière-plan. Désactivé, seule la tâche que vous consultez est collectée."
+  "resourceCollectAllSessionsNote": "Activé, les sessions en cours auxquelles vous avez accès sont collectées en arrière-plan. Désactivé, seule la tâche que vous consultez est collectée.",
+  "shortcutTaskManager": "Gestionnaire des tâches"
 }

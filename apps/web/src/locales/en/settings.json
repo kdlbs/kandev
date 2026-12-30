@@ -1842,5 +1842,6 @@
   "resourceOpenDetailsClick": "On click",
   "resourceOpenDetailsHover": "On hover or click",
   "resourceCollectAllSessions": "Collect all running sessions",
-  "resourceCollectAllSessionsNote": "On, running sessions you can access are collected in the background. Off, only the task you are looking at is collected."
+  "resourceCollectAllSessionsNote": "On, running sessions you can access are collected in the background. Off, only the task you are looking at is collected.",
+  "shortcutTaskManager": "Task Manager"
 }
