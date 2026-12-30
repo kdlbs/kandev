@@ -1,6 +1,6 @@
 ---
 created: 2026-12-25
-status: in_progress
+status: implemented
 requirements:
   - REQ-PLUGINS-UI-KIT-001
 system_design:
@@ -51,13 +51,11 @@ creation or SDK release follows from this plan.
 
 Extend PluginUIApi first, then wire PLUGIN_UI and the starter. A clean checkout
 of the external source repeats the interaction against the same candidate.
-The original analysis base is #6217 (feature/explore-kandev-issue-a57,
-8639e0482e). On 2026-12-26 the coordinator selected stacking R04 directly
-above #6217 and R02 above R04. Confirm the revised target with publication
-authority and verify the live R04 PR base, branch and SHA before syncing.
-Reconcile the audit ADR and rerun checks on changed inputs. This sequencing
-does not change acceptance criteria or authorize publishing either sample.
-Preserve existing tests and hooks. No merge or CI waiting.
+On 2026-12-30 the coordinator moved the UI kit off the original stack.
+Target main directly. The menu uses the base SDK and host primitives without
+the Changes view extension from #6217. The lifecycle audit ADR belongs to
+the separate documentation work in #6399. This change in branch structure
+does not alter acceptance criteria or authorize publishing either sample.
 
 | Consumer | Transport and identity | Behavior and check |
 | --- | --- | --- |
@@ -131,10 +129,29 @@ Retain private captures and separate visual quality and simplicity assessments.
 ## Work orders
 
 - [x] [Task 01 Publish the menu contract to the SDK candidate](task-01-menu-contract.md)
-- [ ] [Task 02 Render an opt-in gallery through the host menu](task-02-gallery.md)
-- [ ] [Task 03 Prove the independent example against the same host](task-03-independent-example.md)
+- [x] [Task 02 Render an opt-in gallery through the host menu](task-02-gallery.md)
+- [x] [Task 03 Prove the independent example against the same host](task-03-independent-example.md)
 
 ## Verification results
+
+On 2026-12-30 the independent candidate at `d113f531924e` passed against
+main `8c3c89b04dd7`. All 13 new JavaScript input cases reproduced the
+bug or an enabled invalid trigger before the fix. All 74 focused web tests,
+three SDK tests, five pack tests, web and SDK typechecks, gallery compilation,
+lint, Prettier, locale checks and documentation validation passed.
+
+Both managed projects passed for the gallery and the local Reports plugin.
+Reviewed the desktop and phone captures for all required states.
+The local SDK package uses the version and release metadata inherited from
+main. It includes the proposed menu types. The published 0.12.0 package
+does not establish availability of this new API.
+
+- Local SDK archive SHA-256 `a641931d73e2078bc30364137dede043aa1aa381af2db07ec4bcbe75605cf800`
+- Reports revision `334520dfa0908fe584330167d3ce06723075ce21`
+- Reports lockfile SHA-256 `0974593351de9ae55ffb962d313dfd74d162cc929ceb0b0e401358ad73937229`
+- Reports archive SHA-256 `faed6a84a2acca8d25a6bace7863743e1e1642a1fd210ad93577059ba329a07a`
+
+### Earlier verification
 
 On 2026-12-28 the local sync with #6217 at `e1cc9cd94c50` brought in the
 SDK 0.12.0 candidate. The SDK host minimum remains unset. The earlier
@@ -143,8 +160,6 @@ The current web and SDK typechecks, 61 plugin tests, 27 Changes tests,
 three SDK tests, five packed consumer tests, focused lint, Prettier and
 locale checks passed. Browser verification remains open for both the
 gallery and an independent Reports archive built with SDK 0.12.0.
-
-### Earlier verification
 
 On 2026-12-26 all three work orders passed their local checks. SDK type
 checking, 3 SDK tests, 5 package tests, 7 contract tests, 12 component tests,

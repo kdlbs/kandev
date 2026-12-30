@@ -115,6 +115,8 @@ The published #6240 base raised the packed SDK candidate floor to 0.111.0. On me
 
 The local SDK 0.12.0 candidate passed typechecking, three SDK tests, five pack tests and the web contract suite within the 61 focused plugin tests. The 136 existing host keys still match the SDK inventory. ActionMenu is the only additional host key. The host minimum is unset.
 
+On the standalone main-based candidate the SDK typecheck, three SDK tests, five packed consumer tests with npm 11.21.0, focused lint and 74 web tests passed. The host has all 136 mapped SDK names and the optional ActionMenu. The local package includes the new type on top of 0.12.0 and is not the published artifact.
+
 ```json
 [
   {
@@ -194,6 +196,36 @@ The local SDK 0.12.0 candidate passed typechecking, three SDK tests, five pack t
       "/root/.cache/kdev-control/runs/r02/dec28-2323/contracts-lint": "c789c3bb5fbb1b041f7d74ca66d02dde39b3664e3cb406c4151cee2a11afde7e",
       "/root/.cache/kdev-control/runs/r02/dec28-2323/inventory": "23c2ef8b52e4d7a1fccfa9fb9190f8f80e65680c096564b2124f23d04a94c853",
       "/root/.cache/kdev-control/runs/r02/dec28-2323/diff-check": "2f30c8bccda136084366c1630556c298570f1a2890a7490b5bb43752c14cdca5"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "menu-sdk",
+    "attempt": 4,
+    "revision": "d113f531924e89cf656c714fb88fd47a2ac63149",
+    "digest": "e60b4ded8205244d401f449933b4f9d12368dbd03480f533509c7a841bb186a2",
+    "observed": "On the standalone main-based candidate the SDK typecheck, three SDK tests, five packed consumer tests with npm 11.21.0, focused lint and 74 web tests passed. The host has all 136 mapped SDK names and the optional ActionMenu. The local package includes the new type on top of 0.12.0 and is not the published artifact.",
+    "resolution": "Rechecked on main without the Changes extension or audit ADR. The host now validates JavaScript input before rendering choices.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/r02/dec30/sdk.log",
+      "/root/.cache/kdev-control/runs/r02/dec30/sdktest.log",
+      "/root/.cache/kdev-control/runs/r02/dec30/pack.log",
+      "/root/.cache/kdev-control/runs/r02/dec30/vitest.log",
+      "/root/.cache/kdev-control/runs/r02/dec30/lint.exit",
+      "/root/.cache/kdev-control/runs/r02/dec30/inventory",
+      "/root/.cache/kdev-control/runs/r02/dec30/diff-check",
+      "/root/.cache/kdev-control/runs/r02/dec30/sdk/kdlbs-plugin-sdk-0.12.0.tgz"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/r02/dec30/sdk.log": "6717cc6fcc202d38d24c8d8376968c81cef830cd95dceeefe232e33ff9c1f629",
+      "/root/.cache/kdev-control/runs/r02/dec30/sdktest.log": "c02eb2d0a1a5ebafc0c0317a61730e0af54a1b76495a589aacc631af7484cc28",
+      "/root/.cache/kdev-control/runs/r02/dec30/pack.log": "a3dcb638026a32fd954b5786d1f2acc79d78990398bbc603a0539173b0a48bc4",
+      "/root/.cache/kdev-control/runs/r02/dec30/vitest.log": "e7fed7847142207b82416775833d7c4b5a113a4f42240eef7bcaff0e59dbe46d",
+      "/root/.cache/kdev-control/runs/r02/dec30/lint.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "/root/.cache/kdev-control/runs/r02/dec30/inventory": "23c2ef8b52e4d7a1fccfa9fb9190f8f80e65680c096564b2124f23d04a94c853",
+      "/root/.cache/kdev-control/runs/r02/dec30/diff-check": "8296514b3c00ff4bc23f169b57c8a3b6726ba870cc1731c3cb623ead16080c83",
+      "/root/.cache/kdev-control/runs/r02/dec30/sdk/kdlbs-plugin-sdk-0.12.0.tgz": "a641931d73e2078bc30364137dede043aa1aa381af2db07ec4bcbe75605cf800"
     },
     "verdict": "pass",
     "review": {}
