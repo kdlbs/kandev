@@ -21,6 +21,65 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+describe("Home agent selection", () => {
+  it.each([false, true])(
+    "restores focus on rejection only on desktop (touch drawer %s)",
+    (touchDrawer) => {
+      quickChatSetupMockState.touchDrawer = touchDrawer;
+      const { rerender } = render(
+        <QuickChatSetupHarness overrides={{ surface: "home", pendingAgentId: AGENT_A_ID }} />,
+      );
+      rerender(
+        <QuickChatSetupHarness overrides={{ surface: "home", quickChatError: "Start rejected" }} />,
+      );
+      expect(document.activeElement === screen.getByTestId(DESCRIPTION_TEST_ID)).toBe(!touchDrawer);
+    },
+  );
+  it("preselects the only selectable profile on Home without changing the launcher", () => {
+    quickChatSetupMockState.defaultAgentId = "";
+    quickChatSetupMockState.agentProfiles = [
+      { id: AGENT_A_ID, enabled: false },
+      { id: AGENT_B_ID },
+    ];
+    const { rerender } = render(<QuickChatSetupHarness />);
+    expect(screen.getByTestId(AGENT_SELECTOR_TEST_ID).textContent).not.toContain(AGENT_B_ID);
+    rerender(<QuickChatSetupHarness overrides={{ surface: "home" }} />);
+    expect(screen.getByTestId(AGENT_SELECTOR_TEST_ID).textContent).toContain(AGENT_B_ID);
+  });
+
+  it("prompts again when the explicit Home profile becomes unavailable", () => {
+    quickChatSetupMockState.agentProfiles = [
+      { id: AGENT_A_ID, enabled: false },
+      { id: AGENT_B_ID },
+    ];
+    render(
+      <QuickChatSetupHarness
+        overrides={{
+          surface: "home",
+          draft: { ...initialDraft, agentProfileId: AGENT_A_ID, agentProfileExplicit: true },
+        }}
+      />,
+    );
+    const editor = screen.getByTestId(DESCRIPTION_TEST_ID) as HTMLTextAreaElement;
+    fireEvent.change(editor, { target: { value: "Keep my text" } });
+    fireEvent.click(screen.getByTestId(SEND_TEST_ID));
+    expect(screen.getByTestId(AGENT_SELECTOR_TEST_ID).textContent).toContain(AGENT_B_ID);
+    expect(editor.value).toBe("Keep my text");
+    expect(props.onStartQuickChat).not.toHaveBeenCalled();
+  });
+
+  it("prompts for an agent on Home Send and retains the draft until a profile is selected", () => {
+    quickChatSetupMockState.defaultAgentId = "";
+    render(<QuickChatSetupHarness overrides={{ surface: "home" }} />);
+    const editor = screen.getByTestId(DESCRIPTION_TEST_ID) as HTMLTextAreaElement;
+    fireEvent.change(editor, { target: { value: "Choose an agent first" } });
+    fireEvent.click(screen.getByTestId(SEND_TEST_ID));
+    expect(screen.getByTestId(AGENT_SELECTOR_TEST_ID).textContent).toContain(AGENT_B_ID);
+    expect(editor.value).toBe("Choose an agent first");
+    expect(props.onStartQuickChat).not.toHaveBeenCalled();
+  });
+});
+
 describe("QuickChatSetup profile validation", () => {
   it("uses the configuration default until the user selects a profile", () => {
     render(

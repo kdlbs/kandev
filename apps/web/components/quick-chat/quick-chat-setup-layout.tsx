@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -25,6 +25,8 @@ import type { PendingQuickChatCreation } from "./quick-chat-creation";
 import type { useQuickChatEnvironment } from "./use-quick-chat-environment";
 
 type QuickChatSetupLayoutProps = {
+  agentTriggerId?: string;
+  surface?: QuickChatSetupProps["surface"];
   environment: ReturnType<typeof useQuickChatEnvironment>;
   environmentNotice?: string;
   workspaceId: string;
@@ -43,7 +45,7 @@ type QuickChatSetupLayoutProps = {
   rememberedSetupUnavailable: boolean;
   formRef: React.RefObject<TaskFormInputsHandle | null>;
   isStarting: boolean;
-  usesTouchDrawer: boolean;
+  autoFocus: boolean;
   composerSubmitDisabled: boolean;
   canSubmit: boolean;
   onDraftChange: QuickChatSetupProps["onDraftChange"];
@@ -162,6 +164,7 @@ function QuickChatToolbarAttachmentActions({
 }
 
 function QuickChatToolbarActions({
+  agentTriggerId,
   kind,
   profiles,
   draft,
@@ -171,11 +174,19 @@ function QuickChatToolbarActions({
   handleSend,
 }: Pick<
   QuickChatSetupLayoutProps,
-  "kind" | "profiles" | "draft" | "isStarting" | "canSubmit" | "onDraftChange" | "handleSend"
+  | "agentTriggerId"
+  | "kind"
+  | "profiles"
+  | "draft"
+  | "isStarting"
+  | "canSubmit"
+  | "onDraftChange"
+  | "handleSend"
 >) {
   return (
     <div className="flex min-w-0 shrink items-center gap-1">
       <QuickChatAgentField
+        triggerId={agentTriggerId}
         kind={kind}
         profiles={profiles}
         draft={draft}
@@ -298,31 +309,28 @@ function useQuickChatSourceHelperText(
   return sources.sourceCount > 0 ? resolvedHint : null;
 }
 
-function QuickChatSetupComposer({
-  workspaceId,
-  kind,
-  canCreateConfigurationChat,
-  draft,
-  profiles,
-  sources,
-  environment,
-  environmentNotice,
-  pendingCreation,
-  formRef,
-  isStarting,
-  usesTouchDrawer,
-  composerSubmitDisabled,
-  canSubmit,
-  onDraftChange,
-  onKindChange,
-  handleSend,
-  handlePromptKeyDown,
-}: QuickChatSetupLayoutProps) {
+function QuickChatSetupComposer(props: QuickChatSetupLayoutProps) {
+  const {
+    workspaceId,
+    surface,
+    kind,
+    canCreateConfigurationChat,
+    draft,
+    sources,
+    environment,
+    environmentNotice,
+    pendingCreation,
+    formRef,
+    isStarting,
+    autoFocus,
+    composerSubmitDisabled,
+    onDraftChange,
+    onKindChange,
+    handleSend,
+    handlePromptKeyDown,
+  } = props;
   const { t } = useTranslation();
   const [sourceActionTarget, setSourceActionTarget] = useState<HTMLElement | null>(null);
-  const registerSourceActionTarget = useCallback((element: HTMLDivElement | null) => {
-    setSourceActionTarget(element);
-  }, []);
   const handleDescriptionValueChange = useCallback(
     (message: string) => onDraftChange({ message }),
     [onDraftChange],
@@ -339,7 +347,7 @@ function QuickChatSetupComposer({
         workspaceId={workspaceId}
         isSessionMode
         quickChatComposer
-        autoFocus={!usesTouchDrawer}
+        autoFocus={autoFocus}
         initialDescription={draft.message}
         initialAttachments={draft.attachments}
         onDescriptionChange={() => {}}
@@ -349,12 +357,14 @@ function QuickChatSetupComposer({
         descriptionValueRef={formRef}
         disabled={isStarting}
         composerSubmitDisabled={composerSubmitDisabled}
-        placeholder={t("task:writeAPromptForTheAgent")}
+        placeholder={t(
+          surface === "home" ? "settings:workspaceHomePrompt" : "task:writeAPromptForTheAgent",
+        )}
         onComposerSubmit={handleSend}
         toolbarLeadingActions={
           <QuickChatToolbarLeadingActions
             kind={kind}
-            registerSourceActionTarget={registerSourceActionTarget}
+            registerSourceActionTarget={setSourceActionTarget}
           />
         }
         toolbarAttachmentActions={
@@ -376,17 +386,7 @@ function QuickChatSetupComposer({
           />
         }
         hideEmptyContextRow={kind === "chat" && sources.sourceCount === 0}
-        toolbarActions={
-          <QuickChatToolbarActions
-            kind={kind}
-            profiles={profiles}
-            draft={draft}
-            isStarting={isStarting}
-            canSubmit={canSubmit}
-            onDraftChange={onDraftChange}
-            handleSend={handleSend}
-          />
-        }
+        toolbarActions={<QuickChatToolbarActions {...props} />}
       />
       <QuickChatSetupNotices
         kind={kind}
@@ -418,6 +418,8 @@ export function QuickChatSetupLayout(props: QuickChatSetupLayoutProps) {
   } else if (props.draft.environmentNotice === "folder-local") {
     resolvedEnvironmentNotice = t("task:folderOnlyExecutorSwitched");
   }
+  if (props.surface === "home") return <QuickChatInlineLayout {...props} />;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-popover" data-testid="quick-chat-setup">
       <div
@@ -450,6 +452,66 @@ export function QuickChatSetupLayout(props: QuickChatSetupLayoutProps) {
           ) : null}
         </div>
       </div>
+    </div>
+  );
+}
+
+function QuickChatInlineLayout(props: QuickChatSetupLayoutProps) {
+  const { pendingCreation, quickChatError, isStarting } = props;
+  const feedback = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (props.autoFocus && quickChatError && !isStarting && !pendingCreation) {
+      feedback.current?.parentElement?.querySelector("textarea")?.focus({ preventScroll: true });
+    }
+  }, [isStarting, pendingCreation, props.autoFocus, quickChatError]);
+  useLayoutEffect(() => {
+    const element = feedback.current;
+    if (!element || !quickChatError) return;
+    const column = element.closest<HTMLElement>("[data-home-column]");
+    if (!column) return;
+    const place = () => column.style.setProperty("--home-error", `${element.offsetHeight}px`);
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      column.style.removeProperty("--home-error");
+    };
+  }, [quickChatError]);
+  return (
+    <div className="relative min-w-0" data-testid="quick-chat-setup">
+      <div ref={feedback} className="pb-2 empty:hidden">
+        <QuickChatSetupError error={quickChatError} />
+        {pendingCreation?.state !== "submitting" ? (
+          <QuickChatCreationStatus
+            pending={pendingCreation}
+            checking={props.checkingCreation}
+            onCheck={() => void props.onCheckCreation()}
+            onRetry={() => void props.onRetryCreation()}
+            onDelete={(options) => void props.onDeleteCreation(options)}
+          />
+        ) : null}
+      </div>
+      <fieldset
+        disabled={isStarting}
+        inert={isStarting}
+        className="min-w-0 bg-background disabled:opacity-50 [&_button:disabled]:opacity-100 [&_textarea]:min-h-20 [&_textarea]:max-h-[var(--workspace-home-prompt-height)] [&_textarea]:bg-transparent! [&_textarea:disabled]:opacity-100"
+      >
+        <QuickChatSetupComposer
+          {...props}
+          sources={
+            isStarting
+              ? {
+                  ...props.sources,
+                  sourcePickerProps: {
+                    ...props.sources.sourcePickerProps,
+                    repositoryLocked: false,
+                  },
+                }
+              : props.sources
+          }
+        />
+      </fieldset>
     </div>
   );
 }

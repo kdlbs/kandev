@@ -76,6 +76,7 @@ export class AgentListResourceScope {
   private requestGeneration = 0;
   private active = true;
   private availableAgentsReconciled = false;
+  private refreshAfterSetup = false;
 
   constructor(private readonly store: StoreApi<AppState>) {}
 
@@ -85,14 +86,24 @@ export class AgentListResourceScope {
 
   getSnapshot = (): AgentListSnapshot => (this.active ? this.snapshot : EMPTY_SNAPSHOT);
 
-  subscribe = (listener: () => void): (() => void) => {
+  subscribe = (listener: () => void, returningFromSetup = false): (() => void) => {
     if (!this.active) return () => {};
     this.listeners.add(listener);
-    if (!this.snapshot.loaded || this.snapshot.profileVersion !== this.currentProfileVersion()) {
+    if (returningFromSetup && this.refreshAfterSetup) {
+      this.refreshAfterSetup = false;
+      void (this.flight ?? this.startRead()).catch(() => undefined);
+    } else if (
+      !this.snapshot.loaded ||
+      this.snapshot.profileVersion !== this.currentProfileVersion()
+    ) {
       void this.ensure().catch(() => undefined);
     }
     return () => this.listeners.delete(listener);
   };
+
+  requestRefreshAfterSetup(): void {
+    this.refreshAfterSetup = true;
+  }
 
   ensure(): Promise<AgentListResponse> {
     if (!this.active) return Promise.reject(new AgentListScopeRetiredError());

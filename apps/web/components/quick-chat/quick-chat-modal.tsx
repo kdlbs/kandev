@@ -9,6 +9,7 @@ import { isQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-sess
 import { QuickChatDeleteDialog } from "./quick-chat-delete-dialog";
 import { QuickChatSessionView } from "./quick-chat-session-view";
 import { QuickChatSetup } from "./quick-chat-setup";
+import { QuickChatHomeSetup } from "./quick-chat-home-setup";
 import { QuickChatTabs } from "./quick-chat-tab-strip";
 import { useQuickChatModal } from "./use-quick-chat-modal";
 import { useQuickChatWidth } from "@/hooks/use-quick-chat-width";
@@ -37,6 +38,7 @@ const QuickTerminalTabView = dynamic(
 
 type QuickChatModalProps = {
   workspaceId: string;
+  homeTarget?: HTMLElement;
 };
 
 type QuickChatContentProps = {
@@ -410,7 +412,10 @@ function handleQuickChatEscape(
   }
 }
 
-export const QuickChatModal = memo(function QuickChatModal({ workspaceId }: QuickChatModalProps) {
+export const QuickChatModal = memo(function QuickChatModal({
+  workspaceId,
+  homeTarget,
+}: QuickChatModalProps) {
   const configChat = useConfigChat(workspaceId);
   const setupDraftUserId = useAppStore((state) => state.auth?.user?.id ?? "local");
   const setupDraft = useQuickChatSetupDraft(workspaceId, setupDraftUserId);
@@ -447,6 +452,17 @@ export const QuickChatModal = memo(function QuickChatModal({ workspaceId }: Quic
     (open: boolean) => !open && quickChat.setSessionToClose(null),
     [quickChat.setSessionToClose],
   );
+  if (homeTarget && !quickChat.isOpen) {
+    return (
+      <QuickChatHomeSetup
+        key={JSON.stringify([workspaceId, setupDraftUserId])}
+        workspaceId={workspaceId}
+        userId={setupDraftUserId}
+        target={homeTarget}
+        quickChat={quickChat}
+      />
+    );
+  }
   return (
     <QuickChatModalShell
       workspaceId={workspaceId}

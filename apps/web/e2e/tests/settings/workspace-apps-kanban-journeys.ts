@@ -16,7 +16,6 @@ import pseudoSettings from "../../../src/locales/pseudo/settings.json";
 import {
   SWITCH,
   HOME,
-  START_CHAT,
   MENU,
   settingsPath,
   homePath,
@@ -150,7 +149,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       });
       expect(payload.every((value) => value == null)).toBe(true);
     }
-    await expect(testPage.getByRole("button", { name: START_CHAT })).toBeVisible();
+    await expect(testPage.getByTestId("workspace-home-composer")).toBeVisible();
     const shortcutModifier = process.platform === "darwin" ? "Meta" : "Control";
     await testPage.keyboard.press(`${shortcutModifier}+n`);
     await expect(testPage.getByTestId("create-task-dialog")).toHaveCount(0);
@@ -279,11 +278,13 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       : testPage.getByRole("link", { name: "Kandev home", exact: true });
     await returnHome.click();
     await expect(testPage.getByTestId(HOME)).toBeVisible();
-    await capture(testPage, info, "task-return.png");
+    await expect(testPage.getByTestId(HOME).getByTestId("task-description-input")).toBeVisible();
     await testPage.goto(`/t/${task.id}?sessionId=${task.session_id}`);
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
     await apiClient.archiveTask(task.id);
     await expect(testPage.getByTestId(HOME)).toBeVisible();
+    await expect(testPage.getByTestId(HOME).getByTestId("task-description-input")).toBeVisible();
+    await capture(testPage, info, "task-return.png");
 
     const workflows = new WorkflowSettingsPage(testPage);
     await workflows.goto(id);
@@ -397,7 +398,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
   });
 
   // @covers AC-UI-WORKSPACE-APPS-001.3
-  test("history opens existing Quick Chats on interim Home after reload", async ({
+  test("history opens existing Quick Chats on Home after reload", async ({
     testPage,
     apiClient,
     seedData,
@@ -422,7 +423,9 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await setKanban(testPage, id, false);
     await testPage.goto(homePath(id));
     await testPage.reload();
-    const launcher = testPage.getByRole("button", { name: START_CHAT });
+    const launcher = testPage
+      .getByTestId("workspace-home-recent-chat")
+      .filter({ hasText: "First retained chat" });
     if (mobile) await launcher.tap();
     else await launcher.press("Enter");
     const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });

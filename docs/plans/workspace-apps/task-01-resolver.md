@@ -649,8 +649,281 @@ Office routes. Bare-root entry links still apply the existing startup policy.
     },
     "resolution": "Replayed the affected journeys and focused checks after the plugin and sidebar review."
   },
-{"id":"defaults","attempt":7,"revision":"9068b039daf0b17de528b24c713b720bf1d4c561","digest":"05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749","verdict":"pass","observed":"Home resolver checks passed. The shell still makes no plugin metadata requests with Kanban enabled.","evidence":["docs/plans/workspace-apps/evidence/task-02-refresh.md"],"sha256":{"docs/plans/workspace-apps/evidence/task-02-refresh.md":"21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a"},"resolution":"Focused replay and verified unchanged captures from 2866b2b03be8."},
-{"id":"fallback","attempt":7,"revision":"9068b039daf0b17de528b24c713b720bf1d4c561","digest":"05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749","verdict":"pass","observed":"Desktop and phone retained workspace scope on unknown and disabled listing routes.","evidence":["docs/plans/workspace-apps/evidence/task-02-refresh.md"],"sha256":{"docs/plans/workspace-apps/evidence/task-02-refresh.md":"21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a"},"resolution":"Focused replay and verified unchanged captures from 2866b2b03be8."},
-{"id":"startup","attempt":7,"revision":"9068b039daf0b17de528b24c713b720bf1d4c561","digest":"05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749","verdict":"pass","observed":"Startup unit checks passed. The existing Threads restoration captures are unchanged.","evidence":["docs/plans/workspace-apps/evidence/task-02-refresh.md"],"sha256":{"docs/plans/workspace-apps/evidence/task-02-refresh.md":"21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a","/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png":"ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829","/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png":"88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"},"resolution":"Focused replay and verified unchanged captures from 2866b2b03be8.","review":{"desktop/startup":{"capture":"/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png","simplicity":"Home restores the saved Threads destination.","simplicity_verdict":"pass","visual":"The existing listing and navigation remain visible at this width.","visual_verdict":"pass"},"phone/startup":{"capture":"/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png","simplicity":"Home restores the saved Threads destination.","simplicity_verdict":"pass","visual":"The existing listing and navigation remain visible at this width.","visual_verdict":"pass"}}}
+  {
+    "id": "defaults",
+    "attempt": 7,
+    "revision": "a530fd82de9e5d43a5b94c493395d20cb115991d",
+    "digest": "0aea72d022da4ed537b46efdcda9a5ed8dce2944e72217a1e8ab1107b36cb1e2",
+    "verdict": "pass",
+    "observed": "The resolver kept the Kanban default and respected explicit workspace preferences.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log": "0fd30245bfdd446e40d378603fd2cbac2ba695bd614ea98bbe5c21d43e9197ee"
+    },
+    "resolution": "Rechecked on the integrated Home branch after the shared route, tests and documentation changed."
+  },
+  {
+    "id": "fallback",
+    "attempt": 7,
+    "revision": "a530fd82de9e5d43a5b94c493395d20cb115991d",
+    "digest": "0aea72d022da4ed537b46efdcda9a5ed8dce2944e72217a1e8ab1107b36cb1e2",
+    "verdict": "pass",
+    "observed": "Resolver and startup tests preserved the saved landing view and fallback route.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log": "0fd30245bfdd446e40d378603fd2cbac2ba695bd614ea98bbe5c21d43e9197ee"
+    },
+    "resolution": "Rechecked on the integrated Home branch after the shared route, tests and documentation changed."
+  },
+  {
+    "id": "startup",
+    "attempt": 7,
+    "revision": "a530fd82de9e5d43a5b94c493395d20cb115991d",
+    "digest": "0aea72d022da4ed537b46efdcda9a5ed8dce2944e72217a1e8ab1107b36cb1e2",
+    "verdict": "pass",
+    "observed": "The desktop and phone startup journeys passed. Restoring Kanban brought back the saved listing.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log",
+      "/root/.cache/kdev-control/runs/blank-home/check4/chromium.log",
+      "/root/.cache/kdev-control/runs/blank-home/check4/mobile-chrome.log",
+      "/root/.cache/kdev-control/runs/blank-home/check4/auth.log",
+      "/root/.cache/kdev-control/runs/blank-home/check4/detail-replay.log",
+      "/root/.cache/kdev-control/runs/blank-home/check4/chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+      "/root/.cache/kdev-control/runs/blank-home/check4/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log": "0fd30245bfdd446e40d378603fd2cbac2ba695bd614ea98bbe5c21d43e9197ee",
+      "/root/.cache/kdev-control/runs/blank-home/check4/chromium.log": "84db6643095fc5adf630ff8bcbd8476a7939601f2f500234aee30c7386ca4f4a",
+      "/root/.cache/kdev-control/runs/blank-home/check4/mobile-chrome.log": "828e28e08237ea69dd8d5944e00a3160c6e8fc8b49c19f5ae9d16ce744874bbc",
+      "/root/.cache/kdev-control/runs/blank-home/check4/auth.log": "311f2b9686c67e4bdae074a579bf7b719662899d05d28fb40d30cf9559c8ce75",
+      "/root/.cache/kdev-control/runs/blank-home/check4/detail-replay.log": "5df1c2bb2e5c29a7ae795d5197342725f23c74ca93a3e38b28ce72d9ca324f4e",
+      "/root/.cache/kdev-control/runs/blank-home/check4/chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829",
+      "/root/.cache/kdev-control/runs/blank-home/check4/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "e19a750c0e5bdfa05cff112a77b43b0df4fc57cc9689c3311d4a2ab60d136cc6"
+    },
+    "resolution": "Rechecked on the integrated Home branch after the shared route, tests and documentation changed.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/check4/chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/check4/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "defaults",
+    "attempt": 8,
+    "revision": "0e6a3396753762c2fe90af5935cfd2e641915f6e",
+    "digest": "9420e5b845eeaf32850ca9f0b8927841457cda6147fc05e2b0a16417707b4b9b",
+    "verdict": "pass",
+    "observed": "The resolver kept the Kanban default and respected explicit workspace preferences.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96"
+    },
+    "resolution": "Rechecked the workspace journeys after fixing Home navigation during Quick Chat creation."
+  },
+  {
+    "id": "fallback",
+    "attempt": 8,
+    "revision": "0e6a3396753762c2fe90af5935cfd2e641915f6e",
+    "digest": "9420e5b845eeaf32850ca9f0b8927841457cda6147fc05e2b0a16417707b4b9b",
+    "verdict": "pass",
+    "observed": "Resolver and startup tests preserved the saved landing view and fallback route.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96"
+    },
+    "resolution": "Rechecked the workspace journeys after fixing Home navigation during Quick Chat creation."
+  },
+  {
+    "id": "startup",
+    "attempt": 8,
+    "revision": "0e6a3396753762c2fe90af5935cfd2e641915f6e",
+    "digest": "9420e5b845eeaf32850ca9f0b8927841457cda6147fc05e2b0a16417707b4b9b",
+    "verdict": "pass",
+    "observed": "The desktop and phone startup journeys passed. Restoring Kanban brought back the saved listing.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log": "cc07dca38d911391ea28413d673de6a28c9a3a1e59693fb78bcd7446768f035d",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log": "57f468e20f3fa5fe4e756700b5bb48acc1fb5358c2602bc7b83734ec249c3d0f",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829",
+      "/root/.cache/kdev-control/runs/blank-home/follow/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "e19a750c0e5bdfa05cff112a77b43b0df4fc57cc9689c3311d4a2ab60d136cc6"
+    },
+    "resolution": "Rechecked the workspace journeys after fixing Home navigation during Quick Chat creation.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "defaults",
+    "attempt": 9,
+    "revision": "9068b039daf0b17de528b24c713b720bf1d4c561",
+    "digest": "05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749",
+    "verdict": "pass",
+    "observed": "Home resolver checks passed. The shell still makes no plugin metadata requests with Kanban enabled.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md": "21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a"
+    },
+    "resolution": "Focused replay and verified unchanged captures from 2866b2b03be8."
+  },
+  {
+    "id": "fallback",
+    "attempt": 9,
+    "revision": "9068b039daf0b17de528b24c713b720bf1d4c561",
+    "digest": "05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749",
+    "verdict": "pass",
+    "observed": "Desktop and phone retained workspace scope on unknown and disabled listing routes.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md": "21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a"
+    },
+    "resolution": "Focused replay and verified unchanged captures from 2866b2b03be8."
+  },
+  {
+    "id": "startup",
+    "attempt": 9,
+    "revision": "9068b039daf0b17de528b24c713b720bf1d4c561",
+    "digest": "05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749",
+    "verdict": "pass",
+    "observed": "Startup unit checks passed. The existing Threads restoration captures are unchanged.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md": "21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "resolution": "Focused replay and verified unchanged captures from 2866b2b03be8.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "defaults",
+    "attempt": 10,
+    "revision": "79bec384b4078507dae47d2bd82c4fc5ddb4ef76",
+    "digest": "4973a70dda918fa7bf8bf2e812f5d91692a9f3cbd0ed34c6c1043809fd1cbfd4",
+    "verdict": "pass",
+    "observed": "Home resolver checks passed. The shell still makes no plugin metadata requests with Kanban enabled.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log": "4e6073823239f90d2160e5cac4c071ec7baa37f66e49eaf4e4403f804bf93aa4"
+    },
+    "resolution": "Rechecked after integrating the Kanban fixes and submitting Home messages with creation."
+  },
+  {
+    "id": "fallback",
+    "attempt": 10,
+    "revision": "79bec384b4078507dae47d2bd82c4fc5ddb4ef76",
+    "digest": "4973a70dda918fa7bf8bf2e812f5d91692a9f3cbd0ed34c6c1043809fd1cbfd4",
+    "verdict": "pass",
+    "observed": "Desktop and phone retained workspace scope on unknown and disabled listing routes.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log": "4e6073823239f90d2160e5cac4c071ec7baa37f66e49eaf4e4403f804bf93aa4"
+    },
+    "resolution": "Rechecked after integrating the Kanban fixes and submitting Home messages with creation."
+  },
+  {
+    "id": "startup",
+    "attempt": 10,
+    "revision": "79bec384b4078507dae47d2bd82c4fc5ddb4ef76",
+    "digest": "4973a70dda918fa7bf8bf2e812f5d91692a9f3cbd0ed34c6c1043809fd1cbfd4",
+    "verdict": "pass",
+    "observed": "Startup unit checks passed. The existing Threads restoration captures are unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/direct/unit.log": "4e6073823239f90d2160e5cac4c071ec7baa37f66e49eaf4e4403f804bf93aa4",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium.log": "2a40045af97cea35d45688b3b9cf5da7428a79b03b33c35b335c765df8c7a97f",
+      "/root/.cache/kdev-control/runs/blank-home/direct/mobile-chrome.log": "619fc4aaae981631fe09202a34967959415e96c46281a764a4ed5ba8bc7acdbc",
+      "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "e19a750c0e5bdfa05cff112a77b43b0df4fc57cc9689c3311d4a2ab60d136cc6",
+      "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome.log": "1c0b2334df986eac650eb62039650645eb156251467ff4aec7cfbeca5cffbfa8"
+    },
+    "resolution": "Rechecked after integrating the Kanban fixes and submitting Home messages with creation.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/direct/after-archive-mobile-chrome/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    }
+  }
 ]
 ```

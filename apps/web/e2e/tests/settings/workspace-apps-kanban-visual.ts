@@ -4,7 +4,6 @@ import {
   HOME,
   MENU,
   SAVE,
-  START_CHAT,
   SWITCH,
   capture,
   expectNoOverflow,
@@ -144,20 +143,12 @@ async function captureDisabledHome(
   await expect(page.getByTestId(HOME)).toBeVisible();
   await expect(page.getByTestId("topbar-phone-home")).toHaveCount(0);
   await expectNoOverflow(page);
+  const send = page.getByTestId(HOME).getByTestId("quick-chat-send");
+  await expect(send).toBeVisible();
   if (mobile) {
-    const launch = page.getByRole("button", { name: START_CHAT, exact: true });
-    const dimensions = await launch.evaluate((button) => {
-      const style = window.getComputedStyle(button);
-      return {
-        height: button.getBoundingClientRect().height,
-        left: Number.parseFloat(style.paddingLeft),
-        right: Number.parseFloat(style.paddingRight),
-        rem: Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize),
-      };
-    });
-    expect(dimensions.height).toBeGreaterThanOrEqual(44);
-    expect(dimensions.left).toBe(dimensions.right);
-    expect(dimensions.left).toBeCloseTo(dimensions.rem * 0.75, 0);
+    const size = await send.boundingBox();
+    expect(size?.height).toBeGreaterThanOrEqual(44);
+    expect(size?.width).toBeGreaterThanOrEqual(44);
   } else {
     await expectDefaultSidebarUtilities(page);
   }
