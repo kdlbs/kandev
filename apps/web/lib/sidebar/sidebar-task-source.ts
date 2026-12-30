@@ -20,6 +20,7 @@ export function sidebarTaskSource(
           "lastActivityAt",
           "createdAt",
           "title",
+          "priority",
           "running",
           "color",
           "custom",

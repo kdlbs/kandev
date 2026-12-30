@@ -17,6 +17,8 @@ export function sortRuleDirectionLabelKey(key: SortKey, direction: SortDirection
     return direction === "desc" ? "task:sortRunningFirst" : "task:sortOthersFirst";
   if (key === "color")
     return direction === "desc" ? "task:sortMatchingFirst" : "task:sortOthersFirst";
+  if (key === "priority")
+    return direction === "desc" ? "task:sortHighestFirst" : "task:sortLowestFirst";
   if (["updatedAt", "lastActivityAt", "createdAt"].includes(key))
     return direction === "desc" ? "task:sortNewestFirst" : "task:sortOldestFirst";
   return direction === "desc" ? "task:sortDescending" : "task:sortAscending";

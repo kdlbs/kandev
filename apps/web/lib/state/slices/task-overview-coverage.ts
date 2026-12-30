@@ -73,6 +73,7 @@ function requiredFields(view: SidebarView, state: SidebarInventory): Array<keyof
     dimensions.has("hasDiff")
   )
     fields.push("statusSummary");
+  if (sidebarSortHasKey(view.sort, "priority")) fields.push("priority");
   if (view.group === "repository" || dimensions.has("repository")) fields.push("repositories");
   if (view.group === "executorType" || dimensions.has("executorType"))
     fields.push("primaryExecutorType");
@@ -139,6 +140,10 @@ function hasRunningFlag(task: TaskOverview): boolean {
   return typeof task.statusSummary?.has_running_session === "boolean";
 }
 
+function hasRequiredPriority(task: TaskOverview, fields: Array<keyof TaskOverview>): boolean {
+  return !fields.includes("priority") || typeof task.priority === "string";
+}
+
 function coveredTask(
   task: TaskOverview,
   workspaceId: string,
@@ -152,6 +157,7 @@ function coveredTask(
     !task.isArchived &&
     fields.every((field) => Object.hasOwn(task, field)) &&
     (!needsRunningSummary || hasRunningFlag(task)) &&
+    hasRequiredPriority(task, fields) &&
     typeof task.createdAt === "string" &&
     typeof task.updatedAt === "string"
   );

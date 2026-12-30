@@ -15,6 +15,7 @@ const SORT_KEYS = new Set<SortKey>([
   "lastActivityAt",
   "createdAt",
   "title",
+  "priority",
   "running",
   "color",
   "custom",
