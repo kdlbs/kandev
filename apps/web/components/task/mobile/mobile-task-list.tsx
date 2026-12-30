@@ -11,6 +11,7 @@ import { useSidebarTaskPrefs } from "@/hooks/domains/sidebar/use-sidebar-task-pr
 import { useUnreadTaskDotDisplay } from "@/hooks/domains/sidebar/use-unread-task-dot-display";
 import { buildMobileTaskSwitcherProps } from "./session-task-switcher-sheet-props";
 import { SidebarTaskQueryStatus } from "../sidebar-task-query-status";
+import { SetupTaskLinks } from "../environment-setup/setup-task-links";
 import { SidebarTaskPagination } from "../sidebar-task-pagination";
 import { groupSidebarTaskPage } from "../task-session-sidebar-grouped-view";
 import { sidebarSortHasKey } from "@/lib/sidebar/sidebar-sort-chain";
@@ -249,6 +250,7 @@ export function MobileTaskList(props: MobileTaskListProps) {
   const { switcherProps } = useMobileTaskListModel(props);
   return (
     <>
+      <SetupTaskLinks className="pb-2" />
       {!props.loadError && (
         <SidebarTaskQueryStatus
           error={props.pageError ?? null}

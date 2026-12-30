@@ -97,7 +97,17 @@ test.describe("session open inspection contention", () => {
     };
     expect(retryResponse).toMatchObject({
       type: "response",
-      payload: { session_id: sessionId, state: "WAITING_FOR_INPUT" },
+      payload: {
+        session_id: sessionId,
+        state: expect.stringMatching(/^(STARTING|WAITING_FOR_INPUT)$/),
+      },
+    });
+    await waitForSessionState(apiClient, {
+      taskId: task.id,
+      sessionId,
+      expectedState: "WAITING_FOR_INPUT",
+      message: "Waiting for the session to finish resuming after retry",
+      timeout: 60_000,
     });
     const editor = session.activeChat().getByTestId("chat-input-editor");
     await expect(editor).toHaveAttribute("contenteditable", "true", { timeout: 60_000 });

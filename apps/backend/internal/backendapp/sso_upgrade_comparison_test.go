@@ -65,18 +65,21 @@ var ssoCandidateAddedColumns = map[string]map[string]ssoColumnExpectation{
 	},
 }
 
-// These tables are created by the full application startup. The auth-store
+// These tables are created by full application startup. The auth-store-only
 // fault probes run without the task and Office repository migrations.
-var ssoCandidateUsageTables = map[string]bool{
-	"office_usage_delivery_receipts":  true,
-	"task_usage_corrections":          true,
-	"task_usage_counters":             true,
-	"task_usage_native_turn_modes":    true,
-	"task_usage_office_obligations":   true,
-	"task_usage_pending_observations": true,
-	"task_usage_pending_writes":       true,
-	"task_usage_receipts":             true,
-	"task_usage_turn_bindings":        true,
+var ssoCandidateFullStartupTables = map[string]bool{
+	"agent_provider_mcp_bindings":          true,
+	"github_workspace_connection_versions": true,
+	"office_usage_delivery_receipts":       true,
+	"task_builtin_mcp_applications":        true,
+	"task_usage_corrections":               true,
+	"task_usage_counters":                  true,
+	"task_usage_native_turn_modes":         true,
+	"task_usage_office_obligations":        true,
+	"task_usage_pending_observations":      true,
+	"task_usage_pending_writes":            true,
+	"task_usage_receipts":                  true,
+	"task_usage_turn_bindings":             true,
 }
 
 var ssoCandidateUsageColumns = map[string]ssoColumnExpectation{
@@ -179,6 +182,9 @@ func compareSSOUpgradeSnapshots(
 	for name, expectedTable := range expected.Tables {
 		actual := current.Tables[name]
 		allowedColumns := mergeSSOColumnAdditions(addedColumns[name], featureColumns[name])
+		if environmentSetupTokenColumnAdded(expectedTable, actual) {
+			allowedColumns = mergeSSOColumnAdditions(allowedColumns, ssoEnvironmentSetupTokenColumns)
+		}
 		// Full candidate startup adds these columns after the pinned control.
 		// Historical restores and auth-only fault probes keep the old profile schema.
 		if fullStartup {
@@ -584,19 +590,20 @@ func normalizeSSOAction(value string) string {
 	}
 }
 
-// Full repository startup creates empty MCP and usage tables after the pinned
-// control revision. Auth-store-only retries must still match the prior schema.
+// Full repository startup may create these empty tables after the pinned
+// control revision. Auth-store-only retries keep their prior schema.
 func compareSSOCandidateTableSet(expected, current *ssoSnapshot, revision string, additions map[string]bool) error {
+	environmentTables, err := ssoEnvironmentSetupTableAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	additions = mergeSSOTableSets(additions, environmentTables)
 	if revision == ssoUpgradeControlRevision {
-		full := map[string]bool{"agent_provider_mcp_bindings": true, "task_builtin_mcp_applications": true}
-		maps.Copy(full, ssoCandidateUsageTables)
-		for name := range full {
-			if len(current.Tables[name].Rows) != 0 {
-				return fmt.Errorf("new full-startup table %s must be empty", name)
-			}
+		fullStartupTables, err := ssoCandidateFullStartupTableAdditions(expected, current)
+		if err != nil {
+			return err
 		}
-		maps.Copy(full, additions)
-		additions = full
+		additions = mergeSSOTableSets(additions, fullStartupTables)
 	}
 	return compareSSOTableSet(expected.Tables, current.Tables, additions)
 }
@@ -911,24 +918,24 @@ func TestSSOUpgradeCandidateTablesOnlyAppearEmptyOnFullBoot(t *testing.T) {
 	authOnly := withAuth(prior)
 	require.NoError(t, verify(prior, authOnly, "prior"))
 	candidate := withAuth(control)
-	fullStartupTables := []string{"agent_provider_mcp_bindings", "task_builtin_mcp_applications"}
-	for name := range ssoCandidateUsageTables {
-		fullStartupTables = append(fullStartupTables, name)
-	}
-	sort.Strings(fullStartupTables)
+	require.NoError(t, verify(control, candidate, ssoUpgradeControlRevision))
+	fullStartupTables := sortedSSOKeys(ssoCandidateFullStartupTables)
 	for _, name := range fullStartupTables {
-		require.Error(t, verify(control, candidate, ssoUpgradeControlRevision))
-		candidate.Tables[name] = ssoTableData{}
+		fullStartup := cloneSSOSnapshot(candidate)
+		fullStartup.Tables[name] = ssoTableData{}
+		require.NoError(t, verify(control, fullStartup, ssoUpgradeControlRevision))
+		dirty := cloneSSOSnapshot(candidate)
+		dirty.Tables[name] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+		require.ErrorContains(t, verify(control, dirty, ssoUpgradeControlRevision),
+			"new full-startup table "+name+" must be empty")
 		wrongAuth := cloneSSOSnapshot(authOnly)
 		wrongAuth.Tables[name] = ssoTableData{}
 		require.Error(t, verify(prior, wrongAuth, "prior"))
 	}
-	require.NoError(t, verify(control, candidate, ssoUpgradeControlRevision))
-	for _, name := range fullStartupTables {
-		dirty := cloneSSOSnapshot(candidate)
-		dirty.Tables[name] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
-		require.ErrorContains(t, verify(control, dirty, ssoUpgradeControlRevision), name)
-	}
 	candidate.Tables["unknown"] = ssoTableData{}
 	require.Error(t, verify(control, candidate, ssoUpgradeControlRevision))
+
+	existing := cloneSSOSnapshot(control)
+	existing.Tables["plugin_cost_estimates"] = ssoTableData{}
+	require.NoError(t, verify(existing, withAuth(existing), ssoUpgradeControlRevision))
 }

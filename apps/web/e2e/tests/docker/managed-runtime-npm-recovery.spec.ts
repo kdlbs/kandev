@@ -54,6 +54,7 @@ test.describe("managed npm review fixes: Docker executor - managed npm runtime r
       const { profile, packageSpec } = await prepareManagedRuntimeProfile(apiClient, backend, {
         startupMode: "transient",
         launchId,
+        executorProfileId: seedData.dockerExecutorProfileId,
         cliFlags: ["--dangerously-skip-permissions"],
       });
       profileId = profile.id;
@@ -116,6 +117,7 @@ test.describe("managed npm review fixes: Docker executor - managed npm runtime r
       const { profile } = await prepareManagedRuntimeProfile(apiClient, backend, {
         startupMode: "permanent-once",
         launchId,
+        executorProfileId: seedData.dockerExecutorProfileId,
         cliFlags: ["--dangerously-skip-permissions"],
       });
       profileId = profile.id;
@@ -203,6 +205,7 @@ test("managed npm review fixes: privately prepares the exact runtime on the exec
   const launchId = randomUUID();
   const fixture = await prepareIncompleteManagedRuntimeProfile(apiClient, backend, {
     launchId,
+    executorProfileId: seedData.dockerExecutorProfileId,
     registryHost: gateway,
     cliFlags: ["--dangerously-skip-permissions"],
   });
@@ -273,6 +276,7 @@ test("managed npm review fixes: reusable verified cache repair keeps the publish
   const launchId = randomUUID();
   const fixture = await prepareIncompleteManagedRuntimeProfile(apiClient, backend, {
     launchId,
+    executorProfileId: seedData.dockerExecutorProfileId,
     registryHost: gateway,
     cliFlags: ["--dangerously-skip-permissions"],
   });

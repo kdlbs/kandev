@@ -25,6 +25,7 @@ import { DialogHeaderContent } from "@/components/task-create-dialog-header";
 import { TaskCreateDialogPendingDiscardModal } from "@/components/task-create-dialog-pending-discard-modal";
 import { SessionSelectors, DialogPromptSection } from "@/components/task-create-dialog-form-body";
 import { WorkflowSection } from "@/components/task-create-dialog-workflow-section";
+import { EnvironmentSetupReadinessRows } from "@/components/task-create-dialog-agent-readiness-rows";
 import { CreateModeSelectors } from "@/components/task-create-dialog-create-mode-selectors";
 import {
   AgentSelector,
@@ -307,6 +308,7 @@ function DialogFormBody({
           workflowLocked={props.workflowLocked}
         />
       )}
+      <EnvironmentSetupReadinessRows readiness={props.environmentSetupReadiness} />
       <TaskCreateDialogAdvancedOptions {...props} />
     </div>
   );

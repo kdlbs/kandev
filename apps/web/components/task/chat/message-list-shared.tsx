@@ -527,6 +527,7 @@ export function MessageListStatus({
   messagesLoading,
   isInitialLoading,
   messagesCount,
+  preparationShown = false,
   onLoadMore,
   showRecovery = false,
   sessionId = null,
@@ -541,6 +542,8 @@ export function MessageListStatus({
   messagesLoading: boolean;
   isInitialLoading: boolean;
   messagesCount: number;
+  /** Preparation progress fills the transcript before the first message. */
+  preparationShown?: boolean;
   /**
    * Explicitly load the previous page of older messages. Rendered as a button so
    * older history is always reachable even when the scroll-up IntersectionObserver
@@ -597,6 +600,7 @@ export function MessageListStatus({
       {!messagesLoading &&
         !isInitialLoading &&
         messagesCount === 0 &&
+        !preparationShown &&
         historyStatus === "ready" && (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
             <span>{t("task:noMessagesYetStartTheConversation")}</span>

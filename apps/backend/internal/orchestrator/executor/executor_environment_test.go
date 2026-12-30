@@ -390,6 +390,58 @@ func TestPersistTaskEnvironment_DockerBootstrapNonceBecomesEnvironmentHandle(t *
 	}
 }
 
+func TestPersistTaskEnvironment_SpritesTokenReferenceBecomesEnvironmentHandle(t *testing.T) {
+	repo := newMockRepository()
+	env := &models.TaskEnvironment{
+		ID: "env-sprites", TaskID: "task-sprites", ExecutorType: string(models.ExecutorTypeSprites),
+		Status: models.TaskEnvironmentStatusCreating, MaterializationSessionID: "session-sprites",
+	}
+	repo.taskEnvironments[env.ID] = env
+	e := newTestExecutor(t, &mockAgentManager{}, repo)
+	session := &models.TaskSession{ID: "session-sprites", TaskID: "task-sprites", TaskEnvironmentID: env.ID}
+
+	if err := e.persistTaskEnvironment(context.Background(), "task-sprites", session, env,
+		&LaunchAgentRequest{TaskID: "task-sprites", ExecutorType: string(models.ExecutorTypeSprites)},
+		&LaunchAgentResponse{Metadata: map[string]interface{}{
+			lifecycle.MetadataKeySpriteName:         "sprite-sprites",
+			lifecycle.MetadataKeySpritesTokenSecret: "launch-secret",
+		}},
+		executorConfig{ExecutorID: "sprites"}); err != nil {
+		t.Fatalf("persistTaskEnvironment: %v", err)
+	}
+	if got := repo.taskEnvironments[env.ID].SpritesTokenSecretID; got != "launch-secret" {
+		t.Fatalf("SpritesTokenSecretID = %q, want launch-secret", got)
+	}
+}
+
+func TestPersistTaskEnvironment_DoesNotStoreLiteralSpritesToken(t *testing.T) {
+	repo := newMockRepository()
+	env := &models.TaskEnvironment{
+		ID: "env-sprites-literal", TaskID: "task-sprites-literal", ExecutorType: string(models.ExecutorTypeSprites),
+		Status: models.TaskEnvironmentStatusReady, SandboxID: "sprite-old", SpritesTokenSecretID: "old-secret",
+	}
+	repo.taskEnvironments[env.ID] = env
+	e := newTestExecutor(t, &mockAgentManager{}, repo)
+	session := &models.TaskSession{ID: "session-sprites-literal", TaskID: "task-sprites-literal", TaskEnvironmentID: env.ID}
+
+	if err := e.persistTaskEnvironment(context.Background(), "task-sprites-literal", session, env,
+		&LaunchAgentRequest{TaskID: "task-sprites-literal", ExecutorType: string(models.ExecutorTypeSprites)},
+		&LaunchAgentResponse{Metadata: map[string]interface{}{
+			lifecycle.MetadataKeySpriteName:      "sprite-new",
+			lifecycle.MetadataKeySpritesAPIToken: "literal-profile-token",
+		}},
+		executorConfig{ExecutorID: "sprites"}); err != nil {
+		t.Fatalf("persistTaskEnvironment: %v", err)
+	}
+	persisted := repo.taskEnvironments[env.ID]
+	if persisted.SandboxID != "sprite-new" {
+		t.Fatalf("SandboxID = %q, want sprite-new", persisted.SandboxID)
+	}
+	if persisted.SpritesTokenSecretID != "" {
+		t.Fatalf("SpritesTokenSecretID = %q, want empty for a literal token", persisted.SpritesTokenSecretID)
+	}
+}
+
 func TestPersistTaskEnvironment_FinalizesCreatingEnvironmentWithInventory(t *testing.T) {
 	repo := newMockRepository()
 	env := &models.TaskEnvironment{

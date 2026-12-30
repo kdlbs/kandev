@@ -10,7 +10,8 @@ export type ExecutorProfileDiscoveryTarget =
   | "profile-details"
   | "environment-variables"
   | "prepare-script"
-  | "mcp-policy";
+  | "mcp-policy"
+  | "remote-credentials";
 
 export function workspaceDiscoveryTarget(
   workspaceId: string,

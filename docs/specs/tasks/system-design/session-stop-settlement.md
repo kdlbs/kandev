@@ -17,6 +17,7 @@ owners:
 | .1       | `orchestrator.Service.reapPromptUnreadyExecution` with the exact `executionTeardownClaim` |
 | .2       | `orchestrator.Service.StopSession` and `settleExecutionLessSessionStop` |
 | .3       | `settleExecutionLessSessionStop`, `retireExecutionActivityAndPublish`, `settleBackgroundWorkLocked` |
+| .4       | `orchestrator/executor.StopSessionDetailed` state-transition error mapping |
 
 ## Completed teardown owner
 
@@ -99,3 +100,14 @@ execution and check that a settled stop clears `ActiveSubagentCount` and
 settles the open durable rows. In the same scenario, a registration owned by a
 newly registered execution, a refused state, or a live liveness probe keeps
 its work.
+
+When `transitionSessionState` fails, `StopSessionDetailed` chooses its error
+action from the requested final state: cancellation reports a cancelled session,
+and completion reports a completed session. The provider teardown result and
+transition error remain intact.
+
+## Related plans
+
+- [Session stop settlement](../../../plans/session-stop-settlement/plan.md)
+- [Execution-less stop activity](../../../plans/execution-less-stop-activity/plan.md)
+- [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)

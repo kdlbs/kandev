@@ -91,10 +91,9 @@ export async function beginQuickChatAuthenticationRecovery({
       )
       .toBe(true);
 
-    const freshStartButton = dialog.getByRole("button", {
-      name: "Start fresh session",
-      exact: true,
-    });
+    const freshStartButton = dialog
+      .getByTestId("recovery-fresh-button")
+      .or(dialog.getByTestId("recovery-restart-button"));
     await expect(freshStartButton).toBeVisible();
     await expect(freshStartButton).toBeEnabled();
     const { sessions } = await apiClient.listTaskSessionDetails(started.task_id);

@@ -152,6 +152,7 @@ type SpritesSectionsProps = {
   localGitIdentity: GitIdentityState;
   secrets: SecretListItem[];
   llmProxy?: LLMProxyCredentialsConfig;
+  remoteCredentialsDiscoveryTargetId?: string;
 };
 
 export function SpritesSections({
@@ -189,6 +190,7 @@ export function SpritesSections({
   localGitIdentity,
   secrets,
   llmProxy,
+  remoteCredentialsDiscoveryTargetId,
 }: SpritesSectionsProps) {
   return (
     <>
@@ -223,6 +225,7 @@ export function SpritesSections({
         onGitUserEmailChange={onGitUserEmailChange}
         localGitIdentity={localGitIdentity}
         llmProxy={llmProxy}
+        discoveryTargetId={remoteCredentialsDiscoveryTargetId}
       />
       {isSprites && (
         <NetworkPoliciesCard

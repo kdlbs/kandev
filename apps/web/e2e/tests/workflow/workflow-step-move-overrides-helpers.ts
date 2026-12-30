@@ -24,6 +24,9 @@ export async function selectMoveSavedPrompt(
     const form = editor.locator(
       'xpath=ancestor::*[@data-slot="context-menu-sub-content" or @data-slot="popover-content"][1]',
     );
+    if (input !== "touch") {
+      await expect(form.getByTestId("workflow-move-preview")).toBeVisible();
+    }
     const initialHeight =
       input === "touch" ? null : await form.evaluate((node) => node.offsetHeight);
     await editor.pressSequentially("@");

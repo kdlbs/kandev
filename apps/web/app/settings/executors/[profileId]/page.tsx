@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- executor profile edit page owns its complete form composition. */
 "use client";
 
 import { removedWorkspaceSlotIDs } from "@/lib/profile-env-slots";
@@ -21,6 +22,7 @@ import {
 import { useScriptPlaceholders } from "@/hooks/domains/settings/use-script-placeholders";
 import { ExecutorOwnershipCard } from "@/components/settings/executor-ownership";
 import { ProfileDetailsCard } from "@/components/settings/profile-edit/profile-details-card";
+import { EnvironmentSetupSection } from "@/components/settings/environment-setup/environment-setup-section";
 import { getExecutorDescription } from "@/components/settings/executor-description";
 import {
   McpPolicyCard,
@@ -35,6 +37,8 @@ import { ProfileScriptCards } from "@/components/settings/profile-edit/profile-s
 import { RemoteDockerConnectionSection } from "@/components/settings/remote-docker-connection-section";
 import { SSHAgentReadinessCard } from "@/components/settings/ssh-agent-readiness-card";
 import { SSHTaskDirReclamationCard } from "@/components/settings/ssh-task-dir-reclamation-card";
+import { SpriteResourcesCard } from "@/components/settings/profile-edit/sprite-resources-card";
+import { parseSpriteResources } from "@/components/settings/profile-edit/sprite-resources";
 import { SpritesApiKeyCard } from "@/components/settings/profile-edit/sprites-api-key-card";
 import {
   DockerSections,
@@ -307,9 +311,12 @@ type ProfileEditSectionsProps = {
   secrets: ReturnType<typeof useSecrets>["items"];
 };
 
-function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileEditSectionsProps) {
-  const gitIdentityBaseline = getGitIdentityBaseline(profile, form.localGitIdentity);
-  const canManageKubernetes = useKubernetesAdminAccess();
+function ExecutorConnectionSections({
+  executor,
+  profile,
+  form,
+  secrets,
+}: ProfileEditSectionsProps) {
   return (
     <>
       {executor.type === "remote_docker" && <RemoteDockerConnectionSection executor={executor} />}
@@ -337,6 +344,15 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           secrets={secrets.filter((secret) => secret.owner_kind !== "org")}
         />
       )}
+    </>
+  );
+}
+
+function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileEditSectionsProps) {
+  const gitIdentityBaseline = getGitIdentityBaseline(profile, form.localGitIdentity);
+  const canManageKubernetes = useKubernetesAdminAccess();
+  return (
+    <>
       {form.isDocker && (
         <DockerSections
           profile={profile}
@@ -360,6 +376,13 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           canManage={canManageKubernetes}
         />
       )}
+      {form.isSprites && (
+        <SpriteResourcesCard
+          value={form.spriteResources}
+          baseline={parseSpriteResources(profile.config)}
+          onChange={form.setSpriteResources}
+        />
+      )}
       {form.isRemote && (
         <SpritesSections
           isRemote={form.isRemote}
@@ -380,6 +403,10 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           baselineConfigBundleIds={parseAgentConfigBundles(profile.config)}
           onConfigBundleChange={form.setConfigBundleIds}
           isSSH={form.isSSH}
+          remoteCredentialsDiscoveryTargetId={executorProfileDiscoveryTarget(
+            profile.id,
+            "remote-credentials",
+          )}
           agentEnvVars={form.agentEnvVars}
           hasGitHubToken={hasSpriteGitHubToken(form.envVarRows)}
           baselineAgentEnvVars={parseRemoteAuthSecrets(profile.config)}
@@ -432,6 +459,17 @@ function ProfileEditSections({ executor, profile, form, secrets }: ProfileEditSe
         baselineName={profile.name}
         onNameChange={form.setName}
         discoveryTargetId={executorProfileDiscoveryTarget(profile.id, "profile-details")}
+      />
+      <ExecutorConnectionSections
+        executor={executor}
+        profile={profile}
+        form={form}
+        secrets={secrets}
+      />
+      <EnvironmentSetupSection
+        profileId={profile.id}
+        profileName={profile.name}
+        executorType={executor.type}
       />
       <ExecutorSpecificSections
         executor={executor}

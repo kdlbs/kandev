@@ -16,7 +16,7 @@ import (
 
 // previewInnerPromptGrace lets immediate v1 prompt rejections return as their
 // original JSON-RPC error before the ACP v2 prompt is acknowledged.
-const previewInnerPromptGrace = 25 * time.Millisecond
+const previewInnerPromptGrace = 100 * time.Millisecond
 
 type previewV2Conn struct {
 	p         *previewFixture

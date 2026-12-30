@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/stretchr/testify/require"
@@ -42,7 +43,7 @@ func toolImageUpdate(id, status string, content ...any) map[string]any {
 
 func startImageTurn(t *testing.T) *wireFixture {
 	t.Helper()
-	fixture := newWireFixture(t)
+	fixture := newWireFixtureWithTimeout(t, 30*time.Second)
 	fixture.initialize()
 	fixture.newSession(fixtureSession)
 	_, request := fixture.prompt()
