@@ -225,3 +225,15 @@ The application and plugin runtime sources match the previous verified
 candidate. Existing lifecycle, identity, theme, historical reader and
 packed SDK proof carries forward. The focused CI verification and original
 failures are in `/root/.cache/kdev-control/runs/6215-a-quick.SBm9OB`.
+
+### S5 presentation follow-up verification
+
+Checked the localized trust source, paused notice and uninstall menu, and
+Settings count on desktop and phone in light and dark. The pseudo locale
+kept the trust controls in view. The Settings count test covered duplicate
+IDs, permission loss, and list changes. Startup recovery leaves Uninstall
+as the only row action.
+
+This pass exercises the affected presentation states. The activation and
+identity receipts retain earlier runtime and viewport proof for the other
+journeys. The new captures and verification logs are under `/root/.cache/kdev-control/runs/6215-a-polish.j5kTOu`.
