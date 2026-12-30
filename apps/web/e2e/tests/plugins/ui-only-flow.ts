@@ -270,6 +270,31 @@ async function captureLongReview(page: Page, info: TestInfo) {
   await uninstallUI(page, id);
 }
 
+async function recoverDamagedCurrent(page: Page, backend: BackendContext, info: TestInfo) {
+  const damagedEntry = path.join(
+    backend.tmpDir,
+    ".kandev/plugins/.ui-only/outline/versions/1.0.0/ui/index.js",
+  );
+  writeFileSync(damagedEntry, "damaged");
+  await page.reload();
+  const row = pluginRow(page);
+  await expect(row.getByRole("alert")).toContainText("This plugin needs attention");
+  await upload(page, archive(info, "4.0.0"));
+  await row.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Update Outline to 4.0.0?");
+  await capture(page, info, "repair-review");
+  await page.evaluate(() => (document.documentElement.dataset.suspendModule = "outline"));
+  await button(page, "Trust and run").click();
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-module-attempts", "1");
+  const refresh = page.waitForResponse((response) => response.url().endsWith("/ui-only/v1/active"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  expect((await (await refresh).json()).Items).toEqual([]);
+  await page.evaluate(() => delete document.documentElement.dataset.suspendModule);
+  await releaseModule(page, 1);
+  await expect(html).toHaveAttribute("data-outline", "4.0.0");
+}
+
 async function cancelAndRetryImport(page: Page, info: TestInfo) {
   const html = page.locator("html");
   const row = page.getByTestId("ui-only-outline");
@@ -462,13 +487,14 @@ export function uiOnlyFlow(width: number, height: number) {
       await button(page, "Trust and run").click();
       await expect(toggle).toBeChecked();
       await expect(row).toContainText("Loaded in this tab");
+      await recoverDamagedCurrent(page, backend, info);
       const marker = path.join(backend.tmpDir, ".kandev/plugins/.ui-only/DISABLED");
       writeFileSync(marker, "");
       try {
         await backend.restart();
         await page.reload();
         await expect(page.getByText("Startup recovery is blocking browser plugins.")).toBeVisible();
-        await expect(page.locator("html")).not.toHaveAttribute("data-outline", "1.0.0");
+        await expect(page.locator("html")).not.toHaveAttribute("data-outline");
         await capture(page, info, "startup-recovery");
         await uninstallUI(page, "outline", info);
       } finally {

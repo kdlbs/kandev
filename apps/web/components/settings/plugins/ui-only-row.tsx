@@ -311,7 +311,7 @@ function UIOnlyActions({
       return;
     }
     const choice = reviewTarget(item, retry);
-    if (choice && (!repair || retry)) request(choice, event.currentTarget);
+    if (choice) request(choice, event.currentTarget);
     else refresh();
   };
 
