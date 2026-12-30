@@ -1,4 +1,11 @@
-import { hasEnabledKanban } from "@/lib/navigation/workspace-apps";
+import {
+  enabledWorkspaceAppSettings,
+  hasEnabledKanban,
+  resolveWorkspaceApps,
+  workspaceAppsSettingsHref,
+  WORKSPACE_APPS_SETTINGS_TARGET,
+} from "@/lib/navigation/workspace-apps";
+import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import type {
   ResolvedSettingsDiscoveryItem,
   SettingsDiscoveryContext,
@@ -13,6 +20,7 @@ import {
   workspaceDiscoveryTarget,
 } from "./dynamic-targets";
 import { executorProfileSettingsPath } from "../settings/executor-settings-routes";
+import { canConfigureWorkspace, hasScope, SCOPE } from "@/lib/types/team-access";
 import type { PluginRecord } from "@/lib/types/plugins";
 import { pluginShortcutTargetId } from "./plugin-targets";
 
@@ -33,6 +41,7 @@ function workspaceSubpages(coordinatorEnabled: boolean): Array<[string, string]>
 function workspaceDefinitions(
   workspaces: SettingsDiscoveryContext["workspaces"],
   coordinatorEnabled: boolean,
+  officeEnabled: boolean,
 ): SettingsDiscoveryDefinition[] {
   const entries: SettingsDiscoveryDefinition[] = [];
   for (const [workspaceIndex, workspace] of workspaces.entries()) {
@@ -65,6 +74,18 @@ function workspaceDefinitions(
           suffix as "name" | "default-executor" | "default-agent-profile",
         ),
         order: order + index + 1,
+      });
+    }
+    if (resolveWorkspaceApps(workspace, officeEnabled).some((app) => app.eligible)) {
+      entries.push({
+        id: `${workspaceId}:apps`,
+        kind: "section",
+        labelKey: "settings:workspaceAppsTitle",
+        parentId: workspaceId,
+        groupId: "workspaces",
+        href,
+        targetId: WORKSPACE_APPS_SETTINGS_TARGET,
+        order: order + 4,
       });
     }
     for (const [index, [suffix, labelKey]] of workspaceSubpages(coordinatorEnabled).entries()) {
@@ -230,11 +251,65 @@ function pluginDefinitions(plugins: PluginRecord[]): SettingsDiscoveryDefinition
 
 function dynamicDefinitions(context: SettingsDiscoveryContext): SettingsDiscoveryDefinition[] {
   return [
-    ...workspaceDefinitions(context.workspaces, context.coordinatorEnabled ?? false),
+    ...workspaceDefinitions(
+      context.workspaces,
+      context.coordinatorEnabled ?? false,
+      context.officeEnabled ?? false,
+    ),
     ...agentProfileDefinitions(context.agents),
     ...executorProfileDefinitions(context.executors),
     ...pluginDefinitions(context.plugins ?? []),
   ];
+}
+
+function discoveryHref(entry: Pick<SettingsDiscoveryDefinition, "href" | "targetId">): string {
+  return entry.targetId ? `${entry.href}#${encodeURIComponent(entry.targetId)}` : entry.href;
+}
+
+function appDefinitions(
+  context: SettingsDiscoveryContext,
+  definitions: SettingsDiscoveryDefinition[],
+) {
+  const links = new Map<string, string[]>();
+  const addAliases = (href: string, ...aliases: string[]) =>
+    links.set(href, [...(links.get(href) ?? []), ...aliases]);
+  const pages = enabledWorkspaceAppSettings(context.workspaces, context.officeEnabled ?? false).map(
+    ({ app, workspaces }, order): SettingsDiscoveryDefinition => {
+      const title = context.t(app.labelKey);
+      for (const setting of app.settings) addAliases(discoveryHref(setting), title);
+      for (const workspace of workspaces) {
+        if (canConfigureWorkspace(workspace.scopes)) {
+          addAliases(
+            workspaceAppsSettingsHref(workspace.id),
+            title,
+            context.t("settings:appManageApps"),
+            context.t("settings:appManageAppsIn", { workspace: workspace.name }),
+          );
+        }
+        if (workspace.scopes && !hasScope(workspace.scopes, SCOPE.workspaceRead)) continue;
+        for (const { tab, accessibleLabelKey } of app.workspaceSettings) {
+          addAliases(
+            workspaceSettingsHref(workspace.id, tab),
+            title,
+            context.t(accessibleLabelKey, { workspace: workspace.name }),
+          );
+        }
+      }
+      return {
+        id: `app:${app.id}`,
+        kind: "page",
+        groupId: "apps",
+        href: app.settingsHref,
+        labelKey: app.labelKey,
+        order,
+      };
+    },
+  );
+  const linkedDefinitions = definitions.map((entry) => {
+    const aliases = links.get(discoveryHref(entry));
+    return aliases ? { ...entry, aliases: [...(entry.aliases ?? []), ...aliases] } : entry;
+  });
+  return [...linkedDefinitions, ...pages];
 }
 
 function isVisible(entry: SettingsDiscoveryDefinition, context: SettingsDiscoveryContext) {
@@ -263,9 +338,10 @@ function aliasesFor(entry: SettingsDiscoveryDefinition, context: SettingsDiscove
 export function resolveSettingsDiscovery(
   context: SettingsDiscoveryContext,
 ): ResolvedSettingsDiscoveryItem[] {
-  const definitions = [...SETTINGS_DISCOVERY_DEFINITIONS, ...dynamicDefinitions(context)].filter(
-    (entry) => isVisible(entry, context),
-  );
+  const definitions = appDefinitions(context, [
+    ...SETTINGS_DISCOVERY_DEFINITIONS,
+    ...dynamicDefinitions(context),
+  ]).filter((entry) => isVisible(entry, context));
   const byId = new Map(definitions.map((entry) => [entry.id, entry]));
   const groups = new Map(SETTINGS_DISCOVERY_GROUPS.map((group) => [group.id, group]));
   const labelFor = (entry: SettingsDiscoveryDefinition) =>
@@ -279,9 +355,7 @@ export function resolveSettingsDiscovery(
       parent = parent.parentId ? byId.get(parent.parentId) : undefined;
     }
     const group = groups.get(entry.groupId);
-    const href = entry.targetId
-      ? `${entry.href}#${encodeURIComponent(entry.targetId)}`
-      : entry.href;
+    const href = discoveryHref(entry);
     return {
       id: entry.id,
       kind: entry.kind,

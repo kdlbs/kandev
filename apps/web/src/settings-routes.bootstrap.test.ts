@@ -62,6 +62,12 @@ beforeEach(() => {
 });
 
 describe("loadSettingsInitialState", () => {
+  it("distinguishes a failed workspace catalogue from a readable empty catalogue", async () => {
+    mocks.listWorkspaces.mockRejectedValueOnce(new Error("workspace catalogue unavailable"));
+    expect((await loadSettingsInitialState(() => 0)).workspaces).toBeUndefined();
+    expect((await loadSettingsInitialState(() => 0)).workspaces?.items).toEqual([]);
+  });
+
   it("retries the full snapshot when a profile event races the request", async () => {
     const firstAgentsRead = deferred<ListAgentsResponse>();
     mocks.listAgents

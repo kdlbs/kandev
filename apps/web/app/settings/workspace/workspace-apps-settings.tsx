@@ -2,9 +2,11 @@
 
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { IconLayoutKanban } from "@tabler/icons-react";
 import { useFeature } from "@/hooks/domains/features/use-feature";
-import { resolveWorkspaceApps } from "@/lib/navigation/workspace-apps";
+import {
+  resolveWorkspaceApps,
+  WORKSPACE_APPS_SETTINGS_TARGET,
+} from "@/lib/navigation/workspace-apps";
 import type { WorkspaceItem } from "@/lib/state/slices/workspace/selectors";
 import { Switch } from "@kandev/ui/switch";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-group";
@@ -25,7 +27,9 @@ export function WorkspaceAppsSettings({
   const { t } = useTranslation();
   const id = useId();
   const officeEnabled = useFeature("office");
-  if (!resolveWorkspaceApps(workspace, officeEnabled).some((app) => app.eligible)) return null;
+  const [app] = resolveWorkspaceApps(workspace, officeEnabled);
+  if (!app.eligible) return null;
+  const Icon = app.icon;
 
   return (
     <SettingsGroup
@@ -37,12 +41,13 @@ export function WorkspaceAppsSettings({
         </>
       }
       data-testid="workspace-apps-settings"
+      discoveryTargetId={WORKSPACE_APPS_SETTINGS_TARGET}
     >
       <div className="pl-6">
         <SettingsRow
           label={
             <span className="relative inline-block text-sm font-medium">
-              <IconLayoutKanban
+              <Icon
                 className="absolute -left-6 top-1/2 size-4 -translate-y-1/2"
                 data-testid="workspace-kanban-icon"
                 aria-hidden

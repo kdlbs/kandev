@@ -1,4 +1,10 @@
 {
+  "appEnabledWorkspacesDescription": "{{app}} está ativo nestes espaços de trabalho.",
+  "appManageApps": "Gerir aplicações",
+  "appManageAppsIn": "Gerir aplicações em {{workspace}}",
+  "appWorkflowsIn": "Fluxos de trabalho em {{workspace}}",
+  "appPageLoadFailed": "Não foi possível carregar esta página",
+  "appOffEverywhere": "{{app}} está desativado em todos os teus espaços de trabalho",
   "workspaceAppsTitle": "Aplicações",
   "workspaceAppsDescription": "Escolha as aplicações deste espaço de trabalho. Esta escolha aplica-se a todos os membros.",
   "workspaceAppsReadOnly": "Só quem tem permissão para configurar este espaço de trabalho pode alterar esta opção.",

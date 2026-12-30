@@ -518,6 +518,7 @@ describe("restorable settings paths", () => {
     // target, and must not contain the shapes that resolve against deletable
     // records — those are matched dynamically, so membership is the guard.
     expect(SETTINGS_ROUTE_PATHS.has(DEFAULT_SETTINGS_PATH)).toBe(true);
+    expect(SETTINGS_ROUTE_PATHS.has("/settings/apps/kanban")).toBe(true);
     expect(DEFAULT_SETTINGS_PATH).toBe("/settings/preferences/appearance");
 
     for (const path of SETTINGS_ROUTE_PATHS) {

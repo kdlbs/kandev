@@ -1,4 +1,10 @@
 {
+  "appEnabledWorkspacesDescription": "［{{app}} ïš ōñ ïñ ţhēšē ŵōřķšƥāçēš.］",
+  "appManageApps": "［Māñāğē āƥƥš］",
+  "appManageAppsIn": "［Māñāğē āƥƥš ïñ {{workspace}}］",
+  "appWorkflowsIn": "［Ŵöřķflöŵş ïñ {{workspace}}］",
+  "appPageLoadFailed": "［Ţhïš þáĝē çöülđñ’ţ löáđ］",
+  "appOffEverywhere": "［{{app}} ïš öff ïñ áll ýöür ŵöřķšþáçēš］",
   "workspaceAppsTitle": "［Áþþš ŵöřķšþáçē］",
   "workspaceAppsDescription": "［Çhöösē ŵhïçh áþþş ţhïş ŵöřķşþáçē üşēş. Ţhïş áþþlïēş ţö ēvērÿönē ïn ïţ.］",
   "workspaceAppsReadOnly": "［Önlÿ þēöþlē ŵhö çán çönfïgürē ţhïş ŵöřķşþáçē çán çhángē ţhïş.］",

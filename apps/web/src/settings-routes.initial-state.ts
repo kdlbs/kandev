@@ -26,7 +26,7 @@ import type {
 } from "@/lib/types/http";
 
 type SettingsInitialStateData = {
-  workspaces: ListWorkspacesResponse["workspaces"];
+  workspaces: ListWorkspacesResponse["workspaces"] | null;
   executors: ListExecutorsResponse["executors"];
   agents: ListAgentsResponse["agents"];
   discoveryAgents: ListAgentDiscoveryResponse["agents"];
@@ -49,7 +49,7 @@ export async function loadSettingsInitialState(
     const agentProfilesVersion = getAgentProfilesVersion();
     const [workspaces, executors, agents, discovery, available, userSettingsResponse] =
       await Promise.all([
-        listWorkspaces({ cache: "no-store" }).catch(() => ({ workspaces: [] })),
+        listWorkspaces({ cache: "no-store" }).catch(() => null),
         listExecutors({ cache: "no-store" }).catch(() => ({ executors: [] })),
         listAgents({ cache: "no-store" }).catch(() => ({ agents: [] })),
         listAgentDiscovery({ cache: "no-store" }).catch(() => ({ agents: [] })),
@@ -58,7 +58,7 @@ export async function loadSettingsInitialState(
       ]);
 
     const initialState = buildSettingsInitialStateForRoute({
-      workspaces: workspaces.workspaces,
+      workspaces: workspaces?.workspaces ?? null,
       executors: executors.executors,
       agents: agents.agents,
       discoveryAgents: discovery.agents,
@@ -83,18 +83,22 @@ export function buildSettingsInitialStateForRoute({
   agentProfilesVersion = 0,
   currentWorkspaceId = null,
 }: SettingsInitialStateData): HydrationState {
-  const workspaceItems = workspaces.map(mapWorkspaceItem);
-  promoteLegacyWorkspaceSelection(workspaceItems);
-  const activeWorkspaceId = resolveSettingsActiveWorkspaceId(
-    workspaceItems,
-    readActiveWorkspaceCookie(),
-    userSettingsResponse?.settings?.workspace_id ?? null,
-    currentWorkspaceId,
-  );
+  const workspaceItems = workspaces?.map(mapWorkspaceItem);
+  if (workspaceItems) promoteLegacyWorkspaceSelection(workspaceItems);
+  const activeWorkspaceId = workspaceItems
+    ? resolveSettingsActiveWorkspaceId(
+        workspaceItems,
+        readActiveWorkspaceCookie(),
+        userSettingsResponse?.settings?.workspace_id ?? null,
+        currentWorkspaceId,
+      )
+    : currentWorkspaceId;
   const mappedUserSettings = mapUserSettingsResponse(userSettingsResponse);
 
   return {
-    workspaces: { items: workspaceItems, activeId: activeWorkspaceId },
+    ...(workspaceItems
+      ? { workspaces: { items: workspaceItems, activeId: activeWorkspaceId } }
+      : {}),
     executors: { items: executors },
     agentProfiles: {
       items: toSelectorProfileOptions(agents),

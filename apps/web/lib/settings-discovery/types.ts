@@ -47,7 +47,7 @@ export type ResolvedSettingsDiscoveryItem = {
 };
 
 export type SettingsDiscoveryContext = {
-  t: (key: string) => string;
+  t: (key: string, values?: { workspace: string }) => string;
   showAccount: boolean;
   showUsers: boolean;
   showOrganizations: boolean;
@@ -60,6 +60,7 @@ export type SettingsDiscoveryContext = {
   workspaces: Array<{
     id: string;
     name: string;
+    scopes?: readonly string[];
     app_preferences?: WorkspaceAppPreferences | null;
     office_workflow_id?: string | null;
   }>;

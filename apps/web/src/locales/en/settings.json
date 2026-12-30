@@ -1,4 +1,10 @@
 {
+  "appEnabledWorkspacesDescription": "{{app}} is on in these workspaces.",
+  "appManageApps": "Manage apps",
+  "appManageAppsIn": "Manage apps in {{workspace}}",
+  "appWorkflowsIn": "Workflows in {{workspace}}",
+  "appPageLoadFailed": "This page couldn't load",
+  "appOffEverywhere": "{{app}} is off in all your workspaces",
   "workspaceAppsTitle": "Apps",
   "workspaceAppsDescription": "Choose which apps this workspace uses. This applies to everyone in it.",
   "workspaceAppsReadOnly": "Only people who can configure this workspace can change this.",
