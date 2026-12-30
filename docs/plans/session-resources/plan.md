@@ -39,6 +39,8 @@ Persistent telemetry, replacing executor lifecycle controls, arbitrary kill acti
 
 2026-12-29 — Follow-up review clarifies AC-PLATFORM-RESOURCES-003.2 and AC-PLATFORM-RESOURCES-004.4. Exclude idle MCP trees from memory activation while retaining measured activity. Recover a denied Tasks page with one fresh authorized read and one replacement. Repeat ownership, activity, isolation and page-recovery.
 
+2026-12-30 — User feedback on the built composer and top bar: user-configurable short labels (AC-PLATFORM-RESOURCES-003.4), percentages beside rings except on phones, a compact machine popover, a wider session popover and the session cost on the usage button. Full commands appear only while details are open, with likely secrets masked in agentctl (AC-PLATFORM-RESOURCES-001.1). Task Manager follows as its own step and will use a search button.
+
 ## Technical approach
 
 - 01 then 02 add a scoped agentctl read beside metrics_handler.go and leased summary/detail delivery in internal/system/metrics. Follow existing session authorization and [source policy](../../decisions/2026-12-18-selected-task-system-metrics.md). Compare plugin sampler behavior without depending on its install.

@@ -36,18 +36,18 @@ describe("SystemMetricsSettingsCard", () => {
           onSimplifiedChange={onSimplifiedChange}
           sessionVisibility="active"
           onSessionVisibilityChange={vi.fn()}
+          labels={{ cpu: "C", memory: "M", disk: "D" }}
+          onLabelsChange={vi.fn()}
         />
       </SettingsSaveProvider>,
     );
 
-    const simplified = screen.getByRole("switch", { name: "Simplified metrics" });
+    const simplified = screen.getByRole("switch", { name: "Compact" });
     const settingsRoot = screen.getByTestId("system-metrics-settings-card");
     expect(simplified.getAttribute(DIRTY_ATTRIBUTE)).toBe("true");
     expect(settingsRoot.getAttribute(DIRTY_ATTRIBUTE)).toBe("true");
     expect(
-      screen.getByText(
-        "Removes the Host marker and progress bars while retaining metric icons and values.",
-      ),
+      screen.getByText("Only icons and values, without rings, labels and the host marker."),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
 
@@ -66,6 +66,8 @@ describe("SystemMetricsSettingsCard", () => {
           onSimplifiedChange={vi.fn()}
           sessionVisibility="active"
           onSessionVisibilityChange={vi.fn()}
+          labels={{ cpu: "C", memory: "M", disk: "D" }}
+          onLabelsChange={vi.fn()}
         />
       </SettingsSaveProvider>,
     );

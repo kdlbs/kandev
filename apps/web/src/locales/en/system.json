@@ -1368,5 +1368,6 @@
   "databaseCleanup.outcome.shrinkNoSpace": "Removed {{size}}, but the file could not shrink. Free up disk space and retry.",
   "databaseCleanup.outcome.shrinkFailed": "Removed {{size}}, but the file could not shrink.",
   "databaseCleanup.outcome.tryAgain": "Try again",
-  "databaseCleanup.outcome.step": "Step {{current}} of {{total}}"
+  "databaseCleanup.outcome.step": "Step {{current}} of {{total}}",
+  "metricsLastMinutes": "{{minutes}} min"
 }

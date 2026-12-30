@@ -1368,5 +1368,6 @@
   "databaseCleanup.outcome.shrinkNoSpace": "Ŕēḿōvēď {{size}}, ƀũţ ţĥē ƒĩĺē ćōũĺď ńōţ śĥŕĩńķ. Ƒŕēē ũƥ ďĩśķ śƥàćē àńď ŕēţŕŷ.",
   "databaseCleanup.outcome.shrinkFailed": "Ŕēḿōvēď {{size}}, ƀũţ ţĥē ƒĩĺē ćōũĺď ńōţ śĥŕĩńķ.",
   "databaseCleanup.outcome.tryAgain": "Ţŕŷ àĝàĩń",
-  "databaseCleanup.outcome.step": "Śţēƥ {{current}} ōƒ {{total}}"
+  "databaseCleanup.outcome.step": "Śţēƥ {{current}} ōƒ {{total}}",
+  "metricsLastMinutes": "{{minutes}} ḿĩń"
 }

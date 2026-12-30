@@ -11,14 +11,15 @@ import {
 } from "@/lib/system-metric-history";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import type { SessionResourceFrame } from "@/lib/types/session-resources";
+import { strictTimestampMs } from "@/lib/utils/strict-timestamp";
 
 function recordSessionResources(store: StoreApi<AppState>, frame: SessionResourceFrame) {
   const state = store.getState();
   // A frame may still be in flight after its session was released.
   if (!state.auth.authenticated || !getWebSocketClient()?.resources?.has(frame.session_id)) return;
   state.setSessionResourceFrame(frame, Date.now());
-  const time = Date.parse(frame.observed_at);
-  if (!frame.available || !frame.execution_id || !Number.isFinite(time)) return;
+  const time = strictTimestampMs(frame.observed_at);
+  if (!frame.available || !frame.execution_id || time === null) return;
   getMetricsHistory(store).append(sessionHistoryKey(frame.session_id, frame.execution_id), {
     time,
     interval: frame.interval_seconds * 1000,

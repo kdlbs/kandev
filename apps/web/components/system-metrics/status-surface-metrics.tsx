@@ -1,19 +1,8 @@
 "use client";
 
-import {
-  IconActivity,
-  IconCloud,
-  IconCpu,
-  IconDatabase,
-  IconDisc,
-  IconFlame,
-  IconGauge,
-  IconServer,
-} from "@tabler/icons-react";
+import { IconActivity, IconCloud, IconServer } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
-import type { Locale } from "date-fns";
-import type { TFunction } from "i18next";
-import { formatTimeDistance, useDateLocale } from "@/lib/i18n/date-locale";
+import { useDateLocale } from "@/lib/i18n/date-locale";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -29,8 +18,15 @@ import {
   selectStatusMetrics,
   type RemoteMetricsUnavailableReason,
 } from "@/lib/remote-session-metrics";
-import { formatMetric, metricLabel, unavailableReasonText } from "@/lib/system-metric-display";
+import {
+  formatMetric,
+  lastUpdatedText,
+  metricLabel,
+  unavailableReasonText,
+} from "@/lib/system-metric-display";
 import { cn } from "@/lib/utils";
+import { MachineMetrics } from "./machine-metrics";
+import { MetricIcon } from "./metric-icon";
 
 type StatusSurfaceMetricsProps = {
   presentation: "bar" | "mobile-drawer";
@@ -93,12 +89,14 @@ export function StatusSurfaceMetrics({
       />
     );
   }
+  if (!source) return <EmptyMetrics iconSize={iconSize} />;
   return (
-    <BarMetricsSurface
-      selection={selection}
+    <MachineMetrics
       source={source}
-      timestamp={snapshot?.timestamp}
-      density={density}
+      remote={selection.kind === "remote"}
+      unavailableReason={selection.kind === "remote" ? selection.unavailableReason : null}
+      updatedAt={snapshot?.timestamp}
+      metricLimit={density === "compact" ? 2 : 4}
       simplified={simplified}
       iconSize={iconSize}
     />
@@ -189,7 +187,6 @@ function MobileMetricValues({
       <MetricValues
         source={source}
         updatedAt={timestamp}
-        layout="grid"
         simplified={simplified}
         iconSize={iconSize}
         remote={remote}
@@ -209,52 +206,11 @@ function MobileMetricValues({
   );
 }
 
-function BarMetricsSurface({
-  selection,
-  source,
-  timestamp,
-  density,
-  simplified,
-  iconSize,
-}: {
-  selection: MetricsSelection;
-  source: SystemMetricsSource | null;
-  timestamp?: string;
-  density: "full" | "compact";
-  simplified: boolean;
-  iconSize: string;
-}) {
-  const { t } = useTranslation();
-  const remote = selection.kind === "remote";
-  const unavailableReason = remote ? selection.unavailableReason : null;
-  return (
-    <div
-      data-testid="app-status-metrics"
-      className="flex h-full max-w-[52vw] items-center overflow-hidden leading-none text-current"
-      aria-label={t("system:systemMetrics")}
-    >
-      {!source ? (
-        <EmptyMetrics iconSize={iconSize} />
-      ) : (
-        <BarSourceMetrics
-          source={source}
-          updatedAt={timestamp}
-          showSourceLabel={density === "full"}
-          metricLimit={density === "compact" ? 2 : 4}
-          simplified={simplified}
-          iconSize={iconSize}
-          remote={remote}
-          unavailableReason={unavailableReason}
-        />
-      )}
-    </div>
-  );
-}
-
 function EmptyMetrics({ drawer = false, iconSize }: { drawer?: boolean; iconSize: string }) {
   const { t } = useTranslation();
   return (
     <div
+      data-testid={drawer ? undefined : "app-status-metrics"}
       className={
         drawer
           ? "flex min-h-11 items-center gap-2 rounded-md px-3 text-sm text-muted-foreground"
@@ -263,50 +219,6 @@ function EmptyMetrics({ drawer = false, iconSize }: { drawer?: boolean; iconSize
     >
       <IconActivity className={iconSize} />
       <span>{t("system:metricsUnavailable")}</span>
-    </div>
-  );
-}
-
-function BarSourceMetrics({
-  source,
-  updatedAt,
-  showSourceLabel,
-  metricLimit,
-  simplified,
-  iconSize,
-  remote,
-  unavailableReason,
-}: {
-  source: SystemMetricsSource;
-  updatedAt?: string;
-  showSourceLabel: boolean;
-  metricLimit: number;
-  simplified: boolean;
-  iconSize: string;
-  remote: boolean;
-  unavailableReason: RemoteMetricsUnavailableReason | null;
-}) {
-  return (
-    <div className="flex h-full max-w-[360px] items-center gap-3 overflow-hidden text-[11px]">
-      {remote ? <RemoteSourceBadge updatedAt={updatedAt} iconSize={iconSize} /> : null}
-      {!remote && !simplified ? (
-        <SourceBadge
-          source={source}
-          updatedAt={updatedAt}
-          showLabel={showSourceLabel}
-          iconSize={iconSize}
-        />
-      ) : null}
-      <MetricValues
-        source={source}
-        updatedAt={updatedAt}
-        limit={metricLimit}
-        layout="inline"
-        simplified={simplified}
-        iconSize={iconSize}
-        remote={remote}
-        unavailableReason={unavailableReason}
-      />
     </div>
   );
 }
@@ -382,48 +294,41 @@ function RemoteSourceBadge({ updatedAt, iconSize }: { updatedAt?: string; iconSi
 function MetricValues({
   source,
   updatedAt,
-  limit,
-  layout,
   simplified,
   iconSize,
-  remote = false,
-  unavailableReason = null,
+  remote,
+  unavailableReason,
 }: {
   source: SystemMetricsSource;
   updatedAt?: string;
-  limit?: number;
-  layout: "inline" | "grid";
   simplified: boolean;
   iconSize: string;
-  remote?: boolean;
-  unavailableReason?: RemoteMetricsUnavailableReason | null;
+  remote: boolean;
+  unavailableReason: RemoteMetricsUnavailableReason | null;
 }) {
-  const metrics = limit === undefined ? source.metrics : source.metrics.slice(0, limit);
-  if (metrics.length === 0) return <span className="text-muted-foreground">-</span>;
-  const values = metrics.map((metric) => (
-    <MetricValue
-      key={metric.id}
-      metric={metric}
-      source={source}
-      updatedAt={updatedAt}
-      layout={layout}
-      simplified={simplified}
-      iconSize={iconSize}
-      remote={remote}
-      unavailableReason={unavailableReason}
-    />
-  ));
-  if (layout === "grid") {
-    return <div className="grid w-full min-w-0 grid-cols-3 gap-x-3 gap-y-4">{values}</div>;
-  }
-  return <span className="flex min-w-0 items-center gap-3 overflow-hidden">{values}</span>;
+  if (source.metrics.length === 0) return <span className="text-muted-foreground">-</span>;
+  return (
+    <div className="grid w-full min-w-0 grid-cols-3 gap-x-3 gap-y-4">
+      {source.metrics.map((metric) => (
+        <MetricValue
+          key={metric.id}
+          metric={metric}
+          source={source}
+          updatedAt={updatedAt}
+          simplified={simplified}
+          iconSize={iconSize}
+          remote={remote}
+          unavailableReason={unavailableReason}
+        />
+      ))}
+    </div>
+  );
 }
 
 function MetricValue({
   metric,
   source,
   updatedAt,
-  layout,
   simplified,
   iconSize,
   remote,
@@ -432,7 +337,6 @@ function MetricValue({
   metric: SystemMetricSample;
   source: SystemMetricsSource;
   updatedAt?: string;
-  layout: "inline" | "grid";
   simplified: boolean;
   iconSize: string;
   remote: boolean;
@@ -441,14 +345,13 @@ function MetricValue({
   const { t } = useTranslation();
   const locale = useDateLocale();
   const help = metric.id === "io_load" ? t("system:ioLoadHelp") : null;
-  const detailedTile = layout === "grid" && !simplified;
+  const detailedTile = !simplified;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
           className={cn(
-            "items-center gap-1.5 tabular-nums",
-            layout === "grid" ? "flex min-h-11 w-full min-w-0" : "inline-flex shrink-0",
+            "flex min-h-11 w-full min-w-0 items-center gap-1.5 tabular-nums",
             detailedTile && "flex-col items-stretch gap-1",
             metricColor(metric),
           )}
@@ -456,13 +359,13 @@ function MetricValue({
         >
           {detailedTile ? (
             <span className="flex min-h-8 items-center gap-1 text-xs text-muted-foreground">
-              {metricIcon(metric.id, iconSize)}
+              <MetricIcon id={metric.id} className={iconSize} />
               <span className="min-w-0 break-words">{metricLabel(t, metric.id)}</span>
             </span>
           ) : (
-            metricIcon(metric.id, iconSize)
+            <MetricIcon id={metric.id} className={iconSize} />
           )}
-          {!simplified ? <MetricMeter metric={metric} wide={detailedTile} /> : null}
+          {!simplified ? <MetricMeter metric={metric} /> : null}
           <span
             className={cn(
               "font-medium tracking-[-0.015em] [font-family:var(--font-geist-mono)]",
@@ -516,28 +419,13 @@ function displaySource(
   };
 }
 
-function metricIcon(id: string, iconSize: string) {
-  const Icon =
-    {
-      cpu_percent: IconCpu,
-      memory_percent: IconDatabase,
-      disk_percent: IconDisc,
-      cpu_temp: IconFlame,
-      io_load: IconGauge,
-    }[id] ?? IconActivity;
-  return <Icon className={`${iconSize} shrink-0 opacity-80`} stroke={1.6} />;
-}
-
-function MetricMeter({ metric, wide = false }: { metric: SystemMetricSample; wide?: boolean }) {
+function MetricMeter({ metric }: { metric: SystemMetricSample }) {
   if (metric.unit !== "%" || typeof metric.value !== "number") return null;
   const width = `${Math.max(0, Math.min(100, metric.value))}%`;
   return (
     <span
       data-testid="system-metric-meter"
-      className={cn(
-        "h-1 shrink-0 overflow-hidden rounded-full bg-muted-foreground/20",
-        wide ? "order-last mt-1 w-full" : "w-7",
-      )}
+      className="order-last mt-1 h-1 w-full shrink-0 overflow-hidden rounded-full bg-muted-foreground/20"
       aria-hidden="true"
     >
       <span className="block h-full rounded-full bg-current opacity-65" style={{ width }} />
@@ -552,14 +440,4 @@ function metricColor(metric: SystemMetricSample) {
   if (thresholdValue > 95) return "text-destructive";
   if (thresholdValue >= 80) return "text-yellow-500 dark:text-yellow-400";
   return "text-current";
-}
-
-// `relative` is interpolated into a translated sentence, so an unlocalized
-// date-fns distance would leave "about 1 hour ago" sitting inside Portuguese
-// prose. Passing the value through `values` is already the right shape; it just
-// needs the active locale to reach the formatter.
-function lastUpdatedText(t: TFunction, locale: Locale, updatedAt?: string) {
-  const relative = formatTimeDistance(updatedAt, locale);
-  if (!relative) return t("system:lastUpdateUnknown");
-  return t("system:updatedRelative", { relative });
 }

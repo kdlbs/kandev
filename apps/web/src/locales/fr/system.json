@@ -1396,5 +1396,6 @@
   "databaseCleanup.outcome.shrinkNoSpace": "{{size}} supprimés, mais le fichier n’a pas pu être réduit. Libérez de l’espace disque et réessayez.",
   "databaseCleanup.outcome.shrinkFailed": "{{size}} supprimés, mais le fichier n’a pas pu être réduit.",
   "databaseCleanup.outcome.tryAgain": "Réessayer",
-  "databaseCleanup.outcome.step": "Étape {{current}} sur {{total}}"
+  "databaseCleanup.outcome.step": "Étape {{current}} sur {{total}}",
+  "metricsLastMinutes": "{{minutes}} min"
 }

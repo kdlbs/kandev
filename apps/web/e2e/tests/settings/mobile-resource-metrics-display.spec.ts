@@ -215,20 +215,22 @@ test.describe("Mobile resource metrics display", () => {
     await testPage.getByTestId("settings-index").getByRole("link", { name: "Appearance" }).click();
 
     const showMetrics = testPage.getByRole("switch", {
-      name: "Show resource metrics in status bar",
+      name: "Show machine metrics",
     });
-    const simplified = testPage.getByRole("switch", { name: "Simplified metrics" });
+    const simplified = testPage.getByRole("switch", { name: "Compact" });
     await expect(showMetrics).toBeVisible();
-    await expect(simplified).toBeVisible();
     await showMetrics.scrollIntoViewIfNeeded();
     await expect(showMetrics).toBeInViewport();
+    // The compact option applies only while machine metrics are shown.
+    if ((await showMetrics.getAttribute("aria-checked")) !== "true") await showMetrics.click();
+    await expect(simplified).toBeVisible();
+    await simplified.scrollIntoViewIfNeeded();
     await expect(simplified).toBeInViewport();
     if (prCapture.capturing) {
       await prCapture.screenshot("appearance-resource-metrics-options-mobile", {
         caption: "Appearance resource metrics controls remain readable on phone",
       });
     }
-    if ((await showMetrics.getAttribute("aria-checked")) !== "true") await showMetrics.click();
     if ((await simplified.getAttribute("aria-checked")) !== "true") await simplified.click();
 
     await expect(simplified).toHaveAttribute("data-settings-dirty", "true");

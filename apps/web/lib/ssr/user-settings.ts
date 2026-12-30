@@ -193,6 +193,7 @@ export function parseSystemMetricsDisplay(value: UserSettingsData["system_metric
     showInTopbar: value?.show_in_topbar ?? false,
     simplified: value?.simplified ?? false,
     sessionVisibility: value?.session_visibility ?? "active",
+    labels: value?.labels ?? undefined,
   };
 }
 

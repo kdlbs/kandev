@@ -73,3 +73,16 @@ it("tracks local chat motion edits through revision and save rebasing", () => {
   expect(buildAppearanceUserSettingsPatch(draft, saved)).toEqual({});
   expect(rebaseAppearanceDraft(draft, saved, saved)).toEqual(draft);
 });
+
+it("saves metric labels as text and keeps an edit across a reload of equal values", () => {
+  const saved = createAppearanceSavedState("dark", "flat", true, defaultState.userSettings);
+  const reloaded = { ...saved, labels: { ...saved.labels } };
+  expect(buildAppearanceUserSettingsPatch(reloaded, saved)).toEqual({});
+  const labels = { cpu: "CPU", memory: "", disk: "D" };
+  const draft = { ...saved, labels };
+  expect(buildAppearanceUserSettingsPatch(draft, saved)).toEqual({
+    system_metrics_display: { labels },
+  });
+  expect(rebaseAppearanceDraft(draft, saved, reloaded).labels).toBe(labels);
+  expect(rebaseAppearanceDraft(saved, saved, draft).labels).toBe(labels);
+});

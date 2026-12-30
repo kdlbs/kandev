@@ -12,6 +12,8 @@ export type SessionResourceProcess = SessionResourceTotals & {
   parent_pid: number;
   birth: string;
   name: string;
+  /** Command line with likely secrets masked; only in detail frames. */
+  command?: string;
   work_id?: string;
   age_seconds?: number;
   overhead?: boolean;

@@ -63,20 +63,21 @@ test.describe("Resource metrics display", () => {
   test("renders simplified metrics in the status bar", async ({ testPage, prCapture }) => {
     await testPage.goto("/settings/preferences/appearance");
     const showMetrics = testPage.getByRole("switch", {
-      name: "Show resource metrics in status bar",
+      name: "Show machine metrics",
     });
-    const simplified = testPage.getByRole("switch", { name: "Simplified metrics" });
+    const simplified = testPage.getByRole("switch", { name: "Compact" });
     await expect(showMetrics).toBeVisible();
-    await expect(simplified).toBeVisible();
     await showMetrics.scrollIntoViewIfNeeded();
     await expect(showMetrics).toBeInViewport();
+    // The compact option applies only while machine metrics are shown.
+    if ((await showMetrics.getAttribute("aria-checked")) !== "true") await showMetrics.click();
+    await expect(simplified).toBeVisible();
     await expect(simplified).toBeInViewport();
     if (prCapture.capturing) {
       await prCapture.screenshot("appearance-resource-metrics-options", {
         caption: "Appearance explains resource metric display and the compact layout option",
       });
     }
-    if ((await showMetrics.getAttribute("aria-checked")) !== "true") await showMetrics.click();
     if ((await simplified.getAttribute("aria-checked")) !== "true") await simplified.click();
 
     await expect(simplified).toHaveAttribute("data-settings-dirty", "true");

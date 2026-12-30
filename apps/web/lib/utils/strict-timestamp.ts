@@ -64,3 +64,9 @@ export function parseStrictRfc3339Timestamp(value: string | undefined): bigint |
   const fractionNs = BigInt((match[7] ?? "").padEnd(9, "0"));
   return wholeSeconds * BigInt(1_000_000_000) + fractionNs;
 }
+
+/** Epoch milliseconds of a strict RFC3339 timestamp, or null. */
+export function strictTimestampMs(value: string | undefined): number | null {
+  const nanos = parseStrictRfc3339Timestamp(value);
+  return nanos === null ? null : Number(nanos / BigInt(1_000_000));
+}

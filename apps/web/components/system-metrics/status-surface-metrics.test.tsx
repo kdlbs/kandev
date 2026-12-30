@@ -206,7 +206,7 @@ describe("desktop host metrics", () => {
     expect(screen.getAllByTestId("system-metric-meter")).toHaveLength(3);
     const systemLoad = screen.getByLabelText("System load (1 min) 2.5");
     expect(systemLoad).toBeTruthy();
-    fireEvent.focus(systemLoad);
+    fireEvent.click(screen.getByTestId(metricsTestId));
     expect(
       await screen.findAllByText(
         "Average number of tasks running or waiting for CPU during the last minute. Compare this value with the host's CPU core count.",

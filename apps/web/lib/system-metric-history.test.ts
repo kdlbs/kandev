@@ -52,4 +52,15 @@ describe("MetricsHistory", () => {
     expect(points.filter((point) => point.value === null)).toHaveLength(2);
     expect(history.series("run", "cpu", 100_000, 60_000, 100)).toEqual([]);
   });
+
+  it("keeps the line when a quiet session speeds up, and breaks it on a late sample", () => {
+    const history = new MetricsHistory();
+    history.append("s", { time: 1_000, interval: 10_000, cpu: 1 });
+    history.append("s", { time: 11_000, interval: 2_000, cpu: 2 });
+    const gaps = () =>
+      history.series("s", "cpu", 30_000, 60_000, 100).filter((point) => point.value === null);
+    expect(gaps()).toHaveLength(0);
+    history.append("s", { time: 21_000, interval: 2_000, cpu: 3 });
+    expect(gaps()).toHaveLength(1);
+  });
 });

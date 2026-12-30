@@ -1,6 +1,8 @@
 import type { SettingsMenuMode } from "@/lib/settings/settings-menu-mode";
 import type { Theme } from "@/lib/settings/types";
+import { DEFAULT_METRIC_LABELS } from "@/lib/system-metric-labels";
 import type { SessionResourceVisibility } from "@/lib/types/session-resources";
+import type { SystemMetricLabels } from "@/lib/types/system";
 import type { UserSettingsState } from "@/lib/state/slices/settings/types";
 import type { UserSettingsUpdatePayload } from "@/lib/types/http";
 
@@ -17,6 +19,7 @@ export type AppearanceState = {
   showMetrics: boolean;
   simplifiedMetrics: boolean;
   sessionVisibility: SessionResourceVisibility;
+  labels: SystemMetricLabels;
 };
 
 export function createAppearanceSavedState(
@@ -48,6 +51,7 @@ export function createAppearanceSavedState(
     showMetrics: userSettings.systemMetricsDisplay.showInTopbar,
     simplifiedMetrics: userSettings.systemMetricsDisplay.simplified,
     sessionVisibility: userSettings.systemMetricsDisplay.sessionVisibility ?? "active",
+    labels: userSettings.systemMetricsDisplay.labels ?? DEFAULT_METRIC_LABELS,
   };
 }
 
@@ -84,6 +88,9 @@ export function buildAppearanceUserSettingsPatch(
   if (submitted.sessionVisibility !== saved.sessionVisibility) {
     metrics.session_visibility = submitted.sessionVisibility;
   }
+  if (!sameLabels(submitted.labels, saved.labels)) {
+    metrics.labels = submitted.labels;
+  }
   if (Object.keys(metrics).length > 0) {
     patch.system_metrics_display = metrics;
   }
@@ -113,6 +120,11 @@ export function rebaseAppearanceDraft(
     showMetrics: rebase("showMetrics"),
     simplifiedMetrics: rebase("simplifiedMetrics"),
     sessionVisibility: rebase("sessionVisibility"),
+    // Saved values arrive as new objects, so compare the text.
+    labels:
+      preserveDraftFields.has("labels") || !sameLabels(draft.labels, baseline.labels)
+        ? draft.labels
+        : nextSaved.labels,
   };
 }
 
@@ -130,7 +142,12 @@ export function appearanceRevision(state: AppearanceState): string {
     state.showMetrics,
     state.simplifiedMetrics,
     state.sessionVisibility,
+    state.labels,
   ]);
+}
+
+export function sameLabels(a: SystemMetricLabels, b: SystemMetricLabels) {
+  return a.cpu === b.cpu && a.memory === b.memory && a.disk === b.disk;
 }
 
 export function parseSidebarHoverDelay(value: string): number | null {

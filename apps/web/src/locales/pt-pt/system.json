@@ -1368,5 +1368,6 @@
   "databaseCleanup.outcome.shrinkNoSpace": "Foram removidos {{size}}, mas não foi possível reduzir o ficheiro. Liberte espaço em disco e tente novamente.",
   "databaseCleanup.outcome.shrinkFailed": "Foram removidos {{size}}, mas não foi possível reduzir o ficheiro.",
   "databaseCleanup.outcome.tryAgain": "Tentar novamente",
-  "databaseCleanup.outcome.step": "Passo {{current}} de {{total}}"
+  "databaseCleanup.outcome.step": "Passo {{current}} de {{total}}",
+  "metricsLastMinutes": "{{minutes}} min"
 }

@@ -6,7 +6,7 @@ import { SettingsRow } from "./settings-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Separator } from "@kandev/ui/separator";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
-import type { AppearanceState } from "./appearance-settings-state";
+import { sameLabels, type AppearanceState } from "./appearance-settings-state";
 import { SidebarHoverSettingsCard } from "./sidebar-hover-settings-card";
 import { AppStatusBarSettingsCard } from "./app-status-bar-settings-card";
 import { SettingsSection } from "./settings-section";
@@ -115,6 +115,9 @@ export function AppearanceAccountSections({
           sessionVisibility={draft.sessionVisibility}
           isSessionVisibilityDirty={draft.sessionVisibility !== saved.sessionVisibility}
           onSessionVisibilityChange={(sessionVisibility) => updateDraft({ sessionVisibility })}
+          labels={draft.labels}
+          isLabelsDirty={!sameLabels(draft.labels, saved.labels)}
+          onLabelsChange={(labels) => updateDraft({ labels })}
         />
       </SettingsSection>
     </>

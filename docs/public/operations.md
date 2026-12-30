@@ -1168,11 +1168,13 @@ After restart, verify `/ready`, **System > About**, **System > Status**, the dat
 
 ## Resource metrics
 
-Configure sampling at **Settings > Preferences > Appearance > Resource Metrics**. Defaults are CPU, memory, and disk percentage every five seconds, backend disk path `/`, and execution-environment collection off. Valid intervals are 1–300 seconds; at least one of CPU, memory, disk, CPU temperature, or 1-minute system load remains selected. System load is the average number of tasks running or waiting for CPU during the last minute; compare it with the host's CPU core count. Enable **Simplified metrics** to show only each metric icon and value in the status bar, fallback top bar, or phone Status drawer, without the Host marker or percentage progress bars.
+Configure sampling at **Settings > Preferences > Appearance > Resource Metrics**. Defaults are CPU, memory, and disk percentage every five seconds, backend disk path `/`, and execution-environment collection off. Valid intervals are 1–300 seconds; at least one of CPU, memory, disk, CPU temperature, or 1-minute system load remains selected. System load is the average number of tasks running or waiting for CPU during the last minute; compare it with the host's CPU core count. Enable **Compact** to show only each metric icon and value in the status bar, fallback top bar, or phone Status drawer, without rings, labels or the host marker.
 
 On phones, detailed readings appear together in a **System metrics** card, with labelled CPU, memory, and disk readings on one row. Additional enabled metrics continue below. Open **Status** when the status bar is enabled, or **Menu** when **Show status bar** is off but resource metrics are enabled.
 
-Enable **Show resource metrics in status bar** to follow the selected task. Local tasks show host readings. A cloud icon marks readings for the selected remote session. Turn on **Collect execution environment metrics** to collect remote samples across the instance. If collection is off, the session disconnects, or a sample expires, dashes replace the remote readings. A zero is a valid measurement.
+Enable **Show machine metrics** to follow the selected task. Local tasks show host readings. A cloud icon marks readings for the selected remote session. Turn on **Sample remote environments** to collect remote samples across the instance. If collection is off, the session disconnects, or a sample expires, dashes replace the remote readings. A zero is a valid measurement. On desktop, hover, focus or click the readings to see recent CPU and memory trends.
+
+While you work in a session, its CPU and memory use appear beside the composer. Open them to see the busiest commands, with likely passwords and tokens masked. **Session resources** sets whether they appear when active, always or never. **Labels** sets the short text beside each meter.
 
 Open the task cloud to see connection details, CPU, memory and disk usage, and the machine specifications the executor reports. On Linux, visible logical CPUs and a lower CPU quota can both appear. The quota limits how much processor time the session can use. Execution disk usage covers the filesystem mounted at `/`.
 
@@ -1186,7 +1188,7 @@ These metrics are lightweight UI observability. Set alerts, retention, CPU/memor
 
 The status surface is off by default for each user. Open **Settings > Preferences > Appearance > Status Bar**, enable **Show status bar**, and use the page's shared **Save changes** action. The portable preference applies immediately without restarting Kandev. It shows a 24 px bottom bar on desktop and fine-pointer tablets; phones use native Status controls and an inset Status drawer.
 
-Turning it off removes ordinary status chrome. Resource metrics remain controlled separately by **Show resource metrics in status bar** and move to the existing top-bar fallback when enabled. A saved language-server **Status location** also falls back to the editor toolbar when the status surface is unavailable. Active WebSocket connectivity warnings remain reachable through the warning-only fallbacks described below.
+Turning it off removes ordinary status chrome. Resource metrics remain controlled separately by **Show machine metrics** and move to the existing top-bar fallback when enabled. A saved language-server **Status location** also falls back to the editor toolbar when the status surface is unavailable. Active WebSocket connectivity warnings remain reachable through the warning-only fallbacks described below.
 
 ## WebSocket connectivity warnings
 

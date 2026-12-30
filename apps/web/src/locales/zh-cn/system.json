@@ -1368,5 +1368,6 @@
   "databaseCleanup.outcome.shrinkNoSpace": "已删除 {{size}}，但无法压缩文件。请释放磁盘空间后重试。",
   "databaseCleanup.outcome.shrinkFailed": "已删除 {{size}}，但无法压缩文件。",
   "databaseCleanup.outcome.tryAgain": "重试",
-  "databaseCleanup.outcome.step": "第 {{current}} 步，共 {{total}} 步"
+  "databaseCleanup.outcome.step": "第 {{current}} 步，共 {{total}} 步",
+  "metricsLastMinutes": "{{minutes}} 分钟"
 }

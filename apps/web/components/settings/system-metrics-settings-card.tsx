@@ -8,10 +8,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@kandev/ui/switch";
 import { fetchSystemMetricsSettings, updateSystemMetricsSettings } from "@/lib/api";
 import type { SessionResourceVisibility } from "@/lib/types/session-resources";
-import type { SystemMetricId, SystemMetricsGlobalSettings } from "@/lib/types/system";
+import type {
+  SystemMetricId,
+  SystemMetricLabels,
+  SystemMetricsGlobalSettings,
+} from "@/lib/types/system";
 import { useSettingsSaveContributor } from "./settings-save-provider";
 import { useSettingsTargetRegistration } from "./settings-target-provider";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
+import { METRIC_LABEL_MAX_LENGTH } from "@/lib/system-metric-labels";
 import { useTranslation } from "react-i18next";
 
 const METRIC_OPTIONS: Array<{ id: SystemMetricId; labelKey: string }> = [
@@ -39,41 +44,53 @@ type DisplayPreferencesProps = {
   sessionVisibility: SessionResourceVisibility;
   isSessionVisibilityDirty?: boolean;
   onSessionVisibilityChange: (value: SessionResourceVisibility) => void;
+  labels: SystemMetricLabels;
+  isLabelsDirty?: boolean;
+  onLabelsChange: (labels: SystemMetricLabels) => void;
 };
 
 function DisplayPreferences(props: DisplayPreferencesProps) {
+  const { t } = useTranslation();
   return (
     <>
+      <MetricLabelInputs
+        labels={props.labels}
+        isDirty={Boolean(props.isLabelsDirty)}
+        onChange={props.onLabelsChange}
+      />
+      <GroupTitle
+        divided
+        title={t("settings:resourceThisSession")}
+        note={t("settings:resourceThisSessionNote")}
+      />
       <SessionVisibilitySelect
         value={props.sessionVisibility}
         isDirty={Boolean(props.isSessionVisibilityDirty)}
         onValueChange={props.onSessionVisibilityChange}
+      />
+      <GroupTitle
+        title={t("settings:resourceMachine")}
+        note={t("settings:resourceMachineNote")}
+        divided
       />
       <MetricsDisplayToggle
         checked={props.showInTopbar}
         isDirty={Boolean(props.isShowInTopbarDirty)}
         onCheckedChange={props.onShowInTopbarChange}
       />
-      <SimplifiedMetricsToggle
-        checked={props.simplified}
-        isDirty={Boolean(props.isSimplifiedDirty)}
-        onCheckedChange={props.onSimplifiedChange}
-      />
+      {props.showInTopbar && (
+        <SimplifiedMetricsToggle
+          checked={props.simplified}
+          isDirty={Boolean(props.isSimplifiedDirty)}
+          onCheckedChange={props.onSimplifiedChange}
+        />
+      )}
     </>
   );
 }
 
-export function SystemMetricsSettingsCard({
-  showInTopbar,
-  isShowInTopbarDirty,
-  onShowInTopbarChange,
-  simplified,
-  isSimplifiedDirty,
-  onSimplifiedChange,
-  sessionVisibility,
-  isSessionVisibilityDirty,
-  onSessionVisibilityChange,
-}: DisplayPreferencesProps) {
+export function SystemMetricsSettingsCard(props: DisplayPreferencesProps) {
+  const { isShowInTopbarDirty, isSimplifiedDirty, isSessionVisibilityDirty, isLabelsDirty } = props;
   const { t } = useTranslation();
   const registerTarget = useSettingsTargetRegistration(GENERAL_SETTINGS_TARGETS.resourceMetrics);
   const [settings, setSettings] = useState<SystemMetricsGlobalSettings>(DEFAULT_METRICS_SETTINGS);
@@ -132,21 +149,14 @@ export function SystemMetricsSettingsCard({
         isShowInTopbarDirty,
         isSimplifiedDirty,
         isSessionVisibilityDirty,
+        isLabelsDirty,
       ].some(Boolean)}
     >
-      <p className="max-w-3xl text-sm text-muted-foreground">
-        {t("settings:usefulWhenKandevIsSelfHosted")}
-      </p>
-      <DisplayPreferences
-        showInTopbar={showInTopbar}
-        isShowInTopbarDirty={isShowInTopbarDirty}
-        onShowInTopbarChange={onShowInTopbarChange}
-        simplified={simplified}
-        isSimplifiedDirty={isSimplifiedDirty}
-        onSimplifiedChange={onSimplifiedChange}
-        sessionVisibility={sessionVisibility}
-        isSessionVisibilityDirty={isSessionVisibilityDirty}
-        onSessionVisibilityChange={onSessionVisibilityChange}
+      <DisplayPreferences {...props} />
+      <GroupTitle
+        title={t("settings:resourceSampling")}
+        note={t("settings:resourceSamplingNote")}
+        divided
       />
       <MetricsSamplerControls
         settings={settings}
@@ -338,7 +348,7 @@ function MetricCheckboxes({
   return (
     <div className="space-y-2">
       <Label>{t("settings:metrics")}</Label>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-3">
         {METRIC_OPTIONS.map((metric) => (
           <label key={metric.id} className="flex items-center gap-2 text-sm">
             <Checkbox
@@ -386,6 +396,53 @@ function ExecutionMetricsToggle({
         disabled={disabled}
         onCheckedChange={onCheckedChange}
       />
+    </div>
+  );
+}
+
+const LABEL_FIELDS = [
+  ["cpu", "settings:resourceLabelCpu"],
+  ["memory", "settings:resourceLabelMemory"],
+  ["disk", "settings:resourceLabelDisk"],
+] as const;
+
+function MetricLabelInputs({
+  labels,
+  isDirty,
+  onChange,
+}: {
+  labels: SystemMetricLabels;
+  isDirty: boolean;
+  onChange: (labels: SystemMetricLabels) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <GroupTitle title={t("settings:resourceLabels")} note={t("settings:resourceLabelsNote")} />
+      <div className="flex gap-3">
+        {LABEL_FIELDS.map(([key, nameKey]) => (
+          <label key={key} className="space-y-1 text-xs text-muted-foreground">
+            <span className="block">{t(nameKey)}</span>
+            <Input
+              className="w-20 text-foreground"
+              data-testid={`metric-label-${key}`}
+              data-settings-dirty={isDirty}
+              maxLength={METRIC_LABEL_MAX_LENGTH}
+              value={labels[key]}
+              onChange={(event) => onChange({ ...labels, [key]: event.target.value })}
+            />
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function GroupTitle({ title, note, divided }: { title: string; note: string; divided?: boolean }) {
+  return (
+    <div className={divided ? "border-t pt-5" : undefined}>
+      <h4 className="text-sm font-semibold">{title}</h4>
+      <p className="text-xs text-muted-foreground">{note}</p>
     </div>
   );
 }

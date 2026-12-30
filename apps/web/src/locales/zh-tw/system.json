@@ -1368,5 +1368,6 @@
   "databaseCleanup.outcome.shrinkNoSpace": "已刪除 {{size}}，但無法壓縮檔案。請釋放磁碟空間後重試。",
   "databaseCleanup.outcome.shrinkFailed": "已刪除 {{size}}，但無法壓縮檔案。",
   "databaseCleanup.outcome.tryAgain": "重試",
-  "databaseCleanup.outcome.step": "第 {{current}} 步，共 {{total}} 步"
+  "databaseCleanup.outcome.step": "第 {{current}} 步，共 {{total}} 步",
+  "metricsLastMinutes": "{{minutes}} 分鐘"
 }

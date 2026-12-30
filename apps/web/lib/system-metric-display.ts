@@ -1,4 +1,6 @@
+import type { Locale } from "date-fns";
 import type { TFunction } from "i18next";
+import { formatTimeDistance } from "@/lib/i18n/date-locale";
 import type { SystemMetricSample } from "@/lib/types/system";
 import type { RemoteMetricsUnavailableReason } from "./remote-session-metrics";
 
@@ -36,4 +38,14 @@ export function formatMetric(metric: SystemMetricSample) {
   if (!metric.available || typeof metric.value !== "number") return "-";
   const value = metric.unit === "%" ? Math.round(metric.value) : Math.round(metric.value * 10) / 10;
   return `${value}${metric.unit ?? ""}`;
+}
+
+// `relative` is interpolated into a translated sentence, so an unlocalized
+// date-fns distance would leave "about 1 hour ago" sitting inside Portuguese
+// prose. Passing the value through `values` is already the right shape; it just
+// needs the active locale to reach the formatter.
+export function lastUpdatedText(t: TFunction, locale: Locale, updatedAt?: string) {
+  const relative = formatTimeDistance(updatedAt, locale);
+  if (!relative) return t("system:lastUpdateUnknown");
+  return t("system:updatedRelative", { relative });
 }

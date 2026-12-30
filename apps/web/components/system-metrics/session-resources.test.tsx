@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionResourceFrame } from "@/lib/types/session-resources";
 import { ResourceDemandRegistry, type ResourceDemandPayload } from "@/lib/ws/resource-demand";
@@ -7,10 +7,12 @@ import { SessionResources } from "./session-resources";
 const mocks = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   client: null as unknown,
+  store: { getState: () => mocks.state },
 }));
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) => selector(mocks.state),
+  useAppStoreApi: () => mocks.store,
 }));
 vi.mock("@/lib/ws/connection", () => ({ useWebSocketClient: () => mocks.client }));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
@@ -96,5 +98,24 @@ describe("SessionResources", () => {
     setState({ mode: "always" });
     render(<SessionResources sessionId="s1" detailActive />);
     expect(screen.getByTestId(CONTROL)).toBeTruthy();
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-001.1
+  it("asks for commands and shows them only once the details are open", () => {
+    setState({ mode: "always", cpu: 1 });
+    const entry = (
+      mocks.state.system as { resources: Record<string, { frame: SessionResourceFrame }> }
+    ).resources.s1;
+    entry.frame.processes = [
+      { pid: 7, parent_pid: 1, birth: "1", name: "go", command: "go test ./..." },
+    ];
+    render(<SessionResources sessionId="s1" detailActive />);
+    expect(send.mock.lastCall?.[0].detail).toBe(false);
+    expect(screen.queryByText("go test ./...")).toBeNull();
+
+    fireEvent.click(screen.getByTestId(CONTROL));
+
+    expect(send.mock.lastCall?.[0].detail).toBe(true);
+    expect(screen.getByText("go test ./...")).toBeTruthy();
   });
 });

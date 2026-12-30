@@ -1,8 +1,10 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { sessionHistoryKey } from "@/lib/system-metric-history";
 import type { SessionResourceFrame, SessionResourceProcess } from "@/lib/types/session-resources";
 import { formatBytes } from "@/lib/utils/format-bytes";
+import { CPU_TONE, MEMORY_TONE, Trend, usageTone, useTrend } from "./usage-graphics";
 
 const TOP_PROCESS_LIMIT = 5;
 
@@ -31,35 +33,139 @@ function topProcesses(processes: SessionResourceProcess[]) {
     .slice(0, TOP_PROCESS_LIMIT);
 }
 
-function ProcessList({ processes }: { processes: SessionResourceProcess[] }) {
+function ProcessRow({ process }: { process: SessionResourceProcess }) {
+  const { t, i18n } = useTranslation();
+  const command = process.command || process.name;
+  return (
+    <tr className="h-6">
+      <td className="w-full max-w-0 pr-6 max-sm:py-1">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span
+            className="min-w-0 font-mono max-sm:line-clamp-2 max-sm:break-all sm:truncate"
+            title={command}
+          >
+            {command}
+          </span>
+          {process.overhead && (
+            <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
+              {t("task:sessionResourcesAgent")}
+            </span>
+          )}
+        </span>
+      </td>
+      <td className="pr-5 text-right tabular-nums">
+        {process.cpu_cores?.toLocaleString(i18n.language, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }) ?? "-"}
+      </td>
+      <td className="whitespace-nowrap text-right tabular-nums">
+        {formatBytes(process.memory_bytes)}
+      </td>
+    </tr>
+  );
+}
+
+/** Commands can be very long, so their column is what the popover grows for. */
+function ProcessTable({ processes }: { processes: SessionResourceProcess[] }) {
+  const { t } = useTranslation();
+  const rest = processes.length - TOP_PROCESS_LIMIT;
+  const widest = Math.max(
+    ...topProcesses(processes).map((process) => (process.command || process.name).length),
+  );
+  return (
+    <table
+      className="w-full border-t"
+      style={{ minWidth: `min(${widest}ch + 14rem, 48rem, 100vw - 4rem)` }}
+    >
+      <thead className="text-muted-foreground">
+        <tr className="h-7">
+          <th className="text-left font-normal">{t("task:sessionResourcesTopCommands")}</th>
+          <th className="whitespace-nowrap pr-5 text-right font-normal">
+            {t("task:sessionResourcesCpuCores")}
+          </th>
+          <th className="text-right font-normal">{t("task:sessionResourcesRam")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {topProcesses(processes).map((process) => (
+          <ProcessRow key={`${process.pid}-${process.birth}`} process={process} />
+        ))}
+        {rest > 0 && (
+          <tr className="h-6 text-muted-foreground">
+            <td>{t("task:sessionResourcesMore", { count: rest })}</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  );
+}
+
+function TrendRow({
+  label,
+  value,
+  detail,
+  ...trend
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+  data: ReturnType<typeof useTrend>;
+  max: number;
+  tone: string;
+}) {
+  return (
+    <div className="contents">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="whitespace-nowrap tabular-nums">
+        <span className="font-semibold">{value}</span>
+        {detail && <span className="text-muted-foreground"> {detail}</span>}
+      </span>
+      <Trend {...trend} className="h-6 min-w-24" />
+    </div>
+  );
+}
+
+function SessionTotals({ frame }: { frame: SessionResourceFrame }) {
   const { t } = useTranslation();
   const format = useResourceFormat();
+  const source = sessionHistoryKey(frame.session_id, frame.execution_id ?? "");
+  const cpu = useTrend(source, "cpu", frame.observed_at);
+  const memory = useTrend(source, "memory", frame.observed_at);
+  const { totals, cpu_capacity_cores: cores, memory_limit_bytes: limit } = frame;
+  const of = (total: string) => t("task:sessionResourcesOfTotal", { total });
+  const peak = Math.max(1, ...memory.points.map((point) => point.value ?? 0));
   return (
-    <div className="space-y-1">
-      <p className="text-muted-foreground">{t("task:sessionResourcesTopCommands")}</p>
-      <ul className="space-y-1">
-        {topProcesses(processes).map((process) => (
-          <li key={`${process.pid}-${process.birth}`} className="flex items-center gap-3">
-            <span className="min-w-0 flex-1 truncate">
-              <span className="font-mono">{process.name}</span>
-              {process.overhead && (
-                <span className="ml-1.5 text-muted-foreground">
-                  {t("task:sessionResourcesAgentOverhead")}
-                </span>
-              )}
-            </span>
-            <span className="tabular-nums">{format.cores(process.cpu_cores)}</span>
-            <span className="tabular-nums">{format.bytes(process.memory_bytes)}</span>
-          </li>
-        ))}
-      </ul>
+    <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-3 gap-y-1.5">
+      <TrendRow
+        label={t("task:sessionResourcesCpu")}
+        value={format.cores(totals.cpu_cores)}
+        detail={cores ? of(String(cores)) : undefined}
+        data={cpu}
+        max={cores ?? 1}
+        tone={usageTone(cores ? (totals.cpu_cores ?? 0) / cores : 0, CPU_TONE)}
+      />
+      <TrendRow
+        label={t("task:sessionResourcesRam")}
+        value={format.bytes(totals.memory_bytes)}
+        detail={limit ? of(format.bytes(limit)) : undefined}
+        data={memory}
+        max={limit ?? peak}
+        tone={usageTone(limit ? (totals.memory_bytes ?? 0) / limit : 0, MEMORY_TONE)}
+      />
+      <span className="text-muted-foreground">{t("task:sessionResourcesDisk")}</span>
+      <span className="col-span-2 whitespace-nowrap tabular-nums text-muted-foreground">
+        {t("task:sessionResourcesRead")}{" "}
+        <span className="text-foreground">{format.rate(totals.read_bytes_per_second)}</span>
+        <span className="ml-3">{t("task:sessionResourcesWrite")}</span>{" "}
+        <span className="text-foreground">{format.rate(totals.write_bytes_per_second)}</span>
+      </span>
     </div>
   );
 }
 
 export function SessionResourceDetails({ frame }: { frame: SessionResourceFrame | undefined }) {
   const { t } = useTranslation();
-  const format = useResourceFormat();
   if (!frame?.available) {
     return (
       <p className="text-xs text-muted-foreground">
@@ -67,29 +173,10 @@ export function SessionResourceDetails({ frame }: { frame: SessionResourceFrame 
       </p>
     );
   }
-  const rows = [
-    { label: t("task:sessionResourcesCpu"), value: format.cores(frame.totals.cpu_cores) },
-    { label: t("task:sessionResourcesRam"), value: format.bytes(frame.totals.memory_bytes) },
-    {
-      label: t("task:sessionResourcesRead"),
-      value: format.rate(frame.totals.read_bytes_per_second),
-    },
-    {
-      label: t("task:sessionResourcesWrite"),
-      value: format.rate(frame.totals.write_bytes_per_second),
-    },
-  ];
   return (
     <div className="space-y-3 text-xs" data-testid="session-resources-details">
-      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-        {rows.map((row) => (
-          <div key={row.label} className="contents">
-            <dt className="text-muted-foreground">{row.label}</dt>
-            <dd className="text-right tabular-nums">{row.value}</dd>
-          </div>
-        ))}
-      </dl>
-      {frame.processes?.length ? <ProcessList processes={frame.processes} /> : null}
+      <SessionTotals frame={frame} />
+      {frame.processes?.length ? <ProcessTable processes={frame.processes} /> : null}
       {frame.partial && (
         <p className="text-muted-foreground">{t("task:sessionResourcesPartial")}</p>
       )}

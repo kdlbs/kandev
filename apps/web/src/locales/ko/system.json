@@ -1368,5 +1368,6 @@
   "databaseCleanup.outcome.shrinkNoSpace": "{{size}}를 삭제했지만 파일을 축소하지 못했습니다. 디스크 공간을 확보한 후 다시 시도하세요.",
   "databaseCleanup.outcome.shrinkFailed": "{{size}}를 삭제했지만 파일을 축소하지 못했습니다.",
   "databaseCleanup.outcome.tryAgain": "다시 시도",
-  "databaseCleanup.outcome.step": "{{total}}단계 중 {{current}}단계"
+  "databaseCleanup.outcome.step": "{{total}}단계 중 {{current}}단계",
+  "metricsLastMinutes": "{{minutes}}분"
 }

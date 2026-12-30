@@ -323,7 +323,7 @@ test.describe("Remote task metrics", () => {
     await testPage.keyboard.press("Escape");
     await expect(disclosure).toBeHidden();
     await status.getByLabel("CPU -").hover();
-    await expect(testPage.getByRole("tooltip")).toContainText(
+    await expect(testPage.getByTestId("machine-metrics-popover")).toContainText(
       "This sample expired. Waiting for a fresh reading.",
     );
     socket.mark("two-interval-old remote readings are hidden and explained");
@@ -384,7 +384,7 @@ test.describe("Remote task metrics", () => {
     await socket.publish("duplicate-source", duplicateSample);
     await expect(status.getByLabel("CPU -")).toBeVisible();
     await status.getByLabel("CPU -").hover();
-    await expect(testPage.getByRole("tooltip")).toContainText(
+    await expect(testPage.getByTestId("machine-metrics-popover")).toContainText(
       "Several matching samples were received, so readings are hidden.",
     );
     socket.mark("duplicate selected source is hidden");
@@ -399,7 +399,7 @@ test.describe("Remote task metrics", () => {
     await socket.publish("collection-disabled", disabledSample);
     await expect(status.getByLabel("CPU -")).toBeVisible();
     await status.getByLabel("CPU -").hover();
-    await expect(testPage.getByRole("tooltip")).toContainText(
+    await expect(testPage.getByTestId("machine-metrics-popover")).toContainText(
       "Remote metrics collection is turned off in Appearance settings.",
     );
     socket.mark("collection-disabled remote placeholder is explained");

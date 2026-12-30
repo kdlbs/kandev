@@ -355,6 +355,9 @@ describe("buildCoreFields", () => {
     expect(
       parseSystemMetricsDisplay({ session_visibility: "off" } as never).sessionVisibility,
     ).toBe("off");
+    const labels = { cpu: "CPU", memory: "", disk: "D" };
+    expect(parseSystemMetricsDisplay({ labels } as never).labels).toEqual(labels);
+    expect(parseSystemMetricsDisplay({ labels: null } as never).labels).toBeUndefined();
   });
 
   it("maps portable app status bar order", () => {

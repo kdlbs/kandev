@@ -26,8 +26,11 @@ function useResourceDemand(sessionId: string, enabled: boolean, inspecting: bool
   const demand = useWebSocketClient()?.resources;
   const clearSessionResources = useAppStore((state) => state.clearSessionResources);
   const turnId = useAppStore((state) => state.turns.activeBySession[sessionId]);
-  const workloads = useAppStore(
-    (state) => state.backgroundWork.workloadsBySessionId[sessionId]?.length ?? 0,
+  // A workload can be replaced or change state without changing the count.
+  const workloads = useAppStore((state) =>
+    (state.backgroundWork.workloadsBySessionId[sessionId] ?? [])
+      .map((work) => `${work.work_id}:${work.run_id}:${work.state}`)
+      .join(),
   );
 
   useEffect(() => {

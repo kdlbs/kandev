@@ -10,7 +10,7 @@ type Point = { time: number; value: number | null };
 
 export type SampleValues = { cpu?: number; memory?: number; read?: number; write?: number };
 
-/** `interval` is the expected spacing; a wider one is recorded as a gap. */
+/** `interval` is the delay until the next sample; a much later one is a gap. */
 export type MetricsSample = SampleValues & { time: number; interval: number };
 
 class Samples {
@@ -19,6 +19,8 @@ class Samples {
   next = 0;
   count = 0;
   latest = Number.NEGATIVE_INFINITY;
+  /** The delay the latest sample announced before the next one. */
+  interval = 0;
   interrupted = false;
 
   constructor(readonly capacity = CAPACITY) {
@@ -28,7 +30,7 @@ class Samples {
 
   append({ time, interval, cpu, memory, read, write }: MetricsSample) {
     if (!Number.isFinite(time) || time <= 0 || time <= this.latest) return false;
-    const gap = this.interrupted || time - this.latest > interval * 2;
+    const gap = this.interrupted || time - this.latest > this.interval * 2;
     this.times[this.next] = gap && this.count > 0 ? -time : time;
     const offset = this.next * 4;
     this.values[offset] = cpu ?? NaN;
@@ -38,6 +40,7 @@ class Samples {
     this.next = (this.next + 1) % this.capacity;
     this.count = Math.min(this.count + 1, this.capacity);
     this.latest = time;
+    this.interval = interval;
     this.interrupted = false;
     return true;
   }

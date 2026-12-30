@@ -20,27 +20,7 @@ import { useSessionResources } from "@/hooks/use-session-resources";
 import type { SessionResourceFrame } from "@/lib/types/session-resources";
 import { cn } from "@/lib/utils";
 import { SessionResourceDetails, useResourceFormat } from "./session-resource-details";
-
-const RING_RADIUS = 5;
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
-
-function Ring({ share, className }: { share: number; className: string }) {
-  const filled = RING_LENGTH * Math.min(1, Math.max(0, share));
-  return (
-    <svg viewBox="0 0 12 12" className="size-3 -rotate-90" aria-hidden="true">
-      <circle cx="6" cy="6" r={RING_RADIUS} fill="none" strokeWidth="2" className="stroke-muted" />
-      <circle
-        cx="6"
-        cy="6"
-        r={RING_RADIUS}
-        fill="none"
-        strokeWidth="2"
-        strokeDasharray={`${filled} ${RING_LENGTH}`}
-        className={className}
-      />
-    </svg>
-  );
-}
+import { CPU_TONE, MEMORY_TONE, UsageRing, usageTone, useMetricLabels } from "./usage-graphics";
 
 /** A ring needs a capacity; without one the absolute value is shown instead. */
 function Meter({
@@ -58,9 +38,14 @@ function Meter({
 }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <span className="text-muted-foreground">{label}</span>
+      {label && <span className="text-muted-foreground">{label}</span>}
       {value != null && capacity ? (
-        <Ring share={value / capacity} className={className} />
+        <>
+          <UsageRing share={value / capacity} tone={usageTone(value / capacity, className)} />
+          <span className="hidden tabular-nums text-foreground md:inline">
+            {Math.round((value / capacity) * 100)}%
+          </span>
+        </>
       ) : (
         <span className="tabular-nums">{text}</span>
       )}
@@ -71,6 +56,7 @@ function Meter({
 function Meters({ frame }: { frame: SessionResourceFrame | undefined }) {
   const { t } = useTranslation();
   const format = useResourceFormat();
+  const labels = useMetricLabels();
   if (!frame?.available) {
     return (
       <span>
@@ -79,20 +65,20 @@ function Meters({ frame }: { frame: SessionResourceFrame | undefined }) {
     );
   }
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex items-center gap-2.5">
       <Meter
-        label={t("task:sessionResourcesCpu")}
+        label={labels.cpu}
         value={frame.totals.cpu_cores}
         capacity={frame.cpu_capacity_cores}
         text={format.cores(frame.totals.cpu_cores)}
-        className="stroke-emerald-400"
+        className={CPU_TONE}
       />
       <Meter
-        label={t("task:sessionResourcesRam")}
+        label={labels.memory}
         value={frame.totals.memory_bytes}
         capacity={frame.memory_limit_bytes}
         text={format.bytes(frame.totals.memory_bytes)}
-        className="stroke-violet-400"
+        className={MEMORY_TONE}
       />
     </span>
   );
@@ -178,8 +164,16 @@ export function SessionResources({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="start" className="w-80 space-y-2">
-        <p className="text-sm font-medium">{t("task:sessionResourcesThisSession")}</p>
+      <PopoverContent
+        align="start"
+        className="w-auto min-w-72 max-w-[min(50rem,calc(100vw-2rem))] gap-2.5 p-3"
+      >
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-medium">{t("task:sessionResourcesThisSession")}</p>
+          <span className="text-xs text-muted-foreground">
+            {t("task:sessionResourcesLastMinutes", { minutes: 5 })}
+          </span>
+        </div>
         <SessionResourceDetails frame={frame} />
       </PopoverContent>
     </Popover>

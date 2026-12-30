@@ -1368,5 +1368,6 @@
   "databaseCleanup.outcome.shrinkNoSpace": "{{size}} を削除しましたが、ファイルを縮小できませんでした。ディスク容量を空けて再試行してください。",
   "databaseCleanup.outcome.shrinkFailed": "{{size}} を削除しましたが、ファイルを縮小できませんでした。",
   "databaseCleanup.outcome.tryAgain": "再試行",
-  "databaseCleanup.outcome.step": "ステップ {{current}}/{{total}}"
+  "databaseCleanup.outcome.step": "ステップ {{current}}/{{total}}",
+  "metricsLastMinutes": "{{minutes}} 分"
 }

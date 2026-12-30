@@ -28,6 +28,7 @@ import type { UsageTurn } from "@/lib/types/conversation-usage";
 import {
   formatUsageAmount,
   formatUsageCost,
+  sessionUsageCost,
   usageDetailForTurn,
 } from "@/lib/utils/conversation-usage";
 
@@ -228,7 +229,19 @@ function UsageDesktopPopover({
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>{trigger}</PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent side="top">{t("task:conversationUsage.open")}</TooltipContent>
+        <TooltipContent side="top">
+          <p>{t("task:conversationUsage.title")}</p>
+          {usage.totals && (
+            <p className="text-muted-foreground">
+              {t("task:conversationUsage.tokenAmount", {
+                tokens: formatUsageAmount(usage.totals.tokens_total),
+              })}
+              {usage.turns?.length
+                ? `, ${t("task:conversationUsage.recentTurns", { count: usage.turns.length })}`
+                : ""}
+            </p>
+          )}
+        </TooltipContent>
         <PopoverContent
           align="end"
           side="top"
@@ -332,13 +345,16 @@ export function ConversationUsageDisplay({
       className={
         touch
           ? "h-11 w-11 p-0 cursor-pointer text-muted-foreground hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-          : "h-6 w-6 p-0 cursor-pointer text-muted-foreground hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          : "h-6 gap-1 px-1.5 cursor-pointer text-xs text-muted-foreground hover:bg-muted/70 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
       }
       aria-label={label}
       data-testid="conversation-usage-trigger"
       onClick={openDisclosure}
     >
       <IconChartBar className="h-4 w-4" aria-hidden="true" />
+      {!touch && usage.totals && (
+        <span className="tabular-nums">{sessionUsageCost(usage.totals)}</span>
+      )}
     </Button>
   );
 

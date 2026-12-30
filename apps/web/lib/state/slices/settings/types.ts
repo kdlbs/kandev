@@ -1,3 +1,4 @@
+import type { SystemMetricLabels } from "@/lib/types/system";
 import type { SessionResourceVisibility } from "@/lib/types/session-resources";
 import type { SidebarWorkspaceStateApi } from "@/lib/types/http-user-settings";
 import type {
@@ -548,6 +549,8 @@ export type UserSettingsState = {
     simplified: boolean;
     /** Composer session meters. Missing means "active". */
     sessionVisibility?: SessionResourceVisibility;
+    /** Missing means the default labels. */
+    labels?: SystemMetricLabels;
   };
   appStatusBarEnabled: boolean;
   sidebarFastActionsEnabled: boolean;
