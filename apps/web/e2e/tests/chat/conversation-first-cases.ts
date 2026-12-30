@@ -1,3 +1,4 @@
+import { waitForActiveTaskSession } from "../../helpers/session-store";
 import { test, expect } from "../../fixtures/test-base";
 import { dwell } from "../../helpers/causal-waits";
 import { routeSessionEntryRecovery } from "../../helpers/session-entry-recovery";
@@ -42,6 +43,7 @@ export function conversationFirstCases(phone: boolean) {
     });
     await installConversationFrameProbe(testPage.context(), marker, id);
     await testPage.goto(`/t/${task.id}`);
+    await waitForActiveTaskSession(testPage, task.id, id);
     await expect(testPage.getByText(marker, { exact: true })).toBeVisible();
     const toggle = testPage.getByTestId("activity-toggle");
     const proxy = await routeSessionEntryRecovery(testPage);

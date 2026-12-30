@@ -273,6 +273,88 @@ func TestWireSubagentBackgroundStateIsNormalized(t *testing.T) {
 	require.Equal(t, streams.RunStateRunning, background.State)
 }
 
+// @covers AC-AGENTS-BACKGROUND-WORK-002.2
+// @covers AC-AGENTS-BACKGROUND-WORK-010.6
+func TestWireClaudeExitBeforeListing(t *testing.T) {
+	fixture := claudeBackgroundFixture(t, claudeShellAgentID)
+	callID := addShellLaunch(fixture, "call", true)
+	exitTerminal(fixture, "call")
+	settled := backgroundEventsBeforeMarker(fixture, "early-exit-marker")
+	require.Len(t, settled, 1)
+	work := settled[0].BackgroundWork
+	require.Equal(t, entityID(fixtureSession, "shell:call"), work.WorkID)
+	require.Equal(t, callID, work.SourceCallID)
+	require.Equal(t, streams.RunStateEnded, work.State)
+	require.Nil(t, work.ExitCode)
+	require.NotNil(t, work.FinishedAt)
+	require.NotEqual(t, streams.BackgroundActivityActive, settled[0].Data[streams.BackgroundActivityMetadata])
+
+	fixture.update(fixtureSession, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "call", "status": "completed"})
+	fixture.event(streams.EventTypeToolUpdate)
+	exitTerminal(fixture, "call")
+	require.Empty(t, backgroundEventsBeforeMarker(fixture, "repeated-exit-marker"))
+	fixture.update(fixtureSession, backgroundState([]any{}, true))
+	for _, event := range backgroundEventsBeforeMarker(fixture, "empty-list-marker") {
+		require.Nil(t, event.BackgroundWork)
+	}
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-010.6
+func TestWireUnlistedExitCreatesNoJob(t *testing.T) {
+	t.Run("foreground command", func(t *testing.T) {
+		fixture := claudeBackgroundFixture(t, claudeShellAgentID)
+		addShellLaunch(fixture, "call", false)
+		exitTerminal(fixture, "call")
+		require.Empty(t, backgroundEventsBeforeMarker(fixture, "foreground-marker"))
+	})
+	t.Run("unbound terminal", func(t *testing.T) {
+		fixture := claudeBackgroundFixture(t, claudeShellAgentID)
+		fixture.update(fixtureSession, map[string]any{"sessionUpdate": "terminal_update", "terminalId": "loose"})
+		fixture.event(streams.EventTypeToolCall)
+		exitTerminal(fixture, "loose")
+		require.Empty(t, backgroundEventsBeforeMarker(fixture, "unbound-marker"))
+	})
+	t.Run("another provider", func(t *testing.T) {
+		fixture := claudeBackgroundFixture(t, codexACPAgentID)
+		addShellLaunch(fixture, "call", true)
+		exitTerminal(fixture, "call")
+		require.Empty(t, backgroundEventsBeforeMarker(fixture, "provider-marker"))
+	})
+}
+
+func claudeBackgroundFixture(t *testing.T, agentID string) *wireFixture {
+	t.Helper()
+	fixture := backgroundFixture(t)
+	fixture.adapter.cfg.AgentID = agentID
+	return fixture
+}
+
+// addShellLaunch replays the bridge's Bash launch frames without completing it.
+func addShellLaunch(fixture *wireFixture, callID string, background bool) string {
+	fixture.t.Helper()
+	fixture.update(fixtureSession, map[string]any{"sessionUpdate": "terminal_update", "terminalId": callID})
+	fixture.event(streams.EventTypeToolCall)
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "tool_call_update", "toolCallId": callID, "name": "Bash", "title": "Terminal",
+		"kind": "execute", "status": "pending", "rawInput": map[string]any{},
+		"content": []any{map[string]any{"type": "terminal", "terminalId": callID}},
+	})
+	fixture.event(streams.EventTypeToolCall)
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "tool_call_update", "toolCallId": callID,
+		"rawInput": map[string]any{"command": "(make test) & echo started", "run_in_background": background},
+	})
+	return fixture.event(streams.EventTypeToolUpdate).ToolCallID
+}
+
+func exitTerminal(fixture *wireFixture, terminalID string) {
+	fixture.t.Helper()
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "terminal_update", "terminalId": terminalID, "exitStatus": map[string]any{},
+	})
+	fixture.event(streams.EventTypeToolUpdate)
+}
+
 func TestWireTerminalExitUpdatesBackgroundWorkAfterDelisting(t *testing.T) {
 	fixture := backgroundFixture(t)
 	callID := addBackgroundTerminal(fixture, "terminal")

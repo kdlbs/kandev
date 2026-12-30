@@ -15,7 +15,9 @@ export async function readInterruptedUsageTotals(
   taskId: string,
   sessionId: string,
 ): Promise<InterruptedUsageTotals | null> {
-  const response = await page.request.get(`/api/v1/tasks/${taskId}/sessions/${sessionId}/usage`);
+  const response = await page.request.get(
+    `/api/v1/tasks/${taskId}/sessions/${sessionId}/usage?view=display`,
+  );
   if (!response.ok()) return null;
   return (await response.json()) as InterruptedUsageTotals;
 }

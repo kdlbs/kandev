@@ -314,6 +314,16 @@ export const PREFERENCES_DISCOVERY_DEFINITIONS: SettingsDiscoveryDefinition[] = 
     order: 35,
   },
   {
+    id: "editors-markdown-preview-width",
+    kind: "control",
+    labelKey: "settings:markdownPreviewWidth",
+    parentId: TERMINAL_EDITORS_ID,
+    groupId: "preferences",
+    href: TERMINAL_EDITORS_SETTINGS_HREF,
+    targetId: "setting-markdown-preview-width",
+    order: 36,
+  },
+  {
     id: "editors-file-editor",
     kind: "section",
     labelKey: "settings:fileEditor",

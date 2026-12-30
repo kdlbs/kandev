@@ -14,6 +14,7 @@ export interface Behavior {
   readonly id: string;
   readonly version: number;
   /** Conversation-scoped identities stay stable across launch-lease changes. */
+  readonly commandWait?: boolean;
   readonly stableEventIdentity?: boolean;
   readonly eventTypes: readonly string[];
   /**

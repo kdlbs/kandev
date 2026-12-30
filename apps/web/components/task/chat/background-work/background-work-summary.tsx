@@ -1,13 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { IconArrowUpRight, IconChevronRight, IconX } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconArrowUpRight,
+  IconChevronRight,
+  IconCircleCheck,
+  IconCircleX,
+  IconX,
+} from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { GridSpinner } from "@/components/grid-spinner";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import { formatPromptDuration } from "@/lib/turn-duration";
 import { cn } from "@/lib/utils";
+import type { CommandWait } from "@/lib/types/http";
+import type { TFunction } from "i18next";
+import { commandWaitFooter } from "./command-wait-summary";
 import { workloadDisplayLabel, workloadKindLabelKey } from "./presentation";
 
 type RunningWorkSummaryProps = {
@@ -18,6 +28,7 @@ type RunningWorkSummaryProps = {
   showClose?: boolean;
   touchTargets?: boolean;
   initialFocusWorkId?: string;
+  commandWait?: CommandWait | null;
 };
 
 const ACTION_BASE_CLASS =
@@ -31,6 +42,7 @@ export function RunningWorkSummary({
   showClose = false,
   touchTargets = false,
   initialFocusWorkId,
+  commandWait,
 }: RunningWorkSummaryProps) {
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement>(null);
@@ -103,11 +115,20 @@ export function RunningWorkSummary({
             key={workload.work_id}
             workload={workload}
             now={now}
+            wait={commandWait}
             touchTargets={touchTargets}
             onOpen={onOpenWorkload}
           />
         ))}
       </div>
+      {commandWait && (
+        <p
+          className="shrink-0 border-t border-border/60 px-3 py-2 text-muted-foreground"
+          data-testid="command-wait-footer"
+        >
+          {commandWaitFooter(commandWait, t)}
+        </p>
+      )}
     </section>
   );
 }
@@ -115,11 +136,13 @@ export function RunningWorkSummary({
 function RunningRow({
   workload,
   now,
+  wait,
   touchTargets,
   onOpen,
 }: {
   workload: WorkloadRunObservation;
   now: number;
+  wait?: CommandWait | null;
   touchTargets: boolean;
   onOpen: RunningWorkSummaryProps["onOpenWorkload"];
 }) {
@@ -127,16 +150,7 @@ function RunningRow({
   const label = workloadDisplayLabel(workload.title, workload.kind);
   const title = label.kind === "text" ? label.text : t(label.key, label.values ?? {});
   const kind = t(workloadKindLabelKey(workload.kind));
-  const startNs = parseStrictRfc3339Timestamp(workload.started_at ?? undefined);
-  const started = startNs === null ? null : Number(startNs / BigInt(1_000_000));
-  const elapsed =
-    started !== null && started <= now
-      ? formatPromptDuration((now - started) / 1000, {
-          s: t("task:durationUnitSeconds"),
-          m: t("task:durationUnitMinutes"),
-          h: t("task:durationUnitHours"),
-        })
-      : null;
+  const display = describeRow(workload, wait, now, t);
 
   return (
     <div data-testid={`background-work-summary-item-${workload.work_id}`}>
@@ -147,7 +161,7 @@ function RunningRow({
           touchTargets ? "min-h-11 px-2.5 py-1.5" : "min-h-8 px-2 py-1",
         )}
         onClick={() => onOpen(workload.work_id, workload.title)}
-        aria-label={`${t("task:openBackgroundWork")} ${kind} ${workload.title || title}`}
+        aria-label={`${t("task:openBackgroundWork")} ${kind} ${workload.title || title}${display.status ? `, ${display.status}` : ""}`}
         title={workload.title}
         data-testid={`background-work-open-button-${workload.work_id}`}
         data-workload-summary-action="true"
@@ -156,7 +170,7 @@ function RunningRow({
           className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground"
           aria-hidden
         >
-          <GridSpinner />
+          {display.icon}
         </span>
         {workload.kind === "monitor" && (
           <span className="shrink-0 rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground">
@@ -169,8 +183,10 @@ function RunningRow({
         >
           {title}
         </span>
-        {elapsed && (
-          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{elapsed}</span>
+        {display.detail && (
+          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+            {display.detail}
+          </span>
         )}
         <IconChevronRight
           aria-hidden
@@ -185,4 +201,64 @@ function RunningRow({
       </button>
     </div>
   );
+}
+
+function durationBetween(start: string | null | undefined, end: number, t: TFunction) {
+  const startNs = parseStrictRfc3339Timestamp(start ?? undefined);
+  const started = startNs === null ? null : Number(startNs / BigInt(1_000_000));
+  return started !== null && started <= end ? describeDuration(end - started, t) : null;
+}
+
+function describeDuration(ms: number, t: TFunction) {
+  return formatPromptDuration(ms / 1000, {
+    s: t("task:durationUnitSeconds"),
+    m: t("task:durationUnitMinutes"),
+    h: t("task:durationUnitHours"),
+  });
+}
+
+function describeRow(
+  work: WorkloadRunObservation,
+  wait: CommandWait | null | undefined,
+  now: number,
+  t: TFunction,
+) {
+  if (wait?.unconfirmed_work_ids?.includes(work.work_id)) {
+    const status = t("task:commandWaitUnconfirmedCount", { count: 1 });
+    const last = wait.last_confirmed;
+    const detail =
+      last && last <= now
+        ? t("task:commandWaitLastSeen", { duration: describeDuration(now - last, t) })
+        : status;
+    return {
+      status,
+      detail,
+      icon: <IconAlertCircle className="text-amber-600 dark:text-amber-400" size={14} />,
+    };
+  }
+  switch (work.state) {
+    case "completed": {
+      const end = Date.parse(work.finished_at ?? "");
+      const status = t("task:backgroundStateCompleted");
+      return {
+        status,
+        detail: durationBetween(work.started_at, end, t) ?? status,
+        icon: <IconCircleCheck className="text-green-600 dark:text-green-400" size={14} />,
+      };
+    }
+    case "failed":
+    case "interrupted":
+    case "ended": {
+      const status = t(
+        work.state === "failed" ? "task:backgroundStateFailed" : "task:backgroundStateInterrupted",
+      );
+      return {
+        status,
+        detail: status,
+        icon: <IconCircleX className="text-destructive" size={14} />,
+      };
+    }
+    default:
+      return { detail: durationBetween(work.started_at, now, t), icon: <GridSpinner /> };
+  }
 }

@@ -1237,7 +1237,7 @@ func (m *Manager) launchResolveWorkspacePath(ctx context.Context, req *LaunchReq
 }
 
 func shouldPrepareEnvironment(req *LaunchRequest) bool {
-	if req == nil || req.ACPSessionID == "" {
+	if req == nil || req.ACPSessionID == "" || req.NativeWorkspacePath != "" {
 		return true
 	}
 	return req.UseWorktree && req.RepositoryPath != ""
@@ -1837,6 +1837,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		WorkspacePath:                    reqWithWorktree.WorkspacePath,
 		OriginalWorkspacePath:            reqWithWorktree.OriginalWorkspacePath,
 		DeliveryStreamID:                 reqWithWorktree.DeliveryStreamID,
+		DeliveryJournalSetAsideID:        reqWithWorktree.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:            reqWithWorktree.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        reqWithWorktree.DeliveryHarnessGeneration,
 		CopilotNativeSessionEvents:       m.copilotNativeLaunchAllowed(rt, agentConfig.ID(), reqWithWorktree.DeliveryStreamID),
@@ -2049,6 +2050,7 @@ func buildEnvPrepareRequest(req *LaunchRequest, workspacePath string, execName e
 		ExecutorType:               execName,
 		WorkspacePath:              workspacePath,
 		WorkspaceLayout:            req.WorkspaceLayout,
+		NativeWorkspacePath:        req.NativeWorkspacePath,
 		WorkspaceRelativePath:      req.WorkspaceRelativePath,
 		RepositoryPath:             req.RepositoryPath,
 		RepositoryID:               req.RepositoryID,
@@ -2332,6 +2334,9 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	if err := m.ensureLaunchTaskNotArchived(ctx, req.TaskID); err != nil {
 		return nil, err
 	}
+	if req.NativeWorkspacePath != "" && !req.AllowBranchReplacement && !nativeWorkspaceDirectoryExists(req.NativeWorkspacePath) {
+		return nil, nativeWorkspaceIncompatible()
+	}
 	// AC-EXECUTORS-SURVIVAL-002.8/002.16: refuse rather than queue or block a
 	// launch for a session whose recovery guard is currently held. Checked
 	// first, before any activity lease or singleflight coalescing, so a
@@ -2580,6 +2585,7 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.InterruptedSubmissionID = req.InterruptedSubmissionID
 		execution.InterruptedStreamID = req.InterruptedStreamID
 		execution.InterruptedHarnessGeneration = req.InterruptedHarnessGeneration
+		execution.startupRoundAttempt = req.StartupRoundAttempt
 		// The workspace-only execution was created before a prompt was admitted.
 		// Transfer this launch's prompt payload before StartAgentProcess reads it.
 		if err := execution.bindLaunchPromptInput(req); err != nil {
@@ -2936,12 +2942,20 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		// state; otherwise standalone receives the repository path (or an empty
 		// path) that was present before preparation completed.
 		reqWithWorktree.WorkspacePath = workspacePath
+		// The environment was finalized before the worktree existed, so the
+		// artifact folder is set here from the prepared path.
+		setTaskArtifactsEnv(reqWithWorktree.Env, reqWithWorktree.ExecutorType, workspacePath)
 		if prepResult.WorktreePath != "" {
 			metadata := make(map[string]interface{}, len(reqWithWorktree.Metadata)+1)
 			maps.Copy(metadata, reqWithWorktree.Metadata)
 			metadata[MetadataKeyWorktreePath] = prepResult.WorktreePath
 			reqWithWorktree.Metadata = metadata
 		}
+	}
+	if req.NativeWorkspacePath != "" && prepResult == nil {
+		err := nativeWorkspaceIncompatible()
+		publishPrepareCompletion(false, err)
+		return nil, err
 	}
 	if managedSources {
 		workspacePath, err = m.prepareManagedWorkspaceSources(ctx, &reqWithWorktree, prepResult, workspacePath)
@@ -2955,6 +2969,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			publishPrepareCompletion(false, err)
 			return nil, err
 		}
+	}
+
+	if req.NativeWorkspacePath != "" && workspacePath != req.NativeWorkspacePath {
+		err := nativeWorkspaceIncompatible()
+		publishPrepareCompletion(false, err)
+		return nil, err
 	}
 
 	// 6b. Deploy per-profile skills + custom prompt (ADR 0005 Wave A).
@@ -3261,12 +3281,16 @@ func validateLaunchWorkspaceAdmissionWithAdoption(ctx context.Context, req *Laun
 }
 
 func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, repository WorkspaceRepositorySpec, workspacePath string, repositories []WorkspaceRepositorySpec, index int) error {
-	candidates := workspaceRepositoryValidationCandidates(workspacePath, req.WorkspaceLayout, repositories, index)
+	candidates := launchRepositoryValidationCandidates(ctx, manager, req, workspacePath, repositories, index)
 	if localSecondaryRepository(req.ExecutorType, workspacePath, repositories, index) {
 		if err := validateLocalSecondaryCheckout(ctx, candidates[0], repository); err != nil {
 			return launchRepositoryValidationError(repository, err)
 		}
 		return nil
+	}
+	adoptionRoot := workspacePath
+	if index > 0 && req.NativeWorkspacePath != "" && req.WorkspaceLayout == workspaceLayoutRepository {
+		adoptionRoot = filepath.Dir(req.NativeWorkspacePath)
 	}
 	var validationErr error
 	for _, candidate := range candidates {
@@ -3275,7 +3299,7 @@ func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Ma
 			return nil
 		}
 		if manager != nil && req.ExecutorType == string(models.ExecutorTypeWorktree) {
-			adopted, err := validateAdoptedLaunchWorkspace(ctx, manager, req, repository, workspacePath)
+			adopted, err := validateAdoptedLaunchWorkspace(ctx, manager, req, repository, adoptionRoot)
 			if err != nil || adopted {
 				return err
 			}
@@ -3286,6 +3310,21 @@ func validateLaunchRepositoryWorkspace(ctx context.Context, manager *worktree.Ma
 		}
 	}
 	return launchRepositoryValidationError(repository, validationErr)
+}
+
+func launchRepositoryValidationCandidates(ctx context.Context, manager *worktree.Manager, req *LaunchRequest, workspacePath string, repositories []WorkspaceRepositorySpec, index int) []string {
+	if req.NativeWorkspacePath != "" && req.WorkspaceLayout == workspaceLayoutRepository {
+		if index == 0 {
+			return []string{req.NativeWorkspacePath}
+		}
+		if id := repositories[index].WorktreeID; manager != nil && id != "" {
+			if wt, err := manager.GetByID(ctx, id); err == nil && wt != nil && wt.Path != "" {
+				return []string{wt.Path}
+			}
+		}
+		return workspaceRepositoryValidationCandidates(filepath.Dir(req.NativeWorkspacePath), workspaceLayoutTaskRoot, repositories, index)
+	}
+	return workspaceRepositoryValidationCandidates(workspacePath, req.WorkspaceLayout, repositories, index)
 }
 
 func launchRepositoryValidationError(repository WorkspaceRepositorySpec, err error) error {
@@ -3412,6 +3451,7 @@ func (m *Manager) buildExecutionFromInstance(
 	execution.setSessionSettingsStartupPolicy(req.SessionSettingsPolicy)
 	execution.RequiredNativeConversationID = req.RequiredNativeConversationID
 	execution.suppressBootStatusMessage = req.SuppressBootStatusMessage
+	execution.startupRoundAttempt = req.StartupRoundAttempt
 	execution.officeWakePrompt.Store(req.resumedOfficeWakePrompt())
 	execution.InterruptedSubmissionID = req.InterruptedSubmissionID
 	execution.InterruptedStreamID = req.InterruptedStreamID
@@ -3994,12 +4034,13 @@ func (m *Manager) SetWorkflowInvocationID(ctx context.Context, executionID, turn
 	}
 	if err := m.rebindWorkflowInvocation(ctx, execution, turnID); err != nil {
 		if errors.Is(err, errWorkflowReattachmentUnsupported) {
-			// A conversation may continue without a completion endpoint. Its retained
-			// endpoint still identifies the older turn, which the owner guard rejects.
 			execution.setWorkflowInvocationID("")
-			m.logger.Debug("workflow completion endpoint unavailable for retained conversation",
-				zap.String("session_id", execution.SessionID))
-			return nil
+			return m.workflowEndpointUnattached(execution, models.WorkflowEndpointReasonUnsupported)
+		}
+		var unattached *WorkflowEndpointUnattachedError
+		if errors.As(err, &unattached) {
+			execution.setWorkflowInvocationID("")
+			return m.workflowEndpointUnattached(execution, unattached.Reason)
 		}
 		execution.setWorkflowInvocationID(previous)
 		return err
@@ -4164,20 +4205,24 @@ func (m *Manager) createBootMessage(ctx context.Context, execution *AgentExecuti
 		execution.suppressBootStatusMessage || m.shouldSuppressWakeupHoldBootMessage(execution) {
 		return nil, nil
 	}
+	metadata := map[string]interface{}{
+		"script_type": "agent_boot",
+		"agent_name":  agentDisplayName,
+		"command":     bootCommand,
+		"status":      "running",
+		"is_resuming": execution.ACPSessionID() != "",
+		"started_at":  time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	if execution.startupRoundAttempt {
+		metadata["startup_round_attempt"] = true
+	}
 	bootMsg, bootErr := m.bootMessageService.CreateMessage(ctx, &BootMessageRequest{
 		TaskSessionID: execution.SessionID,
 		TaskID:        execution.TaskID,
 		Content:       "",
 		AuthorType:    "agent",
 		Type:          "script_execution",
-		Metadata: map[string]interface{}{
-			"script_type": "agent_boot",
-			"agent_name":  agentDisplayName,
-			"command":     bootCommand,
-			"status":      "running",
-			"is_resuming": execution.ACPSessionID() != "",
-			"started_at":  time.Now().UTC().Format(time.RFC3339Nano),
-		},
+		Metadata:      metadata,
 	})
 	if bootErr != nil {
 		m.logger.Warn("failed to create boot message, continuing without boot output",

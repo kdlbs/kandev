@@ -175,7 +175,8 @@ export interface IntegrationSettingsRegistration {
  * "plugin-personal-settings" (a member-visible personal contribution on the
  * plugin's own settings page, before shortcuts and installation settings —
  * receives `PluginPersonalSettingsSlotProps` as `slotProps`, including an optional
- * administrator-only installationForm mount point for the host editor) and
+ * administrator-only installationForm mount point for the host editor and a
+ * shortcutEditor mount point for each declared binding) and
  * "plugin-settings" (legacy administrator-only inline UI, above the
  * schema-driven settings form — receives `{ pluginId: string; status:
  * PluginStatus }`). Both slots are owner-scoped: the host renders only the

@@ -7,7 +7,11 @@ export type QuickChatLauncherFocusOptions = {
 
 let launcherFocus: HTMLElement | null = null;
 let launcherFocusShouldBeSilent = false;
-let quickChatCloseHandler: (() => void) | null = null;
+type LauncherHandlers = {
+  close: () => void;
+  resetPendingStarts: () => void;
+};
+let launcherHandlers: LauncherHandlers | null = null;
 const SILENT_FOCUS_ATTRIBUTE = "data-quick-chat-silent-focus";
 
 function markFocusAsSilent(element: HTMLElement): void {
@@ -41,18 +45,20 @@ export function restoreQuickChatLauncherFocus(): void {
   });
 }
 
-/** Registers the mounted modal's close lifecycle for global launchers. */
-export function registerQuickChatCloseHandler(handler: () => void): () => void {
-  quickChatCloseHandler = handler;
+/** Global launchers share the mounted modal's selection and close lifecycle. */
+export function registerQuickChatLauncherHandlers(handlers: LauncherHandlers): () => void {
+  launcherHandlers = handlers;
   return () => {
-    if (quickChatCloseHandler === handler) quickChatCloseHandler = null;
+    if (launcherHandlers === handlers) launcherHandlers = null;
   };
 }
 
-/** Closes Quick Chat through its mounted modal lifecycle when available. */
+export function supersedeQuickChatStarts(): void {
+  launcherHandlers?.resetPendingStarts();
+}
+
 export function requestQuickChatClose(): boolean {
-  const handler = quickChatCloseHandler;
-  if (!handler) return false;
-  handler();
+  if (!launcherHandlers) return false;
+  launcherHandlers.close();
   return true;
 }

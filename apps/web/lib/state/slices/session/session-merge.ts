@@ -272,7 +272,7 @@ function mergeParkedProjection(
   incoming: TaskSession,
 ): Pick<
   TaskSession,
-  "parked_on_background_work" | "parked_on_process" | "revision" | "parked_epoch"
+  "command_wait" | "parked_on_background_work" | "parked_on_process" | "revision" | "parked_epoch"
 > {
   const incomingEpoch = incoming.parked_epoch;
   const existingEpoch = existing.parked_epoch;
@@ -295,10 +295,7 @@ function mergeParkedProjection(
 
   if (incomingIsCurrent || bothUnversioned) {
     return {
-      parked_on_process:
-        incoming.parked_on_background_work === undefined
-          ? existing.parked_on_process
-          : (incoming.parked_on_process ?? false),
+      ...parkedDetails(existing, incoming),
       parked_on_background_work:
         incoming.parked_on_background_work ?? existing.parked_on_background_work,
       revision: incomingRevision,
@@ -307,6 +304,7 @@ function mergeParkedProjection(
   }
 
   return {
+    command_wait: existing.command_wait,
     parked_on_process: existing.parked_on_process,
     parked_on_background_work: existing.parked_on_background_work,
     revision: existingRevision,
@@ -475,4 +473,18 @@ export function mergeWorkspaceRecoveryProjection(
     return existing;
   }
   return sameRecoveryProjection(existing, incoming) ? existing : incoming;
+}
+
+type ParkedDetails = Pick<
+  TaskSession,
+  "command_wait" | "parked_on_background_work" | "parked_on_process"
+>;
+
+export function parkedDetails(existing: ParkedDetails, incoming: ParkedDetails) {
+  if (incoming.parked_on_background_work === undefined)
+    return { command_wait: existing.command_wait, parked_on_process: existing.parked_on_process };
+  return {
+    command_wait: incoming.command_wait ?? null,
+    parked_on_process: incoming.parked_on_process ?? false,
+  };
 }

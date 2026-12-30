@@ -4,7 +4,7 @@ system: tasks
 requirements:
   - REQ-TASKS-WIP-LIMIT-PULL-SYSTEM-001
 created: 2026-07-27
-updated: 2026-10-25
+updated: 2026-12-28
 owners:
   - kandev
 ---
@@ -60,6 +60,10 @@ GitHub-specific retry logic.
   Each pool uses position ascending, priority rank (`critical`, `high`,
   `medium`, `low`, none/unknown), queue time ascending, creation time
   ascending, then task ID ascending.
+- A pull into a limited step passes over tasks with an unresolved
+  [dependency](task-dependencies.md) in both pools. They keep their place and use
+  no slot. The next ready task is admitted; if there is none, the slot stays
+  free. A step with `wip_limit: 0` has no slot to save and still admits them.
 - A promoted task follows the destination step's normal `on_enter` behavior.
   If the original create request explicitly requested an agent start, that
   deferred launch intent also becomes eligible when the task is promoted.
@@ -242,12 +246,38 @@ Capacity reconciliation runs after every event that can open or add slots:
 - an admitted task is archived or deleted;
 - a step's WIP limit is increased or changed from unlimited/limited;
 - `pull_from_step_id` changes;
+- the last unresolved dependency of a waiting task resolves;
 - backend startup or recovery finds a limited step below capacity with eligible
   queued tasks.
 
 Reconciliation is idempotent and transactionally claims one slot and one queue
 candidate at a time. Concurrent reconcilers cannot over-admit a step or launch
 the same deferred intent twice.
+
+Each limited-step pull reads the blocked tasks of the step and its feeder once
+(`ListBlockedTaskIDsInSteps`) and excludes them from candidate selection. A
+dependency-resolution admission also excludes blocked candidates when its target
+step is unlimited, so resolving one task does not move unrelated blocked tasks.
+Ordinary pulls into unlimited steps keep their existing behavior. Before a
+limited-step or dependency-resolution promotion commits, its transaction checks
+for unresolved predecessors again while serialized with dependency mutations.
+If an edge was added after the initial read, the promotion skips that candidate
+and continues to the next one. If the initial read fails, the pull admits
+nothing and logs a warning. If a gate read or a dependency-resolution admission
+fails, a cancellable, orchestrator-owned 20-second sweep retries the task, with
+or without a saved start.
+
+When a dependency resolves, Kandev pulls into the step that the task is queued
+for, or else into the steps that pull from its current step. The step that
+admits the task decides where a recorded start runs: a step that starts agents
+launches it on admission, and any other step starts it after admission. If no
+step has room and one of them starts agents, the feeder does not start it. A
+task in a feeder that starts agents itself runs there first. A pull for another
+task's dependency resolution skips a feeder candidate with a start intent so
+the feeder can start that task before moving it. A saved start marked
+`skip_dependency_recovery` does not hold its task in the feeder. Deleting a predecessor or
+removing its edge does not pull, because neither one is success; the dependent
+is an ordinary ready task for the next pull.
 
 If a user moves a queued task away from its current column, Kandev cancels its
 queue destination and deferred auto-start intent before it applies admission at
@@ -330,6 +360,12 @@ promotion.
   **WHEN** five more tasks target `Review`, **THEN** they are created visibly in
   `Backlog`, tagged `Queued for Review`, and promoted one at a time as Review
   capacity opens.
+- **GIVEN** a WIP-1 `Build` step that pulls from `Todo`, and B, which depends on
+  A, ahead of A in `Todo`, **WHEN** the slot opens, **THEN** A is admitted and B
+  keeps its place; **WHEN** A has completed and the slot is free, **THEN** B is
+  admitted without a move.
+- **GIVEN** every waiting task has an unresolved dependency, **WHEN** a slot
+  opens, **THEN** no task is admitted and the slot stays free.
 - **GIVEN** two limited destination steps share a feeder, **WHEN** overflow
   tasks are created for each destination, **THEN** each task is promoted only
   to its recorded destination.

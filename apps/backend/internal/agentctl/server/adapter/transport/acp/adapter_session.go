@@ -664,6 +664,10 @@ func (a *Adapter) LoadSessionWithAdditionalDirectories(ctx context.Context, sess
 // replay. It is used for idle MCP reconfiguration when initialize advertised
 // sessionCapabilities.resume.
 func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServers []types.McpServer) error {
+	if err := a.lockSessionTransition(ctx); err != nil {
+		return err
+	}
+	defer a.sessionTransitionMu.Unlock()
 	a.configChangeMu.Lock()
 	defer a.configChangeMu.Unlock()
 	a.mu.Lock()
@@ -729,14 +733,10 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 		return fmt.Errorf("failed to resume session: %w", err)
 	}
 	a.emitAcceptedSessionServers(ctx, decisions, filteredServers)
-	retiredWatches := a.withNativeGenerationTransition(sessionID, func() {
-		clear(a.contextSamples)
-		clear(a.nativeGaugeMaxSize)
-		a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
-		a.configGeneration++
-	})
+	retiredWatches := a.finishNativeSessionResume(sessionID)
 	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents)
+	a.recordProviderSettlementStart(sessionID)
 	for _, event := range retiredWatches {
 		a.sendUpdate(event)
 	}
@@ -749,6 +749,25 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 		Data:          map[string]any{"session_status": streams.SessionStatusResumed, "init": true},
 	})
 	return nil
+}
+
+func (a *Adapter) finishNativeSessionResume(sessionID string) []AgentEvent {
+	a.openCodeChildDispatchMu.Lock()
+	defer a.openCodeChildDispatchMu.Unlock()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	var retired []AgentEvent
+	// Reattaching MCP on the bound OpenCode conversation keeps the same
+	// process, shell claims and child notification stream.
+	if a.agentID != openCodeAgentID || a.sessionID != sessionID || a.nativeGeneration == 0 {
+		retired = a.advanceNativeGenerationLocked(sessionID)
+	}
+	clear(a.contextSamples)
+	clear(a.nativeGaugeMaxSize)
+	a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
+	a.configGeneration++
+	return retired
 }
 
 // ResetSession creates a new session on the existing connection, effectively resetting

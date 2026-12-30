@@ -87,12 +87,16 @@ func TestPublishPermissionRequest_CarriesHumanInputClassification(t *testing.T) 
 		if err := publisher.PublishPermissionRequest(execution, agentctl.AgentEvent{
 			Type: "permission_request", RequestID: "req-1", PendingID: "pending-1",
 			PermissionHumanInput: humanInput,
+			PermissionBackground: humanInput,
 		}); err != nil {
 			t.Fatalf("publish: %v", err)
 		}
 		select {
 		case event := <-received:
 			payload := event.Data.(PermissionRequestEventPayload)
+			if payload.Background != humanInput {
+				t.Fatalf("background = %v, want %v", payload.Background, humanInput)
+			}
 			if payload.HumanInput != humanInput {
 				t.Fatalf("human_input = %v, want %v", payload.HumanInput, humanInput)
 			}

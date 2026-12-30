@@ -100,6 +100,23 @@ function seedLegacyFence(
   });
 }
 
+// Only the synthetic submission should lack terminal evidence when the owner stops.
+async function waitForSettledSetupPrompt(tmpDir: string, sessionId: string) {
+  await expect
+    .poll(
+      () =>
+        withDatabase(tmpDir, (db) =>
+          db
+            .prepare(
+              "SELECT fully_settled_at IS NOT NULL AS settled FROM agent_delivery_submissions WHERE session_id = ? ORDER BY created_at DESC LIMIT 1",
+            )
+            .get(sessionId),
+        ),
+      { timeout: 30_000, message: "Waiting for the setup prompt to settle before interruption" },
+    )
+    .toMatchObject({ settled: 1 });
+}
+
 function seedUnprovenCompletion(tmpDir: string, submissionId: string) {
   withDatabase(tmpDir, (db) => {
     db.prepare(
@@ -404,6 +421,34 @@ async function verifyNativeRecoverySettled({
   ).toBeVisible({ timeout: 30_000 });
 }
 
+async function prepareRecoveryDraft(
+  session: SessionPage,
+  scenario: NativeResumeScenario,
+  tmpDir: string,
+  sessionId: string,
+) {
+  if (scenario === "readiness" || scenario === "unproven") await session.fillMessage("/slow 1s");
+  if (scenario === "unproven") await waitForSettledSetupPrompt(tmpDir, sessionId);
+}
+
+async function stopSetupSession(page: Page, api: ApiClient, taskId: string, sessionId: string) {
+  // The active task view keeps renewing the durable owner and holds the journal
+  // lock needed by the interruption fixture. Leave it before stopping the owner.
+  await page.goto("/");
+  await api.stopSession({ session_id: sessionId, force: true });
+  await expect
+    .poll(
+      async () =>
+        (
+          await api.wsRequest<{ is_agent_running: boolean }>("task.session.status", {
+            task_id: taskId,
+            session_id: sessionId,
+          })
+        ).is_agent_running,
+    )
+    .toBe(false);
+}
+
 // @covers AC-PLATFORM-DURABLE-RESTART-RECONCILIATION-001.4
 export async function verifyNativeResumeClearsRecoveryNotice(
   page: Page,
@@ -447,24 +492,8 @@ export async function verifyNativeResumeClearsRecoveryNotice(
     sessionId: active.id,
     session,
   });
-  if (legacy === "readiness" || unproven) await session.fillMessage("/slow 1s");
-  if (!skipStopAfterBeforeStop) {
-    // The active task view keeps renewing the durable owner and holds the journal
-    // lock needed by the interruption fixture. Leave it before stopping the owner.
-    await page.goto("/");
-    await api.stopSession({ session_id: active.id, force: true });
-    await expect
-      .poll(
-        async () =>
-          (
-            await api.wsRequest<{ is_agent_running: boolean }>("task.session.status", {
-              task_id: task.id,
-              session_id: active.id,
-            })
-          ).is_agent_running,
-      )
-      .toBe(false);
-  }
+  await prepareRecoveryDraft(session, legacy, tmpDir, active.id);
+  if (!skipStopAfterBeforeStop) await stopSetupSession(page, api, task.id, active.id);
   const executionId = active.agent_execution_id;
   if (!executionId) throw new Error(`session ${active.id} has no active execution identity`);
   const recoveryFixture = await prepareNativeRecoveryFixture({

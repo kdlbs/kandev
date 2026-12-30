@@ -4,6 +4,7 @@ import type { SessionMetadataProjection } from "@/lib/types/background-work";
 import type { FileChangeNotificationPayload } from "./workspace-files";
 import type { ForegroundActivity } from "./activity";
 import type {
+  CommandWait,
   RecoverySummary,
   RuntimeStorageHealth,
   SessionNotice,
@@ -106,6 +107,7 @@ export type TaskSessionActivityChangedPayload = {
   supports_steering?: boolean;
   /** Session-level parked-on-background-work projection; see http.ts's TaskSession. */
   parked_on_background_work?: boolean;
+  command_wait?: CommandWait | null;
   parked_on_process?: boolean;
   revision?: number;
   parked_epoch?: number;

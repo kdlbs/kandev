@@ -178,6 +178,12 @@ func (h *Handlers) validateWorkflowWaitInvocation(
 	if err != nil || turn == nil || turn.TaskID != task.ID || turn.TaskSessionID != session.ID || turn.CompletedAt != nil {
 		return workflowWaitStaleResponse(msg), nil
 	}
+	if turn.Metadata[models.TurnMetaKeyLifecycleOnly] == true {
+		_, response, responseErr := workflowWaitLaunchError(
+			msg, ws.ErrorCodeValidation, "a held workflow prompt turn cannot register a workflow wait",
+		)
+		return response, responseErr
+	}
 	return nil, nil
 }
 

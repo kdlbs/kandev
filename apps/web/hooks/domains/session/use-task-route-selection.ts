@@ -1,11 +1,20 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { isRestoredTaskSession } from "@/lib/routing/client-router";
 import type { AppState } from "@/lib/state/store";
 import { storeReadScopeIdentity } from "@/lib/state/shared-resource-reads";
 import {
   admitExplicitTaskNavigationSelection,
   type TaskNavigationSelectionOwner,
 } from "@/lib/state/task-navigation-selection";
+
+/** Reopening a remembered session keeps the panel the user left selected. */
+function focusOptions(tasks: AppState["tasks"], sessionId: string | undefined) {
+  const { activeTaskId } = tasks;
+  return {
+    requestFocus: !activeTaskId || !sessionId || !isRestoredTaskSession(activeTaskId, sessionId),
+  };
+}
 
 type DeferredRoute = { tasks: AppState["tasks"]; scope: string };
 
@@ -39,6 +48,7 @@ export function useTaskRouteSelection(
       },
       requestedSessionId,
       owner,
+      focusOptions(candidate.tasks, requestedSessionId),
     );
     if (result === "deferred") pending.current = candidate;
   }, [store, requestedSessionId, owner, workflow]);
@@ -51,6 +61,7 @@ export function useTaskRouteSelection(
         incoming,
         requestedSessionId,
         owner,
+        focusOptions(incoming.tasks, requestedSessionId),
       );
       pending.current =
         result === "deferred"

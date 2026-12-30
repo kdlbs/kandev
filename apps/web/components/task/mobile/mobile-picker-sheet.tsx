@@ -21,6 +21,8 @@ type MobilePickerSheetProps = {
   autoFocus?: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** Keep the title for assistive technology when the content has its own header row. */
+  titleHidden?: boolean;
   description?: string;
   /** Optional stable hook for a picker that owns the sheet scroll area. */
   contentTestId?: string;
@@ -66,6 +68,7 @@ export function MobilePickerSheet({
   autoFocus,
   onOpenChange,
   title,
+  titleHidden = false,
   description,
   contentTestId,
   trigger,
@@ -89,7 +92,11 @@ export function MobilePickerSheet({
   const content = (
     <>
       <DrawerHeader
-        className={cn("text-left pb-2", compactShortClass(compactShort, SHORT_SHEET_HEADER_CLASS))}
+        className={cn(
+          "text-left pb-2",
+          compactShortClass(compactShort, SHORT_SHEET_HEADER_CLASS),
+          titleHidden && "sr-only",
+        )}
       >
         <div className="flex items-center justify-between gap-2">
           <DrawerTitle className="text-sm">{title}</DrawerTitle>

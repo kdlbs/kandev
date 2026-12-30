@@ -9,17 +9,29 @@ test.describe("Docker profile storage limits", () => {
   test("saves, reloads, and clears limits on both Docker profile types", async ({
     testPage,
     apiClient,
+    prCapture,
   }) => {
     test.setTimeout(60_000);
     for (const type of ["local_docker", "remote_docker"] as DockerExecutorType[]) {
       const { executor, profile } = await createDockerStorageProfile(apiClient, type, "desktop");
       try {
         await testPage.goto(`/settings/executors/${profile.id}`);
+        const memoryLimit = testPage.locator("#docker-memory-limit");
         const tmpSize = testPage.locator("#docker-tmp-size");
         const logMaxSize = testPage.locator("#docker-log-max-size");
         const logMaxFiles = testPage.locator("#docker-log-max-files");
+        await expect(memoryLimit).toBeVisible();
+        await expect(memoryLimit).toHaveValue("");
         await expect(tmpSize).toBeVisible();
         await expect(tmpSize).toHaveValue("");
+        await memoryLimit.fill("lots");
+        await expect(memoryLimit).toHaveAttribute("aria-invalid", "true");
+        await expect(testPage.locator("#docker-memory-limit-help")).toContainText("10g");
+        await expect(
+          testPage.getByTestId("settings-floating-save").getByRole("button", { name: /save/i }),
+        ).toBeDisabled();
+        await memoryLimit.fill("10g");
+        await expect(memoryLimit).toHaveAttribute("aria-invalid", "false");
         await tmpSize.fill("2g");
         await logMaxSize.fill("100m");
         await logMaxFiles.fill("3");
@@ -32,6 +44,7 @@ test.describe("Docker profile storage limits", () => {
         await expect
           .poll(async () => (await apiClient.getExecutorProfile(executor.id, profile.id)).config)
           .toMatchObject({
+            docker_memory_limit: "10g",
             docker_tmp_size: "2g",
             docker_log_max_size: "100m",
             docker_log_max_files: "3",
@@ -39,10 +52,20 @@ test.describe("Docker profile storage limits", () => {
           });
 
         await testPage.reload();
+        await expect(memoryLimit).toHaveValue("10g");
         await expect(tmpSize).toHaveValue("2g");
         await expect(logMaxSize).toHaveValue("100m");
         await expect(logMaxFiles).toHaveValue("3");
+        const limitsCard = testPage
+          .locator('[data-settings-dirty-level="card"]')
+          .filter({ has: memoryLimit });
+        await limitsCard.scrollIntoViewIfNeeded();
+        await prCapture.screenshot(`docker-container-limits-${type}`, {
+          caption: "Container limits card saves and reloads memory, /tmp and log limits",
+          locator: limitsCard,
+        });
 
+        await memoryLimit.fill("");
         await tmpSize.fill("");
         await testPage
           .getByTestId("settings-floating-save")
@@ -52,6 +75,7 @@ test.describe("Docker profile storage limits", () => {
           .poll(async () => {
             const config = (await apiClient.getExecutorProfile(executor.id, profile.id)).config;
             return {
+              memoryLimit: config?.docker_memory_limit,
               tmpSize: config?.docker_tmp_size,
               logMaxSize: config?.docker_log_max_size,
               logMaxFiles: config?.docker_log_max_files,
@@ -59,6 +83,7 @@ test.describe("Docker profile storage limits", () => {
             };
           })
           .toEqual({
+            memoryLimit: undefined,
             tmpSize: undefined,
             logMaxSize: "100m",
             logMaxFiles: "3",
@@ -66,6 +91,7 @@ test.describe("Docker profile storage limits", () => {
           });
 
         await testPage.reload();
+        await expect(memoryLimit).toHaveValue("");
         await expect(tmpSize).toHaveValue("");
         await expect(logMaxSize).toHaveValue("100m");
         await expect(logMaxFiles).toHaveValue("3");

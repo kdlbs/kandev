@@ -186,7 +186,8 @@ def group_has_live_members(pgid: int) -> bool:
             fields = stat_text.rsplit(")", 1)[1].split()
             state = fields[0]
             member_pgid = int(fields[2])
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
+            # procfs can return ESRCH when a process is reaped after stat opens.
             continue
         except (IndexError, OSError, ValueError):
             return True

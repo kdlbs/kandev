@@ -392,8 +392,13 @@ async function createSeededTranscriptTask(
         : {};
     acp.session_id = transcriptId;
     metadata.acp = acp;
-    db.prepare("UPDATE task_sessions SET metadata = ? WHERE id = ?").run(
+    // The packaged reader checks the launch provider before opening a
+    // transcript. This fixture explicitly binds its synthetic Codex source.
+    db.prepare(
+      "UPDATE task_sessions SET metadata = ?, agent_profile_snapshot = ? WHERE id = ?",
+    ).run(
       JSON.stringify(metadata),
+      JSON.stringify({ agent_name: "codex-acp", agent_display_name: "Codex" }),
       sessionId,
     );
   });
@@ -539,7 +544,7 @@ export async function exercisePluginRestartScenario(options: {
     );
     await page.goto(`/t/${preparingTask.taskId}`);
     await openSessionCost(page, touch);
-    await expect(page.locator("body")).toContainText("Saved usage is preparing.", {
+    await expect(page.locator("body")).toContainText(/Saved usage is preparing\.|Saving…/, {
       timeout: 20_000,
     });
     await shot(page, testInfo, `${prefix}-preparing`);
@@ -562,14 +567,49 @@ export async function exercisePluginRestartScenario(options: {
     await expect(refresh).toBeEnabled({ timeout: 30_000 });
     await shot(page, testInfo, `${prefix}-ready`);
 
+    // Read the same installed plugin publication through the workflow API and
+    // verify the task renders it through the ordinary full-breakdown entry.
+    const usageResponse = await page.request.get(
+      `/api/v1/tasks/${preparingTask.taskId}/usage/workflow`,
+    );
+    expect(usageResponse.ok()).toBe(true);
+    const workflowUsage = await usageResponse.json();
+    expect(workflowUsage.usage_source).toBe("selected");
+    // Every turn of the session ran in one step, so the saved day belongs to it.
+    const step = workflowUsage.steps.find(
+      (entry: { key: string }) => entry.key === scratch.startStepId,
+    );
+    expect(step?.measure.usage.cost?.subcents).toBe(workflowUsage.totals.usage.cost?.subcents);
+    expect(Number(workflowUsage.totals.usage.cost?.subcents)).toBeGreaterThan(0);
+    await page.goto(`/t/${preparingTask.taskId}?panel=workflow-usage`);
+    const workflowPanel = page.getByTestId(
+      touch ? "workflow-usage-surface" : "workflow-usage-panel",
+    );
+    await expect(workflowPanel.getByTestId("workflow-usage-totals")).toContainText("$0.02");
+    await expect(workflowPanel.locator(`[data-step-key="${scratch.startStepId}"]`)).toContainText(
+      "$0.02",
+    );
+    await shot(page, testInfo, `${prefix}-workflow-saved`);
+    if (touch) {
+      await workflowPanel.getByRole("button", { name: "Back" }).tap();
+    } else {
+      const usageTab = page.locator(".dv-tab").filter({ hasText: /^Workflow usage$/ });
+      await usageTab.hover();
+      await usageTab.locator(".dv-default-tab-action").click();
+    }
+    await expect(workflowPanel).toBeHidden();
+
     await usageControl(page, scratch.workspaceId, "pause");
     await usageControl(page, scratch.workspaceId, "rebuild");
     await page.reload();
     await openSessionCost(page, touch);
     const actionRoute = "**/api/plugins/kandev-session-cost/actions/session-usage";
-    await expect(page.locator("body")).toContainText("Saved usage is updating.", {
-      timeout: 20_000,
-    });
+    await expect(page.locator("body")).toContainText(
+      /Saved usage is updating\.|Updating cost\. Showing the previous result\.|Last saved.*Updating…/,
+      {
+        timeout: 20_000,
+      },
+    );
     await shot(page, testInfo, `${prefix}-updating`);
     await usageControl(page, scratch.workspaceId, "resume");
     await waitForWorkspaceProjectionReady(page, scratch.workspaceId);

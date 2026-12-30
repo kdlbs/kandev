@@ -66,6 +66,16 @@ const turn = {
   last_response: response,
 };
 
+/** Older turns behind the last one, newest first, up to the 12 the chart shows. */
+const recentTurns = [
+  turn,
+  ...[900, 2400, 1500, 600, 3100, 2000, 800, 1700, 1100, 500, 700].map((tokens, index) => ({
+    ...turn,
+    turn_id: `${TURN_ID}-${index}`,
+    total: { ...breakdown, total_tokens: tokens },
+  })),
+];
+
 const responseDetails = {
   ...turn,
   responses: [response],
@@ -104,7 +114,7 @@ async function installUsageRoutes(page: Page, taskId: string, sessionId: string)
           payload = totals(sessionId);
           break;
         case `${root}/turns`:
-          payload = { session_id: sessionId, turns: [turn] };
+          payload = { session_id: sessionId, turns: recentTurns };
           break;
         case `${root}/turns/${TURN_ID}`:
           payload = responseDetails;

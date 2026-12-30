@@ -120,3 +120,4 @@ rerun does not prove that its previous successful result is obsolete.
 
 - [Current PR check results repair](../../../plans/github-pr-check-results/plan.md)
 - [Stable PR check status](../../../plans/github-pr-status-stability/plan.md)
+- [Background check confirmation](../../../plans/github-pr-confirmation-admission/plan.md)

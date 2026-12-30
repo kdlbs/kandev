@@ -24,7 +24,7 @@ Kandev can move a task to another workflow step, but every move uses the target 
 - When skip_step_prompt is set, the target step's durable prompt and its task-description fallback are suppressed for this one entry. With instructions present, the auto-started turn carries only those instructions (plus any workflow-level instructions block). With no instructions, the entry's auto_start_agent action is dropped so no agent turn starts and the session parks for input (WAITING_FOR_INPUT). skip_step_prompt combines independently with reset_context and instructions.
 - The HTTP move endpoint, WebSocket task move action, and move_task_kandev accept the same nested entry_options object. The existing top-level MCP prompt remains accepted as a compatibility alias and is normalized into entry_options.instructions; conflicting prompt values are rejected.
 - The active-agent move path stores the complete typed entry options in PendingMove, so a move requested during a RUNNING or STARTING turn applies after that turn rather than racing the current prompt. Direct moves carry the typed value on a transient task-metadata marker and publish only a move_id in task.moved.
-- The stepper's target surface carries the direct Move here action and the one-shot options fields together: the fields are shown directly, and an untouched form submits the same destination-only move as a direct action. Chat and passthrough next-step controls keep their direct action and use the same shared form for fine-pointer options.
+- The stepper's target surface carries the direct Move here action and the one-shot options fields together: the fields appear in the [move options order](../tasks/requirements/workflow-step-profile-pinning.md), and an untouched form submits the same destination-only move as a direct action. Chat and passthrough next-step controls keep their direct action and use the same shared form for fine-pointer options.
 - On touch devices, target-step options open the existing task/session Drawer or Sheet rather than depending on hover. The form remains one-column, scrollable within the surface, safe-area aware, and usable with touch targets of at least 44 pixels. Desktop and mobile use the same form state, validation, and request payload.
 - The agent-facing architecture is ready for the same contract to be used by move_task_kandev. Version one does not add pull-request draft/readiness controls; a future move-specific field can extend the typed object.
 
@@ -124,5 +124,6 @@ The existing task move authorization and MCP session authorization remain unchan
 - Persisting move overrides as workflow defaults or user preferences.
 - Bypassing existing target reachability, authorization, WIP, archive, workspace, or active-session checks.
 - A new transition endpoint separate from the existing move APIs.
-- Selecting a different agent profile or model for one entry.
+- Selecting a different agent profile or model for one entry. A durable per-task
+  choice is a [separate move field](../tasks/requirements/workflow-step-profile-pinning.md).
 - Arbitrary executor, credential, MCP, permission-mode, or provider configuration overrides.

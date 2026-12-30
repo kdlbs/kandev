@@ -334,7 +334,6 @@ func TestDeliveryFailureWithoutSubmissionDrainsItsTerminal(t *testing.T) {
 		stream, err := manager.deliveryJournal.GetStream(t.Context(), "stream")
 		return err == nil && stream.HighWater == 1
 	}, 2*time.Second, 10*time.Millisecond, "the unbound terminal was discarded by the failure drain")
-	require.Nil(t, manager.DeliveryHealth().Failure)
 
 	close(updates)
 	select {
@@ -342,6 +341,7 @@ func TestDeliveryFailureWithoutSubmissionDrainsItsTerminal(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("forwarding did not finish after the terminal")
 	}
+	require.Nil(t, manager.DeliveryHealth().Failure)
 }
 
 func TestDeliveryFailureTimeoutRecoversOnSuccessorTerminal(t *testing.T) {

@@ -319,6 +319,7 @@ func buildStandaloneCreateInstanceRequest(
 		ContributionDestinations:    req.ContributionDestinations,
 		ComparisonTargets:           req.ComparisonTargets,
 		DeliveryStreamID:            req.DeliveryStreamID,
+		DeliveryJournalSetAsideID:   req.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:       req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:   req.DeliveryHarnessGeneration,
 		WorkspaceSourceRoots:        req.WorkspaceSourceRoots,

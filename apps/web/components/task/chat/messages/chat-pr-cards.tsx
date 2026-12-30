@@ -16,8 +16,7 @@ import {
 import { agentTaskReferenceComponents } from "./agent-task-reference-components";
 import { useTranslation } from "react-i18next";
 import { PRStatusGlyph } from "@/components/github/pr-status-glyph";
-import { getDisplayChecksState, getPRCIState } from "@/components/github/pr-ci-state";
-import { getPRStatusColor } from "@/components/github/pr-task-icon";
+import { getDisplayChecksState } from "@/components/github/pr-ci-state";
 import { CHANGE_REQUEST_STATUS_COLORS } from "@/components/integrations/change-request-task-status-color";
 import { useAppStore, useOptionalAppStoreApi } from "@/components/state-provider";
 import { getTaskPRsForCurrentWorkspace } from "@/hooks/domains/github/use-task-pr-tooltip-hydration";
@@ -28,7 +27,7 @@ import {
 } from "@/components/task/task-workspace-context";
 import { stateReadScopeIdentity } from "@/lib/state/shared-resource-reads";
 import { normalizeGitHubHost, PUBLIC_GITHUB_HOST } from "@/lib/github/host";
-import type { PRCIState, TaskPR } from "@/lib/types/github";
+import type { TaskPR } from "@/lib/types/github";
 import { cn } from "@/lib/utils";
 import {
   chatPullRequestIdentity,
@@ -36,8 +35,6 @@ import {
   type ChatPullRequestLink,
 } from "./chat-pr-links";
 import {
-  isKnownPublicGitHubRepository,
-  publicGitHubRepositoryAccessKey,
   useChatPRProviderMetadata,
   type ChatPRLookupTarget,
   type ChatPRProviderMetadata,
@@ -45,8 +42,6 @@ import {
 
 type ChatPRCardMetadata = ChatPRProviderMetadata & {
   checksState?: string;
-  ciState?: PRCIState;
-  statusColor?: string;
 };
 
 const EMPTY_TASK_PRS: TaskPR[] = [];
@@ -91,15 +86,20 @@ function mapTaskPRsByIdentity(
   return byIdentity;
 }
 
+// Matches isPRDraft: a boolean flag wins, and mergeable_state covers payloads
+// that predate is_draft. Unknown stays undefined so the lookup can fill it.
+function taskPRDraft(pr: TaskPR): boolean | undefined {
+  if (typeof pr.is_draft === "boolean") return pr.is_draft;
+  return pr.mergeable_state === "draft" ? true : undefined;
+}
+
 function taskPRMetadata(pr: TaskPR): ChatPRCardMetadata {
   const checksState = getDisplayChecksState(pr) || pr.checks_state || undefined;
   return {
     title: pr.pr_title?.trim() || undefined,
     state: pr.state || undefined,
-    draft: typeof pr.is_draft === "boolean" ? pr.is_draft : undefined,
+    draft: taskPRDraft(pr),
     checksState,
-    ciState: getPRCIState(pr),
-    statusColor: getPRStatusColor(pr),
   };
 }
 
@@ -117,40 +117,33 @@ function mergeCardMetadata(
     state: fromTask.state || provider?.state,
     draft: fromTask.draft ?? provider?.draft,
     checksState: fromTask.checksState,
-    ciState: fromTask.ciState,
-    statusColor: fromTask.statusColor,
   };
 }
 
-function terminalStateColor(state: string | undefined): string | null {
-  switch (state?.toLowerCase()) {
-    case "merged":
-      return CHANGE_REQUEST_STATUS_COLORS.merged;
-    case "closed":
-      return CHANGE_REQUEST_STATUS_COLORS.danger;
-    default:
-      return null;
-  }
-}
+type ChatPRState = "draft" | "open" | "closed" | "merged";
 
-function resolvedStatusColor(metadata: ChatPRCardMetadata | undefined): string {
-  return (
-    terminalStateColor(metadata?.state) ??
-    metadata?.statusColor ??
-    CHANGE_REQUEST_STATUS_COLORS.muted
-  );
-}
-
-function stateBadgeClassName(state: string | undefined): string {
-  const terminalColor = terminalStateColor(state);
-  if (terminalColor === CHANGE_REQUEST_STATUS_COLORS.merged) {
-    return "bg-purple-500/15 text-purple-700 dark:text-purple-300";
-  }
-  if (terminalColor === CHANGE_REQUEST_STATUS_COLORS.danger) {
-    return "bg-red-500/15 text-red-700 dark:text-red-300";
-  }
-  return "bg-muted text-muted-foreground";
-}
+const STATE_DISPLAY: Record<ChatPRState, { labelKey: string; icon: string; badge: string }> = {
+  draft: {
+    labelKey: "github:draft",
+    icon: CHANGE_REQUEST_STATUS_COLORS.muted,
+    badge: "bg-muted text-muted-foreground",
+  },
+  open: {
+    labelKey: "common:open",
+    icon: CHANGE_REQUEST_STATUS_COLORS.passing,
+    badge: "bg-green-500/15 text-green-700 dark:text-green-300",
+  },
+  closed: {
+    labelKey: "github:closed",
+    icon: CHANGE_REQUEST_STATUS_COLORS.danger,
+    badge: "bg-red-500/15 text-red-700 dark:text-red-300",
+  },
+  merged: {
+    labelKey: "github:merged",
+    icon: CHANGE_REQUEST_STATUS_COLORS.merged,
+    badge: "bg-purple-500/15 text-purple-700 dark:text-purple-300",
+  },
+};
 
 function checksAccentColorClassName(checksState: string | undefined): string | null {
   switch (checksState) {
@@ -165,20 +158,17 @@ function checksAccentColorClassName(checksState: string | undefined): string | n
   }
 }
 
-function stateLabelKey(metadata: ChatPRCardMetadata | undefined): string | null {
+function displayState(metadata: ChatPRCardMetadata | undefined): ChatPRState | null {
   const state = metadata?.state?.toLowerCase();
-  if ((metadata?.draft || state === "draft") && (!state || state === "open" || state === "draft")) {
-    return "github:draft";
-  }
   switch (state) {
-    case "open":
-      return "common:open";
     case "closed":
-      return "github:closed";
     case "merged":
-      return "github:merged";
+    case "draft":
+      return state;
+    case "open":
+      return metadata?.draft ? "draft" : "open";
     default:
-      return null;
+      return !state && metadata?.draft ? "draft" : null;
   }
 }
 
@@ -199,7 +189,7 @@ function checksLabelKey(checksState: string | undefined): string | null {
 
 function taskPRHasDisplayMetadata(pr: TaskPR): boolean {
   const metadata = taskPRMetadata(pr);
-  if (!metadata.title || !stateLabelKey(metadata)) return false;
+  if (!metadata.title || !displayState(metadata)) return false;
   const state = metadata.state?.toLowerCase();
   if ((!state || state === "open") && metadata.draft === undefined) return false;
   return true;
@@ -214,12 +204,59 @@ type Mention = {
 const EMPTY_MENTIONS: ReadonlyMap<string, Mention> = new Map();
 const Mentions = createContext<ReadonlyMap<string, Mention>>(EMPTY_MENTIONS);
 
+type ChatPrStatusRowProps = {
+  stateLabel: string | null;
+  stateBadgeClassName: string | undefined;
+  checksLabel: string | null;
+  checksAccentColor: string | null;
+};
+
+function ChatPrStatusRow({
+  stateLabel,
+  stateBadgeClassName,
+  checksLabel,
+  checksAccentColor,
+}: ChatPrStatusRowProps) {
+  if (!stateLabel && !checksLabel) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {stateLabel ? (
+        <span
+          data-testid="chat-pr-card-state"
+          className={cn(
+            "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-xs",
+            stateBadgeClassName,
+          )}
+        >
+          {stateLabel}
+        </span>
+      ) : null}
+      {checksLabel ? (
+        <span
+          data-testid="chat-pr-card-checks"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+        >
+          {checksAccentColor ? (
+            <span
+              data-testid="chat-pr-card-checks-accent"
+              aria-hidden="true"
+              className={cn("size-1.5 shrink-0 rounded-full bg-current", checksAccentColor)}
+            />
+          ) : null}
+          {checksLabel}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function ChatPrDetails({ loading, reference, metadata }: Mention) {
   const { t } = useTranslation();
-  const stateKey = stateLabelKey(metadata);
+  const state = displayState(metadata);
+  const stateDisplay = state && STATE_DISPLAY[state];
   const checksKey = checksLabelKey(metadata?.checksState);
   const checksAccentColor = checksAccentColorClassName(metadata?.checksState);
-  const stateLabel = stateKey ? t(stateKey) : null;
+  const stateLabel = stateDisplay ? t(stateDisplay.labelKey) : null;
   const checksLabel = checksKey ? t(checksKey) : null;
   const title = metadata?.title;
 
@@ -243,36 +280,12 @@ function ChatPrDetails({ loading, reference, metadata }: Mention) {
       {loading && !title ? (
         <span className="text-muted-foreground">{t("github:taskPrDetailsLoading")}</span>
       ) : null}
-      {stateLabel || checksLabel ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {stateLabel ? (
-            <span
-              data-testid="chat-pr-card-state"
-              className={cn(
-                "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-xs",
-                stateBadgeClassName(metadata?.state),
-              )}
-            >
-              {stateLabel}
-            </span>
-          ) : null}
-          {checksLabel ? (
-            <span
-              data-testid="chat-pr-card-checks"
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground"
-            >
-              {checksAccentColor ? (
-                <span
-                  data-testid="chat-pr-card-checks-accent"
-                  aria-hidden="true"
-                  className={cn("size-1.5 shrink-0 rounded-full bg-current", checksAccentColor)}
-                />
-              ) : null}
-              {checksLabel}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+      <ChatPrStatusRow
+        stateLabel={stateLabel}
+        stateBadgeClassName={stateDisplay?.badge}
+        checksLabel={checksLabel}
+        checksAccentColor={checksAccentColor}
+      />
     </div>
   );
 }
@@ -290,6 +303,7 @@ function ChatPrMention({
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const touch = isMobile || !isFinePointer;
   const { reference, metadata } = mention;
+  const state = displayState(metadata);
   const name = `${reference.owner}/${reference.repo} #${reference.number}`;
   const content = (
     <>
@@ -299,8 +313,7 @@ function ChatPrMention({
         className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md border border-foreground/15 bg-foreground/5 px-1.5 align-middle text-[0.88em] font-semibold text-foreground group-hover/pr:bg-foreground/10"
       >
         <PRStatusGlyph
-          colorClassName={resolvedStatusColor(metadata)}
-          ciState={metadata?.ciState ?? "none"}
+          colorClassName={state ? STATE_DISPLAY[state].icon : CHANGE_REQUEST_STATUS_COLORS.muted}
           className="w-4 shrink-0"
         />
         <span
@@ -407,16 +420,9 @@ function ChatPrStoreProvider({
     !scoped && workspaceId && taskId ? getTaskPRsForCurrentWorkspace(state, taskId) : null,
   );
   const taskPRs = scoped ? scoped.prs : (storeTaskPRs ?? EMPTY_TASK_PRS);
-  const repositories = useAppStore((state) =>
-    workspaceId ? state.repositories.itemsByWorkspaceId[workspaceId] : undefined,
-  );
   const taskPRByIdentity = useMemo(
     () => mapTaskPRsByIdentity(taskPRs, taskId, workspaceId),
     [taskId, taskPRs, workspaceId],
-  );
-  const repositoryAccessKey = useMemo(
-    () => publicGitHubRepositoryAccessKey(repositories),
-    [repositories],
   );
   const lookupTargets = useMemo(() => {
     if (!workspaceId) return EMPTY_LOOKUP_TARGETS;
@@ -424,9 +430,6 @@ function ChatPrStoreProvider({
     for (const reference of references) {
       const taskPR = taskPRByIdentity.get(reference.identity);
       if (taskPR && taskPRHasDisplayMetadata(taskPR)) continue;
-      if (!isKnownPublicGitHubRepository(repositories, reference.owner, reference.repo)) {
-        continue;
-      }
       targets.push({
         identity: reference.identity,
         owner: reference.owner,
@@ -435,13 +438,12 @@ function ChatPrStoreProvider({
       });
     }
     return targets;
-  }, [references, repositories, taskPRByIdentity, workspaceId]);
+  }, [references, taskPRByIdentity, workspaceId]);
   const providerMetadata = useChatPRProviderMetadata({
     workspaceId,
     taskId,
     scopeIdentity,
     requireActiveWorkspace,
-    accessKey: repositoryAccessKey,
     targets: lookupTargets,
   });
 

@@ -245,7 +245,7 @@ If workspace restoration fails, the affected panel shows **Workspace unavailable
 
 Select **Resume** in the completed conversation when you want the agent to continue. Workspace restoration and **Resume** are separate actions.
 
-Pull candidates are selected by board position, then priority, queue time, creation time, and ID. A candidate that cannot be moved is skipped. Pulling runs for every limited step; a feeder is only needed for overflow created outside the destination step.
+Pull candidates are selected by board position, then priority, queue time, creation time, and ID. A candidate that cannot be moved is skipped. A step with a WIP limit also skips tasks with unfinished dependencies; they keep their place and are pulled once their dependencies complete. Pulling runs for every limited step; a feeder is only needed for overflow created outside the destination step.
 
 ### Complete prompts while editing
 
@@ -290,7 +290,7 @@ Cancellation policy is deliberately narrow: it is evaluated only for the visible
 
 </details>
 
-On manual steps, answer questions in the current conversation and move the task when ready. Kandev refreshes the step instructions when a managed agent receives a prompt. During review, the implementation session can handle repairs while the reviewer retains responsibility for completion. PR, approval and child events can still move a task independently.
+You can ask the agent to work in any step, including asking it to implement during Analysis. Kandev refreshes progression guidance when a managed agent receives a prompt. In a manual step, you move the task when ready. During review, the implementation session can handle repairs while the reviewer retains responsibility for completion. PR, approval and child events can still move a task independently.
 
 ## Safe authoring pattern
 
@@ -302,7 +302,7 @@ On manual steps, answer questions in the current conversation and move the task 
 1. Start with manual transitions and verify prompts in a disposable task.
 2. Add `auto_start_agent` only to steps that always have an effective agent profile.
 3. Add turn-complete transitions after the prompt has an unambiguous stop condition.
-4. Enable the explicit completion signal for agents that can discover and call `step_complete_kandev`; otherwise the step can wait indefinitely. If the tool is not already visible, the agent should search the active tool catalog for its canonical name.
+4. Enable the explicit completion signal for agents that can discover and call `step_complete_kandev`; otherwise the step can wait indefinitely. If the tool is not already visible, the agent should search the active tool catalog for its canonical name. Kandev holds an automatic step prompt when a reused conversation cannot attach the completion endpoint; send it anyway only after reviewing the risk, use a compatible new conversation, or move the task manually.
 5. Decide whether an explicit user cancellation should run the same completion actions. Enable **Run completion actions when a turn is cancelled** only when the destination transition is safe to repeat and any destination `on_enter` automation is intentional.
 6. Add WIP limits before pull rules, then test a full target and a vacated slot.
 7. Export the workflow before a large edit. Workflow deletion is permanent; when it contains tasks, the UI asks you to migrate them or archive them.

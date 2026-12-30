@@ -40,11 +40,20 @@ it("moves directly without opening options and retains options after a rejected 
   );
   expect(result.current.moveOptionsStep).toBeNull();
   move.mockResolvedValue({ disposition: "failed", error: new Error("Rejected") });
+  await act(async () => {
+    expect(
+      await result.current.moveImmediately({
+        id: "review",
+        title: "Review",
+        workflow_id: "target",
+      }),
+    ).toBe(false);
+  });
   act(() =>
     result.current.openMoveOptionsStep({ id: "review", title: "Review", workflow_id: "target" }),
   );
   await act(async () => {
-    expect(await result.current.submitMoveOptions(undefined)).toBe(false);
+    await expect(result.current.submitMoveOptions(undefined)).rejects.toThrow("Rejected");
   });
   expect(result.current.moveOptionsStep?.id).toBe("review");
 });

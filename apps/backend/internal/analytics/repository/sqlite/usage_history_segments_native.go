@@ -67,21 +67,27 @@ func (r *Repository) usageSegmentLifetimeAlternativesTx(ctx context.Context, tx 
 	return false, nil
 }
 
-// A selected coarse decomposition can suppress overlapping points, but cannot
-// claim points outside its measured coverage or a different known model.
+// A selected coarse decomposition can suppress points within its coverage.
+// Proven work identity allows the source labels to differ.
 func (r *Repository) usageSegmentNativeOverlapTx(ctx context.Context, tx *sqlx.Tx, row indexedObservation, bundle string, cost bool) (bool, error) {
 	column := "selection_token_bundle"
 	if cost {
 		column = "selection_cost_bundle"
 	}
 	m := row.Measurement
+	labels := "model=? AND (provider='' OR provider=?)"
+	args := []any{m.ScopeID, row.WorkKey, bundle, m.CoverageStart, m.CoverageStart, m.CoverageStart}
+	if row.WorkStatus == usageIdentityProven {
+		labels = "(work_status=? OR (" + labels + "))"
+		args = append(args, usageIdentityProven)
+	}
+	args = append(args, m.Model, m.Provider)
 	for _, table := range []string{usageMeasurementsTable, usageBucketsTable} {
-		query := `SELECT id FROM ` + table + ` WHERE scope_id=? AND selection_partition=? AND retired=0 AND ` + column + `=? AND model=?
-			 AND ((coverage_end IS NULL OR coverage_end>?) OR (coverage_key LIKE 'point:%' AND coverage_start=?))
-			 AND (coverage_start IS NULL OR coverage_start<=?)
-		 AND (provider='' OR provider=?) LIMIT 1`
+		query := `SELECT id FROM ` + table + ` WHERE scope_id=? AND selection_partition=? AND retired=0 AND ` + column + `=?
+			AND ((coverage_end IS NULL OR coverage_end>?) OR (coverage_key LIKE 'point:%' AND coverage_start=?))
+			AND (coverage_start IS NULL OR coverage_start<=?) AND ` + labels + ` LIMIT 1`
 		var id string
-		err := tx.GetContext(ctx, &id, r.db.Rebind(query), m.ScopeID, row.WorkKey, bundle, m.Model, m.CoverageStart, m.CoverageStart, m.CoverageStart, m.Provider)
+		err := tx.GetContext(ctx, &id, r.db.Rebind(query), args...)
 		if err == nil {
 			return true, nil
 		}

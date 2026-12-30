@@ -45,6 +45,7 @@ func (s *Service) PauseForClarificationInputWithOptions(
 	if sessionID == "" {
 		return 0, fmt.Errorf("session_id is required")
 	}
+	defer s.refreshCommands(ctx, sessionID, "input")
 	writeCtx, cancel := clarificationInputPhaseContext(ctx)
 	defer cancel()
 	guard := s.lockCancelInFlightGuard(sessionID)

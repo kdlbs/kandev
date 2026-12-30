@@ -112,10 +112,13 @@ func TestHandleSetBaseBranches_RetargetsComparison(t *testing.T) {
 // handler must drop them — observable as the tracker keeping the default
 // comparison base instead of adopting the rejected ref.
 func TestHandleSetBaseBranches_DropsUnsafeRefs(t *testing.T) {
-	for _, unsafe := range []string{"staging;whoami", "staging..HEAD", "--upload-pack=touch", "/etc/passwd", "staging.lock"} {
+	for _, unsafe := range []string{"staging;whoami", "staging..HEAD", "--upload-pack=touch", "/etc/passwd", "staging.lock", "staging\u3164"} {
 		t.Run(unsafe, func(t *testing.T) {
 			fixture := newGitAPIFixture(t)
 			stagingTip := fixture.publishStagingAt(t, "HEAD~1")
+			if unsafe == "staging\u3164" {
+				runGitAPI(t, fixture.repo, "branch", unsafe, "HEAD~1")
+			}
 			defaultBase := gitStatusBaseCommit(t, fixture.server)
 
 			rec := postGitAPI(t, fixture.server, "/api/v1/workspace/base-branches", SetBaseBranchesRequest{
@@ -169,5 +172,20 @@ func TestHandleSetBaseBranches_RejectsMalformedBody(t *testing.T) {
 	}
 	if body[errKey] != "invalid JSON body" {
 		t.Errorf("error = %q, want %q", body[errKey], "invalid JSON body")
+	}
+}
+
+func TestHandleSetBaseBranches_UnicodeTarget(t *testing.T) {
+	fixture := newGitAPIFixture(t)
+	runGitAPI(t, fixture.repo, "branch", "release/हिन्दी", "HEAD~1")
+	runGitAPI(t, fixture.repo, "push", "origin", "release/हिन्दी")
+	tip := strings.TrimSpace(runGitAPI(t, fixture.repo, "rev-parse", "HEAD~1"))
+	rec := postGitAPI(t, fixture.server, "/api/v1/workspace/base-branches", SetBaseBranchesRequest{BaseBranches: map[string]string{"": "origin/release/हिन्दी"}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	joinDetachedBaseBranchRefresh(t, fixture.server)
+	if got := gitStatusBaseCommit(t, fixture.server); got != tip {
+		t.Fatalf("base = %q, want %q", got, tip)
 	}
 }

@@ -418,7 +418,11 @@ func (a *Adapter) beginPromptTurn(sessionID string) {
 	a.asyncTurnMu.Lock()
 	a.asyncTurnEpochs[sessionID]++
 	launches := a.cancelAsyncTurnCompleteLocked(sessionID)
-	a.turnStartedAt[sessionID] = time.Now()
+	startedAt := time.Now()
+	a.turnStartedAt[sessionID] = startedAt
+	if _, recorded := a.providerSettlementStartedAt[sessionID]; !recorded {
+		a.providerSettlementStartedAt[sessionID] = startedAt
+	}
 	a.asyncTurnMu.Unlock()
 	a.retireUnverifiedOpenCodeBackgroundLaunches(launches)
 

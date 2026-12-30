@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   IconPlayerStop,
   IconPlayerPause,
@@ -22,8 +22,9 @@ import { useDockviewStore } from "@/lib/state/dockview-store";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { canRunWorkloadAction, hasReadableOutput } from "@/lib/background-work/capabilities";
 import { turnProcessGroupStopData } from "@/lib/background-work/turn-process-groups";
+import { useOutputFollowing } from "./use-output-following";
 import { BackgroundWorkOverview } from "./background-work-overview";
-import { WorkloadOutputViewer } from "./workload-output-viewer";
+import { WorkloadOutputViewer, type WorkloadOutputView } from "./workload-output-viewer";
 import { runWorkloadAction } from "./workload-action";
 import { workloadDisplayLabel, workloadExitStatusKey, workloadKindLabelKey } from "./presentation";
 import { WorkloadStateBadge } from "./workload-state-badge";
@@ -39,6 +40,11 @@ export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProp
   const sessionId =
     typeof params?.sessionId === "string" && params.sessionId ? params.sessionId : activeSessionId;
   const workId = typeof params?.workId === "string" ? params.workId : undefined;
+  const historyRequest = typeof params?.historyRequest === "number" ? params.historyRequest : 0;
+  const requestedTab = useMemo(
+    () => (historyRequest ? { tab: "history" as const, token: historyRequest } : null),
+    [historyRequest],
+  );
   const {
     workloads,
     isLoading,
@@ -87,6 +93,7 @@ export function BackgroundWorkPanel({ panelId, params }: BackgroundWorkPanelProp
         loadError={loadError}
         onRetry={fetchWorkloads}
         resetKey={sessionId}
+        requestedTab={requestedTab}
         showHeader={false}
         processGroupsStatus={turnProcessGroupStatus}
         onOpenWorkload={(workload) => {
@@ -357,10 +364,12 @@ function WorkloadDetailView({
   const touchTargets = isMobile || !isFinePointer;
   const [autoScroll, setAutoScroll] = useState(true);
   const [search, setSearch] = useState("");
-  const { displayOutput, clear } = useClearedOutput(sessionId, workload, search);
+  const { clear, ...outputView } = useClearedOutput(sessionId, workload, search, !autoScroll);
   const [actionError, setActionError] = useState<string | null>(null);
-  const outputEndRef = useRef<HTMLDivElement>(null);
-  const hasMountedRef = useRef(false);
+  const { outputEndRef, outputScrollerRef } = useOutputFollowing(
+    outputView.displayOutput,
+    autoScroll,
+  );
 
   const runDetailAction = createWorkloadDetailActionRunner({
     onAction,
@@ -375,18 +384,6 @@ function WorkloadDetailView({
   );
   const outputAvailable = hasReadableOutput(workload.capabilities);
   const writeInputAvailable = canRunWorkloadAction(workload, "write_input");
-  useEffect(() => {
-    // Keep the complete command and status visible when the detail first opens;
-    // later output updates may follow the live tail.
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      return;
-    }
-    if (autoScroll && outputEndRef.current) {
-      outputEndRef.current.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [displayOutput, autoScroll]);
-
   return (
     <PanelRoot data-testid={`background-work-detail-${workload.work_id}`}>
       <WorkloadDetailToolbar
@@ -420,8 +417,9 @@ function WorkloadDetailView({
       <WorkloadDetailBody
         sessionId={sessionId}
         workload={workload}
-        displayOutput={displayOutput}
+        outputView={outputView}
         outputEndRef={outputEndRef}
+        outputScrollerRef={outputScrollerRef}
         unreportedProcessGroup={unreportedProcessGroup}
         actionError={actionError}
         writeInputAvailable={writeInputAvailable}
@@ -510,8 +508,9 @@ async function runWorkloadDetailAction({
 function WorkloadDetailBody({
   sessionId,
   workload,
-  displayOutput,
+  outputView,
   outputEndRef,
+  outputScrollerRef,
   unreportedProcessGroup,
   actionError,
   writeInputAvailable,
@@ -523,8 +522,9 @@ function WorkloadDetailBody({
 }: {
   sessionId: string;
   workload: WorkloadRunObservation;
-  displayOutput: string;
+  outputView: WorkloadOutputView;
   outputEndRef: React.RefObject<HTMLDivElement | null>;
+  outputScrollerRef: React.RefObject<HTMLDivElement | null>;
   unreportedProcessGroup: boolean;
   actionError: string | null;
   writeInputAvailable: boolean;
@@ -539,8 +539,9 @@ function WorkloadDetailBody({
       <WorkloadOutputViewer
         sessionId={sessionId}
         workload={workload}
-        displayOutput={displayOutput}
+        outputView={outputView}
         outputEndRef={outputEndRef}
+        outputScrollerRef={outputScrollerRef}
         unreportedProcessGroup={unreportedProcessGroup}
         touchTargets={touchTargets}
       />

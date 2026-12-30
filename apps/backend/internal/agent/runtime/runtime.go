@@ -328,3 +328,7 @@ type TurnChangeCaptureHandlerBinder interface {
 func InstallTurnChangeCaptureHandler(binder TurnChangeCaptureHandlerBinder, handler TurnChangeCaptureHandler) {
 	binder.SetTurnChangeCaptureHandler(handler)
 }
+
+// ErrDeliveryJournalDamaged marks a launch refused because the session's
+// delivery journal content is damaged.
+var ErrDeliveryJournalDamaged = client.ErrDeliveryJournalDamaged

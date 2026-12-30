@@ -111,3 +111,12 @@ Local changes on core 9a08c8c6cb0a and plugin ae25954. The plugin file manifest 
 ## Risks
 
 The five-minute failure does not locate the slow operation. Replaying full input on every retry could exhaust the retry limit. A new generation per batch could duplicate shared usage. A missing historical rate cannot safely be guessed.
+
+## Follow-up contract amendment (2026-12-29)
+
+[Workflow usage consistency](../workflow-usage-consistency/plan.md) owns the
+new plus-menu entry, production/collection defaults, eligible hover persistence
+and selected task/workflow totals. Its work orders and fresh integrated proof
+supersede this package only for those changed boundaries. Existing results and
+unrelated pending work retain their original scope; they do not prove the new
+behavior. Reconcile overlapping edits before implementation.

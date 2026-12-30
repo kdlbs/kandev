@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "../../fixtures/remote-docker-test-base";
 import { waitForSessionDone, waitForLatestSessionDone } from "../../helpers/session";
+import { expectRemoteACPV2TurnAcrossRestart } from "../../helpers/remote-acp-v2";
 
 /**
  * Full task lifecycle on a Docker daemon reached over SSH.
@@ -83,6 +84,25 @@ test.describe("remote docker executor — task lifecycle", () => {
     expect(resumed?.container_id, "resume launched a new container instead of reattaching").toBe(
       env!.container_id,
     );
+  });
+
+  test("completes an ACP v2 turn before and after backend restart", async ({
+    apiClient,
+    backend,
+    seedData,
+    testPage,
+  }) => {
+    test.setTimeout(300_000);
+    await expectRemoteACPV2TurnAcrossRestart({
+      apiClient,
+      backend,
+      testPage,
+      workspaceId: seedData.workspaceId,
+      workflowId: seedData.workflowId,
+      startStepId: seedData.startStepId,
+      repositoryId: seedData.repositoryId,
+      executorProfileId: seedData.remoteDockerExecutorProfileId,
+    });
   });
 
   test("removes the remote container when the task is deleted", async ({ apiClient, seedData }) => {

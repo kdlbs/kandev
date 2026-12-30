@@ -1,8 +1,8 @@
 // Capture from a live Playwright page. Never accept an existing image as input.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { runsRoot } from "./task-artifacts.mjs";
 
 export async function reviewCapture(page, { identity, order, scenario, surface }) {
   if (
@@ -19,7 +19,7 @@ export async function reviewCapture(page, { identity, order, scenario, surface }
   if (png.readUInt32BE(16) !== viewport.width || png.readUInt32BE(20) !== viewport.height) {
     throw new Error("Viewport changed during review capture");
   }
-  const root = join(homedir(), ".cache", "kdev-control", "runs");
+  const root = runsRoot();
   await mkdir(root, { recursive: true, mode: 0o700 });
   const dir = join(root, "review-" + run);
   await mkdir(dir, { mode: 0o700 });

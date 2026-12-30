@@ -460,7 +460,7 @@ func (s *Service) resolveTaskAgentProfile(ctx context.Context, task *models.Task
 				in.StepSessionTarget = true
 			}
 			if !in.StepSessionTarget && in.StepReplacement == "" && in.StepProfile == "" {
-				in.WorkflowDefault = s.workflowDefaultProfile(ctx, step)
+				in.WorkflowDefault = s.workflowDefaultProfileForTask(ctx, task, step)
 			}
 		}
 	}

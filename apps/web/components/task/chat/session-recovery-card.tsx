@@ -202,7 +202,7 @@ export function SessionRecoveryCard({
   );
 }
 
-function RecoveryAuthenticationGuidance({
+export function RecoveryAuthenticationGuidance({
   required,
   methods,
   metadata,

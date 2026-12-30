@@ -52,6 +52,8 @@ export type ExecutorProfileConfigForm = {
   primaryNetwork: string;
   primaryGwPriority: string;
   additionalNetworks: AdditionalNetworkRow[];
+  dockerMemoryLimit: string;
+  dockerMemoryLimitDirty: boolean;
   dockerTmpSize: string;
   dockerTmpSizeDirty: boolean;
   dockerLogMaxSize: string;
@@ -181,12 +183,16 @@ function applyDockerStorageConfig(
   form: ExecutorProfileConfigForm,
 ): void {
   if (!form.isDocker) {
+    delete config.docker_memory_limit;
     delete config.docker_tmp_size;
     delete config.docker_log_max_size;
     delete config.docker_log_max_files;
     return;
   }
 
+  if (form.dockerMemoryLimitDirty) {
+    setTextConfig(config, "docker_memory_limit", form.dockerMemoryLimit.trim());
+  }
   if (form.dockerTmpSizeDirty) {
     setTextConfig(config, "docker_tmp_size", form.dockerTmpSize.trim());
   }

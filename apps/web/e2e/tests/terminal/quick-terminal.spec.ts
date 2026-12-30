@@ -53,6 +53,78 @@ async function closeSurvivingQuickTerminals(page: Page, launcherTestId: string) 
 }
 
 test.describe("quick terminal tabs", () => {
+  // @covers AC-UI-QUICK-TERMINAL-004.2, AC-UI-QUICK-TERMINAL-004.3
+  test("toggles the same host shell from terminal focus and chat", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    const { settings } = await apiClient.getUserSettings();
+    const chord = process.platform === "darwin" ? "Meta+Shift+y" : "Control+Shift+y";
+    const toggle = () => testPage.keyboard.press(chord);
+    const dialog = testPage.getByRole("dialog", { name: QUICK_CHAT_TITLE });
+    const terminal = dialog.getByTestId("quick-terminal-terminal");
+    try {
+      await apiClient.saveUserSettings({
+        sidebar_fast_actions_enabled: true,
+        sidebar_new_task_style: "compact",
+        keyboard_shortcuts: {
+          QUICK_TERMINAL: { key: "y", modifiers: { ctrlOrCmd: true, shift: true } },
+        },
+      });
+      await testPage.goto("/");
+      await expect(testPage.getByTestId("sidebar-quick-terminal-shortcut")).toBeVisible();
+      await toggle();
+      await waitForTerminalReady(testPage);
+      await runCommandAndWaitForOutput(testPage, "qt_pid=$$; echo ready-$((3+4))", "ready-7");
+      await prCapture.screenshot("desktop-terminal", {
+        caption: "Host terminal opened by shortcut",
+      });
+      await toggle();
+      await expect(dialog).toBeHidden();
+      await prCapture.screenshot("desktop-dismissed", {
+        caption: "Workspace after keyboard dismissal",
+      });
+      await toggle();
+      await waitForTerminalReady(testPage);
+      await runCommandAndWaitForOutput(
+        testPage,
+        '[ "$qt_pid" = "$$" ] && echo same-$((4+5))',
+        "same-9",
+      );
+      await expect(dialog.getByTestId("quick-terminal-tab")).toHaveCount(1);
+      await prCapture.screenshot("desktop-reopened", {
+        caption: "Same host shell after reopening",
+      });
+      await toggle();
+      await expect(dialog).toBeHidden();
+      await testPage.getByTestId("sidebar-quick-chat-shortcut").click();
+      await expect(dialog).toBeVisible();
+      await toggle();
+      await expect(terminal).toBeVisible();
+      await waitForTerminalReady(testPage);
+      await terminal.click();
+      await testPage.keyboard.type("exit");
+      await testPage.keyboard.press("Enter");
+      const recovery = dialog.getByRole("button", { name: "Start new shell" });
+      await expect(recovery).toBeVisible();
+      await toggle();
+      await expect(dialog).toBeHidden();
+      await toggle();
+      await expect(recovery).toBeVisible();
+      await prCapture.screenshot("desktop-exited", {
+        caption: "Exited terminal remains available for explicit recovery",
+      });
+    } finally {
+      await closeSurvivingQuickTerminals(testPage, "sidebar-quick-terminal-shortcut");
+      await apiClient.saveUserSettings({
+        keyboard_shortcuts: (settings.keyboard_shortcuts ?? {}) as Record<string, unknown>,
+        sidebar_fast_actions_enabled: settings.sidebar_fast_actions_enabled,
+        sidebar_new_task_style: settings.sidebar_new_task_style,
+      });
+    }
+  });
+
   test("creates, detaches, reuses, switches, and closes independent terminals", async ({
     testPage,
     apiClient,

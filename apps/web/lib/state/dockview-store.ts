@@ -298,6 +298,7 @@ type DockviewStore = {
   addEnvironmentPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
   /** Open (or focus) the Task graph tab beside Chat. */
   addTaskGraphPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
+  addWorkflowUsagePanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
   addBackgroundWorkPanel: (opts?: {
     groupId?: string;
     quiet?: boolean;
@@ -305,6 +306,7 @@ type DockviewStore = {
     sessionId?: string;
     workId?: string;
     title?: string;
+    history?: boolean;
   }) => void;
   /** Open a PR detail panel. prKey (owner/repo/pr_number) gives multi-repo tasks one tab per PR. */
   addPRPanel: (prKey?: string, opts?: ReviewPanelOptions) => void;

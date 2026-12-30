@@ -36,6 +36,24 @@ var openCodeBackgroundJobs = []struct {
 // an agent-started turn whose provider ends delivery before the jobs exit.
 func emitOpenCodeBackgroundFixture(e *emitter, cmd string) {
 	for _, part := range strings.Fields(cmd)[1:] {
+		if strings.EqualFold(part, "wait") {
+			for _, job := range []string{"timeout", "explicit"} {
+				id := acp.ToolCallId("call-" + job)
+				input := map[string]any{"command": "echo command-wait-sentinel", "timeout": 600000}
+				if job == "explicit" {
+					input["background"] = true
+				}
+				e.startTool(id, "Shell", acp.ToolKindExecute, input)
+				e.completeTool(id, map[string]any{"metadata": map[string]any{"shellID": job, "status": "running"}})
+			}
+			e.text("Commands launched.")
+			if signal := os.Getenv("E2E_MOCK_AGENT_OPENCODE_WAIT_SIGNAL_FILE"); signal != "" {
+				ctx, cancel := context.WithTimeout(e.ctx, 45*time.Second)
+				defer cancel()
+				waitClaudeTerminalSignal(ctx, signal, "finish")
+			}
+			return
+		}
 		if strings.EqualFold(part, "nested") {
 			emitOpenCodeNestedChildFixture(e)
 			return

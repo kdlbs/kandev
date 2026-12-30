@@ -207,7 +207,8 @@ if [[ "$WANT_WEB" -eq 1 && ! -d "$NODE_MODULES" ]]; then
 fi
 
 # --- Create the isolated home / data dir ---
-TMPDIR_ISO="$(mktemp -d "/tmp/kandev-iso-${BACKEND_PORT}-XXXXXX")"
+# kdev-control passes its own folder, which lives in the task folder when one is set.
+TMPDIR_ISO="$(mktemp -d "${KDEV_CONTROL_DIR:-/tmp}/kandev-iso-${BACKEND_PORT}-XXXXXX")"
 if [[ -n "${KDEV_CONTROL_DIR:-}" ]]; then
   printf '%s\n' "${KDEV_CONTROL_OWNER:?}" >"$TMPDIR_ISO/.control-owner"
   printf '%s\n' "$TMPDIR_ISO" "$BACKEND_PORT" "$WEB_PORT" >"$KDEV_CONTROL_DIR/instance"

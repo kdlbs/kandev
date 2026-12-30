@@ -125,10 +125,17 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 		{"agent_delivery_effects.outcome", `ALTER TABLE agent_delivery_effects ADD COLUMN outcome TEXT NOT NULL DEFAULT ''`},
 		{"task_session_background_work.capabilities", `ALTER TABLE task_session_background_work ADD COLUMN capabilities TEXT NOT NULL DEFAULT ''`},
 		{"task_session_background_work.source_provenance", `ALTER TABLE task_session_background_work ADD COLUMN source_provenance TEXT NOT NULL DEFAULT ''`},
+		{"task_session_background_runs.command_wait_json", `ALTER TABLE task_session_background_runs ADD COLUMN command_wait_json TEXT`},
 		{"task_session_background_work.command", `ALTER TABLE task_session_background_work ADD COLUMN command TEXT NOT NULL DEFAULT ''`},
 		{"task_session_turns.usage_binding_id", `ALTER TABLE task_session_turns ADD COLUMN usage_binding_id TEXT NOT NULL DEFAULT ''`},
 		{"task_sessions.usage_execution_binding_id", `ALTER TABLE task_sessions ADD COLUMN usage_execution_binding_id TEXT NOT NULL DEFAULT ''`},
 		{"task_usage_events.usage_binding_id", `ALTER TABLE task_usage_events ADD COLUMN usage_binding_id TEXT NOT NULL DEFAULT ''`},
+		{"task_usage_events.workflow_step_id", `ALTER TABLE task_usage_events ADD COLUMN workflow_step_id TEXT`},
+		{"task_usage_events.workflow_transition_id", `ALTER TABLE task_usage_events ADD COLUMN workflow_transition_id BIGINT`},
+		{"task_usage_corrections.step_stamps", `ALTER TABLE task_usage_corrections ADD COLUMN step_stamps TEXT`},
+		{"task_step_transitions.to_workspace_id", `ALTER TABLE task_step_transitions ADD COLUMN to_workspace_id TEXT`},
+		{"task_step_transitions.to_workflow_name", `ALTER TABLE task_step_transitions ADD COLUMN to_workflow_name TEXT`},
+		{"task_step_transitions.to_workflow_step_name", `ALTER TABLE task_step_transitions ADD COLUMN to_workflow_step_name TEXT`},
 		{"task_workflow_completions.selected_candidate_id", `ALTER TABLE task_workflow_completions ADD COLUMN selected_candidate_id TEXT NOT NULL DEFAULT ''`},
 		{"task_workflow_completions.owner_turn_id", `ALTER TABLE task_workflow_completions ADD COLUMN owner_turn_id TEXT NOT NULL DEFAULT ''`},
 		{"task_workflow_completions.cause", `ALTER TABLE task_workflow_completions ADD COLUMN cause TEXT NOT NULL DEFAULT ''`},
@@ -305,6 +312,10 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// Store task-local fixed-step profile substitutions after the workflow-FK
 	// rebuild so legacy databases cannot lose the column during that recreate.
 	_ = r.migrate.Apply("tasks.workflow_agent_overrides", `ALTER TABLE tasks ADD COLUMN workflow_agent_overrides TEXT`)
+	// Capture eligibility and the pinned profile record share the same
+	// post-rebuild placement as the explicit task overrides.
+	_ = r.migrate.Apply("tasks.workflow_profile_snapshot", `ALTER TABLE tasks ADD COLUMN workflow_profile_snapshot TEXT`)
+	_ = r.migrate.Apply("tasks.workflow_profile_pinning", `ALTER TABLE tasks ADD COLUMN workflow_profile_pinning TEXT`)
 	// Must run AFTER migrateTasksRemoveWorkflowFK: that migration recreates
 	// tasks from an explicit column list. Adding this column beforehand would
 	// have it silently dropped by the recreate on any database still carrying
@@ -924,6 +935,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	if err := r.migrate.ApplyContext(ctx, "task_environment_kubernetes.storage_layout",
 		`ALTER TABLE task_environment_kubernetes ADD COLUMN storage_layout TEXT NOT NULL DEFAULT ''`); err != nil {
 		return fmt.Errorf("migrate Kubernetes environment storage layout: %w", err)
+	}
+	if err := r.classifyWorkflowProfilePinning(ctx); err != nil {
+		return fmt.Errorf("classify workflow profile pinning: %w", err)
 	}
 
 	return nil

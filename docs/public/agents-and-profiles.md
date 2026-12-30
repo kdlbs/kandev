@@ -105,16 +105,17 @@ CLI passthrough requires unified Grok on Linux or macOS and a task with its own 
 ## ACP version negotiation
 
 Kandev negotiates ACP v2 automatically for every eligible structured ACP task
-chat launch on local and worktree executors with ordinary local credentials,
-including managed and user-installed binaries. No operator setting is required.
-Kandev offers v2 without changing the selected executable, arguments,
-installation policy, or optional provider features. A candidate that selects v1
-or returns a recognizable legacy initialization response restarts once on a
-fresh v1 connection before any session operation. An ambiguous handshake fails
-the launch instead of guessing the protocol.
+chat launch on local, worktree, SSH and Remote Docker executors with ordinary
+credentials, including managed and user-installed binaries. Antigravity stays on
+ACP v1 on every executor. No operator setting is required. Kandev offers v2
+without changing the selected executable, arguments, installation policy, or
+optional provider features. A candidate that selects v1 or returns a
+recognizable legacy initialization response restarts once on a fresh v1
+connection before any session operation. An ambiguous handshake fails the launch
+instead of guessing the protocol.
 
-Remote, container, gateway, utility, passthrough, and non-ACP launches keep
-their existing protocol behavior. The former `features.acpV2` toggle and
+Local Docker, Kubernetes, Sprites, plugin, gateway, utility, passthrough, and
+non-ACP launches keep their existing protocol behavior. The former `features.acpV2` toggle and
 `KANDEV_FEATURES_ACP_V2` environment variable have no effect. Remove the
 variable from deployment files; Kandev keeps saved overrides inert.
 
@@ -143,7 +144,7 @@ Provider support differs, and Kandev shows only what the connected runtime verif
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
 - **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. A launch alone enters History as **Unknown**. When the plugin verifies an active shell, the composer counts it as background work. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Oh My Pi (`omp`)** reports `bash`, `eval`, and `task` calls that it moves to the background. See [Oh My Pi background jobs](#oh-my-pi-background-jobs).
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
@@ -182,16 +183,23 @@ When you stop a running managed agent, Kandev keeps that session idle. Backgroun
 results and scheduled prompts cannot restart it. Jobs may keep running, and
 Kandev continues to record their state and results.
 
-The chat shows **Wakeups paused** above the message box. Send a message to
-continue the agent. If you want background results to start it again, select
-**Wakeups paused**, then **Allow wakeups**. This control is the same for every managed agent.
+While the chat lists running background jobs, select **Wakeups paused** above
+the message box, then **Allow wakeups** to let background results restart the
+agent. When the last job finishes, the control disappears. Wakeups stay paused
+even when no running jobs are listed. Send a message to continue the agent.
 
 If background work tries to restart a held agent, Kandev stops the agent and
-shows an alert in chat. The alert names the latest finished job when it can be
-identified; otherwise it says the job is unknown. Select **Resume agent** to
-continue the existing conversation with one visible message describing the
-result. If the agent cannot resume its conversation, the alert says that the
-next message starts a new one.
+shows **Agent stopped** above the message box. Open **Details** for the latest
+finished job, any tool that started before the wakeup was blocked, and whether
+the conversation can resume. A job name is context, not proof it caused the wakeup.
+Select **Resume agent** to continue with one visible message describing the result.
+If Details says the conversation cannot resume, your next message starts a new
+agent conversation.
+
+Close the notice to hide it without resuming the agent or stopping background
+jobs. Dismissal survives reload in this browser when browser storage is available.
+The compact **Agent stopped** control still offers details and Resume, even with
+no running jobs. A new stopped incident shows its own notice.
 
 The hold lasts until you send a message or allow wakeups. If the current
 workflow step enables completion on cancellation, Stop can also run its
@@ -207,6 +215,19 @@ offer the control. Process inspection is unavailable on Windows and on systems
 where the process table cannot be read.
 
 #### OpenCode terminal outcomes
+
+On supported OpenCode 2.x runtimes starting with 2.6.7 and using ACP 1,
+the background jobs chip above the composer includes commands verified by
+OpenCode, including commands that outlive their foreground timeout.
+Open it to see each job, its elapsed time or result, and whether OpenCode
+is expected to continue. Select a row to inspect that job, or select
+**View all** to open Background Work.
+
+After the final command exits, Kandev waits for OpenCode to continue.
+If a minute passes without continuation, the list footer explains that
+you can send a message to carry on. If a command is unconfirmed, check it
+before sending another message. Questions and permissions still take
+priority, and turn-finished notifications follow your settings.
 
 Kandev can supply a small integration plugin to eligible OpenCode v2 task
 launches. The plugin observes native shell terminal events through a private
@@ -258,7 +279,7 @@ Requirements and behavior:
 - A terminal result can arrive after the foreground prompt. Intermediate
   activity can still show unknown. Output streaming and process controls remain
   unavailable. OpenCode decides when to send a follow-up.
-- A job with no terminal evidence stays unknown. The plugin does not replay
+- A job with no live or terminal evidence stays unknown. The plugin does not replay
   events lost while OpenCode or the executor was stopped.
 
 Codex questions sent through Kandev's `ask_user_question_kandev` MCP tool or through the native app-server `item/tool/requestUserInput` method use the normal clarification UI. Native options and permitted free-text answers map back to Codex's answer format. Secret questions fail closed because Kandev's clarification flow stores answers in the conversation. If Codex resolves a pending request, Kandev closes the corresponding clarification.

@@ -1,3 +1,5 @@
+import { useConfigChat } from "@/components/config-chat/use-config-chat";
+import { useQuickTerminalLauncher } from "@/hooks/use-quick-terminal-launcher";
 import { ApiError } from "@/lib/api/client";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
@@ -26,6 +28,7 @@ vi.mock("@/components/toast-provider", () => ({
 
 vi.mock("@/lib/api/domains/workspace-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/domains/workspace-api")>()),
+  startConfigChat: (...args: unknown[]) => mockStartQuickChat(...args),
   startQuickChat: (...args: unknown[]) => mockStartQuickChat(...args),
 }));
 
@@ -70,7 +73,11 @@ type MockStore = Parameters<typeof useAgentSelection>[1];
 
 function makeAppState() {
   return {
+    workspaces: { activeId: WORKSPACE_ID, items: [] },
+    reuseOrCreateQuickTerminal: vi.fn(),
+    setTaskSession: vi.fn(),
     quickChat: {
+      configChatRestarts: {},
       isOpen: true,
       sessions: [] as Array<{
         sessionId: string;
@@ -104,7 +111,7 @@ function makeAppState() {
     setQuickChatTabOrder: vi.fn(),
     clearQuickChatTabOrder: vi.fn(),
     setQuickChatTabOrderSyncState: vi.fn(),
-    agentProfiles: { items: [] },
+    agentProfiles: { items: [] as { id: string }[] },
     taskSessions: { items: {} as Record<string, { task_id: string }> },
   };
 }
@@ -157,6 +164,53 @@ beforeEach(() => {
   });
   mockAppState = makeAppState();
   recordRecentUseMock.mockReset();
+});
+
+// @covers AC-UI-QUICK-TERMINAL-004.2
+describe("useQuickChatModal — cancel pending starts on terminal switch", () => {
+  it.each(["chat", "config"])(
+    "keeps the terminal selected after a delayed %s start",
+    async (kind) => {
+      const start = Promise.withResolvers<{ task_id: string; session_id: string }>();
+      mockStartQuickChat.mockReturnValueOnce(start.promise);
+      mockDeleteTask.mockResolvedValue(undefined);
+      mockAppState.agentProfiles.items = [{ id: "agent-a" }];
+      mockAppState.quickChat.terminalTabs.push({
+        workspaceId: WORKSPACE_ID,
+        tabId: TERMINAL_ONE_ID,
+        sequence: 1,
+        status: "running",
+        sessionId: "pty",
+      });
+      const discard = vi.fn();
+      const { result } = renderHook(() => {
+        const config = useConfigChat(WORKSPACE_ID);
+        const modal = useQuickChatModal(WORKSPACE_ID, config.reset, discard);
+        const toggle = useQuickTerminalLauncher(WORKSPACE_ID, { toggleWhenActive: true });
+        return { config, modal, toggle };
+      });
+      let pending!: Promise<unknown>;
+      act(() => {
+        pending =
+          kind === "chat"
+            ? result.current.modal.handleSelectAgent("agent-a")
+            : result.current.config.startSession("agent-a", "hello");
+      });
+      expect(mockStartQuickChat).toHaveBeenCalledOnce();
+      await act(async () => {
+        await result.current.toggle();
+      });
+      expect(mockAppState.reuseOrCreateQuickTerminal).toHaveBeenCalledWith(WORKSPACE_ID);
+      await act(async () => {
+        start.resolve({ task_id: "task-a", session_id: "sess-a" });
+        await pending;
+      });
+      expect(mockAppState.openQuickChat).not.toHaveBeenCalled();
+      expect(mockAppState.closeQuickChat).not.toHaveBeenCalled();
+      expect(discard).not.toHaveBeenCalled();
+      if (kind === "config") expect(mockDeleteTask).toHaveBeenCalledWith("task-a");
+    },
+  );
 });
 
 describe("useQuickChatModal — setup lifecycle", () => {

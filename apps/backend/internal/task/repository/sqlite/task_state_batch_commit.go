@@ -88,6 +88,10 @@ func (r *Repository) commitTaskStateBatchMemberTx(
 	if err := r.guardTaskCompletionStateTx(ctx, tx, taskID, oldState, newState, workflowID, stepID); err != nil {
 		return pendingTaskStateBatchChange{}, false, err
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, taskID)
+	if err != nil {
+		return pendingTaskStateBatchChange{}, false, err
+	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(
 		`UPDATE tasks SET state = ?, updated_at = ? WHERE id = ? AND state = ? AND COALESCE(workflow_step_id, '') = ?`,
 	), newState, r.nowUTC(), taskID, rawState, stepID)
@@ -100,6 +104,9 @@ func (r *Repository) commitTaskStateBatchMemberTx(
 	}
 	if rows == 0 {
 		return pendingTaskStateBatchChange{}, false, fmt.Errorf("task state changed while committing task %s", taskID)
+	}
+	if err := recordClosure(); err != nil {
+		return pendingTaskStateBatchChange{}, false, err
 	}
 	return pendingTaskStateBatchChange{taskID: taskID, oldState: oldState}, true, nil
 }

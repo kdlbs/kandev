@@ -118,6 +118,7 @@ function CaptureStore() {
 afterEach(() => {
   cleanup();
   mocks.shellGate = undefined;
+  window.sessionStorage.clear();
   vi.resetAllMocks();
 });
 

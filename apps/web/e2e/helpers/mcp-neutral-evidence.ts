@@ -12,7 +12,7 @@ export async function expectNeutralMCPEvidence(row: Locator) {
 }
 
 // @covers AC-AGENTS-MCP-MANAGEMENT-003.2, AC-AGENTS-MCP-MANAGEMENT-003.3
-export async function captureNeutralMCPEvidence(page: Page, mobile: boolean) {
+export async function captureNeutralMCPEvidence(page: Page, mobile: boolean, serverRow: Locator) {
   const capture = new PrAssetCapture(page, "mcp-neutral-evidence.spec.ts", {
     captureKey: mobile ? "phone" : "desktop",
   });
@@ -41,10 +41,10 @@ export async function captureNeutralMCPEvidence(page: Page, mobile: boolean) {
       await openComposerMCP(page);
       await explorer.getByTestId("mcp-connections-tab").click();
       await expect(page.locator("html")).toHaveClass(new RegExp(theme));
-      await expect(explorer.getByTestId("mcp-server-row-kandev")).toContainText(
+      await expect(serverRow).toContainText(
         locale === "pseudo" ? pseudoTask.mcpStatusDelivered : "Delivered, connection unverified",
       );
-      await expectNeutralMCPEvidence(explorer.getByTestId("mcp-server-row-kandev"));
+      await expectNeutralMCPEvidence(serverRow);
       await waitForFiniteAnimations(explorer);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,

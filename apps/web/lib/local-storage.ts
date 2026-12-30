@@ -785,6 +785,19 @@ export function setStoredAutoScrollTop(sessionId: string, scrollTop: number): vo
   setSessionStorage(`${AUTO_SCROLL_TOP_PREFIX}${sessionId}`, scrollTop);
 }
 
+// --- Last focused session (sessionStorage, keyed per task) ---
+
+const LAST_SESSION_PREFIX = "kandev.task.last-session-v1.";
+
+/** The session the user last selected for this task in this browser tab. */
+export function getStoredLastSession(taskId: string): string | null {
+  return getSessionStorage<string | null>(`${LAST_SESSION_PREFIX}${taskId}`, null);
+}
+
+export function setStoredLastSession(taskId: string, sessionId: string): void {
+  setSessionStorage(`${LAST_SESSION_PREFIX}${taskId}`, sessionId);
+}
+
 // --- Task storage cleanup ---
 
 /**
@@ -805,6 +818,7 @@ export function cleanupTaskStorage(
   removeSessionStorage(`${PR_CLOSED_BANNER_DISMISSED_PREFIX}${taskId}`);
 
   removeSessionStorage(`${STORAGE_NOTICE_DISMISSED_PREFIX}${taskId}`);
+  removeSessionStorage(`${LAST_SESSION_PREFIX}${taskId}`);
 
   // Sidebar collapsed-subtask set (sessionStorage, array keyed by parent taskId)
   const collapsed = getStoredCollapsedSubtaskParents();

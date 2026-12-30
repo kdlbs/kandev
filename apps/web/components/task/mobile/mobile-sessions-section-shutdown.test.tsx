@@ -28,6 +28,8 @@ vi.mock("@/components/state-provider", () => ({
       features: { dynamicAgentRouting: false },
       tasks: { activeSessionId: "session-a" },
       agentProfiles: { items: [] },
+      sessionModels: { bySessionId: {} },
+      activeModel: { bySessionId: {} },
       kanban: { tasks: [{ id: "task-1", primarySessionId: "session-a" }] },
       repositories: { itemsByWorkspaceId: {} },
       messages: { bySession: {} },

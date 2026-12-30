@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   state: {
     tasks: { activeSessionId: "session-1", activeTaskId: "task-1" },
     taskSessions: { items: { "session-1": { task_id: "task-1" } } },
+    sessionModels: { bySessionId: {} },
+    activeModel: { bySessionId: {} },
   },
   chatProps: [] as Array<{ isVisible?: boolean; detailActive?: boolean }>,
 }));

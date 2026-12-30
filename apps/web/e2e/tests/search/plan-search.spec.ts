@@ -268,9 +268,9 @@ test.describe("@search plan panel search", () => {
     await second.session.sidebarTaskItem("Plan switch beta").click();
     await expect(testPage).toHaveURL(new RegExp(`/t/${second.taskId}$`));
     await expect(testPage.getByTestId("plan-panel")).toContainText("beta plan section");
-    await expect(
-      testPage.getByRole("alert").filter({ hasText: "This page couldn’t load." }),
-    ).toHaveCount(0);
+    await expect(testPage.getByRole("alert").filter({ hasText: "This page crashed" })).toHaveCount(
+      0,
+    );
 
     await openPanelSearch(testPage, "plan");
     await panelSearchInput(testPage).fill("fox");

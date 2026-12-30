@@ -1,3 +1,4 @@
+import { parkedDetails } from "@/lib/state/slices/session/session-merge";
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 import {
@@ -35,15 +36,6 @@ function pickParkedOnBackgroundWork(
   return payload.parked_on_background_work !== undefined
     ? payload.parked_on_background_work
     : existing.parked_on_background_work;
-}
-
-function pickParkedOnProcess(
-  payload: TaskSessionActivityChangedPayload,
-  existing: TaskSession,
-): boolean | undefined {
-  return payload.parked_on_background_work === undefined
-    ? existing.parked_on_process
-    : (payload.parked_on_process ?? false);
 }
 
 function pickParkedRevision(
@@ -120,7 +112,7 @@ export function applyForegroundActivity(
     active_subagent_count: pickActiveSubagentCount(payload, existing),
     supports_steering: pickSupportsSteering(payload, existing),
     parked_on_background_work: pickParkedOnBackgroundWork(payload, existing),
-    parked_on_process: pickParkedOnProcess(payload, existing),
+    ...parkedDetails(existing, payload),
     revision: pickParkedRevision(payload, existing),
     parked_epoch: pickParkedEpoch(payload, existing),
   });

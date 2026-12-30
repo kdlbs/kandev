@@ -50,14 +50,18 @@ type behaviorConfigState struct {
 // Host owns the private loopback listener, launch lease, behavior
 // configuration, and bounded receipt evidence for one agent process.
 type Host struct {
-	controlGate     chan struct{}
-	controlWaiter   chan string
-	controlRevision uint64
-	options         Options
-	lease           Lease
-	registry        *Registry
-	enabled         map[string]int
-	logger          *zap.Logger
+	commandEpoch       uint64
+	commandLease       *time.Timer
+	commandWaitEnabled atomic.Bool
+	liveCommands       map[string]Admission
+	controlGate        chan struct{}
+	controlWaiter      chan string
+	controlRevision    uint64
+	options            Options
+	lease              Lease
+	registry           *Registry
+	enabled            map[string]int
+	logger             *zap.Logger
 
 	listener      net.Listener
 	server        *http.Server
@@ -270,6 +274,15 @@ func (h *Host) SetBehaviorConfig(id string, raw json.RawMessage) bool {
 		return false
 	}
 	h.appliedConfig[id] = sequence
+	if id == BehaviorShellOutcomes && len(h.liveCommands) > 0 {
+		claims, _ := state.([]Claim)
+		for key, a := range h.liveCommands {
+			claim, ok := findClaim(claims, key)
+			if !ok || claim.NativeSessionID != a.NativeSessionID || claim.NativeGeneration != a.NativeGeneration || claim.SourceCallID != a.Observation.SourceCallID {
+				delete(h.liveCommands, key)
+			}
+		}
+	}
 	current, exists := h.behaviorConfigs[id]
 	if exists && string(current.raw) == string(normalized) {
 		return false
@@ -337,6 +350,10 @@ func (h *Host) Close(_ context.Context) error {
 		return nil
 	}
 	h.closed = true
+	if h.commandLease != nil {
+		h.commandLease.Stop()
+		h.commandLease = nil
+	}
 	server := h.server
 	runtimeDir := h.runtimeDir
 	h.closeReadyLocked()
@@ -449,6 +466,13 @@ func (h *Host) handleHello(writer http.ResponseWriter, request *http.Request) {
 	h.negotiated = make(map[string]int, len(negotiated))
 	for _, ref := range negotiated {
 		h.negotiated[ref.ID] = ref.Version
+		if ref.ID == BehaviorShellOutcomes {
+			for _, offer := range hello.Behaviors {
+				if offer.ID == ref.ID && offer.Version == ref.Version {
+					h.commandWaitEnabled.Store(offer.CommandWait)
+				}
+			}
+		}
 	}
 	h.mu.Unlock()
 	h.logger.Info("opencode plugin hello accepted", zap.Int("behaviors", len(negotiated)))
@@ -607,6 +631,7 @@ func (h *Host) notifyConfigLocked() {
 
 func (h *Host) markConfigRequested(revision uint64) {
 	h.fence.Lock()
+	h.renewCommandLeaseLocked()
 	if revision > h.configApplied {
 		h.configApplied = revision
 		h.notifyConfigAppliedLocked()
@@ -718,6 +743,10 @@ func (h *Host) commitOne(ctx context.Context, behavior Behavior, event Observati
 		return "invalid_observation", false
 	}
 	// Control replies are lease-local acknowledgements, never workload updates.
+	if admission.Observation.CommandWait != "" && !h.CommandWaitEnabled() {
+		h.fence.Unlock()
+		return "command_wait_unavailable", false
+	}
 	if payload := admission.Control; payload != nil {
 		if payload.Kind != "control.blocked" && h.controlWaiter != nil && payload.Revision == h.controlRevision {
 			select {
@@ -742,6 +771,7 @@ func (h *Host) commitOne(ctx context.Context, behavior Behavior, event Observati
 		h.logger.Warn("opencode plugin observation commit failed", zap.Error(err))
 		return "", true
 	}
+	h.trackCommandLocked(admission)
 	if next, changed := behavior.Retire(config.state, admission); changed {
 		raw, encodeErr := behavior.EncodeConfig(next)
 		if encodeErr != nil {

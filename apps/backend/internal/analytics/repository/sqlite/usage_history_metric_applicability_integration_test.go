@@ -20,7 +20,7 @@ func TestUsageHistoryMetricApplicabilityForNativeAndReportedCost(t *testing.T) {
 	}
 }
 
-func TestUsageHistoryNativePointBoundaryDoesNotOverlapEndingInterval(t *testing.T) {
+func TestUsageHistoryNativeOverlapUsesProvenWorkAndHalfOpenCoverage(t *testing.T) {
 	for _, postgres := range []bool{false, true} {
 		t.Run(fmt.Sprintf("postgres=%t", postgres), func(t *testing.T) {
 			repo := segmentContractFixture(t, postgres)
@@ -65,6 +65,17 @@ func TestUsageHistoryNativePointBoundaryDoesNotOverlapEndingInterval(t *testing.
 			overlap, err := repo.usageSegmentNativeOverlapTx(t.Context(), tx, native, reported.CostBundle, true)
 			require.NoError(t, err)
 			require.False(t, overlap, "an interval ending at the native point is outside the half-open coverage")
+
+			// The provider and display model can change without changing the
+			// proven transcript or measured window.
+			_, err = tx.ExecContext(t.Context(), repo.db.Rebind(`UPDATE `+reportedTable+`
+				SET coverage_end=?, model='renamed-model', provider='other-label' WHERE id=?`), end.Add(time.Second), reportedID)
+			require.NoError(t, err)
+			require.Equal(t, usageIdentityProven, native.WorkStatus)
+			require.Equal(t, usageIdentityProven, reported.WorkStatus)
+			overlap, err = repo.usageSegmentNativeOverlapTx(t.Context(), tx, native, reported.CostBundle, true)
+			require.NoError(t, err)
+			require.True(t, overlap, "a proven work window includes the native point despite different labels")
 		})
 	}
 }

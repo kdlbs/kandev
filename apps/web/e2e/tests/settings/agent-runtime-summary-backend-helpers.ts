@@ -3,6 +3,7 @@ import type { AgentUpdateStatus } from "../../../lib/api/domains/agent-update-ap
 import type { AppState } from "../../../lib/state/app-state-types";
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForFiniteAnimations } from "../../helpers/animations";
+import { isMarkedDocument, markDocument } from "../../helpers/backend-restart-page";
 import { dwell, waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { waitForWebSocketConnected } from "../../helpers/session-store";
 import type { BackendContext } from "../../fixtures/backend";
@@ -38,6 +39,9 @@ export async function backendRuntimeUpdateSummary(
     )
     .toBe(true);
 
+  // Exercise an in-place reconnect on a document already in use.
+  await page.keyboard.press("Shift");
+  await markDocument(page);
   const summaryReceived = { value: false };
   const summaryEvent = ws
     .waitForEvent(SUMMARY_EVENT, {
@@ -71,6 +75,7 @@ export async function backendRuntimeUpdateSummary(
   const disconnectError = await disconnected;
   if (disconnectError) throw disconnectError;
   await waitForWebSocketConnected(page, 30_000);
+  expect(await isMarkedDocument(page)).toBe(true);
 
   const outcomeEvent = ws.waitForEvent(SUMMARY_EVENT, {
     timeout: 15_000,

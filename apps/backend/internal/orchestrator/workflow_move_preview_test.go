@@ -136,10 +136,14 @@ func TestPreviewWorkflowSessionTargetUsesTaskWorkflowOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load task: %v", err)
 	}
-	task.WorkflowAgentOverrides = overrides
-	if err := fixture.repo.UpdateTask(context.Background(), task); err != nil {
-		t.Fatalf("update task: %v", err)
+	encodedOverrides, err := models.EncodeWorkflowAgentOverrides(overrides)
+	if err != nil {
+		t.Fatalf("encode overrides: %v", err)
 	}
+	if _, err := fixture.repo.DB().ExecContext(context.Background(), `UPDATE tasks SET workflow_agent_overrides = ? WHERE id = ?`, encodedOverrides, task.ID); err != nil {
+		t.Fatalf("seed overrides: %v", err)
+	}
+	task.WorkflowAgentOverrides = overrides
 	step := &wfmodels.WorkflowStep{
 		ID:            "pr",
 		WorkflowID:    "wf1",
@@ -248,9 +252,15 @@ func TestPreviewWorkflowMoveUsesDraftProfileForExplicitStepTarget(t *testing.T) 
 			committedTask := *task
 			committedTask.WorkflowID = "wf-destination"
 			committedTask.WorkflowStepID = destination.ID
-			committedTask.WorkflowAgentOverrides = draftOverrides
 			if err := fixture.repo.UpdateTask(ctx, &committedTask); err != nil {
 				t.Fatalf("UpdateTask to committed candidate: %v", err)
+			}
+			encodedDraft, err := models.EncodeWorkflowAgentOverrides(draftOverrides)
+			if err != nil {
+				t.Fatalf("encode draft overrides: %v", err)
+			}
+			if _, err := fixture.repo.DB().ExecContext(ctx, `UPDATE tasks SET workflow_agent_overrides = ? WHERE id = ?`, encodedDraft, task.ID); err != nil {
+				t.Fatalf("seed committed overrides: %v", err)
 			}
 			routed, err := fixture.svc.resolveWorkflowSessionTarget(ctx, task.ID, destination)
 			if err != nil {
