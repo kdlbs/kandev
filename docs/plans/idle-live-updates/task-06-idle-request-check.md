@@ -169,7 +169,8 @@ Prove the integrated result in a browser on desktop and phone. Record the idle r
   "apps/web/components/task/chat/chat-input-area.test.tsx",
   "apps/web/e2e/tests/pr/pr-detection.spec.ts",
   "apps/backend/internal/automation/task_run_subscriber.go",
-  "apps/backend/internal/automation/task_run_subscriber_test.go"
+  "apps/backend/internal/automation/task_run_subscriber_test.go",
+  ".changelog/pr-6503.json"
  ],
  "scenarios": [
   {
@@ -505,6 +506,60 @@ and `task06-mobile.log`.
   },
   "verdict": "pass",
   "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package. Reran the checks on the final tree."
+ },
+ {
+  "id": "idle-journey",
+  "attempt": 4,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "0bb1c7a2b83fa24468d0c99c64da14a871bad2369c58998385bf51ce80cb81dd",
+  "command": "pnpm --dir apps/web e2e:run  --host --shards 1 --project chromium tests/layout/idle-live-updates.spec.ts tests/automations-sidebar.spec.ts ; pnpm --dir apps/web e2e:run --no-build --host --shards 1 --project mobile-chrome tests/layout/mobile-idle-live-updates.spec.ts tests/settings/mobile-sidebar-customization.spec.ts",
+  "observed": "Desktop 9 and phone 9 tests passed on the current tree.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task06-desktop-fx.log",
+   "~/.cache/kdev-control/runs/idle-live-updates/task06-mobile-fx.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task06-desktop-fx.log": "c18354095972bc25015d26b50d563487a06c5d68a0e283a9f1460a13ee4addaf",
+   "~/.cache/kdev-control/runs/idle-live-updates/task06-mobile-fx.log": "680a4af17e2219114bf20be4aa80f2c05af1ef9950371aa06c1a1093c28e09c0",
+   "~/.cache/kdev-control/runs/idle-live-updates/review-idle-desktop-r3.png": "b50e39e1e97875008720566f5ab78b7ee9037af969fc1e3c66b871a5075029bc",
+   "~/.cache/kdev-control/runs/idle-live-updates/review-idle-phone-r3.png": "c1b23bc4886432733266e287627d6aa86cab8447c8e5bf9da6f08e1ef0a490d2"
+  },
+  "verdict": "pass",
+  "review": {
+   "desktop": {
+    "capture": "~/.cache/kdev-control/runs/idle-live-updates/review-idle-desktop-r3.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "API changes appear in place with no reload, prompt or new control.",
+    "visual_verdict": "pass",
+    "visual": "The renamed automation shows a spinner and age, the pinned automation shows a healthy dot, and nothing overlaps. Captured before the type-only change to backend.ts, whose UI code is unchanged."
+   },
+   "phone/navigation-open": {
+    "capture": "~/.cache/kdev-control/runs/idle-live-updates/review-idle-phone-r3.png",
+    "simplicity_verdict": "pass",
+    "simplicity": "The open navigation keeps its position while an automation is renamed and run.",
+    "visual_verdict": "pass",
+    "visual": "Rows are touch sized and aligned, with Running and Idle labels. Captured before the type-only change to backend.ts, whose UI code is unchanged."
+   }
+  },
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
+ },
+ {
+  "id": "idle-rate",
+  "attempt": 4,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "0bb1c7a2b83fa24468d0c99c64da14a871bad2369c58998385bf51ce80cb81dd",
+  "command": "measured Playwright run on the current tree (60s workspace and chat); merge base 1e9e5bc4f2 result reused from attempt 1",
+  "observed": "Current tree: home HTTP 3 and WS 0; chat HTTP 5 and WS 0; no automation or canvas reads. Merge base from attempt 1: workspace HTTP 16/WS 17 and chat HTTP 35/WS 24.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task06-rate-fx.log",
+   "~/.cache/kdev-control/runs/idle-live-updates/task06-rate-base.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task06-rate-fx.log": "b2364bb27efa0745fa81c0f14b023c632454cfc1300c72c65b78d4607a77215f",
+   "~/.cache/kdev-control/runs/idle-live-updates/task06-rate-base.log": "d28f1809aa482a811a70f475efd4979f7d23cd75c72ff52a7d8552de38664a13"
+  },
+  "verdict": "pass",
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
  }
 ]
 ```

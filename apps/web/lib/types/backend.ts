@@ -463,6 +463,7 @@ export type BackendMessageMap = SessionBackendMessageMap &
   import("@/lib/types/review").ReviewBackendMessageMap &
   import("./plugins").PluginBackendMessageMap &
   import("./task-environment-events").TaskEnvironmentBackendMessageMap &
+  import("./system-database-events").SystemDatabaseBackendMessageMap &
   import("./user-events").UserBackendMessageMap & {
     "prompts.changed": BackendMessage<"prompts.changed", Record<string, never>>;
     "kanban.update": BackendMessage<"kanban.update", KanbanUpdatePayload>;
@@ -520,10 +521,6 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "system.storage.analysis.updated": BackendMessage<
       "system.storage.analysis.updated",
       StorageAnalysisUpdatedPayload
-    >;
-    "system.database.maintenance.updated": BackendMessage<
-      "system.database.maintenance.updated",
-      Record<string, never>
     >;
     "system.metrics.updated": BackendMessage<"system.metrics.updated", SystemMetricsSnapshot>;
     [SYSTEM_AGENT_RUNTIME_STATUS_CHANGED]: BackendMessage<

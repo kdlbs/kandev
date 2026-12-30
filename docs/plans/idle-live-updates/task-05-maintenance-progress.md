@@ -55,7 +55,8 @@ Start maintenance polling from a pushed event and stop it when every operation i
   "apps/web/hooks/domains/system/use-maintenance-progress.test.ts",
   "apps/web/lib/system-database-maintenance.ts",
   "apps/backend/internal/system/system_maintenance_event_test.go",
-  "apps/backend/internal/gateway/websocket/agent_runtime_notifications_test.go"
+  "apps/backend/internal/gateway/websocket/agent_runtime_notifications_test.go",
+  "apps/web/lib/types/system-database-events.ts"
  ],
  "scenarios": [
   {
@@ -255,6 +256,38 @@ session-refresh 304 tests. This plan made no change to it.
   },
   "verdict": "pass",
   "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package. Reran the checks on the final tree."
+ },
+ {
+  "id": "registry-event",
+  "attempt": 4,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "ae44e6f121a12f1aa438fe1f35d033a0a0eeb9d0e301c6076be126988579d251",
+  "command": "(cd apps/backend && go test -trimpath -run 'Registry|Maintenance|SystemNotification' ./internal/system/maintenance ./internal/system ./internal/gateway/websocket)",
+  "observed": "Maintenance, system and gateway packages passed.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task05-go-fx.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task05-go-fx.log": "e0ee0ce29a2b0cdea9365019ee8d44be8cc628b83842feac66a3e50736957eb1"
+  },
+  "verdict": "pass",
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
+ },
+ {
+  "id": "short-run",
+  "attempt": 4,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "ae44e6f121a12f1aa438fe1f35d033a0a0eeb9d0e301c6076be126988579d251",
+  "command": "(cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run hooks/domains/system/use-maintenance-progress.test.ts components/app-status-bar/)",
+  "observed": "13 files and 93 tests passed.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task05-vitest-fx.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task05-vitest-fx.log": "185f0fc4809aca3bfa3f195946ee2d856822d22c723140c364381206de2c8e3c"
+  },
+  "verdict": "pass",
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
  }
 ]
 ```

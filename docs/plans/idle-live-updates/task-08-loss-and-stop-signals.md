@@ -185,6 +185,54 @@ None.
    "~/.cache/kdev-control/runs/idle-live-updates/task04-hidden-running-backfill-r3.log": "2b624ec62114f3864c04f79e31c01016f9086265f3676a1de06cf7379a75d887"
   },
   "verdict": "pass"
+ },
+ {
+  "id": "environment-recheck",
+  "attempt": 2,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "c6bc74c54aacc85835005c58ca8e32a5d2e666aa5e3d59ed5ac1d6ef4ef11086",
+  "command": "(cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run hooks/domains/session/ components/task/chat/chat-input-area.test.tsx lib/ws/handlers/)",
+  "observed": "230 files and 2394 tests passed.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task08-vitest-fx.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task08-vitest-fx.log": "cfa4af3472a637863175e5896587a0af6595322a380fdc13a327524a942690c8"
+  },
+  "verdict": "pass",
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
+ },
+ {
+  "id": "run-follows-task",
+  "attempt": 2,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "c6bc74c54aacc85835005c58ca8e32a5d2e666aa5e3d59ed5ac1d6ef4ef11086",
+  "command": "(cd apps/backend && go test -race -trimpath ./internal/automation ./internal/gateway/websocket)",
+  "observed": "Automation and gateway packages passed with the race detector.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task08-go-fx.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task08-go-fx.log": "a48b18f7dfc8f5b31c3ef363d1cb82832a28b5a3167f9ceb70a687033e38707f"
+  },
+  "verdict": "pass",
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
+ },
+ {
+  "id": "pin-reopens",
+  "attempt": 2,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "c6bc74c54aacc85835005c58ca8e32a5d2e666aa5e3d59ed5ac1d6ef4ef11086",
+  "command": "pnpm --dir apps/web e2e:run  --host --shards 1 --project chromium tests/layout/idle-live-updates.spec.ts tests/chat/hidden-running-backfill.spec.ts",
+  "observed": "Both specs passed, including the restarted automation pin and the hidden running backfill.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task08-e2e-fx.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task08-e2e-fx.log": "025e6eea5b3f3ed929a3f03bca03958a7a08755ddc981ae5c661b9132b6d6e12"
+  },
+  "verdict": "pass",
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
  }
 ]
 ```

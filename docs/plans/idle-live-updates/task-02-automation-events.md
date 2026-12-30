@@ -436,6 +436,72 @@ passed.
   },
   "verdict": "pass",
   "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package. Reran the checks on the final tree."
+ },
+ {
+  "id": "publish-sources",
+  "attempt": 4,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "65bd0f9b4079d1d10588ef9c10a23511b1741c40b2780f0b06f312cd06f2431d",
+  "command": "(cd apps/backend && go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
+  "observed": "Automation, gateway and backend application packages passed.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task02-go-fx.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task02-go-fx.log": "05e42059ca234a557224df3a3a7d67c581d1312006bdcea8b087ff5dd324c200"
+  },
+  "verdict": "pass",
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
+ },
+ {
+  "id": "workspace-scope",
+  "attempt": 4,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "65bd0f9b4079d1d10588ef9c10a23511b1741c40b2780f0b06f312cd06f2431d",
+  "command": "(cd apps/backend && go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp)",
+  "observed": "Automation, gateway and backend application packages passed.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task02-go-fx.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task02-go-fx.log": "05e42059ca234a557224df3a3a7d67c581d1312006bdcea8b087ff5dd324c200"
+  },
+  "verdict": "pass",
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
+ },
+ {
+  "id": "active-timer",
+  "attempt": 4,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "65bd0f9b4079d1d10588ef9c10a23511b1741c40b2780f0b06f312cd06f2431d",
+  "command": "(cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)",
+  "observed": "29 files and 299 tests passed.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task02-vitest-fx.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task02-vitest-fx.log": "b43a6ada3b856031d7d82ecea17ad7b6c5b6f531568a7105a8ed53c111767d3e"
+  },
+  "verdict": "pass",
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
+ },
+ {
+  "id": "deleted-detail",
+  "attempt": 4,
+  "revision": "a58f09b204e27ae43e23db8565331332687b7602+dirty",
+  "digest": "65bd0f9b4079d1d10588ef9c10a23511b1741c40b2780f0b06f312cd06f2431d",
+  "command": "(cd apps/backend && go test -trimpath -run 'AutomationChanged|AutomationRunCreated|RunRecorded|DisableByAgentProfile' ./internal/automation ./internal/gateway/websocket ./internal/backendapp) ; (cd apps/web && CHOKIDAR_USEPOLLING=true pnpm exec vitest run lib/ws/handlers/automation-runs.test.ts hooks/domains/sidebar/ components/runs/)",
+  "observed": "Go packages passed; 29 files and 299 web tests passed.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/idle-live-updates/task02-go-fx.log",
+   "~/.cache/kdev-control/runs/idle-live-updates/task02-vitest-fx.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/idle-live-updates/task02-go-fx.log": "05e42059ca234a557224df3a3a7d67c581d1312006bdcea8b087ff5dd324c200",
+   "~/.cache/kdev-control/runs/idle-live-updates/task02-vitest-fx.log": "b43a6ada3b856031d7d82ecea17ad7b6c5b6f531568a7105a8ed53c111767d3e"
+  },
+  "verdict": "pass",
+  "resolution": "The specification, scenario inputs and base commit changed when Tasks 07 and 08 joined the package, and this fixup changed two shared files. Reran the checks on the final tree."
  }
 ]
 ```

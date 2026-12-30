@@ -122,6 +122,8 @@ func (s *TaskRunSubscriber) checkTask(ctx context.Context, taskID string) error 
 	for _, state := range states {
 		open := state.IsOpen != 0
 		previous, known := s.lastOpen[state.RunID]
+		// An unknown run counts as changed: after a restart or an eviction the
+		// first task event refreshes clients once.
 		if known && previous == open {
 			continue
 		}
