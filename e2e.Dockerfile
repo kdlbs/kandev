@@ -11,7 +11,7 @@
 # due to QEMU emulation. The default is fine for reproducing timing/resource issues.
 
 # ---------------------------------------------------------------------------
-# Stage 1: Go builder — compile kandev + mock-agent binaries
+# Stage 1: Go builder — compile the E2E host and fixture binaries
 # ---------------------------------------------------------------------------
 FROM golang:1.26-bookworm AS go-builder
 
@@ -23,7 +23,7 @@ RUN go mod download
 
 COPY apps/backend/ ./
 
-RUN go build -ldflags "-s -w" -o /out/kandev ./cmd/kandev && \
+RUN go build -ldflags "-s -w" -tags "fts5 e2e_ui_only" -o /out/kandev-e2e ./cmd/kandev && \
     go build -ldflags "-s -w" -o /out/agentctl ./cmd/agentctl && \
     go build -ldflags "-s -w" -o /out/mock-agent ./cmd/mock-agent && \
     go test -c -trimpath -tags fts5 -o /out/e2e-delivery-fixture ./internal/agent/runtime/lifecycle && \
@@ -77,7 +77,7 @@ WORKDIR /app
 COPY --from=node-builder /build/apps/ ./apps/
 
 # Copy Go binaries into the location global-setup.ts expects
-COPY --from=go-builder /out/kandev ./apps/backend/bin/kandev
+COPY --from=go-builder /out/kandev-e2e ./apps/backend/bin/kandev-e2e
 COPY --from=go-builder /out/mock-agent ./apps/backend/bin/mock-agent
 COPY --from=go-builder /out/e2e-delivery-fixture ./apps/backend/bin/e2e-delivery-fixture
 COPY --from=go-builder /out/e2e-send-now-fixture ./apps/backend/bin/e2e-send-now-fixture

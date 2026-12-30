@@ -79,9 +79,12 @@ class SDKSelectionTests(unittest.TestCase):
         self.assertIn("consumer-smoke.mjs --mode local\n", job)
 
     def test_docker_build_preserves_the_backend_replacement_layout(self):
-        stage = (ROOT / "e2e.Dockerfile").read_text().split("FROM node:", 1)[0]
+        dockerfile = (ROOT / "e2e.Dockerfile").read_text()
+        stage = dockerfile.split("FROM node:", 1)[0]
         self.assertIn("WORKDIR /build/apps/backend", stage)
         self.assertLess(stage.index("COPY pluginsdk/ /build/pluginsdk/"), stage.index("RUN go mod download"))
+        self.assertIn('-tags "fts5 e2e_ui_only" -o /out/kandev-e2e ./cmd/kandev', stage)
+        self.assertIn("COPY --from=go-builder /out/kandev-e2e ./apps/backend/bin/kandev-e2e", dockerfile)
 
     def test_sdk_changes_cannot_take_the_e2e_test_only_shortcut(self):
         classifier = import_module("ci-test-only-changes")

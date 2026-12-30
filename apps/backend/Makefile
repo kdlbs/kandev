@@ -295,11 +295,13 @@ build-runtime: build-agentctl build-agentctl-remote build-kandev
 ## Build the native kandev binary used both by runtime bundles and by the
 ## copied make-dev launcher. Keep this separate from build-runtime so the
 ## launcher prebuild does not pull in agentctl helpers it does not use yet.
+build-kandev: KANDEV_BUILD_TAGS := fts5
+build-kandev-e2e: KANDEV_BUILD_TAGS := fts5,e2e_ui_only
 build-kandev-e2e: BINARY_NAME := kandev-e2e
 build-kandev build-kandev-e2e:
 	@echo "Building $(BINARY_NAME)..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) build -trimpath $(GOFLAGS) -tags "$(if $(filter build-kandev-e2e,$@),fts5 e2e_ui_only,fts5)" -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)$(EXE) ./cmd/kandev
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) build -trimpath $(GOFLAGS) -tags $(KANDEV_BUILD_TAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)$(EXE) ./cmd/kandev
 
 ## Build all binaries (unified + individual services + agentctl)
 build-all: build build-agentctl
