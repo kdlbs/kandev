@@ -11,7 +11,10 @@ func (a *Adapter) beginContinuationPermission(turn *promptTurnState, sessionID, 
 		return nil
 	}
 	turn.evidenceMu.Lock()
-	if (support != streams.ContinuationNativeSavedHistoryV2 && support != streams.ContinuationAgentManagedToolsV3) || toolCallID == "" ||
+	supported := support == streams.ContinuationNativeSavedHistoryV2 ||
+		support == streams.ContinuationAgentManagedToolsV3 ||
+		support == streams.ContinuationOpenCodeLiveSessionSettledTools
+	if !supported || toolCallID == "" ||
 		turn.continuationPermissions >= continuationToolLimit || len(turn.continuationPermissionTools) >= continuationToolLimit {
 		turn.continuationUnsafe = true
 		turn.continuationPermissionUnsafe = true

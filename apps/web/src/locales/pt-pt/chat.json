@@ -42,6 +42,8 @@
   "continuationPhase_continuing": "A continuar o pedido anterior...",
   "continuationPhase_reconnecting": "A restabelecer a ligação...",
   "continuationPhase_waiting": "A aguardar a reconexão.",
+  "storeFailurePaused": "O agente pausou inesperadamente.",
+  "storeFailureReconnecting": "A reconectar…",
   "coordinatorAboutTag": "sobre {{id}}",
   "delete": "Eliminar",
   "deleteQuickChat": "Eliminar o chat rápido?",

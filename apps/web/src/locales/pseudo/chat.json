@@ -42,6 +42,8 @@
   "continuationPhase_continuing": "Ćōńţĩńũĩńĝ ƥŕēvĩōũś ŕēqũēśţ...",
   "continuationPhase_reconnecting": "Ŕēćōńńēćţĩńĝ...",
   "continuationPhase_waiting": "Ŵàĩţĩńĝ ţō ŕēćōńńēćţ.",
+  "storeFailurePaused": "Ţĥē àĝēńţ ƥàũśēď ũńēxƥēćţēďĺŷ.",
+  "storeFailureReconnecting": "Ŕēćōńńēćţĩńĝ…",
   "coordinatorAboutTag": "àƀōũţ {{id}}",
   "delete": "Ďēĺēţē",
   "deleteQuickChat": "Ďēĺēţē Qũĩćķ Ćĥàţ?",

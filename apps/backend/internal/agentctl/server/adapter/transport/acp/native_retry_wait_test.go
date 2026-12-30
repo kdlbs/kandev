@@ -82,7 +82,15 @@ type nativeRetryAgent struct {
 	kind              string
 	recover           bool
 	successAfterFirst bool
+	observedTools     bool
 	onCancel          func()
+}
+
+func (f *nativeRetryAgent) Initialize(_ context.Context, req sdk.InitializeRequest) (sdk.InitializeResponse, error) {
+	return sdk.InitializeResponse{
+		ProtocolVersion:   req.ProtocolVersion,
+		AgentCapabilities: sdk.AgentCapabilities{LoadSession: true},
+	}, nil
 }
 
 func (f *nativeRetryAgent) NewSession(context.Context, sdk.NewSessionRequest) (sdk.NewSessionResponse, error) {
@@ -93,6 +101,20 @@ func (f *nativeRetryAgent) Prompt(ctx context.Context, _ sdk.PromptRequest) (sdk
 	run := f.prompts.Add(1)
 	if f.successAfterFirst && run > 1 {
 		return sdk.PromptResponse{StopReason: sdk.StopReasonEndTurn}, nil
+	}
+	if f.observedTools {
+		for _, raw := range []string{
+			fmt.Sprintf(`{"sessionId":"%s","update":{"sessionUpdate":"tool_call","toolCallId":"native-read-1","title":"Read fixture","kind":"read","status":"completed","rawInput":{"path":"fixture.txt"}}}`, openCodeCapacitySessionID),
+			fmt.Sprintf(`{"sessionId":"%s","update":{"sessionUpdate":"tool_call","toolCallId":"native-failed-1","title":"Run tests","kind":"execute","status":"failed"}}`, openCodeCapacitySessionID),
+		} {
+			var toolNotice sdk.SessionNotification
+			if err := json.Unmarshal([]byte(raw), &toolNotice); err != nil {
+				return sdk.PromptResponse{}, err
+			}
+			if err := f.conn.SessionUpdate(ctx, toolNotice); err != nil {
+				return sdk.PromptResponse{}, err
+			}
+		}
 	}
 	payload := fmt.Sprintf(`{"sessionId":"%s","update":{"sessionUpdate":"session_info_update","_meta":{"opencode/retry":{"attempt":2,"error":{"status":%d,"type":"%s","message":"Native provider temporarily unavailable"}}}}}`, openCodeCapacitySessionID, f.status, f.kind)
 	var n sdk.SessionNotification

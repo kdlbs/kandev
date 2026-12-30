@@ -42,6 +42,8 @@
   "continuationPhase_continuing": "Continuing previous request...",
   "continuationPhase_reconnecting": "Reconnecting...",
   "continuationPhase_waiting": "Waiting to reconnect.",
+  "storeFailurePaused": "The agent paused unexpectedly.",
+  "storeFailureReconnecting": "Reconnecting…",
   "coordinatorAboutTag": "about {{id}}",
   "delete": "Delete",
   "deleteQuickChat": "Delete Quick Chat?",

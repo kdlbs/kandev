@@ -68,6 +68,8 @@ when conversation restoration and the interrupted work are unambiguous.
   tool category, including writes, shell commands, and MCP invocations.
   Criterion `001.8` permits observed pending foreground tools on a retained
   Cursor runtime. Outside that exception, pending tools require manual recovery.
+  [OpenCode storage failure recovery](opencode-storage-failure-recovery.md)
+  defines a separate exception for failed tools.
   Failed, provider-cancelled, unknown, malformed, or conflicting outcomes,
   active background work, subagents, and unresolved or denied permissions
   shall require manual recovery. Missing or stale evidence shall never

@@ -42,6 +42,8 @@
   "continuationPhase_continuing": "前のリクエストを続行中...",
   "continuationPhase_reconnecting": "再接続中...",
   "continuationPhase_waiting": "再接続を待っています。",
+  "storeFailurePaused": "エージェントが予期せず停止しました。",
+  "storeFailureReconnecting": "再接続中…",
   "coordinatorAboutTag": "{{id}} について",
   "delete": "削除",
   "deleteQuickChat": "クイックチャットを削除しますか？",
