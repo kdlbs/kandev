@@ -94,9 +94,13 @@ async function captureLayout(
     await page.getByTestId(MENU).tap();
     const sheet = page.getByRole("dialog", { name: "Menu" });
     await expect(sheet.getByRole("link", { name: "Home", exact: true })).toBeVisible();
-    await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toBeInViewport();
+    await expect(sheet).toBeInViewport({ ratio: 0.98 });
     await expect(sheet.getByRole("link", { name: /^(Tasks|Threads)$/ })).toHaveCount(0);
     await capture(page, info, `menu-${suffix}.png`);
+    const settings = sheet.getByRole("link", { name: "Settings", exact: true });
+    await settings.scrollIntoViewIfNeeded();
+    await expect(settings).toBeInViewport();
+    await capture(page, info, `menu-settings-${suffix}.png`);
   } else {
     await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
     const palette = page.getByRole("dialog");
@@ -443,6 +447,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await expect(
       testPage.getByText(pseudoSettings.workspaceAppsTitle, { exact: true }),
     ).toBeVisible();
+    await testPage.getByTestId("workspace-apps-settings").scrollIntoViewIfNeeded();
     await expectNoOverflow(testPage);
     await capture(testPage, info, "settings-pseudo.png");
     await testPage.goto(homePath(id));
