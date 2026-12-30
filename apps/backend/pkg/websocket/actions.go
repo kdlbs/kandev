@@ -211,6 +211,7 @@ const (
 	ActionSystemMetricsSubscribe   = "system.metrics.subscribe"
 	ActionSystemMetricsUnsubscribe = "system.metrics.unsubscribe"
 	ActionSystemResourcesReplace   = "system.resources.replace"
+	ActionSystemResourcesList      = "system.resources.list"
 
 	// Message actions
 	ActionMessageAdd                 = "message.add"

@@ -70,6 +70,48 @@ func (h *Hub) SetResourceInterestTracker(tracker ResourceInterestTracker) {
 	h.resourceTracker = tracker
 }
 
+// SetResourceSessionLister enables the authorized running-session page used by
+// the Task Manager.
+func (h *Hub) SetResourceSessionLister(lister metrics.ResourceSessionLister) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.resourceLister = lister
+}
+
+func (c *Client) handleSystemResourcesList(msg *ws.Message) {
+	var request metrics.ResourceListRequest
+	if len(msg.Payload) > 0 {
+		if err := json.Unmarshal(msg.Payload, &request); err != nil {
+			c.sendError(msg.ID, msg.Action, ws.ErrorCodeValidation, "invalid resource list request", nil)
+			return
+		}
+	}
+	if request.Limit <= 0 {
+		request.Limit = metrics.MaxResourceListPageSize
+	}
+	if request.Limit > metrics.MaxResourceListPageSize {
+		c.sendError(msg.ID, msg.Action, ws.ErrorCodeValidation, "invalid resource list request", nil)
+		return
+	}
+	c.hub.mu.RLock()
+	lister := c.hub.resourceLister
+	c.hub.mu.RUnlock()
+	if lister == nil {
+		c.sendError(msg.ID, msg.Action, ws.ErrorCodeUnavailable, "resource list unavailable", nil)
+		return
+	}
+	page, err := lister.ListResourceSessions(c.dispatchContext(), request.Cursor, request.Limit)
+	if err != nil {
+		c.sendError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "could not list resources", nil)
+		return
+	}
+	if page.Sessions == nil {
+		page.Sessions = []metrics.ResourceSessionRow{}
+	}
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, page)
+	c.sendMessage(resp)
+}
+
 // DeliverResource sends one frame to a connection that still wants the session.
 // Access is checked again when the frame is written.
 func (h *Hub) DeliverResource(clientID, sessionID string, frame metrics.ResourceFrame) {

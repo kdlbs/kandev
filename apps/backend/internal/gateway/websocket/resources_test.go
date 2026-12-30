@@ -1,6 +1,7 @@
 package websocket
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -106,6 +107,72 @@ func nextControlMessage(t *testing.T, client *Client) ws.Message {
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for response")
 		return ws.Message{}
+	}
+}
+
+type recordingResourceLister struct {
+	cursor string
+	limit  int
+	userID string
+	calls  int
+}
+
+func (l *recordingResourceLister) ListResourceSessions(
+	ctx context.Context, cursor string, limit int,
+) (metrics.ResourceSessionPage, error) {
+	l.calls++
+	l.cursor = cursor
+	l.limit = limit
+	if identity, ok := authn.IdentityFromContext(ctx); ok {
+		l.userID = identity.UserID
+	}
+	return metrics.ResourceSessionPage{
+		Sessions: []metrics.ResourceSessionRow{{
+			SessionID: "sess-a", TaskID: "task-a", TaskTitle: "Build", ExecutorLabel: "Local",
+		}},
+		NextCursor: "sess-a",
+	}, nil
+}
+
+// @covers AC-PLATFORM-RESOURCES-004.2, AC-PLATFORM-RESOURCES-001.5
+func TestResourceListReturnsAuthorizedPageWithoutSamplingLeases(t *testing.T) {
+	fixture := newDispatchScopeFixture(t, authn.Identity{UserID: "user-a"})
+	client := fixture.client
+	tracker := &recordingResourceTracker{}
+	lister := &recordingResourceLister{}
+	client.hub.SetResourceInterestTracker(tracker)
+	client.hub.SetResourceSessionLister(lister)
+	client.hub.mu.Lock()
+	client.hub.clients[client] = true
+	client.hub.mu.Unlock()
+
+	client.handleMessage(&ws.Message{
+		ID: "1", Type: ws.MessageTypeRequest,
+		Action:  ws.ActionSystemResourcesList,
+		Payload: []byte(`{"cursor":"sess-0","limit":25}`),
+	})
+	message := nextControlMessage(t, client)
+	var page metrics.ResourceSessionPage
+	if err := json.Unmarshal(message.Payload, &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Sessions) != 1 || page.Sessions[0].TaskTitle != "Build" ||
+		page.NextCursor != "sess-a" || lister.userID != "user-a" ||
+		lister.cursor != "sess-0" || lister.limit != 25 {
+		t.Fatalf("list page = %#v, lister = %#v", page, lister)
+	}
+	if len(tracker.replaced) != 0 || tracker.released != 0 {
+		t.Fatalf("list acquired sampling leases: %#v", tracker)
+	}
+
+	client.handleMessage(&ws.Message{
+		ID: "2", Type: ws.MessageTypeRequest,
+		Action:  ws.ActionSystemResourcesList,
+		Payload: []byte(`{"limit":51}`),
+	})
+	refused := nextControlMessage(t, client)
+	if refused.Type == ws.MessageTypeResponse || lister.calls != 1 {
+		t.Fatalf("oversized page was accepted: %s calls=%d", refused.Payload, lister.calls)
 	}
 }
 

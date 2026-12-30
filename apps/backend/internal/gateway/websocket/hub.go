@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/plugins"
+	"github.com/kandev/kandev/internal/system/metrics"
 	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
 	"go.uber.org/zap"
@@ -89,6 +90,7 @@ type Hub struct {
 	sessionMode            *sessionModeTracker
 	metricsInterestTracker SystemMetricsInterestTracker
 	resourceTracker        ResourceInterestTracker
+	resourceLister         metrics.ResourceSessionLister
 
 	// dispatchCtx is the hub's lifetime context, set by Run. Dispatched
 	// message handlers use it instead of the per-connection context so that

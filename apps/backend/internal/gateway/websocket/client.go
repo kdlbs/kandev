@@ -319,6 +319,9 @@ func (c *Client) handleMessage(msg *ws.Message) {
 	case ws.ActionSystemResourcesReplace:
 		c.handleSystemResourcesReplace(msg)
 		return
+	case ws.ActionSystemResourcesList:
+		c.handleSystemResourcesList(msg)
+		return
 	}
 
 	// Dispatch to handler using the hub's lifetime context, not the per-

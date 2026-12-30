@@ -1841,6 +1841,11 @@ func startGatewayAndServe(
 		}
 	}
 	gateway.Hub.SetResourceInterestTracker(resourceStream)
+	gateway.Hub.SetResourceSessionLister(resourceSessionLister{
+		runningSessions: func() []string { return runningResourceSessions(lifecycleMgr) },
+		sessions:        repos.Task,
+		authorize:       services.Task.AuthorizeSessionAccess,
+	})
 	addCleanup(func() error { resourceStream.Close(); return nil })
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)

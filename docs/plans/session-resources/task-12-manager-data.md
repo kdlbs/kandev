@@ -2,7 +2,7 @@
 id: "12-manager-data"
 specification_version: 1
 title: "List running sessions for the manager"
-status: pending
+status: done
 wave: 2
 depends_on: ["02-subscriptions"]
 finishes_after: []
@@ -94,4 +94,9 @@ sequential
 
 ## Results
 
-Pending.
+2026-12-30: Added the authorized `system.resources.list` WebSocket request returning stable cursor pages (default and maximum 50) of live running sessions with task title, session name, executor label/type and execution ID. The lister filters through the caller's `AuthorizeSessionAccess`, reads stored task/session projections only, and acquires no process reads or sampling leases. Oversized pages are rejected without calling the lister; a missing lister returns an unavailable error.
+
+Verified:
+- `go test -trimpath ./internal/gateway/websocket ./internal/backendapp -run 'Resource|Metric' -count=1` passed, including `TestResourceListReturnsAuthorizedPageWithoutSamplingLeases` and `TestResourceSessionListerPagesAccessibleRunningSessions`.
+
+Not yet verified: no browser/client consumer exists until order 06 consumes this endpoint; HTTP/WebSocket end-to-end list paging through a real database is deferred to the integrated journey.
