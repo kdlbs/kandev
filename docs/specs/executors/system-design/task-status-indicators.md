@@ -10,8 +10,9 @@ requirements:
 ## Boundaries and mapping
 
 REQ-EXECUTORS-TASK-STATUS-001 maps to the shared resource lifecycle (AC .1/.2),
-responsive disclosure (AC .3/.4), SSH startup and recovery (AC .5/.6), and Remote
-Docker container state (AC .7). The existing
+responsive disclosure (AC .3/.4), SSH startup and recovery (AC .5/.6), Remote
+Docker container state (AC .7), and reads skipped before the connection opens
+(AC .8). The existing
 Kubernetes foundation retains API authorization and resource ownership.
 
 ## Shared resource lifecycle
@@ -34,9 +35,28 @@ for the authoritative external-status path or an invalid scope.
 
 Retain `getKubernetesTaskSession` for Kubernetes and `task.session.status` for
 other remote executors. A disconnected WebSocket is unavailable transport: skip
-the read, publish sanitized unavailable status immediately, and retry on the
-existing schedule without queuing obsolete requests.
+the read and publish sanitized unavailable status immediately.
 No backend schema or persistence change is required.
+
+### Reads skipped before the connection opens
+
+A page can render its indicators before the WebSocket opens (AC .8). A client in
+the `connecting` state has not failed: skip the read, keep any known facts and
+mark the snapshot as loading.
+
+The resource remembers each skipped scope that has a consumer, never a request.
+Removing the last consumer forgets the scope, and forgetting the last scope
+cancels the status observation. Skipped entries stay subject to the bounded
+eviction of unused entries. On the next client
+status other than `connecting`, it makes those scopes due at once through the
+existing scheduler. `connected` starts the read. Any other status takes the
+unavailable path above and remembers the scope again. The scheduler defers
+hidden documents, so one opened connection causes at most one read per visible
+scope. The 90-second schedule remains as a
+fallback. Kubernetes reads use HTTP and are never skipped.
+
+`lib/ws/connection.ts` owns the one-shot status observation and follows a
+replaced client. The scheduled SSH retry budget is not replenished.
 
 ## SSH startup and recovery
 

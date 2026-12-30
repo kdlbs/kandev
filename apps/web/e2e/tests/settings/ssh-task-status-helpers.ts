@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import type { Page } from "@playwright/test";
 import { expect, type SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -66,7 +67,7 @@ export async function checkSSHStatus(
     await page.clock.install();
     await page.goto("/t/" + nav.task_id);
     await new SessionPage(page).waitForLoad();
-    if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
+    if (mobile) await openPhoneTaskSwitcher(page);
     const root = mobile ? page.locator('[role="dialog"]') : page;
     const trigger = root
       .locator('[data-task-row-id="' + task.id + '"]')

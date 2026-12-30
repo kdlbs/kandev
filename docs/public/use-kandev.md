@@ -296,8 +296,22 @@ Repositories saved by an older Kandev version may still contain a path spelling 
 1. Open **Settings > Agents**.
 2. Select **Rescan** if an installed CLI is missing. An available agent appears with its detected installation and authentication state.
 3. If you need an agent, select **Install agents** to open the catalog. Select **Install** next to your agent. Kandev runs the install script on the Kandev host and shows its output. If you install the CLI yourself, return to **Settings > Agents** and select **Rescan**.
-4. Complete the provider's authentication flow. Some agents expose a dedicated login terminal; others use their own CLI outside Kandev.
+4. Complete the provider sign-in shown in **Settings > Agents**. For agents without a sign-in action, use the login terminal or the provider's CLI as the operating-system user that runs Kandev.
 5. Open the agent and its profile. Verify the selected model and mode, permission switches, CLI flags, environment variables, MCP configuration, and CLI-passthrough setting. Save changes.
+
+Claude Code and Codex show sign-in readiness on the Kandev host. Select
+**Sign in** on the agent card. Claude Code opens its login terminal; Codex
+opens the native ChatGPT authorization flow and offers browser or device-code
+options. Kandev checks the result after authorization. If the status remains
+unverified, select **Check sign-in**. The native ChatGPT flow is available by
+default in open-source Kandev; see [Agents and profiles](agents-and-profiles.md#check-sign-in-on-the-kandev-host)
+for the hosted and commercial service eligibility limit.
+
+Start Task shows host sign-in when the selected profile uses the default
+credentials on a Local or Worktree executor. SSH and container executors use
+separate credential contexts. The host Codex login is not copied to remote
+executors; configure credentials through the selected executor's existing
+authentication settings.
 
 Detected capabilities come from the installed CLI and can change after an agent upgrade or login. A model or mode shown in documentation is not guaranteed for every account. If no built-in adapter fits, **Add custom agent** registers the CLI as a Terminal or an ACP agent; Terminal passthrough has a different resume, usage, and MCP contract from an ACP-capable agent.
 

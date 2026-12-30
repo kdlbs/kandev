@@ -63,10 +63,10 @@ test.describe("mobile: session stream overload isolation", () => {
     await layout.waitFor({ state: "visible", timeout: 30_000 });
 
     await session.waitForLoad();
-    const quietPill = testPage.getByTestId("mobile-sessions-pill");
-    await expect(quietPill).toBeVisible({ timeout: 30_000 });
-    await quietPill.tap();
-    const initialQuietSheet = testPage.getByRole("dialog", { name: "Sessions" });
+    const quietContextTrigger = testPage.getByTestId("mobile-task-picker-trigger");
+    await expect(quietContextTrigger).toBeVisible({ timeout: 30_000 });
+    await quietContextTrigger.tap();
+    const initialQuietSheet = testPage.getByTestId("mobile-task-context-drawer");
     await expect(initialQuietSheet).toBeVisible({ timeout: 30_000 });
     const initialQuietRow = initialQuietSheet.getByTestId(
       `mobile-session-row-${quietSession.session_id}`,
@@ -81,10 +81,10 @@ test.describe("mobile: session stream overload isolation", () => {
     const noisySession = new SessionPage(noisyPage);
     await noisySession.waitForLoad();
     const noisyLayout = noisyPage.locator("[data-testid='mobile-task-layout']:visible");
-    const noisyPill = noisyLayout.getByTestId("mobile-sessions-pill");
-    await expect(noisyPill).toBeVisible({ timeout: 30_000 });
-    await noisyPill.tap();
-    const noisySheet = noisyPage.getByRole("dialog", { name: "Sessions" });
+    const noisyContextTrigger = noisyLayout.getByTestId("mobile-task-picker-trigger");
+    await expect(noisyContextTrigger).toBeVisible({ timeout: 30_000 });
+    await noisyContextTrigger.tap();
+    const noisySheet = noisyPage.getByTestId("mobile-task-context-drawer");
     await expect(noisySheet).toBeVisible({ timeout: 30_000 });
     const noisyRow = noisySheet.getByTestId(`mobile-session-row-${noisySessionId}`);
     await expect(noisyRow).toBeVisible({ timeout: 30_000 });
@@ -117,10 +117,10 @@ test.describe("mobile: session stream overload isolation", () => {
       )
       .toBe(true);
 
-    const pill = layout.getByTestId("mobile-sessions-pill");
-    await expect(pill).toBeVisible({ timeout: 30_000 });
-    await pill.tap();
-    const quietSheet = testPage.getByRole("dialog", { name: "Sessions" });
+    const contextTrigger = layout.getByTestId("mobile-task-picker-trigger");
+    await expect(contextTrigger).toBeVisible({ timeout: 30_000 });
+    await contextTrigger.tap();
+    const quietSheet = testPage.getByTestId("mobile-task-context-drawer");
     await expect(quietSheet).toBeVisible({ timeout: 30_000 });
     const quietRow = quietSheet.getByTestId(`mobile-session-row-${quietSession.session_id}`);
     await expect(quietRow).toBeVisible({ timeout: 30_000 });

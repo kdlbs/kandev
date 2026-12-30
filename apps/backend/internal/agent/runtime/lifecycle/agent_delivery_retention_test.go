@@ -91,11 +91,13 @@ func TestDeliveryRetentionLostAck(t *testing.T) {
 		loseBefore bool
 		loseAfter  bool
 		preAck     bool
+		retained   bool
 		wantCalls  int
 	}{
 		{name: "lost request is retried from projected cursor", loseBefore: true, wantCalls: 2},
 		{name: "lost success response is discovered from peer state", loseAfter: true, wantCalls: 1},
 		{name: "expired peer replay window is already acknowledged", preAck: true, wantCalls: 0},
+		{name: "retained receipt below the checkpoint", loseAfter: true, retained: true, wantCalls: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -147,9 +149,11 @@ func TestDeliveryRetentionLostAck(t *testing.T) {
 				UPDATE agent_delivery_cursors SET retired_sequence = 1 WHERE stream_id = ?`), streamID); err != nil {
 				t.Fatalf("retire projected receipt: %v", err)
 			}
-			if _, err := database.Exec(database.Rebind(`
-				DELETE FROM agent_delivery_inbox WHERE stream_id = ? AND sequence = 1`), streamID); err != nil {
-				t.Fatalf("remove retired receipt: %v", err)
+			if !tt.retained {
+				if _, err := database.Exec(database.Rebind(`
+					DELETE FROM agent_delivery_inbox WHERE stream_id = ? AND sequence = 1`), streamID); err != nil {
+					t.Fatalf("remove retired receipt: %v", err)
+				}
 			}
 			if err := database.Close(); err != nil {
 				t.Fatalf("close delivery database: %v", err)
@@ -197,7 +201,13 @@ func TestDeliveryRetentionLostAck(t *testing.T) {
 	}
 }
 
-func TestDeliveryRetentionNoResend(t *testing.T) {
+func TestDeliveryRetentionNoResend(t *testing.T) { runExpiredTerminalReplay(t, false) }
+
+// @covers AC-PLATFORM-DELIVERY-RECLAMATION-001.2
+func TestExpiredReplayWithRetainedEvidence(t *testing.T) { runExpiredTerminalReplay(t, true) }
+
+func runExpiredTerminalReplay(t *testing.T, retained bool) {
+	t.Helper()
 	ctx := context.Background()
 	const (
 		sessionID     = "retention-no-resend-session"
@@ -264,8 +274,10 @@ func TestDeliveryRetentionNoResend(t *testing.T) {
 	if _, err := database.Exec(database.Rebind(`UPDATE agent_delivery_cursors SET retired_sequence = 1 WHERE stream_id = ?`), streamID); err != nil {
 		t.Fatalf("retire projected terminal: %v", err)
 	}
-	if _, err := database.Exec(database.Rebind(`DELETE FROM agent_delivery_inbox WHERE stream_id = ?`), streamID); err != nil {
-		t.Fatalf("remove retired terminal: %v", err)
+	if !retained {
+		if _, err := database.Exec(database.Rebind(`DELETE FROM agent_delivery_inbox WHERE stream_id = ?`), streamID); err != nil {
+			t.Fatalf("remove retired terminal: %v", err)
+		}
 	}
 	if err := database.Close(); err != nil {
 		t.Fatal(err)

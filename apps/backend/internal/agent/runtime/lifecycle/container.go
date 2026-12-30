@@ -46,6 +46,29 @@ const (
 )
 
 // ContainerConfig holds configuration for launching a Docker container
+const (
+	defaultContainerAgentImage = "kandev/multi-agent"
+	defaultContainerAgentTag   = "latest"
+	defaultContainerWorkDir    = "/workspace"
+)
+
+// containerRuntimeConfig returns the agent runtime config for a container
+// launch. Workspace-only setup and clean-check tasks have no agent profile, so
+// they use the base multi-agent image with standard resource limits.
+func containerRuntimeConfig(agentConfig agents.Agent) *agents.RuntimeConfig {
+	if agentConfig != nil {
+		if rt := agentConfig.Runtime(); rt != nil {
+			return rt
+		}
+	}
+	return &agents.RuntimeConfig{
+		Image:          defaultContainerAgentImage,
+		Tag:            defaultContainerAgentTag,
+		WorkingDir:     defaultContainerWorkDir,
+		ResourceLimits: agents.DefaultResourceLimits,
+	}
+}
+
 type ContainerConfig struct {
 	// CopilotNativeSessionEvents is the manager-resolved native-event opt-in.
 	CopilotNativeSessionEvents bool
@@ -129,6 +152,7 @@ type ContainerConfig struct {
 	// on the launch path rather than held on the manager, because one manager
 	// serves every profile that reaches its daemon.
 	Network            containerNetwork
+	DockerMemoryBytes  int64
 	DockerTmpSizeBytes int64
 	DockerLogMaxSize   string
 	DockerLogMaxFiles  string
@@ -651,8 +675,7 @@ func (cm *ContainerManager) buildContainerConfig(config ContainerConfig) (docker
 }
 
 func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context, config ContainerConfig) (docker.ContainerConfig, error) {
-	ag := config.AgentConfig
-	rt := ag.Runtime()
+	rt := containerRuntimeConfig(config.AgentConfig)
 
 	// Build image name with tag. A profile-level image_tag override (e.g. a
 	// custom Dockerfile built via the executor profile UI) takes precedence
@@ -692,6 +715,9 @@ func (cm *ContainerManager) buildContainerConfigWithContext(ctx context.Context,
 
 	// Calculate resource limits
 	memoryBytes := rt.ResourceLimits.MemoryMB * 1024 * 1024
+	if config.DockerMemoryBytes > 0 {
+		memoryBytes = config.DockerMemoryBytes
+	}
 	cpuQuota := int64(rt.ResourceLimits.CPUCores * 100000) // Docker CPU quota
 
 	containerName := fmt.Sprintf("kandev-agent-%s", config.InstanceID[:8])
@@ -850,7 +876,7 @@ func (cm *ContainerManager) buildAgentctlMounts(ctx context.Context, config Cont
 
 func (cm *ContainerManager) buildContainerMounts(ctx context.Context, config ContainerConfig, imageName string) ([]docker.MountConfig, error) {
 	ag := config.AgentConfig
-	rt := ag.Runtime()
+	rt := containerRuntimeConfig(ag)
 	mounts, err := cm.expandMounts(rt.Mounts, config.WorkspacePath, ag, config.InstanceID, config.AgentAuthMode)
 	if err != nil {
 		return nil, err
@@ -996,23 +1022,25 @@ func (cm *ContainerManager) expandMounts(templates []agents.MountTemplate, works
 
 	// Add session directory mount from SessionConfig. Executor mode keeps the
 	// image's own login store visible, so the managed session dir must not
-	// shadow it.
-	sessionDirSource, sessionDirTarget, err := cm.hostFiles().SessionDir(ag, instanceID)
-	if err != nil {
-		return nil, err
-	}
-	if agentAuthMode == authmode.Executor {
-		sessionDirSource, sessionDirTarget = "", ""
-	}
-	if sessionDirSource != "" && sessionDirTarget != "" {
-		mounts = append(mounts, docker.MountConfig{
-			Source:   sessionDirSource,
-			Target:   sessionDirTarget,
-			ReadOnly: false,
-		})
-		cm.logger.Debug("added session directory mount",
-			zap.String("source", sessionDirSource),
-			zap.String("target", sessionDirTarget))
+	// shadow it. Workspace-only containers have no agent session to seed.
+	if ag != nil {
+		sessionDirSource, sessionDirTarget, err := cm.hostFiles().SessionDir(ag, instanceID)
+		if err != nil {
+			return nil, err
+		}
+		if agentAuthMode == authmode.Executor {
+			sessionDirSource, sessionDirTarget = "", ""
+		}
+		if sessionDirSource != "" && sessionDirTarget != "" {
+			mounts = append(mounts, docker.MountConfig{
+				Source:   sessionDirSource,
+				Target:   sessionDirTarget,
+				ReadOnly: false,
+			})
+			cm.logger.Debug("added session directory mount",
+				zap.String("source", sessionDirSource),
+				zap.String("target", sessionDirTarget))
+		}
 	}
 
 	return mounts, nil
@@ -1033,8 +1061,7 @@ func (cm *ContainerManager) buildEnvVars(config ContainerConfig) ([]string, erro
 	if err := validateAgentctlStartupConfig(config.AgentctlStartupConfig); err != nil {
 		return nil, fmt.Errorf("invalid agentctl startup configuration: %w", err)
 	}
-	ag := config.AgentConfig
-	rt := ag.Runtime()
+	rt := containerRuntimeConfig(config.AgentConfig)
 	env := make([]string, 0)
 
 	// Add default env from agent config

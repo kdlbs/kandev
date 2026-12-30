@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- footer keeps split-button and status projection together. */
 "use client";
 
 import { memo, useRef, useState } from "react";
@@ -19,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@kandev/ui/dropdown-menu";
 import { useTaskCreateDialogPopoverContainer } from "@/hooks/use-task-create-dialog-popover-container";
+import { cn } from "@/lib/utils";
 import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { KeyboardShortcutTooltip } from "@/components/keyboard-shortcut-tooltip";
 import { useTranslation } from "react-i18next";
@@ -44,7 +46,7 @@ function UpdateButton({
     <Button
       type="button"
       variant="default"
-      className="phone-action w-full cursor-pointer gap-1.5 md:w-auto"
+      className="w-full cursor-pointer gap-1.5 max-md:min-h-11 md:w-auto"
       disabled={
         isCreatingTask ||
         !hasTitle ||
@@ -69,6 +71,7 @@ type StartTaskSplitButtonProps = {
   isCreatingTask: boolean;
   disabled: boolean;
   altDisabled: boolean;
+  startBlocked?: boolean;
   isEditMode: boolean;
   onAltAction: () => void;
   onPlanModeAction?: () => void;
@@ -77,11 +80,17 @@ type StartTaskSplitButtonProps = {
 
 type StartTaskMobileOptionsProps = Pick<
   StartTaskSplitButtonProps,
-  "altDisabled" | "compactPhone" | "isEditMode" | "onAltAction" | "onPlanModeAction"
+  | "altDisabled"
+  | "startBlocked"
+  | "compactPhone"
+  | "isEditMode"
+  | "onAltAction"
+  | "onPlanModeAction"
 >;
 
 function StartTaskMobileOptions({
   altDisabled,
+  startBlocked = false,
   compactPhone,
   isEditMode,
   onAltAction,
@@ -95,8 +104,8 @@ function StartTaskMobileOptions({
         <Button
           type="button"
           variant="outline"
-          className="phone-action w-full cursor-pointer gap-1.5 md:hidden"
-          disabled={altDisabled}
+          className="min-h-11 w-full cursor-pointer gap-1.5 md:hidden"
+          disabled={altDisabled || startBlocked}
           onClick={onPlanModeAction}
           data-testid="mobile-plan-mode"
         >
@@ -107,7 +116,7 @@ function StartTaskMobileOptions({
       <Button
         type="button"
         variant="outline"
-        className="phone-action w-full cursor-pointer gap-1.5 md:hidden"
+        className="min-h-11 w-full cursor-pointer gap-1.5 md:hidden"
         disabled={altDisabled}
         onClick={onAltAction}
         data-testid="mobile-create-without-agent"
@@ -121,13 +130,14 @@ function StartTaskMobileOptions({
 
 function StartTaskOverflowOptions({
   disabled,
+  startBlocked = false,
   isEditMode,
   onAltAction,
   onPlanModeAction,
   compactPhone,
 }: Pick<
   StartTaskSplitButtonProps,
-  "disabled" | "isEditMode" | "onAltAction" | "onPlanModeAction" | "compactPhone"
+  "disabled" | "startBlocked" | "isEditMode" | "onAltAction" | "onPlanModeAction" | "compactPhone"
 >) {
   const { t } = useTranslation();
   const portalContainer = useTaskCreateDialogPopoverContainer();
@@ -160,7 +170,7 @@ function StartTaskOverflowOptions({
           aria-label={t("kanban:moreOptions")}
           className={
             compactPhone
-              ? "phone-action ml-1 flex h-11 w-11 flex-none cursor-pointer items-center justify-center border-l border-primary-foreground/20 p-0"
+              ? "ml-1 flex size-11 flex-none cursor-pointer items-center justify-center p-0"
               : "-ml-px hidden h-full cursor-pointer rounded-l-none border-l border-primary-foreground/20 px-2 md:flex"
           }
           disabled={disabled}
@@ -176,8 +186,12 @@ function StartTaskOverflowOptions({
       >
         {onPlanModeAction && (
           <DropdownMenuItem
-            onClick={onPlanModeAction}
-            className="cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80"
+            onClick={startBlocked ? undefined : onPlanModeAction}
+            disabled={startBlocked}
+            className={cn(
+              "cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80",
+              compactPhone && "min-h-11",
+            )}
             data-testid="submit-plan-mode"
           >
             <IconFileInvoice className="h-3.5 w-3.5 mr-1.5" />
@@ -186,7 +200,10 @@ function StartTaskOverflowOptions({
         )}
         <DropdownMenuItem
           onClick={onAltAction}
-          className="cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80"
+          className={cn(
+            "cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80",
+            compactPhone && "min-h-11",
+          )}
           data-testid="submit-create-without-agent"
         >
           <IconPlus className="h-3.5 w-3.5 mr-1.5" />
@@ -201,6 +218,7 @@ function StartTaskSplitButton({
   isCreatingTask,
   disabled,
   altDisabled,
+  startBlocked = false,
   isEditMode,
   onAltAction,
   onPlanModeAction,
@@ -222,7 +240,7 @@ function StartTaskSplitButton({
         <Button
           type="submit"
           variant="default"
-          className="phone-action min-w-0 flex-1 cursor-pointer gap-1.5 md:rounded-r-none md:border-r-0"
+          className={`min-w-0 flex-1 cursor-pointer gap-1.5 max-md:min-h-11 ${compactPhone ? "" : "md:rounded-r-none md:border-r-0"}`}
           disabled={disabled}
           data-testid="submit-start-agent"
         >
@@ -234,7 +252,8 @@ function StartTaskSplitButton({
           {isCreatingTask ? t("task:starting") : t("task:startTask")}
         </Button>
         <StartTaskOverflowOptions
-          disabled={disabled}
+          disabled={disabled && !(startBlocked && !altDisabled)}
+          startBlocked={startBlocked}
           isEditMode={isEditMode}
           onAltAction={onAltAction}
           onPlanModeAction={onPlanModeAction}
@@ -243,6 +262,7 @@ function StartTaskSplitButton({
       </div>
       <StartTaskMobileOptions
         altDisabled={altDisabled}
+        startBlocked={startBlocked}
         compactPhone={compactPhone}
         isEditMode={isEditMode}
         onAltAction={onAltAction}
@@ -274,14 +294,14 @@ function DefaultSubmitButton({
   const { t } = useTranslation();
   const planModeStyle =
     isCreateMode && !hasDescription
-      ? "bg-blue-600 border-blue-500 text-white hover:bg-blue-700 hover:text-white"
+      ? "bg-blue-600 text-white hover:bg-blue-700 hover:text-white"
       : "";
 
   return (
     <Button
       type="submit"
       variant="default"
-      className={`phone-action w-full cursor-pointer gap-1.5 md:w-auto ${planModeStyle}`}
+      className={`w-full cursor-pointer gap-1.5 max-md:min-h-11 md:w-auto ${planModeStyle}`}
       disabled={
         disabled || isCreatingSession || isCreatingTask || (isSessionMode ? !hasDescription : false)
       }
@@ -349,6 +369,8 @@ export type TaskCreateDialogFooterProps = {
    * of the usual missing-field reason.
    */
   submitBlockedReason?: string | null;
+  /** Blocks starting an agent while keeping save-without-starting available. */
+  startBlockedReason?: string | null;
   /** Edit-mode dependency projection and candidate list have loaded. */
   editDependenciesReady?: boolean;
   /** Edit-mode canonical task record is accepted and current. */
@@ -460,12 +482,18 @@ function sessionDefaultReason(props: TaskCreateDialogFooterProps): string | null
   return null;
 }
 
-export function computeDisabledReason(
+export // eslint-disable-next-line complexity -- ordered submit blocking contract.
+function computeDisabledReason(
   props: TaskCreateDialogFooterProps,
   kind: ButtonKind,
 ): string | null {
   if (props.isCreatingTask) return null;
   if (props.submitBlockedReason) return props.submitBlockedReason;
+  if (kind === "start-task" && props.startBlockedReason) {
+    const baseBlocked = baseReason(props);
+    if (baseBlocked) return baseBlocked;
+    return props.startBlockedReason;
+  }
   if (kind === "update") {
     if (props.isEditMode && props.editCanonicalReady === false) {
       return REASON_LOADING_FULL_TASK;
@@ -493,15 +521,17 @@ function computeFooterState(props: TaskCreateDialogFooterProps) {
     (props.isCreateMode && props.hasDescription) ||
     Boolean(props.isEditMode && props.agentProfileId);
   const blocked = Boolean(props.submitBlockedReason);
+  const startBlocked = Boolean(props.startBlockedReason);
   const altDisabled = computeBaseDisabled(props) || blocked;
-  const splitDisabled = altDisabled || !props.agentProfileId;
+  const splitDisabled = altDisabled || startBlocked || !props.agentProfileId;
   // Session mode previously only gated on missing agent — it ignored
   // noCompatibleAgent, so a user who switched executor after picking an
   // agent could still submit a known-incompatible combination. The reason
   // text already surfaces REASON_NO_COMPATIBLE_AGENT in this branch (see
   // sessionDefaultReason), so the disable gate needs to match.
   const sessionDisabled = !props.agentProfileId || props.noCompatibleAgent;
-  const defaultDisabled = (props.isSessionMode ? sessionDisabled : altDisabled) || blocked;
+  const defaultDisabled =
+    (props.isSessionMode ? sessionDisabled : altDisabled) || blocked || startBlocked;
 
   const disabledReason = computeDisabledReason(props, resolveButtonKind(props, showStartTask));
 
@@ -553,6 +583,7 @@ function SubmitAction({
         isCreatingTask={props.isCreatingTask}
         disabled={splitDisabled}
         altDisabled={altDisabled}
+        startBlocked={Boolean(props.startBlockedReason)}
         isEditMode={props.isEditMode}
         onAltAction={props.isEditMode ? props.onUpdateWithoutAgent : props.onCreateWithoutAgent}
         onPlanModeAction={props.onCreateWithPlanMode}
@@ -612,7 +643,7 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
           variant="outline"
           onClick={onCancel}
           disabled={isCreatingSession || isCreatingTask}
-          className={`phone-action cursor-pointer border-0 md:w-auto md:border ${compactPhone ? "w-auto shrink-0 px-3" : "w-full"}`}
+          className={`cursor-pointer max-md:min-h-11 md:w-auto ${compactPhone ? "w-auto shrink-0 px-3" : "w-full"}`}
           data-testid="submit-cancel"
         >
           {t("common:cancel")}

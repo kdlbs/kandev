@@ -3,6 +3,7 @@ status: current
 system: agents
 requirements:
   - REQ-AGENTS-BACKGROUND-WORK-004
+  - REQ-AGENTS-BACKGROUND-OUTPUT-001
 ---
 
 # Background Work Output View System Design
@@ -69,10 +70,24 @@ replacement as described above. An empty copy, another run or another workload s
 again from the live view. Clear also discards the copy. Resuming drops it and
 returns to the live view. Search filters the copy. The truncation notice uses
 the copy's flag, so eviction during a pause cannot insert a line above the text.
-Pausing also stops a running smooth scroll at its current position.
 The store window, transport and phone inspection are unchanged.
+
+## Following output
+
+For REQ-AGENTS-BACKGROUND-OUTPUT-001, scroll the end of the output into view
+instantly on each change of the displayed text. A smooth scroll falls behind
+steady output and leaves an animation to cancel on pause. The first render does
+not scroll, so the command and status stay visible when the view opens.
+
+Dockview keeps inactive panels mounted without a size, so a scroll there has no
+effect. If the scroller has no height when output changes, record that output was
+missed. A `ResizeObserver` on the scroller scrolls once when it has a height
+again, then clears the record. Returning without missed output does not scroll.
+Turning auto-scroll off disconnects the observer and clears the record.
+The hook lives beside the detail component in `use-output-following.ts`.
 
 ## Implementation packages
 
 - [Clear-window repair](../../../plans/background-work-clear-window/plan.md)
 - [Paused-output repair](../../../plans/paused-job-output/plan.md)
+- [Output-following repair](../../../plans/background-output-following/plan.md)

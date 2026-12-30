@@ -490,3 +490,12 @@ A strict image endpoint is necessary because the generic editor reader intention
 allows external paths. Reusing the transport does not justify inheriting that
 permission boundary. This feature-specific rationale is fully captured here.
 No repository-wide policy or separate ADR is introduced.
+
+## Phone inspection controls
+
+For AC-TASKS-QUESTION-IMAGES-003.7 group SizeButtons and DialogClose in
+one top bar in QuestionImageViewer. Retain a visible image caption and
+gallery position as content, with GalleryHandles on the image. Keep the
+existing keyboard and swipe rules, canvas scroll ownership, safe areas,
+focus restoration and desktop layout. Do not change the answer form or
+inline review tools. See the [phone package](../../../plans/phone-task-context/plan.md).

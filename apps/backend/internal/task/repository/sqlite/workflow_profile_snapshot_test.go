@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -89,9 +90,16 @@ func assertCaptureWorkflowProfileSnapshotIsWriteOnceAndPreservedByGenericUpdate(
 		t.Fatalf("new task pinning/snapshot = %q/%#v", stored.WorkflowProfilePinning, stored.WorkflowProfileSnapshot)
 	}
 
+	if _, err := repo.DB().ExecContext(ctx, `UPDATE workflow_steps SET events = '{"on_enter":[{"type":"select_agent_profile","config":{"rules":[{"initial_agent_name":"codex","agent_profile_id":"profile-ruled"}]}}]}' WHERE id = 'implement'`); err != nil {
+		t.Fatalf("edit step rules: %v", err)
+	}
 	snapshot, _, err := repo.CaptureWorkflowProfileSnapshot(ctx, task.ID, false)
 	if err != nil || snapshot == nil {
 		t.Fatalf("capture snapshot = %#v, %v", snapshot, err)
+	}
+	wantRules := []models.WorkflowProfileSnapshotRule{{InitialAgentName: "codex", ProfileID: "profile-ruled"}}
+	if !slices.Equal(snapshot.Steps[0].AgentRules, wantRules) {
+		t.Fatalf("captured rules = %#v", snapshot.Steps[0].AgentRules)
 	}
 	if snapshot.WorkflowID != "wf-snap" || snapshot.DefaultProfileID != "profile-default" || len(snapshot.Steps) != 1 ||
 		snapshot.Steps[0].StepID != "implement" || snapshot.Steps[0].ProfileID != "profile-luna" {
@@ -103,6 +111,9 @@ func assertCaptureWorkflowProfileSnapshotIsWriteOnceAndPreservedByGenericUpdate(
 	}
 	if _, err := repo.DB().ExecContext(ctx, `UPDATE workflow_steps SET agent_profile_id = 'profile-new' WHERE id = 'implement'`); err != nil {
 		t.Fatalf("edit step profile: %v", err)
+	}
+	if _, err := repo.DB().ExecContext(ctx, `UPDATE workflow_steps SET events = '{"on_enter":[{"type":"select_agent_profile","config":{"rules":[{"initial_agent_name":"codex","agent_profile_id":"profile-new-rule"}]}}]}' WHERE id = 'implement'`); err != nil {
+		t.Fatalf("edit step rules: %v", err)
 	}
 	again, capturedAgain, err := repo.CaptureWorkflowProfileSnapshot(ctx, task.ID, false)
 	if err != nil || capturedAgain || again == nil || again.DefaultProfileID != "profile-default" ||
@@ -123,6 +134,9 @@ func assertCaptureWorkflowProfileSnapshotIsWriteOnceAndPreservedByGenericUpdate(
 	}
 	if reloaded.WorkflowProfileSnapshot == nil || reloaded.WorkflowProfileSnapshot.Steps[0].ProfileID != "profile-luna" {
 		t.Fatalf("generic update erased snapshot: %#v", reloaded.WorkflowProfileSnapshot)
+	}
+	if !slices.Equal(reloaded.WorkflowProfileSnapshot.Steps[0].AgentRules, wantRules) {
+		t.Fatalf("recorded rules changed: %#v", reloaded.WorkflowProfileSnapshot.Steps[0].AgentRules)
 	}
 	if reloaded.WorkflowProfilePinning != models.WorkflowProfilePinningEligible {
 		t.Fatalf("generic update changed pinning = %q", reloaded.WorkflowProfilePinning)

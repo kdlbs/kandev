@@ -20,3 +20,16 @@ var (
 	ErrAgentDeliveryReconstructionConflict = errors.New("agent delivery reconstruction conflicts with current state")
 	ErrAgentDeliveryReconstructionStale    = errors.New("agent delivery reconstruction owner changed")
 )
+
+// AgentDeliveryDiscoveryError names the bounded retention source that failed.
+// Source is a fixed label and never carries a stream or session identity.
+type AgentDeliveryDiscoveryError struct {
+	Source string
+	Err    error
+}
+
+func (e *AgentDeliveryDiscoveryError) Error() string {
+	return "discover agent delivery " + e.Source + ": " + e.Err.Error()
+}
+
+func (e *AgentDeliveryDiscoveryError) Unwrap() error { return e.Err }

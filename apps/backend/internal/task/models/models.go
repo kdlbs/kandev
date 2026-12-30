@@ -215,6 +215,10 @@ const (
 	// MetaKeyWorkflowInitialSession is a write-once task-local snapshot of
 	// the first session identity used by workflow session targeting.
 	MetaKeyWorkflowInitialSession = "workflow_initial_session"
+	// MetaKeyWorkflowInitialAgent holds the first workflow agent that ran on
+	// the task. An empty object means that no agent has run yet; an absent key
+	// means that the initial agent cannot be known.
+	MetaKeyWorkflowInitialAgent = "workflow_initial_agent"
 	// MetaKeyWorkflowSessionRoute stores the bounded prepared/committed route
 	// identity used to retry an explicit workflow session selection.
 	MetaKeyWorkflowSessionRoute = "workflow_session_route"
@@ -532,6 +536,33 @@ func RestoreOfficeCarrierMetadata(updated, existing map[string]interface{}) {
 type WorkflowInitialSessionSnapshot struct {
 	SessionID      string `json:"session_id"`
 	AgentProfileID string `json:"agent_profile_id,omitempty"`
+}
+
+// DynamicAgentFamily is the agent family of a task whose first agent was routed
+// by a Dynamic profile.
+const DynamicAgentFamily = "dynamic"
+
+// WorkflowInitialAgent identifies the family of the first workflow agent that
+// ran on a task and the step the task occupied at that time.
+type WorkflowInitialAgent struct {
+	AgentName      string `json:"agent_name"`
+	WorkflowStepID string `json:"workflow_step_id"`
+}
+
+// LoadWorkflowInitialAgent decodes the initial agent. It reports false unless
+// both the family and the step are known.
+func LoadWorkflowInitialAgent(metadata map[string]interface{}) (WorkflowInitialAgent, bool) {
+	object, _ := metadata[MetaKeyWorkflowInitialAgent].(map[string]interface{})
+	agentName, _ := object["agent_name"].(string)
+	stepID, _ := object["workflow_step_id"].(string)
+	return WorkflowInitialAgent{AgentName: agentName, WorkflowStepID: stepID}, agentName != "" && stepID != ""
+}
+
+// WorkflowInitialAgentPending reports whether the task still waits for its
+// first workflow agent to run.
+func WorkflowInitialAgentPending(metadata map[string]interface{}) bool {
+	object, ok := metadata[MetaKeyWorkflowInitialAgent].(map[string]interface{})
+	return ok && len(object) == 0
 }
 
 // WorkflowSessionRoute records one in-flight or committed explicit recipient
@@ -3431,7 +3462,11 @@ type TaskEnvironment struct {
 	// agentctl control-token reference for a running Docker container. It is
 	// deliberately separate from a session's agent runtime/auth metadata.
 	ContainerControlAuthTokenSecretID string `json:"-"`
-	SandboxID                         string `json:"sandbox_id,omitempty"`
+	// SpritesTokenSecretID identifies the encrypted Sprites API token used to
+	// allocate this environment's sandbox. It is internal and never returned
+	// through TaskEnvironment.ToAPI.
+	SpritesTokenSecretID string `json:"-"`
+	SandboxID            string `json:"sandbox_id,omitempty"`
 
 	// TaskDirName is the semantic directory name for the task (e.g. "fix-bug_ab12").
 	// Set when the task uses the multi-repo task-directory layout
@@ -3469,7 +3504,7 @@ func (te *TaskEnvironment) EffectiveExecutorType() (ExecutorType, bool) {
 		return executorType, true
 	}
 	if te.ExecutorID != "" || te.ExecutorProfileID != "" || te.ContainerID != "" || te.SandboxID != "" ||
-		te.ContainerBootstrapNonceSecretID != "" || te.ContainerControlAuthTokenSecretID != "" {
+		te.ContainerBootstrapNonceSecretID != "" || te.ContainerControlAuthTokenSecretID != "" || te.SpritesTokenSecretID != "" {
 		return "", false
 	}
 	return ExecutorTypeLocal, true

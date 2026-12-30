@@ -33,11 +33,11 @@ async function installFixture(page: Page) {
 test.describe("Mobile plugin menu actions", () => {
   let metricsBaseline: SystemMetricsDisplayBaseline;
   let statusBarBaseline: AppStatusBarSettingsBaseline;
-  let createdTaskId: string | undefined;
+  let createdTaskIds: string[] = [];
 
   test.beforeEach(async ({ apiClient, testPage }) => {
     void testPage;
-    createdTaskId = undefined;
+    createdTaskIds = [];
     const settings = await apiClient.getUserSettings();
     metricsBaseline = (settings.settings.system_metrics_display as
       | SystemMetricsDisplayBaseline
@@ -52,7 +52,7 @@ test.describe("Mobile plugin menu actions", () => {
   });
 
   test.afterEach(async ({ apiClient }) => {
-    if (createdTaskId) await apiClient.deleteTask(createdTaskId).catch(() => undefined);
+    await Promise.all(createdTaskIds.map((taskId) => apiClient.deleteTask(taskId)));
     await apiClient.rawRequest("DELETE", `/api/plugins/${PLUGIN_ID}`).catch(() => undefined);
     await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
       system_metrics_display: metricsBaseline,
@@ -164,7 +164,7 @@ test.describe("Mobile plugin menu actions", () => {
         repository_ids: [seedData.repositoryId],
       },
     );
-    createdTaskId = task.id;
+    createdTaskIds.push(task.id);
     if (!task.session_id) throw new Error("Fixture task did not create a session");
     await openTaskSession(testPage, task.id);
 
@@ -187,6 +187,10 @@ test.describe("Mobile plugin menu actions", () => {
     const pluginSection = menu.getByTestId("mobile-plugin-nav-section");
     const status = pluginSection.getByTestId("e2e-chat-top-bar-status");
     const action = pluginSection.getByTestId("e2e-chat-top-bar-action");
+    const detailCommand = pluginSection.getByTestId("e2e-chat-top-bar-standard-action");
+    const detailTrigger = pluginSection.getByTestId(
+      "e2e-chat-top-bar-standard-action-details-trigger",
+    );
     await expect(pluginSection).toBeVisible();
     await pluginSection.scrollIntoViewIfNeeded();
     await waitForFiniteAnimations(menu);
@@ -241,6 +245,19 @@ test.describe("Mobile plugin menu actions", () => {
     await expect(status).toHaveAttribute("data-session-ids", task.session_id);
     await expect(status).toHaveAttribute("data-presentation", "mobile");
     await expect(action).toHaveAttribute("data-presentation", "mobile");
+    await expect(detailCommand).toHaveAttribute("aria-pressed", "false");
+    await detailTrigger.tap();
+    const details = pluginSection.getByTestId("e2e-chat-top-bar-standard-action-details");
+    await expect(details).toContainText("Marks this task as reviewed and ready for the next step.");
+    await expect(detailTrigger).toHaveAttribute("aria-expanded", "true");
+    await expect(detailCommand).toHaveAttribute("aria-pressed", "false");
+    await prCapture.screenshot("mobile-task-action-details", {
+      caption: "Command help expands separately from the plugin command.",
+    });
+    await detailTrigger.tap();
+    await expect(details).toHaveCount(0);
+    await detailCommand.tap();
+    await expect(detailCommand).toHaveAttribute("aria-pressed", "true");
     for (const contribution of [status, action]) {
       const box = await requireBox(contribution, "session plugin contribution");
       const menuBox = await requireBox(menu, "mobile menu");
@@ -322,6 +339,78 @@ test.describe("Mobile plugin menu actions", () => {
         caption:
           "Listing menu with a single plugin group; resources are available through Status when enabled",
       });
+
+      await testPage.setViewportSize({ width: 915, height: 412 });
+      await testPage.goto("/?home=overview");
+      await testPage.getByTestId("app-nav-trigger").tap();
+      const landscapeMenu = testPage.getByRole("dialog", { name: "Menu", exact: true });
+      await expect(landscapeMenu.getByTestId("mobile-plugin-nav-section")).toBeVisible();
+      await expect(landscapeMenu.getByTestId("mobile-quick-chat-button")).toBeVisible();
+      await waitForFiniteAnimations(landscapeMenu);
+      await prCapture.screenshot("mobile-task-plugin-menu-landscape", {
+        caption: "Wide phone landscape keeps plugin and quick actions in the mobile menu.",
+      });
     }
+  });
+
+  test("shows the switched task in its phone plugin context", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await installFixture(testPage);
+    const first = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Phone plugin context first task",
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    const destination = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Phone plugin context destination",
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    createdTaskIds.push(first.id, destination.id);
+    await openTaskSession(testPage, first.id);
+    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    const context = testPage.getByTestId("mobile-task-context-drawer");
+    await expect(context).toBeVisible();
+    await context.getByTestId("mobile-context-switch-task").tap();
+    const picker = testPage.getByRole("dialog", { name: "Tasks", exact: true });
+    await expect(picker).toBeVisible();
+    await picker.getByTestId("sidebar-task-item").filter({ hasText: destination.title }).tap();
+    await expect.poll(() => testPage.url()).toContain("/t/" + destination.id);
+    await expect(testPage.getByTestId("mobile-task-picker-trigger")).toContainText(
+      destination.title,
+    );
+    await prCapture.screenshot("mobile-task-switched", {
+      caption: "The phone task header and selected row show the destination after switching.",
+    });
+
+    await testPage.getByTestId("app-nav-trigger").tap();
+    const menu = testPage.getByRole("dialog", { name: "Menu", exact: true });
+    const pluginSection = menu.getByTestId("mobile-plugin-nav-section");
+    const status = pluginSection.getByTestId("e2e-chat-top-bar-status");
+    await pluginSection.scrollIntoViewIfNeeded();
+    await waitForFiniteAnimations(menu);
+    await expect(status).toBeVisible();
+    await expect(status).toHaveAttribute("data-task-id", destination.id);
+    await expect(status).toHaveAttribute("data-active-session-id", destination.session_id!);
+    await prCapture.screenshot("mobile-task-plugin-switched", {
+      caption: "Plugin status reflects the destination task after using the task switcher.",
+    });
   });
 });

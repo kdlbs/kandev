@@ -54,16 +54,16 @@ function InstallButton({
   const btn = installButtonContent(t, status, agentName);
   return (
     <Button
-      size="sm"
+      variant="outline"
       onClick={() => onInstall(agentName)}
       disabled={isInFlight}
-      className="mt-auto h-auto whitespace-normal min-h-11 cursor-pointer sm:min-h-9 [@media(pointer:coarse)]:min-h-11"
+      className="ml-auto h-auto min-h-7 max-w-full whitespace-normal py-0.5 [@media(max-width:767px)]:min-h-11 [@media(pointer:coarse)]:min-h-11"
       data-testid={`install-button-${agentName}`}
     >
       {btn.icon === "spinner" ? (
-        <IconLoader2 className="h-4 w-4 mr-2 animate-spin" />
+        <IconLoader2 className="size-3.5 animate-spin" />
       ) : (
-        <IconDownload className="h-4 w-4 mr-2" />
+        <IconDownload className="size-3.5" />
       )}
       {btn.label}
     </Button>
@@ -131,7 +131,7 @@ export function InstallAgentCard({
 }: {
   agent: AvailableAgent;
   job: InstallJob | undefined;
-  /** The copy-and-script row, rendered above the Install button by the parent. */
+  /** The copy-and-script row, rendered below the agent name by the parent. */
   scriptSlot?: React.ReactNode;
   /** Absent for a caller without org.config.manage. Installing an agent is a
    *  write; the card still renders so they can see what is available. */
@@ -147,13 +147,15 @@ export function InstallAgentCard({
   return (
     <Card className="min-w-0 border-dashed" data-testid={`install-card-${agent.name}`}>
       <CardContent className="py-4 flex flex-1 flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <AgentLogo agentName={agent.name} size={20} className="shrink-0" />
-          <h4 className="font-medium">{agent.display_name}</h4>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <AgentLogo agentName={agent.name} size={20} className="shrink-0" />
+            <h4 className="truncate font-medium">{agent.display_name}</h4>
+          </div>
+          <InstallAction agent={agent} status={status} onInstall={onInstall} />
         </div>
         {description && <p className="text-xs text-muted-foreground line-clamp-2">{description}</p>}
         {scriptSlot}
-        <InstallAction agent={agent} status={status} onInstall={onInstall} />
         {showLog && (
           <pre
             data-testid={`install-log-${agent.name}`}

@@ -164,7 +164,9 @@ newer than the profile already selected for that launch.
 
 For a step without a session target in the task's workflow, use the first match:
 
-1. The step's entry in `workflow_agent_overrides`.
+1. The step's entry in `workflow_agent_overrides`. A matching
+   [agent rule](workflow-conditional-agent.md#resolution) comes before an entry
+   that was not chosen in a move.
 2. When pinned, the recorded step profile, then the recorded default.
 3. When pinned and the step is absent from the record, the live step profile,
    then the recorded default.

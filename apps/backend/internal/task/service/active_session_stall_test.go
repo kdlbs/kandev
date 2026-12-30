@@ -501,6 +501,27 @@ func TestService_ActiveSessionSweepRetriesPartialSettlement(t *testing.T) {
 	if stopped.Status != models.ExecutorRunningStatusStopped || stopped.LocalPID != 0 {
 		t.Fatalf("executor after partial settlement = %+v, want repaired stopped row", stopped)
 	}
+	if err := fixture.rawRepo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "corrupt-sibling", TaskID: "task-1", State: models.TaskSessionStateWaitingForInput,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.rawRepo.DB().ExecContext(ctx,
+		`UPDATE task_sessions SET agent_profile_snapshot = ? WHERE id = ?`, "[]", "corrupt-sibling"); err != nil {
+		t.Fatal(err)
+	}
+	fixture.svc.runActiveSessionSweep(ctx, fixture.now.Add(time.Minute))
+	unchanged, err := fixture.repo.GetTaskSession(ctx, "session-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, pending := models.LoadInterruptedRecoverySettlement(unchanged.Metadata); !pending {
+		t.Fatal("corrupt sibling must prevent task-wide settlement retry")
+	}
+	if _, err := fixture.rawRepo.DB().ExecContext(ctx,
+		`UPDATE task_sessions SET agent_profile_snapshot = ? WHERE id = ?`, "{}", "corrupt-sibling"); err != nil {
+		t.Fatal(err)
+	}
 
 	fixture.svc.runActiveSessionSweep(ctx, fixture.now.Add(time.Minute))
 	retried, err := fixture.repo.GetTaskSession(ctx, "session-1")

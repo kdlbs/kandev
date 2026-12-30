@@ -62,6 +62,12 @@ status without requiring pointer interaction.
   connection as disconnected with a safe error. Only a running container may
   use the healthy glyph. Reading status shall never connect to the host or
   start a container. Before Kandev attaches, status remains unavailable.
+- **AC-EXECUTORS-TASK-STATUS-001.8:** While the first browser connection is still
+  opening, an indicator without a result shall show loading, not a failure. If
+  the attempt fails, it shall show the read as failed without waiting for the
+  next scheduled read. A visible indicator whose read was skipped for lack of a
+  connection shall read its status as soon as the connection opens, without
+  user interaction.
 
 ## Exclusions
 

@@ -230,6 +230,22 @@ test.describe("Mobile chat model selector", () => {
       .getByTestId("mobile-chat-toolbar-left-actions")
       .getByTestId("model-config-trigger");
     await expect(trigger).toContainText("Mock Fast");
+    const triggerBounds = await trigger.boundingBox();
+    if (!triggerBounds) throw new Error("Model selector is not positioned");
+    const openAndDismiss = async (fraction: number, pointer: "touch" | "mouse") => {
+      const position = { x: triggerBounds.width * fraction, y: triggerBounds.height / 2 };
+      if (pointer === "touch") await trigger.tap({ position });
+      else await trigger.click({ position });
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+      await expect(testPage.getByRole("option", { name: /Mock Smart/ })).toBeVisible();
+      await testPage.keyboard.press("Escape");
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    };
+    for (const fraction of [0.05, 0.3, 0.62, 0.95]) {
+      await openAndDismiss(fraction, "touch");
+    }
+    await openAndDismiss(0.2, "mouse");
+    await openAndDismiss(0.9, "mouse");
     await trigger.tap();
     const effort = testPage.getByTestId("config-option-trigger-effort");
     await expect(effort).toBeVisible();
@@ -246,6 +262,87 @@ test.describe("Mobile chat model selector", () => {
     await expect(effort).toBeVisible();
     await effort.tap();
     await expect(testPage.getByTestId("config-option-section-effort")).toBeVisible();
+  });
+
+  test("keeps the saved model after a rejected change and reload", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    const { task } = await seedAndOpenTask(testPage, apiClient, seedData);
+    const trigger = testPage
+      .getByTestId("mobile-chat-toolbar-left-actions")
+      .getByTestId("model-config-trigger");
+    await expect(trigger).toContainText("Mock Fast");
+
+    // The composer sends a model change as a config option or as set-model,
+    // depending on what the agent advertises.
+    const modelChange = /\/set-(model|config-option)$/;
+    let rejectedChanges = 0;
+    await testPage.route(modelChange, async (route) => {
+      if (rejectedChanges === 0) {
+        rejectedChanges += 1;
+        await route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "model change unavailable" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await trigger.tap();
+    await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
+    await expect.poll(() => rejectedChanges).toBe(1);
+    await expect(trigger).toContainText("Mock Fast");
+    await expect
+      .poll(async () => {
+        const { sessions } = await apiClient.listTaskSessionDetails(task.id);
+        const runtime = sessions.find((item) => item.id === task.session_id)?.metadata
+          ?.runtime_config as { model?: string } | undefined;
+        return runtime?.model;
+      })
+      .toBe("mock-fast");
+
+    await testPage.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await prCapture.screenshot("phone-model-rejected", {
+      caption: "A rejected model change leaves the saved model visible in the phone toolbar.",
+    });
+    await testPage.unroute(modelChange);
+    await trigger.tap();
+    await testPage.getByRole("option", { name: /Mock Smart/ }).tap();
+    await expect(trigger).toContainText("Mock Smart");
+    await expect
+      .poll(async () => {
+        const { sessions } = await apiClient.listTaskSessionDetails(task.id);
+        const runtime = sessions.find((item) => item.id === task.session_id)?.metadata
+          ?.runtime_config as { model?: string } | undefined;
+        return runtime?.model;
+      })
+      .toBe("mock-smart");
+    await prCapture.screenshot("phone-model-restored", {
+      caption: "The phone toolbar shows the model after a successful retry.",
+    });
+
+    const awayTask = await apiClient.createTask(seedData.workspaceId, "Away from model task", {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+      repository_ids: [seedData.repositoryId],
+    });
+    await testPage.goto(`/t/${awayTask.id}`);
+    await new SessionPage(testPage).waitForLoad();
+    await testPage.goto(`/t/${task.id}`);
+    await new SessionPage(testPage).waitForLoad();
+    await expect(trigger).toContainText("Mock Smart");
+
+    await testPage.reload();
+    await new SessionPage(testPage).waitForLoad();
+    await expect(
+      testPage.getByTestId("mobile-chat-toolbar-left-actions").getByTestId("model-config-trigger"),
+    ).toContainText("Mock Smart");
   });
 
   test("shows compact changes and provider descriptions by touch", async ({
@@ -306,7 +403,7 @@ test.describe("Mobile chat model selector", () => {
       expect(geometry).toBe(true);
       await prCapture.screenshot(`phone-${width}`);
     }
-    await testPage.setViewportSize({ ...originalViewport, width: 768 });
+    await testPage.setViewportSize({ ...originalViewport, width: 768, height: 851 });
     await expect(leftActions.getByTestId("phone-composer-more")).toHaveCount(0);
     await expect(trigger).toBeVisible();
     await expect(shell).toHaveCSS("min-height", "0px");

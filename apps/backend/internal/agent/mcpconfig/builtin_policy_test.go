@@ -20,7 +20,7 @@ func TestBuiltinPolicyRejectsDuplicatePackageChoices(t *testing.T) {
 func TestBuiltinPolicyDefaultsAndTaskOptIn(t *testing.T) {
 	manifest, err := ResolveBuiltinPackages("workspace", "task", p.SurfaceKanbanTask, nil, nil)
 	require.NoError(t, err)
-	require.ElementsMatch(t, []p.PackageID{p.PackageCore, p.PackageRichOutput, p.PackageWalkthroughs, p.PackageDiagnostics}, manifest.Packages)
+	require.ElementsMatch(t, []p.PackageID{p.PackageCore, p.PackageRichOutput, p.PackageWalkthroughs, p.PackageDiagnostics, p.PackageSubscriptions}, manifest.Packages)
 	require.Equal(t, "required", manifest.Origins[p.PackageCore])
 	preferences := &BuiltinTaskPreferences{WorkspaceID: "workspace", TaskID: "task", Version: 1, Revision: 3, Packages: map[p.PackageID]string{p.PackageConfiguration: "on", p.PackageDiagnostics: "off"}}
 	manifest, err = ResolveBuiltinPackages("workspace", "task", p.SurfaceKanbanTask, nil, preferences)
@@ -44,6 +44,24 @@ func TestBuiltinPolicyBlockSuppressesStoredOptIn(t *testing.T) {
 	manifest, err = ResolveBuiltinPackages("workspace", "task", p.SurfaceKanbanTask, policy, preferences)
 	require.NoError(t, err)
 	require.Contains(t, manifest.Packages, p.PackageConfiguration)
+}
+
+func TestBuiltinPolicyBlocksSubscriptions(t *testing.T) {
+	policy := testBuiltinWorkspacePolicy()
+	policy.Packages[p.PackageSubscriptions] = BuiltinPolicyBlocked
+
+	manifest, err := ResolveBuiltinPackages("workspace", "task", p.SurfaceKanbanTask, policy, nil)
+	require.NoError(t, err)
+	require.NotContains(t, manifest.Packages, p.PackageSubscriptions)
+}
+
+func TestBuiltinPolicyRejectsMissingCatalogPackage(t *testing.T) {
+	policy := testBuiltinWorkspacePolicy()
+	delete(policy.Packages, p.PackageSubscriptions)
+
+	manifest, err := ResolveBuiltinPackages("workspace", "task", p.SurfaceKanbanTask, policy, nil)
+	require.ErrorIs(t, err, ErrBuiltinPolicyInvalid)
+	require.Nil(t, manifest)
 }
 
 func TestBuiltinPolicySurfaceBoundaries(t *testing.T) {
@@ -89,6 +107,6 @@ func TestBuiltinPolicyRejectsInvalidStoredAuthority(t *testing.T) {
 
 func testBuiltinWorkspacePolicy() *BuiltinWorkspacePolicy {
 	return &BuiltinWorkspacePolicy{WorkspaceID: "workspace", Version: 1, Revision: 2, Packages: map[p.PackageID]string{
-		p.PackageConfiguration: "available", p.PackageRichOutput: "default", p.PackageWalkthroughs: "default", p.PackageDiagnostics: "default",
+		p.PackageConfiguration: "available", p.PackageRichOutput: "default", p.PackageWalkthroughs: "default", p.PackageDiagnostics: "default", p.PackageSubscriptions: "default",
 	}}
 }

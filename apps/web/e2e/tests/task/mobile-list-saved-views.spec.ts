@@ -122,18 +122,13 @@ test("saved views: phone List selects the saved view for its active workspace", 
     if (!headerBox || !chipBox || !firstTaskBox) return;
     expect(chipBox.height).toBeGreaterThanOrEqual(44);
     const face = await archivedChip.evaluate((element) => {
-      const style = getComputedStyle(element);
+      const style = getComputedStyle(element, "::after");
       const bounds = element.getBoundingClientRect();
       return {
-        className: element.className,
         height: bounds.height,
-        backgroundClip: style.backgroundClip,
-        borderTop: style.borderTopWidth,
-        borderBottom: style.borderBottomWidth,
-        paddingTop: style.paddingTop,
-        paddingBottom: style.paddingBottom,
-        top: bounds.top + Number.parseFloat(style.borderTopWidth),
-        bottom: bounds.bottom - Number.parseFloat(style.borderBottomWidth),
+        background: getComputedStyle(element).backgroundColor,
+        underlineHeight: style.height,
+        bottom: bounds.bottom - Number.parseFloat(style.bottom),
         edgeHitTest: [
           [bounds.left + 1, bounds.top + bounds.height / 2],
           [bounds.right - 1, bounds.top + bounds.height / 2],
@@ -159,28 +154,18 @@ test("saved views: phone List selects the saved view for its active workspace", 
     });
     expect(face.edgeHitTest).toEqual([true, true]);
     expect(face.height).toBe(44);
-    expect(face.bottom - face.top).toBe(36);
-    expect(face.backgroundClip).toBe("padding-box");
-    expect(face.top - headerBox.y - headerBox.height).toBeGreaterThanOrEqual(8);
+    expect(face.underlineHeight).toBe("2px");
+    expect(face.background).toBe("rgba(0, 0, 0, 0)");
+    expect(chipBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
     expect(firstTaskBox.y - face.bottom).toBeGreaterThanOrEqual(8);
 
     for (const width of [767]) {
       await testPage.setViewportSize({ width, height: 852 });
       await expect(archivedChip).toBeVisible();
-      const responsiveGeometry = await archivedChip.evaluate((element) => {
-        const bounds = element.getBoundingClientRect();
-        const style = getComputedStyle(element);
-        return {
-          height: bounds.height,
-          backgroundClip: style.backgroundClip,
-          borderTop: style.borderTopWidth,
-          borderBottom: style.borderBottomWidth,
-        };
-      });
-      expect(responsiveGeometry.height).toBe(44);
-      expect(responsiveGeometry.backgroundClip).toBe("padding-box");
-      expect(responsiveGeometry.borderTop).toBe("4px");
-      expect(responsiveGeometry.borderBottom).toBe("4px");
+      await expect(archivedChip).toHaveCSS("height", "44px");
+      expect(
+        await archivedChip.evaluate((element) => getComputedStyle(element, "::after").height),
+      ).toBe("2px");
     }
     await testPage.setViewportSize({ width: 768, height: 852 });
     await expect(tabs).toHaveCount(0);
@@ -252,6 +237,52 @@ test("saved views: phone List selects the saved view for its active workspace", 
       ...(previousLayout === undefined ? {} : { kanban_view_mode: previousLayout }),
     });
   }
+});
+
+test("keeps phone List content readable while scrolled to its last task", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const token = `phone-scroll-${Date.now()}`;
+  const created = await Promise.all(
+    Array.from({ length: 14 }, (_, index) =>
+      apiClient.createTask(
+        seedData.workspaceId,
+        `${token} task ${String(index + 1).padStart(2, "0")}`,
+        {
+          workflow_id: seedData.workflowId,
+          workflow_step_id: seedData.startStepId,
+        },
+      ),
+    ),
+  );
+
+  await openPhoneList(testPage);
+  const rows = testPage.getByTestId("sidebar-task-item");
+  await expect(rows).toHaveCount(created.length);
+  const scrollArea = testPage.getByTestId("mobile-tasks-list-scroll");
+  await expect
+    .poll(() => scrollArea.evaluate((element) => element.scrollHeight - element.clientHeight))
+    .toBeGreaterThan(0);
+  await scrollArea.evaluate((element) => {
+    element.scrollTop = Math.floor(element.scrollHeight / 2);
+  });
+  await expect.poll(() => scrollArea.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await prCapture.screenshot("mobile-list-scrolled", {
+    caption: "The phone List keeps its task rows visible as the list scrolls.",
+  });
+  await scrollArea.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect
+    .poll(() => scrollArea.evaluate((element) => element.scrollTop + element.clientHeight))
+    .toBeGreaterThanOrEqual((await scrollArea.evaluate((element) => element.scrollHeight)) - 1);
+  await expect(rows.last()).toBeVisible();
+  await prCapture.screenshot("mobile-list-end", {
+    caption: "The final phone List row remains visible at the end of the scroll area.",
+  });
 });
 
 test("view options: the left List control edits the selected saved view and discards its draft", async ({

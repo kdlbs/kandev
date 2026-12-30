@@ -11,6 +11,7 @@ import {
   configOptionToModelOptions,
   isModelConfigOption,
   ModelConfigSelector,
+  triggerLabelText,
   type ModelSelectorOption,
   type SelectConfigOption,
   usableConfigOptions,
@@ -381,6 +382,70 @@ function resolveModelSelectorInputs({
           sessionModelsData?.settingsPolicy,
         );
   return { configOptions, currentModel, availableModels };
+}
+
+/** Read-only model summary shared with the mobile session list. */
+function resolveSessionSummaryModel(
+  session: TaskSession,
+  activeModel: string | null | undefined,
+  sessionModelsData: SessionModelsEntry | undefined,
+): string | null {
+  if (
+    sessionModelsData?.settingsPolicy !== "provider_restored" &&
+    sessionModelsData?.savedModelPreferenceId
+  ) {
+    return sessionModelsData.savedModelPreferenceId;
+  }
+  return resolveCurrentModel(
+    activeModel ?? null,
+    sessionModelsData?.currentModelId || null,
+    resolveSnapshotModel(session.agent_profile_snapshot),
+    null,
+    sessionModelsData?.settingsPolicy,
+  );
+}
+
+function resolveSessionSummaryOptions(
+  modelConfig: SelectConfigOption | undefined,
+  sessionModelsData: SessionModelsEntry | undefined,
+  currentModel: string,
+): ModelSelectorOption[] {
+  if (modelConfig) return configOptionToModelOptions(modelConfig);
+  if (sessionModelsData?.models.length) return sessionModelsToOptions(sessionModelsData.models);
+  return [{ id: currentModel, name: currentModel }];
+}
+
+export function resolveSessionModelSummary(
+  session: TaskSession,
+  activeModel: string | null | undefined,
+  sessionModelsData: SessionModelsEntry | undefined,
+  profiles: ReadonlyArray<{ id: string; agent_id: string; agent_name: string }>,
+): string | null {
+  const configOptions = usableConfigOptions(sessionModelsData?.configOptions);
+  const modelConfig = configOptions.find(isModelConfigOption);
+  const currentModel = resolveSessionSummaryModel(session, activeModel, sessionModelsData);
+  if (!currentModel) {
+    return sessionModelsData?.settingsPolicy === "provider_restored" && sessionModelsData
+      ? t("common:unknown")
+      : null;
+  }
+  const availableModels = resolveSessionSummaryOptions(
+    modelConfig,
+    sessionModelsData,
+    currentModel,
+  );
+  const modelOptions = annotateFallbackOptions(
+    buildModelOptions(availableModels, currentModel),
+    sessionModelsData?.fallbackModel,
+  );
+  const agentName = resolveModelSelectorAgentName(session, profiles);
+  const currentModelSuffix = sessionModelsData?.fallbackModel
+    ? ` ${t("settings:modelFallbackSuffix")}`
+    : undefined;
+  return triggerLabelText(modelOptions, currentModel, configOptions, {
+    agentName,
+    currentModelSuffix,
+  });
 }
 
 /** Resolves available models, config options and current model from store state. */

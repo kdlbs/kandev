@@ -11,17 +11,22 @@ test.describe("Docker profile storage limits on mobile", () => {
   test("resets and saves limits by touch on both Docker profile types", async ({
     testPage,
     apiClient,
+    prCapture,
   }) => {
     test.setTimeout(60_000);
     for (const type of ["local_docker", "remote_docker"] as DockerExecutorType[]) {
       const { executor, profile } = await createDockerStorageProfile(apiClient, type, "mobile", {
+        docker_memory_limit: "10g",
         docker_tmp_size: "2g",
       });
       try {
         await testPage.goto(`/settings/executors/${profile.id}`);
+        const memoryLimit = testPage.locator("#docker-memory-limit");
         const tmpSize = testPage.locator("#docker-tmp-size");
         const logMaxSize = testPage.locator("#docker-log-max-size");
+        await expect(memoryLimit).toHaveValue("10g");
         await expect(tmpSize).toHaveValue("2g");
+        await memoryLimit.fill("20g");
         await tmpSize.fill("4g");
 
         const floatingSave = testPage.getByTestId("settings-floating-save");
@@ -29,8 +34,14 @@ test.describe("Docker profile storage limits on mobile", () => {
         await expectTouchTarget(reset);
         await expectNoHorizontalOverflow(testPage);
         await reset.tap();
+        await expect(memoryLimit).toHaveValue("10g");
         await expect(tmpSize).toHaveValue("2g");
 
+        await memoryLimit.fill("lots");
+        await expect(memoryLimit).toHaveAttribute("aria-invalid", "true");
+        await expect(floatingSave.getByRole("button", { name: /save/i })).toBeDisabled();
+        await expectNoHorizontalOverflow(testPage);
+        await memoryLimit.fill("12g");
         await logMaxSize.fill("150m");
         const save = floatingSave.getByRole("button", { name: "Save changes" });
         await expectTouchTarget(save);
@@ -39,15 +50,25 @@ test.describe("Docker profile storage limits on mobile", () => {
         await expect
           .poll(async () => (await apiClient.getExecutorProfile(executor.id, profile.id)).config)
           .toMatchObject({
+            docker_memory_limit: "12g",
             docker_tmp_size: "2g",
             docker_log_max_size: "150m",
             custom_storage_test_key: "keep-me",
           });
 
         await testPage.reload();
+        await expect(memoryLimit).toHaveValue("12g");
         await expect(tmpSize).toHaveValue("2g");
         await expect(logMaxSize).toHaveValue("150m");
         await expectNoHorizontalOverflow(testPage);
+        const limitsCard = testPage
+          .locator('[data-settings-dirty-level="card"]')
+          .filter({ has: memoryLimit });
+        await limitsCard.scrollIntoViewIfNeeded();
+        await prCapture.screenshot(`mobile-docker-container-limits-${type}`, {
+          caption: "Phone Container limits card saves memory, /tmp and log limits without overflow",
+          locator: limitsCard,
+        });
       } finally {
         await deleteDockerStorageProfile(apiClient, executor.id, profile.id);
       }

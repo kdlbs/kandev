@@ -5,6 +5,7 @@ import { IconWand, IconMessageDots, IconFile, IconFolder } from "@tabler/icons-r
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { visiblePrompt } from "@/lib/utils/system-tags";
+import { MessageDisclosureSurface } from "./message-action-disclosure";
 import type { Message } from "@/lib/types/http";
 import { TASK_DESCRIPTION_SYNTHETIC_ID } from "@/hooks/initial-prompt-preview";
 import { MessageActions } from "@/components/task/chat/messages/message-actions";
@@ -485,6 +486,13 @@ export const ChatMessage = memo(function ChatMessage({
       />
     );
   const wakeTurnId = wakeTurnIdOf(comment.metadata);
-  if (wakeTurnId) return <WokenByEntry comment={comment} turnId={wakeTurnId} fallback={ordinary} />;
-  return ordinary;
+  return (
+    <MessageDisclosureSurface messageId={comment.id}>
+      {wakeTurnId ? (
+        <WokenByEntry comment={comment} turnId={wakeTurnId} fallback={ordinary} />
+      ) : (
+        ordinary
+      )}
+    </MessageDisclosureSurface>
+  );
 });

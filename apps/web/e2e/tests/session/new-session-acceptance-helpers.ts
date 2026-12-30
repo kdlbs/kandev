@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { SessionPage } from "../../pages/session-page";
 import fs from "node:fs";
 import path from "node:path";
@@ -193,7 +194,7 @@ async function reloadConversation(
   await session.waitForLoad();
   if (mobile) {
     // A phone reload opens the primary session; desktop restores its open tab.
-    await page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(page);
     await page.getByTestId(`mobile-session-row-${sessionId}`).tap();
     await expect(page.getByTestId("mobile-launch-session")).not.toBeVisible();
   }

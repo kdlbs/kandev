@@ -40,8 +40,8 @@ cluster is non-wrapping. These groups must permit complete-control wrapping.
 ## Phone composition
 
 - Entry: open a task's chat or passthrough conversation; no new navigation step.
-- Hierarchy: workflow action, status items, terminal notice, utilities, then
-  composer, in one wrapping flow. Normal chat's workflow-versus-utility order is
+- Hierarchy: status items, terminal notice, utilities, workflow action at the
+  right edge, then composer. Normal chat's workflow action placement is
   owned by [composer action placement](composer-action-wrapping.md).
   Passthrough retains its inline/trailing composition.
 - Surface: inline composer tray. A short task notice should remain visible

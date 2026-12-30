@@ -1,6 +1,6 @@
 "use client";
 
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconInfoCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import type { ConfigureSessionOperation } from "@/lib/types/workflow-actions";
@@ -22,11 +22,11 @@ export function SessionConfigCarryWarningPanel({
   const actionClassName = settingsActionClassName("cursor-pointer");
   return (
     <div
-      className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3"
+      className="space-y-2 rounded-md border border-border/70 bg-muted/20 p-3"
       data-testid="session-config-carry-warning"
     >
-      <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-100">
-        <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+      <div className="flex items-start gap-2 text-xs">
+        <IconInfoCircle className="size-4 shrink-0 text-muted-foreground" />
         <span>{t("workflows:sessionConfigCarryForwardWarning")}</span>
       </div>
       <div className="space-y-2">

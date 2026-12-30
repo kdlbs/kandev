@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@kandev/ui/dialog";
 import { Button } from "@kandev/ui/button";
@@ -52,7 +52,6 @@ export function QuestionImageViewer({ src, alt, imageId, onInspectionChange }: P
     onInspectionChange?.(true);
     return () => onInspectionChange?.(false);
   }, [open, onInspectionChange]);
-  const gallery = position.items.length > 1 && position.index >= 0;
   const go = (direction: 1 | -1) => {
     const next = position.items[position.index + direction];
     if (!next) return;
@@ -85,57 +84,107 @@ export function QuestionImageViewer({ src, alt, imageId, onInspectionChange }: P
           <span className="text-xs text-muted-foreground">{t("task:questionImageInspect")}</span>
         </button>
       </DialogTrigger>
-      <DialogContent
-        showCloseButton={false}
-        enterConfirms={false}
-        aria-describedby={undefined}
-        onEscapeKeyDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key] as 1 | -1 | undefined;
-          // At Actual size, arrows on the focused image scroll it instead.
-          const scrolling =
-            actualSize && event.target instanceof HTMLElement && event.target.dataset.canvas;
-          if (step && !scrolling) {
-            event.preventDefault();
-            go(step);
-          }
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          (position.items[position.index]?.trigger.current ?? triggerRef.current)?.focus();
-        }}
-        overlayClassName="data-open:animate-none data-closed:animate-none"
-        className={cn(
-          "flex flex-col gap-3 overflow-hidden data-open:animate-none data-closed:animate-none",
-          isMobile
-            ? "h-dvh w-screen max-w-none rounded-none border-0 sm:max-w-none pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
-            : "h-[min(85dvh,900px)] w-[min(92vw,1200px)] max-w-none sm:max-w-none",
-        )}
-      >
-        <div className="flex shrink-0 items-start justify-between gap-3">
-          <DialogTitle className="min-w-0 break-words text-sm">{position.current.alt}</DialogTitle>
-          <DialogClose asChild>
-            <Button type="button" variant="outline" className={controlSize}>
-              {t("common:close")}
-            </Button>
-          </DialogClose>
-        </div>
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <ImageCanvas
-            src={position.current.url}
-            alt={position.current.alt}
-            actualSize={actualSize}
-            onSwipe={actualSize ? undefined : go}
-          />
-          {gallery && <GalleryHandles items={position.items} index={position.index} onStep={go} />}
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <SizeButtons actualSize={actualSize} onChange={setActualSize} />
-          {gallery && <GalleryCounter items={position.items} index={position.index} />}
-        </div>
-      </DialogContent>
+      <QuestionImageViewerDialog
+        triggerRef={triggerRef}
+        position={position}
+        isMobile={isMobile}
+        actualSize={actualSize}
+        setActualSize={setActualSize}
+        onStep={go}
+      />
     </Dialog>
+  );
+}
+
+function QuestionImageViewerDialog({
+  triggerRef,
+  position,
+  isMobile,
+  actualSize,
+  setActualSize,
+  onStep,
+}: {
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  position: ReturnType<typeof useGalleryPosition>;
+  isMobile: boolean;
+  actualSize: boolean;
+  setActualSize: (value: boolean) => void;
+  onStep: (direction: 1 | -1) => void;
+}) {
+  const { t } = useTranslation();
+  const gallery = position.items.length > 1 && position.index >= 0;
+  return (
+    <DialogContent
+      showCloseButton={false}
+      enterConfirms={false}
+      aria-describedby={undefined}
+      onEscapeKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key] as 1 | -1 | undefined;
+        const scrolling =
+          actualSize && event.target instanceof HTMLElement && event.target.dataset.canvas;
+        if (step && !scrolling) {
+          event.preventDefault();
+          onStep(step);
+        }
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        (position.items[position.index]?.trigger.current ?? triggerRef.current)?.focus();
+      }}
+      overlayClassName="data-open:animate-none data-closed:animate-none"
+      className={cn(
+        "flex flex-col gap-3 overflow-hidden data-open:animate-none data-closed:animate-none",
+        isMobile
+          ? "h-dvh w-screen max-w-none rounded-none border-0 sm:max-w-none pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+          : "h-[min(85dvh,900px)] w-[min(92vw,1200px)] max-w-none sm:max-w-none",
+      )}
+    >
+      <div
+        className="flex shrink-0 items-center justify-between gap-2"
+        data-testid={isMobile ? "mobile-image-toolbar" : undefined}
+      >
+        <DialogTitle className={cn("min-w-0 break-words text-sm", isMobile && "sr-only")}>
+          {position.current.alt}
+        </DialogTitle>
+        {isMobile && <SizeButtons actualSize={actualSize} onChange={setActualSize} />}
+        <DialogClose asChild>
+          <Button
+            type="button"
+            variant="outline"
+            className={cn(controlSize, "shrink-0")}
+            aria-label={t("common:close")}
+          >
+            {t("common:close")}
+          </Button>
+        </DialogClose>
+      </div>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <ImageCanvas
+          src={position.current.url}
+          alt={position.current.alt}
+          actualSize={actualSize}
+          onSwipe={actualSize ? undefined : onStep}
+        />
+        {gallery && (
+          <GalleryHandles items={position.items} index={position.index} onStep={onStep} />
+        )}
+      </div>
+      <div
+        className="flex shrink-0 items-center gap-2"
+        data-testid={isMobile ? "mobile-image-caption" : "desktop-image-size-controls"}
+      >
+        {isMobile ? (
+          <span className="min-w-0 truncate text-xs text-muted-foreground" aria-hidden>
+            {position.current.alt}
+          </span>
+        ) : (
+          <SizeButtons actualSize={actualSize} onChange={setActualSize} />
+        )}
+        {gallery && <GalleryCounter items={position.items} index={position.index} />}
+      </div>
+    </DialogContent>
   );
 }
 

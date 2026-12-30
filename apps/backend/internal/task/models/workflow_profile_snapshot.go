@@ -25,8 +25,16 @@ const (
 // does not target another session. An empty ProfileID inherits the captured
 // workflow default.
 type WorkflowProfileSnapshotStep struct {
-	StepID    string `json:"step_id"`
-	ProfileID string `json:"profile_id"`
+	StepID     string                        `json:"step_id"`
+	ProfileID  string                        `json:"profile_id"`
+	AgentRules []WorkflowProfileSnapshotRule `json:"agent_rules,omitempty"`
+}
+
+// WorkflowProfileSnapshotRule records the profile the step uses for tasks whose
+// initial agent belongs to one family.
+type WorkflowProfileSnapshotRule struct {
+	InitialAgentName string `json:"initial_agent_name"`
+	ProfileID        string `json:"profile_id"`
 }
 
 // WorkflowProfileSnapshot is the task-owned record of the workflow profiles
@@ -50,6 +58,21 @@ func (s *WorkflowProfileSnapshot) StepProfile(stepID string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// StepRules returns the agent rules recorded for a step. The boolean reports
+// whether the step was recorded at all, so a step pinned without rules stays
+// distinguishable from a step added after capture.
+func (s *WorkflowProfileSnapshot) StepRules(stepID string) ([]WorkflowProfileSnapshotRule, bool) {
+	if s == nil {
+		return nil, false
+	}
+	for _, step := range s.Steps {
+		if step.StepID == stepID {
+			return step.AgentRules, true
+		}
+	}
+	return nil, false
 }
 
 // OwnStepProfile returns the step's own profile under this record: the recorded

@@ -109,3 +109,50 @@ func TestTransferTaskBetweenKanbanTemplateCopies(t *testing.T) {
 		t.Fatalf("TransferTask between Kanban copies: %v", err)
 	}
 }
+
+func TestAgentRuleTaskTransferFirstStep(t *testing.T) {
+	for _, first := range []string{"step-source-work", "step-source-blocked"} {
+		t.Run(first, func(t *testing.T) { checkTransferFirstStep(t, first) })
+	}
+}
+func checkTransferFirstStep(t *testing.T, first string) {
+	repo, task := seedTaskTransferFixture(t)
+	ctx := t.Context()
+	initial := models.WorkflowInitialAgent{AgentName: "codex", WorkflowStepID: first}
+	if err := repo.SetTaskMetadataKey(ctx, task.ID, models.MetaKeyWorkflowInitialAgent, initial); err != nil {
+		t.Fatal(err)
+	}
+	task, err := repo.GetTask(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := repo.TransferTask(ctx, taskTransferCommand(task))
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err := repo.GetTask(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := models.LoadWorkflowInitialAgent(updated.Metadata)
+	initial.WorkflowStepID = receipt.DestinationStepID
+	if first == "step-source-blocked" {
+		initial.WorkflowStepID = "step-destination-blocked"
+	}
+	if got != initial {
+		t.Fatalf("got %+v want %+v", got, initial)
+	}
+}
+
+func TestAgentRuleTaskTransferProfileAdmission(t *testing.T) {
+	for _, workspace := range []string{"", "ws-source"} {
+		repo, task := seedTaskTransferFixture(t)
+		mustExecTransferTest(t, repo, `CREATE TABLE agent_profiles (id TEXT PRIMARY KEY,workspace_id TEXT,role TEXT,deleted_at TIMESTAMP,enabled INTEGER,status TEXT)`)
+		mustExecTransferTest(t, repo, `INSERT INTO agent_profiles(id,workspace_id) VALUES('reviewer',?)`, workspace)
+		mustExecTransferTest(t, repo, `UPDATE workflow_steps SET events=? WHERE name='Work'`, `{"on_enter":[{"type":"select_agent_profile","config":{"rules":[{"initial_agent_name":"codex","agent_profile_id":"reviewer"}]}}]}`)
+		_, err := repo.TransferTask(t.Context(), taskTransferCommand(task))
+		if (err == nil) != (workspace == "") {
+			t.Fatalf("workspace %q: %v", workspace, err)
+		}
+	}
+}

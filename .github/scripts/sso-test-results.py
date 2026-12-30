@@ -483,6 +483,7 @@ UNIT_GRANT_TESTS = {
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/background_command_default",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/background_source_provenance_backfill",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/changed_historical_data",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/local_upgrade_backup_receipt",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/access-result",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/control-difference",
@@ -502,6 +503,8 @@ UNIT_GRANT_TESTS = {
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/auth-marker-value",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/control-difference",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/environment_setup_tables_are_allowed_only_as_a_complete_empty_set",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/new_full-startup_table_is_allowed_only_when_empty",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/existing-row-changed",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/foreign-key",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/missing-audit-index",
@@ -1004,6 +1007,8 @@ def access_ui_required_tests() -> frozenset[str]:
 UPGRADE_NEGATIVE_ORDER05_COMPARATOR = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05"
 UPGRADE_NEGATIVE_ORDER05_CASES = (
     "valid",
+    "environment-setup-additions",
+    "new_full-startup_table_is_allowed_only_when_empty",
     "missing-coverage-column",
     "wrong-type",
     "wrong-nullability",

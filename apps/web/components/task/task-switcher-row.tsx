@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, type ReactNode } from "react";
+import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { StepDef, TaskLinkHandler, TaskSwitcherItem } from "./task-switcher-types";
 import { TaskFlagIndicator } from "./task-flag-indicator";
 import { useOpenTaskFlag } from "./task-flag-editor-provider";
@@ -157,6 +157,26 @@ function useTaskRowUnreadDot(
   });
 }
 
+function selectTaskFromRow(
+  event: MouseEvent | KeyboardEvent,
+  taskId: string,
+  isArchived: boolean,
+  selectedTaskIds: Set<string> | undefined,
+  handlers: Pick<SelectedTaskRowProps, "onSelectTask" | "onToggleSelectTask" | "onSelectTaskRange">,
+) {
+  dispatchSidebarRowClick(
+    event,
+    taskId,
+    !isArchived && (selectedTaskIds?.size ?? 0) > 0,
+    {
+      onSelectTask: handlers.onSelectTask,
+      onToggleSelectTask: archiveAware(handlers.onToggleSelectTask, isArchived),
+      onSelectTaskRange: archiveAware(handlers.onSelectTaskRange, isArchived),
+    },
+    isArchived,
+  );
+}
+
 function isOnLastWorkflowStep(
   { workflowId, workflowStepId }: TaskRowItemProps["task"],
   stepsByWorkflowId: TaskRowItemProps["stepsByWorkflowId"],
@@ -199,18 +219,12 @@ function TaskRowItem({
     <TaskItem
       flag={flag}
       isMultiSelected={!isArchived && (selectedTaskIds?.has(task.id) ?? false)}
-      onSelect={(e) =>
-        dispatchSidebarRowClick(
-          e,
-          task.id,
-          !isArchived && (selectedTaskIds?.size ?? 0) > 0,
-          {
-            onSelectTask,
-            onToggleSelectTask: archiveAware(onToggleSelectTask, isArchived),
-            onSelectTaskRange: archiveAware(onSelectTaskRange, isArchived),
-          },
-          isArchived,
-        )
+      onSelect={(event) =>
+        selectTaskFromRow(event, task.id, isArchived, selectedTaskIds, {
+          onSelectTask,
+          onToggleSelectTask,
+          onSelectTaskRange,
+        })
       }
       title={task.title}
       autopilot={task.autopilot}
@@ -231,6 +245,7 @@ function TaskRowItem({
       remoteExecutorName={task.remoteExecutorName}
       taskId={task.id}
       workflowStepId={task.workflowStepId}
+      workflowStepTitle={task.workflowStepTitle}
       automaticColor={task.automaticColor}
       primarySessionId={task.primarySessionId ?? null}
       hasPendingClarification={task.hasPendingClarification}

@@ -5,6 +5,7 @@ export type AuthorExclusionWarningCode =
   | "single_provider"
   | "agent_single_provider"
   | "agent_bound_profile"
+  | "agent_rule_profile_unmatched"
   | "check_failed";
 
 export type AuthorExclusionWarning = {

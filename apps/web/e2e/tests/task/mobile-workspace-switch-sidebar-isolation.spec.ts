@@ -1,3 +1,4 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
 import { test, expect } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { waitForFiniteAnimations } from "../../helpers/animations";
@@ -60,7 +61,7 @@ test("mobile creates in the selected workspace after leaving an open task", asyn
   await testPage.getByTestId("mobile-repository-done").tap();
   await dialog.getByTestId("task-title-input").fill(createdTitle);
   await dialog.getByTestId("task-description-input").fill("Created after changing workspace");
-  const createOnly = dialog.getByRole("button", { name: "Create only" });
+  const createOnly = await phoneTaskCreationAction(dialog);
   await expect(createOnly).toBeEnabled();
 
   const createdResponse = testPage.waitForResponse(

@@ -18,7 +18,6 @@ import (
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/remoteauth"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
-	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 )
 
 const (
@@ -46,40 +45,20 @@ type agentctlFileUploader struct {
 }
 
 // run executes command and returns its output. agentctl forgets a process once it
-// exits, so the command reports its exit status after a marker and idles until
-// its output has been read and it is stopped.
+// exits, so the shared command helper reports the exit status after a marker
+// and idles until its output has been read and it is stopped.
 func (u agentctlFileUploader) run(ctx context.Context, command string, env map[string]string) ([]byte, error) {
-	process, err := u.client.StartProcess(ctx, agentctl.StartProcessRequest{
+	output, err := runAgentctlCommand(ctx, agentctlCommandRequest{
+		Client:    u.client,
 		SessionID: u.sessionID,
-		Kind:      agentctltypes.ProcessKindCustom,
-		Command:   "(\n" + command + "\n); printf '\\n" + agentctlExitMarker + "%s\\n' \"$?\"; exec sleep 60",
+		Command:   command,
 		Env:       env,
+		Timeout:   agentctlFileTimeout,
 	})
-	if err != nil {
-		return nil, err
+	if errors.Is(err, errAgentctlCommandTimedOut) {
+		return output, errors.New("agentctl command timed out")
 	}
-	processID := process.ID
-	defer func() { _ = u.client.StopProcess(context.WithoutCancel(ctx), processID) }()
-	deadline := time.Now().Add(agentctlFileTimeout)
-	for {
-		if output, exitCode, done := agentctlCommandResult(process); done {
-			if exitCode != 0 {
-				return output, &agentctlProcessError{status: agentctltypes.ProcessStatusExited, exitCode: &exitCode}
-			}
-			return output, nil
-		}
-		if !time.Now().Before(deadline) {
-			return nil, errors.New("agentctl command timed out")
-		}
-		select {
-		case <-ctx.Done():
-			return nil, context.Cause(ctx)
-		case <-time.After(100 * time.Millisecond):
-		}
-		if process, err = u.client.GetProcess(ctx, processID, true); err != nil {
-			return nil, err
-		}
-	}
+	return output, err
 }
 
 // agentctlCommandResult reports the output and exit status once the command has

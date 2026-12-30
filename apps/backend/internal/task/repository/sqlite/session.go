@@ -965,7 +965,7 @@ func (r *Repository) bindReadySharedGroupEnvironment(
 	       COALESCE(e.task_id, ''), COALESCE(e.executor_type, ''), COALESCE(e.executor_id, ''),
 	       COALESCE(e.executor_profile_id, ''), COALESCE(e.container_id, ''),
 	       COALESCE(e.container_bootstrap_nonce_secret_id, ''),
-	       COALESCE(e.container_control_auth_token_secret_id, ''), COALESCE(e.sandbox_id, '')
+	       COALESCE(e.container_control_auth_token_secret_id, ''), COALESCE(e.sprites_token_secret_id, ''), COALESCE(e.sandbox_id, '')
 		FROM task_workspace_groups g
 		JOIN task_workspace_group_members m
 		  ON m.workspace_group_id = g.id AND m.task_id = ? AND m.released_at IS NULL
@@ -975,7 +975,7 @@ func (r *Repository) bindReadySharedGroupEnvironment(
 		&environmentID, &status, &materializationSessionID, &claimUpdatedAt, &ownerID,
 		&environment.ExecutorType, &environment.ExecutorID, &environment.ExecutorProfileID,
 		&environment.ContainerID, &environment.ContainerBootstrapNonceSecretID,
-		&environment.ContainerControlAuthTokenSecretID, &environment.SandboxID,
+		&environment.ContainerControlAuthTokenSecretID, &environment.SpritesTokenSecretID, &environment.SandboxID,
 	)
 	if errors.Is(err, sql.ErrNoRows) || environmentID == "" {
 		return fmt.Errorf("%w: shared workspace group is unavailable", models.ErrWorkspaceReuseUnsafe)
@@ -1087,6 +1087,7 @@ type canonicalTaskWorkspace struct {
 	ContainerID                       string
 	ContainerBootstrapNonceSecretID   string
 	ContainerControlAuthTokenSecretID string
+	SpritesTokenSecretID              string
 	SandboxID                         string
 	Status                            string
 	MaterializerID                    string
@@ -1099,6 +1100,7 @@ func (workspace *canonicalTaskWorkspace) effectiveExecutorType() (models.Executo
 		ExecutorProfileID: workspace.ExecutorProfileID, ContainerID: workspace.ContainerID,
 		ContainerBootstrapNonceSecretID:   workspace.ContainerBootstrapNonceSecretID,
 		ContainerControlAuthTokenSecretID: workspace.ContainerControlAuthTokenSecretID,
+		SpritesTokenSecretID:              workspace.SpritesTokenSecretID,
 		SandboxID:                         workspace.SandboxID,
 	}).EffectiveExecutorType()
 }
@@ -1112,13 +1114,13 @@ func (r *Repository) loadCanonicalTaskWorkspaceForSessionTx(
 	err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT id, executor_type, executor_id, executor_profile_id,
 			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''),
-			COALESCE(container_control_auth_token_secret_id, ''), sandbox_id,
+			COALESCE(container_control_auth_token_secret_id, ''), COALESCE(sprites_token_secret_id, ''), sandbox_id,
 			status, COALESCE(materialization_session_id, ''), updated_at
 		FROM task_environments WHERE task_id = ? AND retired_at IS NULL
 	`), taskID).Scan(
 		&workspace.ID, &workspace.ExecutorType, &workspace.ExecutorID, &workspace.ExecutorProfileID,
 		&workspace.ContainerID, &workspace.ContainerBootstrapNonceSecretID,
-		&workspace.ContainerControlAuthTokenSecretID, &workspace.SandboxID,
+		&workspace.ContainerControlAuthTokenSecretID, &workspace.SpritesTokenSecretID, &workspace.SandboxID,
 		&workspace.Status, &workspace.MaterializerID, &workspace.ClaimUpdatedAt,
 	)
 	if err != nil {
@@ -1130,13 +1132,13 @@ func (r *Repository) loadCanonicalTaskWorkspaceForSessionTx(
 	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT executor_type, executor_id, executor_profile_id,
 			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''),
-			COALESCE(container_control_auth_token_secret_id, ''), sandbox_id,
+			COALESCE(container_control_auth_token_secret_id, ''), COALESCE(sprites_token_secret_id, ''), sandbox_id,
 			status, COALESCE(materialization_session_id, ''), updated_at
 		FROM task_environments WHERE id = ? AND retired_at IS NULL
 	`), workspace.ID).Scan(
 		&workspace.ExecutorType, &workspace.ExecutorID, &workspace.ExecutorProfileID,
 		&workspace.ContainerID, &workspace.ContainerBootstrapNonceSecretID,
-		&workspace.ContainerControlAuthTokenSecretID, &workspace.SandboxID,
+		&workspace.ContainerControlAuthTokenSecretID, &workspace.SpritesTokenSecretID, &workspace.SandboxID,
 		&workspace.Status, &workspace.MaterializerID, &workspace.ClaimUpdatedAt,
 	); err != nil {
 		return nil, fmt.Errorf("reload canonical task workspace: %w", err)
@@ -1887,11 +1889,14 @@ func (r *Repository) prepareWorkflowInitialSessionTx(ctx context.Context, tx *sq
 			session.Metadata = make(map[string]interface{})
 		}
 		session.Metadata[models.SessionMetaKeyOrigin] = models.SessionOriginTaskInitial
-		_, err := r.setTaskMetadataKeyIfAbsentWithoutTimestampWithExecutor(ctx, tx, session.TaskID, models.MetaKeyWorkflowInitialSession, models.WorkflowInitialSessionSnapshot{
+		created, err := r.setTaskMetadataKeyIfAbsentWithoutTimestampWithExecutor(ctx, tx, session.TaskID, models.MetaKeyWorkflowInitialSession, models.WorkflowInitialSessionSnapshot{
 			SessionID:      session.ID,
 			AgentProfileID: session.AgentProfileID,
 		})
-		return err
+		if err != nil || !created {
+			return err
+		}
+		return r.awaitWorkflowInitialAgentTx(ctx, tx, session.TaskID)
 	}
 	if models.IsOriginalTaskSession(session.Metadata) {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
@@ -2124,6 +2129,9 @@ func (r *Repository) claimPromptableTaskSessionIfActive(
 		return models.PromptableTaskSessionClaim{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := r.lockSessionTaskTx(ctx, tx, id); err != nil {
+		return models.PromptableTaskSessionClaim{}, err
+	}
 
 	var state models.TaskSessionState
 	var active bool
@@ -2171,6 +2179,9 @@ func (r *Repository) claimPromptableTaskSessionIfActive(
 			return models.PromptableTaskSessionClaim{}, err
 		}
 		return claim, nil
+	}
+	if err := r.recordWorkflowInitialAgentTx(ctx, tx, id); err != nil {
+		return models.PromptableTaskSessionClaim{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return models.PromptableTaskSessionClaim{}, err
@@ -2451,10 +2462,8 @@ func (r *Repository) UpdateTaskSessionResumeStateIfCurrentAttempt(
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	if runtimeTx != nil {
-		if err := runtimeTx.Commit(); err != nil {
-			return false, time.Time{}, err
-		}
+	if err := r.commitSessionStateWrite(ctx, runtimeTx, sessionID, guardState, rows > 0); err != nil {
+		return false, time.Time{}, err
 	}
 	return rows == 1, now, nil
 }
@@ -3090,10 +3099,7 @@ func (r *Repository) UpdateTaskSessionState(ctx context.Context, id string, stat
 	if rows == 0 {
 		return fmt.Errorf("%w: agent session not found: %s", models.ErrTaskSessionNotFound, id)
 	}
-	if runtimeTx != nil {
-		return runtimeTx.Commit()
-	}
-	return nil
+	return r.commitSessionStateWrite(ctx, runtimeTx, id, status, rows > 0)
 }
 
 // UpdateTaskSessionStateIfCurrent transitions a session only when its state
@@ -3126,10 +3132,8 @@ func (r *Repository) UpdateTaskSessionStateIfCurrent(
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	if runtimeTx != nil {
-		if err := runtimeTx.Commit(); err != nil {
-			return false, time.Time{}, err
-		}
+	if err := r.commitSessionStateWrite(ctx, runtimeTx, id, status, rows > 0); err != nil {
+		return false, time.Time{}, err
 	}
 	return rows > 0, now, nil
 }
@@ -3169,10 +3173,8 @@ func (r *Repository) UpdateTaskSessionStateIfCurrentStartAttempt(
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	if runtimeTx != nil {
-		if err := runtimeTx.Commit(); err != nil {
-			return false, time.Time{}, err
-		}
+	if err := r.commitSessionStateWrite(ctx, runtimeTx, sessionID, status, rows > 0); err != nil {
+		return false, time.Time{}, err
 	}
 	return rows == 1, now, nil
 }
@@ -3205,10 +3207,8 @@ func (r *Repository) UpdateTaskSessionStateIfCurrentIdentity(
 	if err != nil {
 		return false, time.Time{}, err
 	}
-	if runtimeTx != nil {
-		if err := runtimeTx.Commit(); err != nil {
-			return false, time.Time{}, err
-		}
+	if err := r.commitSessionStateWrite(ctx, runtimeTx, id, status, rows > 0); err != nil {
+		return false, time.Time{}, err
 	}
 	return rows > 0, now, nil
 }
@@ -4897,6 +4897,13 @@ func (r *Repository) GetTaskSessionWorkspacePathsByTaskEnvironment(ctx context.C
 	return paths, nil
 }
 
+// HasWorkingTaskSession reports whether any session is starting or running.
+func (r *Repository) HasWorkingTaskSession(ctx context.Context) (bool, error) {
+	var exists bool
+	err := r.ro.GetContext(ctx, &exists, `SELECT EXISTS (SELECT 1 FROM task_sessions WHERE state IN ('STARTING', 'RUNNING'))`)
+	return exists, err
+}
+
 // ListActiveTaskSessions returns all active agent sessions across all tasks
 func (r *Repository) ListActiveTaskSessions(ctx context.Context) ([]*models.TaskSession, error) {
 	ctx, span := tracing.Tracer("kandev-db").Start(ctx, "db.ListActiveTaskSessions")
@@ -5682,6 +5689,30 @@ func scanEnvRepoRow(scanner rowScanner) (*models.TaskEnvironmentRepo, error) {
 // one helper.
 type rowScanner interface {
 	Scan(dest ...interface{}) error
+}
+
+// ListSessionWatchWorktrees returns ordered branch information for PR watches.
+func (r *Repository) ListSessionWatchWorktrees(ctx context.Context, sessionID string) ([]models.SessionWatchWorktree, error) {
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
+		SELECT ter.repository_id, COALESCE(ter.worktree_branch, '')
+		FROM task_environment_repos ter
+		INNER JOIN task_sessions ts ON ts.task_environment_id = ter.task_environment_id
+		WHERE ts.id = ? AND ter.deleted_at IS NULL AND ter.status = 'active'
+		ORDER BY ter.position ASC, ter.created_at ASC
+	`), sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var result []models.SessionWatchWorktree
+	for rows.Next() {
+		var row models.SessionWatchWorktree
+		if err := rows.Scan(&row.RepositoryID, &row.WorktreeBranch); err != nil {
+			return nil, err
+		}
+		result = append(result, row)
+	}
+	return result, rows.Err()
 }
 
 // ListTaskSessionWorktrees returns the active environment-repository rows of

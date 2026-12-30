@@ -88,14 +88,13 @@ test.describe("Workflow agent profile", () => {
     ).not.toBe(agentProfile.id);
     await page.saveChanges();
 
-    // Reload and verify - the step should now show the agent profile icon (IconUserCog)
+    // Reload and verify that the step card names the profile
     await page.goto(seedData.workspaceId);
     const reloadedCard = await page.findWorkflowCard("E2E Workflow");
     await expect(reloadedCard).toBeVisible();
 
-    // The step node should have a UserCog icon indicating a custom agent profile
     const reloadedStepNode = page.stepNodeByName(reloadedCard, firstStepName!);
-    await expect(reloadedStepNode.locator(".tabler-icon-user-cog")).toBeVisible();
+    await expect(reloadedStepNode).toContainText(agentProfile.name);
   });
 
   test("task creation dialog locks agent selector when workflow has agent profile", async ({

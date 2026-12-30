@@ -2,12 +2,46 @@ package deliveryretention
 
 import "github.com/kandev/kandev/internal/task/models"
 
+// Batches alternate between the payload and receipt sources, so each source had a
+// turn after this many batches.
+const discoverySources = 2
+
 type discoveryProgress struct {
 	initialized bool
-	high        models.AgentDeliveryRetentionDiscovery
+	// productive reports a removal in the current receipt sweep.
+	productive bool
+	// empty counts consecutive batches that neither removed nor discovered data.
+	empty int
+	high  models.AgentDeliveryRetentionDiscovery
 }
 
-func (p *discoveryProgress) advance(before, after models.AgentDeliveryRetentionDiscovery) bool {
+// advance reports whether another batch can find new work. Each stream gives up
+// one share per receipt sweep, so a productive sweep starts another. Payload
+// pages that hold only protected rows end the phase only when the receipt source
+// is empty too.
+func (p *discoveryProgress) advance(result models.AgentDeliveryRetentionBatchResult) bool {
+	before, after := result.DiscoveryBefore, result.DiscoveryAfter
+	moved := p.moveForward(before, after)
+	removed := result.EventRowsRetired+result.EventRowsRetained.Total()+result.EventPayloadsPruned+result.PromptPayloadsPruned > 0
+	p.productive = p.productive || removed
+	wrapped := before.ReceiptStreamID != "" && after.ReceiptStreamID == ""
+	switch {
+	case wrapped && p.productive:
+		p.productive = false
+		p.high.ReceiptStreamID, p.high.ReceiptSequence = "", 0
+		p.empty = 0
+		return true
+	case moved || removed:
+		p.empty = 0
+		return moved
+	case before == after && result.Candidates == 0:
+		return false
+	}
+	p.empty++
+	return p.empty < discoverySources
+}
+
+func (p *discoveryProgress) moveForward(before, after models.AgentDeliveryRetentionDiscovery) bool {
 	if !p.initialized {
 		p.high = before
 		p.initialized = true

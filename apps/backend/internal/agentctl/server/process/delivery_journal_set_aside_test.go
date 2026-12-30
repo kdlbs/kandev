@@ -35,6 +35,7 @@ func TestJournalSetAsideOnInstanceStart(t *testing.T) {
 
 	recovered := start(&existing, "rec-1")
 	require.True(t, recovered.DeliveryCapability().Durable)
+	require.False(t, recovered.journalReclaim.reopened, "a replacement is a fresh journal")
 	preserved, err := os.ReadFile(path + ".unreadable-rec-1")
 	require.NoError(t, err)
 	require.Equal(t, "damaged", string(preserved))

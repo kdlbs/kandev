@@ -15,13 +15,10 @@ import {
   waitForUserContinueMessages,
 } from "../../helpers/acp-prompt-error-continuity";
 import { SessionPage } from "../../pages/session-page";
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 
 test.setTimeout(300_000);
 test.use({ trace: "retain-on-failure" });
-
-async function openTaskSwitcher(page: Page) {
-  await page.getByRole("button", { name: /^Open task switcher:/ }).tap();
-}
 
 function visibleTaskRow(page: Page, title: string) {
   return page
@@ -31,7 +28,7 @@ function visibleTaskRow(page: Page, title: string) {
 }
 
 async function expectMobileBadge(page: Page, title: string, visible: boolean) {
-  await openTaskSwitcher(page);
+  await openPhoneTaskSwitcher(page);
   const row = visibleTaskRow(page, title);
   await expect(row).toBeVisible();
   const icon = row.getByTestId("task-agent-error-icon");
@@ -138,7 +135,7 @@ test("phone: visible per-row task actions expose Dismiss turn error", async ({
     await session.waitForLoad();
     await waitForPromptError(apiClient, fixture.sessionId);
 
-    await openTaskSwitcher(testPage);
+    await openPhoneTaskSwitcher(testPage);
     const row = visibleTaskRow(testPage, fixture.taskTitle);
     await expect(row).toBeVisible();
     const trigger = row.locator("button.mobile-task-actions-button");

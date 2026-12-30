@@ -1,3 +1,4 @@
+import { openPhoneTaskContext, openPhoneTaskSwitcher } from "./phone-task-navigation";
 import { switchMobileTaskView } from "./mobile-task-views";
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
@@ -135,7 +136,7 @@ export async function expectConversationRouteAfterRemoval(
     .poll(async () => (await sessionReadState(api, primary.session_id)).cursor)
     .toBe(primaryTail);
   if (options.rememberPlan) {
-    await page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(page);
     await page.getByTestId(`mobile-session-row-${other.session_id}`).tap();
     await expect(viewer.activeChat()).toHaveAttribute("data-session-id", other.session_id);
     await switchMobileTaskView(page, "Plan");
@@ -196,7 +197,7 @@ export async function expectConversationRouteAfterRemoval(
     await expect
       .poll(() => taskUnreadSessionIds(api, seed.workspaceId, task.task_id))
       .toEqual([other.session_id]);
-    await page.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(page);
     const picker = page.getByRole("dialog");
     const row = picker.getByTestId("sidebar-task-item").filter({ hasText: "Owned removal choice" });
     await expect(row.getByRole("img", { name: TASK_UNREAD_DOT_LABEL })).toBeVisible();
@@ -338,7 +339,7 @@ async function selectConversationAcrossMove(
     );
     if (!destination) throw new Error("Missing workflow destination");
     if (phone) {
-      await page.getByTestId("mobile-task-picker-trigger").tap();
+      await openPhoneTaskSwitcher(page);
       await page
         .getByRole("dialog", { name: "Tasks", exact: true })
         .getByTestId("sidebar-task-item")

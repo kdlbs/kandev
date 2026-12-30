@@ -35,6 +35,7 @@ import { AutoScrollToggleButton } from "./auto-scroll-toggle-button";
 import { PRMergedBanner, PRClosedBanner } from "./pr-archive-banners";
 import { AutopilotChatChip, useTaskAutopilot } from "./task-autopilot-chat-chip";
 import { AgentGoalChip } from "./agent-goal-chip";
+import { WakeupHoldControl } from "./background-work/wakeup-hold";
 import { BackgroundWorkChip } from "./background-work/background-work-chip";
 import { shouldShowProceed } from "./types";
 import { getAgentGoal } from "@/lib/agent-goal";
@@ -225,8 +226,7 @@ function ChatStatusBarRightControls({
   return (
     <div
       data-testid="chat-status-bar-right-controls"
-      // Scroll controls come and go; on phones their own row below a notice keeps the transcript still.
-      className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 empty:hidden max-md:[*:has([data-terminal-notice])~&]:basis-full"
+      className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 empty:hidden"
     >
       {showThreadsLink && <OpenInThreadsButton taskId={taskId} sessionId={sessionId} />}
       {showAutoScrollControl && sessionId && <AutoScrollToggleButton sessionId={sessionId} />}
@@ -258,7 +258,7 @@ function ChatStatusBarRightControls({
   );
 }
 
-/** Phones lead with progression and share one wrapping row with status and utilities. */
+/** Keep workflow progression at the trailing edge of the wrapping action group. */
 function ChatStatusBarActions({
   children,
   taskId,
@@ -311,7 +311,17 @@ function ChatStatusBarActions({
       data-testid="chat-status-bar-actions"
       className="ml-auto flex w-full min-w-0 flex-wrap items-center gap-1.5 md:justify-end"
     >
-      {isMobile ? [proceed, status, controls] : [status, controls, proceed]}
+      {status}
+      <div
+        className={cn(
+          isMobile
+            ? "ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 empty:hidden [*:has([data-terminal-notice])~&]:basis-full"
+            : "contents",
+        )}
+      >
+        {controls}
+        {proceed}
+      </div>
     </div>
   );
 }
@@ -387,8 +397,6 @@ export function ChatStatusBar({
   const showAutoScrollControl = useAppStore(
     (state) => state.userSettings.showTranscriptAutoScrollControl,
   );
-  // Asked here rather than inside the button so the cluster still renders when
-  // the Threads jump is the only right-hand control this session qualifies for.
   const showThreadsLink = useIsDeckThread(taskId, sessionId);
   const canOpenTodosPanel = useCanOpenTodosPanel(sessionId);
   const activeGoal = useActiveAgentGoal(sessionId);
@@ -428,9 +436,9 @@ export function ChatStatusBar({
     hasGoal: !!activeGoal,
   });
   if (!renderStatusBar) return null;
-  // PRMergedBanner returns null internally when not applicable
   return (
     <div data-testid="chat-status-bar" className={chatStatusBarClassName(compactKeyboardDocked)}>
+      <BlockedSessionNotice sessionId={sessionId} active={detailActive} focus={onFocusComposer} />
       <ChatStatusBarActions
         taskId={taskId}
         rightControlProps={rightControlProps}
@@ -455,5 +463,26 @@ export function ChatStatusBar({
         {queueChip}
       </ChatStatusBarActions>
     </div>
+  );
+}
+
+function BlockedSessionNotice({
+  sessionId,
+  active,
+  focus,
+}: {
+  sessionId: string | null;
+  active: boolean;
+  focus?: () => void;
+}) {
+  if (!sessionId || !active) return null;
+  return (
+    <WakeupHoldControl
+      key={sessionId}
+      sessionId={sessionId}
+      hasRunningJobs={false}
+      surface="blocked"
+      onRequestComposerFocus={focus}
+    />
   );
 }

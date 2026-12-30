@@ -9,6 +9,7 @@ import (
 )
 
 type syncProfileBindings struct {
+	rules    map[int][]models.AgentRule
 	workflow string
 	steps    map[int]string
 	reviews  map[int]map[int]string
@@ -20,6 +21,7 @@ func (b *syncProfileBindings) applyStep(step *models.WorkflowStep, portable mode
 	if portable.AgentProfile != nil {
 		step.AgentProfileID = b.steps[portable.Position]
 	}
+	applyAgentRules(&step.Events, b.rules[portable.Position])
 	for index, id := range b.reviews[portable.Position] {
 		if step.Events.OnEnter[index].Config == nil {
 			step.Events.OnEnter[index].Config = make(map[string]interface{})
@@ -30,9 +32,14 @@ func (b *syncProfileBindings) applyStep(step *models.WorkflowStep, portable mode
 
 func (s *Service) preflightSyncProfiles(ctx context.Context, path string, wf *taskmodels.Workflow, pw models.WorkflowPortable) (*syncProfileBindings, string) {
 	if s.lookupProfile == nil {
+		for _, step := range pw.Steps {
+			if len(stepRules(step.Events, true)) > 0 {
+				return nil, fmt.Sprintf("%s: workflow %q step %q: profile lookup unavailable", path, pw.Name, step.Name)
+			}
+		}
 		return nil, ""
 	}
-	bound := &syncProfileBindings{steps: make(map[int]string), reviews: make(map[int]map[int]string)}
+	bound := &syncProfileBindings{rules: make(map[int][]models.AgentRule), steps: make(map[int]string), reviews: make(map[int]map[int]string)}
 	existing := make(map[string]*models.WorkflowStep)
 	if wf != nil {
 		steps, err := s.repo.ListStepsByWorkflow(ctx, wf.ID)
@@ -84,6 +91,12 @@ func (s *Service) preflightSyncStep(step models.StepPortable, old *models.Workfl
 		}
 		bound.steps[step.Position] = id
 	}
+	rules, warning := s.bindRules(step, old, true)
+	if warning != "" {
+		_, message := check(models.ProfileMatch{Reason: warning}, "agent rule")
+		return message
+	}
+	bound.rules[step.Position] = rules
 	used := make(map[int]bool)
 	for index, action := range step.Events.OnEnter {
 		if action.Type != models.OnEnterRunCodeReview {

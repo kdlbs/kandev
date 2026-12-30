@@ -861,7 +861,12 @@ func (s *Service) drainQueuedBeforeWorkflowTransition(
 // queued successors without inventing a turn or advancing workflow.
 func nativeAsyncIdleWaitingSession(session *models.TaskSession, data watcher.AgentEventData) bool {
 	return session != nil && session.State == models.TaskSessionStateWaitingForInput &&
-		data.NativeAsyncCompletion && data.TurnID == "" && data.PromptGeneration == 0 &&
+		data.TurnID == "" && isNativeIdleBoundary(data)
+}
+
+// isNativeIdleBoundary identifies a successful native async idle terminal.
+func isNativeIdleBoundary(data watcher.AgentEventData) bool {
+	return data.NativeAsyncCompletion && data.PromptGeneration == 0 &&
 		data.DeliverySubmissionID == "" && data.DeliveryStreamID != "" && data.DeliverySequence > 0 &&
 		(data.DeliveryOutcome == "" || data.DeliveryOutcome == string(models.DeliverySubmissionCompleted))
 }
@@ -941,6 +946,9 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			zap.String("agent_execution_id", data.AgentExecutionID))
 		return
 	}
+	// Before any early return: this may be the only ready event the provider
+	// sends for a message that the in-flight dispatch is about to requeue.
+	s.noteIdleDuringQueuedDispatch(ctx, data)
 
 	session, err := s.repo.GetTaskSession(ctx, data.SessionID)
 	if err != nil {
@@ -1846,6 +1854,10 @@ func (s *Service) executeQueuedPassthroughMessageWithReservation(
 			return
 		}
 	}
+	if isAgentSubscriptionQueueMessage(queuedMsg) &&
+		!s.guardAgentSubscriptionDispatch(ctx, identity, queuedMsg) {
+		return
+	}
 	turnReservation, refusal := s.admitQueuedPassthroughTurn(ctx, identity)
 	if refusal != nil {
 		state.dispatchErr = refusal
@@ -2082,6 +2094,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 	promptCtx = admittedCtx
 	defer func() {
 		s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
+		s.consumeIdleDuringDispatch(reservedSessionID, reservation, allowFollowupDrain)
 		if allowFollowupDrain {
 			s.drainQueuedDispatchIfPending(promptCtx, reservedSessionID)
 		}
@@ -2180,6 +2193,19 @@ func (s *Service) executeQueuedMessageWithReservation(
 			)
 		}
 		return
+	}
+	if isAgentSubscriptionQueueMessage(queuedMsg) {
+		identity := messagequeue.QueueSessionIdentity{}
+		if reservation != nil {
+			identity = reservation.identity
+		} else if s.messageQueue != nil {
+			identity, _ = s.messageQueue.ResolveSessionIdentity(
+				promptCtx, queuedMsg.TaskID, queuedMsg.SessionID,
+			)
+		}
+		if !s.guardAgentSubscriptionDispatch(promptCtx, identity, queuedMsg) {
+			return
+		}
 	}
 	workflowEntry, entryErr := queuedWorkflowStartPromptEntry(queuedMsg)
 	if entryErr == nil {
@@ -2931,7 +2957,13 @@ func (s *Service) handleQueuedMessageExecutionError(
 	lifecyclePrompt, userMessageRecorded bool,
 	err error,
 ) {
-	s.logger.Error("failed to execute queued message",
+	// A provider that refused admission is busy, not broken: the message is
+	// requeued and delivered on the next ready event.
+	logFailure := s.logger.Error
+	if isPromptAdmissionDeferredError(err) {
+		logFailure = s.logger.Info
+	}
+	logFailure("failed to execute queued message",
 		zap.String("session_id", callerSessionID),
 		zap.String("task_id", queuedMsg.TaskID),
 		zap.String("queue_id", queuedMsg.ID),
@@ -3061,12 +3093,30 @@ func (s *Service) discardLifecycleReservationForReplacedSession(
 		!queuedMsg.IsReservedDelivery() || identity.SessionIncarnationID == "" {
 		return
 	}
-	if err := s.messageQueue.DiscardLifecycleReservation(ctx, identity, queuedMsg); err != nil {
+	var preserveErr error
+	discardErr := s.messageQueue.WithSessionAdmission(ctx, identity.SessionID, func(admittedCtx context.Context) error {
+		preserveErr = s.preserveAgentSubscriptionOccurrenceBeforeDiscard(
+			admittedCtx, queuedMsg, identity,
+		)
+		if preserveErr != nil {
+			return preserveErr
+		}
+		return s.messageQueue.DiscardLifecycleReservation(admittedCtx, identity, queuedMsg)
+	})
+	if preserveErr != nil {
+		s.logger.Error("failed to preserve subscription occurrence before discarding stale reservation",
+			zap.String("session_id", identity.SessionID),
+			zap.String("task_id", identity.TaskID),
+			zap.String("queue_id", queuedMsg.ID),
+			zap.Error(preserveErr))
+		return
+	}
+	if discardErr != nil {
 		s.logger.Error("failed to discard lifecycle reservation for replaced session",
 			zap.String("session_id", identity.SessionID),
 			zap.String("task_id", identity.TaskID),
 			zap.String("queue_id", queuedMsg.ID),
-			zap.Error(err))
+			zap.Error(discardErr))
 		return
 	}
 	s.publishQueueStatusEventForIdentity(ctx, identity)

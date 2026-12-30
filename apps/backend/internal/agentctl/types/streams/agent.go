@@ -344,6 +344,9 @@ type AgentEvent struct {
 	// process startup that produced this event. It is never accepted from the
 	// provider wire payload.
 	SessionSettingsSourceGeneration uint64 `json:"-"`
+	// ReplayPromptGeneration is set by lifecycle when it replays a held idle
+	// report: the report only applies while that generation is current.
+	ReplayPromptGeneration uint64 `json:"-"`
 
 	// SessionID is the current session identifier.
 	SessionID string `json:"session_id,omitempty"`

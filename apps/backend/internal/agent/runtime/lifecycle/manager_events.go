@@ -409,7 +409,16 @@ func (m *Manager) claimUnnumberedPromptCompletion(
 	initialPromptReservation uint64,
 ) (promptCompletionClaim, bool) {
 	execution.promptLifecycleMu.Lock()
+	if event.ReplayPromptGeneration != 0 && event.ReplayPromptGeneration != execution.promptGeneration {
+		execution.promptLifecycleMu.Unlock()
+		return promptCompletionClaim{}, false
+	}
 	if unnumberedPromptCompletionBlocked(execution, isError, initialPromptReservation) {
+		_ = m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
+			if current == execution {
+				m.rejectIdleReportLocked(current, event, isError)
+			}
+		})
 		execution.promptLifecycleMu.Unlock()
 		m.logger.Debug("ignoring unnumbered completion while a foreground prompt is pending",
 			zap.String("execution_id", execution.ID))
@@ -497,8 +506,11 @@ func (m *Manager) claimUnnumberedCompletionUnderStoreLock(
 	var claim promptCompletionClaim
 	completionAllowed := false
 	err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
-		if current != execution || isTerminalStatus(current.Status) ||
-			!unnumberedGenerationAllowsCompletion(current, isError) {
+		if current != execution || isTerminalStatus(current.Status) {
+			return
+		}
+		if !unnumberedGenerationAllowsCompletion(current, event, isError) {
+			m.rejectIdleReportLocked(current, event, isError)
 			return
 		}
 		if !current.generationZeroCompletionAllowed(event) {
@@ -527,8 +539,15 @@ func (m *Manager) claimUnnumberedCompletionUnderStoreLock(
 	return claim, completionAllowed, err
 }
 
-func unnumberedGenerationAllowsCompletion(current *AgentExecution, isError bool) bool {
+func unnumberedGenerationAllowsCompletion(current *AgentExecution, event *agentctl.AgentEvent, isError bool) bool {
 	if current.promptGeneration == 0 || current.promptCompletionGeneration == current.promptGeneration {
+		return true
+	}
+	// The provider session is the source of truth: its idle report wins over a
+	// prompt it never acknowledged and that nothing is still sending.
+	if !isError && isNativeAsyncIdleCompletion(event) &&
+		current.dispatchedPromptGeneration != current.promptGeneration &&
+		current.promptHandoffGeneration != current.promptGeneration {
 		return true
 	}
 	return !isError && current.cancelEscalatedPromptGeneration.Load() == current.promptGeneration &&
@@ -2427,7 +2446,8 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		execution.observeGenerationZeroDeliverySequence(event)
 	}
 	if !event.SettledToolUpdate && (event.PromptGeneration == 0 || (event.Type != toolStatusComplete && event.Type != toolStatusError)) {
-		if !historyOnlyWakeup {
+		// A replayed report was recorded when it first arrived.
+		if !historyOnlyWakeup && event.ReplayPromptGeneration == 0 {
 			m.recordActivity(execution, event)
 		}
 	}
@@ -2485,7 +2505,8 @@ func (m *Manager) acceptInitialPromptWorkIfObserved(
 }
 
 func isInitialPromptWorkEvidence(event agentctl.AgentEvent) bool {
-	if event.Recovered || event.SettledToolUpdate || streams.IsOpencodeScheduledTurnData(event.Data) {
+	if event.Recovered || event.SettledToolUpdate || event.ReplayPromptGeneration != 0 ||
+		streams.IsOpencodeScheduledTurnData(event.Data) {
 		return false
 	}
 	switch event.Type {

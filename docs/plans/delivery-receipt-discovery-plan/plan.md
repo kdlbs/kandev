@@ -88,7 +88,7 @@ sorts all matching receipts of a stream, which is slow for long streams.
 
 This changes only the join form and the sort key. The inbox-first form from the
 issue is slower than the current query when nothing can be retired. The
-[design](../../specs/platform/system-design/backend-agent-delivery-retention-throughput.md#replay-expiry-receipt-pre-filtering-and-read-only-idle-preflight)
+[design](../../specs/platform/system-design/backend-agent-delivery-retention-throughput.md#receipt-discovery-and-read-only-idle-preflight)
 records the rule.
 
 ## Tests

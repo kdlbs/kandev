@@ -5,6 +5,7 @@ import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
 import type { TaskSession } from "@/lib/types/http";
 import type { RunState, WorkloadRunObservation } from "@/lib/types/background-work";
+import { WakeupHoldControl } from "./wakeup-hold";
 import { BackgroundWorkChip } from "./background-work-chip";
 
 const HELD = "wakeup-hold-held";
@@ -49,6 +50,9 @@ async function setup() {
     <StateProvider>
       <CaptureStore />
       <input />
+      {detailActive && (
+        <WakeupHoldControl sessionId={sessionId} hasRunningJobs={false} surface="blocked" />
+      )}
       <BackgroundWorkChip
         sessionId={sessionId}
         detailActive={detailActive}

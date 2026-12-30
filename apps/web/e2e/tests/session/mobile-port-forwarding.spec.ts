@@ -132,7 +132,7 @@ test.describe("Port forwarding on mobile", () => {
     ports.setSession(sessions[0].id);
 
     await expect(session.portForwardButton).not.toBeVisible();
-    await session.mobileSessionMenu.tap();
+    await session.openPhoneTaskSwitcher();
     await expect(session.mobilePortForwardingToggle).toHaveCount(0);
     await testPage.getByRole("dialog", { name: "Tasks", exact: true }).press("Escape");
     await openPorts(session);

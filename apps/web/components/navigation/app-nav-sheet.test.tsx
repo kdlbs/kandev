@@ -300,9 +300,14 @@ describe("AppNavSheet navigation", () => {
   it("gives the fixed workspace picker top spacing above the navigation scroller", () => {
     render(<AppNavSheet />);
     fireEvent.click(screen.getByTestId(NAV_TRIGGER));
-    expect(
-      screen.getByTestId("mobile-navigation-workspace-section").classList.contains("pt-4"),
-    ).toBe(true);
+    const workspaceHeader = screen.getByTestId("mobile-navigation-workspace-section");
+    expect(workspaceHeader.classList.contains("items-center")).toBe(true);
+    expect(workspaceHeader.compareDocumentPosition(screen.getByRole("navigation"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const customize = screen.getByRole("button", { name: "Customize sidebar" });
+    expect(workspaceHeader.contains(customize)).toBe(true);
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
   });
 
   // @covers AC-UI-MOBILE-MENU-001.2

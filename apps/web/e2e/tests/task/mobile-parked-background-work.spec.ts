@@ -9,7 +9,7 @@
  * sets `hideSessionsDropdown`, and the desktop chat toolbar itself also hides it
  * below the `md` breakpoint. The session switcher row this AC describes is the
  * mobile picker sheet (components/task/mobile/mobile-sessions-section.tsx),
- * reached via `mobile-sessions-pill` — hence this spec lives in its own
+ * reached via `mobile-task-picker-trigger` — hence this spec lives in its own
  * `mobile-*.spec.ts` file so Playwright's `mobile-.*\.spec\.ts` project match
  * runs it under the Pixel 5 device profile (see e2e/playwright.config.ts).
  *
@@ -151,11 +151,11 @@ test.describe("mobile: parked on background work", () => {
     });
     await testPage.keyboard.press("Escape");
     const layout = testPage.locator("[data-testid='mobile-task-layout']:visible");
-    const pill = layout.getByTestId("mobile-sessions-pill");
-    await expect(pill).toBeVisible({ timeout: 30_000 });
-    await pill.tap();
+    const contextTrigger = layout.getByTestId("mobile-task-picker-trigger");
+    await expect(contextTrigger).toBeVisible({ timeout: 30_000 });
+    await contextTrigger.tap();
 
-    const sheet = testPage.getByRole("dialog", { name: "Sessions" });
+    const sheet = testPage.getByTestId("mobile-task-context-drawer");
     await expect(sheet).toBeVisible({ timeout: 5_000 });
     const row = sheet.getByTestId(`mobile-session-row-${sessionId}`);
     await expect(row).toBeVisible({ timeout: 10_000 });
@@ -176,10 +176,10 @@ test.describe("mobile: parked on background work", () => {
     const refreshedSession = new SessionPage(testPage);
     await refreshedSession.waitForLoad();
     const refreshedLayout = testPage.locator("[data-testid='mobile-task-layout']:visible");
-    const refreshedPill = refreshedLayout.getByTestId("mobile-sessions-pill");
-    await expect(refreshedPill).toBeVisible({ timeout: 30_000 });
-    await refreshedPill.tap();
-    const refreshedSheet = testPage.getByRole("dialog", { name: "Sessions" });
+    const refreshedContextTrigger = refreshedLayout.getByTestId("mobile-task-picker-trigger");
+    await expect(refreshedContextTrigger).toBeVisible({ timeout: 30_000 });
+    await refreshedContextTrigger.tap();
+    const refreshedSheet = testPage.getByTestId("mobile-task-context-drawer");
     await expect(refreshedSheet).toBeVisible({ timeout: 5_000 });
     const refreshedRow = refreshedSheet.getByTestId(`mobile-session-row-${sessionId}`);
     await expect(refreshedRow.locator(".tabler-icon-message-question")).toBeVisible({

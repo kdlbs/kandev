@@ -268,6 +268,8 @@ export type WorkflowAgentOverrideBinding = {
   step_id: string;
   source_profile_id: string;
   replacement_profile_id: string;
+  /** Set when the agent was picked in a move; absent for a creation-time replacement. */
+  chosen?: boolean;
 };
 
 export type WorkflowAgentOverrides = {
@@ -275,9 +277,15 @@ export type WorkflowAgentOverrides = {
   steps: WorkflowAgentOverrideBinding[];
 };
 
+export type WorkflowProfileSnapshotRule = {
+  initial_agent_name: string;
+  profile_id: string;
+};
+
 export type WorkflowProfileSnapshotStep = {
   step_id: string;
   profile_id: string;
+  agent_rules?: WorkflowProfileSnapshotRule[];
 };
 
 export type WorkflowProfileSnapshot = {

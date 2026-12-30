@@ -288,9 +288,19 @@ func newGitHubCredentialBrokerClientForInput(
 	if err := json.Unmarshal([]byte(rawScopes), &scopes); err != nil {
 		return nil, fmt.Errorf("GitHub credential scopes are invalid: %w", err)
 	}
+	var account *githubBrokerResolveRequest
 	for _, scope := range scopes {
+		if scope.AccountScope {
+			account = &scope
+			continue
+		}
 		request, err := gitCredentialRequestForInput(input, scope)
 		if err == nil {
+			return newGitHubCredentialBrokerClientForRequest(getenv, httpClient, request)
+		}
+	}
+	if account != nil && !namesAttachedRepository(input, scopes) {
+		if request, err := gitCredentialRequestForInput(input, *account); err == nil {
 			return newGitHubCredentialBrokerClientForRequest(getenv, httpClient, request)
 		}
 	}
@@ -307,7 +317,7 @@ func newGitHubCredentialBrokerClientForRequest(
 		"broker URL": endpoint, "lease": request.Lease, "task": request.TaskID,
 		"session": request.SessionID, "host": request.Host,
 	}
-	if !request.ScratchCLI {
+	if !request.ScratchCLI && !request.AccountScope {
 		required["repository"], required["owner"], required["repo"] = request.RepositoryID, request.Owner, request.Repo
 	}
 	for name, value := range required {
@@ -352,6 +362,9 @@ func gitCredentialRequestForInput(input map[string]string, scope githubBrokerRes
 	if scope.ScratchCLI {
 		return githubBrokerResolveRequest{}, fmt.Errorf("CLI credentials cannot be used for Git")
 	}
+	if scope.AccountScope {
+		return accountCredentialRequestForInput(input, scope)
+	}
 	protocol := strings.ToLower(strings.TrimSpace(input["protocol"]))
 	scopeProtocol := strings.ToLower(strings.TrimSpace(scope.Protocol))
 	if scopeProtocol == "" {
@@ -395,6 +408,43 @@ func gitCredentialRequestForInput(input map[string]string, scope githubBrokerRes
 	scope.Host = scopeHost
 	scope.Protocol = protocol
 	return scope, nil
+}
+
+// accountCredentialRequestForInput admits any repository on the account host.
+// The redemption names no repository, so the request carries none.
+func accountCredentialRequestForInput(input map[string]string, account githubBrokerResolveRequest) (githubBrokerResolveRequest, error) {
+	protocol := strings.ToLower(strings.TrimSpace(input["protocol"]))
+	host := normalizeCredentialHost(input["host"], protocol)
+	owner, repo, _ := strings.Cut(canonicalInputRepository(input), "/")
+	if protocol != "https" || !strings.EqualFold(host, normalizeCredentialHost(account.Host, protocol)) ||
+		owner == "" || repo == "" {
+		return githubBrokerResolveRequest{}, fmt.Errorf("git repository does not match credential lease scope")
+	}
+	account.Protocol = protocol
+	return account, nil
+}
+
+// namesAttachedRepository keeps an attached repository off the account lease
+// even when its own lease rejects the request, for example on a case mismatch.
+func namesAttachedRepository(input map[string]string, scopes []githubBrokerResolveRequest) bool {
+	protocol := strings.ToLower(strings.TrimSpace(input["protocol"]))
+	host := normalizeCredentialHost(input["host"], protocol)
+	requested := canonicalInputRepository(input)
+	for _, scope := range scopes {
+		sameHost := strings.EqualFold(host, normalizeCredentialHost(scope.Host, protocol))
+		if !scope.AccountScope && sameHost && strings.EqualFold(requested, scope.Owner+"/"+scope.Repo) {
+			return true
+		}
+	}
+	return false
+}
+
+func canonicalInputRepository(input map[string]string) string {
+	path, err := url.PathUnescape(strings.TrimSpace(input["path"]))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(strings.Trim(path, "/"), ".git")
 }
 
 // normalizeCredentialHost removes the protocol's default port so Git's

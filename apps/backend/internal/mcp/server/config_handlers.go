@@ -17,7 +17,7 @@ func nullableSessionTargetOption() mcp.ToolOption {
 	return func(tool *mcp.Tool) {
 		tool.InputSchema.Properties["session_target"] = map[string]interface{}{
 			"type":        []string{"object", "null"},
-			"description": "Optional session recipient: {kind: 'initial'} or {kind: 'step', step_id: '<earlier direct-profile step>'}. Set null to clear it.",
+			"description": "Optional session recipient: {kind: 'initial'} or {kind: 'step', step_id: '<earlier step without its own session_target>'}. Set null to clear it.",
 		}
 	}
 }

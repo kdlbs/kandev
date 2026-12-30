@@ -385,6 +385,7 @@ type Handlers struct {
 	taskChangeLinks             TaskChangeLinkService
 	taskChangeRequestReader     TaskChangeRequestReadService
 	taskChangeRequestAutomation TaskChangeRequestAutomationService
+	agentSubscriptions          AgentSubscriptionMCPService
 	taskPRAutoFixOutcome        TaskPRAutoFixOutcomeService
 	remoteContributionSvc       RemoteContributionService
 	diagnosticBundles           DiagnosticBundleProvider
@@ -409,6 +410,8 @@ type Handlers struct {
 	transferAuthorizer TaskTransferCoordinatorAuthorizer
 	agentProjectSvc    AgentProjectMCPService
 
+	// Optional environment setup proposal capability boundary.
+	environmentSetup environmentSetupService
 	// Optional coordinator.propose_task dependency (coordinator MCP surface
 	// only, set via SetCoordinatorService). Without it the action is not
 	// registered and a coordinator principal's propose call 404s via the
@@ -437,6 +440,10 @@ func (h *Handlers) releaseWorkspacePolicyAfterCreateRollback(ctx context.Context
 // SetTaskChangeLinkService wires provider-neutral PR/MR association changes.
 func (h *Handlers) SetTaskChangeLinkService(links TaskChangeLinkService) {
 	h.taskChangeLinks = links
+}
+
+func (h *Handlers) SetAgentSubscriptionService(svc AgentSubscriptionMCPService) {
+	h.agentSubscriptions = svc
 }
 
 // NewHandlers creates new MCP handlers.
@@ -614,6 +621,7 @@ func (h *Handlers) registerTaskModeHandlers(d *guardedMCPDispatcher) {
 	h.registerAgentProjectHandlers(d)
 	h.registerReviewHandlers(d)
 	h.registerCanvasHandlers(d)
+	h.registerEnvironmentSetupHandlers(d)
 }
 
 func (h *Handlers) registerTaskReadHandlers(d *guardedMCPDispatcher) {
@@ -628,6 +636,9 @@ func (h *Handlers) registerTaskReadHandlers(d *guardedMCPDispatcher) {
 	d.RegisterFunc(ws.ActionMCPListTasks, h.handleListTasks)
 	d.RegisterFunc(ws.ActionMCPGetTaskChangeRequests, h.handleGetTaskChangeRequests)
 	d.RegisterFunc(ws.ActionMCPUpdateTaskChangeRequestAutomation, h.handleUpdateTaskChangeRequestAutomation)
+	d.RegisterFunc(ws.ActionMCPSubscribe, h.handleSubscribeAgent)
+	d.RegisterFunc(ws.ActionMCPUnsubscribe, h.handleUnsubscribeAgent)
+	d.RegisterFunc(ws.ActionMCPListSubscriptions, h.handleListAgentSubscriptions)
 	d.RegisterFunc(ws.ActionMCPGetTaskPRAutomation, h.handleGetTaskPRAutomation)
 	d.RegisterFunc(ws.ActionMCPUpdateTaskPRAutomation, h.handleUpdateTaskPRAutomation)
 	d.RegisterFunc(ws.ActionMCPReportPRAutoFixOutcome, h.handleReportTaskPRAutoFixOutcome)

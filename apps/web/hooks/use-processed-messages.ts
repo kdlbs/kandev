@@ -155,6 +155,7 @@ export type ProcessedMessagesOptions = {
   taskDescriptionEligible?: boolean;
   historyInitialized?: boolean;
   hasOlderMessages?: boolean;
+  projectedInitialPromptId?: string;
   isPassthrough?: boolean;
   localStatusMessages?: Message[];
   lastAgentError?: LastAgentError | null;
@@ -310,9 +311,15 @@ export function buildGroupedRenderItems(
   );
 }
 
-function canAnchorPrepareProgress(messages: Message[], hasOlderMessages: boolean): boolean {
+function canAnchorPrepareProgress(
+  messages: Message[],
+  hasOlderMessages: boolean,
+  projectedInitialPromptId?: string,
+): boolean {
   if (!hasOlderMessages) return true;
-  return messages.some(isSetupScriptMessage);
+  return messages.some(
+    (message) => message.id === projectedInitialPromptId || isSetupScriptMessage(message),
+  );
 }
 
 function buildGroupedItemsForHook(args: {
@@ -321,6 +328,7 @@ function buildGroupedItemsForHook(args: {
   allSessionMessages: Message[];
   resolvedSessionId: string | null;
   hasOlderMessages: boolean;
+  projectedInitialPromptId?: string;
   lastAgentError?: LastAgentError | null;
 }): RenderItem[] {
   return insertLastAgentErrorItem(
@@ -329,6 +337,7 @@ function buildGroupedItemsForHook(args: {
       canAnchorPrepareProgress: canAnchorPrepareProgress(
         args.allSessionMessages,
         args.hasOlderMessages,
+        args.projectedInitialPromptId,
       ),
     }),
     args.resolvedSessionId,
@@ -630,6 +639,7 @@ function useGroupedRows(
       allSessionMessages: messages,
       resolvedSessionId,
       hasOlderMessages: options.hasOlderMessages ?? false,
+      projectedInitialPromptId: options.projectedInitialPromptId,
       lastAgentError: options.lastAgentError,
     });
   }, [
@@ -638,6 +648,7 @@ function useGroupedRows(
     messages,
     options.compactActivity,
     options.hasOlderMessages,
+    options.projectedInitialPromptId,
     options.lastAgentError,
     options.localStatusMessages,
   ]);

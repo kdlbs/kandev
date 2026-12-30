@@ -28,12 +28,17 @@ Platform delivery supplies events; UI supplies the existing image viewer.
 - **AC-TASKS-TOOL-IMAGES-001.2:** Reload and repeated delivery shall preserve
   each distinct image once under its original session and turn, including a
   terminal result arriving after the text answer.
-- **AC-TASKS-TOOL-IMAGES-001.3:** Invalid, unavailable or oversized images shall
+- **AC-TASKS-TOOL-IMAGES-001.3:** Invalid or unavailable images shall
   produce an explicit unavailable outcome without corrupting other images or
   text, revealing base64 in the tool preview, or starting a new turn.
 - **AC-TASKS-TOOL-IMAGES-001.4:** Text-only tools and existing message images
   shall retain their behavior. A supported image shall remain usable without
   access to the agent machine's local filesystem.
+- **AC-TASKS-TOOL-IMAGES-001.5:** The outcome shall be the same for every
+  supported ACP protocol version, and for images in assistant messages.
+- **AC-TASKS-TOOL-IMAGES-001.6:** A decodable image above the delivery limit
+  shall appear as a reduced preview. PNG, JPEG, GIF and WebP images shall appear
+  even when the agent reports a wrong media type.
 
 ## Out of scope
 

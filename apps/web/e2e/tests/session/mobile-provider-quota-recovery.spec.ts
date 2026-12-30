@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 // Filename starts with "mobile-" so this runs on the mobile-chrome project.
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
@@ -75,7 +76,7 @@ test("keeps OpenCode quota recovery touch-safe on mobile", async ({
   await expect(recovery.getByTestId("provider-quota-archive-button")).toHaveCount(0);
   await expect(recovery.getByTestId("provider-quota-delete-button")).toHaveCount(0);
 
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const menuScope = testPage.getByRole("dialog", { name: "Tasks" });
   const taskRow = menuScope
     .getByTestId("sidebar-task-item")

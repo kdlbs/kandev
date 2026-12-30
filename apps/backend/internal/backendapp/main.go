@@ -958,7 +958,12 @@ func startAgentInfrastructure(
 		log.Error("Failed to initialize orchestrator", zap.Error(err))
 		return false
 	}
+	orchestratorSvc.SetWorkflowRuleProfiles(repos.AgentSettings)
 	services.Task.SetWorkflowMovePreflight(orchestratorSvc)
+	services.EnvironmentSetup = newEnvironmentSetupService(
+		cfg, services, repos, orchestratorSvc, lifecycleMgr, eventBus, userSecretStore, log,
+	)
+	orchestratorSvc.SetEnvironmentSetupReader(services.EnvironmentSetup)
 	orchestratorSvc.SetAgentctlBinaryPath(agentctlBinaryPath)
 	if services.Plugins != nil {
 		services.Plugins.SetSSHCloneRecovery(orchestratorSvc.RecoverSSHCloneForAction)
@@ -1879,7 +1884,7 @@ func startGatewayAndServe(
 		agentRuntimeRecovery.Start(ctx)
 	}
 
-	awaitShutdown(ctx, server, listeners, scheduling, orchestratorSvc, lifecycleMgr, runCleanups, log)
+	awaitShutdown(ctx, server, listeners, scheduling, orchestratorSvc, lifecycleMgr, runCleanups, log, services.EnvironmentSetup)
 	return true
 }
 
@@ -3572,6 +3577,7 @@ func buildHTTPServer(
 		webInternalURL:                cfg.Server.WebInternalURL,
 		webTitlePrefix:                cfg.Server.WebTitlePrefix,
 		devMode:                       cfg.Debug.DevMode || cfg.Debug.PprofEnabled,
+		pprofEnabled:                  cfg.Debug.PprofEnabled,
 		httpPort:                      resolvedHTTPPort(cfg),
 		features:                      cfg.Features,
 		planCoalesceWindow:            time.Duration(cfg.Planning.CoalesceWindowMs) * time.Millisecond,
@@ -3605,6 +3611,7 @@ func awaitShutdown(
 	lifecycleMgr *lifecycle.Manager,
 	runCleanups func(),
 	log *logger.Logger,
+	setupShutdown ...interface{ Shutdown(context.Context) error },
 ) {
 	// ============================================
 	// GRACEFUL SHUTDOWN
@@ -3622,7 +3629,7 @@ func awaitShutdown(
 		log.Info("Received shutdown signal",
 			zap.String("signal", sig.String()),
 			zap.Int("pid", os.Getpid()))
-		runGracefulShutdown(server, listeners, scheduling, orchestratorSvc, lifecycleMgr, runCleanups, log)
+		runGracefulShutdown(server, listeners, scheduling, orchestratorSvc, lifecycleMgr, runCleanups, log, setupShutdown...)
 		return
 	}
 
@@ -3644,7 +3651,7 @@ func awaitShutdown(
 	log.Info("Received shutdown signal",
 		zap.String("signal", sig.String()),
 		zap.Int("pid", os.Getpid()))
-	runGracefulShutdown(server, listeners, scheduling, orchestratorSvc, lifecycleMgr, runCleanups, log)
+	runGracefulShutdown(server, listeners, scheduling, orchestratorSvc, lifecycleMgr, runCleanups, log, setupShutdown...)
 }
 
 func shouldLogStartupOrchestratorError(err error) bool {

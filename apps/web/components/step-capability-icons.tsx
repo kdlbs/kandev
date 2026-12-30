@@ -2,6 +2,7 @@ import type React from "react";
 import type { Icon } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import {
+  IconAdjustmentsHorizontal,
   IconArrowRight,
   IconClipboard,
   IconDoorExit,
@@ -21,6 +22,7 @@ type StepCapabilityIconsProps = {
 };
 
 const TRANSITION_TYPES = ["move_to_next", "move_to_previous", "move_to_step"];
+const AGENT_CONDITION_TYPES = ["configure_session", "select_agent_profile"];
 
 type CapabilityDef = {
   key: string;
@@ -42,6 +44,12 @@ const CAPABILITIES: CapabilityDef[] = [
     icon: IconRobot,
     tooltipKey: "workflows:autoStartAgent",
     check: (e) => e.on_enter?.some((a) => a.type === "auto_start_agent") ?? false,
+  },
+  {
+    key: "agentOverrides",
+    icon: IconAdjustmentsHorizontal,
+    tooltipKey: "workflows:agentOverridesOrRules",
+    check: (e) => e.on_enter?.some((a) => AGENT_CONDITION_TYPES.includes(a.type)) ?? false,
   },
   {
     key: "planMode",

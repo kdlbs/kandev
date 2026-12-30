@@ -132,6 +132,16 @@ function importResultDescription(
   if (result.skipped?.length) {
     parts.push(translate("workflows:importSkipped", { names: result.skipped.join(", ") }));
   }
+  for (const warning of result.warnings ?? []) {
+    if (warning.code !== "agent_rule_profile_unmatched") continue;
+    parts.push(
+      translate("workflows:agentRuleStep", {
+        workflow: warning.workflow_name,
+        step: warning.step_name,
+      }),
+      translate("workflows:agentRuleMissing", { agent: warning.agent_name }),
+    );
+  }
   return parts.join(". ");
 }
 

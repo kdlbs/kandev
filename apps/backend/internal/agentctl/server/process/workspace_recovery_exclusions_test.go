@@ -181,3 +181,56 @@ func findFileTreeNode(node *types.FileTreeNode, name string) *types.FileTreeNode
 	}
 	return nil
 }
+
+func TestWorkspaceFileListEmptyExclusionsAvoidsCopy(t *testing.T) {
+	update := types.FileListUpdate{Files: []types.FileEntry{{Path: "visible.txt"}}}
+	allocations := testing.AllocsPerRun(100, func() {
+		got := filterFileList(update, nil)
+		if len(got.Files) != 1 || got.Files[0].Path != "visible.txt" {
+			panic("unexpected list")
+		}
+	})
+	if allocations != 0 {
+		t.Fatalf("empty-exclusion filter allocated %v times", allocations)
+	}
+}
+
+func TestWorkspaceFileListExclusionChangesPreserveAllFiles(t *testing.T) {
+	root := t.TempDir()
+	tracker := NewWorkspaceTracker(root, newTestLogger(t))
+	tracker.allFiles = types.FileListUpdate{Files: []types.FileEntry{{Path: "visible.txt"}, {Path: "hidden.txt"}}}
+	tracker.currentFiles = filterFileList(tracker.allFiles, nil)
+	tracker.SetRecoveryArtifactExclusions([]string{filepath.Join(root, "hidden.txt")})
+	if got := tracker.SearchFiles("hidden.txt", 10); len(got) != 0 {
+		t.Fatalf("excluded file returned: %v", got)
+	}
+	tracker.SetRecoveryArtifactExclusions(nil)
+	if got := tracker.SearchFiles("hidden.txt", 10); len(got) != 1 || got[0] != "hidden.txt" {
+		t.Fatalf("restored file = %v", got)
+	}
+}
+
+func TestWorkspaceFileListConcurrentExclusionChanges(t *testing.T) {
+	root := t.TempDir()
+	tracker := NewWorkspaceTracker(root, newTestLogger(t))
+	tracker.allFiles = types.FileListUpdate{Files: []types.FileEntry{{Path: "visible.txt"}, {Path: "hidden.txt"}}}
+	tracker.currentFiles = filterFileList(tracker.allFiles, nil)
+	start := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-start
+		for i := 0; i < 100; i++ {
+			_ = tracker.SearchFiles("hidden.txt", 10)
+		}
+	}()
+	close(start)
+	for i := 0; i < 100; i++ {
+		tracker.SetRecoveryArtifactExclusions([]string{filepath.Join(root, "hidden.txt")})
+		tracker.SetRecoveryArtifactExclusions(nil)
+	}
+	<-done
+	if got := tracker.SearchFiles("hidden.txt", 10); len(got) != 1 || got[0] != "hidden.txt" {
+		t.Fatalf("restored file = %v", got)
+	}
+}

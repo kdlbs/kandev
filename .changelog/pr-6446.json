@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Docker profiles can now set a container memory limit, SSH and Remote Docker tasks use ACP v2 when the agent supports it, and job output keeps following after you switch tabs."}

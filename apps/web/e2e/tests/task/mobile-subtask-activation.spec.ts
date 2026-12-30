@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { attachMainFrameNavigationCapture } from "../../helpers/document-navigation";
@@ -53,7 +54,7 @@ test.describe("Mobile subtask activation", () => {
     await session.waitForLoad();
 
     // Existing phone entry: task picker sheet -> row actions -> Create Subtask.
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const parentRow = taskSheet.getByTestId("sidebar-task-item").filter({ hasText: parentTitle });
     await expect(parentRow).toBeVisible();

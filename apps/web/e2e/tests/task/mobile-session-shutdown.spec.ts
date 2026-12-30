@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -48,8 +49,8 @@ async function openTaskSession(
 }
 
 async function openPicker(page: Page): Promise<Locator> {
-  await page.getByTestId("mobile-sessions-pill").tap();
-  const picker = page.getByRole("dialog", { name: "Sessions", exact: true });
+  await openPhoneTaskContext(page);
+  const picker = page.getByTestId("mobile-task-context-drawer");
   await expect(picker).toBeVisible();
   return picker;
 }
@@ -214,7 +215,7 @@ test("retries a failed mobile stop by touch after closing the picker and denies 
   await testPage.screenshot({ path: test.info().outputPath("phone-retry-stop-failure.png") });
 
   await testPage.keyboard.press("Escape");
-  await expect(testPage.getByRole("dialog", { name: "Sessions", exact: true })).toBeHidden();
+  await expect(testPage.getByTestId("mobile-task-context-drawer")).toBeHidden();
   await openPicker(testPage);
   await expect(failure).toBeVisible();
   await testPage.getByTestId(`session-shutdown-retry-${fixture.liveSessionId}`).tap();

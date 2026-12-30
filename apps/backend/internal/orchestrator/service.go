@@ -477,6 +477,7 @@ type repoStore interface {
 	UpdateTaskSession(ctx context.Context, session *models.TaskSession) error
 	ListActiveTaskSessionsByTaskID(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	ListTaskSessionWorktrees(ctx context.Context, sessionID string) ([]*models.TaskEnvironmentRepo, error)
+	ListSessionWatchWorktrees(ctx context.Context, sessionID string) ([]models.SessionWatchWorktree, error)
 	ListSessionsWithBranches(ctx context.Context) ([]models.SessionBranchInfo, error)
 	GetRepository(ctx context.Context, id string) (*models.Repository, error)
 	UpdateRepository(ctx context.Context, repository *models.Repository) error
@@ -1095,7 +1096,8 @@ type Service struct {
 	// Resolves the agent family names written in configure_session rules onto
 	// canonical agent IDs. Nil-safe: when unset, rule matching falls back to an
 	// exact string comparison.
-	agentFamilyResolver AgentFamilyResolver
+	agentFamilyResolver  AgentFamilyResolver
+	workflowRuleProfiles workflowRuleProfileReader
 
 	// Prompt reference expander for resolving "@name" saved-prompt
 	// references in the effective workflow-step prompt. Nil-safe: when
@@ -1768,6 +1770,11 @@ type Service struct {
 	recoveryLifecycleCtx    context.Context
 	recoveryLifecycleCancel context.CancelFunc
 	stopRecoveryParent      func() bool
+
+	agentSubscriptionRetryDone  chan struct{}
+	agentSubscriptionRetryClock func() time.Time
+	agentSubscriptionReleases   sync.Map
+	agentSubscriptionEnqueues   sync.Map
 
 	// sendNowWorkers owns one generation of asynchronous replacement handoffs.
 	// Stop cancels the generation and waits only for a bounded interval; a late
@@ -2579,6 +2586,15 @@ func (s *Service) SetTaskAccessChecker(check func(ctx context.Context, taskID st
 }
 
 // SetTaskLifecycleDeleter wires durable task cleanup for automation rollback.
+// SetEnvironmentSetupReader wires remote environment setup resolution into
+// the executor and MCP capability projection.
+func (s *Service) SetEnvironmentSetupReader(reader executor.EnvironmentSetupReader) {
+	if s == nil || s.executor == nil {
+		return
+	}
+	s.executor.SetEnvironmentSetupReader(reader)
+}
+
 func (s *Service) SetTaskLifecycleDeleter(deleter taskLifecycleDeleter) {
 	s.taskLifecycleDeleter = deleter
 }
@@ -3780,7 +3796,10 @@ func (s *Service) Start(ctx context.Context) (startErr error) {
 	}
 	s.restoreCommandWaits(ctx)
 	s.subscribeStartupEvents()
-	startup.AfterReady(ctx, func() { s.startBackgroundRecovery(ctx) })
+	startup.AfterReady(ctx, func() {
+		s.startBackgroundRecovery(ctx)
+		s.startAgentSubscriptionRetries(recoveryLifecycleCtx)
+	})
 	s.logger.Info("orchestrator service started successfully")
 	return nil
 }
@@ -3922,10 +3941,14 @@ func (s *Service) subscribeStartupEvents() {
 	s.subscribeWorkflowCompletionEvents()
 	s.subscribeWorkflowProcessEvents()
 	s.subscribeRuntimeRecoveryEvents()
+	s.subscribeAgentSubscriptionEvents()
 }
 
 func (s *Service) startBackgroundRecovery(ctx context.Context) {
 	s.recoverPendingNativeUsageObservations(ctx)
+	if err := s.reconcileAgentSubscriptions(ctx); err != nil {
+		s.logger.Warn("agent subscription startup reconciliation failed", zap.Error(err))
+	}
 	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil {
 		s.startWorkflowWaitRecovery(lifecycleCtx)
 		s.startWorkflowCompletionRecovery(lifecycleCtx)
@@ -3993,6 +4016,8 @@ func (s *Service) Stop() error {
 		return ErrServiceNotRunning
 	}
 	s.running = false
+	subscriptionRetryDone := s.agentSubscriptionRetryDone
+	s.agentSubscriptionRetryDone = nil
 	cancelLaunchRetries, launchRetryWorkers := s.closeTransientLaunchRetries()
 	recoveryLifecycleCancel := s.recoveryLifecycleCancel
 	stopRecoveryParent := s.stopRecoveryParent
@@ -4005,6 +4030,9 @@ func (s *Service) Stop() error {
 	}
 	if recoveryLifecycleCancel != nil {
 		recoveryLifecycleCancel()
+	}
+	if subscriptionRetryDone != nil {
+		<-subscriptionRetryDone
 	}
 	s.stopLowDiskResumeWorkers()
 

@@ -1,6 +1,6 @@
 import { expect, test } from "./native-workflow-usage-fixture";
 import { waitForFiniteAnimations } from "../../helpers/pr-capture";
-import { seedWorkflowUsageTask } from "./workflow-usage-helpers";
+import { scrolledHeaderInsets, seedWorkflowUsageTask } from "./workflow-usage-helpers";
 
 test("shows workflow usage in the phone drawer with touch targets", async ({
   testPage,
@@ -52,6 +52,8 @@ test("shows workflow usage in the phone drawer with touch targets", async ({
     return root.scrollWidth > root.clientWidth + 1;
   });
   expect(sideways).toBe(false);
+  // @covers AC-COSTS-STEP-USAGE-003.7
+  expect(await scrolledHeaderInsets(drawer)).toMatchObject({ left: 0, right: 0 });
   await prCapture.screenshot("workflow-usage-phone", {
     caption: "Usage by workflow step in the phone drawer",
   });

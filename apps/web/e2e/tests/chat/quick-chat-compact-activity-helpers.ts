@@ -131,7 +131,12 @@ export function quickChatFailureInspection(phone: boolean) {
       for (let index = 1; index <= 10; index++) {
         await api.seedSessionMessage(quickChat.session_id, {
           type: "message",
-          content: `Review context ${index}`,
+          content: [
+            `Review context ${index}`,
+            "The command ran in the workspace.",
+            "Its output is available in the log.",
+            "Check the result before continuing.",
+          ].join("  \n"),
         });
       }
       const seedShell = ({

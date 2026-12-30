@@ -96,6 +96,7 @@ func RegisterTaskNotifications(ctx context.Context, eventBus bus.EventBus, hub *
 	b.subscribe(eventBus, events.ExecutorProfileCreated, ws.ActionExecutorProfileCreated)
 	b.subscribe(eventBus, events.ExecutorProfileUpdated, ws.ActionExecutorProfileUpdated)
 	b.subscribe(eventBus, events.ExecutorProfileDeleted, ws.ActionExecutorProfileDeleted)
+	b.subscribe(eventBus, events.ExecutorEnvironmentSetupUpdated, ws.ActionExecutorEnvironmentSetupUpdated)
 	b.subscribe(eventBus, events.ExecutorPrepareProgress, ws.ActionExecutorPrepareProgress)
 	b.subscribe(eventBus, events.ExecutorPrepareCompleted, ws.ActionExecutorPrepareCompleted)
 	b.subscribe(eventBus, events.EnvironmentCreated, ws.ActionEnvironmentCreated)
@@ -105,6 +106,7 @@ func RegisterTaskNotifications(ctx context.Context, eventBus bus.EventBus, hub *
 	b.subscribe(eventBus, events.TaskSessionCancellationChanged, ws.ActionSessionCancellationChanged)
 	b.subscribe(eventBus, events.SessionPendingActionChanged, ws.ActionSessionPendingActionChanged)
 	b.subscribe(eventBus, events.TaskStatusSummaryUpdated, ws.ActionTaskStatusSummaryUpdated)
+	b.subscribe(eventBus, events.AgentSubscriptionChanged, ws.ActionAgentSubscriptionChanged)
 	b.subscribeOrderedMessageEvents(eventBus)
 	b.subscribeTaskUsageWrites(eventBus)
 	b.subscribe(eventBus, events.AgentctlStarting, ws.ActionSessionAgentctlStarting)
@@ -259,6 +261,18 @@ func (b *TaskEventBroadcaster) broadcastEvent(ctx context.Context, event *bus.Ev
 }
 
 func publicTaskEventPayload(action string, data interface{}) interface{} {
+	if action == ws.ActionTaskUpdated {
+		payload, ok := data.(map[string]interface{})
+		if !ok {
+			return data
+		}
+		if _, internal := payload["agent_subscriptions"]; !internal {
+			return data
+		}
+		public := maps.Clone(payload)
+		delete(public, "agent_subscriptions")
+		return public
+	}
 	if action != ws.ActionSessionStateChanged {
 		return data
 	}
@@ -404,9 +418,10 @@ func (b *TaskEventBroadcaster) routeBroadcastContext(
 		return nil
 	case ws.ActionGitHubTaskPRUpdated, ws.ActionGitHubTaskPRDeleted,
 		ws.ActionGitHubTaskCIOptionsUpdated, ws.ActionGitHubPRDiscoveryHealthUpdated,
-		ws.ActionGitLabTaskMRUpdated, ws.ActionGitLabTaskMRDeleted, ws.ActionGitLabTaskMRAutomationUpdated:
-		// These payloads carry per-task PR/MR automation and lifecycle state. Fail closed
-		// (drop, don't fall back to a global broadcast) when workspace
+		ws.ActionGitLabTaskMRUpdated, ws.ActionGitLabTaskMRDeleted, ws.ActionGitLabTaskMRAutomationUpdated,
+		ws.ActionAgentSubscriptionChanged:
+		// These payloads carry workspace-scoped PR, MR, or subscription state. Fail
+		// closed (drop, don't fall back to a global broadcast) when workspace
 		// resolution came back empty and auth is enforced — an unattributed
 		// GitHub PR or GitLab MR update must never cross workspace boundaries.
 		b.hub.BroadcastToWorkspaceOrDrop(workspaceID, msg)

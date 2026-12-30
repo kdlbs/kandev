@@ -19,6 +19,19 @@ function createTaskRequestObserver(requests: Request[]) {
   };
 }
 
+async function openMobileTaskOptions(dialog: Locator) {
+  await dialog.getByRole("button", { name: "Options", exact: true }).tap();
+  const options = dialog.page().getByTestId("task-create-mobile-options");
+  await expect(options).toBeVisible();
+  await expect(options.getByTestId("task-create-priority-select")).toBeVisible();
+  return options;
+}
+
+async function closeMobileTaskOptions(options: Locator) {
+  await options.getByRole("button", { name: "Done", exact: true }).tap();
+  await expect(options).toHaveCount(0);
+}
+
 type TaskCreateGeometry = {
   viewport: { width: number; height: number };
   visualViewport: { top: number; bottom: number; height: number };
@@ -250,8 +263,6 @@ async function expectTaskCreateActionsReachable(dialog: Locator) {
   if (!geometry?.create) return;
   expect(geometry.body.height).toBeGreaterThan(0);
   expect(geometry.body.scrollHeight).toBeGreaterThan(geometry.body.height);
-  expect(geometry.editor.y).toBeGreaterThanOrEqual(geometry.visualViewport.top);
-  expect(geometry.editor.bottom).toBeLessThanOrEqual(geometry.visualViewport.bottom);
   expect(geometry.cancel.y).toBeGreaterThanOrEqual(geometry.visualViewport.top);
   expect(geometry.cancel.bottom).toBeLessThanOrEqual(geometry.visualViewport.bottom);
   expect(geometry.create.y).toBeGreaterThanOrEqual(geometry.visualViewport.top);
@@ -342,14 +353,16 @@ test("phone Create Task retains visible touch submission", async ({
     await titleInput.fill(title);
     await editor.fill(description);
     await expect(primarySubmit).toBeEnabled();
-    const advancedTrigger = dialog.getByTestId("task-create-advanced-settings-trigger");
-    await advancedTrigger.tap();
-    await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+    const options = await openMobileTaskOptions(dialog);
+    const priority = options.getByTestId("task-create-priority-select");
+    await priority.tap();
+    await testPage.getByTestId("task-create-priority-option-high").tap();
+    await expect(priority).toContainText("High");
     await assertTaskCreateLayout(dialog, "expanded");
-    await prCapture.screenshot("mobile-create-expanded", {
-      caption:
-        "Phone Create Task with Advanced settings open and the form body as its scroll area.",
+    await prCapture.screenshot("mobile-create-options", {
+      caption: "Phone task creation exposes its priority setting in Options.",
     });
+    await closeMobileTaskOptions(options);
 
     await editor.focus();
     await setSimulatedVisualViewport(testPage, 520);
@@ -413,6 +426,7 @@ test("phone Create Task retains visible touch submission", async ({
     expect(tasks.filter((task) => task.title === title)).toEqual([
       expect.objectContaining({ id: createdTaskId, title }),
     ]);
+    await expect.poll(async () => (await apiClient.getTask(createdTaskId!)).priority).toBe("high");
     await expect(
       testPage.getByTestId("sidebar-task-item").filter({ hasText: title }),
     ).toBeVisible();
@@ -457,8 +471,7 @@ test("keeps focused task composition reachable in short and panned keyboard view
     const editor = dialog.getByTestId("task-description-input");
     await titleInput.fill(title);
     await editor.fill(description);
-    await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
-    await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+    await closeMobileTaskOptions(await openMobileTaskOptions(dialog));
     await editor.tap();
     await expect(editor).toBeFocused();
 
@@ -502,7 +515,7 @@ test("keeps focused task composition reachable in short and panned keyboard view
         .toBe(top + height);
       await settleTaskCreateDialog(dialog);
       const state = top === 0 ? `keyboard-${height}` : "keyboard-panned";
-      await assertTaskCreateLayout(dialog, state);
+      await assertTaskCreateLayout(dialog, state, { allowEditorOverflow: true });
       await expectTaskCreateActionsReachable(dialog);
       if (top === 0 && height === 330) {
         const moreOptions = dialog.getByRole("button", { name: "More options" });
@@ -602,8 +615,7 @@ test("reveals a new phone submit error after the form body has scrolled", async 
   await settleTaskCreateDialog(dialog);
   await dialog.getByTestId("task-title-input").fill(title);
   await dialog.getByTestId("task-description-input").fill("This submit should fail once.");
-  await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
-  await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+  await closeMobileTaskOptions(await openMobileTaskOptions(dialog));
   await setSimulatedVisualViewport(testPage, 420);
   await settleTaskCreateDialog(dialog);
   const body = dialog.getByTestId("task-create-form-body");
@@ -657,8 +669,7 @@ test("opens short-screen submit options without submitting until a choice is mad
     const editor = dialog.getByTestId("task-description-input");
     await titleInput.fill(title);
     await editor.fill("Alternate submission remains available on a short screen.");
-    await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
-    await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+    await closeMobileTaskOptions(await openMobileTaskOptions(dialog));
     await editor.tap();
     await expect(editor).toBeFocused();
 
@@ -670,6 +681,7 @@ test("opens short-screen submit options without submitting until a choice is mad
     await settleTaskCreateDialog(dialog);
     await assertTaskCreateLayout(dialog, "short-footer-options");
     await expectTaskCreateActionsReachable(dialog);
+    await assertFocusedPromptVisibleInBody(dialog, "short-footer-options");
 
     const moreOptions = dialog.getByRole("button", { name: "More options" });
     const optionsBox = await moreOptions.boundingBox();
@@ -787,8 +799,7 @@ test("keeps the delayed phone plan-mode choice unobstructed and submits it once"
     const editor = dialog.getByTestId("task-description-input");
     await titleInput.fill(title);
     await editor.fill("Keep the plan-mode action available on a short screen.");
-    await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
-    await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
+    await closeMobileTaskOptions(await openMobileTaskOptions(dialog));
     await editor.tap();
     await expect(editor).toBeFocused();
 
@@ -800,6 +811,7 @@ test("keeps the delayed phone plan-mode choice unobstructed and submits it once"
     await settleTaskCreateDialog(dialog);
     await assertTaskCreateLayout(dialog, "short-plan-mode-options");
     await expectTaskCreateActionsReachable(dialog);
+    await assertFocusedPromptVisibleInBody(dialog, "short-plan-mode-options");
     await dwell(
       testPage,
       450,

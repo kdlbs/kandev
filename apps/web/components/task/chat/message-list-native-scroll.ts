@@ -11,6 +11,7 @@ import { useDockviewStore, type PendingChatScrollRestore } from "@/lib/state/doc
 import { releasePortalScrollRestoration } from "@/lib/layout/panel-portal-host";
 import { useAppStoreApi } from "@/components/state-provider";
 import { getStoredAutoScrollTop } from "@/lib/local-storage";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   useLazyLoadSentinel as useSharedLazyLoadSentinel,
   type LazyLoadSentinelSettleResult,
@@ -721,6 +722,7 @@ function useLazyLoadSentinel(params: {
   loadMore: () => Promise<number>;
 }) {
   const { scrollRef, items, sessionId, hasMore, blocked, isLoadingMore, loadMore } = params;
+  const { isMobile } = useResponsiveBreakpoint();
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const hasMoreRef = useRef(hasMore);
@@ -795,16 +797,22 @@ function useLazyLoadSentinel(params: {
       isElementInPreloadRegion(scrollRoot, sentinel, TRANSCRIPT_SENTINEL_ROOT_MARGIN),
     );
   }, [scrollRef]);
-  // A tool-only page can fit inside preload before initial placement settles.
-  // Restoring a panel must not count as a request for older activity.
+  // A short transcript can intersect preload while still at the newest reply.
   const navigationEpoch = useRef<number | null>(null);
-  const waitingForNavigation = useCallback(
-    () =>
-      navigationEpoch.current !== sessionEpochRef.current &&
-      itemsRef.current.length > 0 &&
-      itemsRef.current.every((item) => item.type === "turn_group"),
-    [sessionEpochRef],
-  );
+  const waitingForNavigation = useCallback(() => {
+    if (navigationEpoch.current === sessionEpochRef.current) return false;
+    const scrollRoot = scrollRef.current;
+    if (
+      isMobile &&
+      scrollRoot &&
+      scrollRoot.scrollHeight - scrollRoot.clientHeight - scrollRoot.scrollTop <= 1
+    ) {
+      return true;
+    }
+    return (
+      itemsRef.current.length > 0 && itemsRef.current.every((item) => item.type === "turn_group")
+    );
+  }, [isMobile, scrollRef, sessionEpochRef]);
   const isCurrentGeometryEligible = useCallback(() => {
     const scrollRoot = scrollRef.current;
     const sentinel = sentinelNodeRef.current;
@@ -853,9 +861,19 @@ function useLazyLoadSentinel(params: {
   }, [recheck, sessionEpochRef]);
   const onUserGesture = useCallback(() => {
     if (showRecoveryRef.current) return;
-    if (waitingForNavigation()) onHardTopInput();
-    else sharedSentinel.onUserGesture();
-  }, [sharedSentinel.onUserGesture, waitingForNavigation, onHardTopInput]);
+    if (
+      waitingForNavigation() ||
+      (isMobile && navigationEpoch.current !== sessionEpochRef.current)
+    ) {
+      onHardTopInput();
+    } else sharedSentinel.onUserGesture();
+  }, [
+    isMobile,
+    sessionEpochRef,
+    sharedSentinel.onUserGesture,
+    waitingForNavigation,
+    onHardTopInput,
+  ]);
 
   return {
     sentinelRef,

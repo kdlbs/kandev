@@ -1,4 +1,4 @@
-import { test, expect } from "../../fixtures/test-base";
+import { test, expect, setupPage } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
 
@@ -11,6 +11,7 @@ const DONE_STATES = ["COMPLETED", "WAITING_FOR_INPUT"];
 test.describe("Preview primary session", () => {
   test("preview panel shows primary session content, not latest session", async ({
     testPage,
+    backend,
     apiClient,
     seedData,
   }) => {
@@ -87,31 +88,46 @@ test.describe("Preview primary session", () => {
     // 6. Enable preview-on-click and navigate back to kanban
     await apiClient.saveUserSettings({ enable_preview_on_click: true });
     await kanban.goto();
+    await expect(card.getByRole("button", { name: "Open full page" })).toBeVisible();
+    await card.click();
+    const rememberedPanel = testPage.getByTestId("task-preview-panel");
+    await expect(
+      rememberedPanel.getByText("secondary-agent-response", { exact: true }),
+    ).toBeVisible();
+    await rememberedPanel.getByRole("button", { name: "Close preview" }).click();
+    await expect(rememberedPanel).toBeHidden();
+    await expect(testPage).not.toHaveURL(/taskId=/);
+
+    // A fresh tab has no remembered session for this task.
+    const previewPage = await testPage.context().newPage();
+    await setupPage(previewPage, backend);
+    const freshBoard = new KanbanPage(previewPage);
+    await freshBoard.goto(seedData.workflowId);
 
     // 7. Verify the kanban store has primarySessionId
-    const storeData = await testPage.evaluate((taskId) => {
-      // Access zustand store from the window (exposed by state-provider)
-      type KandevStore = {
-        getState: () => { kanban: { tasks: { id: string; primarySessionId?: string | null }[] } };
-      };
-      const win = window as unknown as { __KANDEV_STORE?: KandevStore };
-      const store = win.__KANDEV_STORE;
-      if (!store) return { error: "no store" };
-      const state = store.getState();
-      const kanbanTask = state.kanban.tasks.find((t) => t.id === taskId);
-      return {
-        primarySessionId: kanbanTask?.primarySessionId ?? null,
-        taskFound: !!kanbanTask,
-        taskCount: state.kanban.tasks.length,
-      };
-    }, task.id);
-    console.log("Store debug:", JSON.stringify(storeData));
+    await expect
+      .poll(
+        () =>
+          previewPage.evaluate((taskId) => {
+            type KandevStore = {
+              getState: () => {
+                kanban: { tasks: { id: string; primarySessionId?: string | null }[] };
+              };
+            };
+            const store = (window as unknown as { __KANDEV_E2E_STORE__?: KandevStore })
+              .__KANDEV_E2E_STORE__;
+            return store?.getState().kanban.tasks.find((task) => task.id === taskId)
+              ?.primarySessionId;
+          }, task.id),
+        { timeout: 15_000, message: "Waiting for the board task's primary session projection" },
+      )
+      .toBe(primaryId);
 
     // 8. Click the task card to open the preview panel.
     // Wait for the "Open full page" button to appear on the card — this button is only
     // rendered when enablePreviewOnClick: true, so its presence confirms the SSR-hydrated
     // settings have been applied to the store before we click.
-    const previewCard = kanban.taskCardByTitle("Preview Primary Task");
+    const previewCard = freshBoard.taskCardByTitle("Preview Primary Task");
     await expect(previewCard).toBeVisible({ timeout: 10_000 });
     await expect(previewCard.getByRole("button", { name: "Open full page" })).toBeVisible({
       timeout: 10_000,
@@ -119,10 +135,10 @@ test.describe("Preview primary session", () => {
     await previewCard.click();
 
     // Wait for preview panel to appear
-    await expect(testPage).toHaveURL(/taskId=/, { timeout: 10_000 });
+    await expect(previewPage).toHaveURL(/taskId=/, { timeout: 10_000 });
 
     // 9. The preview should show the primary session's content
-    const previewPanel = testPage.getByTestId("task-preview-panel");
+    const previewPanel = previewPage.getByTestId("task-preview-panel");
     await expect(previewPanel.getByText("simple mock response", { exact: false })).toBeVisible({
       timeout: 15_000,
     });

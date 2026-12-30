@@ -39,6 +39,8 @@ type AgentCapabilities struct {
 	Status Status `json:"status"`
 	Error  string `json:"error,omitempty"`
 
+	HostSetup *HostSetupReadiness `json:"host_setup,omitempty"`
+
 	ProtocolVersion    int                `json:"protocol_version,omitempty"`
 	LoadSession        bool               `json:"load_session,omitempty"`
 	PromptCapabilities PromptCapabilities `json:"prompt_capabilities,omitempty"`

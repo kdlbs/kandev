@@ -95,7 +95,8 @@ func (h *ssoUpgradeHarness) checkPreparedRestarts(t *testing.T, cell ssoUpgradeC
 		if h.order == "05" {
 			compare = compareSSOOrder05Snapshots
 		}
-		require.NoError(t, compare(controls[count+1], snapshot, h.control.Revision, h.candidate.Revision, nil))
+		require.NoError(t, compare(ssoSnapshotWithoutLocalBackupReceipt(controls[count+1]),
+			ssoSnapshotWithoutLocalBackupReceipt(snapshot), h.control.Revision, h.candidate.Revision, nil))
 		h.assertOrdinarySSOProfile(t, target, 3, 2)
 		assertSSOOrder05TablesComplete(t, target)
 		h.recordCheckpoint(t, cellReport, label, h.candidate, target, snapshot, nil, true, map[string]string{
@@ -161,6 +162,31 @@ func ssoOrdinaryProfileForOrder(order string, baseline *ssoSnapshot) (int, int, 
 	return authVersion, grantVersion, tables, columns
 }
 
+func ssoOrdinaryProfileStartupAdditions(
+	order string, expected, current *ssoSnapshot,
+) (map[string]bool, map[string]map[string]ssoColumnExpectation, error) {
+	if order == "03" {
+		return ssoOrder03FullStartupAdditions(expected, current)
+	}
+	tables, err := ssoCandidateFullStartupTableAdditions(expected, current)
+	return tables, nil, err
+}
+
+func TestSSOOrdinaryProfileStartupAdditions(t *testing.T) {
+	expected := &ssoSnapshot{Tables: map[string]ssoTableData{"existing": {}}}
+	current := cloneSSOSnapshot(expected)
+	current.Tables["github_workspace_connection_versions"] = ssoTableData{}
+
+	tables, columns, err := ssoOrdinaryProfileStartupAdditions("04", expected, current)
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{"github_workspace_connection_versions": true}, tables)
+	require.Nil(t, columns)
+
+	current.Tables["github_workspace_connection_versions"] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+	_, _, err = ssoOrdinaryProfileStartupAdditions("04", expected, current)
+	require.ErrorContains(t, err, "new full-startup table github_workspace_connection_versions must be empty")
+}
+
 func cloneSSOColumnExpectations(source map[string]map[string]ssoColumnExpectation) map[string]map[string]ssoColumnExpectation {
 	cloned := make(map[string]map[string]ssoColumnExpectation, len(source))
 	for table, columns := range source {
@@ -179,14 +205,14 @@ func (h *ssoUpgradeHarness) assertOrdinarySSOUpgradeMatches(
 ) {
 	t.Helper()
 	current := target.snapshot(t)
+	tables, columns, err := ssoOrdinaryProfileStartupAdditions(h.order, expected, current)
+	require.NoError(t, err)
+	addedTables = mergeSSOTableSets(addedTables, tables)
 	if h.order == "03" {
-		tables, columns, err := ssoOrder03FullStartupAdditions(expected, current)
-		require.NoError(t, err)
-		addedTables = mergeSSOTableSets(addedTables, tables)
 		addedColumns = columns
 	}
-	require.NoError(t, compareSSOUpgradeSnapshots(expected, current, h.control.Revision, h.candidate.Revision,
-		addedTables, addedColumns, extraFiles))
+	require.NoError(t, compareSSOUpgradeSnapshots(ssoSnapshotWithoutLocalBackupReceipt(expected),
+		ssoSnapshotWithoutLocalBackupReceipt(current), h.control.Revision, h.candidate.Revision, addedTables, addedColumns, extraFiles))
 	require.False(t, ssoSnapshotHasCoverageColumn(current))
 	h.assertOrdinarySSOProfile(t, target, authVersion, grantVersion)
 	if authVersion == 1 {

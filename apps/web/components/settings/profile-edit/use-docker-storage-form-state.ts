@@ -14,9 +14,14 @@ function refreshDockerStorageDraft(
 }
 
 export function useDockerStorageFormState(config?: Record<string, string>) {
+  const baselineDockerMemoryLimit = config?.docker_memory_limit ?? "";
   const baselineDockerTmpSize = config?.docker_tmp_size ?? "";
   const baselineDockerLogMaxSize = config?.docker_log_max_size ?? "";
   const baselineDockerLogMaxFiles = config?.docker_log_max_files ?? "";
+  const [dockerMemoryLimitDraft, setDockerMemoryLimitDraft] = useState<DockerStorageDraft>(() => ({
+    value: baselineDockerMemoryLimit,
+    dirty: false,
+  }));
   const [dockerTmpSizeDraft, setDockerTmpSizeDraft] = useState<DockerStorageDraft>(() => ({
     value: baselineDockerTmpSize,
     dirty: false,
@@ -31,6 +36,9 @@ export function useDockerStorageFormState(config?: Record<string, string>) {
   }));
 
   useEffect(() => {
+    setDockerMemoryLimitDraft((current) =>
+      refreshDockerStorageDraft(current, baselineDockerMemoryLimit),
+    );
     setDockerTmpSizeDraft((current) => refreshDockerStorageDraft(current, baselineDockerTmpSize));
     setDockerLogMaxSizeDraft((current) =>
       refreshDockerStorageDraft(current, baselineDockerLogMaxSize),
@@ -38,8 +46,16 @@ export function useDockerStorageFormState(config?: Record<string, string>) {
     setDockerLogMaxFilesDraft((current) =>
       refreshDockerStorageDraft(current, baselineDockerLogMaxFiles),
     );
-  }, [baselineDockerLogMaxFiles, baselineDockerLogMaxSize, baselineDockerTmpSize]);
+  }, [
+    baselineDockerLogMaxFiles,
+    baselineDockerLogMaxSize,
+    baselineDockerMemoryLimit,
+    baselineDockerTmpSize,
+  ]);
 
+  const setDockerMemoryLimit = useCallback((value: string) => {
+    setDockerMemoryLimitDraft({ value, dirty: true });
+  }, []);
   const setDockerTmpSize = useCallback((value: string) => {
     setDockerTmpSizeDraft({ value, dirty: true });
   }, []);
@@ -51,12 +67,22 @@ export function useDockerStorageFormState(config?: Record<string, string>) {
   }, []);
 
   const resetDockerStorage = useCallback(() => {
+    setDockerMemoryLimitDraft({ value: baselineDockerMemoryLimit, dirty: false });
     setDockerTmpSizeDraft({ value: baselineDockerTmpSize, dirty: false });
     setDockerLogMaxSizeDraft({ value: baselineDockerLogMaxSize, dirty: false });
     setDockerLogMaxFilesDraft({ value: baselineDockerLogMaxFiles, dirty: false });
-  }, [baselineDockerLogMaxFiles, baselineDockerLogMaxSize, baselineDockerTmpSize]);
+  }, [
+    baselineDockerLogMaxFiles,
+    baselineDockerLogMaxSize,
+    baselineDockerMemoryLimit,
+    baselineDockerTmpSize,
+  ]);
 
   return {
+    dockerMemoryLimit: dockerMemoryLimitDraft.value,
+    dockerMemoryLimitDirty: dockerMemoryLimitDraft.dirty,
+    setDockerMemoryLimit,
+    baselineDockerMemoryLimit,
     dockerTmpSize: dockerTmpSizeDraft.value,
     dockerTmpSizeDirty: dockerTmpSizeDraft.dirty,
     setDockerTmpSize,

@@ -84,6 +84,25 @@ function buildTranscriptActions(set: StoreSet, get: StoreGet) {
   };
 }
 
+function buildSubscriptionsPanelAction(get: StoreGet) {
+  return {
+    addSubscriptionsPanel: (opts?: SidePanelOpts) => {
+      const { api, centerGroupId } = get();
+      if (!api) return;
+      addSidePanel(
+        api,
+        centerGroupId,
+        {
+          id: "subscriptions",
+          component: "subscriptions",
+          title: panelTitle("subscriptions"),
+        },
+        opts,
+      );
+    },
+  };
+}
+
 /**
  * Build the single-instance side-panel actions (plan, plugin task panel,
  * todos) via shared placement rules, plus
@@ -154,6 +173,18 @@ function buildSidePanelActions(get: StoreGet) {
         opts,
       );
     },
+    addEnvironmentSetupPanel: (opts?: SidePanelOpts) => {
+      const { api, centerGroupId } = get();
+      if (!api) return;
+      const id = "environment-setup";
+      addSidePanel(
+        api,
+        centerGroupId,
+        { id, component: id, title: panelTitle(id), tabComponent: "environmentSetupTab" },
+        { inCenter: true, ...opts },
+      );
+    },
+    ...buildSubscriptionsPanelAction(get),
     addTaskGraphPanel: (opts?: SidePanelOpts) => addCenteredPanel("task-graph", opts),
     addWorkflowUsagePanel: (opts?: SidePanelOpts) => addCenteredPanel("workflow-usage", opts),
     addBackgroundWorkPanel: buildBackgroundWorkPanelAction(get),

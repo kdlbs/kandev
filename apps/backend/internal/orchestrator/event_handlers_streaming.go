@@ -3190,11 +3190,13 @@ func (s *Service) publishTaskSessionStateChanged(
 	if s.eventBus == nil || session == nil {
 		return
 	}
+	var stateTask *models.Task
+	if loadedTask, terr := s.repo.GetTask(ctx, taskID); terr == nil {
+		stateTask = loadedTask
+	}
 	agentProfileID := session.AgentProfileID
-	if agentProfileID == "" {
-		if task, terr := s.repo.GetTask(ctx, taskID); terr == nil && task != nil {
-			agentProfileID = task.AssigneeAgentProfileID
-		}
+	if agentProfileID == "" && stateTask != nil {
+		agentProfileID = stateTask.AssigneeAgentProfileID
 	}
 	var foregroundActivity interface{}
 	if nextState == models.TaskSessionStateRunning {
@@ -3245,7 +3247,9 @@ func (s *Service) publishTaskSessionStateChanged(
 		eventData["session_metadata"] = session.Metadata
 	}
 	if nextState == models.TaskSessionStateFailed {
-		if failure, ok := models.LoadLastAgentError(session.Metadata); ok &&
+		if stateTask != nil && models.IsEnvironmentSetupOrigin(stateTask.Origin) {
+			eventData["suppress_toast"] = true
+		} else if failure, ok := models.LoadLastAgentError(session.Metadata); ok &&
 			executor.SuppressesBootstrapFailureToast(ctx, failure.Stamp()) {
 			eventData["suppress_toast"] = true
 		}
@@ -3273,7 +3277,10 @@ func (s *Service) maybePromotePrimary(ctx context.Context, taskID, sessionID str
 		s.maybePromoteNewerLiveSession(ctx, taskID, sessionID, newState)
 		return
 	}
-	if newState == models.TaskSessionStateFailed && s.resumeAttemptInFlight(sessionID) {
+	// A recovery round owns its final rollback after its last attempt exits.
+	round := startupRoundFromContext(ctx)
+	ownsRollback := round != nil && s.startupRound(sessionID) == round
+	if newState == models.TaskSessionStateFailed && (ownsRollback || s.resumeAttemptInFlight(sessionID)) {
 		s.logger.Info("kept primary session after resume rollback",
 			zap.String("task_id", taskID), zap.String("session_id", sessionID))
 		return

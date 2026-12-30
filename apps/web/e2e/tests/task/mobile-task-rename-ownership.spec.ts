@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { execFileSync } from "node:child_process";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
@@ -5,7 +6,7 @@ import { SessionPage } from "../../pages/session-page";
 
 async function openRename(page: Page, taskId: string) {
   const picker = page.getByRole("dialog", { name: "Tasks", exact: true });
-  if (!(await picker.isVisible())) await page.getByTestId("mobile-task-picker-trigger").tap();
+  if (!(await picker.isVisible())) await openPhoneTaskSwitcher(page);
   const row = picker.locator(`[data-task-row-id="${taskId}"]`);
   await expect(row).toHaveCount(1);
   await row.getByRole("button", { name: "Task actions", exact: true }).tap();

@@ -90,7 +90,11 @@ export async function inspectAndAnswerImages(
   page: Page,
   session: SessionPage,
   mobile: boolean,
-  captureViewer?: () => Promise<unknown>,
+  captures?: {
+    viewer?: () => Promise<unknown>;
+    actualSize?: () => Promise<unknown>;
+    missingImage?: () => Promise<unknown>;
+  },
 ) {
   const overlay = session.clarificationOverlay();
   const draft = overlay.getByTestId("clarification-input");
@@ -99,18 +103,32 @@ export async function inspectAndAnswerImages(
   await inspect.click();
   const viewer = page.getByRole("dialog", { name: "Proposed layout" });
   await expect(viewer).toBeVisible();
-  await captureViewer?.();
+  await captures?.viewer?.();
+  if (mobile) {
+    await expect(viewer.getByTestId("mobile-image-toolbar")).toBeVisible();
+    await expect(viewer.getByTestId("desktop-image-size-controls")).toHaveCount(0);
+    await expect(viewer.getByTestId("mobile-image-caption")).toBeVisible();
+  }
   await viewer.getByRole("button", { name: "Actual size", exact: true }).click();
   await expect(viewer.getByRole("button", { name: "Actual size", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
+  await captures?.actualSize?.();
   await viewer.press("ArrowRight");
   if (mobile) {
     const box = await viewer.boundingBox();
     expect(box?.height).toBeGreaterThan(page.viewportSize()!.height - 3);
     const close = viewer.getByRole("button", { name: "Close", exact: true });
     expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const toolbarY = (await viewer.getByTestId("mobile-image-toolbar").boundingBox())!.y;
+    for (const control of [
+      viewer.getByRole("button", { name: "Fit", exact: true }),
+      viewer.getByRole("button", { name: "Actual size", exact: true }),
+      close,
+    ]) {
+      expect(Math.abs((await control.boundingBox())!.y - toolbarY)).toBeLessThan(3);
+    }
     await close.tap();
   } else {
     await viewer.press("Escape");
@@ -124,6 +142,7 @@ export async function inspectAndAnswerImages(
   await overlay.getByTestId("clarification-input").fill("Shorten the heading.");
   await overlay.getByTestId("clarification-next").click();
   await expect(overlay).toContainText("Image file not found.");
+  await captures?.missingImage?.();
   await session.clarificationOption("Revise").click();
   await overlay.getByRole("button", { name: /^Submit/ }).click();
   await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });

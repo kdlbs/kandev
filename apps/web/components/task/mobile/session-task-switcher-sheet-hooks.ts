@@ -147,7 +147,7 @@ export function useSheetData(
     workspaceContextPending,
     workspaceContextAccessDenied,
     retryWorkspaceContext,
-  } = useWorkspaceSidebarTasks(workspaceId, false, queryOverrides, enabled);
+  } = useWorkspaceSidebarTasks(workspaceId, !enabled, queryOverrides);
   const steps = useAppStore((state) => state.kanban.steps);
   const workspaces = useAppStore((state) => state.workspaces.items);
   const repositoriesByWorkspace = useAppStore((state) => state.repositories.itemsByWorkspaceId);

@@ -18,7 +18,6 @@ import (
 	"github.com/kandev/kandev/internal/system/frontenderrors"
 	"github.com/kandev/kandev/internal/system/queuesettings"
 	"github.com/kandev/kandev/internal/system/sleepinhibition"
-	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
 
@@ -305,8 +304,8 @@ func (s *systemSleepRawStore) Save(_ context.Context, _ string, value []byte) er
 
 type systemSleepReader struct{}
 
-func (systemSleepReader) ListActiveTaskSessions(context.Context) ([]*models.TaskSession, error) {
-	return nil, nil
+func (systemSleepReader) HasWorkingTaskSession(context.Context) (bool, error) {
+	return false, nil
 }
 
 type systemSleepInhibitor struct{}

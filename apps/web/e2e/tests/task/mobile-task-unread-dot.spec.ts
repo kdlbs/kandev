@@ -1,3 +1,4 @@
+import { openPhoneTaskContext, openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { Route } from "@playwright/test";
@@ -35,14 +36,14 @@ import { expectConversationRouteAfterRemoval } from "../../helpers/session-route
 
 /** Opens the phone task switcher and returns the row for `title`. */
 async function openTaskSwitcherRow(page: Page, title: string): Promise<Locator> {
-  await page.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(page);
   const row = page.getByRole("dialog").getByTestId("sidebar-task-item").filter({ hasText: title });
   await expect(row).toBeVisible({ timeout: 15_000 });
   return row;
 }
 
 async function tapSessionRow(page: Page, sessionId: string): Promise<void> {
-  await page.getByTestId("mobile-task-layout").getByTestId("mobile-sessions-pill").tap();
+  await openPhoneTaskContext(page);
   await page.getByTestId(`mobile-session-row-${sessionId}`).tap();
 }
 
@@ -101,7 +102,7 @@ test.describe("Mobile task unread dot", () => {
     await testPage.goto(`/t/${seeded.navTaskId}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const sheet = testPage.getByRole("dialog");
     const targetRow = sheet
       .getByTestId("sidebar-task-item")
@@ -263,7 +264,10 @@ test.describe("Mobile task unread dot", () => {
           .getByRole("button", { name: "Start fresh session", exact: true }),
       ).toBeVisible();
       await expect(
-        session.activeChat().getByText("Failed to resume agent Mock", { exact: false }).first(),
+        session
+          .activeChat()
+          .getByTestId("session-recovery-card")
+          .getByRole("heading", { name: "The agent could not start" }),
       ).toBeVisible();
       await expect
         .poll(async () => (await failingState()).cursor, { timeout: 15_000 })
@@ -329,8 +333,8 @@ test.describe("Mobile task unread dot", () => {
       history = await observeRemovalSelection(testPage);
       const documentStart = await testPage.evaluate(() => performance.timeOrigin);
       proof.arm();
-      await testPage.getByTestId("mobile-sessions-pill").tap();
-      const picker = testPage.getByRole("dialog", { name: "Sessions", exact: true });
+      await openPhoneTaskContext(testPage);
+      const picker = testPage.getByTestId("mobile-task-context-drawer");
       await picker
         .getByTestId(`mobile-session-row-${old.session_id}`)
         .getByRole("button", { name: "Session actions", exact: true })
@@ -430,7 +434,7 @@ test.describe("Mobile task unread dot", () => {
         type: "message",
         content: "Unread route sibling after independent workflow failure",
       });
-      await testPage.getByTestId("mobile-task-picker-trigger").tap();
+      await openPhoneTaskSwitcher(testPage);
       const picker = testPage.getByRole("dialog", { name: "Tasks", exact: true });
       await picker
         .getByTestId("sidebar-task-item")
@@ -558,8 +562,8 @@ test("deletes the displayed session through the phone picker and follows its pro
     old.session_id,
   );
   const documentStart = await testPage.evaluate(() => performance.timeOrigin);
-  await testPage.getByTestId("mobile-sessions-pill").tap();
-  const picker = testPage.getByRole("dialog", { name: "Sessions", exact: true });
+  await openPhoneTaskContext(testPage);
+  const picker = testPage.getByTestId("mobile-task-context-drawer");
   const row = picker.getByTestId(`mobile-session-row-${old.session_id}`);
   await expect(row).toHaveAttribute("aria-current", "true");
   await row.getByRole("button", { name: "Session actions", exact: true }).tap();

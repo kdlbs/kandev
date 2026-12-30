@@ -1,3 +1,5 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 
 test.describe("Mobile task creation from hidden workflow context", () => {
@@ -20,7 +22,7 @@ test.describe("Mobile task creation from hidden workflow context", () => {
     });
 
     await testPage.goto(`/t/${sourceTask.id}`);
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const taskDrawer = testPage.getByRole("dialog", { name: "Tasks" });
     await expect(taskDrawer).toBeVisible();
     await taskDrawer.getByRole("button", { name: "New", exact: true }).tap();
@@ -33,7 +35,7 @@ test.describe("Mobile task creation from hidden workflow context", () => {
       .fill("Created from hidden mobile task detail");
     const startAgent = createDialog.getByTestId("submit-start-agent");
     await expect(startAgent).toBeEnabled({ timeout: 30_000 });
-    const createOnly = createDialog.getByRole("button", { name: "Create only", exact: true });
+    const createOnly = await phoneTaskCreationAction(createDialog);
     await expect(createOnly).toBeEnabled();
     await createOnly.tap();
 

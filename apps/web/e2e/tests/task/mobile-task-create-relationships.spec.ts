@@ -1,3 +1,8 @@
+import {
+  closePhoneTaskCreationOptions,
+  openPhoneTaskCreationOptions,
+} from "../../helpers/create-task-dialog";
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import { useRegularMode } from "../../helpers/regular-mode";
 import {
@@ -37,30 +42,29 @@ test.describe("Task create relationships on mobile", () => {
     const mobile = new MobileKanbanPage(testPage);
     await mobile.goto();
     await mobile.mobileFab.tap();
-    const dialog = testPage.getByTestId("create-task-dialog");
-    await dialog.getByTestId("task-create-advanced-settings-trigger").tap();
-    const parentTrigger = dialog.getByTestId("task-create-parent-trigger");
+    const options = await openPhoneTaskCreationOptions(testPage);
+    const parentTrigger = options.getByTestId("task-create-parent-trigger");
     await expect
       .poll(async () => (await parentTrigger.boundingBox())?.height ?? 0)
       .toBeGreaterThanOrEqual(44);
     await assertLocatorWithinViewportX(parentTrigger, "Parent selector");
     await parentTrigger.tap();
-    await dialog.getByTestId(`task-create-parent-option-${parent.id}`).tap();
-    const relatedTrigger = dialog.getByTestId("task-create-related-trigger");
+    await testPage.getByTestId(`task-create-parent-option-${parent.id}`).tap();
+    const relatedTrigger = options.getByTestId("task-create-related-trigger");
     await expect
       .poll(async () => (await relatedTrigger.boundingBox())?.height ?? 0)
       .toBeGreaterThanOrEqual(44);
     await assertLocatorWithinViewportX(relatedTrigger, "Related-to selector");
     await relatedTrigger.tap();
-    await dialog.getByTestId(`task-create-related-option-${related.id}`).tap();
+    await testPage.getByTestId(`task-create-related-option-${related.id}`).tap();
     await assertNoDocumentHorizontalOverflow(testPage, "relationship selector selections");
 
-    await testPage.keyboard.press("Escape");
+    await closePhoneTaskCreationOptions(options);
     await testPage.goto(`/t/${parent.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 30_000 });
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const taskSheet = testPage.getByRole("dialog", { name: "Tasks" });
     const parentRow = taskSheet
       .getByTestId("sidebar-task-item")

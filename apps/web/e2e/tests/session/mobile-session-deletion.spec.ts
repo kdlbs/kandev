@@ -57,11 +57,11 @@ test.describe("mobile: session deletion", () => {
         await session.waitForLoad();
 
         const layout = testPage.locator("[data-testid='mobile-task-layout']:visible");
-        const pill = layout.getByTestId("mobile-sessions-pill");
-        await expect(pill).toBeVisible({ timeout: 30_000 });
-        await pill.tap();
+        const contextTrigger = layout.getByTestId("mobile-task-picker-trigger");
+        await expect(contextTrigger).toBeVisible({ timeout: 30_000 });
+        await contextTrigger.tap();
 
-        const sheet = testPage.getByRole("dialog", { name: "Sessions" });
+        const sheet = testPage.getByTestId("mobile-task-context-drawer");
         await expect(sheet).toBeVisible({ timeout: 5_000 });
         const sheetId = await sheet.getAttribute("id");
         const secondaryRow = sheet.getByTestId(`mobile-session-row-${secondarySession.session_id}`);

@@ -82,6 +82,12 @@ func TestTaskEnvironmentEffectiveExecutorType(t *testing.T) {
 			},
 		},
 		{
+			name: "sprites token secret handle",
+			environment: TaskEnvironment{
+				SpritesTokenSecretID: "sprites-secret",
+			},
+		},
+		{
 			name: "known explicit remote executor",
 			environment: TaskEnvironment{
 				ExecutorType: string(ExecutorTypeLocalDocker),

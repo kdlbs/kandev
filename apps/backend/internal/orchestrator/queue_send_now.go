@@ -584,6 +584,7 @@ func (s *Service) executeSendNowClaimWithContext(
 	allowFollowupDrain := true
 	defer func() {
 		s.clearQueuedDispatchInFlightIfCurrent(sessionID, reservation)
+		s.consumeIdleDuringDispatch(sessionID, reservation, allowFollowupDrain)
 		if allowFollowupDrain {
 			s.drainQueuedDispatchIfPending(ctx, sessionID)
 		}

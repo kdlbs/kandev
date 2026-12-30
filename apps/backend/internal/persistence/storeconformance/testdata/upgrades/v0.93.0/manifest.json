@@ -2,6 +2,7 @@
   "tag": "v0.93.0",
   "source_commit": "866bd324855fda1f71e13b8863d2c71d4a11237e",
   "post_upgrade_required_columns": {
+    "agent_subscriptions": ["mode"],
     "agent_profiles": [
       "provider_api_key_workspace_slot_id"
     ],
@@ -961,12 +962,17 @@
       "auth_sso_audit_events"
     ],
     "task": [
+      "agent_subscriptions",
       "agent_delivery_cleanup_jobs",
       "agent_delivery_cursors",
       "agent_delivery_effects",
       "agent_delivery_inbox",
       "agent_delivery_retention_state",
       "agent_delivery_submissions",
+      "executor_environment_agent_results",
+      "executor_environment_setup_checks",
+      "executor_environment_setup_revisions",
+      "executor_environment_setup_runs",
       "harness_native_session_rebinds",
       "harness_session_generations",
       "session_continuation_snapshots",

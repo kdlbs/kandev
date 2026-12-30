@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import type { SidebarTaskPageResponse } from "../../../lib/types/http";
 import type { TaskStatusSummary } from "../../../lib/types/task-status-summary";
@@ -62,7 +63,7 @@ test("opens a task wait detail from the mobile task picker without selecting the
   await installQuotaWaitSummary(testPage, waitingTask.id);
 
   await testPage.goto(`/t/${activeTask.id}`);
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const taskPicker = testPage.getByRole("dialog", { name: "Tasks" });
   const waitingRow = taskPicker
     .getByTestId("sidebar-task-item")

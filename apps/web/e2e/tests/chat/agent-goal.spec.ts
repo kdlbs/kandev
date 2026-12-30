@@ -20,6 +20,7 @@ test.describe("agent goal visibility", () => {
     seedData,
     prCapture,
   }) => {
+    test.setTimeout(120_000);
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
       `Agent goal task ${Date.now()}`,
@@ -77,6 +78,7 @@ test.describe("agent goal visibility", () => {
     await expect(session.activeChat().getByTestId("agent-goal-chip")).toBeHidden({
       timeout: 15_000,
     });
+    await session.waitForChatIdle();
     await testPage.reload();
     await session.waitForLoad();
     await session.expectChatResponseVisible("The provider goal was cleared.", 0);

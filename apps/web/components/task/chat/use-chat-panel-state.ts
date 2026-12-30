@@ -79,7 +79,7 @@ export type CommentsState = {
 function removePendingCommentsForSession(sessionId: string | null, source: Comment["source"]) {
   if (!sessionId) return;
   const state = useCommentsStore.getState();
-  for (const id of [...state.pendingForChat]) {
+  for (const id of state.pendingForChat) {
     const comment = state.byId[id];
     if (comment?.sessionId === sessionId && comment.source === source) state.removeComment(id);
   }
@@ -422,6 +422,7 @@ function useSessionData(
     taskDescriptionEligible: useTaskDescriptionEligibility(session, taskId),
     historyInitialized,
     hasOlderMessages,
+    projectedInitialPromptId: timeline?.context.initial_prompt?.id,
     isPassthrough,
     lastAgentError,
     currentTurnId,

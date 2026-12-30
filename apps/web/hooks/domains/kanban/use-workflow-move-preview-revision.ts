@@ -12,6 +12,7 @@ type PreviewRevisionSession = AppState["taskSessions"]["items"][string];
 const TASK_METADATA_KEYS = [
   "agent_profile_id",
   "workflow_initial_session",
+  "workflow_initial_agent",
   "workflow_session_route",
   "initial_session_runtime_config",
   "initial_session_runtime_config_profile_id",
@@ -87,6 +88,7 @@ function projectWorkflowAgentOverrides(task: PreviewRevisionTask) {
         step_id: binding.step_id,
         source_profile_id: binding.source_profile_id,
         replacement_profile_id: binding.replacement_profile_id,
+        chosen: binding.chosen === true,
       })),
   };
 }
@@ -99,7 +101,11 @@ function projectWorkflowProfileSnapshot(task: PreviewRevisionTask) {
     default_profile_id: snapshot.default_profile_id ?? "",
     steps: [...(snapshot.steps ?? [])]
       .sort((left, right) => left.step_id.localeCompare(right.step_id))
-      .map((step) => ({ step_id: step.step_id, profile_id: step.profile_id ?? "" })),
+      .map((step) => ({
+        step_id: step.step_id,
+        profile_id: step.profile_id ?? "",
+        agent_rules: step.agent_rules ?? [],
+      })),
   };
 }
 

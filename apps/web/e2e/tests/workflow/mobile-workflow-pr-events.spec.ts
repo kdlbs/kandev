@@ -15,8 +15,8 @@ test("saves both PR event selectors and opens their help by touch", async ({
   await settings.goto(seedData.workspaceId);
   const card = await settings.findWorkflowCard(workflow.name);
   const panel = await settings.selectStep(card, "Acceptance", true);
-  const merged = await settings.addEventRule(panel, "A PR is merged", true);
-  const closed = await settings.addEventRule(panel, "A PR is closed", true);
+  const merged = await settings.addEventRule(panel, "a PR is merged", true);
+  const closed = await settings.addEventRule(panel, "a PR is closed", true);
 
   for (const [event, helpText] of [
     ["pr-merged", "Runs once when every pull request linked to the task is merged."],
@@ -48,10 +48,10 @@ test("saves both PR event selectors and opens their help by touch", async ({
   const reloaded = await settings.findWorkflowCard(workflow.name);
   await settings.selectStep(reloaded, "Acceptance", true);
   await expect(
-    reloaded.getByRole("combobox", { name: "Destination for A PR is merged" }),
+    reloaded.getByRole("combobox", { name: "Destination for a PR is merged" }),
   ).toContainText("Shipped");
   await expect(
-    reloaded.getByRole("combobox", { name: "Destination for A PR is closed" }),
+    reloaded.getByRole("combobox", { name: "Destination for a PR is closed" }),
   ).toContainText("previous step");
   await assertNoDocumentHorizontalOverflow(testPage, "phone PR event settings");
 });

@@ -6,6 +6,7 @@ import { useRouter } from "@/lib/routing/client-router";
 import { useRouteWorkflowOverride } from "@/hooks/use-route-workflow-override";
 import { Button } from "@kandev/ui/button";
 import { Task } from "./kanban-card";
+import { SetupTaskLinks } from "./task/environment-setup/setup-task-links";
 import { TaskCreateDialog } from "./task-create-dialog";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { Task as BackendTask } from "@/lib/types/http";
@@ -574,7 +575,12 @@ type KanbanSwimlanesProps = ComponentProps<typeof SwimlaneContainer> & {
 
 function KanbanSwimlanes({ isMobile, onRefresh, ...props }: KanbanSwimlanesProps) {
   const swimlanes = <SwimlaneContainer {...props} />;
-  return isMobile ? <PullToRefresh onRefresh={onRefresh}>{swimlanes}</PullToRefresh> : swimlanes;
+  return (
+    <>
+      <SetupTaskLinks className="px-4 pt-3" />
+      {isMobile ? <PullToRefresh onRefresh={onRefresh}>{swimlanes}</PullToRefresh> : swimlanes}
+    </>
+  );
 }
 
 type KanbanBoardDialogsProps = {
@@ -630,6 +636,7 @@ function KanbanBoardDialogs({
                 descriptionTruncated: editingTask.descriptionTruncated,
                 workflowStepId: editingTask.workflowStepId,
                 state: editingTask.state as BackendTask["state"],
+                priority: editingTask.priority,
                 repositoryId: editingTask.repositoryId,
                 repositories: editingTask.repositories,
                 primaryExecutorProfileId: editingTask.primaryExecutorProfileId ?? undefined,
@@ -645,6 +652,7 @@ function KanbanBoardDialogs({
                 title: editingTask.title,
                 description: editingTask.description,
                 state: editingTask.state as BackendTask["state"],
+                priority: editingTask.priority,
                 repositoryId: editingTask.repositoryId,
                 repositories: editingTask.repositories,
               }

@@ -386,6 +386,8 @@ func (m *fakeProcessManager) CloseAdmission() {}
 
 func (m *fakeProcessManager) WorkspaceSourceRoots() []string { return m.workspaceSourceRoots }
 
+func (m *fakeProcessManager) StartJournalReclamation() {}
+
 func (m *fakeProcessManager) CopilotNativeSessionEventsActive() bool {
 	return m.copilotNativeSessionEvents
 }

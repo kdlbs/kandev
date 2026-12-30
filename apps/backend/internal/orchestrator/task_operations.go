@@ -654,6 +654,9 @@ func (s *Service) resolvePreparedSessionDynamicRoute(
 		return route, err
 	}
 	route.session = session
+	if strings.TrimSpace(session.AgentProfileID) == "" {
+		return route, nil
+	}
 	resolved, routeClaimed, err := s.resolveExecutionForLaunchSession(ctx, session)
 	if err != nil {
 		route.resolutionErr = err
@@ -1072,7 +1075,7 @@ func (s *Service) startCreatedSession(
 	// the caller profile only when neither a step override nor a workflow
 	// default applies; either of those overrides a non-empty caller.
 	if !direct {
-		effectiveProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, "", effectiveProfileID)
+		effectiveProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, "", effectiveProfileID, session.AgentProfileID)
 	}
 	if err != nil {
 		return nil, err
@@ -2047,7 +2050,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	// ad hoc or not.
 	if (!opts.AdHoc && !opts.ProfileExplicit) || agentProfileID == "" {
 		var err error
-		preflightProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID)
+		preflightProfileID, err = s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID, "")
 		if err != nil {
 			return nil, err
 		}
@@ -2119,7 +2122,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		return nil, err
 	}
 	if pinned && (!opts.ProfileExplicit || agentProfileID == "") {
-		resolved, resolveErr := s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID)
+		resolved, resolveErr := s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID, "")
 		if resolveErr != nil {
 			return nil, resolveErr
 		}
@@ -3266,7 +3269,7 @@ func (s *Service) moveTaskToWorkflowStep(ctx context.Context, taskID, workflowSt
 // profile, that profile is returned instead of the caller-provided one.
 // This ensures the initial task start uses the step's agent — not just the
 // workspace default the frontend sends.
-func (s *Service) resolveEffectiveAgentProfile(ctx context.Context, taskID, workflowStepID, callerProfileID string) (string, error) {
+func (s *Service) resolveEffectiveAgentProfile(ctx context.Context, taskID, workflowStepID, callerProfileID, existingProfileID string) (string, error) {
 	if s.workflowStepGetter == nil {
 		s.logger.Debug("resolveEffectiveAgentProfile: no workflowStepGetter, using caller profile",
 			zap.String("task_id", taskID),
@@ -3317,8 +3320,16 @@ func (s *Service) resolveEffectiveAgentProfile(ctx context.Context, taskID, work
 		zap.String("step_agent_profile_id", step.AgentProfileID),
 		zap.String("step_workflow_id", step.WorkflowID))
 
-	stepProfile, err := s.resolveStepAgentProfileForTaskID(ctx, taskID, step)
+	profileTask, err := s.loadTaskForWorkflowProfile(ctx, taskID)
 	if err != nil {
+		return "", err
+	}
+	stepProfile, err := s.resolveStepAgentProfileForTask(ctx, profileTask, step)
+	if err != nil {
+		return "", err
+	}
+	reuse := existingProfileID != "" && existingProfileID == stepProfile
+	if err := s.checkRuleProfile(ctx, profileTask, step, reuse); err != nil {
 		return "", err
 	}
 	s.logger.Debug("resolveEffectiveAgentProfile: resolved step profile",
@@ -4186,8 +4197,13 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	if execution != nil {
 		attempt.setExecutionID(execution.AgentExecutionID)
 	}
-	if round := startupRoundFromContext(resumeCtx); round != nil && err != nil {
-		return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
+	round := startupRoundFromContext(resumeCtx)
+	if round != nil && err != nil {
+		// Only the bare duplicate sentinel permits a join. Wrapped errors must settle the round.
+		if err != executor.ErrExecutionAlreadyRunning {
+			return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
+		}
+		s.resumeAttemptStore().observeExisting(attempt)
 	}
 	if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
 		s.cleanupCancelledResumeAttempt(attempt)
@@ -4200,8 +4216,22 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	var readySession *models.TaskSession
 	if err != nil {
 		// If the execution is already running (duplicate resume request), return it as success.
-		if errors.Is(err, executor.ErrExecutionAlreadyRunning) && options.RequiredNativeConversationID == "" {
+		if errors.Is(err, executor.ErrExecutionAlreadyRunning) && (options.RequiredNativeConversationID == "" || round != nil) {
 			execution, readySession, err = s.recoverAlreadyRunningResume(resumeCtx, taskID, sessionID, options, waitForResume)
+			if round != nil && err != nil {
+				return nil, &retainedResumeError{err}
+			}
+			if round != nil && execution != nil {
+				registry := s.resumeAttemptStore()
+				if !registry.beginAdoption(attempt) {
+					return nil, ErrResumeAttemptCancelled
+				}
+				if bindErr := s.bindExistingResumeAttempt(resumeCtx, sessionID); bindErr != nil {
+					// Observing preserves the prior binding. A failed join still has no teardown rights.
+					registry.observeExisting(attempt)
+					return nil, &retainedResumeError{bindErr}
+				}
+			}
 			if execution != nil {
 				attempt.setExecutionID(execution.AgentExecutionID)
 			}
@@ -4683,19 +4713,26 @@ func (s *Service) recoverAlreadyRunningResume(
 	waitForResume func(context.Context, string) (*models.TaskSession, error),
 ) (*executor.TaskExecution, *models.TaskSession, error) {
 	existing, ok := s.executor.GetExecutionBySession(sessionID)
-	if !ok || existing == nil {
+	nativeID := options.RequiredNativeConversationID
+	if !ok || existing == nil || (nativeID != "" && s.currentACPSessionID(sessionID) != nativeID) {
 		return nil, nil, executor.ErrExecutionAlreadyRunning
 	}
-	if err := s.bindExistingResumeAttempt(resumeCtx, sessionID); err != nil {
-		return nil, nil, err
+	if nativeID == "" {
+		if err := s.bindExistingResumeAttempt(resumeCtx, sessionID); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	readySession, waitErr := waitForResume(resumeCtx, sessionID)
+	// A round may join the pinned conversation, but cannot reap a runtime it did not launch.
 	if waitErr == nil {
+		if nativeID != "" && s.currentACPSessionID(sessionID) != nativeID {
+			return nil, nil, executor.ErrExecutionAlreadyRunning
+		}
 		existing.SessionState = v1.TaskSessionState(readySession.State)
 		return existing, readySession, nil
 	}
-	if !errors.Is(waitErr, ErrAgentNotReadyForPrompt) {
+	if nativeID != "" || !errors.Is(waitErr, ErrAgentNotReadyForPrompt) {
 		return nil, nil, waitErr
 	}
 
@@ -6582,6 +6619,27 @@ func (s *Service) StopSessionSynchronously(ctx context.Context, sessionID string
 		return err
 	}
 	s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
+	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
+	s.settleBackgroundWork(ctx, sessionID, stoppedExecutionID)
+	return nil
+}
+
+// CompleteSessionSynchronously stops a finished session's runtime and records
+// COMPLETED with no error text, so a normal completion renders as completed.
+func (s *Service) CompleteSessionSynchronously(ctx context.Context, sessionID string, reason string, force bool) error {
+	if s.lspLeases != nil {
+		s.lspLeases.StopLSPLeasesForSession(sessionID)
+	}
+	stoppedExecutionID := ""
+	if s.agentManager != nil {
+		executionID, err := s.agentManager.GetExecutionIDForSession(ctx, sessionID)
+		if err == nil {
+			stoppedExecutionID = executionID
+		}
+	}
+	if err := s.executor.CompleteSessionSynchronously(ctx, sessionID, reason, force); err != nil {
+		return err
+	}
 	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	s.settleBackgroundWork(ctx, sessionID, stoppedExecutionID)
 	return nil

@@ -238,6 +238,44 @@ test("a run for the same PR head but an older base merge does not block admissio
   assert.equal(result.reason, "admitted");
 });
 
+test("retries transient GitHub API failures during admission", async () => {
+  const prior = previousRun(152);
+  const { github } = githubFixture({
+    runs: [prior],
+    jobs: { [prior.id]: [suiteGate("Full CI Request Admitted")] },
+  });
+  let failures = 2;
+  const listJobs = github.rest.actions.listJobsForWorkflowRunAttempt;
+  github.rest.actions.listJobsForWorkflowRunAttempt = async (args) => {
+    if (failures > 0) {
+      failures -= 1;
+      const error = new Error("Server Error");
+      error.status = 502;
+      throw error;
+    }
+    return listJobs(args);
+  };
+
+  const result = await request(github, { retryDelaysMs: [0, 0] });
+
+  assert.equal(result.reason, "duplicate-completed");
+  assert.equal(failures, 0);
+});
+
+test("does not retry permanent GitHub API failures", async () => {
+  const { github } = githubFixture({ runs: [previousRun(153)] });
+  let attempts = 0;
+  github.rest.actions.listJobsForWorkflowRunAttempt = async () => {
+    attempts += 1;
+    const error = new Error("Not Found");
+    error.status = 404;
+    throw error;
+  };
+
+  await assert.rejects(request(github, { retryDelaysMs: [0, 0] }), /Not Found/);
+  assert.equal(attempts, 1);
+});
+
 test("a completed prior run without revision evidence does not establish a duplicate", async () => {
   const prior = previousRun(151);
   const { github } = githubFixture({

@@ -12,6 +12,8 @@ import { AppNavSheet } from "@/components/navigation/app-nav-sheet";
 import { MobileListingMenuActions } from "./mobile-listing-menu-actions";
 import type { TasksListDisplayOptions } from "./mobile-menu-task-list-options";
 import { useAppStore } from "@/components/state-provider";
+import { useEffectiveSidebarView } from "@/hooks/domains/sidebar/use-effective-sidebar-view";
+import { sidebarViewName } from "@/lib/state/slices/ui/sidebar-view-builtins";
 import type { TaskListingPage } from "@/lib/task-listing/view-navigation";
 import type { MobileListFacetSettings } from "@/lib/tasks/mobile-list-query";
 
@@ -30,12 +32,6 @@ type KanbanHeaderMobileProps = {
   mobileListFacets?: MobileListFacetSettings;
 };
 
-const MODE_LABELS: Record<TaskListingPage, string> = {
-  kanban: "kanban:kanban",
-  tasks: "kanban:list",
-  threads: "threads:title",
-};
-
 export function KanbanHeaderMobile({
   workspaceId,
   currentPage = "kanban",
@@ -50,6 +46,8 @@ export function KanbanHeaderMobile({
   mobileListingStatus,
   mobileListFacets,
 }: KanbanHeaderMobileProps) {
+  const { t } = useTranslation();
+  const activeSidebarView = useEffectiveSidebarView(workspaceId);
   const isMenuOpen = useAppStore((state) => state.mobileKanban.isMenuOpen);
   const setMenuOpen = useAppStore((state) => state.setMobileKanbanMenuOpen);
   const isSearchOpen = useAppStore((state) => state.mobileKanban.isSearchOpen);
@@ -89,7 +87,7 @@ export function KanbanHeaderMobile({
     <>
       <MobileListingTopbar
         currentPage={currentPage}
-        title={title}
+        title={currentPage === "tasks" ? sidebarViewName(activeSidebarView, t) : title}
         workspaceLabel={workspaceLabel}
         mobileListingStatus={mobileListingStatus}
         isMenuOpen={isMenuOpen}
@@ -154,48 +152,55 @@ function MobileListingTopbar({
 }) {
   const { t } = useTranslation();
   return (
-    <PageTopbar
-      title={title}
-      testId={currentPage === "threads" ? "threads-mobile-topbar" : undefined}
-      titleSlot={
-        <div className="flex min-w-0 items-center">
-          <MobileListingContext
-            context={workspaceLabel}
-            label={t(MODE_LABELS[currentPage])}
-            status={currentPage === "threads" ? <ThreadViewSyncStatus /> : undefined}
-            onClick={onOpenMenu}
-            aria-haspopup="dialog"
-            aria-expanded={isMenuOpen}
-            data-testid="mobile-topbar-page-context"
-          />
-          {mobileListingStatus}
-        </div>
-      }
-      className="h-14 min-h-14"
-      showStatusTrigger={false}
-      homeAffordance="none"
-      freeWidth="lead"
-      actions={
-        <div className="flex items-center gap-1">
-          {hasSearch && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-10 cursor-pointer"
-              aria-label={t("kanban:searchTasks")}
-              aria-expanded={isSearchOpen}
-              aria-controls="mobile-list-search-row"
-              onClick={onToggleSearch}
-              data-testid="mobile-list-search-toggle"
-            >
-              <IconSearch className="size-4" aria-hidden="true" />
-            </Button>
-          )}
-          <AppNavSheet />
-        </div>
-      }
-    />
+    <div
+      className={currentPage === "tasks" ? "shrink-0 bg-background" : undefined}
+      style={currentPage === "tasks" ? { paddingTop: "env(safe-area-inset-top, 0px)" } : undefined}
+      data-testid={currentPage === "tasks" ? "mobile-list-opaque-header" : undefined}
+    >
+      <PageTopbar
+        title={title}
+        testId={currentPage === "threads" ? "threads-mobile-topbar" : undefined}
+        titleSlot={
+          <div className="flex min-w-0 items-center">
+            <MobileListingContext
+              context={workspaceLabel}
+              label={title}
+              status={currentPage === "threads" ? <ThreadViewSyncStatus /> : undefined}
+              singleLine={currentPage === "tasks"}
+              onClick={onOpenMenu}
+              aria-haspopup="dialog"
+              aria-expanded={isMenuOpen}
+              data-testid="mobile-topbar-page-context"
+            />
+            {mobileListingStatus}
+          </div>
+        }
+        className={`h-14 min-h-14 ${currentPage === "tasks" ? "bg-background" : ""}`}
+        showStatusTrigger={false}
+        homeAffordance="none"
+        freeWidth="lead"
+        actions={
+          <div className="flex items-center gap-1">
+            {hasSearch && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-10 cursor-pointer"
+                aria-label={t("kanban:searchTasks")}
+                aria-expanded={isSearchOpen}
+                aria-controls="mobile-list-search-row"
+                onClick={onToggleSearch}
+                data-testid="mobile-list-search-toggle"
+              >
+                <IconSearch className="size-4" aria-hidden="true" />
+              </Button>
+            )}
+            <AppNavSheet />
+          </div>
+        }
+      />
+    </div>
   );
 }
 

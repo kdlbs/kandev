@@ -7,9 +7,11 @@ import { useAppStore } from "@/components/state-provider";
 import { useRouter } from "@/lib/routing/client-router";
 import { workspaceHomeHref } from "@/lib/navigation/workspace-home";
 import { useSettingsReturnHref } from "./settings-navigation-provider";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 
 export function SettingsCloseButton() {
   const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
   const router = useRouter();
   const returnHref = useSettingsReturnHref();
   const workspace = useAppStore((s) =>
@@ -21,7 +23,7 @@ export function SettingsCloseButton() {
     <Button
       variant="ghost"
       size="icon"
-      className="size-11 shrink-0 cursor-pointer md:hidden"
+      className={isMobile ? "size-11 shrink-0 cursor-pointer" : "hidden"}
       aria-label={t("sidebar:closeSettings")}
       data-testid="settings-close-button"
       onClick={() => router.push(returnHref ?? workspaceHomeHref(workspace, startupPage))}

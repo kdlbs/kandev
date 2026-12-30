@@ -337,3 +337,80 @@ func TestPrimaryRecoveryAcceptedAttemptAllowsPromotionBeforeFinish(t *testing.T)
 	require.Len(t, entries, 1)
 	require.Equal(t, queued.ID, entries[0].ID)
 }
+
+// @covers AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.2
+func TestPrimaryRecoveryRoundFailureKeepsPrimary(t *testing.T) {
+	svc, repo := newPrimaryPromotionFixture(t, "",
+		&models.TaskSession{ID: "recovery-healthy", State: models.TaskSessionStateWaitingForInput},
+	)
+	svc.executor.SetOnSessionStateTransition(svc.transitionTaskSessionState)
+	round := &startupRecoveryRound{id: "round", taskID: primaryTaskID, sessionID: primaryStoppedID}
+	_, claimed := svc.claimStartupRound(round, false)
+	require.True(t, claimed)
+	defer svc.removeStartupRound(round)
+	ctx := context.WithValue(context.Background(), startupRoundKey{}, round)
+	require.NoError(t, repo.UpdateTaskSessionState(ctx, primaryStoppedID, models.TaskSessionStateStarting, ""))
+
+	svc.recordStartupFailure(ctx, round, errors.New("native state missing"))
+
+	session, err := repo.GetTaskSession(ctx, primaryStoppedID)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateFailed, session.State)
+	require.Equal(t, primaryStoppedID, primarySessionID(t, repo))
+}
+
+// @covers AC-TASKS-PRIMARY-SESSION-OWNERSHIP-001.2
+// @covers AC-PLATFORM-BACKLOG-RESUME-002.5
+func TestPrimaryRecoveryRetryOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		phase string
+		prior models.TaskSessionState
+		tries int
+	}{
+		{startupPhaseExhausted, models.TaskSessionStateWaitingForInput, startupRecoveryTries},
+		{startupPhaseCancelled, models.TaskSessionStateFailed, 2},
+	} {
+		t.Run(tc.phase, func(t *testing.T) {
+			ctx := context.Background()
+			fixture := newRecoveryProjectionFixture(t, tc.phase)
+			repo := fixture.repo
+			svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+			svc.executor.SetOnSessionStateTransition(svc.transitionTaskSessionState)
+			svc.config.RetryClock = immediateStartupClock{}
+			now := time.Now().UTC()
+			require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
+				ID: "healthy", TaskID: fixture.taskID, State: models.TaskSessionStateWaitingForInput,
+				StartedAt: now, UpdatedAt: now,
+			}))
+			require.NoError(t, repo.SetSessionPrimary(ctx, fixture.sessionID))
+			require.NoError(t, repo.UpdateTaskSessionState(ctx, fixture.sessionID, tc.prior, ""))
+			roundCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			round := &startupRecoveryRound{
+				id: tc.phase, taskID: fixture.taskID, sessionID: fixture.sessionID, nativeID: "native-" + tc.phase,
+				priorState: tc.prior, deadline: now.Add(startupRecoveryBudget), cancel: cancel,
+			}
+			_, claimed := svc.claimStartupRound(round, tc.prior == models.TaskSessionStateFailed)
+			require.True(t, claimed)
+			defer svc.removeStartupRound(round)
+			calls := 0
+			restored := svc.runStartupRound(context.WithValue(roundCtx, startupRoundKey{}, round), repo, round,
+				func(context.Context) (*LaunchSessionResponse, error) {
+					calls++
+					require.NoError(t, repo.UpdateTaskSessionState(ctx, fixture.sessionID, models.TaskSessionStateStarting, ""))
+					if tc.phase == startupPhaseCancelled && calls == 2 {
+						require.True(t, svc.cancelStartupRound(fixture.sessionID, round.id))
+						return nil, context.Canceled
+					}
+					return nil, context.DeadlineExceeded
+				})
+			require.False(t, restored)
+			require.Equal(t, tc.tries, calls)
+			session, err := repo.GetTaskSession(ctx, fixture.sessionID)
+			require.NoError(t, err)
+			require.Equal(t, tc.phase, startupMarkerPhase(session))
+			require.Equal(t, models.TaskSessionStateFailed, session.State)
+			require.True(t, session.IsPrimary)
+		})
+	}
+}

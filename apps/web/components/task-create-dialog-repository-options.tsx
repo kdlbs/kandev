@@ -159,11 +159,12 @@ function RepositoryOptionsSurface({
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         portalContainer={container}
+        collisionBoundary={container ?? undefined}
         align="end"
-        className="w-[320px] max-w-[calc(100vw-2rem)] p-0"
+        className="w-[320px] max-w-[calc(100vw-2rem)] max-h-[var(--radix-popover-content-available-height)] gap-0 p-0"
         data-testid="repository-options-popover"
       >
-        <div className="max-h-[60vh] overflow-y-auto p-3">
+        <div className="min-h-0 max-h-[60vh] overflow-y-auto p-3">
           <h3 className="mb-3 text-xs font-medium">{title}</h3>
           {fields}
         </div>

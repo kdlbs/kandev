@@ -111,6 +111,7 @@ function InlineSteps({
 }
 
 type WorkflowSelectorRowProps = {
+  compact?: boolean;
   workflows: Array<{
     id: string;
     name: string;
@@ -131,10 +132,12 @@ function WorkflowSelectorTrigger({
   selectedWorkflow,
   placeholder,
   triggerRef,
+  compact = false,
 }: {
   selectedWorkflow: WorkflowSelectorRowProps["workflows"][number] | undefined;
   placeholder?: string;
   triggerRef: Ref<HTMLButtonElement>;
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -143,7 +146,7 @@ function WorkflowSelectorTrigger({
         ref={triggerRef}
         type="button"
         variant="ghost"
-        className={`${controlSizingClassName("standard")} w-auto min-w-0 max-w-full justify-between cursor-pointer`}
+        className={`${controlSizingClassName("standard")} min-w-0 max-w-full justify-between cursor-pointer ${compact ? "w-full rounded-md border border-input bg-background px-2.5" : "w-auto"}`}
         data-testid="workflow-selector-trigger"
       >
         <IconLogicBuffer className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -555,6 +558,7 @@ export const WorkflowSelectorRow = memo(function WorkflowSelectorRow({
   previewWorkspaceId,
   clearLabel,
   placeholder,
+  compact = false,
 }: WorkflowSelectorRowProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -571,6 +575,7 @@ export const WorkflowSelectorRow = memo(function WorkflowSelectorRow({
     () => workflows.find((w) => w.id === selectedWorkflowId),
     [workflows, selectedWorkflowId],
   );
+  const rowClassName = `flex min-w-0 items-center gap-2${compact ? " w-full" : ""}`;
 
   return (
     <Popover
@@ -580,11 +585,12 @@ export const WorkflowSelectorRow = memo(function WorkflowSelectorRow({
         setOpen(nextOpen);
       }}
     >
-      <div className="flex min-w-0 items-center gap-2" data-testid="workflow-selector-row">
+      <div className={rowClassName} data-testid="workflow-selector-row">
         <WorkflowSelectorTrigger
           selectedWorkflow={selectedWorkflow}
           placeholder={placeholder}
           triggerRef={triggerRef}
+          compact={compact}
         />
         {launchPreview && (
           <>

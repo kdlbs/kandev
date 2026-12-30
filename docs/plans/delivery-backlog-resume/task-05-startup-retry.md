@@ -506,3 +506,15 @@ and exhaustion through the real executor.
 The phone menu failure recurred in 3 of 8 runs. The tap that opened the sheet
 also selected Start fresh session under the finger. The menu now opens on the
 completed tap, and the phone scenario passed 20 consecutive runs.
+
+Recovery after Stop or container exit checks the retained execution before
+relaunch. A failed round preserves the primary session. A join verifies the
+saved conversation before and after the readiness wait. Cancellation or
+deadline expiry after a join leaves the live agent attached and able to
+deliver replies.
+
+On `31c8f2f96b49`, the focused Go race checks passed in the orchestrator and
+executor packages. All ten managed browser cases passed with one shard and
+retries disabled. Five desktop and three phone cases covered wake holds,
+primary removal, read-only recovery and inspection contention. Docker and
+remote Docker each passed their retained-session recovery case.

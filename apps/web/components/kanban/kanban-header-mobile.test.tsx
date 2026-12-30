@@ -5,6 +5,7 @@ import { StateProvider } from "@/components/state-provider";
 import { KanbanHeaderMobile } from "./kanban-header-mobile";
 import { pluginRegistry } from "@/lib/plugins/registry";
 import { CommandRegistryProvider } from "@/lib/commands/command-registry";
+import { activateLocale } from "@/lib/i18n";
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({ isMobile: true }),
@@ -198,6 +199,17 @@ describe("stateful phone menu plugins", () => {
 });
 
 describe("shared phone listing header", () => {
+  it("localizes the built-in All tasks view title", async () => {
+    await activateLocale("fr");
+    try {
+      renderHeader({ currentPage: "tasks" });
+
+      expect(screen.getByText("Toutes les tâches")).toBeTruthy();
+    } finally {
+      await activateLocale("en");
+    }
+  });
+
   // @covers AC-UI-MOBILE-MENU-001.4
   it("exposes view options independently of app navigation", () => {
     renderHeader();
@@ -212,10 +224,10 @@ describe("shared phone listing header", () => {
     ["kanban", "Kanban"],
     ["tasks", "List"],
   ] as const)("uses route-derived context and opens the menu on %s", (currentPage, label) => {
-    renderHeader({ currentPage });
+    renderHeader({ currentPage, title: label });
     const context = screen.getByTestId(CONTEXT);
     expect(context.textContent).toContain("Harbor");
-    expect(context.textContent).toContain(label);
+    expect(context.textContent).toContain(currentPage === "tasks" ? "All tasks" : label);
     expect(screen.queryByTestId("mobile-topbar-brand")).toBeNull();
     expect(screen.queryByTestId("mobile-topbar-action-strip")).toBeNull();
     expect(context.closest("header")?.getAttribute("data-free-width")).toBe("lead");

@@ -30,6 +30,7 @@ import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useLspFileOpener } from "@/hooks/use-lsp-file-opener";
 import { useEditorKeybinds } from "@/hooks/use-editor-keybinds";
 import { usePlanPanelAutoOpen } from "@/hooks/use-plan-panel-auto-open";
+import { useEnvironmentSetupPanelAutoOpen } from "./environment-setup/use-environment-setup-task";
 import { RENDERABLE_COMPONENT_NAMES } from "@/lib/state/layout-manager/renderable-components";
 
 // Panel components (rendered via portals, not directly by dockview)
@@ -39,6 +40,7 @@ import { ContextMenuTab } from "./tab-context-menu";
 import { ChangesTab } from "./changes-tab";
 import { useChangesPanelAutoFocus } from "./changes-panel-focus";
 import { PlanTab } from "./plan-tab";
+import { EnvironmentSetupTab } from "./environment-setup/environment-setup-tab";
 import { PreviewFileTab, PreviewDiffTab, PreviewCommitTab, PinnedDefaultTab } from "./preview-tab";
 import { PluginPanelTab } from "./plugin-panel-tab";
 import { useCloseRevokedPluginPanels } from "./use-close-revoked-plugin-panels";
@@ -189,6 +191,7 @@ const tabComponents: Record<string, React.FunctionComponent<IDockviewPanelHeader
   permanentTab: PermanentTab,
   changesTab: ChangesTab,
   planTab: PlanTab,
+  environmentSetupTab: EnvironmentSetupTab,
   sessionTab: SessionTab,
   terminalTab: TerminalTab,
   previewFileTab: PreviewFileTab,
@@ -509,6 +512,7 @@ export const DockviewDesktopLayout = memo(function DockviewDesktopLayout({
 
   const effectiveSessionId = useOwnedDockviewSessionId(taskId, sessionId);
   const activeTaskId = useAppStore((state) => state.tasks.activeTaskId);
+  useEnvironmentSetupPanelAutoOpen(activeTaskId);
   const effectiveEnvId = useAppStore((state) =>
     effectiveSessionId ? (state.environmentIdBySessionId[effectiveSessionId] ?? null) : null,
   );

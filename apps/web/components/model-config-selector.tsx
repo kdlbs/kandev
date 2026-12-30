@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { settingsControlClassName } from "@/components/settings/settings-control";
 import { ModelConfigSelectorContent } from "@/components/model-config-selector-content";
-import { ModelConfigSheet } from "@/components/model-config-sheet";
 import type { ModelCatalog } from "@kandev/types/model-catalog";
 import { composedPairingLabel } from "@/lib/model-catalog-selection";
 import {
@@ -21,9 +20,10 @@ import {
 export type { CompletedModelConfiguration, ModelCatalogNavigation };
 export type { CatalogGroupEntry } from "@/lib/model-catalog-selection";
 import { Button } from "@kandev/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import { PopoverTrigger } from "@kandev/ui/popover";
 import { Spinner } from "@kandev/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
+import { SelectorPresentation } from "@/components/model-config-selector-presentation";
 
 export type ModelSelectorOption = {
   source?: "static" | "dynamic" | "cli" | "acp";
@@ -138,6 +138,26 @@ function chatEffort(options: SelectConfigOption[]) {
   const option = thinking.length === 1 ? thinking[0] : undefined;
   if (!option?.currentValue.trim()) return "";
   return currentOptionName(option).trim() || option.currentValue;
+}
+
+export function triggerLabelText(
+  modelOptions: ModelSelectorOption[],
+  currentModel: string,
+  configOptions: DynamicConfigOption[],
+  chat?: { agentName?: string | null; currentModelSuffix?: string },
+): string {
+  if (!currentModel) return "";
+  const modelConfig = configOptions.find(isModelConfigOption);
+  const pairing = composedPairingLabel(modelConfig?.catalog, currentModel);
+  const name = modelConfig
+    ? currentOptionName(modelConfig)
+    : displayModelName(modelOptions, currentModel);
+  const suffix = pairing ? ` (${pairing})` : "";
+  const extras = configOptions.filter((option) => !isModelConfigOption(option));
+  if (!chat) return [name + suffix, ...extras.map(currentOptionName).filter(Boolean)].join(" / ");
+  const model = chatModelName(name, modelConfig?.currentValue ?? currentModel, chat.agentName);
+  const effort = chatEffort(usableConfigOptions(extras));
+  return [`${model}${suffix}${chat.currentModelSuffix ?? ""}`, effort].filter(Boolean).join(" ");
 }
 
 export function triggerLabel(
@@ -401,68 +421,6 @@ function ModelConfigSelectorTrigger({
         </div>
       </TooltipContent>
     </Tooltip>
-  );
-}
-
-type SelectorPresentationProps = {
-  hasFooter: boolean;
-  isMobile: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  trigger: ReactNode;
-  content: ReactNode;
-  triggerRef: Ref<HTMLButtonElement>;
-  align: "start" | "center" | "end";
-  side: "top" | "bottom";
-  title: string;
-};
-
-function SelectorPresentation({
-  hasFooter,
-  isMobile,
-  open,
-  onOpenChange,
-  trigger,
-  content,
-  triggerRef,
-  align,
-  side,
-  title,
-}: SelectorPresentationProps) {
-  if (isMobile) {
-    return (
-      <>
-        {trigger}
-        <ModelConfigSheet
-          open={open}
-          onOpenChange={onOpenChange}
-          title={title}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const element = triggerRef as { current?: HTMLButtonElement | null };
-            element.current?.focus({ preventScroll: true });
-          }}
-        >
-          {content}
-        </ModelConfigSheet>
-      </>
-    );
-  }
-  return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      {trigger}
-      <PopoverContent
-        align={align}
-        side={side}
-        className={cn(
-          "w-[min(24rem,calc(100vw-1rem))] max-h-[min(32rem,calc(100vh-1rem))] gap-2 overflow-hidden p-2",
-          hasFooter &&
-            "max-h-[min(32rem,var(--radix-popover-content-available-height))] overflow-y-auto [&>[data-slot=command]]:min-h-28",
-        )}
-      >
-        {content}
-      </PopoverContent>
-    </Popover>
   );
 }
 

@@ -230,6 +230,7 @@ test.describe("Plugin action UX, composer on phone", () => {
   test("status: plugin actions use touch-sized native Status drawer rows", async ({
     testPage,
     apiClient,
+    prCapture,
   }) => {
     test.setTimeout(90_000);
     statusBarBaseline = await captureAppStatusBarSettings(apiClient);
@@ -256,6 +257,9 @@ test.describe("Plugin action UX, composer on phone", () => {
     await expect(busyAction).toBeEnabled();
     await expect(disabledAction).toBeDisabled();
     await assertGlyphSize(action, 16);
+    await prCapture.screenshot("phone-status-disabled", {
+      caption: "The phone Status drawer keeps the disabled plugin action visibly inert.",
+    });
 
     for (const control of [action, busyAction, disabledAction]) {
       const box = await control.boundingBox();

@@ -50,14 +50,17 @@ function sessionPurpose(args: ResolveSessionTabTitleArgs, name: string, model: s
   return recognized && suffix.trim() ? suffix : name;
 }
 
-export function resolveSessionTabTitle(args: ResolveSessionTabTitleArgs): string | null {
+export function resolveSessionTabTitle(
+  args: ResolveSessionTabTitleArgs,
+  includeModelInName = true,
+): string | null {
   const modelConfig = args.configOptions.find(isModelConfigOption);
   const currentModelId = args.currentModelId || modelConfig?.currentValue || null;
   const model = resolveModelTitle(args, currentModelId || args.activeModelId);
   if (args.customName) {
-    return model
-      ? model + separator + sessionPurpose(args, args.customName, model)
-      : args.customName;
+    if (!model) return args.customName;
+    const purpose = sessionPurpose(args, args.customName, model);
+    return includeModelInName ? model + separator + purpose : purpose;
   }
   return model ?? args.agentLabel ?? resolveModelTitle(args, args.snapshotModel);
 }
@@ -76,11 +79,8 @@ function profileSnapshotModel(session: AppState["taskSessions"]["items"][string]
     : null;
 }
 
-function persistedSessionModels(
-  session: AppState["taskSessions"]["items"][string],
-  sessionId: string,
-) {
-  return buildPolicyAwareSessionModelsState(session).sessionModels?.bySessionId[sessionId];
+export function persistedSessionModels(session: AppState["taskSessions"]["items"][string]) {
+  return buildPolicyAwareSessionModelsState(session).sessionModels?.bySessionId[session.id];
 }
 
 /** Live model state wins; metadata names the model until the session is opened. */
@@ -90,7 +90,7 @@ function sessionTitleArgs(
   sessionId: string,
 ): ResolveSessionTabTitleArgs {
   const live = state.sessionModels.bySessionId[sessionId];
-  const sessionModels = live ?? persistedSessionModels(session, sessionId);
+  const sessionModels = live ?? persistedSessionModels(session);
   const activeModelId = state.activeModel.bySessionId[sessionId] || null;
   const reportedModelId = sessionModels?.currentModelId || null;
 
@@ -116,8 +116,11 @@ export function selectSessionTabTitle(
   state: AppState,
   sessionId: string,
   session = state.taskSessions.items[sessionId],
+  includeModelInName = true,
 ): string | null {
-  return session ? resolveSessionTabTitle(sessionTitleArgs(state, session, sessionId)) : null;
+  return session
+    ? resolveSessionTabTitle(sessionTitleArgs(state, session, sessionId), includeModelInName)
+    : null;
 }
 
 /** The model the session is known to run, or null so callers can apply their own fallback. */

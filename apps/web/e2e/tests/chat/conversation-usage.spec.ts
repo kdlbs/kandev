@@ -23,7 +23,7 @@ test("shows turn and session usage in the desktop popover", async ({
   expect(triggerBox!.width).toBe(24);
   expect(triggerBox!.height).toBe(24);
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
-  const tooltip = testPage.getByRole("tooltip");
+  const tooltip = testPage.getByRole("tooltip", { name: "Usage", exact: true });
   await trigger.focus();
   await expect(tooltip).toHaveText("Usage");
   await trigger.press("Enter");
@@ -51,7 +51,8 @@ test("shows turn and session usage in the desktop popover", async ({
   await expect(popover.getByTestId("usage-last-response")).toContainText("80");
   await expect(popover).toBeVisible();
   // Escape closes the topmost layer, so the bar's tooltip has to be gone first.
-  await expect(tooltip).toBeHidden();
+  await popover.getByRole("button", { name: "Close", exact: true }).hover();
+  await expect(testPage.getByRole("tooltip", { name: /Cached input|turn earlier/ })).toHaveCount(0);
   await testPage.keyboard.press("Escape");
   await expect(popover).toBeHidden();
   await expect(trigger).toBeFocused();

@@ -32,6 +32,7 @@ export type SurfaceActionProps = {
   ref?: Ref<HTMLButtonElement>;
   type?: "button";
   title?: string;
+  className?: string;
   id?: string;
   "aria-expanded"?: boolean;
   "aria-controls"?: string;
@@ -94,6 +95,7 @@ export function SurfaceAction(props: SurfaceActionProps) {
       className={cn(
         "relative min-w-0 focus-visible:ring-[2px] aria-pressed:bg-muted",
         surfaceActionClassName(props.surface, props.presentation, iconOnly),
+        props.className,
         TONE_CLASS[props.tone ?? "neutral"],
       )}
       onClick={props.onClick}

@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import type { AppState } from "@/lib/state/store";
 import { completedTurnCases } from "./completed-turn-helpers";
 import { randomUUID } from "node:crypto";
@@ -244,10 +245,10 @@ export function activityCases(phone: boolean) {
       },
     });
     await say("The guides are updated. The examples still pass.");
+    if (phone) await page.setViewportSize({ width: 393, height: 568 });
     await page.goto("/t/" + task.id);
     const session = new SessionPage(page);
     await session.waitForLoad();
-    if (phone) await page.setViewportSize({ width: 393, height: 568 });
     const chat = session.activeChat();
     const list = chat.locator(".chat-message-list");
     const groups = chat.getByTestId("activity-toggle");
@@ -257,8 +258,8 @@ export function activityCases(phone: boolean) {
     await expect(group).toHaveAttribute("aria-expanded", "false");
     await expect(chat.getByTestId("activity-command")).toHaveCount(0);
     await waitForTranscriptOverflow(list);
-    await waitForTranscriptEnd(list);
     await stabilizeTranscriptLayout(page, list);
+    await waitForTranscriptEnd(list);
     const autoScroll = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
     await expect(autoScroll).toHaveAttribute("aria-pressed", "true");
     await (phone ? autoScroll.tap() : autoScroll.click());
@@ -762,7 +763,7 @@ function liveActivity(phone: boolean) {
       const idleTab = phone
         ? page.getByTestId(`mobile-session-row-${idleSession.session_id}`)
         : reconnectedSession.sessionTabBySessionId(idleSession.session_id);
-      if (phone) await page.getByTestId("mobile-sessions-pill").tap();
+      if (phone) await openPhoneTaskContext(page);
       await expect(idleTab).toBeVisible({ timeout: 15_000 });
       await activateAtViewport(idleTab, phone);
       await waitForStableActiveSession(page, idleSession.session_id);

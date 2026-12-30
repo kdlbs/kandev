@@ -12,74 +12,25 @@ import (
 )
 
 func TestDeliveryRetentionBounds(t *testing.T) {
-	t.Run("million_event_prefix_frontier", func(t *testing.T) {
-		now := time.Date(2025, 3, 4, 5, 6, 7, 0, time.UTC)
-		ageCutoff := now.Add(-agentDeliveryRetentionCompactMaxAge)
-		projectedAt := sql.NullTime{Time: now.Add(-26 * time.Hour), Valid: true}
-		firstTerminal := sql.NullInt64{}
-		const projectedSequence = int64(1_000_000)
-		retired := int64(0)
-		for sequence := int64(1); sequence <= projectedSequence; sequence++ {
-			if !agentDeliveryRetentionSequenceExpired(
-				sequence, retired+1, projectedSequence, firstTerminal, projectedAt, ageCutoff,
-				agentDeliveryRetentionCompactEventLimit,
-			) {
-				t.Fatalf("terminal-free sequence %d was pinned before the million-event frontier", sequence)
-			}
-			retired = sequence
-		}
-		if retired != projectedSequence {
-			t.Fatalf("terminal-free frontier = %d, want %d", retired, projectedSequence)
-		}
-
-		firstTerminal = sql.NullInt64{Int64: 500_000, Valid: true}
-		retired = 0
-		for sequence := int64(1); sequence <= projectedSequence; sequence++ {
-			if !agentDeliveryRetentionSequenceExpired(
-				sequence, retired+1, projectedSequence, firstTerminal, projectedAt, ageCutoff,
-				agentDeliveryRetentionCompactEventLimit,
-			) {
-				break
-			}
-			retired = sequence
-		}
-		if retired != firstTerminal.Int64-1 {
-			t.Fatalf("first-terminal frontier = %d, want %d", retired, firstTerminal.Int64-1)
-		}
-	})
-
 	for _, engine := range []string{"SQLite", "Postgres"} {
-		t.Run(engine+"/first_terminal_pins_prefix", func(t *testing.T) {
+		t.Run(engine+"/unsettled_terminal_is_retained", func(t *testing.T) {
 			repo, events := seedRetentionBoundsStream(t, engine, "terminal", 3, 2)
 			result, err := repo.RunAgentDeliveryRetentionBatch(context.Background(), models.AgentDeliveryRetentionBatchOptions{})
 			if err != nil {
 				t.Fatalf("run terminal retention batch: %v", err)
 			}
-			if result.Candidates != 3 || result.EventPayloadsPruned != 2 || result.EventRowsRetired != 1 {
+			if result.Candidates != 3 || result.EventPayloadsPruned != 2 || result.EventRowsRetired != 2 || result.EventRowsRetained.Terminal != 1 {
 				t.Fatalf("terminal retention result = %+v", result)
 			}
 			cursor, err := repo.GetAgentDeliveryCursor(context.Background(), events[0].StreamID)
 			if err != nil {
 				t.Fatalf("read terminal cursor: %v", err)
 			}
-			if cursor.RetiredSequence != 1 {
-				t.Fatalf("terminal retired sequence = %d, want 1", cursor.RetiredSequence)
+			if cursor.RetiredSequence != 3 {
+				t.Fatalf("terminal retired sequence = %d, want 3", cursor.RetiredSequence)
 			}
-			for _, sequence := range []int64{2, 3} {
-				var payload []byte
-				var pruned sql.NullTime
-				if err := repo.db.QueryRowx(repo.db.Rebind(`
-					SELECT payload, payload_pruned_at FROM agent_delivery_inbox
-					WHERE stream_id = ? AND sequence = ?`), events[0].StreamID, sequence).Scan(&payload, &pruned); err != nil {
-					t.Fatalf("read terminal-pinned event %d: %v", sequence, err)
-				}
-				if sequence == 2 && (len(payload) == 0 || pruned.Valid) {
-					t.Error("unsettled terminal was compacted")
-				}
-				if sequence == 3 && (len(payload) != 0 || !pruned.Valid) {
-					t.Error("independently projected output was not compacted")
-				}
-			}
+			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ? AND sequence = 2 AND terminal = 1 AND payload_pruned_at IS NULL AND LENGTH(payload) > 0", events[0].StreamID, 1)
+			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id = ?", events[0].StreamID, 1)
 		})
 
 		t.Run(engine+"/candidate_and_byte_caps", func(t *testing.T) {

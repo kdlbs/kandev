@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { test, expect } from "../../fixtures/test-base";
+import { test, expect, setupPage } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { KanbanPage } from "../../pages/kanban-page";
 import { dwell, watchWs } from "../../helpers/causal-waits";
@@ -1144,6 +1144,7 @@ test.describe("owned removal transcript visibility", () => {
   // @covers AC-TASKS-TASK-UNREAD-DOT-001.6, AC-TASKS-TASK-UNREAD-DOT-001.11
   test("keeps a terminal passthrough fallback unread until explicit selection", async ({
     testPage,
+    backend,
     apiClient,
     seedData,
   }) => {
@@ -1220,13 +1221,20 @@ test.describe("owned removal transcript visibility", () => {
         "Preview must preserve its read-only policy for a terminal passthrough transcript",
       );
       expect((await sessionReadState(apiClient, fallback.id)).cursor).toBe(tail.messageId);
-      await testPage.goto(`/t/${task.task_id}`);
-      await expect(session.activeChat()).toHaveAttribute("data-session-id", primary.session_id);
-      await session.sessionTabBySessionId(fallback.id).click();
+      const freshPage = await testPage.context().newPage();
+      await setupPage(freshPage, backend);
+      const freshSession = new SessionPage(freshPage);
+      await freshPage.goto(`/t/${task.task_id}`);
+      await expect(freshSession.activeChat()).toHaveAttribute(
+        "data-session-id",
+        primary.session_id,
+      );
+      expect((await sessionReadState(apiClient, fallback.id)).cursor).toBe(tail.messageId);
+      await freshSession.sessionTabBySessionId(fallback.id).click();
       await expect
         .poll(async () => (await sessionReadState(apiClient, fallback.id)).cursor)
         .toBe(previewTail.messageId);
-      await testPage.screenshot({ path: test.info().outputPath("passthrough-explicit-read.png") });
+      await freshPage.screenshot({ path: test.info().outputPath("passthrough-explicit-read.png") });
     } finally {
       await proof.dispose();
     }

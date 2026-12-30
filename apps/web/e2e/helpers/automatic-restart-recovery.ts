@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "./phone-task-navigation";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -454,7 +455,7 @@ async function expectRestartWarning(
   const mobile = testIsMobile(page);
   let row: Locator;
   if (mobile) {
-    await page.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(page);
     const drawer = page.getByRole("dialog", { name: "Tasks", exact: true });
     row = drawer.getByTestId("sidebar-task-item").filter({ hasText: taskTitle });
   } else {

@@ -15,8 +15,16 @@ import { Button } from "@kandev/ui/button";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@kandev/ui/collapsible";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import Link from "@/components/routing/app-link";
-import { installCandidates } from "@/components/settings/install-agent-card";
+import { InstallAgentCard, installCandidates } from "@/components/settings/install-agent-card";
+import { AgentHostSetupActions } from "@/components/settings/agent-host-setup-actions";
+import { isHostSetupAgent } from "@/lib/host-setup-agent";
+import type { InstallJob } from "@/lib/api";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
+import {
+  isWaitingForPostInstallReadiness,
+  useAgentSetup,
+  type AgentSetupCheck,
+} from "@/hooks/domains/settings/use-agent-setup";
 import { AGENTS_BROWSE_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/agents";
 import { AgentLogo } from "@/components/agent-logo";
 import { AgentLifecycleBadge } from "@/components/settings/agent-lifecycle-badge";
@@ -29,6 +37,7 @@ import { Trans, useTranslation } from "react-i18next";
 export type { AgentSetting, OnboardingAgentDraft };
 
 function CopyButton({ text }: { text: string }) {
+  const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const handleCopy = useCallback(async () => {
     if (await copyToClipboard(text)) {
@@ -41,7 +50,8 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={handleCopy}
-      className="p-0.5 cursor-pointer hover:text-foreground text-muted-foreground transition-colors shrink-0"
+      className="p-0.5 cursor-pointer hover:text-foreground text-muted-foreground transition-colors shrink-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 [@media(max-width:767px)]:min-h-11 [@media(max-width:767px)]:min-w-11"
+      aria-label={copied ? t("agents:copied") : t("agents:copyInstallCommand")}
     >
       {copied ? (
         <IconCheck className="h-3 w-3 text-green-500" />
@@ -177,6 +187,9 @@ function InstalledAgentRow({
   onToggle,
   onUpdateSetting,
   onModelResolutionChange,
+  canManage,
+  setupCheck,
+  onCheckSignIn,
 }: {
   agent: AvailableAgent;
   settings: AgentSetting | undefined;
@@ -184,6 +197,9 @@ function InstalledAgentRow({
   onToggle: (open: boolean) => void;
   onUpdateSetting: (agentName: string, patch: Partial<OnboardingAgentDraft>) => void;
   onModelResolutionChange?: (profileId: string, pending: boolean) => void;
+  canManage: boolean;
+  setupCheck?: AgentSetupCheck;
+  onCheckSignIn: () => Promise<unknown>;
 }) {
   const { t } = useTranslation();
   const [hasOpened, setHasOpened] = useState(isOpen);
@@ -201,13 +217,26 @@ function InstalledAgentRow({
         onToggle(open);
       }}
     >
-      <AgentRowTrigger
-        agent={agent}
-        status={status}
-        model={settings?.draft.model}
-        error={error}
-        authMessage={authMessage}
-      />
+      <div className="space-y-2">
+        <AgentRowTrigger
+          agent={agent}
+          status={status}
+          model={settings?.draft.model}
+          error={error}
+          authMessage={authMessage}
+        />
+        <AgentHostSetupActions
+          agentName={agent.name}
+          displayName={agent.display_name}
+          available={agent.available}
+          hostSetup={agent.host_setup}
+          loginCommand={agent.login_command}
+          canManage={canManage}
+          check={setupCheck}
+          onCheckSignIn={onCheckSignIn}
+          className="sm:shrink-0"
+        />
+      </div>
       {hasOpened && (
         <CollapsibleContent forceMount hidden={!isOpen}>
           <div className="border border-t-0 rounded-b-lg px-3 pb-3 pt-2">
@@ -229,14 +258,84 @@ function InstalledAgentRow({
   );
 }
 
+function OnboardingInstallCard({
+  agent,
+  job,
+  initiatedJobId,
+  canManage,
+  onInstall,
+  setupCheck,
+  onCheckSignIn,
+}: {
+  agent: AvailableAgent;
+  job: InstallJob | undefined;
+  initiatedJobId: string | undefined;
+  canManage: boolean;
+  onInstall: (name: string) => void;
+  setupCheck: AgentSetupCheck | undefined;
+  onCheckSignIn: (name: string) => Promise<unknown>;
+}) {
+  const jobMatchesInitiatingRow = initiatedJobId !== undefined && job?.job_id === initiatedJobId;
+  const waitingForReadiness = isWaitingForPostInstallReadiness(
+    agent.name,
+    job,
+    initiatedJobId,
+    agent.host_setup,
+  );
+  const showHostSetup = agent.available || waitingForReadiness;
+  return (
+    <InstallAgentCard
+      agent={agent}
+      job={agent.available && !jobMatchesInitiatingRow ? undefined : job}
+      onInstall={agent.available || waitingForReadiness || !canManage ? undefined : onInstall}
+      scriptSlot={
+        <>
+          {!showHostSetup && agent.install_script && (
+            <div className="flex min-w-0 items-center gap-1">
+              <code className="min-w-0 truncate font-mono text-[10px] text-muted-foreground">
+                {agent.install_script}
+              </code>
+              <CopyButton text={agent.install_script} />
+            </div>
+          )}
+          {showHostSetup && (
+            <div className="border-t pt-2">
+              <AgentHostSetupActions
+                agentName={agent.name}
+                displayName={agent.display_name}
+                available={agent.available}
+                hostSetup={agent.host_setup}
+                loginCommand={agent.login_command}
+                canManage={canManage}
+                check={waitingForReadiness ? { status: "checking" } : setupCheck}
+                onCheckSignIn={() => onCheckSignIn(agent.name)}
+              />
+            </div>
+          )}
+        </>
+      }
+    />
+  );
+}
+
 function NotInstalledItems({
   agents,
   tools,
   hasInstalledAgents,
+  installJobs,
+  initiatedInstallJobIds,
+  onInstall,
+  setupChecks,
+  onCheckSignIn,
 }: {
   agents: AvailableAgent[];
   tools: ToolStatus[];
   hasInstalledAgents: boolean;
+  installJobs: Record<string, InstallJob>;
+  initiatedInstallJobIds: Record<string, string>;
+  onInstall: (name: string) => void;
+  setupChecks: Record<string, AgentSetupCheck>;
+  onCheckSignIn: (name: string) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
   const canManage = useIsAdmin();
@@ -261,25 +360,16 @@ function NotInstalledItems({
         </div>
       )}
       {agents.map((agent) => (
-        <div
+        <OnboardingInstallCard
           key={agent.name}
-          className="flex w-full items-center gap-3 rounded-lg border border-dashed p-2"
-        >
-          <AgentLogo agentName={agent.name} size={28} className="opacity-60 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-muted-foreground truncate">
-              {agent.display_name}
-            </p>
-            {agent.install_script && (
-              <div className="flex items-center gap-1 mt-0.5 min-w-0">
-                <code className="text-[10px] text-muted-foreground font-mono truncate min-w-0">
-                  {agent.install_script}
-                </code>
-                <CopyButton text={agent.install_script} />
-              </div>
-            )}
-          </div>
-        </div>
+          agent={agent}
+          job={installJobs[agent.name]}
+          initiatedJobId={initiatedInstallJobIds[agent.name]}
+          canManage={canManage}
+          onInstall={onInstall}
+          setupCheck={setupChecks[agent.name]}
+          onCheckSignIn={onCheckSignIn}
+        />
       ))}
       {tools.map((tool) => (
         <div
@@ -324,6 +414,7 @@ export function StepAgents({
   loading,
   onUpdateSetting,
   onModelResolutionChange,
+  onRefreshAgents,
 }: {
   availableAgents: AvailableAgent[];
   tools: ToolStatus[];
@@ -331,9 +422,12 @@ export function StepAgents({
   loading: boolean;
   onUpdateSetting: (agentName: string, patch: Partial<OnboardingAgentDraft>) => void;
   onModelResolutionChange?: (profileId: string, pending: boolean) => void;
+  onRefreshAgents?: () => Promise<AvailableAgent[]>;
 }) {
   const { t } = useTranslation();
+  const canManage = useIsAdmin();
   const [openAgent, setOpenAgent] = useState<string | null>(null);
+  const setup = useAgentSetup(onRefreshAgents ?? (async () => []));
 
   if (loading) {
     return (
@@ -344,8 +438,19 @@ export function StepAgents({
     );
   }
 
-  const installedAgents = availableAgents.filter((a) => a.available);
-  const notInstalledAgents = installCandidates(availableAgents);
+  const actuallyInstalledAgents = availableAgents.filter((a) => a.available);
+  const initiatedInstallMatches = (agent: AvailableAgent) => {
+    if (!isHostSetupAgent(agent.name)) return false;
+    const initiatedJobId = setup.initiatedInstallJobIds[agent.name];
+    return initiatedJobId !== undefined && setup.installJobs[agent.name]?.job_id === initiatedJobId;
+  };
+  const installedAgents = actuallyInstalledAgents.filter((agent) => {
+    return !initiatedInstallMatches(agent);
+  });
+  const notInstalledAgents = [
+    ...installCandidates(availableAgents),
+    ...actuallyInstalledAgents.filter(initiatedInstallMatches),
+  ];
   const notInstalledTools = tools.filter((t) => !t.available);
 
   return (
@@ -360,12 +465,20 @@ export function StepAgents({
             onToggle={(isOpen) => setOpenAgent(isOpen ? agent.name : null)}
             onUpdateSetting={onUpdateSetting}
             onModelResolutionChange={onModelResolutionChange}
+            canManage={canManage}
+            setupCheck={setup.checks[agent.name]}
+            onCheckSignIn={() => setup.checkSignIn(agent.name)}
           />
         ))}
         <NotInstalledItems
           hasInstalledAgents={installedAgents.length > 0}
           agents={notInstalledAgents}
           tools={notInstalledTools}
+          installJobs={setup.installJobs}
+          initiatedInstallJobIds={setup.initiatedInstallJobIds}
+          onInstall={setup.install}
+          setupChecks={setup.checks}
+          onCheckSignIn={setup.checkSignIn}
         />
       </div>
       <p className="text-xs text-muted-foreground">{t("common:onboardingAgentsHelp")}</p>

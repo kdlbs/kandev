@@ -120,7 +120,7 @@ test("replays a workflow settings edit through reload and execution on phone", a
   await settings.goto(seedData.workspaceId);
   const card = await settings.findWorkflowCard(workflow.name, { waitForName: true });
   const panel = await settings.selectStep(card, "Working", true);
-  await expect(panel.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
+  await expect(panel.getByTestId("workflow-step-prompt-section")).toBeVisible({ timeout: 10_000 });
   const condition = panel.getByTestId("workflow-step-completion-condition");
   await condition.evaluate((element) =>
     element.scrollIntoView({ block: "center", inline: "nearest" }),

@@ -262,6 +262,13 @@ type AgentExecution struct {
 	// out a generation that was merely admitted (not yet dispatched — its buffers
 	// are still being reset) or already completed.
 	dispatchedPromptGeneration uint64
+	// promptHandoffGeneration is the generation whose dispatch is still being
+	// decided; deferredIdle is a provider idle report it fenced meanwhile.
+	// promptAdmittedFromReady restores READY when that prompt is never sent.
+	// All three are guarded by promptLifecycleMu.
+	promptHandoffGeneration uint64
+	promptAdmittedFromReady bool
+	deferredIdle            *agentctl.AgentEvent
 	// promptTurnID is the durable Kandev turn bound to the currently
 	// dispatched prompt. It is snapshotted onto terminal AgentEvents before
 	// AgentReady is published, so a queued successor cannot overwrite the
@@ -2265,6 +2272,10 @@ type LaunchRequest struct {
 
 	// Environment preparation
 	SetupScript string // Setup script to run before agent starts
+	// EnvironmentSetup is the resolved saved or candidate remote environment
+	// setup to run in a new environment. It is never persisted in session
+	// metadata.
+	EnvironmentSetup *EnvironmentSetupLaunch
 
 	// CopyFiles is the per-repository copy_files spec resolved from
 	// Repository.CopyFiles by the orchestrator. For worktree executors the

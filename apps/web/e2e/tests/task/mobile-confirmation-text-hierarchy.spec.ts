@@ -27,12 +27,7 @@ async function enablePseudoLocale(page: Page): Promise<void> {
 
 async function openDeleteDialog(page: Page, title: string) {
   const session = new SessionPage(page);
-  await session.mobileSessionMenu.tap();
-
-  const drawer = page
-    .getByTestId("mobile-task-switcher-list")
-    .locator("xpath=ancestor::*[@data-slot='drawer-content'][1]");
-  await expect(drawer).toBeVisible();
+  const drawer = await session.openPhoneTaskSwitcher();
   const drawerTitle = drawer.locator('[data-slot="drawer-title"]');
   await expect(drawerTitle).toBeVisible();
   await expect(drawerTitle).toHaveCSS("text-wrap", "balance");
@@ -245,12 +240,7 @@ test.describe("Mobile confirmation text hierarchy", () => {
     await testPage.goto(`/t/${task.task_id}`);
     await expect(testPage.getByTestId("mobile-task-layout")).toBeVisible();
     const session = new SessionPage(testPage);
-    await session.mobileSessionMenu.tap();
-
-    const drawer = testPage
-      .getByTestId("mobile-task-switcher-list")
-      .locator("xpath=ancestor::*[@data-slot='drawer-content'][1]");
-    await expect(drawer).toBeVisible();
+    const drawer = await session.openPhoneTaskSwitcher();
     const drawerTitle = drawer.locator('[data-slot="drawer-title"]');
     await expect(drawerTitle).toHaveCSS("text-wrap", "balance");
 
