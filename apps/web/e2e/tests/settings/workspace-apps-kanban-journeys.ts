@@ -140,6 +140,9 @@ async function captureLayout(
     await page.unroute(url, holdSave);
   }
   await expect(page.getByRole("button", { name: "Retry save" })).toBeVisible();
+  await expect(
+    page.getByTestId("toast-message").filter({ hasText: "Failed to save workspace" }),
+  ).toHaveCount(0, { timeout: 8_000 });
   await capture(page, info, `settings-error-${suffix}.png`);
   await save(page, id, 200);
   await expect(page.getByTestId(SAVE)).toHaveAttribute("data-status", "saved");

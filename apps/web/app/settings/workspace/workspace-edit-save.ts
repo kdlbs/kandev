@@ -46,6 +46,7 @@ type WorkspaceSaveHandlerOptions = {
   savedState: SavedState;
   isDirty: boolean;
   setSavedState: (state: SavedState) => void;
+  rebaseDraft: (latest: SavedState) => void;
   setCurrentWorkspace: (update: (previous: Workspace) => Workspace) => void;
   storeApi: { getState: () => Pick<AppState, "workspaces" | "setWorkspaces"> };
   saveWorkspaceRequest: SaveRequestLike;
@@ -79,6 +80,7 @@ export function buildWorkspaceSaveHandler({
   savedState,
   isDirty,
   setSavedState,
+  rebaseDraft,
   setCurrentWorkspace,
   storeApi,
   saveWorkspaceRequest,
@@ -105,8 +107,7 @@ export function buildWorkspaceSaveHandler({
       if (error instanceof Error && "status" in error && error.status === 409) {
         await refreshWorkspaceConflict({
           currentWorkspace,
-          savedState,
-          setSavedState,
+          rebaseDraft,
           setCurrentWorkspace,
           storeApi,
         });
@@ -162,13 +163,12 @@ function publishSavedWorkspace(
 
 async function refreshWorkspaceConflict({
   currentWorkspace,
-  savedState,
-  setSavedState,
+  rebaseDraft,
   setCurrentWorkspace,
   storeApi,
 }: Pick<
   WorkspaceSaveHandlerOptions,
-  "currentWorkspace" | "savedState" | "setSavedState" | "setCurrentWorkspace" | "storeApi"
+  "currentWorkspace" | "rebaseDraft" | "setCurrentWorkspace" | "storeApi"
 >) {
   const fresh = await getWorkspaceAction(currentWorkspace.id).catch(() => null);
   const { workspaces, setWorkspaces } = storeApi.getState();
@@ -178,7 +178,7 @@ async function refreshWorkspaceConflict({
     ? known
     : { ...known, ...fresh };
   setCurrentWorkspace((previous) => ({ ...previous, ...latest }));
-  setSavedState({ ...savedState, kanbanEnabled: latest.app_preferences?.enabled?.kanban ?? true });
+  rebaseDraft(savedWorkspaceState(latest));
   if (latest !== known) {
     setWorkspaces(workspaces.items.map((item) => (item.id === latest.id ? latest : item)));
   }
