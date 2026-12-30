@@ -4,7 +4,7 @@ Use this reference for the shared checks after changing skills, agents,
 references, or always-on instruction files.
 
 ```bash
-python3 scripts/lint-harness-files.test.py
+python3 .github/scripts/lint-harness-files.test.py
 python3 .github/scripts/lint-harness-files.py --all
 python3 scripts/lint-spec-files.test.py
 python3 scripts/lint-spec-files.py --all

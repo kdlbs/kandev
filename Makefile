@@ -601,7 +601,7 @@ test-scripts:
 	@bash scripts/desktop-dev-env.test.sh
 	@bash scripts/opencode-code-review.test.sh
 	@python3 scripts/opencode-code-review.test.py
-	@python3 scripts/lint-harness-files.test.py
+	@python3 .github/scripts/lint-harness-files.test.py
 	@python3 scripts/lint-spec-files.test.py
 	@python3 scripts/lint-architecture.test.py
 	@python3 scripts/playwright-blob-audit.test.py

@@ -7,10 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 from git_fixture import git_fixture_env
 
-
-ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / ".github" / "scripts" / "lint-harness-files.py"
 
 
@@ -462,7 +462,7 @@ class GitIsolationTest(unittest.TestCase):
     def test_lint_fixtures_leave_caller_untouched(self):
         cases = [
             [
-                "lint-harness-files.test.py",
+                str(ROOT / ".github" / "scripts" / "lint-harness-files.test.py"),
                 "HarnessLinterTest.test_cli_all_uses_tracked_files_and_skips_untracked",
             ],
             [
