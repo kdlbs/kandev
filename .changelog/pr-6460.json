@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "category": "warning", "summary": "Tasks with an attached GitHub repository can now use gh and git on other repositories that your PAT or named gh account can access. Attached repositories keep their own credentials. Content that steers an agent, such as an issue comment, can use that access. Restart running sessions to get it."}
