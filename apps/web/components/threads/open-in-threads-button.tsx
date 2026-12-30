@@ -1,5 +1,7 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
+
 import { IconColumns } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -34,7 +36,9 @@ export function OpenInThreadsButton({
   const pathname = usePathname();
   const isDeckThread = useIsDeckThread(taskId, sessionId);
 
-  if (!isDeckThread || !taskId || normalizePathname(pathname) === THREADS_PATHNAME) return null;
+  const kanbanOff = useKanbanOff();
+  if (kanbanOff || !isDeckThread || !taskId || normalizePathname(pathname) === THREADS_PATHNAME)
+    return null;
   const label = t("threads:openInThreads");
 
   return (

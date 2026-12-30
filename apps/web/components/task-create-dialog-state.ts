@@ -5,7 +5,15 @@ import type { BuiltinMCPCreateDraft } from "@/lib/types/builtin-mcp";
 
 /* eslint-disable max-lines -- the state module owns the task creation form lifecycle and projections. */
 
-import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import {
+  useLayoutEffect,
+  useEffectEvent,
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+  useCallback,
+} from "react";
 import type { InitialWorkspaceLayout, LocalRepository, TaskPriority } from "@/lib/types/http";
 import type { TaskFormInputsHandle } from "@/components/task-create-dialog-types";
 import { useFormResetEffects } from "./task-create-dialog-reset-effects";
@@ -61,6 +69,17 @@ function useDraftPersistence(
   const restoredDraftWorkspaceId = useRef<string | null>(null);
   const previousDialog = useRef({ open: false, sourceWorkspace: null as string | null });
   const skipDraftSaveRef = useRef(false);
+
+  // A remote app switch can unmount the sidebar without a close event.
+  // Read the editor before React detaches its imperative handle.
+  const saveOnUnmount = useEffectEvent(() => {
+    if (!open || !workspaceId || skipDraftSaveRef.current || initialValues) return;
+    const description = descriptionInputRef.current?.getValue() ?? "";
+    if (taskName.trim() || description.trim()) {
+      setTaskCreateDraft(workspaceId, { title: taskName, description });
+    }
+  });
+  useLayoutEffect(() => () => saveOnUnmount(), []);
 
   // Keep edited sources in this dialog only. Reapply them after reset as user edits
   // so late workspace defaults cannot replace the draft.

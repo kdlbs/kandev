@@ -8,6 +8,7 @@ import { useLastUsedWorkspaceSourcesEffect } from "./task-create-dialog-workspac
 import type { TaskCreateEffectsArgs } from "./task-create-dialog-types";
 import { useDialogFormState } from "./task-create-dialog-state";
 import { buildRepositoriesPayload } from "./task-create-dialog-helpers";
+import { getTaskCreateDraft, removeTaskCreateDraft } from "@/lib/local-storage";
 import { TASK_TITLE_MAX_LENGTH } from "@/lib/task-title";
 
 const BITBUCKET_HEAD_BRANCH = "feature/fix";
@@ -703,6 +704,24 @@ describe("useDialogFormState — title autofill from first row GitHub issue info
     expect(result.current.taskName).toBe("Issue #1457: Add issue URL paste");
   });
 });
+
+it.each([true, false])(
+  "preserves text if the sidebar unmounts while creating a task (submitted %s)",
+  (submitted) => {
+    const id = "unmounted-workspace";
+    const { result, unmount } = renderHook(() => useDialogFormState(true, id, null));
+    act(() => result.current.setTaskName("Pending title"));
+    Object.assign(result.current.descriptionInputRef, {
+      current: { getValue: () => "Pending body" },
+    });
+    if (submitted) act(() => result.current.clearDraft());
+    unmount();
+    expect(getTaskCreateDraft(id)).toEqual(
+      submitted ? null : { title: "Pending title", description: "Pending body" },
+    );
+    removeTaskCreateDraft(id);
+  },
+);
 
 describe("repository selections on dismissal", () => {
   const savedSources = {
