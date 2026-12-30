@@ -103,6 +103,43 @@ export function ownsHomeCreation(workspaceId: string, userId: string, creationId
   );
 }
 
+function abandonedCreationKey(workspaceId: string, userId: string): string {
+  return `quick-chat-creation-abandoned:${quickChatSetupStorageScope(workspaceId, userId, "home")}`;
+}
+
+export function abandonHomeCreation(workspaceId: string, userId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const receipt = readPendingCreation(quickChatSetupStorageScope(workspaceId, userId, "home"));
+    if (!receipt) return;
+    window.sessionStorage.setItem(abandonedCreationKey(workspaceId, userId), receipt.creationId);
+  } catch {
+    // Keep browser storage failure from blocking Quick Chat creation.
+  }
+}
+
+export function attendHomeCreation(workspaceId: string, userId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(abandonedCreationKey(workspaceId, userId));
+  } catch {
+    // Keep browser storage failure from blocking Quick Chat creation.
+  }
+}
+
+export function isHomeCreationAbandoned(
+  workspaceId: string,
+  userId: string,
+  creationId: string,
+): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.sessionStorage.getItem(abandonedCreationKey(workspaceId, userId)) === creationId;
+  } catch {
+    return false;
+  }
+}
+
 function pendingCreationForScope(
   pendingByScope: Record<string, PendingQuickChatCreation | null>,
   scope: string,

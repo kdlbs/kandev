@@ -1,7 +1,12 @@
 "use client";
 
 import { createOpeningMessageHandoff, writeOpeningMessageHandoff } from "./opening-message-handoff";
-import type { QuickChatDestination } from "./quick-chat-creation";
+import {
+  HOME_REPLY_TIMEOUT_MS,
+  QuickChatReplyTimeout,
+  withReplyTimeout,
+  type QuickChatDestination,
+} from "./quick-chat-creation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -24,6 +29,19 @@ import { quickChatSetupErrorMessage } from "./quick-chat-setup-errors";
 
 export type InlineDelivery = "activate" | "retain" | "ignore";
 
+function homeReplyTimeoutMs(ownsInlineSetup: (() => boolean) | undefined) {
+  return ownsInlineSetup ? HOME_REPLY_TIMEOUT_MS : undefined;
+}
+
+function shouldReportSelectionError(
+  error: unknown,
+  superseded: boolean,
+  inlineSetupLost: boolean,
+): boolean {
+  if (error instanceof QuickChatReplyTimeout) return false;
+  return !superseded && !inlineSetupLost;
+}
+
 type StartQuickChatForAgentOptions = {
   submitOpening?: boolean;
   destination?: QuickChatDestination;
@@ -34,6 +52,7 @@ type StartQuickChatForAgentOptions = {
   workspaceSources?: WorkspaceSourceRequest[];
   openingPayload?: QuickChatOpeningPayload;
   creationId?: string;
+  replyTimeoutMs?: number;
 };
 
 function workspaceSourceFields(
@@ -97,7 +116,10 @@ async function startQuickChatForAgent(options: StartQuickChatForAgentOptions) {
   const { workspaceId, agentId, creationId } = options;
   const { initialName, request } = buildQuickChatStartInput(options);
   try {
-    const response = await startQuickChat(workspaceId, request);
+    const reply = startQuickChat(workspaceId, request);
+    const response = await (options.replyTimeoutMs
+      ? withReplyTimeout(reply, options.replyTimeoutMs)
+      : reply);
     return {
       sessionId: response.session_id,
       name: initialName,
@@ -305,6 +327,7 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore, us
           repositories,
           openingPayload,
           creationId,
+          replyTimeoutMs: homeReplyTimeoutMs(ownsInlineSetup),
         };
         const result = await startQuickChatForAgent(start);
         const delivery = resolveStartDelivery(inlineDelivery, inlineSetupLost(), superseded());
@@ -325,7 +348,7 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore, us
         return true;
       } catch (error) {
         options?.onFailure(error);
-        if (superseded() || inlineSetupLost()) return false;
+        if (!shouldReportSelectionError(error, superseded(), inlineSetupLost())) return false;
         setSetupError(quickChatSetupErrorMessage(error, t));
         return false;
       } finally {

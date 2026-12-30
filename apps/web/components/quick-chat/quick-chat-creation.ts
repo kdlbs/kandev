@@ -19,6 +19,7 @@ export type PendingQuickChatCreation = {
   runtimeId: string;
   state: QuickChatCreationState;
   messageAttempted: boolean;
+  replyTimedOut?: boolean;
   taskId?: string;
   sessionId?: string;
   sessionState?: string;
@@ -26,6 +27,26 @@ export type PendingQuickChatCreation = {
 };
 
 export const QUICK_CHAT_RUNTIME_ID = generateUUID();
+export const HOME_REPLY_TIMEOUT_MS = 45_000;
+
+export class QuickChatReplyTimeout extends Error {
+  constructor() {
+    super("Quick Chat reply timed out");
+    this.name = "QuickChatReplyTimeout";
+  }
+}
+
+export async function withReplyTimeout<T>(reply: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new QuickChatReplyTimeout()), ms);
+  });
+  try {
+    return await Promise.race([reply, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Keep the retry receipt useful while excluding inline file contents. */
 export function toQuickChatAttachmentDescriptors(
