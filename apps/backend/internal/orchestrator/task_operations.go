@@ -4210,7 +4210,17 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 			if round != nil && err != nil {
 				return nil, &retainedResumeError{err}
 			}
-			if round == nil && execution != nil {
+			if round != nil && execution != nil {
+				registry := s.resumeAttemptStore()
+				if !registry.beginAdoption(attempt) {
+					return nil, ErrResumeAttemptCancelled
+				}
+				if bindErr := s.bindExistingResumeAttempt(resumeCtx, sessionID); bindErr != nil {
+					registry.observeExisting(attempt)
+					return nil, &retainedResumeError{bindErr}
+				}
+			}
+			if execution != nil {
 				attempt.setExecutionID(execution.AgentExecutionID)
 			}
 			if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {

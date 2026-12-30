@@ -38,6 +38,7 @@ func TestStartupRoundPinnedJoin(t *testing.T) {
 			require.Nil(t, execution)
 			require.Nil(t, ready)
 			require.Empty(t, m.stopAgentWithReasonArgs)
+			require.Zero(t, m.binds.Load())
 			require.Zero(t, m.unconditional.Load())
 			require.Zero(t, f.launches.Load())
 		})
@@ -61,6 +62,7 @@ func TestStartupRoundUnverifiedOwnerSurvivesManualResume(t *testing.T) {
 			}
 			require.Equal(t, "failed", f.phase(t))
 			require.Equal(t, models.TaskSessionStateWaitingForInput, f.session(t).State)
+			require.Zero(t, m.binds.Load())
 			require.Zero(t, m.unconditional.Load())
 			require.Zero(t, m.conditional.Load())
 			require.Zero(t, f.launches.Load())
@@ -81,4 +83,31 @@ func TestStartupRoundJoinedFailureIsNotAdmission(t *testing.T) {
 	ctx := context.WithValue(context.Background(), startupRoundKey{}, round)
 	_, err := f.service.ResumeTaskSessionWithOptions(ctx, roundTestTask, roundTestSession, executor.ResumeOptions{RequiredNativeConversationID: roundTestNative, NoInitialPrompt: true})
 	require.ErrorIs(t, err, rollback)
+}
+
+// @covers AC-PLATFORM-BACKLOG-RESUME-002.4
+func TestStartupRoundJoinAfterFailedAttempt(t *testing.T) {
+	f, m := newRoundConflict(t)
+	registry := f.service.resumeAttemptStore()
+	owner, ok := registry.begin(context.Background(), roundTestTask, roundTestSession)
+	require.True(t, ok)
+	owner.setExecutionID(m.current)
+	owner.finish(registry)
+	m.bound.Store(owner.identity())
+	failed, ok := registry.begin(context.Background(), roundTestTask, roundTestSession)
+	require.True(t, ok)
+	failed.finish(registry)
+	accepts := func(identity string) bool {
+		return f.service.resumeAttemptAllowsExecution(roundTestSession, m.current, identity)
+	}
+	require.False(t, accepts(owner.identity()))
+	m.isAgentRunningFn = func(context.Context, string) bool { return true }
+	m.isAgentReadyFn = func(context.Context, string) bool { return true }
+	m.getACPSessionIDForSessionFunc = func(string) (string, bool) { return roundTestNative, true }
+	settleConflict(t, f)
+	require.Equal(t, "restored", f.phase(t))
+	require.True(t, accepts(m.bound.Load().(string)))
+	require.False(t, accepts(owner.identity()))
+	require.EqualValues(t, 1, m.binds.Load())
+	require.Zero(t, f.launches.Load())
 }

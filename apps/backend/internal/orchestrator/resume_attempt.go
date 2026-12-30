@@ -303,6 +303,18 @@ func (r *resumeAttemptRegistry) observeExisting(attempt *resumeAttempt) {
 	attempt.observing = true
 }
 
+// Only the current, uncancelled observer can adopt a verified execution.
+// Release the registry lock before binding because callbacks also acquire it.
+func (r *resumeAttemptRegistry) beginAdoption(attempt *resumeAttempt) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.attempts[attempt.sessionID] != attempt || attempt.ctx.Err() != nil || !attempt.observing {
+		return false
+	}
+	attempt.observing = false
+	return true
+}
+
 func (r *resumeAttemptRegistry) retainLocked(attempt *resumeAttempt) {
 	if attempt == nil || attempt.observing {
 		return

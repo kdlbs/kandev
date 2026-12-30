@@ -22,10 +22,11 @@ import (
 type roundConflictManager struct {
 	*mockAgentManager
 	manager                           *lifecycle.Manager
-	stopErr                           error
+	stopErr, bindErr                  error
 	current                           string
 	pending                           bool
 	conditional, unconditional, binds atomic.Int32
+	bound                             atomic.Value
 }
 
 func (m *roundConflictManager) ProbeAgentRunningForSession(ctx context.Context, id string) (bool, error) {
@@ -51,8 +52,12 @@ func (m *roundConflictManager) CleanupStaleExecutionBySessionID(context.Context,
 	return m.stopErr
 }
 
-func (m *roundConflictManager) BindResumeAttempt(context.Context, string, string) error {
+func (m *roundConflictManager) BindResumeAttempt(_ context.Context, _, id string) error {
 	m.binds.Add(1)
+	if m.bindErr != nil {
+		return m.bindErr
+	}
+	m.bound.Store(id)
 	return nil
 }
 
@@ -128,7 +133,7 @@ func TestStartupRoundCleanupFailure(t *testing.T) {
 
 // @covers AC-PLATFORM-BACKLOG-RESUME-002.5
 func TestStartupRoundLeaveLiveExecution(t *testing.T) {
-	for _, exit := range []string{"cancel", "deadline"} {
+	for _, exit := range []string{"cancel", "deadline", "binding refused"} {
 		t.Run(exit, func(t *testing.T) {
 			f, m := newRoundConflict(t)
 			svc := f.service
@@ -146,7 +151,13 @@ func TestStartupRoundLeaveLiveExecution(t *testing.T) {
 				}
 				return false
 			}
-			if exit == "cancel" {
+			if exit == "binding refused" {
+				m.bindErr = models.ErrExecutionRotated
+				m.isAgentReadyFn = func(context.Context, string) bool { return true }
+				settleConflict(t, f)
+				require.Equal(t, "failed", f.phase(t))
+				require.EqualValues(t, 1, m.binds.Load())
+			} else if exit == "cancel" {
 				f.open(t, uuid.NewString())
 				select {
 				case <-waiting:
@@ -169,7 +180,10 @@ func TestStartupRoundLeaveLiveExecution(t *testing.T) {
 				require.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
 			}
 			require.True(t, svc.resumeAttemptAllowsExecution(roundTestSession, m.current, prior.identity()))
-			require.Zero(t, m.binds.Load())
+			if exit != "binding refused" {
+				require.Zero(t, m.binds.Load())
+			}
+			require.Nil(t, m.bound.Load())
 			require.Zero(t, m.unconditional.Load())
 			require.Empty(t, m.stopAgentWithReasonArgs)
 			require.Zero(t, f.launches.Load())
