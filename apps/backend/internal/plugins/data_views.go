@@ -52,6 +52,9 @@ type dataStatus struct {
 func registerDataViewRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group := api.Group("/:id/data/v1")
 	group.GET("/selected-agent", ctrl.dataSelectedAgent)
+	group.GET("/tasks", ctrl.dataTasks)
+	group.GET("/sessions", ctrl.dataSessions)
+	group.GET("/open-target", ctrl.dataOpenTarget)
 }
 
 // dataRequest is one authorized data read.
