@@ -2,7 +2,7 @@
 id: "01-compact-notice"
 specification_version: 1
 title: "Show one compact recovery notice"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -98,6 +98,73 @@ UI-02 (after): one notice, same phone layout as UI-01
 {
   "version": 1,
   "inputs": [
+    "apps/packages/ui/src/dropdown-menu.tsx",
+    "apps/web/components/task/chat/automatic-recovery-presentation.test.tsx",
+    "apps/web/components/task/chat/composer-status-notices.tsx",
+    "apps/web/components/task/chat/recovery-authentication-guidance.tsx",
+    "apps/web/components/task/chat/recovery-handoff.tsx",
+    "apps/web/components/task/chat/recovery-notice.test-helpers.ts",
+    "apps/web/components/task/chat/session-recovery-card-details.test.tsx",
+    "apps/web/components/task/chat/session-recovery-card-header.ts",
+    "apps/web/components/task/chat/session-recovery-card-history.test.tsx",
+    "apps/web/components/task/chat/session-recovery-card-process-exit.test.tsx",
+    "apps/web/components/task/chat/session-recovery-model.test.ts",
+    "apps/web/components/task/chat/session-recovery-notice.tsx",
+    "apps/web/components/task/chat/startup-recovery-bar.tsx",
+    "apps/web/components/task/environment-setup/setup-recovery-action.tsx",
+    "apps/web/components/task/recovery-actions.tsx",
+    "apps/web/e2e/helpers/fresh-start-submission-recovery.ts",
+    "apps/web/e2e/helpers/history-continuation-recovery.ts",
+    "apps/web/e2e/helpers/session-resume-settings-recovery.ts",
+    "apps/web/e2e/helpers/transient-turn-runtime-continuity.ts",
+    "apps/web/e2e/pages/session-page.ts",
+    "apps/web/e2e/tests/chat/setup-recovery.spec.ts",
+    "apps/web/e2e/tests/kanban/preview-recovery-plan.spec.ts",
+    "apps/web/e2e/tests/kubernetes/kubernetes-executor.spec.ts",
+    "apps/web/e2e/tests/pr/pr-watcher-dockview-layout.spec.ts",
+    "apps/web/e2e/tests/session/agent-startup-process-diagnostics.spec.ts",
+    "apps/web/e2e/tests/session/agent-survival-restart.spec.ts",
+    "apps/web/e2e/tests/session/copilot-plugin-startup-failure.spec.ts",
+    "apps/web/e2e/tests/session/durable-stream-recovery.spec.ts",
+    "apps/web/e2e/tests/session/managed-runtime-startup-retry.spec.ts",
+    "apps/web/e2e/tests/session/mobile-agent-startup-process-diagnostics.spec.ts",
+    "apps/web/e2e/tests/session/mobile-agent-survival-restart.spec.ts",
+    "apps/web/e2e/tests/session/mobile-copilot-plugin-startup-failure.spec.ts",
+    "apps/web/e2e/tests/session/mobile-managed-runtime-startup-retry.spec.ts",
+    "apps/web/e2e/tests/session/mobile-multi-repo-session-resume-recovery.spec.ts",
+    "apps/web/e2e/tests/session/mobile-provider-interruption-continuation.spec.ts",
+    "apps/web/e2e/tests/session/mobile-provider-remediation-link.spec.ts",
+    "apps/web/e2e/tests/session/mobile-session-open-inspection-contention.spec.ts",
+    "apps/web/e2e/tests/session/mobile-session-tab-restart.spec.ts",
+    "apps/web/e2e/tests/session/mobile-transient-turn-runtime-continuity.spec.ts",
+    "apps/web/e2e/tests/session/multi-repo-session-resume-recovery.spec.ts",
+    "apps/web/e2e/tests/session/new-session-acceptance-helpers.ts",
+    "apps/web/e2e/tests/session/new-session-deleted-profile.spec.ts",
+    "apps/web/e2e/tests/session/new-session-dialog.spec.ts",
+    "apps/web/e2e/tests/session/provider-interruption-continuation.spec.ts",
+    "apps/web/e2e/tests/session/provider-remediation-link.spec.ts",
+    "apps/web/e2e/tests/session/read-only-resume-helpers.ts",
+    "apps/web/e2e/tests/session/session-open-inspection-contention.spec.ts",
+    "apps/web/e2e/tests/session/session-recovery.spec.ts",
+    "apps/web/e2e/tests/session/session-tab-restart.spec.ts",
+    "apps/web/e2e/tests/session/setup-script-progress.spec.ts",
+    "apps/web/e2e/tests/session/transient-retry-transport-lost.spec.ts",
+    "apps/web/e2e/tests/settings/environment-setup-launch.spec.ts",
+    "apps/web/e2e/tests/settings/mobile-environment-setup-launch.spec.ts",
+    "apps/web/e2e/tests/task/file-tree-sorting.spec.ts",
+    "apps/web/e2e/tests/task/launch-failure-recovery.spec.ts",
+    "apps/web/e2e/tests/task/mobile-launch-failure-recovery.spec.ts",
+    "apps/web/e2e/tests/task/plan-mode-followup.spec.ts",
+    "apps/web/e2e/tests/workflow/workflow-agent-start-continuity.ts",
+    "docs/decisions/2026-09-20-active-session-recovery-owner.md",
+    "docs/specs/agents/requirements/session-recovery-failures.md",
+    "docs/specs/agents/system-design/dynamic-profile-route-recovery.md",
+    "docs/specs/agents/system-design/session-authentication-recovery.md",
+    "docs/specs/agents/system-design/session-recovery-failures.md",
+    "docs/specs/agents/system-design/session-recovery-guidance.md",
+    "docs/specs/platform/requirements/delivery-storage-diagnostics.md",
+    "docs/specs/platform/system-design/delivery-storage-diagnostics.md",
+    "docs/specs/tasks/system-design/managed-clone-relocation-experience.md",
     "apps/web/components/task/chat/recovery-notice.tsx",
     "apps/web/components/task/chat/recovery-notice-actions.ts",
     "apps/web/components/task/chat/recovery-notice-actions.test.ts",
@@ -264,4 +331,133 @@ None. It starts from the merged usage-limit bar.
 
 ## Results
 
-Pending.
+```json
+[
+  {
+    "id": "route-single-notice",
+    "attempt": 1,
+    "revision": "139d5c9a5fdfd833879398ab167c4bbac05c8d08",
+    "digest": "9b380cdc891649f9a4ef90cadae7874e361e70219c235147fccbc14096cd5c64",
+    "command": "cd apps/web && pnpm e2e:run --host <spec> (desktop), plus --project mobile-chrome <mobile spec> (phone)",
+    "observed": "One notice stayed mounted, each action sent its request once and the next agent started.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/route-desktop.png",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/route-phone.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log": "226ee8a52bdd43b51ccbbc87db6079fc35de8a5376fd3af1c11c02a6d52fc2d5",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log": "4c3b6dd5fd1d2085da04e8bf7a4cf327fb1582e5d20f81720c5016b4b9379e6d",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/route-desktop.png": "97021626e2636882dab21054b77235c3f13ad78ee610f7368290b1b215724946",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/route-phone.png": "923719cbfeb3c5852cae97948b7310daceaa5ac923398db8f5e4409351e3572a"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/route-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One title, one reason, Try next agent and Retry; the rest is in the menu.",
+        "visual": "One neutral bar. Phone shows the text above one action row."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/route-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One title, one reason, Try next agent and Retry; the rest is in the menu.",
+        "visual": "One neutral bar. Phone shows the text above one action row."
+      }
+    }
+  },
+  {
+    "id": "stopped-notice",
+    "attempt": 1,
+    "revision": "139d5c9a5fdfd833879398ab167c4bbac05c8d08",
+    "digest": "9b380cdc891649f9a4ef90cadae7874e361e70219c235147fccbc14096cd5c64",
+    "command": "cd apps/web && pnpm e2e:run --host <spec> (desktop), plus --project mobile-chrome <mobile spec> (phone)",
+    "observed": "Menu reachable by touch and keyboard, details readable, focus returned and the draft survived resume.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/stopped-desktop.png",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/stopped-phone.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log": "226ee8a52bdd43b51ccbbc87db6079fc35de8a5376fd3af1c11c02a6d52fc2d5",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log": "4c3b6dd5fd1d2085da04e8bf7a4cf327fb1582e5d20f81720c5016b4b9379e6d",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/stopped-desktop.png": "e53c45432b791763d3057a9959d983bd543948709850b466267572215bbfac40",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/stopped-phone.png": "370de865047581b675424c387d03172b4596459fac2391a6e03ed7cc012d15ee"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/stopped-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Resume, Use another agent and one menu.",
+        "visual": "Slim neutral bar with an amber icon only."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/stopped-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Resume, Use another agent and one menu.",
+        "visual": "Slim neutral bar with an amber icon only."
+      }
+    }
+  },
+  {
+    "id": "failed-attempt",
+    "attempt": 1,
+    "revision": "139d5c9a5fdfd833879398ab167c4bbac05c8d08",
+    "digest": "9b380cdc891649f9a4ef90cadae7874e361e70219c235147fccbc14096cd5c64",
+    "command": "cd apps/web && pnpm e2e:run --host <spec> (desktop), plus --project mobile-chrome <mobile spec> (phone)",
+    "observed": "Actions were disabled while pending; the same notice then named the failure and kept the first cause in details.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/failed-attempt-desktop.png",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/failed-attempt-phone.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log": "226ee8a52bdd43b51ccbbc87db6079fc35de8a5376fd3af1c11c02a6d52fc2d5",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log": "4c3b6dd5fd1d2085da04e8bf7a4cf327fb1582e5d20f81720c5016b4b9379e6d",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/failed-attempt-desktop.png": "c215d708bd9e144b615b9afa602367a4a715046273ce0ddb037e40c94bd52b67",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/failed-attempt-phone.png": "1dad887f1b5a2ddeeaa06718694febc9de5abb646db08591464c9fa630bb9052"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/failed-attempt-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The same bar with a new title and reason.",
+        "visual": "No red text and no size jump."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/failed-attempt-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The same bar with a new title and reason.",
+        "visual": "No red text and no size jump."
+      }
+    }
+  },
+  {
+    "id": "placement",
+    "attempt": 1,
+    "revision": "139d5c9a5fdfd833879398ab167c4bbac05c8d08",
+    "digest": "9b380cdc891649f9a4ef90cadae7874e361e70219c235147fccbc14096cd5c64",
+    "command": "cd apps/web && npx vitest run components/task",
+    "observed": "Placement tests kept every eligible action with at most two visible.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-vitest.log": "3ecbaffae03f17e9c728b2906ae44ccf606c379ed5ce012d7b900b474c774152"
+    },
+    "verdict": "pass"
+  }
+]
+```

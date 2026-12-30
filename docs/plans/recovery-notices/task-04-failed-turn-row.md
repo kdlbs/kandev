@@ -2,7 +2,7 @@
 id: "04-failed-turn-row"
 specification_version: 1
 title: "Quiet the failed-turn row"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -68,6 +68,8 @@ UI-07 (after): an older failed turn
 {
   "version": 1,
   "inputs": [
+    "apps/web/components/task/chat/messages/retained-turn-failure-row.tsx",
+    "apps/web/e2e/tests/session/transient-turn-runtime-continuity.spec.ts",
     "apps/web/components/task/chat/messages/action-message.tsx",
     "apps/web/components/task/chat/messages/action-message.test.tsx",
     "apps/web/components/task/chat/messages/turn-error-actions.tsx",
@@ -180,4 +182,59 @@ None.
 
 ## Results
 
-Pending.
+```json
+[
+  {
+    "id": "failed-turn",
+    "attempt": 1,
+    "revision": "139d5c9a5fdfd833879398ab167c4bbac05c8d08",
+    "digest": "211b7a7fb200fd5f2e1d83c51e1d7d712e526b27850e62a83b14b0f1464dbb4b",
+    "command": "cd apps/web && pnpm e2e:run --host <spec> (desktop), plus --project mobile-chrome <mobile spec> (phone)",
+    "observed": "One quiet row with the original failure behind Show details; only the current error had actions.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/failed-turn-desktop.png",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/failed-turn-phone.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log": "226ee8a52bdd43b51ccbbc87db6079fc35de8a5376fd3af1c11c02a6d52fc2d5",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log": "4c3b6dd5fd1d2085da04e8bf7a4cf327fb1582e5d20f81720c5016b4b9379e6d",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/failed-turn-desktop.png": "48fabb1c50875dad8a9e4481eb3dbf44c309d064bd0149fc71f06147bbcf6785",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/failed-turn-phone.png": "6e50f5a1dc234e446ca1a9e659246ee2235f7fd6342c5d0f5309214ca1f6e332"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/failed-turn-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One sentence and three controls.",
+        "visual": "No card or red text. Phone keeps Show details beside the sentence."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/failed-turn-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One sentence and three controls.",
+        "visual": "No card or red text. Phone keeps Show details beside the sentence."
+      }
+    }
+  },
+  {
+    "id": "turn-variants",
+    "attempt": 1,
+    "revision": "139d5c9a5fdfd833879398ab167c4bbac05c8d08",
+    "digest": "211b7a7fb200fd5f2e1d83c51e1d7d712e526b27850e62a83b14b0f1464dbb4b",
+    "command": "cd apps/web && npx vitest run components/task",
+    "observed": "Historical, usage-limit and Codex policy rows passed their component tests.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-vitest.log": "3ecbaffae03f17e9c728b2906ae44ccf606c379ed5ce012d7b900b474c774152"
+    },
+    "verdict": "pass"
+  }
+]
+```

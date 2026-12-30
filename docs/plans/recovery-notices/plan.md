@@ -227,10 +227,10 @@ missing assertions. Desktop runs in `chromium` and phone in `mobile-chrome`.
 
 ## Work orders
 
-- [ ] [Task 01: Show one compact recovery notice](task-01-compact-notice.md)
-- [ ] [Task 02: Quiet the dependent panels](task-02-quiet-panels.md)
-- [ ] [Task 03: Give each cause a clear notice](task-03-cause-notices.md)
-- [ ] [Task 04: Quiet the failed-turn row](task-04-failed-turn-row.md)
+- [x] [Task 01: Show one compact recovery notice](task-01-compact-notice.md)
+- [x] [Task 02: Quiet the dependent panels](task-02-quiet-panels.md)
+- [x] [Task 03: Give each cause a clear notice](task-03-cause-notices.md)
+- [x] [Task 04: Quiet the failed-turn row](task-04-failed-turn-row.md)
 
 All tasks edit the same locale files, so a later task makes earlier proof stale.
 Run each task's unit tests as it lands. Then record browser proof for all four

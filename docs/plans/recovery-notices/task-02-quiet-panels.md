@@ -2,7 +2,7 @@
 id: "02-quiet-panels"
 specification_version: 1
 title: "Quiet the dependent panels"
-status: pending
+status: done
 wave: 2
 depends_on: ["01-compact-notice"]
 finishes_after: []
@@ -60,6 +60,9 @@ UI-08 (after): desktop panel and phone tab
 {
   "version": 1,
   "inputs": [
+    "apps/web/components/task/task-launch-error-context.test.tsx",
+    "apps/web/components/task/terminal-panel.test.tsx",
+    "apps/web/components/task/terminal-panel.tsx",
     "apps/web/components/task/workspace-unavailable.tsx",
     "apps/web/components/task/workspace-unavailable.test.tsx",
     "apps/web/components/task/file-browser-load-state.tsx",
@@ -175,4 +178,81 @@ Task 01 provides the notice.
 
 ## Results
 
-Pending.
+```json
+[
+  {
+    "id": "owned-panel",
+    "attempt": 1,
+    "revision": "139d5c9a5fdfd833879398ab167c4bbac05c8d08",
+    "digest": "4667fef73ba315f903d710f76c9e704a938f1d18b7cc095dcf04d4a8ddbbe45b",
+    "command": "cd apps/web && pnpm e2e:run --host <spec> (desktop), plus --project mobile-chrome <mobile spec> (phone)",
+    "observed": "Owned panels showed one sentence and changed without reload.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/stopped-desktop.png",
+      "~/.cache/kdev-control/runs/recovery-notices/panel-phone.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log": "226ee8a52bdd43b51ccbbc87db6079fc35de8a5376fd3af1c11c02a6d52fc2d5",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log": "4c3b6dd5fd1d2085da04e8bf7a4cf327fb1582e5d20f81720c5016b4b9379e6d",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/stopped-desktop.png": "e53c45432b791763d3057a9959d983bd543948709850b466267572215bbfac40",
+      "~/.cache/kdev-control/runs/recovery-notices/panel-phone.png": "1a3fa733fe85f6e911dc5f71a676ff6d97a002f72430f112835c2c72d0e550bc"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/stopped-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One muted sentence, no second alert.",
+        "visual": "Centred muted text without icon or border."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/panel-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One muted sentence, no second alert.",
+        "visual": "Centred muted text without icon or border."
+      }
+    }
+  },
+  {
+    "id": "independent-panel",
+    "attempt": 1,
+    "revision": "139d5c9a5fdfd833879398ab167c4bbac05c8d08",
+    "digest": "4667fef73ba315f903d710f76c9e704a938f1d18b7cc095dcf04d4a8ddbbe45b",
+    "command": "cd apps/web && pnpm e2e:run --host <spec> (desktop), plus --project mobile-chrome <mobile spec> (phone)",
+    "observed": "An independent restore failure kept its cause, details and Retry.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/independent-panel-desktop.png",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/independent-panel-phone.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-desktop.log": "226ee8a52bdd43b51ccbbc87db6079fc35de8a5376fd3af1c11c02a6d52fc2d5",
+      "~/.cache/kdev-control/runs/recovery-notices/receipt-mobile.log": "4c3b6dd5fd1d2085da04e8bf7a4cf327fb1582e5d20f81720c5016b4b9379e6d",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/independent-panel-desktop.png": "db3c7e0adfcd90893d0d78d75b807d207b108a2ab1194fd9e11a386b3f2c1049",
+      "~/.cache/kdev-control/runs/recovery-notices/pr/independent-panel-phone.png": "741043a5a20023140e344a68643c6b9eeb75fc3223eda54bdf6713e3816e94a0"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/independent-panel-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Cause, Retry and details stay.",
+        "visual": "Unchanged compact alert."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/recovery-notices/pr/independent-panel-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Cause, Retry and details stay.",
+        "visual": "Unchanged compact alert."
+      }
+    }
+  }
+]
+```
