@@ -495,6 +495,111 @@ activity and page promotion use deterministic fixtures. Reload exercises a fresh
         "visual": "Two check icons align under the running row. Review now precedes tests. Labels and menus fit the drawer."
       }
     }
+  },
+  {
+    "id": "tree-rank",
+    "attempt": 4,
+    "resolution": "Refreshed all scenario evidence after the test-only lint cleanup.",
+    "revision": "6b005bfddad9efa496c23d3a8a21c697251ac4f9",
+    "digest": "88ac817e57116ecb7c4937c0fd77fb3bec59aedf5c51803b10c000f846ce36a5",
+    "observed": "Both repository engines and local projections passed the shared nested Status fixtures, including parked-only tasks, prompt precedence, RUNNING background work, backlog, both directions, state grouping, filtering and the independent Running sort. All 205 focused web tests and typecheck passed. The desktop and phone Running controls passed as part of the six browser cases.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/go.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/sqlite.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/web.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/typecheck.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-desktop-running.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-phone-running.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-publication/commit-retry.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/go.log": "b05c333022293495bd1d933ca9cde34cdd6a642094fb51cb6cee8281bdebdcd4",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/sqlite.log": "0a60c05a046dfd2a8a514969e6bd44db6109fd77ab1ff157491c57c934390225",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/web.log": "e482045fe4bea0b6d74fde90bc6423d6e2fe47a91f176c9bd3a400d5723c4eb4",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/typecheck.log": "c51dbe8aa94ac2c3638181ec4c43c60b7540f89a95b47a0f08bae2b02648f846",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-desktop-running.log": "28d762961acca87c2120ceed911785e5e4b0dbd9eeef62d5f0a5a2b92a0f7c04",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-phone-running.log": "2efeb278b80b57bcbcfa5ca7a61c5fe00be160fc0515ac27584600d9969a27fe",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-publication/commit-retry.log": "3ab73635dc0eb18c30258788caa6999448cdba09786cfc5e01af0fec8692c620"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "page-refresh",
+    "attempt": 4,
+    "resolution": "Refreshed all scenario evidence after the test-only lint cleanup.",
+    "revision": "6b005bfddad9efa496c23d3a8a21c697251ac4f9",
+    "digest": "88ac817e57116ecb7c4937c0fd77fb3bec59aedf5c51803b10c000f846ce36a5",
+    "observed": "SQLite and PostgreSQL page refresh checks passed for parked promotion, permission-prompt removal and nested descendants. Service and orchestrator tests passed for workspace authorization, server snapshot injection, sort eligibility and settled or deleted IDs. Single and multi-board cache tests passed for prompt transitions on and off, including off-page tasks.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/go.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/sqlite.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/web.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/go.log": "b05c333022293495bd1d933ca9cde34cdd6a642094fb51cb6cee8281bdebdcd4",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/sqlite.log": "0a60c05a046dfd2a8a514969e6bd44db6109fd77ab1ff157491c57c934390225",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/web.log": "e482045fe4bea0b6d74fde90bc6423d6e2fe47a91f176c9bd3a400d5723c4eb4"
+    },
+    "verdict": "pass",
+    "review": {}
+  },
+  {
+    "id": "live-order",
+    "attempt": 4,
+    "resolution": "Refreshed all scenario evidence after the test-only lint cleanup.",
+    "revision": "6b005bfddad9efa496c23d3a8a21c697251ac4f9",
+    "digest": "88ac817e57116ecb7c4937c0fd77fb3bec59aedf5c51803b10c000f846ce36a5",
+    "observed": "All six desktop and emulated phone browser cases passed. Live Status sorting promoted the task when it parked, restored foreground priority on a user message, and demoted it after it settled. The selected task and first-page membership stayed correct across updates and reload. Four fresh ordered and settled screenshots were visually checked and compressed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-desktop-running.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-phone-running.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-desktop-live.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-phone-live.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/manifest.json"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-desktop-running.log": "28d762961acca87c2120ceed911785e5e4b0dbd9eeef62d5f0a5a2b92a0f7c04",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-phone-running.log": "2efeb278b80b57bcbcfa5ca7a61c5fe00be160fc0515ac27584600d9969a27fe",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-desktop-live.log": "eef7020c8d184e1f7a7d7c9906d4ffd98a33aa90439f075d2ed45aec987b6d6c",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-phone-live.log": "a6f2974896f9a0f3946264d3b06626ead017aa5d3e718abcc2cec8156f50f29d",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/manifest.json": "dda5140b537394be1addecf2b32ca24a0d2a99a02cc732b9805a897bb08bdb6f",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/parked-background-work-live-status-order-while-a-background-job-settles--desktop-ordered.png": "1d6596a930f882734431231be31a9aef0dd01a83cc2c78aa84e4274c88af8397",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/parked-background-work-live-status-order-while-a-background-job-settles--desktop-settled.png": "66de0682b7ac7a333e4402a155e91fd36437a025691103202efa0945681ffd1e",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-ordered.png": "6edff3415c9db45d0dda4a92a57e6fd42b9214948c12e67f81eb7352b7c9c762",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-settled.png": "2126d14b6e9584edef4d72c2e17e80d55349863dc3ea86f6caafa09c4bc03a97"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/ordered": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/parked-background-work-live-status-order-while-a-background-job-settles--desktop-ordered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The selected running task stays selected through the live updates.",
+        "visual_verdict": "pass",
+        "visual": "The purple row sits between the selected running task and the completed idle task."
+      },
+      "desktop/settled": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/parked-background-work-live-status-order-while-a-background-job-settles--desktop-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The selected running task stays selected through the live updates.",
+        "visual_verdict": "pass",
+        "visual": "After settling, the task moves below the newer completed task without a reload."
+      },
+      "phone/ordered": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-ordered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The selected running task stays selected through the live updates.",
+        "visual_verdict": "pass",
+        "visual": "The phone drawer shows the same running, purple background, then idle order."
+      },
+      "phone/settled": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The selected running task stays selected through the live updates.",
+        "visual_verdict": "pass",
+        "visual": "The phone drawer moves the settled task below the idle peer without a reload."
+      }
+    }
   }
 ]
 ```

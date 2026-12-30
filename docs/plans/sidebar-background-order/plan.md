@@ -71,6 +71,8 @@ Compare UI-01 before and after job exit. Check the same tasks through the two-ro
 
 ## Verification results
 
+The lint-only test refactor was followed by fresh implementation checks on `6b005bfdda`. The Go suites passed on SQLite and PostgreSQL, all 205 focused web tests and typecheck passed, and six desktop and phone E2E cases passed with four fresh screenshots.
+
 The shared fixture covers parked-only tasks, prompt and generating precedence, and a parked child under an idle parent. All 135 web conformance cases passed in the focused run and again in the five-file run. The matching SQLite suite passed.
 
 The [work order](task-01-status-order.md#verification) records the focused commands.
