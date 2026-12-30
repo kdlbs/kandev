@@ -533,3 +533,18 @@ describe("countAgents", () => {
     expect(countAgents(views)).toEqual({ running: 2, failed: 2 });
   });
 });
+
+describe("buildAgentViews launches of earlier turns", () => {
+  it("lets only the turn that holds a launch keep it running", () => {
+    const state = (turnId: string | undefined) =>
+      buildAgentViews({
+        runs: [run({ turn_id: turnId })],
+        turnActive: true,
+        activeTurnId: "turn-2",
+      })[0]?.state;
+
+    expect(state("turn-1")).toBe("unknown");
+    expect(state("turn-2")).toBe("running");
+    expect(state(undefined)).toBe("running");
+  });
+});

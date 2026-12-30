@@ -45,6 +45,7 @@ card message through the existing tool-call index. Each row contains:
 | --- | --- |
 | `tool_call_id`, `parent_tool_call_id` | Identity and nesting. `tool_call_id` is the key. |
 | `source_message_id` | Card message, used to show the launch position. |
+| `turn_id` | Turn that holds the card. |
 | `title`, `subagent_type`, `model`, `total_tokens`, `tool_use_count`, `duration_ms` | Reported metadata. Absent stays absent. |
 | `agent_id`, `child_session_id` | Match keys for workloads. |
 | `tool_status`, `agent_status`, `is_async` | Reported evidence for state. |
@@ -62,6 +63,13 @@ message DTO and `before`/`limit` cursor. It filters on `parent_tool_call_id`
 inside the session index and rehydrates externally stored payloads. No table
 or column is added. A call ID outside the session returns not found.
 
+Two indexes on the message table, one on `parent_tool_call_id` and one partial
+index on permission requests, keep the roster reads that run on every update
+from scanning the transcript.
+
+An agent view can open a launch that the list no longer holds, or when the list
+read fails. It then describes the agent from the `card` of the message read.
+
 After a successful `RecordSubagentContext` write, the task service publishes
 `session.subagent.updated` with the same row. It is routed to subscribers of
 that session like `session.background_work.updated`. It publishes the row again
@@ -78,9 +86,10 @@ function, used by the row, chip, panel and details:
    not retract an outcome that the launch reported.
 2. Otherwise a detached launch without an outcome is started.
 3. Otherwise a terminal `tool_status` gives completed, failed or stopped.
-4. Otherwise the agent is running while the session's turn is active, including
-   a turn paused on a request for the user, or while its row has `waiting` set.
-   It is unknown in every other case.
+4. Otherwise the agent is running while the turn that holds its launch is
+   active, including a turn paused on a request for the user, or while its row
+   has `waiting` set. A later turn does not revive it. It is unknown in every
+   other case.
 5. A running agent whose row has `waiting` set is waiting. The server reports it
    because a hidden chat stops updating its own messages.
 

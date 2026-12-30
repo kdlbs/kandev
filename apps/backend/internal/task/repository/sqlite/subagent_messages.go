@@ -61,34 +61,38 @@ func (r *Repository) ListSubagentChildMessages(
 // ListSubagentParentCallIDs returns the distinct launch call IDs that own at
 // least one child message inside sessionID.
 func (r *Repository) ListSubagentParentCallIDs(ctx context.Context, sessionID string) ([]string, error) {
-	parentExpr := dialect.JSONExtract(r.ro.DriverName(), "metadata", "parent_tool_call_id")
 	var callIDs []string
-	err := r.ro.SelectContext(ctx, &callIDs, r.ro.Rebind(`
-		SELECT DISTINCT `+parentExpr+` FROM task_session_messages
-		WHERE task_session_id = ? AND COALESCE(`+parentExpr+`, '') <> ''
-	`), sessionID)
+	err := r.ro.SelectContext(ctx, &callIDs, r.ro.Rebind(subagentParentCallIDsQuery(r.ro.DriverName())), sessionID)
 	return callIDs, err
+}
+
+// The range comparison excludes missing and empty values and stays indexable.
+func subagentParentCallIDsQuery(drv string) string {
+	parentExpr := dialect.JSONExtract(drv, "metadata", "parent_tool_call_id")
+	return `SELECT DISTINCT ` + parentExpr + ` FROM task_session_messages
+		WHERE task_session_id = ? AND ` + parentExpr + ` > ''`
 }
 
 // ListSubagentWaitingCallIDs returns the distinct call IDs that hold a request
 // the user must answer inside sessionID: the launch that owns the asking agent,
 // or the requested call itself, which for a launch approval is the launch.
 func (r *Repository) ListSubagentWaitingCallIDs(ctx context.Context, sessionID string) ([]string, error) {
-	drv := r.ro.DriverName()
+	var callIDs []string
+	err := r.ro.SelectContext(ctx, &callIDs, r.ro.Rebind(subagentWaitingCallIDsQuery(r.ro.DriverName())), sessionID)
+	return callIDs, err
+}
+
+func subagentWaitingCallIDsQuery(drv string) string {
 	parentExpr := dialect.JSONExtract(drv, "metadata", "parent_tool_call_id")
 	callExpr := dialect.JSONExtract(drv, "metadata", "tool_call_id")
 	ownerExpr := "COALESCE(NULLIF(" + parentExpr + ", ''), " + callExpr + ")"
 	statusExpr := dialect.JSONExtract(drv, "metadata", "status")
 	presentationExpr := dialect.JSONExtract(drv, "metadata", models.PermissionPresentationMetadataKey)
-	var callIDs []string
-	err := r.ro.SelectContext(ctx, &callIDs, r.ro.Rebind(`
-		SELECT DISTINCT `+ownerExpr+` FROM task_session_messages
+	return `SELECT DISTINCT ` + ownerExpr + ` FROM task_session_messages
 		WHERE task_session_id = ? AND type = 'permission_request'
-		  AND COALESCE(`+ownerExpr+`, '') <> ''
-		  AND COALESCE(`+statusExpr+`, '') IN ('', 'pending')
-		  AND COALESCE(`+presentationExpr+`, '') NOT IN ('automatic', 'unavailable')
-	`), sessionID)
-	return callIDs, err
+		  AND COALESCE(` + ownerExpr + `, '') <> ''
+		  AND COALESCE(` + statusExpr + `, '') IN ('', 'pending')
+		  AND COALESCE(` + presentationExpr + `, '') NOT IN ('automatic', 'unavailable')`
 }
 
 func (r *Repository) subagentChildCursorKey(

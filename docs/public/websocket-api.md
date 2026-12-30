@@ -1211,8 +1211,8 @@ session.subagent.updated
 
 `session.subagent.updated` carries `session_id` and one subagent launch in the
 row shape returned by `GET /api/v1/task-sessions/:id/subagents`. `tool_call_id`
-identifies the launch, and optional fields are absent when the provider did not
-report them. `waiting` is true while the subagent has a permission request that
+identifies the launch, `turn_id` identifies the turn that started it, and
+optional fields are absent when the provider did not report them. `waiting` is true while the subagent has a permission request that
 the user must answer. Read the list again after a reconnect.
 `GET /api/v1/task-sessions/:id/subagents/:callId/messages` returns the launch
 message as `card` and a page of the subagent's `messages`, with `total`,

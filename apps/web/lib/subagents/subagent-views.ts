@@ -1,4 +1,5 @@
 import type { RunState, WorkloadRunObservation } from "@/lib/types/background-work";
+import type { TaskSession } from "@/lib/types/http";
 import type { SubagentRun } from "@/lib/types/subagent-run";
 
 export type AgentState =
@@ -328,10 +329,12 @@ export function buildAgentViews({
   runs,
   workloads,
   turnActive = false,
+  activeTurnId,
 }: {
   runs?: readonly SubagentRun[];
   workloads?: readonly WorkloadRunObservation[];
   turnActive?: boolean;
+  activeTurnId?: string | null;
 }): AgentView[] {
   const inputRuns = runs ?? [];
   const subagentWorkloads = (workloads ?? []).filter((workload) => workload.kind === "subagent");
@@ -340,7 +343,9 @@ export function buildAgentViews({
   for (const run of inputRuns) {
     const workload = bestMatchingWorkload(run, subagentWorkloads);
     if (workload) matchedWorkloadIds.add(workload.work_id);
-    views.push(makeRunView(run, workload, turnActive));
+    // Only the turn that holds a launch can keep that launch running.
+    const ownTurnActive = turnActive && (!run.turn_id || run.turn_id === activeTurnId);
+    views.push(makeRunView(run, workload, ownTurnActive));
   }
   for (const workload of subagentWorkloads) {
     if (matchedWorkloadIds.has(workload.work_id)) continue;
@@ -348,6 +353,13 @@ export function buildAgentViews({
   }
   const { roots, childrenById } = attachChildren(views);
   return flattenOrderedViews(roots, childrenById);
+}
+
+// A request for the user parks the session in WAITING_FOR_INPUT mid-turn.
+export function isTurnOpen(session: TaskSession | undefined): boolean {
+  if (!session) return false;
+  if (session.state === "STARTING" || session.state === "RUNNING") return true;
+  return session.state === "WAITING_FOR_INPUT" && Boolean(session.pending_action);
 }
 
 /** Counts unfinished agents as running, including those that wait on the user. */

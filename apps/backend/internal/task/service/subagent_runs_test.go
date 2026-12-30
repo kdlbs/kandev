@@ -221,6 +221,7 @@ func TestSubagentRuns(t *testing.T) {
 		running := byCall["tc-running"]
 		require.Equal(t, "Review auth changes", running.Title)
 		require.Equal(t, "card-running", running.SourceMessageID)
+		require.Equal(t, f.turnID, running.TurnID)
 		require.Equal(t, "LINE ONE", running.ResultPreview)
 		require.True(t, running.HasDetails)
 		require.Nil(t, running.SettledAt)

@@ -59,7 +59,12 @@ vi.mock("@/hooks/domains/session/use-background-work", () => ({
 }));
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (select: (state: unknown) => unknown) =>
-    select({ tasks: { activeSessionId: "session-1" }, taskSessions: { items: {} } }),
+    select({
+      tasks: { activeSessionId: "session-1" },
+      taskSessions: { items: {} },
+      backgroundWork: { workloadsBySessionId: {} },
+      turns: { activeBySession: {} },
+    }),
 }));
 vi.mock("@/hooks/domains/session/use-cleared-background-output", () => ({
   useClearedOutput: () => ({ displayOutput: "", clear: vi.fn() }),

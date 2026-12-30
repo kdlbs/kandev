@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useAppStore } from "@/components/state-provider";
+import { ApiError } from "@/lib/api/client";
 import { listSubagentMessages } from "@/lib/api/domains/subagent-api";
 import type { Message } from "@/lib/types/http";
 import { getWebSocketClient } from "@/lib/ws/connection";
@@ -27,6 +28,7 @@ type SubagentMessagesState = {
   isLoading: boolean;
   isLoadingOlder: boolean;
   failedRequest: "newest" | "older" | null;
+  notFound: boolean;
 };
 
 type RosterPage = Awaited<ReturnType<typeof listSubagentMessages>>;
@@ -48,6 +50,7 @@ function initialState(key: string): SubagentMessagesState {
     isLoading: Boolean(key),
     isLoadingOlder: false,
     failedRequest: null,
+    notFound: false,
   };
 }
 
@@ -75,6 +78,7 @@ function applyNewestPage(
     cursor: response.cursor || oldestMessageId(merged) || previous.cursor,
     isLoading: false,
     failedRequest: null,
+    notFound: false,
   };
 }
 
@@ -118,11 +122,12 @@ function useNewestPageRequest({
         });
         if (!mountedRef.current || tokenRef.current !== token) return;
         setState((previous) => applyNewestPage(previous, targetKey, response));
-      } catch {
+      } catch (error) {
         if (!mountedRef.current || tokenRef.current !== token) return;
+        const notFound = error instanceof ApiError && error.status === 404;
         setState((previous) =>
           previous.key === targetKey
-            ? { ...previous, isLoading: false, failedRequest: "newest" }
+            ? { ...previous, isLoading: false, failedRequest: "newest", notFound }
             : previous,
         );
       }
@@ -292,6 +297,8 @@ export type UseSubagentMessagesResult = {
   isLoading: boolean;
   isLoadingOlder: boolean;
   loadError: boolean;
+  /** The session holds no launch with this call ID. */
+  notFound: boolean;
   loadOlder: () => Promise<void>;
   reload: () => Promise<void>;
   /** Repeats the request that failed. */
@@ -349,6 +356,7 @@ export function useSubagentMessages(
     isLoading: current.isLoading,
     isLoadingOlder: current.isLoadingOlder,
     loadError: current.failedRequest !== null,
+    notFound: current.notFound,
     loadOlder,
     reload,
     retry,

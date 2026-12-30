@@ -118,7 +118,12 @@ vi.mock("@/hooks/domains/session/use-background-work", () => ({
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ tasks: { activeSessionId: SESSION_ID }, taskSessions: { items: {} } }),
+    selector({
+      tasks: { activeSessionId: SESSION_ID },
+      taskSessions: { items: {} },
+      backgroundWork: { workloadsBySessionId: {} },
+      turns: { activeBySession: {} },
+    }),
 }));
 
 let mockSessionMessages: Message[] = [];

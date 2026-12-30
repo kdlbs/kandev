@@ -175,15 +175,17 @@ function setMessages(
     isLoading?: boolean;
     isLoadingOlder?: boolean;
     loadError?: boolean;
+    notFound?: boolean;
   } = {},
 ) {
   mocks.useSubagentMessages.mockReturnValue({
-    card: options.card ?? cardMessage(),
+    card: options.card === undefined ? cardMessage() : options.card,
     messages: options.messages ?? [],
     hasMore: options.hasMore ?? false,
     isLoading: options.isLoading ?? false,
     isLoadingOlder: options.isLoadingOlder ?? false,
     loadError: options.loadError ?? false,
+    notFound: options.notFound ?? false,
     loadOlder: mocks.loadOlder,
     reload: mocks.reloadMessages,
     retry: mocks.retryMessages,
@@ -219,6 +221,7 @@ afterEach(() => {
 describe("AgentDetailPanel states", () => {
   it("shows loading while the roster is unresolved", () => {
     setRoster([], { loading: true });
+    setMessages({ card: null });
     renderPanel();
     expect(screen.getByRole("status").textContent).toContain("Loading...");
     expect(screen.queryByText("This agent is no longer available.")).toBeNull();
@@ -226,15 +229,33 @@ describe("AgentDetailPanel states", () => {
 
   it("shows the not-found state for a missing agent", () => {
     setRoster([]);
+    setMessages({ card: null, loadError: true, notFound: true });
     renderPanel();
     expect(screen.getByText("This agent is no longer available.")).toBeTruthy();
   });
 
   it("offers Retry when the roster read fails", () => {
     setRoster([], { error: true });
+    setMessages({ card: null });
     renderPanel();
     fireEvent.click(screen.getByRole("button", { name: RETRY }));
     expect(mocks.reloadRoster).toHaveBeenCalledOnce();
+  });
+
+  it("opens a launch that the roster no longer lists from its card", () => {
+    setRoster([]);
+    setMessages({ messages: [message("m1", NEWEST_CHILD)] });
+    renderPanel();
+    expect(screen.getByText(NEWEST_CHILD)).toBeTruthy();
+    expect(screen.queryByText("This agent is no longer available.")).toBeNull();
+  });
+
+  it("offers Retry when the message read of an unlisted agent fails", () => {
+    setRoster([]);
+    setMessages({ card: null, loadError: true });
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: RETRY }));
+    expect(mocks.retryMessages).toHaveBeenCalledOnce();
   });
 
   it.each<[AgentState, string]>([
@@ -567,7 +588,9 @@ describe("AgentDetailPanel navigation", () => {
     expect(onShowInChat).toHaveBeenCalledWith(CARD_MESSAGE_ID);
     expect(scroll).not.toHaveBeenCalled();
   });
+});
 
+describe("AgentDetailPanel approvals", () => {
   it("hides permission requests that are already settled", () => {
     setMessages({
       messages: [
@@ -581,6 +604,35 @@ describe("AgentDetailPanel navigation", () => {
     renderPanel();
     expect(screen.getByTestId("agent-detail-message-m1")).toBeTruthy();
     expect(screen.queryByTestId("agent-detail-message-p1")).toBeNull();
+  });
+
+  it.each([
+    [
+      "a tool call",
+      message("t1", "Run command", { type: "tool_call", metadata: { tool_call_id: "t" } }),
+    ],
+    [
+      "a nested launch",
+      { ...nestedCardMessage(), metadata: { ...nestedCardMessage().metadata, tool_call_id: "t" } },
+    ],
+  ])("offers the pending approval of %s", (_name, target) => {
+    setMessages({
+      messages: [
+        target,
+        message("p1", "Allow command", {
+          type: "permission_request",
+          metadata: {
+            status: "pending",
+            tool_call_id: "t",
+            request_id: "r",
+            pending_id: "p",
+            options: [],
+          },
+        }),
+      ],
+    });
+    renderPanel();
+    expect(screen.getByTestId("permission-approve")).toBeTruthy();
   });
 
   it("opens a nested agent row in a new tab from details", () => {

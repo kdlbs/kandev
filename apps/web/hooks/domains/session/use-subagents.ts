@@ -3,10 +3,14 @@ import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useWebSocketClient } from "@/lib/ws/connection";
 import { listSubagents } from "@/lib/api/domains/subagent-api";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
-import type { TaskSession } from "@/lib/types/http";
 import type { SubagentRun } from "@/lib/types/subagent-run";
 import { mergeSubagentListSnapshot } from "@/lib/subagents/subagent-list";
-import { buildAgentViews, countAgents, type AgentView } from "@/lib/subagents/subagent-views";
+import {
+  buildAgentViews,
+  countAgents,
+  isTurnOpen,
+  type AgentView,
+} from "@/lib/subagents/subagent-views";
 
 const EMPTY_RUNS: SubagentRun[] = [];
 const EMPTY_WORKLOADS: WorkloadRunObservation[] = [];
@@ -107,13 +111,6 @@ export type UseSubagentsResult = {
   reload: () => Promise<void>;
 };
 
-// A request for the user parks the session in WAITING_FOR_INPUT mid-turn.
-function isTurnOpen(session: TaskSession | undefined): boolean {
-  if (!session) return false;
-  if (session.state === "STARTING" || session.state === "RUNNING") return true;
-  return session.state === "WAITING_FOR_INPUT" && Boolean(session.pending_action);
-}
-
 export function useSubagents(
   sessionId: string | null,
   options: { detailActive?: boolean } = {},
@@ -130,6 +127,9 @@ export function useSubagents(
   );
   const turnActive = useAppStore((state) =>
     isTurnOpen(sessionId ? state.taskSessions.items[sessionId] : undefined),
+  );
+  const activeTurnId = useAppStore((state) =>
+    sessionId ? state.turns.activeBySession[sessionId] : null,
   );
   const { isInitialLoading, loadError, settle } = useSubagentReadiness(sessionId, detailActive);
 
@@ -157,8 +157,8 @@ export function useSubagents(
   useSubagentSubscription(sessionId, detailActive, reload);
 
   const agents = useMemo(
-    () => buildAgentViews({ runs, workloads, turnActive }),
-    [runs, workloads, turnActive],
+    () => buildAgentViews({ runs, workloads, turnActive, activeTurnId }),
+    [runs, workloads, turnActive, activeTurnId],
   );
   const counts = useMemo(() => countAgents(agents), [agents]);
 

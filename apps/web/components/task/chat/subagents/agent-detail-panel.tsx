@@ -13,6 +13,7 @@ import type { TFunction } from "i18next";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
+import { useCardAgent } from "@/hooks/domains/session/use-card-agent";
 import { useSubagents } from "@/hooks/domains/session/use-subagents";
 import { useSubagentMessages } from "@/hooks/domains/session/use-subagent-messages";
 import { useBackgroundWork } from "@/hooks/domains/session/use-background-work";
@@ -70,6 +71,12 @@ const NO_NESTED_MESSAGES = new Set<string>();
 type DetailThread = ReturnType<typeof useSubagentMessages>;
 type DetailRoster = ReturnType<typeof useSubagents>;
 
+// A nested launch row renders no approval, so its request stays a row of its own.
+function visibleThreadMessages(messages: Message[]): Message[] {
+  const absorbing = messages.filter((message) => taskFromCard(message) === undefined);
+  return filterVisibleMessages(messages, buildToolCallIds(absorbing), NO_NESTED_MESSAGES);
+}
+
 function nonEmpty(value: string | null | undefined): string | undefined {
   return value && value.trim() ? value : undefined;
 }
@@ -99,11 +106,10 @@ function detailTitle(
 
 function useAgentDetail(sessionId: string, callId: string) {
   const roster = useSubagents(sessionId || null);
-  const agent = roster.agents.find((candidate) => candidate.id === callId) ?? null;
-  const thread = useSubagentMessages(
-    sessionId || null,
-    agent && !agent.workloadOnly ? callId : null,
-  );
+  const listed = roster.agents.find((candidate) => candidate.id === callId) ?? null;
+  const thread = useSubagentMessages(sessionId || null, listed?.workloadOnly ? null : callId);
+  const unlisted = useCardAgent(sessionId, listed ? null : thread.card);
+  const agent = listed ?? unlisted;
   const background = useBackgroundWork(sessionId || null);
   return { roster, agent, thread, background };
 }
@@ -189,11 +195,13 @@ function DetailMessages({
   resultText,
   workloadOutput,
   card,
+  permissionsByToolCallId,
   onOpenFile,
 }: {
   sessionId: string;
   agent: AgentView;
   messages: Message[];
+  permissionsByToolCallId: Map<string, Message>;
   resultText: string;
   workloadOutput: string | undefined;
   card: Message | null;
@@ -204,7 +212,6 @@ function DetailMessages({
     () => buildChildrenByParentToolCallId(messages),
     [messages],
   );
-  const permissionsByToolCallId = useMemo(() => buildPermissionsByToolCallId(messages), [messages]);
   const worktreePath = useAppStore((state) =>
     getSessionWorkspacePath(state.taskSessions.items[sessionId]),
   );
@@ -271,9 +278,10 @@ function AgentDetailBody({
 }) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const messages = useMemo(
-    () =>
-      filterVisibleMessages(thread.messages, buildToolCallIds(thread.messages), NO_NESTED_MESSAGES),
+  const messages = useMemo(() => visibleThreadMessages(thread.messages), [thread.messages]);
+  // Built before filtering: a tool call renders the approval that its row absorbed.
+  const permissionsByToolCallId = useMemo(
+    () => buildPermissionsByToolCallId(thread.messages),
     [thread.messages],
   );
   const initialLoading =
@@ -319,6 +327,7 @@ function AgentDetailBody({
           resultText={resultText}
           workloadOutput={workloadOutput}
           card={card}
+          permissionsByToolCallId={permissionsByToolCallId}
           onOpenFile={onOpenFile}
         />
       )}
@@ -393,21 +402,23 @@ function useDetailActions(args: {
 function AgentMissingState({
   title,
   roster,
+  thread,
   touchTargets,
 }: {
   title: string;
   roster: DetailRoster;
+  thread: DetailThread;
   touchTargets: boolean;
 }) {
   const { t } = useTranslation();
-  if (roster.isInitialLoading) {
+  if (roster.isInitialLoading || thread.isLoading) {
     return (
       <AgentDetailState title={title}>
         <div role="status">{t("task:loading")}</div>
       </AgentDetailState>
     );
   }
-  if (roster.loadError) {
+  if (roster.loadError || (thread.loadError && !thread.notFound)) {
     return (
       <AgentDetailState title={title}>
         <div className="flex flex-wrap items-center gap-2">
@@ -416,7 +427,10 @@ function AgentMissingState({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => void roster.reload()}
+            onClick={() => {
+              void roster.reload();
+              void thread.retry();
+            }}
             className={detailActionButtonClass(touchTargets)}
           >
             {t("task:retry")}
@@ -467,7 +481,14 @@ export function AgentDetailPanel({
   }, [panelId, title]);
 
   if (!agent) {
-    return <AgentMissingState title={title} roster={roster} touchTargets={touchTargets} />;
+    return (
+      <AgentMissingState
+        title={title}
+        roster={roster}
+        thread={thread}
+        touchTargets={touchTargets}
+      />
+    );
   }
 
   const content = resolveDetailContent(agent, card, active, active ? now : Date.now(), t);

@@ -75,6 +75,8 @@ vi.mock("@/components/state-provider", () => ({
     selector({
       tasks: { activeSessionId: SESSION },
       taskSessions: { items: {} },
+      backgroundWork: { workloadsBySessionId: {} },
+      turns: { activeBySession: {} },
     }),
 }));
 

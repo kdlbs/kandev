@@ -4,6 +4,8 @@ export type SubagentRun = {
   tool_call_id: string;
   parent_tool_call_id?: string;
   source_message_id?: string;
+  /** The turn that holds the launch call. */
+  turn_id?: string;
   title?: string;
   subagent_type?: string;
   model?: string;

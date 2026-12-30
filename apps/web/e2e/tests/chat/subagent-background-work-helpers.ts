@@ -451,12 +451,14 @@ export async function expectPromptReachesAgentDuringSubagentText(
   );
   expect(unattributed, "subagent text must stay attributed to its launch").toEqual([]);
 
-  const card = session.activeChat().locator('[data-testid="subagent-card"]');
-  await expect(card).toHaveCount(1);
-  await expandSubagentCard(card);
-  await expect(card).toContainText("Subagent progress step 1.");
-  await expect(card.getByTestId("subagent-child-count")).toHaveCount(0);
+  const mobile = testInfo.project.name.startsWith("mobile");
+  const row = agentRow(session.activeChat(), "Streaming subagent exploration");
+  await expect(row).toHaveCount(1);
+  await openAgentRow(page, row, mobile);
+  const body = agentDetailSurface(page, mobile).getByTestId("agent-detail-body");
+  await expect(body).toContainText("Subagent progress step 1.");
   await page.screenshot({ path: testInfo.outputPath("streaming-subagent-running.png") });
+  await closeAgentDetail(page, session, mobile);
 
   fs.writeFileSync(signalFile, "finish-streaming-child");
   await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
@@ -464,11 +466,10 @@ export async function expectPromptReachesAgentDuringSubagentText(
   const lastStep = await latestStreamingChildStep(apiClient, sessionId);
   await page.reload();
   await session.waitForLoad();
-  await expect(card).toHaveCount(1, { timeout: 30_000 });
-  await expandSubagentCard(card);
+  await expect(row).toHaveCount(1, { timeout: 30_000 });
+  await openAgentRow(page, row, mobile);
   const lastText = `Subagent progress step ${lastStep}.`;
-  await expect(card).toContainText(lastText);
-  await expect(session.activeChat().getByText(lastText, { exact: true })).toHaveCount(1);
-  await expect(card.getByTestId("subagent-child-count")).toHaveCount(0);
+  await expect(body).toContainText(lastText);
+  await expect(body.getByText(lastText, { exact: true })).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath("streaming-subagent-reloaded.png") });
 }

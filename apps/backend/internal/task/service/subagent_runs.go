@@ -30,6 +30,7 @@ type SubagentRunDTO struct {
 	ToolCallID       string     `json:"tool_call_id"`
 	ParentToolCallID string     `json:"parent_tool_call_id,omitempty"`
 	SourceMessageID  string     `json:"source_message_id,omitempty"`
+	TurnID           string     `json:"turn_id,omitempty"`
 	Title            string     `json:"title,omitempty"`
 	SubagentType     string     `json:"subagent_type,omitempty"`
 	Model            string     `json:"model,omitempty"`
@@ -115,8 +116,15 @@ func (s *Service) ListSubagentRuns(ctx context.Context, sessionID string) ([]Sub
 // markRunsFromMessages sets Waiting, and sets HasDetails on launches whose card
 // carries no prompt or result but whose agent has already sent messages.
 func (s *Service) markRunsFromMessages(ctx context.Context, sessionID string, runs []SubagentRunDTO) error {
+	if len(runs) == 0 {
+		return nil
+	}
 	reader, ok := s.messages.(repository.SubagentMessageRepository)
-	if !ok || len(runs) == 0 {
+	if !ok {
+		if s.logger != nil {
+			s.logger.Warn("subagent message repository not configured; pending requests are not reported",
+				zap.String("session_id", sessionID))
+		}
 		return nil
 	}
 	waiting, err := reader.ListSubagentWaitingCallIDs(ctx, sessionID)
@@ -418,6 +426,7 @@ func applySubagentCard(run *SubagentRunDTO, card *models.Message) {
 		return
 	}
 	run.SourceMessageID = card.ID
+	run.TurnID = card.TurnID
 	metadata := card.Metadata
 	task := subagentTaskMetadata(metadata)
 	description := subagentMetadataString(task, "description")
