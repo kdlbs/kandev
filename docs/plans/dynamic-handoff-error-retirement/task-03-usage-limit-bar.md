@@ -82,6 +82,7 @@ UI-02 (after): a failed resume, desktop and phone keep the same layout
     "apps/web/components/task/chat/provider-quota-outcome.ts",
     "apps/web/components/task/chat/provider-quota-outcome.test.ts",
     "apps/web/components/task/chat/session-recovery-card.tsx",
+    "apps/web/components/task/chat/session-recovery-card-state.ts",
     "apps/web/components/task/chat/use-recovery-focus.ts",
     "apps/web/components/task/handoff-profile-menu-items.tsx",
     "apps/web/components/task/recovery-actions.tsx",
@@ -270,6 +271,102 @@ None.
       "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a2/vitest.log": "b8117e5ef6850580180782d686b0e0e7c566be526b6196548924d5b6dbd51c67"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "bar-actions",
+    "attempt": 2,
+    "revision": "07c2280f1b15d3a8d97d9cd8508f5835356e0878",
+    "digest": "fce5872e3a5be6e0e1e761e0b182ade98714a48625c3b1243261a6ffe9b62ce4",
+    "command": "cd apps/web && pnpm e2e:run --host --no-build tests/session/provider-quota-recovery.spec.ts tests/session/provider-remediation-link.spec.ts tests/session/session-error-recovery-ui.spec.ts && pnpm e2e:run --host --no-build --project mobile-chrome tests/session/mobile-provider-quota-recovery.spec.ts",
+    "observed": "Desktop and phone passed with the shared bar. The dialog opened for the other profile and nothing overflowed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-desktop-quota.log",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-phone.log",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-bar-desktop.png",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-bar-phone.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-desktop.log": "1b46d44aa605b662231299ef70081f192e9af18a202c394733e2c5afddfe6209",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-desktop-quota.log": "41fbc8b21f1c8343d6b4ce72a0d349f73320cfba592cf50d17b18f470100196a",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-phone.log": "e8c52b46e1898f08fc93f30b32a52380fd358c4aeb8d5328237b25342d4737c5",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-bar-desktop.png": "45c2c31ea4080ee5bdbe0d5d27f38be490598880059e947a04ab231c5dd68f9c",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-bar-phone.png": "4526f1ffab96bfffc96104d24d4c26b21f882b89b0ed0024cd259105a76e5403"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging main and splitting two components to meet the lint limits.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-bar-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Title, one reset line, one primary action, one secondary action and a menu.",
+        "visual": "Slim neutral bar aligned with the composer position."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-bar-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Same content and actions as desktop.",
+        "visual": "Text first, then two equal buttons and the menu on one row."
+      }
+    }
+  },
+  {
+    "id": "failed-attempt",
+    "attempt": 2,
+    "revision": "07c2280f1b15d3a8d97d9cd8508f5835356e0878",
+    "digest": "fce5872e3a5be6e0e1e761e0b182ade98714a48625c3b1243261a6ffe9b62ce4",
+    "command": "cd apps/web && pnpm e2e:run --host tests/session/provider-quota-recovery.spec.ts && pnpm e2e:run --host --no-build --project mobile-chrome tests/session/mobile-provider-quota-recovery.spec.ts",
+    "observed": "The bar kept its place and height, named the failure and each new reason, and offered Try again and Use another agent. The details kept the limit and provider message.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/vitest.log",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-desktop-quota.log",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-phone.log",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-failed-desktop.png",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-failed-phone.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/vitest.log": "8ebf17a9b7422610053144bda36ddaf18de726f6e637ddcb9511c01b7bd23798",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-desktop-quota.log": "41fbc8b21f1c8343d6b4ce72a0d349f73320cfba592cf50d17b18f470100196a",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-phone.log": "e8c52b46e1898f08fc93f30b32a52380fd358c4aeb8d5328237b25342d4737c5",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-failed-desktop.png": "14aba9e2a7d73302d0a15377871a8e721c5c4a955c85032508a9c67e921bcc16",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-failed-phone.png": "2573ab3449b01e413b823188cd09fff50ccb67e239b34adc8a79d671277f6fd4"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging main and splitting two components to meet the lint limits.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-failed-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One title, one short reason and the same three controls.",
+        "visual": "Same slim bar and position as before the attempt."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/quota-failed-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Same content and actions as desktop.",
+        "visual": "Same height and button row as before the attempt."
+      }
+    }
+  },
+  {
+    "id": "reset-text",
+    "attempt": 2,
+    "revision": "07c2280f1b15d3a8d97d9cd8508f5835356e0878",
+    "digest": "fce5872e3a5be6e0e1e761e0b182ade98714a48625c3b1243261a6ffe9b62ce4",
+    "command": "cd apps/web && npx vitest run lib/automatic-handoff.test.ts lib/provider-quota-reset.test.ts components/task/chat/provider-quota-outcome.test.ts components/task/chat/message-renderer.test.tsx components/task/chat/session-recovery-card.test.tsx components/task/session-error-details.test.tsx components/task/recovery-actions.test.tsx",
+    "observed": "Unknown, passed, same-day and later resets gave the expected state and remaining time.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/vitest.log": "8ebf17a9b7422610053144bda36ddaf18de726f6e637ddcb9511c01b7bd23798"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging main and splitting two components to meet the lint limits."
   }
 ]
 ```
