@@ -1206,7 +1206,17 @@ session.models_updated
 session.info_updated
 session.todos_updated
 session.prompt_usage
+session.subagent.updated
 ```
+
+`session.subagent.updated` carries `session_id` and one subagent launch in the
+row shape returned by `GET /api/v1/task-sessions/:id/subagents`. `tool_call_id`
+identifies the launch, and optional fields are absent when the provider did not
+report them. `waiting` is true while the subagent has a permission request that
+the user must answer. Read the list again after a reconnect.
+`GET /api/v1/task-sessions/:id/subagents/:callId/messages` returns the launch
+message as `card` and a page of the subagent's `messages`, with `total`,
+`has_more`, and `cursor`. It accepts `before` and `limit`.
 
 Semantic `session.message.added`, `session.message.updated`, and
 `session.message.deleted` notifications can include `pending_action` with

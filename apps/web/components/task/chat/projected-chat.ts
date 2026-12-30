@@ -4,10 +4,13 @@ import { useSessionMessages } from "@/hooks/domains/session/use-session-messages
 import { useSessionTimeline } from "@/hooks/domains/session/use-session-timeline";
 import { buildTodoItems, type RenderItem } from "@/hooks/use-processed-messages";
 import { isPassthroughSession } from "@/lib/session/is-passthrough-session";
+import { placeAgentRequests } from "@/lib/subagents/agent-requests";
 import type { Message } from "@/lib/types/http";
+import type { SubagentRun } from "@/lib/types/subagent-run";
 import type { SessionTimelineState } from "@/lib/types/session-timeline";
 
 const EMPTY: Message[] = [];
+const NO_RUNS: SubagentRun[] = [];
 
 export function useNativeHistory(
   id: string | null,
@@ -103,6 +106,17 @@ export function useReaderTodos<T>(timeline: SessionTimelineState | undefined, lo
   return facts ?? loaded;
 }
 
-export function useProjectedChatRows(items: RenderItem[], timeline?: SessionTimelineState) {
-  return useMemo(() => (timeline ? projectChatRows(items, timeline) : items), [items, timeline]);
+export function useProjectedChatRows(
+  sessionId: string | null,
+  items: RenderItem[],
+  timeline?: SessionTimelineState,
+) {
+  const runs = useAppStore((state) =>
+    sessionId ? state.subagents?.runsBySessionId[sessionId] : undefined,
+  );
+  const rows = useMemo(
+    () => (timeline ? projectChatRows(items, timeline) : items),
+    [items, timeline],
+  );
+  return useMemo(() => placeAgentRequests(rows, runs ?? NO_RUNS), [rows, runs]);
 }

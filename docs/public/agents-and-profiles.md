@@ -184,14 +184,16 @@ After a completed turn, use **Fork conversation** to create another session thro
 
 ### Inspect agent background work
 
-Select **Background** above the message box to see running commands, subagents, and monitors. Choose **View all** for waiting jobs and history. You can also open **Background Work** from the desktop **+** panel menu or from **Views** on a phone in a managed session, even when nothing is running. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
+Select the activity chip above the message box to see running subagents, commands, and monitors. Choose **View all** for a full list. You can also open **Agents** or **Background Work** from the desktop **+** panel menu or from **Views** on a phone in a managed session, even when nothing is running. See [Inspect background work](tasks-and-workflows.md#inspect-background-work) and [Follow subagents](tasks-and-workflows.md#follow-subagents).
 
 Provider support differs, and Kandev shows only what the connected runtime verifies:
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
 - **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. A launch alone enters History as **Unknown**. When the plugin verifies an active shell, the composer counts it as background work. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
-- **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. A launch alone enters History as **Unknown**. When the plugin verifies an active shell, the composer counts it as background work. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child counts as a running agent. Its view shows its text and tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the agent becomes completed, failed, or stopped without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, the agent becomes Unknown.
+- **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child counts as a running agent until Cursor reports its outcome. Cursor does not share the child's messages, and can deliver the result in the original chat turn.
+- **Grok** shares each subagent's messages, tool calls, and outcome, including for subagents that continue after the main agent's turn ends.
+- **Antigravity** reports only that a subagent was launched. Kandev shows it as **Started**, with its prompt but without messages or an outcome.
 - **Oh My Pi (`omp`)** reports `bash`, `eval`, and `task` calls that it moves to the background. See [Oh My Pi background jobs](#oh-my-pi-background-jobs).
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
@@ -263,7 +265,7 @@ where the process table cannot be read.
 #### OpenCode terminal outcomes
 
 On supported OpenCode 2.x runtimes starting with 2.6.7 and using ACP 1,
-the background jobs chip above the composer includes commands verified by
+the chip above the composer includes commands verified by
 OpenCode, including commands that outlive their foreground timeout.
 Open it to see each job, its elapsed time or result, and whether OpenCode
 is expected to continue. Select a row to inspect that job, or select

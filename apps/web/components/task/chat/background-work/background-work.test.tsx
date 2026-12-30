@@ -1,10 +1,34 @@
+/* eslint-disable max-lines -- background-work chip regressions share one mock harness. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
+import type { Message } from "@/lib/types/http";
+import type { AgentView } from "@/lib/subagents/subagent-views";
 import { BackgroundWorkChip } from "./background-work-chip";
 import { BackgroundWorkMobilePanel } from "./background-work-mobile-surface";
 
-vi.mock("@/components/state-provider", () => ({ useAppStore: () => undefined }));
+const testStore = vi.hoisted(() => ({
+  agents: [] as AgentView[],
+  messages: {} as Record<string, Message[]>,
+}));
+
+vi.mock("@/hooks/domains/session/use-subagents", () => ({
+  useSubagents: () => ({
+    agents: testStore.agents,
+    counts: { running: 0, failed: 0 },
+    isInitialLoading: false,
+    loadError: false,
+    reload: vi.fn(),
+  }),
+}));
+
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({
+      messages: { bySession: testStore.messages },
+      taskSessions: { items: {} },
+    }),
+}));
 
 const copyToClipboardMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard: copyToClipboardMock }));
@@ -26,7 +50,7 @@ const SUMMARY_TEST_ID = "background-work-summary-list";
 const TAB_ACTIVE_TEST_ID = "background-work-tab-active";
 const TAB_HISTORY_TEST_ID = "background-work-tab-history";
 const MOBILE_OVERVIEW_TEST_ID = "background-work-mobile-overview";
-const RUNNING_TITLE = "Background activity";
+const RUNNING_TITLE = "Background jobs";
 const WAITING_TITLE = "Waiting subagent";
 const UNKNOWN_TITLE = "Unknown poller";
 const CARD_WORK_1_TEST_ID = "background-workload-card-work-1";
@@ -102,6 +126,11 @@ async function withPhoneViewport(run: () => Promise<void>) {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
   }
 }
+
+beforeEach(() => {
+  testStore.agents = [];
+  testStore.messages = {};
+});
 
 describe("Process activity", () => {
   afterEach(cleanup);
@@ -181,7 +210,7 @@ describe("BackgroundWorkChip", () => {
     ];
     render(<BackgroundWorkChip sessionId={SESSION_ID} />);
     const chip = screen.getByTestId(CHIP_TEST_ID);
-    expect(chip.getAttribute("aria-label")).toBe("1 Background Job");
+    expect(chip.getAttribute("aria-label")).toBe("1 background");
     expect(chip.getAttribute("aria-expanded")).toBe("false");
     expect(chip.textContent).toBe("1 background");
 

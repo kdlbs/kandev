@@ -18,6 +18,7 @@ import { registerSessionDeliveryStorageHandlers } from "@/lib/ws/handlers/sessio
 import { registerSessionTodosHandlers } from "@/lib/ws/handlers/session-todos";
 import { registerPromptUsageHandlers } from "@/lib/ws/handlers/prompt-usage";
 import { registerBackgroundWorkHandlers } from "@/lib/ws/handlers/background-work";
+import { registerSubagentsHandlers } from "@/lib/ws/handlers/subagents";
 import { registerAgentSubscriptionHandlers } from "@/lib/ws/handlers/agent-subscriptions";
 import { registerWorkflowsHandlers } from "@/lib/ws/handlers/workflows";
 
@@ -98,6 +99,7 @@ export function registerWsHandlers(store: StoreApi<AppState>) {
     ...registerSessionTodosHandlers(store),
     ...registerPromptUsageHandlers(store),
     ...registerBackgroundWorkHandlers(store),
+    ...registerSubagentsHandlers(store),
     ...registerAgentSubscriptionHandlers(store),
     ...registerUsersHandlers(store),
     ...registerPromptsHandlers(store),

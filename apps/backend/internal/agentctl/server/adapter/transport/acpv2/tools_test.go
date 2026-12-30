@@ -242,7 +242,12 @@ func TestTerminalExecutionIdentity(t *testing.T) {
 					"output":     map[string]any{"data": encodeTerminalOutput("tests passed")},
 					"exitStatus": map[string]any{"exitCode": 7},
 				})
-				terminalEvent = fixture.event(streams.EventTypeToolCall)
+				// A call that already claims the terminal carries its frames.
+				kind := streams.EventTypeToolCall
+				if order == "tool-first" {
+					kind = streams.EventTypeToolUpdate
+				}
+				terminalEvent = fixture.event(kind)
 			}
 
 			if order == "tool-first" {
@@ -259,7 +264,11 @@ func TestTerminalExecutionIdentity(t *testing.T) {
 
 			require.Equal(t, entityID(fixtureSession, "exec-7"), toolEvent.ToolCallID)
 			require.Equal(t, toolEvent.ToolCallID, partial.ToolCallID)
-			require.Equal(t, entityID(fixtureSession, "terminal:exec-7"), terminalEvent.ToolCallID)
+			terminalEntry := entityID(fixtureSession, "terminal:exec-7")
+			if order == "tool-first" {
+				terminalEntry = toolEvent.ToolCallID
+			}
+			require.Equal(t, terminalEntry, terminalEvent.ToolCallID)
 			require.Equal(t, "go test ./...", toolEvent.NormalizedPayload.ShellExec().Command)
 			shell := terminalEvent.NormalizedPayload.ShellExec()
 			require.Equal(t, "go test ./...", shell.Command)
@@ -617,4 +626,36 @@ func TestWireRetargetDoesNotInheritFacts(t *testing.T) {
 			require.Nil(t, mutation.LineCount)
 		}
 	})
+}
+
+func TestProjectSubagentChildSessionID(t *testing.T) {
+	fixture := newWireFixture(t)
+	fixture.initialize()
+	fixture.newSession(fixtureSession)
+
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "subagent_update",
+		"sessionId":     "child-session-1",
+		"title":         "Inspect files",
+		"description":   "Find the entry point",
+		"state":         map[string]any{"state": "running"},
+	})
+	running := fixture.event(streams.EventTypeToolCall)
+	require.Equal(t, "child-session-1", running.NormalizedPayload.SubagentTask().ChildSessionID)
+
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "subagent_update",
+		"sessionId":     "child-session-1",
+		"state":         map[string]any{"state": "idle"},
+	})
+	idle := fixture.event(streams.EventTypeToolUpdate)
+	require.Equal(t, "child-session-1", idle.NormalizedPayload.SubagentTask().ChildSessionID)
+
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "subagent_update",
+		"sessionId":     "child-session-1",
+		"state":         map[string]any{"state": "running"},
+	})
+	again := fixture.event(streams.EventTypeToolUpdate)
+	require.Equal(t, "child-session-1", again.NormalizedPayload.SubagentTask().ChildSessionID)
 }

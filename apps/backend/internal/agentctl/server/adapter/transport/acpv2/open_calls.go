@@ -31,6 +31,9 @@ func (a *Adapter) projectSubagentUpdate(
 	state *projection, parent wire.SessionID, update *wire.SubagentUpdate, event *streams.AgentEvent, live bool,
 ) bool {
 	projected := state.projectSubagent(parent, update, event, live)
+	if projected {
+		a.labelSubagentType(state, update.SessionID, event)
+	}
 	if projected && a.turn != nil && isFinalToolStatus(event.ToolStatus) {
 		a.turn.openCalls = slices.DeleteFunc(a.turn.openCalls, func(open openToolCall) bool {
 			return entityID(open.session, open.id) == event.ToolCallID

@@ -86,6 +86,7 @@ func TestWireBackgroundChildPermissions(t *testing.T) {
 		f.requireReply("child", "read", permissionAllowed)
 		request := awaitPermissionInvocation(t, f.invocations, "read")
 		require.True(t, request.Background)
+		require.Equal(t, entityID(fixtureSession, "child-launch"), request.ParentToolCallID)
 		require.Equal(t, fixtureSession, request.SessionID)
 
 		// Nothing foreground happened, so a bare idle settles nothing.

@@ -826,13 +826,21 @@ foreground-generating Claude turns retain the coarse queueing behavior.
 
 ### Inspect background work
 
-Select **Background** above the message box to see running jobs without
-leaving your draft. The count includes only running jobs. The list shows
-elapsed time when the agent supplies a valid start time.
+A chip above the message box shows what is running in the session, for example
+**2 agents · 2 background**. Agents are subagents that the main agent or another
+subagent started. Background jobs are other work, such as shells and monitors.
+The chip adds a failed count when an agent or a job failed after your latest
+message, and clears that count when you send a new message. The chip is absent
+when nothing runs and nothing failed recently.
+
+Select the chip to see an **Agents** section and a **Background jobs** section
+without leaving your draft. Each section appears only when it has entries. The
+list shows elapsed time when the agent supplies a valid start time.
 
 Select a job to open a central tab on desktop or a full-height view on a
-phone. Choose **View all** to open the Background Work overview. Closing
-the list, tab, or detail view leaves the job running.
+phone. Choose **View all** in the Background jobs section to open the
+Background Work overview. Closing the list, tab, or detail view leaves the job
+running.
 
 Cursor shell watches also appear as Monitor entries. An explicit ACP failure
 appears as Failed. A cancelled prompt interrupts only its watches that are still
@@ -865,23 +873,6 @@ generating keeps its normal **Queue** behavior. An idle foreground accepts an
 ordinary new prompt while earlier jobs continue, and those jobs keep their
 identity and history across the new turn.
 
-Subagent launches also stay visible as cards in chat. Copilot cards show the
-reported type, name, and description, with the prompt, result, and child tool
-calls in the expanded card. On runtimes that report child-session updates,
-OpenCode background children keep expandable cards across nested levels,
-including calls that arrive after the parent turn returns, and stay active in
-chat and Background Work until OpenCode reports an outcome. Open an OpenCode
-child in Background Work to see its tool calls under **Activity** and its
-text as it streams. Short text can wait for a newline, tool call, output buffer
-threshold, or run end before it appears. Jobs with the saved transcript and
-stream capabilities retain their text and activity in **History**; older jobs
-keep the capabilities recorded when they were created. A native session
-replacement can retire active child cards and jobs as Unknown without a child outcome.
-Other providers keep their existing result and child-call presentation. When
-Claude sends another message to a child, the card
-shows how many times it has resumed. A final report appears when the runtime
-permits Kandev to read the child's matching output file.
-
 What a job row can show depends on the agent runtime:
 
 - **Running and waiting** counts come from a runtime that reports current job
@@ -911,6 +902,38 @@ shell launch without the integration plugin, show no Stop, Interrupt, or input
 controls, and their output is labeled unavailable rather than shown as live
 logs. The launch banner in the original tool message is not live command
 output.
+
+### Follow subagents
+
+Each subagent has one line in the chat where it was launched. The line shows
+its state, title, and latest known step or result. Select the line, or select
+the agent from the chip, to read its work in its own tab on desktop or in a
+full-height view on a phone.
+
+The agent view shows the prompt, messages, tool calls, and result that the
+provider shares, and the reported model, usage, and resume count. New messages
+appear while the agent runs. Select **Load earlier** for older messages, or
+**Show in chat** to return to the launch position. **Stop** appears only while
+the agent runs and its provider supports stopping it. Closing the view leaves
+the agent running. Permission requests from a subagent stay in the main chat,
+below its line.
+
+On desktop, an **Agents** tab appears in the right panel when a subagent starts,
+without changing your selected tab. It lists the session's agents, with nested
+agents under the agent that started them. If you close the tab, it stays closed
+for that session. Reopen it from the **+** panel menu or with **View all** in
+the chip's Agents section. On a phone, choose **Views > Agents**.
+
+Two states need explanation:
+
+- **Started** means the provider confirmed a background launch but does not
+  report progress or an outcome.
+- **Unknown** means the main agent or its connection ended before the provider
+  reported an outcome. It does not mean that the agent completed.
+
+Subagents appear in the Agents list, not in Background Work. See
+[provider support](agents-and-profiles.md#inspect-agent-background-work) for what
+each agent shares.
 
 ### Prevent auto-start on open
 

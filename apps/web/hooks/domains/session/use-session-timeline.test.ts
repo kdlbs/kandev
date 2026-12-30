@@ -220,7 +220,7 @@ describe("timeline group membership", () => {
       const visible = filterVisibleMessages(
         tools,
         buildToolCallIds(tools),
-        buildSubagentChildIds(buildChildrenByParentToolCallId(tools)),
+        buildSubagentChildIds(buildChildrenByParentToolCallId(tools), new Set()),
       );
       const items = groupActivityMessages(visible, true);
       expect(items).toHaveLength(1);

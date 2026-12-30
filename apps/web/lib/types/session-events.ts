@@ -440,6 +440,10 @@ export type SessionBackendMessageMap = {
     "session.background_work.output",
     import("@/lib/types/background-work").WorkloadOutputChunk
   >;
+  "session.subagent.updated": BackendMessage<
+    "session.subagent.updated",
+    import("@/lib/types/subagent-run").SubagentRunUpdate
+  >;
   "message.queue.status_changed": BackendMessage<
     "message.queue.status_changed",
     QueueStatusChangedPayload

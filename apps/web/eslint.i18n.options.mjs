@@ -1603,7 +1603,7 @@ export const i18nGuardFiles = [
   // Task chat surface: the composer, the transcript, the message renderers and
   // the Kandev tool-call renderers. A directory glob rather than a file list —
   // the whole tree is migrated, including the `.ts` helpers that hold copy
-  // (`subagent-meta.ts`, `use-attachment-file-feedback.ts`, `agent-error-label.ts`)
+  // (`use-attachment-file-feedback.ts`, `agent-error-label.ts`)
   // which `mode: "jsx-only"` never inspects; only the pseudo-locale can prove
   // those stay clean.
   //

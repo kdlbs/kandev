@@ -48,27 +48,30 @@ test.describe("OMP background jobs", () => {
     );
     try {
       const chip = testPage.getByTestId("background-work-chip");
-      await expect(chip).toHaveAccessibleName("3 Background Jobs", { timeout: 30_000 });
+      await expect(chip).toHaveAccessibleName("1 agent · 2 background", { timeout: 30_000 });
       await chip.click();
+      // The task job is an agent, so it is listed with the agents and not as a job.
+      const agents = testPage.getByTestId("background-work-agents-section");
+      await expect(agents.getByTestId(/^agent-list-row-/)).toHaveCount(1);
       await testPage.getByTestId("background-work-view-all-button").click();
-      await expect(testPage.getByTestId("background-work-tab-active")).toHaveText("Active (3)");
+      await expect(testPage.getByTestId("background-work-tab-active")).toHaveText("Active (2)");
       const evalJob = jobRow(testPage, "Summarize bundle sizes");
       const failedJob = jobRow(testPage, "make release-notes");
       const taskJob = jobRow(testPage, "Subagent");
-      for (const job of [evalJob, failedJob, taskJob]) {
+      await expect(taskJob).toHaveCount(0);
+      for (const job of [evalJob, failedJob]) {
         await expect(job).toHaveCount(1);
         await expect(job.getByTestId(/^background-work-state-/)).toHaveText("Running");
       }
 
       fixture.finishJobs();
       const history = testPage.getByTestId("background-work-tab-history");
-      await expect(history).toHaveText("History (3)", { timeout: 30_000 });
+      await expect(history).toHaveText("History (2)", { timeout: 30_000 });
       await history.click();
       const expectOutcomes = async () => {
         for (const [job, outcome] of [
           [evalJob, "Completed"],
           [failedJob, "Failed"],
-          [taskJob, "Completed"],
         ] as const) {
           await expect(job).toHaveCount(1);
           await expect(job.getByTestId(/^background-work-state-/)).toHaveText(outcome);
@@ -80,11 +83,11 @@ test.describe("OMP background jobs", () => {
       // keeps Background Work in front of the chat. The first check includes the
       // page load.
       await testPage.reload();
-      await expect(history).toHaveText("History (3)", { timeout: 15_000 });
+      await expect(history).toHaveText("History (2)", { timeout: 15_000 });
       await expect(history).toHaveAttribute("data-state", "active");
       await expectOutcomes();
       await prCapture.screenshot("omp-job-kinds", {
-        caption: "Desktop: finished eval, failed bash and task jobs in History",
+        caption: "Desktop: finished eval and failed bash jobs in History",
         locator: testPage.getByTestId("background-work-overview-panel"),
       });
 
@@ -95,7 +98,6 @@ test.describe("OMP background jobs", () => {
       for (const [job, text] of [
         [failedJob, "Missing changelog entry for 2.4.0"],
         [evalJob, "Total: 1.8 MB"],
-        [taskJob, "scout"],
       ] as const) {
         await job.getByRole("button").click();
         await expect(detail).toContainText(text);

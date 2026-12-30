@@ -2280,6 +2280,9 @@ type PermissionRequestMessageOptions struct {
 	Decision *PermissionDecision
 	// Presentation controls whether chat renders this row as an input request.
 	Presentation PermissionPresentation
+	// ParentToolCallID is the launch call of the subagent that asks. It is empty
+	// for the main agent.
+	ParentToolCallID string
 }
 
 // PermissionPresentationUpdate changes one exact permission row's presentation.

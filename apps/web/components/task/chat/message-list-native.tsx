@@ -5,6 +5,7 @@
 import {
   Component,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -27,6 +28,7 @@ import { CachedHistoryFeedback } from "./session-entry-feedback";
 import type { Message, TaskSessionState } from "@/lib/types/http";
 import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { rowMemberIds } from "./message-row-members";
 import { TimelineInspection } from "./timeline-inspection";
 import { useTimelineVisit } from "@/hooks/domains/session/use-session-timeline";
 import { useSessionTurnChanges } from "@/hooks/domains/session/use-turn-changes";
@@ -638,17 +640,6 @@ function getItemTurnId(item: RenderItem): string | undefined {
   return undefined;
 }
 
-function activityMembers(item: RenderItem, children: Map<string, Message[]>) {
-  if (item.type === "turn_group") return item.messages.map((m) => m.id).join(" ");
-  if (item.type !== "message" || item.message.type !== "tool_call") return;
-  const id = item.message.metadata?.tool_call_id;
-  if (typeof id === "string")
-    return children
-      .get(id)
-      ?.map((m) => m.id)
-      .join(" ");
-}
-
 /** One transcript row, keyed and DOM-id'd by `getItemKey` so the scroll
  * affordances (and `scrollToMessage`) can locate it directly. */
 function MessageRow({
@@ -667,6 +658,7 @@ function MessageRow({
   dividerBeforeItemKey,
 }: MessageRowProps) {
   const key = getItemKey(item);
+  const inspectedPath = useContext(TimelineInspection)?.path;
   const actions = useMemo(
     () => separateActivityPermissions(item, permissionsByToolCallId, childrenByParentToolCallId),
     [item, permissionsByToolCallId, childrenByParentToolCallId],
@@ -675,7 +667,7 @@ function MessageRow({
     <div
       id={`msg-${key}`}
       data-turn-id={getItemTurnId(item)}
-      data-activity-members={activityMembers(item, childrenByParentToolCallId)}
+      data-activity-members={rowMemberIds(item, childrenByParentToolCallId, inspectedPath)}
       tabIndex={-1}
       className="pb-2 scroll-mt-[calc(4rem+env(safe-area-inset-top))] md:scroll-mt-[var(--anchored-bar-h,0px)]"
       style={{ overflowAnchor: "none" }}

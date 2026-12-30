@@ -17,6 +17,11 @@ const (
 	configOptionCategoryThoughtLevel = "thought_level"
 )
 
+const (
+	grokSubagentToolName            = "spawn_subagent"
+	grokSubagentCompletedOutputType = "SubagentCompleted"
+)
+
 func newGrokACPDialect() acpDialect {
 	return acpDialect{
 		normalizeSessionConfig: grokNormalizeSessionConfig,
@@ -28,8 +33,73 @@ func newGrokACPDialect() acpDialect {
 		},
 		contextWindow:        grokContextWindow,
 		normalizePromptUsage: normalizeGrokPromptUsage,
+		subagentFrame:        parseGrokSubagentFrame,
+		subagentResult:       parseGrokSubagentResult,
 		mcpToolCall:          parseCursorMCPToolCall,
 	}
+}
+
+func grokMetaToolName(meta map[string]any) string {
+	if meta == nil {
+		return ""
+	}
+	switch tool := meta["x.ai/tool"].(type) {
+	case map[string]any:
+		name, _ := tool["name"].(string)
+		return name
+	case map[string]string:
+		return tool["name"]
+	default:
+		return ""
+	}
+}
+
+func parseGrokSubagentFrame(meta map[string]any, _ string, rawInput any) (subagentFrame, bool) {
+	if grokMetaToolName(meta) != grokSubagentToolName {
+		return subagentFrame{}, false
+	}
+	input, _ := rawInput.(map[string]any)
+	description, _ := input["description"].(string)
+	prompt, _ := input["prompt"].(string)
+	subagentType, _ := input["subagent_type"].(string)
+	return subagentFrame{
+		provider:     grokSubagentProvider,
+		description:  description,
+		prompt:       prompt,
+		subagentType: subagentType,
+	}, true
+}
+
+// parseGrokSubagentResult distinguishes a real foreground outcome from a
+// detached launch. Only SubagentCompleted is an outcome; every other non-nil
+// completion result leaves the child running in the background.
+func parseGrokSubagentResult(rawOutput any) (SubagentTaskResult, bool) {
+	out, ok := rawOutput.(map[string]any)
+	if !ok {
+		return SubagentTaskResult{}, false
+	}
+	outputType, _ := out["type"].(string)
+	if outputType != grokSubagentCompletedOutputType {
+		return SubagentTaskResult{IsAsync: true, Status: subagentAsyncLaunchedStatus}, true
+	}
+	output, _ := out["output"].(string)
+	childID, _ := out["subagent_id"].(string)
+	subagentType, _ := out["subagent_type"].(string)
+	result := SubagentTaskResult{
+		Status:         toolStatusCompleted,
+		AgentID:        childID,
+		ChildSessionID: childID,
+		SubagentType:   subagentType,
+		ResultText:     output,
+	}
+	if count, present := out["tool_calls"]; present {
+		result.ToolUseCount = int(asInt64(count))
+		result.ToolUseCountKnown = true
+	}
+	if duration, present := out["duration_ms"]; present {
+		result.DurationMs = asInt64(duration)
+	}
+	return result, true
 }
 
 func grokNormalizeSessionConfig(

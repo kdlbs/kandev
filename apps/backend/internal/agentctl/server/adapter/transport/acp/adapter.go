@@ -350,6 +350,12 @@ type Adapter struct {
 	// correlations for the current native session binding.
 	openCodeChildren        *openCodeChildTracker
 	opencodeChildConversion atomic.Bool
+	// grokChildren tracks Grok child sessions, launch-card bindings, pending
+	// unbound frames and extension notification metadata for the current root.
+	// grokReplacementRoot names the successor while a native transition is
+	// publishing its session identity.
+	grokChildren        *grokChildTracker
+	grokReplacementRoot string
 	// openCodeChildDispatchMu serializes notification-worker child dispatch
 	// with native-generation transitions so an accepted terminal child outcome
 	// cannot be dropped by the post-update binding check.
@@ -855,6 +861,10 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 		connectionOptions = append(connectionOptions,
 			acp.WithAllowedExtensionNotifications(openCodeChildUpdateMethod))
 	}
+	if a.agentID == grokAgentID {
+		connectionOptions = append(connectionOptions,
+			acp.WithAllowedExtensionNotifications(grokSessionNotificationMethod))
+	}
 	var sessionClient acp.Client = a.acpClient
 	if a.agentID == cursorAgentID {
 		sessionClient = cursorSessionClient{Client: a.acpClient, adapter: a}
@@ -1261,6 +1271,7 @@ func (a *Adapter) Close() error {
 	clear(a.cursorChildLaunches)
 	clear(a.retiredCursorChildren)
 	a.clearOpenCodeChildrenLocked()
+	a.clearGrokChildrenLocked("")
 	a.clearCopilotInterruptionLocked()
 	a.clearCopilotSkillBudgetWarningEchoLocked()
 	if a.closedCh != nil {

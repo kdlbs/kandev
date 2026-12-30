@@ -63,6 +63,8 @@ type childReference struct {
 
 type subagentProjection struct {
 	update wire.SubagentUpdate
+	// prompt and result are the latest texts exchanged with the parent session.
+	prompt, result string
 }
 
 type messageKey struct {
@@ -498,11 +500,13 @@ func (a *Adapter) projectEntity(
 	case *wire.ToolCallContentChunk:
 		projected = a.projectTool(state, session, wire.ToolCallUpdate{ToolCallID: update.ToolCallID}, &update.Content, &event, live)
 	case *wire.TerminalUpdate:
-		projected = state.projectTerminal(session, *update, "", &event, live)
+		projected = a.projectTerminalUpdate(state, session, *update, "", &event, live)
 	case *wire.TerminalOutputChunk:
-		projected = state.projectTerminal(session, wire.TerminalUpdate{TerminalID: update.TerminalID}, update.Data, &event, live)
+		projected = a.projectTerminalUpdate(state, session, wire.TerminalUpdate{TerminalID: update.TerminalID}, update.Data, &event, live)
 	case *wire.SubagentUpdate:
 		projected = a.projectSubagentUpdate(state, session, update, &event, live)
+	case *wire.SessionMessage:
+		projected = a.projectSubagentMessage(state, session, update, &event, live)
 	case *wire.CompactionUpdate:
 		projected = a.projectCompaction(state, session, update, &event)
 	case *wire.CompactionSummaryChunk:
@@ -512,6 +516,9 @@ func (a *Adapter) projectEntity(
 	}
 	if projected && live {
 		batch.add(event)
+	}
+	// A terminal frame without an entry of its own still reports background work.
+	if live && (projected || isTerminalFrame(notification)) {
 		a.projectBackgroundEntityUpdate(state, session, notification, batch)
 	}
 	return projected && live

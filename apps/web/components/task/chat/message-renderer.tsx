@@ -56,7 +56,6 @@ type AdapterContext = {
   isContainingTurnActive?: boolean;
   activityOutcomeStatus?: string;
   pairedExecutionMessage?: Message;
-  messagePath?: Set<string>;
 };
 
 /**
@@ -390,28 +389,11 @@ const adapters: MessageAdapter[] = [
       const childMessages = toolCallId
         ? (ctx.childrenByParentToolCallId?.get(toolCallId) ?? [])
         : [];
-      const nextPath = new Set(ctx.messagePath);
-      nextPath.add(comment.id);
-
-      // Recursively render children while preserving the parent index and a
-      // path-local guard against malformed cyclic attribution.
-      const renderChild = (child: Message) => {
-        if (nextPath.has(child.id)) return null;
-        const childCtx = { ...ctx, messagePath: nextPath };
-        const adapter =
-          adapters.find((entry) => entry.matches(child, childCtx)) ?? adapters[adapters.length - 1];
-        return adapter.render(child, childCtx);
-      };
-
       return (
         <ToolSubagentMessage
           comment={comment}
           childMessages={childMessages}
-          childrenByParentToolCallId={ctx.childrenByParentToolCallId}
           isContainingTurnActive={ctx.isContainingTurnActive}
-          worktreePath={ctx.worktreePath}
-          onOpenFile={ctx.onOpenFile}
-          renderChild={renderChild}
         />
       );
     },
@@ -595,7 +577,6 @@ export const MessageRenderer = memo(function MessageRenderer({
     isContainingTurnActive,
     activityOutcomeStatus,
     pairedExecutionMessage,
-    messagePath: new Set<string>(),
   };
   const adapter =
     adapters.find((entry) => entry.matches(comment, ctx)) ?? adapters[adapters.length - 1];

@@ -19,6 +19,7 @@ import {
   type RefObject,
 } from "react";
 import { SessionRecoveryProvider } from "./chat/session-recovery-context";
+import { OpenAgentProvider } from "./chat/subagents/open-agent";
 import { PanelRoot, PanelBody } from "./panel-primitives";
 import { ComposerFooterAllocation } from "./chat/composer-disclosure";
 import { isNestedVerticalScrollInput } from "./chat/chat-scroll-motion";
@@ -980,6 +981,8 @@ type ScrollTargetConsumptionParams = {
   /** Rendered-transcript revision: retry a retained target when a row mounts
    * after the initial load or when older pages are prepended. */
   renderedMessageCount: number;
+  /** The hidden message whose owning row the loaded window now resolves. */
+  locatedMessageId?: string;
 };
 
 function shouldDeferTargetWindowLoad(
@@ -1194,6 +1197,7 @@ function useDockviewTargetEffect(options: DockviewTargetEffectOptions) {
     targetRendered = false,
     isInitialMessagesLoading,
     renderedMessageCount,
+    locatedMessageId,
     scrollTarget,
     appStore,
     refs,
@@ -1257,6 +1261,7 @@ function useDockviewTargetEffect(options: DockviewTargetEffectOptions) {
     panelId,
     refs,
     renderedMessageCount,
+    locatedMessageId,
     resolvedSessionId,
     scrollTarget,
     setJumpLoading,
@@ -1276,6 +1281,7 @@ export function useScrollTargetConsumption({
   isInitialMessagesLoading,
   targetRendered = false,
   renderedMessageCount,
+  locatedMessageId,
 }: ScrollTargetConsumptionParams) {
   const scrollTarget = useDockviewStore((state) => state.scrollTarget);
   const clearScrollTarget = useDockviewStore((state) => state.clearScrollTarget);
@@ -1345,6 +1351,7 @@ export function useScrollTargetConsumption({
     targetRendered,
     isInitialMessagesLoading,
     renderedMessageCount,
+    locatedMessageId,
     scrollTarget,
     appStore,
     refs,
@@ -1479,6 +1486,12 @@ function SessionChatPanel({
   const reveals = useAppStore((state) =>
     resolvedSessionId ? state.messages.timelineBySession?.[resolvedSessionId]?.reveals : undefined,
   );
+  // A hidden target becomes reachable when its path arrives, without any new row.
+  const locatedId = useAppStore((state) =>
+    resolvedSessionId
+      ? state.messages.timelineBySession?.[resolvedSessionId]?.path?.at(-1)
+      : undefined,
+  );
   const dockviewTargetMessageId = dockviewTarget?.messageId ?? null;
   const isDockviewJumpLoading = useScrollTargetConsumption({
     resolvedSessionId,
@@ -1491,6 +1504,7 @@ function SessionChatPanel({
     ),
     // A member page that mounts the target changes no top-level count.
     renderedMessageCount: allMessages.length + (reveals ?? 0),
+    locatedMessageId: locatedId,
   });
   const windowMessages = useAppStore((state) =>
     resolvedSessionId
@@ -1514,7 +1528,7 @@ function SessionChatPanel({
   );
   const readinessKey = `${windowMessages.length}:${isInitialMessagesLoading}:${
     windowMessages[0]?.id ?? ""
-  }:${windowMessages.at(-1)?.id ?? ""}:${targetRowRendered}:${reveals ?? 0}`;
+  }:${windowMessages.at(-1)?.id ?? ""}:${targetRowRendered}:${reveals ?? 0}:${locatedId ?? ""}`;
   const generation = useAppStore((state) =>
     resolvedSessionId ? (state.messagePrompts.generationBySession?.[resolvedSessionId] ?? 0) : 0,
   );
@@ -1954,168 +1968,174 @@ function SessionChatPanel({
       taskId={taskId}
       enabled={!isArchived && !launchErrorOwned}
     >
-      <SelectionActionSlotProvider>
-        <PanelRoot
-          ref={panelRef}
-          data-testid="session-chat"
-          data-panel-kind="session"
-          data-session-id={resolvedSessionId ?? undefined}
-          data-detail-active={detailActive ? "true" : "false"}
-          tabIndex={-1}
-          onMouseDown={handlePanelMouseDown}
-          className="outline-none"
-        >
-          {!hideLaunchQueueStatus && (
-            <WorkflowCompletionStatus
-              taskId={summaryTaskId}
-              summary={launchStatusSummary?.workflow_completion}
-            />
-          )}
-          <div ref={launchQueueStatusRef} className="shrink-0">
-            {!hideLaunchQueueStatus && (
-              <LaunchQueueStatus queue={launchStatusSummary?.launch_queue} />
-            )}
-          </div>
-          <div ref={wipQueueStatusRef} className="shrink-0">
-            {!hideWipQueueStatus && <WipQueueStatus taskId={summaryTaskId} />}
-          </div>
-          <PanelBody
-            padding={false}
-            scroll={false}
-            className="relative flex min-h-0 flex-col overflow-hidden"
-            style={{ paddingTop: dockedComposerLayout?.topReservation }}
+      <OpenAgentProvider
+        dockviewHosted={panelId !== null}
+        onShowInChat={search.setActiveHit}
+        onOpenFile={onOpenFile}
+      >
+        <SelectionActionSlotProvider>
+          <PanelRoot
+            ref={panelRef}
+            data-testid="session-chat"
+            data-panel-kind="session"
+            data-session-id={resolvedSessionId ?? undefined}
+            data-detail-active={detailActive ? "true" : "false"}
+            tabIndex={-1}
+            onMouseDown={handlePanelMouseDown}
+            className="outline-none"
           >
-            <div className="flex min-h-0 flex-1 flex-col">
-              {resolvedSessionId ? (
-                <div className="shrink-0 px-2">
-                  <LaunchWarning sessionId={resolvedSessionId} />
-                </div>
-              ) : null}
-              <div className="min-h-0 flex-1">
-                <TaskMarkdownFileLinkProvider
-                  taskId={taskId}
-                  sessionId={resolvedSessionId}
-                  worktreePath={getSessionWorkspacePath(session)}
-                  detailActive={detailActive}
-                  onOpenFile={onOpenFile}
-                >
-                  <MessageList
-                    ref={messageListRef}
-                    items={groupedItems}
-                    messages={allMessages}
-                    footerActionMessages={footerActionMessages}
-                    permissionsByToolCallId={permissionsByToolCallId}
-                    childrenByParentToolCallId={childrenByParentToolCallId}
-                    taskId={taskId ?? undefined}
+            {!hideLaunchQueueStatus && (
+              <WorkflowCompletionStatus
+                taskId={summaryTaskId}
+                summary={launchStatusSummary?.workflow_completion}
+              />
+            )}
+            <div ref={launchQueueStatusRef} className="shrink-0">
+              {!hideLaunchQueueStatus && (
+                <LaunchQueueStatus queue={launchStatusSummary?.launch_queue} />
+              )}
+            </div>
+            <div ref={wipQueueStatusRef} className="shrink-0">
+              {!hideWipQueueStatus && <WipQueueStatus taskId={summaryTaskId} />}
+            </div>
+            <PanelBody
+              padding={false}
+              scroll={false}
+              className="relative flex min-h-0 flex-col overflow-hidden"
+              style={{ paddingTop: dockedComposerLayout?.topReservation }}
+            >
+              <div className="flex min-h-0 flex-1 flex-col">
+                {resolvedSessionId ? (
+                  <div className="shrink-0 px-2">
+                    <LaunchWarning sessionId={resolvedSessionId} />
+                  </div>
+                ) : null}
+                <div className="min-h-0 flex-1">
+                  <TaskMarkdownFileLinkProvider
+                    taskId={taskId}
                     sessionId={resolvedSessionId}
-                    detailActive={detailActive}
-                    messagesLoading={messagesLoading}
-                    historyRefreshPending={historyRefreshPending}
-                    cachedHistoryRefreshPending={cachedHistoryRefreshPending}
-                    historyStatus={historyStatus}
-                    historyError={historyError}
-                    onRetryHistory={retryHistory}
-                    isWorking={isWorking}
-                    sessionState={session?.state}
                     worktreePath={getSessionWorkspacePath(session)}
+                    detailActive={detailActive}
                     onOpenFile={onOpenFile}
-                    onOpenHistoricalDiff={onOpenHistoricalDiff}
-                    dividerBeforeItemKey={dividerBeforeItemKey}
-                    lastPromptMessageId={lastPromptMessageId}
-                    lastPromptMessage={lastPromptMessage}
-                    lastPromptUnloaded={unloadedLastPrompt}
-                    onLastPromptEdgeChange={setLastPromptEdge}
-                    onLatestVisibilityChange={onLatestVisibilityChange}
-                    preserveLatestResponseOnResize={shouldDockTaskComposer(
-                      isMobile,
-                      viewport.keyboardOpen,
-                    )}
-                    firstMessageId={firstMessageId}
-                    onFirstMessageHiddenChange={setIsFirstMessageHidden}
-                    anchoredBarHeight={showAnchoredBar && canMountBar ? anchoredBarHeight : 0}
-                    isVisible={transcriptIsVisible}
-                    dockviewHosted={panelId !== null}
-                    launchErrorOwned={launchErrorOwned}
-                    launchErrorStamp={launchErrorOwned ? taskLaunchError?.stamp : undefined}
-                    launchErrorOccurredAt={
-                      launchErrorOwned ? taskLaunchError?.occurred_at : undefined
-                    }
-                    stickyPromptBar={
-                      showAnchoredBar && canMountBar && lastPromptMessage ? (
-                        <AnchoredLastPromptBar
-                          promptText={visiblePrompt(lastPromptMessage).content}
-                          isVisible={anchoredBarVisible}
-                          onScrollUp={scrollToLastPrompt}
-                          showScrollToLastPrompt={showScrollToLastPrompt}
-                          onHeightChange={setAnchoredBarHeight}
-                        />
-                      ) : undefined
-                    }
-                  />
-                </TaskMarkdownFileLinkProvider>
+                  >
+                    <MessageList
+                      ref={messageListRef}
+                      items={groupedItems}
+                      messages={allMessages}
+                      footerActionMessages={footerActionMessages}
+                      permissionsByToolCallId={permissionsByToolCallId}
+                      childrenByParentToolCallId={childrenByParentToolCallId}
+                      taskId={taskId ?? undefined}
+                      sessionId={resolvedSessionId}
+                      detailActive={detailActive}
+                      messagesLoading={messagesLoading}
+                      historyRefreshPending={historyRefreshPending}
+                      cachedHistoryRefreshPending={cachedHistoryRefreshPending}
+                      historyStatus={historyStatus}
+                      historyError={historyError}
+                      onRetryHistory={retryHistory}
+                      isWorking={isWorking}
+                      sessionState={session?.state}
+                      worktreePath={getSessionWorkspacePath(session)}
+                      onOpenFile={onOpenFile}
+                      onOpenHistoricalDiff={onOpenHistoricalDiff}
+                      dividerBeforeItemKey={dividerBeforeItemKey}
+                      lastPromptMessageId={lastPromptMessageId}
+                      lastPromptMessage={lastPromptMessage}
+                      lastPromptUnloaded={unloadedLastPrompt}
+                      onLastPromptEdgeChange={setLastPromptEdge}
+                      onLatestVisibilityChange={onLatestVisibilityChange}
+                      preserveLatestResponseOnResize={shouldDockTaskComposer(
+                        isMobile,
+                        viewport.keyboardOpen,
+                      )}
+                      firstMessageId={firstMessageId}
+                      onFirstMessageHiddenChange={setIsFirstMessageHidden}
+                      anchoredBarHeight={showAnchoredBar && canMountBar ? anchoredBarHeight : 0}
+                      isVisible={transcriptIsVisible}
+                      dockviewHosted={panelId !== null}
+                      launchErrorOwned={launchErrorOwned}
+                      launchErrorStamp={launchErrorOwned ? taskLaunchError?.stamp : undefined}
+                      launchErrorOccurredAt={
+                        launchErrorOwned ? taskLaunchError?.occurred_at : undefined
+                      }
+                      stickyPromptBar={
+                        showAnchoredBar && canMountBar && lastPromptMessage ? (
+                          <AnchoredLastPromptBar
+                            promptText={visiblePrompt(lastPromptMessage).content}
+                            isVisible={anchoredBarVisible}
+                            onScrollUp={scrollToLastPrompt}
+                            showScrollToLastPrompt={showScrollToLastPrompt}
+                            onHeightChange={setAnchoredBarHeight}
+                          />
+                        ) : undefined
+                      }
+                    />
+                  </TaskMarkdownFileLinkProvider>
+                </div>
               </div>
-            </div>
-            {isJumpLoading && (
-              <div
-                data-testid="transcript-jump-loading"
-                role="status"
-                aria-live="polite"
-                className="absolute right-3 top-3 rounded-md bg-background px-2 py-1 text-xs text-muted-foreground shadow"
-              >
-                {t("task:loading")}
+              {isJumpLoading && (
+                <div
+                  data-testid="transcript-jump-loading"
+                  role="status"
+                  aria-live="polite"
+                  className="absolute right-3 top-3 rounded-md bg-background px-2 py-1 text-xs text-muted-foreground shadow"
+                >
+                  {t("task:loading")}
+                </div>
+              )}
+              <SessionSearchOverlay search={search} agentLabel={agentLabel} agentName={agentName} />
+            </PanelBody>
+            <ComposerFooterAllocation>
+              {!isArchived && (
+                <ClarificationPanelSection
+                  pending={Boolean(pendingClarification)}
+                  messages={pendingClarificationGroup}
+                  agentDisconnected={session?.pending_action === null}
+                  onResolved={handleClarificationResolved}
+                  onLateAnswer={lateAnswer.send}
+                  lateAnswerState={lateAnswer.state}
+                  shortcutScopeRef={panelRef}
+                  initialMaxHeightVh={50}
+                  allocationRef={panelRef}
+                  anchorRef={panelRef}
+                  reservedSiblingRefs={clarificationReservations}
+                  reservedHeightPx={transcriptReservation(dockedComposerLayout)}
+                />
+              )}
+              <div ref={chatFooterRef} className="shrink-0">
+                <ChatFooter
+                  isArchived={isArchived}
+                  chatInputRef={chatInputRef}
+                  clarificationKey={clarificationKey}
+                  onClarificationResolved={handleClarificationResolved}
+                  handleSubmit={handleSubmit}
+                  handleCancelTurn={handleCancelTurn}
+                  showRequestChangesTooltip={showRequestChangesTooltip}
+                  onRequestChangesTooltipDismiss={onRequestChangesTooltipDismiss}
+                  panelState={panelState}
+                  isSending={isSending}
+                  hideSessionsDropdown={hideSessionsDropdown}
+                  hidePlanMode={embedded}
+                  showScrollToLastPrompt={showScrollButton}
+                  onScrollToLastPrompt={scrollToLastPrompt}
+                  lastPromptScrollDirection={scrollDirection}
+                  showJumpToLatest={showJumpToLatest}
+                  onJumpToLatest={jumpToLatest}
+                  showScrollToStart={showScrollToStartButton}
+                  onScrollToStart={scrollToStart}
+                  statusTaskId={statusTaskId ?? taskIdHint}
+                  showAgentStartHint={showAgentStartHint}
+                  launchErrorOwned={launchErrorOwned}
+                  subscriptionUsage={subscriptionUsage}
+                  keyboardDockedMaxHeight={dockedComposerLayout?.maxHeight}
+                  keyboardBottomReservation={dockedComposerLayout?.bottomReservation}
+                />
               </div>
-            )}
-            <SessionSearchOverlay search={search} agentLabel={agentLabel} agentName={agentName} />
-          </PanelBody>
-          <ComposerFooterAllocation>
-            {!isArchived && (
-              <ClarificationPanelSection
-                pending={Boolean(pendingClarification)}
-                messages={pendingClarificationGroup}
-                agentDisconnected={session?.pending_action === null}
-                onResolved={handleClarificationResolved}
-                onLateAnswer={lateAnswer.send}
-                lateAnswerState={lateAnswer.state}
-                shortcutScopeRef={panelRef}
-                initialMaxHeightVh={50}
-                allocationRef={panelRef}
-                anchorRef={panelRef}
-                reservedSiblingRefs={clarificationReservations}
-                reservedHeightPx={transcriptReservation(dockedComposerLayout)}
-              />
-            )}
-            <div ref={chatFooterRef} className="shrink-0">
-              <ChatFooter
-                isArchived={isArchived}
-                chatInputRef={chatInputRef}
-                clarificationKey={clarificationKey}
-                onClarificationResolved={handleClarificationResolved}
-                handleSubmit={handleSubmit}
-                handleCancelTurn={handleCancelTurn}
-                showRequestChangesTooltip={showRequestChangesTooltip}
-                onRequestChangesTooltipDismiss={onRequestChangesTooltipDismiss}
-                panelState={panelState}
-                isSending={isSending}
-                hideSessionsDropdown={hideSessionsDropdown}
-                hidePlanMode={embedded}
-                showScrollToLastPrompt={showScrollButton}
-                onScrollToLastPrompt={scrollToLastPrompt}
-                lastPromptScrollDirection={scrollDirection}
-                showJumpToLatest={showJumpToLatest}
-                onJumpToLatest={jumpToLatest}
-                showScrollToStart={showScrollToStartButton}
-                onScrollToStart={scrollToStart}
-                statusTaskId={statusTaskId ?? taskIdHint}
-                showAgentStartHint={showAgentStartHint}
-                launchErrorOwned={launchErrorOwned}
-                subscriptionUsage={subscriptionUsage}
-                keyboardDockedMaxHeight={dockedComposerLayout?.maxHeight}
-                keyboardBottomReservation={dockedComposerLayout?.bottomReservation}
-              />
-            </div>
-          </ComposerFooterAllocation>
-        </PanelRoot>
-      </SelectionActionSlotProvider>
+            </ComposerFooterAllocation>
+          </PanelRoot>
+        </SelectionActionSlotProvider>
+      </OpenAgentProvider>
     </SessionRecoveryProvider>
   );
 }

@@ -51,6 +51,7 @@ import { setupSessionTabSync } from "./dockview-session-tab-sync";
 import { setupChatPanelSafetyNet, useAutoSessionTab } from "./dockview-session-tabs";
 import { useSyncReviewPanel } from "./dockview-review-panel-sync";
 import { useSyncTodoPanel } from "./dockview-todo-panel-sync";
+import { useSyncAgentsPanel } from "./dockview-agents-panel-sync";
 import {
   useCompactDockviewDefault,
   useDockviewUnmountCleanup,
@@ -575,6 +576,7 @@ export const DockviewDesktopLayout = memo(function DockviewDesktopLayout({
 
   useSyncReviewPanel();
   useSyncTodoPanel();
+  useSyncAgentsPanel();
   useDockviewUnmountCleanup(saveTimerRef, readyDisposersRef, ownedApiRef);
 
   // Visual masking: hide the dockview container during slow-path layout

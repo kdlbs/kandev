@@ -17,7 +17,8 @@ In Task Chat and Quick Chat, select an activity row to see the tools the agent u
 While a group is closed, you can follow the latest tool or command in its header.
 After a successful turn, select **Worked for** or **View activity** above the
 answer to review the steps behind it. Select a command to inspect its output. Background commands
-and subagents have separate rows that you can expand independently. Permission
+have separate rows that you can expand. Each subagent has one row that
+[opens its messages](tasks-and-workflows.md#follow-subagents). Permission
 requests stay visible even when the rows are closed.
 
 When you reopen a task, its previous conversation may appear while Kandev checks

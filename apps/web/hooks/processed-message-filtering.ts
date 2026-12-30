@@ -79,12 +79,20 @@ export function buildChildrenByParentToolCallId(messages: Message[]): Map<string
   return map;
 }
 
+/** Messages that an agent's own view shows instead of a standalone chat row. */
 export function buildSubagentChildIds(
   childrenByParentToolCallId: Map<string, Message[]>,
+  toolCallIds: ReadonlySet<string>,
 ): Set<string> {
+  const children = [...childrenByParentToolCallId.values()].flat();
+  const nestedCallIds = new Set(children.map((child) => child.metadata?.tool_call_id));
   const set = new Set<string>();
-  for (const children of childrenByParentToolCallId.values()) {
-    for (const child of children) set.add(child.id);
+  for (const [parentId, messages] of childrenByParentToolCallId) {
+    // A chat row shows its own agent's request. A nested agent has no chat row.
+    const hasChatRow = toolCallIds.has(parentId) && !nestedCallIds.has(parentId);
+    for (const message of messages) {
+      if (message.type !== "permission_request" || hasChatRow) set.add(message.id);
+    }
   }
   return set;
 }

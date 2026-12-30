@@ -27,6 +27,8 @@ export const RENDERABLE_COMPONENT_NAMES = [
   "environment",
   "environment-setup",
   "background-work",
+  "subagent",
+  "subagents",
   "subscriptions",
   "task-graph",
   "workflow-usage",

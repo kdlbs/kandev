@@ -130,6 +130,7 @@ func (s *Service) RecordSubagentContext(ctx context.Context, req RecordSubagentC
 	if req.ExecutionID == "" {
 		subagentContextTotal.Add("unknown_execution", 1)
 	}
+	s.publishSubagentUpdated(ctx, req)
 }
 
 // nilIfEmpty turns the payload's "" (absent) into NULL, so COUNT(model)
