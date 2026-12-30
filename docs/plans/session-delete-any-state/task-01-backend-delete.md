@@ -216,6 +216,72 @@ sequential
       "~/.cache/kdev-control/runs/session-delete-any-state-20261230/handlers.log": "0380c33cd5659ee3d9ab1d64736fafde43a0bf50f9b2be18d97b6523d93f214f"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "delete-during-launch",
+    "attempt": 2,
+    "revision": "d77a5c5e30",
+    "digest": "f3f08a5969e5ac53343c7b055f6a95c8c65475ea0e59e500df58aa4a34d2d905",
+    "observed": "After the rebase onto origin/main, the held resume and the launch that ignores cancellation both unwind under deletion. The row is removed once and later launches are refused, without deadlock.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/orch.log",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/life.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/orch.log": "22f2ecc80c22f90ffae5b4fad8c771480cf2087bed2f7447dc6a916ae889bf8b",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/life.log": "ec3eba9088c3410b5d30d8705d06e492be36f45c8b933b85449582a3c710bb99"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked on the rebased commit after upstream changes to shared backend inputs changed the digest. Same assertions, fresh run."
+  },
+  {
+    "id": "delete-running",
+    "attempt": 2,
+    "revision": "d77a5c5e30",
+    "digest": "f3f08a5969e5ac53343c7b055f6a95c8c65475ea0e59e500df58aa4a34d2d905",
+    "observed": "After the rebase, a running or starting session is stopped once and removed, the sibling remains, and the agent is asked to exit before runtime teardown.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/orch.log",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/life.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/orch.log": "22f2ecc80c22f90ffae5b4fad8c771480cf2087bed2f7447dc6a916ae889bf8b",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/life.log": "ec3eba9088c3410b5d30d8705d06e492be36f45c8b933b85449582a3c710bb99"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked on the rebased commit after upstream changes to shared backend inputs changed the digest. Same assertions, fresh run."
+  },
+  {
+    "id": "delete-unconfirmed",
+    "attempt": 2,
+    "revision": "d77a5c5e30",
+    "digest": "f3f08a5969e5ac53343c7b055f6a95c8c65475ea0e59e500df58aa4a34d2d905",
+    "observed": "After the rebase, an unconfirmed stop keeps the session and reports it unconfirmed; retry deletes it.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/orch.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/orch.log": "22f2ecc80c22f90ffae5b4fad8c771480cf2087bed2f7447dc6a916ae889bf8b"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked on the rebased commit after upstream changes to shared backend inputs changed the digest. Same assertions, fresh run."
+  },
+  {
+    "id": "delete-identity",
+    "attempt": 2,
+    "revision": "d77a5c5e30",
+    "digest": "f3f08a5969e5ac53343c7b055f6a95c8c65475ea0e59e500df58aa4a34d2d905",
+    "observed": "After the rebase, an old execution ID no longer blocks deletion, and a replaced incarnation is refused as changed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/orch.log",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/handlers.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/orch.log": "22f2ecc80c22f90ffae5b4fad8c771480cf2087bed2f7447dc6a916ae889bf8b",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/handlers.log": "af520d4ca4758e6c5796c33d05081535ebfdc70fb7cf77b9a9ac417498aac285"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked on the rebased commit after upstream changes to shared backend inputs changed the digest. Same assertions, fresh run."
   }
 ]
 ```

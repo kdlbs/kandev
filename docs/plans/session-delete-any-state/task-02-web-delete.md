@@ -315,6 +315,103 @@ sequential
         "visual": "The popover aligns with the close button and leaves the page undimmed"
       }
     }
+  },
+  {
+    "id": "resumed-identity",
+    "attempt": 2,
+    "revision": "d77a5c5e30",
+    "digest": "8af657bdd57d592f626dccf4a1fb6d8eff814826a6bd366ba9026583879fadc2",
+    "observed": "After the rebase, the full web unit suite passes (165 files, 1725 tests), including the resumed-execution identity tests in agent-session, use-session-resumption and use-session-actions.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/vitest.log",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/typecheck.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/vitest.log": "6cc9b00ce61110fafd8401b4c6a4ee145204e98ff332162bf020e9fe83a44d97",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/typecheck.log": "9eb2924465cb6b799b46fcc67997cc24094a61be28af1d0b919029096fd1beb3"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked on the rebased commit after upstream changes to shared backend inputs changed the digest. Same assertions, fresh run."
+  },
+  {
+    "id": "delete-any-state",
+    "attempt": 2,
+    "revision": "d77a5c5e30",
+    "digest": "8af657bdd57d592f626dccf4a1fb6d8eff814826a6bd366ba9026583879fadc2",
+    "observed": "After the rebase, desktop and phone each delete a session right after focus resumed it, and delete a working session with one request and no Stop request. Only the target is removed, with no error.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desk.log",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/mobile.log",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desk-captures.log",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/mobile-captures.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desk.log": "2d84ae246e9a42e42ade27ce81c412189e4556f47db83fdd036deb17f5c8c86e",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/mobile.log": "9e108027716272a478019f3bf05c4e5db28a22109ea5b6afd3b01f605cb53655",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desk-captures.log": "0eaaa663923e35da2b501358a9e0af8fd876bcc5db8b79670279e59ddb6d44fe",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/mobile-captures.log": "5a2dd57148b9ba380a8e287c2d0315c05080a3f108527c89f4ee37d6aae507e5",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desktop-anchored-confirm.png": "8a771161dfa33bb347e6ff79871c374e9f49453869cecb64f21a4e4b21565004",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desktop-running-pending.png": "875e9201ef0f0a1d2b385bb960c73a45f9409983781f5ca5507e814681ceefe3",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/phone-menu.png": "f390853a17e81ef06d13f28f0fc605b08b2c9e818d9b00950e920bb5031d2c45",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/phone-confirm.png": "c39b2408054ee088cd16e91edb08dcbe48e712b67df7c8de68b872de1448b176"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked on the rebased commit after upstream changes to shared backend inputs changed the digest. Same assertions, fresh run.",
+    "review": {
+      "desktop/confirm": {
+        "capture": "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desktop-anchored-confirm.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One confirmation explains the stop and the deletion together",
+        "visual_verdict": "pass",
+        "visual": "The text wraps cleanly and both actions are visible"
+      },
+      "desktop/pending": {
+        "capture": "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desktop-running-pending.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Progress stays in the control that was pressed",
+        "visual_verdict": "pass",
+        "visual": "The spinner replaces the X without moving the tab"
+      },
+      "phone/menu": {
+        "capture": "~/.cache/kdev-control/runs/session-delete-any-state-rebased/phone-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Delete sits in the same menu as Stop",
+        "visual_verdict": "pass",
+        "visual": "The menu items keep touch size and the destructive color"
+      },
+      "phone/confirm": {
+        "capture": "~/.cache/kdev-control/runs/session-delete-any-state-rebased/phone-confirm.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing sheet gains one sentence",
+        "visual_verdict": "pass",
+        "visual": "Copy and full-width actions fit without clipping"
+      }
+    }
+  },
+  {
+    "id": "anchored-confirmation",
+    "attempt": 2,
+    "revision": "d77a5c5e30",
+    "digest": "8af657bdd57d592f626dccf4a1fb6d8eff814826a6bd366ba9026583879fadc2",
+    "observed": "After the rebase, the popover opens beside the close button inside the viewport at 1280 and 1024 pixels, with Cancel focused and no overlay. Escape and an outside click close it without a request.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desk-captures.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desk-captures.log": "0eaaa663923e35da2b501358a9e0af8fd876bcc5db8b79670279e59ddb6d44fe",
+      "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desktop-anchored-confirm.png": "8a771161dfa33bb347e6ff79871c374e9f49453869cecb64f21a4e4b21565004"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked on the rebased commit after upstream changes to shared backend inputs changed the digest. Same assertions, fresh run.",
+    "review": {
+      "desktop/anchored": {
+        "capture": "~/.cache/kdev-control/runs/session-delete-any-state-rebased/desktop-anchored-confirm.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The question appears where the click happened",
+        "visual_verdict": "pass",
+        "visual": "The popover aligns with the close button and leaves the page undimmed"
+      }
+    }
   }
 ]
 ```

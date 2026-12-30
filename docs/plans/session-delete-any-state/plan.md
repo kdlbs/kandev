@@ -93,10 +93,9 @@ AC .7, .8 and .9 in chromium tests/task/session-delete-any-state.spec.ts and mob
 
 ## Verification results
 
-- Full orchestrator and lifecycle suites pass with the race detector. TestAgentSubscriptionReconcileEndsRowsForMissingResources fails about once in 60 runs, with or without this change.
-- 165 related Vitest files, typecheck, lint, i18n checks and changed-file Go lint pass.
-- 39 Playwright tests pass across the new and existing desktop and phone specs.
-- The resumed-session journey and the new backend tests fail on the previous code.
+- Before the rebase: the full orchestrator and lifecycle suites pass with the race detector. TestAgentSubscriptionReconcileEndsRowsForMissingResources fails about once in 60 runs, with or without this change.
+- After the rebase onto origin/main (d4e3867497): the focused orchestrator and lifecycle race tests, the handler tests, changed-Go lint, 165 web test files (1725 tests), web typecheck, the format check and the spec and harness lints pass. The 22 browser journeys in the two delete-any-state and session-shutdown specs pass on desktop and phone. The full orchestrator and lifecycle suites were not rerun after the rebase.
+- Resumed-session and delete-any-state journeys and the new backend tests failed on the previous code.
 
 ## Risks
 
