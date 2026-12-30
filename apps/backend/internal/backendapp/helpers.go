@@ -1193,6 +1193,7 @@ type routeParams struct {
 	webInternalURL                string
 	webTitlePrefix                string
 	devMode                       bool
+	pprofEnabled                  bool
 	httpPort                      int
 	features                      config.FeaturesConfig
 	planCoalesceWindow            time.Duration
@@ -2919,6 +2920,14 @@ func (a mcpTaskMRListerAdapter) ListTaskMRsByTaskIDs(
 	return out, nil
 }
 
+func registerAgentctlProfileRoute(p routeParams) {
+	if !p.pprofEnabled || p.lifecycleMgr == nil {
+		return
+	}
+	admin := p.router.Group("/api/v1/debug", authn.RequireAdmin())
+	debughandlers.RegisterAgentctlProfileRoutes(admin, p.lifecycleMgr, p.log)
+}
+
 // registerMCPAndDebugRoutes registers MCP and debug routes and wires the MCP handler.
 func registerMCPAndDebugRoutes(
 	p routeParams,
@@ -3148,6 +3157,7 @@ func registerMCPAndDebugRoutes(
 	registerExternalMCP(p)
 
 	debughandlers.RegisterRoutes(p.router, p.log)
+	registerAgentctlProfileRoute(p)
 	p.log.Debug("Registered Debug handlers (HTTP)")
 
 	if gateways.DeliveryTimingEnabled() {

@@ -22,6 +22,9 @@ const (
 	argonSaltLen = 16
 )
 
+// dummyPasswordHash uses the current password parameters for unknown-user verification.
+const dummyPasswordHash = "$argon2id$v=19$m=65536,t=1,p=4$a2FuZGV2LWR1bW15LXNsdA$AkK+o5uX049WWsAjK37K8AZ6+zpdUAHkrdX2sWAyJKQ"
+
 // ErrHashMismatch is returned when a password does not match its stored hash.
 var ErrHashMismatch = errors.New("password does not match")
 

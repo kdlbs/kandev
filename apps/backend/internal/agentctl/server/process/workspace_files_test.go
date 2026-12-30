@@ -1,6 +1,7 @@
 package process
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -759,4 +760,95 @@ func TestGetFileTree_Symlinks(t *testing.T) {
 			t.Error("broken symlink should be skipped in tree")
 		}
 	})
+}
+
+func TestWorkspaceFileInventoryPackedPaths(t *testing.T) {
+	input := []byte("H 100644 abc 0\tordinary.txt\x00? spaced name.txt\x00S 100644 def 0\tdir/" + string([]byte{0xff}) + "\x00H 160000 abc 0\tsubmodule\x00? .kandev-workspace.json\x00")
+	original := append([]byte(nil), input...)
+	var want []string
+	for _, record := range strings.Split(string(original), "\x00") {
+		if record == "" {
+			continue
+		}
+		path, gitlink, err := workspaceFileRecordPath(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !gitlink && !isRootOwnershipMarkerPath(path) {
+			want = append(want, path)
+		}
+	}
+	got, err := packWorkspaceFileInventory(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d entries, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].Path != want[i] {
+			t.Fatalf("entry %d = %q, want %q", i, got[i].Path, want[i])
+		}
+	}
+	partial, err := packWorkspaceFileInventory([]byte("? first.txt\x00X invalid\x00"))
+	if err == nil || len(partial) != 1 || partial[0].Path != "first.txt" {
+		t.Fatalf("partial inventory = %v, %v", partial, err)
+	}
+	for _, bad := range []string{"X unexpected\x00", "H missing-header\x00"} {
+		if _, err := packWorkspaceFileInventory([]byte(bad)); err == nil {
+			t.Fatalf("invalid record %q accepted", bad)
+		}
+	}
+}
+
+// packWorkspaceFileInventory compacts paths into the owned Git output buffer.
+func packWorkspaceFileInventory(out []byte) ([]types.FileEntry, error) {
+	lengths := make([]int, 0)
+	write := 0
+	for read := 0; read < len(out); {
+		end := bytes.IndexByte(out[read:], 0)
+		if end < 0 {
+			end = len(out) - read
+		}
+		record := out[read : read+end]
+		read += end + 1
+		if len(record) == 0 {
+			continue
+		}
+		path, gitlink, err := workspaceFileRecordBytes(record)
+		if err != nil {
+			return workspacePackedFileEntries(out[:write], lengths), err
+		}
+		if gitlink || isRootOwnershipMarkerPath(string(path)) {
+			continue
+		}
+		lengths = append(lengths, len(path))
+		write += copy(out[write:], path)
+	}
+	return workspacePackedFileEntries(out[:write], lengths), nil
+}
+
+func workspacePackedFileEntries(paths []byte, lengths []int) []types.FileEntry {
+	packed := string(paths)
+	entries := make([]types.FileEntry, 0, len(lengths))
+	offset := 0
+	for _, length := range lengths {
+		entries = append(entries, types.FileEntry{Path: packed[offset : offset+length]})
+		offset += length
+	}
+	return entries
+}
+
+func workspaceFileRecordBytes(record []byte) ([]byte, bool, error) {
+	if bytes.HasPrefix(record, []byte("? ")) {
+		return record[2:], false, nil
+	}
+	if !bytes.HasPrefix(record, []byte("H ")) && !bytes.HasPrefix(record, []byte("S ")) && !bytes.HasPrefix(record, []byte("M ")) {
+		return nil, false, errors.New("unexpected workspace file inventory tag")
+	}
+	metadata, path, ok := bytes.Cut(record[2:], []byte{'\t'})
+	if !ok {
+		return nil, false, errors.New("missing workspace file inventory stage header")
+	}
+	return path, bytes.HasPrefix(metadata, []byte("160000 ")), nil
 }
