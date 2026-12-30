@@ -52,6 +52,7 @@ export function WorkspaceAppsSettings({
           }
           controlId={id}
           className="flex-row items-center justify-between"
+          data-settings-dirty-level="container"
           controlWrapperClassName="max-md:w-auto"
           touchTarget="switch"
           description={
