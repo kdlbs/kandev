@@ -252,12 +252,19 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     });
     const retry = testPage.getByRole("button", { name: "Retry", exact: true });
     await expect(retry).toBeVisible();
-    await retry.click();
-    await expect(testPage).toHaveURL(
-      (url) =>
-        url.pathname === `/t/${task.id}` && url.searchParams.get("sessionId") === task.session_id,
+    const recovered = waitForHttp(
+      testPage,
+      "GET",
+      new RegExp(`/api/v1/task-sessions/${task.session_id}$`),
     );
+    await retry.click();
+    expect((await recovered).status()).toBe(200);
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
+    // The SPA can render the session before the original document fires load.
+    const recoveredUrl = new URL(testPage.url());
+    expect(recoveredUrl.pathname).toBe(`/t/${task.id}`);
+    expect(recoveredUrl.searchParams.get("sessionId")).toBe(task.session_id);
+    if (mobile) await expect(testPage.getByTestId("mobile-task-picker-trigger")).toHaveCount(0);
     const returnHome = mobile
       ? testPage.getByRole("link", { name: "Task overview", exact: true })
       : testPage.getByRole("link", { name: "Kandev home", exact: true });

@@ -2,7 +2,7 @@
 id: "03-home"
 specification_version: 1
 title: "Quick Chat on empty Home"
-status: done
+status: in_progress
 wave: 3
 depends_on: ["02-kanban"]
 finishes_after: []
@@ -260,6 +260,12 @@ retry timed out during the earlier combined run. The separate replay
 passed both the task-link and plugin cases. The authenticated viewer
 journey passed on both viewport sizes. The coordinator approved the
 desktop and phone layouts.
+
+```json
+[]
+```
+
+## Earlier Home verification
 
 ```json
 [
