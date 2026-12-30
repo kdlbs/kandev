@@ -210,7 +210,7 @@ describe("ShortcutAction pinned Quick Chat activity", () => {
     sidebarState.kanbanOff = kanbanOff;
     sidebarState.quickChat = { activity, label: QUICK_CHAT_RUNNING };
     renderAction(quickChatShortcut());
-    expect(screen.getByRole("button", { name: QUICK_CHAT, exact: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: QUICK_CHAT })).toBeTruthy();
   });
 });
 
