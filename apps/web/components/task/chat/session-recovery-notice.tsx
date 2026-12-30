@@ -22,6 +22,7 @@ import { RecoveryHandoff, useSessionTaskId } from "./recovery-handoff";
 import {
   NoticeChoiceButton,
   RecoveryNotice,
+  noticeChoiceConsequence,
   noticeSlots,
   type NoticeChoice,
 } from "./recovery-notice";
@@ -433,19 +434,24 @@ function NoticeMeta({
   const { actions, profileExists } = props;
   const explicitGuidance = hasExplicitRecoveryGuidance(actions);
   const displayedCopy = explicitGuidance ? { ...copy, prerequisite: null } : copy;
-  const visibleDisclosures = [placement.main, placement.second].flatMap((choice) =>
-    choice?.disclosure ? [choice.disclosure] : [],
-  );
+  const consequences = [placement.main, placement.second].flatMap((choice) => {
+    const text = noticeChoiceConsequence(choice);
+    return choice && text
+      ? [{ kind: choice.kind, text, disclosed: Boolean(choice.disclosure) }]
+      : [];
+  });
   return (
     <>
       <RecoveryStatusLines copy={displayedCopy} />
-      {visibleDisclosures.map((disclosure) => (
+      {consequences.map(({ kind, text, disclosed }) => (
         <p
-          key={disclosure}
-          data-testid="provider-restored-resume-disclosure"
-          className="mt-2 max-w-prose break-words text-xs text-muted-foreground"
+          key={kind}
+          data-testid={
+            disclosed ? "provider-restored-resume-disclosure" : "recovery-action-consequence"
+          }
+          className="mt-1 max-w-prose break-words text-xs text-muted-foreground"
         >
-          {disclosure}
+          {text}
         </p>
       ))}
       {!profileExists && choices.length > 0 && (

@@ -41,21 +41,18 @@ export function RetainedTurnFailureRow({
       data-testid="session-recovery-action-message"
       data-row-kind="retained-turn-failure"
     >
-      <div className="flex min-w-0 flex-col gap-2 md:flex-row md:items-center md:gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 md:flex-nowrap">
         <div className="flex min-w-0 flex-1 items-start gap-2">
           <IconAlertTriangle
             className={cn(
-              "mt-0.5 h-4 w-4 flex-shrink-0",
+              "size-4 shrink-0",
               isHistorical ? "text-muted-foreground" : "text-amber-600 dark:text-amber-400",
             )}
             aria-hidden="true"
           />
           <div className="min-w-0 flex-1">
             <p
-              className={cn(
-                "wrap-anywhere text-xs",
-                isHistorical ? "text-muted-foreground" : "text-foreground",
-              )}
+              className="wrap-anywhere text-xs text-muted-foreground"
               data-testid="retained-turn-failure-sentence"
             >
               {t("chat:retainedTurnFailureSentence")}
@@ -63,26 +60,24 @@ export function RetainedTurnFailureRow({
             <RetainedTurnRecoveryFeedback metadata={metadata} />
           </div>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full md:shrink-0">
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={detailsId}
-            data-testid="turn-error-details-toggle"
-            className="min-h-7 shrink-0 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-            onClick={() => setExpanded((open) => !open)}
-          >
-            {showDetails}
-          </button>
-          {canDismiss && comment.task_id && comment.session_id && dismissStamp && (
-            <TurnErrorActions
-              taskId={comment.task_id}
-              sessionId={comment.session_id}
-              stamp={dismissStamp}
-              className="flex min-w-0 flex-wrap items-center gap-2"
-            />
-          )}
-        </div>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          data-testid="turn-error-details-toggle"
+          className="min-h-7 shrink-0 cursor-pointer whitespace-nowrap text-xs text-muted-foreground underline-offset-4 hover:underline max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {showDetails}
+        </button>
+        {canDismiss && comment.task_id && comment.session_id && dismissStamp && (
+          <TurnErrorActions
+            taskId={comment.task_id}
+            sessionId={comment.session_id}
+            stamp={dismissStamp}
+            className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full md:max-w-1/2"
+          />
+        )}
       </div>
       {expanded && (
         <div id={detailsId} className="mt-2 ml-6 min-w-0">

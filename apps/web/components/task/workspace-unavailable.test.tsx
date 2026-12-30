@@ -7,7 +7,7 @@ const UNAVAILABLE_TITLE = "Workspace unavailable";
 const DETAILS_LABEL = "Technical details";
 const FILES_SENTENCE = "Files appear when the session resumes.";
 const CHANGES_SENTENCE = "Changes appear when the session resumes.";
-const TERMINAL_SENTENCE = "Terminal appears when the session resumes.";
+const TERMINAL_SENTENCE = "The terminal appears when the session resumes.";
 
 const ownerContext = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock("./task-launch-error-context", () => ({

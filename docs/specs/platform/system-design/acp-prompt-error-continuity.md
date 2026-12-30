@@ -296,7 +296,7 @@ Backend capacity queuing remains normal admission. A capacity-queued continuatio
 No new endpoint, metadata reason, schema, timer, or restoration action is required.
 
 Criterion 005.15 uses one quiet row like `AutomaticHandoffRow`: sentence, Show details, Continue, then Dismiss.
-Phone wraps the controls below the sentence, with targets of at least 44px. Task menus keep Dismiss turn error.
+Phone keeps Show details beside the sentence and wraps Continue and Dismiss below, with targets of at least 44px. Task menus keep Dismiss turn error.
 Use 28px fine-pointer desktop controls and existing shared control sizing.
 The nearest curated layout is `mobile/session-mobile-layout.tsx`; the shipped inline exemplar is `turn-error-dismiss-button.tsx`.
 Inline presentation fits this short, frequent action and preserves transcript context without navigation or another overlay.

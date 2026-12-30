@@ -85,11 +85,15 @@ export function NoticeChoiceButton({
   );
 }
 
+/** The consequence of an action, which stays readable without hover. */
+export function noticeChoiceConsequence(choice: NoticeChoice | null) {
+  if (choice?.disclosure) return choice.disclosure;
+  return choice?.tooltip ? sanitizeSessionErrorDetails(choice.tooltip, 240) : undefined;
+}
+
 /** A menu entry for an action the notice moved out of the visible row. */
 export function NoticeMenuItem({ choice, disabled }: { choice: NoticeChoice; disabled: boolean }) {
-  const descriptionText =
-    choice.disclosure ??
-    (choice.tooltip ? sanitizeSessionErrorDetails(choice.tooltip, 240) : undefined);
+  const descriptionText = noticeChoiceConsequence(choice);
   const description = descriptionText ? (
     <span className="block whitespace-normal text-xs text-muted-foreground">{descriptionText}</span>
   ) : null;

@@ -177,3 +177,38 @@ it("keeps a later manual recovery failure visible over the earlier process cause
   expect(screen.queryByTestId(PREREQUISITE)).toBeNull();
   expect(card.textContent).toContain(EXIT_CODE_ONE);
 });
+
+it("keeps the lost conversation readable beside a visible fresh start", () => {
+  const consequence =
+    "Starting fresh uses the same workspace without previous conversation context.";
+  render(
+    <StateProvider
+      initialState={{ taskSessions: { items: { session } } } as unknown as Partial<AppState>}
+    >
+      <SessionRecoveryCard
+        model={{
+          sessionId: "session",
+          stamp: "failure",
+          kind: "generic",
+          metadata: {
+            actions: [
+              {
+                type: "ws_request",
+                label: "Start fresh session",
+                tooltip: consequence,
+                params: {
+                  method: "session.recover",
+                  payload: { task_id: "task", session_id: "session", action: "fresh_start" },
+                },
+              },
+            ],
+          },
+        }}
+        actions={{ ...actions, resumeAvailable: false } as SessionRecoveryActions}
+        onNewSession={vi.fn()}
+      />
+    </StateProvider>,
+  );
+  expect(screen.getByTestId("recovery-fresh-button")).toBeTruthy();
+  expect(screen.getByTestId("recovery-action-consequence").textContent).toBe(consequence);
+});

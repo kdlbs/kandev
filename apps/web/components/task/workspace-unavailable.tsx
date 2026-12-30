@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTaskLaunchErrorContext } from "./task-launch-error-context";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { SessionErrorDetails } from "./session-error-details";
@@ -96,6 +96,21 @@ export function WorkspaceUnavailable({
   );
 }
 
+/** The panel sentence while a visible notice owns the failed session, else the children. */
+export function OwnedPanelFallback({
+  failedSessionId,
+  contentKind,
+  children,
+}: {
+  failedSessionId: string | null;
+  contentKind: WorkspaceContentKind;
+  children: ReactNode;
+}) {
+  const ownerId = useUnavailableOwner(failedSessionId, null);
+  if (!ownerId) return children;
+  return <OwnedPanelSentence compact={false} contentKind={contentKind} />;
+}
+
 function OwnedPanelSentence({
   compact,
   contentKind,
@@ -108,9 +123,9 @@ function OwnedPanelSentence({
     <div
       data-testid="workspace-unavailable"
       role="status"
-      className={`${compact ? "w-full" : "h-full w-full"} min-w-0 p-4`}
+      className={`${compact ? "w-full py-4" : "h-full w-full pt-12"} min-w-0 px-4 text-center`}
     >
-      <p className="break-words text-sm text-muted-foreground">
+      <p className="break-words text-xs text-muted-foreground">
         {t(PANEL_SENTENCE_KEYS[contentKind])}
       </p>
     </div>

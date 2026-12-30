@@ -55,8 +55,8 @@ UI-07 (after): desktop
   ! The agent couldn't finish this turn.  Show details  [Continue] [Dismiss]
 
 UI-07 (after): phone
-  ! The agent couldn't finish this turn.
-    Show details   [ Continue ] [ Dismiss ]
+  ! The agent couldn't finish this turn.  Show details
+  [ Continue ] [ Dismiss ]
 
 UI-07 (after): an older failed turn
   ! The agent couldn't finish this turn.  Show details

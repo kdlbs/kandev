@@ -71,8 +71,8 @@ non-retryable refusal has no main action. Everything left over goes to the menu
 in its existing order.
 
 Action disclosures render under the reason when the action is visible. Otherwise
-they render as the menu item's description. This covers history continuation and
-the provider-restored Resume.
+they render as the menu item's description. This covers history continuation,
+the provider-restored Resume and a fresh start that loses the conversation.
 
 ## Copy
 
@@ -130,7 +130,9 @@ updates that paragraph.
 `WorkspaceUnavailable` already finds a correlated, visible owner. When it finds
 one and no restoration is pending, it renders the muted sentence. Files, Changes
 and the terminals pass which content they hold, because the sentence differs.
-Correlation, visibility checks, independent failures and Retry stay unchanged.
+Correlation, visibility checks, independent failures and Retry stay unchanged. A
+terminal panel that has no attachable terminal uses the same sentence instead of
+its connecting state.
 The reveal link and its focus callback are removed with their last caller.
 Phone keeps its existing Chat tab as the way back to the notice.
 
