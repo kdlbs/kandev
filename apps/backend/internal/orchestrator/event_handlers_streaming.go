@@ -3277,7 +3277,10 @@ func (s *Service) maybePromotePrimary(ctx context.Context, taskID, sessionID str
 		s.maybePromoteNewerLiveSession(ctx, taskID, sessionID, newState)
 		return
 	}
-	if newState == models.TaskSessionStateFailed && s.resumeAttemptInFlight(sessionID) {
+	// A recovery round owns its final rollback after its last attempt exits.
+	round := startupRoundFromContext(ctx)
+	ownsRollback := round != nil && s.startupRound(sessionID) == round
+	if newState == models.TaskSessionStateFailed && (ownsRollback || s.resumeAttemptInFlight(sessionID)) {
 		s.logger.Info("kept primary session after resume rollback",
 			zap.String("task_id", taskID), zap.String("session_id", sessionID))
 		return

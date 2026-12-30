@@ -103,6 +103,7 @@ test.describe("Workflow agent profile switching on mobile", () => {
       state: "WAITING_FOR_INPUT",
     });
     expect(profileBSession).toMatchObject({
+      agent_profile_id: profileB.id,
       is_primary: false,
       state: "WAITING_FOR_INPUT",
     });

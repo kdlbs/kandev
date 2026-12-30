@@ -55,6 +55,9 @@ func (s *Service) persistResumeCleanupFailure(ctx context.Context, attemptID str
 		StampValue:      models.StableLaunchErrorStamp(observed.TaskID, observed.ID, attemptID, now.Format(time.RFC3339Nano)),
 	}
 	updated := *observed
+	if round := startupRoundFromContext(ctx); round != nil && round.id == attemptID && observed.State == models.TaskSessionStateStarting {
+		updated.State = models.TaskSessionStateFailed
+	}
 	updated.Metadata = cloneSessionMetadata(observed.Metadata)
 	updated.Metadata[models.SessionMetaKeyLastAgentError] = errorValue
 	updated.ErrorMessage = errorValue.Message
