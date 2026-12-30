@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/containerd/errdefs"
+	"github.com/kandev/kandev/internal/agent/devcontainer"
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -206,17 +207,10 @@ func (c *Client) PullImage(ctx context.Context, imageName string) error {
 		c.logger.Error("Failed to pull image", zap.String("image", imageName), zap.Error(err))
 		return fmt.Errorf("failed to pull image %s: %w", imageName, err)
 	}
-	defer func() {
-		if err := reader.Close(); err != nil {
-			c.logger.Warn("Failed to close image pull reader", zap.Error(err))
-		}
-	}()
-
-	// Read the output to ensure the image is fully pulled
-	_, err = io.Copy(io.Discard, reader)
-	if err != nil {
-		c.logger.Error("Error reading image pull output", zap.String("image", imageName), zap.Error(err))
-		return fmt.Errorf("error reading image pull output: %w", err)
+	// The daemon answers 200 before it pulls, so a failure appears in the output.
+	if err := reader.Wait(ctx); err != nil {
+		c.logger.Error("Failed to pull image", zap.String("image", imageName), zap.Error(err))
+		return fmt.Errorf("failed to pull image %s: %w", imageName, err)
 	}
 
 	c.logger.Info("Image pulled successfully", zap.String("image", imageName))
@@ -227,6 +221,49 @@ func (c *Client) PullImage(ctx context.Context, imageName string) error {
 // It returns the build output as an io.ReadCloser for streaming.
 // The caller is responsible for closing the returned reader.
 func (c *Client) BuildImage(ctx context.Context, dockerfile string, tag string, buildArgs map[string]*string) (io.ReadCloser, error) {
+	buildContext, err := createDockerfileTar(dockerfile)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create build context: %w", err)
+	}
+	return c.buildImage(ctx, buildContext, client.ImageBuildOptions{
+		Tags:       []string{tag},
+		BuildArgs:  buildArgs,
+		Dockerfile: "Dockerfile",
+		Remove:     true,
+	})
+}
+
+// BuildImageFromContext builds an image from a complete build context. The
+// caller is responsible for closing the returned reader.
+func (c *Client) BuildImageFromContext(ctx context.Context, req devcontainer.BuildRequest) (io.ReadCloser, error) {
+	buildArgs := make(map[string]*string, len(req.Args))
+	for name, value := range req.Args {
+		buildArgs[name] = &value
+	}
+	return c.buildImage(ctx, req.Context, client.ImageBuildOptions{
+		Tags:       []string{req.Tag},
+		BuildArgs:  buildArgs,
+		Dockerfile: req.Dockerfile,
+		Target:     req.Target,
+		NoCache:    req.Fresh,
+		PullParent: req.Fresh,
+		Remove:     true,
+	})
+}
+
+// ImageExists reports whether the daemon has an image under this tag.
+func (c *Client) ImageExists(ctx context.Context, tag string) (bool, error) {
+	_, err := c.cli.ImageInspect(ctx, tag)
+	if errdefs.IsNotFound(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (c *Client) buildImage(
+	ctx context.Context, buildContext io.Reader, options client.ImageBuildOptions,
+) (io.ReadCloser, error) {
+	tag := options.Tags[0]
 	c.logger.Info("Building image", zap.String("tag", tag))
 	c.mu.RLock()
 	coordinator := c.activity
@@ -244,18 +281,7 @@ func (c *Client) BuildImage(ctx context.Context, dockerfile string, tag string, 
 		}
 	}
 
-	buildContext, err := createDockerfileTar(dockerfile)
-	if err != nil {
-		activityLease.Release()
-		return nil, fmt.Errorf("failed to create build context: %w", err)
-	}
-
-	resp, err := builder.ImageBuild(ctx, buildContext, client.ImageBuildOptions{
-		Tags:       []string{tag},
-		BuildArgs:  buildArgs,
-		Dockerfile: "Dockerfile",
-		Remove:     true,
-	})
+	resp, err := builder.ImageBuild(ctx, buildContext, options)
 	if err != nil {
 		activityLease.Release()
 		c.logger.Error("Failed to build image", zap.String("tag", tag), zap.Error(err))

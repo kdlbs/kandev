@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Local Docker and Remote Docker profiles can build the task container from the repository's own devcontainer.json. The option is off by default."
+}

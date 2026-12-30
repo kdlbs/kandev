@@ -46,6 +46,8 @@ export type ExecutorProfileConfigForm = {
   dockerfile: string;
   imageTag: string;
   allowUserNamespaces: boolean;
+  useDevcontainer: boolean;
+  devcontainerRebuild: string;
   isSSH: boolean;
   sshShell: string;
   sshReclaimTaskDir: boolean;
@@ -90,6 +92,19 @@ function applyRemoteCredentials(config: Record<string, string>, form: ExecutorPr
   setJsonConfig(config, "remote_credentials", form.isRemote, methods);
 }
 
+function applyDockerImageConfig(config: Record<string, string>, form: ExecutorProfileConfigForm) {
+  setTextConfig(config, "dockerfile", form.isDocker ? form.dockerfile : "");
+  setTextConfig(config, "image_tag", form.isDocker ? form.imageTag.trim() : "");
+  setTextConfig(
+    config,
+    "allow_user_namespaces",
+    form.isLocalDocker && form.allowUserNamespaces ? "true" : "",
+  );
+  const useDevcontainer = form.isDocker && form.useDevcontainer;
+  setTextConfig(config, "devcontainer", useDevcontainer ? "true" : "");
+  setTextConfig(config, "devcontainer_rebuild", useDevcontainer ? form.devcontainerRebuild : "");
+}
+
 export function buildSaveConfig(
   form: ExecutorProfileConfigForm,
   baseConfig: Record<string, string> = {},
@@ -113,13 +128,7 @@ export function buildSaveConfig(
     form.gitIdentityMode === "local" ? form.localGitIdentity.userEmail : form.gitUserEmail;
   setTextConfig(config, "git_user_name", form.isRemote ? gitName.trim() : "");
   setTextConfig(config, "git_user_email", form.isRemote ? gitEmail.trim() : "");
-  setTextConfig(config, "dockerfile", form.isDocker ? form.dockerfile : "");
-  setTextConfig(config, "image_tag", form.isDocker ? form.imageTag.trim() : "");
-  setTextConfig(
-    config,
-    "allow_user_namespaces",
-    form.isLocalDocker && form.allowUserNamespaces ? "true" : "",
-  );
+  applyDockerImageConfig(config, form);
   setTextConfig(config, "ssh_shell", form.isSSH ? form.sshShell.trim() : "");
   setBoolConfig(config, "ssh_reclaim_task_dir", form.isSSH, form.sshReclaimTaskDir);
   applyDockerNetworkConfig(config, form);

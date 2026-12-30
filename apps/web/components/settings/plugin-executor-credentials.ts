@@ -46,6 +46,8 @@ export function pluginCredentialConfig(form: PluginCredentialForm): Record<strin
     dockerfile: "",
     imageTag: "",
     allowUserNamespaces: false,
+    useDevcontainer: false,
+    devcontainerRebuild: "",
     isSSH: false,
     sshShell: "",
     sshReclaimTaskDir: false,

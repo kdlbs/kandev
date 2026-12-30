@@ -261,7 +261,7 @@ func (c *Cloner) RefreshWorkspaceRepositoryWithCredentialRequestAndState(
 	if err != nil {
 		return RemoteRefStateUnknown, err
 	}
-	if err := c.refreshWorkspaceRepository(ctx, targetPath, cloneURL, auth, request.PRNumber); err != nil {
+	if err := c.refreshWorkspaceRepository(ctx, targetPath, cloneURL, auth, request.PRNumber, request.FilesOfBranch); err != nil {
 		return RemoteRefStateUnknown, err
 	}
 	return c.remoteRefState(ctx, cloneURL, auth)
@@ -286,7 +286,7 @@ func (c *Cloner) RefreshWorkspaceRepositoryWithBasicAuthAndState(
 		return RemoteRefStateUnknown, err
 	}
 	auth := &cloneAuth{origin: origin, username: username, password: password}
-	if err := c.refreshWorkspaceRepository(ctx, targetPath, cloneURL, auth, 0); err != nil {
+	if err := c.refreshWorkspaceRepository(ctx, targetPath, cloneURL, auth, 0, ""); err != nil {
 		return RemoteRefStateUnknown, err
 	}
 	return c.remoteRefState(ctx, cloneURL, auth)

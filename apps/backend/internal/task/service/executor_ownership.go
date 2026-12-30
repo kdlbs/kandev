@@ -212,10 +212,16 @@ func (s *Service) saveExecutorProfileOwnership(ctx context.Context, profile *mod
 }
 
 func (s *Service) requireExecutorTypeAdmin(ctx context.Context, types ...models.ExecutorType) error {
+	return requireExecutorTypeAdmin(s.withExecutorCaller(ctx), types...)
+}
+
+// withExecutorCaller makes the user an agent acts for the identity to check.
+func (s *Service) withExecutorCaller(ctx context.Context) context.Context {
 	if identity, ok := s.executorCaller(ctx); ok {
-		ctx = authn.WithIdentity(ctx, identity)
-	} else if _, bound := models.ExecutorActorFromContext(ctx); bound {
-		ctx = authn.WithIdentity(ctx, authn.Identity{})
+		return authn.WithIdentity(ctx, identity)
 	}
-	return requireExecutorTypeAdmin(ctx, types...)
+	if _, bound := models.ExecutorActorFromContext(ctx); bound {
+		return authn.WithIdentity(ctx, authn.Identity{})
+	}
+	return ctx
 }

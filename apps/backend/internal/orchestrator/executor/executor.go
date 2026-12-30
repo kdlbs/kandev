@@ -773,7 +773,10 @@ type LaunchAgentRequest struct {
 	// RefreshRepositoryWithState is the typed refresh path used to distinguish
 	// an authenticated empty remote from an unknown refresh result.
 	RefreshRepositoryWithState func(context.Context) (repoclone.RemoteRefState, error)
-	RemoteRefState             repoclone.RemoteRefState
+	// RefreshManagedClone updates the primary repository's clone regardless of
+	// PullBeforeWorktree. Nil when the repository is the user's own.
+	RefreshManagedClone func(context.Context) error
+	RemoteRefState      repoclone.RemoteRefState
 
 	// Task directory mode: place worktree at ~/.kandev/tasks/{TaskDirName}/{RepoName}/
 	TaskDirName string // Semantic task directory name (e.g. "fix-bug_ab12")

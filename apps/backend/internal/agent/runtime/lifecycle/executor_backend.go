@@ -236,6 +236,8 @@ const (
 	MetadataKeyGitUserEmail             = "git_user_email"
 	MetadataKeyImageTagOverride         = "image_tag_override"
 	MetadataKeyAllowUserNamespaces      = "allow_user_namespaces"
+	MetadataKeyDevcontainer             = "devcontainer"
+	MetadataKeyDevcontainerRebuild      = "devcontainer_rebuild"
 	MetadataKeyDockerNetwork            = "docker_network"
 	MetadataKeyDockerNetworkGwPriority  = "docker_network_gw_priority"
 	MetadataKeyDockerAdditionalNetworks = "docker_additional_networks"
@@ -523,6 +525,8 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyPluginExecutor:           true,
 	MetadataKeyImageTagOverride:         true,
 	MetadataKeyAllowUserNamespaces:      true,
+	MetadataKeyDevcontainer:             true,
+	MetadataKeyDevcontainerRebuild:      true,
 	MetadataKeyDockerNetwork:            true,
 	MetadataKeyDockerNetworkGwPriority:  true,
 	MetadataKeyDockerAdditionalNetworks: true,
@@ -798,6 +802,12 @@ type ExecutorCreateRequest struct {
 	TaskEnvironmentID       string // Env this execution belongs to (shared across sessions in same task)
 	WorkspaceID             string
 	RepositoryIDs           []string
+	// RefreshManagedClone updates the backend's clone of the primary repository.
+	// Nil when the repository is the user's own.
+	RefreshManagedClone func(context.Context) error
+	// PrimaryComparisonTarget is what the primary repository's pull request
+	// merges into. Nil without one, or when the target is that repository.
+	PrimaryComparisonTarget *models.ComparisonTarget
 	// WorkspaceReuseRequired means this runtime must attach to the supplied
 	// environment handle and must never fall back to provisioning a replacement.
 	WorkspaceReuseRequired      bool

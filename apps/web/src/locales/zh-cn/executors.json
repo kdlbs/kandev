@@ -712,5 +712,11 @@
   "dockerLogMaxFilesHint": "例如 3。需要设置日志文件大小上限。",
   "dockerSizeError": "请输入大小，例如 {{example}}。",
   "dockerFileCountError": "请输入不小于 1 的整数。",
-  "dockerStorageInvalid": "请修正容器限制后再保存。"
+  "dockerStorageInvalid": "请修正容器限制后再保存。",
+  "devcontainerTitle": "使用仓库的开发容器",
+  "devcontainerDescription": "使用仓库的 devcontainer.json 构建任务容器，而不是此配置文件的 Docker 镜像。",
+  "devcontainerNote": "配置从任务的基础分支读取。如果包含 Kandev 无法应用的设置，例如特权模式、主机挂载、其他用户、Docker Compose 或 features，任务将不会启动。仅适用于新创建的容器。",
+  "devcontainerRebuild": "重新构建镜像",
+  "devcontainerRebuildHint": "忽略构建缓存并拉取更新的基础镜像。",
+  "devcontainerRebuildPending": "下一个新容器将构建全新的镜像。保存配置文件以应用。"
 }

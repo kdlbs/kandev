@@ -73,39 +73,22 @@ func (r *Repository) updateExecutorProfile(ctx context.Context, profile *models.
 	return nil
 }
 
-// profileConfigForUpdate serializes the config while preserving a stored
-// explicit agent auth mode when the incoming replacement omits the key. The
-// read shares the update transaction so a concurrent save cannot be lost
-// between the caller's profile load and this write.
+// profileConfigForUpdate serializes the config and checks and completes it
+// against the committed one. The read shares the update transaction so a
+// concurrent save cannot be lost between the caller's profile load and this
+// write.
 func (r *Repository) profileConfigForUpdate(ctx context.Context, tx *sqlx.Tx, profile *models.ExecutorProfile) (string, error) {
+	stored, err := r.committedProfileConfig(ctx, tx, profile.ID)
+	if err != nil {
+		return "", err
+	}
 	config := profile.Config
-	if _, explicit := config[authmode.ConfigKey]; !explicit || profile.ConfigOmitted {
-		var storedRaw string
-		err := tx.GetContext(ctx, &storedRaw,
-			r.db.Rebind(`SELECT config FROM executor_profiles WHERE id = ?`), profile.ID)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			// The UPDATE below reports the missing profile; serialization can
-			// continue with the caller's config.
-		case err != nil:
+	if stored != nil {
+		config = preserveCommittedConfig(profile, stored)
+	}
+	if profile.DevcontainerLocked {
+		if err := models.CheckDevcontainerLocked(config, stored); err != nil {
 			return "", err
-		default:
-			var stored map[string]string
-			if storedRaw != "" && json.Unmarshal([]byte(storedRaw), &stored) == nil {
-				config = maps.Clone(config)
-				if config == nil {
-					config = make(map[string]string)
-				}
-				if mode, ok := stored[authmode.ConfigKey]; ok {
-					config[authmode.ConfigKey] = mode
-				}
-				if profile.ConfigOmitted {
-					delete(config, spritelogin.Key)
-					if login, ok := stored[spritelogin.Key]; ok {
-						config[spritelogin.Key] = login
-					}
-				}
-			}
 		}
 	}
 	serialized, err := json.Marshal(config)
@@ -113,6 +96,50 @@ func (r *Repository) profileConfigForUpdate(ctx context.Context, tx *sqlx.Tx, pr
 		return "", fmt.Errorf("failed to serialize profile config: %w", err)
 	}
 	return string(serialized), nil
+}
+
+// committedProfileConfig returns nil for a config that is empty or unreadable,
+// and for a missing profile, which the UPDATE reports.
+func (r *Repository) committedProfileConfig(ctx context.Context, tx *sqlx.Tx, id string) (map[string]string, error) {
+	var raw string
+	err := tx.GetContext(ctx, &raw, r.db.Rebind(`SELECT config FROM executor_profiles WHERE id = ?`), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var stored map[string]string
+	if raw == "" || json.Unmarshal([]byte(raw), &stored) != nil {
+		return nil, nil
+	}
+	return stored, nil
+}
+
+// preserveCommittedConfig keeps a stored agent auth mode when the replacement
+// omits the key. A save that omits the config also keeps the values that must
+// not return to an older state.
+func preserveCommittedConfig(profile *models.ExecutorProfile, stored map[string]string) map[string]string {
+	config := maps.Clone(profile.Config)
+	if config == nil {
+		config = make(map[string]string)
+	}
+	var keys []string
+	if _, explicit := config[authmode.ConfigKey]; !explicit || profile.ConfigOmitted {
+		if _, ok := stored[authmode.ConfigKey]; ok {
+			keys = append(keys, authmode.ConfigKey)
+		}
+	}
+	if profile.ConfigOmitted {
+		keys = append(append(keys, spritelogin.Key), models.DevcontainerConfigKeys...)
+	}
+	for _, key := range keys {
+		delete(config, key)
+		if value, ok := stored[key]; ok {
+			config[key] = value
+		}
+	}
+	return config
 }
 
 func scanCommittedProfileScripts(rows *sql.Rows, id string) (*models.ExecutorProfile, error) {

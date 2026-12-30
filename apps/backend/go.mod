@@ -162,6 +162,7 @@ require (
 	github.com/docker/go-units v0.5.0
 	github.com/hashicorp/yamux v0.1.2
 	github.com/kdlbs/kandev/pluginsdk v0.1.0
+	github.com/moby/patternmatcher v0.6.1
 	github.com/oapi-codegen/runtime v1.9.1
 	github.com/pelletier/go-toml/v2 v2.0.8
 	github.com/superfly/sprites-go/v2 v2.0.0-beta.1

@@ -245,3 +245,19 @@ func TestBuildDockerMounts(t *testing.T) {
 		t.Errorf("mount 1 = %+v, want source=/data target=/var/data readOnly=false", mounts[1])
 	}
 }
+
+func TestPullImageReportsFailureFromTheOutput(t *testing.T) {
+	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"Pulling"}` + "\n" + `{"errorDetail":{"message":"registry gone"},"error":"registry gone"}` + "\n"))
+	}))
+	t.Cleanup(daemon.Close)
+	log, err := logger.NewFromZap(zap.NewNop())
+	require.NoError(t, err)
+	client, err := NewClient(config.DockerConfig{
+		Host: "tcp://" + strings.TrimPrefix(daemon.URL, "http://"), APIVersion: "1.44",
+	}, log)
+	require.NoError(t, err)
+
+	require.ErrorContains(t, client.PullImage(t.Context(), "debian"), "registry gone")
+}

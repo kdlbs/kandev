@@ -26,6 +26,8 @@ function form(overrides: Partial<ExecutorProfileConfigForm> = {}): ExecutorProfi
     dockerfile: "",
     imageTag: "",
     allowUserNamespaces: false,
+    useDevcontainer: false,
+    devcontainerRebuild: "",
     isSSH: false,
     sshShell: "",
     sshReclaimTaskDir: false,
@@ -99,6 +101,27 @@ describe("buildSaveConfig", () => {
     const config = buildSaveConfig(form({ remoteCredentials: ["codex-auth"] }));
 
     expect(config).toEqual({ remote_credentials: '["codex-auth"]' });
+  });
+
+  it("keeps a requested rebuild only while the switch is on", () => {
+    const request = { isDocker: true, devcontainerRebuild: "2026-12-26T00:00:00.000Z" };
+    expect(buildSaveConfig(form({ ...request, useDevcontainer: true }))?.devcontainer_rebuild).toBe(
+      request.devcontainerRebuild,
+    );
+    expect(buildSaveConfig(form(request))?.devcontainer_rebuild).toBeUndefined();
+  });
+
+  it("persists the development container switch for both Docker runtimes only", () => {
+    for (const isLocalDocker of [true, false]) {
+      const config = buildSaveConfig(
+        form({ isDocker: true, isLocalDocker, useDevcontainer: true }),
+      );
+      expect(config?.devcontainer).toBe("true");
+    }
+    expect(buildSaveConfig(form({ isDocker: true }))?.devcontainer).toBeUndefined();
+    expect(
+      buildSaveConfig(form({ isDocker: false, useDevcontainer: true }))?.devcontainer,
+    ).toBeUndefined();
   });
 
   it("persists allowUserNamespaces when enabled on a Docker profile", () => {

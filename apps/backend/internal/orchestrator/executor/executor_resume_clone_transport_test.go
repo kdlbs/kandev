@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -754,4 +755,98 @@ func readGitOriginURL(ctx context.Context, repoPath string) (string, error) {
 		return "", fmt.Errorf("git remote get-url origin: %w", err)
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+func TestResolveTaskRepoInfoRefreshesManagedCloneWithoutPull(t *testing.T) {
+	repoPath := initGitRepoWithOrigin(t, "https://github.com/acme/widgets.git")
+	repositoryStore := newMockRepository()
+	repository := &models.Repository{
+		ID: "repo-1", WorkspaceID: "workspace-1", SourceType: "provider",
+		Provider: "github", ProviderHost: "https://github.com", ProviderOwner: "acme", ProviderName: "widgets",
+		RemoteURL: "https://github.com/acme/widgets.git", LocalPath: repoPath, DefaultBranch: "main",
+	}
+	repositoryStore.repositories["repo-1"] = repository
+	cloner := &cloneTransportTestCloner{refreshErr: errors.New("authentication denied")}
+	resolve := func(mode string) *repoInfo {
+		t.Helper()
+		exec := newTestExecutor(t, &mockAgentManager{}, repositoryStore)
+		exec.SetRepoCloner(cloner, nil)
+		exec.SetTaskGitCredentialPolicyResolver(fakeTaskGitCredentialPolicyResolver{policy: TaskGitCredentialPolicy{Mode: mode}})
+		info, err := exec.resolveTaskRepoInfoForSession(t.Context(), "session-1", &models.TaskRepository{
+			ID: "task-repo-1", TaskID: "task-1", RepositoryID: "repo-1", BaseBranch: "main",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+
+	info := resolve(taskGitCredentialsModeManaged)
+	if info.RefreshRepository != nil {
+		t.Fatal("the worktree must not be refreshed when pulling is off")
+	}
+	if err := info.RefreshManagedClone(t.Context()); err == nil || !strings.Contains(err.Error(), "authentication denied") {
+		t.Fatalf("a failed refresh was not reported: %v", err)
+	}
+	if branch := cloner.refreshRequest.FilesOfBranch; branch != "main" {
+		t.Fatalf("the refresh asks for the files of branch %q", branch)
+	}
+
+	cloner.cloneURL = "git@github.com:acme/widgets.git"
+	unreachable := "url." + t.TempDir() + ".insteadOf"
+	if out, err := exec.Command("git", "-C", repoPath, "config", unreachable, cloner.cloneURL).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	calls := cloner.refreshCalls
+	if err := resolve(taskGitCredentialsModeExecutor).RefreshManagedClone(t.Context()); err == nil || cloner.refreshCalls != calls {
+		t.Fatalf("without managed credentials the backend's own Git counts: %v, %d calls", err, cloner.refreshCalls-calls)
+	}
+
+	repository.SourceType = sourceTypeLocal
+	if resolve(taskGitCredentialsModeManaged).RefreshManagedClone != nil {
+		t.Fatal("a repository added from a local path is not Kandev's to refresh")
+	}
+}
+
+func TestResumeRefreshesTheCloneOfTheSessionsRepository(t *testing.T) {
+	repositoryStore := newMockRepository()
+	for _, name := range []string{"first", "second"} {
+		repositoryStore.repositories[name] = &models.Repository{
+			ID: name, WorkspaceID: "workspace-1", SourceType: "provider",
+			Provider: "github", ProviderHost: "https://github.com", ProviderOwner: "acme", ProviderName: name,
+			RemoteURL: "https://github.com/acme/" + name + ".git", DefaultBranch: "main",
+			LocalPath: initGitRepoWithOrigin(t, "https://github.com/acme/"+name+".git"),
+		}
+	}
+	info := func(name string) *repoInfo {
+		return &repoInfo{
+			RepositoryID: name, BaseBranch: "main", Repository: repositoryStore.repositories[name],
+			RefreshManagedClone: func(context.Context) error { return errors.New("refreshed " + name) },
+		}
+	}
+	for name, test := range map[string]struct {
+		attached []*repoInfo
+		want     string
+	}{
+		"attached second":    {[]*repoInfo{info("first"), info("second")}, "refreshed second"},
+		"no longer attached": {[]*repoInfo{info("first")}, "authentication denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cloner := &cloneTransportTestCloner{refreshErr: errors.New("authentication denied")}
+			exec := newTestExecutor(t, &mockAgentManager{}, repositoryStore)
+			exec.SetRepoCloner(cloner, nil)
+			exec.SetTaskGitCredentialPolicyResolver(fakeTaskGitCredentialPolicyResolver{
+				policy: TaskGitCredentialPolicy{Mode: taskGitCredentialsModeManaged},
+			})
+			session := &models.TaskSession{ID: "session-1", TaskID: "task-1", RepositoryID: "second", BaseBranch: "main"}
+			req := &LaunchAgentRequest{TaskID: "task-1", SessionID: "session-1", ExecutorType: "local_docker"}
+			if _, err := exec.applyResumeRepoConfig(t.Context(), &v1.Task{ID: "task-1"}, session, req, nil, test.attached); err != nil {
+				t.Fatal(err)
+			}
+			applyResumeRepositoryFlags(req, test.attached)
+			if err := req.RefreshManagedClone(t.Context()); err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("got %v, want %q", err, test.want)
+			}
+		})
+	}
 }

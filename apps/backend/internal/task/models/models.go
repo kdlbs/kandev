@@ -3348,12 +3348,15 @@ type ExecutorProfile struct {
 	Config                map[string]string        `json:"config,omitempty"`
 	// ConfigOmitted reports that the caller did not replace the config. The
 	// repository uses it to preserve a concurrently saved agent auth mode.
-	ConfigOmitted bool            `json:"-"`
-	PrepareScript string          `json:"prepare_script,omitempty"`
-	CleanupScript string          `json:"cleanup_script,omitempty"`
-	EnvVars       []ProfileEnvVar `json:"env_vars,omitempty"`
-	CreatedAt     time.Time       `json:"created_at"`
-	UpdatedAt     time.Time       `json:"updated_at"`
+	ConfigOmitted bool `json:"-"`
+	// DevcontainerLocked reports that the caller is no administrator. The
+	// repository then refuses to turn the development container option on.
+	DevcontainerLocked bool            `json:"-"`
+	PrepareScript      string          `json:"prepare_script,omitempty"`
+	CleanupScript      string          `json:"cleanup_script,omitempty"`
+	EnvVars            []ProfileEnvVar `json:"env_vars,omitempty"`
+	CreatedAt          time.Time       `json:"created_at"`
+	UpdatedAt          time.Time       `json:"updated_at"`
 }
 
 // EnvironmentKind represents the runtime type for environments.

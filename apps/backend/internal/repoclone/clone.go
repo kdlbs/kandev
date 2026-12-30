@@ -94,6 +94,9 @@ type GitCredentialRequest struct {
 	Name                 string
 	CheckoutBranch       string
 	PRNumber             int
+	// FilesOfBranch asks a refresh to download the branch's files as well. An
+	// on-demand clone has none, and reading one later would need credentials.
+	FilesOfBranch string
 }
 
 type staticGitProtocolResolver string
@@ -542,7 +545,7 @@ func (c *Cloner) RefreshWorkspaceRepositoryWithCredentialRequest(
 	if err != nil {
 		return err
 	}
-	return c.refreshWorkspaceRepository(ctx, targetPath, cloneURL, auth, request.PRNumber)
+	return c.refreshWorkspaceRepository(ctx, targetPath, cloneURL, auth, request.PRNumber, request.FilesOfBranch)
 }
 
 // RefreshWorkspaceRepositoryWithBasicAuth strictly refreshes one existing
@@ -564,13 +567,13 @@ func (c *Cloner) RefreshWorkspaceRepositoryWithBasicAuth(
 	}
 	return c.refreshWorkspaceRepository(ctx, targetPath, cloneURL, &cloneAuth{
 		origin: origin, username: username, password: password,
-	}, 0)
+	}, 0, "")
 }
 
 // refreshWorkspaceRepository updates origin and the Kandev-owned PR snapshot refs
 // without changing the checkout HEAD.
 func (c *Cloner) refreshWorkspaceRepository(
-	ctx context.Context, targetPath, cloneURL string, auth *cloneAuth, prNumber int,
+	ctx context.Context, targetPath, cloneURL string, auth *cloneAuth, prNumber int, filesOfBranch string,
 ) error {
 	mu := c.repoMu(targetPath)
 	if err := mu.LockContext(ctx); err != nil {
@@ -605,7 +608,46 @@ func (c *Cloner) refreshWorkspaceRepository(
 			return fmt.Errorf("refresh scoped workspace pull request: %w", err)
 		}
 	}
+	if filesOfBranch != "" {
+		return c.fetchFilesLocked(ctx, targetPath, filesOfBranch, auth)
+	}
 	return nil
+}
+
+// fetchFilesLocked downloads the files of a branch's newest commit that the
+// clone does not have. The files of older commits stay on the server.
+func (c *Cloner) fetchFilesLocked(ctx context.Context, repoPath, branch string, auth *cloneAuth) error {
+	run := func(stdin string, args ...string) (string, error) {
+		out, err := c.runConfiguredGitCombined(ctx, gitCloneTimeout, append([]string{"-C", repoPath}, args...),
+			func(cmd *exec.Cmd) (func(), error) {
+				cmd.Stdin = strings.NewReader(stdin)
+				return configureGitCommand(cmd, auth)
+			})
+		if err != nil {
+			return "", fmt.Errorf("fetch the files of branch %q: %s: %w",
+				branch, redactCloneOutput(string(out), authToken(auth)), err)
+		}
+		return string(out), nil
+	}
+	ref := "refs/remotes/origin/" + strings.TrimPrefix(strings.TrimPrefix(branch, "refs/heads/"), "origin/")
+	objects, err := run("", "rev-list", "--objects", "--missing=print", "--no-walk", ref)
+	if err != nil {
+		return err
+	}
+	var missing strings.Builder
+	for _, line := range strings.Split(objects, "\n") {
+		if id, found := strings.CutPrefix(line, "?"); found {
+			missing.WriteString(id + "\n")
+		}
+	}
+	if missing.Len() == 0 {
+		return nil
+	}
+	// The options are those of Git's own download of missing objects. Without
+	// "noop", the server would assume that the clone has these files already.
+	_, err = run(missing.String(), "-c", "fetch.negotiationAlgorithm=noop", "fetch", "origin", gitNoTags,
+		"--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin")
+	return err
 }
 
 func sameFilesystemPath(left, right string) bool {
@@ -1109,6 +1151,7 @@ func (c *Cloner) runConfiguredGitCombined(
 		cmd.Dir = template.Dir
 		cmd.Env = append([]string(nil), template.Env...)
 		cmd.ExtraFiles = append([]*os.File(nil), template.ExtraFiles...)
+		cmd.Stdin = template.Stdin
 		cmd.Stderr = template.Stderr
 		return cmd
 	}

@@ -712,5 +712,11 @@
   "dockerLogMaxFilesHint": "Por exemplo, 3. Requer um tamanho máximo dos ficheiros de registo.",
   "dockerSizeError": "Introduza um tamanho como {{example}}.",
   "dockerFileCountError": "Introduza um número inteiro igual ou superior a 1.",
-  "dockerStorageInvalid": "Corrija os limites do contentor para guardar."
+  "dockerStorageInvalid": "Corrija os limites do contentor para guardar.",
+  "devcontainerTitle": "Utilizar o contentor de desenvolvimento do repositório",
+  "devcontainerDescription": "Construir o contentor da tarefa a partir do devcontainer.json do repositório em vez da imagem Docker deste perfil.",
+  "devcontainerNote": "A configuração é lida do ramo base da tarefa. As definições que o Kandev não consegue aplicar, como o modo privilegiado, montagens do anfitrião, outro utilizador, Docker Compose ou features, impedem o arranque da tarefa. Aplica-se a novos contentores.",
+  "devcontainerRebuild": "Reconstruir imagem",
+  "devcontainerRebuildHint": "Ignora a cache de construção e obtém imagens base mais recentes.",
+  "devcontainerRebuildPending": "O próximo contentor novo constrói uma imagem nova. Guarde o perfil para aplicar."
 }
