@@ -29,6 +29,9 @@ func selectGitHubCLICredential(
 	}
 	client, err := newGitHubCLIShimCredentialBrokerClient(ctx, args, getenv, httpClient)
 	var host githubhost.Host
+	if err == nil && client.request.AccountScope && !githubCLIAccountRoutes(args, getenv, client.request) {
+		err = errGitHubCLIAccountHost
+	}
 	if err == nil {
 		host, err = admitGitHubCLITargets(args, getenv, client.request)
 	}
@@ -39,7 +42,7 @@ func selectGitHubCLICredential(
 		return nil, host, err
 	}
 	accountHost, accountErr := admitGitHubCLITargets(args, getenv, account)
-	if accountErr != nil {
+	if accountErr != nil || !githubCLIAccountRoutes(args, getenv, account) {
 		return nil, host, err
 	}
 	client, accountErr = newGitHubCredentialBrokerClientForRequest(getenv, httpClient, account)
@@ -86,6 +89,9 @@ func attachedGitHubCLIScope(
 		}
 	}
 	targets := githubCLIURLRepositories(args, effective, hosts)
+	if operand, found := githubCLIRepositoryOperand(args, effective); found {
+		targets = append(targets, *operand)
+	}
 	for _, target := range targets {
 		for _, scope := range attached {
 			if sameGitHubCLIRepository(scope, target) {
@@ -157,7 +163,7 @@ func githubCLIURLRepositories(args []string, effective githubhost.Host, hosts []
 			continue
 		}
 		target := args[i]
-		if strings.HasPrefix(target, "-") || strings.Contains(target, "{") {
+		if strings.HasPrefix(target, "-") {
 			continue
 		}
 		if apiCommand {
@@ -181,6 +187,10 @@ func githubCLIURLRepository(target string, hosts []githubhost.Host) (githubCLIRe
 			continue
 		}
 		owner, repo, found := githubCLITargetRepository(u, api)
+		if strings.ContainsAny(owner+repo, "{}") {
+			// A placeholder names no repository; the flag or checkout decides instead.
+			return githubCLIRepository{}, false
+		}
 		return githubCLIRepository{host: host.String(), owner: owner, repo: repo}, found
 	}
 	return githubCLIRepository{}, false
@@ -242,4 +252,58 @@ func admitGitHubCLITargets(args []string, getenv func(string) string, scope gith
 		return host, fmt.Errorf("invalid authorized GitHub host: %w", err)
 	}
 	return host, validateGitHubCLITargets(args, getenv, scope, host)
+}
+
+// githubCLIRepositorySubcommands take a repository as their first operand.
+var githubCLIRepositorySubcommands = map[string]bool{
+	"view": true, "clone": true, "fork": true, "sync": true,
+	"edit": true, "archive": true, "delete": true, "rename": true,
+}
+
+// githubCLIRepositoryOperand returns the repository named by `gh repo <command>`.
+func githubCLIRepositoryOperand(args []string, host githubhost.Host) (*githubCLIRepository, bool) {
+	positional := githubCLIPositionals(args)
+	if len(positional) < 3 || positional[0] != "repo" || !githubCLIRepositorySubcommands[positional[1]] {
+		return nil, false
+	}
+	repo, err := parseGitHubCLIRepository(positional[2], host.String())
+	if err != nil || strings.ContainsAny(repo.owner+repo.repo, "{}") {
+		return nil, false
+	}
+	return repo, true
+}
+
+// githubCLIPositionals lists arguments that are neither flags nor flag values.
+func githubCLIPositionals(args []string) []string {
+	var positional []string
+	for i := 0; i < len(args); i++ {
+		if githubCLIValueFlag(args[i]) {
+			i++
+			continue
+		}
+		if !strings.HasPrefix(args[i], "-") {
+			positional = append(positional, args[i])
+		}
+	}
+	return positional
+}
+
+var errGitHubCLIAccountHost = fmt.Errorf("GitHub CLI host is outside the managed account credential host")
+
+// githubCLIAccountRoutes reports whether the account lease's host is where the command runs.
+func githubCLIAccountRoutes(args []string, getenv func(string) string, account githubBrokerResolveRequest) bool {
+	host, err := githubhost.Parse(account.Host)
+	return err == nil && githubCLIRoutesToHost(args, getenv, host)
+}
+
+// githubCLIRoutesToHost reports whether a command without an absolute URL runs on
+// host. A URL names its own host, and the scope check validates that host.
+func githubCLIRoutesToHost(args []string, getenv func(string) string, host githubhost.Host) bool {
+	for _, arg := range args {
+		if strings.Contains(arg, "://") {
+			return true
+		}
+	}
+	effective, err := githubCLIEffectiveHost(args, getenv)
+	return err == nil && strings.EqualFold(effective.String(), host.String())
 }

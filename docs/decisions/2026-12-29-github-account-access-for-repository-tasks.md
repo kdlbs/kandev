@@ -28,7 +28,7 @@ access. This amends the repository boundary in the scratch CLI decision and the
 Agents in repository tasks can read, write, and push anywhere the selected
 account can. Content that steers an agent, such as a hostile issue or comment,
 can reach those repositories too. Operators who need a narrower boundary use a
-GitHub App, executor inheritance, or a fine-grained PAT. Revocation stops later
+GitHub App or a fine-grained PAT. Revocation stops later
 redemption, not a bearer already delivered.
 
 ## Alternatives considered

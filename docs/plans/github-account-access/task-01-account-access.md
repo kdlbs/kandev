@@ -53,7 +53,7 @@ account access. The `git-outside` and `grant-boundary` checks cover it.
 Write the failing shim regression first.
 
 ```bash
-(cd apps/backend && go test ./internal/gitcredentials ./internal/backendapp ./internal/orchestrator/executor ./cmd/agentctl)
+(cd apps/backend && go test -trimpath ./internal/gitcredentials ./internal/backendapp ./internal/orchestrator/executor ./cmd/agentctl)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -102,7 +102,7 @@ See the [plan](plan.md#risks).
 ## Resume
 
 ```json
-{"progress":"Code and documentation complete, uncommitted over 03832454ea","files":"See Files likely touched","evidence":"See Results","remaining":"live-journey scenario","next":"Deploy the build, restart a task attached to one repository, then view, clone and fetch a second private repository"}
+{"progress":"Code and documentation committed; PR #6460 review fixes applied on top of 22c56adc5f","files":"See Files likely touched","evidence":"See Results","remaining":"live-journey scenario","next":"Deploy the build, restart a task attached to one repository, then view, clone and fetch a second private repository"}
 ```
 
 ## Results
@@ -123,5 +123,11 @@ See the [plan](plan.md#risks).
   failures on an untouched copy of `HEAD` and on the change.
 - `cmd/agentctl` is flaky on both: over 10 runs, untouched `HEAD` failed twice
   and the change once. A Go runtime `signal_recv` crash appeared once on each.
-- Changed-file lint: no issues.
+- Review fixup on PR #6460: a positional repository operand routes to the attached
+  lease, the API host matches case-insensitively, a placeholder in a query string
+  no longer skips the endpoint, and an account fallback requires the effective
+  host. `cmd/agentctl` passed all 252 tests in two verbose runs with
+  `-trimpath -count=1`; the runtime crash did not recur in those runs.
+- Documentation no longer says executor inheritance limits repository access.
+- Changed-file lint after the fixup: 0 issues.
 - `live-journey`: not run.

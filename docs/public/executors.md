@@ -632,8 +632,9 @@ clone, fetch, and push work there, including writes. This needs no setting. Atta
 keep their own leases, and Kandev does not fall back to the account when one of those fails. SSH
 remotes are not changed. An agent that follows instructions from untrusted content, such as an
 issue comment, can reach those repositories too. To keep a task limited to its repositories, use a
-GitHub App connection or select **Inherit executor Git credentials**. To limit what the account
-can reach, use a fine-grained PAT. Restart sessions that were already running to add this access.
+GitHub App connection, which this change does not affect. Executor inheritance does not limit access
+either. To limit what the account can reach, use a fine-grained PAT. Restart sessions that were
+already running to add this access.
 
 For Local and Worktree tasks, managed credentials cover Kandev's checkout operations and the
 launched task processes. Per-repository setup scripts still receive executor-profile and repository
