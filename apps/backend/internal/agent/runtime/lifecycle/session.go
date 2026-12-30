@@ -2565,6 +2565,9 @@ func (sm *SessionManager) sendPrompt(
 			return nil, err
 		}
 	}
+	if execution.promptHandover.stopped() {
+		return nil, sm.abandonStoppedPrompt(preparedCtx, execution, initialDelivery, 0, callbacks, finishHandover)
+	}
 	promptGeneration, err := sm.admitPrompt(execution, validateStatus)
 	if err != nil {
 		err = sm.settleUnsentInitialDelivery(
@@ -2573,6 +2576,7 @@ func (sm *SessionManager) sendPrompt(
 		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
+	execution.promptHandover.admit(promptGeneration)
 	if callbacks.deliverySubmissionID != "" {
 		execution.setDeliverySubmissionID(deliverySubmissionIdentityForPrompt(callbacks.deliverySubmissionID, ""))
 	}
@@ -2588,8 +2592,15 @@ func (sm *SessionManager) sendPrompt(
 		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
+	dispatchCtx, cancelDispatch := context.WithCancel(preparedCtx)
+	defer cancelDispatch()
+	stopDispatchCancellation := context.AfterFunc(handoverCtx, cancelDispatch)
+	defer stopDispatchCancellation()
+	if handoverCtx.Err() != nil {
+		cancelDispatch()
+	}
 	if sm.turnChangeAdmitted != nil {
-		if err := sm.turnChangeAdmitted(preparedCtx, execution, promptGeneration); err != nil {
+		if err := sm.turnChangeAdmitted(dispatchCtx, execution, promptGeneration); err != nil {
 			sm.logger.Warn("failed to capture turn-change start checkpoint",
 				zap.String("execution_id", execution.ID), zap.Uint64("prompt_generation", promptGeneration), zap.Error(err))
 		}
@@ -2607,27 +2618,16 @@ func (sm *SessionManager) sendPrompt(
 			promptGeneration, initialWorkStartupGeneration, initialWorkAttemptID,
 		)
 	}
-	transportStarted = true
-	dispatchCtx, cancelDispatch := context.WithCancel(preparedCtx)
-	defer cancelDispatch()
-	stopDispatchCancellation := context.AfterFunc(handoverCtx, cancelDispatch)
-	defer stopDispatchCancellation()
-	if handoverCtx.Err() != nil {
-		cancelDispatch()
-	}
-	for {
-		err = sm.triggerPrompt(
-			dispatchCtx, execution, effectivePrompt, materializedAttachments,
-			promptGeneration, steer, callbacks.deliverySubmissionID,
+	err = sm.dispatchAdmittedPrompt(
+		dispatchCtx, execution, effectivePrompt, materializedAttachments,
+		promptGeneration, steer, callbacks.deliverySubmissionID,
+	)
+	if errors.Is(err, ErrPromptCancelledBeforeDispatch) {
+		return nil, sm.abandonStoppedPrompt(
+			preparedCtx, execution, initialDelivery, promptGeneration, callbacks, finishHandover,
 		)
-		if !errors.Is(err, agentctl.ErrScheduledTurnActive) {
-			break
-		}
-		if waitErr := sm.waitForScheduledTurnRelease(dispatchCtx, execution, promptGeneration); waitErr != nil {
-			err = &agentctl.RequestNotSentError{Err: errors.Join(err, waitErr)}
-			break
-		}
 	}
+	transportStarted = true
 	if err != nil {
 		if errors.Is(err, streams.ErrPromptAdmissionDeferred) {
 			err = MarkPromptNotDispatched(err)

@@ -553,6 +553,7 @@ func claimUnnumberedCompletionState(current *AgentExecution, event *agentctl.Age
 	claim.readyPayload.NativeAsyncCompletion = nativeAsyncCompletion
 	claim.readyPayload.MaintenanceOnlyCompletion = nativeAsyncCompletion &&
 		streams.IsMaintenanceOnlyCompletion(event.Data)
+	claim.readyPayload.CancelledPromptEnd = streams.IsCancelledPromptEnd(event.Data)
 	if streams.IsOpencodeScheduledTurnData(event.Data) {
 		claim.readyPayload.ScheduledTurnCompletion = true
 		claim.readyPayload.ScheduledTurnID = event.OperationID

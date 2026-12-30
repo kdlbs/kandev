@@ -1225,7 +1225,8 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 	if isTerminalDeliveryEvent(update) {
 		m.publicationEpoch++
 		switch update.Data[streams.AgentEventDataSyntheticReason] {
-		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle:
+		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle,
+			streams.SyntheticReasonCancelledPromptEnd:
 			return ""
 		}
 		delete(m.deliveryPromptByGeneration, update.PromptGeneration)
@@ -3972,6 +3973,10 @@ func (m *Manager) persistDeliveryEventContext(ctx context.Context, update adapte
 			m.recordDeliveryWriteFailure(err, update, eventLimit)
 		}
 		return update, err
+	}
+	update, drop := m.resolveCancelledPromptEnd(ctx, deliveryJournal, update)
+	if drop {
+		return adapter.AgentEvent{}, nil
 	}
 	if writer != nil {
 		persisted, err := writer.persist(ctx, update)

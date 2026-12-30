@@ -44,6 +44,7 @@ type Server struct {
 	probeMu                       sync.Mutex
 	lastProbeMatch                probe.Match
 	pendingCanvasGuidance         atomic.Pointer[string] // Successful MCP attachment awaiting its first delivered prompt.
+	promptStart                   atomic.Pointer[promptStart]
 	cfg                           *config.InstanceConfig
 	procMgr                       *process.Manager
 	mcpServer                     *mcp.Server

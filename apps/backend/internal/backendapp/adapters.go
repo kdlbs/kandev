@@ -1063,6 +1063,10 @@ var _ interface {
 } = (*lifecycleAdapter)(nil)
 
 var _ interface {
+	StopPromptBeforeDispatch(context.Context, string) (bool, error)
+} = (*lifecycleAdapter)(nil)
+
+var _ interface {
 	RegisterInitialPromptAdmissionCallbacks(string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
 	RegisterInitialPromptAdmissionCallbacksForAttempt(string, string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
 	RegisterInitialPromptCompletionCallback(string, func()) error
@@ -1088,6 +1092,11 @@ func (a *lifecycleAdapter) SteerAgentWithDispatchCallback(ctx context.Context, a
 // CancelAgent interrupts the current agent turn without terminating the process.
 func (a *lifecycleAdapter) CancelAgent(ctx context.Context, sessionID string) error {
 	return a.mgr.CancelAgentBySessionID(ctx, sessionID)
+}
+
+// StopPromptBeforeDispatch stops an unsent prompt whose sender still holds the session guard.
+func (a *lifecycleAdapter) StopPromptBeforeDispatch(ctx context.Context, sessionID string) (bool, error) {
+	return a.mgr.StopPromptBeforeDispatch(ctx, sessionID)
 }
 
 func (a *lifecycleAdapter) EnsureAgentStartedTurnResumed(ctx context.Context, sessionID string) error {

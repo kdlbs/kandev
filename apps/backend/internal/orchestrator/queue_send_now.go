@@ -636,10 +636,11 @@ func (s *Service) executeSendNowClaimWithContext(
 		}
 	}
 	deliveryAttempted, err := s.promptSendNowClaim(ctx, claim)
-	if errors.Is(err, errWorkflowStartPromptEntrySuperseded) {
-		allowFollowupDrain = false
+	stopped := reservation.userStoppedBeforeDispatch(err)
+	if stopped || errors.Is(err, errWorkflowStartPromptEntrySuperseded) {
+		allowFollowupDrain = stopped
 		if ackErr := s.acknowledgeSendNowClaimWithRetry(ctx, claim); ackErr != nil {
-			s.logger.Warn("failed to discard stale workflow prompt from Send Now",
+			s.logger.Warn("failed to discard an unsent prompt from Send Now",
 				zap.String("session_id", sessionID), zap.String("queue_id", claim.Dispatch.ID), zap.Error(ackErr))
 		}
 		s.publishQueueStatusEventForIdentity(ctx, claim.Identity)

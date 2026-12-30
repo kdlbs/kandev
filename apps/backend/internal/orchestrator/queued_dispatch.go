@@ -109,6 +109,9 @@ type queuedDispatchReservation struct {
 	requiredExecutionID string
 	phase               atomic.Uint32
 	providerAccepted    atomic.Bool
+	// stoppedByUser records an explicit Stop of this dispatch. A prompt that
+	// Stop kept from the agent is then finished, not returned to the queue.
+	stoppedByUser atomic.Bool
 	// Recovery and deferred drains remain owned by the generation that took the row.
 	recoveryOwner *reservedPromptCallbackOwner
 	// successorTurn is the replacement turn this dispatch opened. A late

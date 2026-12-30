@@ -83,6 +83,7 @@ type Adapter struct {
 	threadID                 string
 	turnID                   string
 	promptPending            bool
+	turnStart                chan struct{} // Closed when the pending turn/start is resolved.
 	modelID                  string
 	activeGeneration         uint64
 	turnSequence             uint64
@@ -239,7 +240,7 @@ func (a *Adapter) NewSession(ctx context.Context, servers []agenttypes.McpServer
 	a.mu.Lock()
 	a.threadID = response.Thread.ID
 	a.turnID = ""
-	a.promptPending = false
+	a.resolveTurnStartLocked()
 	a.children = make(map[string]childBinding)
 	a.childStatuses = make(map[string]string)
 	a.earlyChildActivities = make(map[string]string)
@@ -288,7 +289,7 @@ func (a *Adapter) LoadSession(ctx context.Context, threadID string, servers []ag
 	a.mu.Lock()
 	a.threadID = threadID
 	a.turnID = ""
-	a.promptPending = false
+	a.resolveTurnStartLocked()
 	if response.Model != "" {
 		a.modelID = response.Model
 	}
@@ -354,6 +355,7 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 	}
 	a.activeGeneration = generation
 	a.promptPending = true
+	a.turnStart = make(chan struct{})
 	a.providerTurnStart = time.Now()
 	a.mu.Unlock()
 	input := []protocol.UserInput{{Type: "text", Text: message}}
@@ -380,10 +382,41 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 	return nil
 }
 
-func (a *Adapter) Cancel(ctx context.Context) error {
+// resolveTurnStartLocked ends the interval in which turn/start was sent and its
+// turn ID is unknown. The caller holds a.mu.
+func (a *Adapter) resolveTurnStartLocked() {
+	a.promptPending = false
+	if a.turnStart != nil {
+		close(a.turnStart)
+		a.turnStart = nil
+	}
+}
+
+// interruptibleTurn returns the active turn. A pending turn/start has no turn ID
+// to interrupt yet, so it waits for that request to resolve.
+func (a *Adapter) interruptibleTurn(ctx context.Context) (threadID, turnID string, err error) {
 	a.mu.RLock()
-	threadID, turnID := a.threadID, a.turnID
+	threadID, turnID, turnStart := a.threadID, a.turnID, a.turnStart
 	a.mu.RUnlock()
+	if turnID != "" || turnStart == nil {
+		return threadID, turnID, nil
+	}
+	select {
+	case <-turnStart:
+	case <-a.updatesDone:
+	case <-ctx.Done():
+		return "", "", fmt.Errorf("wait for Codex turn start: %w", ctx.Err())
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.threadID, a.turnID, nil
+}
+
+func (a *Adapter) Cancel(ctx context.Context) error {
+	threadID, turnID, err := a.interruptibleTurn(ctx)
+	if err != nil {
+		return err
+	}
 	if threadID == "" || turnID == "" {
 		return errors.New("codex app-server has no active turn to interrupt")
 	}
@@ -567,7 +600,7 @@ func (a *Adapter) handleTurnStarted(threadID, rootThreadID, turnID string, isRoo
 	generation := a.activeGeneration
 	if a.promptPending && turnID != "" {
 		a.turnID = turnID
-		a.promptPending = false
+		a.resolveTurnStartLocked()
 	}
 	a.mu.Unlock()
 	a.emit(streams.AgentEvent{Type: streams.EventTypeTurnStarted, SessionID: rootThreadID, OperationID: turnID, PromptGeneration: generation})
@@ -682,7 +715,7 @@ func (a *Adapter) emitTerminal(
 	}
 	if a.activeGeneration == generation {
 		a.activeGeneration = 0
-		a.promptPending = false
+		a.resolveTurnStartLocked()
 	}
 	a.mu.Unlock()
 	if message != "" {

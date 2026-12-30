@@ -187,8 +187,10 @@ type Adapter struct {
 	normalizer *Normalizer
 
 	// Subprocess stdin/stdout (set via Connect)
-	stdin  io.Writer
-	stdout io.Reader
+	stdin io.Writer
+	// promptFrames wraps stdin for the current connection.
+	promptFrames *promptFrameWriter
+	stdout       io.Reader
 
 	// ACP SDK connection
 	acpClient *acpclient.Client
@@ -854,9 +856,10 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	if a.agentID == cursorAgentID {
 		sessionClient = cursorSessionClient{Client: a.acpClient, adapter: a}
 	}
+	a.promptFrames = &promptFrameWriter{Writer: a.stdin}
 	a.acpConn = acpclient.NewClientSideConnectionWithLogger(
 		sessionClient,
-		a.stdin,
+		a.promptFrames,
 		a.stdout,
 		slog.Default().With("component", "acp-conn"),
 		connectionOptions...,

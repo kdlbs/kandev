@@ -1359,10 +1359,12 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))
 	}
 
-	completionFollowUp := models.IsCompletionFollowUpSession(session.Metadata) || data.MaintenanceOnlyCompletion
+	completionFollowUp := models.IsCompletionFollowUpSession(session.Metadata) ||
+		data.MaintenanceOnlyCompletion || data.CancelledPromptEnd
 	if completionFollowUp {
 		// A completed task's explicit follow-up turn, or a turn that contained
-		// only provider maintenance, is conversational only. It must become
+		// only provider maintenance, is conversational only. The cancellation of
+		// a prompt that ends late already evaluated the workflow. It must become
 		// promptable again without re-evaluating the current step's workflow
 		// actions or changing the task's state.
 		if err := s.recordNotRequiredDeliveryWorkflowOutcome(completionCtx, data.TaskID, workflowEffectFromContext(completionCtx)); err != nil {
@@ -2414,7 +2416,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 			)
 		}
 	}
-	if deliveryAttempted && err != nil &&
+	if deliveryAttempted && err != nil && !reservation.userStoppedBeforeDispatch(err) &&
 		s.requeueUndispatchedDelivery(promptCtx, dispatchIdentity, queuedMsg, err) {
 		// A persistent failure waits for the next ready signal instead of spinning.
 		allowFollowupDrain = false
@@ -2626,6 +2628,10 @@ func (s *Service) finishQueuedMessageExecution(
 	lifecyclePrompt, userMessageRecorded, deliveryAttempted bool,
 	err error,
 ) {
+	if reservation.userStoppedBeforeDispatch(err) {
+		s.acknowledgeStoppedQueueEntry(ctx, reservedSessionID, queuedMsg, reservation)
+		return
+	}
 	exactReservation := reservation != nil && reservation.identity.SessionIncarnationID != ""
 	if errors.Is(err, errWorkflowEndpointPromptHeld) {
 		if userMessageRecorded {

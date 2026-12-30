@@ -1557,7 +1557,14 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	// The prompt completes naturally when the agent process exits (stdin/stdout close),
 	// the user cancels, or agentctl shuts down.
 	promptAdmissionTransferred = true
+	// An admitted run already owns its turn, and a steer joins a started one.
+	var start *promptStart
+	if preparation.run == nil && !req.Steer {
+		start = newPromptStart()
+		s.promptStart.Store(start)
+	}
 	go func() {
+		defer start.finish()
 		if releasePromptAdmission != nil {
 			defer releasePromptAdmission()
 		}
@@ -1574,7 +1581,10 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 				}
 				return err
 			}
-			return s.promptWithCanvasGuidance(promptCtx, adapter, req, preparation.pendingCanvas)
+			defer start.finish()
+			return s.promptWithCanvasGuidance(
+				streams.WithPromptStarted(promptCtx, start.finish), adapter, req, preparation.pendingCanvas,
+			)
 		}
 		var err error
 		if durableDelivery {
@@ -1745,14 +1755,8 @@ func (s *Server) handleWSCancel(ctx context.Context, msg *ws.Message) *ws.Messag
 	if reporter, ok := agentAdapter.(adapter.ProviderTurnEndEvidenceReporter); ok {
 		response.ProviderTurnEndEvidenceSupported = reporter.SupportsProviderTurnEndEvidence()
 	}
-	var cancelErr error
-	if confirmer, ok := agentAdapter.(adapter.NativeInterruptConfirmer); ok {
-		nativeConfirmed, err := confirmer.CancelWithEvidence(ctx)
-		cancelErr = err
-		response.NativeInterruptionConfirmed = nativeConfirmed && err == nil
-	} else {
-		cancelErr = agentAdapter.Cancel(ctx)
-	}
+	nativeConfirmed, cancelErr := s.cancelAcceptedTurn(ctx, agentAdapter)
+	response.NativeInterruptionConfirmed = nativeConfirmed
 	if cancelErr != nil {
 		notAck := errors.Is(cancelErr, acptransport.ErrTurnCancelNotAcknowledged)
 		if notAck {

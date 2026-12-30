@@ -60,6 +60,7 @@ type AgentEventData struct {
 	NativeAsyncCompletion     bool                                  `json:"native_async_completion,omitempty"`
 	NativeAsyncFailure        bool                                  `json:"native_async_failure,omitempty"`
 	MaintenanceOnlyCompletion bool                                  `json:"maintenance_only_completion,omitempty"`
+	CancelledPromptEnd        bool                                  `json:"cancelled_prompt_end,omitempty"`
 	ScheduledTurnCompletion   bool                                  `json:"scheduled_turn_completion,omitempty"`
 	ScheduledTurnID           string                                `json:"scheduled_turn_id,omitempty"`
 	ScheduledTurnError        string                                `json:"scheduled_turn_error,omitempty"`
