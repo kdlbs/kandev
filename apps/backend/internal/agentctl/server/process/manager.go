@@ -204,9 +204,9 @@ type Manager struct {
 	deliverySubmissionHistory   map[uint64]string
 	deliverySubmissionOrder     []uint64
 
-	// deliveryTerminalMu orders the terminal decision for a submission with a
+	// deliveryTerminal orders the terminal decision for a submission with a
 	// user cancellation's commit. Taken before deliveryActiveMu when both are needed.
-	deliveryTerminalMu sync.Mutex
+	deliveryTerminal deliveryTerminalLock
 	// deliveryCommitHook, when set, runs before the ordered writer commits a
 	// batch. Tests use it to hold a commit at a known point.
 	deliveryCommitHook func([]adapter.AgentEvent)
@@ -1362,8 +1362,10 @@ func sameMissingUnknownSubmissionIdentity(existing, requested journal.Submission
 // Unlike retirement, cancellation is valid in the current harness generation
 // and preserves the record as an auditable terminal outcome.
 func (m *Manager) CancelDeliverySubmission(ctx context.Context, id string) error {
-	m.deliveryTerminalMu.Lock()
-	defer m.deliveryTerminalMu.Unlock()
+	if err := m.deliveryTerminal.acquire(ctx); err != nil {
+		return err
+	}
+	defer m.deliveryTerminal.release()
 	deliveryJournal, err := m.DeliveryJournal()
 	if err != nil {
 		return err
@@ -3987,8 +3989,10 @@ func (m *Manager) persistDeliveryEventContext(ctx context.Context, update adapte
 		// Classification and the commit that follows must not interleave with a
 		// user cancellation. Otherwise a terminal classified as dispatching can
 		// fail its sequence check after the cancellation commits its own terminal.
-		m.deliveryTerminalMu.Lock()
-		defer m.deliveryTerminalMu.Unlock()
+		if err := m.deliveryTerminal.acquire(ctx); err != nil {
+			return update, err
+		}
+		defer m.deliveryTerminal.release()
 	}
 	update, drop := m.resolveCancelledPromptEnd(ctx, deliveryJournal, update)
 	if drop {
