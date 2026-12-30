@@ -154,8 +154,13 @@ func (f *wireFixture) wait(done <-chan error) error {
 
 func (f *wireFixture) prompt() (<-chan error, peerFrame) {
 	f.t.Helper()
+	return f.promptGeneration(27)
+}
+
+func (f *wireFixture) promptGeneration(generation uint64) (<-chan error, peerFrame) {
+	f.t.Helper()
 	ctx := streams.WithPromptSubmissionID(f.ctx, "prompt:stable")
-	done := asyncCall(func() error { return f.adapter.Prompt(ctx, "prompt text", nil, 27) })
+	done := asyncCall(func() error { return f.adapter.Prompt(ctx, "prompt text", nil, generation) })
 	request := f.read("session/prompt")
 	started := f.event(streams.EventTypeTurnStarted)
 	require.Equal(f.t, string(fixtureSession), started.SessionID)

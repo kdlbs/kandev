@@ -101,6 +101,11 @@ func TestAgentSubscriptionTaskReconciliationDoesNotReplayLiveKeys(t *testing.T) 
 		t.Run(eventName, func(t *testing.T) {
 			fixture := newLifecycleDeliveryFixture(t, false)
 			ctx := context.Background()
+			// A busy subscriber keeps each occurrence queued instead of letting
+			// an asynchronous auto-drain change wake coalescing under load.
+			require.NoError(t, fixture.repo.UpdateTaskSessionState(
+				ctx, "s1", models.TaskSessionStateRunning, "",
+			))
 			require.NoError(t, fixture.repo.CreateTask(ctx, &models.Task{
 				ID: "target-task", WorkspaceID: "ws1", WorkflowID: "wf1",
 				Title: "Target", State: "in_progress", Priority: "medium",

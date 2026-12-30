@@ -53,6 +53,8 @@ type Adapter struct {
 	childScopes            map[wire.SessionID]*interactionScope
 	settings               []streams.ConfigOption
 	settingsComplete       bool
+	titleForwarded         bool
+	sessionUsage           map[wire.SessionID]*sessionUsageCounter
 	verifiedOptionIDs      []string
 	revision               uint64
 	configGeneration       uint64
@@ -70,6 +72,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		updates:                make(chan streams.AgentEvent, 128),
 		scheduledOwnership:     shared.NewScheduledTurnOwnership(),
 		contextWindowOwnership: shared.NewContextWindowOwnership(),
+		sessionUsage:           make(map[wire.SessionID]*sessionUsageCounter),
 		updateOrder:            newUpdateSequencer(),
 	}
 }

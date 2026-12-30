@@ -1066,6 +1066,10 @@ type Service struct {
 	// installations that do not configure an agent runtime.
 	titleBranchRuntime titleBranchRuntime
 
+	// pendingTaskTitles adopts qualified provider titles as task titles.
+	pendingTaskTitles  pendingTaskTitleSetter
+	titleBranchWorkers titleBranchWorkers
+
 	// Workflow step getter for prompt building
 	workflowStepGetter WorkflowStepGetter
 
@@ -4073,6 +4077,8 @@ func (s *Service) Stop() error {
 		errs = append(errs, err)
 	}
 
+	// The watcher is stopped, so no new title can start a rename.
+	s.titleBranchWorkers.shutdown()
 	s.cancelAllClarificationWatchdogs()
 	s.cancelAllTransientRetries()
 	s.stopSendNowWorkers()

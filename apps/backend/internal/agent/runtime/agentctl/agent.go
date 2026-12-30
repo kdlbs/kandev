@@ -548,6 +548,32 @@ func (c *Client) SetMode(ctx context.Context, sessionID, modeID string) (ModeRes
 	return result, nil
 }
 
+// SetSessionTitle forwards a local session label to the running capable agent.
+func (c *Client) SetSessionTitle(ctx context.Context, sessionID, title string) (string, error) {
+	payload := struct {
+		SessionID string `json:"session_id"`
+		Title     string `json:"title"`
+	}{SessionID: sessionID, Title: title}
+	resp, err := c.sendStreamRequest(ctx, "agent.session.set_title", payload)
+	if err != nil {
+		return "", fmt.Errorf("set session title request failed: %w", err)
+	}
+	if resp.Type == ws.MessageTypeError {
+		var errPayload ws.ErrorPayload
+		if err := resp.ParsePayload(&errPayload); err != nil {
+			return "", fmt.Errorf("set session title failed: unable to parse error")
+		}
+		return "", fmt.Errorf("set session title failed: %s", errPayload.Message)
+	}
+	var result struct {
+		Title string `json:"title"`
+	}
+	if err := resp.ParsePayload(&result); err != nil {
+		return "", nil
+	}
+	return result.Title, nil
+}
+
 // SetModel changes the agent's model via the agent WebSocket stream.
 func (c *Client) SetModel(ctx context.Context, modelID string) error {
 	_, err := c.SetModelWithResult(ctx, modelID)

@@ -10,17 +10,26 @@ owners:
 
 ## Overview
 
-This document is the migrated task-system source for the capability. The source detail below remains authoritative while the system is migrated into separate requirement and design records.
+The ACP owner-title extension takes precedence for source selection.
 
 ## Requirements
 
 ### REQ-TASKS-AGENT-GENERATED-TITLES-001: Agent-Generated Task Titles
 
-**Intent:** Preserve the observable task or workflow behavior recorded by the legacy specification.
+**Intent:** Keep task naming under the owner session.
 
 #### Acceptance criteria
 
 - **AC-TASKS-AGENT-GENERATED-TITLES-001.1:** When a consumer uses this capability, the system shall provide the observable behavior and exclusions documented below.
+
+### REQ-TASKS-AGENT-GENERATED-TITLES-002: Adopt owner-provided ACP task titles
+
+#### Acceptance criteria
+
+- **AC-TASKS-AGENT-GENERATED-TITLES-002.1:** When automatic task naming is enabled, a qualified live owner title may replace a pending provisional task, subtask or ordinary Quick Chat title. Ignore replay, child, non-owner, stale, null and later updates.
+- **AC-TASKS-AGENT-GENERATED-TITLES-002.2:** Manual edits end pending ownership. Reject system tags and prompt-prefix copies. Only eligible results compete atomically, publishes one task update and runs the same branch policy once. A losing result is harmless.
+- **AC-TASKS-AGENT-GENERATED-TITLES-002.3:** Keep the tool and instruction for unqualified agents and passthrough. Only a verified structured agent may omit both. If neither source succeeds retain the provisional title.
+- **AC-TASKS-AGENT-GENERATED-TITLES-002.4:** Keep explicit session tab labels independent. Never echo an adopted task title back through session/set_title.
 
 ## Migrated source detail
 
@@ -59,7 +68,7 @@ and
   the agent process. Preparing only the workspace and agentctl without beginning the initial turn does
   not claim ownership and uses ordinary task mode. Config, Office, and External sessions are
   ineligible; structured and passthrough task-mode sessions are eligible.
-- Only the owner session is instructed to call `set_task_title_kandev` before any other work or tool
+- Only the owner session using fallback is instructed to call `set_task_title_kandev` before any other work or tool
   call, even though the task already has a provisional title. The replacement summarizes the user's
   request with a target of about six words in sentence case and uses a short title phrase rather than a
   sentence or progress update.

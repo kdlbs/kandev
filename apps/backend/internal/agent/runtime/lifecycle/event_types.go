@@ -393,9 +393,10 @@ type AgentStreamEventData struct {
 	ModelSelectionWarning *streams.ModelSelectionWarning `json:"model_selection_warning,omitempty"`
 
 	// Session info (from "session_info" event)
-	SessionTitle     string         `json:"session_title,omitempty"`
-	SessionUpdatedAt string         `json:"session_updated_at,omitempty"`
-	SessionMeta      map[string]any `json:"session_meta,omitempty"`
+	SessionTitle       string         `json:"session_title,omitempty"`
+	TaskTitleCandidate bool           `json:"task_title_candidate,omitempty"`
+	SessionUpdatedAt   string         `json:"session_updated_at,omitempty"`
+	SessionMeta        map[string]any `json:"session_meta,omitempty"`
 
 	// Usage (attached to "complete" event)
 	Usage            *streams.PromptUsage            `json:"usage,omitempty"`
@@ -738,6 +739,7 @@ type ContextWindowEventPayload struct {
 	ContextWindowUsed      int64   `json:"context_window_used"`
 	ContextWindowRemaining int64   `json:"context_window_remaining"`
 	ContextEfficiency      float64 `json:"context_efficiency"`
+	ContextWindowState     string  `json:"context_window_state,omitempty"`
 	// CompactionInferenceDisabled excludes this sample from usage-drop
 	// compaction inference. It is derived from the trusted provider type, not
 	// from the payload's agent_id execution identifier, and is omitted for

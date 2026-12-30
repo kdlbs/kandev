@@ -768,6 +768,31 @@ func (m *Manager) SetSessionModeBySessionIDWithResult(
 	return m.SetSessionModeWithResult(ctx, execution.ID, modeID)
 }
 
+// SetSessionTitleBySessionID forwards a local label to an existing capable
+// process. It never launches an agent.
+func (m *Manager) SetSessionTitleBySessionID(ctx context.Context, sessionID, title string) (string, error) {
+	execution, exists := m.executionStore.GetBySessionID(sessionID)
+	if !exists {
+		return "", fmt.Errorf("no agent running for session %q", sessionID)
+	}
+	if !execution.isSessionInitialized() {
+		return "", fmt.Errorf("execution %q session is not ready", execution.ID)
+	}
+	client, release, err := execution.acquireAgentCtlClientContext(ctx)
+	if err != nil {
+		return "", fmt.Errorf("execution %q is busy: %w", execution.ID, err)
+	}
+	defer release()
+	if client == nil {
+		return "", fmt.Errorf("execution %q has no agentctl client", execution.ID)
+	}
+	acpSessionID := execution.ACPSessionID()
+	if acpSessionID == "" {
+		return "", fmt.Errorf("execution %q session is not ready", execution.ID)
+	}
+	return client.SetSessionTitle(ctx, acpSessionID, title)
+}
+
 // ForkSessionBySessionID forks a completed provider turn in the live native
 // session. The native thread is bound to the execution, so the caller cannot
 // select a different provider identity.

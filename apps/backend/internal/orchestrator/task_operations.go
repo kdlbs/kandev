@@ -7158,6 +7158,7 @@ func (s *Service) RenameSession(ctx context.Context, sessionID, name string) err
 	updatedAt := time.Now().UTC()
 	s.publishTaskSessionStateChanged(ctx, session.TaskID, sessionID,
 		session.State, session.State, session.ErrorMessage, &updatedAt, session)
+	s.forwardSessionTitle(ctx, sessionID, name)
 	return nil
 }
 

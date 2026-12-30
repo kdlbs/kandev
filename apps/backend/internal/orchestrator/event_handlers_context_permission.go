@@ -36,12 +36,26 @@ func (s *Service) handleContextWindowUpdated(ctx context.Context, data watcher.C
 	}
 
 	contextWindowData := map[string]interface{}{
-		"size":                          size,
-		"used":                          data.ContextWindowUsed,
-		"remaining":                     remaining,
-		"efficiency":                    efficiency,
 		"source":                        source,
 		"compaction_inference_disabled": data.CompactionInferenceDisabled,
+	}
+	switch data.ContextWindowState {
+	case streams.ContextWindowStateSizeUnknown:
+		contextWindowData["state"] = streams.ContextWindowStateSizeUnknown
+	case streams.ContextWindowStateUsedUnknown:
+		contextWindowData["state"] = streams.ContextWindowStateUsedUnknown
+		contextWindowData["size"] = size
+	case streams.ContextWindowStateKnown:
+		contextWindowData["state"] = streams.ContextWindowStateKnown
+		contextWindowData["size"] = size
+		contextWindowData["used"] = data.ContextWindowUsed
+		contextWindowData["remaining"] = remaining
+		contextWindowData["efficiency"] = efficiency
+	default:
+		contextWindowData["size"] = size
+		contextWindowData["used"] = data.ContextWindowUsed
+		contextWindowData["remaining"] = remaining
+		contextWindowData["efficiency"] = efficiency
 	}
 	if data.PluginObservation {
 		contextWindowData["plugin_observation"] = true
@@ -147,6 +161,17 @@ func (s *Service) persistAndPublishContextWindowUpdate(
 }
 
 func (s *Service) resolveContextWindowValues(ctx context.Context, data watcher.ContextWindowData) (int64, int64, float64, string, bool) {
+	switch data.ContextWindowState {
+	case streams.ContextWindowStateSizeUnknown:
+		return 0, 0, 0, contextWindowSourceACP, true
+	case streams.ContextWindowStateUsedUnknown, streams.ContextWindowStateKnown:
+		if data.ContextWindowSize > 0 {
+			return data.ContextWindowSize, data.ContextWindowRemaining, data.ContextEfficiency, contextWindowSourceACP, true
+		}
+		if data.ContextWindowState == streams.ContextWindowStateUsedUnknown {
+			return data.ContextWindowSize, 0, 0, contextWindowSourceACP, true
+		}
+	}
 	if data.ContextWindowSize > 0 {
 		return data.ContextWindowSize, data.ContextWindowRemaining, data.ContextEfficiency, contextWindowSourceACP, true
 	}

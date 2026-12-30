@@ -139,6 +139,39 @@ describe("ModelConfigSelector", () => {
   });
 });
 
+describe("ModelConfigSelector provider categories", () => {
+  it("offers a speed option like any other setting", () => {
+    const onConfigChange = vi.fn();
+    render(
+      <ModelConfigSelector
+        modelOptions={[{ id: "sonnet", name: "Sonnet" }]}
+        currentModel="sonnet"
+        onModelChange={() => {}}
+        onConfigChange={onConfigChange}
+        configOptions={[
+          {
+            type: "select",
+            id: "fast-mode",
+            name: "Fast mode",
+            currentValue: "off",
+            category: "speed",
+            options: [
+              { value: "off", name: "Off" },
+              { value: "on", name: "On" },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: modelSettingsButtonName }));
+    fireEvent.click(screen.getByTestId("config-option-trigger-fast-mode"));
+    fireEvent.click(screen.getByRole("button", { name: /^On$/ }));
+
+    expect(onConfigChange).toHaveBeenCalledWith("fast-mode", "on");
+  });
+});
+
 describe("ModelConfigSelector selected options", () => {
   it("puts the current model and nested config value first", () => {
     render(

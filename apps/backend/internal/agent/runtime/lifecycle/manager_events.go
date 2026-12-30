@@ -1602,6 +1602,17 @@ func (m *Manager) handleContextWindowEvent(execution *AgentExecution, event agen
 		)
 		return
 	}
+	if event.ContextWindowState != "" {
+		m.eventPublisher.PublishContextWindowWithState(
+			execution,
+			event.ContextWindowSize,
+			event.ContextWindowUsed,
+			event.ContextWindowRemaining,
+			event.ContextEfficiency,
+			event.ContextWindowState,
+		)
+		return
+	}
 	m.eventPublisher.PublishContextWindow(
 		execution,
 		event.ContextWindowSize,
