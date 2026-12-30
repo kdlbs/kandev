@@ -7,6 +7,17 @@ import {
   observeProfileDiscoveryRequests,
 } from "../../helpers/profile-capability-discovery";
 
+const MAX_TAB_STEPS = 80;
+
+/** Presses Tab from the current focus until the target has focus, so the real focus order is tested. */
+async function tabUntilFocused(page: Page, target: Locator) {
+  for (let step = 0; step < MAX_TAB_STEPS; step += 1) {
+    if (await target.evaluate((el) => el === el.ownerDocument.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+}
+
 async function openOnboardingWithAuthRequired(page: Page, error?: string) {
   await page.route("**/api/v1/agents/available", async (route) => {
     const response = await route.fetch();
@@ -539,7 +550,7 @@ test.describe("Onboarding agent setup", () => {
     await expect(testPage.getByRole("tooltip")).toHaveText("Authentication required");
     await testPage.getByRole("heading", { name: "Your agents" }).hover();
     await expect(testPage.getByRole("tooltip")).toBeHidden();
-    await signIn.focus();
+    await tabUntilFocused(testPage, signIn);
     await expect(testPage.getByRole("tooltip")).toHaveText("Authentication required");
   });
 

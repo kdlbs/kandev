@@ -2,7 +2,7 @@
 id: "03-first-run"
 specification_version: 1
 title: "Simplify the first-run agent step"
-status: done
+status: in_progress
 wave: 2
 depends_on:
   - "01-settings-groups"

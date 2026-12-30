@@ -43,7 +43,8 @@ function rowSetupState(
       ? setup?.runtime_revision
       : undefined;
   const showReason = !hostAgent || (!readiness.checking && !readiness.checkFailed);
-  return { hostAgent, revision, showReason };
+  const recheck = hostAgent && readiness.reason === "unverified" && !readiness.checking;
+  return { hostAgent, revision, showReason, recheck };
 }
 
 function ReadyRowTrigger({
@@ -60,7 +61,7 @@ function ReadyRowTrigger({
       <button
         id={rowTriggerId(agent.name)}
         type="button"
-        className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
       >
         <AgentLogo agentName={agent.name} size={24} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{agent.display_name}</span>
@@ -148,7 +149,7 @@ export function OnboardingAgentRow({
   const { t } = useTranslation();
   const [hasOpened, setHasOpened] = useState(isOpen);
   const isReady = readiness.group === "ready";
-  const { hostAgent, revision, showReason } = rowSetupState(agent, readiness, setupCheck);
+  const { hostAgent, revision, showReason, recheck } = rowSetupState(agent, readiness, setupCheck);
   const label = isReady ? modelLabel(agent, setting) : "";
   return (
     <Collapsible
@@ -177,6 +178,7 @@ export function OnboardingAgentRow({
             showSignIn={readiness.group === "sign-in" && !readiness.checking}
             checking={hostAgent && readiness.checking}
             checkFailed={hostAgent && readiness.checkFailed}
+            recheck={recheck}
             revision={revision}
             description={
               readiness.group === "sign-in"

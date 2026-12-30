@@ -2,7 +2,7 @@
 id: "04-start-task"
 specification_version: 1
 title: "Move sign-in to the Start Task footer"
-status: done
+status: in_progress
 wave: 2
 depends_on:
   - "01-settings-groups"
@@ -166,7 +166,7 @@ next to the submit button. `draft-and-single-start` counts task requests.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run components/task-create-dialog-composition.test.tsx components/task-create-dialog-form-body.test.tsx lib/task-host-setup-context.test.ts)
+(cd apps/web && pnpm exec vitest run components/task-create-dialog-composition.test.tsx components/task-create-dialog-form-body.test.tsx components/task-create-dialog-host-setup-action.test.tsx components/task-create-dialog-prop-builders.test.ts lib/task-host-setup-context.test.ts)
 (cd apps/web && pnpm run typecheck && pnpm run i18n:check)
 (cd apps/web && pnpm e2e:run --project agent-setup-readiness tests/task/create-task-agent-setup.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-agent-setup-readiness --no-build tests/task/mobile-create-task-agent-setup.spec.ts)
@@ -291,7 +291,7 @@ node scripts/validate-public-docs.mjs
     "revision": "e2d84f654a0d21883f62eedc34e792f2a3c2d1ea+dirty",
     "digest": "6b08b14e72917cac7f868b8aa2ff787525b7c2a329f437e749c977347865c6f5",
     "command": "E2E_PORT_OFFSET=17 pnpm e2e:run --project mobile-agent-setup-readiness --no-build tests/task/mobile-create-task-agent-setup.spec.ts; ./tmp/capture-signin-shots.sh --no-build",
-    "observed": "Final mobile task setup spec 2/2 passes in the 5-test mobile readiness/task run. On a short phone (390x844) the setup note and 44px Sign in action sit in the scrolling form and footer actions stay in one row; on a tall phone the note sits above the footer buttons. Captures show both placements with no sideways scroll.",
+    "observed": "Re-run on the current tree: mobile-agent-setup-readiness project, tests/task/mobile-create-task-agent-setup.spec.ts, 2/2 pass. The spec pins the matching host check and Sign in action above the footer actions, and on a tall phone shows the message above the footer actions. The captures and visual review records below predate that footer placement and have not been re-captured, so their visual verdicts are not refreshed.",
     "evidence": [
       "tmp/task04-verify/41-final-readiness-and-task-mobile.log",
       "tmp/task04-verify/48-final-vitest.log",

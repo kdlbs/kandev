@@ -11,7 +11,8 @@ async function openInitialDeleteConfirmation(page: Page) {
 }
 
 async function openProfileRowDeleteConfirmation(page: Page, profileId: string) {
-  await page.getByTestId(`delete-profile-inline-${profileId}`).click();
+  await page.getByTestId(`profile-actions-menu-${profileId}`).click();
+  await page.getByTestId(`delete-profile-${profileId}`).click();
   const confirmation = page.getByTestId("agent-profile-delete-confirm-popover");
   await expect(confirmation).toBeVisible({ timeout: 10_000 });
   return confirmation;
@@ -436,7 +437,7 @@ test.describe("Agent profile deletion", () => {
       await testPage.goto("/settings/agents");
       const row = testPage
         .getByTestId("agent-profile-row")
-        .filter({ has: testPage.getByTestId(`delete-profile-inline-${profile.id}`) });
+        .filter({ has: testPage.getByTestId(`profile-actions-menu-${profile.id}`) });
       await expect(row).toBeVisible({ timeout: 15_000 });
 
       const firstConfirmation = await openProfileRowDeleteConfirmation(testPage, profile.id);
@@ -564,7 +565,7 @@ test.describe("Agent profile deletion", () => {
       await testPage.goto("/settings/agents");
       const row = testPage
         .getByTestId("agent-profile-row")
-        .filter({ has: testPage.getByTestId(`delete-profile-inline-${profile.id}`) });
+        .filter({ has: testPage.getByTestId(`profile-actions-menu-${profile.id}`) });
       await expect(row).toBeVisible({ timeout: 15_000 });
       const confirmation = await openProfileRowDeleteConfirmation(testPage, profile.id);
       const conflictResponse = testPage.waitForResponse(

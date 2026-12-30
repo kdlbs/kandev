@@ -45,13 +45,15 @@ for the separate credential boundaries.
 ## Check sign-in on the Kandev host
 
 In **Settings > Agents**, find the installed agent on the Kandev server.
-For Claude Code, choose **Sign in**, finish the terminal steps, then choose
-**Check sign-in** from the agent's actions menu. Choose **Check sign-in** from
-that menu to check an existing login again.
+For Claude Code, choose **Sign in** and finish the terminal steps. The login
+dialog stays open. Choose its **Check sign-in** button to run the check, which
+also closes the dialog. To check an existing login again later, choose
+**Check sign-in** from the agent's actions menu.
 
 Open-source Kandev includes ChatGPT sign-in by default. For Codex ACP or
-the enabled Codex app server, choose **Sign in**, then choose the ChatGPT
-method in the sign-in dialog.
+the enabled Codex app server, choose **Sign in**. The dialog starts the
+ChatGPT authorization flow and shows the next step, so continue with the flow
+it displays.
 This connects the operating-system account running Kandev. Other jobs running
 under that account can use the same login.
 
@@ -658,7 +660,7 @@ Kandev uses the capabilities reported by Pi. Incorrect model metadata in a provi
 ### Update Oh My Pi on the Kandev host
 
 On an installed `omp` card, open its actions menu under **Settings > Agents**
-and select **Update agent**.
+and select **Update omp**.
 Review the installed version, the result of OMP's own update check, and the
 `omp update` command, then choose **Update runtime** or **Repair runtime**.
 Kandev runs OMP's own updater as the Kandev service user on the host, streams
@@ -717,7 +719,7 @@ row also names Kandev as its owner. Up-to-date, unknown, externally
 managed, and unavailable registrations stay available in separate groups. For
 every other runtime, its details hold the source and ownership information.
 
-**Update agent** in the agent actions menu, **Manage versions**, and the manager
+**Update {agent name}** (for example **Update omp**) in the agent actions menu, **Manage versions**, and the manager
 row all open that agent's details in the same desktop dialog or phone drawer.
 Closing the surface returns focus to the menu button that opened it. Opening a notification fragment does not
 scroll to another card or open a second overlay.
@@ -756,7 +758,7 @@ authoritative preview before any update starts. If the check is unavailable,
 the control has no dot but remains usable.
 
 1. Select **Agent runtime updates** from the page actions menu, or select
-   **Update agent** from an agent's actions menu.
+   **Update {agent name}** from an agent's actions menu.
 2. Review the current and selected versions.
 3. To choose another stable version or restore the default, select **Change version**.
 4. Select **Update to** for the selected version, or use the action for rollback, repair, or the default.

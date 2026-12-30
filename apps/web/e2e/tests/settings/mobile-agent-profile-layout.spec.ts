@@ -134,8 +134,15 @@ test.describe("Agent settings profile layout on mobile", () => {
           return {
             summary: element.getBoundingClientRect().toJSON(),
             row: owner.getBoundingClientRect().toJSON(),
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+            scrollHeight: element.scrollHeight,
+            clientHeight: element.clientHeight,
           };
         });
+        // Clipped text overflows its box, so the summary must not truncate.
+        expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
+        expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.clientHeight);
         expect(geometry.summary.width).toBeGreaterThan(0);
         expect(geometry.summary.height).toBeGreaterThan(0);
         expect(geometry.summary.x).toBeGreaterThanOrEqual(geometry.row.x - 1);

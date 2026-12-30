@@ -1,6 +1,6 @@
 ---
 created: 2026-12-30
-status: completed
+status: in_progress
 requirements:
   - REQ-AGENTS-READINESS-OVERVIEW-001
   - REQ-AGENTS-READINESS-OVERVIEW-002
@@ -160,14 +160,14 @@ AC-AGENTS-READINESS-OVERVIEW-001.1 to .7 and 002.1 to .5. UI-02 covers 002.3,
 
 ## Work orders
 
-- [x] [Task 01: Group agents by readiness](task-01-settings-groups.md)
-- [x] [Task 02: Move secondary actions into menus](task-02-settings-menus.md)
-- [x] [Task 03: Simplify the first-run agent step](task-03-first-run.md)
-- [x] [Task 04: Move sign-in to the Start Task footer](task-04-start-task.md)
+- [ ] [Task 01: Group agents by readiness](task-01-settings-groups.md)
+- [ ] [Task 02: Move secondary actions into menus](task-02-settings-menus.md)
+- [ ] [Task 03: Simplify the first-run agent step](task-03-first-run.md)
+- [ ] [Task 04: Move sign-in to the Start Task footer](task-04-start-task.md)
 
 ## Verification results
 
-All four work orders are complete on `e2d84f654a0d21883f62eedc34e792f2a3c2d1ea` with the uncommitted package changes. Final checks:
+The four work orders were implemented on `e2d84f654a0d21883f62eedc34e792f2a3c2d1ea` with the uncommitted package changes. Their recorded results predate the coordinator review below, so the work orders stay `in_progress` until those results are refreshed. Results recorded before the review:
 
 - Final unit/component batch: 22 files, 276 tests passed (`tmp/task04-verify/48-final-vitest.log`).
 - `pnpm run typecheck`, `pnpm run i18n:check`, oxlint on changed web code and e2e sleep lint passed; `node scripts/validate-public-docs.mjs` validated 63 pages; `python3 scripts/list-docs.py validate` validated 543 decisions and 2570 specifications; `git diff --check` passed.

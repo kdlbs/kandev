@@ -2,7 +2,7 @@
 id: "01-settings-groups"
 specification_version: 1
 title: "Group agents by readiness"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -142,7 +142,7 @@ See the [complete preview](plan.md#ascii-ui-preview).
         "AC-AGENTS-READINESS-OVERVIEW-001.4"
       ],
       "setup": "Claude needs sign-in and its dialog is open",
-      "action": "Deliver an agent.available.updated broadcast with a ready result, then close the dialog",
+      "action": "Push the ready availability snapshot into the store, as the agent.available.updated broadcast does, then close the dialog; the broadcast path itself is covered by the install-flow readiness scenario",
       "expected": "The dialog keeps its state, Claude is under Ready, the move is announced and focus is on its expand control",
       "check": "agent-setup-readiness.spec.ts",
       "risk": "high",

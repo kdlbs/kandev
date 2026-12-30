@@ -31,17 +31,26 @@ export type TaskCreateDialogAgentHostSetupProps = {
   executorSourceNotice?: string | null;
 };
 
+function resolveSetup(availableAgent: AvailableAgent | undefined, check?: AgentSetupCheck) {
+  return check?.status === "checked" && check.setup ? check.setup : availableAgent?.host_setup;
+}
+
+/** A checked result that is neither ready nor sign-in-required could not be verified. */
+function isUnverified(check: AgentSetupCheck | undefined, setup: AvailableAgent["host_setup"]) {
+  return (
+    check?.status === "checked" && setup?.state !== "sign_in_required" && setup?.state !== "ready"
+  );
+}
+
 function setupPresentation(availableAgent: AvailableAgent | undefined, check?: AgentSetupCheck) {
   const visible = Boolean(availableAgent && shouldShowSetup(availableAgent, check));
-  const checking = visible && check?.status === "checking";
-  const checkFailed = visible && check?.status === "failed";
+  const setup = resolveSetup(availableAgent, check);
   const codex = availableAgent?.name === "codex-acp" || availableAgent?.name === "codex-app-server";
-  const setup =
-    check?.status === "checked" && check.setup ? check.setup : availableAgent?.host_setup;
   return {
     visible,
-    checking,
-    checkFailed,
+    checking: visible && check?.status === "checking",
+    checkFailed: visible && check?.status === "failed",
+    unverified: visible && isUnverified(check, setup),
     revision: codex ? setup?.runtime_revision : undefined,
   };
 }
@@ -98,16 +107,19 @@ function TaskHostSetupRow({
     >
       {presentation.visible && (
         <span className="text-xs text-muted-foreground" data-testid="task-agent-host-setup-message">
-          {t("agents:taskHostSetupNotSignedIn", { name: availableAgent.display_name })}
+          {presentation.unverified
+            ? t("agents:hostSetupUnverified")
+            : t("agents:taskHostSetupNotSignedIn", { name: availableAgent.display_name })}
         </span>
       )}
       <AgentSignInAction
         agentName={availableAgent.name}
         displayName={availableAgent.display_name}
         canManage={canManage}
-        showSignIn={presentation.visible && !presentation.checking}
+        showSignIn={presentation.visible && !presentation.checking && !presentation.unverified}
         checking={presentation.checking}
         checkFailed={presentation.checkFailed}
+        recheck={presentation.unverified}
         revision={presentation.revision}
         loginCommand={availableAgent.login_command}
         runtimeVariant={availableAgent.model_config.runtime_variant}

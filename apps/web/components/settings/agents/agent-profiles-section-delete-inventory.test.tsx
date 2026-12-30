@@ -494,7 +494,7 @@ describe("ProfileRow deletion failure and management controls", () => {
     for (const trigger of triggers) expect(trigger.textContent).toContain(RECEIVED_NAME);
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByTestId(`delete-profile-inline-${TARGET}`)),
+      expect(document.activeElement).toBe(screen.getByTestId(`profile-actions-menu-${TARGET}`)),
     );
   });
 

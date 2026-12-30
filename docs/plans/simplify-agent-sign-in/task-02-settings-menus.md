@@ -2,7 +2,7 @@
 id: "02-settings-menus"
 specification_version: 1
 title: "Move secondary actions into menus"
-status: done
+status: in_progress
 wave: 2
 depends_on:
   - "01-settings-groups"

@@ -22,6 +22,8 @@ export type AgentSignInActionProps = {
   showSignIn: boolean;
   checking: boolean;
   checkFailed: boolean;
+  /** Offers Check again for a host result that could not be verified, not only a failed check. */
+  recheck?: boolean;
   /** Runtime revision of native Codex, which signs in through its own dialog. */
   revision?: string;
   /** Provider error detail shown as the Sign in button's tooltip and description. */
@@ -124,6 +126,7 @@ function SignInDialogs({
           open={active === "antigravity"}
           onOpenChange={onOpenChange}
           onComplete={() => void onSignedIn()}
+          onCloseAutoFocus={onCloseAutoFocus}
         />
       )}
       {loginCommand && (
@@ -227,20 +230,23 @@ export function AgentSignInAction(props: AgentSignInActionProps) {
   return (
     <>
       <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1 empty:hidden">
-        {checking && (
-          <span
-            className="text-xs text-muted-foreground"
-            data-testid={`host-setup-checking-${agentName}`}
-          >
-            {t("agents:hostSetupChecking")}
-          </span>
-        )}
-        {checkFailed && (
-          <span className="text-xs text-amber-600 dark:text-amber-400">
-            {t("agents:hostSetupCheckFailed")}
-          </span>
-        )}
-        {checkFailed && props.onCheckSignIn && (
+        {/* Persistent so a check result inserted later is announced. */}
+        <span role="status" aria-live="polite" className="inline-flex items-center gap-1">
+          {checking && (
+            <span
+              className="text-xs text-muted-foreground"
+              data-testid={`host-setup-checking-${agentName}`}
+            >
+              {t("agents:hostSetupChecking")}
+            </span>
+          )}
+          {checkFailed && (
+            <span className="text-xs text-amber-600 dark:text-amber-400">
+              {t("agents:hostSetupCheckFailed")}
+            </span>
+          )}
+        </span>
+        {(checkFailed || props.recheck) && props.onCheckSignIn && (
           <Button
             type="button"
             variant="outline"

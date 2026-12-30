@@ -47,8 +47,9 @@ continues to own the evidence, checks and sign-in flow.
   shall keep its group and show progress. A failed check shall keep the last
   group, say that the check failed and offer **Check again**.
 - **AC-AGENTS-READINESS-OVERVIEW-001.4:** After a confirmed sign-in the agent
-  shall move to Ready without a page reload. An open sign-in surface shall stay
-  open and keep its state when the agent changes group. The change shall be
+  shall move to Ready without a page reload. While sign-in is in progress, an
+  open sign-in surface shall stay open and keep its state when the agent changes
+  group. The surface closes when its sign-in completes. The change shall be
   announced to assistive technology, and focus shall move to the same agent's
   next available control.
 - **AC-AGENTS-READINESS-OVERVIEW-001.5:** Users who cannot manage the Kandev

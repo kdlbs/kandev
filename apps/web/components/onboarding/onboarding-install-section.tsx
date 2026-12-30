@@ -165,8 +165,9 @@ export function OnboardingInstallSection({
 }) {
   const { t } = useTranslation();
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  // An active install opens the section by default only; the user's choice wins once made.
   const defaultOpen = !hasInstalledAgents || initiatedInstallActive;
-  const open = initiatedInstallActive || (userOpen ?? defaultOpen);
+  const open = userOpen ?? defaultOpen;
   return (
     <Collapsible open={open} onOpenChange={setUserOpen}>
       <CollapsibleTrigger asChild>
