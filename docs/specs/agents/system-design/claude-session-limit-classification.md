@@ -1,7 +1,7 @@
 ---
 status: draft
 system: agents
-updated: 2026-12-24
+updated: 2026-12-30
 requirements:
   - REQ-AGENTS-CLAUDE-SESSION-LIMIT-001
 ---
@@ -19,7 +19,7 @@ result into the existing localized quota recovery surface.
 
 | Requirement | Design sections |
 | --- | --- |
-| `REQ-AGENTS-CLAUDE-SESSION-LIMIT-001` | [Classification](#classification), [Reset clock](#reset-clock), [Consumer integration](#consumer-integration), [Quota recovery surface](#quota-recovery-surface), [Compatibility](#compatibility) |
+| `REQ-AGENTS-CLAUDE-SESSION-LIMIT-001` | [Classification](#classification), [Reset clock](#reset-clock), [Consumer integration](#consumer-integration), [Quota recovery surface](#quota-recovery-surface), [Usage-limit bar](#usage-limit-bar), [Compatibility](#compatibility) |
 
 ## Components and responsibilities
 
@@ -29,8 +29,8 @@ result into the existing localized quota recovery surface.
 - `internal/orchestrator` promotes a validated high-confidence Claude quota
   diagnostic to existing recovery-message metadata without changing its
   classification or transcript content.
-- `apps/web` renders the existing `ProviderQuotaRecovery` card from that typed
-  metadata.
+- `apps/web` renders the existing `ProviderQuotaRecovery` card for retained
+  failures and the usage-limit bar for settled ones from that typed metadata.
 - `internal/agent/runtime/dynamic.Engine` applies saved policies and shared credential circuits.
 
 ## Classification
@@ -157,6 +157,33 @@ the same settled action controls as generic recovery cards, preserving the
 session-aware recovery workflow, displayed-error stamp, and workspace
 restoration choices.
 
+### Usage-limit bar
+
+`SessionRecoveryCard` keeps ownership of the composer position, focus return and
+recovery state. For a `provider_quota_limited` model it renders
+`ProviderQuotaRecoveryBar` instead of the card header and body.
+`showsProviderQuotaBar` allows this while no authentication, storage, branch or
+workspace recovery applies and the choices are limited to resume, fresh start
+and read-only restore. Every other state renders the full card.
+
+`providerQuotaOutcome` turns the latest attempt into a title, a reason and
+whether resume can be repeated. Known guard reasons and typed causes have
+localized text. An error without either points to the technical details, because
+its message can contain raw backend text. A pending remote machine is not a
+failure, so it keeps the limit title. The shared guard text says that Kandev
+will retry its connection check. The bar uses its own text because that check
+does not resume the session.
+
+The bar uses the same `useRecoveryChoices` result as the card. Its Resume and
+Start fresh session actions therefore keep the displayed-error stamp and
+workspace choices. **Use another agent** lists profiles through the shared
+`HandoffProfileMenuItems` and opens `NewSessionDialog` with the handoff preset.
+It adds no backend action.
+
+`providerQuotaReset` derives the unknown, upcoming or passed state from
+`reset_at` and the current time. The bar refreshes that time every 30 seconds.
+It never resumes the session.
+
 ## Compatibility
 
 | Input boundary | Behavior | Unsupported-shape fallback |
@@ -179,8 +206,8 @@ Existing lifecycle logs expose the semantic code, confidence, rule ID, and recov
 The new rule ID distinguishes this notice without adding metric labels or logging raw diagnostics.
 Classifier, fixed-clock parser, ACP projection, orchestrator, and dynamic-engine regressions cover the contract.
 An existing action-message component regression verifies the typed Claude
-metadata renders through the localized quota card; no new browser flow is
-introduced.
+metadata renders through the localized quota card. Desktop and phone browser
+tests cover the usage-limit bar, the handoff dialog and a failed resume.
 
 ## Related decisions and contracts
 

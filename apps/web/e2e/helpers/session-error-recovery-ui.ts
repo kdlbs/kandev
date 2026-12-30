@@ -439,7 +439,12 @@ export function uniformRecoveryCases() {
           0,
         );
       }
-      await card.getByText("Technical details", { exact: true }).click();
+      if (scenario.kind === "provider_quota_limited") {
+        await card.getByRole("button", { name: "More actions" }).click();
+        await testPage.getByRole("menuitem", { name: "Technical details" }).click();
+      } else {
+        await card.getByText("Technical details", { exact: true }).click();
+      }
       await expect(card.locator("pre")).toContainText("Connection refused");
       await expect(card).not.toContainText("synthetic-private-value");
       await assertNoDocumentHorizontalOverflow(testPage, scenario.name);
@@ -607,7 +612,7 @@ async function setDraftSessionError(
 
 type SessionRecoveryGuardReason = "executor_plugin_unavailable" | "remote_recovery_failed";
 
-async function refuseRecoveryWithGuard(
+export async function refuseRecoveryWithGuard(
   page: Page,
   sessionId: string,
   reasons: (SessionRecoveryGuardReason | undefined)[],
