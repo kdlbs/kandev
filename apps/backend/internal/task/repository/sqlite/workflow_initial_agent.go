@@ -68,8 +68,10 @@ func (r *Repository) recordWorkflowInitialAgentTx(ctx context.Context, tx *sqlx.
 	if session.IsAdHoc() {
 		return nil
 	}
+	// A malformed snapshot cannot identify a family; record it as empty so a
+	// later agent cannot claim the first run.
 	if err := unmarshalSessionJSON(profileSnapshot, &session.AgentProfileSnapshot, "agent profile snapshot"); err != nil {
-		return err
+		session.AgentProfileSnapshot = nil
 	}
 	family, _ := session.AgentProfileSnapshot["agent_name"].(string)
 	// A routed session's snapshot describes the candidate that Dynamic picked.
