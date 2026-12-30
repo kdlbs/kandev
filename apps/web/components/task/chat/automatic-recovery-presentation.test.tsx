@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { StateProvider } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
 import type { SessionRecoveryOwner } from "@/lib/session-recovery-presentation";
@@ -8,6 +8,11 @@ import { useAutomaticRecoveryChatOwner } from "@/hooks/domains/session/use-autom
 import { SessionRecoveryFeedback } from "../ensure-session-error";
 import { TaskLaunchErrorProvider } from "../task-launch-error-context";
 import { SessionRecoveryCard } from "./session-recovery-card";
+import {
+  openRecoveryNoticeMenu,
+  openRecoveryTechnicalDetails,
+  isRecoveryActionDisabled,
+} from "./recovery-notice.test-helpers";
 
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 afterEach(cleanup);
@@ -84,7 +89,7 @@ it("automatic recovery without bootstrap metadata has one active owner and both 
   show();
   expect(screen.getAllByTestId(RECOVERY_CARD)).toHaveLength(1);
   expect(screen.queryByTestId("session-recovery-error")).toBeNull();
-  fireEvent.click(screen.getByText("Technical details", { exact: true }));
+  openRecoveryTechnicalDetails();
   const details = screen.getByTestId(RECOVERY_CARD).textContent;
   expect(details).toContain("Resume transport failed");
   expect(details).toContain("Workspace transport failed");
@@ -100,7 +105,8 @@ it("keeps unmatched automatic failures in the outer fallback", () => {
 it("disables both recovery actions during the owned automatic attempt", () => {
   show({ ...recovery, resumptionState: "resuming", recoveryFailure: null, error: null });
   expect(screen.getByTestId("recovery-resume-button")).toHaveProperty("disabled", true);
-  expect(screen.getByTestId("recovery-fresh-button")).toHaveProperty("disabled", true);
+  openRecoveryNoticeMenu();
+  expect(isRecoveryActionDisabled(screen.getByTestId("recovery-fresh-button"))).toBe(true);
 });
 
 it("retains workspace-only success as a notice in the stopped-agent card", () => {

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ActiveSessionRecovery } from "@/lib/active-session-recovery";
 import { recoveryCopy } from "./session-recovery-model";
-import { storageRecoveryDetailFields } from "./session-storage-recovery";
+import {
+  storageRecoveryDetailFields,
+  storageRecoveryDetailsNote,
+} from "./session-storage-recovery";
 import { storageCauseFromError } from "@/lib/session-delivery-storage";
 import { formatSessionErrorDetails } from "@/lib/session-error-details";
 
@@ -31,10 +34,10 @@ describe("storage recovery copy", () => {
       }),
       t,
     );
-    expect(copy.title).toBe("task:storageRecoveryDiskTitle");
-    expect(copy.summary).toContain("task:storageRecoveryDiskBodyLocal");
-    expect(copy.summary).toContain("task:storageRecoveryAtFailure");
-    expect(copy.summary).toContain("task:storageRecoveryReported");
+    expect(copy.title).toBe("chat:recoveryStorageNotEnoughSpaceTitle");
+    expect(copy.summary).toContain("chat:recoveryStorageFreeNeeded");
+    expect(copy.summary).toContain("chat:recoveryStorageFreeLocal");
+    expect(copy.summary).not.toContain("task:storageRecoveryReported");
     expect(copy.showSummary).toBe(true);
   });
 
@@ -47,9 +50,10 @@ describe("storage recovery copy", () => {
       }),
       t,
     );
-    expect(copy.summary).toContain("task:storageRecoveryFilesystemBodyRemote");
+    expect(copy.title).toBe("chat:recoveryStorageNotEnoughSpaceTitle");
+    expect(copy.summary).toContain("chat:recoveryStorageFreeRemote");
     expect(copy.summary).toContain("sprites");
-    expect(copy.summary).not.toContain("task:storageRecoveryFilesystemBodyLocal");
+    expect(copy.summary).not.toContain("chat:recoveryStorageFreeLocal");
   });
 
   it("distinguishes quota, full filesystem, and low byte capacity", () => {
@@ -63,10 +67,18 @@ describe("storage recovery copy", () => {
       model({ reason: "filesystem_full", location: "local_runtime" }),
       t,
     );
-    expect(filesystem.title).toBe("task:storageRecoveryFilesystemTitle");
-    expect(filesystem.summary).toContain("task:storageRecoveryFilesystemBodyLocal");
+    expect(filesystem.title).toBe("chat:recoveryStorageNotEnoughSpaceTitle");
+    expect(filesystem.summary).toContain("chat:recoveryStorageFreeLocal");
+    expect(
+      storageRecoveryDetailsNote(
+        storageCauseFromError(model({ reason: "filesystem_full" }).error),
+        t,
+      ),
+    ).toBe("chat:recoveryStorageFilesystemInodes");
   });
+});
 
+describe("storage recovery details", () => {
   it("copies validated storage fields into the shared details formatter", () => {
     const cause = storageCauseFromError(
       model({
@@ -86,12 +98,17 @@ describe("storage recovery copy", () => {
         "task:storageDetailRequired": "Required at failure",
         "task:storageDetailObservedAt": "Storage observed",
         "task:storageDetailExecutor": "Executor",
+        "chat:recoveryStorageReported": "Reported",
       })[key] ?? key) as never;
-    const text = formatSessionErrorDetails("", storageRecoveryDetailFields(cause, detailT));
+    const text = formatSessionErrorDetails(
+      "",
+      storageRecoveryDetailFields(cause, detailT, "2026-10-27T10:05:00Z"),
+    );
     expect(text).toContain("Storage cause: Filesystem quota exhausted");
     expect(text).toContain("Available at failure: 1.0 KB");
     expect(text).toContain("Required at failure: 2.0 KB");
     expect(text).toContain("Executor: worktree");
+    expect(text).toContain("Reported:");
     expect(text).not.toContain("undefined");
   });
 
@@ -112,6 +129,6 @@ describe("storage recovery copy", () => {
       { sessionId: "session", kind: "generic", summary: "Agent stopped" },
       t,
     );
-    expect(copy.title).toBe("task:sessionRecoveryFailed");
+    expect(copy.title).toBe("chat:recoveryStoppedTitle");
   });
 });

@@ -253,8 +253,8 @@ remain in history without duplicating active controls. Show repository position,
 localized phase, last update, and retained-copy guidance. No percentage, ETA,
 new cancel button, or unconditional retry appears.
 
-Desktop uses the existing inline card and dialog confirmation. Phone uses its
-focused full-width card and inset confirmation drawer. Reuse existing tokens,
+The card uses the [recovery notice](../../agents/system-design/recovery-notices.md)
+layout. Desktop confirms in a dialog and phone in an inset drawer. Reuse existing tokens,
 one scroll owner, 44-pixel targets, keyboard focus return, and safe-area spacing.
 Announce phase changes through a polite status region; do not announce heartbeat
 updates. Preserve expansion state across progress changes within an operation.

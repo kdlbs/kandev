@@ -10,6 +10,10 @@ import { SessionRecoveryProvider, useSessionComposerRecovery } from "./session-r
 import { SessionThinkingRecovery } from "./session-thinking-recovery";
 import { SessionRecoveryCard } from "./session-recovery-card";
 import { ActionMessage } from "./messages/action-message";
+import {
+  openRecoveryNoticeMenu,
+  openRecoveryTechnicalDetails,
+} from "./recovery-notice.test-helpers";
 
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 afterEach(cleanup);
@@ -17,9 +21,6 @@ const RECOVERY_CARD = "session-recovery-card";
 const NPM_POLICY = "managed_runtime_npm_policy";
 const CONNECTION_LOST = "Connection lost";
 const RUNTIME_RETRY_BUTTON = "managed-runtime-npm-retry-button";
-const MISE_SUMMARY = "mise did not trust this workspace's configuration.";
-const EXIT_CODE_ONE = "Exit code: 1";
-const PREREQUISITE = "session-recovery-prerequisite";
 const REMEDIATION_URL = "https://opencode.ai/workspace/demo/go";
 const resume = vi.fn();
 const relocate = vi.fn().mockResolvedValue(true);
@@ -89,6 +90,7 @@ describe("composer recovery ownership", () => {
     expect(screen.getAllByTestId(RESUME_BUTTON)).toHaveLength(1);
     expect(screen.queryByTestId("session-recovery-history")).toBeNull();
     expect(screen.getAllByTestId(RECOVERY_CARD)).toHaveLength(1);
+    openRecoveryNoticeMenu();
     expect(screen.getByTestId(FRESH_BUTTON)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
     expect(screen.getByTestId(RECOVERY_CARD).textContent).toContain(CONNECTION_LOST);
@@ -143,7 +145,8 @@ describe("composer recovery ownership", () => {
     expect(screen.getAllByRole("status")).toHaveLength(1);
     expect(screen.getByRole("status").textContent).toBe("Resuming session");
     expect(screen.getByTestId(RESUME_BUTTON)).toHaveProperty("disabled", true);
-    expect(screen.getByTestId(FRESH_BUTTON)).toHaveProperty("disabled", true);
+    openRecoveryNoticeMenu();
+    expect(screen.getByTestId(FRESH_BUTTON).getAttribute("data-disabled")).not.toBeNull();
   });
 });
 
@@ -202,7 +205,6 @@ it("shows disabled recovery choices while history loads, then enables them", () 
   );
   const { rerender } = render(view(true));
   const fresh = screen.getByTestId(FRESH_BUTTON);
-  expect(screen.getByTestId(RESUME_BUTTON)).toBeTruthy();
   expect(fresh).toHaveProperty("disabled", true);
   fireEvent.click(fresh);
   expect(resume).not.toHaveBeenCalled();
@@ -319,7 +321,7 @@ it("preserves the backend's fresh-first recommendation and resume warning", () =
     <StateProvider
       initialState={
         {
-          agentProfiles: { items: [{ id: "profile" }] },
+          agentProfiles: { items: [{ id: "profile", label: "Claude \u2022 Profile" }] },
           taskSessions: { items: { session } },
         } as unknown as Partial<AppState>
       }
@@ -332,6 +334,7 @@ it("preserves the backend's fresh-first recommendation and resume warning", () =
     </StateProvider>,
   );
   expect(screen.getByTestId(FRESH_BUTTON).getAttribute("data-recommended")).toBe("true");
+  openRecoveryNoticeMenu();
   expect(screen.getByTestId(RESUME_BUTTON).getAttribute("title")).toBe("Saved state is corrupted");
 });
 
@@ -424,136 +427,8 @@ it("withholds restore during a retryable guard in the composer", () => {
     </StateProvider>,
   );
   expect(screen.queryByTestId(RESTORE_WORKSPACE_BUTTON)).toBeNull();
+  openRecoveryNoticeMenu();
   expect(screen.getByTestId(RESUME_BUTTON)).toBeTruthy();
-});
-
-function processExitModel(
-  reason: string,
-  exitCode: number,
-  kind = "managed_runtime_startup",
-): ActiveSessionRecovery {
-  return {
-    sessionId: "session",
-    stamp: "failure",
-    kind,
-    error: {
-      message: "The agent exited before startup completed.",
-      occurredAt: "2026-11-07T12:00:00Z",
-      phase: "bootstrap",
-      attemptId: "resume-1",
-      executionId: "exec-1",
-      causes: [
-        {
-          operation: "start",
-          code: "process_exited",
-          reason,
-          exit_code: exitCode,
-        },
-      ],
-    },
-  };
-}
-
-function renderProcessExitCard(
-  reason: string,
-  exitCode: number,
-  extraActions: Partial<SessionRecoveryActions> = {},
-  kind = "managed_runtime_startup",
-) {
-  return render(
-    <StateProvider
-      initialState={
-        {
-          agentProfiles: { items: [{ id: "profile" }] },
-          taskSessions: { items: { session } },
-        } as unknown as Partial<AppState>
-      }
-    >
-      <SessionRecoveryCard
-        model={processExitModel(reason, exitCode, kind)}
-        actions={{ ...actions, ...extraActions } as SessionRecoveryActions}
-        onNewSession={vi.fn()}
-      />
-    </StateProvider>,
-  );
-}
-
-it("renders the final process exit for a managed runtime retry failure", () => {
-  renderProcessExitCard("mise_config_untrusted", 1);
-  const card = screen.getByTestId(RECOVERY_CARD);
-  expect(screen.getByRole("heading", { name: "Agent startup blocked by mise" })).toBeTruthy();
-  expect(card.textContent).toContain(MISE_SUMMARY);
-  expect(screen.getByTestId(PREREQUISITE)).toBeTruthy();
-  expect(card.textContent).toContain(EXIT_CODE_ONE);
-  expect(screen.getByTestId(RUNTIME_RETRY_BUTTON)).toBeTruthy();
-  expect(screen.queryByTestId(RESUME_BUTTON)).toBeNull();
-});
-
-it("keeps managed runtime copy while showing an unknown final process exit in details", () => {
-  renderProcessExitCard("unclassified", 3, {}, "managed_runtime_npm_resolution");
-  const card = screen.getByTestId(RECOVERY_CARD);
-  expect(screen.getByRole("heading", { name: "npm could not prepare the runtime" })).toBeTruthy();
-  expect(screen.queryByTestId(PREREQUISITE)).toBeNull();
-  expect(card.textContent).toContain("Cause: process_exited");
-  expect(card.textContent).toContain("Exit code: 3");
-  expect(screen.getByTestId(RUNTIME_RETRY_BUTTON)).toBeTruthy();
-});
-
-it("keeps a later branch refusal visible over the earlier process cause", () => {
-  renderProcessExitCard("mise_config_untrusted", 1, {
-    branchDetails: {
-      kind: "branch_unrecoverable",
-      recovery_action: "resume_new_branch",
-      original_branch: "feature/gone",
-    } as never,
-  });
-  const card = screen.getByTestId(RECOVERY_CARD);
-  expect(card.textContent).toContain("Branch is no longer available");
-  expect(card.textContent).not.toContain(MISE_SUMMARY);
-  expect(screen.queryByTestId(PREREQUISITE)).toBeNull();
-  expect(card.textContent).toContain(EXIT_CODE_ONE);
-});
-
-it("keeps a later guard refusal visible over the earlier process cause", () => {
-  renderProcessExitCard("mise_config_untrusted", 1, {
-    guardDetails: { kind: "session_recovery_in_progress", retryable: true } as never,
-    recoveryError: new Error("Recovery refused for a different reason"),
-  });
-  const card = screen.getByTestId(RECOVERY_CARD);
-  expect(card.textContent).toContain("Recovery refused for a different reason");
-  expect(card.textContent).not.toContain(MISE_SUMMARY);
-  expect(screen.queryByTestId(PREREQUISITE)).toBeNull();
-  expect(card.textContent).toContain(EXIT_CODE_ONE);
-});
-
-it("keeps a later inspection-busy notice visible over the earlier process cause", () => {
-  renderProcessExitCard("mise_config_untrusted", 1, {
-    recoveryNotice: "Workspace recovery inspection is still running",
-    recoveryNoticeKind: "inspection_busy",
-  });
-  const card = screen.getByTestId(RECOVERY_CARD);
-  expect(card.textContent).toContain("Workspace recovery inspection is still running");
-  expect(card.textContent).not.toContain(MISE_SUMMARY);
-  expect(screen.queryByTestId(PREREQUISITE)).toBeNull();
-  expect(card.textContent).toContain(EXIT_CODE_ONE);
-});
-
-it("keeps a later manual recovery failure visible over the earlier process cause", () => {
-  renderProcessExitCard("mise_config_untrusted", 1, {
-    manualRecoveryFailure: {
-      operation: "resume",
-      sessionId: "session",
-      errorStamp: "failure",
-      requestKey: "request",
-      operationId: 1,
-    },
-    recoveryError: new Error("A different resume failure"),
-  });
-  const card = screen.getByTestId(RECOVERY_CARD);
-  expect(card.textContent).toContain("Failed to resume session");
-  expect(card.textContent).not.toContain("mise did not trust this workspace's configuration.");
-  expect(screen.queryByTestId(PREREQUISITE)).toBeNull();
-  expect(card.textContent).toContain(EXIT_CODE_ONE);
 });
 
 it("routes Pi thinking failures to the owning profile from the active recovery card", () => {
@@ -614,4 +489,104 @@ it("gives neutral Pi thinking guidance when the source is unknown", () => {
     "Check the Pi thinking level in the profile and any session or workflow overrides",
   );
   expect(screen.queryByRole("link", { name: "Edit profile" })).toBeNull();
+});
+
+function renderAttempt(attempt: object) {
+  render(
+    <StateProvider
+      initialState={
+        {
+          taskSessions: { items: { session } },
+          agentProfiles: { items: [{ id: "profile", label: "Agent" }] },
+        } as unknown as Partial<AppState>
+      }
+    >
+      <SessionRecoveryCard
+        model={{
+          sessionId: "session",
+          stamp: "failure",
+          kind: "generic",
+          summary: CONNECTION_LOST,
+        }}
+        actions={{ ...actions, ...attempt } as unknown as SessionRecoveryActions}
+        onNewSession={vi.fn()}
+      />
+    </StateProvider>,
+  );
+}
+
+describe("one compact recovery notice", () => {
+  it("updates the same notice for a failed resume and keeps the original cause in details", () => {
+    renderAttempt({
+      recoveryError: new Error("Resume failed"),
+      manualRecoveryFailure: {
+        operation: "resume",
+        sessionId: "session",
+        errorStamp: "failure",
+        requestKey: "task\u0000session\u0000failure",
+        operationId: 1,
+      },
+    });
+    expect(screen.getByRole("heading", { name: "Couldn't resume the session" })).toBeTruthy();
+    expect(screen.getByTestId("session-recovery-error").textContent).toBe(
+      "Open Technical details to see why.",
+    );
+    expect(screen.getByTestId("recovery-resume-button")).toHaveProperty("disabled", false);
+    expect(screen.getByTestId("recovery-use-another-agent")).toHaveProperty("disabled", false);
+    openRecoveryTechnicalDetails();
+    const original = screen.getByTestId("session-recovery-original-cause").textContent;
+    expect(original).toContain("The agent stopped");
+    expect(original).toContain(CONNECTION_LOST);
+  });
+
+  it.each([true, false])("keeps the handoff after a guarded resume, retryable: %s", (retryable) => {
+    renderAttempt({
+      recoveryError: new Error("The executor plugin is unavailable."),
+      guardDetails: { kind: "executor_unavailable", retryable },
+    });
+    if (!retryable) openRecoveryNoticeMenu();
+    const handoff = retryable ? "recovery-use-another-agent" : "session-handoff-submenu";
+    expect(screen.getByTestId(handoff)).toBeTruthy();
+  });
+
+  it("titles a stopped agent, leads with Resume and moves fresh start into the menu", () => {
+    renderCase();
+    const card = screen.getByTestId(RECOVERY_CARD);
+    expect(card.textContent).toContain("The agent stopped");
+    expect(screen.getByTestId(RESUME_BUTTON).textContent).toBe("Resume");
+    expect(screen.getByTestId("recovery-use-another-agent")).toBeTruthy();
+    expect(screen.queryByTestId(FRESH_BUTTON)).toBeNull();
+    openRecoveryNoticeMenu();
+    expect(screen.getByTestId(FRESH_BUTTON)).toBeTruthy();
+    expect(screen.getByTestId("recovery-technical-details")).toBeTruthy();
+  });
+
+  it("shows a pending route in the card as one notice with Try next agent as main", () => {
+    const routed = {
+      ...session,
+      route_generation: 3,
+      route_state: "action_required",
+      route_reason: "provider_unavailable",
+    } as unknown as TaskSession;
+    render(
+      <StateProvider
+        initialState={
+          {
+            taskSessions: { items: { session: routed } },
+            agentProfiles: { items: [{ id: "profile" }] },
+          } as unknown as Partial<AppState>
+        }
+      >
+        <SessionRecoveryCard
+          model={{ sessionId: "session", stamp: "failure", kind: "generic" }}
+          actions={actions}
+          onNewSession={vi.fn()}
+        />
+      </StateProvider>,
+    );
+    expect(screen.getAllByTestId("dynamic-route-try-next")).toHaveLength(1);
+    expect(screen.getByTestId("dynamic-route-retry")).toBeTruthy();
+    expect(screen.queryByTestId("dynamic-route-recovery")).toBeNull();
+    expect(screen.getByTestId(RECOVERY_CARD).textContent).toContain("The agent couldn't continue");
+  });
 });

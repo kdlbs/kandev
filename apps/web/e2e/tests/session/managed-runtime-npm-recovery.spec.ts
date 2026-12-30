@@ -3,6 +3,7 @@ import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
+import { openRecoveryTechnicalDetails } from "../../helpers/recovery-notice";
 
 async function seedManagedRuntimeFailure(
   apiClient: ApiClient,
@@ -72,7 +73,7 @@ test("renders managed npm recovery with one retry action", async ({
     "Kandev refreshed package data and retried the same runtime once.",
   );
   await expect(recovery).not.toContainText("ACP");
-  await expect(recovery.locator("details")).not.toHaveAttribute("open");
+  await expect(recovery.locator("details")).toHaveCount(0);
   await expect(recovery.getByTestId("managed-runtime-npm-retry-button")).toHaveCount(1);
   await expect(recovery.getByTestId("managed-runtime-npm-retry-button")).toHaveCount(1);
 
@@ -81,7 +82,7 @@ test("renders managed npm recovery with one retry action", async ({
     path: testInfo.outputPath("managed-runtime-npm-recovery-desktop.png"),
     fullPage: true,
   });
-  await recovery.getByText("Technical details", { exact: true }).click();
+  await openRecoveryTechnicalDetails(testPage, recovery);
   await expect(recovery.locator("pre")).toBeVisible();
   await expect(recovery.locator("pre")).toContainText("ETARGET");
 
@@ -107,15 +108,18 @@ test("explains release-age policy failures with one retry action", async ({
   await expect(
     recovery.getByRole("heading", { name: "npm blocked this runtime version" }),
   ).toBeVisible();
-  await expect(recovery).toContainText(
-    "Check npm's min-release-age or before setting. Wait until this version is eligible or select an older version, then retry.",
-  );
+  await expect(recovery).toContainText("Wait until it is old enough, or select an older version.");
+  await expect(recovery).not.toContainText("min-release-age");
   await expect(recovery).not.toContainText("refreshed package data");
-  await expect(recovery.locator("details")).not.toHaveAttribute("open");
-  await expect(recovery.getByRole("button")).toHaveCount(1);
-  await expect(recovery.getByTestId("managed-runtime-npm-retry-button")).toBeVisible();
+  await expect(recovery.locator("details")).toHaveCount(0);
+  await expect(recovery.getByTestId("managed-runtime-npm-retry-button")).toHaveCount(1);
+  await expect(recovery.getByRole("button", { name: "More actions" })).toHaveCount(1);
+  await expect(recovery.getByRole("button")).toHaveCount(2);
   await prCapture.screenshot("managed-runtime-npm-release-age-policy-desktop", {
     caption: "The recovery card explains an npm release-age policy block",
     fullPage: true,
   });
+  await openRecoveryTechnicalDetails(testPage, recovery);
+  await expect(recovery).toContainText("Check npm's min-release-age or before setting.");
+  await expect(recovery.locator("pre")).toContainText("Minimum release age policy applies.");
 });

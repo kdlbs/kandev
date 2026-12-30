@@ -3,6 +3,7 @@ import { routeSessionOpenInspectionContention } from "../../helpers/session-open
 import { waitForRestorableSessionWorkspace, waitForSessionState } from "../../helpers/session";
 import { readSessionRuntimeIdentity } from "../../helpers/session-resume-prompt-queue";
 import { SessionPage } from "../../pages/session-page";
+import { expectRecoveryNoticeActionAbsent } from "../../helpers/recovery-notice";
 
 test.describe("session open inspection contention", () => {
   test("keeps the task recoverable and resumes the retained conversation after retry", async ({
@@ -84,9 +85,9 @@ test.describe("session open inspection contention", () => {
     expect((await apiClient.getTaskSession(sessionId)).session.state).toBe("CANCELLED");
     expect(await apiClient.getQueueSessionIdentity(task.id, sessionId)).toEqual(identityBefore);
     await expect(session.recoveryResumeButton()).toBeVisible();
-    await expect(testPage.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
-    await expect(testPage.getByTestId("recovery-fresh-button")).toHaveCount(0);
-    await expect(testPage.getByTestId("recovery-new-branch-button")).toHaveCount(0);
+    await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-restore-workspace-button");
+    await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-fresh-button");
+    await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-new-branch-button");
     await expect(session.recoveryError()).toHaveCount(0);
 
     proxy.allowResumeRetries();

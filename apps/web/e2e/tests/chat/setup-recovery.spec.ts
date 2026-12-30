@@ -16,6 +16,7 @@ import {
 import { waitForSessionDone, waitForWorkspacePath } from "../../helpers/session";
 
 import { openQuickChatSetup, selectAgentIfNeeded } from "./quick-chat-helpers";
+import { checkRecoveryNoticeAction } from "../../helpers/recovery-notice";
 
 test.describe("Setup recovery UX (desktop)", () => {
   test("shows authentication warning with amber styling and recovery actions", async ({
@@ -328,10 +329,11 @@ test.describe("Setup recovery UX (desktop)", () => {
         "Environment setup failed before the agent started. Retry setup to provision a new sandbox.",
       );
       await expect(recoveryCard).not.toContainText("restore the workspace in read-only mode");
-      await expect(recoveryCard.getByTestId("recovery-fresh-button")).toContainText("Retry setup");
-      await expect(recoveryCard.getByTestId("recovery-fresh-button")).not.toHaveAttribute(
-        "title",
-        /Starting fresh uses the same workspace/,
+      await checkRecoveryNoticeAction(testPage, recoveryCard, "recovery-fresh-button", (action) =>
+        expect(action).toContainText("Retry setup"),
+      );
+      await checkRecoveryNoticeAction(testPage, recoveryCard, "recovery-fresh-button", (action) =>
+        expect(action).not.toHaveAttribute("title", /Starting fresh uses the same workspace/),
       );
       await expect(testPage.getByTestId("session-recovery-history")).toHaveCount(0);
       await expect(testPage.getByText(/Saved messages haven't been checked/i)).toHaveCount(0);

@@ -5,6 +5,7 @@ import {
   createCopilotPluginStartupFailureFixture,
 } from "../../helpers/copilot-plugin-startup-failure";
 import { SessionPage } from "../../pages/session-page";
+import { openRecoveryTechnicalDetails, recoveryNoticeAction } from "../../helpers/recovery-notice";
 
 test("keeps Copilot plugin startup recovery touch-safe after reload on phone", async ({
   testPage,
@@ -38,16 +39,16 @@ test("keeps Copilot plugin startup recovery touch-safe after reload on phone", a
     await expect(recovery).toContainText("the plugin inventory could not be verified");
     await expect(recovery).toContainText(`Runtime: ${failure.runtimeVersion}`);
     await expect(recovery).toContainText("Review plugin state or profile selections, then retry.");
-    const freshStart = recovery.getByTestId("recovery-fresh-button");
+    const freshStart = await recoveryNoticeAction(testPage, recovery, "recovery-fresh-button");
     await expect(freshStart).toBeVisible();
     await expect(freshStart).toBeInViewport();
     const freshStartBox = await freshStart.boundingBox();
     expect(freshStartBox).not.toBeNull();
     expect(freshStartBox!.height).toBeGreaterThanOrEqual(44);
 
-    const details = recovery.locator("details").first();
-    await details.locator("summary").tap();
-    await expect(details).toContainText(failure.runtimeVersion);
+    await expect(recovery.locator("details")).toHaveCount(0);
+    await openRecoveryTechnicalDetails(testPage, recovery);
+    await expect(recovery.locator("details").first()).toContainText(failure.runtimeVersion);
     for (const sentinel of copilotPluginStartupFailurePrivacySentinels) {
       await expect(recovery).not.toContainText(sentinel);
     }
@@ -59,7 +60,11 @@ test("keeps Copilot plugin startup recovery touch-safe after reload on phone", a
     await expect(reloaded).toContainText("the plugin inventory could not be verified");
     await expect(reloaded).toContainText(`Runtime: ${failure.runtimeVersion}`);
     await expect(reloaded).toContainText("Review plugin state or profile selections, then retry.");
-    const reloadedFreshStart = reloaded.getByTestId("recovery-fresh-button");
+    const reloadedFreshStart = await recoveryNoticeAction(
+      testPage,
+      reloaded,
+      "recovery-fresh-button",
+    );
     const reloadedBox = await reloadedFreshStart.boundingBox();
     expect(reloadedBox).not.toBeNull();
     expect(reloadedBox!.height).toBeGreaterThanOrEqual(44);

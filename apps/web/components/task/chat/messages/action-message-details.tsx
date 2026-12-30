@@ -120,7 +120,7 @@ export function ActionMessageDetails({
   );
 }
 
-function providerErrorDetails(
+export function providerErrorDetails(
   providerError: ActionMeta["provider_error"],
   translate: ReturnType<typeof useTranslation>["t"],
 ): SessionErrorDetailsField[] {

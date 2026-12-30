@@ -11,6 +11,7 @@ import {
   assertRestartSubmissionBlocked,
   routeRestartContinuationGuidance,
 } from "./session-tab-restart-helpers";
+import { checkRecoveryNoticeAction, recoveryNoticeAction } from "../../helpers/recovery-notice";
 
 // @covers AC-TASKS-SESSION-TAB-RESTART-001.6
 test("mobile: blocks Send during restart and preserves an editable draft", async ({
@@ -184,7 +185,11 @@ test("mobile: keeps typed continuation guidance after Restart closes its menus",
   await expect(sheet).not.toBeVisible();
 
   const card = testPage.getByTestId("session-recovery-card");
-  const continuation = card.getByTestId("recovery-continue-from-history-button");
+  const continuation = await recoveryNoticeAction(
+    testPage,
+    card,
+    "recovery-continue-from-history-button",
+  );
   await expect(continuation).toBeVisible();
   const buttonBox = await continuation.boundingBox();
   expect(buttonBox?.height).toBeGreaterThanOrEqual(44);
@@ -200,11 +205,19 @@ test("mobile: keeps typed continuation guidance after Restart closes its menus",
     .catch((error: unknown) => error);
   await continuation.tap();
   expect(await retry).toBeInstanceOf(Error);
-  await expect(continuation).toBeVisible();
-  await expect(continuation).toBeEnabled();
   const failure = card.getByTestId("session-recovery-error");
   await expect(failure).toBeVisible();
-  await expect(failure).toHaveText("Failed to resume session");
+  await expect(failure).toHaveText("Open Technical details to see why.");
+  await expect(card.getByRole("heading", { name: "Couldn't resume the session" })).toBeVisible();
+  await checkRecoveryNoticeAction(
+    testPage,
+    card,
+    "recovery-continue-from-history-button",
+    async (action) => {
+      await expect(action).toBeVisible();
+      await expect(action).toBeEnabled();
+    },
+  );
   expect(routed?.requests.filter((request) => request.action === "session.recover")).toHaveLength(
     1,
   );

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
+import { openRecoveryTechnicalDetails } from "../../helpers/recovery-notice";
 import {
   createMockRemoteProfile,
   getSetupSnapshot,
@@ -88,7 +89,10 @@ test.describe("Environment setup launch", () => {
       await failure.getByTestId("environment-setup-open-run-task").click();
       await expect(testPage).toHaveURL(new RegExp(`/t/${taskId}`));
       const chat = testPage.getByTestId("session-chat");
-      await expect(chat).toContainText("missing-branch", { timeout: 30_000 });
+      const recoveryCard = chat.getByTestId("session-recovery-card");
+      await expect(recoveryCard).toBeVisible({ timeout: 30_000 });
+      await openRecoveryTechnicalDetails(testPage, recoveryCard);
+      await expect(chat).toContainText("missing-branch");
       await expect(chat.getByText(EMPTY_CHAT)).toHaveCount(0);
       await expect(testPage.getByTestId("setup-recovery-open-profile")).toBeVisible();
       await expect(chat.getByRole("button", { name: "Retry setup" })).toHaveCount(0);

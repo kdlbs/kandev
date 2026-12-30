@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TaskSession } from "@/lib/types/http";
 import { StateProvider } from "@/components/state-provider";
@@ -41,6 +41,7 @@ describe("PreviewRecoveryRegion route controls", () => {
   it("offers the route controls on the Plan tab, which replaces the chat", () => {
     renderRegion("plan", session);
     expect(screen.getByTestId("dynamic-route-retry")).toBeTruthy();
+    fireEvent.pointerDown(screen.getByTestId("dynamic-route-more-actions"), { button: 0 });
     expect(screen.getByTestId("dynamic-route-stop")).toBeTruthy();
   });
 

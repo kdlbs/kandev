@@ -10,6 +10,10 @@ import type { ApiClient } from "../../helpers/api-client";
 import { waitForSessionDone } from "../../helpers/session";
 import { readTranscriptScrollState, setTranscriptScrollTop } from "../../helpers/transcript-scroll";
 import { SessionPage } from "../../pages/session-page";
+import {
+  checkRecoveryNoticeAction,
+  openRecoveryTechnicalDetails,
+} from "../../helpers/recovery-notice";
 
 type LaunchError = {
   scope?: "session" | "task";
@@ -491,13 +495,12 @@ test.describe("task launch failure recovery", () => {
     const recoveryCard = session.activeChat().getByTestId("session-recovery-card");
     await expect(recoveryCard).toBeVisible({ timeout: 30_000 });
     await expect(recoveryCard).toContainText("Required contribution access was denied.");
-    const details = recoveryCard.getByText("Technical details", { exact: true });
-    await details.click();
+    await openRecoveryTechnicalDetails(testPage, recoveryCard);
     const detailsPanel = recoveryCard.locator("details");
     await expect(detailsPanel).toHaveAttribute("open", "");
     await expect(detailsPanel).toContainText("Attempt: resume-1");
     await expect(detailsPanel).toContainText("Phase: bootstrap");
-    await details.click();
+    await openRecoveryTechnicalDetails(testPage, recoveryCard);
     await expect(testPage.getByTestId("task-shared-error")).toHaveCount(0);
     const transcript = session.activeChat().locator(".chat-message-list").first();
     await expect
@@ -511,7 +514,7 @@ test.describe("task launch failure recovery", () => {
       caption: "Desktop chat shows the failure summary alongside the recovery actions.",
       fullPage: true,
     });
-    await details.click();
+    await openRecoveryTechnicalDetails(testPage, recoveryCard);
     await expect(detailsPanel).toHaveAttribute("open", "");
     await expect(detailsPanel).toContainText("Attempt: resume-1");
     await expect(detailsPanel).toContainText("Phase: bootstrap");
@@ -519,7 +522,9 @@ test.describe("task launch failure recovery", () => {
     await expect(
       testPage.getByTestId("session-recovery-card").getByTestId("recovery-resume-button"),
     ).toBeVisible();
-    await expect(testPage.getByTestId("recovery-fresh-button")).toBeVisible();
+    await checkRecoveryNoticeAction(testPage, testPage, "recovery-fresh-button", (action) =>
+      expect(action).toBeVisible(),
+    );
     const expandedScroll = await readTranscriptScrollState(transcript);
     expect(expandedScroll.scrollOwnerCount).toBe(1);
     expect(expandedScroll.scrollHeight).toBeGreaterThan(expandedScroll.clientHeight);
