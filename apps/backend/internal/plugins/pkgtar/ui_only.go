@@ -60,9 +60,13 @@ func readUIOnly(r io.Reader, m *manifest.Manifest) (map[string][]byte, error) {
 	files := make(map[string][]byte)
 	remaining := totalLimit
 	for len(allowed) > 0 {
+		before, padding := limited.N, checker.padding
 		h, err := tr.Next()
 		if err != nil {
 			return nil, err
+		}
+		if !validUIOnlyHeader(h, before-limited.N-padding) {
+			return nil, fmt.Errorf("pkgtar: unexpected UI-only archive metadata")
 		}
 		if !allowed[h.Name] || h.Typeflag != tar.TypeReg || h.Mode&0111 != 0 || h.Linkname != "" {
 			return nil, fmt.Errorf("pkgtar: unexpected UI-only member %q", h.Name)
@@ -87,6 +91,18 @@ func readUIOnly(r io.Reader, m *manifest.Manifest) (map[string][]byte, error) {
 		return nil, fmt.Errorf("pkgtar: invalid UI-only archive trailer")
 	}
 	return files, nil
+}
+
+// A portable long filename can require one metadata header and one data block.
+func validUIOnlyHeader(h *tar.Header, size int64) bool {
+	if size == 512 {
+		return true
+	}
+	if size != 3*512 || len(h.Name) <= 100 {
+		return false
+	}
+	return h.Format == tar.FormatGNU ||
+		(h.Format == tar.FormatPAX && len(h.PAXRecords) == 1 && h.PAXRecords["path"] == h.Name)
 }
 
 type padChecker struct {

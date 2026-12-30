@@ -41,6 +41,11 @@ func checkPackageKind(root *yaml.Node, decoder *yaml.Decoder) error {
 	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
 		return errors.New("expected a single UI-only manifest")
 	}
+	return checkUIOnlyFields(root)
+}
+
+func checkUIOnlyFields(root *yaml.Node) error {
+	const descriptionField = "description"
 	for i := 0; i < len(root.Content); i += 2 {
 		k, v := root.Content[i], root.Content[i+1]
 		if !stringScalar(k) {
@@ -55,7 +60,7 @@ func checkPackageKind(root *yaml.Node, decoder *yaml.Decoder) error {
 			if v.Kind != yaml.ScalarNode || v.ShortTag() != "!!int" || v.Value != "2" {
 				return errors.New("UI-only requires api_version 2")
 			}
-		case "package_kind", "id", "version", "display_name", "min_kandev_version", "description", "author", "repo_url":
+		case "package_kind", "id", "version", "display_name", "min_kandev_version", descriptionField, "author", "repo_url":
 			if !stringScalar(v) {
 				return fmt.Errorf("invalid UI-only %s", k.Value)
 			}

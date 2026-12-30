@@ -68,6 +68,7 @@ func TestUIOnlyArchive(t *testing.T) {
 		"hardlink":   {Typeflag: tar.TypeLink},
 		"fifo":       {Typeflag: tar.TypeFifo},
 		"duplicate":  {},
+		"metadata":   {Format: tar.FormatPAX, PAXRecords: map[string]string{"comment": "extra header"}},
 	} {
 		t.Run(name, func(t *testing.T) { rejectArchive(t, policy, withHeader(t, files, h, name == "duplicate")) })
 	}
