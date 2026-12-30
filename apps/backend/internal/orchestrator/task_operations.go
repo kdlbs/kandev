@@ -4187,8 +4187,8 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		attempt.setExecutionID(execution.AgentExecutionID)
 	}
 	round := startupRoundFromContext(resumeCtx)
-	// A joined rollback or cleanup error is not a clean duplicate admission.
 	if round != nil && err != nil {
+		// Only the bare duplicate sentinel permits a join. Wrapped errors must settle the round.
 		if err != executor.ErrExecutionAlreadyRunning {
 			return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
 		}
@@ -4216,6 +4216,7 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 					return nil, ErrResumeAttemptCancelled
 				}
 				if bindErr := s.bindExistingResumeAttempt(resumeCtx, sessionID); bindErr != nil {
+					// Observing preserves the prior binding. A failed join still has no teardown rights.
 					registry.observeExisting(attempt)
 					return nil, &retainedResumeError{bindErr}
 				}

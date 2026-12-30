@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -45,4 +46,23 @@ func (e *Executor) cleanupResumeConflict(ctx context.Context, sessionID string, 
 		e.onStaleExecutionCleanup(ctx, sessionID)
 	}
 	return nil
+}
+
+func (e *Executor) reconcileLiveResumeConflict(
+	ctx context.Context, taskID, sessionID, attemptID string,
+	priorState models.TaskSessionState, priorError string,
+	credentials *resumeCredentialSnapshotBackup,
+) error {
+	if priorState != models.TaskSessionStateWaitingForInput || !e.agentManager.IsAgentReadyForPrompt(ctx, sessionID) {
+		// The live process owns the STARTING transition.
+		e.restoreResumeCredentialSnapshotIfStarting(ctx, sessionID, attemptID, credentials)
+		return nil
+	}
+
+	// An idle runtime has no new boot event to clear our STARTING claim.
+	err := e.rollbackResumeStateForInspectionContention(ctx, taskID, sessionID, attemptID, priorState, priorError, credentials)
+	if errors.Is(err, ErrSessionStateSuperseded) {
+		return errors.Join(ErrExecutionAlreadyRunning, err)
+	}
+	return err
 }

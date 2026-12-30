@@ -156,13 +156,14 @@ func TestStartupRoundLeaveLiveExecution(t *testing.T) {
 				}
 				return false
 			}
-			if exit == "binding refused" {
+			switch exit {
+			case "binding refused":
 				m.bindErr = models.ErrExecutionRotated
 				m.isAgentReadyFn = func(context.Context, string) bool { return true }
 				settleConflict(t, f)
 				require.Equal(t, "failed", f.phase(t))
 				require.EqualValues(t, 1, m.binds.Load())
-			} else if exit == "cancel" {
+			case "cancel":
 				f.open(t, uuid.NewString())
 				select {
 				case <-waiting:
@@ -175,7 +176,7 @@ func TestStartupRoundLeaveLiveExecution(t *testing.T) {
 				require.True(t, svc.CancelStartupRecovery(context.Background(), roundTestTask, roundTestSession, r.id))
 				f.awaitDone(t, r)
 				require.Equal(t, "cancelled", f.phase(t))
-			} else {
+			default:
 				round := &startupRecoveryRound{taskID: roundTestTask, sessionID: roundTestSession, nativeID: roundTestNative}
 				round.ordinal.Add(1)
 				ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), startupRoundKey{}, round), time.Second)

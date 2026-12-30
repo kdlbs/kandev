@@ -1472,40 +1472,23 @@ func (e *Executor) resumeSession(
 	req.Env = e.applyPreferredShellEnv(launchCtx, req.ExecutorType, req.Env)
 
 	resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
-	if err != nil && isAgentAlreadyRunningError(err) && (options.RequiredNativeConversationID == "" || inStartupRecoveryRound(ctx)) {
-		// A registered execution may be live or stale. Only clean up a live-state
-		// session after checking liveness; terminal sessions already passed cleanup.
-		if !wasTerminalResume && e.agentManager.IsAgentRunningForSession(ctx, session.ID) {
-			e.logger.Info("resume race: agent already running for session, returning ErrExecutionAlreadyRunning",
-				zap.String("task_id", task.ID),
-				zap.String("session_id", session.ID))
-			if startAgent && resumeInitialState == models.TaskSessionStateWaitingForInput &&
-				e.agentManager.IsAgentReadyForPrompt(ctx, session.ID) {
-				// A recovered idle runtime has no new boot event to clear our STARTING claim.
-				if rollbackErr := e.rollbackResumeStateForInspectionContention(
-					ctx, task.ID, session.ID, resumeAttemptID, resumeInitialState, resumeInitialErrorMessage,
-					resumeCredentialSnapshotBackupIfPersisted(credentialSnapshotPersisted, previousCredentialSnapshot),
-				); rollbackErr != nil {
-					if errors.Is(rollbackErr, ErrSessionStateSuperseded) {
-						// A newer owner preserves the duplicate-runtime classification.
-						return nil, errors.Join(ErrExecutionAlreadyRunning, rollbackErr)
-					}
-					return nil, rollbackErr
-				}
-			} else if startAgent {
-				// The live process owns this session's active lifecycle. Keep the
-				// STARTING projection for that process to reconcile instead of
-				// marking it FAILED as if this duplicate launch had failed.
-				e.restoreResumeCredentialSnapshotIfStarting(
-					ctx,
-					session.ID,
-					resumeAttemptID,
-					resumeCredentialSnapshotBackupIfPersisted(credentialSnapshotPersisted, previousCredentialSnapshot),
-				)
+	conflict := isAgentAlreadyRunningError(err) && (options.RequiredNativeConversationID == "" || inStartupRecoveryRound(ctx))
+	if conflict && !wasTerminalResume && e.agentManager.IsAgentRunningForSession(ctx, session.ID) {
+		e.logger.Info("resume race: agent already running for session, returning ErrExecutionAlreadyRunning",
+			zap.String("task_id", task.ID),
+			zap.String("session_id", session.ID))
+		if startAgent {
+			rollbackErr := e.reconcileLiveResumeConflict(ctx, task.ID, session.ID, resumeAttemptID,
+				resumeInitialState, resumeInitialErrorMessage,
+				resumeCredentialSnapshotBackupIfPersisted(credentialSnapshotPersisted, previousCredentialSnapshot))
+			if rollbackErr != nil {
+				return nil, rollbackErr
 			}
-			replacementPublished = true
-			return nil, ErrExecutionAlreadyRunning
 		}
+		replacementPublished = true
+		return nil, ErrExecutionAlreadyRunning
+	}
+	if conflict {
 		e.logger.Info("cleaning up stale execution and retrying launch",
 			zap.String("task_id", task.ID),
 			zap.String("session_id", session.ID))
