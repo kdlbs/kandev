@@ -40,10 +40,18 @@ runs tests nor confirms CI coverage.
    `Backend Static Checks` runs the lint step. Diagnose a failure or fill a
    coverage gap with `bash scripts/lint-go-changed <changed-go-files>` from
    the root. Never call `golangci-lint run` directly for backend packages, since
-   it bypasses the wrapper's memory and CPU limits. Run heavy jobs sequentially.
-   Do not chain broad checks into one unattended script. Finish or stop your
-   background checks before handing off. On a constrained host a deliberate
-   manual run can set `KANDEV_GO_LINT_TIMEOUT=15m` (default 5m, range 1m–30m).
+   it bypasses the wrapper's memory and CPU limits. On a constrained host a
+   deliberate manual run can set `KANDEV_GO_LINT_TIMEOUT=15m` (default 5m,
+   range 1m–30m).
+5. **Bound local load.** Run one heavy job at a time per task: a full Go or
+   Vitest suite, a race run, lint or E2E. Never start parallel shards of a suite
+   yourself, since worker limits apply to each process. Only the managed E2E
+   runner may shard, within its memory checks. Run a full suite locally only
+   when the user asks for it or CI cannot cover it. After a rebase rerun
+   affected tests only. Exit code 137 usually means the job was killed for
+   memory. Do not retry it unchanged: narrow it or leave it to CI. Do not chain
+   broad checks into one unattended script. Finish or stop your background
+   checks before handing off.
 
 Aim for 2–5 minutes per cheap check, 10–15 minutes across integration and
 15–20 minutes for integrated QA. After corrections target affected and
