@@ -9,7 +9,7 @@ import { isQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-sess
 import { QuickChatDeleteDialog } from "./quick-chat-delete-dialog";
 import { QuickChatSessionView } from "./quick-chat-session-view";
 import { QuickChatSetup } from "./quick-chat-setup";
-import type { QuickChatHomeTarget } from "./quick-chat-home-target";
+import { QuickChatHomeSetup } from "./quick-chat-home-setup";
 import { QuickChatTabs } from "./quick-chat-tab-strip";
 import { useQuickChatModal } from "./use-quick-chat-modal";
 import { useQuickChatWidth } from "@/hooks/use-quick-chat-width";
@@ -38,7 +38,7 @@ const QuickTerminalTabView = dynamic(
 
 type QuickChatModalProps = {
   workspaceId: string;
-  homeTarget?: QuickChatHomeTarget;
+  homeTarget?: HTMLElement;
 };
 
 type QuickChatContentProps = {
@@ -454,11 +454,11 @@ export const QuickChatModal = memo(function QuickChatModal({
   );
   if (homeTarget && !quickChat.isOpen) {
     return (
-      <homeTarget.Setup
+      <QuickChatHomeSetup
         key={JSON.stringify([workspaceId, setupDraftUserId])}
         workspaceId={workspaceId}
         userId={setupDraftUserId}
-        target={homeTarget.element}
+        target={homeTarget}
         quickChat={quickChat}
       />
     );

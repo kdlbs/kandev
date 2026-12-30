@@ -71,7 +71,6 @@ Required layout states for desktop and phone include loading, empty workspace, n
     "apps/web/components/quick-chat/use-quick-chat-modal.ts",
     "apps/web/components/quick-chat/use-quick-chat-setup-draft-generation.test.ts",
     "apps/web/components/quick-chat/use-quick-chat-setup-draft.ts",
-    "apps/web/components/workspace-home-content.tsx",
     "apps/web/components/workspace-home-recent-chats.tsx",
     "apps/web/components/workspace-home.tsx",
     "apps/web/e2e/fixtures/test-base.ts",

@@ -131,7 +131,7 @@ export function QuickChatProvider({ children }: { children: React.ReactNode }) {
     <QuickChatHomeTargetContext.Provider value={setHomeTarget}>
       {children}
       {mounted && workspaceId && (
-        <QuickChatModal workspaceId={workspaceId} homeTarget={activeHome ?? undefined} />
+        <QuickChatModal workspaceId={workspaceId} homeTarget={activeHome?.element} />
       )}
     </QuickChatHomeTargetContext.Provider>
   );

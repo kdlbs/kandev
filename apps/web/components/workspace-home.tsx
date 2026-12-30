@@ -1,17 +1,29 @@
 "use client";
 
-import { lazy, Suspense, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Skeleton } from "@kandev/ui/skeleton";
 import { PageShell } from "@/components/page-shell";
 import Link from "@/components/routing/app-link";
 import { useAppStore } from "@/components/state-provider";
+import { QuickChatHomeTargetContext } from "@/components/quick-chat/quick-chat-home-target";
+import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
+import { useAgentListResource } from "@/hooks/domains/settings/use-settings-data";
+import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
+import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
+import { WorkspaceHomeRecentChats } from "./workspace-home-recent-chats";
 
-const WorkspaceHomeContent = lazy(() => import("./workspace-home-content"));
-export const HOME_COMPOSER_SIZE = "min-h-[8.375rem] md:min-h-[7.4375rem]";
+const HOME_COMPOSER_SIZE = "min-h-[8.375rem] md:min-h-[7.4375rem]";
 
 function WorkspaceHomeFrame({
   children,
@@ -56,9 +68,7 @@ function WorkspaceHomeFrame({
             className="relative mx-auto w-full max-w-2xl [@media(min-height:561px)]:mt-[max(-16dvh,calc(-1*var(--home-error,0px)))]"
           >
             {workspaceId ? (
-              <Suspense fallback={<WorkspaceHomeLoading />}>
-                <WorkspaceHomeContent workspaceId={workspaceId} keyboardOpen={keyboardOpen} />
-              </Suspense>
+              <WorkspaceHomeContent workspaceId={workspaceId} keyboardOpen={keyboardOpen} />
             ) : (
               children
             )}
@@ -72,17 +82,11 @@ function WorkspaceHomeFrame({
   );
 }
 
-export function WorkspaceHomeHeading({ children }: { children: ReactNode }) {
+function WorkspaceHomeHeading({ children }: { children: ReactNode }) {
   return <h1 className="mb-6 text-center text-2xl font-medium wrap-anywhere">{children}</h1>;
 }
 
-export function WorkspaceHomeNotice({
-  heading,
-  children,
-}: {
-  heading: string;
-  children: ReactNode;
-}) {
+function WorkspaceHomeNotice({ heading, children }: { heading: string; children: ReactNode }) {
   return (
     <>
       <WorkspaceHomeHeading>{heading}</WorkspaceHomeHeading>
@@ -91,7 +95,7 @@ export function WorkspaceHomeNotice({
   );
 }
 
-export function WorkspaceHomeLoading() {
+function WorkspaceHomeLoading() {
   const { t } = useTranslation();
   return (
     <>
@@ -129,5 +133,94 @@ export function WorkspaceHomeWithoutWorkspace() {
         )}
       </WorkspaceHomeNotice>
     </WorkspaceHomeFrame>
+  );
+}
+
+function WorkspaceHomeComposer({ workspaceId }: { workspaceId: string }) {
+  const { t } = useTranslation();
+  const setTarget = useContext(QuickChatHomeTargetContext);
+  const register = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (!element) return;
+      const target = { workspaceId, element };
+      setTarget(target);
+      return () => setTarget((current) => (current === target ? null : current));
+    },
+    [setTarget, workspaceId],
+  );
+  return (
+    <>
+      <WorkspaceHomeHeading>{t("settings:workspaceHomeHeading")}</WorkspaceHomeHeading>
+      <div ref={register} className={HOME_COMPOSER_SIZE} data-testid="workspace-home-composer" />
+    </>
+  );
+}
+
+function WorkspaceHomeBody({ workspaceId }: { workspaceId: string }) {
+  const { t } = useTranslation();
+  const canConnect = useIsAdmin();
+  const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
+  const { scope, snapshot } = useAgentListResource(true, true);
+  const hasProfile = useAppStore((state) =>
+    state.agentProfiles.items.some((profile) =>
+      isSelectableAgentProfile(profile, dynamicRoutingEnabled),
+    ),
+  );
+
+  if (snapshot.error && !snapshot.loading) {
+    return (
+      <WorkspaceHomeNotice heading={t("settings:workspaceHomeAgentsError")}>
+        <Button
+          variant="outline"
+          className="whitespace-normal"
+          onClick={() => void scope?.ensure().catch(() => undefined)}
+        >
+          {t("coordinator:tryAgain")}
+        </Button>
+      </WorkspaceHomeNotice>
+    );
+  }
+  if (!snapshot.loaded || (snapshot.loading && !hasProfile)) {
+    return <WorkspaceHomeLoading />;
+  }
+  if (!hasProfile) {
+    return (
+      <WorkspaceHomeNotice heading={t("settings:workspaceHomeConnectHeading")}>
+        <p className="text-sm text-muted-foreground">
+          {t(
+            canConnect
+              ? "settings:workspaceHomeConnectHelp"
+              : "settings:workspaceHomeConnectRestricted",
+          )}
+        </p>
+        {canConnect && (
+          <Button asChild className="whitespace-normal">
+            <Link href="/settings/agents/browse" onClick={() => scope?.requestRefreshAfterSetup()}>
+              {t("settings:workspaceHomeConnect")}
+            </Link>
+          </Button>
+        )}
+      </WorkspaceHomeNotice>
+    );
+  }
+  return <WorkspaceHomeComposer workspaceId={workspaceId} />;
+}
+
+function WorkspaceHomeContent({
+  workspaceId,
+  keyboardOpen,
+}: {
+  workspaceId: string;
+  keyboardOpen: boolean;
+}) {
+  return (
+    <>
+      <WorkspaceHomeBody workspaceId={workspaceId} />
+      {!keyboardOpen && (
+        <div className="absolute inset-x-0 top-full mt-6 md:[@media(max-height:560px)]:static">
+          <WorkspaceHomeRecentChats workspaceId={workspaceId} />
+        </div>
+      )}
+    </>
   );
 }
