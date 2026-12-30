@@ -52,7 +52,8 @@ async function expectQuietRowTouchLayout(row: Locator) {
   expect(boxes.every((box) => box !== null)).toBe(true);
   const measured = boxes as NonNullable<(typeof boxes)[number]>[];
   for (const box of measured) expect(box.height).toBeGreaterThanOrEqual(44);
-  expect(measured[0].x).toBeLessThan(measured[1].x);
+  // Details sits beside the sentence; Continue and Dismiss share the row below.
+  expect(measured[0].y).toBeLessThan(measured[1].y);
   expect(measured[1].x).toBeLessThan(measured[2].x);
   expect(Math.abs(measured[1].y - measured[2].y)).toBeLessThan(4);
 }

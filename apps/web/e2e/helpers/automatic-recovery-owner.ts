@@ -145,7 +145,7 @@ async function verifyDependentPanels(page: Page, mobile: boolean) {
     mobile,
     "Terminal",
     "terminal-panel",
-    "Terminal appears when the session resumes.",
+    "The terminal appears when the session resumes.",
   );
   if (mobile) await switchMobileTaskView(page, "Chat");
   else await new SessionPage(page).clickSessionChatTab();
