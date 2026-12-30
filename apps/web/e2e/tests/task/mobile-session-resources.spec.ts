@@ -15,6 +15,7 @@ type SystemMetricsDisplay = {
   session_visibility?: "active" | "always" | "off";
   indicator?: "labels" | "icons" | "none";
   rings?: boolean;
+  values?: boolean;
   collect_all_sessions?: boolean;
 };
 
@@ -58,6 +59,7 @@ test.describe("Mobile session resources and Task Manager", () => {
         simplified: false,
         indicator: "labels",
         rings: true,
+        values: true,
         session_visibility: "always",
         collect_all_sessions: true,
       },
@@ -113,19 +115,44 @@ test.describe("Mobile session resources and Task Manager", () => {
     await assertNoDocumentHorizontalOverflow(testPage);
   });
 
-  test("shows the resource preview and display controls on phone settings", async ({
+  // @covers AC-PLATFORM-RESOURCES-003.5, AC-PLATFORM-RESOURCES-003.7
+  test("shows preset, custom and behaviour controls on phone settings without overflow", async ({
     testPage,
   }) => {
     await testPage.goto("/settings");
     await testPage.getByTestId("settings-index").getByRole("link", { name: "Appearance" }).tap();
-    const preview = testPage.getByTestId("system-metrics-preview");
-    await preview.scrollIntoViewIfNeeded();
-    await expect(preview).toBeVisible();
-    const indicator = testPage.getByRole("combobox", { name: "Beside values" });
-    await expect(indicator).toBeVisible();
-    await expect(testPage.getByRole("switch", { name: "Rings" })).toBeVisible();
+    const standard = testPage.getByRole("radio", { name: "Standard" });
+    await standard.scrollIntoViewIfNeeded();
+    await expect(standard).toBeVisible();
+    await expect(testPage.getByTestId("meter-sample-standard")).toBeVisible();
+    await testPage.getByRole("radio", { name: "Custom" }).tap();
+    const ring = testPage.getByRole("checkbox", { name: "Ring" });
+    await expect(ring).toBeVisible();
+    await expect(testPage.getByRole("checkbox", { name: "Percentage" })).toBeVisible();
+    await expect(testPage.getByRole("radio", { name: "Letters" })).toBeVisible();
+    await expect(testPage.getByTestId("metric-label-cpu")).toBeVisible();
+    const ringTargetHeight = await ring.evaluate((element) => {
+      const label = element.closest("label");
+      return label?.getBoundingClientRect().height ?? 0;
+    });
+    expect(ringTargetHeight).toBeGreaterThanOrEqual(44);
+    const visibility = testPage.getByRole("radiogroup", { name: "Show session meters" });
+    await visibility.scrollIntoViewIfNeeded();
+    await expect(visibility.getByRole("radio", { name: "When busy" })).toBeVisible();
+    const usage = testPage.getByRole("switch", { name: "Show this computer's usage" });
+    const usageTargetHeight = await usage.evaluate((element) => {
+      const label = element.closest("label");
+      return label?.getBoundingClientRect().height ?? 0;
+    });
+    expect(usageTargetHeight).toBeGreaterThanOrEqual(44);
+    const advanced = testPage.getByRole("button", { name: "Advanced" });
+    await advanced.scrollIntoViewIfNeeded();
+    await expect(advanced).toHaveAttribute("aria-expanded", "true");
     await expect(
-      testPage.getByRole("switch", { name: "Collect all running sessions" }),
+      testPage.getByRole("switch", { name: "Measure all running sessions" }),
+    ).toBeVisible();
+    await expect(
+      testPage.getByRole("switch", { name: "Measure remote environments" }),
     ).toBeVisible();
     await assertNoDocumentHorizontalOverflow(testPage);
   });

@@ -97,6 +97,7 @@ it("migrates legacy Compact and saves indicator, rings and details trigger", () 
   expect(legacy).toMatchObject({
     indicator: "icons",
     rings: false,
+    values: true,
     sessionDetailsTrigger: "click",
   });
   const draft = {
@@ -120,4 +121,20 @@ it("migrates legacy Compact and saves indicator, rings and details trigger", () 
     appStatusBarEnabled: true,
   });
   expect(appearanceRevision(draft)).not.toBe(appearanceRevision(legacy));
+});
+
+// @covers AC-PLATFORM-RESOURCES-003.5
+it("saves the values preference independently and rebases it", () => {
+  const saved = createAppearanceSavedState("dark", "flat", true, defaultState.userSettings);
+  expect(saved.values).toBe(true);
+  const draft = { ...saved, indicator: "none" as const, rings: true, values: false };
+  expect(buildAppearanceUserSettingsPatch(draft, saved)).toEqual({
+    system_metrics_display: { indicator: "none", values: false },
+  });
+  expect(appearanceRevision(draft)).not.toBe(appearanceRevision(saved));
+  const remote = { ...saved, appStatusBarEnabled: true };
+  expect(rebaseAppearanceDraft(draft, saved, remote)).toEqual({
+    ...draft,
+    appStatusBarEnabled: true,
+  });
 });

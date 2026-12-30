@@ -356,6 +356,7 @@ export type UserSettings = {
     session_visibility?: SessionResourceVisibility;
     indicator?: SystemMetricIndicator;
     rings?: boolean;
+    values?: boolean;
     session_details_trigger?: SessionDetailsTrigger;
     collect_all_sessions?: boolean;
     /** Null or missing until the user changes them. */
@@ -480,6 +481,7 @@ export type UserSettingsUpdatePayload = {
     session_visibility?: SessionResourceVisibility;
     indicator?: SystemMetricIndicator;
     rings?: boolean;
+    values?: boolean;
     session_details_trigger?: SessionDetailsTrigger;
     collect_all_sessions?: boolean;
     /** Null or missing until the user changes them. */

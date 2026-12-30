@@ -506,6 +506,7 @@ describe("user settings websocket handler", () => {
       sessionVisibility: "active",
       indicator: "icons",
       rings: false,
+      values: true,
       sessionDetailsTrigger: "click",
       collectAllSessions: true,
     });

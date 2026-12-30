@@ -45,10 +45,19 @@ function setState({
   focused = "s1",
   cpu = null as number | null,
   trigger = "click",
+  values = true,
+  rings = true,
+  indicator = "labels",
 } = {}) {
   mocks.state = {
     userSettings: {
-      systemMetricsDisplay: { sessionVisibility: mode, sessionDetailsTrigger: trigger },
+      systemMetricsDisplay: {
+        sessionVisibility: mode,
+        sessionDetailsTrigger: trigger,
+        values,
+        rings,
+        indicator,
+      },
     },
     tasks: { activeSessionId: focused },
     taskSessions: { items: { s1: { state: "RUNNING" } } },
@@ -162,6 +171,30 @@ describe("SessionResources", () => {
     act(() => void vi.advanceTimersByTime(150));
     await flushDemand();
     expect(send.mock.lastCall?.[0]).toMatchObject({ detail_session_ids: [], active: false });
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-003.5
+  it("hides percentages when values is off, keeps titles and absolute readings", () => {
+    setState({ mode: "always", cpu: 1, values: false });
+    const view = render(<SessionResources sessionId="s1" detailActive />);
+    const control = screen.getByTestId(CONTROL);
+    expect(control.getAttribute("aria-label")).toContain("1 cores");
+    expect(screen.queryByText("25%")).toBeNull();
+    expect(screen.queryByText("2%")).toBeNull();
+    expect(screen.getByTitle("CPU 25%")).toBeTruthy();
+    expect(screen.getByTitle("Memory 2%")).toBeTruthy();
+    expect(control.querySelectorAll('[data-testid="system-metric-meter"]')).toHaveLength(2);
+    view.unmount();
+
+    setState({ mode: "always", cpu: 1, values: false });
+    const entry = (
+      mocks.state.system as { resources: Record<string, { frame: SessionResourceFrame }> }
+    ).resources.s1;
+    entry.frame.cpu_capacity_cores = null;
+    entry.frame.memory_limit_bytes = null;
+    render(<SessionResources sessionId="s1" detailActive />);
+    expect(screen.getByText("1 cores")).toBeTruthy();
+    expect(screen.getByText("200.0 MB")).toBeTruthy();
   });
 
   // @covers AC-PLATFORM-RESOURCES-003.6

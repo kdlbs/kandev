@@ -104,6 +104,7 @@ export function AppearanceAccountSections({
         icon={<IconActivity className="h-5 w-5" />}
         title={t("settings:resourceMetrics")}
         description={t("settings:configureBackendAndExecutionResourceSampling")}
+        framed={false}
       >
         <SystemMetricsSettingsCard
           showInTopbar={draft.showMetrics}
@@ -115,6 +116,9 @@ export function AppearanceAccountSections({
           rings={draft.rings}
           isRingsDirty={draft.rings !== saved.rings}
           onRingsChange={(rings) => updateDraft({ rings })}
+          values={draft.values}
+          isValuesDirty={draft.values !== saved.values}
+          onValuesChange={(values) => updateDraft({ values })}
           sessionDetailsTrigger={draft.sessionDetailsTrigger}
           isSessionDetailsTriggerDirty={draft.sessionDetailsTrigger !== saved.sessionDetailsTrigger}
           onSessionDetailsTriggerChange={(sessionDetailsTrigger) =>

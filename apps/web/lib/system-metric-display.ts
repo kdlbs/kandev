@@ -18,16 +18,29 @@ export type SystemMetricsDisplayPreference = {
   labels?: SystemMetricLabels;
   indicator?: SystemMetricIndicator;
   rings?: boolean;
+  values?: boolean;
   sessionDetailsTrigger?: SessionDetailsTrigger;
 };
 
 export type ResolvedMetricDisplay = {
   indicator: SystemMetricIndicator;
   rings: boolean;
+  values: boolean;
   labels: SystemMetricLabels;
   /** Legacy Compact users keep the host source icon hidden. */
   showHostMarker: boolean;
   sessionDetailsTrigger: SessionDetailsTrigger;
+};
+
+export type MeterPreset = "minimal" | "standard" | "numbers" | "custom";
+
+export const METER_PRESETS: Record<
+  Exclude<MeterPreset, "custom">,
+  Pick<ResolvedMetricDisplay, "indicator" | "rings" | "values">
+> = {
+  minimal: { indicator: "none", rings: true, values: false },
+  standard: { indicator: "labels", rings: true, values: true },
+  numbers: { indicator: "icons", rings: false, values: true },
 };
 
 export function resolveMetricDisplay(
@@ -38,10 +51,29 @@ export function resolveMetricDisplay(
   return {
     indicator: display?.indicator ?? (simplified ? "icons" : "labels"),
     rings: display?.rings ?? !simplified,
+    values: display?.values ?? true,
     labels: display?.labels ?? defaults,
     showHostMarker: !simplified,
     sessionDetailsTrigger: display?.sessionDetailsTrigger === "hover" ? "hover" : "click",
   };
+}
+
+/** Presets compare only the meter shape; custom letters stay with the user. */
+export function deriveMeterPreset(
+  display: SystemMetricsDisplayPreference | undefined,
+): MeterPreset {
+  const resolved = resolveMetricDisplay(display);
+  for (const preset of Object.keys(METER_PRESETS) as Array<Exclude<MeterPreset, "custom">>) {
+    const expected = METER_PRESETS[preset];
+    if (
+      resolved.indicator === expected.indicator &&
+      resolved.rings === expected.rings &&
+      resolved.values === expected.values
+    ) {
+      return preset;
+    }
+  }
+  return "custom";
 }
 
 export function unavailableReasonText(

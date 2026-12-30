@@ -26,6 +26,7 @@ import type {
   StartupPage,
   QuickChatLastUsedApi,
 } from "@/lib/types/http-user-settings";
+import type { SessionDetailsTrigger } from "@/lib/types/system";
 
 export type UserSettingsData = Omit<Partial<UserSettings>, "workspace_id"> & {
   workspace_id?: string;
@@ -194,6 +195,7 @@ function defaultSystemMetricsDisplay(): UserSettingsState["systemMetricsDisplay"
     sessionVisibility: "active",
     indicator: "labels",
     rings: true,
+    values: true,
     sessionDetailsTrigger: "click",
     collectAllSessions: true,
   };
@@ -207,20 +209,31 @@ function resolvedIndicator(
   return simplified ? "icons" : "labels";
 }
 
+function flag(value: boolean | undefined, fallback: boolean): boolean {
+  return value ?? fallback;
+}
+
+function parseSessionDetailsTrigger(
+  value: SessionDetailsTrigger | undefined,
+): SessionDetailsTrigger {
+  return value === "hover" ? "hover" : "click";
+}
+
 /** Parses the system metrics display fields with defaults. */
 export function parseSystemMetricsDisplay(
   value: UserSettingsData["system_metrics_display"],
 ): UserSettingsState["systemMetricsDisplay"] {
-  const simplified = value?.simplified ?? false;
+  const simplified = flag(value?.simplified, false);
   return {
-    showInTopbar: value?.show_in_topbar ?? false,
+    showInTopbar: flag(value?.show_in_topbar, false),
     simplified,
     sessionVisibility: value?.session_visibility ?? "active",
     labels: value?.labels ?? undefined,
     indicator: resolvedIndicator(value, simplified),
-    rings: value?.rings ?? !simplified,
-    sessionDetailsTrigger: value?.session_details_trigger === "hover" ? "hover" : "click",
-    collectAllSessions: value?.collect_all_sessions ?? true,
+    rings: flag(value?.rings, !simplified),
+    values: flag(value?.values, true),
+    sessionDetailsTrigger: parseSessionDetailsTrigger(value?.session_details_trigger),
+    collectAllSessions: flag(value?.collect_all_sessions, true),
   };
 }
 

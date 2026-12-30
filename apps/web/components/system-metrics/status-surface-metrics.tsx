@@ -393,6 +393,7 @@ function MetricValue({
   const help = metric.id === "io_load" ? t("system:ioLoadHelp") : null;
   const detailedTile = display.indicator === "labels";
   const share = metricRingShare(metric);
+  const showValue = display.values || !display.rings || share === null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -413,14 +414,16 @@ function MetricValue({
               className="size-4"
             />
           ) : null}
-          <span
-            className={cn(
-              "font-medium tracking-[-0.015em] [font-family:var(--font-geist-mono)]",
-              detailedTile && "min-w-0 break-words text-lg",
-            )}
-          >
-            {formatMetric(metric)}
-          </span>
+          {showValue ? (
+            <span
+              className={cn(
+                "font-medium tracking-[-0.015em] [font-family:var(--font-geist-mono)]",
+                detailedTile && "min-w-0 break-words text-lg",
+              )}
+            >
+              {formatMetric(metric)}
+            </span>
+          ) : null}
         </span>
       </TooltipTrigger>
       <TooltipContent>

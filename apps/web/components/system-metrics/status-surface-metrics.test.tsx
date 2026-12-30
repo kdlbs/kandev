@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
@@ -57,6 +57,7 @@ type MetricsRenderOptions = {
   simplified?: boolean;
   indicator?: "labels" | "icons" | "none";
   rings?: boolean;
+  values?: boolean;
   loading?: boolean;
   remote?: boolean;
   collectExecution?: boolean;
@@ -142,6 +143,7 @@ function metricsDisplay(options: MetricsRenderOptions, simplified: boolean) {
     simplified,
     ...(options.indicator ? { indicator: options.indicator } : {}),
     ...(options.rings === undefined ? {} : { rings: options.rings }),
+    ...(options.values === undefined ? {} : { values: options.values }),
   };
 }
 
@@ -307,6 +309,18 @@ describe("desktop host metrics", () => {
     expect(screen.getAllByTestId(metricMeterTestId).length).toBeGreaterThan(0);
     expect(screen.getByLabelText(cpuAccessibleName)).toBeTruthy();
   });
+
+  // @covers AC-PLATFORM-RESOURCES-003.5
+  it("hides percentages when values is off while keeping ringless readings and titles", () => {
+    renderMetrics({ indicator: "labels", rings: true, values: false });
+    const metrics = screen.getByTestId(metricsTestId);
+    expect(within(metrics).queryByText("42%")).toBeNull();
+    expect(within(metrics).queryByText("51%")).toBeNull();
+    expect(within(metrics).queryByText("63%")).toBeNull();
+    expect(within(metrics).getByText("2.5")).toBeTruthy();
+    expect(screen.getByLabelText(cpuAccessibleName).getAttribute("title")).toBe(cpuAccessibleName);
+    expect(screen.getAllByTestId(metricMeterTestId)).toHaveLength(3);
+  });
 });
 
 describe("phone host metrics", () => {
@@ -352,6 +366,23 @@ describe("phone host metrics", () => {
 
     expect(screen.queryByLabelText(hostAccessibleName)).toBeNull();
     expect(screen.queryAllByTestId(metricMeterTestId)).toHaveLength(0);
+    for (const accessibleName of allHostMetricAccessibleNames) {
+      expect(screen.getByLabelText(accessibleName)).toBeTruthy();
+    }
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-003.5
+  it("hides percentages in phone Status when values is off but keeps ringless readings", () => {
+    responsiveState.isMobile = true;
+    renderMetrics({ drawerOpen: true, indicator: "labels", rings: true, values: false });
+
+    expect(screen.queryByText("42%")).toBeNull();
+    expect(screen.queryByText("51%")).toBeNull();
+    expect(screen.queryByText("63%")).toBeNull();
+    expect(screen.getByText("2.5")).toBeTruthy();
+    expect(screen.getByText("71°C")).toBeTruthy();
+    expect(screen.getByText("12.3MB/s")).toBeTruthy();
+    expect(screen.getAllByTestId(metricMeterTestId)).toHaveLength(3);
     for (const accessibleName of allHostMetricAccessibleNames) {
       expect(screen.getByLabelText(accessibleName)).toBeTruthy();
     }

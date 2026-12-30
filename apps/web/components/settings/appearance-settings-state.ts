@@ -24,6 +24,7 @@ export type AppearanceState = {
   showMetrics: boolean;
   indicator: SystemMetricIndicator;
   rings: boolean;
+  values: boolean;
   sessionDetailsTrigger: SessionDetailsTrigger;
   collectAllSessions: boolean;
   sessionVisibility: SessionResourceVisibility;
@@ -60,11 +61,44 @@ export function createAppearanceSavedState(
     showMetrics: userSettings.systemMetricsDisplay.showInTopbar,
     indicator: display.indicator,
     rings: display.rings,
+    values: display.values,
     sessionDetailsTrigger: display.sessionDetailsTrigger,
     collectAllSessions: userSettings.systemMetricsDisplay.collectAllSessions ?? true,
     sessionVisibility: userSettings.systemMetricsDisplay.sessionVisibility ?? "active",
     labels: userSettings.systemMetricsDisplay.labels ?? DEFAULT_METRIC_LABELS,
   };
+}
+
+function buildMetricsDisplayPatch(
+  submitted: AppearanceState,
+  saved: AppearanceState,
+): NonNullable<UserSettingsUpdatePayload["system_metrics_display"]> {
+  const metrics: NonNullable<UserSettingsUpdatePayload["system_metrics_display"]> = {};
+  if (submitted.showMetrics !== saved.showMetrics) {
+    metrics.show_in_topbar = submitted.showMetrics;
+  }
+  if (submitted.indicator !== saved.indicator) {
+    metrics.indicator = submitted.indicator;
+  }
+  if (submitted.rings !== saved.rings) {
+    metrics.rings = submitted.rings;
+  }
+  if (submitted.values !== saved.values) {
+    metrics.values = submitted.values;
+  }
+  if (submitted.sessionDetailsTrigger !== saved.sessionDetailsTrigger) {
+    metrics.session_details_trigger = submitted.sessionDetailsTrigger;
+  }
+  if (submitted.collectAllSessions !== saved.collectAllSessions) {
+    metrics.collect_all_sessions = submitted.collectAllSessions;
+  }
+  if (submitted.sessionVisibility !== saved.sessionVisibility) {
+    metrics.session_visibility = submitted.sessionVisibility;
+  }
+  if (!sameLabels(submitted.labels, saved.labels)) {
+    metrics.labels = submitted.labels;
+  }
+  return metrics;
 }
 
 export function buildAppearanceUserSettingsPatch(
@@ -90,28 +124,7 @@ export function buildAppearanceUserSettingsPatch(
   if (submitted.appStatusBarEnabled !== saved.appStatusBarEnabled) {
     patch.app_status_bar_enabled = submitted.appStatusBarEnabled;
   }
-  const metrics: NonNullable<UserSettingsUpdatePayload["system_metrics_display"]> = {};
-  if (submitted.showMetrics !== saved.showMetrics) {
-    metrics.show_in_topbar = submitted.showMetrics;
-  }
-  if (submitted.indicator !== saved.indicator) {
-    metrics.indicator = submitted.indicator;
-  }
-  if (submitted.rings !== saved.rings) {
-    metrics.rings = submitted.rings;
-  }
-  if (submitted.sessionDetailsTrigger !== saved.sessionDetailsTrigger) {
-    metrics.session_details_trigger = submitted.sessionDetailsTrigger;
-  }
-  if (submitted.collectAllSessions !== saved.collectAllSessions) {
-    metrics.collect_all_sessions = submitted.collectAllSessions;
-  }
-  if (submitted.sessionVisibility !== saved.sessionVisibility) {
-    metrics.session_visibility = submitted.sessionVisibility;
-  }
-  if (!sameLabels(submitted.labels, saved.labels)) {
-    metrics.labels = submitted.labels;
-  }
+  const metrics = buildMetricsDisplayPatch(submitted, saved);
   if (Object.keys(metrics).length > 0) {
     patch.system_metrics_display = metrics;
   }
@@ -141,6 +154,7 @@ export function rebaseAppearanceDraft(
     showMetrics: rebase("showMetrics"),
     indicator: rebase("indicator"),
     rings: rebase("rings"),
+    values: rebase("values"),
     sessionDetailsTrigger: rebase("sessionDetailsTrigger"),
     collectAllSessions: rebase("collectAllSessions"),
     sessionVisibility: rebase("sessionVisibility"),
@@ -166,6 +180,7 @@ export function appearanceRevision(state: AppearanceState): string {
     state.showMetrics,
     state.indicator,
     state.rings,
+    state.values,
     state.sessionDetailsTrigger,
     state.collectAllSessions,
     state.sessionVisibility,

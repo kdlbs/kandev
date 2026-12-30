@@ -348,6 +348,7 @@ describe("buildCoreFields", () => {
       sessionVisibility: "active",
       indicator: "icons",
       rings: false,
+      values: true,
       sessionDetailsTrigger: "click",
       collectAllSessions: true,
     });
@@ -357,9 +358,11 @@ describe("buildCoreFields", () => {
       sessionVisibility: "active",
       indicator: "labels",
       rings: true,
+      values: true,
       sessionDetailsTrigger: "click",
       collectAllSessions: true,
     });
+
     expect(
       parseSystemMetricsDisplay({ session_visibility: "off" } as never).sessionVisibility,
     ).toBe("off");
@@ -447,6 +450,11 @@ describe("buildCoreFields", () => {
   });
 });
 
+it("parses the values preference with an on default", () => {
+  expect(parseSystemMetricsDisplay({ values: false } as never).values).toBe(false);
+  expect(parseSystemMetricsDisplay(undefined).values).toBe(true);
+});
+
 it("normalizes indicator, rings and details trigger preferences", () => {
   expect(parseSystemMetricsDisplay({ collect_all_sessions: false } as never)).toMatchObject({
     collectAllSessions: false,
@@ -455,11 +463,13 @@ it("normalizes indicator, rings and details trigger preferences", () => {
     parseSystemMetricsDisplay({
       indicator: "none",
       rings: false,
+      values: false,
       session_details_trigger: "hover",
     } as never),
   ).toMatchObject({
     indicator: "none",
     rings: false,
+    values: false,
     sessionDetailsTrigger: "hover",
   });
   expect(

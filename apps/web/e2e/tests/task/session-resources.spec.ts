@@ -15,6 +15,8 @@ type SystemMetricsDisplay = {
   session_visibility?: "active" | "always" | "off";
   indicator?: "labels" | "icons" | "none";
   rings?: boolean;
+  values?: boolean;
+  session_details_trigger?: "click" | "hover";
   collect_all_sessions?: boolean;
 };
 
@@ -67,6 +69,8 @@ test.describe("Session resources and Task Manager", () => {
         simplified: false,
         indicator: "labels",
         rings: true,
+        values: true,
+        session_details_trigger: "click",
         session_visibility: "always",
         collect_all_sessions: true,
       },
@@ -87,23 +91,33 @@ test.describe("Session resources and Task Manager", () => {
     await restoreAppStatusBarSettings(apiClient, statusBarBaseline);
   });
 
-  test("previews and saves display choices and saves background collection", async ({
+  // @covers AC-PLATFORM-RESOURCES-003.5, AC-PLATFORM-RESOURCES-003.7
+  test("saves display presets, custom options and background collection", async ({
     testPage,
     apiClient,
   }) => {
     await testPage.goto("/settings/preferences/appearance");
-    const indicator = testPage.getByRole("combobox", { name: "Beside values" });
-    const rings = testPage.getByRole("switch", { name: "Rings" });
-    const preview = testPage.getByTestId("system-metrics-preview");
-    await expect(preview).toBeVisible();
-    await expect(preview.getByText("C", { exact: true }).first()).toBeVisible();
-    await indicator.click();
-    await testPage.getByRole("option", { name: "Icons" }).click();
-    await expect(preview.getByText("C", { exact: true })).toHaveCount(0);
-    if ((await rings.getAttribute("aria-checked")) === "true") await rings.click();
-    await expect(preview.getByTestId("system-metric-meter")).toHaveCount(0);
+    const standard = testPage.getByRole("radio", { name: "Standard" });
+    await expect(standard).toBeVisible();
+    await expect(standard).toHaveAttribute("aria-checked", "true");
+    await expect(testPage.getByTestId("meter-sample-standard")).toContainText("42%");
 
-    const collectAll = testPage.getByRole("switch", { name: "Collect all running sessions" });
+    await testPage.getByRole("radio", { name: "Custom" }).click();
+    const ring = testPage.getByRole("checkbox", { name: "Ring" });
+    const percentage = testPage.getByRole("checkbox", { name: "Percentage" });
+    await expect(ring).toHaveAttribute("data-state", "checked");
+    await expect(percentage).toHaveAttribute("data-state", "checked");
+    await percentage.click();
+    await expect(percentage).toHaveAttribute("data-state", "unchecked");
+    await ring.click();
+    await expect(ring).toHaveAttribute("data-state", "checked");
+    await testPage.getByRole("radio", { name: "Icons" }).click();
+    await expect(testPage.getByRole("radio", { name: "Custom" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    const collectAll = testPage.getByRole("switch", { name: "Measure all running sessions" });
     await expect(collectAll).toHaveAttribute("aria-checked", "true");
     await collectAll.click();
     await expect(collectAll).toHaveAttribute("aria-checked", "false");
@@ -111,20 +125,75 @@ test.describe("Session resources and Task Manager", () => {
       .getByTestId("settings-floating-save")
       .getByRole("button", { name: "Save changes" })
       .click();
+    await expect(testPage.getByTestId("settings-floating-save")).not.toBeVisible();
     await testPage.reload();
-    await expect(testPage.getByRole("combobox", { name: "Beside values" })).toHaveText("Icons");
-    await expect(testPage.getByRole("switch", { name: "Rings" })).toHaveAttribute(
+    await expect(testPage.getByRole("radio", { name: "Custom" })).toHaveAttribute(
       "aria-checked",
-      "false",
+      "true",
+    );
+    await expect(testPage.getByRole("radio", { name: "Icons" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(testPage.getByRole("checkbox", { name: "Ring" })).toHaveAttribute(
+      "data-state",
+      "checked",
+    );
+    await expect(testPage.getByRole("checkbox", { name: "Percentage" })).toHaveAttribute(
+      "data-state",
+      "unchecked",
     );
     await expect(
-      testPage.getByRole("switch", { name: "Collect all running sessions" }),
+      testPage.getByRole("switch", { name: "Measure all running sessions" }),
     ).toHaveAttribute("aria-checked", "false");
 
     const response = await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
       system_metrics_display: { collect_all_sessions: true },
     });
     expect(response.ok).toBe(true);
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-003.6, AC-PLATFORM-RESOURCES-004.1
+  test("opens Task Manager from machine readings in hover mode and restores focus without reopening details", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    const task = await createMetricsTask(apiClient, seedData, "Hover machine fixture");
+    const update = await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
+      system_metrics_display: { show_in_topbar: true, session_details_trigger: "hover" },
+    });
+    expect(update.ok).toBe(true);
+    await testPage.goto(`/t/${task.taskId}?sessionId=${task.sessionId}`);
+    await expect(testPage.getByTestId("chat-input-area")).toBeVisible();
+    const metrics = testPage.getByTestId("app-status-metrics");
+    await expect(metrics).toBeVisible();
+
+    await metrics.hover();
+    const popover = testPage.getByTestId("machine-metrics-popover");
+    await expect(popover).toBeVisible();
+    await metrics.click();
+    const dialog = testPage.getByTestId("task-manager-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(popover).toHaveCount(0);
+    await expect(dialog.getByRole("tab", { name: "Tasks" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await dialog.getByTestId("task-manager-close").click();
+    await expect(dialog).toBeHidden();
+    await expect(metrics).toBeFocused();
+    await expect(popover).toHaveCount(0);
+
+    await metrics.focus();
+    await testPage.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await expect(popover).toHaveCount(0);
+    await dialog.getByTestId("task-manager-close").click();
+    await expect(dialog).toBeHidden();
+    await expect(metrics).toBeFocused();
+    await expect(popover).toHaveCount(0);
   });
 
   test("opens Task Manager from status and the native shortcut", async ({

@@ -559,6 +559,8 @@ export type UserSettingsState = {
     indicator?: SystemMetricIndicator;
     /** Missing resolves from simplified (off for legacy Compact). */
     rings?: boolean;
+    /** Show percentages beside rings. Missing means true. */
+    values?: boolean;
     /** Missing means click. */
     sessionDetailsTrigger?: SessionDetailsTrigger;
     /** Missing means true. */

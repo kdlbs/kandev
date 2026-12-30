@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { IconCloud, IconServer } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -15,7 +15,11 @@ import {
   unavailableReasonText,
 } from "@/lib/system-metric-display";
 import { machineHistoryKey } from "@/lib/system-metric-history";
-import type { SystemMetricSample, SystemMetricsSource } from "@/lib/types/system";
+import type {
+  SessionDetailsTrigger,
+  SystemMetricSample,
+  SystemMetricsSource,
+} from "@/lib/types/system";
 import { cn } from "@/lib/utils";
 import { MetricIcon } from "./metric-icon";
 import {
@@ -36,8 +40,10 @@ const TONES: Record<string, string> = { cpu_percent: CPU_TONE, memory_percent: M
 export type MachineMetricsDisplay = {
   indicator: "labels" | "icons" | "none";
   rings: boolean;
+  values: boolean;
   labels: { cpu: string; memory: string; disk: string };
   showHostMarker: boolean;
+  sessionDetailsTrigger: SessionDetailsTrigger;
 };
 
 export type MachineTrends = Record<string, TrendData | undefined>;
@@ -93,20 +99,26 @@ function BarMetric({
   label,
   indicator,
   rings,
+  values,
   iconSize,
 }: {
   metric: SystemMetricSample;
   label: string;
   indicator: MachineMetricsDisplay["indicator"];
   rings: boolean;
+  values: boolean;
   iconSize: string;
 }) {
   const { t } = useTranslation();
+  const accessibleName = `${metricLabel(t, metric.id)} ${formatMetric(metric)}`;
+  const ringShown = rings && metric.unit === "%";
+  const hideValue = !values && ringShown && metric.available;
   return (
     <span
       role="img"
       className={cn("flex shrink-0 items-center gap-1 tabular-nums", valueTone(metric))}
-      aria-label={`${metricLabel(t, metric.id)} ${formatMetric(metric)}`}
+      aria-label={accessibleName}
+      title={hideValue ? accessibleName : undefined}
     >
       <BarMetricIndicator
         metricId={metric.id}
@@ -114,7 +126,7 @@ function BarMetric({
         indicator={indicator}
         iconSize={iconSize}
       />
-      {rings && metric.unit === "%" && (
+      {ringShown && (
         <UsageRing
           share={metricShare(metric) ?? 0}
           tone={usageTone(metricShare(metric) ?? 0, TONES[metric.id] ?? OTHER_TONE)}
@@ -122,7 +134,7 @@ function BarMetric({
           className={iconSize}
         />
       )}
-      <span className="font-medium">{formatMetric(metric)}</span>
+      {!hideValue && <span className="font-medium">{formatMetric(metric)}</span>}
     </span>
   );
 }
@@ -257,14 +269,16 @@ function MachineDetails({
 
 export type MachineMetricsViewProps = MachineMetricsProps & { trends: MachineTrends };
 
-/** Presentational machine control shared by live surfaces and the settings preview. */
+/** Presentational machine control shared by the top bar and status surfaces. */
 export function MachineMetricsView(props: MachineMetricsViewProps) {
   const { source, remote, metricLimit, display, iconSize, updatedAt, trends } = props;
   const testId = props.testId ?? "app-status-metrics";
   const popoverTestId = props.popoverTestId ?? "machine-metrics-popover";
   const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const hover = useHoverPopover({ openDelayMs: OPEN_DELAY_MS, closeDelayMs: CLOSE_DELAY_MS });
+  const hoverEnabled = display.sessionDetailsTrigger === "hover";
   useEffect(() => {
     props.onViewingChange?.(hover.open || focused);
   }, [props.onViewingChange, hover.open, focused]);
@@ -274,11 +288,25 @@ export function MachineMetricsView(props: MachineMetricsViewProps) {
   const byPointer = (handler: () => void) => (event: PointerEvent) => {
     if (event.pointerType !== "touch") handler();
   };
+  const openManager = () => {
+    hover.onOpenChange(false);
+    props.onOpenManager?.();
+  };
   const toggle = (event: MouseEvent) => {
-    // A click keeps details that hovering already opened.
     event.preventDefault();
     const touch = (event.nativeEvent as globalThis.PointerEvent).pointerType === "touch";
-    hover.onOpenChange(touch ? !hover.open : true);
+    if (touch) {
+      hover.onOpenChange(!hover.open);
+      return;
+    }
+    if (hoverEnabled && props.onOpenManager) {
+      // Close any hovered or pending details before the dialog takes focus.
+      triggerRef.current?.focus();
+      openManager();
+      return;
+    }
+    // A click keeps details that hovering already opened.
+    hover.onOpenChange(true);
   };
   const customLabels: Record<string, string> = {
     cpu_percent: display.labels.cpu,
@@ -289,6 +317,7 @@ export function MachineMetricsView(props: MachineMetricsViewProps) {
     <Popover open={hover.open} onOpenChange={hover.onOpenChange}>
       <PopoverTrigger asChild onClick={toggle}>
         <button
+          ref={triggerRef}
           type="button"
           data-testid={testId}
           className="flex h-full max-w-[52vw] cursor-pointer items-center gap-2.5 overflow-hidden rounded-md px-1.5 text-[11px] leading-4 hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
@@ -308,6 +337,7 @@ export function MachineMetricsView(props: MachineMetricsViewProps) {
               label={customLabels[metric.id] ?? metricLabel(t, metric.id)}
               indicator={display.indicator}
               rings={display.rings}
+              values={display.values}
               iconSize={iconSize}
             />
           ))}
@@ -329,7 +359,7 @@ export function MachineMetricsView(props: MachineMetricsViewProps) {
           unavailableReason={props.unavailableReason}
           updatedAt={updatedAt}
           trends={trends}
-          onOpenManager={props.onOpenManager}
+          onOpenManager={props.onOpenManager ? openManager : undefined}
         />
       </PopoverContent>
     </Popover>

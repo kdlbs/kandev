@@ -26,7 +26,7 @@ import { useMetricDisplay } from "@/components/system-metrics/usage-graphics";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useSessionResources } from "@/hooks/use-session-resources";
 import { openTaskManager } from "@/lib/state/task-manager-dialog";
-import type { ResolvedMetricDisplay } from "@/lib/system-metric-display";
+import { metricLabel, type ResolvedMetricDisplay } from "@/lib/system-metric-display";
 import type { SessionResourceFrame } from "@/lib/types/session-resources";
 import { cn } from "@/lib/utils";
 import {
@@ -48,7 +48,7 @@ const HOVER_CLOSE_DELAY_MS = 150;
 
 export type SessionMeterDisplay = Pick<
   ResolvedMetricDisplay,
-  "indicator" | "rings" | "labels" | "sessionDetailsTrigger"
+  "indicator" | "rings" | "values" | "labels" | "sessionDetailsTrigger"
 >;
 
 /** A ring needs a capacity; without one the absolute value is shown instead. */
@@ -61,6 +61,7 @@ function Meter({
   tone,
   indicator,
   rings,
+  values,
 }: {
   metricId: string;
   label: string;
@@ -70,11 +71,19 @@ function Meter({
   tone: string;
   indicator: SessionMeterDisplay["indicator"];
   rings: boolean;
+  values: boolean;
 }) {
+  const { t } = useTranslation();
   const shared = value != null && capacity;
   const percent = shared ? Math.round((value / capacity) * 100) : null;
+  const hidePercent = Boolean(shared && rings && !values);
   return (
-    <span className="inline-flex items-center gap-1">
+    <span
+      className="inline-flex items-center gap-1"
+      title={
+        hidePercent && percent !== null ? `${metricLabel(t, metricId)} ${percent}%` : undefined
+      }
+    >
       <MetricIndicatorGlyph
         id={metricId}
         label={label}
@@ -83,10 +92,18 @@ function Meter({
       />
       {shared ? (
         <>
-          {rings && <UsageRing share={value / capacity} tone={usageTone(value / capacity, tone)} />}
-          <span className={cn("tabular-nums text-foreground", rings && "hidden md:inline")}>
-            {percent}%
-          </span>
+          {rings && (
+            <UsageRing
+              share={value / capacity}
+              tone={usageTone(value / capacity, tone)}
+              testId="system-metric-meter"
+            />
+          )}
+          {!hidePercent && (
+            <span className={cn("tabular-nums text-foreground", rings && "hidden md:inline")}>
+              {percent}%
+            </span>
+          )}
         </>
       ) : (
         <span className="tabular-nums">{text}</span>
@@ -122,6 +139,7 @@ function Meters({
         tone={CPU_TONE}
         indicator={display.indicator}
         rings={display.rings}
+        values={display.values}
       />
       <Meter
         metricId="memory_percent"
@@ -132,6 +150,7 @@ function Meters({
         tone={MEMORY_TONE}
         indicator={display.indicator}
         rings={display.rings}
+        values={display.values}
       />
     </span>
   );
@@ -387,55 +406,6 @@ export function SessionResources({
       onHoverChange={setHovered}
       onFocusChange={setFocused}
       onOpenProcesses={() => openTaskManager({ tab: "processes", sessionId })}
-    />
-  );
-}
-
-const SAMPLE_FRAME: SessionResourceFrame = {
-  generation: 0,
-  session_id: "sample-session",
-  observed_at: "2026-12-30T12:00:00Z",
-  interval_seconds: 5,
-  available: true,
-  cpu_capacity_cores: 4,
-  memory_limit_bytes: 8 * 1024 ** 3,
-  totals: {
-    cpu_cores: 0.48,
-    memory_bytes: 2.4 * 1024 ** 3,
-    read_bytes_per_second: 0,
-    write_bytes_per_second: 0,
-  },
-  workload: { cpu_cores: 0.48, memory_bytes: 2.4 * 1024 ** 3 },
-};
-
-const SAMPLE_END = Date.parse(SAMPLE_FRAME.observed_at);
-const SAMPLE_TRENDS: SessionResourceTrends = {
-  cpu: {
-    points: [0.32, 0.4, 0.44, 0.48].map((value, index, all) => ({
-      time: SAMPLE_END - (all.length - index) * 20_000,
-      value,
-    })),
-    end: SAMPLE_END,
-  },
-  memory: {
-    points: [2.0, 2.16, 2.28, 2.4].map((value, index, all) => ({
-      time: SAMPLE_END - (all.length - index) * 20_000,
-      value: value * 1024 ** 3,
-    })),
-    end: SAMPLE_END,
-  },
-};
-
-/** Fixed sample readings using the live composer meter and details components. */
-export function SessionResourcePreview({ display }: { display: SessionMeterDisplay }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <SessionResourceMeter
-      frame={SAMPLE_FRAME}
-      display={display}
-      open={open}
-      onOpenChange={setOpen}
-      detailTrends={SAMPLE_TRENDS}
     />
   );
 }

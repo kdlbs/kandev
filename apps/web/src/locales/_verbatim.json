@@ -157,6 +157,5 @@
   "workflows:gitRemoteLabel": "Technical term kept in English across localized developer tooling.",
   "workspaces:globalSecretScope": "Technical term kept in English across localized developer tooling.",
   "workspaces:sourceLocal": "Technical term kept in English across localized developer tooling.",
-  "settings:resourceMachine": "Machine is the same word in French.",
   "system:metricsLastMinutes": "Abbreviated unit, the same in French and Portuguese."
 }
