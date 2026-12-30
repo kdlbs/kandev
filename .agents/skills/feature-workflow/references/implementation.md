@@ -62,6 +62,9 @@ Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long check
    why neither applies.
 3. Keep the first failure. Fix authorized issues and repeat failed and
    adjacent checks. Follow [recovery and retry limits](../../qa/references/ui-review.md#select-and-recheck).
+   If the plan is unclear or wrong, or a problem survives two attempts, do not
+   guess. Ask the plan's owner if you are authorized to, otherwise the user.
+   Include the evidence and your recommendation.
    On a blocker, record observed proof and a Resume checkpoint, recompute
    `plan.py next <package> --json` across the authorized scope, and continue
    every safe independent ready order without prompting. Do not reselect

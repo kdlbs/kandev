@@ -20,6 +20,10 @@ and `plan` skills unless the orders are missing or wrong. Step names, model name
 | Independently review and validate the implementation | [Review](references/review.md) | Reviewer verdict and reproducible findings |
 | Publish reviewed work and address feedback | [Delivery](references/delivery.md) | Verified PR and remaining limitations |
 
+The assigned step's instructions decide who edits, reviews, pushes and approves.
+Where they differ from the defaults in these references, follow the step.
+Quality checks and required CI still apply.
+
 For a stale approval or a request to recheck during delivery, load
 [renewing approval](references/renewal.md). Confirm the active step before
 acting on a resumed session. Use the existing reviewer and delivery sessions.
