@@ -1,5 +1,8 @@
+import { expect, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import type { WsWatcher } from "../../helpers/causal-waits";
+import { KanbanPage } from "../../pages/kanban-page";
 import type { TaskPriority } from "../../../lib/types/http";
 
 export type SidebarPriorityScenario = {
@@ -91,4 +94,69 @@ export async function saveSidebarNewestFirstView(
       draft: null,
     },
   });
+}
+
+/**
+ * Opens the conversation. The board loads every task, so a task opened from it
+ * sorts local data. A direct task URL starts with server pages.
+ */
+export async function openPriorityConversation(
+  page: Page,
+  taskId: string,
+  source: "local" | "server",
+): Promise<void> {
+  if (source === "server") {
+    await page.goto(`/t/${taskId}`);
+    return;
+  }
+  await page.goto("/");
+  await new KanbanPage(page).taskCard(taskId).click();
+  await page.waitForURL(`**/t/${taskId}**`);
+}
+
+/** Counts the sidebar pages that the browser asks the server to sort by priority. */
+export function countPriorityQueries(page: Page): () => number {
+  let count = 0;
+  page.on("request", (request) => {
+    if (request.method() !== "POST" || !new URL(request.url()).pathname.endsWith("/sidebar/query"))
+      return;
+    if (request.postDataJSON()?.sort?.key === "priority") count += 1;
+  });
+  return () => count;
+}
+
+/** Changes a priority through the API and waits until the browser has heard about it. */
+export async function changePriority(
+  api: ApiClient,
+  ws: WsWatcher,
+  taskId: string,
+  priority: TaskPriority,
+): Promise<void> {
+  const received = ws.waitForEvent("task.updated", {
+    where: (payload) => payload.task_id === taskId && payload.priority === priority,
+  });
+  await api.updateTaskPriority(taskId, priority);
+  await received;
+}
+
+/** The unsaved draft also survives a reload, so the saved view is checked on its own. */
+export async function expectSavedPriorityRule(
+  api: ApiClient,
+  workspaceId: string,
+  viewId: string,
+): Promise<void> {
+  await expect
+    .poll(async () => {
+      const { settings } = await api.getUserSettings();
+      const state = settings.sidebar_views_by_workspace[workspaceId];
+      return { sort: state?.views.find((view) => view.id === viewId)?.sort, draft: state?.draft };
+    })
+    .toEqual({
+      sort: {
+        key: "priority",
+        direction: "desc",
+        then_by: [{ key: "title", direction: "asc" }],
+      },
+      draft: null,
+    });
 }

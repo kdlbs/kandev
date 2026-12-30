@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { watchWs } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 import {
   chooseSortField,
@@ -9,6 +10,10 @@ import {
   waitForSidebarSortSync,
 } from "./sidebar-running-first-activity-sort-helpers";
 import {
+  changePriority,
+  countPriorityQueries,
+  expectSavedPriorityRule,
+  openPriorityConversation,
   saveSidebarNewestFirstView,
   seedSidebarPriorityScenario,
 } from "./sidebar-priority-sort-helpers";
@@ -31,16 +36,13 @@ for (const source of ["local", "server"] as const) {
       seedData,
       token,
     );
-    await saveSidebarNewestFirstView(
-      apiClient,
-      seedData,
-      `priority-${source}-${Date.now()}`,
-      token,
-      source,
-    );
+    const viewId = `priority-${source}-${Date.now()}`;
+    await saveSidebarNewestFirstView(apiClient, seedData, viewId, token, source);
+    const ws = watchWs(testPage);
+    const priorityQueries = countPriorityQueries(testPage);
 
     try {
-      await testPage.goto(`/t/${conversationId}`);
+      await openPriorityConversation(testPage, conversationId, source);
       const session = new SessionPage(testPage);
       await session.waitForLoad();
       const conversation = session.activeChat().getByText(conversationText).last();
@@ -74,45 +76,55 @@ for (const source of ["local", "server"] as const) {
         await prCapture.screenshot("priority-rule", {
           caption: "Desktop view editor with the Priority rule, Highest first",
         });
+      const direction = popover.getByTestId("sort-rule-direction-0");
+      await direction.click();
+      await testPage.getByRole("option", { name: "Lowest first", exact: true }).click();
+      await expectSidebarRootOrder(session.sidebar, allIds, [
+        ids.firstLow,
+        ids.firstMedium,
+        ids.firstCritical,
+        ids.secondMediumA,
+        ids.secondMediumB,
+        ids.secondHigh,
+      ]);
+      await direction.click();
+      await testPage.getByRole("option", { name: "Highest first", exact: true }).click();
+      await expectSidebarRootOrder(session.sidebar, allIds, highestFirst);
+
       await filters.saveOverwrite();
+      await expectSavedPriorityRule(apiClient, seedData.workspaceId, viewId);
       await filters.close();
       if (source === "local")
         await prCapture.screenshot("priority-highest-first", {
           caption: "Desktop sidebar sorted by Priority, Highest first, inside each step",
         });
 
-      await testPage.reload();
-      await session.waitForLoad();
-      await expectSidebarRootOrder(session.sidebar, allIds, highestFirst);
-
-      await apiClient.updateTaskPriority(ids.firstLow, "high");
-      await expectSidebarRootOrder(session.sidebar, allIds, [
+      const afterChange = [
         ids.firstCritical,
         ids.firstLow,
         ids.firstMedium,
         ids.secondHigh,
         ids.secondMediumA,
         ids.secondMediumB,
-      ]);
+      ];
+      await changePriority(apiClient, ws, ids.firstLow, "high");
+      await expectSidebarRootOrder(session.sidebar, allIds, afterChange);
       await expect(conversation).toBeVisible();
+      if (source === "local") expect(priorityQueries()).toBe(0);
+      else expect(priorityQueries()).toBeGreaterThan(0);
 
+      await testPage.reload();
+      await session.waitForLoad();
+      await expectSidebarRootOrder(session.sidebar, allIds, afterChange);
       const { filters: savedFilters, popover: savedPopover } = await openSidebarSortEditor(
         testPage,
         false,
       );
       await savedFilters.openSortSettings();
       await expect(savedPopover.getByTestId("sort-key-select")).toContainText("Priority");
-      await savedPopover.getByTestId("sort-rule-direction-0").click();
-      await testPage.getByRole("option", { name: "Lowest first", exact: true }).click();
-      // The step that holds the first task leads, as with every other sort rule.
-      await expectSidebarRootOrder(session.sidebar, allIds, [
-        ids.secondMediumA,
-        ids.secondMediumB,
-        ids.secondHigh,
-        ids.firstMedium,
-        ids.firstLow,
-        ids.firstCritical,
-      ]);
+      await expect(savedPopover.getByTestId("sort-rule-direction-0")).toContainText(
+        "Highest first",
+      );
     } finally {
       await restoreSidebarViewState(apiClient, seedData.workspaceId, previousViews);
     }

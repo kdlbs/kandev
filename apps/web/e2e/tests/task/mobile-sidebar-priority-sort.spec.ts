@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { watchWs } from "../../helpers/causal-waits";
 import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { SessionPage } from "../../pages/session-page";
 import {
@@ -10,6 +11,10 @@ import {
   waitForSidebarSortSync,
 } from "./sidebar-running-first-activity-sort-helpers";
 import {
+  changePriority,
+  countPriorityQueries,
+  expectSavedPriorityRule,
+  openPriorityConversation,
   saveSidebarNewestFirstView,
   seedSidebarPriorityScenario,
 } from "./sidebar-priority-sort-helpers";
@@ -31,16 +36,13 @@ test("phone drawer sorts groups by priority and keeps the saved rule", async ({
     seedData,
     token,
   );
-  await saveSidebarNewestFirstView(
-    apiClient,
-    seedData,
-    `phone-priority-${Date.now()}`,
-    token,
-    "local",
-  );
+  const viewId = `phone-priority-${Date.now()}`;
+  await saveSidebarNewestFirstView(apiClient, seedData, viewId, token, "local");
+  const ws = watchWs(testPage);
+  const priorityQueries = countPriorityQueries(testPage);
 
   try {
-    await testPage.goto(`/t/${conversationId}`);
+    await openPriorityConversation(testPage, conversationId, "local");
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await expect(session.activeChat().getByText(conversationText).last()).toBeVisible();
@@ -59,6 +61,7 @@ test("phone drawer sorts groups by priority and keeps the saved rule", async ({
       caption: "Phone view editor with the Priority rule, Highest first",
     });
     await filters.saveOverwrite();
+    await expectSavedPriorityRule(apiClient, seedData.workspaceId, viewId);
     await filters.close();
 
     const highestFirst = [
@@ -74,20 +77,22 @@ test("phone drawer sorts groups by priority and keeps the saved rule", async ({
       caption: "Phone task list sorted by Priority, Highest first, inside each step",
     });
 
-    await testPage.reload();
-    await session.waitForLoad();
-    await openPhoneTaskSwitcher(testPage);
-    await expectSidebarRootOrder(sheet, allIds, highestFirst);
-
-    await apiClient.updateTaskPriority(ids.firstLow, "high");
-    await expectSidebarRootOrder(sheet, allIds, [
+    const afterChange = [
       ids.firstCritical,
       ids.firstLow,
       ids.firstMedium,
       ids.secondHigh,
       ids.secondMediumA,
       ids.secondMediumB,
-    ]);
+    ];
+    await changePriority(apiClient, ws, ids.firstLow, "high");
+    await expectSidebarRootOrder(sheet, allIds, afterChange);
+    expect(priorityQueries()).toBe(0);
+
+    await testPage.reload();
+    await session.waitForLoad();
+    await openPhoneTaskSwitcher(testPage);
+    await expectSidebarRootOrder(sheet, allIds, afterChange);
   } finally {
     await restoreSidebarViewState(apiClient, seedData.workspaceId, previousViews);
   }

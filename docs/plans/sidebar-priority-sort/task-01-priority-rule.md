@@ -332,6 +332,121 @@ None.
         "visual": "Titles, icons and menus stay aligned. The second step starts with its high task."
       }
     }
+  },
+  {
+    "id": "same-order",
+    "attempt": 2,
+    "revision": "85ec97a2ba + working tree",
+    "digest": "ed5c1e68a28e9ea638bbef101a0ae5338267914bc3c81c13705564baa3a09bc3",
+    "command": "cd apps/backend && go test -trimpath ./internal/task/models ./internal/task/repository/sqlite -run Sidebar -count=1 -v\ncd apps/web && pnpm exec vitest run components/task/sidebar-filter lib/sidebar lib/kanban lib/state/slices/task-overview-coverage.test.ts lib/state/slices/ui",
+    "observed": "SQL and local evaluation returned the same IDs in all seven priority cases. Highest first gave critical, high, medium-new, medium-old, low with critical-child before low-child. Lowest first gave the reverse ranks.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/go.log",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/web.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/go.log": "4c6be1ff33e7f936331d86b2edead887237753458af1196061a4fd1ab63aea34",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/web.log": "5d187d8da82519885086223f6f6a577f523229ca7306fef53fd4ed215fd7e941"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Review found that the local browser run opened the task directly and used server pages. It now starts on the board. All checks were repeated."
+  },
+  {
+    "id": "rank-before-paging",
+    "attempt": 2,
+    "revision": "85ec97a2ba + working tree",
+    "digest": "ed5c1e68a28e9ea638bbef101a0ae5338267914bc3c81c13705564baa3a09bc3",
+    "command": "cd apps/backend && go test -trimpath ./internal/task/models ./internal/task/repository/sqlite -run Sidebar -count=1 -v\ncd apps/web && pnpm exec vitest run components/task/sidebar-filter lib/sidebar lib/kanban lib/state/slices/task-overview-coverage.test.ts lib/state/slices/ui",
+    "observed": "SQLite and PostgreSQL 17 put the critical task on the first page and returned every ID once. A snapshot without the priority field was refused for local evaluation.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/go.log",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/web.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/go.log": "4c6be1ff33e7f936331d86b2edead887237753458af1196061a4fd1ab63aea34",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/web.log": "5d187d8da82519885086223f6f6a577f523229ca7306fef53fd4ed215fd7e941"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Review found that the local browser run opened the task directly and used server pages. It now starts on the board. All checks were repeated."
+  },
+  {
+    "id": "saved-rule",
+    "attempt": 2,
+    "revision": "85ec97a2ba + working tree",
+    "digest": "ed5c1e68a28e9ea638bbef101a0ae5338267914bc3c81c13705564baa3a09bc3",
+    "command": "cd apps/backend && go test -trimpath ./internal/task/models ./internal/task/repository/sqlite -run Sidebar -count=1 -v\ncd apps/web && pnpm exec vitest run components/task/sidebar-filter lib/sidebar lib/kanban lib/state/slices/task-overview-coverage.test.ts lib/state/slices/ui",
+    "observed": "1233 web tests and the Go view tests passed. The rule kept its position and direction, a second Priority rule was refused and a new rule started as Highest first.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/go.log",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/web.log",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/static.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/go.log": "4c6be1ff33e7f936331d86b2edead887237753458af1196061a4fd1ab63aea34",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/web.log": "5d187d8da82519885086223f6f6a577f523229ca7306fef53fd4ed215fd7e941",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/static.log": "d7fb47266048b3cafc59c13290926e0fb3dd5b18ded76339269460a6d34c58ea"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Review found that the local browser run opened the task directly and used server pages. It now starts on the board. All checks were repeated."
+  },
+  {
+    "id": "sort-journey",
+    "attempt": 2,
+    "revision": "85ec97a2ba + working tree",
+    "digest": "ed5c1e68a28e9ea638bbef101a0ae5338267914bc3c81c13705564baa3a09bc3",
+    "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/task/sidebar-priority-sort.spec.ts -- --retries=0 && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/task/mobile-sidebar-priority-sort.spec.ts -- --retries=0",
+    "observed": "The local desktop and phone runs sent no priority query to the server, the server run did. All three showed the expected order in both directions or as Highest first on phone, followed a received task.updated event, and kept the order after a reload. The saved view held the full chain and no draft. The conversation stayed open. All four running-first control tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/e2e-phone.log",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/control-desktop.log",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/control-phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/e2e-desktop.log": "9444da14a6335f33fd1889ea1cb1fcb01e0632e544229582fab5b2867cf6131c",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/e2e-phone.log": "34d49ed8600d0186b9a4352e54e34183b0cfa9ea80485d4d2536baccb0862866",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/control-desktop.log": "79c773b981707a72ace115cd05a1e1cb8078a662dcf21ee59b7a2e46cf1ef880",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/control-phone.log": "4a915cc41c2d8a035b66c25bfe5d2442b5b18e29b755a5faf72b1bb18ed40f7d",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/desktop-rule.png": "803f4181bdd1925bbf3c091f9a015e3575a1a03f365537ee897939aa64331124",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/desktop-order.png": "975691e5c54186986dc5619d6c17951da67ae161832ad7e98fa77b0d1b77900b",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/phone-rule.png": "a4beb52e804d692300af0f1fe6964fe7792012a12cad9125f39d949577d4c03f",
+      "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/phone-order.png": "19b1b3eddffec1a16837862052d6b35f7138f31fc9129ad54ca99b2cd953dbd4"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/rule": {
+        "capture": "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/desktop-rule.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One more field in the existing picker, with a direction that names its effect.",
+        "visual_verdict": "pass",
+        "visual": "Both rule rows fit on one line. The summary reads Priority: Highest first, then Title: Ascending."
+      },
+      "desktop/order": {
+        "capture": "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/desktop-order.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No new row element. The order matches the existing priority icons.",
+        "visual_verdict": "pass",
+        "visual": "Critical leads, medium follows, low is last inside the step. The conversation stays open beside the list."
+      },
+      "phone/rule": {
+        "capture": "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/phone-rule.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same fields and words as desktop.",
+        "visual_verdict": "pass",
+        "visual": "The fields stack inside each rule without clipping. The direction control is at least 44 px high."
+      },
+      "phone/order": {
+        "capture": "~/.cache/kdev-control/runs/sidebar-priority-sort/a2/phone-order.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same order as desktop in the task drawer.",
+        "visual_verdict": "pass",
+        "visual": "Titles, icons and menus stay aligned. The second step starts with its high task."
+      }
+    },
+    "resolution": "Review found that the local browser run opened the task directly and used server pages. It now starts on the board. All checks were repeated."
   }
 ]
 ```

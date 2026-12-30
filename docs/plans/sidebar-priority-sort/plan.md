@@ -110,9 +110,9 @@ illustrative. Task rows keep their current look.
 - The Go sidebar tests passed on SQLite and PostgreSQL 17. Go lint found no issues.
 - Three new browser tests passed: desktop with local data, desktop with server
   pages, and phone. The four running-first browser tests still passed as controls.
-- The first desktop run expected the step headings to keep their place with Lowest
-  first. The step that holds the first task leads for every existing rule, so the
-  test was corrected. The code did not change.
+- Review found that the first local browser run used server pages, because it opened
+  the task directly. The local runs now start on the board and assert that no
+  priority query reaches the server. All checks were repeated, without code changes.
 - The phone journey uses mobile Chrome emulation.
 
 ## Risks
