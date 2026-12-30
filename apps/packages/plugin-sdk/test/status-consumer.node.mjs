@@ -74,6 +74,17 @@ async function openSelectedChat(): Promise<PluginDataResult> {
   if (!host.dataV1) return "unavailable";
   const data: PluginDataV1 = host.dataV1;
   observe(data.selectedAgent());
+  const taskResource: PluginDataResource<PluginDataPage<PluginDataTask>> = data.tasks(
+    "workflow-1",
+    taskPage.next,
+  );
+  void taskResource.getSnapshot();
+  const sessionResource: PluginDataResource<PluginDataPage<PluginDataSession>> = data.sessions(
+    "task-1",
+  );
+  void sessionResource.getSnapshot();
+  const openedTask: PluginDataResult = await data.openTask("task-1", "session-1");
+  void openedTask;
   return data.openChat();
 }
 void openSelectedChat;

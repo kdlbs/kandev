@@ -5,13 +5,18 @@
  */
 import type { StoreApi } from "zustand";
 import type {
+  PluginDataPage,
   PluginDataResource,
   PluginDataResult,
+  PluginDataSession,
   PluginDataSnapshot,
   PluginDataStatus,
+  PluginDataTask,
   PluginDataV1,
 } from "@kdlbs/plugin-sdk";
 import { ApiError, fetchJson } from "@/lib/api/client";
+import { linkToTask } from "@/lib/links";
+import { softNavigate } from "@/lib/routing/client-router";
 import type { AppState } from "@/lib/state/store";
 
 type DataErrorCode = Extract<PluginDataSnapshot<unknown>, { kind: "error" }>["code"];
@@ -91,6 +96,97 @@ async function fetchSelectedAgent(
   });
   if (!body.value) return null;
   return { agentLabel: body.value.agentLabel, state: body.value.state };
+}
+
+async function fetchTasks(
+  pluginId: string,
+  workspaceId: string,
+  workflowId: string,
+  cursor: string | undefined,
+  signal: AbortSignal,
+): Promise<PluginDataPage<PluginDataTask>> {
+  const url = dataUrl(pluginId, "tasks", {
+    workspace_id: workspaceId,
+    workflow_id: workflowId,
+    cursor,
+  });
+  const body = await fetchJson<{ value: PluginDataPage<PluginDataTask> | null }>(url, {
+    cache: "no-store",
+    init: { signal },
+  });
+  return body.value ?? { items: [] };
+}
+
+async function fetchSessions(
+  pluginId: string,
+  workspaceId: string,
+  taskId: string,
+  cursor: string | undefined,
+  signal: AbortSignal,
+): Promise<PluginDataPage<PluginDataSession>> {
+  const url = dataUrl(pluginId, "sessions", {
+    workspace_id: workspaceId,
+    task_id: taskId,
+    cursor,
+  });
+  const body = await fetchJson<{ value: PluginDataPage<PluginDataSession> | null }>(url, {
+    cache: "no-store",
+    init: { signal },
+  });
+  return body.value ?? { items: [] };
+}
+
+type KanbanTask = AppState["kanban"]["tasks"][number];
+type StoredSession = AppState["taskSessions"]["items"][string];
+
+function kanbanTaskFingerprint(tasks: readonly KanbanTask[]): string {
+  return tasks
+    .map((task) =>
+      [
+        task.id,
+        task.workflowId,
+        task.workflowStepId,
+        task.position,
+        task.title,
+        task.state ?? "",
+        task.updatedAt ?? "",
+      ].join(":"),
+    )
+    .join("|");
+}
+
+function workflowKanbanHint(state: AppState, workflowId: string): string {
+  const parts: string[] = [];
+  if (state.kanban.workflowId === workflowId) {
+    parts.push(kanbanTaskFingerprint(state.kanban.tasks));
+  }
+  const snapshot = state.kanbanMulti.snapshots[workflowId];
+  if (snapshot) parts.push(kanbanTaskFingerprint(snapshot.tasks));
+  return parts.join("||");
+}
+
+function sessionFingerprint(sessions: readonly StoredSession[]): string {
+  return sessions
+    .map((session) =>
+      [
+        session.id,
+        session.task_id,
+        session.state,
+        session.updated_at ?? "",
+        session.name ?? "",
+        session.agent_profile_id ?? "",
+      ].join(":"),
+    )
+    .sort()
+    .join("|");
+}
+
+function taskSessionsHint(state: AppState, taskId: string): string {
+  const fromItems = Object.values(state.taskSessions.items).filter(
+    (session) => session.task_id === taskId,
+  );
+  const listed = state.taskSessionsByTask.itemsByTaskId[taskId] ?? [];
+  return `${sessionFingerprint(fromItems)}||${sessionFingerprint(listed)}`;
 }
 
 /**
@@ -279,34 +375,125 @@ class DataResource<T> implements PluginDataResource<T> {
   }
 }
 
+type Disposable = { dispose(): void };
+
 class PluginDataRuntime {
   private readonly selected: DataResource<PluginDataStatus | null>;
+  private readonly resources = new Set<Disposable>();
+  private readonly taskResources = new Map<string, DataResource<PluginDataPage<PluginDataTask>>>();
+  private readonly sessionResources = new Map<
+    string,
+    DataResource<PluginDataPage<PluginDataSession>>
+  >();
+  private disposed = false;
 
   constructor(
     readonly pluginId: string,
     private readonly storeApi: StoreApi<AppState>,
   ) {
-    this.selected = new DataResource(storeApi, {
-      empty: () => null,
-      key: (state) => {
-        const selection = selectedChat(state);
-        return selection ? `${selection.workspaceId}\n${selection.sessionId}` : null;
-      },
-      hint: (state) => {
-        const selection = selectedChat(state);
-        return selection ? (state.taskSessions.items[selection.sessionId]?.state ?? "") : "";
-      },
-      load: async (signal) => {
-        const selection = selectedChat(this.storeApi.getState());
-        if (!selection) return null;
-        return fetchSelectedAgent(this.pluginId, selection, signal);
-      },
-    });
+    this.selected = this.track(
+      new DataResource(storeApi, {
+        empty: () => null,
+        key: (state) => {
+          const selection = selectedChat(state);
+          return selection ? `${selection.workspaceId}\n${selection.sessionId}` : null;
+        },
+        hint: (state) => {
+          const selection = selectedChat(state);
+          return selection ? (state.taskSessions.items[selection.sessionId]?.state ?? "") : "";
+        },
+        load: async (signal) => {
+          const selection = selectedChat(this.storeApi.getState());
+          if (!selection) return null;
+          return fetchSelectedAgent(this.pluginId, selection, signal);
+        },
+      }),
+    );
   }
 
   readonly selectedAgent = (): PluginDataResource<PluginDataStatus | null> => this.selected;
 
+  readonly tasks = (
+    workflowId: string,
+    cursor?: string,
+  ): PluginDataResource<PluginDataPage<PluginDataTask>> => {
+    const cacheKey = `${workflowId}\n${cursor ?? ""}`;
+    let resource = this.taskResources.get(cacheKey);
+    if (!resource) {
+      resource = this.track(
+        new DataResource<PluginDataPage<PluginDataTask>>(this.storeApi, {
+          empty: () => ({ items: [] }),
+          key: (state) => {
+            const workspaceId = state.workspaces.activeId;
+            return workspaceId ? `${workspaceId}\n${workflowId}\n${cursor ?? ""}` : null;
+          },
+          hint: (state) => workflowKanbanHint(state, workflowId),
+          load: async (signal) => {
+            const workspaceId = this.storeApi.getState().workspaces.activeId;
+            if (!workspaceId) return { items: [] };
+            return fetchTasks(this.pluginId, workspaceId, workflowId, cursor, signal);
+          },
+        }),
+      );
+      this.taskResources.set(cacheKey, resource);
+    }
+    return resource;
+  };
+
+  readonly sessions = (
+    taskId: string,
+    cursor?: string,
+  ): PluginDataResource<PluginDataPage<PluginDataSession>> => {
+    const cacheKey = `${taskId}\n${cursor ?? ""}`;
+    let resource = this.sessionResources.get(cacheKey);
+    if (!resource) {
+      resource = this.track(
+        new DataResource<PluginDataPage<PluginDataSession>>(this.storeApi, {
+          empty: () => ({ items: [] }),
+          key: (state) => {
+            const workspaceId = state.workspaces.activeId;
+            return workspaceId ? `${workspaceId}\n${taskId}\n${cursor ?? ""}` : null;
+          },
+          hint: (state) => taskSessionsHint(state, taskId),
+          load: async (signal) => {
+            const workspaceId = this.storeApi.getState().workspaces.activeId;
+            if (!workspaceId) return { items: [] };
+            return fetchSessions(this.pluginId, workspaceId, taskId, cursor, signal);
+          },
+        }),
+      );
+      this.sessionResources.set(cacheKey, resource);
+    }
+    return resource;
+  };
+
+  readonly openTask = async (taskId: string, sessionId?: string): Promise<PluginDataResult> => {
+    const workspaceId = this.storeApi.getState().workspaces.activeId;
+    if (!workspaceId || !taskId || this.disposed) return "unavailable";
+    let result: string;
+    try {
+      const body = await fetchJson<{ value: string }>(
+        dataUrl(this.pluginId, "open-target", {
+          workspace_id: workspaceId,
+          task_id: taskId,
+          session_id: sessionId,
+        }),
+        { cache: "no-store" },
+      );
+      result = body.value;
+    } catch (error) {
+      return error instanceof ApiError && error.status === 403 ? "denied" : "unavailable";
+    }
+    if (result !== "ok") return "unavailable";
+    if (this.disposed || this.storeApi.getState().workspaces.activeId !== workspaceId) {
+      return "unavailable";
+    }
+    softNavigate(linkToTask(taskId, sessionId ? { sessionId } : undefined));
+    return "ok";
+  };
+
   readonly openChat = async (): Promise<PluginDataResult> => {
+    if (this.disposed) return "unavailable";
     const state = this.storeApi.getState();
     const workspaceId = state.workspaces.activeId;
     if (!workspaceId) return "unavailable";
@@ -316,7 +503,18 @@ class PluginDataRuntime {
   };
 
   dispose(): void {
-    this.selected.dispose();
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const resource of this.resources) resource.dispose();
+    this.resources.clear();
+    this.taskResources.clear();
+    this.sessionResources.clear();
+  }
+
+  private track<T extends Disposable>(resource: T): T {
+    if (this.disposed) resource.dispose();
+    else this.resources.add(resource);
+    return resource;
   }
 }
 
@@ -327,6 +525,9 @@ export function buildPluginDataApi(pluginId: string, storeApi: StoreApi<AppState
   const runtime = new PluginDataRuntime(pluginId, storeApi);
   const api: PluginDataV1 = {
     selectedAgent: runtime.selectedAgent,
+    tasks: runtime.tasks,
+    sessions: runtime.sessions,
+    openTask: runtime.openTask,
     openChat: runtime.openChat,
   };
   runtimeByApi.set(api, runtime);

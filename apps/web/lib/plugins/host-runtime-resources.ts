@@ -179,6 +179,12 @@ function generationFencedDataV1(
 ): PluginDataV1 {
   return {
     selectedAgent: () => generationFencedResource(data.selectedAgent(), isCurrent, resources),
+    tasks: (workflowId, cursor) =>
+      generationFencedResource(data.tasks(workflowId, cursor), isCurrent, resources),
+    sessions: (taskId, cursor) =>
+      generationFencedResource(data.sessions(taskId, cursor), isCurrent, resources),
+    openTask: (taskId, sessionId) =>
+      isCurrent() ? data.openTask(taskId, sessionId) : Promise.resolve("unavailable"),
     openChat: (): Promise<PluginDataResult> =>
       isCurrent() ? data.openChat() : Promise.resolve("unavailable"),
   };

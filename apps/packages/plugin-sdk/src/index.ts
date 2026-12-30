@@ -746,6 +746,9 @@ export interface PluginDataPage<T> {
 /** Browser reads and navigation for typed plugin views. Every read is authorized by the host. */
 export interface PluginDataV1 {
   selectedAgent(): PluginDataResource<PluginDataStatus | null>;
+  tasks(workflowId: string, cursor?: string): PluginDataResource<PluginDataPage<PluginDataTask>>;
+  sessions(taskId: string, cursor?: string): PluginDataResource<PluginDataPage<PluginDataSession>>;
+  openTask(taskId: string, sessionId?: string): Promise<PluginDataResult>;
   openChat(): Promise<PluginDataResult>;
 }
 
