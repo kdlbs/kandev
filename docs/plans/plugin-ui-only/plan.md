@@ -201,3 +201,14 @@ Theme install, update and removal passed on desktop and phone. PR and
 theme capture manifests, first failures and runnable proof are under
 `/root/.cache/kdev-control/runs/6215-a-review.gM77tC`. The earlier verification sections retain the scope and limits of
 the original evidence.
+
+### Additive SDK metadata verification
+
+Verified additive SDK version 0.13.0 against the previous shared tag
+`pluginsdk/v0.12.0`. The npm and Go records match and leave both host
+baseline fields null. The packed Go and npm consumer smoke, manifest
+contract tests and frontend SDK checks passed.
+
+This metadata change leaves the tested host and package implementations
+unchanged. The activation receipts carry forward the browser proof from
+`39436c0abdb4` and add the SDK checks from `/root/.cache/kdev-control/runs/6215-a-sdk.6suxIg`.
