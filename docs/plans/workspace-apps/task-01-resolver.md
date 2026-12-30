@@ -658,6 +658,75 @@ Office routes. Bare-root entry links still apply the existing startup policy.
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "defaults",
+    "attempt": 7,
+    "revision": "0e6a3396753762c2fe90af5935cfd2e641915f6e",
+    "digest": "9420e5b845eeaf32850ca9f0b8927841457cda6147fc05e2b0a16417707b4b9b",
+    "verdict": "pass",
+    "observed": "The resolver kept the Kanban default and respected explicit workspace preferences.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96"
+    },
+    "resolution": "Rechecked the workspace journeys after fixing Home navigation during Quick Chat creation."
+  },
+  {
+    "id": "fallback",
+    "attempt": 7,
+    "revision": "0e6a3396753762c2fe90af5935cfd2e641915f6e",
+    "digest": "9420e5b845eeaf32850ca9f0b8927841457cda6147fc05e2b0a16417707b4b9b",
+    "verdict": "pass",
+    "observed": "Resolver and startup tests preserved the saved landing view and fallback route.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96"
+    },
+    "resolution": "Rechecked the workspace journeys after fixing Home navigation during Quick Chat creation."
+  },
+  {
+    "id": "startup",
+    "attempt": 7,
+    "revision": "0e6a3396753762c2fe90af5935cfd2e641915f6e",
+    "digest": "9420e5b845eeaf32850ca9f0b8927841457cda6147fc05e2b0a16417707b4b9b",
+    "verdict": "pass",
+    "observed": "The desktop and phone startup journeys passed. Restoring Kanban brought back the saved listing.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log": "cc07dca38d911391ea28413d673de6a28c9a3a1e59693fb78bcd7446768f035d",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log": "57f468e20f3fa5fe4e756700b5bb48acc1fb5358c2602bc7b83734ec249c3d0f",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829",
+      "/root/.cache/kdev-control/runs/blank-home/follow/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "e19a750c0e5bdfa05cff112a77b43b0df4fc57cc9689c3311d4a2ab60d136cc6"
+    },
+    "resolution": "Rechecked the workspace journeys after fixing Home navigation during Quick Chat creation.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```
