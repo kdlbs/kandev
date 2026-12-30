@@ -203,11 +203,14 @@ REQ-UI-WORKSPACE-APPS-004 fills the core Home body using the existing
 QuickChatSetup and the single Quick Chat controller. Share the existing
 draft machinery with a distinct Home key per workspace and user for both
 content and pending receipts. Reuse profile selectability, environment, opening payload,
-creation identity, pending lock and accepted-session handoff. Mount one
+creation identity and pending lock. Mount one
 setup view at a time. Respect explicit selections, the last used profile and
 the workspace default. If none applies, preselect a sole selectable profile
 on Home. Otherwise Send opens the picker and keeps the draft intact.
-On accepted send open the existing session view.
+Submit the prompt and attachments with the Quick Chat start request.
+The server owns delivery even after the tab closes. Neither the response
+nor a status lookup may send the message again. Open the accepted session
+only while the same Home is active and the start has not been dismissed.
 On ambiguous failure reconcile the creation ID before retry. Switch draft
 keys on workspace change and prevent late opens in another workspace.
 After successful profile enumeration with no selectable profile link to

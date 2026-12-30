@@ -219,12 +219,11 @@ describe("Home unmount before the start response", () => {
           sessionId: "sess-home",
         }),
       );
-      if (delivery === "ignore") expect(stored).toBeNull();
-      else
-        expect(JSON.parse(stored ?? "null")).toMatchObject({
-          text: "Keep this opening",
-          attempted: false,
-        });
+      expect(mockStartQuickChat).toHaveBeenCalledExactlyOnceWith(
+        WORKSPACE_ID,
+        expect.objectContaining({ prompt: "Keep this opening", creation_id: "creation" }),
+      );
+      expect(stored).toBeNull();
     },
   );
 });

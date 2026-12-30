@@ -175,6 +175,7 @@ function useQuickChatCreationStatus(args: QuickChatCreationArgs) {
           setQuickChatInitialPrompt,
           setChecking,
           ownsInlineSetup: args.ownsInlineSetup,
+          inlineDelivery: args.inlineDelivery,
         });
       } finally {
         activeLookupsRef.current.delete(pending.creationId);
@@ -183,6 +184,7 @@ function useQuickChatCreationStatus(args: QuickChatCreationArgs) {
     [
       agentProfiles,
       args.ownsInlineSetup,
+      args.inlineDelivery,
       openQuickChat,
       pendingCreation,
       setQuickChatInitialPrompt,
@@ -235,6 +237,7 @@ async function lookupQuickChatCreation(args: {
   setQuickChatInitialPrompt: (sessionId: string, payload: QuickChatOpeningPayload) => void;
   setChecking: (checking: boolean) => void;
   ownsInlineSetup?: () => boolean;
+  inlineDelivery?: QuickChatCreationArgs["inlineDelivery"];
 }): Promise<void> {
   const pending = args.candidate ?? args.pendingCreation;
   if (!pending) return;
@@ -295,7 +298,7 @@ function handOffAcceptedQuickChat(
   const isPassthrough = args.agentProfiles.find(
     (profile) => profile.id === profileId,
   )?.cli_passthrough;
-  if (!isPassthrough) {
+  if (!args.ownsInlineSetup && !isPassthrough) {
     persistAcceptedOpeningHandoff(
       args.userId,
       args.workspaceId,
@@ -304,7 +307,9 @@ function handOffAcceptedQuickChat(
       pending.messageAttempted,
     );
   }
-  args.openQuickChat(accepted.session_id!, args.workspaceId, profileId, "chat", accepted.task_id);
+  if (!args.inlineDelivery || args.inlineDelivery(pending.creationId) === "activate") {
+    args.openQuickChat(accepted.session_id!, args.workspaceId, profileId, "chat", accepted.task_id);
+  }
   args.setupDraft.clearCapturedDraft(
     pending.message,
     toQuickChatDraftAttachments(pending.attachments),

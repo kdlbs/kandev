@@ -578,52 +578,62 @@ it.each([
   expect(result.current.setupError).toContain(expected);
 });
 
-it("send: locks Home submission synchronously and ignores acceptance after leaving Home", async () => {
-  let onHome = true;
-  let finishLookup: ((response: unknown) => void) | undefined;
-  getCreation.mockImplementation(
-    () =>
-      new Promise<unknown>((resolve) => {
-        finishLookup = resolve;
-      }),
-  );
-  const { result } = renderHook(() => {
-    const setupDraft = useQuickChatSetupDraft(WORKSPACE_ID, USER_ID, "home");
-    const creation = useQuickChatCreation({
-      workspaceId: WORKSPACE_ID,
-      userId: USER_ID,
-      quickChat: makeQuickChat(false),
-      setupDraft,
-      ownsInlineSetup: () => onHome,
+it.each([true, false])(
+  "send: locks Home synchronously and recovers without resending (still on Home %s)",
+  async (stillHere) => {
+    let onHome = true;
+    let finishLookup: ((response: unknown) => void) | undefined;
+    getCreation.mockImplementation(
+      () =>
+        new Promise<unknown>((resolve) => {
+          finishLookup = resolve;
+        }),
+    );
+    const { result } = renderHook(() => {
+      const setupDraft = useQuickChatSetupDraft(WORKSPACE_ID, USER_ID, "home");
+      const creation = useQuickChatCreation({
+        workspaceId: WORKSPACE_ID,
+        userId: USER_ID,
+        quickChat: makeQuickChat(false),
+        setupDraft,
+        ownsInlineSetup: () => onHome,
+      });
+      return { setupDraft, creation };
     });
-    return { setupDraft, creation };
-  });
-  act(() => result.current.setupDraft.update({ message: OPENING_REQUEST }));
-  const start = () =>
-    result.current.creation.start("agent-1", [], openingPayload(OPENING_REQUEST), {
-      message: OPENING_REQUEST,
-      attachments: [],
+    act(() => result.current.setupDraft.update({ message: OPENING_REQUEST }));
+    const start = () =>
+      result.current.creation.start("agent-1", [], openingPayload(OPENING_REQUEST), {
+        message: OPENING_REQUEST,
+        attachments: [],
+      });
+    let submission!: Promise<boolean>;
+    await act(async () => {
+      submission = start();
+      expect(await start()).toBe(false);
     });
-  let submission!: Promise<boolean>;
-  await act(async () => {
-    submission = start();
-    expect(await start()).toBe(false);
-  });
-  expect(handleSelectAgent).toHaveBeenCalledTimes(1);
-  const creationId = result.current.creation.pending?.creationId;
-  expect(creationId).toBeTruthy();
+    expect(handleSelectAgent).toHaveBeenCalledTimes(1);
+    const creationId = result.current.creation.pending?.creationId;
+    expect(creationId).toBeTruthy();
 
-  onHome = false;
-  await act(async () => {
-    finishLookup?.({
-      creation_id: creationId,
-      creation_complete: true,
-      session_id: "accepted-session",
-      task_id: "accepted-task",
+    onHome = stillHere;
+    await act(async () => {
+      finishLookup?.({
+        creation_id: creationId,
+        creation_complete: true,
+        session_id: "accepted-session",
+        task_id: "accepted-task",
+      });
+      await submission;
     });
-    await submission;
-  });
-  expect(appState.openQuickChat).not.toHaveBeenCalled();
-  expect(result.current.setupDraft.draft.message).toBe(OPENING_REQUEST);
-  expect(result.current.creation.pending?.creationId).toBe(creationId);
-});
+    expect(
+      readOpeningMessageHandoff({
+        userId: USER_ID,
+        workspaceId: WORKSPACE_ID,
+        sessionId: "accepted-session",
+      }),
+    ).toBeNull();
+    expect(appState.openQuickChat).toHaveBeenCalledTimes(stillHere ? 1 : 0);
+    expect(result.current.setupDraft.draft.message).toBe(stillHere ? "" : OPENING_REQUEST);
+    expect(result.current.creation.pending?.creationId).toBe(stillHere ? undefined : creationId);
+  },
+);

@@ -1,3 +1,4 @@
+import type { ApiClient } from "../../helpers/api-client";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForWebSocketConnected } from "../../helpers/session-store";
@@ -154,6 +155,47 @@ function registerHomeSend(mobile: boolean) {
   });
 }
 
+async function holdHomeStart(page: Page) {
+  const url = "**/api/v1/workspaces/*/quick-chat";
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let starts = 0;
+  await page.route(url, async (route) => {
+    if (route.request().method() === "POST") {
+      starts++;
+      await gate;
+    }
+    await route.continue();
+  });
+  const request = page.waitForRequest(url);
+  return {
+    request,
+    count: () => starts,
+    release: async (): Promise<string> => {
+      release();
+      const response = await (await request).response();
+      expect(response?.ok()).toBe(true);
+      return (await response!.json()).session_id;
+    },
+  };
+}
+
+async function expectOpeningMessage(apiClient: ApiClient, sessionId: string, prompt: string) {
+  await expect
+    .poll(
+      async () => {
+        const { messages } = await apiClient.listSessionMessages(sessionId);
+        return messages
+          .filter((message) => message.author_type === "user")
+          .map((message) => message.content);
+      },
+      { timeout: 30_000 },
+    )
+    .toEqual([prompt]);
+}
+
 function registerHomeNavigation(mobile: boolean) {
   // @covers AC-UI-WORKSPACE-APPS-004.1
   test("send: keeps a pending upload and delivers once after opening another chat", async ({
@@ -163,7 +205,11 @@ function registerHomeNavigation(mobile: boolean) {
   }) => {
     const { workspaceId, agentProfileId } = seedData;
     await setKanban(testPage, workspaceId);
-    await apiClient.startQuickChat(workspaceId, agentProfileId, "Earlier conversation");
+    const earlier = await apiClient.startQuickChat(
+      workspaceId,
+      agentProfileId,
+      "Earlier conversation",
+    );
     await testPage.goto(homeUrl(workspaceId));
     const home = testPage.getByTestId("workspace-home");
     const editor = home.getByTestId("task-description-input");
@@ -204,35 +250,21 @@ function registerHomeNavigation(mobile: boolean) {
     await expect(file).toBeVisible();
     await expect(editor).toHaveValue(prompt);
     await selectAgentIfNeeded(home, testPage);
-    let releaseStart!: () => void;
-    const start = new Promise<void>((resolve) => {
-      releaseStart = resolve;
-    });
-    const startUrl = "**/api/v1/workspaces/*/quick-chat";
-    await testPage.route(startUrl, async (route) => {
-      if (route.request().method() === "POST") await start;
-      await route.continue();
-    });
-    const requested = testPage.waitForRequest(startUrl);
+    const start = await holdHomeStart(testPage);
     await home.getByTestId("quick-chat-send").click();
-    const request = await requested;
+    const request = await start.request;
+    expect(request.postDataJSON()).toMatchObject({
+      prompt,
+      attachments: [{ name: "pending.txt" }],
+    });
     await recent.click();
     await expect(modal).toBeVisible();
-    releaseStart();
-    const response = await request.response();
-    expect(response?.ok()).toBe(true);
-    const { session_id: sessionId } = await response!.json();
-    await expect
-      .poll(
-        async () => {
-          const { messages } = await apiClient.listSessionMessages(sessionId);
-          return messages.filter(
-            (message) => message.author_type === "user" && message.content === prompt,
-          ).length;
-        },
-        { timeout: 30000 },
-      )
-      .toBe(1);
+    const sessionId = await start.release();
+    await expectOpeningMessage(apiClient, sessionId, prompt);
+    expect(start.count()).toBe(1);
+    await expect(
+      modal.locator(`[data-tab-reference="conversation:${earlier.session_id}"]`),
+    ).toHaveAttribute("data-quick-chat-active", "");
     if (mobile) await modal.getByTestId("quick-chat-close").tap();
     else await testPage.keyboard.press("Escape");
     await expect(editor).toHaveValue("");
@@ -369,7 +401,8 @@ export function workspaceAppsHomeJourneys(mobile: boolean) {
     const initial = await editor.boundingBox();
     await send.click();
     await expect(home.getByRole("alert")).toContainText("Repository unavailable");
-    if (!mobile) await expect(editor).toBeFocused();
+    if (mobile) await expect(editor).not.toBeFocused();
+    else await expect(editor).toBeFocused();
     await expect.poll(async () => (await editor.boundingBox())?.y).toBe(initial?.y);
     await expect(editor).toHaveValue(prompt);
     await expect(file).toBeVisible();
@@ -386,8 +419,61 @@ export function workspaceAppsHomeJourneys(mobile: boolean) {
     await expect(editor).toHaveValue("");
     await expect(file).toHaveCount(0);
   });
+  if (!mobile) registerBackgroundStarts();
   registerHomeNavigation(mobile);
   registerHomeSend(mobile);
   registerHomeRecent(mobile);
   registerHomeConnect();
+}
+
+function registerBackgroundStarts() {
+  for (const action of ["settings", "workspace", "escape", "close tab"] as const) {
+    // @covers AC-UI-WORKSPACE-APPS-004.1
+    test(`send: delivers once without taking over after ${action}`, async ({
+      testPage,
+      apiClient,
+      seedData,
+    }) => {
+      const { workspaceId } = seedData;
+      await setKanban(testPage, workspaceId);
+      const other =
+        action === "workspace" ? await apiClient.createWorkspace("Alternate workspace") : null;
+      if (other) await setKanban(testPage, other.id);
+      // The fixture page owns cleanup even when the sending tab closes.
+      const page = action === "close tab" ? await testPage.context().newPage() : testPage;
+      if (page !== testPage)
+        await page.addInitScript(() => localStorage.setItem("kandev.onboarding.completed", "true"));
+      await page.goto(homeUrl(workspaceId));
+      const home = page.getByTestId("workspace-home");
+      const editor = home.getByTestId("task-description-input");
+      const prompt = "Keep the original message after " + action;
+      await editor.fill(prompt);
+      await selectAgentIfNeeded(home, page);
+      const start = await holdHomeStart(page);
+      await home.getByTestId("quick-chat-send").click();
+      await start.request;
+      if (action === "settings") {
+        await page.getByTestId("sidebar-settings-gear").click();
+        await expect(page).toHaveURL(/\/settings\//);
+      } else if (other) {
+        await switchWorkspace(page, other.id, false);
+        await editor.fill("Another draft");
+      } else if (action === "escape") {
+        await page.keyboard.press("Escape");
+      }
+      const destination = page.url();
+      const sessionId = await start.release();
+      if (action === "close tab") await page.close();
+      await expectOpeningMessage(apiClient, sessionId, prompt);
+      expect(start.count()).toBe(1);
+      if (action === "close tab") return;
+      await expect(page).toHaveURL(destination);
+      await expect(page.getByRole("dialog", { name: "Quick Chat" })).toHaveCount(0);
+      if (other) {
+        await expect(editor).toHaveValue("Another draft");
+        await expect(editor).toBeFocused();
+      }
+      if (action === "escape") await expect(editor).toHaveValue("");
+    });
+  }
 }

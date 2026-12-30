@@ -22,6 +22,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Home agent selection", () => {
+  it.each([false, true])(
+    "restores focus on rejection only on desktop (touch drawer %s)",
+    (touchDrawer) => {
+      quickChatSetupMockState.touchDrawer = touchDrawer;
+      const { rerender } = render(
+        <QuickChatSetupHarness overrides={{ surface: "home", pendingAgentId: AGENT_A_ID }} />,
+      );
+      rerender(
+        <QuickChatSetupHarness overrides={{ surface: "home", quickChatError: "Start rejected" }} />,
+      );
+      expect(document.activeElement === screen.getByTestId(DESCRIPTION_TEST_ID)).toBe(!touchDrawer);
+    },
+  );
   it("preselects the only selectable profile on Home without changing the launcher", () => {
     quickChatSetupMockState.defaultAgentId = "";
     quickChatSetupMockState.agentProfiles = [

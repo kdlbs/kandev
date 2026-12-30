@@ -2,7 +2,7 @@
 id: "01-resolver"
 specification_version: 1
 title: "One Home resolver"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []

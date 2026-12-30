@@ -16,6 +16,37 @@ const noConfigurationChat = async () => false;
 const noop = () => {};
 const registerDiscard = () => noop;
 
+function useHomeDelivery(
+  workspaceId: string,
+  userId: string,
+  pendingId: string | undefined,
+  ownsInlineSetup: () => boolean,
+  resetForm: React.Dispatch<React.SetStateAction<number>>,
+) {
+  const store = useAppStoreApi();
+  const dismissed = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!pendingId) {
+      if (dismissed.current) resetForm((revision) => revision + 1);
+      dismissed.current = null;
+      return;
+    }
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && ownsInlineSetup()) dismissed.current = pendingId;
+    };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [pendingId, ownsInlineSetup, resetForm]);
+  return useCallback(
+    (creationId: string) => {
+      if ((store.getState().auth.user?.id ?? "local") !== userId) return "ignore";
+      if (ownsInlineSetup()) return dismissed.current === creationId ? "retain" : "activate";
+      return ownsHomeCreation(workspaceId, userId, creationId) ? "retain" : "ignore";
+    },
+    [ownsInlineSetup, store, userId, workspaceId],
+  );
+}
+
 export function QuickChatHomeSetup({
   workspaceId,
   userId,
@@ -39,16 +70,15 @@ export function QuickChatHomeSetup({
       (state.auth.user?.id ?? "local") === userId
     );
   }, [store, target, userId, workspaceId]);
-  const inlineDelivery = useCallback(
-    (creationId: string) => {
-      const state = store.getState();
-      if ((state.auth.user?.id ?? "local") !== userId) return "ignore";
-      if (!ownsInlineSetup() && !ownsHomeCreation(workspaceId, userId, creationId)) return "ignore";
-      return state.workspaces.activeId === workspaceId ? "activate" : "retain";
-    },
-    [ownsInlineSetup, store, userId, workspaceId],
-  );
   const draft = useQuickChatSetupDraft(workspaceId, userId, "home");
+  const [formRevision, setFormRevision] = useState(0);
+  const inlineDelivery = useHomeDelivery(
+    workspaceId,
+    userId,
+    draft.pendingCreation?.creationId,
+    ownsInlineSetup,
+    setFormRevision,
+  );
   const creation = useQuickChatCreation({
     workspaceId,
     userId,
@@ -58,14 +88,13 @@ export function QuickChatHomeSetup({
     inlineDelivery,
   });
   const uploads = useRef(draft.draft.attachments);
-  const [uploadRevision, setUploadRevision] = useState(0);
   useLayoutEffect(
     () =>
       receiveHomeUploads(workspaceId, userId, (added) => {
         uploads.current = [...uploads.current, ...added];
         draft.update({ attachments: uploads.current });
         // The form reads initial attachments once, including uploads from a previous visit.
-        setUploadRevision((revision) => revision + 1);
+        setFormRevision((revision) => revision + 1);
       }),
     [workspaceId, userId, draft.update],
   );
@@ -91,7 +120,7 @@ export function QuickChatHomeSetup({
   }, [resetAgentSelection]);
   return createPortal(
     <QuickChatSetup
-      key={uploadRevision}
+      key={formRevision}
       workspaceId={workspaceId}
       surface="home"
       kind="chat"

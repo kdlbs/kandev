@@ -2,7 +2,7 @@
 id: "03-home"
 specification_version: 1
 title: "Quick Chat on empty Home"
-status: done
+status: in_progress
 wave: 3
 depends_on: ["02-kanban"]
 finishes_after: []
@@ -25,7 +25,7 @@ The empty workspace starts Quick Chat or guides the user to agent setup. It reta
 ## In scope
 
 - Fill the existing core Home body using QuickChatSetup and the single useQuickChatModal owner. Share draft and acceptance handling. Show up to three recent workspace chats and retain access to older sessions. Respect the saved profile and workspace default. Preselect a sole available profile or open the picker on Send. Route permitted users without a profile to agent setup.
-- Keep setup work behind the empty Home route. Scope drafts and pending receipts by surface, user and workspace. Lock synchronously before dispatch and reconcile ambiguous results with the existing creation ID. Preserve text and attachments on rejection. Retain the opening message for an accepted start after navigation. Open it only in its original workspace for the same user.
+- Keep setup work behind the empty Home route. Scope drafts and pending receipts by surface, user and workspace. Lock synchronously before dispatch and reconcile ambiguous results with the existing creation ID. Preserve text and attachments on rejection. Send the opening text and attachments through the existing start request. Keep the current view when the user leaves Home or presses Escape before acceptance.
 - Keep the existing mobile menu sheet for the picker. Compose inline for direct access on every visit. Let PageShell scroll when space runs out, respect safe areas and keep touch targets at least 44px. Focus automatically only on desktop.
 - Check every state in both themes. Verify the layout with pseudo-localization and the longest picker label. Compare cold JavaScript bytes, HTTP requests and WebSocket actions against the parent with Kanban on and off. Require no extra startup requests with Kanban on. Leave sidebar and future app tiles out of scope.
 
@@ -78,6 +78,7 @@ Required layout states for desktop and phone include loading, empty workspace, n
     "apps/web/components/quick-chat/use-quick-chat-setup-draft-generation.test.ts",
     "apps/web/components/quick-chat/use-quick-chat-setup-draft.ts",
     "apps/web/components/workspace-home-recent-chats.tsx",
+    "apps/web/components/workspace-home.test.tsx",
     "apps/web/components/workspace-home.tsx",
     "apps/web/e2e/fixtures/test-base.ts",
     "apps/web/e2e/tests/auth/workspace-apps-kanban-access.spec.ts",
@@ -168,7 +169,7 @@ worktree. Apply the package checks in [the plan](plan.md#tests).
 ```bash
 set -e
 pnpm --dir apps install --frozen-lockfile
-pnpm --dir apps/web exec vitest run components/quick-chat/use-quick-chat-creation.test.tsx hooks/domains/settings/agent-list-resource.test.ts components/quick-chat/use-quick-chat-setup-draft-generation.test.ts components/quick-chat/quick-chat-setup-profile-validation.test.tsx
+pnpm --dir apps/web exec vitest run components/workspace-home.test.tsx components/quick-chat/use-agent-selection-retention.test.ts components/quick-chat/use-quick-chat-creation.test.tsx hooks/domains/settings/agent-list-resource.test.ts components/quick-chat/use-quick-chat-setup-draft-generation.test.ts components/quick-chat/quick-chat-setup-profile-validation.test.tsx
 flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/settings/workspace-apps-home.spec.ts
 flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-workspace-apps-home.spec.ts
 flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --project auth tests/auth/workspace-apps-kanban-access.spec.ts
@@ -249,12 +250,19 @@ the top at 390 by 844 in both themes. Both alignment checks passed.
 
 Review found that leaving Home before the start response could leave the
 created session empty. The accepted session now receives the opening
-message even if another chat is open. If the user has switched workspaces,
-the original session retains the message until opened. A different user
-cannot receive that handoff. The upload test also caught a race on desktop.
+message through the start request. Server dispatch continues after a
+workspace switch, navigation or tab closure. Only an active, undismissed
+Home opens the accepted chat. Status recovery skips local delivery. The upload test also caught a race on desktop.
 The new form now receives files that finish uploading after it reopens.
 
-The integrated suite passed 430 focused tests in 36 files. Chromium
+First-open checks used separate fresh databases and clean browser contexts.
+Main and the Home branch both returned one Default Workspace before the
+first navigation. The screenshots matched byte for byte at 1440 pixels in
+light mode and 390 pixels in dark mode. Desktop showed AI Agents with
+four onboarding steps. The phone showed Backlog and Add task. The viewer
+who lost their last membership saw the workspace creation action.
+
+The earlier integrated suite passed 430 focused tests in 36 files. Chromium
 passed 20 cases and mobile Chrome passed eight. The phone task-link
 retry timed out during the earlier combined run. The separate replay
 passed both the task-link and plugin cases. The authenticated viewer

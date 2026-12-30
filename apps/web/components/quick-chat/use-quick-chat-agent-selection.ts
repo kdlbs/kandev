@@ -25,6 +25,7 @@ import { quickChatSetupErrorMessage } from "./quick-chat-setup-errors";
 export type InlineDelivery = "activate" | "retain" | "ignore";
 
 type StartQuickChatForAgentOptions = {
+  submitOpening?: boolean;
   destination?: QuickChatDestination;
   workspaceId: string;
   agentId: string;
@@ -48,6 +49,7 @@ function workspaceSourceFields(
 }
 
 function buildQuickChatStartInput({
+  submitOpening,
   destination,
   workspaceId,
   agentId,
@@ -79,7 +81,7 @@ function buildQuickChatStartInput({
     title: initialName,
     ...(store.agentGeneratedTaskTitles ? { auto_title: true } : {}),
     ...workspaceSourceFields(workspaceSources, repositories),
-    ...(agent?.cli_passthrough && openingPayload
+    ...(submitOpening && openingPayload
       ? {
           prompt: openingPayload.message,
           ...(openingPayload.attachments?.length
@@ -189,16 +191,8 @@ function activateQuickChatStart(
     result: QuickChatStartResult & { sessionId: string; taskId: string };
   },
 ): void {
-  const {
-    workspaceId,
-    agentId,
-    store,
-    openingPayload,
-    creationId,
-    setupSessionId,
-    userId,
-    result,
-  } = options;
+  const { workspaceId, store, openingPayload, creationId, setupSessionId, userId, result } =
+    options;
   recordRecentAgentUse(store, result.agentProfileId);
   if (setupSessionId && isQuickChatSetupSessionId(setupSessionId)) {
     store.closeQuickChatSession(setupSessionId);
@@ -214,8 +208,7 @@ function activateQuickChatStart(
       creationId,
     });
   }
-  const profile = store.agentProfiles.find((candidate) => candidate.id === agentId);
-  if (openingPayload && !profile?.cli_passthrough) {
+  if (openingPayload && !options.submitOpening) {
     writeOpeningMessageHandoff(
       { userId, workspaceId, sessionId: result.sessionId },
       createOpeningMessageHandoff(openingPayload, false),
@@ -299,6 +292,13 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore, us
       try {
         const start = {
           ...options,
+          // Home may disappear before the response. Submit its opening with session creation.
+          submitOpening: Boolean(
+            ownsInlineSetup ||
+            store.agentProfiles.some(
+              (profile) => profile.id === agentId && profile.cli_passthrough,
+            ),
+          ),
           workspaceId,
           agentId,
           store,
