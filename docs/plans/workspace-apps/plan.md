@@ -42,7 +42,7 @@ APIs and background lifecycle changes. Preserve current defaults and data.
 ### PR 2 · Quick Chat on empty Home
 
 - Fill the existing core Home body using QuickChatSetup and the single useQuickChatModal owner. Share draft and acceptance handling. Show up to three recent workspace chats and retain access to older sessions. Use selectable profiles and route permitted users to agent setup.
-- Retain the workspace picker, isolate drafts across switches and handle no workspace, profile failures and phone keyboard focus.
+- Retain the workspace picker, isolate Home drafts from launcher drafts across switches and handle no workspace, profile failures and phone keyboard focus. Compare cold startup requests and JavaScript sizes against 1B with Kanban on and off.
 
 ### PR 3 · Apps settings and discovery
 
@@ -137,7 +137,7 @@ frontend-tests.yml and e2e-tests.yml. No CI result is assumed.
 - AC-UI-WORKSPACE-APPS-002.2 — `apps/web/lib/settings-discovery/search.test.ts`, case `recover` for the underlying selection or state transition.
 - AC-UI-WORKSPACE-APPS-003.1 — `apps/web/lib/navigation/workspace-apps.test.ts`, case `office` for the underlying selection or state transition.
 - AC-UI-WORKSPACE-APPS-004.1 — `apps/web/components/quick-chat/use-quick-chat-creation.test.tsx`, case `send` for the underlying selection or state transition.
-- AC-UI-WORKSPACE-APPS-004.2 — `apps/web/components/quick-chat/use-quick-chat-creation.test.tsx`, case `connect` for the underlying selection or state transition.
+- AC-UI-WORKSPACE-APPS-004.2 — `apps/web/hooks/domains/settings/agent-list-resource.test.ts`, case `connect` for the underlying selection or state transition.
 ## E2E tests
 
 Relative to apps/web/e2e, run managed host tests with the shared lock in
@@ -154,7 +154,7 @@ focus recovery, translations, narrow overflow and independent state readback.
 
 - [x] [Task 01 · One Home resolver](task-01-resolver.md)
 - [x] [Task 02 · Kanban switch](task-02-kanban.md)
-- [ ] [Task 03 · Quick Chat on empty Home](task-03-home.md)
+- [x] [Task 03 · Quick Chat on empty Home](task-03-home.md)
 - [ ] [Task 04 · Apps settings and discovery](task-04-settings.md)
 - [ ] [Task 05 · Office registration](task-05-office.md)
 
@@ -166,7 +166,8 @@ preference, navigation, task detail and Quick Chat verification. See
 [its results](task-02-kanban.md#results). The review replay covers the shared boot changes, plugin creation and
 workspace version round-tripping. The visual replay covers the enabled and
 disabled navigation, all settings save states and the direct-link return.
-Later work orders are pending.
+Task 03 passed the Quick Chat, retry, draft isolation, access and startup
+checks. See [its results](task-03-home.md#results). Tasks 04 and 05 remain pending.
 
 ## Risks
 

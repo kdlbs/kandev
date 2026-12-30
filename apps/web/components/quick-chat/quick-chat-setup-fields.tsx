@@ -29,6 +29,7 @@ export type QuickChatSetupRepositoryState = {
 };
 
 export function QuickChatAgentField({
+  triggerId,
   profiles,
   kind,
   draft,
@@ -36,6 +37,7 @@ export function QuickChatAgentField({
   onDraftChange,
   compact = false,
 }: {
+  triggerId?: string;
   profiles: AgentProfileOption[];
   kind: QuickChatSessionKind;
   draft: QuickChatSetupDraft;
@@ -62,6 +64,7 @@ export function QuickChatAgentField({
         </p>
       </div>
       <QuickChatAgentPicker
+        triggerId={triggerId}
         options={options}
         value={draft.agentProfileId}
         onValueChange={(agentProfileId) =>

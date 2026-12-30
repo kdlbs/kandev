@@ -52,4 +52,31 @@ describe("agent list resource", () => {
     expect(scope.getSnapshot()).toMatchObject({ loaded: true, profileVersion: 1 });
     release();
   });
+
+  it("connect: reloads the shared catalogue when Home is visited again after setup", async () => {
+    mocks.listAgents
+      .mockResolvedValueOnce(response("previous-profile"))
+      .mockResolvedValueOnce(response("connected-profile"));
+    const store = createAppStore();
+    const scope = getAgentListResourceScope(store);
+    const releaseGlobal = scope.subscribe(vi.fn());
+    const releaseHome = scope.subscribe(vi.fn());
+    await scope.ensure();
+    expect(mocks.listAgents).toHaveBeenCalledTimes(1);
+
+    scope.requestRefreshAfterSetup();
+    releaseHome();
+    const releaseSettings = scope.subscribe(vi.fn());
+    expect(mocks.listAgents).toHaveBeenCalledTimes(1);
+    releaseSettings();
+
+    const releaseReturnedHome = scope.subscribe(vi.fn(), true);
+    await scope.ensure();
+    expect(mocks.listAgents).toHaveBeenCalledTimes(2);
+    expect(store.getState().agentProfiles.items.map((profile) => profile.id)).toEqual([
+      "connected-profile",
+    ]);
+    releaseReturnedHome();
+    releaseGlobal();
+  });
 });

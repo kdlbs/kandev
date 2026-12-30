@@ -121,6 +121,7 @@ it("keeps an uncertain submission and retries with the same identity before clea
   await act(async () => {
     expect(await result.current.creation.retry()).toBe(true);
   });
+  expect(getCreation).toHaveBeenCalledTimes(1);
   const retryCall = handleSelectAgent.mock.calls[1] as unknown[];
   expect(retryCall[3]).toBe(firstCall[3]);
   expect(retryCall[4]).toMatchObject({ destination: { executorId: "cluster", profileId: "dev" } });
@@ -576,3 +577,63 @@ it.each([
   });
   expect(result.current.setupError).toContain(expected);
 });
+
+it.each([true, false])(
+  "send: locks Home synchronously and recovers without resending (still on Home %s)",
+  async (stillHere) => {
+    let onHome = true;
+    let finishLookup: ((response: unknown) => void) | undefined;
+    getCreation.mockImplementation(
+      () =>
+        new Promise<unknown>((resolve) => {
+          finishLookup = resolve;
+        }),
+    );
+    const { result } = renderHook(() => {
+      const setupDraft = useQuickChatSetupDraft(WORKSPACE_ID, USER_ID, "home");
+      const creation = useQuickChatCreation({
+        workspaceId: WORKSPACE_ID,
+        userId: USER_ID,
+        quickChat: makeQuickChat(false),
+        setupDraft,
+        ownsInlineSetup: () => onHome,
+      });
+      return { setupDraft, creation };
+    });
+    act(() => result.current.setupDraft.update({ message: OPENING_REQUEST }));
+    const start = () =>
+      result.current.creation.start("agent-1", [], openingPayload(OPENING_REQUEST), {
+        message: OPENING_REQUEST,
+        attachments: [],
+      });
+    let submission!: Promise<boolean>;
+    await act(async () => {
+      submission = start();
+      expect(await start()).toBe(false);
+    });
+    expect(handleSelectAgent).toHaveBeenCalledTimes(1);
+    const creationId = result.current.creation.pending?.creationId;
+    expect(creationId).toBeTruthy();
+
+    onHome = stillHere;
+    await act(async () => {
+      finishLookup?.({
+        creation_id: creationId,
+        creation_complete: true,
+        session_id: "accepted-session",
+        task_id: "accepted-task",
+      });
+      await submission;
+    });
+    expect(
+      readOpeningMessageHandoff({
+        userId: USER_ID,
+        workspaceId: WORKSPACE_ID,
+        sessionId: "accepted-session",
+      }),
+    ).toBeNull();
+    expect(appState.openQuickChat).toHaveBeenCalledTimes(stillHere ? 1 : 0);
+    expect(result.current.setupDraft.draft.message).toBe(stillHere ? "" : OPENING_REQUEST);
+    expect(result.current.creation.pending?.creationId).toBe(stillHere ? undefined : creationId);
+  },
+);

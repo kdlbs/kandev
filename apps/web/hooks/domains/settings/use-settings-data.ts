@@ -16,7 +16,7 @@ const EMPTY_AGENT_LIST_SNAPSHOT: AgentListSnapshot = {
   error: null,
 };
 
-function useAgentListResource(enabled: boolean) {
+export function useAgentListResource(enabled: boolean, returningFromSetup = false) {
   const store = useAppStoreApi();
   const identity = useAppStore(agentListAuthScopeIdentity);
   const scope = useMemo(
@@ -24,8 +24,9 @@ function useAgentListResource(enabled: boolean) {
     [enabled, identity, store],
   );
   const subscribe = useCallback(
-    (listener: () => void) => (enabled && scope ? scope.subscribe(listener) : () => {}),
-    [enabled, scope],
+    (listener: () => void) =>
+      enabled && scope ? scope.subscribe(listener, returningFromSetup) : () => {},
+    [enabled, returningFromSetup, scope],
   );
   const getSnapshot = useCallback(() => scope?.getSnapshot() ?? EMPTY_AGENT_LIST_SNAPSHOT, [scope]);
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);

@@ -168,6 +168,66 @@ describe("useAgentSelection — supersession", () => {
   });
 });
 
+describe("Home unmount before the start response", () => {
+  it.each(["activate", "retain", "ignore"] as const)(
+    "handles a late start with disposition %s",
+    async (delivery) => {
+      sessionStorage.clear();
+      const store = makeStore();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      mockStartQuickChat.mockImplementationOnce(async () => {
+        await gate;
+        return {
+          task_id: "task-home",
+          session_id: "sess-home",
+          creation_id: "creation",
+          creation_complete: true,
+        };
+      });
+      const { result, unmount } = renderHook(() => useAgentSelection(WORKSPACE_ID, store, "local"));
+      let request!: Promise<boolean>;
+      let mounted = true;
+      act(() => {
+        request = result.current.handleSelectAgent(
+          "agent-a",
+          [],
+          { message: "Keep this opening" },
+          "creation",
+          {
+            onFailure: vi.fn(),
+            ownsInlineSetup: () => mounted,
+            inlineDelivery: () => delivery,
+          },
+        );
+        mounted = false;
+        result.current.reset();
+      });
+      unmount();
+      release();
+      expect(await request).toBe(delivery !== "ignore");
+      expect(store.openQuickChat).toHaveBeenCalledTimes(delivery === "activate" ? 1 : 0);
+      expect(store.upsertQuickChatSessionFromEvent).toHaveBeenCalledTimes(
+        delivery === "ignore" ? 0 : 1,
+      );
+      const stored = sessionStorage.getItem(
+        openingMessageHandoffKey({
+          userId: "local",
+          workspaceId: WORKSPACE_ID,
+          sessionId: "sess-home",
+        }),
+      );
+      expect(mockStartQuickChat).toHaveBeenCalledExactlyOnceWith(
+        WORKSPACE_ID,
+        expect.objectContaining({ prompt: "Keep this opening", creation_id: "creation" }),
+      );
+      expect(stored).toBeNull();
+    },
+  );
+});
+
 describe("late quick chat creation with real store actions", () => {
   it("hands a normal start's opening message to the chat handoff, not the composer prompt", async () => {
     sessionStorage.clear();

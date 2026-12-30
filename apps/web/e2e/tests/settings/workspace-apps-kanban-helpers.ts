@@ -5,7 +5,6 @@ import { waitForHttp } from "../../helpers/causal-waits";
 export const SWITCH = "workspace-kanban-switch";
 export const HOME = "workspace-home";
 export const SAVE = "settings-floating-save";
-export const START_CHAT = "Start a chat";
 export const MENU = "app-nav-trigger";
 
 export const settingsPath = (id: string) => `/settings/workspaces/${id}`;

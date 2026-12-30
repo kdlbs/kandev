@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useQuickChatResync } from "@/hooks/use-quick-chat-resync";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { restoreQuickChatLauncherFocus } from "./quick-chat-focus";
 import { QuickChatModal } from "./quick-chat-modal";
+import { QuickChatHomeTargetContext, type QuickChatHomeTarget } from "./quick-chat-home-target";
 
 // SSR-safe client mount detection without useEffect setState
 const emptySubscribe = () => () => {};
@@ -48,6 +49,19 @@ export function getWorkspaceId({
   );
 }
 
+function resolveRetainedTerminalWorkspace(
+  tabs: WorkspaceSelection["terminalTabs"],
+  lastWorkspaceId: string | null,
+  activeWorkspace: string | null,
+) {
+  return (
+    tabs.find((tab) => tab.workspaceId === lastWorkspaceId)?.workspaceId ??
+    tabs.find((tab) => tab.workspaceId === activeWorkspace)?.workspaceId ??
+    tabs[0]?.workspaceId ??
+    null
+  );
+}
+
 /**
  * Global provider for Quick Chat functionality.
  * Renders the modal that can be opened from anywhere in the app.
@@ -62,6 +76,7 @@ export function QuickChatProvider({ children }: { children: React.ReactNode }) {
   const activeTerminalTabId = useAppStore((s) => s.quickChat.activeTerminalTabId);
   const activeWorkspace = useAppStore((s) => s.workspaces.activeId);
   const mounted = useIsMounted();
+  const [homeTarget, setHomeTarget] = useState<QuickChatHomeTarget | null>(null);
   const wasOpen = useRef(false);
   const lastWorkspaceId = useRef<string | null>(null);
 
@@ -98,15 +113,14 @@ export function QuickChatProvider({ children }: { children: React.ReactNode }) {
   });
   if (selectedWorkspaceId) lastWorkspaceId.current = selectedWorkspaceId;
   // Keep the lifecycle owner mounted while any terminal can still be recovered.
-  const lastWorkspaceHasTerminal = quickTerminalTabs.some(
-    (tab) => tab.workspaceId === lastWorkspaceId.current,
+  const retainedTerminalWorkspaceId = resolveRetainedTerminalWorkspace(
+    quickTerminalTabs,
+    lastWorkspaceId.current,
+    activeWorkspace,
   );
-  const retainedTerminalWorkspaceId =
-    (lastWorkspaceHasTerminal ? lastWorkspaceId.current : null) ??
-    quickTerminalTabs.find((tab) => tab.workspaceId === activeWorkspace)?.workspaceId ??
-    quickTerminalTabs[0]?.workspaceId ??
-    null;
-  const workspaceId = selectedWorkspaceId ?? retainedTerminalWorkspaceId;
+  const activeHome = homeTarget?.workspaceId === activeWorkspace ? homeTarget : null;
+  const workspaceId =
+    (!isOpen && activeHome?.workspaceId) || selectedWorkspaceId || retainedTerminalWorkspaceId;
 
   useEffect(() => {
     if (wasOpen.current && !isOpen) restoreQuickChatLauncherFocus();
@@ -114,10 +128,11 @@ export function QuickChatProvider({ children }: { children: React.ReactNode }) {
   }, [isOpen]);
 
   return (
-    <>
+    <QuickChatHomeTargetContext.Provider value={setHomeTarget}>
       {children}
-      {/* Only render modal on client side and if we have a workspace */}
-      {mounted && workspaceId && <QuickChatModal workspaceId={workspaceId} />}
-    </>
+      {mounted && workspaceId && (
+        <QuickChatModal workspaceId={workspaceId} homeTarget={activeHome?.element} />
+      )}
+    </QuickChatHomeTargetContext.Provider>
   );
 }

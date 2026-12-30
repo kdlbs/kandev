@@ -27,6 +27,7 @@ type QuickChatAgentPickerProps = {
   placeholder: string;
   labelId: string;
   ariaDescribedBy: string;
+  triggerId?: string;
   compact?: boolean;
 };
 
@@ -37,12 +38,17 @@ export function QuickChatAgentPicker({ compact = false, ...props }: QuickChatAge
   if (!isMobile && !touch) {
     return (
       <AgentSelector
+        triggerId={props.triggerId}
         options={props.options}
         value={props.value}
         onValueChange={props.onValueChange}
         disabled={props.disabled}
         placeholder={props.placeholder}
-        triggerClassName={`h-7 min-h-7 justify-between px-1 hover:bg-accent/50 ${compact ? "w-[156px] max-w-[38vw]" : "w-full"}`}
+        triggerClassName={
+          props.triggerId
+            ? "h-7 min-h-7 w-fit max-w-full gap-1 px-2 hover:bg-accent/50 [&>svg]:ml-0"
+            : `h-7 min-h-7 justify-between px-1 hover:bg-accent/50 ${compact ? "w-[156px] max-w-[38vw]" : "w-full"}`
+        }
         popoverPortal
         testId="agent-profile-selector"
         ariaDescribedBy={props.ariaDescribedBy}
@@ -54,6 +60,7 @@ export function QuickChatAgentPicker({ compact = false, ...props }: QuickChatAge
 }
 
 function QuickChatMobileAgentPicker({
+  triggerId,
   options,
   value,
   onValueChange,
@@ -71,6 +78,7 @@ function QuickChatMobileAgentPicker({
   return (
     <>
       <Button
+        id={triggerId}
         ref={triggerRef}
         type="button"
         variant="outline"
@@ -82,7 +90,11 @@ function QuickChatMobileAgentPicker({
         disabled={disabled}
         data-testid="agent-profile-selector"
         title={selected?.label ?? placeholder}
-        className={`h-11 min-h-11 justify-between cursor-pointer ${compact ? "w-[min(23vw,88px)] min-w-0 max-w-full shrink px-1 text-xs" : "w-full"}`}
+        className={
+          triggerId
+            ? "h-11 min-h-11 w-fit min-w-0 max-w-full cursor-pointer gap-1 px-2 text-xs [&>svg]:ml-0 [&_span.border]:inline-flex [&_span.border]:items-center"
+            : `h-11 min-h-11 justify-between cursor-pointer ${compact ? "w-[min(23vw,88px)] min-w-0 max-w-full shrink px-1 text-xs" : "w-full"}`
+        }
         onClick={() => setOpen(true)}
       >
         <span
