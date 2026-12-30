@@ -2,7 +2,7 @@
 id: "03-home"
 specification_version: 1
 title: "Quick Chat on empty Home"
-status: done
+status: in_progress
 wave: 3
 depends_on: ["02-kanban"]
 finishes_after: []
@@ -112,8 +112,8 @@ Required layout states for desktop and phone include loading, empty workspace, n
       ],
       "owner": "03-home",
       "setup": "all off, two workspaces and selectable profile",
-      "action": "switch drafts, send, lose acknowledgement, reconnect and retry",
-      "expected": "picker and composer remain usable, draft scoped, exactly one session and opening message",
+      "action": "switch drafts, send, leave and return during the request or response, lose acknowledgement, reconnect and retry",
+      "expected": "Home stays visible on return, the scoped draft clears on acceptance, exactly one session and opening message",
       "check": "Run send in both Playwright files below and review rendered states, focus and keyboard access. Compare with components/quick-chat/use-quick-chat-creation.test.tsx case send. Seed four chats and verify three recent entries, correct reopen identity, access to the fourth via history and no cross-workspace leakage.",
       "surfaces": [
         "desktop/composer",

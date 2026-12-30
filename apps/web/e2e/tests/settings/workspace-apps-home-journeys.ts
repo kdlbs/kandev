@@ -427,6 +427,7 @@ export function workspaceAppsHomeJourneys(mobile: boolean) {
 }
 
 function registerBackgroundStarts() {
+  registerReturningStarts();
   for (const action of ["settings", "workspace", "escape", "close tab"] as const) {
     // @covers AC-UI-WORKSPACE-APPS-004.1
     test(`send: delivers once without taking over after ${action}`, async ({
@@ -474,6 +475,55 @@ function registerBackgroundStarts() {
         await expect(editor).toBeFocused();
       }
       if (action === "escape") await expect(editor).toHaveValue("");
+    });
+  }
+}
+
+function registerReturningStarts() {
+  for (const hold of ["request", "response"]) {
+    // @covers AC-UI-WORKSPACE-APPS-004.1
+    test(`send: returns to Home while the ${hold} is pending`, async ({
+      testPage: page,
+      apiClient,
+      seedData,
+    }) => {
+      const { workspaceId } = seedData;
+      await setKanban(page, workspaceId);
+      await page.goto(homeUrl(workspaceId));
+      const home = page.getByTestId("workspace-home");
+      const editor = home.getByTestId("task-description-input");
+      const prompt = "Return during " + hold;
+      await editor.fill(prompt);
+      await selectAgentIfNeeded(home, page);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const sessions: string[] = [];
+      let starts = 0;
+      await page.route("**/api/v1/workspaces/*/quick-chat", async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        starts++;
+        if (hold === "request") await gate;
+        const response = await route.fetch();
+        sessions.push((await response.json()).session_id);
+        if (hold === "response") await gate;
+        await route.fulfill({ response });
+      });
+      await home.getByTestId("quick-chat-send").click();
+      await expect.poll(() => (hold === "request" ? starts : sessions.length)).toBe(1);
+      await page.getByTestId("sidebar-settings-gear").click();
+      await expect(page).toHaveURL(/\/settings\//);
+      await page.getByRole("link", { name: "Home", exact: true }).click();
+      await expect(editor).toBeVisible();
+      release();
+      await expect.poll(() => sessions.length).toBe(1);
+      await expectOpeningMessage(apiClient, sessions[0]!, prompt);
+      await expect(editor).toHaveValue("");
+      await expect(editor).toBeEditable();
+      await expect(home.getByTestId("quick-chat-creation-retry")).toHaveCount(0);
+      await expect(page.getByRole("dialog", { name: "Quick Chat" })).toHaveCount(0);
+      expect(starts).toBe(1);
     });
   }
 }

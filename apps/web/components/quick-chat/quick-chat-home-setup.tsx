@@ -47,17 +47,50 @@ function useHomeDelivery(
   );
 }
 
-export function QuickChatHomeSetup({
-  workspaceId,
-  userId,
-  target,
-  quickChat,
-}: {
+type HomeSetupProps = {
   workspaceId: string;
   userId: string;
   target: HTMLElement;
   quickChat: ReturnType<typeof useQuickChatModal>;
-}) {
+};
+
+// A live request owns its receipt until it has updated the scoped draft.
+// A full reload loses this map and recovers from session storage as usual.
+const homeSubmissions = new Map<string, Promise<boolean>>();
+
+async function trackSubmission(scope: string, submit: () => Promise<boolean>) {
+  if (homeSubmissions.has(scope)) return false;
+  const request = submit();
+  homeSubmissions.set(scope, request);
+  try {
+    return await request;
+  } finally {
+    if (homeSubmissions.get(scope) === request) homeSubmissions.delete(scope);
+  }
+}
+
+export function QuickChatHomeSetup(props: HomeSetupProps) {
+  const scope = JSON.stringify([props.workspaceId, props.userId]);
+  const [previous, setPrevious] = useState(() => homeSubmissions.get(scope));
+  useLayoutEffect(() => {
+    if (!previous) return;
+    const settled = () => setPrevious(undefined);
+    void previous.then(settled, settled);
+  }, [previous]);
+  // Read the settled draft afresh instead of checking status while the POST is live.
+  return (
+    <HomeForm key={previous ? "waiting" : "ready"} {...props} scope={scope} waiting={!!previous} />
+  );
+}
+
+function HomeForm({
+  workspaceId,
+  userId,
+  target,
+  quickChat,
+  scope,
+  waiting,
+}: HomeSetupProps & { scope: string; waiting: boolean }) {
   const store = useAppStoreApi();
   const mounted = useRef(false);
   const ownsInlineSetup = useCallback(() => {
@@ -82,7 +115,7 @@ export function QuickChatHomeSetup({
   const creation = useQuickChatCreation({
     workspaceId,
     userId,
-    setupDraft: draft,
+    setupDraft: waiting ? { ...draft, pendingCreation: null } : draft,
     quickChat,
     ownsInlineSetup,
     inlineDelivery,
@@ -129,14 +162,18 @@ export function QuickChatHomeSetup({
       configurationStarting={false}
       configurationError={null}
       quickChatError={quickChat.setupError}
-      pendingCreation={creation.pending}
+      pendingCreation={
+        waiting && draft.pendingCreation
+          ? { ...draft.pendingCreation, state: "submitting" }
+          : creation.pending
+      }
       checkingCreation={creation.checking}
       onCheckCreation={creation.check}
-      onRetryCreation={creation.retry}
+      onRetryCreation={() => trackSubmission(scope, creation.retry)}
       onDeleteCreation={creation.remove}
       draft={draft.draft}
       onDraftChange={updateDraft}
-      onStartQuickChat={creation.start}
+      onStartQuickChat={(...args) => trackSubmission(scope, () => creation.start(...args))}
       onStartConfigChat={noConfigurationChat}
       onKindChange={noop}
       onDiscardDraft={noop}
