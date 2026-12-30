@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAppStoreApi } from "@/components/state-provider";
 import { QuickChatSetup } from "./quick-chat-setup";
@@ -6,6 +6,7 @@ import { useQuickChatCreation } from "./use-quick-chat-creation";
 import {
   finishHomeUploads,
   ownsHomeCreation,
+  receiveHomeUploads,
   useQuickChatSetupDraft,
   type QuickChatSetupDraft,
 } from "./use-quick-chat-setup-draft";
@@ -57,6 +58,17 @@ export function QuickChatHomeSetup({
     inlineDelivery,
   });
   const uploads = useRef(draft.draft.attachments);
+  const [uploadRevision, setUploadRevision] = useState(0);
+  useLayoutEffect(
+    () =>
+      receiveHomeUploads(workspaceId, userId, (added) => {
+        uploads.current = [...uploads.current, ...added];
+        draft.update({ attachments: uploads.current });
+        // The form reads initial attachments once, including uploads from a previous visit.
+        setUploadRevision((revision) => revision + 1);
+      }),
+    [workspaceId, userId, draft.update],
+  );
   const updateDraft = useCallback(
     (patch: Partial<QuickChatSetupDraft>) => {
       const previous = uploads.current;
@@ -79,6 +91,7 @@ export function QuickChatHomeSetup({
   }, [resetAgentSelection]);
   return createPortal(
     <QuickChatSetup
+      key={uploadRevision}
       workspaceId={workspaceId}
       surface="home"
       kind="chat"

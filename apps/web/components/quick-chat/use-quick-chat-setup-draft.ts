@@ -157,6 +157,20 @@ function persistQuickChatSetupDraft(scope: string, draft: QuickChatSetupDraft): 
   setChatDraftAttachments(draftId, draft.attachments);
 }
 
+const uploadReceivers = new Map<string, (added: FileAttachment[]) => void>();
+
+export function receiveHomeUploads(
+  workspaceId: string,
+  userId: string,
+  receive: (added: FileAttachment[]) => void,
+) {
+  const scope = quickChatSetupStorageScope(workspaceId, userId, "home");
+  uploadReceivers.set(scope, receive);
+  return () => {
+    if (uploadReceivers.get(scope) === receive) uploadReceivers.delete(scope);
+  };
+}
+
 // Only the completed uploads belong to the old mount. A later visit may have edited the draft.
 export function finishHomeUploads(
   workspaceId: string,
@@ -164,12 +178,15 @@ export function finishHomeUploads(
   previous: FileAttachment[],
   next: FileAttachment[],
 ) {
-  const draftId = quickChatSetupDraftId(quickChatSetupStorageScope(workspaceId, userId, "home"));
+  const scope = quickChatSetupStorageScope(workspaceId, userId, "home");
   const added = next.filter(
     (file) => file.attachmentId && !previous.some((old) => old.attachmentId === file.attachmentId),
   );
-  if (added.length)
-    setChatDraftAttachments(draftId, [...getChatDraftAttachments(draftId), ...added]);
+  if (!added.length) return;
+  const receive = uploadReceivers.get(scope);
+  if (receive) return receive(added);
+  const draftId = quickChatSetupDraftId(scope);
+  setChatDraftAttachments(draftId, [...getChatDraftAttachments(draftId), ...added]);
 }
 
 function clearStoredQuickChatSetupDraft(scope: string): void {

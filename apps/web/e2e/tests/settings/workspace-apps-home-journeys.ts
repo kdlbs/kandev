@@ -178,9 +178,8 @@ function registerHomeNavigation(mobile: boolean) {
       releaseUpload = resolve;
     });
     await testPage.route("**/api/v1/attachments", async (route) => {
-      const response = await route.fetch();
       await upload;
-      await route.fulfill({ response });
+      await route.continue();
     });
     const chooser = testPage.waitForEvent("filechooser");
     await home.getByRole("button", { name: "Attach files" }).click();
@@ -192,10 +191,16 @@ function registerHomeNavigation(mobile: boolean) {
     await recent.click();
     await expect(modal).toBeVisible();
     const uploaded = testPage.waitForResponse("**/api/v1/attachments");
-    releaseUpload();
-    await uploaded;
-    if (mobile) await modal.getByTestId("quick-chat-close").tap();
-    else await testPage.keyboard.press("Escape");
+    if (mobile) {
+      releaseUpload();
+      expect((await uploaded).ok()).toBe(true);
+      await modal.getByTestId("quick-chat-close").tap();
+    } else {
+      await testPage.keyboard.press("Escape");
+      await expect(editor).toHaveValue(prompt);
+      releaseUpload();
+      expect((await uploaded).ok()).toBe(true);
+    }
     await expect(file).toBeVisible();
     await expect(editor).toHaveValue(prompt);
     await selectAgentIfNeeded(home, testPage);
