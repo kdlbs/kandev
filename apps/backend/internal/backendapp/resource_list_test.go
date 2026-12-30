@@ -108,8 +108,9 @@ func TestResourceSessionListerResolvesExecutorNameWithoutRawIDs(t *testing.T) {
 	store := fakeResourceSessions{
 		sessions: map[string]*taskmodels.TaskSession{
 			"s1": {
-				ID: "s1", TaskID: "t1", Name: "Build", AgentExecutionID: "exec-uuid-1",
+				ID: "s1", TaskID: "t1", AgentExecutionID: "exec-uuid-1",
 				ExecutorID: taskmodels.ExecutorIDWorktree, ExecutionRuntime: "standalone",
+				AgentProfileSnapshot: map[string]interface{}{"agent_name": "Claude"},
 			},
 		},
 		tasks: map[string]*taskmodels.Task{
@@ -135,6 +136,9 @@ func TestResourceSessionListerResolvesExecutorNameWithoutRawIDs(t *testing.T) {
 	row := page.Sessions[0]
 	if row.ExecutorLabel != resourceWorktreeExecutorName || row.ExecutorType != string(taskmodels.ExecutorTypeWorktree) {
 		t.Fatalf("executor = %q/%q, want Worktree/worktree", row.ExecutorLabel, row.ExecutorType)
+	}
+	if row.SessionName != "Claude" {
+		t.Fatalf("session name = %q, want agent fallback Claude", row.SessionName)
 	}
 }
 

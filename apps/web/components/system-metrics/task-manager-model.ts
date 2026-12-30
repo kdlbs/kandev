@@ -32,13 +32,121 @@ export function rowDisk(entry: SessionResourceEntry | undefined) {
   return (read ?? 0) + (write ?? 0);
 }
 
+export function rowCpuShare(entry: SessionResourceEntry | undefined) {
+  const cpu = rowCpu(entry);
+  const capacity = entry?.frame.cpu_capacity_cores;
+  return cpu != null && capacity != null && capacity > 0 ? cpu / capacity : null;
+}
+
+const IDLE_CPU_CORES = 0.05;
+const IDLE_DISK_BYTES_PER_SECOND = 512 * 1024;
+
 export function isIdleEntry(entry: SessionResourceEntry | undefined) {
   if (!entry?.frame.available) return false;
   const cpu = entry.frame.totals.cpu_cores ?? 0;
   const io =
     (entry.frame.totals.read_bytes_per_second ?? 0) +
     (entry.frame.totals.write_bytes_per_second ?? 0);
-  return cpu <= 0 && io <= 0;
+  return cpu < IDLE_CPU_CORES && io < IDLE_DISK_BYTES_PER_SECOND;
+}
+
+export function idleSummary(
+  rows: ResourceSessionRow[],
+  frames: Record<string, SessionResourceEntry>,
+) {
+  let count = 0;
+  let memory = 0;
+  for (const row of rows) {
+    const entry = rowEntry(frames, row.session_id);
+    if (!isIdleEntry(entry)) continue;
+    count += 1;
+    memory += rowMemory(entry) ?? 0;
+  }
+  return { count, memory };
+}
+
+export type MachineTotals = {
+  key: string;
+  host: boolean;
+  label: string;
+  cpuUsed: number;
+  cpuTotal: number;
+  memoryUsed: number;
+  memoryTotal: number;
+};
+
+export function isHostExecutor(executorType: string | undefined) {
+  return (
+    !executorType ||
+    executorType === "local" ||
+    executorType === "local_pc" ||
+    executorType === "worktree"
+  );
+}
+
+/** Sums task readings per machine without combining capacities across machines. */
+type MachineGroup = MachineTotals & { hasCpu: boolean; hasMemory: boolean };
+
+function accumulateMachine(group: MachineGroup, frame: SessionResourceEntry["frame"]) {
+  if (frame.totals.cpu_cores != null) {
+    group.cpuUsed += frame.totals.cpu_cores;
+    group.hasCpu = true;
+  }
+  if (frame.cpu_capacity_cores != null && frame.cpu_capacity_cores > 0) {
+    group.cpuTotal = Math.max(group.cpuTotal, frame.cpu_capacity_cores);
+  }
+  if (frame.totals.memory_bytes != null) {
+    group.memoryUsed += frame.totals.memory_bytes;
+    group.hasMemory = true;
+  }
+  if (frame.memory_limit_bytes != null && frame.memory_limit_bytes > 0) {
+    group.memoryTotal = Math.max(group.memoryTotal, frame.memory_limit_bytes);
+  }
+}
+
+function newMachineGroup(key: string, host: boolean, label: string): MachineGroup {
+  return {
+    key,
+    host,
+    label,
+    cpuUsed: 0,
+    cpuTotal: 0,
+    memoryUsed: 0,
+    memoryTotal: 0,
+    hasCpu: false,
+    hasMemory: false,
+  };
+}
+
+export function machineTotals(
+  rows: ResourceSessionRow[],
+  frames: Record<string, SessionResourceEntry>,
+): MachineTotals[] {
+  const groups = new Map<string, MachineGroup>();
+  for (const row of rows) {
+    const entry = rowEntry(frames, row.session_id);
+    if (!entry?.frame.available) continue;
+    const host = isHostExecutor(row.executor_type);
+    const label = host ? "" : row.executor_label || row.executor_type || "";
+    const key = host ? "host" : `remote:${label || row.session_id}`;
+    const group = groups.get(key) ?? newMachineGroup(key, host, label);
+    accumulateMachine(group, entry.frame);
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .filter(
+      (group) => group.hasCpu && group.hasMemory && group.cpuTotal > 0 && group.memoryTotal > 0,
+    )
+    .map(({ hasCpu: _hasCpu, hasMemory: _hasMemory, ...group }) => group);
+}
+
+export function topProcesses(processes: SessionResourceProcess[], limit = 5) {
+  return [...processes]
+    .sort(
+      (a, b) =>
+        (b.cpu_cores ?? 0) - (a.cpu_cores ?? 0) || (b.memory_bytes ?? 0) - (a.memory_bytes ?? 0),
+    )
+    .slice(0, limit);
 }
 
 function matchesQuery(

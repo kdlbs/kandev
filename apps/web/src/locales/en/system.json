@@ -1372,7 +1372,7 @@
   "metricsLastMinutes": "{{minutes}} min",
   "taskManager": "Task Manager",
   "taskManagerClose": "Close",
-  "taskManagerSearchButton": "Search",
+  "taskManagerSearchButton": "Filter tasks and commands",
   "taskManagerSearch": "Search tasks and commands",
   "taskManagerTabTasks": "Tasks",
   "taskManagerTabProcesses": "Processes",
@@ -1398,5 +1398,12 @@
   "taskManagerExpandedSession": "Session",
   "taskManagerElapsed": "Elapsed",
   "taskManagerCollectionOff": "Machine collection is off. Enable it in Appearance to read remote status metrics.",
-  "taskManagerAppearance": "Appearance"
+  "taskManagerAppearance": "Appearance",
+  "remote": "Remote",
+  "taskManagerColumnLast5Min": "Last 5 min",
+  "taskManagerIdleSummary_one": "{{count}} idle task, {{memory}}",
+  "taskManagerIdleSummary_other": "{{count}} idle tasks, {{memory}}",
+  "taskManagerMachineTotals": "{{label}}: {{cpuUsed}} of {{cpuTotal}} cores, {{memoryUsed}} of {{memoryTotal}}",
+  "taskManagerOpen": "Open Task Manager",
+  "taskManagerSearchPlaceholder": "Filter"
 }

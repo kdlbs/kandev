@@ -14,7 +14,7 @@ import type {
 } from "@/lib/types/session-resources";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { TaskManagerDialog } from "./task-manager";
-import { orderProcessTree, resolveOutputWorkload } from "./task-manager-model";
+import { machineTotals, orderProcessTree, resolveOutputWorkload } from "./task-manager-model";
 
 const mockClient = vi.hoisted(() => ({
   listResourceSessions: vi.fn(),
@@ -44,6 +44,8 @@ vi.mock("@/lib/routing/client-router", () => ({
 
 const COMMAND = "go test ./...";
 const STORAGE = "Storage tests";
+const SEARCH_INPUT = "task-manager-search";
+const PROCESS_7 = "task-manager-process-7";
 
 const ROWS: ResourceSessionRow[] = [
   {
@@ -206,20 +208,25 @@ describe("TaskManagerDialog", () => {
     render(<Harness />);
 
     expect(await screen.findByText(STORAGE)).toBeTruthy();
-    expect(screen.getByText("Run suite")).toBeTruthy();
+    expect(screen.queryByText("Run suite")).toBeNull();
     expect(screen.getByText("SSH build")).toBeTruthy();
     expect(screen.getByTestId("task-manager-cpu-s1").textContent).toBe("1.5 cores");
     expect(screen.getByRole("columnheader", { name: /Task/ })).toBeTruthy();
-    expect(screen.queryByTestId("task-manager-search")).toBeNull();
+    expect(screen.getByTestId("task-manager-idle-summary").textContent).toContain("1 idle task");
+    expect(screen.queryByTestId(SEARCH_INPUT)).toBeNull();
+    const hideIdle = screen.getByRole("switch", { name: "Hide idle" });
+    expect(hideIdle.getAttribute("aria-checked")).toBe("true");
 
     fireEvent.click(screen.getByTestId("task-manager-search-button"));
-    fireEvent.change(screen.getByTestId("task-manager-search"), { target: { value: "SSH" } });
+    fireEvent.change(screen.getByTestId(SEARCH_INPUT), { target: { value: "SSH" } });
     expect(screen.getByText(STORAGE)).toBeTruthy();
     expect(screen.queryByText("Run suite")).toBeNull();
 
-    fireEvent.change(screen.getByTestId("task-manager-search"), { target: { value: "" } });
-    fireEvent.click(screen.getByTestId("task-manager-hide-idle"));
-    expect(screen.getByText(STORAGE)).toBeTruthy();
+    fireEvent.change(screen.getByTestId(SEARCH_INPUT), { target: { value: "" } });
+    fireEvent.click(hideIdle);
+    expect(hideIdle.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText("Run suite")).toBeTruthy();
+    fireEvent.click(hideIdle);
     expect(screen.queryByText("Run suite")).toBeNull();
     await waitFor(() => expect(mockClient.resources.acquire).toHaveBeenCalled());
   });
@@ -232,9 +239,75 @@ describe("TaskManagerDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Storage tests/ }));
     expect(screen.getByTestId("task-manager-detail-s1")).toBeTruthy();
+    await waitFor(() =>
+      expect(mockClient.resources.acquire).toHaveBeenCalledWith({
+        sessionId: "s1",
+        detail: true,
+        active: true,
+      }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Open task" }));
     expect(routerPush).toHaveBeenCalledWith("/t/t1?sessionId=s1");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("lists capped process detail in an expanded row", async () => {
+    mockClient.listResourceSessions.mockResolvedValue({ sessions: ROWS });
+    const processes: SessionResourceProcess[] = Array.from({ length: 6 }, (_, index) => ({
+      pid: 10 + index,
+      parent_pid: 1,
+      birth: String(index),
+      name: `proc-${index}`,
+      command: `proc-${index} --run`,
+      overhead: index === 0,
+      cpu_cores: 1 - index / 10,
+      memory_bytes: (index + 1) * 1024 ** 2,
+      read_bytes_per_second: 1024 ** 2,
+      write_bytes_per_second: 512 * 1024,
+    }));
+    render(<Harness frames={{ s1: frameEntryWithProcesses(processes) }} />);
+    await screen.findByText(STORAGE);
+    fireEvent.click(screen.getByRole("button", { name: /Storage tests/ }));
+    const detail = screen.getByTestId("task-manager-detail-s1");
+    expect(within(detail).getByText("proc-0")).toBeTruthy();
+    expect(within(detail).getByText("agent")).toBeTruthy();
+    expect(within(detail).getByText("proc-0 --run")).toBeTruthy();
+    expect(within(detail).getByText("10")).toBeTruthy();
+    expect(within(detail).getByText("+1 more")).toBeTruthy();
+    expect(within(detail).getByRole("button", { name: "Processes" })).toBeTruthy();
+    expect(within(detail).getByRole("button", { name: "Open task" })).toBeTruthy();
+  });
+
+  it("clears and collapses search on Escape or empty blur without closing the dialog", async () => {
+    mockClient.listResourceSessions.mockResolvedValue({ sessions: ROWS });
+    render(<Harness />);
+    await screen.findByText(STORAGE);
+    fireEvent.click(screen.getByTestId("task-manager-search-button"));
+    const input = screen.getByTestId(SEARCH_INPUT);
+    fireEvent.change(input, { target: { value: "go" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByTestId(SEARCH_INPUT)).toBeNull();
+    expect(screen.getByTestId("task-manager-dialog")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("task-manager-search-button"));
+    fireEvent.blur(screen.getByTestId(SEARCH_INPUT));
+    expect(screen.queryByTestId(SEARCH_INPUT)).toBeNull();
+    expect(screen.getByTestId("task-manager-dialog")).toBeTruthy();
+  });
+
+  it("shows machine footer totals and default CPU descending sort", async () => {
+    mockClient.listResourceSessions.mockResolvedValue({ sessions: ROWS });
+    render(<Harness />);
+    await screen.findByText(STORAGE);
+    expect(screen.getByRole("columnheader", { name: /CPU/ }).getAttribute("aria-sort")).toBe(
+      "descending",
+    );
+    const footer = screen.getByTestId("task-manager-machine-footer");
+    expect(footer.textContent).toContain("Host:");
+    expect(footer.textContent).toContain("SSH build:");
+    const totals = machineTotals(ROWS, makeInitialState().system.resources);
+    expect(totals.map((group) => group.key)).toEqual(["remote:SSH build", "host"]);
+    expect(totals.find((group) => group.key === "host")?.cpuTotal).toBe(4);
   });
 
   it("follows the selected session in Processes and only opens a current unique output", async () => {
@@ -245,7 +318,7 @@ describe("TaskManagerDialog", () => {
     render(<Harness initialTab="processes" initialSession="s1" onClose={onClose} />);
 
     expect(await screen.findByText(COMMAND)).toBeTruthy();
-    expect(screen.getByTestId("task-manager-process-7")).toBeTruthy();
+    expect(screen.getByTestId(PROCESS_7)).toBeTruthy();
     await waitFor(() =>
       expect(mockClient.resources.acquire).toHaveBeenCalledWith({
         sessionId: "s1",
@@ -258,6 +331,19 @@ describe("TaskManagerDialog", () => {
       expect.objectContaining({ sessionId: "s1", workId: "w1", inCenter: true }),
     );
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("preselects the first session when Processes opens without a selection", async () => {
+    mockClient.listResourceSessions.mockResolvedValue({ sessions: ROWS });
+    render(<Harness initialTab="processes" initialSession={null} />);
+    expect(await screen.findByTestId(PROCESS_7)).toBeTruthy();
+    await waitFor(() =>
+      expect(mockClient.resources.acquire).toHaveBeenCalledWith({
+        sessionId: "s1",
+        detail: true,
+        active: true,
+      }),
+    );
   });
 
   it("shows the executor name and formatted totals without raw execution IDs", async () => {
@@ -347,7 +433,7 @@ describe("TaskManagerDialog", () => {
         frames={{ s1: frameEntryWithProcesses(processes) }}
       />,
     );
-    expect(await screen.findByTestId("task-manager-process-7")).toBeTruthy();
+    expect(await screen.findByTestId(PROCESS_7)).toBeTruthy();
     const rows = screen.getAllByTestId(/^task-manager-process-\d+$/);
     expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual([
       "task-manager-process-7",
@@ -377,6 +463,7 @@ describe("TaskManagerDialog", () => {
       .mockResolvedValueOnce({ sessions: [ROWS[0]] });
     render(<Harness />);
     expect(await screen.findByText(STORAGE)).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: "Hide idle" }));
 
     act(() => reject?.());
     expect(await screen.findByText("Run suite")).toBeTruthy();

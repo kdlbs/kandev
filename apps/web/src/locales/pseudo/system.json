@@ -1372,7 +1372,7 @@
   "metricsLastMinutes": "{{minutes}} ḿĩń",
   "taskManager": "Ţàśķ Ḿàńàĝēŕ",
   "taskManagerClose": "Ćĺōśē",
-  "taskManagerSearchButton": "Śēàŕćĥ",
+  "taskManagerSearchButton": "Ƒĩĺţēŕ ţàśķś àńď ćōḿḿàńďś",
   "taskManagerSearch": "Śēàŕćĥ ţàśķś àńď ćōḿḿàńďś",
   "taskManagerTabTasks": "Ţàśķś",
   "taskManagerTabProcesses": "Ƥŕōćēśśēś",
@@ -1398,5 +1398,12 @@
   "taskManagerExpandedSession": "Śēśśĩōń",
   "taskManagerElapsed": "Ēĺàƥśēď",
   "taskManagerCollectionOff": "Ḿàćĥĩńē ćōĺĺēćţĩōń ĩś ōƒƒ. Ēńàƀĺē ĩţ ĩń Àƥƥēàŕàńćē ţō ŕēàď ŕēḿōţē śţàţũś ḿēţŕĩćś.",
-  "taskManagerAppearance": "Àƥƥēàŕàńćē"
+  "taskManagerAppearance": "Àƥƥēàŕàńćē",
+  "remote": "Ŕēḿōţē",
+  "taskManagerColumnLast5Min": "Ĺàśţ 5 ḿĩń",
+  "taskManagerIdleSummary_one": "{{count}} ĩďĺē ţàśķ, {{memory}}",
+  "taskManagerIdleSummary_other": "{{count}} ĩďĺē ţàśķś, {{memory}}",
+  "taskManagerMachineTotals": "{{label}}: {{cpuUsed}} ōƒ {{cpuTotal}} ćōŕēś, {{memoryUsed}} ōƒ {{memoryTotal}}",
+  "taskManagerOpen": "Ōƥēń Ţàśķ Ḿàńàĝēŕ",
+  "taskManagerSearchPlaceholder": "Ƒĩĺţēŕ"
 }

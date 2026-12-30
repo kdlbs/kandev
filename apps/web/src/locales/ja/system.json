@@ -1372,7 +1372,7 @@
   "metricsLastMinutes": "{{minutes}} 分",
   "taskManager": "タスクマネージャー",
   "taskManagerClose": "閉じる",
-  "taskManagerSearchButton": "検索",
+  "taskManagerSearchButton": "タスクとコマンドを絞り込む",
   "taskManagerSearch": "タスクとコマンドを検索",
   "taskManagerTabTasks": "タスク",
   "taskManagerTabProcesses": "プロセス",
@@ -1398,5 +1398,12 @@
   "taskManagerExpandedSession": "セッション",
   "taskManagerElapsed": "経過時間",
   "taskManagerCollectionOff": "マシンの収集がオフです。リモートの状態指標を読み取るには外観で有効にしてください。",
-  "taskManagerAppearance": "外観"
+  "taskManagerAppearance": "外観",
+  "remote": "リモート",
+  "taskManagerColumnLast5Min": "直近5分",
+  "taskManagerIdleSummary_one": "{{count}} 件のアイドルタスク、{{memory}}",
+  "taskManagerIdleSummary_other": "{{count}} 件のアイドルタスク、{{memory}}",
+  "taskManagerMachineTotals": "{{label}}: {{cpuUsed}} / {{cpuTotal}} コア、{{memoryUsed}} / {{memoryTotal}}",
+  "taskManagerOpen": "タスクマネージャーを開く",
+  "taskManagerSearchPlaceholder": "絞り込み"
 }

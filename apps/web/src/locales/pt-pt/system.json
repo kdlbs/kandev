@@ -1372,7 +1372,7 @@
   "metricsLastMinutes": "{{minutes}} min",
   "taskManager": "Gestor de tarefas",
   "taskManagerClose": "Fechar",
-  "taskManagerSearchButton": "Pesquisar",
+  "taskManagerSearchButton": "Filtrar tarefas e comandos",
   "taskManagerSearch": "Pesquisar tarefas e comandos",
   "taskManagerTabTasks": "Tarefas",
   "taskManagerTabProcesses": "Processos",
@@ -1398,5 +1398,12 @@
   "taskManagerExpandedSession": "Sessão",
   "taskManagerElapsed": "Decorrido",
   "taskManagerCollectionOff": "A recolha da máquina está desativada. Ative-a em Aspeto para ler métricas de estado remotas.",
-  "taskManagerAppearance": "Aspeto"
+  "taskManagerAppearance": "Aspeto",
+  "remote": "Remoto",
+  "taskManagerColumnLast5Min": "Últimos 5 min",
+  "taskManagerIdleSummary_one": "{{count}} tarefa inativa, {{memory}}",
+  "taskManagerIdleSummary_other": "{{count}} tarefas inativas, {{memory}}",
+  "taskManagerMachineTotals": "{{label}}: {{cpuUsed}} de {{cpuTotal}} núcleos, {{memoryUsed}} de {{memoryTotal}}",
+  "taskManagerOpen": "Abrir o Gestor de tarefas",
+  "taskManagerSearchPlaceholder": "Filtrar"
 }

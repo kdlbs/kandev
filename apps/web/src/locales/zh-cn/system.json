@@ -1372,7 +1372,7 @@
   "metricsLastMinutes": "{{minutes}} 分钟",
   "taskManager": "任务管理器",
   "taskManagerClose": "关闭",
-  "taskManagerSearchButton": "搜索",
+  "taskManagerSearchButton": "筛选任务和命令",
   "taskManagerSearch": "搜索任务和命令",
   "taskManagerTabTasks": "任务",
   "taskManagerTabProcesses": "进程",
@@ -1398,5 +1398,12 @@
   "taskManagerExpandedSession": "会话",
   "taskManagerElapsed": "已用时间",
   "taskManagerCollectionOff": "机器收集已关闭。请在“外观”中启用以读取远程状态指标。",
-  "taskManagerAppearance": "外观"
+  "taskManagerAppearance": "外观",
+  "remote": "远程",
+  "taskManagerColumnLast5Min": "最近 5 分钟",
+  "taskManagerIdleSummary_one": "{{count}} 个空闲任务，{{memory}}",
+  "taskManagerIdleSummary_other": "{{count}} 个空闲任务，{{memory}}",
+  "taskManagerMachineTotals": "{{label}}：{{cpuUsed}} / {{cpuTotal}} 核，{{memoryUsed}} / {{memoryTotal}}",
+  "taskManagerOpen": "打开任务管理器",
+  "taskManagerSearchPlaceholder": "筛选"
 }

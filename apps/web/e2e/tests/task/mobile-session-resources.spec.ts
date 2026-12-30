@@ -100,6 +100,9 @@ test.describe("Mobile session resources and Task Manager", () => {
     await expect(dialog.getByRole("tab", { name: "Tasks" })).toBeVisible();
     await expect(dialog.getByRole("tab", { name: "Processes" })).toBeVisible();
     await expect(dialog.getByRole("tab", { name: "Performance" })).toBeVisible();
+    const hideIdle = dialog.getByRole("switch", { name: "Hide idle" });
+    await expect(hideIdle).toBeVisible();
+    if ((await hideIdle.getAttribute("aria-checked")) === "true") await hideIdle.tap();
     await expect(dialog.getByTestId(`task-manager-row-${task.sessionId}`)).toBeVisible({
       timeout: 15_000,
     });

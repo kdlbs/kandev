@@ -6,6 +6,7 @@ import { IconSearch, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@kandev/ui/dialog";
 import { Input } from "@kandev/ui/input";
+import { Switch } from "@kandev/ui/switch";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useSystemMetricsSubscription } from "@/hooks/use-system-metrics-subscription";
 import { useResourceDemand, useDocumentVisible } from "@/hooks/use-resource-demand";
@@ -18,10 +19,15 @@ import {
   setTaskManagerTab,
   useTaskManagerDialog,
 } from "@/lib/state/task-manager-dialog";
-import type { ResourceSessionRow, TaskManagerTab } from "@/lib/types/session-resources";
+import type {
+  ResourceSessionRow,
+  SessionResourceEntry,
+  TaskManagerTab,
+} from "@/lib/types/session-resources";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { cn } from "@/lib/utils";
 import { TaskManagerBody } from "./task-manager-body";
+import { TaskManagerFooter } from "./task-manager-footer";
 import type { PerformanceWindow } from "./task-manager-inspect";
 
 const TABS: Array<{ value: TaskManagerTab; labelKey: string }> = [
@@ -54,13 +60,72 @@ export function TaskManagerHost() {
   );
 }
 
+function TaskManagerSearch({
+  searchOpen,
+  query,
+  onOpenSearch,
+  onCollapseSearch,
+  onQueryChange,
+}: {
+  searchOpen: boolean;
+  query: string;
+  onOpenSearch: () => void;
+  onCollapseSearch: () => void;
+  onQueryChange: (query: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (!searchOpen) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("system:taskManagerSearchButton")}
+        onClick={onOpenSearch}
+        className="min-h-8 min-w-8 cursor-pointer max-sm:min-h-11 max-sm:min-w-11"
+        data-testid="task-manager-search-button"
+      >
+        <IconSearch className="size-4" aria-hidden="true" />
+      </Button>
+    );
+  }
+  return (
+    <div className="relative order-last w-full sm:order-none sm:w-52">
+      <IconSearch
+        className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <Input
+        autoFocus
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        placeholder={t("system:taskManagerSearchPlaceholder")}
+        aria-label={t("system:taskManagerSearchButton")}
+        className="h-8 pl-7 max-sm:h-11"
+        data-testid="task-manager-search"
+        onBlur={() => {
+          if (query.trim() === "") onCollapseSearch();
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          onQueryChange("");
+          onCollapseSearch();
+        }}
+      />
+    </div>
+  );
+}
+
 function TaskManagerToolbar({
   tab,
   searchOpen,
   query,
   hideIdle,
   onTabChange,
-  onToggleSearch,
+  onOpenSearch,
+  onCollapseSearch,
   onQueryChange,
   onToggleHideIdle,
 }: {
@@ -69,81 +134,67 @@ function TaskManagerToolbar({
   query: string;
   hideIdle: boolean;
   onTabChange: (tab: TaskManagerTab) => void;
-  onToggleSearch: () => void;
+  onOpenSearch: () => void;
+  onCollapseSearch: () => void;
   onQueryChange: (query: string) => void;
   onToggleHideIdle: () => void;
 }) {
   const { t } = useTranslation();
   return (
-    <>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
-        <div role="tablist" aria-label={t("system:taskManager")} className="flex gap-1">
-          {TABS.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.value}
-              data-testid={`task-manager-tab-${item.value}`}
-              onClick={() => onTabChange(item.value)}
-              className={cn(
-                "min-h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                tab === item.value && "bg-muted text-foreground",
-              )}
-            >
-              {t(item.labelKey)}
-            </button>
-          ))}
-        </div>
-        <div className="ml-auto flex items-center gap-1.5">
-          {tab === "tasks" && (
-            <Button
-              type="button"
-              variant={hideIdle ? "secondary" : "ghost"}
-              size="sm"
-              aria-pressed={hideIdle}
-              onClick={onToggleHideIdle}
-              className="min-h-8 cursor-pointer"
-              data-testid="task-manager-hide-idle"
-            >
-              {t(hideIdle ? "system:taskManagerShowIdle" : "system:taskManagerHideIdle")}
-            </Button>
-          )}
-          <Button
+    <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 pb-2">
+      <div
+        role="tablist"
+        aria-label={t("system:taskManager")}
+        className="flex gap-1 rounded-lg bg-muted/50 p-0.5"
+      >
+        {TABS.map((item) => (
+          <button
+            key={item.value}
             type="button"
-            variant={searchOpen ? "secondary" : "ghost"}
-            size="icon-sm"
-            aria-label={t("system:taskManagerSearchButton")}
-            aria-expanded={searchOpen}
-            onClick={onToggleSearch}
-            className={cn("min-h-8 min-w-8 cursor-pointer", tab !== "tasks" && "hidden")}
-            data-testid="task-manager-search-button"
+            role="tab"
+            aria-selected={tab === item.value}
+            data-testid={`task-manager-tab-${item.value}`}
+            onClick={() => onTabChange(item.value)}
+            className={cn(
+              "min-h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              tab === item.value && "bg-background text-foreground shadow-sm",
+            )}
           >
-            <IconSearch className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
+            {t(item.labelKey)}
+          </button>
+        ))}
       </div>
-      {tab === "tasks" && searchOpen && (
-        <div className="shrink-0 border-b px-3 py-2">
-          <Input
-            autoFocus
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            placeholder={t("system:taskManagerSearch")}
-            aria-label={t("system:taskManagerSearch")}
-            className="h-8"
-            data-testid="task-manager-search"
-          />
-        </div>
+      <div className="flex-1 max-sm:hidden" />
+      {tab === "tasks" && (
+        <TaskManagerSearch
+          searchOpen={searchOpen}
+          query={query}
+          onOpenSearch={onOpenSearch}
+          onCollapseSearch={onCollapseSearch}
+          onQueryChange={onQueryChange}
+        />
       )}
-    </>
+      {tab === "tasks" && (
+        <label
+          htmlFor="task-manager-hide-idle"
+          className="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-muted-foreground"
+        >
+          <Switch
+            id="task-manager-hide-idle"
+            checked={hideIdle}
+            onCheckedChange={onToggleHideIdle}
+            data-testid="task-manager-hide-idle"
+          />
+          <span>{t("system:taskManagerHideIdle")}</span>
+        </label>
+      )}
+    </div>
   );
 }
-
 function TaskManagerTitleRow({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
+    <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-1 pt-4">
       <DialogTitle className="text-sm font-semibold">{t("system:taskManager")}</DialogTitle>
       <Button
         type="button"
@@ -202,6 +253,131 @@ function useTaskManagerActions({
   };
 }
 
+function useTaskManagerControls(open: boolean) {
+  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [hideIdle, setHideIdle] = useState(true);
+  const [windowMinutes, setWindowMinutes] = useState<PerformanceWindow>(5);
+  useEffect(() => {
+    if (open) return;
+    setExpandedSessionId(null);
+    setSearchOpen(false);
+    setQuery("");
+    setHideIdle(true);
+  }, [open]);
+  const collapseSearch = () => {
+    setSearchOpen(false);
+    setQuery("");
+  };
+  return {
+    expandedSessionId,
+    setExpandedSessionId,
+    searchOpen,
+    setSearchOpen,
+    query,
+    setQuery,
+    hideIdle,
+    setHideIdle,
+    windowMinutes,
+    setWindowMinutes,
+    collapseSearch,
+  };
+}
+
+type TaskManagerContentProps = {
+  tab: TaskManagerTab;
+  sessionId: string | null;
+  onTabChange: (tab: TaskManagerTab) => void;
+  onSessionChange: (sessionId: string | null) => void;
+  onClose: () => void;
+  searchOpen: boolean;
+  query: string;
+  hideIdle: boolean;
+  expandedSessionId: string | null;
+  windowMinutes: PerformanceWindow;
+  sessions: ResourceSessionRow[];
+  selectedRow: ResourceSessionRow | null;
+  selectedEntry: SessionResourceEntry | undefined;
+  loading: boolean;
+  error: boolean;
+  retry: () => void;
+  frames: Record<string, SessionResourceEntry>;
+  workloads: Record<string, WorkloadRunObservation[]>;
+  openProcesses: (row: ResourceSessionRow) => void;
+  openTask: (row: ResourceSessionRow) => void;
+  openOutput: (workload: WorkloadRunObservation) => void;
+  setExpandedSessionId: (id: string | null) => void;
+  setSearchOpen: (open: boolean) => void;
+  setQuery: (query: string) => void;
+  setHideIdle: (toggle: (current: boolean) => boolean) => void;
+  collapseSearch: () => void;
+  setWindowMinutes: (minutes: PerformanceWindow) => void;
+};
+
+function TaskManagerContent(props: TaskManagerContentProps) {
+  const { tab, sessionId, frames, sessions, selectedRow, selectedEntry, workloads } = props;
+  const selectedWorkloads = selectedRow ? (workloads[selectedRow.session_id] ?? []) : [];
+  const { openTask, openProcesses, openOutput } = useTaskManagerActions({
+    selectedRow,
+    onSessionChange: props.onSessionChange,
+    onTabChange: props.onTabChange,
+    setExpandedSessionId: props.setExpandedSessionId,
+    onClose: props.onClose,
+  });
+  return (
+    <DialogContent
+      showCloseButton={false}
+      className="flex h-[min(44rem,90vh)] w-[min(72rem,95vw)] max-w-none flex-col gap-0 overflow-hidden p-0 max-sm:w-[calc(100vw-1rem)] max-sm:rounded-xl sm:max-w-none"
+      data-testid="task-manager-dialog"
+      onEscapeKeyDown={(event) => {
+        if (!props.searchOpen) return;
+        event.preventDefault();
+        props.setQuery("");
+        props.setSearchOpen(false);
+      }}
+    >
+      <TaskManagerTitleRow onClose={props.onClose} />
+      <TaskManagerToolbar
+        tab={tab}
+        searchOpen={props.searchOpen}
+        query={props.query}
+        hideIdle={props.hideIdle}
+        onTabChange={props.onTabChange}
+        onOpenSearch={() => props.setSearchOpen(true)}
+        onCollapseSearch={props.collapseSearch}
+        onQueryChange={props.setQuery}
+        onToggleHideIdle={() => props.setHideIdle((current) => !current)}
+      />
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pb-3">
+        <TaskManagerBody
+          tab={tab}
+          sessions={sessions}
+          selectedRow={selectedRow}
+          selectedEntry={selectedEntry}
+          selectedSessionId={sessionId}
+          onSessionChange={props.onSessionChange}
+          loading={props.loading}
+          error={props.error}
+          retry={props.retry}
+          frames={frames}
+          query={props.query}
+          hideIdle={props.hideIdle}
+          expandedSessionId={props.expandedSessionId}
+          onExpand={props.setExpandedSessionId}
+          onOpenProcesses={openProcesses}
+          onOpenTask={openTask}
+          workloads={selectedWorkloads}
+          onOpenOutput={openOutput}
+          windowMinutes={props.windowMinutes}
+          onWindowChange={props.setWindowMinutes}
+        />
+      </div>
+      <TaskManagerFooter sessions={sessions} frames={frames} />
+    </DialogContent>
+  );
+}
+
 export function TaskManagerDialog({
   open,
   tab,
@@ -220,29 +396,35 @@ export function TaskManagerDialog({
   const visible = useDocumentVisible();
   const frames = useAppStore((state) => state.system.resources);
   const workloads = useAppStore((state) => state.backgroundWork.workloadsBySessionId);
-  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [hideIdle, setHideIdle] = useState(false);
-  const [windowMinutes, setWindowMinutes] = useState<PerformanceWindow>(5);
+  const {
+    expandedSessionId,
+    setExpandedSessionId,
+    searchOpen,
+    setSearchOpen,
+    query,
+    setQuery,
+    hideIdle,
+    setHideIdle,
+    windowMinutes,
+    setWindowMinutes,
+    collapseSearch,
+  } = useTaskManagerControls(open);
   const { sessions, loading, error, retry } = useResourceDemand({
     open,
     visible,
     tab,
     selectedSessionId: sessionId,
+    expandedSessionId,
+    query,
     onSelectionInvalid: () => onSessionChange(null),
   });
-  useSystemMetricsSubscription(open && tab === "performance", open && tab === "performance");
   useEffect(() => {
-    if (open) return;
-    setSearchOpen(false);
-    setQuery("");
-    setHideIdle(false);
-    setExpandedSessionId(null);
-  }, [open]);
+    if (!open || tab === "tasks" || sessionId || sessions.length === 0) return;
+    onSessionChange(sessions[0].session_id);
+  }, [open, tab, sessionId, sessions, onSessionChange]);
+  useSystemMetricsSubscription(open && tab === "performance", open && tab === "performance");
   const selectedRow = sessions.find((row) => row.session_id === sessionId) ?? null;
   const selectedEntry = sessionId ? frames[sessionId] : undefined;
-  const selectedWorkloads = selectedRow ? (workloads[selectedRow.session_id] ?? []) : [];
   const { openTask, openProcesses, openOutput } = useTaskManagerActions({
     selectedRow,
     onSessionChange,
@@ -253,47 +435,35 @@ export function TaskManagerDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       {open && (
-        <DialogContent
-          showCloseButton={false}
-          className="flex h-[min(44rem,90vh)] w-[min(72rem,95vw)] max-w-none flex-col gap-0 overflow-hidden p-0 max-sm:w-[calc(100vw-1rem)] max-sm:rounded-xl sm:max-w-none"
-          data-testid="task-manager-dialog"
-        >
-          <TaskManagerTitleRow onClose={onClose} />
-          <TaskManagerToolbar
-            tab={tab}
-            searchOpen={searchOpen}
-            query={query}
-            hideIdle={hideIdle}
-            onTabChange={onTabChange}
-            onToggleSearch={() => setSearchOpen((current) => !current)}
-            onQueryChange={setQuery}
-            onToggleHideIdle={() => setHideIdle((current) => !current)}
-          />
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-3">
-            <TaskManagerBody
-              tab={tab}
-              sessions={sessions}
-              selectedRow={selectedRow}
-              selectedEntry={selectedEntry}
-              selectedSessionId={sessionId}
-              onSessionChange={onSessionChange}
-              loading={loading}
-              error={error}
-              retry={retry}
-              frames={frames}
-              query={query}
-              hideIdle={hideIdle}
-              expandedSessionId={expandedSessionId}
-              onExpand={setExpandedSessionId}
-              onOpenProcesses={openProcesses}
-              onOpenTask={openTask}
-              workloads={selectedWorkloads}
-              onOpenOutput={openOutput}
-              windowMinutes={windowMinutes}
-              onWindowChange={setWindowMinutes}
-            />
-          </div>
-        </DialogContent>
+        <TaskManagerContent
+          tab={tab}
+          sessionId={sessionId}
+          onTabChange={onTabChange}
+          onSessionChange={onSessionChange}
+          onClose={onClose}
+          searchOpen={searchOpen}
+          query={query}
+          hideIdle={hideIdle}
+          expandedSessionId={expandedSessionId}
+          windowMinutes={windowMinutes}
+          sessions={sessions}
+          selectedRow={selectedRow}
+          selectedEntry={selectedEntry}
+          loading={loading}
+          error={error}
+          retry={retry}
+          frames={frames}
+          workloads={workloads}
+          openProcesses={openProcesses}
+          openTask={openTask}
+          openOutput={openOutput}
+          setExpandedSessionId={setExpandedSessionId}
+          setSearchOpen={setSearchOpen}
+          setQuery={setQuery}
+          setHideIdle={setHideIdle}
+          collapseSearch={collapseSearch}
+          setWindowMinutes={setWindowMinutes}
+        />
       )}
     </Dialog>
   );

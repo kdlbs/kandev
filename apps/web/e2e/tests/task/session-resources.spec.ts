@@ -38,6 +38,12 @@ async function expectTaskManagerCellsInsideDialog(
   }
 }
 
+async function showIdleTasks(dialog: import("@playwright/test").Locator) {
+  const toggle = dialog.getByRole("switch", { name: "Hide idle" });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-checked")) === "true") await toggle.click();
+}
+
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test.describe("Session resources and Task Manager", () => {
@@ -143,6 +149,7 @@ test.describe("Session resources and Task Manager", () => {
       "aria-selected",
       "true",
     );
+    await showIdleTasks(dialog);
     await expect(dialog.getByTestId(`task-manager-row-${task.sessionId}`)).toBeVisible({
       timeout: 15_000,
     });
@@ -152,11 +159,15 @@ test.describe("Session resources and Task Manager", () => {
     await dialog.getByTestId("task-manager-search-button").click();
     await dialog.getByTestId("task-manager-search").fill("Resource manager");
     await expect(dialog.getByTestId(`task-manager-row-${task.sessionId}`)).toBeVisible();
+    await dialog.getByTestId("task-manager-search").press("Escape");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId("task-manager-search")).toHaveCount(0);
     await dialog.getByTestId("task-manager-close").click();
     await expect(dialog).toBeHidden();
 
     await testPage.keyboard.press("Control+Shift+Escape");
     await expect(dialog).toBeVisible();
+    await showIdleTasks(dialog);
     await expect(dialog.getByTestId(`task-manager-row-${task.sessionId}`)).toBeVisible({
       timeout: 15_000,
     });
@@ -192,6 +203,7 @@ test.describe("Session resources and Task Manager", () => {
     await popover.getByTestId("machine-metrics-task-manager").click();
     const dialog = testPage.getByTestId("task-manager-dialog");
     await expect(dialog).toBeVisible();
+    await showIdleTasks(dialog);
     await expect(dialog.getByTestId(`task-manager-row-${task.sessionId}`)).toBeVisible({
       timeout: 15_000,
     });
@@ -228,6 +240,7 @@ test.describe("Session resources and Task Manager", () => {
     await testPage.keyboard.press("Control+Shift+Escape");
     const dialog = testPage.getByTestId("task-manager-dialog");
     await expect(dialog).toBeVisible();
+    await showIdleTasks(dialog);
     await expect(dialog.getByTestId(`task-manager-row-${task.sessionId}`)).toBeVisible({
       timeout: 15_000,
     });

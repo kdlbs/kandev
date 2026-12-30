@@ -84,7 +84,7 @@ func (l resourceSessionLister) row(
 		SessionID:     session.ID,
 		TaskID:        task.ID,
 		TaskTitle:     task.Title,
-		SessionName:   session.Name,
+		SessionName:   resourceSessionName(session),
 		ExecutorLabel: label,
 		ExecutorType:  executorType,
 		ExecutionID:   session.AgentExecutionID,
@@ -203,4 +203,16 @@ func resourceExecutorDisplayFallback(executorType string) string {
 		return name
 	}
 	return executorType
+}
+
+func resourceSessionName(session *taskmodels.TaskSession) string {
+	if session.Name != "" {
+		return session.Name
+	}
+	for _, key := range []string{"agent_name", "name"} {
+		if value, ok := session.AgentProfileSnapshot[key].(string); ok && value != "" {
+			return value
+		}
+	}
+	return ""
 }

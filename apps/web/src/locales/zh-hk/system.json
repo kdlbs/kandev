@@ -1372,7 +1372,7 @@
   "metricsLastMinutes": "{{minutes}} 分鐘",
   "taskManager": "任務管理器",
   "taskManagerClose": "關閉",
-  "taskManagerSearchButton": "搜尋",
+  "taskManagerSearchButton": "篩選任務與命令",
   "taskManagerSearch": "搜尋任務和命令",
   "taskManagerTabTasks": "任務",
   "taskManagerTabProcesses": "程序",
@@ -1398,5 +1398,12 @@
   "taskManagerExpandedSession": "工作階段",
   "taskManagerElapsed": "已用時間",
   "taskManagerCollectionOff": "機器收集已關閉。請在「外觀」中啓用以讀取遠端狀態指標。",
-  "taskManagerAppearance": "外觀"
+  "taskManagerAppearance": "外觀",
+  "remote": "遠端",
+  "taskManagerColumnLast5Min": "最近 5 分鐘",
+  "taskManagerIdleSummary_one": "{{count}} 個閒置任務，{{memory}}",
+  "taskManagerIdleSummary_other": "{{count}} 個閒置任務，{{memory}}",
+  "taskManagerMachineTotals": "{{label}}：{{cpuUsed}} / {{cpuTotal}} 核，{{memoryUsed}} / {{memoryTotal}}",
+  "taskManagerOpen": "開啟任務管理員",
+  "taskManagerSearchPlaceholder": "篩選"
 }

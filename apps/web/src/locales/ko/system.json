@@ -1372,7 +1372,7 @@
   "metricsLastMinutes": "{{minutes}}분",
   "taskManager": "작업 관리자",
   "taskManagerClose": "닫기",
-  "taskManagerSearchButton": "검색",
+  "taskManagerSearchButton": "작업 및 명령 필터",
   "taskManagerSearch": "작업 및 명령 검색",
   "taskManagerTabTasks": "작업",
   "taskManagerTabProcesses": "프로세스",
@@ -1398,5 +1398,12 @@
   "taskManagerExpandedSession": "세션",
   "taskManagerElapsed": "경과",
   "taskManagerCollectionOff": "머신 수집이 꺼져 있습니다. 원격 상태 지표를 읽으려면 모양에서 활성화하세요.",
-  "taskManagerAppearance": "모양"
+  "taskManagerAppearance": "모양",
+  "remote": "원격",
+  "taskManagerColumnLast5Min": "최근 5분",
+  "taskManagerIdleSummary_one": "유휴 작업 {{count}}개, {{memory}}",
+  "taskManagerIdleSummary_other": "유휴 작업 {{count}}개, {{memory}}",
+  "taskManagerMachineTotals": "{{label}}: 코어 {{cpuUsed}}/{{cpuTotal}}, {{memoryUsed}}/{{memoryTotal}}",
+  "taskManagerOpen": "작업 관리자 열기",
+  "taskManagerSearchPlaceholder": "필터"
 }
