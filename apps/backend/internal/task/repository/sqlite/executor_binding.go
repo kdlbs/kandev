@@ -51,10 +51,7 @@ func (r *Repository) releaseRuntimeReferenceIn(ctx context.Context, tx *sqlx.Tx,
 
 // releaseRuntimeReferenceUnlessRunningIn releases the session's protected
 // runtime reference only while no retained executors_running row still owns it.
-// Task/session row purge runs before the durable cleanup job stops a retained
-// SSH runtime, so dropping the reference early makes the cleanup job's
-// AdmitRuntime call fail with ssh_resource_changed. Row deletion releases the
-// reference in the same transaction instead.
+// Deletion of the retained row releases its reference in the same transaction.
 func (r *Repository) releaseRuntimeReferenceUnlessRunningIn(ctx context.Context, tx *sqlx.Tx, sessionID string) error {
 	running, err := r.executorRunningRowExistsTx(ctx, tx, sessionID)
 	if err != nil {

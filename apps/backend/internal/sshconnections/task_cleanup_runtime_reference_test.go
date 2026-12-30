@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -177,5 +178,52 @@ func TestSessionDeleteThenTaskDeleteKeepsRetainedSSHRouteAdmissible(t *testing.T
 	}
 	if refs := f.runtimeRefCount(t); refs != 0 {
 		t.Fatalf("runtime references after executor row deletion = %d, want 0", refs)
+	}
+}
+
+// @covers AC-SSH-TASKDIR-RECLAMATION-005.5
+func TestConditionalRuntimeDeleteKeepsRetainedSSHRouteAdmissible(t *testing.T) {
+	f := newRetainedSSHRouteFixture(t)
+	row, err := f.repo.GetExecutorRunningBySessionID(f.ctx, f.sessionID)
+	if err != nil {
+		t.Fatalf("GetExecutorRunningBySessionID: %v", err)
+	}
+	if err := f.repo.DeleteTask(f.ctx, f.taskID); err != nil {
+		t.Fatalf("DeleteTask: %v", err)
+	}
+	for _, stale := range []struct {
+		name      string
+		execution string
+		updatedAt time.Time
+	}{
+		{"execution ID", "previous-execution", row.UpdatedAt},
+		{"timestamp", row.AgentExecutionID, row.UpdatedAt.Add(-time.Second)},
+	} {
+		t.Run(stale.name, func(t *testing.T) {
+			err := f.repo.DeleteExecutorRunningIfCurrent(f.ctx, f.sessionID, stale.execution, stale.updatedAt)
+			if !errors.Is(err, taskmodels.ErrExecutionRotated) {
+				t.Fatalf("stale deletion error = %v, want ErrExecutionRotated", err)
+			}
+			retained, err := f.repo.GetExecutorRunningBySessionID(f.ctx, f.sessionID)
+			if err != nil {
+				t.Fatalf("stale deletion lost executor row: %v", err)
+			}
+			if retained.AgentExecutionID != row.AgentExecutionID || !retained.UpdatedAt.Equal(row.UpdatedAt) {
+				t.Fatal("stale deletion changed the retained execution identity")
+			}
+			if refs := f.runtimeRefCount(t); refs != 1 {
+				t.Fatalf("runtime references after stale deletion = %d, want 1", refs)
+			}
+			f.assertRouteAdmissible(t, "stale "+stale.name+" deletion")
+		})
+	}
+	if err := f.repo.DeleteExecutorRunningIfCurrent(f.ctx, f.sessionID, row.AgentExecutionID, row.UpdatedAt); err != nil {
+		t.Fatalf("DeleteExecutorRunningIfCurrent: %v", err)
+	}
+	if _, err := f.repo.GetExecutorRunningBySessionID(f.ctx, f.sessionID); !errors.Is(err, taskmodels.ErrExecutorRunningNotFound) {
+		t.Fatalf("deleted executor row still readable: %v", err)
+	}
+	if refs := f.runtimeRefCount(t); refs != 0 {
+		t.Fatalf("runtime references after matching deletion = %d, want 0", refs)
 	}
 }
