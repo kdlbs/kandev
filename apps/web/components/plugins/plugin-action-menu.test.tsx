@@ -1,3 +1,4 @@
+import type { PluginActionMenuProps } from "@kdlbs/plugin-sdk";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildHostApi } from "@/lib/plugins/host-api";
@@ -25,6 +26,33 @@ it("prevents opening an empty or ambiguous menu outside a slot", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   }
   expect(item.onSelect).not.toHaveBeenCalled();
+});
+
+const runtimeLabel = "Preview";
+const runtimeItem = { id: "retry", label: "Retry", onSelect() {} };
+
+it.each([
+  ["a missing item ID", { label: runtimeLabel, items: [{ label: "Retry", onSelect() {} }] }],
+  ["a null item ID", { label: runtimeLabel, items: [{ ...runtimeItem, id: null }] }],
+  ["a non-string item ID", { label: runtimeLabel, items: [{ ...runtimeItem, id: 1 }] }],
+  ["a missing item label", { label: runtimeLabel, items: [{ id: "retry", onSelect() {} }] }],
+  ["a null item label", { label: runtimeLabel, items: [{ ...runtimeItem, label: null }] }],
+  ["a non-string item label", { label: runtimeLabel, items: [{ ...runtimeItem, label: {} }] }],
+  ["a missing trigger label", { items: [runtimeItem] }],
+  ["a non-string trigger label", { label: {}, items: [runtimeItem] }],
+  ["a missing items array", { label: runtimeLabel }],
+  ["a non-array items value", { label: runtimeLabel, items: { length: 1 } }],
+  ["a null item", { label: runtimeLabel, items: [null] }],
+  ["a sparse items array", { label: runtimeLabel, items: new Array(1) }],
+  ["a non-function callback", { label: runtimeLabel, items: [{ ...runtimeItem, onSelect: null }] }],
+] satisfies [string, unknown][])("disables the menu for %s from a JS plugin", (_name, props) => {
+  const { ActionMenu } = buildHostApi("menu-test", createAppStore()).ui;
+  if (!ActionMenu) throw new Error("Missing host ActionMenu");
+  render(<ActionMenu {...(props as PluginActionMenuProps)} />);
+  const button = screen.getByRole("button");
+  expect(button.hasAttribute("disabled")).toBe(true);
+  button.click();
+  expect(screen.queryByRole("menu")).toBeNull();
 });
 
 // @covers AC-PLUGINS-UI-KIT-001.2 AC-PLUGINS-UI-KIT-001.3
