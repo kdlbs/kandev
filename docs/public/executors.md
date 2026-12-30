@@ -662,6 +662,16 @@ exactly match the repository. A broker-aware `gh` shim redeems the primary repos
 each invocation, sets `GH_TOKEN` only on the child `gh` process, and isolates CLI configuration
 from the host.
 
+With a PAT or named `gh` CLI connection, a task with an attached GitHub repository can also use
+other repositories on the same GitHub host that the account can access. `gh` and HTTPS `git`
+clone, fetch, and push work there, including writes. This needs no setting. Attached repositories
+keep their own leases, and Kandev does not fall back to the account when one of those fails. SSH
+remotes are not changed. An agent that follows instructions from untrusted content, such as an
+issue comment, can reach those repositories too. To keep a task limited to its repositories, use a
+GitHub App connection, which this change does not affect. Executor inheritance does not limit access
+either. To limit what the account can reach, use a fine-grained PAT. Restart sessions that were
+already running to add this access.
+
 For Local and Worktree tasks, managed credentials cover Kandev's checkout operations and the
 launched task processes. Per-repository setup scripts still receive executor-profile and repository
 environment bindings, user-configured Git settings, and Kandev's managed build cache, but Kandev
@@ -674,8 +684,8 @@ repository. On a multi-repository task, Git can redeem each repository's lease, 
 `gh` commands are primary-repository scoped. Run cross-repository GitHub API work through Kandev's
 workspace-aware backend surfaces.
 
-PAT and named-CLI automation tokens cannot be cryptographically reduced after redemption. Exact
-lease matching prevents accidental cross-repository redemption, but the trusted agent subprocess
+PAT and named-CLI automation tokens cannot be cryptographically reduced after redemption. The
+trusted agent subprocess
 receives a bearer token with all scopes and repositories granted by GitHub. An explicit profile
 `GITHUB_TOKEN` or `GH_TOKEN` bypasses managed broker selection entirely and is the operator's
 unmanaged grant. Personal GitHub tokens and App registration private keys never enter executors.

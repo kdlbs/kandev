@@ -13,7 +13,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/common/githubhost"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/gitcredentials"
 	"github.com/kandev/kandev/internal/githubauth"
@@ -47,6 +46,7 @@ var ErrGitHubCredentialBrokerURL = errors.New("invalid Git credential broker URL
 
 type githubCredentialScope struct {
 	ScratchCLI        bool   `json:"scratch_cli,omitempty"`
+	AccountScope      bool   `json:"account_scope,omitempty"`
 	Lease             string `json:"lease"`
 	ReissueCapability string `json:"reissue_capability,omitempty"`
 	TaskID            string `json:"task_id"`
@@ -252,7 +252,7 @@ func (e *Executor) configureGitCredentialBrokerForRepositoriesWithProfileEnvAndB
 	if policy.Mode == taskGitCredentialsModeExecutor {
 		return e.configureExecutorGitCredentials(ctx, req, infos, profileEnvVars, hostBridgeProfileResolved)
 	}
-	return e.configureManagedGitCredentials(ctx, req, infos, profileEnvVars)
+	return e.configureManagedGitCredentials(ctx, req, infos, profileEnvVars, policy)
 }
 
 func (e *Executor) configureScratchCLI(ctx context.Context, req *LaunchAgentRequest, profile []models.ProfileEnvVar) error {
@@ -266,19 +266,14 @@ func (e *Executor) configureScratchCLI(ctx context.Context, req *LaunchAgentRequ
 	if err != nil {
 		return err
 	}
-	host := policy.WorkspaceHost
-	if host == "" {
-		host = defaultGitHubHost
-	}
 	if policy.Mode == taskGitCredentialsModeExecutor {
 		return nil
 	}
-	parsed, err := githubhost.Parse(host)
+	host, err := workspaceCredentialHost(policy)
 	if err != nil {
 		req.Env[githubauth.CredentialScratchDeniedEnv] = "1"
 		return nil
 	}
-	host = parsed.String()
 	if hasExplicitGitHubToken(req.Env, host) || hasExplicitGitHubTokenInProfile(profile, host) {
 		return nil
 	}
@@ -421,6 +416,7 @@ func (e *Executor) configureManagedGitCredentials(
 	req *LaunchAgentRequest,
 	infos []*repoInfo,
 	profileEnvVars []models.ProfileEnvVar,
+	policy TaskGitCredentialPolicy,
 ) error {
 	if err := removeManagedGitHubCredentials(req); err != nil {
 		return err
@@ -447,6 +443,14 @@ func (e *Executor) configureManagedGitCredentials(
 	}
 	if len(scopes) == 0 {
 		return nil
+	}
+	account, err := e.issueAccountCredentialScope(ctx, req, infos, profileEnvVars, policy)
+	if err != nil {
+		return err
+	}
+	if account != nil {
+		scopes = append(scopes, *account)
+		helpers[credentialScopeOrigin(*account)] = struct{}{}
 	}
 	return e.configureGitCredentialEnvironment(req, scopes, helpers)
 }

@@ -264,8 +264,8 @@ func (c *Controller) httpResolveCredentialLease(ctx *gin.Context) {
 		return
 	}
 	credential, err := c.service.ResolveGitHubCredential(ctx.Request.Context(), BrokerCredentialRequest{
-		ScratchCLI: request.ScratchCLI,
-		Lease:      request.Lease, TaskID: request.TaskID, SessionID: request.SessionID,
+		ScratchCLI: request.ScratchCLI, AccountScope: request.AccountScope,
+		Lease: request.Lease, TaskID: request.TaskID, SessionID: request.SessionID,
 		RepositoryID: request.RepositoryID, Owner: request.Owner, Repo: request.Repo, Host: request.Host,
 		Protocol: request.Protocol, Path: request.Path,
 		ProviderID: request.ProviderID, ParentProviderID: request.ParentProviderID,
@@ -284,7 +284,7 @@ func (c *Controller) httpReissueCredentialLease(ctx *gin.Context) {
 		return
 	}
 	lease, err := c.service.ReissueGitHubCredentialLease(ctx.Request.Context(), CredentialLeaseReissueRequest{
-		ScratchCLI: request.ScratchCLI,
+		ScratchCLI: request.ScratchCLI, AccountScope: request.AccountScope,
 		Capability: request.ReissueCapability, TaskID: request.TaskID, SessionID: request.SessionID,
 		RepositoryID: request.RepositoryID, Owner: request.Owner, Repo: request.Repo,
 		Host: request.Host, Protocol: request.Protocol, Path: request.Path, ProviderID: request.ProviderID,
