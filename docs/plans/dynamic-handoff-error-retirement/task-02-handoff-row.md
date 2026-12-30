@@ -218,6 +218,60 @@ Task 01 defines and writes the record.
       "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a2/vitest.log": "b8117e5ef6850580180782d686b0e0e7c566be526b6196548924d5b6dbd51c67"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "handoff-row",
+    "attempt": 2,
+    "revision": "07c2280f1b15d3a8d97d9cd8508f5835356e0878",
+    "digest": "c74fcea83d42bea8c957ef436a7621ded1fa4f7d8704a4d1ca69bbeba8aff31b",
+    "command": "cd apps/web && pnpm e2e:run --host tests/session/automatic-handoff-row.spec.ts && pnpm e2e:run --host --no-build --project mobile-chrome tests/session/mobile-automatic-handoff-row.spec.ts",
+    "observed": "Both rows kept their own text after reload, details showed the provider message, no recovery card appeared, a message was sent and nothing overflowed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-phone.log",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/handoff-row-desktop.png",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/handoff-row-phone.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-desktop.log": "1b46d44aa605b662231299ef70081f192e9af18a202c394733e2c5afddfe6209",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/e2e-phone.log": "e8c52b46e1898f08fc93f30b32a52380fd358c4aeb8d5328237b25342d4737c5",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/handoff-row-desktop.png": "d19b0cae353b3d9d710f8d7ffb6e82a291df4e77869fab9e6e520d6d1555b90b",
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/handoff-row-phone.png": "d4bf3e6c1139cf8d7855c477de76994b81a3196120714aba3b8168c2392adc75"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging main and splitting two components to meet the lint limits.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/handoff-row-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "One muted sentence and one details control per handoff. The composer stays available.",
+        "visual": "Same icon column and text size as Environment prepared. A long name wraps cleanly."
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/handoff-row-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "Same sentence and control as desktop.",
+        "visual": "The sentence wraps beside the control without overflow."
+      }
+    }
+  },
+  {
+    "id": "handoff-fallback",
+    "attempt": 2,
+    "revision": "07c2280f1b15d3a8d97d9cd8508f5835356e0878",
+    "digest": "c74fcea83d42bea8c957ef436a7621ded1fa4f7d8704a4d1ca69bbeba8aff31b",
+    "command": "cd apps/web && npx vitest run lib/automatic-handoff.test.ts lib/provider-quota-reset.test.ts components/task/chat/provider-quota-outcome.test.ts components/task/chat/message-renderer.test.tsx components/task/chat/session-recovery-card.test.tsx components/task/session-error-details.test.tsx components/task/recovery-actions.test.tsx",
+    "observed": "Only valid data selected the row, with or without stored actions. An unknown code used the unavailable sentence.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/vitest.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/vitest.log": "8ebf17a9b7422610053144bda36ddaf18de726f6e637ddcb9511c01b7bd23798"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging main and splitting two components to meet the lint limits."
   }
 ]
 ```

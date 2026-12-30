@@ -225,6 +225,54 @@ None.
     },
     "verdict": "pass",
     "resolution": "Repeated on the current inputs after the change to the failed-attempt bar."
+  },
+  {
+    "id": "retire-after-launch",
+    "attempt": 3,
+    "revision": "07c2280f1b15d3a8d97d9cd8508f5835356e0878",
+    "digest": "4e774c655c1bb4d0f6b5a0e749d7d48ae658aded12662bab0534a496417bdc58",
+    "command": "cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'DynamicHandoff|MidTurn|FailedRoute|DynamicRelaunch|LaunchDynamicRouteAction|TurnFailure|Ceiling' -count=1 -v",
+    "observed": "RED left the error active in all three cases. GREEN set dismissed_at after a direct launch, a ceiling replay and a failed-route retry.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/go-race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/go-race.log": "bdb74376c1753fb2e38048363b42073399c494dbd1ac0d0d274b7e43ff320227"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging main and splitting two components to meet the lint limits."
+  },
+  {
+    "id": "keep-active-error",
+    "attempt": 3,
+    "revision": "07c2280f1b15d3a8d97d9cd8508f5835356e0878",
+    "digest": "4e774c655c1bb4d0f6b5a0e749d7d48ae658aded12662bab0534a496417bdc58",
+    "command": "cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'DynamicHandoff|MidTurn|FailedRoute|DynamicRelaunch|LaunchDynamicRouteAction|TurnFailure|Ceiling' -count=1 -v",
+    "observed": "No handoff, a deferred launch before replay, a failed launch and a newer failure each kept an active error.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/go-race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/go-race.log": "bdb74376c1753fb2e38048363b42073399c494dbd1ac0d0d274b7e43ff320227"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging main and splitting two components to meet the lint limits."
+  },
+  {
+    "id": "record-handoff",
+    "attempt": 3,
+    "revision": "07c2280f1b15d3a8d97d9cd8508f5835356e0878",
+    "digest": "4e774c655c1bb4d0f6b5a0e749d7d48ae658aded12662bab0534a496417bdc58",
+    "command": "cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'DynamicHandoff|MidTurn|FailedRoute|DynamicRelaunch|LaunchDynamicRouteAction|TurnFailure|Ceiling' -count=1 -v",
+    "observed": "RED had no record. GREEN gave each message its own outcome, code and names, and a failed message update kept the launch and the retired error.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/go-race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-handoff-error-retirement/a3/go-race.log": "bdb74376c1753fb2e38048363b42073399c494dbd1ac0d0d274b7e43ff320227"
+    },
+    "verdict": "pass",
+    "resolution": "Repeated after merging main and splitting two components to meet the lint limits."
   }
 ]
 ```

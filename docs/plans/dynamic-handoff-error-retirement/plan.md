@@ -219,6 +219,8 @@ The browser tests seed the record that the Go tests prove Kandev writes.
   That check now waits for the final size.
 - The first desktop run showed that a handoff message without recovery actions
   did not reach the row. `MessageRenderer` now selects the row, with a unit test.
+- The commit hook found three functions over the lint limits. They were split without
+  changing behavior. All checks were then repeated on the merged branch.
 - The browser tests use seeded data. No real provider limit was exercised.
 
 ## Risks
