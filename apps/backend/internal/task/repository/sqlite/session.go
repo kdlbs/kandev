@@ -5568,7 +5568,7 @@ func (r *Repository) purgeTaskSessionStateTx(
 		return nil, err
 	}
 
-	if err := r.releaseRuntimeReferenceIn(ctx, tx, session.ID); err != nil {
+	if err := r.releaseRuntimeReferenceUnlessRunningIn(ctx, tx, session.ID); err != nil {
 		return nil, err
 	}
 	identity := messagequeue.QueueSessionIdentity{

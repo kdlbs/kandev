@@ -601,6 +601,9 @@ func scanExecutorRunningRows(rows *sql.Rows) ([]*models.ExecutorRunning, error) 
 	return results, nil
 }
 
+// DeleteExecutorRunningBySessionID removes the session's retained runtime row
+// and releases its protected runtime reference in the same transaction. When no
+// row exists the transaction rolls back and the reference stays untouched.
 func (r *Repository) DeleteExecutorRunningBySessionID(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
 		return fmt.Errorf("session_id is required")
@@ -936,7 +939,9 @@ func (r *Repository) RepairExecutorRunningDeadIfCurrent(
 
 // DeleteExecutorRunningIfCurrent deletes a row only when its execution
 // identity and observed timestamp still match. It prevents cleanup of a row
-// that a successor launch has already replaced.
+// that a successor launch has already replaced. The matching row deletion
+// releases the session's protected runtime reference; a mismatch rolls that
+// release back.
 func (r *Repository) DeleteExecutorRunningIfCurrent(
 	ctx context.Context,
 	sessionID, expectedExecID string,
