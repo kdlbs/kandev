@@ -401,6 +401,8 @@ function StandardSpaRoutes({
   route: Exclude<SpaRoute, { kind: "integratedControl" }>;
   routeData?: BootRouteData;
 }) {
+  // Plugin actions also run outside plugin pages, including on direct task links.
+  const loadingCreationContext = usePluginTaskCreationContextLoading();
   const canvasesEnabled = useFeature("canvases");
   const needsYouInboxEnabled = useFeature("needsYouInbox");
   const coordinatorEnabled = useFeature("coordinator");
@@ -428,7 +430,7 @@ function StandardSpaRoutes({
     );
   }
   if (route.kind === "plugin") {
-    return <PluginRoute path={route.path} />;
+    return <PluginRoute key={route.path} path={route.path} loading={loadingCreationContext} />;
   }
   if (route.kind === "kanban") {
     return <KanbanRoute route={route} fallback={<RouteLoading routeNameKey="sidebar:home" />} />;
@@ -477,11 +479,15 @@ function StandardSpaRoutes({
  * `PluginErrorBoundary` makes a throwing plugin route render a fallback
  * instead of white-screening the rest of the SPA.
  */
-function PluginRoute({ path }: { path: string }) {
+function PluginRoute({ path, loading }: { path: string; loading: boolean }) {
   const match = pluginRegistry.getRoutes().find((route) => route.path === path);
-  const loadingCreationContext = usePluginTaskCreationContextLoading();
+  // Refreshes must leave the plugin mounted so local edits survive workflow events.
+  const [entered, setEntered] = useState(!loading);
+  useEffect(() => {
+    if (!loading) setEntered(true);
+  }, [loading]);
   if (!match) return null;
-  if (loadingCreationContext) return <RouteLoading routeNameKey="common:tasks" />;
+  if (!entered && loading) return <RouteLoading routeNameKey="common:tasks" />;
   const Component = match.Component;
   return (
     <PluginErrorBoundary context={`route "${path}"`} fallback={<PluginRouteFallback />}>

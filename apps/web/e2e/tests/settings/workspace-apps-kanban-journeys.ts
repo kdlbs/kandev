@@ -342,20 +342,20 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
           }),
         { times: 1 },
       );
-      await testPage.goto(homePath(id));
-      await expect(testPage.getByTestId(HOME)).toBeVisible();
-      const timeOrigin = await testPage.evaluate(() => performance.timeOrigin);
-      if (mobile) await testPage.getByTestId(MENU).tap();
-      const nav = mobile
-        ? testPage.getByRole("dialog", { name: "Menu" })
-        : testPage.getByTestId("app-sidebar");
       const stepsRead = waitForHttp(
         testPage,
         "GET",
         new RegExp(`/api/v1/workspaces/${id}/workflow-steps$`),
       );
-      await nav.getByRole("link", { name: "Hello E2E", exact: true }).click();
+      await testPage.goto(homePath(id));
+      await expect(testPage.getByTestId(HOME)).toBeVisible();
       expect((await stepsRead).status()).toBe(200);
+      const timeOrigin = await testPage.evaluate(() => performance.timeOrigin);
+      if (mobile) await testPage.getByTestId(MENU).tap();
+      const nav = mobile
+        ? testPage.getByRole("dialog", { name: "Menu" })
+        : testPage.getByTestId("app-sidebar");
+      await nav.getByRole("link", { name: "Hello E2E", exact: true }).click();
       await expect(context).toHaveAttribute("data-workspace", id);
       expect(await testPage.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
       const workflowId = await context.getAttribute("data-workflow");

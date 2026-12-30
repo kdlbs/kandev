@@ -295,6 +295,19 @@ flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --
 git diff --check
 ```
 
+### Review regressions
+
+- A direct task link must load workflow metadata for plugin actions even
+  when Kanban is off. Only the first plugin page load waits for this data.
+  Refreshing workflow steps must preserve a partially filled plugin form.
+- A reordered sidebar keeps its visible workspace actions, including plugin
+  controls. Honor a hidden row and avoid duplicating pinned chat or terminal
+  shortcuts.
+- A direct task page hides the create command and Threads jump when Kanban
+  is off. If a remote change removes an open New Task dialog, recover the
+  title and description from the workspace draft. Never restore a submitted
+  draft.
+
 ## Files likely touched
 
 - `apps/backend/internal/task/models/models.go`

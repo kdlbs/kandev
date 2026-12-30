@@ -116,10 +116,20 @@ export function useSidebarLayoutNavigation({ active = true }: { active?: boolean
 
   return {
     workspaceId,
-    usesDefaultLayout: usesDefaultSidebarNodes(layout),
+    showWorkspaceUtilities: hasVisibleActionRow(layout),
     catalog,
     layout,
     projection,
     activity,
   };
+}
+
+function hasVisibleActionRow(layout: ReturnType<typeof fromApiSidebarLayout>) {
+  return (
+    usesDefaultSidebarNodes(layout) ||
+    (!layout.unsupportedVersion &&
+      layout.nodes.some(
+        (node) => node.kind === "builtin" && node.destinationId === "new_task" && node.visible,
+      ))
+  );
 }

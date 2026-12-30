@@ -9,7 +9,7 @@ import { pluginRegistry } from "@/lib/plugins/registry";
 const state = vi.hoisted(() => ({
   workspaces: { activeId: "ws" },
   userSettings: { sidebarFastActionsEnabled: true },
-  usesDefaultLayout: true,
+  showWorkspaceUtilities: true,
   kanbanOff: false,
 }));
 const registry = pluginRegistry;
@@ -38,7 +38,7 @@ vi.mock("@/hooks/use-workspace-apps", () => ({ useKanbanOff: () => state.kanbanO
 vi.mock("@/hooks/domains/sidebar/use-sidebar-layout-navigation", () => ({
   useSidebarLayoutNavigation: () => ({
     workspaceId: "ws",
-    usesDefaultLayout: state.usesDefaultLayout,
+    showWorkspaceUtilities: state.showWorkspaceUtilities,
     catalog: { catalog },
     projection,
     activity: { getActivity: vi.fn() },
@@ -80,7 +80,7 @@ import { SidebarLayoutNavigation } from "./sidebar-layout-navigation";
 
 afterEach(() => {
   cleanup();
-  state.usesDefaultLayout = true;
+  state.showWorkspaceUtilities = true;
   state.kanbanOff = false;
   projection.nodes.forEach((node) => {
     node.visible = true;
@@ -96,9 +96,9 @@ describe("workspace utilities while Kanban is off", () => {
     expect(row.compareDocumentPosition(home) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("lets a saved layout own its actions", () => {
+  it("respects a hidden workspace actions row", () => {
     state.kanbanOff = true;
-    state.usesDefaultLayout = false;
+    state.showWorkspaceUtilities = false;
     render(<SidebarLayoutNavigation collapsed={false} inOffice={false} />);
     expect(screen.queryByTestId("workspace-utilities")).toBeNull();
   });
