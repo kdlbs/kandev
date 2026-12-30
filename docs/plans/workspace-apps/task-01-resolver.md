@@ -709,6 +709,69 @@ Office routes. Bare-root entry links still apply the existing startup policy.
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "defaults",
+    "attempt": 8,
+    "revision": "9068b039daf0b17de528b24c713b720bf1d4c561",
+    "digest": "05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749",
+    "verdict": "pass",
+    "observed": "Home resolver checks passed. The shell still makes no plugin metadata requests with Kanban enabled.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md": "21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a"
+    },
+    "resolution": "Focused replay and verified unchanged captures from 2866b2b03be8."
+  },
+  {
+    "id": "fallback",
+    "attempt": 8,
+    "revision": "9068b039daf0b17de528b24c713b720bf1d4c561",
+    "digest": "05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749",
+    "verdict": "pass",
+    "observed": "Desktop and phone retained workspace scope on unknown and disabled listing routes.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md": "21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a"
+    },
+    "resolution": "Focused replay and verified unchanged captures from 2866b2b03be8."
+  },
+  {
+    "id": "startup",
+    "attempt": 8,
+    "revision": "9068b039daf0b17de528b24c713b720bf1d4c561",
+    "digest": "05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749",
+    "verdict": "pass",
+    "observed": "Startup unit checks passed. The existing Threads restoration captures are unchanged.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-refresh.md": "21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "resolution": "Focused replay and verified unchanged captures from 2866b2b03be8.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

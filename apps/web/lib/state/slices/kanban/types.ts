@@ -297,7 +297,10 @@ export type SidebarArchivedTasksState = {
 
 export type WorkflowsState = {
   taskWorkflowCoverage?: TaskWorkflowCoverage;
+  /** Workflow events advance this while the last usable creation steps remain available. */
+  creationRevision?: number;
   creationSteps?: {
+    revision?: number;
     workspaceId: string;
     items: Array<Pick<WorkflowStep, "id" | "workflow_id" | "name" | "position" | "events">>;
   };

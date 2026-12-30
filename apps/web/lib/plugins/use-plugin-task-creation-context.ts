@@ -11,22 +11,30 @@ import type { AppState } from "@/lib/state/store";
 import { isCurrentWorkspaceContext } from "@/lib/state/workspace-context";
 import { selectActiveWorkspace } from "@/lib/state/slices/workspace/selectors";
 
-function workspaceMissingCreationSteps(state: AppState): string | null {
+function workspaceNeedingCreationSteps(state: AppState): string | null {
   const workspace = selectActiveWorkspace(state);
   if (!workspace || !isKanbanOff(workspace, state.features.office)) return null;
-  return state.workflows.creationSteps?.workspaceId === workspace.id ? null : workspace.id;
+  const { creationSteps, creationRevision = 0 } = state.workflows;
+  return creationSteps?.workspaceId === workspace.id &&
+    (creationSteps.revision ?? 0) === creationRevision
+    ? null
+    : workspace.id;
 }
 
 export function usePluginTaskCreationContextLoading(): boolean {
   const store = useAppStoreApi();
-  const workspaceId = useAppStore(workspaceMissingCreationSteps);
+  const workspaceId = useAppStore(workspaceNeedingCreationSteps);
+  const revision = useAppStore((state) => state.workflows.creationRevision ?? 0);
+  const hasSteps = useAppStore(
+    (state) => state.workflows.creationSteps?.workspaceId === workspaceId,
+  );
   const generation = useAppStore((state) => state.workspaceContextGeneration);
   const [failedGeneration, setFailedGeneration] = useState<number>();
 
   useEffect(() => {
     if (!workspaceId) return;
     const controller = new AbortController();
-    const options = { signal: controller.signal };
+    const options = { signal: controller.signal, refresh: revision > 0 };
     const state = store.getState();
     const repositories = state.repositories.loadedByWorkspaceId[workspaceId]
       ? Promise.resolve()
@@ -40,8 +48,9 @@ export function usePluginTaskCreationContextLoading(): boolean {
         const current = store.getState();
         if (
           controller.signal.aborted ||
+          (current.workflows.creationRevision ?? 0) !== revision ||
           !isCurrentWorkspaceContext(current, workspaceId, generation) ||
-          workspaceMissingCreationSteps(current) !== workspaceId
+          workspaceNeedingCreationSteps(current) !== workspaceId
         ) {
           return;
         }
@@ -63,6 +72,7 @@ export function usePluginTaskCreationContextLoading(): boolean {
             },
             creationSteps: {
               workspaceId,
+              revision,
               items: (steps ?? []).filter((step) => workflowIds.has(step.workflow_id)),
             },
           },
@@ -72,7 +82,7 @@ export function usePluginTaskCreationContextLoading(): boolean {
         if (!controller.signal.aborted) setFailedGeneration(generation);
       });
     return () => controller.abort();
-  }, [generation, store, workspaceId]);
+  }, [generation, revision, store, workspaceId]);
 
-  return workspaceId !== null && failedGeneration !== generation;
+  return workspaceId !== null && !hasSteps && failedGeneration !== generation;
 }
