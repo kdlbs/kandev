@@ -551,7 +551,11 @@ describe("useSubmitHandler task feedback references", () => {
 });
 
 describe("useSubmitHandler recovery admission", () => {
-  it("blocks dispatch without clearing the draft while recovery is checking", async () => {
+  afterEach(() => {
+    mockState.taskSessions.items = {};
+  });
+
+  async function submitDuringRecovery(recovery: Record<string, unknown>) {
     mockState.taskSessions.items = {
       "session-1": {
         id: "session-1",
@@ -573,19 +577,30 @@ describe("useSubmitHandler recovery admission", () => {
           safe_action: "none",
           stage: "checking",
           recheck_allowed: true,
+          ...recovery,
         },
       },
     };
-    try {
-      const { result } = renderHook(() => useSubmitHandler(panelState()));
-      await act(async () => {
-        await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
-      });
-      expect(handleSendMessageMock).not.toHaveBeenCalled();
-      expect(toastMock).not.toHaveBeenCalled();
-    } finally {
-      mockState.taskSessions.items = {};
-    }
+    const { result } = renderHook(() => useSubmitHandler(panelState()));
+    await act(async () => {
+      await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
+    });
+    expect(handleSendMessageMock).not.toHaveBeenCalled();
+  }
+
+  it("blocks dispatch without clearing the draft while recovery is checking", async () => {
+    await submitDuringRecovery({});
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  // @covers AC-PLATFORM-REMOTE-CONTINUITY-005.12
+  it("names the reason when recovery refuses the session", async () => {
+    await submitDuringRecovery({ reason: "owner_mismatch" });
+    expect(toastMock).toHaveBeenCalledWith({
+      title: MESSAGE_NOT_SENT_TITLE,
+      description: "The saved session belongs to a different owner.",
+      variant: "error",
+    });
   });
 });
 

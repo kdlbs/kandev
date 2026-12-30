@@ -121,6 +121,8 @@ type ChatInputContainerProps = {
   /** Additional surface-owned submission gate; the editor remains available. */
   submitDisabled?: boolean;
   submitDisabledReason?: string;
+  /** Explains a send refused by blocked recovery. */
+  onRefusedSubmit?: () => void;
   onCancel: () => void;
   placeholder?: string;
   pendingClarification?: Message | null;
@@ -365,6 +367,27 @@ function useChatInputRecoveryActions(
   });
 }
 
+/** Explains a refusal only when recovery is what disables sending; other
+ *  blockers keep their own disabled presentation. */
+function recoveryRefusalHandler(
+  props: ChatInputContainerProps,
+  blockers: {
+    startupRecovery: boolean;
+    executorUnavailable: boolean;
+    hasPendingUploads: boolean;
+  },
+) {
+  const otherBlocker =
+    blockers.startupRecovery ||
+    blockers.executorUnavailable ||
+    blockers.hasPendingUploads ||
+    props.isRestarting ||
+    props.isMoving ||
+    props.isSending ||
+    props.submitDisabled;
+  return otherBlocker ? undefined : props.onRefusedSubmit;
+}
+
 export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInputContainerProps>(
   /** Keeps the draft editor mounted during restart before normal recovery presentation resumes. */
   // eslint-disable-next-line complexity, max-lines-per-function -- top-level component chooses the stopped or editor surface after shared hook setup.
@@ -556,6 +579,11 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
               },
             ),
             escapeCancelsAgent,
+            onRefusedSubmit: recoveryRefusalHandler(props, {
+              startupRecovery,
+              executorUnavailable,
+              hasPendingUploads: s.hasPendingAttachmentUploads,
+            }),
             submitDisabled: startupRecovery || s.submitDisabled || (p.submitDisabled ?? false),
           }}
         />

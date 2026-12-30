@@ -163,6 +163,10 @@ Follow [active session recovery ownership](../../../decisions/2026-09-20-active-
 
 Keep the cloud tied to workspace evidence, explicitly label the selected session in ExecutorEnvironmentDisclosure and mark affected entries in desktop tabs and the phone switcher with accessible status. Use one polite status region per selected session. Reuse RecoveryDetailsControl for keyboard popover and touch drawer with focus return. Use an inset bottom drawer with fixed title, one scroll body, dynamic viewport limit and safe-area clearance. Preserve transcript position and draft through dismissal and resize. Keep 28px desktop controls, at least 44px phone or coarse targets, wrapping labels and localized copy in all locales.
 
+#### Refused send feedback (AC-PLATFORM-REMOTE-CONTINUITY-005.12)
+
+Derive the cause once in session-recovery-flow.ts for blocked phases only, with the notice's precedence. Show the existing toast from both silent gates: the composer, which stops sends while a notice is visible, and useSubmitHandler. Keep the send control aria-disabled but responsive only for this refusal. Other blockers and plugin submission are unchanged. Never call admission.
+
 ## Docker recovery corrections
 
 For AC-PLATFORM-REMOTE-CONTINUITY-003.3, both Docker runtimes preserve compute
