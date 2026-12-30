@@ -30,6 +30,7 @@ const (
 
 // Manifest is the plugin registration manifest.
 type Manifest struct {
+	PackageKind string              `yaml:"package_kind,omitempty" json:"package_kind,omitempty"`
 	Themes      []ThemeContribution `yaml:"themes,omitempty" json:"themes,omitempty"`
 	ID          string              `yaml:"id" json:"id"`
 	APIVersion  int                 `yaml:"api_version" json:"api_version"`
@@ -425,8 +426,16 @@ type UIKeybinding struct {
 // Parse decodes a plugin manifest from YAML bytes. It does not validate the
 // result; callers should call (*Manifest).Validate() afterward.
 func Parse(data []byte) (*Manifest, error) {
+	var doc yaml.Node
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(&doc); err != nil {
+		return nil, err
+	}
 	var m Manifest
-	if err := yaml.Unmarshal(data, &m); err != nil {
+	if err := doc.Decode(&m); err != nil {
+		return nil, err
+	}
+	if err := checkPackageKind(doc.Content[0], decoder); err != nil {
 		return nil, err
 	}
 	if m.IsThemeDistribution() {

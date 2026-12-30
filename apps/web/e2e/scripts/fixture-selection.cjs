@@ -4,6 +4,11 @@ const SSO_FIXTURE = "build-e2e-sso-fixture";
 const ALL_FIXTURES = [DELIVERY_FIXTURE, SEND_NOW_FIXTURE, SSO_FIXTURE];
 
 const AUDITED_SPEC_FIXTURES = new Map([
+  ["tests/plugins/ui-only.spec.ts", []],
+  ["tests/plugins/mobile-ui-only.spec.ts", []],
+  ["tests/plugins/theme-marketplace.spec.ts", []],
+  ["tests/plugins/mobile-theme-marketplace.spec.ts", []],
+  ["tests/plugins/mobile-theme-marketplace-update.spec.ts", []],
   ["tests/task/task-create-composition.spec.ts", []],
   ["tests/chat/send-now-not-delivered.spec.ts", [SEND_NOW_FIXTURE]],
   ["tests/chat/mobile-send-now-not-delivered.spec.ts", [SEND_NOW_FIXTURE]],

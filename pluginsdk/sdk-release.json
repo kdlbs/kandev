@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "sdk_version": "0.12.0",
-  "host_release": "0.112.0",
-  "min_kandev_version": "0.112.0",
+  "sdk_version": "0.13.0",
+  "host_release": null,
+  "min_kandev_version": null,
   "api_versions": [
     1,
     2

@@ -335,7 +335,7 @@ jobs:
           }
           runner_stats
           # PR merge refs are untagged. Helper manifests require a SemVer version.
-          GOMAXPROCS=2 VERSION="0.0.0-e2e.${GITHUB_SHA}" build_stage backend make -C apps/backend build-kandev build-agentctl build-agentctl-linux build-mock-agent &
+          GOMAXPROCS=2 VERSION="0.0.0-e2e.${GITHUB_SHA}" build_stage backend make -C apps/backend build-kandev-e2e build-agentctl build-agentctl-linux build-mock-agent &
           backend_pid=$!
           RAYON_NUM_THREADS=2 build_stage web make build-web-e2e &
           web_pid=$!
@@ -371,7 +371,7 @@ jobs:
 
           const backendDir = path.resolve("apps/backend");
           const artifacts = [
-            "bin/kandev",
+            "bin/kandev-e2e",
             "bin/mock-agent",
             "bin/e2e-delivery-fixture",
             "bin/e2e-send-now-fixture",

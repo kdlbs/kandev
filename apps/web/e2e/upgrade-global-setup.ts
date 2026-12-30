@@ -5,7 +5,7 @@ import { assertUpgradeCI } from "../../../scripts/upgrade/ci-only.mjs";
 export default function setup() {
   assertUpgradeCI();
   for (const file of [
-    "../backend/bin/kandev",
+    "../backend/bin/kandev-e2e",
     "../backend/bin/agentctl",
     "../backend/bin/mock-agent",
     "dist/index.html",

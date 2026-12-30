@@ -384,12 +384,14 @@ describe("globalSetup", () => {
     runGlobalSetup({ verifyPluginFixtureIdentity: false });
 
     expect(existsSync).toHaveBeenCalledWith(customBackend);
-    expect(existsSync).not.toHaveBeenCalledWith(path.join(backendDirForTest(), "bin", "kandev"));
+    expect(existsSync).not.toHaveBeenCalledWith(
+      path.join(backendDirForTest(), "bin", "kandev-e2e"),
+    );
   });
 
   it.each([
-    ["", "build-dev"],
-    ["1", "build"],
+    ["", "build-e2e-dev"],
+    ["1", "build-e2e-container"],
   ])("recommends the correct rebuild for KANDEV_E2E_CONTAINERS=%s (%s)", (containers, target) => {
     vi.stubEnv("KANDEV_E2E_BIN", undefined);
     vi.stubEnv("KANDEV_E2E_CONTAINERS", containers);

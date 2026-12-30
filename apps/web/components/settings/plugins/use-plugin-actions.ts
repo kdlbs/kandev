@@ -229,6 +229,11 @@ function useInstallAction(upsertPlugin: (p: PluginRecord) => void) {
   // backend leaves Plugin.Status "error") must not be masked by a green
   // "installed" toast, so it takes priority over the success toast.
   const afterInstall = async ({ plugin, warning }: InstallResult) => {
+    if (plugin.package_kind === "ui-only") {
+      window.dispatchEvent(new Event("plugin.ui_only_changed"));
+      closeInstallDialog();
+      return;
+    }
     upsertPlugin(plugin);
     await loadIfActive(plugin, storeApi, true);
     if (warning) {

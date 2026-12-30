@@ -12,6 +12,11 @@ ROOT = Path(__file__).resolve().parents[4]
 BACKEND = Path("apps/backend")
 WEB = Path("apps/web")
 PLUGIN = BACKEND / ".build"
+FIXTURE_BINARIES = {
+    "build-e2e-delivery-fixture": "e2e-delivery-fixture",
+    "build-e2e-send-now-fixture": "e2e-send-now-fixture",
+    "build-e2e-sso-fixture": "e2e-sso-fixture",
+}
 
 
 def digest(paths):
@@ -97,8 +102,11 @@ def outputs(group):
         files = [PLUGIN / "kandev-plugin-e2e-1.0.0.tar.gz", PLUGIN / "e2e-plugin-identity.json",
                  BACKEND / "cmd/plugin-fixture/fixture-package/ui/bundle.js"]
     else:
-        names = ["kandev", "agentctl", "mock-agent", "winjob", "acpdbg", "codexdbg",
-                 "e2e-delivery-fixture", "e2e-send-now-fixture"]
+        names = ["kandev-e2e", "agentctl", "mock-agent", "winjob", "acpdbg", "codexdbg"]
+        targets = os.environ.get("KANDEV_E2E_HOST_FIXTURES", " ".join(FIXTURE_BINARIES)).split()
+        if any(target not in FIXTURE_BINARIES for target in targets):
+            raise ValueError("unknown backend fixture target")
+        names.extend(FIXTURE_BINARIES[target] for target in targets)
         if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
             names.append("agentctl-linux-amd64")
         binaries = [BACKEND / "bin" / name for name in names]

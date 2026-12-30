@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/kandev/kandev/internal/plugins/pkgtar"
 	"github.com/kandev/kandev/internal/plugins/pkgtar/pkgtartest"
 )
 
@@ -83,5 +84,38 @@ func TestRunRejectsManifestVersionMismatch(t *testing.T) {
 	}
 	if got := stderr.String(); got == "" {
 		t.Fatal("run() emitted no mismatch evidence")
+	}
+}
+
+// @covers AC-PLUGINS-UI-ONLY-001.1
+func TestUIOnlyArchive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "outline.tar.gz")
+	var archive bytes.Buffer
+	if err := pkgtartest.WritePackage(&archive, map[string][]byte{"manifest.yaml": []byte(`package_kind: ui-only
+api_version: 2
+id: outline
+version: 1.0.0
+display_name: Outline
+min_kandev_version: 9.0.0
+ui:
+  bundle: /ui/index.js
+`), "ui/index.js": []byte("export default {}")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, archive.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"ui-only", "plugin", "theme"} {
+		t.Run(kind, func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			code := runWithPolicy([]string{"-archive", path, "-expected-id", "outline", "-expected-version", "1.0.0", "-expected-kind", kind}, &out, &stderr, pkgtar.UIOnlyPolicy{Floor: "9.0.0"})
+			if kind == "ui-only" {
+				if code != 0 || !bytes.Contains(out.Bytes(), []byte(`"kind":"ui-only"`)) {
+					t.Fatalf("%d: %s %s", code, stderr.String(), out.String())
+				}
+			} else if code != 1 || !bytes.Contains(stderr.Bytes(), []byte("package kind ui-only")) {
+				t.Fatalf("%d: %s", code, stderr.String())
+			}
+		})
 	}
 }

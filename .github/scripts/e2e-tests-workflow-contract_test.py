@@ -182,7 +182,7 @@ class E2EWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("steps.cache", build)
         self.assertIn(".github/actions/cache-go/**", workflow)
         self.assertIn(".github/scripts/go-cache-identity.*", workflow)
-        self.assertIn("make -C apps/backend build-kandev", build)
+        self.assertIn("make -C apps/backend build-kandev-e2e", build)
         self.assertIn("make build-web-e2e", build)
         action = (REPO_ROOT / ".github/actions/cache-go/action.yml").read_text()
         self.assertIn("save-mode:", action)
@@ -200,7 +200,7 @@ class E2EWorkflowContractTest(unittest.TestCase):
         source = E2E_WORKFLOW.read_text().split("      - name: Build backend and web\n", 1)[1]
         script = textwrap.dedent(source.split("        run: |\n", 1)[1].split("\n      #", 1)[0])
         # Exercise the actual shell step with independent fake make children.
-        for failing in ("", "build-kandev", "build-web-e2e"):
+        for failing in ("", "build-kandev-e2e", "build-web-e2e"):
             with self.subTest(failing=failing), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 make = root / "make"
@@ -208,16 +208,16 @@ class E2EWorkflowContractTest(unittest.TestCase):
 set -eu
 if [[ "$1" == -C ]]; then shift 2; fi
 target=$1
-if [[ "$target" == build-kandev || "$target" == build-web-e2e ]]; then
-  if [[ "$target" == build-kandev ]]; then
+if [[ "$target" == build-kandev-e2e || "$target" == build-web-e2e ]]; then
+  if [[ "$target" == build-kandev-e2e ]]; then
     [[ "$GOMAXPROCS" == 2 ]] || exit 93
     [[ "$VERSION" == "0.0.0-e2e.$GITHUB_SHA" ]] || exit 96
   else
     [[ "$RAYON_NUM_THREADS" == 2 ]] || exit 94
   fi
   touch "$target.started"
-  other=build-kandev
-  if [[ "$target" == build-kandev ]]; then other=build-web-e2e; fi
+  other=build-kandev-e2e
+  if [[ "$target" == build-kandev-e2e ]]; then other=build-web-e2e; fi
   for ((i=0;i<200;i++)); do
     [[ -f "$other.started" ]] && break
     sleep 0.01
@@ -227,7 +227,7 @@ if [[ "$target" == build-kandev || "$target" == build-web-e2e ]]; then
   [[ "$FAIL_TARGET" != "$target" ]] || exit 7
 else
   [[ "$GOMAXPROCS" == 2 && "$GOMEMLIMIT" == 6GiB ]] || exit 95
-  [[ -f build-kandev.joined && -f build-web-e2e.joined ]] || exit 92
+  [[ -f build-kandev-e2e.joined && -f build-web-e2e.joined ]] || exit 92
   touch fixture.built
 fi
 """)
@@ -237,10 +237,10 @@ fi
                                              "FAIL_TARGET": failing, "GITHUB_SHA": "test-source"},
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode == 0, not failing, result.stderr)
-                self.assertTrue((root / "build-kandev.joined").exists())
+                self.assertTrue((root / "build-kandev-e2e.joined").exists())
                 self.assertTrue((root / "build-web-e2e.joined").exists())
                 self.assertEqual((root / "fixture.built").exists(), not failing)
-                for stage, target in (("backend", "build-kandev"), ("web", "build-web-e2e")):
+                for stage, target in (("backend", "build-kandev-e2e"), ("web", "build-web-e2e")):
                     status = 7 if failing == target else 0
                     self.assertIn(f"stage={stage} status={status} elapsed=", result.stdout)
                 if not failing:
@@ -255,7 +255,7 @@ fi
         self.assertIn("if: needs.changes.outputs.run == 'true'", helpers)
         self.assertNotIn("continue-on-error", helpers)
         self.assertNotIn("helper_compile", job_block(workflow, "e2e", "playwright_image"))
-        host = ["build-kandev", "build-agentctl", "build-agentctl-linux", "build-mock-agent"]
+        host = ["build-kandev-e2e", "build-agentctl", "build-agentctl-linux", "build-mock-agent"]
         other = ["build-agentctl-linux-arm64", "build-agentctl-darwin-arm64",
                  "build-agentctl-darwin-amd64", "build-agentctl-windows-amd64",
                  "build-acpdbg", "build-codexdbg", "build-winjob"]
@@ -274,8 +274,13 @@ fi
         )
         self.assertIn("e2e_send_now_not_delivered_fixture_test.go", fixture)
         self.assertNotIn(".TestGoFiles", fixture)
-        self.assertEqual(outputs(host + other + ["build-mock-agent-linux", "build-e2e-delivery-fixture", "build-e2e-send-now-fixture"]),
-                         outputs(["build", "build-mock-agent-linux", "build-e2e-delivery-fixture", "build-e2e-send-now-fixture"]))
+        fixtures = ["build-mock-agent-linux", "build-e2e-delivery-fixture", "build-e2e-send-now-fixture"]
+        normal = outputs(["build", *fixtures])
+        browser = outputs(host + other + fixtures)
+        self.assertEqual(browser - normal, {"bin/kandev-e2e"})
+        self.assertEqual(normal - browser, {"bin/kandev"})
+        self.assertIn('"bin/kandev-e2e",', build)
+        self.assertTrue(outputs(["build-agentctl-remote"]) <= outputs(["build-e2e-container"]))
         report = workflow.split("  e2e-report:\n", 1)[1]
         self.assertIn("needs: [changes, helper_compile, build,", report)
         self.assertIn("HELPER_COMPILE_RESULT: ${{ needs.helper_compile.result }}", report)

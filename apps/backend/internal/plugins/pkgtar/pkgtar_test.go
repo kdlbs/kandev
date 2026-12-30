@@ -120,6 +120,9 @@ capabilities:
 	}
 	pkg := buildRawPackageWithChecksums(t, files)
 
+	if _, err := Verify(bytes.NewReader(pkg)); !errors.Is(err, ErrManifestInvalid) {
+		t.Fatalf("expected full verification to reject missing foreign executable, got %v", err)
+	}
 	result, err := Install(bytes.NewReader(pkg), t.TempDir())
 	if err != nil {
 		t.Fatalf("Install() unexpected error for legacy multi-platform package: %v", err)

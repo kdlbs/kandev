@@ -69,7 +69,8 @@ export class UpgradeBackend {
   readonly manifest: ReleaseManifest;
   readonly env: Record<string, string>;
   readonly baselineDir: string;
-  readonly candidate = process.env.KANDEV_E2E_BIN ?? path.join(repoRoot, "apps/backend/bin/kandev");
+  readonly candidate =
+    process.env.KANDEV_E2E_BIN ?? path.join(repoRoot, "apps/backend/bin/kandev-e2e");
   readonly engine = process.env.KANDEV_UPGRADE_ENGINE ?? "sqlite";
   readonly postgresName = `upgrade_${randomUUID().replaceAll("-", "")}`;
   readonly evidence: Record<string, unknown> = { seed_version: 1, phases: [] };

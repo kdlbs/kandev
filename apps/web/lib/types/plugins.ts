@@ -9,6 +9,7 @@
 import type { BackendMessage } from "./backend-message";
 
 export type PluginBackendMessageMap = {
+  "plugin.ui_only_changed": BackendMessage<"plugin.ui_only_changed", Record<string, never>>;
   "plugin.themes_changed": BackendMessage<
     "plugin.themes_changed",
     { boot_id: string; revision: number }
@@ -102,6 +103,7 @@ export interface PluginUISection {
  * /api/plugins/{id}/bundle regardless of that path.
  */
 export interface PluginRecord {
+  package_kind?: "ui-only";
   installation_id?: string;
   distribution?: { schema_version: number; kind: "theme" | "canvas" };
   id: string;
