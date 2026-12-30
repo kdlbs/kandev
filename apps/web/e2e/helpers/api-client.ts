@@ -1597,6 +1597,7 @@ export class ApiClient {
   }
 
   async saveUserSettings(settings: {
+    chat_submit_key?: "enter" | "cmd_enter";
     repository_picker_sort?: "recent" | "frequent" | "alphabetical";
     escape_cancels_agent?: boolean;
     enable_preview_on_click?: boolean;
