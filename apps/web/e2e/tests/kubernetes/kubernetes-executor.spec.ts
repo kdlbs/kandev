@@ -33,6 +33,7 @@ import {
   waitForSessionDone,
 } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import { openRecoveryTechnicalDetails } from "../../helpers/recovery-notice";
 
 function launchTask(
   apiClient: ApiClient,
@@ -70,9 +71,9 @@ async function assertUserVisibleFailure(page: Page, taskId: string, expected: Re
   await expect(recoveryRows).toHaveCount(1, { timeout: 30_000 });
   const recovery = recoveryRows.first();
   await expect(recovery).toBeVisible();
+  await openRecoveryTechnicalDetails(page, recovery);
   const details = recovery.locator("details");
   await expect(details).toHaveCount(1);
-  await details.locator("summary").click();
   await expect(details).toContainText(expected);
 }
 

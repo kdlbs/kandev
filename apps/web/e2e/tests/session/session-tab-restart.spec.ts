@@ -14,6 +14,7 @@ import {
   routeRestartContinuationGuidance,
   suppressSessionFocusLaunches,
 } from "./session-tab-restart-helpers";
+import { checkRecoveryNoticeAction, recoveryNoticeAction } from "../../helpers/recovery-notice";
 
 test.use({ trace: "retain-on-failure" });
 
@@ -178,9 +179,13 @@ test("shows typed continuation guidance after Restart closes its menu", async ({
   await expect(menu).not.toBeVisible();
 
   const card = testPage.getByTestId("session-recovery-card");
-  const continuation = card.getByTestId("recovery-continue-from-history-button");
+  const continuation = await recoveryNoticeAction(
+    testPage,
+    card,
+    "recovery-continue-from-history-button",
+  );
   await expect(continuation).toBeVisible();
-  await expect(card.getByText("Saved history starts a new native conversation.")).toBeVisible();
+  await expect(continuation).toContainText("Saved history starts a new native conversation.");
   expect(routed?.requests.filter((request) => request.action === "session.recover")).toEqual([]);
 
   const retry = fixture.wire
@@ -190,11 +195,19 @@ test("shows typed continuation guidance after Restart closes its menu", async ({
     .catch((error: unknown) => error);
   await continuation.click();
   expect(await retry).toBeInstanceOf(Error);
-  await expect(continuation).toBeVisible();
-  await expect(continuation).toBeEnabled();
+  await checkRecoveryNoticeAction(
+    testPage,
+    card,
+    "recovery-continue-from-history-button",
+    async (action) => {
+      await expect(action).toBeVisible();
+      await expect(action).toBeEnabled();
+    },
+  );
   const failure = card.getByTestId("session-recovery-error");
   await expect(failure).toBeVisible();
-  await expect(failure).toHaveText("Failed to resume session");
+  await expect(failure).toHaveText("Open Technical details to see why.");
+  await expect(card.getByRole("heading", { name: "Couldn't resume the session" })).toBeVisible();
   expect(routed?.requests.filter((request) => request.action === "session.recover")).toHaveLength(
     1,
   );

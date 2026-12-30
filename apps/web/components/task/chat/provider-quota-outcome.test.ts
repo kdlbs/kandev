@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TFunction } from "i18next";
 import type { SessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
-import { providerQuotaOutcome } from "./provider-quota-outcome";
+import { recoveryAttemptOutcome } from "./provider-quota-outcome";
 
 const t = ((key: string) => key) as unknown as TFunction;
 const COULD_NOT_RESUME = "task:startupRecoveryFailed";
@@ -15,9 +15,9 @@ const guard = (reason?: string, retryable = true) => ({
   guardDetails: { retryable, reason },
 });
 
-describe("providerQuotaOutcome", () => {
+describe("recoveryAttemptOutcome", () => {
   it("is empty before an attempt", () => {
-    expect(providerQuotaOutcome({} as SessionRecoveryActions, t)).toBeNull();
+    expect(recoveryAttemptOutcome({} as SessionRecoveryActions, t)).toBeNull();
   });
 
   it.each([
@@ -25,7 +25,7 @@ describe("providerQuotaOutcome", () => {
     ["remote_recovery_failed", "chat:quotaResumeAttemptFailed"],
     [undefined, "refused"],
   ])("explains a refused resume: %s", (reason, expected) => {
-    expect(providerQuotaOutcome(guard(reason) as never, t)).toEqual({
+    expect(recoveryAttemptOutcome(guard(reason) as never, t)).toEqual({
       title: COULD_NOT_RESUME,
       reason: expected,
       retryResume: true,
@@ -34,16 +34,16 @@ describe("providerQuotaOutcome", () => {
   });
 
   it("blocks recovery that cannot be retried", () => {
-    const outcome = providerQuotaOutcome(guard(undefined, false) as never, t);
+    const outcome = recoveryAttemptOutcome(guard(undefined, false) as never, t);
     expect(outcome).toMatchObject({ reason: "refused", retryResume: false, blocked: true });
   });
 
   it("uses a known cause, or points to the details without exposing the raw error", () => {
     const timeout = failure("resume", [{ code: "timeout" }]);
-    expect(providerQuotaOutcome(timeout as never, t)?.reason).toBe(
+    expect(recoveryAttemptOutcome(timeout as never, t)?.reason).toBe(
       "task:sessionBootstrapCauseTimeout",
     );
-    expect(providerQuotaOutcome(failure("resume") as never, t)?.reason).toBe(
+    expect(recoveryAttemptOutcome(failure("resume") as never, t)?.reason).toBe(
       "chat:quotaFailureSeeDetails",
     );
   });
@@ -52,7 +52,7 @@ describe("providerQuotaOutcome", () => {
     ["fresh_start", "task:failedToStartFreshSession"],
     ["restore_workspace", "task:failedToRestoreWorkspace"],
   ])("names a failed %s and keeps Resume", (operation, title) => {
-    expect(providerQuotaOutcome(failure(operation) as never, t)).toMatchObject({
+    expect(recoveryAttemptOutcome(failure(operation) as never, t)).toMatchObject({
       title,
       retryResume: false,
     });
@@ -60,7 +60,7 @@ describe("providerQuotaOutcome", () => {
 
   it("reports a workspace check, a pending machine and a read-only workspace", () => {
     const notice = (recoveryNoticeKind: string) =>
-      providerQuotaOutcome({ recoveryNotice: "notice", recoveryNoticeKind } as never, t);
+      recoveryAttemptOutcome({ recoveryNotice: "notice", recoveryNoticeKind } as never, t);
     expect(notice("inspection_busy")).toMatchObject({
       title: COULD_NOT_RESUME,
       reason: "notice",

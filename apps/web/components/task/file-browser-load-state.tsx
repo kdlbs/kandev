@@ -55,6 +55,7 @@ export function renderSessionOrLoadState({
         restoration={workspaceRestoration}
         onRetry={onRestoreWorkspace}
         retryDisabled={restoreWorkspaceDisabled}
+        contentKind="files"
       />
     );
   }
@@ -67,7 +68,9 @@ export function renderSessionOrLoadState({
     );
   }
   if (isSessionFailed && !sharedAgentctlReady) {
-    return <WorkspaceUnavailable error={sessionError} failedSessionId={sessionId} />;
+    return (
+      <WorkspaceUnavailable error={sessionError} failedSessionId={sessionId} contentKind="files" />
+    );
   }
   if (loadState === "loading" || isLoadingTree) {
     return <PanelLoadingState label={t("task:loadingFiles")} />;
@@ -76,7 +79,9 @@ export function renderSessionOrLoadState({
     return <PanelLoadingState testId="file-tree-waiting" label={t("task:preparingWorkspace")} />;
   }
   if (isSessionFailed) {
-    return <WorkspaceUnavailable error={sessionError} failedSessionId={sessionId} />;
+    return (
+      <WorkspaceUnavailable error={sessionError} failedSessionId={sessionId} contentKind="files" />
+    );
   }
   if (loadState === "manual") {
     return (

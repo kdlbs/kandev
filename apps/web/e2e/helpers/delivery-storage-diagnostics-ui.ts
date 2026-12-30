@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/test-base";
+import { openRecoveryTechnicalDetails } from "./recovery-notice";
 
 export function deliveryStorageFailureScenario() {
   test("shows the storage cause, eligible settings, and history after reload", async ({
@@ -75,23 +76,27 @@ export function deliveryStorageFailureScenario() {
       expect((await settings.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     await testPage.reload();
-    await expectStorageFailureCard(testPage);
+    await expectStorageFailureCard(testPage, false);
     await prCapture.screenshot(`delivery-storage-failure-${testInfo.project.name}`, {
       caption: "Low disk failure keeps its cause and recovery action after reload.",
     });
   });
 }
 
-async function expectStorageFailureCard(page: Page) {
+export async function expectStorageFailureCard(page: Page, verifyDetails = true) {
   const card = page.getByTestId("session-recovery-card");
   await expect(card).toHaveCount(1);
-  await expect(
-    card.getByRole("heading", { name: "Session interrupted by low disk space" }),
-  ).toBeVisible();
-  await expect(card).toContainText("Free space on this host");
+  await expect(card.getByRole("heading", { name: "Not enough disk space" })).toBeVisible();
+  await expect(card).toContainText("1.0 KB free, 2.0 KB needed. Free some space, then resume.");
+  await expect(card).not.toContainText("Session interrupted by low disk space");
   await expect(card.getByTestId("recovery-storage-settings-link")).toHaveAttribute(
     "href",
     "/settings/system/storage",
   );
+  await expect(card.getByTestId("recovery-resume-button")).toBeVisible();
   await expect(card.locator("pre")).toBeHidden();
+  if (!verifyDetails) return;
+  await openRecoveryTechnicalDetails(page, card);
+  await expect(card).toContainText("Reported:");
+  await expect(card.locator("pre")).toContainText("Storage cause:");
 }

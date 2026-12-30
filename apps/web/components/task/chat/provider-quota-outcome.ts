@@ -15,8 +15,8 @@ export type ProviderQuotaOutcome = {
   blocked: boolean;
 };
 
-/** Describe the latest recovery attempt of a session stopped at a usage limit. */
-export function providerQuotaOutcome(
+/** Describe the latest recovery attempt of a stopped session, for any cause. */
+export function recoveryAttemptOutcome(
   actions: SessionRecoveryActions,
   t: TFunction,
 ): ProviderQuotaOutcome | null {
@@ -61,6 +61,7 @@ function failureReason(actions: SessionRecoveryActions, error: Error, t: TFuncti
   // A guard refusal carries translated text. Other errors can carry raw backend text.
   const guardText = guard && sanitizeSessionErrorDetails(error.message, 240);
   if (guardText) return guardText;
+  if (actions.branchDetails) return t("task:branchIsNoLongerAvailable");
   const code = actions.manualRecoveryFailure?.causes?.[0]?.code;
   return code && code !== "unknown" ? causeLabel(code, t) : t("chat:quotaFailureSeeDetails");
 }

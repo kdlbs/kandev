@@ -26,6 +26,7 @@ import {
   markRecoveryObservation,
   readRecoveryObservations,
 } from "./workflow-agent-start-observations";
+import { checkRecoveryNoticeAction } from "../../helpers/recovery-notice";
 
 type ScenarioOptions = {
   page: Page;
@@ -626,7 +627,9 @@ async function verifyFailedControlledSpritesUpload({
   await expect(recoveryCard).toBeVisible();
   await expect(recoveryCard).toHaveAttribute("data-recovering", "false");
   await expect(recoveryCard.getByTestId("recovery-resume-button")).toHaveCount(0);
-  await expect(recoveryCard.getByTestId("recovery-fresh-button")).toBeEnabled();
+  await checkRecoveryNoticeAction(page, recoveryCard, "recovery-fresh-button", (action) =>
+    expect(action).toBeEnabled(),
+  );
   const trace = readMockACPTrace(tracePath);
   expect(trace.filter((event) => event.event === "initialize")).toHaveLength(0);
   expect(trace.filter((event) => event.event === "session_new")).toHaveLength(0);
@@ -646,7 +649,9 @@ async function verifyFailedControlledSpritesUpload({
   const reloadedRecoveryCard = session.activeChat().getByTestId("session-recovery-card");
   await expect(reloadedRecoveryCard).toHaveAttribute("data-recovering", "false");
   await expect(reloadedRecoveryCard.getByTestId("recovery-resume-button")).toHaveCount(0);
-  await expect(reloadedRecoveryCard.getByTestId("recovery-fresh-button")).toBeEnabled();
+  await checkRecoveryNoticeAction(page, reloadedRecoveryCard, "recovery-fresh-button", (action) =>
+    expect(action).toBeEnabled(),
+  );
   await testInfo.attach("controlled-sprites-upload-failure-session.json", {
     body: Buffer.from(
       JSON.stringify(
@@ -831,8 +836,15 @@ async function verifyFailedWorkflowStart({
   await expect(recoveryCard).toHaveAttribute("data-recovering", "false");
   await expect(recoveryCard.getByText("Resuming session", { exact: true })).toHaveCount(0);
   await expect(recoveryCard.getByTestId("recovery-resume-button")).toHaveCount(0);
-  await expect(recoveryCard.getByTestId("recovery-fresh-button")).toBeEnabled();
-  await expect(recoveryCard.getByTestId("recovery-restore-workspace-button")).toBeEnabled();
+  await checkRecoveryNoticeAction(page, recoveryCard, "recovery-fresh-button", (action) =>
+    expect(action).toBeEnabled(),
+  );
+  await checkRecoveryNoticeAction(
+    page,
+    recoveryCard,
+    "recovery-restore-workspace-button",
+    (action) => expect(action).toBeEnabled(),
+  );
   await testInfo.attach("workflow-agent-start-failure-session.json", {
     body: Buffer.from(
       JSON.stringify(
@@ -1024,10 +1036,24 @@ async function assertFailedFirstStartCard(card: Locator) {
   await expect(card).toHaveAttribute("data-recovering", "false");
   await expect(card.getByText("Resuming session", { exact: true })).toHaveCount(0);
   await expect(card.getByTestId("recovery-resume-button")).toHaveCount(0);
-  await expect(card.getByTestId("recovery-fresh-button")).toHaveCount(1);
-  await expect(card.getByTestId("recovery-fresh-button")).toBeEnabled();
-  await expect(card.getByTestId("recovery-restore-workspace-button")).toHaveCount(1);
-  await expect(card.getByTestId("recovery-restore-workspace-button")).toBeEnabled();
+  await checkRecoveryNoticeAction(card.page(), card, "recovery-fresh-button", (action) =>
+    expect(action).toHaveCount(1),
+  );
+  await checkRecoveryNoticeAction(card.page(), card, "recovery-fresh-button", (action) =>
+    expect(action).toBeEnabled(),
+  );
+  await checkRecoveryNoticeAction(
+    card.page(),
+    card,
+    "recovery-restore-workspace-button",
+    (action) => expect(action).toHaveCount(1),
+  );
+  await checkRecoveryNoticeAction(
+    card.page(),
+    card,
+    "recovery-restore-workspace-button",
+    (action) => expect(action).toBeEnabled(),
+  );
 }
 
 async function assertPersistedBootstrapFailureTurn(

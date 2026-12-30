@@ -1,10 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
 import type { TaskSession } from "@/lib/types/http";
 import type { SessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
 import { SessionRecoveryCard } from "./session-recovery-card";
+import { openRecoveryTechnicalDetails } from "./recovery-notice.test-helpers";
 
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
@@ -58,7 +59,7 @@ it("keeps bootstrap phase, time, and production host references in mounted detai
     </StateProvider>,
   );
 
-  fireEvent.click(screen.getByText("Technical details"));
+  openRecoveryTechnicalDetails();
   const details = document.querySelector("pre")?.textContent ?? "";
   expect(details).toContain("Phase: bootstrap");
   expect(details).toContain("Occurred: 2026-09-30T10:00:00Z");

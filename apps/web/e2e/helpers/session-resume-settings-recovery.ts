@@ -511,7 +511,7 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
       });
     }
 
-    const restoreWorkspace = session.recoveryRestoreWorkspaceButton();
+    const restoreWorkspace = await session.recoveryAction("recovery-restore-workspace-button");
     await expect(restoreWorkspace).toBeVisible();
     const restoreResponsesBefore = wireFrames.filter(
       (frame) =>
@@ -566,7 +566,6 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
 
     if (mobile) {
       await expect(session.recoveryResumeButton()).toBeVisible();
-      await expect(restoreWorkspace).toBeVisible();
       await expect
         .poll(() =>
           session
@@ -574,9 +573,10 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
             .evaluate((element) => element.getBoundingClientRect().height),
         )
         .toBeGreaterThanOrEqual(44);
-      await expect
-        .poll(() => restoreWorkspace.evaluate((element) => element.getBoundingClientRect().height))
-        .toBeGreaterThanOrEqual(44);
+      await session.checkRecoveryAction("recovery-restore-workspace-button", async (action) => {
+        await expect(action).toBeVisible();
+        expect((await action.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      });
     }
 
     await apiClient.updateAgentProfile(profile.id, {
@@ -611,9 +611,10 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
       message: "the rejected provider load should settle before Resume is retried",
       timeout: 60_000,
     });
-    await expect(recoveryCard.getByRole("heading")).toHaveText(
-      /^(Saved model unavailable|The agent could not start)$/,
-    );
+    await expect(
+      recoveryCard.getByRole("heading", { name: "Couldn't resume the session" }),
+    ).toBeVisible();
+    await expect(recoveryCard.getByTestId("session-recovery-error")).toBeVisible();
     await expect(session.recoveryResumeButton()).toBeVisible();
     await expect(session.activeChat().getByTestId("provider-restored-resume-success")).toHaveCount(
       0,

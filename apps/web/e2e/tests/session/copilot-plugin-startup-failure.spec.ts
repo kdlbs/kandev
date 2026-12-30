@@ -4,6 +4,10 @@ import {
   createCopilotPluginStartupFailureFixture,
 } from "../../helpers/copilot-plugin-startup-failure";
 import { SessionPage } from "../../pages/session-page";
+import {
+  checkRecoveryNoticeAction,
+  openRecoveryTechnicalDetails,
+} from "../../helpers/recovery-notice";
 
 test("keeps typed Copilot plugin startup guidance after reload", async ({
   testPage,
@@ -40,11 +44,13 @@ test("keeps typed Copilot plugin startup guidance after reload", async ({
     await expect(recovery).toContainText("Reason: the plugin inventory could not be verified.");
     await expect(recovery).toContainText(`Runtime: ${failure.runtimeVersion}`);
     await expect(recovery).toContainText("Review plugin state or profile selections, then retry.");
-    await expect(recovery.getByTestId("recovery-fresh-button")).toBeVisible();
+    await checkRecoveryNoticeAction(testPage, recovery, "recovery-fresh-button", (action) =>
+      expect(action).toBeVisible(),
+    );
 
-    const details = recovery.locator("details").first();
-    await details.locator("summary").click();
-    await expect(details).toContainText(failure.runtimeVersion);
+    await expect(recovery.locator("details")).toHaveCount(0);
+    await openRecoveryTechnicalDetails(testPage, recovery);
+    await expect(recovery.locator("details").first()).toContainText(failure.runtimeVersion);
     for (const sentinel of copilotPluginStartupFailurePrivacySentinels) {
       await expect(recovery).not.toContainText(sentinel);
     }
@@ -55,7 +61,9 @@ test("keeps typed Copilot plugin startup guidance after reload", async ({
     await expect(reloaded).toContainText("the plugin inventory could not be verified");
     await expect(reloaded).toContainText(`Runtime: ${failure.runtimeVersion}`);
     await expect(reloaded).toContainText("Review plugin state or profile selections, then retry.");
-    await expect(reloaded.getByTestId("recovery-fresh-button")).toBeVisible();
+    await checkRecoveryNoticeAction(testPage, reloaded, "recovery-fresh-button", (action) =>
+      expect(action).toBeVisible(),
+    );
     for (const sentinel of copilotPluginStartupFailurePrivacySentinels) {
       await expect(reloaded).not.toContainText(sentinel);
     }

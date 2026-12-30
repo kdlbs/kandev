@@ -50,7 +50,7 @@ async function seedTaskAndWaitForIdle(
     // A heavily loaded worker can finish workspace preparation with a
     // transient agent failure. The recovery action is the same bounded retry a
     // user has in the session UI; use it once before failing the setup.
-    const freshButton = session.recoveryFreshButton();
+    const freshButton = await session.recoveryAction("recovery-fresh-button");
     if (!(await freshButton.isVisible().catch(() => false))) throw error;
     await freshButton.click();
     await expect(testPage.locator('[data-placeholder="Preparing workspace..."]')).toBeVisible({
