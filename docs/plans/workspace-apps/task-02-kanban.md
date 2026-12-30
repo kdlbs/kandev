@@ -2,7 +2,7 @@
 id: "02-kanban"
 specification_version: 1
 title: "Kanban switch"
-status: in_progress
+status: done
 wave: 2
 depends_on: ["01-resolver"]
 finishes_after: []
@@ -885,6 +885,249 @@ their hashes are indexed in
       }
     },
     "resolution": "Replayed after aligning settings with readable workspaces and sharing the listing workspace query."
+  },
+  {
+    "id": "save",
+    "attempt": 3,
+    "revision": "2626140a1df15c70d61cddcd82de1f4268a5d22d",
+    "digest": "bb3807c185940d0aab9c51d7aea1bb8458320b841d263a3ffad975c79e7d0ca6",
+    "verdict": "fail",
+    "observed": "Both managed layout journeys got HTTP 200 on retry, but the settings form remained dirty after a concurrent rename.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-review-corrections.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-review-corrections.md": "f4e19df900e22ac11a4d2606b099a3ca1eb53c07de1c0b6bf2a6092521867b74"
+    },
+    "resolution": "Kept the failed check and added a regression for the conflict rebase before retrying."
+  },
+  {
+    "id": "save",
+    "attempt": 4,
+    "revision": "906836a64e8bca288a284e75a908cefb4eeaab04",
+    "digest": "45b3cd02d0b154c5457d60b8208a4306536b036b326a4eeecd61b4fb68838ea3",
+    "verdict": "pass",
+    "observed": "Fresh create and update event versions support conditional saves. The clone response, event and readback agree. Invalid, stale, unauthorized and Office-bound updates are refused and leave preferences intact. An authorized unit move and preference patch apply together. Settings shows the On, Off, saving and conflict states on both form factors and supports retry.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-review-corrections.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-review-corrections.md": "f4e19df900e22ac11a4d2606b099a3ca1eb53c07de1c0b6bf2a6092521867b74",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-off-1440x900-light.png": "73841de5e37ef0fc0135cc0cf77057008217ea5241783dfe675e53d8395d0e87",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/auth-attempt11/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-desktop.png": "617d916d9fb73b7495b5d5d81d52fb41323b7e5ff7346dfb82f7181747501530",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-error-1440x900-light.png": "1f1b69502b6b0acf15821e1607fc9a277f972fda7485e3de12d6251e5558fcce",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-off-390x844-light.png": "e9e12ea1fa0e42397b6f9f1a96ddf443ac434a3b6f055c310bf7719448db0169",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/auth-attempt11/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-phone.png": "82bb08d0b34c52c6a8ca53a8abcd8c23a401070237d5fd6e92ab2088dc6db548",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-error-390x844-light.png": "ed1cb14e9ccccd8496d2ae82667fdb0cf4233036d203ac99ae524721006640f6"
+    },
+    "resolution": "Reran the affected checks after the shared review corrections.",
+    "review": {
+      "desktop/off": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-off-1440x900-light.png",
+        "simplicity": "One switch exposes the current workspace state.",
+        "simplicity_verdict": "pass",
+        "visual": "The switch and its explanatory text fit the settings group.",
+        "visual_verdict": "pass"
+      },
+      "desktop/read-only": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/auth-attempt11/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-desktop.png",
+        "simplicity": "The viewer can read the state and disabled reason.",
+        "simplicity_verdict": "pass",
+        "visual": "The disabled switch and explanation fit the row.",
+        "visual_verdict": "pass"
+      },
+      "desktop/conflict": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/settings-error-1440x900-light.png",
+        "simplicity": "Retry is available with the draft retained.",
+        "simplicity_verdict": "pass",
+        "visual": "The settings group and retry surface both remain in view.",
+        "visual_verdict": "pass"
+      },
+      "phone/off": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-off-390x844-light.png",
+        "simplicity": "One switch exposes the current workspace state.",
+        "simplicity_verdict": "pass",
+        "visual": "The switch and its explanatory text fit the settings group.",
+        "visual_verdict": "pass"
+      },
+      "phone/read-only": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/auth-attempt11/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-phone.png",
+        "simplicity": "The viewer can read the state and disabled reason.",
+        "simplicity_verdict": "pass",
+        "visual": "The disabled switch and explanation fit the row.",
+        "visual_verdict": "pass"
+      },
+      "phone/conflict": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/settings-error-390x844-light.png",
+        "simplicity": "Retry is available with the draft retained.",
+        "simplicity_verdict": "pass",
+        "visual": "The settings group and retry surface both remain in view.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "routes",
+    "attempt": 3,
+    "revision": "906836a64e8bca288a284e75a908cefb4eeaab04",
+    "digest": "45b3cd02d0b154c5457d60b8208a4306536b036b326a4eeecd61b4fb68838ea3",
+    "verdict": "pass",
+    "observed": "Never-set Threads, plugin and unknown boot keep board state. Disabled boot and SPA entry omit board and task data. Home, sidebar, menu, palette and picker stay scoped, and active settings survive a disabled workspace.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-review-corrections.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-review-corrections.md": "f4e19df900e22ac11a4d2606b099a3ca1eb53c07de1c0b6bf2a6092521867b74",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/home-1440x900-light.png": "5a6048d72368dd9e389f3ca23bc6b58ebf91335d7872415557ddffa699b8ad1b",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-40f07-ed-and-omit-board-boot-data-chromium/workspace-picker.png": "db30f427abbffeb3af5b1b564090a10820893c238a0f94a3da035e93275b1cf5",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/palette-1440x900-light.png": "2690f95760993a7a70a491ab2a9e89a8ba58e78d23fc5100abe48ac253b720ac",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/home-390x844-light.png": "9be3ca808ad726ced12c290e06a99b81eed2661d2ab33ec86af6e70e68030ca9",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--17953-ed-and-omit-board-boot-data-mobile-chrome/workspace-picker.png": "77103a83b283ad4c9466e556146be809557ef8880fb3bafb219caebcd9d1be9b",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/menu-390x844-light.png": "ab82d1fe9d52d5a31ed832d4749e48333d5b04d502e2ea7eff8901a31ec6bc20"
+    },
+    "resolution": "Reran the affected checks after the shared review corrections.",
+    "review": {
+      "desktop/shell": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/home-1440x900-light.png",
+        "simplicity": "The page offers one primary chat action.",
+        "simplicity_verdict": "pass",
+        "visual": "Core Home and its navigation remain within the viewport.",
+        "visual_verdict": "pass"
+      },
+      "desktop/picker": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-40f07-ed-and-omit-board-boot-data-chromium/workspace-picker.png",
+        "simplicity": "The picker offers the alternate enabled workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The normal workspace rows remain readable.",
+        "visual_verdict": "pass"
+      },
+      "desktop/menu": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-219d6--navigation-and-pseudo-copy-chromium/palette-1440x900-light.png",
+        "simplicity": "Home remains available and Kanban actions disappear.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing navigation adapts to the available space.",
+        "visual_verdict": "pass"
+      },
+      "phone/shell": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/home-390x844-light.png",
+        "simplicity": "The page offers one primary chat action.",
+        "simplicity_verdict": "pass",
+        "visual": "Core Home and its navigation remain within the viewport.",
+        "visual_verdict": "pass"
+      },
+      "phone/picker": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--17953-ed-and-omit-board-boot-data-mobile-chrome/workspace-picker.png",
+        "simplicity": "The picker offers the alternate enabled workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The normal workspace rows remain readable.",
+        "visual_verdict": "pass"
+      },
+      "phone/menu": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--4be97--navigation-and-pseudo-copy-mobile-chrome/menu-390x844-light.png",
+        "simplicity": "Home remains available and Kanban actions disappear.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing navigation adapts to the available space.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "detail",
+    "attempt": 3,
+    "revision": "906836a64e8bca288a284e75a908cefb4eeaab04",
+    "digest": "45b3cd02d0b154c5457d60b8208a4306536b036b326a4eeecd61b4fb68838ea3",
+    "verdict": "pass",
+    "observed": "Cold plugins get an authorized creation context for unset, On and Off, and warm plugin navigation from disabled Home fetches it without board data. The real task action accepts the resulting IDs and repeats idempotently. Direct links, workflow editing, task return and Threads recovery also passed.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-review-corrections.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-review-corrections.md": "f4e19df900e22ac11a4d2606b099a3ca1eb53c07de1c0b6bf2a6092521867b74",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/task-detail.png": "b220166c4fc44e34ca11d0d1bc2df020f4b3de1fa92b5ad47b3e96e39ab94253",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/task-return.png": "93ccc1ffb00c2113bd33e2873734b713e2d30a6e688690791b37d5fdbb6e405e",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "1250fb56b9b5743a2756f77812632a1c7dd2bf4e7f93c15310fab29b49e24e8e",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-detail.png": "a954a4c4e3f39483b6dd47b0b0da82ec32286748fb7dce4c547a432193e422fe",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-return.png": "4264a6d0e55b88b7c116e774b89907055873baca40883254f2d8e2c8fb05322b",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "resolution": "Reran the affected checks after the shared review corrections.",
+    "review": {
+      "desktop/task": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/task-detail.png",
+        "simplicity": "The direct link opens its authorized session.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing session layout remains in place.",
+        "visual_verdict": "pass"
+      },
+      "desktop/return": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/task-return.png",
+        "simplicity": "The return action reaches the workspace Home.",
+        "simplicity_verdict": "pass",
+        "visual": "The Home heading and chat action remain visible.",
+        "visual_verdict": "pass"
+      },
+      "desktop/restored": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Re-enabling restores saved Threads.",
+        "simplicity_verdict": "pass",
+        "visual": "The normal Threads navigation and listing remain visible.",
+        "visual_verdict": "pass"
+      },
+      "phone/task": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-detail.png",
+        "simplicity": "The direct link opens its authorized session.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing session layout remains in place.",
+        "visual_verdict": "pass"
+      },
+      "phone/return": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/task-return.png",
+        "simplicity": "The return action reaches the workspace Home.",
+        "simplicity_verdict": "pass",
+        "visual": "The Home heading and chat action remain visible.",
+        "visual_verdict": "pass"
+      },
+      "phone/restored": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Re-enabling restores saved Threads.",
+        "simplicity_verdict": "pass",
+        "visual": "The normal Threads navigation and listing remain visible.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "history",
+    "attempt": 3,
+    "revision": "906836a64e8bca288a284e75a908cefb4eeaab04",
+    "digest": "45b3cd02d0b154c5457d60b8208a4306536b036b326a4eeecd61b4fb68838ea3",
+    "verdict": "pass",
+    "observed": "Disabled Home reopens both Quick Chats, preserves the original message and does not add a chat.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-review-corrections.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-review-corrections.md": "f4e19df900e22ac11a4d2606b099a3ca1eb53c07de1c0b6bf2a6092521867b74",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-0ad62-n-interim-Home-after-reload-chromium/quick-chat-history.png": "eed42290c76ee0fd50c5665b06ad9dddc7be6c9c54b37682a76639a4abc9d9eb",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--ac45f-n-interim-Home-after-reload-mobile-chrome/quick-chat-history.png": "edf2f0aa3fd851cb90b753b7d2e146da11245aad77ca54a2a552cf0dc7d82984"
+    },
+    "resolution": "Reran the affected checks after the shared review corrections.",
+    "review": {
+      "desktop/history": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-0ad62-n-interim-Home-after-reload-chromium/quick-chat-history.png",
+        "simplicity": "Both existing chats appear in the launcher.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing tabs and conversation fit the shared chat surface.",
+        "visual_verdict": "pass"
+      },
+      "phone/history": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--ac45f-n-interim-Home-after-reload-mobile-chrome/quick-chat-history.png",
+        "simplicity": "Both existing chats appear in the launcher.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing tabs and conversation fit the shared chat surface.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

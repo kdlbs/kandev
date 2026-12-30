@@ -2,7 +2,7 @@
 id: "01-resolver"
 specification_version: 1
 title: "One Home resolver"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -452,6 +452,69 @@ Office routes. Bare-root entry links still apply the existing startup policy.
         "simplicity": "Home reaches the saved Threads listing from a phone workspace.",
         "simplicity_verdict": "pass",
         "visual": "The Threads header and menu remain visible at phone width.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "defaults",
+    "attempt": 4,
+    "revision": "906836a64e8bca288a284e75a908cefb4eeaab04",
+    "digest": "09966632e0c3936cbc6aa557f5709b5fe77905e419fcfe81fd867227f4fa0027",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md": "26a3c0043ffbc819fe83c5ca0b17f32a90ac0fa0db88e1fd87be949c243831ad"
+    },
+    "resolution": "Reran the affected checks after the shared review corrections."
+  },
+  {
+    "id": "fallback",
+    "attempt": 4,
+    "revision": "906836a64e8bca288a284e75a908cefb4eeaab04",
+    "digest": "09966632e0c3936cbc6aa557f5709b5fe77905e419fcfe81fd867227f4fa0027",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md": "26a3c0043ffbc819fe83c5ca0b17f32a90ac0fa0db88e1fd87be949c243831ad"
+    },
+    "resolution": "Reran the affected checks after the shared review corrections."
+  },
+  {
+    "id": "startup",
+    "attempt": 4,
+    "revision": "906836a64e8bca288a284e75a908cefb4eeaab04",
+    "digest": "09966632e0c3936cbc6aa557f5709b5fe77905e419fcfe81fd867227f4fa0027",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md": "26a3c0043ffbc819fe83c5ca0b17f32a90ac0fa0db88e1fd87be949c243831ad",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "1250fb56b9b5743a2756f77812632a1c7dd2bf4e7f93c15310fab29b49e24e8e",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "resolution": "Reran the affected checks after the shared review corrections.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
         "visual_verdict": "pass"
       }
     }
