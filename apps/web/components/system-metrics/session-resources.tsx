@@ -204,7 +204,7 @@ function SessionDetailsDrawer({
               className="min-h-11 cursor-pointer"
               onClick={onOpenProcesses}
             >
-              {t("system:taskManagerTabProcesses")}
+              {t("system:taskManagerOpen")}
             </Button>
           )}
           <DrawerClose asChild>
@@ -325,22 +325,26 @@ export function SessionResourceMeter({
       }}
     />
   );
-  const details = detailTrends ? (
-    <SessionResourceDetailsView
-      frame={frame}
-      trends={detailTrends}
-      onOpenProcesses={onOpenProcesses}
-    />
-  ) : (
-    <SessionResourceDetails frame={frame} onOpenProcesses={onOpenProcesses} />
-  );
+  const renderDetails = (showAction: boolean) =>
+    detailTrends ? (
+      <SessionResourceDetailsView
+        frame={frame}
+        trends={detailTrends}
+        onOpenProcesses={showAction ? onOpenProcesses : undefined}
+      />
+    ) : (
+      <SessionResourceDetails
+        frame={frame}
+        onOpenProcesses={showAction ? onOpenProcesses : undefined}
+      />
+    );
   if (touchDrawer) {
     return (
       <SessionDetailsDrawer
         open={open}
         onOpenChange={onOpenChange}
         trigger={trigger}
-        details={details}
+        details={renderDetails(false)}
         onOpenProcesses={onOpenProcesses}
       />
     );
@@ -350,7 +354,7 @@ export function SessionResourceMeter({
       open={open}
       onOpenChange={hoverEnabled ? hover.onOpenChange : onOpenChange}
       trigger={trigger}
-      details={details}
+      details={renderDetails(true)}
       contentHoverProps={contentHoverProps}
     />
   );

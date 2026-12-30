@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   client: null as unknown,
   store: { getState: () => mocks.state },
+  responsive: { isMobile: false, isFinePointer: true },
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -17,7 +18,10 @@ vi.mock("@/components/state-provider", () => ({
 }));
 vi.mock("@/lib/ws/connection", () => ({ useWebSocketClient: () => mocks.client }));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
-  useResponsiveBreakpoint: () => ({ isMobile: false, isFinePointer: true }),
+  useResponsiveBreakpoint: () => ({
+    isMobile: mocks.responsive.isMobile,
+    isFinePointer: mocks.responsive.isFinePointer,
+  }),
 }));
 
 const send = vi.fn<(payload: ResourceDemandPayload) => void>();
@@ -58,6 +62,7 @@ function setState({
 }
 
 const CONTROL = "session-resources";
+const DETAILS = "session-resources-details";
 const demanded = () => send.mock.lastCall?.[0].session_ids;
 const flushDemand = () => Promise.resolve();
 
@@ -65,6 +70,8 @@ describe("SessionResources", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     send.mockClear();
+    mocks.responsive.isMobile = false;
+    mocks.responsive.isFinePointer = true;
     mocks.client = { resources: new ResourceDemandRegistry(send, () => true) };
   });
   afterEach(() => {
@@ -144,12 +151,12 @@ describe("SessionResources", () => {
     act(() => void vi.advanceTimersByTime(299));
     await flushDemand();
     expect(send.mock.lastCall?.[0]).toMatchObject({ detail_session_ids: [], active: true });
-    expect(screen.queryByTestId("session-resources-details")).toBeNull();
+    expect(screen.queryByTestId(DETAILS)).toBeNull();
 
     act(() => void vi.advanceTimersByTime(1));
     await flushDemand();
     expect(send.mock.lastCall?.[0]).toMatchObject({ detail_session_ids: ["s1"], active: true });
-    expect(screen.getByTestId("session-resources-details")).toBeTruthy();
+    expect(screen.getByTestId(DETAILS)).toBeTruthy();
 
     fireEvent.pointerLeave(control);
     act(() => void vi.advanceTimersByTime(150));
@@ -158,6 +165,34 @@ describe("SessionResources", () => {
   });
 
   // @covers AC-PLATFORM-RESOURCES-003.6
+  it("shows one Open Task Manager action and truncates commands in the phone drawer", async () => {
+    mocks.responsive.isMobile = true;
+    mocks.responsive.isFinePointer = false;
+    setState({ mode: "always", cpu: 1 });
+    const entry = (
+      mocks.state.system as { resources: Record<string, { frame: SessionResourceFrame }> }
+    ).resources.s1;
+    entry.frame.processes = [
+      {
+        pid: 7,
+        parent_pid: 1,
+        birth: "1",
+        name: "go",
+        command: "node_modules/.bin/vitest run --pool=forks --project=web",
+      },
+    ];
+    const view = render(<SessionResources sessionId="s1" detailActive />);
+    await flushDemand();
+    fireEvent.click(screen.getByTestId(CONTROL));
+    expect(screen.getByTestId(DETAILS)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Open Task Manager" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Processes" })).toBeNull();
+    const command = screen.getByText("node_modules/.bin/vitest run --pool=forks --project=web");
+    expect(command.className).toContain("truncate");
+    expect(command.className).not.toContain("break-all");
+    view.unmount();
+  });
+
   it("does not open on pointer pass in click mode and opens by keyboard activation in both modes", async () => {
     setState({ mode: "always", cpu: 1 });
     const view = render(<SessionResources sessionId="s1" detailActive />);
@@ -182,6 +217,6 @@ describe("SessionResources", () => {
     fireEvent.click(hoverControl);
     await flushDemand();
     expect(send.mock.lastCall?.[0].detail_session_ids).toEqual(["s1"]);
-    expect(screen.getByTestId("session-resources-details")).toBeTruthy();
+    expect(screen.getByTestId(DETAILS)).toBeTruthy();
   });
 });

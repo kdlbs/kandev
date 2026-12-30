@@ -157,6 +157,11 @@ function useMachineTrends(
   return { cpu_percent: cpu, memory_percent: memory };
 }
 
+function machineMetricLabel(t: ReturnType<typeof useTranslation>["t"], metricId: string) {
+  if (metricId === "memory_percent") return t("task:sessionResourcesRam");
+  return metricLabel(t, metricId);
+}
+
 function MetricRow({
   metric,
   trend,
@@ -169,7 +174,7 @@ function MetricRow({
   const tone = usageTone(share ?? 0, TONES[metric.id] ?? OTHER_TONE);
   return (
     <div className="contents">
-      <span className="text-muted-foreground">{metricLabel(t, metric.id)}</span>
+      <span className="text-muted-foreground">{machineMetricLabel(t, metric.id)}</span>
       <span className={cn("text-right font-semibold tabular-nums", valueTone(metric))}>
         {formatMetric(metric)}
       </span>
@@ -209,9 +214,10 @@ function MachineDetails({
     <>
       <div className="flex items-baseline justify-between gap-2">
         <p className="min-w-0 truncate font-medium">
-          {remote ? t("system:remoteEnvironmentMetrics") : source.label || t("system:host")}
+          {source.label || (remote ? t("system:remoteEnvironmentMetrics") : t("system:host"))}
         </p>
         <span className="shrink-0 text-[11px] text-muted-foreground">
+          {remote ? t("system:remote") : t("system:host")},{" "}
           {t("system:metricsLastMinutes", { minutes: 5 })}
         </span>
       </div>
@@ -242,7 +248,7 @@ function MachineDetails({
           onClick={onOpenManager}
           data-testid="machine-metrics-task-manager"
         >
-          {t("system:taskManager")}
+          {t("system:taskManagerOpen")}
         </Button>
       )}
     </>

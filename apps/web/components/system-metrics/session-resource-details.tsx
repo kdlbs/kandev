@@ -49,10 +49,7 @@ function ProcessRow({ process }: { process: SessionResourceProcess }) {
     <tr className="h-6">
       <td className="w-full max-w-0 pr-6 max-sm:py-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span
-            className="min-w-0 font-mono max-sm:line-clamp-2 max-sm:break-all sm:truncate"
-            title={command}
-          >
+          <span className="min-w-0 truncate font-mono" title={command}>
             {command}
           </span>
           {process.overhead && (
@@ -216,7 +213,7 @@ export function SessionResourceDetailsView({
             onClick={onOpenProcesses}
             data-testid="session-resources-processes"
           >
-            {t("system:taskManagerTabProcesses")}
+            {t("system:taskManagerOpen")}
           </Button>
         </div>
       )}
