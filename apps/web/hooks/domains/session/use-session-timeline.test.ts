@@ -235,6 +235,7 @@ describe("timeline reconciliation", () => {
     id: `turn-group-${id}`,
     turn_id: "turn",
     count: 1,
+    tool_count: 1,
     epoch: "1",
     revision: "1",
     last_id: id,

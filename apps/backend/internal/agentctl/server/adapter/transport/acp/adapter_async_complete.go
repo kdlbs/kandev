@@ -67,6 +67,18 @@ func (a *Adapter) stampUpdateTurnIdentity(event *AgentEvent, promptGeneration ui
 	a.asyncTurnMu.Lock()
 	defer a.asyncTurnMu.Unlock()
 	finalizer := a.asyncTurnFinalizerLocked(event.SessionID)
+	if event.ParentToolCallID != "" {
+		if finalizer.childMessageIDs == nil {
+			finalizer.childMessageIDs = make(map[string]string)
+		}
+		messageID := finalizer.childMessageIDs[event.ParentToolCallID]
+		if messageID == "" {
+			messageID = "native-async-child-" + uuid.NewString()
+			finalizer.childMessageIDs[event.ParentToolCallID] = messageID
+		}
+		event.ProtocolMessageID = messageID
+		return
+	}
 	if finalizer.messageID == "" {
 		finalizer.messageID = "native-async-" + uuid.NewString()
 	}
@@ -138,8 +150,14 @@ func (a *Adapter) maybeScheduleAsyncTurnComplete(event AgentEvent) {
 	if finalizer == nil {
 		finalizer = a.asyncTurnFinalizerLocked(event.SessionID)
 	}
+	if event.ParentToolCallID == "" {
+		finalizer.mainActivity = true
+	}
 	finalizer.trackTool(event)
 	finalizer.trackLaunch(event, nativeSessionID, nativeGeneration)
+	if event.ParentToolCallID != "" && finalizer.mainActivity && finalizer.timer != nil {
+		return
+	}
 	finalizer.seq++
 	seq := finalizer.seq
 	finalizer.promptEpoch = a.asyncTurnEpochs[event.SessionID]
@@ -150,6 +168,7 @@ func (a *Adapter) maybeScheduleAsyncTurnComplete(event AgentEvent) {
 	finalizer.recheckUsed = false
 	if finalizer.timer != nil {
 		finalizer.timer.Stop()
+		finalizer.timer = nil
 	}
 	// Silence is not completion while a foreground tool is known to be active.
 	// Keep its finalizer until terminal evidence or a real prompt boundary.
@@ -262,6 +281,7 @@ func (a *Adapter) noteAsyncTurnProviderBoundary(sessionID string) {
 	if finalizer == nil {
 		return
 	}
+	finalizer.mainActivity = true
 	clear(finalizer.activeTools)
 	finalizer.seq++
 	seq := finalizer.seq

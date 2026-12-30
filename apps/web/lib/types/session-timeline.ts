@@ -2,6 +2,8 @@ import type { Message, Turn } from "./http";
 
 export type ActivitySummary = {
   count: number;
+  /** Members that are tool calls; `count` also includes text. */
+  tool_count: number;
   running: boolean;
   failed: boolean;
   cancelled: boolean;

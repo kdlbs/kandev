@@ -25,6 +25,7 @@ The [workflow reset design](../../tasks/system-design/workflow-step-agent-start-
 | `.8` | Terminal event publication |
 | `.9` | Terminal admission |
 | `.10`, `.11` | Missing-completion compatibility |
+| `.13` | Background activity and readiness |
 
 | Criteria for REQ-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-002 | Design section |
 | --- | --- |
@@ -85,6 +86,36 @@ Release locks before `onDispatched`; preserve callback delivery and the dispatch
 The completion mutex spans finalization, so a late acknowledgement cannot observe an unfinished claim as fully finalized.
 Preserve lock order: prompt serialization, then prompt lifecycle, then short store access.
 Completion handlers must not acquire `promptMu` because its owner can await their signal.
+
+## Background activity and readiness
+
+A READY execution returns to RUNNING only when the main agent starts a turn. The rule
+lives in `recordActivityState`, above every structured adapter. An event with
+`ParentToolCallID` never starts a turn. Without a parent, a message chunk, reasoning, tool
+call, or plan starts one. A permission request starts one unless the adapter marks it as
+background or sets `PermissionParentToolCallID`.
+
+A tool update starts a turn only under
+[AC-TASKS-SESSION-TURN-SETTLEMENT-002.6](../../tasks/requirements/session-turn-settlement.md):
+it must report an active status. A subagent card or an active background workload is not
+main-agent work, so its updates do not qualify. The existing
+[settled tool origin check](../../tasks/system-design/session-turn-settlement.md#late-command-output-0029-00210)
+excludes late output for commands from a completed turn. Existing exclusions for provider
+diagnostics remain.
+
+Background events still update activity timestamps and the activity epoch, so idle
+suspension and stall detection keep seeing live work. They are still published and stored.
+
+Adapters own attribution. ACP v2 and Codex app-server set `ParentToolCallID` on child
+content. ACP v1 also reads the parent from message and thought chunk metadata. It sets
+`PermissionParentToolCallID` from recorded tool lineage. That field is separate because a
+[held session](../../agents/system-design/wakeup-hold.md#wakeup-guard) stores events with
+`ParentToolCallID` as history without notifying the user, which would hide the request.
+In ACP v1, child chunks without a provider message ID use a synthetic ID separate from
+the main agent's. Child events do not
+postpone a pending idle completion once the main agent has been active in that turn.
+Child-only activity keeps extending its own idle window. Child content that a provider
+sends without any identity remains main-agent content.
 
 ## Refused prompt release
 
@@ -174,3 +205,4 @@ Run cancellation, context-reset, wakeup, and steering compatibility tests under 
 
 - [Dispatch completion and wakeup](../../../plans/dispatch-completion-wakeup/plan.md)
 - [Refused prompt ownership](../../../plans/refused-prompt-ownership/plan.md)
+- [Background activity prompt readiness](../../../plans/background-activity-prompt-readiness/plan.md)

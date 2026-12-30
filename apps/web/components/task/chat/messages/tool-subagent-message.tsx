@@ -200,7 +200,7 @@ type SubagentHeaderProps = {
   isActive: boolean;
   status?: ToolCallMetadata["status"];
   payloadStatus?: string;
-  childCount: number;
+  toolCount: number;
   hasExpandableContent: boolean;
   onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
 };
@@ -265,7 +265,7 @@ function SubagentHeader({
   isActive,
   status,
   payloadStatus,
-  childCount,
+  toolCount,
   hasExpandableContent,
   onToggle,
 }: SubagentHeaderProps) {
@@ -311,12 +311,12 @@ function SubagentHeader({
         </span>
       )}
       <SubagentStatusIcon isActive={isActive} status={status} payloadStatus={payloadStatus} />
-      {childCount > 0 && (
+      {toolCount > 0 && (
         <span
           data-testid="subagent-child-count"
           className="text-muted-foreground/60 text-xs px-1.5 rounded min-w-[20px] text-center font-mono whitespace-nowrap"
         >
-          {t("task:toolCallCount", { count: childCount })}
+          {t("task:toolCallCount", { count: toolCount })}
         </span>
       )}
     </>
@@ -396,13 +396,13 @@ function SubagentCardFooter({
   isExpanded,
   resultSummary,
   subagentTask,
-  childCount,
+  toolCount,
 }: {
   isActive: boolean;
   isExpanded: boolean;
   resultSummary: string;
   subagentTask: SubagentTaskPayload | undefined;
-  childCount: number;
+  toolCount: number;
 }) {
   const showResultSummary = !isActive && !isExpanded && resultSummary.length > 0;
   const showMetadata = !isActive || (subagentTask?.resume_count ?? 0) > 0;
@@ -417,14 +417,16 @@ function SubagentCardFooter({
           {resultSummary}
         </p>
       )}
-      {showMetadata && <SubagentMetaRow subagentTask={subagentTask} childCount={childCount} />}
+      {showMetadata && <SubagentMetaRow subagentTask={subagentTask} childCount={toolCount} />}
     </>
   );
 }
 
+const isToolMessage = (message: Message) => message.type?.startsWith("tool_") ?? false;
+
 function useChildAction(messages: Message[], latest?: string) {
   const { t } = useTranslation();
-  const child = messages.findLast((m) => m.type?.startsWith("tool_"));
+  const child = messages.findLast(isToolMessage);
   const action = useActivityLabel(child);
   if (latest) return summaryAction(t, latest);
   return child ? action : null;
@@ -450,7 +452,9 @@ function useChildSummary(id: string, children: Message[]) {
   const [open, handleToggle] = useActivityDisclosure("agent", id);
   const summary = useInspectedOwner(id, open, handleToggle);
   const action = useChildAction(children, summary?.latest_action);
-  return { open, handleToggle, summary, action, childCount: summary?.count ?? children.length };
+  const childCount = summary?.count ?? children.length;
+  const toolCount = summary?.tool_count ?? children.filter(isToolMessage).length;
+  return { open, handleToggle, summary, action, childCount, toolCount };
 }
 
 export const ToolSubagentMessage = memo(function ToolSubagentMessage({
@@ -465,7 +469,7 @@ export const ToolSubagentMessage = memo(function ToolSubagentMessage({
 }: ToolSubagentMessageProps) {
   const { t } = useTranslation();
   const metadata = comment.metadata as ToolCallMetadata | undefined;
-  const { open, handleToggle, summary, action, childCount } = useChildSummary(
+  const { open, handleToggle, summary, action, childCount, toolCount } = useChildSummary(
     comment.id,
     childMessages,
   );
@@ -487,7 +491,7 @@ export const ToolSubagentMessage = memo(function ToolSubagentMessage({
         isActive={isActive}
         status={metadata?.status}
         payloadStatus={subagentTask?.status}
-        childCount={childCount}
+        toolCount={toolCount}
         hasExpandableContent={hasExpandableContent}
         onToggle={handleToggle}
       />
@@ -496,7 +500,7 @@ export const ToolSubagentMessage = memo(function ToolSubagentMessage({
         isExpanded={isExpanded}
         resultSummary={resultSummary}
         subagentTask={subagentTask}
-        childCount={childCount}
+        toolCount={toolCount}
       />
       <CompactHistory.Provider value={true}>
         <ChildHistory

@@ -101,7 +101,7 @@ over.
   `Test-supervisor review of new invariant tests`, leaving
   `review of new invariant tests`).
 - The `tools` metadata chip is suppressed when the reported `tool_use_count`
-  equals the rendered child-message count, since the header already states it.
+  equals the rendered child tool-call count, since the header already states it.
   A divergence between the two keeps both.
 
 ### Header status

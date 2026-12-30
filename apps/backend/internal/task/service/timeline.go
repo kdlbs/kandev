@@ -38,6 +38,7 @@ type TimelineRequest struct {
 
 type TimelineSummary struct {
 	Count        int    `json:"count"`
+	ToolCount    int    `json:"tool_count"`
 	Running      bool   `json:"running"`
 	Failed       bool   `json:"failed"`
 	Cancelled    bool   `json:"cancelled"`

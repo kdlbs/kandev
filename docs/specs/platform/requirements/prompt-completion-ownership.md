@@ -41,6 +41,7 @@ Task workflows consume completion events but retain their own admission and tran
 - **AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.11:** When cancellation of a dispatch-only prompt exhausts its completion wait, recovery shall preserve the original transport or completion error when reporting escalation.
 
 - **AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.12:** Native activity without dispatch ownership shall not inherit a completed prompt's turn. Completion shall settle only the turn captured before readiness releases successor work. Idle synthesis shall not complete a turn while an observed foreground tool remains active; recognized background workloads retain independent lifecycles.
+- **AC-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-001.13:** When the main agent is idle, output, tool activity, or permission requests from its subagents and background commands shall not make the execution busy or extend a main-agent turn. The next eligible prompt shall reach the same execution without a readiness timeout or restart, and the background work shall continue. This shall hold for every structured agent provider that identifies the activity as background work.
 
 ### REQ-PLATFORM-PROMPT-COMPLETION-OWNERSHIP-002: Refused prompts release ownership
 
@@ -73,3 +74,4 @@ Task workflows consume completion events but retain their own admission and tran
 
 - [Native async turn ownership](../../../plans/session-recovery-convergence/task-08-native-async-turn-ownership.md)
 - [Refused prompt ownership](../../../plans/refused-prompt-ownership/plan.md)
+- [Background activity prompt readiness](../../../plans/background-activity-prompt-readiness/plan.md)

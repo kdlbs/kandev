@@ -791,3 +791,18 @@ func assertPromptEvents(t *testing.T, events []adapter.AgentEvent) {
 		}
 	}
 }
+
+func TestPermissionRequestEventPreservesParentForReadiness(t *testing.T) {
+	pending := &PendingPermission{
+		Request: &adapter.PermissionRequest{
+			SessionID: "session-acp", ToolCallID: "child-tool", ParentToolCallID: "parent-tool",
+		},
+	}
+	event := (&Manager{}).permissionRequestEvent(pending)
+	if event.PermissionParentToolCallID != "parent-tool" {
+		t.Errorf("PermissionParentToolCallID = %q, want %q", event.PermissionParentToolCallID, "parent-tool")
+	}
+	if event.ParentToolCallID != "" {
+		t.Errorf("ParentToolCallID = %q, want empty", event.ParentToolCallID)
+	}
+}

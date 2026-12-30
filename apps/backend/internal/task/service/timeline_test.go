@@ -136,6 +136,20 @@ func TestTimelineNested(t *testing.T) {
 	require.NotEmpty(t, details.After)
 }
 
+func TestTimelineChildSummaryCountsToolsSeparately(t *testing.T) {
+	children := timelineFixture(t, 300)[:3]
+	children[1].Type = models.MessageTypeMessage
+	parent := &models.Message{ID: "parent", Type: "tool_call", TurnID: "turn", Metadata: map[string]any{"normalized": map[string]any{"kind": "subagent_task"}, "tool_call_id": "owner"}}
+	for _, m := range children {
+		m.Metadata["parent_tool_call_id"] = "owner"
+	}
+	idx := buildTimelineIndex(append([]*models.Message{parent}, children...))
+	out, _, err := idx.window(TimelineRequest{Limit: 20}, false)
+	require.NoError(t, err)
+	require.Equal(t, 3, out.Rows[0].Children.Count)
+	require.Equal(t, 2, out.Rows[0].Children.ToolCount)
+}
+
 func TestTimelinePairs(t *testing.T) {
 	rows := timelineFixture(t, 300)[:2]
 	for i, m := range rows {
