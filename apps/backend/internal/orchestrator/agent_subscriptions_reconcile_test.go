@@ -290,6 +290,11 @@ func TestAgentSubscriptionReconcileRecoversEventsAndTerminalNoticeOnce(t *testin
 	require.EqualValues(t, 1, stored.WakeCount)
 	require.Equal(t, "replacement-session", stored.LastRecipientSessionID)
 
+	// Keep the recipient busy so the queued terminal notice stays pending while
+	// the assertions below inspect it instead of racing an async auto-drain.
+	require.NoError(t, fixture.repo.UpdateTaskSessionState(
+		ctx, "replacement-session", models.TaskSessionStateRunning, "",
+	))
 	require.NoError(t, fixture.repo.ArchiveTask(ctx, "target-task"))
 	require.NoError(t, fixture.service.reconcileAgentSubscriptions(ctx))
 	ended, err := fixture.repo.GetAgentSubscription(ctx, subscription.ID)
