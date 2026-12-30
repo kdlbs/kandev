@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppStore } from "@/components/state-provider";
-import { isKanbanOff, resolveWorkspaceApps } from "@/lib/navigation/workspace-apps";
+import { hasEnabledKanban, isKanbanOff } from "@/lib/navigation/workspace-apps";
 export function useKanbanOff(workspaceId?: string | null) {
   return useAppStore((state) => {
     const id = workspaceId ?? state.workspaces?.activeId;
@@ -11,11 +11,7 @@ export function useKanbanOff(workspaceId?: string | null) {
 }
 
 export function useKanbanSettingsVisible() {
-  return useAppStore(
-    (state) =>
-      !state.workspaces?.items?.length ||
-      state.workspaces.items.some((workspace) =>
-        resolveWorkspaceApps(workspace, state.features?.office ?? false).some((app) => app.enabled),
-      ),
+  return useAppStore((state) =>
+    hasEnabledKanban(state.workspaces?.items ?? [], state.features?.office ?? false),
   );
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolveSettingsDiscovery } from "@/lib/settings-discovery/resolve";
 import { resolveHomeHref, workspaceHomeHref } from "./workspace-home";
 import { resolveWorkspaceApps, selectWorkspaceHomeApp } from "./workspace-apps";
 
@@ -38,4 +39,22 @@ it("selects an enabled preferred Home, then its default, then registry order", (
   expect(selectWorkspaceHomeApp([alpha, beta], "beta", "alpha")).toBe(beta);
   expect(selectWorkspaceHomeApp([alpha, beta], "missing", "beta")).toBe(beta);
   expect(selectWorkspaceHomeApp([alpha, { ...beta, enabled: false }], "beta", "beta")).toBe(alpha);
+});
+
+it("offers the startup setting only while a readable workspace has Kanban enabled", () => {
+  const enabled = { id: "enabled", name: "Enabled" };
+  const off = { id: "off", name: "Off", app_preferences: { enabled: { kanban: false } } };
+  const hasStartupSetting = (workspaces: (typeof enabled | typeof off)[]) =>
+    resolveSettingsDiscovery({
+      t: (key) => key,
+      showAccount: false,
+      showUsers: false,
+      showOrganizations: false,
+      agents: [],
+      executors: [],
+      workspaces,
+    }).some((entry) => entry.id === "appearance-startup-page");
+  expect(hasStartupSetting([off, enabled])).toBe(true);
+  expect(hasStartupSetting([off])).toBe(false);
+  expect(hasStartupSetting([])).toBe(false);
 });

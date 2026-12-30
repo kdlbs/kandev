@@ -519,6 +519,7 @@ export function AppearanceSettings() {
 
 export function KeyboardShortcutsSettings() {
   const { t } = useTranslation();
+  const showNewTaskShortcut = useKanbanSettingsVisible();
   const { items: pluginItems } = usePlugins();
   const pluginShortcutEntries = buildPluginShortcutEntries(pluginItems);
   const integrationEntries = useIntegrationShortcutEntries(pluginItems);
@@ -562,6 +563,7 @@ export function KeyboardShortcutsSettings() {
         description={t("settings:customizeKeyboardShortcutsForTheCommand")}
       >
         <KeyboardShortcutsCard
+          showNewTaskShortcut={showNewTaskShortcut}
           overrides={shortcuts.draft}
           baselineOverrides={shortcuts.saved}
           onChange={(keyboardShortcuts) => shortcuts.setDraft(keyboardShortcuts)}

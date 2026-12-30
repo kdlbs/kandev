@@ -48,6 +48,17 @@ export function resolveWorkspaceApps(workspace: WorkspaceAppContext, officeEnabl
   });
 }
 
+export function hasEnabledKanban(
+  workspaces: readonly WorkspaceAppContext[],
+  officeEnabled: boolean,
+) {
+  return workspaces.some((workspace) =>
+    resolveWorkspaceApps(workspace, officeEnabled).some(
+      (app) => app.id === KANBAN_APP.id && app.enabled,
+    ),
+  );
+}
+
 export function selectWorkspaceHomeApp<T extends { id: string; enabled: boolean }>(
   apps: readonly T[],
   preferredId: string | undefined,

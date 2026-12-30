@@ -14,6 +14,14 @@ import (
 	usermodels "github.com/kandev/kandev/internal/user/models"
 )
 
+func listingWorkspaceQuery(req *http.Request, acceptWorkspaceAlias bool) string {
+	id := queryValue(req, "workspaceId")
+	if id == "" && acceptWorkspaceAlias {
+		return queryValue(req, "workspace")
+	}
+	return id
+}
+
 // tasksPageBootData builds the tasks page boot payload: workspaces, repositories, workflows, steps, tasks, and the user's settings.
 func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Request) (map[string]any, map[string]any) {
 	if b.p.taskSvc == nil {
@@ -40,10 +48,7 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	tasksListSort := tasksListSortForRoute(queryValue(req, "sort"), settingsTasksListSort)
 	tasksListGroup := tasksListGroupForRoute(queryValue(req, "group"), settingsTasksListGroup)
 	workspaceIDs := workspaceIDSet(workspaces)
-	requestedWorkspaceID := queryValue(req, "workspaceId")
-	if requestedWorkspaceID == "" {
-		requestedWorkspaceID = queryValue(req, "workspace")
-	}
+	requestedWorkspaceID := listingWorkspaceQuery(req, true)
 	activeWorkspaceID := firstValidID(
 		workspaceIDs,
 		requestedWorkspaceID,

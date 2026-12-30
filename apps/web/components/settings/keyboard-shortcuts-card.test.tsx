@@ -19,6 +19,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("keeps core shortcuts when the New Task binding is hidden", () => {
+  render(<KeyboardShortcutsCard overrides={{}} onChange={vi.fn()} showNewTaskShortcut={false} />);
+  expect(screen.getByTestId("shortcut-recorder-SEARCH")).toBeTruthy();
+  expect(screen.queryByTestId("shortcut-recorder-NEW_TASK")).toBeNull();
+});
+
 // @covers AC-PLUGINS-PLUGIN-SHORTCUT-SETTINGS-001.5
 describe("direct conflict labels", () => {
   const entries: ShortcutEntry[] = ["Mod", "Ctrl", "Meta"].map((label) => ({

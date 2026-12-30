@@ -328,10 +328,7 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	if hasSettings {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
 	}
-	explicitWorkspaceID := queryValue(req, "workspaceId")
-	if explicitWorkspaceID == "" && route == webapp.RouteThreads {
-		explicitWorkspaceID = queryValue(req, "workspace")
-	}
+	explicitWorkspaceID := listingWorkspaceQuery(req, route == webapp.RouteThreads)
 	activeWorkspaceID := firstValidID(
 		workspaceIDs,
 		explicitWorkspaceID,
