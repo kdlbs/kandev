@@ -25,6 +25,7 @@ import type { Executor } from "@/lib/types/http";
 import type { AgentProfileOption, WorkspaceState } from "@/lib/state/slices";
 import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
 import { buildWorkspaceSaveHandler, savedWorkspaceState } from "./workspace-edit-save";
+import { useWorkspaceGeneralDraft } from "./workspace-edit-general-draft";
 import { useWorkspaceIdlePolicyDraft } from "./workspace-edit-idle-policy-draft";
 
 type Workspace = WorkspaceState["items"][number];
@@ -373,12 +374,12 @@ function useWorkspaceEditForm(workspace: Workspace) {
   const { toast } = useToast();
   const { t } = useTranslation();
   const [currentWorkspace, setCurrentWorkspace] = useState<Workspace>(workspace);
-  const [workspaceNameDraft, setWorkspaceNameDraft] = useState(workspace.name ?? "");
-  const [defaultExecutorId, setDefaultExecutorId] = useState(workspace.default_executor_id ?? "");
-  const [defaultAgentProfileId, setDefaultAgentProfileId] = useState(
-    workspace.default_agent_profile_id ?? "",
-  );
   const [savedState, setSavedState] = useState(() => savedWorkspaceState(workspace));
+  const {
+    isDirty,
+    rebase: rebaseGeneralDraft,
+    ...generalDraft
+  } = useWorkspaceGeneralDraft(workspace, savedState);
   const kanban = useWorkspaceKanbanDraft({
     workspace,
     saved: savedState.kanbanEnabled,
@@ -394,6 +395,7 @@ function useWorkspaceEditForm(workspace: Workspace) {
     setTimeoutMinutes: setIdleTimeoutMinutes,
     timeoutValid: idleTimeoutValid,
     isDirty: idlePolicyIsDirty,
+    rebase: rebaseIdleDraft,
   } = useWorkspaceIdlePolicyDraft(workspace, savedState);
   const executors = useAppStore((state) => state.executors.items);
   const agentProfiles = useAppStore((state) => state.agentProfiles.items);
@@ -402,25 +404,26 @@ function useWorkspaceEditForm(workspace: Workspace) {
   const saveWorkspaceRequest = useRequest(updateWorkspaceAction);
 
   const activeExecutors = executors.filter((executor: Executor) => executor.status === "active");
-  const isDirty =
-    workspaceNameDraft.trim() !== savedState.name ||
-    defaultExecutorId !== savedState.executorId ||
-    defaultAgentProfileId !== savedState.agentProfileId;
   const isWorkspaceDirty = isDirty || idlePolicyIsDirty || kanban.dirty;
 
   const handleSave = buildWorkspaceSaveHandler({
     currentWorkspace,
     draft: {
       kanbanEnabled: kanban.draft,
-      workspaceNameDraft,
-      defaultExecutorId,
-      defaultAgentProfileId,
+      workspaceNameDraft: generalDraft.workspaceNameDraft,
+      defaultExecutorId: generalDraft.defaultExecutorId,
+      defaultAgentProfileId: generalDraft.defaultAgentProfileId,
       idleSuspensionEnabled,
       idleTimeoutMinutes,
     },
     savedState,
     isDirty: isWorkspaceDirty,
     setSavedState,
+    rebaseDraft(latest) {
+      rebaseGeneralDraft(latest);
+      rebaseIdleDraft(latest);
+      setSavedState(latest);
+    },
     setCurrentWorkspace,
     storeApi,
     saveWorkspaceRequest,
@@ -430,9 +433,9 @@ function useWorkspaceEditForm(workspace: Workspace) {
 
   const handleDiscard = () => {
     kanban.discard();
-    setWorkspaceNameDraft(savedState.name);
-    setDefaultExecutorId(savedState.executorId);
-    setDefaultAgentProfileId(savedState.agentProfileId);
+    generalDraft.setWorkspaceNameDraft(savedState.name);
+    generalDraft.setDefaultExecutorId(savedState.executorId);
+    generalDraft.setDefaultAgentProfileId(savedState.agentProfileId);
     setIdleSuspensionEnabled(savedState.idleSuspensionEnabled);
     setIdleTimeoutMinutes(String(savedState.idleTimeoutMinutes));
   };
@@ -442,12 +445,7 @@ function useWorkspaceEditForm(workspace: Workspace) {
     kanbanDirty: kanban.dirty,
     setKanbanDraft: kanban.change,
     currentWorkspace,
-    workspaceNameDraft,
-    setWorkspaceNameDraft,
-    defaultExecutorId,
-    setDefaultExecutorId,
-    defaultAgentProfileId,
-    setDefaultAgentProfileId,
+    ...generalDraft,
     idleSuspensionEnabled,
     setIdleSuspensionEnabled,
     idleTimeoutMinutes,

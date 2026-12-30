@@ -75,6 +75,7 @@ export type Fixture = {
   saves: Promise<SaveResult>[];
   unexpected: string[];
   reads: string[];
+  workspaceRead?: Workspace;
   originalPath: string;
 };
 let fixture: Fixture | undefined;
@@ -122,6 +123,9 @@ function transport(current: Fixture, input: RequestInfo | URL, init?: RequestIni
     [`/api/v1/workspaces/${TARGET_ID}/members`]: { members: [] },
     "/api/v1/users/directory": { users: [] },
   };
+  if (method === "GET" && path === `/api/v1/workspaces/${TARGET_ID}` && current.workspaceRead) {
+    return Promise.resolve(json(current.workspaceRead));
+  }
   if (method === "GET" && path in readValues) {
     current.reads.push(path);
     return Promise.resolve(json(readValues[path]));
