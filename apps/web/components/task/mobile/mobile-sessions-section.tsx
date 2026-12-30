@@ -243,6 +243,21 @@ function SessionIdentity({ row }: { row: SessionRow }) {
   );
 }
 
+function SessionRowDetails({ row }: { row: SessionRow }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <SessionIdentity row={row} />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <SubscriptionBellCount
+          count={row.subscriptionWatchCount}
+          testId={`mobile-session-subscription-count-${row.id}`}
+        />
+        <MobileSessionRowStatus row={row} />
+      </div>
+    </div>
+  );
+}
+
 /** Connects one session's menu and delete confirmation to its shared lifecycle actions. */
 function SessionRowTrailingActions({
   row,
@@ -360,16 +375,7 @@ function SessionRowItem({
           </span>
         )}
         {row.agentName && <AgentLogo agentName={row.agentName} size={16} className="shrink-0" />}
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <SessionIdentity row={row} />
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <SubscriptionBellCount
-              count={row.subscriptionWatchCount}
-              testId={`mobile-session-subscription-count-${row.id}`}
-            />
-            <MobileSessionRowStatus row={row} />
-          </div>
-        </div>
+        <SessionRowDetails row={row} />
         <SessionRowTrailingActions
           row={row}
           taskId={taskId}
