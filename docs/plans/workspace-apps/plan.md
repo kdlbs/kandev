@@ -154,7 +154,7 @@ focus recovery, translations, narrow overflow and independent state readback.
 
 - [x] [Task 01 · One Home resolver](task-01-resolver.md)
 - [x] [Task 02 · Kanban switch](task-02-kanban.md)
-- [ ] [Task 03 · Quick Chat on empty Home](task-03-home.md)
+- [x] [Task 03 · Quick Chat on empty Home](task-03-home.md)
 - [ ] [Task 04 · Apps settings and discovery](task-04-settings.md)
 - [ ] [Task 05 · Office registration](task-05-office.md)
 
@@ -166,7 +166,8 @@ preference, navigation, task detail and Quick Chat verification. See
 [its results](task-02-kanban.md#results). The review replay covers the shared boot changes, plugin creation and
 workspace version round-tripping. The visual replay covers the enabled and
 disabled navigation, all settings save states and the direct-link return.
-Later work orders are pending.
+Task 03 passed the Quick Chat, retry, draft isolation, access and startup
+checks. See [its results](task-03-home.md#results). Tasks 04 and 05 remain pending.
 
 ## Risks
 

@@ -585,6 +585,79 @@ Office routes. Bare-root entry links still apply the existing startup policy.
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "defaults",
+    "attempt": 6,
+    "revision": "a530fd82de9e5d43a5b94c493395d20cb115991d",
+    "digest": "0aea72d022da4ed537b46efdcda9a5ed8dce2944e72217a1e8ab1107b36cb1e2",
+    "verdict": "pass",
+    "observed": "The resolver kept the Kanban default and respected explicit workspace preferences.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log": "0fd30245bfdd446e40d378603fd2cbac2ba695bd614ea98bbe5c21d43e9197ee"
+    },
+    "resolution": "Rechecked on the integrated Home branch after the shared route, tests and documentation changed."
+  },
+  {
+    "id": "fallback",
+    "attempt": 6,
+    "revision": "a530fd82de9e5d43a5b94c493395d20cb115991d",
+    "digest": "0aea72d022da4ed537b46efdcda9a5ed8dce2944e72217a1e8ab1107b36cb1e2",
+    "verdict": "pass",
+    "observed": "Resolver and startup tests preserved the saved landing view and fallback route.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log": "0fd30245bfdd446e40d378603fd2cbac2ba695bd614ea98bbe5c21d43e9197ee"
+    },
+    "resolution": "Rechecked on the integrated Home branch after the shared route, tests and documentation changed."
+  },
+  {
+    "id": "startup",
+    "attempt": 6,
+    "revision": "a530fd82de9e5d43a5b94c493395d20cb115991d",
+    "digest": "0aea72d022da4ed537b46efdcda9a5ed8dce2944e72217a1e8ab1107b36cb1e2",
+    "verdict": "pass",
+    "observed": "The desktop and phone startup journeys passed. Restoring Kanban brought back the saved listing.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log",
+      "/root/.cache/kdev-control/runs/blank-home/check4/chromium.log",
+      "/root/.cache/kdev-control/runs/blank-home/check4/mobile-chrome.log",
+      "/root/.cache/kdev-control/runs/blank-home/check4/auth.log",
+      "/root/.cache/kdev-control/runs/blank-home/check4/detail-replay.log",
+      "/root/.cache/kdev-control/runs/blank-home/check4/chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+      "/root/.cache/kdev-control/runs/blank-home/check4/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/unit4.log": "0fd30245bfdd446e40d378603fd2cbac2ba695bd614ea98bbe5c21d43e9197ee",
+      "/root/.cache/kdev-control/runs/blank-home/check4/chromium.log": "84db6643095fc5adf630ff8bcbd8476a7939601f2f500234aee30c7386ca4f4a",
+      "/root/.cache/kdev-control/runs/blank-home/check4/mobile-chrome.log": "828e28e08237ea69dd8d5944e00a3160c6e8fc8b49c19f5ae9d16ce744874bbc",
+      "/root/.cache/kdev-control/runs/blank-home/check4/auth.log": "311f2b9686c67e4bdae074a579bf7b719662899d05d28fb40d30cf9559c8ce75",
+      "/root/.cache/kdev-control/runs/blank-home/check4/detail-replay.log": "5df1c2bb2e5c29a7ae795d5197342725f23c74ca93a3e38b28ce72d9ca324f4e",
+      "/root/.cache/kdev-control/runs/blank-home/check4/chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829",
+      "/root/.cache/kdev-control/runs/blank-home/check4/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "e19a750c0e5bdfa05cff112a77b43b0df4fc57cc9689c3311d4a2ab60d136cc6"
+    },
+    "resolution": "Rechecked on the integrated Home branch after the shared route, tests and documentation changed.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/check4/chromium/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/check4/detail-replay/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```
