@@ -435,7 +435,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
             steps: "creationSteps" in (initialState.workflows as Record<string, unknown>),
           };
         });
-        expect(boot).toEqual({ board: enabled !== false, steps: enabled === false });
+        expect(boot).toEqual({ board: enabled !== false, steps: true });
       }
 
       await testPage.route(

@@ -47,6 +47,7 @@ func TestWorkspaceAppsBootOmitsDisabledListings(t *testing.T) {
 			require.Contains(t, state, "workflows")
 			if route.Route == webapp.RouteUnknown || route.Route == webapp.RouteHome {
 				workflows := state["workflows"].(map[string]any)
+				require.NotContains(t, workflows, "taskWorkflowCoverage")
 				projection := workflows["creationSteps"].(map[string]any)
 				require.Equal(t, f.workspaceID, projection["workspaceId"])
 				steps := projection["items"].([]map[string]any)
@@ -63,9 +64,14 @@ func assertWorkspaceAppsEnabledColdBoot(t *testing.T, f *journeyReadFixture) {
 	t.Helper()
 	for _, path := range []string{"/threads", "/plugins/e2e-hello", "/unknown"} {
 		req := httptest.NewRequest("GET", path+"?workspaceId="+f.workspaceID, nil)
-		state := bootInitialState(t.Context(), req, f.params, webapp.ClassifyRoute(path))
+		route := webapp.ClassifyRoute(path)
+		state := bootInitialState(t.Context(), req, f.params, route)
 		f.assertHomeSnapshot(t, state)
 		require.NotEmpty(t, state["kanbanMulti"], path)
+		if route.Route == webapp.RouteUnknown {
+			workflows := state["workflows"].(map[string]any)
+			require.Contains(t, workflows, "creationSteps", path)
+		}
 	}
 }
 

@@ -129,9 +129,11 @@ ownership from an unrelated recent task.
    boot preserve workspace, settings, repositories, workflow context and
    Quick Chat. For Home, Threads and unknown paths, include the existing board
    snapshots when Kanban is enabled, including when its switch has never been
-   set. With Kanban off, give plugins authorized workflow and step metadata in
-   a separate projection. A warm plugin route can load missing context for its
-   active workspace. This projection carries zero tasks and cannot satisfy a
+   set. Give plugins authorized workflow and step metadata in a separate
+   projection so task creation also works when the available board snapshot
+   belongs to a different workflow. With Kanban off, load the steps without
+   task workflow coverage or board data. A warm plugin route can load missing
+   context for its active workspace. This projection carries zero tasks and cannot satisfy a
    board snapshot read when Kanban is re-enabled. Guard both calls to
    tasksPageBootData before list queries. Preserve task detail hydration,
    including its kanban slice. Ignore late board data for inactive selections.

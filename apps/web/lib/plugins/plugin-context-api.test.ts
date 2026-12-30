@@ -250,6 +250,9 @@ describe("plugin host context edge cases", () => {
       .getState()
       .setWorkspaces([{ ...workspace, app_preferences: { enabled: { kanban: true } } }]);
     expect(context.getTaskCreationContext(WORKSPACE_ID)?.defaultStepId).toBe("step-1");
+    store.setState({ kanban: { ...initial.kanban, steps: [] } });
+    expect(context.getTaskCreationContext(WORKSPACE_ID)?.defaultStepId).toBe("fresh");
+    expect(store.getState().kanban.steps).toEqual([]);
     store.getState().setWorkspaces([]);
     expect(context.getTaskCreationContext(WORKSPACE_ID)).toBeNull();
   });

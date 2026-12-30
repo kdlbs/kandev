@@ -18,9 +18,12 @@ function taskCreationContext(state: AppState, workspaceId: string): TaskCreation
     ) ?? state.workflows.items.find((candidate) => candidate.workspaceId === workspaceId);
   if (!workflow) return null;
 
-  const rawSteps = isKanbanOff(workspace, state.features.office)
-    ? creationSteps(state, workspaceId, workflow.id)
+  const stepsFromBoard = isKanbanOff(workspace, state.features.office)
+    ? []
     : boardSteps(state, workflow.id);
+  const rawSteps = stepsFromBoard.length
+    ? stepsFromBoard
+    : creationSteps(state, workspaceId, workflow.id);
   const steps = [...rawSteps]
     .sort((left, right) => left.position - right.position)
     .map((step) => ({

@@ -367,9 +367,8 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 		hasSettings,
 	)
 	workflowState := map[string]any{
-		"items":                workflowItems,
-		"activeId":             nullString(activeWorkflowID),
-		"taskWorkflowCoverage": b.taskWorkflowCoverage(ctx, activeWorkspaceID),
+		"items":    workflowItems,
+		"activeId": nullString(activeWorkflowID),
 	}
 	state["workflows"] = workflowState
 	if hasSettings {
@@ -378,10 +377,14 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	b.addRepositoriesState(ctx, state, activeWorkspaceID)
 	b.addRepositorySetsState(ctx, state, activeWorkspaceID)
 	b.addRepositoryBranchPoliciesState(ctx, state, activeWorkspaceID)
-	if workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office) {
+	kanbanOff := workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office)
+	if kanbanOff || route == webapp.RouteUnknown {
 		b.addTaskCreationSteps(ctx, workflowState, activeWorkspaceID, workflows)
+	}
+	if kanbanOff {
 		return
 	}
+	workflowState["taskWorkflowCoverage"] = b.taskWorkflowCoverage(ctx, activeWorkspaceID)
 	selected := bootSelectedWorkflowIDs(settings, hasSettings, activeWorkspaceID, workflows, queryValue(req, "workflowId"))
 	b.addKanbanSnapshotsStateFor(ctx, state, workflows, activeWorkflowID, selected)
 }
