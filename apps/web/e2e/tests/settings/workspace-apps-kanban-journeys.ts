@@ -479,7 +479,9 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       .addCookies([{ name: "kandev_locale", value: "pseudo", url: backend.frontendUrl }]);
     await testPage.goto(settingsPath(id));
     await expect(
-      testPage.getByText(pseudoSettings.workspaceAppsTitle, { exact: true }),
+      testPage
+        .getByTestId("workspace-apps-settings")
+        .getByRole("heading", { name: pseudoSettings.workspaceAppsTitle, exact: true }),
     ).toBeVisible();
     await frameAppsSettings(testPage, mobile);
     await expectNoOverflow(testPage);
