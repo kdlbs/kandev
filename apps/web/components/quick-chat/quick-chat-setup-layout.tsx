@@ -460,6 +460,11 @@ function QuickChatInlineLayout(props: QuickChatSetupLayoutProps) {
   const { pendingCreation, quickChatError, isStarting } = props;
   const feedback = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    if (quickChatError && !isStarting && !pendingCreation) {
+      feedback.current?.parentElement?.querySelector("textarea")?.focus({ preventScroll: true });
+    }
+  }, [isStarting, pendingCreation, quickChatError]);
+  useLayoutEffect(() => {
     const element = feedback.current;
     if (!element || !quickChatError) return;
     const column = element.closest<HTMLElement>("[data-home-column]");

@@ -167,6 +167,7 @@ function WorkspaceHomeBody({ workspaceId }: { workspaceId: string }) {
     ),
   );
 
+  if (hasProfile) return <WorkspaceHomeComposer workspaceId={workspaceId} />;
   if (snapshot.error && !snapshot.loading) {
     return (
       <WorkspaceHomeNotice heading={t("settings:workspaceHomeAgentsError")}>
@@ -180,30 +181,25 @@ function WorkspaceHomeBody({ workspaceId }: { workspaceId: string }) {
       </WorkspaceHomeNotice>
     );
   }
-  if (!snapshot.loaded || (snapshot.loading && !hasProfile)) {
-    return <WorkspaceHomeLoading />;
-  }
-  if (!hasProfile) {
-    return (
-      <WorkspaceHomeNotice heading={t("settings:workspaceHomeConnectHeading")}>
-        <p className="text-sm text-muted-foreground">
-          {t(
-            canConnect
-              ? "settings:workspaceHomeConnectHelp"
-              : "settings:workspaceHomeConnectRestricted",
-          )}
-        </p>
-        {canConnect && (
-          <Button asChild className="whitespace-normal">
-            <Link href="/settings/agents/browse" onClick={() => scope?.requestRefreshAfterSetup()}>
-              {t("settings:workspaceHomeConnect")}
-            </Link>
-          </Button>
+  if (!snapshot.loaded || snapshot.loading) return <WorkspaceHomeLoading />;
+  return (
+    <WorkspaceHomeNotice heading={t("settings:workspaceHomeConnectHeading")}>
+      <p className="text-sm text-muted-foreground">
+        {t(
+          canConnect
+            ? "settings:workspaceHomeConnectHelp"
+            : "settings:workspaceHomeConnectRestricted",
         )}
-      </WorkspaceHomeNotice>
-    );
-  }
-  return <WorkspaceHomeComposer workspaceId={workspaceId} />;
+      </p>
+      {canConnect && (
+        <Button asChild className="whitespace-normal">
+          <Link href="/settings/agents/browse" onClick={() => scope?.requestRefreshAfterSetup()}>
+            {t("settings:workspaceHomeConnect")}
+          </Link>
+        </Button>
+      )}
+    </WorkspaceHomeNotice>
+  );
 }
 
 function WorkspaceHomeContent({

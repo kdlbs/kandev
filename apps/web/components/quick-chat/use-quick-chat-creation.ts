@@ -1,5 +1,6 @@
 "use client";
 
+import type { InlineDelivery } from "./use-quick-chat-agent-selection";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "@/components/state-provider";
 import type { FileAttachment } from "@/components/task/chat/file-attachment";
@@ -68,6 +69,7 @@ type QuickChatCreationArgs = {
   >;
   setupDraft: SetupDraft;
   ownsInlineSetup?: () => boolean;
+  inlineDelivery?: (creationId: string) => InlineDelivery;
 };
 
 function isDefiniteCreationRejection(error: unknown): boolean {
@@ -340,21 +342,11 @@ function useRemovePendingCreation({ setupDraft, quickChat }: QuickChatCreationAr
   );
 }
 
-function useQuickChatCreationSubmission(
-  args: QuickChatCreationArgs,
-  check: (pending?: PendingQuickChatCreation) => Promise<void>,
-) {
-  const { setupDraft, quickChat, ownsInlineSetup } = args;
-  const retrying = useRef(false);
-  const {
-    pendingCreation,
-    beginPendingCreation,
-    updatePendingCreation,
-    clearPendingCreation,
-    clearCapturedDraft,
-  } = setupDraft;
-  const { handleSelectAgent } = quickChat;
-  const handleFailure = useCallback(
+function useCreationFailure({
+  clearPendingCreation,
+  updatePendingCreation,
+}: QuickChatCreationArgs["setupDraft"]) {
+  return useCallback(
     (pending: PendingQuickChatCreation, error: unknown) => {
       if (isDefiniteCreationRejection(error)) {
         clearPendingCreation(pending.creationId);
@@ -365,6 +357,23 @@ function useQuickChatCreationSubmission(
     },
     [clearPendingCreation, updatePendingCreation],
   );
+}
+
+function useQuickChatCreationSubmission(
+  args: QuickChatCreationArgs,
+  check: (pending?: PendingQuickChatCreation) => Promise<void>,
+) {
+  const { setupDraft, quickChat, ownsInlineSetup, inlineDelivery } = args;
+  const retrying = useRef(false);
+  const {
+    pendingCreation,
+    beginPendingCreation,
+    updatePendingCreation,
+    clearPendingCreation,
+    clearCapturedDraft,
+  } = setupDraft;
+  const { handleSelectAgent } = quickChat;
+  const handleFailure = useCreationFailure(setupDraft);
   const submit = useCallback(
     async (
       pending: PendingQuickChatCreation,
@@ -381,6 +390,7 @@ function useQuickChatCreationSubmission(
           destination: pending.destination,
           workspaceSources: pending.workspaceSources,
           ownsInlineSetup,
+          inlineDelivery: inlineDelivery ? () => inlineDelivery(pending.creationId) : undefined,
           onFailure: (error) => {
             if (ownsInlineSetup?.() !== false) definiteFailure = handleFailure(pending, error);
           },
@@ -406,6 +416,7 @@ function useQuickChatCreationSubmission(
       clearPendingCreation,
       handleFailure,
       handleSelectAgent,
+      inlineDelivery,
       ownsInlineSetup,
       updatePendingCreation,
     ],

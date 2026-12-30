@@ -3,7 +3,12 @@ import { createPortal } from "react-dom";
 import { useAppStoreApi } from "@/components/state-provider";
 import { QuickChatSetup } from "./quick-chat-setup";
 import { useQuickChatCreation } from "./use-quick-chat-creation";
-import { useQuickChatSetupDraft, type QuickChatSetupDraft } from "./use-quick-chat-setup-draft";
+import {
+  finishHomeUploads,
+  ownsHomeCreation,
+  useQuickChatSetupDraft,
+  type QuickChatSetupDraft,
+} from "./use-quick-chat-setup-draft";
 import type { useQuickChatModal } from "./use-quick-chat-modal";
 
 const noConfigurationChat = async () => false;
@@ -33,6 +38,15 @@ export function QuickChatHomeSetup({
       (state.auth.user?.id ?? "local") === userId
     );
   }, [store, target, userId, workspaceId]);
+  const inlineDelivery = useCallback(
+    (creationId: string) => {
+      const state = store.getState();
+      if ((state.auth.user?.id ?? "local") !== userId) return "ignore";
+      if (!ownsInlineSetup() && !ownsHomeCreation(workspaceId, userId, creationId)) return "ignore";
+      return state.workspaces.activeId === workspaceId ? "activate" : "retain";
+    },
+    [ownsInlineSetup, store, userId, workspaceId],
+  );
   const draft = useQuickChatSetupDraft(workspaceId, userId, "home");
   const creation = useQuickChatCreation({
     workspaceId,
@@ -40,10 +54,20 @@ export function QuickChatHomeSetup({
     setupDraft: draft,
     quickChat,
     ownsInlineSetup,
+    inlineDelivery,
   });
+  const uploads = useRef(draft.draft.attachments);
   const updateDraft = useCallback(
-    (patch: Partial<QuickChatSetupDraft>) => ownsInlineSetup() && draft.update(patch),
-    [draft.update, ownsInlineSetup],
+    (patch: Partial<QuickChatSetupDraft>) => {
+      const previous = uploads.current;
+      if (patch.attachments) uploads.current = patch.attachments;
+      if (ownsInlineSetup()) return draft.update(patch);
+      if (!patch.attachments || (store.getState().auth.user?.id ?? "local") !== userId)
+        return false;
+      finishHomeUploads(workspaceId, userId, previous, patch.attachments);
+      return true;
+    },
+    [draft.update, ownsInlineSetup, store, userId, workspaceId],
   );
   const { resetAgentSelection } = quickChat;
   useLayoutEffect(() => {

@@ -154,6 +154,87 @@ function registerHomeSend(mobile: boolean) {
   });
 }
 
+function registerHomeNavigation(mobile: boolean) {
+  // @covers AC-UI-WORKSPACE-APPS-004.1
+  test("send: keeps a pending upload and delivers once after opening another chat", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const { workspaceId, agentProfileId } = seedData;
+    await setKanban(testPage, workspaceId);
+    await apiClient.startQuickChat(workspaceId, agentProfileId, "Earlier conversation");
+    await testPage.goto(homeUrl(workspaceId));
+    const home = testPage.getByTestId("workspace-home");
+    const editor = home.getByTestId("task-description-input");
+    const recent = home
+      .getByTestId("workspace-home-recent-chat")
+      .filter({ hasText: "Earlier conversation" });
+    const modal = testPage.getByRole("dialog", { name: "Quick Chat" });
+    const prompt = "Keep the first message while I check another chat.";
+    await editor.fill(prompt);
+    let releaseUpload!: () => void;
+    const upload = new Promise<void>((resolve) => {
+      releaseUpload = resolve;
+    });
+    await testPage.route("**/api/v1/attachments", async (route) => {
+      const response = await route.fetch();
+      await upload;
+      await route.fulfill({ response });
+    });
+    const chooser = testPage.waitForEvent("filechooser");
+    await home.getByRole("button", { name: "Attach files" }).click();
+    await (
+      await chooser
+    ).setFiles({ name: "pending.txt", mimeType: "text/plain", buffer: Buffer.from("pending") });
+    const file = home.getByText("pending.txt", { exact: true });
+    await expect(file).toBeVisible();
+    await recent.click();
+    await expect(modal).toBeVisible();
+    const uploaded = testPage.waitForResponse("**/api/v1/attachments");
+    releaseUpload();
+    await uploaded;
+    if (mobile) await modal.getByTestId("quick-chat-close").tap();
+    else await testPage.keyboard.press("Escape");
+    await expect(file).toBeVisible();
+    await expect(editor).toHaveValue(prompt);
+    await selectAgentIfNeeded(home, testPage);
+    let releaseStart!: () => void;
+    const start = new Promise<void>((resolve) => {
+      releaseStart = resolve;
+    });
+    const startUrl = "**/api/v1/workspaces/*/quick-chat";
+    await testPage.route(startUrl, async (route) => {
+      if (route.request().method() === "POST") await start;
+      await route.continue();
+    });
+    const requested = testPage.waitForRequest(startUrl);
+    await home.getByTestId("quick-chat-send").click();
+    const request = await requested;
+    await recent.click();
+    await expect(modal).toBeVisible();
+    releaseStart();
+    const response = await request.response();
+    expect(response?.ok()).toBe(true);
+    const { session_id: sessionId } = await response!.json();
+    await expect
+      .poll(
+        async () => {
+          const { messages } = await apiClient.listSessionMessages(sessionId);
+          return messages.filter(
+            (message) => message.author_type === "user" && message.content === prompt,
+          ).length;
+        },
+        { timeout: 30000 },
+      )
+      .toBe(1);
+    if (mobile) await modal.getByTestId("quick-chat-close").tap();
+    else await testPage.keyboard.press("Escape");
+    await expect(editor).toHaveValue("");
+    await expect(file).toHaveCount(0);
+  });
+}
+
 function registerHomeRecent(mobile: boolean) {
   // @covers AC-UI-WORKSPACE-APPS-004.1
   test("recent: opens the matching session and keeps older chats in history", async ({
@@ -283,6 +364,7 @@ export function workspaceAppsHomeJourneys(mobile: boolean) {
     const initial = await editor.boundingBox();
     await send.click();
     await expect(home.getByRole("alert")).toContainText("Repository unavailable");
+    if (!mobile) await expect(editor).toBeFocused();
     await expect.poll(async () => (await editor.boundingBox())?.y).toBe(initial?.y);
     await expect(editor).toHaveValue(prompt);
     await expect(file).toBeVisible();
@@ -299,6 +381,7 @@ export function workspaceAppsHomeJourneys(mobile: boolean) {
     await expect(editor).toHaveValue("");
     await expect(file).toHaveCount(0);
   });
+  registerHomeNavigation(mobile);
   registerHomeSend(mobile);
   registerHomeRecent(mobile);
   registerHomeConnect();

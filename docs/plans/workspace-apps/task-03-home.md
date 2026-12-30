@@ -2,7 +2,7 @@
 id: "03-home"
 specification_version: 1
 title: "Quick Chat on empty Home"
-status: done
+status: in_progress
 wave: 3
 depends_on: ["02-kanban"]
 finishes_after: []
@@ -25,7 +25,7 @@ The empty workspace starts Quick Chat or guides the user to agent setup. It reta
 ## In scope
 
 - Fill the existing core Home body using QuickChatSetup and the single useQuickChatModal owner. Share draft and acceptance handling. Show up to three recent workspace chats and retain access to older sessions. Respect the saved profile and workspace default. Preselect a sole available profile or open the picker on Send. Route permitted users without a profile to agent setup.
-- Keep setup work behind the empty Home route. Scope drafts and pending receipts by surface, user and workspace. Lock synchronously before dispatch and reconcile ambiguous results with the existing creation ID. Preserve text and attachments on rejection. Ignore stale completions after switching.
+- Keep setup work behind the empty Home route. Scope drafts and pending receipts by surface, user and workspace. Lock synchronously before dispatch and reconcile ambiguous results with the existing creation ID. Preserve text and attachments on rejection. Retain the opening message for an accepted start after navigation. Open it only in its original workspace for the same user.
 - Keep the existing mobile menu sheet for the picker. Compose inline for direct access on every visit. Let PageShell scroll when space runs out, respect safe areas and keep touch targets at least 44px. Focus automatically only on desktop.
 - Check every state in both themes. Verify the layout with pseudo-localization and the longest picker label. Compare cold JavaScript bytes, HTTP requests and WebSocket actions against the parent with Kanban on and off. Require no extra startup requests with Kanban on. Leave sidebar and future app tiles out of scope.
 
@@ -70,6 +70,7 @@ Required layout states for desktop and phone include loading, empty workspace, n
     "apps/web/components/quick-chat/quick-chat-setup-profile-validation.test.tsx",
     "apps/web/components/quick-chat/quick-chat-setup-test-support.tsx",
     "apps/web/components/quick-chat/quick-chat-setup.tsx",
+    "apps/web/components/quick-chat/use-agent-selection-retention.test.ts",
     "apps/web/components/quick-chat/use-quick-chat-agent-selection.ts",
     "apps/web/components/quick-chat/use-quick-chat-creation.test.tsx",
     "apps/web/components/quick-chat/use-quick-chat-creation.ts",

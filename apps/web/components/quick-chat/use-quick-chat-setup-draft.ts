@@ -96,6 +96,13 @@ function readPendingCreation(scope: string): PendingQuickChatCreation | null {
   }
 }
 
+export function ownsHomeCreation(workspaceId: string, userId: string, creationId: string) {
+  return (
+    readPendingCreation(quickChatSetupStorageScope(workspaceId, userId, "home"))?.creationId ===
+    creationId
+  );
+}
+
 function pendingCreationForScope(
   pendingByScope: Record<string, PendingQuickChatCreation | null>,
   scope: string,
@@ -148,6 +155,21 @@ function persistQuickChatSetupDraft(scope: string, draft: QuickChatSetupDraft): 
   const draftId = quickChatSetupDraftId(scope);
   setChatDraftText(draftId, draft.message);
   setChatDraftAttachments(draftId, draft.attachments);
+}
+
+// Only the completed uploads belong to the old mount. A later visit may have edited the draft.
+export function finishHomeUploads(
+  workspaceId: string,
+  userId: string,
+  previous: FileAttachment[],
+  next: FileAttachment[],
+) {
+  const draftId = quickChatSetupDraftId(quickChatSetupStorageScope(workspaceId, userId, "home"));
+  const added = next.filter(
+    (file) => file.attachmentId && !previous.some((old) => old.attachmentId === file.attachmentId),
+  );
+  if (added.length)
+    setChatDraftAttachments(draftId, [...getChatDraftAttachments(draftId), ...added]);
 }
 
 function clearStoredQuickChatSetupDraft(scope: string): void {

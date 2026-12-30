@@ -7,7 +7,7 @@ vi.mock("@/lib/api/domains/attachment-api", () => ({
   deleteAttachment: (...args: unknown[]) => deleteAttachment(...args),
 }));
 
-import { useQuickChatSetupDraft } from "./use-quick-chat-setup-draft";
+import { finishHomeUploads, useQuickChatSetupDraft } from "./use-quick-chat-setup-draft";
 
 const WORKSPACE_ID = "workspace-1";
 const USER_ID = "user-1";
@@ -78,4 +78,32 @@ it("send: restores Home drafts and receipts independently of the launcher, works
   const restored = renderHook(() => useQuickChatSetupDraft(WORKSPACE_ID, USER_ID, "home"));
   expect(restored.result.current.draft.message).toBe("Home draft");
   expect(restored.result.current.pendingCreation).toMatchObject({ creationId, state: "unknown" });
+});
+
+it("appends only late uploads to a newer Home draft for the same workspace and user", () => {
+  const home = () => useQuickChatSetupDraft(WORKSPACE_ID, USER_ID, "home");
+  const file = (id: string) => ({
+    id,
+    attachmentId: id,
+    fileName: id + ".txt",
+    mimeType: "text/plain",
+    size: 12,
+    isImage: false,
+    deliveryMode: "path" as const,
+    uploadStatus: "ready" as const,
+  });
+  const next = renderHook(home);
+  act(() => {
+    next.result.current.update({ message: "Edited message", attachments: [file("newer")] });
+  });
+  next.unmount();
+  finishHomeUploads(WORKSPACE_ID, USER_ID, [file("removed")], [file("removed"), file("late")]);
+  const restored = renderHook(home);
+  expect(restored.result.current.draft.message).toBe("Edited message");
+  expect(restored.result.current.draft.attachments.map((item) => item.attachmentId)).toEqual([
+    "newer",
+    "late",
+  ]);
+  const launcher = renderHook(() => useQuickChatSetupDraft(WORKSPACE_ID, USER_ID));
+  expect(launcher.result.current.draft.attachments).toEqual([]);
 });

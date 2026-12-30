@@ -34,6 +34,27 @@ describe("Home agent selection", () => {
     expect(screen.getByTestId(AGENT_SELECTOR_TEST_ID).textContent).toContain(AGENT_B_ID);
   });
 
+  it("prompts again when the explicit Home profile becomes unavailable", () => {
+    quickChatSetupMockState.agentProfiles = [
+      { id: AGENT_A_ID, enabled: false },
+      { id: AGENT_B_ID },
+    ];
+    render(
+      <QuickChatSetupHarness
+        overrides={{
+          surface: "home",
+          draft: { ...initialDraft, agentProfileId: AGENT_A_ID, agentProfileExplicit: true },
+        }}
+      />,
+    );
+    const editor = screen.getByTestId(DESCRIPTION_TEST_ID) as HTMLTextAreaElement;
+    fireEvent.change(editor, { target: { value: "Keep my text" } });
+    fireEvent.click(screen.getByTestId(SEND_TEST_ID));
+    expect(screen.getByTestId(AGENT_SELECTOR_TEST_ID).textContent).toContain(AGENT_B_ID);
+    expect(editor.value).toBe("Keep my text");
+    expect(props.onStartQuickChat).not.toHaveBeenCalled();
+  });
+
   it("prompts for an agent on Home Send and retains the draft until a profile is selected", () => {
     quickChatSetupMockState.defaultAgentId = "";
     render(<QuickChatSetupHarness overrides={{ surface: "home" }} />);

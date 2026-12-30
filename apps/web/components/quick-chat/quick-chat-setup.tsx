@@ -106,7 +106,7 @@ function useQuickChatSetupProfile(
   const selectedProfileEnabled = isSelectable(selectedProfileId);
   return {
     profiles,
-    selectedProfileId,
+    selectedProfileId: surface === "home" && !selectedProfileEnabled ? "" : selectedProfileId,
     selectedProfileEnabled,
     rememberedProfileInvalid,
   };
