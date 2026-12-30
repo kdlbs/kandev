@@ -438,6 +438,10 @@ function prepareRemovalForRun(
   );
 }
 
+const STOP_REQUEST_TIMEOUT_MS = 15_000;
+/** Outlasts the server's 15s stop budget so its verdict arrives before the timeout. */
+const DELETE_REQUEST_TIMEOUT_MS = 20_000;
+
 function rememberRemovalForRun(
   store: SessionShutdownDeps["store"],
   entry: SessionShutdownEntry,
@@ -476,7 +480,7 @@ export async function runSessionShutdown(
         expected_queue_incarnation_id: entry.incarnationId,
         expected_agent_execution_id: entry.executionId,
       },
-      15000,
+      action === "stop" ? STOP_REQUEST_TIMEOUT_MS : DELETE_REQUEST_TIMEOUT_MS,
     );
   } catch (error) {
     return handleShutdownFailure(deps, entry, feedback, error);

@@ -12,9 +12,9 @@ export function isSessionRestartable(session: TaskSession | undefined): session 
       (session.state === "IDLE" && !!session.agent_execution_id))
   );
 }
-/** Excludes starting and running sessions from the menu's deletion eligibility. */
-export function isSessionDeletable(s: TaskSessionState): boolean {
-  return s !== "RUNNING" && s !== "STARTING";
+/** Identifies states where deletion interrupts an agent that is still working. */
+export function isSessionWorking(s: TaskSessionState | null | undefined): boolean {
+  return s === "RUNNING" || s === "STARTING";
 }
 /** Identifies terminal states eligible for normal same-session Resume. */
 export function isSessionResumable(s: TaskSessionState): boolean {

@@ -68,12 +68,12 @@ test("keeps the close button busy while deleting and retrying a tab", async ({
     details: { kind: "shutdown_unconfirmed", session_id: fixture.deletableId },
   });
   await close.click();
-  await session.alertDialog().getByRole("button", { name: "Delete", exact: true }).click();
+  await testPage.getByTestId("session-delete-confirm").click();
   const toast = testPage.getByTestId("toast-message");
   await expect(toast).toHaveCount(1);
   await expect(close).toBeEnabled();
   await expect(close).toHaveAttribute("aria-busy", "false");
-  await expect(session.alertDialog()).toHaveCount(0);
+  await expect(testPage.getByTestId("session-delete-confirm-popover")).toHaveCount(0);
   await expect(toast.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await waitForFiniteAnimations(toast);
   await testPage.screenshot({ path: test.info().outputPath("desktop-delete-failed.png") });

@@ -4,11 +4,13 @@ import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { InlineConfirmActions } from "@/components/confirmation/inline-confirm-actions";
 import { MobileActionConfirmation } from "@/components/confirmation/mobile-action-confirmation";
+import type { TaskSessionState } from "@/lib/types/http";
 import { SessionDeleteDescription } from "../session-delete-description";
 
 export function MobileSessionDeleteConfirmation({
   open,
   targetKey,
+  sessionState,
   isPrimary,
   isOnlySession,
   targetName,
@@ -19,6 +21,7 @@ export function MobileSessionDeleteConfirmation({
 }: {
   open: boolean;
   targetKey: string;
+  sessionState: TaskSessionState | null | undefined;
   isPrimary: boolean;
   isOnlySession: boolean;
   targetName: string;
@@ -29,7 +32,11 @@ export function MobileSessionDeleteConfirmation({
 }) {
   const { t } = useTranslation();
   const description = (
-    <SessionDeleteDescription isPrimary={isPrimary} isOnlySession={isOnlySession} />
+    <SessionDeleteDescription
+      sessionState={sessionState}
+      isPrimary={isPrimary}
+      isOnlySession={isOnlySession}
+    />
   );
   const actions = {
     testId: "mobile-session-delete-confirmation",

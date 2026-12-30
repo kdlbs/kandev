@@ -32,9 +32,6 @@ func (h *Handlers) sessionShutdownError(
 	case errors.Is(err, orchestrator.ErrSessionTargetChanged):
 		details["kind"] = "changed"
 		return errorResponse(ws.ErrorCodeConflict, "Session changed")
-	case errors.Is(err, orchestrator.ErrSessionDeleteIneligible):
-		details["kind"] = "ineligible"
-		return errorResponse(ws.ErrorCodeConflict, "Session cannot be deleted in its current state")
 	case errors.Is(err, orchestrator.ErrSessionOperationBusy):
 		details["kind"] = "session_busy"
 		return errorResponse(ws.ErrorCodeConflict, "Session operation already in progress")

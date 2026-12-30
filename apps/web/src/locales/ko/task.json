@@ -2522,6 +2522,7 @@
   "movedTasksToWorkflow_other": "작업 {{count}}개를 워크플로로 이동함",
   "movedTasksWorkflowDescription_one": "확인하려면 대상 워크플로로 전환하세요.",
   "movedTasksWorkflowDescription_other": "확인하려면 대상 워크플로로 전환하세요.",
+  "sessionDeleteStopsWorkingAgent": "에이전트가 아직 작업 중입니다. 먼저 중지됩니다.",
   "sessionActionDelete": "세션 삭제 중",
   "sessionActionFailed": "{{action}} 실패",
   "sessionActionProgress": "{{action}} 중...",

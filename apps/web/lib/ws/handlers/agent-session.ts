@@ -420,6 +420,18 @@ function syncEnvFromAgentctlPayload(
   store.getState().reconcileWorkflowSessionFocus?.(taskId);
 }
 
+/** Keeps the session row on the execution reported by an accepted agentctl event. */
+function adoptAgentctlExecution(
+  store: StoreApi<AppState>,
+  payload: TaskSessionAgentctlPayload,
+): void {
+  const executionId = payload.agent_execution_id?.trim();
+  if (!executionId) return;
+  const session = store.getState().taskSessions.items[payload.session_id];
+  if (!session || session.agent_execution_id === executionId) return;
+  store.getState().setTaskSession({ ...session, agent_execution_id: executionId });
+}
+
 /** Builds the partial-session patch applied for an agentctl_ready event.
  *  On sibling materialize we update workspace_path to the task root and keep
  *  the primary's id/path/branch; the initial ready event sets id/path/branch
@@ -941,6 +953,7 @@ export function registerTaskSessionHandlers(store: StoreApi<AppState>): WsHandle
         updatedAt: message.timestamp,
       });
       syncEnvFromAgentctlPayload(store, payload);
+      adoptAgentctlExecution(store, payload);
     },
     "session.agentctl_ready": (message) => {
       const payload = message.payload;
@@ -957,6 +970,7 @@ export function registerTaskSessionHandlers(store: StoreApi<AppState>): WsHandle
         updatedAt: message.timestamp,
       });
       syncEnvFromAgentctlPayload(store, payload);
+      adoptAgentctlExecution(store, payload);
       settleWorkspaceRestorationFromAgentctl(store, payload, "ready");
       handleAgentctlReady(store, payload, sessionBeforeSync);
     },

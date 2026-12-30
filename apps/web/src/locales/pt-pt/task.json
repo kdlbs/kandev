@@ -2480,6 +2480,7 @@
   "movedTasksToWorkflow_other": "{{count}} tarefas movidas para o fluxo de trabalho",
   "movedTasksWorkflowDescription_one": "Mude para o fluxo de trabalho de destino para a ver.",
   "movedTasksWorkflowDescription_other": "Mude para o fluxo de trabalho de destino para as ver.",
+  "sessionDeleteStopsWorkingAgent": "O agente ainda está a trabalhar. Será parado primeiro.",
   "sessionActionDelete": "A eliminar sessão",
   "sessionActionFailed": "Falha ao {{action}}",
   "sessionActionProgress": "A executar: {{action}}...",

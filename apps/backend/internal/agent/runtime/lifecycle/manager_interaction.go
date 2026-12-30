@@ -34,6 +34,9 @@ const (
 	freshSessionModelStateWait      = 2 * time.Second
 	freshSessionModelStatePoll      = 10 * time.Millisecond
 	resetAgentContextRequestTimeout = 10 * time.Second
+	// sessionRemovedAgentStopTimeout leaves room for forced runtime teardown
+	// inside the interactive deletion budget.
+	sessionRemovedAgentStopTimeout = 5 * time.Second
 )
 
 var ErrSessionConfigurationModelChanged = errors.New("session model changed before configuration retry")
@@ -1926,6 +1929,14 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		// available if the agentctl endpoint does not respond.
 		var cancelAgentctlStop context.CancelFunc
 		agentctlStopCtx, cancelAgentctlStop = context.WithTimeout(stopCtx, 5*time.Second)
+		defer cancelAgentctlStop()
+		stopAgentctlForce = false
+	}
+	if reason == StopReasonSessionRemoved {
+		// The agent gets a bounded chance to exit cleanly. The forced runtime
+		// teardown below still runs when agentctl does not respond.
+		var cancelAgentctlStop context.CancelFunc
+		agentctlStopCtx, cancelAgentctlStop = context.WithTimeout(stopCtx, sessionRemovedAgentStopTimeout)
 		defer cancelAgentctlStop()
 		stopAgentctlForce = false
 	}

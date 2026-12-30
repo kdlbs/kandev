@@ -346,20 +346,17 @@ func TestSessionShutdownRefusal(t *testing.T) {
 		models.TaskSessionStateStarting,
 		models.TaskSessionStateRunning,
 	} {
-		t.Run("ineligible "+string(state), func(t *testing.T) {
-			const sessionID = "session-ineligible"
+		t.Run("deletes "+string(state)+" session", func(t *testing.T) {
+			const sessionID = "session-active"
 			manager := &sessionShutdownAgentManager{}
 			handler, _, repo := newSessionShutdownHandlerFixture(t, sessionID, state, manager)
 			response, err := handler.wsDeleteSession(ctx, createTestMessage(t, ws.ActionSessionDelete, map[string]interface{}{
 				"session_id": sessionID,
 			}))
 			require.NoError(t, err)
-			payload := parseError(t, response)
-			require.Equal(t, ws.ErrorCodeConflict, payload.Code)
-			require.Equal(t, "ineligible", payload.Details["kind"])
-			require.Equal(t, 0, manager.calls())
+			requireSuccessPayload(t, response)
 			_, repoErr := repo.GetTaskSession(ctx, sessionID)
-			require.NoError(t, repoErr)
+			require.ErrorIs(t, repoErr, models.ErrTaskSessionNotFound)
 		})
 	}
 
@@ -514,7 +511,8 @@ func TestSessionShutdownIdentityRefusal(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, models.TaskSessionStateWaitingForInput, retained.State)
 
-	deleteResponse, err := handler.wsDeleteSession(ctx, createTestMessage(t, ws.ActionSessionDelete, stalePayload))
+	replacedPayload := sessionShutdownPayload(sessionID, "incarnation-replaced", newExec)
+	deleteResponse, err := handler.wsDeleteSession(ctx, createTestMessage(t, ws.ActionSessionDelete, replacedPayload))
 	require.NoError(t, err)
 	deleteError := parseError(t, deleteResponse)
 	require.Equal(t, ws.ErrorCodeConflict, deleteError.Code)
