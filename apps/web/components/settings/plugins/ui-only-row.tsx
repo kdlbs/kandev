@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type MouseEvent, type RefObject } from "react";
+import { IconDots, IconLoader2 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import {
@@ -10,6 +11,14 @@ import {
   DialogFooter,
 } from "@kandev/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@kandev/ui/dropdown-menu";
+import { Switch } from "@kandev/ui/switch";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import {
   cancelUI,
   refreshUI,
   retireUI,
@@ -17,28 +26,29 @@ import {
   useUIInventory,
   type InstalledUI,
   type Descriptor,
+  type UILoadStatus,
 } from "@/lib/plugins/ui-only";
+import { PluginStatusBadge } from "./plugin-status-badge";
+import { PluginUninstallConfirmation } from "./uninstall-plugin-dialog";
 
-type ReviewChoice = Descriptor | "remove";
+type Choice = Descriptor | "remove";
 type RetireAction = "disable" | "discard" | "remove";
 
-export function UIOnlyRow({ item }: { item: InstalledUI }) {
-  const { t } = useTranslation();
-  const { status } = useUIInventory();
-  const [selection, select] = useState<{ record: InstalledUI; choice: ReviewChoice }>();
+function useUIActions(item: InstalledUI) {
+  const [selection, select] = useState<{ record: InstalledUI; choice: Choice }>();
   const trigger = useRef<HTMLButtonElement>(null);
-  const review = (choice: ReviewChoice, button: HTMLButtonElement) => {
-    trigger.current = button;
-    select({ record: item, choice });
-  };
+  const menu = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const state = status[item.ID];
-  const retire = async (action: RetireAction) => {
+  const request = (choice: Choice, anchor: HTMLButtonElement | null) => {
+    trigger.current = anchor;
+    select({ record: item, choice });
+  };
+  const retire = async (action: RetireAction, record = item) => {
     setBusy(true);
     setError(false);
     try {
-      await retireUI(item, action);
+      await retireUI(record, action);
       if (action === "remove") {
         const heading = document.getElementById("installed-plugins-heading");
         if (heading) {
@@ -52,150 +62,403 @@ export function UIOnlyRow({ item }: { item: InstalledUI }) {
       setBusy(false);
     }
   };
+
+  const refresh = () => {
+    setError(false);
+    void refreshUI();
+  };
+
   const confirm = () => {
     if (!selection) return;
     select(undefined);
-    if (selection.record.Revision !== item.Revision) {
+    if (
+      selection.record.Revision !== item.Revision ||
+      selection.record.Installation !== item.Installation
+    ) {
       setError(true);
       return;
     }
     setError(false);
-    if (selection.choice === "remove") void retire("remove");
-    else void tryUI(selection.record, selection.choice);
+    if (selection.choice === "remove") return retire("remove", selection.record);
+    void tryUI(selection.record, selection.choice);
   };
 
+  return { selection, select, trigger, menu, error, busy, request, retire, refresh, confirm };
+}
+
+export function UIOnlyRow({ item }: { item: InstalledUI }) {
+  const { t } = useTranslation();
+  const { status, blocked } = useUIInventory();
+  const { isFinePointer } = useResponsiveBreakpoint();
+  const action = useUIActions(item);
+  const state = status[item.ID];
+  const version = item.Current ?? item.Pending;
+  const name = version?.DisplayName || item.ID;
+  const retry = failedVersion(item, state);
+  const review = action.selection?.choice;
+
   return (
-    <section className="min-w-0 space-y-2 py-4 text-sm" data-testid={`ui-only-${item.ID}`}>
-      <h3 className="font-medium break-all">{item.ID}</h3>
-      {item.Current && (
-        <p>
-          {t(item.Enabled ? "plugins:uiActive" : "plugins:uiDisabled", {
-            version: item.Current.Version,
-          })}
-        </p>
-      )}
-      {item.Pending && <p>{t("plugins:uiPending", { version: item.Pending.Version })}</p>}
-      <p role="status">
-        {error || item.Repair
-          ? t("plugins:uiRepair")
-          : state &&
-            t(
-              (
-                {
-                  trying: "plugins:uiTrying",
-                  loading: "plugins:uiTrying",
-                  failed: "plugins:uiFailed",
-                  loaded: "plugins:uiLoaded",
-                } as const
-              )[state],
-            )}
-      </p>
-      {item.Installation &&
-        (state === "trying" ? (
-          <Button variant="outline" onClick={() => cancelUI(item.ID)}>
-            {t("plugins:cancel")}
-          </Button>
-        ) : (
-          <UIOnlyActions
-            item={item}
-            busy={busy}
-            failed={state === "failed"}
-            review={review}
-            retire={retire}
-          />
-        ))}
-      <UIReviewDialog
-        id={item.ID}
-        review={selection?.choice}
-        close={() => select(undefined)}
-        confirm={confirm}
-        restoreFocus={() => {
-          if (!trigger.current?.isConnected) return false;
-          trigger.current.focus();
-          return true;
-        }}
+    <section
+      className="group relative grid min-w-0 gap-x-3 gap-y-2 px-3 py-4 transition-colors hover:bg-muted/40 md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:gap-y-1"
+      data-testid={`ui-only-${item.ID}`}
+    >
+      <UIOnlyIdentity item={item} name={name} version={version?.Version} />
+      <UIOnlyMessage
+        item={item}
+        state={state}
+        failed={!!retry}
+        error={action.error}
+        reviewing={!!review && review !== "remove"}
       />
+      <UIOnlyActions
+        item={item}
+        state={state}
+        retry={retry}
+        locked={blocked || action.busy || item.Removing}
+        busy={action.busy}
+        refresh={action.refresh}
+        repair={action.error || !!item.Repair}
+        menu={action.menu}
+        request={action.request}
+        retire={action.retire}
+      />
+      <UIReviewDialog
+        item={item}
+        review={review === "remove" ? undefined : review}
+        close={() => action.select(undefined)}
+        confirm={action.confirm}
+        trigger={action.trigger}
+      />
+      <div className="relative col-span-full empty:hidden">
+        <PluginUninstallConfirmation
+          target={{ id: item.ID, display_name: name }}
+          description={t("plugins:uiRemove", { name })}
+          open={review === "remove"}
+          isFinePointer={isFinePointer}
+          anchorRef={action.menu}
+          onOpenChange={(open) => {
+            if (!open) action.select(undefined);
+          }}
+          onCancel={() => action.select(undefined)}
+          onConfirm={action.confirm}
+        />
+      </div>
     </section>
   );
 }
 
-function UIOnlyActions({
+function failedVersion(item: InstalledUI, state?: UILoadStatus) {
+  if (state?.phase !== "failed") return;
+  return [item.Pending, item.Current, item.Previous].find(
+    (entry) => entry?.Digest === state.digest,
+  );
+}
+
+function pluginStatus(item: InstalledUI) {
+  if (item.Repair) return "error";
+  if (item.Enabled) return "active";
+  return item.Current ? "disabled" : "registered";
+}
+
+function UIOnlyIdentity({
   item,
-  busy,
-  failed,
-  review,
-  retire,
+  name,
+  version,
 }: {
   item: InstalledUI;
-  busy: boolean;
-  failed: boolean;
-  review: (choice: ReviewChoice, button: HTMLButtonElement) => void;
-  retire: (action: RetireAction) => Promise<void>;
+  name: string;
+  version?: string;
 }) {
   const { t } = useTranslation();
-  const { blocked } = useUIInventory();
-  const target = item.Pending ?? (!item.Enabled ? item.Current : undefined);
-  const previous = item.Previous;
-  const canReview = !blocked && !item.Removing;
   return (
-    <div className="flex flex-wrap gap-2">
-      {canReview && target && (
-        <Button disabled={busy} onClick={(event) => review(target, event.currentTarget)}>
-          {t("plugins:uiReview")}
-        </Button>
-      )}
-      {canReview && !item.Pending && previous && (
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={(event) => review(previous, event.currentTarget)}
-        >
-          {t("plugins:uiRollback")}
-        </Button>
-      )}
-      {item.Enabled && !item.Pending && failed && (
-        <Button variant="outline" onClick={() => void refreshUI()}>
-          {t("plugins:retry")}
-        </Button>
-      )}
-      {item.Pending && !item.Removing && (
-        <Button variant="outline" disabled={busy} onClick={() => void retire("discard")}>
-          {t("plugins:uiDiscard")}
-        </Button>
-      )}
-      {item.Enabled && (
-        <Button variant="outline" disabled={busy} onClick={() => void retire("disable")}>
-          {t("plugins:disable")}
-        </Button>
-      )}
-      <Button
-        variant="outline"
-        disabled={busy}
-        onClick={(event) => review("remove", event.currentTarget)}
-      >
-        {t("plugins:uninstall")}
-      </Button>
+    <div className="min-w-0 space-y-1 md:col-start-1 md:row-start-1">
+      <div className="flex min-h-7 min-w-0 items-center gap-2">
+        <h3 className="min-w-0 truncate text-sm font-medium text-foreground" title={name}>
+          {name}
+        </h3>
+        <PluginStatusBadge status={pluginStatus(item)} />
+      </div>
+      <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+        {version && (
+          <>
+            <span className="font-mono">{version}</span>
+            <span aria-hidden>·</span>
+          </>
+        )}
+        <span>{t("plugins:uiOnly")}</span>
+      </div>
     </div>
   );
 }
 
+function errorMessage(
+  t: ReturnType<typeof useTranslation>["t"],
+  item: InstalledUI,
+  state?: UILoadStatus,
+  failed?: boolean,
+  error?: boolean,
+) {
+  if (error || item.Repair) return t("plugins:uiRepair");
+  if (!failed) return;
+  if (item.Enabled && item.Current && state?.digest !== item.Current.Digest) {
+    return t("plugins:uiFailedRetained", {
+      version: state?.version,
+      current: item.Current.Version,
+    });
+  }
+  return t("plugins:uiFailed", { version: state?.version });
+}
+
+function UIOnlyMessage({
+  item,
+  state,
+  failed,
+  error,
+  reviewing,
+}: {
+  item: InstalledUI;
+  state?: UILoadStatus;
+  failed: boolean;
+  error: boolean;
+  reviewing: boolean;
+}) {
+  const { t } = useTranslation();
+  const message = errorMessage(t, item, state, failed, error);
+  if (message) {
+    return (
+      <p
+        role="alert"
+        className="min-w-0 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive wrap-anywhere md:col-span-2"
+      >
+        {message}
+      </p>
+    );
+  }
+  if (state?.phase === "trying" || state?.phase === "loading") {
+    return (
+      <p
+        role="status"
+        className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground md:col-start-1"
+      >
+        <IconLoader2 aria-hidden className="size-3 shrink-0 motion-safe:animate-spin" />
+        {t("plugins:uiTrying", { version: state.version })}
+      </p>
+    );
+  }
+  return (
+    <>
+      {(item.Pending || reviewing) && (
+        <p className="min-w-0 text-xs text-muted-foreground wrap-anywhere md:col-start-1">
+          {item.Current && item.Pending
+            ? t("plugins:uiPendingUpdate", { version: item.Pending.Version })
+            : t("plugins:uiPending")}
+        </p>
+      )}
+      <span role="status" className="sr-only">
+        {state?.phase === "loaded" && t("plugins:uiLoaded")}
+      </span>
+    </>
+  );
+}
+
+type ActionProps = {
+  item: InstalledUI;
+  state?: UILoadStatus;
+  retry?: Descriptor;
+  locked: boolean;
+  busy: boolean;
+  refresh: () => void;
+  repair: boolean;
+  menu: RefObject<HTMLButtonElement | null>;
+  request: (choice: Choice, anchor: HTMLButtonElement | null) => void;
+  retire: (action: RetireAction) => Promise<void>;
+};
+
+function actionLabel(item: InstalledUI, trying: boolean, locked: boolean, canTryAgain: boolean) {
+  if (trying) return "plugins:cancel";
+  if (locked) return;
+  if (canTryAgain) return "plugins:retry";
+  if (item.Pending) return item.Current ? "plugins:uiReviewUpdate" : "plugins:uiReview";
+}
+
+function reviewTarget(item: InstalledUI, retry?: Descriptor) {
+  const target = item.Pending ?? (!item.Enabled ? item.Current : undefined);
+  if (!retry) return target;
+  if (target?.Digest === retry.Digest || item.Previous?.Digest === retry.Digest) return retry;
+}
+
+function UIOnlyActions({
+  item,
+  state,
+  retry,
+  locked,
+  busy,
+  refresh,
+  repair,
+  menu,
+  request,
+  retire,
+}: ActionProps) {
+  const { t } = useTranslation();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const target = item.Pending ?? (!item.Enabled ? item.Current : undefined);
+  const previous = !item.Pending ? item.Previous : undefined;
+  const trying = state?.phase === "trying";
+  const label = actionLabel(item, trying, locked, repair || !!retry);
+  const clickReview = (event: MouseEvent<HTMLButtonElement>) => {
+    if (trying) {
+      cancelUI(item.ID);
+      return;
+    }
+    const choice = reviewTarget(item, retry);
+    if (choice && (!repair || retry)) request(choice, event.currentTarget);
+    else refresh();
+  };
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 md:col-start-2 md:row-start-1">
+      {label && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-auto min-h-7 min-w-0 whitespace-normal"
+          onClick={clickReview}
+        >
+          {t(label)}
+        </Button>
+      )}
+      {item.Installation && (
+        <div className="ml-auto flex shrink-0 items-center gap-4">
+          <Switch
+            ref={toggle}
+            checked={item.Enabled}
+            disabled={locked || trying || (!item.Enabled && !target)}
+            aria-label={t("plugins:uiEnabled", {
+              name: (item.Current ?? item.Pending)?.DisplayName || item.ID,
+            })}
+            onCheckedChange={(enabled) => {
+              if (enabled && target) request(target, toggle.current);
+              else if (!enabled) void retire("disable");
+            }}
+            className="after:-inset-x-2 after:-inset-y-3.5 md:after:-inset-y-2"
+          />
+          <UIOnlyMenu
+            item={item}
+            previous={previous}
+            locked={locked || trying}
+            trying={trying}
+            busy={busy}
+            menu={menu}
+            request={request}
+            retire={retire}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UIOnlyMenu({
+  item,
+  previous,
+  locked,
+  trying,
+  busy,
+  menu,
+  request,
+  retire,
+}: Pick<ActionProps, "item" | "busy" | "menu" | "request" | "retire"> & {
+  previous?: Descriptor;
+  locked: boolean;
+  trying: boolean;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const nextChoice = useRef<Choice | "discard" | null>(null);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={menu}
+          disabled={busy}
+          variant="ghost"
+          size="icon"
+          aria-label={t("plugins:uiMore")}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <IconDots aria-hidden className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="w-max max-w-[calc(100vw-2rem)]"
+        onCloseAutoFocus={(event) => {
+          const choice = nextChoice.current;
+          nextChoice.current = null;
+          if (!choice || !menu.current?.isConnected) return;
+          event.preventDefault();
+          menu.current.focus({ preventScroll: true });
+          if (choice === "discard") void retire("discard");
+          else request(choice, menu.current);
+        }}
+      >
+        {!locked && previous && (
+          <DropdownMenuItem
+            onSelect={() => {
+              nextChoice.current = previous;
+            }}
+          >
+            {t("plugins:uiRollback", { version: previous.Version })}
+          </DropdownMenuItem>
+        )}
+        {item.Pending && !item.Removing && !trying && (
+          <DropdownMenuItem
+            onSelect={() => {
+              nextChoice.current = "discard";
+            }}
+          >
+            {t("plugins:uiDiscard")}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          variant="destructive"
+          onSelect={() => {
+            nextChoice.current = "remove";
+          }}
+        >
+          {t("plugins:uninstall")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function reviewTitle(item: InstalledUI, review: Descriptor) {
+  if (review.Digest === item.Previous?.Digest && !item.Pending) return "plugins:uiGoBackTitle";
+  if (item.Current && review.Digest !== item.Current.Digest) return "plugins:uiUpdateTitle";
+  return "plugins:uiRunTitle";
+}
+
 function UIReviewDialog({
-  id,
+  item,
   review,
   close,
   confirm,
-  restoreFocus,
+  trigger,
 }: {
-  id: string;
-  review?: ReviewChoice;
+  item: InstalledUI;
+  review?: Descriptor;
   close: () => void;
   confirm: () => void;
-  restoreFocus: () => boolean;
+  trigger: RefObject<HTMLButtonElement | null>;
 }) {
   const { t } = useTranslation();
+  if (!review) return null;
+  const title = reviewTitle(item, review);
   return (
     <Dialog
-      open={!!review}
+      open
       onOpenChange={(open) => {
         if (!open) close();
       }}
@@ -203,34 +466,33 @@ function UIReviewDialog({
       <DialogContent
         className="max-h-[90dvh] overflow-y-auto"
         onCloseAutoFocus={(event) => {
-          if (restoreFocus()) event.preventDefault();
+          if (trigger.current?.isConnected) {
+            trigger.current.focus();
+            event.preventDefault();
+          }
         }}
       >
         <DialogHeader>
-          <DialogTitle className="break-all">
-            {id} {review && review !== "remove" && review.Version}
+          <DialogTitle className="wrap-anywhere">
+            {t(title, { name: review.DisplayName || item.ID, version: review.Version })}
           </DialogTitle>
-          <DialogDescription>
-            {t(review === "remove" ? "plugins:uiRemove" : "plugins:uiWarning")}
-          </DialogDescription>
+          <DialogDescription>{t("plugins:uiWarning")}</DialogDescription>
         </DialogHeader>
-        {review && review !== "remove" && (
-          <div className="min-w-0 space-y-2 text-sm">
-            <p className="break-all">
-              {t("plugins:source")} {review.Source}
-            </p>
-            <code className="block break-all">
-              {t("plugins:uiDigest", { digest: review.Digest })}
+        <dl className="grid min-w-0 gap-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)]">
+          <dt className="font-medium">{t("plugins:source")}</dt>
+          <dd className="text-muted-foreground wrap-anywhere">{review.Source}</dd>
+          <dt className="font-medium">{t("plugins:uiDigest")}</dt>
+          <dd>
+            <code className="font-mono text-xs break-all text-muted-foreground">
+              {review.Digest}
             </code>
-          </div>
-        )}
+          </dd>
+        </dl>
         <DialogFooter>
           <Button variant="outline" onClick={close}>
             {t("plugins:cancel")}
           </Button>
-          <Button variant={review === "remove" ? "destructive" : "default"} onClick={confirm}>
-            {t(review === "remove" ? "plugins:uninstall" : "plugins:uiTrust")}
-          </Button>
+          <Button onClick={confirm}>{t("plugins:uiTrust")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

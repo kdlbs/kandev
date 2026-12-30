@@ -43,6 +43,10 @@ Browser code, domain persistence changes and global changes to binary retention.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/plugins/ui_only_host_e2e.go",
+    "apps/backend/internal/plugins/ui_only_host_release.go",
+    "apps/backend/Makefile",
+    "apps/web/e2e/helpers/plugin-fixture.ts",
     "apps/backend/cmd/plugin-pack/pack.go",
     "apps/backend/cmd/plugin-pack/pack_test.go",
     "apps/backend/cmd/plugin-package-verify/main.go",
@@ -126,10 +130,10 @@ Browser code, domain persistence changes and global changes to binary retention.
       "ac": [
         "AC-PLUGINS-UI-ONLY-002.3"
       ],
-      "setup": "Seed populated plugin state for two users, ordinary tasks, historic legacy records, pending and current versions.",
+      "setup": "Seed populated plugin state for two users, ordinary tasks, and pending and current versions. Install and update the deterministic managed fixture alongside it.",
       "action": "Restart twice, corrupt entry, remove files, use marker, disable, retry partial uninstall and reinstall. Open the same disposable plugin root with the pinned old reader then return with an ID collision.",
       "expected": "Only eligible code is served. Old reader cannot see UI-only records. Collision quarantines, cleanup retries safely and unrelated state survives.",
-      "check": "TestUIOnlyRecovery in service_ui_only_test.go and TestUIOnlyBoot in backendapp/plugins_test.go. Compare boot lists, file hashes, UUID, row snapshots and runtime counts. Use an isolated prior host for the downgrade control.",
+      "check": "TestUIOnlyRecovery in service_ui_only_test.go and TestUIOnlyBoot in backendapp/plugins_test.go. Compare boot lists, file hashes, UUID, row snapshots and runtime counts. Use the pinned prior host with its own database for the plugin-root control.",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"

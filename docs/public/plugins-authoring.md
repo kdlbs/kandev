@@ -215,7 +215,7 @@ version supplied by the test harness. No production minimum is assigned.
 Use `window.registerKandevPlugin(id, { initialize }, import.meta.url)`.
 The module URL ties registration to the import that is under review.
 
-Installation stages the archive. Before selecting **Trust and try**, check
+Installation stages the archive. Before selecting **Trust and run**, check
 the source, version and full SHA-256 digest in Settings > Plugins. The script
 runs in the page and can access every signed-in user's session. A matching
 digest checks integrity but cannot establish who published the code. Review

@@ -28,13 +28,15 @@ var errUIConflict = errors.New("UI-only installation unavailable or changed")
 var uiID = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 
 type uiLifecycle struct {
-	floor   string
-	blocked bool
-	trials  sync.Map
-	denied  sync.Map
+	floor           string
+	testHostVersion string
+	blocked         bool
+	trials          sync.Map
+	denied          sync.Map
 }
 
 type uiDescriptor struct {
+	DisplayName                                                                     string `json:"DisplayName,omitempty"`
 	ID, Kind, Version, Source, Digest, ManifestHash, EntryHash, Minimum, ApprovedBy string
 	ApprovedAt                                                                      time.Time
 }
@@ -88,8 +90,15 @@ func (s *Service) uiCollision(id string) bool {
 	return !errors.Is(err, store.ErrNotFound)
 }
 
+func (s *Service) uiHostVersion() string {
+	if s.uiOnly.testHostVersion != "" {
+		return s.uiOnly.testHostVersion
+	}
+	return s.KandevVersion()
+}
+
 func (s *Service) stageUI(root *os.Root, policy pkgtar.UIOnlyPolicy, data []byte, attempt, source string) (string, *manifest.Manifest, *uiDescriptor, error) {
-	staged, err := policy.Extract(bytes.NewReader(data), filepath.Join(s.pluginsDir, attempt), s.KandevVersion())
+	staged, err := policy.Extract(bytes.NewReader(data), filepath.Join(s.pluginsDir, attempt), s.uiHostVersion())
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -104,7 +113,7 @@ func (s *Service) stageUI(root *os.Root, policy pkgtar.UIOnlyPolicy, data []byte
 		return "", nil, nil, err
 	}
 	d := &uiDescriptor{
-		ID: m.ID, Kind: m.PackageKind, Version: m.Version, Minimum: m.MinKandevVersion,
+		ID: m.ID, Kind: m.PackageKind, Version: m.Version, Minimum: m.MinKandevVersion, DisplayName: m.DisplayName,
 		Source: source, Digest: uiHash(data), ManifestHash: uiHash(raw), EntryHash: uiHash(entry),
 	}
 	return temp, m, d, nil

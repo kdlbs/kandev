@@ -388,8 +388,8 @@ describe("globalSetup", () => {
   });
 
   it.each([
-    ["", "build-dev"],
-    ["1", "build"],
+    ["", "build-e2e-dev"],
+    ["1", "build-e2e-dev"],
   ])("recommends the correct rebuild for KANDEV_E2E_CONTAINERS=%s (%s)", (containers, target) => {
     vi.stubEnv("KANDEV_E2E_BIN", undefined);
     vi.stubEnv("KANDEV_E2E_CONTAINERS", containers);

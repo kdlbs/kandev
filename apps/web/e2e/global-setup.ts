@@ -51,7 +51,7 @@ function ssoFixtureArtifacts(fixtureTargets: Set<string>): BackendArtifact[] {
 
 export function runGlobalSetup(options: GlobalSetupOptions = {}): void {
   const containerRun = isContainerRun(process.env);
-  const runtimeTarget = containerRun ? "build" : "build-dev";
+  const runtimeTarget = "build-e2e-dev";
   const customKandevBin = process.env.KANDEV_E2E_BIN;
   const kandevBin = customKandevBin ?? path.join(BACKEND_DIR, "bin", "kandev");
   const playwrightArgs = process.argv[2] === "test" ? process.argv.slice(3) : process.argv.slice(2);

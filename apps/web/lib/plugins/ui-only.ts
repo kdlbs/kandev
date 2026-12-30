@@ -8,7 +8,7 @@ import {
   type PluginHostFactory,
 } from "./host";
 
-export type Descriptor = { Version: string; Digest: string; Source: string };
+export type Descriptor = { Version: string; Digest: string; Source: string; DisplayName?: string };
 type Selection = { ID: string; Installation: string; Revision: number };
 type Active = Selection & Pick<Descriptor, "Version" | "Digest">;
 export type InstalledUI = Selection & {
@@ -22,8 +22,9 @@ export type InstalledUI = Selection & {
   Outcome: string;
 };
 type Inventory<T> = { Schema: number; Items: T[]; Blocked: boolean };
-type Status = "trying" | "failed" | "loaded" | "loading";
-type Snapshot = { items: InstalledUI[]; blocked: boolean; status: Record<string, Status> };
+type Phase = "trying" | "failed" | "loaded" | "loading";
+export type UILoadStatus = { phase: Phase; version?: string; digest?: string };
+type Snapshot = { items: InstalledUI[]; blocked: boolean; status: Record<string, UILoadStatus> };
 const empty: Snapshot = { items: [], blocked: false, status: {} };
 const listeners = new Set<() => void>();
 let snapshot = empty;
@@ -88,9 +89,9 @@ const loading = new Map<string, ActiveLoad>();
 let owner: PluginHostFactory | undefined;
 let canManage = false;
 let request = 0;
-function status(id: string, value?: Status) {
+function status(id: string, phase?: Phase, entry?: Pick<Descriptor, "Version" | "Digest">) {
   const state = { ...snapshot.status };
-  if (value) state[id] = value;
+  if (phase) state[id] = { phase, version: entry?.Version, digest: entry?.Digest };
   else delete state[id];
   publish({ ...snapshot, status: state });
 }
@@ -134,7 +135,7 @@ async function activate(a: Active, factory: PluginHostFactory) {
   if (trials.has(id) || loaded.get(id) === key(a) || loading.has(id)) return;
   const load: ActiveLoad = { entry: a, abort: new AbortController() };
   loading.set(id, load);
-  status(id, "loading");
+  status(id, "loading", a);
   const current = () => owner === factory && loading.get(id) === load && !trials.has(id);
   try {
     const response = await fetchResponse(
@@ -151,7 +152,7 @@ async function activate(a: Active, factory: PluginHostFactory) {
       status(id, "loaded");
     }
   } catch {
-    if (current()) status(id, "failed");
+    if (current()) status(id, "failed", a);
   } finally {
     if (loading.get(id) === load) loading.delete(id);
   }
@@ -278,7 +279,7 @@ export async function tryUI(r: InstalledUI, d: Descriptor) {
   trials.set(id, trial);
   const current = () =>
     owner === factory && !trial.abort.signal.aborted && trials.get(id) === trial;
-  status(id, "trying");
+  status(id, "trying", d);
   try {
     const q = command(r, d);
     const { Handle } = await post<{ Handle: string }>(
@@ -314,7 +315,7 @@ export async function tryUI(r: InstalledUI, d: Descriptor) {
     }
   } catch {
     trial.cancel?.();
-    if (current()) status(id, "failed");
+    if (current()) status(id, "failed", d);
   } finally {
     if (trials.get(id) === trial) {
       trials.delete(id);

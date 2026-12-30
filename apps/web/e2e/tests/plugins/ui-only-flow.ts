@@ -13,17 +13,14 @@ import { type BackendContext } from "../../fixtures/backend";
 import { test } from "../../fixtures/test-base";
 import { login, setupAdmin } from "../../helpers/auth";
 
-const legacy = "kandev-plugin-changes-by-concern";
-const hashes = [
-  "a3ba1ea4e459701041fbbc12df11e2c0672d6e6e3f7adffa21f307385db1633d",
-  "1a5a157cfeecd71c348098d8cd8ab44082468d95fd7e143c149af7d8de4f2afe",
-];
-const root = process.env.KANDEV_UI_ONLY_FIXTURES;
+import pseudoPlugins from "../../../src/locales/pseudo/plugins.json";
+import { PLUGIN_ID, managedFixtureArchive } from "../../helpers/plugin-fixture";
+
 const sha = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 function archive(
   info: TestInfo,
   version: string,
-  { broken = false, id = "outline", longFilename = false } = {},
+  { broken = false, id = "outline", longFilename = false, displayName = "Outline" } = {},
 ) {
   const name = id === "outline" ? version : id + "-" + version;
   const dir = info.outputPath(name);
@@ -33,7 +30,7 @@ function archive(
 api_version: 2
 id: ${id}
 version: ${version}
-display_name: Outline
+display_name: ${JSON.stringify(displayName)}
 min_kandev_version: 9.0.0
 ui:
   bundle: /ui/index.js
@@ -89,30 +86,51 @@ async function upload(page: Page, file: string) {
   const submit = page.getByTestId("install-plugin-upload-submit");
   await expect(submit).toBeEnabled();
   await expect(submit).toBeInViewport({ ratio: 1 });
+  if (path.basename(file).length > 100) await capture(page, test.info(), "long-upload");
   await submit.click();
   await expect(page.getByTestId("install-plugin-dialog")).toBeHidden({ timeout: 30000 });
 }
 function button(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true });
 }
-async function review(page: Page, label = "Review version", id = "outline") {
-  await page.getByTestId(`ui-only-${id}`).getByRole("button", { name: label, exact: true }).click();
-  await button(page, "Trust and try").click();
+function pluginRow(page: Page, id = "outline") {
+  return page.getByTestId(`ui-only-${id}`);
+}
+async function review(page: Page, id = "outline") {
+  await pluginRow(page, id)
+    .getByRole("button", { name: /^Review(?: update)?$/ })
+    .click();
+  await button(page, "Trust and run").click();
+}
+async function pluginMenu(page: Page, action: string, id = "outline") {
+  await pluginRow(page, id).getByRole("button", { name: "More plugin actions" }).click();
+  if (action.startsWith("Go back to")) await capture(page, test.info(), "menu");
+  await page.getByRole("menuitem", { name: action, exact: true }).click({ timeout: 10_000 });
+}
+async function uninstallUI(page: Page, id = "outline", info?: TestInfo) {
+  await pluginMenu(page, "Uninstall", id);
+  const confirm = page.getByTestId("plugin-uninstall-confirm");
+  await expect(confirm).toBeVisible();
+  if (info) await capture(page, info, "remove-confirm");
+  await confirm.click();
+  await expect(pluginRow(page, id)).toHaveCount(0);
 }
 async function open(page: Page, backend: BackendContext) {
-  await page.addInitScript((port) => {
-    window.__KANDEV_API_PORT = String(port);
-    localStorage.setItem("kandev.onboarding.completed", "true");
-  }, backend.port);
+  await page.addInitScript(
+    ({ port, theme }) => {
+      window.__KANDEV_API_PORT = String(port);
+      localStorage.setItem("kandev.onboarding.completed", "true");
+      if (theme) localStorage.setItem("theme", theme);
+    },
+    { port: backend.port, theme: process.env.KANDEV_CAPTURE_SCHEME },
+  );
   await page.goto(backend.frontendUrl + "/settings/plugins");
 }
 async function capture(page: Page, info: TestInfo, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ animations: "disabled", path: info.outputPath(name + ".png") });
 }
-async function binary(page: Page, backend: BackendContext, n: number) {
-  const file = path.join(root!, legacy + "-0.1." + n + ".tar.gz");
-  expect(sha(readFileSync(file))).toBe(hashes[n]);
+async function binary(page: Page, backend: BackendContext, file: string, version: string) {
   const res = await page.request.post(backend.baseUrl + "/api/plugins/install", {
     multipart: {
       package: {
@@ -124,7 +142,7 @@ async function binary(page: Page, backend: BackendContext, n: number) {
   });
   expect(res.status(), await res.text()).toBe(201);
   const { plugin } = await res.json();
-  expect(plugin.status).toBe("active");
+  expect(plugin).toMatchObject({ id: PLUGIN_ID, status: "active", version });
   return plugin.installation_id;
 }
 async function setupAccess(
@@ -240,30 +258,44 @@ async function releaseModule(page: Page, attempt: number) {
   await page.evaluate((n) => document.dispatchEvent(new Event("release-module-" + n)), attempt);
 }
 
+async function captureLongReview(page: Page, info: TestInfo) {
+  const id = "long-outline";
+  const displayName = "Outline " + "long".repeat(26);
+  await upload(page, archive(info, "1.0.0", { id, displayName, longFilename: true }));
+  const row = pluginRow(page, id);
+  await expect(row.getByRole("heading")).toHaveAttribute("title", displayName);
+  await row.getByRole("button", { name: "Review", exact: true }).click();
+  await capture(page, info, "long-review");
+  await page.keyboard.press("Escape");
+  await uninstallUI(page, id);
+}
+
 async function cancelAndRetryImport(page: Page, info: TestInfo) {
   const html = page.locator("html");
   const row = page.getByTestId("ui-only-outline");
   await page.evaluate(() => (document.documentElement.dataset.suspendModule = "outline"));
+  const before = await row.boundingBox();
   await review(page);
+  await expect(row.getByText("Trying 1.0.0...")).toBeVisible();
+  const trying = await row.boundingBox();
+  expect(trying?.height).toBe(before?.height);
   await expect(html).toHaveAttribute("data-module-attempts", "1");
   await capture(page, info, "loading");
   await row.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(row.getByRole("button", { name: "Review version" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Review", exact: true })).toBeVisible();
   await review(page);
   await expect(html).toHaveAttribute("data-module-attempts", "2");
   await releaseModule(page, 1);
   await expect(html).toHaveAttribute("data-module-settled", "1");
   await upload(page, archive(info, "1.0.0", { id: "aside" }));
-  await review(page, "Review version", "aside");
+  await review(page, "aside");
   await expect(html).toHaveAttribute("data-aside", "1.0.0");
   await expect(html).not.toHaveAttribute("data-outline", "1.0.0");
   await page.evaluate(() => delete document.documentElement.dataset.suspendModule);
   await releaseModule(page, 2);
   await expect(html).toHaveAttribute("data-module-published", "2");
   await expect(row).toContainText("Loaded in this tab");
-  await page.getByTestId("ui-only-aside").getByRole("button", { name: "Uninstall" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Uninstall" }).click();
-  await expect(page.getByTestId("ui-only-aside")).toHaveCount(0);
+  await uninstallUI(page, "aside");
 }
 
 async function competingPromotion(page: Page, other: Page, info: TestInfo) {
@@ -323,10 +355,6 @@ async function reconnectControl(page: Page) {
 
 export function uiOnlyFlow(width: number, height: number) {
   test.describe("UI-only " + width, () => {
-    test.skip(
-      !root || !process.env.KANDEV_E2E_BIN,
-      "Requires the injected UI-only test host and pinned legacy archives",
-    );
     test.use({ viewport: { width, height }, hasTouch: width < 1000 });
     test("installed", async ({ page, backend, apiClient, seedData }, info) => {
       const task = await apiClient.createTask(seedData.workspaceId, "UI trial continuity", {
@@ -350,41 +378,85 @@ export function uiOnlyFlow(width: number, height: number) {
       expect(initial.some(([id]) => id === session_id)).toBe(true);
       test.setTimeout(180000);
       await open(page, backend);
-      const iid = await binary(page, backend, 0);
+      const empty = page.getByText("No plugins yet", { exact: false });
+      await expect(empty.or(page.getByTestId(/^plugin-row-/)).first()).toBeVisible();
+      if (await empty.isVisible()) await capture(page, info, "empty");
+      const managed = info.outputPath("managed");
+      const iid = await binary(page, backend, managedFixtureArchive(managed, "0.1.0"), "0.1.0");
+      expect(iid).toBeTruthy();
       const file = archive(info, "1.0.0");
       await upload(page, file);
       const row = page.getByTestId("ui-only-outline");
-      await expect(row).toContainText("Pending review");
-      await button(page, "Review version").click();
+      await expect(row.getByRole("heading", { name: "Outline", exact: true })).toBeVisible();
+      await expect(row).toContainText("Waiting for your review.");
+      await expect(row).toContainText("UI only");
+      const controls = await Promise.all([
+        row.getByRole("button", { name: "Review", exact: true }).boundingBox(),
+        row.getByRole("switch").boundingBox(),
+        row.getByRole("button", { name: "More plugin actions" }).boundingBox(),
+      ]);
+      const centers = controls.map((bounds) => bounds!.y + bounds!.height / 2);
+      expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(2);
+      await capture(page, info, "pending");
+      await button(page, "Review").click();
       await expect(page.getByRole("dialog")).toContainText(sha(readFileSync(file)));
+      await expect(page.getByRole("dialog")).toContainText("Run Outline 1.0.0?");
       await capture(page, info, "review");
       await page.keyboard.press("Escape");
-      await expect(button(page, "Review version")).toBeFocused();
+      await expect(button(page, "Review")).toBeFocused();
       await expect(page.locator("html")).not.toHaveAttribute("data-outline", "1.0.0");
+      await captureLongReview(page, info);
       await cancelAndRetryImport(page, info);
       const other = await page.context().newPage();
       await open(other, backend);
       await expect(other.locator("html")).toHaveAttribute("data-outline", "1.0.0");
       await upload(page, archive(info, "2.0.0", { broken: true }));
-      await review(page);
-      await expect(row).toContainText("could not load");
+      await expect(row).toContainText("Update 2.0.0 is ready to review.");
+      await capture(page, info, "review-update-ready");
+      await row.getByRole("button", { name: "Review update" }).click();
+      await expect(page.getByRole("dialog")).toContainText("Update Outline to 2.0.0?");
+      await capture(page, info, "review-update-dialog");
+      await button(page, "Trust and run").click();
+      await expect(row.getByRole("alert")).toContainText(
+        "Version 2.0.0 didn't load. You're still on 1.0.0.",
+      );
+      await expect(row.getByRole("button", { name: "Try again" })).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-outline", "1.0.0");
       await capture(page, info, "failure");
-      await button(page, "Discard update").click();
-      await expect(row).not.toContainText("Pending review");
+      await pluginMenu(page, "Discard update");
+      await expect(row).not.toContainText("Update 2.0.0 is ready to review.");
       await competingPromotion(page, other, info);
-      expect(await binary(page, backend, 1)).toBe(iid);
+      expect(await binary(page, backend, managedFixtureArchive(managed, "0.1.1"), "0.1.1")).toBe(
+        iid,
+      );
       expect(await sessions()).toEqual(initial);
       await backend.restart();
       await page.reload();
+      const managedURL = backend.baseUrl + "/api/plugins/" + PLUGIN_ID;
+      const managedResponse = await page.request.get(managedURL);
+      expect(managedResponse.ok()).toBeTruthy();
+      expect(await managedResponse.json()).toMatchObject({
+        installation_id: iid,
+        version: "0.1.1",
+        status: "active",
+      });
       await expect(row).toContainText("Loaded in this tab");
-      await review(page, "Review rollback");
-      await expect(row).toContainText("Active version 1.0.0");
+      await pluginMenu(page, "Go back to 1.0.0");
+      await expect(page.getByRole("dialog")).toContainText("Go back to Outline 1.0.0?");
+      await capture(page, info, "rollback-dialog");
+      await button(page, "Trust and run").click();
+      await expect(page.locator("html")).toHaveAttribute("data-outline", "1.0.0");
       await capture(page, info, "restored");
-      await row.getByRole("button", { name: "Disable", exact: true }).click();
-      await expect(row).toContainText("Disabled version");
+      const toggle = row.getByRole("switch", { name: "Enable Outline" });
+      await expect(toggle).toBeChecked();
+      await toggle.click();
+      await expect(toggle).not.toBeChecked();
+      await expect(row).toContainText("Disabled");
       await capture(page, info, "disabled");
-      await review(page);
+      await toggle.click();
+      await expect(row.getByRole("switch", { includeHidden: true })).not.toBeChecked();
+      await button(page, "Trust and run").click();
+      await expect(toggle).toBeChecked();
       await expect(row).toContainText("Loaded in this tab");
       const marker = path.join(backend.tmpDir, ".kandev/plugins/.ui-only/DISABLED");
       writeFileSync(marker, "");
@@ -393,16 +465,16 @@ export function uiOnlyFlow(width: number, height: number) {
         await page.reload();
         await expect(page.getByText("Startup recovery is blocking browser plugins.")).toBeVisible();
         await expect(page.locator("html")).not.toHaveAttribute("data-outline", "1.0.0");
-        await row.getByRole("button", { name: "Uninstall" }).click();
-        await page.getByRole("dialog").getByRole("button", { name: "Uninstall" }).click();
-        await expect(row).toHaveCount(0);
+        await capture(page, info, "startup-recovery");
+        await uninstallUI(page, "outline", info);
       } finally {
         rmSync(marker, { force: true });
       }
-      const url = backend.baseUrl + "/api/plugins/" + legacy;
+      const url = managedURL;
       for (const action of ["disable", "enable"])
         expect((await page.request.post(url + "/" + action)).ok()).toBeTruthy();
       expect((await page.request.delete(url)).ok()).toBeTruthy();
+      expect((await page.request.get(url)).status()).toBe(404);
       await backend.restart();
       expect((await apiClient.getTask(task.id)).id).toBe(task.id);
       expect(await sessions()).toEqual(initial);
@@ -473,15 +545,10 @@ export function uiOnlyFlow(width: number, height: number) {
           (await (await member.request.get(access.settings)).json()).settings.chat_submit_key,
         ).toBe("enter");
 
-        await page.getByTestId("ui-only-outline").getByRole("button", { name: "Disable" }).click();
+        await pluginRow(page).getByRole("switch", { name: "Enable Outline" }).click();
         await expect(first.locator("html")).not.toHaveAttribute("data-outline", "2.0.0");
         await capture(first, info, "revoked");
-        await page
-          .getByTestId("ui-only-outline")
-          .getByRole("button", { name: "Uninstall" })
-          .click();
-        await page.getByRole("dialog").getByRole("button", { name: "Uninstall" }).click();
-        await expect(page.getByTestId("ui-only-outline")).toHaveCount(0);
+        await uninstallUI(page);
       } finally {
         await bob.close();
         await eve.close();
@@ -490,5 +557,39 @@ export function uiOnlyFlow(width: number, height: number) {
         await backend.restart();
       }
     });
+    if (width === 390) {
+      test("pseudo locale keeps the review controls and digest in view", async ({
+        page,
+        backend,
+      }, info) => {
+        await page.context().addCookies([
+          {
+            name: "kandev_locale",
+            value: "pseudo",
+            url: backend.frontendUrl,
+            sameSite: "Lax",
+          },
+        ]);
+        await open(page, backend);
+        await expect(page.locator("html")).toHaveAttribute("lang", "pseudo");
+        const file = archive(info, "1.0.0");
+        await upload(page, file);
+        const row = pluginRow(page);
+        await expect(row.getByText(pseudoPlugins.uiPending)).toBeVisible();
+        const action = row.getByRole("button", { name: pseudoPlugins.uiReview, exact: true });
+        await expect(action).toBeInViewport({ ratio: 1 });
+        await capture(page, info, "pseudo-row");
+        await action.click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toContainText(pseudoPlugins.uiWarning);
+        await expect(dialog).toContainText(sha(readFileSync(file)));
+        await capture(page, info, "pseudo-review");
+        await page.keyboard.press("Escape");
+        await row.getByRole("button", { name: pseudoPlugins.uiMore }).click();
+        await page.getByRole("menuitem", { name: pseudoPlugins.uninstall, exact: true }).click();
+        await page.getByTestId("plugin-uninstall-confirm").click();
+        await expect(row).toHaveCount(0);
+      });
+    }
   });
 }

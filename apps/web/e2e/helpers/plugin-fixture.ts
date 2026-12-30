@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { type Page, expect } from "@playwright/test";
 import type { ApiClient } from "./api-client";
@@ -7,6 +10,44 @@ export const PACKAGE_PATH = path.resolve(
   __dirname,
   "../../../backend/.build/kandev-plugin-e2e-1.0.0.tar.gz",
 );
+
+export function managedFixtureArchive(outputDir: string, version: "0.1.0" | "0.1.1"): string {
+  const stage = path.join(outputDir, version);
+  const output = path.join(outputDir, `${PLUGIN_ID}-${version}.tar.gz`);
+  mkdirSync(stage, { recursive: true });
+  execFileSync("tar", ["-xzf", PACKAGE_PATH, "-C", stage]);
+  const manifest = path.join(stage, "manifest.yaml");
+  const original = readFileSync(manifest, "utf8");
+  const updated = original.replace(/^version: .+$/m, `version: "${version}"`);
+  if (updated === original) throw new Error("Missing fixture manifest version");
+  writeFileSync(manifest, updated);
+  const files = readdirSync(stage, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name !== "checksums.txt")
+    .map((entry) => path.relative(stage, path.join(entry.parentPath, entry.name)))
+    .sort();
+  const checksums = files.map((name) => {
+    const digest = createHash("sha256")
+      .update(readFileSync(path.join(stage, name)))
+      .digest("hex");
+    return `${digest}  ${name}\n`;
+  });
+  writeFileSync(path.join(stage, "checksums.txt"), checksums.join(""));
+  execFileSync(
+    "tar",
+    [
+      "--mtime=@0",
+      "--owner=0",
+      "--group=0",
+      "--numeric-owner",
+      "-czf",
+      output,
+      ...files,
+      "checksums.txt",
+    ],
+    { cwd: stage },
+  );
+  return output;
+}
 
 export async function uninstallFixturePlugin(apiClient: ApiClient): Promise<void> {
   await apiClient.rawRequest("DELETE", `/api/plugins/${PLUGIN_ID}`).catch(() => undefined);

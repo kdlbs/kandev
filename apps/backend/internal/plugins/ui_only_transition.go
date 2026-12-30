@@ -28,10 +28,10 @@ type uiTrial struct {
 
 func (s *Service) parseUIManifest(raw []byte, d *uiDescriptor) (*manifest.Manifest, error) {
 	m, err := manifest.Parse(raw)
-	if err != nil || m.ValidateUIOnly(s.uiOnly.floor) != nil || m.CheckUIOnlyHost(s.KandevVersion()) != nil {
+	if err != nil || m.ValidateUIOnly(s.uiOnly.floor) != nil || m.CheckUIOnlyHost(s.uiHostVersion()) != nil {
 		return nil, errUIConflict
 	}
-	if m.Version != d.Version || m.ID != d.ID || m.MinKandevVersion != d.Minimum {
+	if m.Version != d.Version || m.ID != d.ID || m.MinKandevVersion != d.Minimum || (d.DisplayName != "" && d.DisplayName != m.DisplayName) {
 		return nil, errUIConflict
 	}
 	return m, nil

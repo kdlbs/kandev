@@ -294,7 +294,7 @@ describe("run-e2e.sh", () => {
     [
       "host",
       "chromium",
-      "build-dev",
+      "build-e2e-dev",
       false,
       [],
       ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
@@ -302,7 +302,7 @@ describe("run-e2e.sh", () => {
     [
       "host",
       "mobile-chrome",
-      "build-dev",
+      "build-e2e-dev",
       false,
       [],
       ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
@@ -310,7 +310,7 @@ describe("run-e2e.sh", () => {
     [
       "host",
       "containers",
-      "build",
+      "build-e2e-dev",
       true,
       [],
       ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
@@ -318,7 +318,7 @@ describe("run-e2e.sh", () => {
     [
       "host",
       "kubernetes-compat",
-      "build",
+      "build-e2e-dev",
       true,
       [],
       ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
@@ -326,7 +326,7 @@ describe("run-e2e.sh", () => {
     [
       "host",
       "docker",
-      "build",
+      "build-e2e-dev",
       true,
       [],
       ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
@@ -334,16 +334,23 @@ describe("run-e2e.sh", () => {
     [
       "docker",
       "chromium",
-      "build",
+      "build-e2e-dev",
       false,
       [],
       ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
     ],
-    ["host", "chromium", "build-dev", false, ["tests/task/task-create-composition.spec.ts"], []],
     [
       "host",
       "chromium",
-      "build-dev",
+      "build-e2e-dev",
+      false,
+      ["tests/task/task-create-composition.spec.ts"],
+      [],
+    ],
+    [
+      "host",
+      "chromium",
+      "build-e2e-dev",
       false,
       ["tests/chat/send-now-not-delivered.spec.ts"],
       ["build-e2e-send-now-fixture"],
@@ -351,7 +358,7 @@ describe("run-e2e.sh", () => {
     [
       "host",
       "chromium",
-      "build-dev",
+      "build-e2e-dev",
       false,
       ["tests/session/durable-record-recovery.spec.ts"],
       ["build-e2e-delivery-fixture"],
@@ -359,7 +366,7 @@ describe("run-e2e.sh", () => {
     [
       "host",
       "chromium",
-      "build-dev",
+      "build-e2e-dev",
       false,
       ["tests/task/task-create-composition.spec.ts", "tests/chat/send-now-not-delivered.spec.ts"],
       ["build-e2e-send-now-fixture"],
@@ -367,7 +374,7 @@ describe("run-e2e.sh", () => {
     [
       "host",
       "chromium",
-      "build-dev",
+      "build-e2e-dev",
       false,
       [
         "tests/chat/send-now-not-delivered.spec.ts",
@@ -380,16 +387,23 @@ describe("run-e2e.sh", () => {
     [
       "host",
       "chromium",
-      "build-dev",
+      "build-e2e-dev",
       false,
       ["tests/chat/*.spec.ts"],
       ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
     ],
-    ["docker", "chromium", "build", false, ["tests/task/task-create-composition.spec.ts"], []],
+    [
+      "docker",
+      "chromium",
+      "build-e2e-dev",
+      false,
+      ["tests/task/task-create-composition.spec.ts"],
+      [],
+    ],
     [
       "host",
       "auth",
-      "build-dev",
+      "build-e2e-dev",
       false,
       ["tests/auth/team-sso.spec.ts"],
       ["build-e2e-sso-fixture"],
@@ -397,7 +411,7 @@ describe("run-e2e.sh", () => {
     [
       "host",
       "mobile-chrome",
-      "build-dev",
+      "build-e2e-dev",
       false,
       ["tests/auth/mobile-team-sso.spec.ts"],
       ["build-e2e-sso-fixture"],
@@ -477,6 +491,7 @@ describe("run-e2e.sh", () => {
       expect(targets).toEqual([
         buildTarget,
         ...fixtureTargets,
+        ...(mode === "docker" || needsLinuxHelpers ? ["build-agentctl-remote"] : []),
         ...(needsLinuxHelpers ? ["build-agentctl-linux", "build-mock-agent-linux"] : []),
       ]);
       expect(makeInvocations[1].slice(2)).toEqual(["e2e-plugin-ui", "e2e-plugin-package"]);
@@ -535,10 +550,16 @@ describe("run-e2e.sh", () => {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line) as string[]);
-    expect(makeInvocations[0].slice(2)).toEqual(["build", "build-e2e-send-now-fixture"]);
+    expect(makeInvocations[0].slice(2)).toEqual([
+      "build-e2e-dev",
+      "build-e2e-send-now-fixture",
+      "build-agentctl-remote",
+    ]);
     const dockerInvocations = fs.readFileSync(dockerLogFile, "utf8");
-    expect(dockerInvocations).toContain("make build build-e2e-send-now-fixture VERSION=dev-docker");
-    expect(dockerInvocations).not.toContain("make build build-e2e-delivery-fixture");
+    expect(dockerInvocations).toContain(
+      "make build-e2e-dev build-agentctl-remote build-mock-agent-linux build-e2e-send-now-fixture VERSION=dev-docker",
+    );
+    expect(dockerInvocations).not.toContain("build-e2e-delivery-fixture");
   });
 
   it("rejects more than the local shard budget without an explicit opt-in", () => {

@@ -45,44 +45,33 @@ No new database schema or SDK dependency.
 
 ## ASCII UI preview
 
-UI-01 Settings > Plugins > Detail, AC-PLUGINS-UI-ONLY-003.1 and .2
-(see installed and identities). Required order and states below, wording
-illustrative. Use existing dialog tokens and scroll the body vertically.
+UI-01 Settings > Plugins > Installed, AC-PLUGINS-UI-ONLY-003.1 and .2.
 
 ```text
-Desktop / wide tablet
-Outline    Active v1 | This tab loaded       [Disable] [Remove]
-Pending v2    Source     SHA-256 (full)
-Runs in all users' pages with session access.
-[Cancel] [Trust and try v2]
-Trying v2... [Cancel]    -> Failed. v1 retained. [Retry]
-Active v2 | This tab failed. Native in use. [Retry] [Review rollback]
-Disabled [Review and enable]   Remove for all users? [Cancel] [Remove]
+Desktop
+Agenda  [Active]                    [Review update] (on) [...]
+1.0.0 · UI only
+One update, progress, or recovery message
 
-Phone / narrow tablet
-< Plugins   Outline
-Active v1 | Loaded here
-Pending v2
-Source
-SHA-256 (wrap in full)
-Runs in all users' pages
-with session access.
-[Cancel] [Trust and try v2]
-Trying... [Cancel]
-Failed. v1 retained. [Retry]
-Active v2 | Local failure
-Native in use. [Retry]
-[Review rollback]
-[Disable] [Remove]
-Disabled
-[Review and enable]
-Remove for all users?
-[Cancel] [Remove]
+Phone
+Agenda  [Active]
+1.0.0 · UI only
+One update, progress, or recovery message
+[Review update]                              (on) [...]
+
+Review
+Update Agenda to 2.0.0?
+Trust disclosure
+Source                Upload
+Fingerprint (SHA-256)  Full digest, wrapped
+[Cancel] [Trust and run]
 ```
 
-Wrap actions, keep focus visible, announce progress and restore focus after
-cancel or removal. Hide management from members. With no packages keep the
-existing empty state. A blocked startup explains why activation is unavailable.
+The Installed list shares the managed row spacing, badge, switch and
+uninstall confirmation. The phone groups actions below the identity and
+message. Rollback and discard are menu actions. The switch reflects the
+confirmed revision. The initial trigger or list heading retains focus after
+dismissal or removal. Local loading and failure leave native controls usable.
 
 ## Tests
 
@@ -94,10 +83,9 @@ use TestUIOnlyAdmission, TestUIOnlyPromotion, TestUIOnlyRecovery and
 TestUIOnlyBoot in 02. For 003.1 and 003.2 exercise staged load and cleanup
 in host-lifecycle.test.ts plus Settings in use-plugin-actions.test.tsx.
 
-Before starting, confirm the release floor with the host owner or use injected
-versions for isolated tests only. Require a disposable pinned old host and two
-unchanged compatible prior binary archives with known hashes for 02/03.
-Use a trusted local fixture source, no rebuild to mask incompatibility. Seed
+Use the tagged E2E binary with the mock runtime for injected UI-only policy.
+For 02 and 03, repack the checked-in managed fixture as 0.1.0 and 0.1.1 with
+the same plugin ID. Use a disposable pinned old reader with its own DB. Seed
 disposable prior SQLite data with two workspaces, users, archived history,
 running and completed sessions and private preferences. Compare stable IDs,
 relationships, messages and effect counts before and after two opens.
@@ -128,6 +116,14 @@ three orders plus its own read authorization and projection. Repack both
 independent fixtures and record new hashes. Do not reuse prior receipts for
 changed archives or mark Files parity complete. C consumes the installed
 matrix and adds integrated recovery. Neither package is a start dependency here.
+
+On December 30, 2026 the coordinator approved using two deterministic versions
+of the in-tree managed fixture after the original private archives were lost.
+This replaces the managed-archive prerequisite for restart and installed.
+It verifies the managed lifecycle alongside UI-only trials. Compatibility
+with shipped archives requires separate evidence. The coordinator also
+approved aligning the Installed row, review dialog and mobile actions with
+the existing plugin controls, keeping the reviewed digest and revision rules.
 
 ## Risks
 

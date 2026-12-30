@@ -34,10 +34,13 @@ pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task
 On Linux, `--with-deps` also installs Chromium's required system libraries and
 may request administrator privileges.
 
-For ordinary host projects, the managed runner uses the backend's `build-dev`
+For ordinary host projects, the managed runner uses the backend's `build-e2e-dev`
 target, retaining the native binaries and development Linux helper without
 building every remote platform. Container projects and Docker runner mode retain
 the complete backend build. Delivery, send-now, and plugin fixtures still build.
+The E2E host includes the UI-only test policy, which is active only in the
+mock runtime. The UI-only upgrade journey repacks the standard managed fixture
+with two manifest versions in its disposable output directory.
 
 Run the two test commands sequentially. The managed runner builds the backend,
 Vite assets, and fixture plugin, then starts and cleans up isolated test instances.

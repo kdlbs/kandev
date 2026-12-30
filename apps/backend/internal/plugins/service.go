@@ -304,6 +304,7 @@ func NewService(pluginStore store.Store, registry *Registry, eventBus bus.EventB
 		executorProviderDispatches:      make(map[string]map[uint64]context.CancelFunc),
 		executorProviderAdmissionClosed: make(map[string]bool),
 	}
+	configureUIOnlyE2E(service)
 	return service
 }
 

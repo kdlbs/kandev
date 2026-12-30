@@ -44,46 +44,33 @@ Files mounting, writes, SDK release, marketplace publication, provider defaults 
 
 ## ASCII UI preview
 
-UI-01 Settings > Plugins > Detail, AC-PLUGINS-UI-ONLY-003.1 and .2
-(see installed and identities). Required order and states below, wording
-illustrative. Use existing dialog tokens and scroll the body vertically.
+UI-01 Settings > Plugins > Installed, AC-PLUGINS-UI-ONLY-003.1 and .2.
 
 ```text
-Desktop / wide tablet
-Outline    Active v1 | This tab loaded       [Disable] [Remove]
-Pending v2    Source     SHA-256 (full)
-Runs in all users' pages with session access.
-[Cancel] [Trust and try v2]
-Trying v2... [Cancel]    -> Failed. v1 retained. [Retry]
-Active v2 | This tab failed. Native in use. [Retry] [Review rollback]
-Disabled [Review and enable]   Remove for all users? [Cancel] [Remove]
+Desktop
+Agenda  [Active]                    [Review update] (on) [...]
+1.0.0 · UI only
+One update, progress, or recovery message
 
-Phone / narrow tablet
-< Plugins   Outline
-Active v1 | Loaded here
-Pending v2
-Source
-SHA-256 (wrap in full)
-Runs in all users' pages
-with session access.
-[Cancel] [Trust and try v2]
-Trying... [Cancel]
-Failed. v1 retained. [Retry]
-Active v2 | Local failure
-Native in use. [Retry]
-[Review rollback]
-[Disable] [Remove]
-Disabled
-[Review and enable]
-Remove for all users?
-[Cancel] [Remove]
+Phone
+Agenda  [Active]
+1.0.0 · UI only
+One update, progress, or recovery message
+[Review update]                              (on) [...]
+
+Review
+Update Agenda to 2.0.0?
+Trust disclosure
+Source                Upload
+Fingerprint (SHA-256)  Full digest, wrapped
+[Cancel] [Trust and run]
 ```
 
-Wrap actions, keep focus visible, announce progress and restore focus after
-cancel or removal. Hide management from members. With no packages keep the
-existing empty state. A blocked startup explains why activation is unavailable.
-
-[Combined preview](plan.md#ascii-ui-preview)
+The Installed list shares the managed row spacing, badge, switch and
+uninstall confirmation. The phone groups actions below the identity and
+message. Rollback and discard are menu actions. The switch reflects the
+confirmed revision. The initial trigger or list heading retains focus after
+dismissal or removal. Local loading and failure leave native controls usable.
 
 ## Scenarios
 
@@ -91,6 +78,19 @@ existing empty state. A blocked startup explains why activation is unavailable.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/plugins/ui_only_host_e2e.go",
+    "apps/backend/internal/plugins/ui_only_host_release.go",
+    "apps/backend/Makefile",
+    "Makefile",
+    ".github/workflows/e2e-tests.yml",
+    ".github/scripts/e2e-tests-workflow-contract_test.py",
+    "apps/web/components/settings/plugins/uninstall-plugin-dialog.tsx",
+    "apps/web/e2e/helpers/plugin-fixture.ts",
+    "apps/web/e2e/scripts/run-e2e.sh",
+    "apps/web/e2e/scripts/host-build.py",
+    "apps/web/e2e/scripts/run-e2e.test.ts",
+    "apps/web/e2e/global-setup.ts",
+    "apps/web/e2e/global-setup.test.ts",
     "apps/backend/cmd/plugin-pack/pack.go",
     "apps/backend/cmd/plugin-pack/pack_test.go",
     "apps/backend/cmd/plugin-package-verify/main.go",
@@ -184,7 +184,7 @@ existing empty state. A blocked startup explains why activation is unavailable.
         "AC-PLUGINS-UI-ONLY-002.3",
         "AC-PLUGINS-UI-ONLY-003.1"
       ],
-      "setup": "Use real archives, operator, two tabs, active task and a pinned prior binary pair. Use desktop, narrow phone and tablet.",
+      "setup": "Use real UI-only archives, operator, two tabs, active task and the two deterministic managed fixture versions. Use desktop, tablet and phone.",
       "action": "Install both, cancel review then trust. Break initialization, retry valid update, restart, roll back, disable, re-enable and uninstall each. Repeat startup with marker and old client.",
       "expected": "Pending never imports, failed update keeps v1, rollback restores exact version, disabled or old client stays native for UI-only. Binary updates and respawns normally. No agent restart.",
       "check": "Run installed in both Playwright files. Compare network imports, process log by ID, retained hashes, task and session IDs after reload. Capture review, loading, failure, restored and disabled states. Check focus, keyboard, touch and overflow.",
@@ -203,7 +203,17 @@ existing empty state. A blocked startup explains why activation is unavailable.
         "tablet/loading",
         "tablet/failure",
         "tablet/restored",
-        "tablet/disabled"
+        "tablet/disabled",
+        "tablet-wide/review",
+        "tablet-wide/loading",
+        "tablet-wide/failure",
+        "tablet-wide/restored",
+        "tablet-wide/disabled",
+        "phone-wide/review",
+        "phone-wide/loading",
+        "phone-wide/failure",
+        "phone-wide/restored",
+        "phone-wide/disabled"
       ],
       "risk": "standard",
       "cadence": "integrated"
@@ -224,7 +234,11 @@ existing empty state. A blocked startup explains why activation is unavailable.
         "phone/fallback",
         "phone/revoked",
         "tablet/fallback",
-        "tablet/revoked"
+        "tablet/revoked",
+        "tablet-wide/fallback",
+        "tablet-wide/revoked",
+        "phone-wide/fallback",
+        "phone-wide/revoked"
       ],
       "risk": "standard",
       "cadence": "integrated"
@@ -237,7 +251,7 @@ existing empty state. A blocked startup explains why activation is unavailable.
 
 Run from the root with the [plan prerequisites](plan.md#tests).
 A successful operator tab could mask stale code in another tab. Disconnect the second client during replacement and fail its next import. Verify native recovery and denial of the old URL.
-Use 1440x900, 768x1024 in Chromium and 360x800 in mobile-chrome. Compare captures with UI-01 and record separate simplicity and visual quality findings. Test trial timeout, late registration and stale publish in host-lifecycle.test.ts and cancellation in use-plugin-actions.test.tsx.
+Use 1440x900, 1024x768 and 768x1024 in Chromium and 360x800 and 390x844 in mobile Chrome. Capture light and dark. Use the built-in pseudo catalog at 390x844. Compare captures with UI-01 and record separate simplicity and visual quality findings. Test trial timeout, late registration and stale publish in host-lifecycle.test.ts and cancellation in use-plugin-actions.test.tsx.
 Keep private evidence per attempt with fixture hashes, revision and verdict.
 
 ```bash

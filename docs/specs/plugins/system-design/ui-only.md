@@ -92,7 +92,7 @@ and never purge shared ID state while ambiguous. One writing host per root.
 
 Record schema version, installation UUID, monotonically increasing revision,
 enabled state, current, previous and one pending descriptor. Each descriptor
-binds ID, kind, version, sanitized source, archive SHA-256, manifest and entry
+binds ID, kind, display name, version, sanitized source, archive SHA-256, manifest and entry
 hashes, minimum and approval actor/time where applicable. Keep last operation
 ID and outcome. Preserve UUID across updates and rollback. Reinstall uses a
 new UUID. No domain DB migration, replay, eager preference conversion or task
@@ -203,11 +203,13 @@ Consumers check membership, workspace policy and current grants separately.
 Use existing per-user, workspace and provider choice keys where supported.
 Clear private caches on logout. Never forward a failed action to native.
 
-In Settings > Plugins reuse detail, dialogs and action controls. Show current
-and pending separately. Warn before trial that code can access the page and
-signed-in session for all users. Display the full digest and source, primary
-trust action, cancel and progress. Gate admin controls server-side. Announce
-failure and local versus server status, offer retry or retained rollback, and
-restore focus to the trigger or list heading after removal. Stack on phone,
-wrap digest, keep controls reachable by touch and keyboard. Localize with
+In Settings > Plugins > Installed, use the standard plugin row and badge.
+Show the manifest display name, installed version and review state. Place
+rollback, discard and uninstall in the row menu. The switch shows the
+confirmed enabled state and opens review before re-enabling a disabled
+revision. Use the same confirmation as managed uninstall. Keep administrative
+actions available by touch and keyboard and announce successful local loading
+to assistive technology. The review dialog shows the source and complete
+fingerprint beside the instance-wide trust disclosure. On phones place the
+actions below the row summary and wrap the digest. Localize with
 i18next in every supported locale. No new default provider selection.
