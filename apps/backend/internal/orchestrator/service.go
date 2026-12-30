@@ -1770,6 +1770,11 @@ type Service struct {
 	recoveryLifecycleCancel context.CancelFunc
 	stopRecoveryParent      func() bool
 
+	agentSubscriptionRetryDone  chan struct{}
+	agentSubscriptionRetryClock func() time.Time
+	agentSubscriptionReleases   sync.Map
+	agentSubscriptionEnqueues   sync.Map
+
 	// sendNowWorkers owns one generation of asynchronous replacement handoffs.
 	// Stop cancels the generation and waits only for a bounded interval; a late
 	// generation keeps its own wait group while the next Start creates another.
@@ -3790,7 +3795,10 @@ func (s *Service) Start(ctx context.Context) (startErr error) {
 	}
 	s.restoreCommandWaits(ctx)
 	s.subscribeStartupEvents()
-	startup.AfterReady(ctx, func() { s.startBackgroundRecovery(ctx) })
+	startup.AfterReady(ctx, func() {
+		s.startBackgroundRecovery(ctx)
+		s.startAgentSubscriptionRetries(recoveryLifecycleCtx)
+	})
 	s.logger.Info("orchestrator service started successfully")
 	return nil
 }
@@ -3932,10 +3940,14 @@ func (s *Service) subscribeStartupEvents() {
 	s.subscribeWorkflowCompletionEvents()
 	s.subscribeWorkflowProcessEvents()
 	s.subscribeRuntimeRecoveryEvents()
+	s.subscribeAgentSubscriptionEvents()
 }
 
 func (s *Service) startBackgroundRecovery(ctx context.Context) {
 	s.recoverPendingNativeUsageObservations(ctx)
+	if err := s.reconcileAgentSubscriptions(ctx); err != nil {
+		s.logger.Warn("agent subscription startup reconciliation failed", zap.Error(err))
+	}
 	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil {
 		s.startWorkflowWaitRecovery(lifecycleCtx)
 		s.startWorkflowCompletionRecovery(lifecycleCtx)
@@ -4003,6 +4015,8 @@ func (s *Service) Stop() error {
 		return ErrServiceNotRunning
 	}
 	s.running = false
+	subscriptionRetryDone := s.agentSubscriptionRetryDone
+	s.agentSubscriptionRetryDone = nil
 	cancelLaunchRetries, launchRetryWorkers := s.closeTransientLaunchRetries()
 	recoveryLifecycleCancel := s.recoveryLifecycleCancel
 	stopRecoveryParent := s.stopRecoveryParent
@@ -4015,6 +4029,9 @@ func (s *Service) Stop() error {
 	}
 	if recoveryLifecycleCancel != nil {
 		recoveryLifecycleCancel()
+	}
+	if subscriptionRetryDone != nil {
+		<-subscriptionRetryDone
 	}
 	s.stopLowDiskResumeWorkers()
 

@@ -1537,7 +1537,7 @@ jobs:
           output_file="$(mktemp)"
           go test -v -race \
             ./internal/task/repository/sqlite ./internal/office/repository/sqlite \
-            -run '^(TestPostgresMaterializationSerializesAndRechecksOwner|TestPostgresWorkspaceGroupOwnershipRoundTrip|TestWorkspaceBindingRetryOwnership|TestPostgresQuickChatHistoryCAS|TestPostgresPrimaryPromotionAndStaleWrite|TestPostgresTurnEntryStampAcrossRevisit|TestPostgresTurnEntryReceiptStampAcrossRevisit|TestPostgresStateRepairRequiresCurrentEntry)$' \
+            -run '^(TestPostgresMaterializationSerializesAndRechecksOwner|TestPostgresWorkspaceGroupOwnershipRoundTrip|TestWorkspaceBindingRetryOwnership|TestPostgresQuickChatHistoryCAS|TestPostgresPrimaryPromotionAndStaleWrite|TestPostgresTurnEntryStampAcrossRevisit|TestPostgresTurnEntryReceiptStampAcrossRevisit|TestPostgresStateRepairRequiresCurrentEntry|TestAgentSubscriptionAdmissionPostgres|TestAgentSubscriptionStorePostgres)$' \
             2>&1 | tee "${output_file}"
 
           for test_name in \
@@ -1548,7 +1548,9 @@ jobs:
             TestPostgresPrimaryPromotionAndStaleWrite \
             TestPostgresTurnEntryStampAcrossRevisit \
             TestPostgresTurnEntryReceiptStampAcrossRevisit \
-            TestPostgresStateRepairRequiresCurrentEntry; do
+            TestPostgresStateRepairRequiresCurrentEntry \
+            TestAgentSubscriptionAdmissionPostgres \
+            TestAgentSubscriptionStorePostgres; do
             if ! grep -q "^=== RUN   ${test_name}$" "${output_file}" || \
                ! grep -q "^--- PASS: ${test_name} " "${output_file}"; then
               echo "::error::PostgreSQL 18 repository gate did not run and pass ${test_name}"

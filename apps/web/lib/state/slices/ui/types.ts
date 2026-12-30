@@ -76,7 +76,8 @@ export type MobileSessionCorePanel =
   | "review"
   | "background-work"
   | "environment"
-  | "environment-setup";
+  | "environment-setup"
+  | "subscriptions";
 
 /** A plugin task panel id on mobile, `plugin:<pluginId>:<panelKey>` — see
  *  lib/state/layout-manager/plugin-panels.ts's pluginPanelId. */

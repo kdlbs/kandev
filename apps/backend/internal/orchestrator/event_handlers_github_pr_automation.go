@@ -26,9 +26,10 @@ const (
 )
 
 var (
-	githubOwnerPattern     = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
-	githubRepoPattern      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
-	errTaskPRAgentInactive = errors.New("task PR agent is inactive")
+	githubOwnerPattern           = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
+	githubRepoPattern            = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+	errTaskPRAgentInactive       = errors.New("task PR agent is inactive")
+	errTaskPRNoPromptableSession = errors.New("no promptable agent session for task")
 )
 
 type taskPRAgentAutomationService interface {
@@ -153,7 +154,7 @@ func (s *Service) resolveTaskPRAgentSession(ctx context.Context, taskID string) 
 			return session, nil
 		}
 	}
-	return nil, fmt.Errorf("no promptable agent session for task: %s", taskID)
+	return nil, fmt.Errorf("%w: %s", errTaskPRNoPromptableSession, taskID)
 }
 
 func currentTaskPRReviewRequest(

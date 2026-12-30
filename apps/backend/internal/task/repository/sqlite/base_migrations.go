@@ -104,6 +104,7 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	// from the trusted execution owner when it is available.
 	_ = r.migrate.Apply("task_step_transitions.causing_run_id", `ALTER TABLE task_step_transitions ADD COLUMN causing_run_id TEXT`)
 	for _, migration := range []struct{ name, query string }{
+		{"agent_subscriptions.mode", `ALTER TABLE agent_subscriptions ADD COLUMN mode TEXT NOT NULL DEFAULT 'wait'`},
 		{"task_sessions.admitted_execution_grade", `ALTER TABLE task_sessions ADD COLUMN admitted_execution_grade TEXT NOT NULL DEFAULT ''`},
 		{"task_sessions.admitted_execution_grade_known", `ALTER TABLE task_sessions ADD COLUMN admitted_execution_grade_known INTEGER NOT NULL DEFAULT 0`},
 		{"tasks.execution_grade", `ALTER TABLE tasks ADD COLUMN execution_grade TEXT NOT NULL DEFAULT ''`},
@@ -640,6 +641,9 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("task_status_summaries.workspace", `
 		CREATE INDEX IF NOT EXISTS idx_task_status_summaries_workspace
 			ON task_status_summaries(workspace_id)`)
+	if err := r.ensureAgentSubscriptionIndexes(); err != nil {
+		return err
+	}
 
 	if err := r.clearRecoveredAgentErrors(); err != nil {
 		return err
@@ -943,6 +947,44 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 		return fmt.Errorf("classify workflow profile pinning: %w", err)
 	}
 
+	return nil
+}
+
+func (r *Repository) ensureAgentSubscriptionIndexes() error {
+	indexes := []struct {
+		name  string
+		query string
+	}{
+		{
+			name:  "idx_agent_subscriptions_active_target",
+			query: `CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_subscriptions_active_target ON agent_subscriptions(subscriber_session_id, target_key) WHERE status = 'active'`,
+		},
+		{
+			name:  "idx_agent_subscriptions_active_target_key",
+			query: `CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_active_target_key ON agent_subscriptions(workspace_id, target_key, status)`,
+		},
+		{
+			name:  "idx_agent_subscriptions_subscriber_session",
+			query: `CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_subscriber_session ON agent_subscriptions(subscriber_session_id, status)`,
+		},
+		{
+			name:  "idx_agent_subscriptions_subscriber_task",
+			query: `CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_subscriber_task ON agent_subscriptions(subscriber_task_id, status, created_at)`,
+		},
+		{
+			name:  "idx_agent_subscriptions_target_task",
+			query: `CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_target_task ON agent_subscriptions(target_task_id, target_kind, status)`,
+		},
+		{
+			name:  "idx_agent_subscriptions_plugin_installation",
+			query: `CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_plugin_installation ON agent_subscriptions(plugin_installation_id, status) WHERE plugin_installation_id != ''`,
+		},
+	}
+	for _, index := range indexes {
+		if err := r.migrate.Apply(index.name, index.query); err != nil {
+			return fmt.Errorf("apply migration %q: %w", index.name, err)
+		}
+	}
 	return nil
 }
 

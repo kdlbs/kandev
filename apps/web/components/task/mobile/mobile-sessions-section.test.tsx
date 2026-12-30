@@ -42,6 +42,7 @@ vi.mock("@/components/state-provider", () => ({
     selector({
       features: { dynamicAgentRouting: false },
       tasks: { activeSessionId: mocks.activeSessionId },
+      agentSubscriptions: { byTaskId: {} },
       agentProfiles: { items: mocks.agentProfiles },
       kanban: { tasks: [{ id: "task-1", primarySessionId: "session-a" }] },
       taskSessions: { items: mocks.liveSessionsById },

@@ -88,6 +88,7 @@ import type {
   NeedsYouInboxBootSeed,
 } from "./slices";
 import type { TaskOverviewSlice } from "./slices/task-overview-types";
+import type { AgentSubscriptionsSlice } from "./slices/agent-subscriptions/agent-subscriptions-slice";
 import type { AppStateExtraActions } from "./app-state-extra-actions";
 import type { TurnChangeSetSummary } from "@/lib/types/turn-changes";
 import type { AgentProjectsSlice } from "./slices/agent-projects/types";
@@ -823,6 +824,7 @@ export type AppState = KanbanSlice & {
 } & EnvironmentSetupSlice &
   AgentProjectsSlice &
   TaskOverviewSlice &
+  AgentSubscriptionsSlice &
   AppStateExtraActions &
   ConfigurationFeedbackState &
   ConfigurationFeedbackActions &

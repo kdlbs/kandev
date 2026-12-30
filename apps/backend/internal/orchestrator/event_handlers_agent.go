@@ -1844,6 +1844,10 @@ func (s *Service) executeQueuedPassthroughMessageWithReservation(
 			return
 		}
 	}
+	if isAgentSubscriptionQueueMessage(queuedMsg) &&
+		!s.guardAgentSubscriptionDispatch(ctx, identity, queuedMsg) {
+		return
+	}
 	turnReservation, refusal := s.admitQueuedPassthroughTurn(ctx, identity)
 	if refusal != nil {
 		state.dispatchErr = refusal
@@ -2178,6 +2182,19 @@ func (s *Service) executeQueuedMessageWithReservation(
 			)
 		}
 		return
+	}
+	if isAgentSubscriptionQueueMessage(queuedMsg) {
+		identity := messagequeue.QueueSessionIdentity{}
+		if reservation != nil {
+			identity = reservation.identity
+		} else if s.messageQueue != nil {
+			identity, _ = s.messageQueue.ResolveSessionIdentity(
+				promptCtx, queuedMsg.TaskID, queuedMsg.SessionID,
+			)
+		}
+		if !s.guardAgentSubscriptionDispatch(promptCtx, identity, queuedMsg) {
+			return
+		}
 	}
 	workflowEntry, entryErr := queuedWorkflowStartPromptEntry(queuedMsg)
 	if entryErr == nil {
@@ -3026,12 +3043,30 @@ func (s *Service) discardLifecycleReservationForReplacedSession(
 		!queuedMsg.IsReservedDelivery() || identity.SessionIncarnationID == "" {
 		return
 	}
-	if err := s.messageQueue.DiscardLifecycleReservation(ctx, identity, queuedMsg); err != nil {
+	var preserveErr error
+	discardErr := s.messageQueue.WithSessionAdmission(ctx, identity.SessionID, func(admittedCtx context.Context) error {
+		preserveErr = s.preserveAgentSubscriptionOccurrenceBeforeDiscard(
+			admittedCtx, queuedMsg, identity,
+		)
+		if preserveErr != nil {
+			return preserveErr
+		}
+		return s.messageQueue.DiscardLifecycleReservation(admittedCtx, identity, queuedMsg)
+	})
+	if preserveErr != nil {
+		s.logger.Error("failed to preserve subscription occurrence before discarding stale reservation",
+			zap.String("session_id", identity.SessionID),
+			zap.String("task_id", identity.TaskID),
+			zap.String("queue_id", queuedMsg.ID),
+			zap.Error(preserveErr))
+		return
+	}
+	if discardErr != nil {
 		s.logger.Error("failed to discard lifecycle reservation for replaced session",
 			zap.String("session_id", identity.SessionID),
 			zap.String("task_id", identity.TaskID),
 			zap.String("queue_id", queuedMsg.ID),
-			zap.Error(err))
+			zap.Error(discardErr))
 		return
 	}
 	s.publishQueueStatusEventForIdentity(ctx, identity)

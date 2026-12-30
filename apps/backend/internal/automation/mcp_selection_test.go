@@ -264,5 +264,11 @@ func TestAutomationMCPTemplateReloadsSavedSelection(t *testing.T) {
 	require.NotNil(t, preferences)
 	require.Equal(t, 1, preferences.Version)
 	require.EqualValues(t, 7, *preferences.ExpectedPolicyRevision)
-	require.Equal(t, mcpconfig.BuiltinPackageChoices{p.PackageConfiguration: mcpconfig.BuiltinPreferenceOn, p.PackageRichOutput: mcpconfig.BuiltinPreferenceOff, p.PackageWalkthroughs: mcpconfig.BuiltinPreferenceOff, p.PackageDiagnostics: mcpconfig.BuiltinPreferenceOff}, preferences.Packages)
+	require.Equal(t, mcpconfig.BuiltinPackageChoices{
+		p.PackageConfiguration: mcpconfig.BuiltinPreferenceOn,
+		p.PackageRichOutput:    mcpconfig.BuiltinPreferenceOff,
+		p.PackageWalkthroughs:  mcpconfig.BuiltinPreferenceOff,
+		p.PackageDiagnostics:   mcpconfig.BuiltinPreferenceOff,
+		p.PackageSubscriptions: mcpconfig.BuiltinPreferenceOff,
+	}, preferences.Packages)
 }

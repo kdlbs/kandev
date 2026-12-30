@@ -16,6 +16,7 @@ import (
 // Historical controls and auth-only fault probes may lack tables created by
 // full candidate startup. A new table must be explicitly listed and empty.
 var ssoCandidateFeatureTables = map[string]bool{
+	"agent_subscriptions":                 true,
 	"plugin_cost_estimates":               true,
 	"ssh_workspace_removals":              true,
 	"task_closure_events":                 true,
@@ -197,6 +198,24 @@ func ssoExpectedCandidateTemplateSnapshot(
 	snapshot.Tables = maps.Clone(expected.Tables)
 	snapshot.Tables["workflow_templates"] = refreshed
 	return &snapshot, nil
+}
+
+func TestSSOCandidateFeatureAdditionRequiresEmptyAgentSubscriptionsTable(t *testing.T) {
+	expected := &ssoSnapshot{Tables: map[string]ssoTableData{}}
+	current := &ssoSnapshot{Tables: map[string]ssoTableData{
+		"agent_subscriptions": {},
+	}}
+
+	tables, columns, err := ssoCandidateFeatureAdditions(expected, current)
+	require.NoError(t, err)
+	require.True(t, tables["agent_subscriptions"])
+	require.Empty(t, columns)
+
+	current.Tables["agent_subscriptions"] = ssoTableData{
+		Rows: [][]ssoCellValue{{{Kind: "string", Value: "existing-subscription"}}},
+	}
+	_, _, err = ssoCandidateFeatureAdditions(expected, current)
+	require.ErrorContains(t, err, "new candidate feature table agent_subscriptions must be empty")
 }
 
 // expectedStarterTemplateRefresh allows only the bundled starter content and
