@@ -4897,6 +4897,13 @@ func (r *Repository) GetTaskSessionWorkspacePathsByTaskEnvironment(ctx context.C
 	return paths, nil
 }
 
+// HasWorkingTaskSession reports whether any session is starting or running.
+func (r *Repository) HasWorkingTaskSession(ctx context.Context) (bool, error) {
+	var exists bool
+	err := r.ro.GetContext(ctx, &exists, `SELECT EXISTS (SELECT 1 FROM task_sessions WHERE state IN ('STARTING', 'RUNNING'))`)
+	return exists, err
+}
+
 // ListActiveTaskSessions returns all active agent sessions across all tasks
 func (r *Repository) ListActiveTaskSessions(ctx context.Context) ([]*models.TaskSession, error) {
 	ctx, span := tracing.Tracer("kandev-db").Start(ctx, "db.ListActiveTaskSessions")
@@ -5682,6 +5689,30 @@ func scanEnvRepoRow(scanner rowScanner) (*models.TaskEnvironmentRepo, error) {
 // one helper.
 type rowScanner interface {
 	Scan(dest ...interface{}) error
+}
+
+// ListSessionWatchWorktrees returns ordered branch information for PR watches.
+func (r *Repository) ListSessionWatchWorktrees(ctx context.Context, sessionID string) ([]models.SessionWatchWorktree, error) {
+	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
+		SELECT ter.repository_id, COALESCE(ter.worktree_branch, '')
+		FROM task_environment_repos ter
+		INNER JOIN task_sessions ts ON ts.task_environment_id = ter.task_environment_id
+		WHERE ts.id = ? AND ter.deleted_at IS NULL AND ter.status = 'active'
+		ORDER BY ter.position ASC, ter.created_at ASC
+	`), sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var result []models.SessionWatchWorktree
+	for rows.Next() {
+		var row models.SessionWatchWorktree
+		if err := rows.Scan(&row.RepositoryID, &row.WorktreeBranch); err != nil {
+			return nil, err
+		}
+		result = append(result, row)
+	}
+	return result, rows.Err()
 }
 
 // ListTaskSessionWorktrees returns the active environment-repository rows of

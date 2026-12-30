@@ -1028,6 +1028,31 @@ Process-manager logs remain useful for live output:
 
 When reporting an incident, record timestamp/timezone, Kandev version and commit from **System > About**, task ID, session ID, executor type, repository/branch, and relevant provider request IDs. Bundles can contain install-wide backend events, full browser URLs, console arguments, and stacks; review them as sensitive data before sharing. Agents can request backend, frontend, or all sources and should search a known task ID exactly before broadening. **System > Licenses** is a generated inventory of shipped npm and Go dependencies, not a runtime health check.
 
+### Capture an agentctl memory profile
+
+When backend profiling is enabled, an administrator can capture the agentctl
+process serving a live task session through Kandev. Enable `debug.pprofEnabled`
+(`KANDEV_DEBUG_PPROF_ENABLED=true`) for the backend and the same environment
+variable for the helper when it starts. `make start-debug` enables diagnostics
+for its supervised processes. A helper already running without profiling must be
+restarted through its normal owner before it can serve profiles; the capture does
+not restart it.
+
+Request `GET /api/v1/debug/agentctl/sessions/<session-id>/heap`, `/allocs`, or
+`/memory`. Use the administrator's normal Kandev authentication when enabled.
+In a local installation with authentication disabled, the normal local access
+policy applies. The selected session identifies the helper process: its profile
+covers all sessions in that process and may contain sensitive diagnostic data.
+Store captures privately and review them before sharing.
+
+Kandev admits one capture at a time. Heap and allocation profiles are limited
+to 64 MiB; memory statistics to 1 MiB. An unavailable helper or disabled helper
+profiling returns 503; retry after checking its configuration and running state.
+A 429 means another capture is in progress. A 504 means capture timed out. A
+completed download includes a content length; if the transfer is interrupted,
+discard the partial file and retry. Validate heap and allocation profiles with
+`go tool pprof -top <profile-file>` before relying on them.
+
 ## Disk use and environment cleanup
 
 **Settings > System > Status** walks `data`, worktrees, repositories, sessions, tasks, quick chat, and the default `data/backups` directory. Results are cached for two hours; **Refresh** forces a new single-flight walk. Permission failures appear as warnings. Backup files outside the resolved home are not included in the total. The displayed total intentionally counts `data/backups` both inside the `data` row and again as the separate `backups` row, so use filesystem or volume metrics for quota enforcement.

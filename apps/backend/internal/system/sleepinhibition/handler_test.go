@@ -11,7 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/task/models"
 )
 
 func TestHandlerRejectsMalformedPatchAndReturnsReconciledResponse(t *testing.T) {
@@ -66,8 +65,8 @@ func TestHandlerAllowsAuthenticatedRead(t *testing.T) {
 
 type emptySessionReader struct{}
 
-func (emptySessionReader) ListActiveTaskSessions(context.Context) ([]*models.TaskSession, error) {
-	return nil, nil
+func (emptySessionReader) HasWorkingTaskSession(context.Context) (bool, error) {
+	return false, nil
 }
 
 func newJSONBuffer(value string) *bytes.Buffer { return bytes.NewBufferString(value) }
