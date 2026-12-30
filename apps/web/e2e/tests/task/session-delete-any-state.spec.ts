@@ -62,6 +62,10 @@ test("deletes a session right after focusing resumed it, without a reload", asyn
   await expect(testPage.getByTestId("toast-message")).toHaveCount(0);
   expect(wire.requestCount("session.delete")).toBe(1);
   await expectSessionDeleted(apiClient, fixture);
+  await testPage.goto(`/t/${fixture.task.id}`);
+  await session.waitForLoad();
+  await expect(session.sessionTabBySessionId(fixture.survivorId)).toBeVisible();
+  await expect(session.sessionTabBySessionId(fixture.liveSessionId)).toHaveCount(0);
 });
 
 // @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.7

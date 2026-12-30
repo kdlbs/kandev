@@ -25,7 +25,8 @@ export function DropdownSessionDeleteConfirmation({
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
   return (
-    <div className="px-2 pb-2">
+    // Menu content intercepts Tab and arrow keys, which would make Delete unreachable.
+    <div className="px-2 pb-2" onKeyDown={(event) => event.stopPropagation()}>
       <InlineConfirmActions
         density={isMobile ? "touch" : "compact"}
         testId={`dropdown-session-delete-confirmation-${session.id}`}

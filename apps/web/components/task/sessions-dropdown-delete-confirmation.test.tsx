@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@kandev/ui/dropdown-menu";
 import { DropdownSessionDeleteConfirmation } from "./sessions-dropdown-delete-confirmation";
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
@@ -41,5 +42,27 @@ describe("DropdownSessionDeleteConfirmation", () => {
     const { onConfirm } = renderConfirmation();
     fireEvent.click(screen.getByRole("button", { name: /Delete/ }));
     await vi.waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
+  });
+
+  it("keeps Tab and arrow keys inside the confirmation when it opens in a menu", () => {
+    render(
+      <DropdownMenu open>
+        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownSessionDeleteConfirmation
+            session={{ id: "s1", state: "RUNNING" } as never}
+            agentLabel="Sol"
+            isPrimary={false}
+            isOnlySession={false}
+            onClose={vi.fn()}
+            onConfirm={vi.fn()}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    // fireEvent returns false when the menu calls preventDefault on the key.
+    expect(fireEvent.keyDown(cancel, { key: "Tab" })).toBe(true);
+    expect(fireEvent.keyDown(cancel, { key: "ArrowDown" })).toBe(true);
   });
 });

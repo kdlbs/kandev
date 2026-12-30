@@ -168,7 +168,7 @@ Right-click an agent tab on desktop to manage it. On phones, open **Sessions**, 
 | **Handoff**         | Opens the launch dialog with Blank context. Select a summary when you want to include this conversation                                                                    |
 | **Close Others**    | Closes other visible agent panels without deleting their sessions                                                                                                          |
 
-Delete works in any session state. If the agent is running, starting, or resuming, Kandev stops it gracefully before it removes the conversation, so deletion can take several seconds.
+Delete works in any session state. If the agent is running, starting, or resuming, Kandev first attempts a graceful stop. If that attempt fails, it can force the agent's runtime to stop. Then it removes the conversation, so deletion can take several seconds.
 
 Deleting a conversation preserves its accepted token and cost accounting.
 Workspace or organization deletion has separate [accounting erasure rules](usage-history.md#retained-accounting).

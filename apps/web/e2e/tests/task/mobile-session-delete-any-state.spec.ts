@@ -18,6 +18,17 @@ async function openPicker(page: Page): Promise<Locator> {
   return picker;
 }
 
+/** Reloads the task without the deleted session in the URL, then checks the picker. */
+async function expectOnlySurvivorAfterReload(
+  page: Page,
+  fixture: { task: { id: string }; liveSessionId: string; survivorId: string },
+): Promise<void> {
+  await page.goto(`/t/${fixture.task.id}`);
+  await openPicker(page);
+  await expect(page.getByTestId(`mobile-session-row-${fixture.survivorId}`)).toBeVisible();
+  await expect(page.getByTestId(`mobile-session-row-${fixture.liveSessionId}`)).toHaveCount(0);
+}
+
 async function askDelete(page: Page, sessionId: string): Promise<void> {
   const row = page.getByTestId(`mobile-session-row-${sessionId}`);
   await row.getByRole("button", { name: "Session actions", exact: true }).tap();
@@ -60,6 +71,7 @@ test("deletes a session right after a tap resumed it, without a reload", async (
   });
   expect(wire.requestCount("session.delete")).toBe(1);
   await expectSessionDeleted(apiClient, fixture);
+  await expectOnlySurvivorAfterReload(testPage, fixture);
 });
 
 // @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.7
@@ -89,4 +101,5 @@ test("explains the stop and deletes a working session from the phone menu", asyn
   expect(wire.requestCount("session.delete")).toBe(1);
   expect(wire.requestCount("session.stop")).toBe(0);
   await expectSessionDeleted(apiClient, fixture);
+  await expectOnlySurvivorAfterReload(testPage, fixture);
 });
