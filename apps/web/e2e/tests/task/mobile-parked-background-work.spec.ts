@@ -67,7 +67,7 @@ async function createParkedTask(
   seedData: { workspaceId: string; repositoryId: string; workflowId: string; startStepId: string },
   agentProfileId: string,
   title: string,
-  beforeSettle?: (taskId: string, sessionId: string) => Promise<void>,
+  beforeSettle?: (taskId: string) => Promise<void>,
 ): Promise<{ taskId: string; sessionId: string }> {
   const task = await apiClient.createTaskWithAgent(seedData.workspaceId, title, agentProfileId, {
     description: PARKED_FIXTURE_SCRIPT,
@@ -82,7 +82,7 @@ async function createParkedTask(
   const sessionId = task.session_id ?? (await waitForFirstSessionId(apiClient, task.id));
   await apiClient.scriptBackgroundProbe(sessionId, ["live"]);
   if (beforeSettle) {
-    await beforeSettle(task.id, sessionId);
+    await beforeSettle(task.id);
   }
 
   await waitForSessionState(
@@ -123,8 +123,13 @@ test.describe("mobile: parked on background work", () => {
     const { id: profile } = await apiClient.createAgentProfile(agent.id, "Status fixture", {
       model: "mock-fast",
     });
-    await checkLiveStatusOrder(testPage, apiClient, seedData, { mobile: true, prCapture }, () =>
-      createParkedTask(apiClient, seedData, profile, "Status order tests"),
+    await checkLiveStatusOrder(
+      testPage,
+      apiClient,
+      seedData,
+      { mobile: true, prCapture },
+      (beforeSettle) =>
+        createParkedTask(apiClient, seedData, profile, "Status order tests", beforeSettle),
     );
   });
 

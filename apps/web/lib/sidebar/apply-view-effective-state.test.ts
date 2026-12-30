@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { TaskSwitcherItem } from "@/components/task/task-switcher";
 import { applySort, applyGroup, applyView } from "./apply-view";
 import type { SidebarView } from "@/lib/state/slices/ui/sidebar-view-types";
+import { resolveEffectiveStateMap } from "./effective-task-tree-state";
 
 function task(overrides: Partial<TaskSwitcherItem>): TaskSwitcherItem {
   return {
@@ -477,3 +478,46 @@ it.each(["hasPendingPermission", "hasPendingClarification"] as const)(
     ).toEqual(["background", "prompt"]);
   },
 );
+
+describe("effective activity ranks through malformed cycles", () => {
+  it("keeps Status ordering consistent across task input orders", () => {
+    const a = task({ id: "a", state: "REVIEW", sessionState: "WAITING_FOR_INPUT" });
+    const b = task({
+      id: "b",
+      state: "REVIEW",
+      sessionState: "WAITING_FOR_INPUT",
+      foregroundActivity: "generating",
+    });
+    const background = task({
+      id: "c",
+      state: "REVIEW",
+      sessionState: "WAITING_FOR_INPUT",
+      foregroundActivity: "background",
+    });
+    const subMap = new Map<string, TaskSwitcherItem[]>([
+      ["a", [b]],
+      ["b", [a]],
+    ]);
+    const inputs = [
+      [a, b, background],
+      [b, a, background],
+    ];
+
+    const results = inputs.map((input) => {
+      const states = resolveEffectiveStateMap(input, subMap);
+      const order = applySort(input, { key: "state", direction: "desc" }, [], subMap).map(
+        (item) => item.id,
+      );
+      return {
+        ranks: ["a", "b", "c"].map((id) => states.get(id)?.activityRank),
+        backgroundFollowsCycle:
+          order.indexOf("c") > Math.max(order.indexOf("a"), order.indexOf("b")),
+      };
+    });
+
+    expect(results).toEqual([
+      { ranks: [2, 2, 1], backgroundFollowsCycle: true },
+      { ranks: [2, 2, 1], backgroundFollowsCycle: true },
+    ]);
+  });
+});

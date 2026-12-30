@@ -195,8 +195,13 @@ test.describe("Parked on background work", () => {
   }) => {
     test.setTimeout(120_000);
     const profile = await createClaudeAcpProfile(apiClient);
-    await checkLiveStatusOrder(testPage, apiClient, seedData, { mobile: false, prCapture }, () =>
-      createParkedTask(apiClient, seedData, profile, "Status order tests"),
+    await checkLiveStatusOrder(
+      testPage,
+      apiClient,
+      seedData,
+      { mobile: false, prCapture },
+      (beforeSettle) =>
+        createParkedTask(apiClient, seedData, profile, "Status order tests", beforeSettle),
     );
   });
 

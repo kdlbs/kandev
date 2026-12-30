@@ -135,10 +135,10 @@ See the [full preview](plan.md#ascii-ui-preview).
         "AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.3"
       ],
       "owner": "01-status-order",
-      "setup": "Seed UI-01 with a selected task, nested child and two purple peers in covered and paged views.",
-      "action": "Choose Status descending then latest activity. Filter and restore child. Start a background job off page, resume generation, park again and finish. Reconnect and reload.",
-      "expected": "UI-01 order follows accepted updates without reload, including page-one promotion. Selection survives. Reconnect and reload agree with the final order.",
-      "check": "Run both live Status order Playwright cases. Assert row IDs and icon identity, capture ordered and settled states, inspect against UI-01 and shared UI review.",
+      "setup": "Select an active UI-01 task and seed 99 more active rows so a newly parked row crosses the 100-row page boundary.",
+      "action": "Choose Status descending then latest activity. Keep 100 active rows on page one, start and park a background job, settle one covering task to admit the parked row, resume generation, park again and finish. Reconnect and reload.",
+      "expected": "UI-01 order follows accepted updates without reload. A parked row moves from outside page one into its last position when a covering active task settles, then leaves again after settling. Reconnect and reload agree with the final page membership.",
+      "check": "Run both live Status order Playwright cases. Assert server page IDs and rendered row membership around the live boundary, verify activity icon transitions, capture ordered and settled states, inspect against UI-01 and shared UI review.",
       "surfaces": [
         "desktop/ordered",
         "desktop/settled",
@@ -153,16 +153,17 @@ See the [full preview](plan.md#ascii-ui-preview).
 ## Verification
 
 Run the scenario checks above locally. The highest risk is a correct-looking
-first page that omits an older background task. Force a page boundary before
-the job starts and retain before/after IDs plus screenshots on each viewport.
-Use a real server projection for the paged case. Run the existing shared
+first page that omits an older background task. Seed the 100-row page boundary
+before the job starts and retain before/after IDs plus screenshots on each
+viewport. Use the real server projection and rendered membership for the paged
+case. Run the existing shared
 [UI review](../../../.agents/skills/qa/references/ui-review.md) on those captures.
 Record the revision, commands and observed results per scenario.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/backend && go test ./internal/orchestrator -run TestParked -count=1 && go test ./internal/task/service -run TestQuerySidebarTaskPage -count=1)
-(cd apps/backend && go test ./internal/task/repository/sqlite -run 'TestSidebar(LocalViewSQLiteConformance|BackgroundPageRefresh|TaskWideRunningRank)' -count=1)
+(cd apps/backend && go test -trimpath ./internal/orchestrator -run TestParked -count=1 && go test -trimpath ./internal/task/service -run TestQuerySidebarTaskPage -count=1)
+(cd apps/backend && go test -trimpath ./internal/task/repository/sqlite -run 'TestSidebar(LocalViewSQLiteConformance|BackgroundPageRefresh|TaskWideRunningRank)' -count=1)
 (cd apps/web && pnpm test lib/sidebar/sidebar-local-conformance.test.ts lib/sidebar/apply-view-effective-state.test.ts lib/ws/handlers/tasks-status-summary.test.ts components/task/mobile/session-task-switcher-sheet-item.test.ts lib/ws/handlers/tasks-activity.test.ts)
 (cd apps/web && pnpm e2e:run --host --reuse-build --project chromium e2e/tests/task/sidebar-running-first-activity-sort.spec.ts -- --retries=0)
 (cd apps/web && pnpm e2e:run --host --reuse-build --project mobile-chrome e2e/tests/task/mobile-sidebar-running-first-activity-sort.spec.ts -- --retries=0)
@@ -196,15 +197,7 @@ Requirement 003, Background priority in the paired design and the existing
 Running and local conformance cases listed above.
 
 ## Results
-
-Initial failures are retained in the private run folder. The original comparators misplaced
-parked and generating rows (`sb-web.log`, `sb-go.log`). Narrowed invalidation after a
-display-only prompt refreshed idle data (`sw2`). The phone mapper omitted the parked
-flag (`phone-red.md`). After wiring it, the HTTP assertion also needed to exclude
-group headers (`phone-header.log`). The runner rejected a build during a test edit
-and rebuilt on stable inputs. The following receipts cover the final integrated checks.
-The live test uses the parked fixture suite for the real probe. Tree filtering, mixed
-activity and page promotion use deterministic fixtures. Reload exercises a fresh connection.
+Initial failures are retained in the private run folders. The cycle-order regression was reproduced before its fix. The refreshed live browser journey mounts the Status view before launching the job, seeds 99 covering tasks, and asserts that live invalidation admits the parked task at the 100-row boundary. The journey waits for task-created, park, foreground-resume, repark, and settle notifications before checking the UI. Attempt 5 records the web tests, typecheck, lint, formatting, desktop and phone live-boundary cases, and the interrupted fresh backend replay. Existing attempt-4 backend evidence is reused because no backend source or test file changed in this fixup. The backend replay limitation is recorded explicitly; it is not counted as a new pass.
 
 ```json
 [
@@ -600,6 +593,117 @@ activity and page promotion use deterministic fixtures. Reload exercises a fresh
         "visual": "The phone drawer moves the settled task below the idle peer without a reload."
       }
     }
+  },
+  {
+    "id": "tree-rank",
+    "attempt": 5,
+    "revision": "51e883f6a38e76e6f8a0843dbedc627f4f8a890f + verified working tree",
+    "digest": "1c3faf4fb8d55c74bb0cadda1b18cce6b717e3dcde3d41f67a7f79fd2b4a2a03",
+    "observed": "The malformed-cycle regression asserts both input orders return ranks [2, 2, 1] and place the background peer after both cycle members. The focused web suite passed 206 tests; typecheck, full web Oxlint, and Prettier passed. The first Oxlint run caught the new case making its describe callback 110 lines; moving it into a separate describe fixed the limit. SQLite/local conformance and Running controls reuse attempt-4 evidence for unchanged backend and control inputs. A fresh -trimpath replay passed the orchestrator tests, but the service compile remained active for over seven minutes under shared-host load and was stopped; the SQLite replay did not start.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/web-fixed.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/typecheck-fixed.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/oxlint-fixed.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/prettier-fixed.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/go-refresh.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/go.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/sqlite.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-desktop-running.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-phone-running.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/web-fixed.log": "64f57a680a32a290091b3e9c9ffbc0c994468c5de1998239a42a0b62f77a15d1",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/oxlint-fixed.log": "c0c3db823b15e69be58fd63bad772bd1a62b63e82e9f14a2d26ea9f2337ffd4a",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/prettier-fixed.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/go-refresh.log": "4bcb9a2b89e4a6a800b38e44e3a923295ccf6af3067172cd5cb812f77d0ea060",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/go.log": "b05c333022293495bd1d933ca9cde34cdd6a642094fb51cb6cee8281bdebdcd4",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/sqlite.log": "0a60c05a046dfd2a8a514969e6bd44db6109fd77ab1ff157491c57c934390225",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-desktop-running.log": "28d762961acca87c2120ceed911785e5e4b0dbd9eeef62d5f0a5a2b92a0f7c04",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/e2e-phone-running.log": "2efeb278b80b57bcbcfa5ca7a61c5fe00be160fc0515ac27584600d9969a27fe",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/typecheck-fixed.log": "c51dbe8aa94ac2c3638181ec4c43c60b7540f89a95b47a0f08bae2b02648f846"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Refreshes attempt-4 evidence for the current plan inputs; reuses only backend and control evidence whose source and test inputs are unchanged, and records the incomplete fresh backend replay explicitly."
+  },
+  {
+    "id": "page-refresh",
+    "attempt": 5,
+    "revision": "51e883f6a38e76e6f8a0843dbedc627f4f8a890f + verified working tree",
+    "digest": "1c3faf4fb8d55c74bb0cadda1b18cce6b717e3dcde3d41f67a7f79fd2b4a2a03",
+    "observed": "Desktop Chromium and mobile Chrome passed the live 100-row page-boundary journey. The parked task remained off page one while all 100 active rows covered it; settling one covering task caused live invalidation to admit the parked task at position 100. Foreground resume, reparking, settled demotion and reload membership all passed using causal WebSocket waits. SQLite/PostgreSQL, service and orchestrator page-refresh evidence is reused from attempt 4 because those backend source and test inputs are unchanged. The fresh -trimpath service replay did not finish, and the SQLite replay did not start; see go-refresh.log.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-desktop-live.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-phone-live.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/go-refresh.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/go.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/sqlite.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-desktop-live.log": "f21515f8403f02c6be77e8d381b0a08bf7dc4e845af808d0d412b8ddf1e78c26",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-phone-live.log": "7063e599b26fcb31301d576f80333414f4a9e856af2ee36469ca968dc5328ec3",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/go-refresh.log": "4bcb9a2b89e4a6a800b38e44e3a923295ccf6af3067172cd5cb812f77d0ea060",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/go.log": "b05c333022293495bd1d933ca9cde34cdd6a642094fb51cb6cee8281bdebdcd4",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-4/sqlite.log": "0a60c05a046dfd2a8a514969e6bd44db6109fd77ab1ff157491c57c934390225"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "Refreshes attempt-4 evidence for the current plan inputs; reuses only backend and control evidence whose source and test inputs are unchanged, and records the incomplete fresh backend replay explicitly."
+  },
+  {
+    "id": "live-order",
+    "attempt": 5,
+    "revision": "51e883f6a38e76e6f8a0843dbedc627f4f8a890f + verified working tree",
+    "digest": "1c3faf4fb8d55c74bb0cadda1b18cce6b717e3dcde3d41f67a7f79fd2b4a2a03",
+    "observed": "All six desktop Chromium and mobile Chrome browser cases passed: the two Running control cases on each viewport and the two live Status cases. Live page membership crossed the 100-row boundary, the task resumed foreground priority, reparking restored its parked position, and settling removed it from page one without reload. The selected task remained stable and reload agreed with final membership. Visual review reuses the four existing ordered/settled desktop and phone captures because row styling and layout are unchanged.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-desktop-live.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-phone-live.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-desktop-running.log",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-phone-running.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-desktop-live.log": "f21515f8403f02c6be77e8d381b0a08bf7dc4e845af808d0d412b8ddf1e78c26",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-phone-live.log": "7063e599b26fcb31301d576f80333414f4a9e856af2ee36469ca968dc5328ec3",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-desktop-running.log": "142f37db64fea35825a8910dca98a0cd25ad458a4263e2080a9af487a2321c4f",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/.kandev-artifacts/runs/status-order-attempt-5/e2e-phone-running.log": "d514bd1ddc0ee7b5434f5e948bd24c144999a09fd59f673a43b1a5d98435bd47",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/parked-background-work-live-status-order-while-a-background-job-settles--desktop-ordered.png": "1d6596a930f882734431231be31a9aef0dd01a83cc2c78aa84e4274c88af8397",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/parked-background-work-live-status-order-while-a-background-job-settles--desktop-settled.png": "66de0682b7ac7a333e4402a155e91fd36437a025691103202efa0945681ffd1e",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-ordered.png": "6edff3415c9db45d0dda4a92a57e6fd42b9214948c12e67f81eb7352b7c9c762",
+      "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-settled.png": "2126d14b6e9584edef4d72c2e17e80d55349863dc3ea86f6caafa09c4bc03a97"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/ordered": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/parked-background-work-live-status-order-while-a-background-job-settles--desktop-ordered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The selected running task stays selected through the live updates.",
+        "visual_verdict": "pass",
+        "visual": "The purple row sits between the selected running task and the completed idle task."
+      },
+      "desktop/settled": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/parked-background-work-live-status-order-while-a-background-job-settles--desktop-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The selected running task stays selected through the live updates.",
+        "visual_verdict": "pass",
+        "visual": "After settling, the task moves below the newer completed task without a reload."
+      },
+      "phone/ordered": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-ordered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The selected running task stays selected through the live updates.",
+        "visual_verdict": "pass",
+        "visual": "The phone drawer shows the same running, purple background, then idle order."
+      },
+      "phone/settled": {
+        "capture": "/home/worker/.kandev/tasks/the-purple-running-t_vmyd1b7c/kdlbs-kandev/apps/web/.pr-assets/status-background-order/mobile-parked-background-work-live-status-order-while-a-background-job-settles--phone-settled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The selected running task stays selected through the live updates.",
+        "visual_verdict": "pass",
+        "visual": "The phone drawer moves the settled task below the idle peer without a reload."
+      }
+    },
+    "resolution": "Refreshes attempt-4 evidence for the current plan inputs; reuses only backend and control evidence whose source and test inputs are unchanged, and records the incomplete fresh backend replay explicitly."
   }
 ]
 ```
