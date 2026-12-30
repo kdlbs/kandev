@@ -52,26 +52,29 @@ const EMPTY_DRAFT: QuickChatSetupDraft = {
 
 const QUICK_CHAT_SETUP_PREFERENCES = "kandev.quickChatSetup.preferences";
 
-function quickChatSetupScope(workspaceId: string, userId: string): string {
-  return `${userId}\u0000${workspaceId}`;
+type QuickChatSetupSurface = "modal" | "home";
+
+function quickChatSetupStorageScope(
+  workspaceId: string,
+  userId: string,
+  surface: QuickChatSetupSurface,
+) {
+  const identity = `${userId}:${workspaceId}`;
+  return surface === "home" ? `home:${identity}` : identity;
 }
 
-function quickChatSetupDraftId(workspaceId: string, userId: string): string {
-  return `quick-chat-setup-draft:${userId}:${workspaceId}`;
+function quickChatSetupDraftId(scope: string): string {
+  return `quick-chat-setup-draft:${scope}`;
 }
 
-function preferencesStorageKey(workspaceId: string, userId: string): string {
-  return `${QUICK_CHAT_SETUP_PREFERENCES}.${userId}.${workspaceId}`;
+function creationStorageKey(scope: string): string {
+  return `quick-chat-creation:${scope}`;
 }
 
-function creationStorageKey(workspaceId: string, userId: string): string {
-  return `quick-chat-creation:${userId}:${workspaceId}`;
-}
-
-function readPendingCreation(workspaceId: string, userId: string): PendingQuickChatCreation | null {
+function readPendingCreation(scope: string): PendingQuickChatCreation | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.sessionStorage.getItem(creationStorageKey(workspaceId, userId));
+    const raw = window.sessionStorage.getItem(creationStorageKey(scope));
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<PendingQuickChatCreation>;
     if (
@@ -96,22 +99,16 @@ function readPendingCreation(workspaceId: string, userId: string): PendingQuickC
 function pendingCreationForScope(
   pendingByScope: Record<string, PendingQuickChatCreation | null>,
   scope: string,
-  workspaceId: string,
-  userId: string,
 ): PendingQuickChatCreation | null {
   return Object.prototype.hasOwnProperty.call(pendingByScope, scope)
     ? (pendingByScope[scope] ?? null)
-    : readPendingCreation(workspaceId, userId);
+    : readPendingCreation(scope);
 }
 
-function writePendingCreation(
-  workspaceId: string,
-  userId: string,
-  pending: PendingQuickChatCreation | null,
-): void {
+function writePendingCreation(scope: string, pending: PendingQuickChatCreation | null): void {
   if (typeof window === "undefined") return;
   try {
-    const key = creationStorageKey(workspaceId, userId);
+    const key = creationStorageKey(scope);
     if (!pending) window.sessionStorage.removeItem(key);
     else window.sessionStorage.setItem(key, JSON.stringify(pending));
   } catch {
@@ -133,9 +130,8 @@ function restoreSetupAttachments(draftId: string): FileAttachment[] {
   });
 }
 
-function readQuickChatSetupDraft(workspaceId: string, userId: string): QuickChatSetupDraft {
-  const draftId = quickChatSetupDraftId(workspaceId, userId);
-  removeSessionStorage(preferencesStorageKey(workspaceId, userId));
+function readQuickChatSetupDraft(scope: string): QuickChatSetupDraft {
+  const draftId = quickChatSetupDraftId(scope);
   return {
     message: getChatDraftText(draftId),
     attachments: restoreSetupAttachments(draftId),
@@ -148,43 +144,28 @@ function readQuickChatSetupDraft(workspaceId: string, userId: string): QuickChat
   };
 }
 
-function persistQuickChatSetupDraft(
-  workspaceId: string,
-  userId: string,
-  draft: QuickChatSetupDraft,
-): void {
-  const draftId = quickChatSetupDraftId(workspaceId, userId);
+function persistQuickChatSetupDraft(scope: string, draft: QuickChatSetupDraft): void {
+  const draftId = quickChatSetupDraftId(scope);
   setChatDraftText(draftId, draft.message);
   setChatDraftAttachments(draftId, draft.attachments);
-  removeSessionStorage(preferencesStorageKey(workspaceId, userId));
 }
 
-function clearStoredQuickChatSetupDraft(workspaceId: string, userId: string): void {
-  const draftId = quickChatSetupDraftId(workspaceId, userId);
+function clearStoredQuickChatSetupDraft(scope: string): void {
+  const draftId = quickChatSetupDraftId(scope);
   setChatDraftText(draftId, "");
   setChatDraftContent(draftId, null);
   setChatDraftAttachments(draftId, []);
-  removeSessionStorage(preferencesStorageKey(workspaceId, userId));
 }
 
-function useQuickChatDraftState(workspaceId: string, userId: string, scope: string) {
+function useQuickChatDraftState(scope: string) {
   const [draftsByScope, setDraftsByScope] = useState(() => ({
-    [scope]: readQuickChatSetupDraft(workspaceId, userId),
+    [scope]: readQuickChatSetupDraft(scope),
   }));
   const latestDrafts = useRef(draftsByScope);
   const generations = useRef<Record<string, number>>({});
   const generation = generations.current[scope] ?? 0;
-  const fallbackDraft = useMemo(
-    () => readQuickChatSetupDraft(workspaceId, userId),
-    [scope, userId, workspaceId],
-  );
+  const fallbackDraft = useMemo(() => readQuickChatSetupDraft(scope), [scope]);
   const draft = draftsByScope[scope] ?? fallbackDraft;
-
-  useEffect(() => {
-    const storedDraft = draftsByScope[scope];
-    if (storedDraft) persistQuickChatSetupDraft(workspaceId, userId, storedDraft);
-    latestDrafts.current = draftsByScope;
-  }, [draftsByScope, scope, userId, workspaceId]);
 
   const update = useCallback(
     (patch: Partial<QuickChatSetupDraft>): boolean => {
@@ -194,6 +175,7 @@ function useQuickChatDraftState(workspaceId: string, userId: string, scope: stri
       const updated = { ...latestDrafts.current, [scope]: next };
       latestDrafts.current = updated;
       setDraftsByScope(updated);
+      persistQuickChatSetupDraft(scope, next);
       return true;
     },
     [fallbackDraft, generation, scope],
@@ -203,7 +185,7 @@ function useQuickChatDraftState(workspaceId: string, userId: string, scope: stri
     (discardAttachments: boolean) => {
       const current = latestDrafts.current[scope] ?? fallbackDraft;
       generations.current[scope] = (generations.current[scope] ?? 0) + 1;
-      clearStoredQuickChatSetupDraft(workspaceId, userId);
+      clearStoredQuickChatSetupDraft(scope);
       latestDrafts.current = { ...latestDrafts.current, [scope]: EMPTY_DRAFT };
       setDraftsByScope(latestDrafts.current);
       if (discardAttachments) {
@@ -213,7 +195,7 @@ function useQuickChatDraftState(workspaceId: string, userId: string, scope: stri
         });
       }
     },
-    [fallbackDraft, scope, userId, workspaceId],
+    [fallbackDraft, scope],
   );
 
   const clearCapturedDraft = useCallback(
@@ -241,12 +223,12 @@ function useQuickChatDraftState(workspaceId: string, userId: string, scope: stri
       const updated = { ...latestDrafts.current, [scope]: next };
       latestDrafts.current = updated;
       setDraftsByScope(updated);
-      setChatDraftText(quickChatSetupDraftId(workspaceId, userId), "");
-      setChatDraftContent(quickChatSetupDraftId(workspaceId, userId), null);
-      setChatDraftAttachments(quickChatSetupDraftId(workspaceId, userId), []);
+      setChatDraftText(quickChatSetupDraftId(scope), "");
+      setChatDraftContent(quickChatSetupDraftId(scope), null);
+      setChatDraftAttachments(quickChatSetupDraftId(scope), []);
       return true;
     },
-    [fallbackDraft, scope, userId, workspaceId],
+    [fallbackDraft, scope],
   );
 
   return {
@@ -257,23 +239,23 @@ function useQuickChatDraftState(workspaceId: string, userId: string, scope: stri
   };
 }
 
-function usePendingQuickChatCreation(workspaceId: string, userId: string, scope: string) {
+function usePendingQuickChatCreation(scope: string) {
   const [pendingByScope, setPendingByScope] = useState(() => ({
-    [scope]: readPendingCreation(workspaceId, userId),
+    [scope]: readPendingCreation(scope),
   }));
   const latestPending = useRef(pendingByScope);
-  const pendingCreation = pendingCreationForScope(pendingByScope, scope, workspaceId, userId);
+  const pendingCreation = pendingCreationForScope(pendingByScope, scope);
 
   useEffect(() => {
     if (!Object.prototype.hasOwnProperty.call(pendingByScope, scope)) {
-      const hydrated = { ...pendingByScope, [scope]: readPendingCreation(workspaceId, userId) };
+      const hydrated = { ...pendingByScope, [scope]: readPendingCreation(scope) };
       latestPending.current = hydrated;
       setPendingByScope(hydrated);
       return;
     }
     latestPending.current = pendingByScope;
-    writePendingCreation(workspaceId, userId, pendingByScope[scope] ?? null);
-  }, [pendingByScope, scope, userId, workspaceId]);
+    writePendingCreation(scope, pendingByScope[scope] ?? null);
+  }, [pendingByScope, scope]);
 
   const beginPendingCreation = useCallback(
     (
@@ -283,7 +265,7 @@ function usePendingQuickChatCreation(workspaceId: string, userId: string, scope:
       destination?: QuickChatDestination,
       workspaceSources?: WorkspaceSourceRequest[],
     ): PendingQuickChatCreation | null => {
-      if (pendingCreationForScope(latestPending.current, scope, workspaceId, userId)) return null;
+      if (pendingCreationForScope(latestPending.current, scope)) return null;
       const pending: PendingQuickChatCreation = {
         creationId: generateUUID(),
         clientMessageId: payload.clientMessageId ?? generateUUID(),
@@ -302,45 +284,54 @@ function usePendingQuickChatCreation(workspaceId: string, userId: string, scope:
       const updated = { ...latestPending.current, [scope]: pending };
       latestPending.current = updated;
       setPendingByScope(updated);
-      writePendingCreation(workspaceId, userId, pending);
+      writePendingCreation(scope, pending);
       return pending;
     },
-    [scope, userId, workspaceId],
+    [scope],
   );
 
   const updatePendingCreation = useCallback(
     (creationId: string, patch: Partial<PendingQuickChatCreation>) => {
-      const current = pendingCreationForScope(latestPending.current, scope, workspaceId, userId);
+      const current = pendingCreationForScope(latestPending.current, scope);
       if (!current || current.creationId !== creationId) return false;
       const next = { ...current, ...patch };
       const updated = { ...latestPending.current, [scope]: next };
       latestPending.current = updated;
       setPendingByScope(updated);
-      writePendingCreation(workspaceId, userId, next);
+      writePendingCreation(scope, next);
       return true;
     },
-    [scope, userId, workspaceId],
+    [scope],
   );
 
   const clearPendingCreation = useCallback(
     (creationId?: string) => {
-      const current = pendingCreationForScope(latestPending.current, scope, workspaceId, userId);
+      const current = pendingCreationForScope(latestPending.current, scope);
       if (!current || (creationId && current.creationId !== creationId)) return false;
       const updated = { ...latestPending.current, [scope]: null };
       latestPending.current = updated;
       setPendingByScope(updated);
-      writePendingCreation(workspaceId, userId, null);
+      writePendingCreation(scope, null);
       return true;
     },
-    [scope, userId, workspaceId],
+    [scope],
   );
 
   return { pendingCreation, beginPendingCreation, updatePendingCreation, clearPendingCreation };
 }
 
-export function useQuickChatSetupDraft(workspaceId: string, userId = "local") {
-  const scope = quickChatSetupScope(workspaceId, userId);
-  const draft = useQuickChatDraftState(workspaceId, userId, scope);
-  const creation = usePendingQuickChatCreation(workspaceId, userId, scope);
+export function useQuickChatSetupDraft(
+  workspaceId: string,
+  userId = "local",
+  surface: QuickChatSetupSurface = "modal",
+) {
+  const scope = quickChatSetupStorageScope(workspaceId, userId, surface);
+  useEffect(() => {
+    if (surface === "modal") {
+      removeSessionStorage(`${QUICK_CHAT_SETUP_PREFERENCES}.${userId}.${workspaceId}`);
+    }
+  }, [surface, userId, workspaceId]);
+  const draft = useQuickChatDraftState(scope);
+  const creation = usePendingQuickChatCreation(scope);
   return { ...draft, ...creation };
 }

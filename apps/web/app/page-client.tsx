@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { KanbanWithPreview } from "@/components/kanban-with-preview";
 import { OnboardingDialog } from "@/components/onboarding-dialog";
+import { WorkspaceHomeWithoutWorkspace } from "@/components/workspace-home";
 import { useAppStore } from "@/components/state-provider";
 import { getLocalStorage, setLocalStorage } from "@/lib/local-storage";
 import { STORAGE_KEYS } from "@/lib/settings/constants";
@@ -69,6 +70,7 @@ export function PageClient({ workspaceId, initialTaskId, initialSessionId }: Pag
     );
   }
 
+  const noWorkspace = !workspaceId && !initialTaskId && !initialSessionId && !hasBoardGraphFocus;
   return (
     <>
       {showOnboarding && (
@@ -77,11 +79,15 @@ export function PageClient({ workspaceId, initialTaskId, initialSessionId }: Pag
           onComplete={handleOnboardingComplete}
         />
       )}
-      <KanbanWithPreview
-        key={boardKey}
-        initialTaskId={initialTaskId}
-        initialSessionId={initialSessionId}
-      />
+      {noWorkspace ? (
+        <WorkspaceHomeWithoutWorkspace />
+      ) : (
+        <KanbanWithPreview
+          key={boardKey}
+          initialTaskId={initialTaskId}
+          initialSessionId={initialSessionId}
+        />
+      )}
     </>
   );
 }

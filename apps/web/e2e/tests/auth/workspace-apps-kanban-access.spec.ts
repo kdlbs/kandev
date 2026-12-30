@@ -48,7 +48,10 @@ async function checkViewerPage(
   label: string,
   report: (page: import("@playwright/test").Page, name: string) => Promise<void>,
 ) {
-  await context.addInitScript({ content: "window.__KANDEV_E2E_EXPOSE_STORE__ = true;" });
+  await context.addInitScript(() => {
+    localStorage.setItem("kandev.onboarding.completed", "true");
+    Object.assign(window, { __KANDEV_E2E_EXPOSE_STORE__: true });
+  });
   const page = await context.newPage();
   await page.goto(`/settings/workspaces/${workspaceId}`);
   const control = page.getByTestId("workspace-kanban-switch");
@@ -70,6 +73,14 @@ async function checkViewerPage(
   await expect(page.getByText("New Task", { exact: true })).toHaveCount(0);
   await page.goto(`/?workspaceId=${workspaceId}`);
   await expect(page.getByTestId("workspace-home")).toBeVisible();
+  await page.route(/\/api\/v1\/agents$/, (route) => route.fulfill({ json: { agents: [] } }));
+  await page.reload();
+  const home = page.getByTestId("workspace-home");
+  await expect(
+    home.getByText("Ask someone who manages this Kandev to connect an agent."),
+  ).toBeVisible();
+  await expect(home.getByRole("link", { name: "Connect an agent" })).toHaveCount(0);
+  await expect(home.getByTestId("quick-chat-send")).toHaveCount(0);
   return page;
 }
 
@@ -133,6 +144,16 @@ test("a viewer reads confirmed state on desktop and phone and cannot save apps",
           expect(removed.ok()).toBe(true);
           await expect(page.getByRole("alert")).toHaveText("Workspace not found");
           await expect(page.getByTestId("workspace-home")).toHaveCount(0);
+          await page.goto("/");
+          const home = page.getByTestId("workspace-home");
+          await expect(
+            home.getByRole("heading", { name: "Create a workspace to get started" }),
+          ).toBeVisible();
+          await expect(home.getByRole("link", { name: "Create workspace" })).toHaveAttribute(
+            "href",
+            "/settings/workspaces?new=1",
+          );
+          await expect(home.getByTestId("quick-chat-send")).toHaveCount(0);
         }
       } finally {
         await reader.close();

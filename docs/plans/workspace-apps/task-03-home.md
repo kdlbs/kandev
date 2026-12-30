@@ -25,7 +25,9 @@ The empty workspace starts Quick Chat or guides the user to agent setup. It reta
 ## In scope
 
 - Fill the existing core Home body using QuickChatSetup and the single useQuickChatModal owner. Share draft and acceptance handling. Show up to three recent workspace chats and retain access to older sessions. Use selectable profiles and route permitted users to agent setup.
-- Retain the workspace picker, isolate drafts across switches and handle no workspace, profile failures and phone keyboard focus.
+- Keep setup work behind the empty Home route. Scope drafts and pending receipts by surface, user and workspace. Lock synchronously before dispatch and reconcile ambiguous results with the existing creation ID. Preserve text and attachments on rejection. Ignore stale completions after switching.
+- Keep the existing mobile menu sheet for the picker. Compose inline for direct access on every visit. Let PageShell scroll when space runs out, respect safe areas and keep touch targets at least 44px. Focus automatically only on desktop.
+- Check every state in both themes and pseudo-localization. Compare cold JavaScript bytes, HTTP requests and WebSocket actions against the parent with Kanban on and off. Require no extra startup requests with Kanban on. Leave sidebar and future app tiles out of scope.
 
 ## Out of scope
 

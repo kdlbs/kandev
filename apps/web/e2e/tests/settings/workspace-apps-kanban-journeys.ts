@@ -16,7 +16,6 @@ import pseudoSettings from "../../../src/locales/pseudo/settings.json";
 const SWITCH = "workspace-kanban-switch";
 const HOME = "workspace-home";
 const SAVE = "settings-floating-save";
-const START_CHAT = "Start a chat";
 const MENU = "app-nav-trigger";
 
 const settingsPath = (id: string) => `/settings/workspaces/${id}`;
@@ -196,7 +195,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       });
       expect(payload.every((value) => value == null)).toBe(true);
     }
-    await expect(testPage.getByRole("button", { name: START_CHAT })).toBeVisible();
+    await expect(testPage.getByTestId("workspace-home-composer")).toBeVisible();
     const shortcutModifier = process.platform === "darwin" ? "Meta" : "Control";
     await testPage.keyboard.press(`${shortcutModifier}+n`);
     await expect(testPage.getByTestId("create-task-dialog")).toHaveCount(0);
@@ -376,7 +375,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
   });
 
   // @covers AC-UI-WORKSPACE-APPS-001.3
-  test("history opens existing Quick Chats on interim Home after reload", async ({
+  test("history opens existing Quick Chats on Home after reload", async ({
     testPage,
     apiClient,
     seedData,
@@ -401,7 +400,9 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await setKanban(testPage, id, false);
     await testPage.goto(homePath(id));
     await testPage.reload();
-    const launcher = testPage.getByRole("button", { name: START_CHAT });
+    const launcher = testPage
+      .getByTestId("workspace-home-recent-chat")
+      .filter({ hasText: "First retained chat" });
     if (mobile) await launcher.tap();
     else await launcher.press("Enter");
     const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });

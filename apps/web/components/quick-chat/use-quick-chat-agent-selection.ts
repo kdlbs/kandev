@@ -116,16 +116,6 @@ async function startQuickChatForAgent(options: StartQuickChatForAgentOptions) {
 
 type QuickChatStartResult = Awaited<ReturnType<typeof startQuickChatForAgent>>;
 
-function isIncompleteCreation(creationId: string | undefined, result: QuickChatStartResult) {
-  return Boolean(
-    creationId &&
-    (result.creationId !== creationId ||
-      !result.creationComplete ||
-      !result.sessionId ||
-      result.archived),
-  );
-}
-
 function recordRecentAgentUse(store: QuickChatStore, agentProfileId: string): void {
   recordAgentProfileRecentUseBestEffort("quick_chat", agentProfileId, (record) =>
     store.applyAgentProfileRecentUse("quick_chat", record),
@@ -148,6 +138,25 @@ function upsertIncompleteCreation(
     creationId,
     startupPending: isQuickChatStartupPending({ sessionState: result.sessionState }),
   });
+}
+
+function reconcileIncompleteStart(
+  store: QuickChatStore,
+  workspaceId: string,
+  creationId: string | undefined,
+  result: QuickChatStartResult,
+): boolean {
+  if (
+    !creationId ||
+    (result.creationId === creationId &&
+      result.creationComplete &&
+      result.sessionId &&
+      !result.archived)
+  ) {
+    return false;
+  }
+  if (!result.archived) upsertIncompleteCreation(store, workspaceId, creationId, result);
+  return true;
 }
 
 function reconcileSupersededStart(
@@ -259,12 +268,16 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore, us
       creationId?: string,
       options?: {
         onFailure: (error: unknown) => void;
+        ownsInlineSetup?: () => boolean;
         destination?: QuickChatDestination;
         workspaceSources?: WorkspaceSourceRequest[];
       },
     ): Promise<boolean> => {
       const requestId = ++latestRequestId.current;
-      const setupSessionId = store.activeSessionId;
+      const ownsInlineSetup = options?.ownsInlineSetup;
+      const inlineSetupLost = () => ownsInlineSetup?.() === false;
+      const superseded = () => latestRequestId.current !== requestId;
+      const setupSessionId = ownsInlineSetup ? null : store.activeSessionId;
       setSetupError(null);
       setPendingAgentId(agentId);
       try {
@@ -278,14 +291,10 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore, us
           openingPayload,
           creationId,
         });
-        if (isIncompleteCreation(creationId, result)) {
-          if (creationId && !result.archived) {
-            upsertIncompleteCreation(store, workspaceId, creationId, result);
-          }
-          return false;
-        }
+        if (inlineSetupLost()) return false;
+        if (reconcileIncompleteStart(store, workspaceId, creationId, result)) return false;
         if (!result.sessionId || !result.taskId) throw new Error(t("chat:unknownError"));
-        if (latestRequestId.current !== requestId) {
+        if (superseded()) {
           reconcileSupersededStart(store, workspaceId, creationId, result);
           return false;
         }
@@ -303,7 +312,7 @@ export function useAgentSelection(workspaceId: string, store: QuickChatStore, us
         return true;
       } catch (error) {
         options?.onFailure(error);
-        if (latestRequestId.current !== requestId) return false;
+        if (superseded() || inlineSetupLost()) return false;
         setSetupError(quickChatSetupErrorMessage(error, t));
         return false;
       } finally {

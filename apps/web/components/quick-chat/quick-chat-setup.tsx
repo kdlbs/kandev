@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { QuickChatRepositoryInput } from "@/lib/api/domains/workspace-api";
 import type { DeleteTaskParams } from "@/lib/api/domains/kanban-api";
 import type { AgentProfileOption } from "@/lib/state/slices";
@@ -26,6 +27,7 @@ import {
 
 export type QuickChatSetupProps = {
   workspaceId: string;
+  surface?: "home";
   kind: QuickChatSessionKind;
   canCreateConfigurationChat: boolean;
   defaultConfigProfileId?: string;
@@ -186,12 +188,21 @@ function useQuickChatSetupActions(args: {
   return { formRef, composerSubmitDisabled, canSubmit, handleSend, handlePromptKeyDown };
 }
 
+function useSetupAutoFocus(surface: QuickChatSetupProps["surface"]) {
+  const usesTouchDrawer = useTouchDrawer();
+  const { isMobile } = useResponsiveBreakpoint();
+  return !usesTouchDrawer && (surface !== "home" || !isMobile);
+}
+
 export function QuickChatSetup(props: QuickChatSetupProps) {
   const { workspaceId, kind, defaultConfigProfileId, pendingAgentId, configurationStarting } =
     props;
-  const usesTouchDrawer = useTouchDrawer();
+  const autoFocus = useSetupAutoFocus(props.surface);
   const { t } = useTranslation();
-  const isStarting = pendingAgentId !== null || configurationStarting;
+  const isStarting =
+    pendingAgentId !== null ||
+    configurationStarting ||
+    (props.surface === "home" && props.pendingCreation?.state === "submitting");
   const lastUsed = useAppStore(
     (state) => state.userSettings.quickChatLastUsedByWorkspace[workspaceId],
   );
@@ -244,6 +255,7 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
 
   return (
     <QuickChatSetupLayout
+      surface={props.surface}
       environment={setup.environment}
       environmentNotice={environmentNotice}
       workspaceId={workspaceId}
@@ -261,7 +273,7 @@ export function QuickChatSetup(props: QuickChatSetupProps) {
       sources={setup.sources}
       formRef={actions.formRef}
       isStarting={isStarting}
-      usesTouchDrawer={usesTouchDrawer}
+      autoFocus={autoFocus}
       composerSubmitDisabled={actions.composerSubmitDisabled}
       canSubmit={actions.canSubmit}
       rememberedSetupUnavailable={Boolean(

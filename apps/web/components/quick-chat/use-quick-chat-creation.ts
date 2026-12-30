@@ -67,6 +67,7 @@ type QuickChatCreationArgs = {
     | "reportSetupError"
   >;
   setupDraft: SetupDraft;
+  ownsInlineSetup?: () => boolean;
 };
 
 function isDefiniteCreationRejection(error: unknown): boolean {
@@ -171,6 +172,7 @@ function useQuickChatCreationStatus(args: QuickChatCreationArgs) {
           upsertQuickChatSessionFromEvent,
           setQuickChatInitialPrompt,
           setChecking,
+          ownsInlineSetup: args.ownsInlineSetup,
         });
       } finally {
         activeLookupsRef.current.delete(pending.creationId);
@@ -178,6 +180,7 @@ function useQuickChatCreationStatus(args: QuickChatCreationArgs) {
     },
     [
       agentProfiles,
+      args.ownsInlineSetup,
       openQuickChat,
       pendingCreation,
       setQuickChatInitialPrompt,
@@ -229,6 +232,7 @@ async function lookupQuickChatCreation(args: {
   }) => void;
   setQuickChatInitialPrompt: (sessionId: string, payload: QuickChatOpeningPayload) => void;
   setChecking: (checking: boolean) => void;
+  ownsInlineSetup?: () => boolean;
 }): Promise<void> {
   const pending = args.candidate ?? args.pendingCreation;
   if (!pending) return;
@@ -236,9 +240,12 @@ async function lookupQuickChatCreation(args: {
   args.setChecking(true);
   try {
     const response: unknown = await getQuickChatCreation(args.workspaceId, pending.creationId);
+    if (args.ownsInlineSetup?.() === false) return;
     applyQuickChatCreationStatus(args, pending, owner, response);
   } catch {
-    args.setupDraft.updatePendingCreation(pending.creationId, { state: "unknown" });
+    if (args.ownsInlineSetup?.() !== false) {
+      args.setupDraft.updatePendingCreation(pending.creationId, { state: "unknown" });
+    }
   } finally {
     args.setChecking(false);
   }
@@ -264,7 +271,7 @@ function applyQuickChatCreationStatus(
     archived: resolved.archived,
   });
   if (!accepted || !complete || !resolved.session_id) return;
-  if (!ownsQuickChatSetup(owner, args.activationRef.current)) return;
+  if (!args.ownsInlineSetup && !ownsQuickChatSetup(owner, args.activationRef.current)) return;
   handOffAcceptedQuickChat(args, pending, resolved);
 }
 
@@ -337,7 +344,8 @@ function useQuickChatCreationSubmission(
   args: QuickChatCreationArgs,
   check: (pending?: PendingQuickChatCreation) => Promise<void>,
 ) {
-  const { setupDraft, quickChat } = args;
+  const { setupDraft, quickChat, ownsInlineSetup } = args;
+  const retrying = useRef(false);
   const {
     pendingCreation,
     beginPendingCreation,
@@ -346,13 +354,6 @@ function useQuickChatCreationSubmission(
     clearCapturedDraft,
   } = setupDraft;
   const { handleSelectAgent } = quickChat;
-  const clearAcceptedDraft = useCallback(
-    (
-      pending: PendingQuickChatCreation,
-      attachments: FileAttachment[] = toQuickChatDraftAttachments(pending.attachments),
-    ) => clearCapturedDraft(pending.message, attachments),
-    [clearCapturedDraft],
-  );
   const handleFailure = useCallback(
     (pending: PendingQuickChatCreation, error: unknown) => {
       if (isDefiniteCreationRejection(error)) {
@@ -379,17 +380,21 @@ function useQuickChatCreationSubmission(
         {
           destination: pending.destination,
           workspaceSources: pending.workspaceSources,
+          ownsInlineSetup,
           onFailure: (error) => {
-            definiteFailure = handleFailure(pending, error);
+            if (ownsInlineSetup?.() !== false) definiteFailure = handleFailure(pending, error);
           },
         },
       );
       if (started) {
-        clearAcceptedDraft(pending, capturedAttachments);
+        clearCapturedDraft(
+          pending.message,
+          capturedAttachments ?? toQuickChatDraftAttachments(pending.attachments),
+        );
         clearPendingCreation(pending.creationId);
         return true;
       }
-      if (!definiteFailure) {
+      if (!definiteFailure && ownsInlineSetup?.() !== false) {
         updatePendingCreation(pending.creationId, { state: "unknown" });
         await check(pending);
       }
@@ -397,15 +402,17 @@ function useQuickChatCreationSubmission(
     },
     [
       check,
-      clearAcceptedDraft,
+      clearCapturedDraft,
       clearPendingCreation,
       handleFailure,
       handleSelectAgent,
+      ownsInlineSetup,
       updatePendingCreation,
     ],
   );
   const start = useCallback<QuickChatCreationActions["start"]>(
     async (agentId, repositories, payload, capturedDraft) => {
+      if (ownsInlineSetup?.() === false) return false;
       const pending = beginPendingCreation(
         payload,
         agentId,
@@ -416,13 +423,20 @@ function useQuickChatCreationSubmission(
       if (!pending) return false;
       return submit(pending, payload, capturedDraft.attachments);
     },
-    [beginPendingCreation, submit],
+    [beginPendingCreation, ownsInlineSetup, submit],
   );
   const retry = useCallback(async () => {
-    if (!pendingCreation) return false;
-    updatePendingCreation(pendingCreation.creationId, { state: "submitting" });
-    return submit(pendingCreation, pendingCreationPayload(pendingCreation));
-  }, [pendingCreation, submit, updatePendingCreation]);
+    if (!pendingCreation || retrying.current || ownsInlineSetup?.() === false) return false;
+    retrying.current = true;
+    try {
+      await check(pendingCreation);
+      if (ownsInlineSetup?.() === false) return false;
+      if (!updatePendingCreation(pendingCreation.creationId, { state: "submitting" })) return false;
+      return await submit(pendingCreation, pendingCreationPayload(pendingCreation));
+    } finally {
+      retrying.current = false;
+    }
+  }, [check, ownsInlineSetup, pendingCreation, submit, updatePendingCreation]);
   const remove = useRemovePendingCreation(args);
   return { start, retry, remove };
 }

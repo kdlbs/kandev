@@ -25,6 +25,7 @@ import type { PendingQuickChatCreation } from "./quick-chat-creation";
 import type { useQuickChatEnvironment } from "./use-quick-chat-environment";
 
 type QuickChatSetupLayoutProps = {
+  surface?: QuickChatSetupProps["surface"];
   environment: ReturnType<typeof useQuickChatEnvironment>;
   environmentNotice?: string;
   workspaceId: string;
@@ -43,7 +44,7 @@ type QuickChatSetupLayoutProps = {
   rememberedSetupUnavailable: boolean;
   formRef: React.RefObject<TaskFormInputsHandle | null>;
   isStarting: boolean;
-  usesTouchDrawer: boolean;
+  autoFocus: boolean;
   composerSubmitDisabled: boolean;
   canSubmit: boolean;
   onDraftChange: QuickChatSetupProps["onDraftChange"];
@@ -300,6 +301,7 @@ function useQuickChatSourceHelperText(
 
 function QuickChatSetupComposer({
   workspaceId,
+  surface,
   kind,
   canCreateConfigurationChat,
   draft,
@@ -310,7 +312,7 @@ function QuickChatSetupComposer({
   pendingCreation,
   formRef,
   isStarting,
-  usesTouchDrawer,
+  autoFocus,
   composerSubmitDisabled,
   canSubmit,
   onDraftChange,
@@ -320,9 +322,6 @@ function QuickChatSetupComposer({
 }: QuickChatSetupLayoutProps) {
   const { t } = useTranslation();
   const [sourceActionTarget, setSourceActionTarget] = useState<HTMLElement | null>(null);
-  const registerSourceActionTarget = useCallback((element: HTMLDivElement | null) => {
-    setSourceActionTarget(element);
-  }, []);
   const handleDescriptionValueChange = useCallback(
     (message: string) => onDraftChange({ message }),
     [onDraftChange],
@@ -339,7 +338,7 @@ function QuickChatSetupComposer({
         workspaceId={workspaceId}
         isSessionMode
         quickChatComposer
-        autoFocus={!usesTouchDrawer}
+        autoFocus={autoFocus}
         initialDescription={draft.message}
         initialAttachments={draft.attachments}
         onDescriptionChange={() => {}}
@@ -349,12 +348,14 @@ function QuickChatSetupComposer({
         descriptionValueRef={formRef}
         disabled={isStarting}
         composerSubmitDisabled={composerSubmitDisabled}
-        placeholder={t("task:writeAPromptForTheAgent")}
+        placeholder={t(
+          surface === "home" ? "settings:workspaceHomePrompt" : "task:writeAPromptForTheAgent",
+        )}
         onComposerSubmit={handleSend}
         toolbarLeadingActions={
           <QuickChatToolbarLeadingActions
             kind={kind}
-            registerSourceActionTarget={registerSourceActionTarget}
+            registerSourceActionTarget={setSourceActionTarget}
           />
         }
         toolbarAttachmentActions={
@@ -418,6 +419,8 @@ export function QuickChatSetupLayout(props: QuickChatSetupLayoutProps) {
   } else if (props.draft.environmentNotice === "folder-local") {
     resolvedEnvironmentNotice = t("task:folderOnlyExecutorSwitched");
   }
+  if (props.surface === "home") return <QuickChatInlineLayout {...props} />;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-popover" data-testid="quick-chat-setup">
       <div
@@ -449,6 +452,29 @@ export function QuickChatSetupLayout(props: QuickChatSetupLayoutProps) {
             />
           ) : null}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function QuickChatInlineLayout(props: QuickChatSetupLayoutProps) {
+  const { pendingCreation, quickChatError } = props;
+  return (
+    <div className="relative min-w-0" data-testid="quick-chat-setup">
+      <div className="mb-2 empty:hidden">
+        <QuickChatSetupError error={quickChatError} />
+        {pendingCreation?.state !== "submitting" ? (
+          <QuickChatCreationStatus
+            pending={pendingCreation}
+            checking={props.checkingCreation}
+            onCheck={() => void props.onCheckCreation()}
+            onRetry={() => void props.onRetryCreation()}
+            onDelete={(options) => void props.onDeleteCreation(options)}
+          />
+        ) : null}
+      </div>
+      <div className="[&_textarea]:min-h-20 [&_[contenteditable]]:min-h-20 [&_textarea]:max-h-[var(--workspace-home-prompt-height)] [&_[contenteditable]]:max-h-[var(--workspace-home-prompt-height)]">
+        <QuickChatSetupComposer {...props} />
       </div>
     </div>
   );

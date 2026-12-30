@@ -42,7 +42,7 @@ APIs and background lifecycle changes. Preserve current defaults and data.
 ### PR 2 · Quick Chat on empty Home
 
 - Fill the existing core Home body using QuickChatSetup and the single useQuickChatModal owner. Share draft and acceptance handling. Show up to three recent workspace chats and retain access to older sessions. Use selectable profiles and route permitted users to agent setup.
-- Retain the workspace picker, isolate drafts across switches and handle no workspace, profile failures and phone keyboard focus.
+- Retain the workspace picker, isolate Home drafts from launcher drafts across switches and handle no workspace, profile failures and phone keyboard focus. Compare cold startup requests and JavaScript sizes against 1B with Kanban on and off.
 
 ### PR 3 · Apps settings and discovery
 

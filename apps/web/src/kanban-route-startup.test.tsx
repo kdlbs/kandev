@@ -28,6 +28,9 @@ vi.mock("@/lib/routing/client-router", () => ({
 }));
 vi.mock("@/components/kanban-with-preview", () => ({ KanbanWithPreview: () => null }));
 vi.mock("@/components/onboarding-dialog", () => ({ OnboardingDialog: () => null }));
+vi.mock("@/components/page-shell", () => ({
+  PageShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({ isMobile: false }),
 }));
@@ -348,6 +351,8 @@ describe("Home startup fallback", () => {
     render(<Subject />);
     await waitFor(() => expect(store.getState().userSettings.loaded).toBe(true));
     expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("link").getAttribute("href")).toBe("/settings/workspaces?new=1");
+    expect(screen.queryByTestId("quick-chat-send")).toBeNull();
     expect(mocks.router.replace).not.toHaveBeenCalled();
   });
 

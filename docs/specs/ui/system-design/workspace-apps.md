@@ -190,7 +190,8 @@ the launcher even when setup is unavailable.
 
 REQ-UI-WORKSPACE-APPS-004 fills the core Home body using the existing
 QuickChatSetup and the single Quick Chat controller. Share the existing
-workspace/user draft, profile selectability, environment, opening payload,
+draft machinery with a distinct Home key per workspace and user for both
+content and pending receipts. Reuse profile selectability, environment, opening payload,
 creation identity, pending lock and accepted-session handoff. Mount one
 setup view at a time. On accepted send open the existing session view.
 On ambiguous failure reconcile the creation ID before retry. Switch draft

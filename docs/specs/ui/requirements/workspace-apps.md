@@ -51,7 +51,7 @@ A plugin may instead supply individual tools.
 
 #### Acceptance criteria
 
-- **AC-UI-WORKSPACE-APPS-004.1:** With no enabled app, desktop Home shall retain the sidebar and workspace picker and present a centred Quick Chat composer. Phone shall expose equivalent navigation and a keyboard-usable composer. Home shall offer up to three recent chats for reopening and retain access to older chats. Sending shall start one ordinary Quick Chat in the selected workspace. Failure shall retain the draft for retry without duplicating an accepted send.
+- **AC-UI-WORKSPACE-APPS-004.1:** With no enabled app, desktop Home shall retain the sidebar and workspace picker and present a centred Quick Chat composer. Phone shall expose equivalent navigation and a keyboard-usable composer. Home shall offer up to three recent chats for reopening and retain access to older chats. Sending shall start one ordinary Quick Chat in the selected workspace. Home drafts shall survive navigation independently for each user and workspace and stay separate from the launcher draft. Failure shall retain text and attachments for retry. Repeated submission or a lost reply shall create only one chat and opening message.
 - **AC-UI-WORKSPACE-APPS-004.2:** While agent availability is loading or failed, Home shall show progress or retry respectively. With no configured agent it shall offer “Connect an agent” to existing agent setup or explain missing permission. Returning after configuration shall expose the composer. With no readable workspace it shall offer permitted workspace selection or creation and prevent sending.
 
 ## Out of scope

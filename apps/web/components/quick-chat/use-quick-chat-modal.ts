@@ -291,5 +291,6 @@ export function useQuickChatModal(
     setupError,
     reportSetupError,
     handleSelectAgent,
+    resetAgentSelection: reset,
   };
 }
