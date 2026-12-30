@@ -102,13 +102,14 @@ export function UIOnlyRow({ item }: { item: InstalledUI }) {
       className="group relative grid min-w-0 gap-x-3 gap-y-2 px-3 py-4 transition-colors hover:bg-muted/40 md:grid-cols-[minmax(0,1fr)_auto] md:items-start md:gap-y-1"
       data-testid={`ui-only-${item.ID}`}
     >
-      <UIOnlyIdentity item={item} name={name} version={version?.Version} />
+      <UIOnlyIdentity item={item} name={name} version={version?.Version} paused={blocked} />
       <UIOnlyMessage
         item={item}
         state={state}
         failed={!!retry}
         error={action.error}
         reviewing={!!review && review !== "remove"}
+        paused={blocked}
       />
       <UIOnlyActions
         item={item}
@@ -154,7 +155,8 @@ function failedVersion(item: InstalledUI, state?: UILoadStatus) {
   );
 }
 
-function pluginStatus(item: InstalledUI) {
+function pluginStatus(item: InstalledUI, paused: boolean) {
+  if (paused) return "paused";
   if (item.Repair) return "error";
   if (item.Enabled) return "active";
   return item.Current ? "disabled" : "registered";
@@ -164,10 +166,12 @@ function UIOnlyIdentity({
   item,
   name,
   version,
+  paused,
 }: {
   item: InstalledUI;
   name: string;
   version?: string;
+  paused: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -176,7 +180,7 @@ function UIOnlyIdentity({
         <h3 className="min-w-0 truncate text-sm font-medium text-foreground" title={name}>
           {name}
         </h3>
-        <PluginStatusBadge status={pluginStatus(item)} />
+        <PluginStatusBadge status={pluginStatus(item, paused)} />
       </div>
       <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
         {version && (
@@ -215,14 +219,23 @@ function UIOnlyMessage({
   failed,
   error,
   reviewing,
+  paused,
 }: {
   item: InstalledUI;
   state?: UILoadStatus;
   failed: boolean;
   error: boolean;
   reviewing: boolean;
+  paused: boolean;
 }) {
   const { t } = useTranslation();
+  if (paused) {
+    return item.Installation ? (
+      <p className="text-xs text-muted-foreground md:col-start-1">
+        {t("plugins:uiPausedUninstall")}
+      </p>
+    ) : null;
+  }
   const message = errorMessage(t, item, state, failed, error);
   if (message) {
     return (
@@ -275,8 +288,8 @@ type ActionProps = {
 };
 
 function actionLabel(item: InstalledUI, trying: boolean, locked: boolean, canTryAgain: boolean) {
-  if (trying) return "plugins:cancel";
   if (locked) return;
+  if (trying) return "plugins:cancel";
   if (canTryAgain) return "plugins:retry";
   if (item.Pending) return item.Current ? "plugins:uiReviewUpdate" : "plugins:uiReview";
 }
@@ -346,7 +359,6 @@ function UIOnlyActions({
             item={item}
             previous={previous}
             locked={locked || trying}
-            trying={trying}
             busy={busy}
             menu={menu}
             request={request}
@@ -362,7 +374,6 @@ function UIOnlyMenu({
   item,
   previous,
   locked,
-  trying,
   busy,
   menu,
   request,
@@ -370,7 +381,6 @@ function UIOnlyMenu({
 }: Pick<ActionProps, "item" | "busy" | "menu" | "request" | "retire"> & {
   previous?: Descriptor;
   locked: boolean;
-  trying: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -412,7 +422,7 @@ function UIOnlyMenu({
             {t("plugins:uiRollback", { version: previous.Version })}
           </DropdownMenuItem>
         )}
-        {item.Pending && !item.Removing && !trying && (
+        {item.Pending && !locked && (
           <DropdownMenuItem
             onSelect={() => {
               nextChoice.current = "discard";
@@ -438,6 +448,13 @@ function reviewTitle(item: InstalledUI, review: Descriptor) {
   if (review.Digest === item.Previous?.Digest && !item.Pending) return "plugins:uiGoBackTitle";
   if (item.Current && review.Digest !== item.Current.Digest) return "plugins:uiUpdateTitle";
   return "plugins:uiRunTitle";
+}
+
+function reviewSource(t: ReturnType<typeof useTranslation>["t"], source?: string) {
+  if (source === "upload") return t("plugins:uiSourceUpload");
+  if (source === "drop") return t("plugins:uiSourceDrop");
+  if (source) return t("plugins:uiSourceDownload", { host: source });
+  return t("plugins:uiSourceUnknown");
 }
 
 function UIReviewDialog({
@@ -480,7 +497,7 @@ function UIReviewDialog({
         </DialogHeader>
         <dl className="grid min-w-0 gap-2 text-xs sm:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="font-medium">{t("plugins:source")}</dt>
-          <dd className="text-muted-foreground wrap-anywhere">{review.Source}</dd>
+          <dd className="text-muted-foreground wrap-anywhere">{reviewSource(t, review.Source)}</dd>
           <dt className="font-medium">{t("plugins:uiDigest")}</dt>
           <dd>
             <code className="font-mono text-xs break-all text-muted-foreground">

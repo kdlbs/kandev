@@ -115,7 +115,7 @@ async function uninstallUI(page: Page, id = "outline", info?: TestInfo) {
   await confirm.click();
   await expect(pluginRow(page, id)).toHaveCount(0);
 }
-async function open(page: Page, backend: BackendContext) {
+async function open(page: Page, backend: BackendContext, pathname = "/settings/plugins") {
   await page.addInitScript(
     ({ port, theme }) => {
       window.__KANDEV_API_PORT = String(port);
@@ -124,7 +124,7 @@ async function open(page: Page, backend: BackendContext) {
     },
     { port: backend.port, theme: process.env.KANDEV_CAPTURE_SCHEME },
   );
-  await page.goto(backend.frontendUrl + "/settings/plugins");
+  await page.goto(backend.frontendUrl + pathname);
 }
 async function capture(page: Page, info: TestInfo, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -378,9 +378,68 @@ async function reconnectControl(page: Page) {
   };
 }
 
+async function installedPresentation(page: Page, backend: BackendContext, info: TestInfo) {
+  const nav = await page.context().newPage();
+  const count = (value: number) => nav.getByRole("link", { name: "Plugins " + value, exact: true });
+  const marker = path.join(backend.tmpDir, ".kandev/plugins/.ui-only/DISABLED");
+  try {
+    await open(nav, backend, "/settings");
+    await open(page, backend);
+    await expect(count(0)).toBeVisible();
+    await upload(page, archive(info, "1.0.0"));
+    const row = pluginRow(page);
+    await row.getByRole("button", { name: "Review", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Uploaded file", { exact: true })).toBeVisible();
+    await capture(page, info, "uploaded-source");
+    await button(page, "Trust and run").click();
+    await expect(page.locator("html")).toHaveAttribute("data-outline", "1.0.0");
+    await expect(count(1)).toBeVisible();
+    await count(1).scrollIntoViewIfNeeded();
+    await capture(nav, info, "settings-count-installed");
+    await upload(page, archive(info, "2.0.0"));
+
+    writeFileSync(marker, "");
+    await backend.restart();
+    await page.reload();
+    await nav.reload();
+    await expect(count(1)).toBeVisible();
+    const banner = page.getByText("Plugins that run in the browser are paused.", { exact: true });
+    await expect(banner).toBeVisible();
+    const [notice, pausedRow] = await Promise.all([banner.boundingBox(), row.boundingBox()]);
+    expect(pausedRow!.y - notice!.y - notice!.height).toBeGreaterThanOrEqual(8);
+    await expect(row.getByText("Paused", { exact: true })).toBeVisible();
+    await expect(
+      row.getByText("To remove this plugin, choose Uninstall from its menu."),
+    ).toBeVisible();
+    await expect(row.getByText("Try again")).toHaveCount(0);
+    await capture(page, info, "startup-paused");
+    const menu = row.getByRole("button", { name: "More plugin actions" });
+    await menu.click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Uninstall"]);
+    await capture(page, info, "startup-paused-menu");
+    await page.getByRole("menuitem", { name: "Uninstall" }).click();
+    await page.getByTestId("plugin-uninstall-confirm").click();
+    await expect(row).toHaveCount(0);
+    await expect(count(0)).toBeVisible();
+    await count(0).scrollIntoViewIfNeeded();
+    await capture(nav, info, "settings-count-removed");
+  } finally {
+    rmSync(marker, { force: true });
+    await nav.close();
+  }
+}
+
 export function uiOnlyFlow(width: number, height: number) {
   test.describe("UI-only " + width, () => {
     test.use({ viewport: { width, height }, hasTouch: width < 1000 });
+    if (width === 1440 || width === 390) {
+      test("S5 Installed presentation", async ({ page, backend }, info) => {
+        test.setTimeout(120000);
+        await installedPresentation(page, backend, info);
+      });
+    }
+
     test("installed", async ({ page, backend, apiClient, seedData }, info) => {
       const task = await apiClient.createTask(seedData.workspaceId, "UI trial continuity", {
         workflow_id: seedData.workflowId,
@@ -493,7 +552,9 @@ export function uiOnlyFlow(width: number, height: number) {
       try {
         await backend.restart();
         await page.reload();
-        await expect(page.getByText("Startup recovery is blocking browser plugins.")).toBeVisible();
+        await expect(
+          page.getByText("Plugins that run in the browser are paused.", { exact: true }),
+        ).toBeVisible();
         await expect(page.locator("html")).not.toHaveAttribute("data-outline");
         await capture(page, info, "startup-recovery");
         await uninstallUI(page, "outline", info);
@@ -612,6 +673,7 @@ export function uiOnlyFlow(width: number, height: number) {
         await action.click();
         const dialog = page.getByRole("dialog");
         await expect(dialog).toContainText(pseudoPlugins.uiWarning);
+        await expect(dialog).toContainText(pseudoPlugins.uiSourceUpload);
         await expect(dialog).toContainText(sha(readFileSync(file)));
         await capture(page, info, "pseudo-review");
         await page.keyboard.press("Escape");

@@ -61,7 +61,7 @@ One update, progress, or recovery message
 Review
 Update Agenda to 2.0.0?
 Trust disclosure
-Source                Upload
+Source                Uploaded file
 Fingerprint (SHA-256)  Full digest, wrapped
 [Cancel] [Trust and run]
 ```
@@ -71,6 +71,9 @@ uninstall confirmation. The phone groups actions below the identity and
 message. Rollback and discard are menu actions. The switch reflects the
 confirmed revision. The initial trigger or list heading retains focus after
 dismissal or removal. Local loading and failure leave native controls usable.
+Recovery pauses browser plugins and leaves Uninstall in their row menu.
+The Settings navigation badge counts distinct installed entries that the
+current operator can see.
 
 ## Scenarios
 
@@ -78,6 +81,9 @@ dismissal or removal. Local loading and failure leave native controls usable.
 {
   "version": 1,
   "inputs": [
+    "apps/web/components/app-sidebar/sections/settings/settings-tree.tsx",
+    "apps/web/components/app-sidebar/sections/settings/settings-tree-render.test.tsx",
+    "apps/web/components/settings/plugins/plugin-status-badge.tsx",
     ".github/scripts/ci-gates_test.py",
     ".github/scripts/full-ci-gate.py",
     ".github/scripts/plugin-sdk-ci-contract_test.py",

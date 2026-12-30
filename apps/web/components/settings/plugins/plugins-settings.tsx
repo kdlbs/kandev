@@ -294,6 +294,8 @@ function PluginList({
   const { items, loaded, loading, error } = list;
   const needsSetup = usePluginSetupStatus(items);
   const ui = useUIInventory();
+  const uiItems = canManage ? ui.items : [];
+  const paused = canManage && ui.blocked;
 
   if (error) {
     return (
@@ -311,7 +313,7 @@ function PluginList({
     );
   }
 
-  if (loaded && items.length === 0 && !ui.items.length && !ui.blocked) {
+  if (loaded && items.length === 0 && !uiItems.length && !paused) {
     return (
       <div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
         {t("plugins:noPluginsYet")}
@@ -320,42 +322,49 @@ function PluginList({
   }
 
   return (
-    <div className="divide-y divide-border/60">
-      {ui.blocked && <p role="status">{t("plugins:uiBlocked")}</p>}
-      {canManage &&
-        ui.items.map((item) => <UIOnlyRow key={item.Installation ?? item.ID} item={item} />)}
-      {items.map((plugin) => {
-        const rowUpdate: PluginRowUpdateState = {
-          latest: updates.latestById.get(plugin.id),
-          hasUpdate: updates.updates.has(plugin.id),
-          checked: updates.checked,
-          sourcesDegraded: updates.sourcesDegraded,
-          busy: updateAction.updatingIds.has(plugin.id),
-          error: updateAction.errorsById.get(plugin.id),
-        };
-        return (
-          <PluginRow
-            key={plugin.id}
-            plugin={plugin}
-            busy={actions.busyId === plugin.id || rowUpdate.busy}
-            update={rowUpdate}
-            autoUpdateDefault={autoUpdateDefault}
-            autoUpdateBusy={actions.autoUpdateBusyId === plugin.id}
-            needsSetup={needsSetup.has(plugin.id)}
-            canManage={canManage}
-            isFinePointer={isFinePointer}
-            uninstallBusy={actions.uninstallBusy}
-            onEnable={actions.handleEnable}
-            onDisable={actions.handleDisable}
-            onConfirmUninstall={async (target) => {
-              await actions.confirmUninstall(target);
-            }}
-            onUpdate={updateAction.runUpdate}
-            onSetAutoUpdate={actions.handleSetAutoUpdate}
-          />
-        );
-      })}
-    </div>
+    <>
+      {paused && (
+        <p role="status" className="mb-3 text-sm text-muted-foreground">
+          {t("plugins:uiBlocked")}
+        </p>
+      )}
+      <div className="divide-y divide-border/60">
+        {uiItems.map((item) => (
+          <UIOnlyRow key={item.Installation ?? item.ID} item={item} />
+        ))}
+        {items.map((plugin) => {
+          const rowUpdate: PluginRowUpdateState = {
+            latest: updates.latestById.get(plugin.id),
+            hasUpdate: updates.updates.has(plugin.id),
+            checked: updates.checked,
+            sourcesDegraded: updates.sourcesDegraded,
+            busy: updateAction.updatingIds.has(plugin.id),
+            error: updateAction.errorsById.get(plugin.id),
+          };
+          return (
+            <PluginRow
+              key={plugin.id}
+              plugin={plugin}
+              busy={actions.busyId === plugin.id || rowUpdate.busy}
+              update={rowUpdate}
+              autoUpdateDefault={autoUpdateDefault}
+              autoUpdateBusy={actions.autoUpdateBusyId === plugin.id}
+              needsSetup={needsSetup.has(plugin.id)}
+              canManage={canManage}
+              isFinePointer={isFinePointer}
+              uninstallBusy={actions.uninstallBusy}
+              onEnable={actions.handleEnable}
+              onDisable={actions.handleDisable}
+              onConfirmUninstall={async (target) => {
+                await actions.confirmUninstall(target);
+              }}
+              onUpdate={updateAction.runUpdate}
+              onSetAutoUpdate={actions.handleSetAutoUpdate}
+            />
+          );
+        })}
+      </div>
+    </>
   );
 }
 

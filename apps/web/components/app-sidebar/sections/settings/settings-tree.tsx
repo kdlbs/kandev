@@ -12,6 +12,7 @@ import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import { useSettingsDiscovery } from "@/hooks/domains/settings/use-settings-discovery";
 import { BUILT_IN_LAYOUT_PROFILES, isBuiltInLayoutOverride } from "@/lib/layout/layout-profiles";
 import { PROMPTS_SETTINGS_HREF } from "@/lib/settings-discovery/catalog";
+import { useUIInventory } from "@/lib/plugins/ui-only";
 import { PromptConflictIndicator } from "@/components/settings/prompt-conflict-indicator";
 import { SettingsBranch, SettingsLeaf, SettingsSectionHeader } from "./settings-nav-primitives";
 import { SettingsSearch } from "./settings-search";
@@ -45,7 +46,9 @@ export {
  * through their store-backed hooks; the rest is already hydrated by the
  * settings bootstrap.
  */
-function useSettingsMenuCounts(): Partial<Record<SettingsMenuCountKey, number>> {
+function useSettingsMenuCounts(
+  canManagePlugins: boolean,
+): Partial<Record<SettingsMenuCountKey, number>> {
   const hydrated = useAppStore((s) => s.settingsData.executorsLoaded);
   const workspaceCount = useAppStore((s) => s.workspaces.items.length);
   const agentProfileCount = useAppStore((s) =>
@@ -63,6 +66,12 @@ function useSettingsMenuCounts(): Partial<Record<SettingsMenuCountKey, number>> 
   );
   const secrets = useSecrets();
   const plugins = usePlugins();
+  const ui = useUIInventory();
+  const pluginsLoaded = plugins.loaded && (!canManagePlugins || ui.loaded);
+  const pluginIDs = new Set(plugins.items.map(({ id }) => id));
+  if (canManagePlugins) {
+    for (const { ID } of ui.items) pluginIDs.add(ID);
+  }
 
   return {
     ...(hydrated
@@ -74,7 +83,7 @@ function useSettingsMenuCounts(): Partial<Record<SettingsMenuCountKey, number>> 
       : {}),
     ...(userSettingsLoaded ? { layouts: layoutCount } : {}),
     ...(secrets.loaded ? { secrets: secrets.items.length } : {}),
-    ...(plugins.loaded ? { plugins: plugins.items.length } : {}),
+    ...(pluginsLoaded ? { plugins: pluginIDs.size } : {}),
   };
 }
 
@@ -195,7 +204,7 @@ export function SettingsTree({
   const ssoAdmin = useAppStore((s) => s.auth.sso?.admin === true);
   const showSSOItem = authEnabled && ssoAdmin;
   const discoveryItems = useSettingsDiscovery();
-  const counts = useSettingsMenuCounts();
+  const counts = useSettingsMenuCounts(isAdmin);
   const [query, setQuery] = useState("");
   const mode = useAppStore((s) => s.settingsMenu.mode);
   const branches = useSettingsMenuBranches(mode, canManageExecutorPolicy);

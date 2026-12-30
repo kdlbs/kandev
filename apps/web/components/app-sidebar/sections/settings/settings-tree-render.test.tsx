@@ -116,6 +116,11 @@ vi.mock("@/hooks/domains/plugins/use-plugins", () => ({
   usePlugins: () => ({ items: [{ id: "plugin-1" }], loaded: true, loading: false, error: null }),
 }));
 
+const uiInventory = { items: [] as { ID: string }[], loaded: true };
+vi.mock("@/lib/plugins/ui-only", () => ({
+  useUIInventory: () => uiInventory,
+}));
+
 import { SettingsTree } from "./settings-tree";
 
 vi.mock("@/components/settings/prompt-conflict-indicator", () => ({
@@ -642,4 +647,35 @@ it("renders SSH as the active Executors leaf without adding to the profile count
     setMenuMode("flat");
     cleanup();
   }
+});
+
+describe("SettingsTree plugin inventory", () => {
+  afterEach(() => {
+    cleanup();
+    state.auth.mode = "disabled";
+    state.auth.user = null;
+    uiInventory.items = [];
+    uiInventory.loaded = true;
+  });
+  it("counts unique installed plugins as the permitted UI inventory changes", () => {
+    uiInventory.loaded = false;
+    const tree = <SettingsTree pathname="/settings" />;
+    const { rerender } = render(tree);
+    expect(screen.getByRole("link", { name: /^Plugins$/ })).toBeTruthy();
+
+    uiInventory.items = [{ ID: "plugin-1" }, { ID: "ui-only" }];
+    uiInventory.loaded = true;
+    rerender(<SettingsTree pathname="/settings" />);
+    expect(screen.getByRole("link", { name: "Plugins 2" })).toBeTruthy();
+
+    state.auth.mode = "enabled";
+    state.auth.user = { role: "member" };
+    rerender(<SettingsTree pathname="/settings" />);
+    expect(screen.getByRole("link", { name: "Plugins 1" })).toBeTruthy();
+
+    state.auth.mode = "disabled";
+    uiInventory.items = [];
+    rerender(<SettingsTree pathname="/settings" />);
+    expect(screen.getByRole("link", { name: "Plugins 1" })).toBeTruthy();
+  });
 });

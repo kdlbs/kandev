@@ -24,8 +24,13 @@ export type InstalledUI = Selection & {
 type Inventory<T> = { Schema: number; Items: T[]; Blocked: boolean };
 type Phase = "trying" | "failed" | "loaded" | "loading";
 export type UILoadStatus = { phase: Phase; version?: string; digest?: string };
-type Snapshot = { items: InstalledUI[]; blocked: boolean; status: Record<string, UILoadStatus> };
-const empty: Snapshot = { items: [], blocked: false, status: {} };
+type Snapshot = {
+  items: InstalledUI[];
+  loaded: boolean;
+  blocked: boolean;
+  status: Record<string, UILoadStatus>;
+};
+const empty: Snapshot = { items: [], loaded: false, blocked: false, status: {} };
 const listeners = new Set<() => void>();
 let snapshot = empty;
 function publish(next: Snapshot) {
@@ -206,7 +211,7 @@ async function refreshAdmin(generation: number) {
     )
       abandonTrial(id);
   }
-  publish({ ...snapshot, items, blocked: !!admin?.Blocked });
+  publish({ ...snapshot, items, loaded: true, blocked: !!admin?.Blocked });
 }
 export async function refreshUI() {
   if (!owner) return;
