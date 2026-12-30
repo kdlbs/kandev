@@ -278,11 +278,13 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       : testPage.getByRole("link", { name: "Kandev home", exact: true });
     await returnHome.click();
     await expect(testPage.getByTestId(HOME)).toBeVisible();
-    await capture(testPage, info, "task-return.png");
+    await expect(testPage.getByTestId(HOME).getByTestId("task-description-input")).toBeVisible();
     await testPage.goto(`/t/${task.id}?sessionId=${task.session_id}`);
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
     await apiClient.archiveTask(task.id);
     await expect(testPage.getByTestId(HOME)).toBeVisible();
+    await expect(testPage.getByTestId(HOME).getByTestId("task-description-input")).toBeVisible();
+    await capture(testPage, info, "task-return.png");
 
     const workflows = new WorkflowSettingsPage(testPage);
     await workflows.goto(id);
