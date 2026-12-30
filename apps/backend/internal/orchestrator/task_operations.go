@@ -6678,14 +6678,14 @@ func (s *Service) deleteSessionAndPublishRemoval(ctx context.Context, taskID, se
 
 }
 
-// DeleteSession deletes a session that is not currently running.
+// DeleteSession deletes a session in any state, stopping its agent first.
 func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 	return s.DeleteSessionWithIdentity(ctx, sessionID, nil)
 }
 
-// DeleteSessionWithIdentity rejects a stale delete request whose captured
-// queue incarnation or execution identity no longer matches the session after
-// the deletion admission claim is held.
+// DeleteSessionWithIdentity rejects a delete request whose captured queue
+// incarnation was replaced. Deletion targets the session, so a newer execution
+// of the same incarnation is stopped rather than treated as a conflict.
 func (s *Service) DeleteSessionWithIdentity(
 	ctx context.Context,
 	sessionID string,
@@ -6699,7 +6699,16 @@ func (s *Service) DeleteSessionWithIdentity(
 		return err
 	}
 	defer releaseDeletion()
-	s.cancelStartupRound(sessionID, "")
+	if err := s.waitForResetBeforeDeletion(sessionID); err != nil {
+		return err
+	}
+	if _, err := s.loadSessionForDeletion(ctx, sessionID, expected); err != nil {
+		return err
+	}
+	// Resume admission needs the guard below, so active work must end first.
+	if err := s.stopActiveSessionForDeletion(ctx, sessionID); err != nil {
+		return err
+	}
 	lock, release := s.acquireCancelInFlightGuard(sessionID)
 	defer release()
 	lock.Lock()
@@ -6707,7 +6716,7 @@ func (s *Service) DeleteSessionWithIdentity(
 	if s.isSessionResetInProgress(sessionID) {
 		return ErrSessionResetInProgress
 	}
-	session, err := s.loadDeletableSessionForIdentity(ctx, sessionID, expected)
+	session, err := s.loadSessionForDeletion(ctx, sessionID, expected)
 	if err != nil {
 		return err
 	}
@@ -6720,7 +6729,7 @@ func (s *Service) DeleteSessionWithIdentity(
 	// A settled DB state can still own a workspace execution or detached
 	// background work. Quiesce that runtime boundary before removing the row.
 	if err := s.quiesceSessionExecutionBeforeDeletion(
-		ctx, taskID, session, running, deletionToken, expected,
+		ctx, taskID, session, running, deletionToken,
 	); err != nil {
 		s.logSessionShutdownFailure("session.delete", sessionID, "", time.Now(), "quiesce_failed", err)
 		return err
@@ -6751,7 +6760,7 @@ func (s *Service) DeleteSessionWithIdentity(
 	return nil
 }
 
-func (s *Service) loadDeletableSessionForIdentity(
+func (s *Service) loadSessionForDeletion(
 	ctx context.Context,
 	sessionID string,
 	expected *SessionShutdownIdentity,
@@ -6760,14 +6769,11 @@ func (s *Service) loadDeletableSessionForIdentity(
 	if err != nil {
 		return nil, fmt.Errorf("session not found: %w", err)
 	}
-	if err := executor.ValidateSessionShutdownIdentity(session, expected); err != nil {
-		return nil, fmt.Errorf("%w: %s", ErrSessionTargetChanged, sessionID)
-	}
-	// Prevent deleting active sessions
-	switch session.State {
-	case models.TaskSessionStateRunning, models.TaskSessionStateStarting:
-		return nil, fmt.Errorf("%w: cannot delete session in %s state — stop it first",
-			ErrSessionDeleteIneligible, session.State)
+	if expected != nil {
+		incarnation := &SessionShutdownIdentity{QueueIncarnationID: expected.QueueIncarnationID}
+		if err := executor.ValidateSessionShutdownIdentity(session, incarnation); err != nil {
+			return nil, fmt.Errorf("%w: %s", ErrSessionTargetChanged, sessionID)
+		}
 	}
 	return session, nil
 }

@@ -70,7 +70,6 @@ vi.mock("@/hooks/domains/session/use-session-actions", () => ({
     };
   },
   isSessionStoppable: () => true,
-  isSessionDeletable: () => true,
   isSessionResumable: () => false,
 }));
 
