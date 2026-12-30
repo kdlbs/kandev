@@ -46,6 +46,7 @@ New outcomes, historical repair, changes to signal storage and changes to workfl
   "version": 1,
   "inputs": [
     "apps/backend/internal/orchestrator/agent_delivery_effect.go",
+    "apps/backend/internal/orchestrator/agent_delivery_missing_signal_step_test.go",
     "apps/backend/internal/orchestrator/agent_delivery_missing_signal_test.go",
     "apps/backend/internal/orchestrator/agent_delivery_step_completion_test.go",
     "apps/backend/internal/orchestrator/event_handlers_step_completion.go",
@@ -89,10 +90,10 @@ New outcomes, historical repair, changes to signal storage and changes to workfl
         "AC-PLATFORM-DELIVERY-RECLAMATION-004.3"
       ],
       "owner": "02-signal-receipts",
-      "setup": "Prepare clarification, undelivered entry prompt, native asynchronous work, changed policy, owner refusal and a receipt write failure.",
+      "setup": "Prepare clarification, undelivered entry prompt, native asynchronous work, changed policy, changed step or entry, owner refusal and a receipt write failure.",
       "action": "End the turn in each state, then resolve the state.",
-      "expected": "No receipt exists before resolution. The later valid completion is not suppressed.",
-      "check": "TestMissingSignalKeepsOtherDeferrals and the existing native asynchronous tests",
+      "expected": "No receipt exists before resolution. The later valid completion is not suppressed. A turn that started on another step or entry stays unsettled.",
+      "check": "TestMissingSignalKeepsOtherDeferrals, TestMissingSignalLeavesChangedWorkflowSourceUnsettled and the existing native asynchronous tests",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -114,6 +115,7 @@ set -e
 
 ## Files likely touched
 
+- `apps/backend/internal/orchestrator/agent_delivery_missing_signal_step_test.go`
 - `apps/backend/internal/orchestrator/agent_delivery_missing_signal_test.go`
 - `apps/backend/internal/orchestrator/event_handlers_workflow.go`
 - `apps/backend/internal/orchestrator/step_completion_entry.go`
@@ -142,8 +144,9 @@ Use the design section for REQ-PLATFORM-DELIVERY-RECLAMATION-004. The backup sho
 The 15 focused tests pass with the race detector, and the full orchestrator suite
 passes after the update to main.
 
-The code of this order did not change after review. Its tests passed again because
-the shared design document changed.
+Review found that a turn started on one step could settle after the task moved
+to another step. The receipt now also requires the turn's starting step and
+entry stamp to match the current source.
 
 ```json
 [{"id": "missing", "attempt": 1, "revision": "1344827998eebb0c8d4360f71a19260f4f443616+dirty", "digest": "7e5fce8b558feab650f2bdc42ad2d2ab1f868e6f90a3331b295ea2168ff9056f", "observed": "Both gates recorded one no-transition receipt, the turn settled, and the task stayed on its step.", "evidence": ["~/.cache/kdev-control/runs/automatic-delivery-reclamation/02.log", "~/.cache/kdev-control/runs/automatic-delivery-reclamation/02-suite.log"], "sha256": {"~/.cache/kdev-control/runs/automatic-delivery-reclamation/02.log": "bb34a64b93de61c3983188591b8f121a61972c175f3790807597e236018c01cc", "~/.cache/kdev-control/runs/automatic-delivery-reclamation/02-suite.log": "3a094cb0c7ded26b4c0ecb11b3d74d7daec0727549aae19d52256fc9274c6581"}, "verdict": "pass"}, {"id": "late", "attempt": 1, "revision": "1344827998eebb0c8d4360f71a19260f4f443616+dirty", "digest": "7e5fce8b558feab650f2bdc42ad2d2ab1f868e6f90a3331b295ea2168ff9056f", "observed": "A late signal advanced the workflow once, and replay caused no transition.", "evidence": ["~/.cache/kdev-control/runs/automatic-delivery-reclamation/02.log"], "sha256": {"~/.cache/kdev-control/runs/automatic-delivery-reclamation/02.log": "bb34a64b93de61c3983188591b8f121a61972c175f3790807597e236018c01cc"}, "verdict": "pass"}, {"id": "deferred", "attempt": 1, "revision": "1344827998eebb0c8d4360f71a19260f4f443616+dirty", "digest": "7e5fce8b558feab650f2bdc42ad2d2ab1f868e6f90a3331b295ea2168ff9056f", "observed": "Clarification, undelivered entry prompts, open asynchronous turns and changed policy left the turn unsettled.", "evidence": ["~/.cache/kdev-control/runs/automatic-delivery-reclamation/02.log"], "sha256": {"~/.cache/kdev-control/runs/automatic-delivery-reclamation/02.log": "bb34a64b93de61c3983188591b8f121a61972c175f3790807597e236018c01cc"}, "verdict": "pass"}, {"id": "missing", "attempt": 2, "revision": "9c2c3f60039977827638d6fa211f498c8b7abc02+dirty", "digest": "b0a17d59db3a717079953cc8559e61bb26f91f20b4e9a977b08d44a719e7d73d", "observed": "Both gates record one no-transition receipt and the turn settles.", "evidence": ["~/.cache/kdev-control/runs/automatic-delivery-reclamation/r2/02.log"], "sha256": {"~/.cache/kdev-control/runs/automatic-delivery-reclamation/r2/02.log": "75f4c66baf2ed650c156da76fd426cdfb09387dbc276cba4b9af32d441864f39"}, "verdict": "pass", "resolution": "Review found three defects in the first version. This attempt covers the fixes on the final inputs."}, {"id": "late", "attempt": 2, "revision": "9c2c3f60039977827638d6fa211f498c8b7abc02+dirty", "digest": "b0a17d59db3a717079953cc8559e61bb26f91f20b4e9a977b08d44a719e7d73d", "observed": "A late signal advances the workflow once.", "evidence": ["~/.cache/kdev-control/runs/automatic-delivery-reclamation/r2/02.log"], "sha256": {"~/.cache/kdev-control/runs/automatic-delivery-reclamation/r2/02.log": "75f4c66baf2ed650c156da76fd426cdfb09387dbc276cba4b9af32d441864f39"}, "verdict": "pass", "resolution": "Review found three defects in the first version. This attempt covers the fixes on the final inputs."}, {"id": "deferred", "attempt": 2, "revision": "9c2c3f60039977827638d6fa211f498c8b7abc02+dirty", "digest": "b0a17d59db3a717079953cc8559e61bb26f91f20b4e9a977b08d44a719e7d73d", "observed": "Every other deferral stays unsettled.", "evidence": ["~/.cache/kdev-control/runs/automatic-delivery-reclamation/r2/02.log"], "sha256": {"~/.cache/kdev-control/runs/automatic-delivery-reclamation/r2/02.log": "75f4c66baf2ed650c156da76fd426cdfb09387dbc276cba4b9af32d441864f39"}, "verdict": "pass", "resolution": "Review found three defects in the first version. This attempt covers the fixes on the final inputs."}]
