@@ -842,6 +842,7 @@ export function useTaskSubmitHandlers({
       ...(titleChanged && { title: trimmedTitle }),
       ...(!isStartedEdit && !descriptionUntouched && { description: trimmedDescription }),
       ...(!isStartedEdit && repositoriesDirty && { repositories: repositoriesPayload }),
+      ...(editingTask.priority !== undefined && priority !== editingTask.priority && { priority }),
     };
 
     return saveEditedTaskFields({

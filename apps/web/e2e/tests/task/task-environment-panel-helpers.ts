@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -659,17 +660,17 @@ export async function switchPhoneWorkspaceTask(
   targetWorkspaceName: string,
   taskId: string,
 ): Promise<void> {
-  await page.getByTestId("mobile-task-picker-trigger").tap();
-  const taskList = page.getByTestId("mobile-task-switcher-list");
+  const switcher = await openPhoneTaskSwitcher(page);
+  const taskList = switcher.getByTestId("mobile-task-switcher-list");
   await expect(taskList).toBeVisible();
-  await page.getByRole("button", { name: currentWorkspaceName, exact: true }).click();
+  await switcher.getByRole("button", { name: currentWorkspaceName, exact: true }).click();
   await page.getByRole("menuitem", { name: targetWorkspaceName, exact: true }).click();
   // Workspace selection opens the newest task in its first visible workflow.
   await expect(page).toHaveURL(new RegExp(`/t/${taskId}(?:\\?.*)?$`));
 }
 
 export async function switchPhoneTask(page: Page, taskId: string): Promise<void> {
-  await page.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(page);
   const taskRow = page.locator(`[data-task-row-id="${taskId}"]`);
   await expect(taskRow).toBeVisible();
   await taskRow.tap();

@@ -223,7 +223,7 @@ describe("chat status bar goal visibility", () => {
 
 describe("conversation usage status control", () => {
   // @covers AC-UI-COMPOSER-ACTION-WRAP-001.2, .4, .5, .6, .7
-  it("preserves status, action, and utility instances when responsive order changes", () => {
+  it("preserves status and utility instances before the workflow action on resize", () => {
     const props: ComponentProps<typeof ChatStatusBar> = {
       todoItems: [],
       taskId: "task-1",
@@ -245,11 +245,11 @@ describe("conversation usage status control", () => {
       expect(screen.getByTestId(PROCEED_TEST_ID)).toBe(proceed);
       expect(screen.getByTestId(USAGE_TRIGGER_TEST_ID)).toBe(usage);
       expect(screen.getByTestId("registered-review-status")).toBe(review);
-      const order = proceed.compareDocumentPosition(usage);
-      expect(Boolean(order & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(isMobile);
+      const order = usage.compareDocumentPosition(proceed);
+      expect(Boolean(order & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
       expect(
-        Boolean(proceed.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING),
-      ).toBe(isMobile);
+        Boolean(review.compareDocumentPosition(proceed) & Node.DOCUMENT_POSITION_FOLLOWING),
+      ).toBe(true);
     }
   });
 

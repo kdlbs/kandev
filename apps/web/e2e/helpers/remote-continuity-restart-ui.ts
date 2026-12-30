@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "./phone-task-navigation";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { PrAssetCapture } from "./pr-asset-capture";
 import type { RecoveryTransport } from "./remote-continuity-restart-transport";
@@ -76,7 +77,7 @@ export async function switchToSession(
   target: ContinuitySessionFixture,
 ): Promise<void> {
   if (ctx.mobile) {
-    await ctx.page.getByTestId("mobile-sessions-pill").tap();
+    await openPhoneTaskContext(ctx.page);
     const row = ctx.page.getByTestId(`mobile-session-row-${target.id}`);
     await expect(row).toBeVisible();
     await row.tap();
@@ -116,21 +117,14 @@ export async function expectMobilePillIndicator(
   target: ContinuitySessionFixture,
   indicator: "progress" | "attention" | null,
 ): Promise<void> {
-  const pill = ctx.page.getByTestId("mobile-sessions-pill");
-  const marker = ctx.page.getByTestId(`mobile-sessions-pill-recovery-${target.id}`);
+  const summary = ctx.page.getByTestId("mobile-task-session-summary");
+  const marker = summary.getByTestId(`mobile-session-recovery-${target.id}`);
   if (indicator === null) {
     await expect(marker).toHaveCount(0);
-    const title = (await pill.getAttribute("title")) ?? "";
-    if (title === target.name || title.startsWith(`${target.name} ·`)) {
-      await expect(pill).not.toHaveAttribute(
-        "aria-label",
-        new RegExp("Session check in progress|Needs attention"),
-      );
-    }
     return;
   }
-  const status = indicator === "progress" ? "Session check in progress" : "Needs attention";
-  await expect(pill).toHaveAttribute("aria-label", new RegExp(status));
+  await expect(marker).toBeVisible();
+  await expect(marker).toHaveAttribute("aria-label", indicatorLabel(target, indicator));
   await expect(marker).toHaveAttribute("data-recovery", indicator);
 }
 
@@ -138,7 +132,7 @@ export async function openMobilePickerIndicators(
   ctx: ContinuityUiContext,
   activeId: string,
 ): Promise<void> {
-  await ctx.page.getByTestId("mobile-sessions-pill").tap();
+  await openPhoneTaskContext(ctx.page);
   await expect(ctx.page.getByTestId(`mobile-session-row-${activeId}`)).toBeVisible();
   await ctx.page.getByTestId(`mobile-session-row-${activeId}`).tap();
 }
@@ -148,15 +142,14 @@ export async function expectMobileRowIndicator(
   target: ContinuitySessionFixture,
   indicator: "progress" | "attention" | null,
 ): Promise<void> {
-  const marker = ctx.page.getByTestId(`mobile-session-recovery-${target.id}`);
+  const row = ctx.page.getByTestId(`mobile-session-row-${target.id}`);
+  const marker = row.getByTestId(`mobile-session-recovery-${target.id}`);
   if (indicator === null) {
     await expect(marker).toHaveCount(0);
     return;
   }
-  await expect(ctx.page.getByTestId(`mobile-session-state-${target.id}`)).toHaveCount(0);
-  const label = ctx.page
-    .getByTestId(`mobile-session-row-${target.id}`)
-    .getByText(target.name, { exact: true });
+  await expect(row.getByTestId(`mobile-session-state-${target.id}`)).toHaveCount(0);
+  const label = row.getByText(target.name, { exact: true });
   await expect(label).toBeVisible();
   expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await expect(marker).toBeVisible();

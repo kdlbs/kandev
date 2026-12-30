@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { type Locator, type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
@@ -994,7 +995,7 @@ test.describe("question draft navigation", () => {
   }
 
   async function openTaskFromPicker(testPage: Page, taskId: string) {
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const sheet = testPage.getByRole("dialog", { name: "Tasks", exact: true });
     await expect(sheet).toBeVisible();
     await sheet.locator(`[data-task-row-id="${taskId}"]`).tap();

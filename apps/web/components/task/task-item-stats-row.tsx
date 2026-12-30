@@ -222,6 +222,7 @@ export function TaskItemStatsRow({
   showRelativeTime = true,
   showRepository = true,
   showPullRequestNumber = true,
+  className,
 }: {
   updatedAt?: string;
   /** Repository the task belongs to; already resolved to a slug or name. */
@@ -235,6 +236,7 @@ export function TaskItemStatsRow({
   showRelativeTime?: boolean;
   showRepository?: boolean;
   showPullRequestNumber?: boolean;
+  className?: string;
 }) {
   const pollMode = useAppStore((s) =>
     isDebugUI() && primarySessionId
@@ -269,7 +271,7 @@ export function TaskItemStatsRow({
   });
 
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-[11px]">
+    <span className={cn("flex min-w-0 items-center gap-1.5 text-[11px]", className)}>
       {detailOrder.map((detail) =>
         detailNodes[detail] ? <Fragment key={detail}>{detailNodes[detail]}</Fragment> : null,
       )}

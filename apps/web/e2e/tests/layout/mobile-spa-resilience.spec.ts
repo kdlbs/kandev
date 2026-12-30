@@ -258,8 +258,8 @@ test.describe("Mobile SPA resilience", () => {
 
       const activeMobileTaskLayout = testPage.locator("[data-testid='mobile-task-layout']:visible");
       await expect(activeMobileTaskLayout).toHaveCount(1);
-      await expect(activeMobileTaskLayout.getByTestId("mobile-sessions-pill")).toBeVisible();
-      await expect(activeMobileTaskLayout.getByTestId("mobile-repo-pill")).toHaveCount(0);
+      await expect(activeMobileTaskLayout.getByTestId("mobile-task-picker-trigger")).toBeVisible();
+      await expect(activeMobileTaskLayout.getByTestId("mobile-repo-contextTrigger")).toHaveCount(0);
       await expect(testPage.locator("#root")).not.toBeEmpty();
       await assertNoDocumentHorizontalOverflow(
         testPage,

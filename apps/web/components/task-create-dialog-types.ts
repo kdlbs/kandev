@@ -80,6 +80,7 @@ export type TaskEditTarget = {
   descriptionTruncated?: boolean;
   workflowStepId: string;
   state?: Task["state"];
+  priority?: TaskPriority;
   manualStartRequired?: boolean;
   repositoryId?: string;
   repositories?: TaskRepositorySnapshot[];
@@ -174,6 +175,7 @@ export type TaskCreateWorkflowStepsResult = {
 export type TaskCreateDialogInitialValues = {
   title: string;
   description?: string;
+  priority?: TaskPriority;
   /** Create-mode source preset: start without a repository in a scratch workspace. */
   noRepository?: boolean;
   /** Create-mode launch hint; the dialog resolves a capable local profile by type. */
@@ -712,6 +714,10 @@ import type { useKeyboardShortcutHandler } from "@/hooks/use-keyboard-shortcut";
  * surface left in it.
  */
 export type DialogFormBodyProps = {
+  /** Enables the phone writing canvas and fixed options drawer entry point. */
+  mobileWritingSpace?: boolean;
+  mobileOptionsOpen?: boolean;
+  onMobileOptionsOpenChange?: (open: boolean) => void;
   isSessionMode: boolean;
   isCreateMode: boolean;
   isEditMode: boolean;

@@ -222,7 +222,12 @@ function OverviewTopBar({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
+    <div
+      className={cn(
+        "flex min-w-0 items-center justify-between gap-2 border-b border-border px-3",
+        touchTargets ? "py-1" : "py-2",
+      )}
+    >
       <div className="flex min-w-0 items-center gap-2">
         <IconTerminal2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         <span className="min-w-0 truncate font-semibold">{t("task:backgroundWorkOverview")}</span>
@@ -260,23 +265,31 @@ function OverviewTabsRow({
   const { t } = useTranslation();
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border px-2 py-1.5">
-      <TabsList className={cn("h-auto min-w-0", touchTargets ? "min-h-12" : "min-h-8")}>
+      <TabsList
+        variant={touchTargets ? "line" : "default"}
+        className={cn("h-auto min-w-0", touchTargets ? "min-h-11 gap-0 p-0" : "min-h-8")}
+      >
         <TabsTrigger
           value="active"
-          className={cn("min-w-0 px-2", touchTargets ? TOUCH_TARGET_CLASS : "min-h-7")}
+          className={cn("px-2", touchTargets ? OVERVIEW_TOUCH_TAB_CLASS : "min-h-7 min-w-0")}
           data-testid="background-work-tab-active"
         >
           {t("task:backgroundTabActive", { count: activeCount })}
         </TabsTrigger>
         <TabsTrigger
           value="history"
-          className={cn("min-w-0 px-2", touchTargets ? TOUCH_TARGET_CLASS : "min-h-7")}
+          className={cn("px-2", touchTargets ? OVERVIEW_TOUCH_TAB_CLASS : "min-h-7 min-w-0")}
           data-testid="background-work-tab-history"
         >
           {t("task:backgroundTabHistory", { count: historyCount })}
         </TabsTrigger>
       </TabsList>
-      <div className="relative min-w-[8rem] flex-1 sm:max-w-48">
+      <label
+        className={cn(
+          "relative flex min-w-[7rem] flex-1 items-center sm:max-w-48",
+          touchTargets && "min-h-11",
+        )}
+      >
         <IconSearch
           className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"
@@ -286,13 +299,17 @@ function OverviewTabsRow({
           onChange={(event) => setSearch(event.target.value)}
           placeholder={t("task:searchJobs")}
           aria-label={t("task:searchJobs")}
-          className={cn("min-w-0 pl-7 text-xs", touchTargets ? "h-11" : "h-7")}
+          controlSize="none"
+          className={cn("min-w-0 pl-7 text-xs", touchTargets ? "h-9" : "h-7")}
           data-testid="background-work-search"
         />
-      </div>
+      </label>
     </div>
   );
 }
+
+const OVERVIEW_TOUCH_TAB_CLASS =
+  "h-11 min-w-11 group-data-[orientation=horizontal]/tabs:after:bottom-1";
 
 function OverviewPanelBody({
   value,

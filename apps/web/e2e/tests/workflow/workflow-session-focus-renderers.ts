@@ -30,6 +30,7 @@ export async function moveWorkflowTask(
     await session.moveToWorkflowStep(scenario.destination);
   } else {
     await page.getByTestId("mobile-task-picker-trigger").tap();
+    await page.getByTestId("mobile-context-switch-task").tap();
     const sheet = page.getByRole("dialog", { name: "Tasks" });
     const taskRow = sheet.locator(`[data-task-row-id="${scenario.task.id}"]`);
     await expect(taskRow).toBeVisible();
@@ -58,8 +59,10 @@ export async function selectWorkflowSession(
   if (!mobile) {
     await session.sessionTabBySessionId(sessionId).click();
   } else {
-    await page.getByTestId("mobile-sessions-pill").tap();
-    const row = page.getByTestId(`mobile-session-row-${sessionId}`);
+    await page.getByTestId("mobile-task-picker-trigger").tap();
+    const context = page.getByTestId("mobile-task-context-drawer");
+    await expect(context).toBeVisible();
+    const row = context.getByTestId(`mobile-session-row-${sessionId}`);
     await expect(row).toBeVisible();
     await row.tap();
   }

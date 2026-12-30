@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import type { Locator } from "@playwright/test";
 import { SessionPage } from "../../pages/session-page";
@@ -47,7 +48,7 @@ test("mobile task picker fades clipped titles and keeps row navigation and actio
   await session.waitForLoad();
   const trigger = testPage.getByTestId("mobile-task-picker-trigger");
   await expect(trigger).toBeVisible();
-  await trigger.tap();
+  await openPhoneTaskSwitcher(testPage);
 
   const picker = testPage.getByRole("dialog", { name: "Tasks" });
   await expect(picker).toBeVisible();

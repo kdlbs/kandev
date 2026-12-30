@@ -454,6 +454,7 @@ type TaskFormInputsProps = {
   taskId?: string | null;
   workspaceId?: string | null;
   autoFocus?: boolean;
+  mobileWritingSpace?: boolean;
   initialDescription: string;
   onDescriptionChange: (hasContent: boolean) => void;
   onDescriptionValueChange?: (value: string) => void;
@@ -973,6 +974,7 @@ type TaskDescriptionInputProps = {
   isSessionMode: boolean;
   autoFocus?: boolean;
   disabled?: boolean;
+  mobileWritingSpace?: boolean;
   onKeyDown: TaskFormInputsProps["onKeyDown"];
   onPaste: React.ClipboardEventHandler<HTMLElement>;
   handleChange: React.ChangeEventHandler<HTMLTextAreaElement>;
@@ -992,6 +994,7 @@ function TaskDescriptionInput({
   isSessionMode,
   autoFocus,
   disabled,
+  mobileWritingSpace,
   onKeyDown,
   onPaste,
   handleChange,
@@ -1012,6 +1015,7 @@ function TaskDescriptionInput({
         placeholder={descriptionPlaceholder}
         autoFocus={autoFocus}
         disabled={disabled}
+        className={mobileWritingSpace ? "min-h-[50dvh] max-h-[60dvh] overflow-y-auto" : undefined}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
       />
@@ -1029,7 +1033,13 @@ function TaskDescriptionInput({
       onPaste={onPaste}
       data-testid="task-description-input"
       rows={2}
-      className={`min-w-0 max-w-full field-sizing-fixed wrap-anywhere border-0 focus-visible:ring-0 focus-visible:ring-offset-0 ${isSessionMode ? "min-h-[120px] max-h-[240px] resize-none overflow-auto text-[13px]" : "min-h-[96px] max-h-[240px] resize-y overflow-auto text-[13px]"}`}
+      className={cn(
+        "min-w-0 max-w-full field-sizing-fixed wrap-anywhere border-0 focus-visible:ring-0 focus-visible:ring-offset-0",
+        isSessionMode
+          ? "min-h-[120px] max-h-[240px] resize-none overflow-auto text-[13px]"
+          : "min-h-[96px] max-h-[240px] resize-y overflow-auto text-[13px]",
+        mobileWritingSpace && "min-h-[50dvh] max-h-[50dvh] resize-none",
+      )}
       required={isSessionMode}
       disabled={disabled}
     />
@@ -1043,6 +1053,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
   isSessionMode,
   promptReferencesEnabled = false,
   autoFocus,
+  mobileWritingSpace,
   initialDescription,
   onDescriptionChange,
   onDescriptionValueChange,
@@ -1225,6 +1236,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
           descriptionPlaceholder={descriptionPlaceholder}
           isSessionMode={isSessionMode}
           autoFocus={autoFocus}
+          mobileWritingSpace={mobileWritingSpace}
           disabled={disabled}
           onKeyDown={onKeyDown}
           onPaste={handlePaste}

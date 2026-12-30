@@ -630,6 +630,7 @@ function KanbanBoardDialogs({
                 descriptionTruncated: editingTask.descriptionTruncated,
                 workflowStepId: editingTask.workflowStepId,
                 state: editingTask.state as BackendTask["state"],
+                priority: editingTask.priority,
                 repositoryId: editingTask.repositoryId,
                 repositories: editingTask.repositories,
                 primaryExecutorProfileId: editingTask.primaryExecutorProfileId ?? undefined,
@@ -645,6 +646,7 @@ function KanbanBoardDialogs({
                 title: editingTask.title,
                 description: editingTask.description,
                 state: editingTask.state as BackendTask["state"],
+                priority: editingTask.priority,
                 repositoryId: editingTask.repositoryId,
                 repositories: editingTask.repositories,
               }

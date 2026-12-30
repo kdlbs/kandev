@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -119,7 +120,7 @@ export async function openSelectedFilters(
   await expect(page).toHaveURL(new RegExp(`/t/${seeded.taskId}`));
   await new SessionPage(page).waitForLoad();
   if (mobile) {
-    await page.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(page);
     const tasks = page.getByRole("dialog", { name: "Tasks", exact: true });
     await expect(tasks).toBeVisible();
     await waitForFiniteAnimations(tasks);

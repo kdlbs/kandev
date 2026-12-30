@@ -1,16 +1,23 @@
 "use client";
 
-import { memo, useState, type ReactNode } from "react";
+import { memo, useState, type RefObject, type ReactNode } from "react";
 import Link from "@/components/routing/app-link";
-import { IconArrowLeft, IconChevronDown, IconGitBranch, IconCheck } from "@tabler/icons-react";
+import {
+  IconArrowLeft,
+  IconCheck,
+  IconChevronDown,
+  IconMessageQuestion,
+  IconShieldCheck,
+} from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { RemoteCloudTooltip } from "@/components/task/remote-cloud-tooltip";
 import { ExecutorSettingsButton } from "@/components/task/executor-settings-button";
 import { hasTaskCloudDisclosure } from "@/components/task/task-cloud-availability";
-import { LineStat } from "@/components/diff-stat";
-import { useSessionGitStatus } from "@/hooks/domains/session/use-session-git-status";
-import { useSessionCommits } from "@/hooks/domains/session/use-session-commits";
-import type { FileInfo } from "@/lib/state/slices";
+import {
+  useSessionPendingInput,
+  useTaskPendingInput,
+  type PendingInputFallback,
+} from "@/hooks/use-task-pending-input";
 import {
   TaskTopBarPluginActions,
   useHasTaskTopBarPluginActions,
@@ -24,10 +31,7 @@ import { WorkspaceCollaborationAction } from "@/components/task/workspace-collab
 import { useWorkspaceCopilotLauncherSlotRegistration } from "@/hooks/domains/coordinator/workspace-copilot-context";
 import { useTaskShellInteractive } from "@/components/task/task-shell-interactive-context";
 import { useTranslation } from "react-i18next";
-import {
-  RemoteRepositoryProviderIcon,
-  useRemoteRepositoryProviderLabel,
-} from "@/components/task-create-dialog-remote-repo-provider-tabs";
+import { MobileSessionHeaderSummary } from "./mobile-sessions-picker";
 import type { TaskTopbarRepository } from "../task-page-content-helpers";
 import { useMobileTopBarOverflow } from "./use-mobile-top-bar-overflow";
 
@@ -36,6 +40,9 @@ type SessionMobileTopBarProps = {
   taskId?: string | null;
   workspaceId?: string | null;
   taskTitle?: string;
+  workflowStepTitle?: string;
+  primarySessionId?: string | null;
+  pendingInputFallback?: PendingInputFallback;
   /** `owner/repo` (or the repository name) of the task's primary repository. */
   repositoryLabel?: string | null;
   topbarRepository?: TaskTopbarRepository | null;
@@ -44,6 +51,12 @@ type SessionMobileTopBarProps = {
   worktreeBranch?: string | null;
   onTaskPickerClick: () => void;
   taskPickerOpen: boolean;
+  onContextClick?: () => void;
+  contextDrawerOpen?: boolean;
+  contextTriggerRef?: RefObject<HTMLButtonElement | null>;
+  appMenuOpen?: boolean;
+  onAppMenuOpenChange?: (open: boolean) => void;
+  focusTaskActionsOnOpen?: boolean;
   showApproveButton?: boolean;
   onApprove?: () => void;
   isRemoteExecutor?: boolean;
@@ -59,125 +72,84 @@ type SessionMobileTopBarProps = {
 
 function MobileTaskTitle({
   taskTitle,
-  repositoryLabel,
-  displayBranch,
-  totalAdditions,
-  totalDeletions,
-  onTaskPickerClick,
+  taskId,
+  sessionId,
+  workflowStepTitle,
+  pendingInput,
   taskPickerOpen,
+  onContextClick,
+  contextDrawerOpen,
+  triggerRef,
 }: {
   taskTitle?: string;
-  repositoryLabel?: string | null;
-  displayBranch?: string;
-  totalAdditions: number;
-  totalDeletions: number;
-  onTaskPickerClick: () => void;
+  taskId?: string | null;
+  sessionId?: string | null;
+  workflowStepTitle?: string;
+  pendingInput: { clarification: boolean; permission: boolean };
   taskPickerOpen: boolean;
+  onContextClick: () => void;
+  contextDrawerOpen: boolean;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const { t } = useTranslation();
+  const sessionPendingInput = useSessionPendingInput(sessionId);
+  const taskOnlyPendingInput = {
+    permission: pendingInput.permission && !sessionPendingInput.permission,
+    clarification:
+      pendingInput.clarification &&
+      !(sessionPendingInput.clarification && !sessionPendingInput.permission),
+  };
+  const requestLabels = [
+    taskOnlyPendingInput.permission ? t("task:approval") : null,
+    taskOnlyPendingInput.clarification ? t("task:question") : null,
+  ].filter((label): label is string => Boolean(label));
+  const accessibleRequestLabels = [
+    sessionPendingInput.permission ? t("task:approval") : null,
+    sessionPendingInput.clarification ? t("task:question") : null,
+    ...requestLabels,
+  ].filter((label): label is string => Boolean(label));
+  const title = taskTitle ?? t("task:taskDetails");
   return (
     <button
+      ref={triggerRef}
       type="button"
       className="flex h-11 min-w-11 flex-1 flex-col justify-center rounded-md text-left cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
       onClick={(event) => {
         event.currentTarget.focus();
-        onTaskPickerClick();
+        onContextClick();
       }}
       aria-haspopup="dialog"
-      aria-expanded={taskPickerOpen}
-      aria-label={t("task:openTaskSwitcherFor", { title: taskTitle ?? t("task:taskDetails") })}
+      aria-expanded={contextDrawerOpen}
+      aria-label={[t("task:openTaskContextFor", { title }), ...accessibleRequestLabels].join(" ")}
       data-testid="mobile-task-picker-trigger"
+      data-task-context-trigger="true"
+      data-task-switcher-open={taskPickerOpen ? "true" : undefined}
       data-legacy-testid="mobile-session-menu"
     >
       <span className="flex w-full min-w-0 items-center gap-1">
-        <span className="text-sm font-medium truncate">{taskTitle ?? t("task:taskDetails")}</span>
+        <span className="text-sm font-medium truncate">{title}</span>
         <IconChevronDown className="size-4 shrink-0" />
       </span>
-      {/* The phone bar has no breadcrumb, so the repository rides the same
-          secondary line as the branch. It shrinks first: on a phone the branch
-          and diff stats are the denser signal, and the full name stays in
-          `title`. */}
-      <div className="flex items-center gap-1.5 min-w-0">
-        {repositoryLabel && (
+      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {workflowStepTitle && <span className="min-w-0 truncate">{workflowStepTitle}</span>}
+        {workflowStepTitle && sessionId && <span aria-hidden="true">·</span>}
+        {sessionId && <MobileSessionHeaderSummary taskId={taskId ?? null} sessionId={sessionId} />}
+        {requestLabels.map((label) => (
           <span
-            data-testid="mobile-task-repository"
-            title={repositoryLabel}
-            className="min-w-0 truncate text-xs text-muted-foreground/70"
+            key={label}
+            className="flex shrink-0 items-center gap-1 text-foreground"
+            data-testid={`mobile-task-request-${label.toLowerCase()}`}
           >
-            {repositoryLabel}
-          </span>
-        )}
-        {displayBranch && (
-          <>
-            <IconGitBranch className="h-3 w-3 shrink-0 text-muted-foreground" />
-            <span className="shrink-0 max-w-[45%] truncate text-xs text-muted-foreground">
-              {displayBranch}
-            </span>
-            {(totalAdditions > 0 || totalDeletions > 0) && (
-              <LineStat added={totalAdditions} removed={totalDeletions} />
+            {label === t("task:approval") ? (
+              <IconShieldCheck aria-hidden="true" className="size-3" />
+            ) : (
+              <IconMessageQuestion aria-hidden="true" className="size-3" />
             )}
-          </>
-        )}
-      </div>
+            {label}
+          </span>
+        ))}
+      </span>
     </button>
-  );
-}
-
-function MobileRepositoryLabel({ repository }: { repository: TaskTopbarRepository }) {
-  const { t } = useTranslation();
-  const providerLabel = useRemoteRepositoryProviderLabel(repository.provider);
-  const accessibleName = t("task:remoteRepositoryIdentity", {
-    provider: providerLabel,
-    repository: repository.fullName,
-  });
-  const icon = (
-    <span
-      data-testid="mobile-task-repository-provider-icon"
-      aria-hidden="true"
-      className="flex shrink-0 items-center"
-    >
-      <RemoteRepositoryProviderIcon provider={repository.provider} />
-    </span>
-  );
-  const name = (
-    <span data-testid="mobile-task-repository-name" aria-hidden="true" className="min-w-0 truncate">
-      {repository.displayName}
-    </span>
-  );
-  const className =
-    "flex h-11 min-h-11 min-w-11 max-w-[38%] shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground";
-  const content = (
-    <span className="flex min-w-0 items-center gap-1">
-      {icon}
-      {name}
-    </span>
-  );
-
-  if (repository.browserUrl) {
-    return (
-      <a
-        href={repository.browserUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={accessibleName}
-        title={repository.fullName}
-        data-testid="mobile-task-repository-link"
-        className={`${className} cursor-pointer hover:bg-muted hover:text-foreground`}
-      >
-        {content}
-      </a>
-    );
-  }
-
-  return (
-    <span
-      title={repository.fullName}
-      data-testid="mobile-task-repository-label"
-      className={`${className} cursor-default`}
-    >
-      {content}
-      <span className="sr-only">{accessibleName}</span>
-    </span>
   );
 }
 
@@ -241,32 +213,6 @@ function ApproveButton({ onApprove }: { onApprove: () => void }) {
   );
 }
 
-function computeUncommittedStats(files: Record<string, FileInfo> | undefined) {
-  let additions = 0;
-  let deletions = 0;
-  for (const file of Object.values(files ?? {})) {
-    additions += file.additions || 0;
-    deletions += file.deletions || 0;
-  }
-  return { additions, deletions };
-}
-
-function useMobileGitMetrics(
-  sessionId: string | null | undefined,
-  worktreeBranch: string | null | undefined,
-  baseBranch: string | undefined,
-) {
-  const gitStatus = useSessionGitStatus(sessionId ?? null);
-  const { commits } = useSessionCommits(sessionId ?? null);
-  const stats = computeUncommittedStats(gitStatus?.files);
-
-  return {
-    displayBranch: worktreeBranch || baseBranch,
-    totalAdditions: stats.additions + commits.reduce((sum, commit) => sum + commit.insertions, 0),
-    totalDeletions: stats.deletions + commits.reduce((sum, commit) => sum + commit.deletions, 0),
-  };
-}
-
 /**
  * The workspace copilot launcher's header slot; collapses while it is empty.
  * An inert task shell (a newer task read loading over it) unregisters the slot
@@ -304,6 +250,9 @@ type MobileTopBarActionsProps = {
   isArchived?: boolean;
   onTaskUnarchived?: (taskId: string) => void;
   onTaskPickerClick: () => void;
+  appMenuOpen?: boolean;
+  onAppMenuOpenChange?: (open: boolean) => void;
+  focusTaskActionsOnOpen?: boolean;
 };
 
 /**
@@ -368,6 +317,37 @@ function MobileStatusActions({
   );
 }
 
+type MobileTaskNavigationActions = ReactNode | ((close: () => void) => ReactNode);
+
+function mobileTaskNavigationActions({
+  compact,
+  taskActions,
+  onLinkRequested,
+}: {
+  compact: boolean;
+  taskActions?: ReactNode;
+  onLinkRequested: () => void;
+}): MobileTaskNavigationActions {
+  if (!compact) return taskActions;
+  return (close) => (
+    <>
+      {taskActions}
+      <div className="flex items-center gap-2" data-testid="mobile-topbar-overflow-actions">
+        <MRTopbarButton
+          compact
+          mobile
+          dropdownModal={false}
+          onLinkRequested={() => {
+            close();
+            onLinkRequested();
+          }}
+          onReviewSelected={close}
+        />
+      </div>
+    </>
+  );
+}
+
 function MobileTopBarActions({
   taskId,
   workspaceId,
@@ -386,6 +366,9 @@ function MobileTopBarActions({
   isArchived,
   onTaskUnarchived,
   onTaskPickerClick,
+  appMenuOpen,
+  onAppMenuOpenChange,
+  focusTaskActionsOnOpen,
 }: MobileTopBarActionsProps) {
   const [mrLinkOpen, setMrLinkOpen] = useState(false);
   const hasPluginActions = useHasTaskTopBarPluginActions();
@@ -408,6 +391,11 @@ function MobileTopBarActions({
         mobile
       />
     ) : undefined;
+  const navigationTaskActions = mobileTaskNavigationActions({
+    compact,
+    taskActions,
+    onLinkRequested: () => setMrLinkOpen(true),
+  });
   return (
     <div className="flex shrink-0 items-center gap-1" data-testid="mobile-topbar-actions">
       <MobileOptionalHeaderActions
@@ -435,32 +423,12 @@ function MobileTopBarActions({
       <PhoneTaskNavigation
         taskId={taskId}
         sessionId={sessionId}
+        open={appMenuOpen}
+        onOpenChange={onAppMenuOpenChange}
+        focusTaskActionsOnOpen={focusTaskActionsOnOpen}
         onOpenTaskViews={onTaskPickerClick}
         pluginActions={pluginActions}
-        taskActions={
-          compact
-            ? (close) => (
-                <>
-                  {taskActions}
-                  <div
-                    className="flex items-center gap-2"
-                    data-testid="mobile-topbar-overflow-actions"
-                  >
-                    <MRTopbarButton
-                      compact
-                      mobile
-                      dropdownModal={false}
-                      onLinkRequested={() => {
-                        close();
-                        setMrLinkOpen(true);
-                      }}
-                      onReviewSelected={close}
-                    />
-                  </div>
-                </>
-              )
-            : taskActions
-        }
+        taskActions={navigationTaskActions}
       />
       {mrLinkOpen && <MRTaskLinkDialog open onOpenChange={setMrLinkOpen} />}
     </div>
@@ -471,11 +439,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
   props: SessionMobileTopBarProps,
 ) {
   const { t } = useTranslation();
-  const { displayBranch, totalAdditions, totalDeletions } = useMobileGitMetrics(
-    props.sessionId,
-    props.worktreeBranch,
-    props.baseBranch,
-  );
+  const pendingInput = useTaskPendingInput(props.primarySessionId, props.pendingInputFallback);
   const { identityRef, compact } = useMobileTopBarOverflow();
   return (
     <header
@@ -495,15 +459,16 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
             <IconArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
-        {props.topbarRepository && <MobileRepositoryLabel repository={props.topbarRepository} />}
         <MobileTaskTitle
           taskTitle={props.taskTitle}
-          repositoryLabel={props.topbarRepository ? null : props.repositoryLabel}
-          displayBranch={displayBranch}
-          totalAdditions={totalAdditions}
-          totalDeletions={totalDeletions}
-          onTaskPickerClick={props.onTaskPickerClick}
+          taskId={props.taskId}
+          sessionId={props.sessionId ?? null}
+          workflowStepTitle={props.workflowStepTitle}
+          pendingInput={pendingInput}
           taskPickerOpen={props.taskPickerOpen}
+          onContextClick={props.onContextClick ?? props.onTaskPickerClick}
+          contextDrawerOpen={props.contextDrawerOpen ?? props.taskPickerOpen}
+          triggerRef={props.contextTriggerRef}
         />
       </div>
       {props.views}
@@ -525,6 +490,9 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
         isArchived={props.isArchived}
         onTaskUnarchived={props.onTaskUnarchived}
         onTaskPickerClick={props.onTaskPickerClick}
+        appMenuOpen={props.appMenuOpen}
+        onAppMenuOpenChange={props.onAppMenuOpenChange}
+        focusTaskActionsOnOpen={props.focusTaskActionsOnOpen}
       />
     </header>
   );

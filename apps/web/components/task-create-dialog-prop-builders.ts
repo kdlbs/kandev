@@ -104,7 +104,7 @@ export function buildDialogFormBodyProps(
     branchLocked: !!props.lockedFields?.branch,
     initialDescription: fs.currentDefaults.description,
     workspaceId: props.workspaceId,
-    taskId: props.taskId,
+    taskId: props.taskId ?? props.editingTask?.id,
     parentTaskId: props.parentTaskId,
     defaultStepId: props.defaultStepId,
     onJiraImport: setup.handleJiraImport,

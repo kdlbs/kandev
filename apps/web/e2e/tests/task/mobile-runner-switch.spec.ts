@@ -1,3 +1,4 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
 import { expect, test } from "../../fixtures/test-base";
 import { watchWs } from "../../helpers/causal-waits";
 import { useRegularMode } from "../../helpers/regular-mode";
@@ -76,7 +77,7 @@ test.describe("Runner switch before materialization on mobile", () => {
     await testPage.getByRole("option", { name: new RegExp(second.name) }).tap();
 
     const switched = ws.waitForResponse("task.runner");
-    await dialog.getByRole("button", { name: "Update task", exact: true }).tap();
+    await (await phoneTaskCreationAction(dialog)).tap();
     await switched;
     await expect(dialog).toHaveCount(0);
 

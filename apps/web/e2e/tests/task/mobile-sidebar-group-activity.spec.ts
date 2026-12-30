@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
@@ -12,7 +13,8 @@ test("the phone task list shows the group activity ring", async ({
   apiClient,
   seedData,
   backend,
-}, testInfo) => {
+  prCapture,
+}) => {
   test.setTimeout(120_000);
   const { parentId, childId, finishChild } = await seedFinishedParent(
     apiClient,
@@ -21,22 +23,24 @@ test("the phone task list shows the group activity ring", async ({
   );
   await testPage.goto(`/t/${parentId}`);
   await new SessionPage(testPage).waitForLoad();
-  await testPage.getByTestId("mobile-task-picker-trigger").click();
+  const initialTasks = await openPhoneTaskSwitcher(testPage);
 
-  const sheet = testPage.getByRole("dialog");
-  const row = parentRow(sheet, parentId);
-  await expect(row.getByTestId("task-state-turn-finished")).toBeVisible({ timeout: 15_000 });
-  const restingHeight = (await row.boundingBox())!.height;
-  await row.getByTestId("sidebar-subtask-toggle").click();
+  const initialRow = parentRow(initialTasks, parentId);
+  await expect(initialRow.getByTestId("task-state-turn-finished")).toBeVisible({ timeout: 15_000 });
+  const restingHeight = (await initialRow.boundingBox())!.height;
+  await initialRow.getByTestId("sidebar-subtask-toggle").tap();
   await apiClient.ensureTaskSession(childId);
 
-  await expectGroupRing(row);
-  expect((await row.boundingBox())!.height).toBe(restingHeight);
+  await expectGroupRing(initialRow);
+  expect((await initialRow.boundingBox())!.height).toBe(restingHeight);
   await testPage.reload();
   await new SessionPage(testPage).waitForLoad();
-  await testPage.getByTestId("mobile-task-picker-trigger").click();
+  const tasks = await openPhoneTaskSwitcher(testPage);
+  const row = parentRow(tasks, parentId);
   await expectGroupRing(row);
-  await sheet.screenshot({ path: testInfo.outputPath("phone.png") });
+  await prCapture.screenshot("phone-group-activity", {
+    caption: "The task list keeps the parent check inside a slow ring while its subtask works.",
+  });
   await expectStaticRingWithReducedMotion(testPage, row);
 
   await finishChild();

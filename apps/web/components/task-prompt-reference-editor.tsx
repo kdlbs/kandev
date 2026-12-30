@@ -225,8 +225,8 @@ function useTaskPromptTiptap({
         class: cn(
           "min-w-0 max-w-full whitespace-pre-wrap break-words px-2 py-2 text-[13px] leading-relaxed outline-none",
           "min-h-[96px] max-h-[240px] overflow-y-auto",
-          "placeholder:text-muted-foreground",
           className,
+          "placeholder:text-muted-foreground",
         ),
       },
       handleKeyDown: (_view, event) => {

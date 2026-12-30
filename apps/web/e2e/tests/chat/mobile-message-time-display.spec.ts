@@ -74,6 +74,7 @@ test("mobile message timestamps remain contained and open their counterpart", as
     await session.waitForLoad();
     const row = session.activeChat().locator(`#msg-${messageId}`);
     await expect(row).toHaveCount(1);
+    await row.getByTestId("user-message-bubble").tap();
     const duration = row.getByTestId("message-turn-duration");
     await expect(duration).toBeVisible();
     const timestamp = row.locator("time[datetime]");

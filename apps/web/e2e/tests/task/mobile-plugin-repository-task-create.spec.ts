@@ -1,3 +1,4 @@
+import { phoneTaskCreationAction } from "../../helpers/create-task-dialog";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { installFixturePlugin, PLUGIN_ID } from "../../helpers/plugin-fixture";
@@ -114,7 +115,7 @@ test.describe("first-use plugin repository task creation on mobile", () => {
       .getByTestId("task-description-input")
       .fill("Create this task from a plugin repository on a phone.");
 
-    const createOnly = dialog.getByRole("button", { name: "Create only", exact: true });
+    const createOnly = await phoneTaskCreationAction(dialog);
     await expect(createOnly).toBeEnabled();
     const createBox = await createOnly.boundingBox();
     expect(createBox).not.toBeNull();

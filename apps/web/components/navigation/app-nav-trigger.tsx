@@ -10,6 +10,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useQuickChatActivity } from "@/components/quick-chat/use-quick-chat-activity";
 import { QuickChatActivityIndicator } from "@/components/quick-chat/quick-chat-activity-indicator";
 import { cn } from "@/lib/utils";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 
 type AppNavTriggerProps = ComponentProps<typeof Button>;
 
@@ -19,11 +20,13 @@ type AppNavTriggerProps = ComponentProps<typeof Button>;
  * sheet's Status row is. One copy of the dot logic that used to live in both
  * the settings menu trigger and kanban's mobile header.
  *
- * `md:hidden`: from `md` up the AppSidebar is visible and owns navigation.
+ * AppNavSurface only renders this trigger in phone compositions, including
+ * wide phone landscape where the viewport is wider than the phone breakpoint.
  */
 export const AppNavTrigger = forwardRef<HTMLButtonElement, AppNavTriggerProps>(
   function AppNavTrigger({ className, ...props }, ref) {
     const { t } = useTranslation();
+    const { isWidePhone } = useResponsiveBreakpoint();
     const { issueSeverity } = useAppStatusDrawer();
     const issue = useConnectionIssueCopy(issueSeverity);
     const workspaceId = useAppStore((s) => s.workspaces.activeId);
@@ -37,6 +40,7 @@ export const AppNavTrigger = forwardRef<HTMLButtonElement, AppNavTriggerProps>(
         {...props}
         className={cn(
           "relative h-11 w-11 cursor-pointer md:hidden",
+          isWidePhone && "!inline-flex",
           issueSeverity === "lost" && "text-destructive",
           issueSeverity === "unstable" && "text-amber-500",
           className,

@@ -248,11 +248,11 @@ test.describe("Workflow settings on mobile", () => {
     await testPage.emulateMedia({ colorScheme: "light" });
     await expect(testPage.locator("html")).not.toHaveClass(/dark/);
 
-    for (const width of [320, 639, 640, 767]) {
+    for (const width of [320, 639, 640, 767, 768]) {
       await testPage.setViewportSize({ width, height: 640 });
       await assertCompletionDrawerContained(testPage, drawer, width, 640);
     }
-    await testPage.setViewportSize({ width: 768, height: 640 });
+    await testPage.setViewportSize({ width: 768, height: 852 });
     await expect(drawer).toBeHidden();
     const breakpointMenu = testPage.getByRole("menu");
     await expect(breakpointMenu).toBeVisible();

@@ -80,15 +80,17 @@ test("mobile: opening a native session menu owns the completed touch gesture", a
     await new SessionPage(testPage).waitForLoad();
     stimulusStart = requests.length;
     phase = "picker selection";
-    const pill = testPage.getByTestId("mobile-task-layout").getByTestId("mobile-sessions-pill");
-    await pill.tap();
-    const sheet = testPage.getByRole("dialog", { name: "Sessions", exact: true });
+    const contextTrigger = testPage
+      .getByTestId("mobile-task-layout")
+      .getByTestId("mobile-task-picker-trigger");
+    await contextTrigger.tap();
+    const sheet = testPage.getByTestId("mobile-task-context-drawer");
     const row = sheet.getByTestId(`mobile-session-row-${secondary.session_id}`);
     expectedFocusSession = secondary.session_id;
     await row.tap();
     await expect(sheet).not.toBeVisible();
-    await expect(pill).toContainText("Secondary conversation");
-    await pill.tap();
+    await expect(contextTrigger).toContainText("Secondary conversation");
+    await contextTrigger.tap();
     await expect(row).toHaveAttribute("aria-current", "true");
     await waitForFiniteAnimations(sheet);
     expect(mutations()).toEqual([]);

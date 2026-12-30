@@ -44,9 +44,12 @@ test("mobile: canonical Unicode session names survive native picker selection", 
   const lifecycle = observeSessionSelection(testPage);
   await testPage.goto(`/t/${task.id}`);
   await new SessionPage(testPage).waitForLoad();
-  const pill = testPage.getByTestId("mobile-task-layout").getByTestId("mobile-sessions-pill");
+  const taskContextTrigger = testPage.getByTestId("mobile-task-picker-trigger");
+  const sessionSummary = taskContextTrigger.getByTestId("mobile-task-session-summary");
+  const taskContext = testPage.getByTestId("mobile-task-context-drawer");
   await testPage.setViewportSize({ width: 360, height: 800 });
-  await expect(pill).toContainText("Mock Fast · " + initial);
+  await expect(sessionSummary.getByText(initial, { exact: true })).toBeVisible();
+  await expect(sessionSummary.getByText(/^Mock Fast/)).toBeVisible();
   const trigger = testPage
     .getByTestId("mobile-chat-toolbar-left-actions")
     .getByTestId("model-config-trigger");
@@ -62,19 +65,22 @@ test("mobile: canonical Unicode session names survive native picker selection", 
   await testPage.keyboard.press("Escape");
   await expect(testPage.getByRole("dialog")).toHaveCount(0);
   await waitForFiniteAnimations(testPage.locator("body"));
-  await expect(pill).toContainText("Mock Smart · " + initial);
+  await expect(sessionSummary.getByText(/^Mock Smart/)).toBeVisible();
   await testPage.screenshot({ path: test.info().outputPath("active.png") });
   await testPage.reload();
   await new SessionPage(testPage).waitForLoad();
-  await expect(pill).toContainText("Mock Smart · " + initial);
-  await pill.tap();
-  const primaryRow = testPage.getByTestId(`mobile-session-row-${task.session_id}`);
-  const secondaryRow = testPage.getByTestId(`mobile-session-row-${secondary.session_id}`);
-  await expect(primaryRow).toContainText("Mock Smart · " + initial);
+  await expect(sessionSummary.getByText(initial, { exact: true })).toBeVisible();
+  await expect(sessionSummary.getByText(/^Mock Smart/)).toBeVisible();
+  await taskContextTrigger.tap();
+  const primaryRow = taskContext.getByTestId(`mobile-session-row-${task.session_id}`);
+  const secondaryRow = taskContext.getByTestId(`mobile-session-row-${secondary.session_id}`);
+  await expect(primaryRow.getByText(initial, { exact: true })).toBeVisible();
+  await expect(primaryRow.getByText(/^Mock Smart/)).toBeVisible();
   await expect(secondaryRow).toContainText(mixed);
   await secondaryRow.tap();
-  await expect(pill).toContainText(mixed);
-  await pill.tap();
+  await expect(taskContext).toBeHidden();
+  await expect(sessionSummary).toContainText(mixed);
+  await taskContextTrigger.tap();
   await expect(secondaryRow).toHaveAttribute("aria-current", "true");
   await expect
     .poll(() =>
@@ -106,10 +112,11 @@ test("mobile: canonical Unicode session names survive native picker selection", 
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     ),
   ).toBe(true);
-  await waitForFiniteAnimations(testPage.getByRole("dialog", { name: "Sessions", exact: true }));
+  await waitForFiniteAnimations(taskContext);
   await testPage.screenshot({ path: test.info().outputPath("unicode-session-phone.png") });
   await primaryRow.tap();
-  await expect(pill).toContainText("Mock Smart · " + initial);
+  await expect(sessionSummary.getByText(initial, { exact: true })).toBeVisible();
+  await expect(sessionSummary.getByText(/^Mock Smart/)).toBeVisible();
 });
 
 // @covers AC-UI-SESSION-MODEL-LABELS-001.4
@@ -144,10 +151,11 @@ test("mobile: an unopened unnamed session is listed with its running model", asy
   });
   await testPage.goto(`/t/${task.id}`);
   await new SessionPage(testPage).waitForLoad();
-  await testPage.getByTestId("mobile-sessions-pill").tap();
-  await expect(testPage.getByTestId(`mobile-session-row-${secondary.session_id}`)).toContainText(
+  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  const taskContext = testPage.getByTestId("mobile-task-context-drawer");
+  await expect(taskContext.getByTestId(`mobile-session-row-${secondary.session_id}`)).toContainText(
     "Mock Smart",
   );
-  await waitForFiniteAnimations(testPage.locator("body"));
+  await waitForFiniteAnimations(taskContext);
   await testPage.screenshot({ path: test.info().outputPath("phone-sessions.png") });
 });

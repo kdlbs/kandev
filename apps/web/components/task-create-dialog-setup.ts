@@ -353,6 +353,20 @@ function resolveDialogMode(
   };
 }
 
+function resolveDialogInitialValues(
+  initialValues: TaskCreateDialogProps["initialValues"],
+  editingTask: TaskCreateDialogProps["editingTask"],
+  isEditMode: boolean,
+): TaskCreateDialogProps["initialValues"] {
+  if (!isEditMode || editingTask?.priority === undefined) return initialValues;
+  return {
+    ...initialValues,
+    title: initialValues?.title ?? editingTask.title,
+    description: initialValues?.description ?? editingTask.description,
+    priority: initialValues?.priority ?? editingTask.priority,
+  };
+}
+
 function canUseFreshBranch(fs: DialogFormState, isLocalExecutor: boolean): boolean {
   const selections = resolveRepositorySelections(fs);
   return isLocalExecutor && selections.length === 1 && selections[0]?.kind === "local";
@@ -595,12 +609,13 @@ export function useTaskCreateDialogSetup(
     initialValues,
   } = resolvedProps;
   const { isSessionMode, isEditMode, isTaskStarted } = resolveDialogMode(mode, editingTask);
+  const formInitialValues = resolveDialogInitialValues(initialValues, editingTask, isEditMode);
   const agentGeneratedTaskTitles = useAppStore(
     (state) => state.userSettings.agentGeneratedTaskTitles,
   );
   const autoTitle = mode === "create" && agentGeneratedTaskTitles;
   const isCreateMode = mode === "create";
-  const fs = useDialogFormState(open, workspaceId, workflowId, initialValues, {
+  const fs = useDialogFormState(open, workspaceId, workflowId, formInitialValues, {
     lockedWorkflow: resolvedProps.lockedFields?.workflow === true,
     resumeSources: isCreateMode && !resolvedProps.parentTaskId,
   });

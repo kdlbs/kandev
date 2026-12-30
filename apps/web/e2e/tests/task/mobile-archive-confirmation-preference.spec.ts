@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
@@ -36,7 +37,7 @@ test.describe("Archive confirmation preference on mobile", () => {
     await testPage.goto(`/t/${nav.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const row = sheet.getByTestId("sidebar-task-item").filter({ hasText: title });
     await expect(row).toHaveCount(1);
@@ -58,7 +59,7 @@ test.describe("Archive confirmation preference on mobile", () => {
     await expect(row).toHaveCount(0);
     await testPage.reload();
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
     await expect(sheet).toBeVisible();
     await expect(row).toHaveCount(0);
   });
@@ -100,7 +101,7 @@ test.describe("Archive confirmation preference on mobile", () => {
     await testPage.goto(`/t/${navTask.task_id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").click();
+    await openPhoneTaskSwitcher(testPage, "click");
 
     const sheet = testPage.getByRole("dialog", { name: "Tasks" });
     const taskRow = sheet

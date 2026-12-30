@@ -11,7 +11,7 @@ import {
 
 async function openMobileTaskDeleteDialog(page: Page, title: string) {
   const session = new SessionPage(page);
-  await session.mobileSessionMenu.tap();
+  await session.openPhoneTaskSwitcher();
   const drawer = page
     .getByTestId("mobile-task-switcher-list")
     .locator("xpath=ancestor::*[@data-slot='drawer-content'][1]");

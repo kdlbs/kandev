@@ -226,8 +226,7 @@ function ChatStatusBarRightControls({
   return (
     <div
       data-testid="chat-status-bar-right-controls"
-      // Scroll controls come and go; on phones their own row below a notice keeps the transcript still.
-      className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 empty:hidden max-md:[*:has([data-terminal-notice])~&]:basis-full"
+      className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 empty:hidden"
     >
       {showThreadsLink && <OpenInThreadsButton taskId={taskId} sessionId={sessionId} />}
       {showAutoScrollControl && sessionId && <AutoScrollToggleButton sessionId={sessionId} />}
@@ -259,7 +258,7 @@ function ChatStatusBarRightControls({
   );
 }
 
-/** Phones lead with progression and share one wrapping row with status and utilities. */
+/** Keep workflow progression at the trailing edge of the wrapping action group. */
 function ChatStatusBarActions({
   children,
   taskId,
@@ -312,7 +311,17 @@ function ChatStatusBarActions({
       data-testid="chat-status-bar-actions"
       className="ml-auto flex w-full min-w-0 flex-wrap items-center gap-1.5 md:justify-end"
     >
-      {isMobile ? [proceed, status, controls] : [status, controls, proceed]}
+      {status}
+      <div
+        className={cn(
+          isMobile
+            ? "ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 empty:hidden [*:has([data-terminal-notice])~&]:basis-full"
+            : "contents",
+        )}
+      >
+        {controls}
+        {proceed}
+      </div>
     </div>
   );
 }

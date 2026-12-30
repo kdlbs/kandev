@@ -49,6 +49,7 @@ type MobileSidebarLayoutNavigationProps = {
   onNavigate: () => void;
   omitSections: Set<string>;
   omitDestinations: string[];
+  sidebarCustomizationTarget?: HTMLDivElement | null;
 };
 
 type MobileLayoutNodeProps = {
@@ -406,16 +407,21 @@ function MobileLayoutNode(props: MobileLayoutNodeProps) {
   return <MobileBuiltinNode {...props} />;
 }
 
+function isPhonePrimaryNode(node: ProjectedSidebarNode) {
+  return (
+    node.kind === "builtin" && (node.destinationId === "home" || node.destinationId === "new_task")
+  );
+}
+
 export function MobileSidebarLayoutNavigation({
   quickActions,
   homeCoversListings,
   onNavigate,
   omitSections,
   omitDestinations,
+  sidebarCustomizationTarget,
 }: MobileSidebarLayoutNavigationProps) {
-  const { workspaceId, catalog, projection, activity } = useSidebarLayoutNavigation({
-    active: true,
-  });
+  const { workspaceId, catalog, projection, activity } = useSidebarLayoutNavigation();
   const workspaceMode = useOfficeModeState();
   const openQuickChat = useQuickChatLauncher(workspaceId);
   const openQuickTerminal = useQuickTerminalLauncher(workspaceId);
@@ -452,15 +458,15 @@ export function MobileSidebarLayoutNavigation({
   const homeDestination = primary.find((destination) => destination.id === "home");
   const canvasEntries = catalog.catalog.filter((entry) => entry.target.kind === "canvas");
   const phoneMain = homeCoversListings && workspaceMode === "kanban";
-  const isPrimary = (node: ProjectedSidebarNode) =>
-    node.kind === "builtin" && (node.destinationId === "home" || node.destinationId === "new_task");
   const primaryNodes = phoneMain
     ? [
-        ...visibleNodes.filter((node) => isPrimary(node) && node.destinationId === "new_task"),
-        ...visibleNodes.filter((node) => isPrimary(node) && node.destinationId === "home"),
+        ...visibleNodes.filter(
+          (node) => isPhonePrimaryNode(node) && node.destinationId === "new_task",
+        ),
+        ...visibleNodes.filter((node) => isPhonePrimaryNode(node) && node.destinationId === "home"),
       ]
     : visibleNodes;
-  const toolNodes = phoneMain ? visibleNodes.filter((node) => !isPrimary(node)) : [];
+  const toolNodes = phoneMain ? visibleNodes.filter((node) => !isPhonePrimaryNode(node)) : [];
   const renderNode = (node: ProjectedSidebarNode) => (
     <MobileLayoutNode
       key={node.id}
@@ -498,6 +504,7 @@ export function MobileSidebarLayoutNavigation({
         nodes={projection.nodes}
         catalog={catalog.catalog}
         onNavigate={onNavigate}
+        headerTarget={sidebarCustomizationTarget}
       />
       <MobileRequiredRows
         onNavigate={onNavigate}

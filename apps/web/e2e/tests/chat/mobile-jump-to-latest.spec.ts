@@ -5,6 +5,7 @@ import type { ApiClient } from "../../helpers/api-client";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
+import { stabilizeTranscriptLayout, waitForTranscriptEnd } from "./reading-stability-helpers";
 
 const LATEST_MARKER = "MOBILE_JUMP_TO_LATEST_REPLY_5N7P";
 
@@ -137,6 +138,9 @@ test("archived phone transcript keeps a reachable Jump to latest control", async
   const list = chat.locator(".chat-message-list");
   const button = chat.getByTestId("jump-to-latest-button");
   await expect(testPage.getByTestId("task-unarchive-button")).toBeVisible();
+  await expect(assistantReply(chat, LATEST_MARKER)).toBeInViewport();
+  await waitForTranscriptEnd(list);
+  await stabilizeTranscriptLayout(testPage, list);
   await scrollUpToRevealLatest(list);
   await expect(button).toBeVisible();
   expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);

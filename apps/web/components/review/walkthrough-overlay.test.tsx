@@ -39,6 +39,7 @@ function responsive(isFinePointer: boolean): ReturnType<typeof useResponsiveBrea
   return {
     breakpoint: isFinePointer ? "desktop" : "mobile",
     isMobile: !isFinePointer,
+    isWidePhone: false,
     isTablet: false,
     isDesktop: isFinePointer,
     isCompactDesktop: false,

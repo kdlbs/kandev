@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { test, expect } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import {
@@ -124,7 +125,7 @@ test.describe("Mobile menu backdrops", () => {
     await testPage.goto(`/t/${task.id}`);
     const session = new SessionPage(testPage);
     await session.waitForLoad();
-    await testPage.getByTestId("mobile-task-picker-trigger").tap();
+    await openPhoneTaskSwitcher(testPage);
     const drawer = testPage.getByRole("dialog", { name: "Tasks", exact: true });
     const row = drawer.getByTestId("sidebar-task-item").filter({ hasText: task.title });
     const actions = row.getByRole("button", { name: "Task actions" });
@@ -174,7 +175,9 @@ test.describe("Mobile menu backdrops", () => {
     const menu = testPage.locator('[data-slot="dropdown-menu-content"][data-state="open"]');
     await expectMobileMenuBackdrop(menu);
     await expectMenuBackdropCount(testPage, 1);
-    await drawer.getByRole("heading", { name: "Menu", exact: true }).tap();
+    await drawer.getByTestId("mobile-navigation-workspace-section").tap({
+      position: { x: 0, y: 1 },
+    });
     await expect(menu).toBeHidden();
     await expectMenuBackdropCount(testPage, 0);
     await expect(drawer).toBeVisible();

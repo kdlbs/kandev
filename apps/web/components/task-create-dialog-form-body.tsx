@@ -407,6 +407,7 @@ export const SessionSelectors = memo(function SessionSelectors({
 type WorkflowSectionProps = {
   isCreateMode: boolean;
   isTaskStarted: boolean;
+  compact?: boolean;
   workflows: Array<{
     id: string;
     name: string;
@@ -440,6 +441,7 @@ function renderWorkflowSection({
   agentProfiles,
   launchPreview,
   workflowLocked,
+  compact,
 }: WorkflowSectionProps) {
   // Hidden workflows (e.g. improve-kandev) are excluded from the picker; they
   // remain reachable via their dedicated entry point.
@@ -458,6 +460,7 @@ function renderWorkflowSection({
         onWorkflowChange={onWorkflowChange}
         agentProfiles={agentProfiles}
         launchPreview={launchPreview}
+        compact={compact}
       />
     );
   }
@@ -535,6 +538,8 @@ export type DialogPromptSectionProps = {
    * description should pass `false` so the name field wins focus.
    */
   autoFocusDescription?: boolean;
+  /** Gives the phone task prompt a writing-sized viewport. */
+  mobileWritingSpace?: boolean;
   /** Submits the form for a plugin composer action that finished producing text. */
   onComposerSubmit?: () => boolean | Promise<boolean>;
 };
@@ -571,6 +576,7 @@ export function DialogPromptSection({
   aboveDescriptionSlot,
   launchPreview,
   autoFocusDescription,
+  mobileWritingSpace,
   onComposerSubmit,
 }: DialogPromptSectionProps) {
   const importsEnabled = !isSessionMode && !isTaskStarted;
@@ -592,6 +598,7 @@ export function DialogPromptSection({
         descriptionValueRef={fs.descriptionInputRef}
         disabled={isTaskStarted || descriptionDisabled}
         placeholder={descriptionPlaceholder}
+        mobileWritingSpace={mobileWritingSpace}
         onEnhancePrompt={enhance?.onEnhance}
         isEnhancingPrompt={enhance?.isLoading}
         isUtilityConfigured={enhance?.isConfigured}

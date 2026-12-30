@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, test } from "../../fixtures/test-base";
 import {
   installFixturePlugin,
@@ -237,7 +238,7 @@ test("phone task switcher restores parent touch geometry after choosing a groupi
   await saveGroupingView(apiClient, seedData.workspaceId, data.roots[90].id);
   await apiClient.saveUserSettings({ prevent_auto_start_agent_on_open: true });
   await testPage.goto(`/t/${data.roots[100].id}`);
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const tasks = testPage.getByRole("dialog", { name: "Tasks", exact: true });
   await expect(tasks.getByTestId("sidebar-page-controls")).toContainText("103 unique tasks");
   await tasks.getByRole("button", { name: "Plugin groupings", exact: true }).tap();
@@ -312,7 +313,7 @@ test("phone task switcher restores its controls when an open grouping provider d
   });
   await apiClient.saveUserSettings({ prevent_auto_start_agent_on_open: true });
   await testPage.goto(`/t/${task.id}`);
-  await testPage.getByTestId("mobile-task-picker-trigger").tap();
+  await openPhoneTaskSwitcher(testPage);
   const tasks = testPage.getByRole("dialog", { name: "Tasks", exact: true });
   const trigger = tasks.getByRole("button", { name: "Plugin groupings", exact: true });
   const chooser = testPage.getByRole("dialog", { name: "Plugin groupings", exact: true });

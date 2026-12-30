@@ -1,6 +1,7 @@
 "use client";
 
 import type { MutableRefObject } from "react";
+import { useAppStore } from "@/components/state-provider";
 import {
   TaskSwitcherDialogs,
   type MobileSubtaskTarget,
@@ -12,7 +13,6 @@ import { useSidebarTaskEdit } from "../task-session-sidebar-edit";
 
 export function SessionTaskSwitcherDialogHost({
   presentation,
-  autoFocusNewTasks,
   opener,
   dialogOpen,
   onDialogOpenChange,
@@ -27,7 +27,6 @@ export function SessionTaskSwitcherDialogHost({
   onSubtaskTargetChange,
 }: {
   presentation: "sheet" | "drawer";
-  autoFocusNewTasks: boolean;
   opener: MutableRefObject<HTMLElement | null>;
   dialogOpen: boolean;
   onDialogOpenChange: (open: boolean) => void;
@@ -41,6 +40,7 @@ export function SessionTaskSwitcherDialogHost({
   subtaskTarget: MobileSubtaskTarget | null;
   onSubtaskTargetChange: (target: MobileSubtaskTarget | null) => void;
 }) {
+  const autoFocusNewTasks = useAppStore((state) => state.userSettings.autoFocusNewTasks) !== false;
   return (
     <TaskSwitcherDialogs
       focusReturnRef={presentation === "drawer" && !autoFocusNewTasks ? opener : undefined}

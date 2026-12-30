@@ -381,6 +381,27 @@ describe("buildGroupedRenderItems prepare progress placement", () => {
 
     expect(result.map((item) => item.type)).toEqual(["message", "prepare_progress"]);
   });
+
+  it("anchors preparation to the loaded initial prompt in a projected history", () => {
+    const prompt = {
+      ...makeMessage("initial", "message", undefined, "start"),
+      author_type: "user" as const,
+    };
+    const reply = makeMessage("reply", "message", undefined, "recent reply");
+    const { result, rerender } = renderHook(
+      ({ messages }) =>
+        useProcessedMessages(messages, "t1", "s1", null, {
+          hasOlderMessages: true,
+          projectedInitialPromptId: prompt.id,
+        }),
+      { initialProps: { messages: [reply] } },
+    );
+
+    const kinds = () => result.current.groupedItems.map((item) => item.type);
+    expect(kinds()).toEqual(["message"]);
+    rerender({ messages: [prompt, reply] });
+    expect(kinds()).toEqual(["message", "prepare_progress", "message"]);
+  });
 });
 
 describe("insertLastAgentErrorItem", () => {

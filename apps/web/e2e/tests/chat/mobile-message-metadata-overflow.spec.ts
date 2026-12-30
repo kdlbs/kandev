@@ -45,7 +45,10 @@ async function openMetadataDialog(
     .filter({ hasText: SEEDED_MESSAGE });
   const actionsRow = messageBody.locator("xpath=..");
 
-  await actionsRow.getByRole("button", { name: "Show message metadata" }).tap();
+  await messageBody.tap();
+  const metadataButton = actionsRow.getByRole("button", { name: "Show message metadata" });
+  await expect(metadataButton).toBeVisible();
+  await metadataButton.tap();
 
   const dialog = page.locator('[data-slot="dialog-content"]');
   await expect(dialog).toBeVisible();
@@ -64,8 +67,12 @@ test.describe("Chat message metadata dialog overflow (mobile)", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     const { dialog, entries, turnLabel } = await openMetadataDialog(testPage, apiClient, seedData);
+    await prCapture.screenshot("phone-message-metadata", {
+      caption: "Long message metadata stays contained in its phone dialog.",
+    });
 
     // The entries area must be scrollable on the phone viewport too.
     const scrollable = await entries.evaluate((el) => {

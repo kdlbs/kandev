@@ -34,7 +34,7 @@ async function createProfiles(
   const profileB = await apiClient.createAgentProfile(agentId, "Mobile Handoff B", {
     model: "mock-slow",
   });
-  return { profileA, profileB, agentName: agents[0].name };
+  return { profileA, profileB };
 }
 
 test.describe("Session handoff on mobile", () => {
@@ -45,7 +45,7 @@ test.describe("Session handoff on mobile", () => {
   }) => {
     test.setTimeout(120_000);
 
-    const { profileA, profileB, agentName } = await createProfiles(apiClient);
+    const { profileA, profileB } = await createProfiles(apiClient);
     const getSummarizeRequestCount = await mockSummarizeUtility(testPage);
 
     const task = await apiClient.createTaskWithAgent(
@@ -77,11 +77,7 @@ test.describe("Session handoff on mobile", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
 
-    const activeSessionPill = testPage.getByTestId("mobile-sessions-pill");
-    await expect(activeSessionPill.getByTestId("mobile-session-agent-icon")).toHaveAttribute(
-      "data-agent-name",
-      agentName,
-    );
+    await expect(testPage.getByTestId("mobile-task-session-summary")).toContainText("Mock Fast");
 
     await session.openMobileHandoffDialog(session1Id, profileB.id);
 
@@ -120,7 +116,7 @@ test.describe("Session handoff on mobile", () => {
     await handoffDialog.getByRole("button", { name: "Cancel" }).tap();
     await expect(handoffDialog).not.toBeVisible({ timeout: 5_000 });
     await testPage.keyboard.press("Escape");
-    await expect(testPage.getByRole("dialog", { name: "Sessions" })).not.toBeVisible();
+    await expect(testPage.getByTestId("mobile-task-context-drawer")).not.toBeVisible();
 
     await session.openMobileHandoffDialog(session1Id, profileB.id);
     await expect(session.handoffDialog()).toBeVisible({ timeout: 5_000 });

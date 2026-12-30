@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { expect, type Page } from "@playwright/test";
 import type { StoreApi } from "zustand";
 import type { AppState } from "../../../lib/state/store";
@@ -104,7 +105,7 @@ export async function exerciseSharedSidebarState(
     const session = new SessionPage(page);
     await session.waitForLoad();
     await expect(session.activeChat()).toContainText(`Conversation for ${anchor.title}`);
-    if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
+    if (mobile) await openPhoneTaskSwitcher(page);
     const surface = mobile
       ? page.getByRole("dialog", { name: "Tasks", exact: true })
       : session.sidebar;

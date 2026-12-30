@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -139,7 +140,7 @@ async function verifySidebarViewReuse(
   await page.goto(`/t/${current.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
-  if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
+  if (mobile) await openPhoneTaskSwitcher(page);
   const surface = mobile ? page.getByRole("dialog", { name: "Tasks" }) : session.sidebar;
   // Real backend membership proves the previously rejected selection loads.
   for (const id of taskIds)
@@ -268,7 +269,7 @@ async function verifySidebarViewReuse(
   try {
     await page.reload();
     await session.waitForLoad();
-    if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
+    if (mobile) await openPhoneTaskSwitcher(page);
     await expect(surface.locator("[data-task-row-id]")).toHaveCount(0);
     await expect(surface.getByRole("alert")).toHaveCount(0);
     await initialFailures.exhausted;
@@ -334,7 +335,7 @@ async function verifyQueryRejections(
   await page.reload();
   await new SessionPage(page).waitForLoad();
   const mobilePicker = page.getByTestId("mobile-task-picker-trigger");
-  if (await mobilePicker.isVisible()) await mobilePicker.tap();
+  if (await mobilePicker.isVisible()) await openPhoneTaskSwitcher(page);
   await filters.selectViewByName("Other");
   await filters.selectViewByName("Repositories");
   for (const id of ids) await expect(surface.locator(`[data-task-row-id="${id}"]`)).toBeVisible();

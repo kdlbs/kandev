@@ -18,11 +18,22 @@ function setViewport(
   width: number,
   pointer: "fine" | "coarse" = "fine",
   hover: "hover" | "none" = pointer === "fine" ? "hover" : "none",
+  height = 900,
+  touchPoints = pointer === "coarse" ? 1 : 0,
 ) {
   Object.defineProperty(window, "innerWidth", {
     configurable: true,
     writable: true,
     value: width,
+  });
+  Object.defineProperty(window, "innerHeight", {
+    configurable: true,
+    writable: true,
+    value: height,
+  });
+  Object.defineProperty(navigator, "maxTouchPoints", {
+    configurable: true,
+    value: touchPoints,
   });
 
   window.matchMedia = vi.fn((query: string) => {
@@ -31,6 +42,8 @@ function setViewport(
       matches:
         (query.includes("pointer: fine") && pointer === "fine") ||
         (query.includes("hover: hover") && hover === "hover") ||
+        (query.includes("max-height:") &&
+          height <= Number(query.match(/max-height:\s*(\d+)px/)?.[1])) ||
         (query.includes("pointer: coarse") && pointer === "coarse") ||
         matchesWidthQuery(query, width),
       onchange: null,
@@ -50,6 +63,16 @@ function setViewport(
 
 const listeners = new Set<Listener>();
 
+beforeEach(() => {
+  listeners.clear();
+  setViewport(1024, "fine");
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
 function notifyResize(width: number, pointer: "fine" | "coarse" = "fine") {
   setViewport(width, pointer);
   act(() => {
@@ -59,17 +82,7 @@ function notifyResize(width: number, pointer: "fine" | "coarse" = "fine") {
   });
 }
 
-describe("useResponsiveBreakpoint", () => {
-  beforeEach(() => {
-    listeners.clear();
-    setViewport(1024, "fine");
-  });
-
-  afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
-  });
-
+describe("useResponsiveBreakpoint layout classification", () => {
   it("treats half-screen fine-pointer widths as compact desktop workbench", () => {
     setViewport(900, "fine");
 
@@ -101,6 +114,43 @@ describe("useResponsiveBreakpoint", () => {
     expect(result.current.usesDesktopWorkbench).toBe(false);
   });
 
+  it("uses the phone shell for touch landscape widths and returns to tablet in portrait", () => {
+    setViewport(900, "coarse", "none", 390);
+
+    const { result } = renderHook(() => useResponsiveBreakpoint());
+
+    expect(result.current.breakpoint).toBe("widePhone");
+    expect(result.current.isMobile).toBe(true);
+    expect(result.current.isWidePhone).toBe(true);
+    expect(result.current.usesDesktopWorkbench).toBe(false);
+
+    setViewport(900, "coarse", "none", 844);
+    act(() => {
+      for (const listener of listeners) listener({ matches: true } as MediaQueryListEvent);
+    });
+
+    expect(result.current.breakpoint).toBe("tablet");
+    expect(result.current.isWidePhone).toBe(false);
+  });
+
+  it("recognizes touch landscape phones when the primary pointer reports fine", () => {
+    setViewport(900, "fine", "none", 390, 5);
+
+    const { result } = renderHook(() => useResponsiveBreakpoint());
+
+    expect(result.current.breakpoint).toBe("widePhone");
+    expect(result.current.isFinePointer).toBe(true);
+  });
+
+  it("keeps fine-pointer half-screen windows on compact desktop", () => {
+    setViewport(900, "fine", "hover", 390, 0);
+
+    const { result } = renderHook(() => useResponsiveBreakpoint());
+
+    expect(result.current.breakpoint).toBe("compactDesktop");
+    expect(result.current.isWidePhone).toBe(false);
+  });
+
   it("uses mobile composition until the desktop sidebar becomes available", () => {
     setViewport(767, "fine");
     const { result } = renderHook(() => useResponsiveBreakpoint());
@@ -113,7 +163,9 @@ describe("useResponsiveBreakpoint", () => {
     expect(result.current.breakpoint).toBe("compactDesktop");
     expect(result.current.usesDesktopWorkbench).toBe(true);
   });
+});
 
+describe("useResponsiveBreakpoint shared subscription", () => {
   it("updates pointer mode while the subscription remains mounted", () => {
     const { result } = renderHook(() => useResponsiveBreakpoint());
 

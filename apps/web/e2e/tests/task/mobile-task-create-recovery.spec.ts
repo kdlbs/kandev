@@ -264,10 +264,13 @@ test("phone keeps one native task through a lost response with reachable recover
   await expect(reopened.getByTestId(RECOVERY_STATUS)).toContainText("This task was created.");
   await expect(reopened.getByTestId(RECOVERY_OPEN)).toBeVisible();
   expect(postCount).toBe(2);
+  await expectOneRecoveryTask(apiClient, seedData.workspaceId, title, captured[0]!.id);
+  await prCapture.screenshot("task-create-recovery-retried-phone", {
+    caption: "Retry resolves the lost response and keeps exactly one created task.",
+  });
 
   await reopened.getByTestId(RECOVERY_OPEN).click();
   await expect(reopened).toBeHidden();
-  await expectOneRecoveryTask(apiClient, seedData.workspaceId, title, captured[0]!.id);
   await expectOpeningPrompt(apiClient, captured[0]!.id, prompt);
 });
 

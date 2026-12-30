@@ -28,17 +28,10 @@ export async function expectComposerActionKeyboardOrder(chat: Locator): Promise<
   const row = chat.getByTestId("chat-status-bar");
   const proceed = row.getByTestId("proceed-next-step");
   const controls = row.getByTestId("chat-status-bar-right-controls").locator("button:visible");
-  const phone = (await chat.page().evaluate(() => window.innerWidth)) < 768;
-  if (phone) {
-    await proceed.focus();
-    await chat.page().keyboard.press("Tab");
-    await expect(controls.first()).toBeFocused();
-  } else {
-    await controls.last().focus();
-    await chat.page().keyboard.press("Tab");
-    await expect(proceed).toBeFocused();
-    await chat.page().keyboard.press("Tab");
-  }
+  await controls.last().focus();
+  await chat.page().keyboard.press("Tab");
+  await expect(proceed).toBeFocused();
+  await chat.page().keyboard.press("Tab");
 }
 
 /** Removes transient hover/focus chrome before capturing the composer layout. */
@@ -93,7 +86,7 @@ export async function expectComposerActionLayout(
 
   const phone = (await chat.page().evaluate(() => window.innerWidth)) < 768;
   if (phone) {
-    // Progression leads the shared phone row; crowded controls wrap without overlapping it.
+    // Crowded controls wrap without overlapping the trailing workflow action.
     for (const box of controlBoxes) {
       const overlaps =
         proceedBox.x < box.x + box.width - 1 &&
@@ -106,7 +99,7 @@ export async function expectComposerActionLayout(
       expect(
         Math.abs(proceedBox.y + proceedBox.height / 2 - (controlsBox.y + controlsBox.bottom) / 2),
       ).toBeLessThanOrEqual(2);
-      expect(proceedBox.x + proceedBox.width).toBeLessThanOrEqual(controlsBox.x + 1);
+      expect(proceedBox.x).toBeGreaterThanOrEqual(controlsBox.right - 1);
     }
   } else if (wrapped) {
     expect(proceedBox.y).toBeGreaterThanOrEqual(controlsBox.bottom);
@@ -120,11 +113,9 @@ export async function expectComposerActionLayout(
     const style = getComputedStyle(element);
     return { left: parseFloat(style.paddingLeft), right: parseFloat(style.paddingRight) };
   });
-  if (!phone) {
-    expect(
-      Math.abs(proceedBox.x + proceedBox.width - (rowBox.x + rowBox.width - padding.right)),
-    ).toBeLessThanOrEqual(1);
-  }
+  expect(
+    Math.abs(proceedBox.x + proceedBox.width - (rowBox.x + rowBox.width - padding.right)),
+  ).toBeLessThanOrEqual(1);
   expect(proceedBox.x).toBeGreaterThanOrEqual(rowBox.x + padding.left);
   expect(proceedBox.x + proceedBox.width).toBeLessThanOrEqual(
     rowBox.x + rowBox.width - padding.right + 1,

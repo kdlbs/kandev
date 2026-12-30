@@ -15,6 +15,8 @@ test("phone inspection contains touch scrolling and controls", async ({
 }) => {
   test.setTimeout(120_000);
   const { trigger, dialog, image } = await openInspection(testPage, apiClient, seedData, true);
+  await expect(dialog.getByTestId("mobile-image-toolbar")).toBeVisible();
+  await expect(dialog.getByTestId("desktop-image-size-controls")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Fit", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -61,6 +63,14 @@ test("phone inspection contains touch scrolling and controls", async ({
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
   }
+  const toolbarY = (await dialog.getByTestId("mobile-image-toolbar").boundingBox())!.y;
+  for (const control of [
+    dialog.getByRole("button", { name: "Fit", exact: true }),
+    dialog.getByRole("button", { name: "Actual size", exact: true }),
+    dialog.getByRole("button", { name: "Close", exact: true }),
+  ]) {
+    expect(Math.abs((await control.boundingBox())!.y - toolbarY)).toBeLessThan(3);
+  }
   expect(
     await testPage.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -75,6 +85,15 @@ test("phone inspection contains touch scrolling and controls", async ({
     "true",
   );
   await expect.poll(async () => (await image.boundingBox())!.width).toBeLessThan(2400);
+  await prCapture.screenshot("phone-fit", {
+    caption: "Fit mode keeps the shared image within the phone canvas.",
+  });
+  await testPage.setViewportSize({ width: 915, height: 412 });
+  await expect(dialog.getByTestId("mobile-image-toolbar")).toBeVisible();
+  await expect(dialog.getByTestId("desktop-image-size-controls")).toHaveCount(0);
+  await prCapture.screenshot("phone-landscape", {
+    caption: "The phone image toolbar stays together in landscape.",
+  });
   await dialog.getByRole("button", { name: "Close", exact: true }).tap();
   await expect(trigger).toBeFocused();
   await trigger.tap();
@@ -83,5 +102,10 @@ test("phone inspection contains touch scrolling and controls", async ({
     "true",
   );
   await dialog.getByRole("button", { name: "Close", exact: true }).tap();
-  await exerciseComposer(testPage, seedData.repositoryPath, true);
+  await testPage.setViewportSize({ width: 390, height: 844 });
+  await exerciseComposer(testPage, seedData.repositoryPath, true, () =>
+    prCapture.screenshot("phone-composer-image", {
+      caption: "The attached image preview stays in the phone composer.",
+    }),
+  );
 });

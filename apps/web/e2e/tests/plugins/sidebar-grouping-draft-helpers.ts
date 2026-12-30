@@ -1,3 +1,4 @@
+import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import { createHash } from "node:crypto";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import type { ApiClient } from "../../helpers/api-client";
@@ -28,7 +29,7 @@ async function activate(control: Locator, mobile: boolean) {
 async function openSurface(page: Page, workspaceId: string, mobile: boolean, taskId: string) {
   if (mobile) await page.setViewportSize({ width: 320, height: 700 });
   await page.goto(mobile ? `/t/${taskId}` : `/?workspaceId=${workspaceId}`);
-  if (mobile) await page.getByTestId("mobile-task-picker-trigger").tap();
+  if (mobile) await openPhoneTaskSwitcher(page);
   return mobile
     ? page.getByRole("dialog", { name: "Tasks", exact: true })
     : page.getByTestId("task-sidebar");

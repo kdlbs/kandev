@@ -6,6 +6,7 @@ import { IconX } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useRef, useState, type ImgHTMLAttributes } from "react";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 
 type ImageThumbnailProps = Omit<
   ImgHTMLAttributes<HTMLImageElement>,
@@ -37,6 +38,7 @@ export function ImagePreviewContent({ src, alt }: ImagePreviewContentProps) {
 
 function ImageInspection({ src, alt }: ImagePreviewContentProps) {
   const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
   const [actualSize, setActualSize] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const changeMode = (actual: boolean) => {
@@ -48,9 +50,12 @@ function ImageInspection({ src, alt }: ImagePreviewContentProps) {
   };
   return (
     <>
-      <div className="flex shrink-0 items-center justify-between">
+      <div
+        className="flex shrink-0 items-center justify-end gap-2"
+        data-testid={isMobile ? "mobile-image-toolbar" : undefined}
+      >
         <DialogTitle className="sr-only">{t("task:imagePreview")}</DialogTitle>
-        <span aria-hidden />
+        {isMobile && <ImageSizeButtons actualSize={actualSize} onChange={changeMode} />}
         <DialogClose asChild>
           <Button
             variant="ghost"
@@ -91,26 +96,45 @@ function ImageInspection({ src, alt }: ImagePreviewContentProps) {
           />
         </div>
       </div>
-      <div className="flex shrink-0 gap-2">
-        <Button
-          type="button"
-          variant={actualSize ? "outline" : "secondary"}
-          className="h-7 max-md:h-12 max-md:min-w-12 [@media(pointer:coarse)]:h-12 [@media(pointer:coarse)]:min-w-12"
-          aria-pressed={!actualSize}
-          onClick={() => changeMode(false)}
-        >
-          {t("task:questionImageFit")}
-        </Button>
-        <Button
-          type="button"
-          variant={actualSize ? "secondary" : "outline"}
-          className="h-7 max-md:h-12 max-md:min-w-12 [@media(pointer:coarse)]:h-12 [@media(pointer:coarse)]:min-w-12"
-          aria-pressed={actualSize}
-          onClick={() => changeMode(true)}
-        >
-          {t("task:questionImageActualSize")}
-        </Button>
-      </div>
+      {!isMobile && (
+        <div className="flex shrink-0 gap-2" data-testid="desktop-image-size-controls">
+          <ImageSizeButtons actualSize={actualSize} onChange={changeMode} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function ImageSizeButtons({
+  actualSize,
+  onChange,
+}: {
+  actualSize: boolean;
+  onChange: (actual: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const className =
+    "h-7 min-w-12 max-md:h-12 [@media(pointer:coarse)]:h-12 [@media(pointer:coarse)]:min-w-12";
+  return (
+    <>
+      <Button
+        type="button"
+        variant={actualSize ? "outline" : "secondary"}
+        className={className}
+        aria-pressed={!actualSize}
+        onClick={() => onChange(false)}
+      >
+        {t("task:questionImageFit")}
+      </Button>
+      <Button
+        type="button"
+        variant={actualSize ? "secondary" : "outline"}
+        className={className}
+        aria-pressed={actualSize}
+        onClick={() => onChange(true)}
+      >
+        {t("task:questionImageActualSize")}
+      </Button>
     </>
   );
 }
@@ -125,6 +149,7 @@ export function ImagePreviewDialog({
   aboveAttachmentPicker = false,
 }: ImagePreviewDialogProps) {
   const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
   if (!interactive) {
     return (
       <img
@@ -162,6 +187,7 @@ export function ImagePreviewDialog({
         onKeyDown={stopShortcutPropagation ? (event) => event.stopPropagation() : undefined}
         className={cn(
           IMAGE_PREVIEW_DIALOG_CONTENT_CLASSNAME,
+          isMobile && "h-dvh w-screen max-w-none rounded-none",
           aboveAttachmentPicker && "z-[80]",
           "motion-reduce:data-open:zoom-in-100 motion-reduce:data-closed:zoom-out-100",
         )}
