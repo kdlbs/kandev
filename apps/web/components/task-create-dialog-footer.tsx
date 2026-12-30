@@ -24,7 +24,6 @@ import { cn } from "@/lib/utils";
 import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { KeyboardShortcutTooltip } from "@/components/keyboard-shortcut-tooltip";
 import { useTranslation } from "react-i18next";
-import { TaskCreateDialogSupportingNotice } from "@/components/task-create-dialog-supporting-notice";
 
 type UpdateButtonProps = {
   isCreatingTask: boolean;
@@ -609,12 +608,8 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
 ) {
   const { t } = useTranslation();
   const {
-    isSessionMode,
-    isTaskStarted,
     isCreatingSession,
     isCreatingTask,
-    executorHint,
-    executorSourceNotice,
     onCancel,
     compactPhone,
     isMobileViewport = false,
@@ -630,13 +625,6 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
 
   return (
     <>
-      {!compactPhone && !isSessionMode && !isTaskStarted && (
-        <TaskCreateDialogSupportingNotice
-          executorHint={executorHint}
-          executorSourceNotice={executorSourceNotice}
-          className="md:self-center"
-        />
-      )}
       <DialogClose asChild>
         <Button
           type="button"

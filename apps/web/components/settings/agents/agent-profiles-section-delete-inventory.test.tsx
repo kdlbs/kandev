@@ -233,7 +233,8 @@ function mountInventory() {
 type Inventory = ReturnType<typeof mountInventory>;
 
 async function confirmDelete(id = TARGET) {
-  fireEvent.click(screen.getByTestId(`delete-profile-inline-${id}`));
+  fireEvent.click(screen.getByTestId(`profile-actions-menu-${id}`));
+  fireEvent.click(screen.getByTestId(`delete-profile-${id}`));
   fireEvent.click(await screen.findByTestId("agent-profile-delete-confirm"));
   await waitFor(() => expect(pendingDeletes.has(id)).toBe(true));
   return pendingDeletes.get(id)!;
@@ -380,7 +381,7 @@ describe("ProfileRow deletion inventory", () => {
     for (const trigger of triggers) expect(trigger.textContent).toContain(RECEIVED_NAME);
     expect(window.location.pathname).toBe("/settings/agents");
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByTestId(`delete-profile-inline-${TARGET}`)),
+      expect(document.activeElement).toBe(screen.getByTestId(`profile-actions-menu-${TARGET}`)),
     );
   });
 });
@@ -507,7 +508,7 @@ describe("ProfileRow deletion failure and management controls", () => {
     handled.handled = true;
     await act(async () => pending.reject(handled));
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByTestId(`delete-profile-inline-${TARGET}`)),
+      expect(document.activeElement).toBe(screen.getByTestId(`profile-actions-menu-${TARGET}`)),
     );
     expect(screen.queryByText("Already handled")).toBeNull();
     expect(fixture.store.getState().settingsAgents).toBe(before.settingsAgents);
@@ -518,9 +519,10 @@ describe("ProfileRow deletion failure and management controls", () => {
   // @covers AC-AGENTS-PROFILE-DELETION-CATALOGUE-001.6
   it("cancels confirmation without deleting and withholds management controls from a member", async () => {
     const fixture = mountInventory();
-    const trigger = screen.getByTestId(`delete-profile-inline-${TARGET}`);
+    const trigger = screen.getByTestId(`profile-actions-menu-${TARGET}`);
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByTestId(`delete-profile-${TARGET}`));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(fetchJson).not.toHaveBeenCalled();
     act(() =>
@@ -531,8 +533,7 @@ describe("ProfileRow deletion failure and management controls", () => {
         },
       })),
     );
-    expect(screen.queryByTestId(`delete-profile-inline-${TARGET}`)).toBeNull();
-    expect(screen.queryByTestId(`duplicate-profile-inline-${TARGET}`)).toBeNull();
+    expect(screen.queryByTestId(`profile-actions-menu-${TARGET}`)).toBeNull();
     expect(screen.getByRole("link", { name: TARGET_NAME })).toBeTruthy();
   });
 });

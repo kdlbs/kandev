@@ -237,7 +237,7 @@ test.describe("Task graph", () => {
       "true",
     );
 
-    await expect(testPage.getByRole("dialog", { name: "AI Agents" })).toHaveCount(0);
+    await expect(testPage.getByRole("dialog", { name: "Your agents" })).toHaveCount(0);
     expect(
       await testPage.evaluate(() => localStorage.getItem("kandev.onboarding.completed")),
     ).toBeNull();

@@ -38,7 +38,7 @@ function start(agentName = "codex-acp") {
       onCheckSignIn={check}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Sign in with ChatGPT" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign in: Codex" }));
   return check;
 }
 const waiting = {
@@ -143,7 +143,7 @@ it("preserves the device code during probing and retires it on a runtime change"
     />
   );
   const view = render(row("first"));
-  fireEvent.click(screen.getByRole("button", { name: "Sign in with ChatGPT" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sign in: Codex" }));
   await screen.findByText("TEST-CODE");
   view.rerender(row());
   expect(screen.getByText("TEST-CODE")).toBeTruthy();

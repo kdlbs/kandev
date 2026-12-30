@@ -1,11 +1,12 @@
 import { test, expect } from "../../fixtures/test-base";
+import { selectProfileMenuItem } from "../../helpers/agents-settings-menus";
 import { seededAgentProfile } from "../../helpers/seeded-agent-profile";
 
 /**
  * Verifies the agent profile duplicate flow:
  *
- * - A full-desktop /settings/agents profile row shows inline Duplicate/Delete
- *   buttons.
+ * - At every width a /settings/agents profile row keeps Duplicate and Delete in
+ *   its actions menu.
  * - Clicking it creates a "<source> Copy" profile that appears in the list
  *   without a page reload, copying the source's model.
  * - The copy is an independent profile with its own settings page.
@@ -28,25 +29,12 @@ test.describe("Agent profile duplicate", () => {
     try {
       await testPage.goto("/settings/agents");
 
-      // Full desktop exposes the row actions directly, without the overflow menu.
+      // Every width uses the row actions menu; there are no inline action buttons.
       const row = testPage.getByTestId("agent-profile-row").filter({ hasText: profile.name });
       await expect(row).toBeVisible({ timeout: 15_000 });
-      await expect(row.getByTestId(`profile-actions-inline-${profile.id}`)).toBeVisible();
-      await expect(row.getByTestId(`profile-actions-menu-${profile.id}`)).toHaveCount(0);
-      const duplicate = row.getByTestId(`duplicate-profile-inline-${profile.id}`);
-      const deleteButton = row.getByTestId(`delete-profile-inline-${profile.id}`);
-      await expect(duplicate).toBeVisible({ timeout: 15_000 });
-      await expect(duplicate).toHaveAccessibleName("Duplicate");
-      await expect(duplicate).toHaveText("");
-      await expect(duplicate).toHaveAttribute("data-size", "icon");
-      await expect(deleteButton).toHaveAccessibleName("Delete");
-      await expect(deleteButton).toHaveText("");
-      await expect(deleteButton).toHaveAttribute("data-size", "icon");
-      await duplicate.hover();
-      await expect(testPage.getByRole("tooltip", { name: "Duplicate" })).toBeVisible();
-      await deleteButton.hover();
-      await expect(testPage.getByRole("tooltip", { name: "Delete" })).toBeVisible();
-      await duplicate.click();
+      await expect(row.getByTestId(`profile-actions-inline-${profile.id}`)).toHaveCount(0);
+      await expect(row.getByTestId(`profile-actions-menu-${profile.id}`)).toBeVisible();
+      await selectProfileMenuItem(row, profile.id, `duplicate-profile-${profile.id}`);
 
       // Backend state: the copy is a new row with the source's model. The
       // duplicate POST is synchronous, so listAgents reflects it immediately.
@@ -110,7 +98,6 @@ test.describe("Agent profile duplicate", () => {
 
     const row = tabletTestPage.getByTestId("agent-profile-row").filter({ hasText: profile.name });
     await expect(row).toBeVisible({ timeout: 15_000 });
-    await expect(row.getByTestId(`profile-actions-inline-${profile.id}`)).toHaveCount(0);
     const trigger = row.getByTestId(`profile-actions-menu-${profile.id}`);
     await expect(trigger).toBeVisible();
     await trigger.tap();
@@ -137,6 +124,8 @@ test.describe("Agent profile duplicate", () => {
       Reflect.set(window, "__profileDiscoverySnapshot", store.getState().agentDiscovery.items);
       store.getState().setAgentDiscovery([]);
     });
+    const expand = tabletTestPage.getByTestId(`collapse-agent-${agent.name}`);
+    if ((await expand.getAttribute("aria-expanded")) === "false") await expand.tap();
     const trigger = tabletTestPage.getByTestId(`profile-actions-menu-${profile.id}`);
     await trigger.tap();
     await expect(trigger).toHaveAttribute("aria-expanded", "true");

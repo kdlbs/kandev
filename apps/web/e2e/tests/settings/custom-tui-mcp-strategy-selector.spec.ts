@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { selectAgentsPageMenuItem } from "../../helpers/agents-settings-menus";
 
 test.describe("Custom TUI MCP strategy selector", () => {
   test("keeps strategy descriptions out of the selected value and dialog width", async ({
@@ -9,7 +10,7 @@ test.describe("Custom TUI MCP strategy selector", () => {
     // @covers AC-UI-DESCRIPTIVE-SELECT-OPTIONS-001.3
     // @covers AC-UI-DESCRIPTIVE-SELECT-OPTIONS-001.4
     await testPage.goto("/settings/agents");
-    await testPage.getByTestId("new-agent-button").click();
+    await selectAgentsPageMenuItem(testPage, "new-agent-button");
 
     const dialog = testPage.getByRole("dialog", { name: "Add custom agent" });
     await expect(dialog).toBeVisible();

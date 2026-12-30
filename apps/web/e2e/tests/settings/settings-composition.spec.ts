@@ -138,7 +138,7 @@ test.describe("Settings composition", () => {
 
   test("agent executor surfaces keep resource and create groups visible", async ({ testPage }) => {
     await testPage.goto("/settings/agents");
-    await expect(testPage.getByTestId("installed-agents-actions")).toBeVisible();
+    await expect(testPage.getByTestId("agents-page-menu-trigger")).toBeVisible();
     await expect(testPage.locator('[data-settings-group="true"]').first()).toBeVisible();
 
     await testPage.goto("/settings/executors");

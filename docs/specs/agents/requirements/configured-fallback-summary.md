@@ -8,6 +8,8 @@ owners:
 
 # Configured fallback summary requirements
 
+> [Agent readiness overview](agent-readiness-overview.md) proposes replacing the presentation part of AC-AGENTS-CONFIGURED-FALLBACK-SUMMARY-001.1. The current text applies until that requirement is active.
+
 ## Overview
 
 Agent profile rows on the Agents settings page expose the fallback policy saved

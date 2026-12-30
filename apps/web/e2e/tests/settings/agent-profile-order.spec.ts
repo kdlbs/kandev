@@ -7,6 +7,7 @@ import {
   restoreProfileOrder,
 } from "./agent-profile-order-helpers";
 
+import { selectProfileMenuItem } from "../../helpers/agents-settings-menus";
 import { settledBoundingBox } from "../../helpers/settled-box";
 
 /** Fragment of the translated profile-position announcement. */
@@ -72,9 +73,11 @@ test.describe("Agent profile ordering", () => {
       await expect
         .poll(() => visibleProfileNames(otherGroup))
         .toEqual([added.name, ...expected.map((profile) => profile.name)]);
-      await profileRow(testPage, original, added.id)
-        .getByTestId(`duplicate-profile-inline-${added.id}`)
-        .click();
+      await selectProfileMenuItem(
+        profileRow(testPage, original, added.id),
+        added.id,
+        `duplicate-profile-${added.id}`,
+      );
       let copyId = "";
       await expect
         .poll(async () => {
@@ -90,7 +93,7 @@ test.describe("Agent profile ordering", () => {
         .poll(() => visibleProfileNames(otherGroup))
         .toEqual([`${added.name} Copy`, added.name, ...expected.map((profile) => profile.name)]);
       const copyRow = profileRow(testPage, original, copyId);
-      await copyRow.getByTestId(`delete-profile-inline-${copyId}`).click();
+      await selectProfileMenuItem(copyRow, copyId, `delete-profile-${copyId}`);
       await testPage.getByTestId("agent-profile-delete-confirm").click();
       await expect(copyRow).toHaveCount(0);
       await expect

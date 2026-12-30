@@ -67,14 +67,29 @@ test.describe("task host setup on desktop", () => {
       await agentSelector.click();
       await testPage.getByRole("option", { name: new RegExp(profile.name) }).click();
       await expect(agentSelector).toContainText(profile.name);
-      await expect(dialog.getByTestId("task-agent-host-setup")).toBeVisible();
+      const setup = dialog.getByTestId("task-agent-host-setup");
+      await expect(setup).toBeVisible();
+      await expect(setup.getByTestId("task-agent-host-setup-message")).toHaveText(
+        /Claude is not signed in\.$/,
+      );
+      await expect(
+        dialog.getByTestId("task-create-dialog-footer").getByTestId("task-agent-host-setup"),
+      ).toBeVisible();
+      await expect(setup.getByRole("button", { name: /^Sign in: / })).toHaveCount(1);
+      await expect(dialog.getByTestId("task-create-dialog-supporting-notice")).toHaveCount(0);
+      await expect(agentSelector).not.toContainText(/sign.?in/i);
 
       await prCapture.screenshot("desktop-start-task-sign-in");
-      await dialog.getByTestId("host-setup-check-claude-acp").click();
+      await setup.getByRole("button", { name: /^Sign in: / }).click();
+      const loginDone = testPage.getByTestId("agent-login-done");
+      await expect(loginDone).toBeVisible();
+      await loginDone.click();
       await probeStarted;
-      await expect(dialog.getByTestId("host-setup-status-claude-acp")).toContainText(
+      await expect(setup.getByTestId("host-setup-checking-claude-acp")).toContainText(
         "Checking sign-in",
       );
+      await testPage.keyboard.press("Escape");
+      await expect(loginDone).toHaveCount(0);
 
       const executorSelector = dialog.getByTestId("executor-profile-selector");
       await executorSelector.click();
@@ -135,7 +150,7 @@ test("Codex approval returns to the intact draft without submitting", async ({
   await allowAgentSetupGatewayAccess(testPage, backend.frontendUrl);
   const profile = await createHostSetupProfile(apiClient, "Codex draft setup", "codex-acp");
   try {
-    const flow = await mockCodexLogin(testPage);
+    const flow = await mockCodexLogin(testPage, backend.frontendUrl);
     const kanban = new KanbanPage(testPage);
     await kanban.goto();
     await kanban.createTaskButton.first().click();
@@ -151,7 +166,7 @@ test("Codex approval returns to the intact draft without submitting", async ({
     testPage.on("request", (req) => {
       if (req.method() === "POST" && new URL(req.url()).pathname === "/api/v1/tasks") submits++;
     });
-    await dialog.getByRole("button", { name: "Sign in with ChatGPT" }).click();
+    await dialog.getByRole("button", { name: /^Sign in: / }).click();
     await expect(testPage.getByText("TEST-CODE")).toBeVisible();
     flow.approve();
     await expect(dialog.getByTestId("task-agent-host-setup")).toHaveCount(0, { timeout: 10000 });

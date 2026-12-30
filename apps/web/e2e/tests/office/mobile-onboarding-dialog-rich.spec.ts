@@ -121,7 +121,7 @@ test.describe("First-run onboarding with realistic agent data — mobile", () =>
 
     await testPage.setViewportSize({ width: 768, height: 915 });
     await expect(dialog).toBeVisible();
-    await expect(testPage.getByRole("heading", { name: "AI Agents" })).toBeVisible();
+    await expect(testPage.getByRole("heading", { name: "Your agents" })).toBeVisible();
     await expect(testPage.getByText("Claude Code (Anthropic CLI)", { exact: true })).toBeVisible();
     const install = dialog.getByRole("link", { name: "Install agents" });
     await expect(install).toBeInViewport();
