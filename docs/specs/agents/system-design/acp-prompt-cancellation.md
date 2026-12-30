@@ -172,6 +172,9 @@ first claim wins:
   then records the submission as failed, without a recovery block. Lifecycle
   completes the admitted generation and marks the execution ready. Stop sends no
   `agent.cancel`, and the orchestrator records the cancelled turn as it does now.
+  When agentctl refused the prompt because a scheduled turn owns the agent, Stop
+  cancels that turn instead. If the cancel fails, Stop returns the error and does
+  not finalize as cancelled, because the turn may still run.
 - **The sender wins.** Stop does not cancel the handover context, because an
   interrupted write has an unknown outcome. It waits for the acknowledgement
   within the existing five-second handover limit, and then sends `agent.cancel`.

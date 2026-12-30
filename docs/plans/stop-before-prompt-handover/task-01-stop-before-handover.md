@@ -50,6 +50,7 @@ Settle that prompt as proven unsent and leave the session ready for the next one
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6463.json",
     "docs/specs/platform/system-design/durable-delivery-failure.md",
     "apps/backend/internal/agent/runtime/lifecycle/prompt_handover.go",
     "apps/backend/internal/agent/runtime/lifecycle/session.go",
@@ -69,6 +70,7 @@ Settle that prompt as proven unsent and leave the session ready for the next one
     "apps/backend/internal/agent/runtime/delivery_recovery.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_dispatch_cancel_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_turn_changes.go",
+    "apps/backend/internal/agent/runtime/lifecycle/prompt_handover_scheduled_cancel_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/prompt_handover_stop.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/prompt_frame_writer.go",
@@ -79,6 +81,7 @@ Settle that prompt as proven unsent and leave the session ready for the next one
     "apps/backend/internal/agentctl/server/api/server.go",
     "apps/backend/internal/agentctl/types/streams/prompt_submission.go",
     "apps/backend/internal/backendapp/adapters.go",
+    "apps/backend/internal/orchestrator/cancel_before_dispatch_managed_test.go",
     "apps/backend/internal/orchestrator/cancel_handover.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/backend/internal/orchestrator/queue_send_now.go",
@@ -185,6 +188,7 @@ git diff --check
 - `apps/backend/internal/agent/runtime/lifecycle/manager_prompt_handover_cancel_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/manager_turn_changes.go`
 - `apps/backend/internal/agent/runtime/lifecycle/prompt_handover.go`
+- `apps/backend/internal/agent/runtime/lifecycle/prompt_handover_scheduled_cancel_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/prompt_handover_stop.go`
 - `apps/backend/internal/agent/runtime/lifecycle/prompt_not_dispatched.go`
 - `apps/backend/internal/agent/runtime/lifecycle/session.go`
@@ -241,13 +245,13 @@ None.
   "id": "stop-wins",
   "attempt": 1,
   "revision": "03832454ea+uncommitted",
-  "digest": "0c8bee1c9c22278700d5fe81110ddb2bcfd04d0c1f8896d8e4a0af8aa32467cf",
-  "observed": "Stop during the checkpoint sends neither agent.prompt nor agent.cancel and leaves the execution ready",
+  "digest": "2a6153987caa4f6ae95b0485908ec22f6ace37c5e90298f0b4882556acaae580",
+  "observed": "Lifecycle handover suite passed, including TestPromptHandoverCancelBeforeDispatch and the scheduled-deferral reclaim test",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-lifecycle.log"
   ],
   "sha256": {
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-lifecycle.log": "64df07bf416653a1df48386150b1c29a55a5dc02cc64ad01e04e6371818acbb3"
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-lifecycle.log": "bda606a74f32a403acb566587f7ec623065d4a590bef90b316b4ff65f65bd65c"
   },
   "verdict": "pass"
  },
@@ -255,13 +259,13 @@ None.
   "id": "dispatch-wins",
   "attempt": 1,
   "revision": "03832454ea+uncommitted",
-  "digest": "0c8bee1c9c22278700d5fe81110ddb2bcfd04d0c1f8896d8e4a0af8aa32467cf",
-  "observed": "agentctl receives one prompt, then one cancel",
+  "digest": "2a6153987caa4f6ae95b0485908ec22f6ace37c5e90298f0b4882556acaae580",
+  "observed": "Lifecycle handover suite passed, including TestPromptHandoverCancelAfterDispatchClaim",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-lifecycle.log"
   ],
   "sha256": {
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-lifecycle.log": "64df07bf416653a1df48386150b1c29a55a5dc02cc64ad01e04e6371818acbb3"
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-lifecycle.log": "bda606a74f32a403acb566587f7ec623065d4a590bef90b316b4ff65f65bd65c"
   },
   "verdict": "pass"
  },
@@ -269,13 +273,13 @@ None.
   "id": "claim-race",
   "attempt": 1,
   "revision": "03832454ea+uncommitted",
-  "digest": "0c8bee1c9c22278700d5fe81110ddb2bcfd04d0c1f8896d8e4a0af8aa32467cf",
-  "observed": "Twenty race-detector runs passed with exactly one winner",
+  "digest": "2a6153987caa4f6ae95b0485908ec22f6ace37c5e90298f0b4882556acaae580",
+  "observed": "TestPromptHandoverClaimRace passed 20 runs under the race detector",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-race.log"
   ],
   "sha256": {
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-race.log": "cdfcead6f85602d44dab1bde7ae91e41799e8a1760fb4521dbe6b46867d696c0"
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-race.log": "dd3570b269ea23891fe24cce52a1ecc88685c0127dcf90e7add8cd775ffe1dd3"
   },
   "verdict": "pass"
  },
@@ -283,15 +287,15 @@ None.
   "id": "session-result",
   "attempt": 1,
   "revision": "03832454ea+uncommitted",
-  "digest": "0c8bee1c9c22278700d5fe81110ddb2bcfd04d0c1f8896d8e4a0af8aa32467cf",
-  "observed": "Direct, queued and Send Now prompts settle as cancelled; the next prompt is sent once",
+  "digest": "2a6153987caa4f6ae95b0485908ec22f6ace37c5e90298f0b4882556acaae580",
+  "observed": "TestCancelBeforeDispatch.* orchestrator tests passed; a stopped managed input is cancelled, not reconciled as uncertain",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-orchestrator.log",
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-handlers.log"
   ],
   "sha256": {
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-orchestrator.log": "408fdd6d3f47cf9d40d483dd629e62bd503cca29baffd7210fb70fe0f24b75cb",
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-handlers.log": "f900c9cbc136920a90848a9b85bfd8605322f2d08b6ea32ce6da7be6473789e7"
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-orchestrator.log": "b43d7022dd708bb6e35734d4ca7a9d5633be5df888a28f9ee7a5b08ac4799903",
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-handlers.log": "8d14a22a470307971a5d577dcfea0bad92a8e79d390bb4a4fcfc154c2e17217a"
   },
   "verdict": "pass"
  },
@@ -299,15 +303,15 @@ None.
   "id": "v1-start",
   "attempt": 1,
   "revision": "03832454ea+uncommitted",
-  "digest": "0c8bee1c9c22278700d5fe81110ddb2bcfd04d0c1f8896d8e4a0af8aa32467cf",
-  "observed": "ACP v1 delivers the prompt before the cancel, and the cancel returns if the prompt ends early",
+  "digest": "2a6153987caa4f6ae95b0485908ec22f6ace37c5e90298f0b4882556acaae580",
+  "observed": "ACP, ACP v2, Codex app-server and agentctl API cancel tests passed",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-adapters.log",
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-api.log"
   ],
   "sha256": {
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-adapters.log": "ab1aca250fbb205318a17fb7b622d9f751a8c8c9fb5c1a05b17f3027a82f7cb2",
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-api.log": "d1dfdbcd40d45ca130a36a9ae854b16c0ed019b33d5ca0e4aafbff3c1b5873a9"
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-adapters.log": "f1503e4e4478df6a9e6a66c15475b5b8fe39ce605f403a3b8211c4f34c6411b8",
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t1-api.log": "db320612baf14350bf593895c75cdaa49306cc97dc69ebfea459299689b8a317"
   },
   "verdict": "pass"
  }

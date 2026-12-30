@@ -2427,6 +2427,13 @@ func (s *Service) executeQueuedMessageWithReservation(
 		if identity.SessionIncarnationID == "" && s.messageQueue != nil {
 			identity, _ = s.messageQueue.ResolveSessionIdentity(promptCtx, queuedMsg.TaskID, queuedMsg.SessionID)
 		}
+		if reservation.userStoppedBeforeDispatch(err) {
+			// Stop proved the prompt unsent, so the input is cancelled rather
+			// than reconciled as an attempt whose outcome is unknown.
+			s.cancelStoppedManagedInput(promptCtx, identity, queuedMsg, managedInputID)
+			s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
+			return
+		}
 		if !managedInputRecorded {
 			reconciled, reconcileErr := s.reconcileAttemptedManagedInput(promptCtx, identity, queuedMsg)
 			if reconcileErr != nil || !reconciled {
@@ -2460,6 +2467,28 @@ func (s *Service) executeQueuedMessageWithReservation(
 		s.drainQueuedMessageForPromptableSession(promptCtx, reservedSessionID)
 	}
 
+}
+
+// cancelStoppedManagedInput settles an accepted managed input whose prompt the
+// user stopped before dispatch. CancelManagedInput also removes its FIFO row.
+func (s *Service) cancelStoppedManagedInput(
+	ctx context.Context,
+	identity messagequeue.QueueSessionIdentity,
+	queuedMsg *messagequeue.QueuedMessage,
+	inputID string,
+) {
+	if s.managedInputStorage == nil {
+		return
+	}
+	if _, _, err := s.managedInputStorage.CancelManagedInput(ctx, identity, inputID); err != nil {
+		s.logger.Error("failed to cancel managed input stopped before dispatch",
+			zap.String("task_id", queuedMsg.TaskID), zap.String("session_id", queuedMsg.SessionID),
+			zap.String("input_id", inputID), zap.Error(err))
+		return
+	}
+	s.logger.Info("managed input stopped before dispatch",
+		zap.String("task_id", queuedMsg.TaskID), zap.String("session_id", queuedMsg.SessionID),
+		zap.String("input_id", inputID))
 }
 
 func (s *Service) queuedMessageAfterClaim(

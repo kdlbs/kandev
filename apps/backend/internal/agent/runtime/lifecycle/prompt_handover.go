@@ -18,8 +18,11 @@ const (
 // handoverRun is one interval between registration and the agentctl dispatch
 // acknowledgment. The owning promptHandover's mutex guards its fields.
 type handoverRun struct {
-	done       chan struct{}
-	cancel     context.CancelFunc
+	done   chan struct{}
+	cancel context.CancelFunc
+	// reopened is closed and replaced each time the sender reopens its decision,
+	// so a Stop that lost the claim can claim again.
+	reopened   chan struct{}
 	owner      handoverOwner
 	generation uint64
 	// scheduledTurn is set while agentctl refuses the prompt because a
@@ -46,7 +49,7 @@ func (h *promptHandover) begin(cancel context.CancelFunc) (func(), error) {
 	if h.detaching != 0 || h.detached {
 		return nil, errors.New("agent execution is detaching")
 	}
-	run := &handoverRun{done: make(chan struct{}), cancel: cancel}
+	run := &handoverRun{done: make(chan struct{}), reopened: make(chan struct{}), cancel: cancel}
 	h.active = run
 	return sync.OnceFunc(func() {
 		h.mu.Lock()
@@ -98,25 +101,28 @@ func (h *promptHandover) deferDispatch() {
 	if h.active != nil && h.active.owner == handoverDispatching {
 		h.active.owner = handoverUndecided
 		h.active.scheduledTurn = true
+		close(h.active.reopened)
+		h.active.reopened = make(chan struct{})
 	}
 }
 
 // claimCancel stops the prompt in handover unless the sender already owns the
 // write. It returns a nil run when there is nothing to stop. A nonzero
-// generation restricts the claim to that admitted prompt.
-func (h *promptHandover) claimCancel(generation uint64) (run *handoverRun, won bool) {
+// generation restricts the claim to that admitted prompt. When the sender owns
+// the write, reopened closes once the sender reopens its decision.
+func (h *promptHandover) claimCancel(generation uint64) (run *handoverRun, won bool, reopened <-chan struct{}) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	run = h.active
 	if run == nil || (generation != 0 && generation != run.generation) {
-		return nil, false
+		return nil, false, nil
 	}
 	if run.owner == handoverDispatching {
-		return run, false
+		return run, false, run.reopened
 	}
 	run.owner = handoverStopped
 	run.cancel()
-	return run, true
+	return run, true, nil
 }
 
 func (h *promptHandover) runState(run *handoverRun) (generation uint64, scheduledTurn bool) {
@@ -148,11 +154,14 @@ func (h *promptHandover) seal() {
 	h.mu.Unlock()
 }
 
+// promptHandoverWait bounds how long Stop waits for the sender's decision.
+const promptHandoverWait = 5 * time.Second
+
 func waitForPromptHandover(ctx context.Context, done <-chan struct{}) error {
 	if done == nil {
 		return nil
 	}
-	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	waitCtx, cancel := context.WithTimeout(ctx, promptHandoverWait)
 	defer cancel()
 	select {
 	case <-done:

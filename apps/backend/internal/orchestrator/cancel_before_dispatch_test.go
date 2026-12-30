@@ -77,6 +77,7 @@ type stoppedDispatchFixture struct {
 	repo     *sqliterepo.Repository
 	manager  *heldHandover
 	messages *mockMessageCreator
+	storage  messagequeue.ManagedInputStorage
 	entries  func() []messagequeue.QueuedMessage
 }
 
@@ -110,8 +111,9 @@ func newStoppedDispatchFixture(t *testing.T) *stoppedDispatchFixture {
 	messages := &mockMessageCreator{}
 	svc.messageCreator = messages
 	svc.messageQueue = messagequeue.NewService(queueRepo, messagequeue.DefaultMaxPerSession, testLogger())
+	svc.SetManagedInputStorage(svc.messageQueue.ManagedInputStorage())
 	return &stoppedDispatchFixture{
-		service: svc, repo: repo, manager: manager, messages: messages,
+		service: svc, repo: repo, manager: manager, messages: messages, storage: svc.messageQueue.ManagedInputStorage(),
 		entries: func() []messagequeue.QueuedMessage {
 			entries, listErr := queueRepo.ListBySession(context.Background(), stoppedSessionID)
 			require.NoError(t, listErr)

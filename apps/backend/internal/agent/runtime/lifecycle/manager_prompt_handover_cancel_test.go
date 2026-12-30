@@ -166,7 +166,7 @@ func TestPromptHandoverClaimRace(t *testing.T) {
 		var stopped bool
 		var both sync.WaitGroup
 		both.Go(func() { <-start; dispatched = h.claimDispatch() })
-		both.Go(func() { <-start; run, stopped = h.claimCancel(0) })
+		both.Go(func() { <-start; run, stopped, _ = h.claimCancel(0) })
 		close(start)
 		both.Wait()
 		require.NotEqual(t, dispatched, stopped, "exactly one side owns the prompt")
@@ -181,7 +181,7 @@ func TestPromptHandoverClaimRace(t *testing.T) {
 		release()
 		finish()
 		<-run.done
-		late, _ := h.claimCancel(0)
+		late, _, _ := h.claimCancel(0)
 		require.Nil(t, late, "a finished handover cannot be stopped")
 	}
 }
@@ -191,10 +191,33 @@ func TestPromptHandoverClaimIgnoresAnotherGeneration(t *testing.T) {
 	finish, err := h.begin(func() { t.Error("a stale cancel stopped a newer prompt") })
 	require.NoError(t, err)
 	defer finish()
-	run, _ := h.claimCancel(6)
+	run, _, _ := h.claimCancel(6)
 	require.Nil(t, run)
 	h.admit(7)
-	run, _ = h.claimCancel(6)
+	run, _, _ = h.claimCancel(6)
 	require.Nil(t, run)
 	require.True(t, h.claimDispatch())
+}
+
+// @covers AC-AGENTS-ACP-PROMPT-CANCELLATION-003.3
+func TestPromptHandoverStopReclaimsAfterScheduledDeferral(t *testing.T) {
+	h := &promptHandover{}
+	finish, err := h.begin(func() {})
+	require.NoError(t, err)
+	defer finish()
+	require.True(t, h.claimDispatch())
+	run, won, reopened := h.claimCancel(0)
+	require.NotNil(t, run)
+	require.False(t, won, "the sender owns the write")
+	require.NotNil(t, reopened)
+	h.deferDispatch()
+	select {
+	case <-reopened:
+	default:
+		t.Fatal("a scheduled-turn deferral did not wake the waiting Stop")
+	}
+	run, won, _ = h.claimCancel(0)
+	require.NotNil(t, run)
+	require.True(t, won, "Stop must claim the reopened handover")
+	require.False(t, h.claimDispatch(), "the sender's retry must not write the stopped prompt")
 }

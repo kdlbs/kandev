@@ -48,6 +48,9 @@ a failed journal write. The session becomes ready, and a newer prompt is not aff
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6463.json",
+    "apps/backend/internal/agent/runtime/lifecycle/prompt_handover_scheduled_cancel_test.go",
+    "apps/backend/internal/orchestrator/cancel_before_dispatch_managed_test.go",
     "docs/specs/platform/system-design/durable-delivery-failure.md",
     "apps/backend/internal/agentctl/server/process/manager.go",
     "apps/backend/internal/agentctl/server/process/delivery_failure.go",
@@ -245,13 +248,13 @@ Task 01. Both change the cancel result that the orchestrator records.
   "id": "late-end",
   "attempt": 1,
   "revision": "03832454ea+uncommitted",
-  "digest": "4625bd0ecbb9255013547293312efd3d3e39e2956e0a715f3ee45a06618c23d4",
-  "observed": "A late complete or error is stored once as an unattributed cancelled completion",
+  "digest": "3ce98c2283e42ddf7c7b0dec1b56d8e39817e98e74db57d59469668b17143923",
+  "observed": "Late-terminal, cancelled-delivery and delivery-failure process tests passed",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-process.log"
   ],
   "sha256": {
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-process.log": "d2c8b6d6a8142bf82f170f811d43b1beb2d1499ece3a68f7f0ad732221b46d1d"
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-process.log": "ed34c54a8b60758208f4e390de01cd3d1b16761a50091e088b5da3a44ccd988b"
   },
   "verdict": "pass"
  },
@@ -259,13 +262,13 @@ Task 01. Both change the cancel result that the orchestrator records.
   "id": "conflict-control",
   "attempt": 1,
   "revision": "03832454ea+uncommitted",
-  "digest": "4625bd0ecbb9255013547293312efd3d3e39e2956e0a715f3ee45a06618c23d4",
-  "observed": "A second terminal for a completed submission still fails as writer_failed",
+  "digest": "3ce98c2283e42ddf7c7b0dec1b56d8e39817e98e74db57d59469668b17143923",
+  "observed": "Late-terminal, cancelled-delivery and delivery-failure process tests passed",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-process.log"
   ],
   "sha256": {
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-process.log": "d2c8b6d6a8142bf82f170f811d43b1beb2d1499ece3a68f7f0ad732221b46d1d"
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-process.log": "ed34c54a8b60758208f4e390de01cd3d1b16761a50091e088b5da3a44ccd988b"
   },
   "verdict": "pass"
  },
@@ -273,15 +276,15 @@ Task 01. Both change the cancel result that the orchestrator records.
   "id": "successor",
   "attempt": 1,
   "revision": "03832454ea+uncommitted",
-  "digest": "4625bd0ecbb9255013547293312efd3d3e39e2956e0a715f3ee45a06618c23d4",
-  "observed": "A late end does not settle a newer prompt",
+  "digest": "3ce98c2283e42ddf7c7b0dec1b56d8e39817e98e74db57d59469668b17143923",
+  "observed": "Process and lifecycle unnumbered tests passed",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-process.log",
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-lifecycle.log"
   ],
   "sha256": {
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-process.log": "d2c8b6d6a8142bf82f170f811d43b1beb2d1499ece3a68f7f0ad732221b46d1d",
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-lifecycle.log": "2437ef9fd908d9aa5935260e3ec9629c07aae8ead1d28035e2ded5a1f6ae20d9"
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-process.log": "ed34c54a8b60758208f4e390de01cd3d1b16761a50091e088b5da3a44ccd988b",
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-lifecycle.log": "5c3a0827aa440c0bab63155afd3daca08b271d314252c2999155caabff7a4b23"
   },
   "verdict": "pass"
  },
@@ -289,13 +292,13 @@ Task 01. Both change the cancel result that the orchestrator records.
   "id": "session-result",
   "attempt": 1,
   "revision": "03832454ea+uncommitted",
-  "digest": "4625bd0ecbb9255013547293312efd3d3e39e2956e0a715f3ee45a06618c23d4",
-  "observed": "The reopened turn closes, the session waits for input and the second prompt is sent once",
+  "digest": "3ce98c2283e42ddf7c7b0dec1b56d8e39817e98e74db57d59469668b17143923",
+  "observed": "TestLateCancelled.* orchestrator tests passed",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-orchestrator.log"
   ],
   "sha256": {
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-orchestrator.log": "eeecaf85c43a65d35c244cb4fcda812888b8e7fb12a00632832c3dbdf0c98ca7"
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-orchestrator.log": "14001c8be13433747b9320e1e62f81c3e33ba32cd49f1501a7ac53408107601f"
   },
   "verdict": "pass"
  },
@@ -303,17 +306,17 @@ Task 01. Both change the cancel result that the orchestrator records.
   "id": "browser",
   "attempt": 1,
   "revision": "03832454ea+uncommitted",
-  "digest": "4625bd0ecbb9255013547293312efd3d3e39e2956e0a715f3ee45a06618c23d4",
-  "observed": "Desktop and phone journeys passed with --host; the composer is ready and the second reply appears",
+  "digest": "3ce98c2283e42ddf7c7b0dec1b56d8e39817e98e74db57d59469668b17143923",
+  "observed": "stop-late-turn-end desktop (chromium) and mobile-chrome journeys each passed with 1 test passed; mock late-turn-end preview tests passed",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/e2e-chromium.log",
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/e2e-mobile-chrome.log",
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-mock.log"
   ],
   "sha256": {
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/e2e-chromium.log": "9106c0c8c6d303f135e43d6ead880431eeb5aef0d484294bd9746a00da31aa9d",
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/e2e-mobile-chrome.log": "e78d1052aafd584f77dca0ebd0bb5ba9af0347de9bf864c5aba11f9ce940f465",
-   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-mock.log": "416252ad42cb1b1582de107368516b8d5bd55a2474f6b3f78a8f16d35eb09edd",
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/e2e-chromium.log": "248360e969695b292400d4db2dc2883ed11df046a384737ee65e631d64b12775",
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/e2e-mobile-chrome.log": "66c08a0ba580008458f1a9aa615b33772c851182db68b01a41f6f2e2bab3d811",
+   "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/t2-mock.log": "421cfe85417773a018ef87cc526c96e3c900030abadb8d80b9fe7ab64def05ff",
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/assets-chromium/stop-late-turn-end--desktop-stop-late-turn-end.png": "bf665b35d8db6ca82ca4c224794043cfa3aae1cd200b32fe026bcfc6abfc946c",
    "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/assets-mobile-chrome/mobile-stop-late-turn-end--phone-stop-late-turn-end.png": "71d3685cdadaa4ab1279be7fc91ec226ac72b7ad9cd86e81564d347a166c2ade"
   },
@@ -324,7 +327,7 @@ Task 01. Both change the cancel result that the orchestrator records.
     "simplicity_verdict": "pass",
     "simplicity": "Nothing extra is needed after Stop; the composer accepts the next prompt",
     "visual_verdict": "pass",
-    "visual": "Cancelled marker, reply and idle composer are clear with no delivery notice or clipping"
+    "visual": "Cancelled marker, second reply and idle composer render in order with no delivery notice or clipping"
    },
    "phone": {
     "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_t93d7sbb/.kandev-artifacts/runs/stop-before-handover/assets-mobile-chrome/mobile-stop-late-turn-end--phone-stop-late-turn-end.png",
