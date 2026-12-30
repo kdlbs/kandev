@@ -162,3 +162,18 @@ describe("ChangesTimelineViewport interactions", () => {
     expect(screen.queryByTestId("focus-row-10")).toBeNull();
   });
 });
+
+// @covers AC-PLUGINS-CHANGES-VIEWS-001.3
+it("skips group headings when moving and recovering file focus", async () => {
+  const rows = [0, 1, 2, 3].map((index) => ({ key: String(index), index, skipFocus: index === 2 }));
+  const view = render(<NavigationViewport rows={rows} />);
+  act(() => resizeObservers.forEach((o) => o.emit()));
+  const row = (i: number) => screen.getByTestId("focus-row-" + i);
+  act(() => row(1).focus());
+  fireEvent.keyDown(row(1), { key: "ArrowDown" });
+  expect(document.activeElement).toBe(row(3));
+  fireEvent.keyDown(row(3), { key: "ArrowUp" });
+  expect(document.activeElement).toBe(row(1));
+  view.rerender(<NavigationViewport rows={[rows[0], rows[2], rows[3]]} />);
+  await waitFor(() => expect(document.activeElement).toBe(row(3)));
+});

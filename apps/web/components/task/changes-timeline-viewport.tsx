@@ -459,7 +459,7 @@ function useTimelineViewportHandlers<Row extends ChangesTimelineRowIdentity>({
       if (!isTimelineNavigationEvent(event, key)) return;
       const currentIndex = indexForFocusedTarget(event.target, indexByKey);
       if (currentIndex === undefined) return;
-      const nextIndex = changesTimelineNextIndex(key, currentIndex, rows.length);
+      const nextIndex = changesTimelineNextIndex(key, currentIndex, rows.length, rows);
       const row = rows[nextIndex];
       if (!row || nextIndex === currentIndex) return;
       event.preventDefault();

@@ -97,6 +97,33 @@ const scopedPanel: TaskPanelRegistration = {
   visible: (context) => context.workspaceId.length > 0,
 };
 `;
+    // @covers AC-PLUGINS-CHANGES-VIEWS-001.1
+    const changesViewSource = `import type {
+  ChangesViewInput, ChangesViewRegistration, ChangesViewResult, PluginRegistry,
+} from '@kdlbs/plugin-sdk';
+const view: ChangesViewRegistration = {
+  version: 1,
+  id: 'by-status',
+  label: 'By status',
+  render({ files }: ChangesViewInput): ChangesViewResult {
+    const groups = new Map<string, string[]>();
+    for (const { id, status } of files) {
+      const members = groups.get(status) ?? [];
+      members.push(id);
+      groups.set(status, members);
+    }
+    return {
+      kind: 'groups',
+      groups: Array.from(groups, ([status, fileIds]) => ({ id: status, label: status, fileIds })),
+    };
+  },
+};
+function initialize(registry: PluginRegistry) {
+  registry.registerChangesView?.(view);
+}
+declare const legacyRegistry: Omit<PluginRegistry, 'registerChangesView'>;
+initialize(legacyRegistry);
+`;
     const result = await checkPackedConsumer(candidate, undefined, {
       additionalConsumers: [
         {
@@ -134,6 +161,7 @@ if (ui.ActionMenu) {
 }
 `,
         },
+        { fileName: "changes-view.ts", source: changesViewSource },
       ],
     });
     assert.deepEqual(result.modes, ["NodeNext", "Bundler"]);
@@ -143,6 +171,7 @@ if (ui.ActionMenu) {
       "linked-consumer.ts",
       "workspace-panel-consumer.ts",
       "action-menu.ts",
+      "changes-view.ts",
     ]);
   } finally {
     await rm(output, { recursive: true, force: true });

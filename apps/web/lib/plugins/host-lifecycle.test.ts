@@ -267,6 +267,65 @@ describe("plugin reload staging", () => {
     unloadPlugin(PLUGIN_RELOAD_ID, { evictCache: true });
   });
 
+  // @covers AC-PLUGINS-CHANGES-VIEWS-001.1
+  it("keeps the previous Changes view on invalid replacement", async () => {
+    const previous = () => ({ kind: "native" }) as const;
+    const replacement = vi.fn(previous);
+    const view = { version: 1, id: "layer", label: "By layer", render: previous } as const;
+    const load = (bundleUrl: string, initialize: (registry: PluginRegistry) => void) =>
+      loadPlugins(
+        [activePlugin({ id: PLUGIN_RELOAD_ID, bundleUrl })],
+        makeHostFactory,
+        fakeImporterFor({ [bundleUrl]: () => registerFake(PLUGIN_RELOAD_ID, { initialize }) }),
+      );
+    await load("/original.js", (registry) => registry.registerChangesView!(view));
+    const published = pluginRegistry.getChangesViews();
+    expect(published).toEqual([{ ...view, pluginId: PLUGIN_RELOAD_ID }]);
+    const observed: (typeof published)[] = [];
+    const unsubscribe = pluginRegistry.subscribe(() =>
+      observed.push(pluginRegistry.getChangesViews()),
+    );
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const version of [2, 1]) {
+        await load(`/invalid-${version}.js`, (registry) => {
+          registry.registerChangesView!({ ...view, render: replacement });
+          registry.registerChangesView!({
+            ...view,
+            id: version === 1 ? view.id : "unsupported",
+            version: version as 1,
+          });
+        });
+        expect(pluginRegistry.getChangesViews()[0]).toBe(published[0]);
+        expect(pluginRegistry.getPluginLifecycle(PLUGIN_RELOAD_ID)?.status).toBe("ready");
+      }
+      expect(errors.mock.calls.map(([, error]) => error.message)).toEqual([
+        expect.stringMatching(/invalid Changes view/),
+        expect.stringMatching(/duplicate Changes view/),
+      ]);
+      expect(observed.length).toBeGreaterThan(0);
+      for (const snapshot of observed) expect(snapshot).toEqual(published);
+
+      const staged = deferred();
+      const commit = deferred();
+      const pending = load("/replacement.js", async (registry) => {
+        registry.registerChangesView!({ ...view, render: replacement });
+        staged.resolve();
+        await commit.promise;
+      });
+      await staged.promise;
+      expect(pluginRegistry.getChangesViews()[0]?.render).toBe(previous);
+      commit.resolve();
+      await pending;
+      expect(pluginRegistry.getChangesViews()).toEqual([{ ...published[0], render: replacement }]);
+      unloadPlugin(PLUGIN_RELOAD_ID);
+      expect(pluginRegistry.getChangesViews()).toEqual([]);
+    } finally {
+      errors.mockRestore();
+      unsubscribe();
+    }
+  });
+
   it("keeps the published runtime and contributions when a replacement fails", async () => {
     const oldDestroy = vi.fn();
     const importer = async (url: string) => {
