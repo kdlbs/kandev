@@ -118,6 +118,14 @@ func TestSidebarTaskViewSortChainValidation(t *testing.T) {
 		t.Fatalf("valid chain rejected: %v", err)
 	}
 
+	for _, direction := range []string{"asc", "desc"} {
+		priority := base
+		priority.Sort = SidebarTaskViewSort{Key: "priority", Direction: direction}
+		if err := priority.Validate(); err != nil {
+			t.Fatalf("priority rule with %s direction rejected: %v", direction, err)
+		}
+	}
+
 	invalid := base
 	invalid.Sort.ThenBy = append(invalid.Sort.ThenBy, SidebarTaskViewSortCriterion{Key: "running", Direction: "asc"})
 	err := invalid.Validate()

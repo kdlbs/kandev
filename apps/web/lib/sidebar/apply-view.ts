@@ -1,6 +1,7 @@
 import type { TaskSwitcherItem } from "@/components/task/task-switcher";
 import { getExecutorLabel } from "@/lib/executor-icons";
 import { t } from "@/lib/i18n";
+import { priorityRank } from "@/lib/kanban/task-order";
 import type {
   FilterClause,
   FilterDimension,
@@ -145,6 +146,7 @@ const SORT_COMPARATORS: Record<
     compareActivityTimestamps(taskActivitySortValue(a), taskActivitySortValue(b)),
   createdAt: (a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""),
   title: (a, b) => (a.title ?? "").localeCompare(b.title ?? ""),
+  priority: (a, b) => priorityRank(b.priority) - priorityRank(a.priority),
 };
 
 function customComparator(orderedTaskIds: string[]): SortComparator {

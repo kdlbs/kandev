@@ -4744,6 +4744,305 @@
           ]
         }
       ]
+    },
+    {
+      "name": "priority",
+      "tasks": [
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:01:00Z",
+          "updated_at": "2026-12-30T10:01:00Z",
+          "id": "critical",
+          "title": "Echo",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "critical"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-b",
+          "workflow_step_id": "step-b",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:06:00Z",
+          "updated_at": "2026-12-30T10:06:00Z",
+          "id": "high",
+          "title": "Delta",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "high"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:02:00Z",
+          "updated_at": "2026-12-30T10:02:00Z",
+          "id": "medium-old",
+          "title": "Alpha",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "medium"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-b",
+          "workflow_step_id": "step-b",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:05:00Z",
+          "updated_at": "2026-12-30T10:05:00Z",
+          "id": "medium-new",
+          "title": "Bravo",
+          "summary": {
+            "has_running_session": true
+          },
+          "priority": "medium"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:07:00Z",
+          "updated_at": "2026-12-30T10:07:00Z",
+          "id": "low",
+          "title": "Charlie",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "low"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:09:00Z",
+          "updated_at": "2026-12-30T10:09:00Z",
+          "id": "low-child",
+          "title": "Yankee",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "low",
+          "parent_id": "low"
+        },
+        {
+          "workspace_id": "conformance",
+          "workflow_id": "wf-a",
+          "workflow_step_id": "step-a",
+          "state": "TODO",
+          "created_at": "2026-12-30T10:08:00Z",
+          "updated_at": "2026-12-30T10:08:00Z",
+          "id": "critical-child",
+          "title": "Zulu",
+          "summary": {
+            "has_running_session": false
+          },
+          "priority": "critical",
+          "parent_id": "low"
+        }
+      ],
+      "cases": [
+        {
+          "name": "highest-first",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "desc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "critical",
+            "high",
+            "medium-new",
+            "medium-old",
+            "low",
+            "critical-child",
+            "low-child"
+          ]
+        },
+        {
+          "name": "lowest-first",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "asc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "low",
+            "low-child",
+            "critical-child",
+            "medium-new",
+            "medium-old",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "ties-follow-next-rule",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "desc",
+              "then_by": [
+                {
+                  "key": "title",
+                  "direction": "asc"
+                }
+              ]
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "critical",
+            "high",
+            "medium-old",
+            "medium-new",
+            "low",
+            "critical-child",
+            "low-child"
+          ]
+        },
+        {
+          "name": "breaks-ties-of-earlier-rule",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "running",
+              "direction": "desc",
+              "then_by": [
+                {
+                  "key": "priority",
+                  "direction": "desc"
+                }
+              ]
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "medium-new",
+            "critical",
+            "high",
+            "medium-old",
+            "low",
+            "critical-child",
+            "low-child"
+          ]
+        },
+        {
+          "name": "ranks-inside-groups",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "desc"
+            },
+            "group": "workflowStep",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "critical",
+            "medium-old",
+            "low",
+            "critical-child",
+            "low-child",
+            "high",
+            "medium-new"
+          ],
+          "expected_group_keys": [
+            "step-a",
+            "step-b"
+          ]
+        },
+        {
+          "name": "pinned-root-keeps-precedence",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "desc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 100,
+            "locale": "en"
+          },
+          "preferences": {
+            "pinned_task_ids": [
+              "medium-old"
+            ]
+          },
+          "expected_task_ids": [
+            "medium-old",
+            "critical",
+            "high",
+            "medium-new",
+            "low",
+            "critical-child",
+            "low-child"
+          ]
+        },
+        {
+          "name": "ranks-before-paging",
+          "query": {
+            "filters": [],
+            "sort": {
+              "key": "priority",
+              "direction": "desc"
+            },
+            "group": "none",
+            "collapsed_group_keys": [],
+            "collapsed_task_ids": [],
+            "page": 1,
+            "page_size": 2,
+            "locale": "en"
+          },
+          "expected_task_ids": [
+            "critical",
+            "high"
+          ],
+          "expected_total_visible": 7
+        }
+      ]
     }
   ]
 }

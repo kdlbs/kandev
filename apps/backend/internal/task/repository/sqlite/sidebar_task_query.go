@@ -20,6 +20,7 @@ const (
 	sidebarGroupNone                = "none"
 	sidebarStateKey                 = "state"
 	sidebarActivitySortField        = "lastActivityAt"
+	sidebarPrioritySortField        = "priority"
 	sidebarRunningSortField         = "running"
 	sidebarRunningActivitySortField = "runningFirstActivity"
 	sidebarRepositoryKey            = "repository"

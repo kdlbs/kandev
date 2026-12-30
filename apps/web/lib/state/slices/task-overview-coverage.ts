@@ -73,6 +73,7 @@ function requiredFields(view: SidebarView, state: SidebarInventory): Array<keyof
     dimensions.has("hasDiff")
   )
     fields.push("statusSummary");
+  if (sidebarSortHasKey(view.sort, "priority")) fields.push("priority");
   if (view.group === "repository" || dimensions.has("repository")) fields.push("repositories");
   if (view.group === "executorType" || dimensions.has("executorType"))
     fields.push("primaryExecutorType");

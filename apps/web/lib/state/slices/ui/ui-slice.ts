@@ -83,6 +83,7 @@ export const KNOWN_SORT_KEYS = new Set<string>([
   "lastActivityAt",
   "createdAt",
   "title",
+  "priority",
   "running",
   "color",
   "custom",
