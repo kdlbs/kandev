@@ -65,6 +65,9 @@ type AgentExecution struct {
 	successorGenerationOwner     atomic.Pointer[successorGenerationOwner]
 	streamProgress               atomic.Pointer[streamProjectionProgress]
 	streamProjection             atomic.Pointer[streamProjectionTracker]
+	// catalogSavedSource is the saved launch-input token this process was
+	// launched under; absent for remote, legacy or unresolved launches.
+	catalogSavedSource atomic.Pointer[string]
 
 	ID string
 	// CausingRunID is the trusted Office run that initiated this task-owned

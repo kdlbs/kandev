@@ -1659,6 +1659,8 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 		execution.failContextReset(true, err.Error())
 		return fmt.Errorf("commit reset session state: %w", err)
 	}
+	m.sessionManager.publishSessionCatalogDiscovery(execution, newSessionID, mcpStartupGeneration,
+		execution.currentStartupAttemptID(), EventTypeSessionCatalogReplacement, resetResult.CatalogDiscovery)
 	for _, event := range execution.drainContextResetEvents(newSessionID) {
 		m.handleAgentEventAfterContextReset(execution, event)
 	}
@@ -2352,6 +2354,9 @@ func (m *Manager) restartAgentProcess(
 		m.updateExecutionError(executionID, "failed to restore session runtime configuration after restart: "+err.Error())
 		return fmt.Errorf("failed to restore session runtime configuration after restart: %w", err)
 	}
+	// The replacement's launch phase ends once its fresh session is configured,
+	// as it does for a launch, so it is live for prompts, settings and catalogs.
+	execution.setSessionInitialized(true)
 	if err := m.updateStatusAndPersist(ctx, execution.ID, v1.AgentStatusReady); err != nil {
 		m.updateExecutionError(executionID, "failed to mark restarted agent ready: "+err.Error())
 		return fmt.Errorf("failed to mark restarted agent ready: %w", err)
@@ -2499,6 +2504,7 @@ func (m *Manager) resetAgentRestartState(executionID string, preparation agentRe
 		exec.ContinueArgs = commands.continueArgs
 		exec.LaunchWrapper = commands.wrapper
 		exec.OpenCodeRuntime = commands.openCodeRuntime
+		exec.catalogSavedSource.Store(&commands.catalogSavedSource)
 		if preparation.copilotPluginArgsPrepared {
 			exec.setRuntimeEnvironment(preparation.runtimeEnvironment)
 		}
@@ -4198,5 +4204,6 @@ func (m *Manager) deriveAgentCommand(ctx context.Context, execution *AgentExecut
 		Family: opts.ManagedRuntimeFamily, Source: opts.ManagedRuntimeSource, Version: opts.ManagedRuntimeVersion,
 	}
 	commands.wrapper = launchwrapper.Profile(commandPrefixTokens)
+	commands.catalogSavedSource = restartCatalogSavedSource(execution, profileInfo, agentConfig, cliFlagTokens, commandPrefixTokens, managedRuntimeOptions)
 	return commands, nil
 }

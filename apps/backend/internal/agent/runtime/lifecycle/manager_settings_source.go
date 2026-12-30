@@ -10,15 +10,20 @@ import (
 )
 
 // SessionSettingsSnapshotWriter reserves recovered settings-source epochs in
-// task-session metadata before adopted provider streams reconnect.
+// task-session metadata before adopted provider streams reconnect. The write
+// keeps the stored provider catalog record atomically, so a source reset never
+// rolls back or drops the provider revision.
 type SessionSettingsSnapshotWriter interface {
-	SetSessionMetadataKey(ctx context.Context, sessionID, key string, value interface{}) error
+	SetSessionModelStateKeepingProviderCatalog(ctx context.Context, sessionID string, state any) error
 }
 
 // SetSessionSettingsSnapshotWriter wires the atomic task-session metadata
 // writer used while adopting surviving executions.
 func (m *Manager) SetSessionSettingsSnapshotWriter(writer SessionSettingsSnapshotWriter) {
 	m.sessionSettingsSnapshotWriter = writer
+	if m.sessionManager != nil {
+		m.sessionManager.catalogDiscoveryStore, _ = writer.(catalogDiscoveryStartupStore)
+	}
 }
 
 func (m *Manager) restoreRecoveredSessionSettingsSource(ctx context.Context, execution *AgentExecution) error {
@@ -36,6 +41,8 @@ func (m *Manager) restoreRecoveredSessionSettingsSource(ctx context.Context, exe
 	if m.sessionSettingsSnapshotWriter == nil && hasDurableSource {
 		return fmt.Errorf("cannot reserve recovered settings source without a snapshot writer")
 	}
+	// Another execution's selectable state is never relabelled as this one's.
+	// The writer keeps the stored provider record with its own provenance.
 	if snapshot.SettingsSourceExecutionID != "" && snapshot.SettingsSourceExecutionID != execution.ID {
 		snapshot = SessionModelsSnapshot{}
 	}
@@ -55,10 +62,9 @@ func (m *Manager) restoreRecoveredSessionSettingsSource(ctx context.Context, exe
 	snapshot.SettingsSourceGeneration = nextGeneration
 	snapshot.CurrentModelGeneration = 0
 	snapshot.CurrentModeGeneration = 0
-	if err := m.sessionSettingsSnapshotWriter.SetSessionMetadataKey(
+	if err := m.sessionSettingsSnapshotWriter.SetSessionModelStateKeepingProviderCatalog(
 		ctx,
 		execution.SessionID,
-		models.SessionMetaKeyACPModelState,
 		snapshot,
 	); err != nil {
 		return fmt.Errorf("reserve recovered session settings source: %w", err)

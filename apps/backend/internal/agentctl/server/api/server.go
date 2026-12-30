@@ -180,6 +180,8 @@ func (s *Server) setupRoutes() {
 		api.POST("/agent/managed-runtime/cache-repair", s.providerAdmissionMiddleware(), s.handleManagedRuntimeCacheRepair)
 		api.POST("/agent/background-work/action", s.providerAdmissionMiddleware(), s.handleBackgroundWorkAction)
 		api.POST("/agent/background-work/process-groups", s.providerAdmissionMiddleware(), s.handleTurnProcessGroupList)
+		// Backend-only fresh task-context catalog observation; browser proxies deny it.
+		api.POST(catalogCandidatesRoute, s.handleCatalogCandidatesDiscover)
 		api.POST("/start", s.providerAdmissionMiddleware(), s.handleStart)
 		api.POST("/stop", s.handleStop)
 		api.GET("/agent/provider-replacement", s.handleProviderReplacement)

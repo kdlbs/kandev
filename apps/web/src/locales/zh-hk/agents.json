@@ -399,6 +399,7 @@
   "profileCapabilitiesReady": "模型與目前啓動設定一致。",
   "profileCapabilitiesStale": "啓動設定已更改。請刷新模型。",
   "refreshCapabilities": "刷新模型",
+  "profileCatalogPublicationFailed": "已擷取設定檔選項，但無法完成現有工作階段的更新。請再次刷新模型。已儲存的選擇保持不變。",
   "remove": "移除",
   "removeCliFlag": "移除 {{name}}",
   "removeDynamicCandidate": "移除候選設定",

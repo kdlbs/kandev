@@ -17,6 +17,13 @@ function sourceLabelKeyFor(source?: string) {
   return undefined;
 }
 
+/**
+ * Secondary row text. Phone and coarse-pointer users have no hover `title`, so
+ * the line wraps there instead of clipping trailing content.
+ */
+export const ROW_SECONDARY_TEXT_CLASS =
+  "truncate text-xs text-muted-foreground max-md:whitespace-normal max-md:break-words [@media(pointer:coarse)]:whitespace-normal [@media(pointer:coarse)]:break-words";
+
 function ModelRowLabels({
   model,
   detail,
@@ -37,18 +44,14 @@ function ModelRowLabels({
         {labelKey && <span className="shrink-0 text-xs text-muted-foreground">{t(labelKey)}</span>}
       </div>
       {model.description && (
-        <div
-          id={descriptionId}
-          className="truncate text-xs text-muted-foreground"
-          title={model.description}
-        >
+        <div id={descriptionId} className={ROW_SECONDARY_TEXT_CLASS} title={model.description}>
           {model.description}
         </div>
       )}
       {detail && (
         <div
           id={detailId}
-          className="truncate text-xs text-muted-foreground max-md:whitespace-normal max-md:break-words [@media(pointer:coarse)]:whitespace-normal [@media(pointer:coarse)]:break-words"
+          className={ROW_SECONDARY_TEXT_CLASS}
           title={detail}
           data-testid="model-row-context"
         >

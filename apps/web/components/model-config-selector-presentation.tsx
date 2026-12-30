@@ -1,9 +1,13 @@
 "use client";
 
-import type { ReactNode, Ref } from "react";
+import type { ReactNode, RefObject } from "react";
+import { Popover, PopoverContent } from "@kandev/ui/popover";
+import {
+  MobileConfirmationHost,
+  type MobileConfirmationHostState,
+} from "@/components/confirmation/mobile-confirmation-host";
 import { ModelConfigSheet } from "@/components/model-config-sheet";
 import { cn } from "@/lib/utils";
-import { Popover, PopoverContent } from "@kandev/ui/popover";
 
 type SelectorPresentationProps = {
   hasFooter: boolean;
@@ -12,13 +16,15 @@ type SelectorPresentationProps = {
   onOpenChange: (open: boolean) => void;
   trigger: ReactNode;
   content: ReactNode;
-  triggerRef: Ref<HTMLButtonElement>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
   align: "start" | "center" | "end";
   side: "top" | "bottom";
   title: string;
+  confirmation?: ReactNode;
+  confirmationState?: MobileConfirmationHostState;
 };
 
-export function SelectorPresentation({
+function SelectorSurface({
   hasFooter,
   isMobile,
   open,
@@ -29,6 +35,7 @@ export function SelectorPresentation({
   align,
   side,
   title,
+  confirmationState,
 }: SelectorPresentationProps) {
   if (isMobile) {
     return (
@@ -38,10 +45,10 @@ export function SelectorPresentation({
           open={open}
           onOpenChange={onOpenChange}
           title={title}
+          confirmationState={confirmationState}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            const element = triggerRef as { current?: HTMLButtonElement | null };
-            element.current?.focus({ preventScroll: true });
+            triggerRef.current?.focus({ preventScroll: true });
           }}
         >
           {content}
@@ -64,5 +71,19 @@ export function SelectorPresentation({
         {content}
       </PopoverContent>
     </Popover>
+  );
+}
+
+export function SelectorPresentation(props: SelectorPresentationProps) {
+  if (!props.confirmation) return <SelectorSurface {...props} />;
+  return (
+    <MobileConfirmationHost open={props.isMobile && props.open} surface="drawer">
+      {(confirmationState) => (
+        <>
+          <SelectorSurface {...props} confirmationState={confirmationState} />
+          {props.confirmation}
+        </>
+      )}
+    </MobileConfirmationHost>
   );
 }

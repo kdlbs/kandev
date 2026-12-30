@@ -88,9 +88,8 @@ func (s *Service) workspaceDecision(ctx context.Context, workspace *models.Works
 	return decision
 }
 
-// workspaceDecisionResult is workspaceDecision that also reports
-// errAccessLookupFailed when the denial came from a failed membership or unit
-// reach lookup rather than a settled answer.
+// workspaceDecisionResult also reports ErrAccessLookupUnavailable when a
+// membership or unit-reach lookup failed.
 func (s *Service) workspaceDecisionResult(ctx context.Context, workspace *models.Workspace) (authz.Decision, error) {
 	subject := callerSubject(ctx)
 	if subject.Unscoped {
@@ -117,14 +116,14 @@ func (s *Service) workspaceDecisionResult(ctx context.Context, workspace *models
 
 	inherited, ok := s.inheritedRole(ctx, subject.UserID, workspace)
 	if !ok {
-		return authz.Denied(), errAccessLookupFailed
+		return authz.Denied(), ErrAccessLookupUnavailable
 	}
 	ref.InheritedRole = inherited
 
 	member, err := s.workspaces.GetWorkspaceMember(ctx, workspace.ID, subject.UserID)
 	if err != nil {
 		s.logger.Warn("workspace membership lookup failed; denying access")
-		return authz.Denied(), errAccessLookupFailed
+		return authz.Denied(), ErrAccessLookupUnavailable
 	}
 	if member != nil {
 		ref.MemberRole = authz.NormalizeWorkspaceRole(member.Role)
@@ -814,12 +813,12 @@ func (s *Service) filterWorkspacesForCaller(ctx context.Context, workspaces []*m
 	memberRoles, err := s.workspaces.ListWorkspaceIDsForMember(ctx, subject.UserID)
 	if err != nil {
 		s.logger.Warn("workspace membership list failed")
-		return nil, errors.Join(errAccessLookupFailed, err)
+		return nil, errors.Join(ErrAccessLookupUnavailable, err)
 	}
 
 	inherited, err := s.inheritedRolesFor(ctx, subject.UserID, workspaces)
 	if err != nil {
-		return nil, errors.Join(errAccessLookupFailed, err)
+		return nil, errors.Join(ErrAccessLookupUnavailable, err)
 	}
 
 	visible := make([]*models.Workspace, 0, len(workspaces))

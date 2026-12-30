@@ -98,6 +98,11 @@ type Controller struct {
 	hostUtility                    hostUtilityProvider
 	copilotGrantProbe              CopilotGrantProbeResolver
 	workspaceAuthorizer            func(context.Context, string) error
+	catalogRefreshPublisher        CatalogRefreshPublisher
+	catalogRefreshMu               sync.Mutex
+	catalogRefreshGeneration       uint64
+	catalogRefreshFlights          map[string]catalogRefreshFlight
+	catalogProfileMutations        map[string]uint32
 	jobStore                       *JobStore
 	updateJobStore                 *AgentUpdateJobStore
 	runtimeUpdater                 RuntimeUpdater
@@ -456,6 +461,8 @@ func (c *Controller) adoptProbedModel(
 			zap.String("profile_id", profileID))
 		return
 	}
+	finishMutation := c.beginCatalogProfileMutation(profileID)
+	defer finishMutation()
 	updated, err := replacer.ReplaceAgentProfileModel(ctx, profileID, models.ProfileModelReplacement{
 		Field: models.ProfileModelStart, Model: caps.CurrentModelID,
 	})

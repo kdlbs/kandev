@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { ModeSelector } from "./mode-selector";
@@ -28,6 +28,8 @@ import {
 import { usePickerConfigurationFeedback } from "@/components/task/session-configuration-feedback";
 import type { Agent, AgentProfile, AvailableAgent, TaskSession } from "@/lib/types/http";
 import type { SessionModelEntry } from "@/lib/state/slices/session-runtime/types";
+import { useRefreshableModelSelection } from "./use-refreshable-model-selection";
+import { SessionCatalogRefreshConfirmation } from "./session-catalog-refresh-confirmation";
 
 type ModelSelectorProps = {
   sessionId: string | null;
@@ -473,14 +475,18 @@ function useModelSelectorState(
     [session?.agent_profile_id, settingsAgents],
   );
 
-  const { configOptions, currentModel, availableModels } = resolveModelSelectorInputs({
-    session,
-    sessionModelsData,
-    activeModel,
-    settingsAgents: settingsAgents as Agent[],
-    availableAgents,
-    profileModel,
-  });
+  const { configOptions, currentModel, availableModels } = useMemo(
+    () =>
+      resolveModelSelectorInputs({
+        session,
+        sessionModelsData,
+        activeModel,
+        settingsAgents: settingsAgents as Agent[],
+        availableAgents,
+        profileModel,
+      }),
+    [session, sessionModelsData, activeModel, settingsAgents, availableAgents, profileModel],
+  );
   const modelOptions = useMemo(
     () =>
       annotateFallbackOptions(
@@ -494,10 +500,20 @@ function useModelSelectorState(
 
   const { handleModelChange, handleConfigChange, handleConfigurationApply } =
     useModelChangeHandlers(configOptions, sessionModelsData, feedback);
+  const providerModelIds = useMemo(
+    () =>
+      new Set(
+        configOptions.find(isModelConfigOption)?.options.map((option) => option.value) ??
+          sessionModelsData?.models.map((model) => model.modelId) ??
+          [],
+      ),
+    [configOptions, sessionModelsData],
+  );
 
   return {
     currentModel,
     modelOptions,
+    providerModelIds,
     configOptions,
     fallbackModel: sessionModelsData?.fallbackModel ?? null,
     configHydrated: hasCompleteDynamicConfig(session, sessionModelsData, settingsAgents as Agent[]),
@@ -508,34 +524,6 @@ function useModelSelectorState(
     handleConfigChange,
     handleConfigurationApply,
   };
-}
-
-function useModelSelectorActionHandlers(
-  sessionId: string | null,
-  actions: Pick<
-    ReturnType<typeof useModelSelectorState>,
-    "handleModelChange" | "handleConfigChange" | "handleConfigurationApply"
-  >,
-) {
-  const onModelChange = useCallback(
-    (value: string) => {
-      if (sessionId) actions.handleModelChange(sessionId, value);
-    },
-    [actions.handleModelChange, sessionId],
-  );
-  const onConfigChange = useCallback(
-    (configId: string, value: string) => {
-      if (sessionId) actions.handleConfigChange(sessionId, configId, value);
-    },
-    [actions.handleConfigChange, sessionId],
-  );
-  const onConfigurationApply = useCallback(
-    (selection: { model: string; configOptions: Record<string, string> }) => {
-      if (sessionId) void actions.handleConfigurationApply(sessionId, selection);
-    },
-    [actions.handleConfigurationApply, sessionId],
-  );
-  return { onModelChange, onConfigChange, onConfigurationApply };
 }
 
 function useSessionModelResolver(sessionId: string | null) {
@@ -566,29 +554,25 @@ export const ModelSelector = memo(function ModelSelector({
   const feedback = usePickerConfigurationFeedback(sessionId, "model");
   // Requests can outlive a sheet and settle after the next mode selection.
   const modeFeedback = usePickerConfigurationFeedback(sessionId, "mode");
+  const state = useModelSelectorState(sessionId, feedback);
   const {
     currentModel,
-    modelOptions,
-    configOptions,
     fallbackModel,
     configHydrated,
     requiredKeys,
     rawConfigOptionIds,
     restoredModelUnknown,
-    handleModelChange,
-    handleConfigChange,
-    handleConfigurationApply,
-  } = useModelSelectorState(sessionId, feedback);
+  } = state;
+  const {
+    refresh,
+    modelOptions,
+    configOptions,
+    onModelChange,
+    onConfigChange,
+    onConfigurationApply,
+  } = useRefreshableModelSelection(sessionId, state);
   const { agentName, resolveConfigurationOptions } = useSessionModelResolver(sessionId);
   const providerIcon = useModelProviderIcon(showAgentIcon ? agentName : null);
-  const { onModelChange, onConfigChange, onConfigurationApply } = useModelSelectorActionHandlers(
-    sessionId,
-    {
-      handleModelChange,
-      handleConfigChange,
-      handleConfigurationApply,
-    },
-  );
   const modelConfig = configOptions.find(isModelConfigOption);
   const hideSelector = shouldHideModelSelector({
     sessionId,
@@ -635,11 +619,13 @@ export const ModelSelector = memo(function ModelSelector({
             )
           : undefined
       }
+      triggerRef={refresh.anchorRef}
       providerIcon={providerIcon}
       modelOptions={modelOptions}
       currentModel={currentModel}
       configOptions={configOptions}
       onModelChange={onModelChange}
+      onRefreshRequired={refresh.requestRefresh}
       onConfigChange={onConfigChange}
       onConfigurationApply={onConfigurationApply}
       resolveConfigurationOptions={resolveConfigurationOptions}
@@ -651,6 +637,14 @@ export const ModelSelector = memo(function ModelSelector({
       triggerSummary="chat"
       agentName={agentName}
       currentModelSuffix={currentModelSuffix}
+      confirmation={
+        <SessionCatalogRefreshConfirmation
+          target={refresh.target}
+          anchorRef={refresh.anchorRef}
+          onDismiss={refresh.dismiss}
+          onConfirm={refresh.confirm}
+        />
+      }
     />
   );
 });

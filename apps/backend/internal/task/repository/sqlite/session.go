@@ -2756,6 +2756,7 @@ func (r *Repository) UpdateTaskSessionIfCurrentSnapshot(
 // UpdateTaskSessionIfCurrentStateRemovingMetadataKeys persists a full session
 // row and removes provider-owned metadata atomically while the stored state
 // still matches expected. JSON removal preserves unrelated concurrent keys.
+// Removing acp_model_state keeps its durable provider catalog record.
 func (r *Repository) UpdateTaskSessionIfCurrentStateRemovingMetadataKeys(
 	ctx context.Context,
 	session *models.TaskSession,
@@ -2772,7 +2773,7 @@ func (r *Repository) UpdateTaskSessionIfCurrentStateRemovingMetadataKeys(
 	if err != nil || !changed {
 		return changed, err
 	}
-	if err := r.removeSessionMetadataKeys(ctx, tx, session.ID, keys, session.UpdatedAt); err != nil {
+	if err := r.removeSessionMetadataKeysKeepingProviderCatalog(ctx, tx, session.ID, keys, session.UpdatedAt); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(); err != nil {

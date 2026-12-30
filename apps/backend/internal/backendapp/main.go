@@ -960,6 +960,7 @@ func startAgentInfrastructure(
 	}
 	orchestratorSvc.SetWorkflowRuleProfiles(repos.AgentSettings)
 	services.Task.SetWorkflowMovePreflight(orchestratorSvc)
+	agentSettingsController.SetCatalogRefreshPublisher(orchestratorSvc.PublishProfileCatalog)
 	services.EnvironmentSetup = newEnvironmentSetupService(
 		cfg, services, repos, orchestratorSvc, lifecycleMgr, eventBus, userSecretStore, log,
 	)

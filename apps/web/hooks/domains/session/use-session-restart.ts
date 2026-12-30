@@ -18,7 +18,11 @@ import {
 } from "@/lib/session/session-recovery-guidance";
 import { lastAgentErrorStamp, readLastAgentError } from "@/lib/session-last-agent-error";
 import type { TaskSession } from "@/lib/types/http";
-import { isSessionStoppable } from "./session-action-state";
+import {
+  sessionCatalogResumeAckSchema,
+  type SessionCatalogRecord,
+} from "@/lib/types/session-catalog";
+import { isSessionRestartable } from "./session-action-state";
 import {
   clearSessionShutdownEntry,
   getSessionShutdownEntryFromStore,
@@ -66,15 +70,11 @@ function sessionGuidanceIdentity(
   );
 }
 
-function isRestartableSession(session: TaskSession | undefined): session is TaskSession {
-  return !!session && isSessionStoppable(session.state);
-}
-
 async function requestSessionRestart(taskId: string, sessionId: string, connectionMessage: string) {
   const client = getWebSocketClient();
   if (!client) throw new Error(connectionMessage);
   await client.request("session.stop", { session_id: sessionId }, 15000);
-  await client.request(
+  return client.request(
     "session.launch",
     { task_id: taskId, intent: "resume", session_id: sessionId },
     30000,
@@ -129,10 +129,8 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
 
   const restart = useCallback(async () => {
     if (isRestartPending() || isSessionShutdownBlocked(owner, sessionId)) return false;
-    const session = taskId
-      ? owner.getState().taskSessionsByTask.itemsByTaskId[taskId]?.find((s) => s.id === sessionId)
-      : undefined;
-    if (!sessionId || !taskId || !isRestartableSession(session)) {
+    const session = findRestartableSession(owner, taskId, sessionId);
+    if (!sessionId || !taskId || !session) {
       toast({
         title: t("task:sessionRestartFailed"),
         description: t("task:sessionRestartUnavailable"),
@@ -144,6 +142,7 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
     const restartSessionId = sessionId;
     const restartTaskId = taskId;
     const initial = owner.getState();
+    const catalogNotice = initial.sessionCatalogRefresh.bySessionId[restartSessionId]?.record;
     const capturedFailure = captureFailedShutdown(owner, restartTaskId, restartSessionId);
     const guidanceSession = initial.taskSessions.items[restartSessionId] ?? session;
     const guidanceOperation = beginSessionRecoveryGuidanceOperation(
@@ -162,11 +161,12 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
     pending.setState(new Set([...pending.getState(), restartSessionId]), true);
     const toastId = toast({ title: t("task:sessionActionRestart"), variant: "loading" });
     try {
-      await requestSessionRestart(
+      const response = await requestSessionRestart(
         restartTaskId,
         restartSessionId,
         t("task:sessionRestartConnectionUnavailable"),
       );
+      observeRestartedCatalog(owner, restartTaskId, restartSessionId, catalogNotice, response);
       clearSessionRecoveryGuidance(
         owner,
         guidanceOperation,
@@ -210,6 +210,36 @@ export function useSessionRestart(sessionId: string | null | undefined, taskId: 
   }, [isRestartPending, owner, pending, sessionId, taskId, t, toast, updateToast, dismissToast]);
 
   return { restart, isRestarting, isRestartPending };
+}
+
+function observeRestartedCatalog(
+  owner: ReturnType<typeof useAppStoreApi>,
+  taskId: string,
+  sessionId: string,
+  notice: SessionCatalogRecord | undefined,
+  response: unknown,
+) {
+  if (!notice || notice.disposition === "cleared") return;
+  const ack = sessionCatalogResumeAckSchema.safeParse(response);
+  owner.getState().observeSessionCatalogRefresh({
+    taskId,
+    sessionId,
+    noticeRevision: notice.revision,
+    owner: ack.success ? ack.data.accepted_launch_owner : undefined,
+  });
+}
+
+function findRestartableSession(
+  owner: ReturnType<typeof useAppStoreApi>,
+  taskId: string | null,
+  sessionId: string | null | undefined,
+): TaskSession | undefined {
+  const session = taskId
+    ? owner
+        .getState()
+        .taskSessionsByTask.itemsByTaskId[taskId]?.find((item) => item.id === sessionId)
+    : undefined;
+  return isSessionRestartable(session) ? session : undefined;
 }
 
 function currentGuidanceIdentity(

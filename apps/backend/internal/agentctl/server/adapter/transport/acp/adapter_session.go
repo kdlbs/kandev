@@ -191,6 +191,9 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer, 
 		return "", err
 	}
 	defer a.configChangeMu.Unlock()
+	a.beginCatalogHandshake()
+	catalogSuccess := false
+	defer func() { a.finishCatalogHandshake(catalogSuccess) }()
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -272,6 +275,8 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer, 
 	if priorSessionID != sessionID {
 		a.clearSessionBuiltinMCPServers(priorSessionID)
 	}
+
+	catalogSuccess = true
 	return sessionID, nil
 }
 
@@ -576,6 +581,9 @@ func (a *Adapter) LoadSessionWithAdditionalDirectories(ctx context.Context, sess
 		return err
 	}
 	defer a.configChangeMu.Unlock()
+	a.beginCatalogHandshake()
+	catalogSuccess := false
+	defer func() { a.finishCatalogHandshake(catalogSuccess) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -657,6 +665,7 @@ func (a *Adapter) LoadSessionWithAdditionalDirectories(ctx context.Context, sess
 		a.clearSessionBuiltinMCPServers(priorSessionID)
 	}
 	restoreCursorTodos = func() {}
+	catalogSuccess = true
 	return nil
 }
 
@@ -670,6 +679,9 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	defer a.sessionTransitionMu.Unlock()
 	a.configChangeMu.Lock()
 	defer a.configChangeMu.Unlock()
+	a.beginCatalogHandshake()
+	catalogSuccess := false
+	defer func() { a.finishCatalogHandshake(catalogSuccess) }()
 	a.mu.Lock()
 	if a.sessionID != "" && a.sessionID != sessionID {
 		a.mu.Unlock()
@@ -693,47 +705,22 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	}
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "session.resume")
 	defer span.End()
-	a.mu.Lock()
-	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
-	a.bindingStartupNoticeOrigin = startupNoticeBindingOrigin(ctx)
-	a.isLoadingSession = false
-	a.loadingSessionID = ""
-	a.pendingCopilotNative = nil
-	a.pendingCopilotNativeDropped = false
-	a.clearCopilotSkillBudgetWarningEchoLocked()
-	a.mu.Unlock()
+	a.armResumeNativeBinding(ctx)
 	previousBuiltinServers := a.replaceSessionBuiltinMCPServers(sessionID, filteredServers)
-	_, err := conn.ResumeSession(ctx, acp.ResumeSessionRequest{
+	resp, err := conn.ResumeSession(ctx, acp.ResumeSessionRequest{
 		SessionId: acp.SessionId(sessionID), Cwd: a.cfg.WorkDir,
 		McpServers: toACPMcpServers(filteredServers),
 		Meta:       a.promptSuggestionSessionMeta(),
 	})
 	if err != nil {
-		if ProjectSessionOperationFailure(err, nil) == nil {
-			a.emitMCPAttachmentStart(ctx)
-			a.emitMCPDecisionEvidence(ctx, decisions)
-			for _, server := range filteredServers {
-				a.emitMCPAttachmentEvidence(ctx, server, streams.MCPAttachmentEvidenceExplicitError, "session_resume_failed", err.Error())
-			}
-		}
-		clearFailedResume := func() {
-			a.mu.Lock()
-			a.bindingCopilotNative = false
-			a.bindingStartupNoticeOrigin = ""
-			a.pendingCopilotNative = nil
-			a.pendingCopilotNativeDropped = false
-			a.clearCopilotSkillBudgetWarningEchoLocked()
-			a.mu.Unlock()
-		}
-		if !a.syncNotifQueueThen(clearFailedResume) {
-			clearFailedResume()
-		}
+		a.failResumeSession(ctx, err, filteredServers, decisions)
 		a.restoreSessionBuiltinMCPServers(sessionID, previousBuiltinServers)
 		span.RecordError(err)
 		return fmt.Errorf("failed to resume session: %w", err)
 	}
 	a.emitAcceptedSessionServers(ctx, decisions, filteredServers)
-	retiredWatches := a.finishNativeSessionResume(sessionID)
+	initialModels, initialConfigOptions := a.initialSessionConfigState(resp.Meta, resp.ConfigOptions, resp.LegacyModels)
+	retiredWatches, settingsPolicy := a.finishNativeSessionResume(sessionID, resp, initialModels, initialConfigOptions)
 	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents)
 	a.recordProviderSettlementStart(sessionID)
@@ -741,6 +728,7 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 		a.sendUpdate(event)
 	}
 	a.attachMgr.SetSessionID(sessionID)
+	a.emitResumedSessionSettings(sessionID, resp, initialModels, initialConfigOptions, settingsPolicy)
 	span.SetAttributes(attribute.String("session_id", sessionID))
 	a.logger.Info("resumed session", zap.String("session_id", sessionID))
 	a.sendUpdate(AgentEvent{
@@ -748,10 +736,83 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 		SessionStatus: streams.SessionStatusResumed,
 		Data:          map[string]any{"session_status": streams.SessionStatusResumed, "init": true},
 	})
+	catalogSuccess = true
 	return nil
 }
 
-func (a *Adapter) finishNativeSessionResume(sessionID string) []AgentEvent {
+// armResumeNativeBinding buffers native events until the resume response
+// proves which session they belong to.
+func (a *Adapter) armResumeNativeBinding(ctx context.Context) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.bindingCopilotNative = a.copilotNativeSessionEvents || a.cfg.SessionNotices
+	a.bindingStartupNoticeOrigin = startupNoticeBindingOrigin(ctx)
+	a.isLoadingSession = false
+	a.loadingSessionID = ""
+	a.pendingCopilotNative = nil
+	a.pendingCopilotNativeDropped = false
+	a.clearCopilotSkillBudgetWarningEchoLocked()
+}
+
+// failResumeSession records MCP attachment failure evidence for a rejected
+// resume and disarms native event binding.
+func (a *Adapter) failResumeSession(ctx context.Context, err error, filteredServers []types.McpServer, decisions []mcpServerFilterDecision) {
+	if ProjectSessionOperationFailure(err, nil) == nil {
+		a.emitMCPAttachmentStart(ctx)
+		a.emitMCPDecisionEvidence(ctx, decisions)
+		for _, server := range filteredServers {
+			a.emitMCPAttachmentEvidence(ctx, server, streams.MCPAttachmentEvidenceExplicitError, "session_resume_failed", err.Error())
+		}
+	}
+	clearFailedResume := func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.bindingCopilotNative = false
+		a.bindingStartupNoticeOrigin = ""
+		a.pendingCopilotNative = nil
+		a.pendingCopilotNativeDropped = false
+		a.clearCopilotSkillBudgetWarningEchoLocked()
+	}
+	if !a.syncNotifQueueThen(clearFailedResume) {
+		clearFailedResume()
+	}
+}
+
+// installResumedSessionSettingsLocked replaces the session settings caches
+// with the resume response and records its catalog handshake.
+func (a *Adapter) installResumedSessionSettingsLocked(resp acp.ResumeSessionResponse, initialModels *sessionModelState, initialConfigOptions []streams.ConfigOption) streams.SessionSettingsPolicy {
+	a.availableModels = nil
+	a.availableConfigOptions = cloneConfigOptions(initialConfigOptions)
+	a.resetSessionModeLocked()
+	if initialModels != nil {
+		a.availableModels = initialModels.AvailableModels
+	}
+	if resp.Modes == nil {
+		a.availableModes, _ = a.sessionModesFromConfig(initialConfigOptions)
+	}
+	a.recordCatalogHandshakeLocked(a.catalogSurfacePresence(resp.Meta, resp.ConfigOptions, resp.LegacyModels != nil, resp.Modes != nil))
+	return a.sessionSettingsPolicy
+}
+
+// emitResumedSessionSettings publishes the mode and model surfaces a resume
+// response advertised.
+func (a *Adapter) emitResumedSessionSettings(sessionID string, resp acp.ResumeSessionResponse, initialModels *sessionModelState, initialConfigOptions []streams.ConfigOption, settingsPolicy streams.SessionSettingsPolicy) {
+	if resp.Modes != nil {
+		a.emitInitialModeState(sessionID, resp.Modes, settingsPolicy)
+	} else {
+		a.emitInitialModeConfigState(sessionID, initialConfigOptions, settingsPolicy)
+	}
+	if initialModels != nil {
+		a.emitSessionModels(sessionID, initialModels, resp.Meta, resp.ConfigOptions, settingsPolicy)
+	} else if len(initialConfigOptions) > 0 {
+		a.emitSessionConfigOptionsState(sessionID, initialConfigOptions, settingsPolicy)
+	}
+}
+
+func (a *Adapter) finishNativeSessionResume(
+	sessionID string, resp acp.ResumeSessionResponse, initialModels *sessionModelState,
+	initialConfigOptions []streams.ConfigOption,
+) ([]AgentEvent, streams.SessionSettingsPolicy) {
 	a.openCodeChildDispatchMu.Lock()
 	defer a.openCodeChildDispatchMu.Unlock()
 	a.mu.Lock()
@@ -767,7 +828,7 @@ func (a *Adapter) finishNativeSessionResume(sessionID string) []AgentEvent {
 	clear(a.nativeGaugeMaxSize)
 	a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
 	a.configGeneration++
-	return retired
+	return retired, a.installResumedSessionSettingsLocked(resp, initialModels, initialConfigOptions)
 }
 
 // ResetSession creates a new session on the existing connection, effectively resetting
@@ -1886,6 +1947,7 @@ func (a *Adapter) emitAuthoritativeConfigOptionsWithPolicy(
 	}
 	a.availableConfigOptions = configOptions
 	a.clearUnknownThinkingModeLocked(configOptions)
+	a.noteCatalogOptionsLocked(configOptions)
 	if modes, found := a.sessionModesFromConfig(configOptions); found {
 		a.availableModes = modes
 	}

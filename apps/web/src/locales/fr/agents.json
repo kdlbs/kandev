@@ -750,6 +750,7 @@
   "grokCheckedVersion": "Version lors de la dernière vérification : {{version}}",
   "grokUpdateChannel": "Canal de mise à jour : {{channel}}",
   "grokRetryFailed": "Impossible de relancer la vérification. Réessayez.",
+  "profileCatalogPublicationFailed": "Les choix du profil ont été découverts, mais la mise à jour des sessions existantes n'a pas pu être terminée. Actualisez de nouveau les modèles. Les sélections enregistrées restent inchangées.",
   "codexSignIn": "Se connecter avec ChatGPT",
   "codexTarget": "Connecter Codex sur le serveur Kandev. Les autres utilisateurs de ce runtime peuvent partager cette connexion.",
   "codexOpen": "Ouvrir ChatGPT",

@@ -294,6 +294,8 @@ const (
 	ActionSessionModeChanged              = "session.mode_changed"
 	ActionSessionAgentCapabilities        = "session.agent_capabilities"
 	ActionSessionModelsUpdated            = "session.models_updated"
+	ActionSessionCatalogRefreshUpdated    = "session.catalog_refresh_updated"
+	ActionSessionCatalogDiscoveryUpdated  = "session.catalog_discovery_updated"
 	ActionSessionModelFallback            = "session.model_fallback"
 	ActionSessionModelSelectionWarning    = "session.model_selection_warning"
 	ActionSessionLaunchWarning            = "session.launch.warning"

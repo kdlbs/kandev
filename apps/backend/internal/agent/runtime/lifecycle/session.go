@@ -26,6 +26,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/appctx"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/sessioncatalog"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -105,6 +106,7 @@ type SessionManager struct {
 	persistPromptTurnBinding func(context.Context, *AgentExecution) error
 	initialPromptFailure     func(failure InitialPromptFailure)
 	historyManager           *SessionHistoryManager
+	catalogDiscoveryStore    catalogDiscoveryStartupStore
 	attachmentReader         AttachmentReader
 	stopCh                   <-chan struct{} // For graceful shutdown coordination
 	turnChangeAdmitted       func(context.Context, *AgentExecution, uint64) error
@@ -188,6 +190,7 @@ type InitializeResult struct {
 	AgentName           string
 	AgentVersion        string
 	SessionID           string
+	CatalogDiscovery    *sessioncatalog.Discovery
 	// WorkflowEndpointUnverified reports that the conversation loaded, but the
 	// agent did not connect to the required workflow endpoint.
 	WorkflowEndpointUnverified bool
@@ -377,6 +380,7 @@ func (sm *SessionManager) initializeSessionWithSettingsPolicy(
 	result.SessionID = sessionID.SessionID
 	result.WorkflowEndpointUnverified = sessionID.WorkflowEndpointUnverified
 	result.AttachmentAttemptID = sessionID.AttachmentAttemptID
+	result.CatalogDiscovery = sessionID.CatalogDiscovery
 	return result, nil
 }
 
@@ -427,6 +431,7 @@ func (sm *SessionManager) publishNegotiatedDeliveryMode(
 type sessionMCPResult struct {
 	SessionID                  string
 	AttachmentAttemptID        string
+	CatalogDiscovery           *sessioncatalog.Discovery
 	WorkflowEndpointUnverified bool
 }
 
@@ -585,7 +590,7 @@ func (sm *SessionManager) loadSession(
 	if settingsPolicy == SessionSettingsPolicyProviderRestored {
 		loadSettingsPolicy = streams.SessionSettingsPolicyProviderRestored
 	}
-	loadResult, err := client.LoadSessionWithEndpointProofAndAdditionalDirectories(ctx, sessionID, mcpServers, loadSettingsPolicy, additionalDirectories)
+	loadResult, err := client.LoadSessionWithResultAndAdditionalDirectories(ctx, sessionID, mcpServers, loadSettingsPolicy, additionalDirectories)
 	if err != nil {
 		// context.Canceled is caller teardown (WS disconnect, session already
 		// gone) rather than an agent or transport fault, so it does not warrant
@@ -614,6 +619,7 @@ func (sm *SessionManager) loadSession(
 	return sessionMCPResult{
 		SessionID:           sessionID,
 		AttachmentAttemptID: loadResult.AttachmentAttemptID,
+		CatalogDiscovery:    loadResult.CatalogDiscovery,
 		WorkflowEndpointUnverified: streams.WorkflowEndpointHandshakeRequiredFromContext(ctx) &&
 			!loadResult.WorkflowEndpointConnected,
 	}, nil
@@ -645,7 +651,7 @@ func (sm *SessionManager) createNewSession(
 		zap.String("agent_type", agentConfig.ID()),
 		zap.String("session_id", response.SessionID))
 
-	return sessionMCPResult{SessionID: response.SessionID, AttachmentAttemptID: response.AttachmentAttemptID}, nil
+	return sessionMCPResult{SessionID: response.SessionID, AttachmentAttemptID: response.AttachmentAttemptID, CatalogDiscovery: response.CatalogDiscovery}, nil
 }
 
 // InitializeAndPrompt performs full ACP session initialization and sends the initial prompt.
@@ -727,6 +733,8 @@ func (sm *SessionManager) initializeAndPromptWithLayers(
 	reportableConfigOptions map[string]string,
 	setupAccepted ...func(string),
 ) error {
+	catalog := newStartupCatalogDiscovery(execution)
+	defer func() { sm.settleStartupCatalogDiscovery(ctx, catalog, false) }()
 	attempt := execution.beginDeliveryStartupAttempt(ctx)
 	defer execution.releaseDeliveryStartupAttempt(attempt)
 	// Every exit before native success releases pending setup-event work with
@@ -757,7 +765,7 @@ func (sm *SessionManager) initializeAndPromptWithLayers(
 			execution.clearDeliveryBootstrapForAttempt(attempt)
 		}
 	}()
-	ctx, result, err := sm.initializeACPConnection(ctx, execution, agentConfig, mcpServers, attempt)
+	ctx, result, err := sm.initializeCatalogOwnedACPConnection(ctx, execution, catalog, agentConfig, mcpServers, attempt)
 	if err != nil {
 		attempt.fail(err)
 		return err
@@ -795,6 +803,7 @@ func (sm *SessionManager) initializeAndPromptWithLayers(
 		return err
 	}
 	sm.finishStartupSession(ctx, execution, result.SessionID, taskDescription, attachments, noticeToken, layers)
+	sm.settleStartupCatalogDiscovery(ctx, catalog, true)
 
 	// Send the task prompt if provided, or mark the execution as ready.
 	startupDispatched = true

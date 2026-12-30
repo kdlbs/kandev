@@ -26,6 +26,8 @@ import (
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/sessioncatalog"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -82,6 +84,7 @@ type restartMockAgentctlServer struct {
 	modelState                        *streams.SessionModelState
 	newModelState                     *streams.SessionModelState
 	suppressSessionResetResponse      bool
+	resetCatalogDiscovery             *sessioncatalog.Discovery
 	resetResponseDelay                time.Duration
 	updateStreamClosed                chan struct{}
 	resetLateEvent                    *agentctl.AgentEvent
@@ -93,6 +96,7 @@ type restartMockAgentctlServer struct {
 	processGeneration                 uint64
 	supportsManagedRuntimePreparation bool
 	supportsSessionResume             bool
+	supportsLaunchWrapper             bool
 	supportsSessionLoad               bool
 	replacementProbeResult            string
 	replacementProbeError             string
@@ -229,10 +233,14 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool, a
 	mux.HandleFunc("/identity", func(w http.ResponseWriter, _ *http.Request) {
 		m.mu.Lock()
 		supportsPreparation := m.supportsManagedRuntimePreparation
+		supportsLaunchWrapper := m.supportsLaunchWrapper
 		m.mu.Unlock()
 		capabilities := []string{}
 		if supportsPreparation {
 			capabilities = append(capabilities, agentctltypes.ManagedRuntimePrivatePreparationCapability)
+		}
+		if supportsLaunchWrapper {
+			capabilities = append(capabilities, launchwrapper.Capability)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"capabilities": capabilities})
 	})
@@ -489,6 +497,9 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool, a
 				payload := map[string]interface{}{
 					"success":    true,
 					"session_id": "reset-session-456",
+				}
+				if m.resetCatalogDiscovery != nil {
+					payload["catalog_discovery"] = m.resetCatalogDiscovery
 				}
 				if m.modelState != nil {
 					payload["model_state"] = m.modelState

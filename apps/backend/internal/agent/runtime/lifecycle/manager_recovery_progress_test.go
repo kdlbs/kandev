@@ -288,7 +288,7 @@ func (failingRecoveryProfileResolver) ResolveProfile(context.Context, string) (*
 
 type noopSettingsWriter struct{}
 
-func (noopSettingsWriter) SetSessionMetadataKey(context.Context, string, string, interface{}) error {
+func (noopSettingsWriter) SetSessionModelStateKeepingProviderCatalog(context.Context, string, any) error {
 	return nil
 }
 

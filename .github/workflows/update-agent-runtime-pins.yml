@@ -78,7 +78,10 @@ jobs:
 
       - name: Test managed runtime catalogue and commands
         working-directory: apps/backend
-        run: go test -trimpath -tags fts5 ./internal/agent/agents ./internal/agent/managedruntime ./internal/agent/runtime/lifecycle ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/settings/handlers
+        run: |
+          set -euo pipefail
+          go test -trimpath -tags fts5 ./internal/agent/agents ./internal/agent/managedruntime ./internal/agent/runtime/lifecycle ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/settings/handlers
+          go test -trimpath -tags fts5 ./internal/agentctl/server/process -run '^TestSessionCatalogTaskDiscovery(QualifiesReviewedDefaultCodex|CapabilityTable)$'
 
       - name: Generate delivery record
         if: steps.update.outputs.changed == 'true'
@@ -128,6 +131,7 @@ jobs:
 
           - `node --test scripts/update-agent-runtime-pins.test.mjs`
           - `go test -trimpath -tags fts5 ./internal/agent/agents ./internal/agent/managedruntime ./internal/agent/runtime/lifecycle ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/settings/handlers`
+          - `go test -trimpath -tags fts5 ./internal/agentctl/server/process -run '^TestSessionCatalogTaskDiscovery(QualifiesReviewedDefaultCodex|CapabilityTable)$'`
 
           ## Checklist
 

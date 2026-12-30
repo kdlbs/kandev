@@ -78,6 +78,7 @@ function resetSessionActionMocks() {
     kanbanMulti: { snapshots: {} },
     taskRemoval: { navigationRevision: 0 },
     taskSessions: { items: {} },
+    sessionCatalogRefresh: { bySessionId: {} },
     taskSessionsByTask: {
       itemsByTaskId: {
         t1: [

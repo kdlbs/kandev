@@ -491,6 +491,14 @@ type Manager struct {
 	// agentProcessIdentity is the running agent child's process-group identity,
 	// reported in the delivery descriptor for per-session termination proof.
 	agentProcessIdentity atomic.Pointer[processidentity.Identity]
+
+	// catalogLaunch is the sealed final command of the current generation.
+	// catalogProbeActive admits one fresh catalog helper per instance.
+	catalogLaunch      atomic.Pointer[catalogLaunch]
+	catalogProbeActive atomic.Bool
+	// catalogProbeQualifier is a deterministic test seam for helper fixtures.
+	// Production leaves it nil and uses the versioned capability table.
+	catalogProbeQualifier func(*catalogLaunch) (catalogProbeCapability, bool)
 }
 
 // ErrManagerStopping indicates that process admission is closed for teardown.

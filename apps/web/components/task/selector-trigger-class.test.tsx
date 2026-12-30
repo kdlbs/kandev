@@ -1,10 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usableConfigOptions } from "@/components/model-config-selector";
 import { ModelSelector } from "@/components/task/model-selector";
 import { ModeSelector } from "@/components/task/mode-selector";
+import { createAppStore, type AppState } from "@/lib/state/store";
+import type { StoreApi } from "zustand";
 
 const mocks = vi.hoisted(() => {
   const sessionId = "session-1" as const;
@@ -84,10 +86,16 @@ const FULL_ACCESS_MODE = "full-access";
 const SESSION_ID = mocks.sessionId;
 const MODE_SELECTOR_TEST_ID = "session-mode-selector";
 
+let mockStoreApi: StoreApi<AppState>;
+beforeEach(() => {
+  mockStoreApi = createAppStore();
+  Object.assign(mockStoreApi.getState(), mocks.appState);
+});
+
 vi.mock("@/components/state-provider", () => ({
-  useAppStoreApi: () => ({ getState: () => mocks.appState }),
-  useAppStore: (selector: (state: typeof mocks.appState) => unknown) => {
-    const result = selector(mocks.appState);
+  useAppStoreApi: () => mockStoreApi,
+  useAppStore: (selector: (state: AppState) => unknown) => {
+    const result = selector(mockStoreApi.getState());
     mocks.storeSelections.push(result);
     return result;
   },

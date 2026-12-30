@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { IconCheck, IconChevronRight } from "@tabler/icons-react";
 
@@ -12,7 +12,7 @@ import type {
   CatalogTree,
 } from "@/lib/model-catalog-selection";
 import type { ModelCatalogComposition } from "@kandev/types/model-catalog";
-import { ModelRow } from "@/components/model-config-selector-rows";
+import { ModelRow, ROW_SECONDARY_TEXT_CLASS } from "@/components/model-config-selector-rows";
 import { CommandGroup, CommandItem } from "@kandev/ui/command";
 import { Spinner } from "@kandev/ui/spinner";
 
@@ -136,6 +136,7 @@ function CompositionRow({
   context: RenderContext;
 }) {
   const { t } = useTranslation();
+  const descriptionId = useId();
   const selected = composition.bindings.some((binding) => binding.model === context.currentModel);
   return (
     <CommandItem
@@ -143,6 +144,7 @@ function CompositionRow({
       keywords={compositionKeywords(composition, group)}
       onSelect={() => context.onOpenComposition(group)}
       aria-label={t("agents:configureModelGroup", { name: group.label })}
+      aria-describedby={group.description ? descriptionId : undefined}
       data-testid={`model-catalog-composition-row-${group.id}`}
       className={selectorOptions.selectorOptionClassName(selected, false)}
     >
@@ -155,7 +157,9 @@ function CompositionRow({
             </span>
           </div>
           {group.description && (
-            <div className="truncate text-xs text-muted-foreground">{group.description}</div>
+            <div id={descriptionId} className={ROW_SECONDARY_TEXT_CLASS} title={group.description}>
+              {group.description}
+            </div>
           )}
         </div>
         {selected && context.loading ? (

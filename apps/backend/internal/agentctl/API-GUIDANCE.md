@@ -6,6 +6,10 @@ agentctl exposes these route groups (see `server/api/`):
 - `/processes/*` - Workspace process management (start/stop)
 - `/agent/configure`, `/agent/stop`, `/agent/stream` - Agent configuration, agent-only stop, and event streaming
 - `/stop` - Full instance stop, including workspace tools
+- `/agent/catalog-candidates/discover` - Backend-only fresh catalog read in the sealed
+  launch context of the named live owner (`process/catalog_probe*.go`). Requires
+  authenticated control plus the exact `X-Instance-ID`; browser proxies refuse it via
+  `client.ProxyTransport`. The helper never starts or resumes a conversation.
 - `/lsp/stream` - Task-host language-server stdio/WebSocket bridge
 - `/git/*` - Git operations (status, commit, push, pull, rebase, stage, create PR, etc.)
 - `/shell/*` - Shell session management

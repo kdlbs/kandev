@@ -143,6 +143,7 @@ func (a *Adapter) finishNewSession(span trace.Span, resp acp.NewSessionResponse,
 		if resp.Modes == nil {
 			a.availableModes, _ = a.sessionModesFromConfig(initialConfigOptions)
 		}
+		a.recordCatalogHandshakeLocked(a.catalogSurfacePresence(resp.Meta, resp.ConfigOptions, resp.LegacyModels != nil, resp.Modes != nil))
 	})
 	if sessionID != priorSessionID {
 		// Only a proven conversation replacement discards the prior suggestion
@@ -224,6 +225,7 @@ func (a *Adapter) finishSessionLoad(span trace.Span, resp acp.LoadSessionRespons
 		if resp.Modes == nil {
 			a.availableModes, _ = a.sessionModesFromConfig(initialConfigOptions)
 		}
+		a.recordCatalogHandshakeLocked(a.catalogSurfacePresence(resp.Meta, resp.ConfigOptions, resp.LegacyModels != nil, resp.Modes != nil))
 	})
 	if sessionID != priorSessionID {
 		// A same-ID restore keeps the same provider conversation, so its prior

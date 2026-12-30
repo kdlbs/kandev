@@ -12,6 +12,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/common/sessioncatalog"
 	kandevdb "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -193,6 +194,13 @@ func TestManagerStartReplacesOldExecutionProjectionWithoutChangingSavedSettings(
 	)
 	ctx := context.Background()
 	repo := newSettingsSourceRecoveryRepository(t, taskID, sessionID)
+	oldProvider := &sessioncatalog.ProviderCatalog{
+		Revision: 4, ProfileID: "old-profile",
+		Owner: sessioncatalog.Owner{ExecutionID: "old-execution", AttemptID: "old-attempt", SourceGeneration: 12},
+		Result: sessioncatalog.Discovery{Outcome: sessioncatalog.OutcomeComplete, Generation: 3, Models: sessioncatalog.Surface{
+			Present: true, Supported: true, Choices: []sessioncatalog.Choice{{ID: "old-provider-model", Name: "Old model"}},
+		}},
+	}
 	oldSnapshot := SessionModelsSnapshot{
 		CurrentModelID:            "old-provider-model",
 		CurrentModeID:             "old-provider-mode",
@@ -202,6 +210,9 @@ func TestManagerStartReplacesOldExecutionProjectionWithoutChangingSavedSettings(
 		SettingsSourceGeneration:  12,
 		CurrentModelGeneration:    4,
 		CurrentModeGeneration:     7,
+		Models:                    []streams.SessionModelInfo{{ModelID: "old-provider-model", Name: "Old model"}},
+		ConfigOptionsSettled:      true,
+		CatalogDiscovery:          oldProvider,
 	}
 	require.NoError(t, repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyACPModelState, oldSnapshot))
 	require.NoError(t, repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeySessionMode, "saved-mode"))
@@ -247,10 +258,25 @@ func TestManagerStartReplacesOldExecutionProjectionWithoutChangingSavedSettings(
 	require.Empty(t, newSnapshot.SettingsPolicy)
 	require.Zero(t, newSnapshot.CurrentModelGeneration)
 	require.Zero(t, newSnapshot.CurrentModeGeneration)
+	require.Empty(t, newSnapshot.Models)
+	require.False(t, newSnapshot.ConfigOptionsSettled)
+	require.Equal(t, oldProvider, newSnapshot.CatalogDiscovery,
+		"adoption keeps the provider record with its revision and old owner/profile provenance")
 	assertSavedSettingsUnchanged(t, repo, sessionID, savedRuntimeConfig, savedRuntimeOverrides)
 	running, err := repo.GetExecutorRunningBySessionID(ctx, sessionID)
 	require.NoError(t, err)
 	require.Equal(t, "native-session-token", running.ResumeToken)
+
+	running.AgentExecutionID = executionID
+	require.NoError(t, repo.UpsertExecutorRunning(ctx, running))
+	next, err := repo.PersistSessionCatalogAvailability(ctx, sessionID,
+		sessioncatalog.Owner{ExecutionID: executionID, SourceGeneration: newSnapshot.SettingsSourceGeneration},
+		sessioncatalog.Discovery{Outcome: sessioncatalog.OutcomeUnsupported, Generation: 1})
+	require.NoError(t, err)
+	require.NotNil(t, next)
+	require.Equal(t, uint64(5), next.Revision, "the adopting owner's record continues the provider revision")
+	require.Equal(t, executionID, next.Owner.ExecutionID)
+	require.Equal(t, recoveryTestAgentProfileID, next.ProfileID)
 }
 
 func TestIndependentStartupResetsRecoveredReportProjectionToStrict(t *testing.T) {
@@ -323,7 +349,7 @@ func readSettingsSnapshot(t *testing.T, repo *tasksqlite.Repository, sessionID s
 
 type failingSettingsSnapshotWriter struct{ err error }
 
-func (w failingSettingsSnapshotWriter) SetSessionMetadataKey(context.Context, string, string, interface{}) error {
+func (w failingSettingsSnapshotWriter) SetSessionModelStateKeepingProviderCatalog(context.Context, string, any) error {
 	return w.err
 }
 

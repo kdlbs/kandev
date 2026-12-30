@@ -7,6 +7,7 @@ import {
   MobileConfirmationHost,
   MobileConfirmationHostBody,
 } from "@/components/confirmation/mobile-confirmation-host";
+import type { MobileConfirmationHostState } from "@/components/confirmation/mobile-confirmation-host";
 import {
   Drawer,
   DrawerContent,
@@ -33,6 +34,7 @@ type MobilePickerSheetProps = {
   headerAction?: ReactNode;
   /** Replace the picker content with a confirmation step in this same drawer. */
   confirmationHost?: boolean;
+  confirmationState?: MobileConfirmationHostState;
   onCloseAutoFocus?: (event: Event) => void;
   onPointerDownOutside?: ComponentProps<typeof DrawerContent>["onPointerDownOutside"];
   onFocusOutside?: ComponentProps<typeof DrawerContent>["onFocusOutside"];
@@ -86,6 +88,7 @@ export function MobilePickerSheet({
   triggerPortalTarget,
   headerAction,
   confirmationHost = false,
+  confirmationState,
   onCloseAutoFocus,
   onPointerDownOutside,
   onFocusOutside,
@@ -133,40 +136,27 @@ export function MobilePickerSheet({
       )}
     </>
   );
-  if (confirmationHost)
-    return (
-      <MobileConfirmationHost open={open} surface="drawer">
-        {({ contentProps }) => {
-          return (
-            <Drawer open={open} onOpenChange={onOpenChange}>
-              {triggerContent}
-              <DrawerContent
-                {...contentProps}
-                className={compactShortClass(compactShort, SHORT_SHEET_DRAWER_CLASS)}
-                onCloseAutoFocus={onCloseAutoFocus}
-                onPointerDownOutside={onPointerDownOutside}
-                onFocusOutside={onFocusOutside}
-                onEscapeKeyDown={hostedEscapeHandler(contentProps.onEscapeKeyDown, onEscapeKeyDown)}
-              >
-                <MobileConfirmationHostBody>{content}</MobileConfirmationHostBody>
-              </DrawerContent>
-            </Drawer>
-          );
-        }}
-      </MobileConfirmationHost>
-    );
-  return (
+
+  const renderDrawer = (host?: MobileConfirmationHostState) => (
     <Drawer open={open} onOpenChange={onOpenChange}>
       {triggerContent}
       <DrawerContent
+        {...host?.contentProps}
         className={compactShortClass(compactShort, SHORT_SHEET_DRAWER_CLASS)}
         onCloseAutoFocus={onCloseAutoFocus}
         onPointerDownOutside={onPointerDownOutside}
         onFocusOutside={onFocusOutside}
-        onEscapeKeyDown={onEscapeKeyDown}
+        onEscapeKeyDown={hostedEscapeHandler(host?.contentProps.onEscapeKeyDown, onEscapeKeyDown)}
       >
-        {content}
+        {host ? <MobileConfirmationHostBody>{content}</MobileConfirmationHostBody> : content}
       </DrawerContent>
     </Drawer>
+  );
+
+  if (confirmationState || !confirmationHost) return renderDrawer(confirmationState);
+  return (
+    <MobileConfirmationHost open={open} surface="drawer">
+      {renderDrawer}
+    </MobileConfirmationHost>
   );
 }

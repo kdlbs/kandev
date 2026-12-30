@@ -202,7 +202,7 @@ func (s *Service) LookupTaskTransferReceipt(
 // produced by a failed access lookup is audited as a non-barrier conflict so the
 // same key stays retryable.
 func taskTransferBoundaryAuditResult(command models.TaskTransferCommand, err error) string {
-	if command.DurableRejection && errors.Is(err, errAccessLookupFailed) {
+	if command.DurableRejection && errors.Is(err, ErrAccessLookupUnavailable) {
 		return models.TaskTransferAuditConflict
 	}
 	if !command.DurableRejection || IsForbidden(err) || errors.Is(err, repoerrors.ErrTaskNotFound) ||

@@ -24,6 +24,7 @@ const ACCEPTANCE_CRITERIA = Object.freeze([
 const VALIDATION_COMMANDS = Object.freeze([
   "node --test scripts/update-agent-runtime-pins.test.mjs",
   "(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/agents ./internal/agent/managedruntime ./internal/agent/runtime/lifecycle ./internal/agent/hostutility ./internal/agent/settings/controller ./internal/agent/settings/handlers)",
+  "(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process -run '^TestSessionCatalogTaskDiscovery(QualifiesReviewedDefaultCodex|CapabilityTable)$')",
 ]);
 
 function assertSamePackageSet(before, after) {
@@ -130,10 +131,11 @@ ${validationList()}
 
 ## Results
 
-The managed runtime pin updater and the six-package Go validation completed
-before this record was generated. The workflow does not install, activate, or
-merge a runtime. Package, argument, Copilot plugin, and documentation coverage
-contracts remain in their owning tests.
+The managed runtime pin updater tests, the six-package Go validation and the
+Codex session-catalog qualification check completed before this record was
+generated. The workflow does not install, activate, or merge a runtime.
+Package, argument, Copilot plugin, and documentation coverage contracts remain
+in their owning tests.
 `;
 }
 
