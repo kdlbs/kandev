@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"SQLite upgrades can reuse a verified snapshot made up to 24 hours earlier, even after new work is written. Restoring it loses all changes since it was created; take a manual backup before a risky upgrade.","category":"warning"}

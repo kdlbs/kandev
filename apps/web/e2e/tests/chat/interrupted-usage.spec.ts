@@ -1,4 +1,4 @@
-import { expect, test } from "../../fixtures/test-base";
+import { expect, test } from "./native-workflow-usage-fixture";
 import { openInterruptedUsageTask, readInterruptedUsageTotals } from "./interrupted-usage-helpers";
 
 test("shows incomplete coverage after a crashed turn and reload", async ({

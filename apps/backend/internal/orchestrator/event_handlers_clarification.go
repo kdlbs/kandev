@@ -67,6 +67,7 @@ func (s *Service) handleClarificationStaleDismissed(ctx context.Context, event *
 		return nil
 	}
 
+	defer s.refreshCommands(ctx, data.SessionID, "input")
 	writeCtx := context.WithoutCancel(ctx)
 	lock, release := s.acquireCancelInFlightGuard(data.SessionID)
 	defer release()
@@ -167,6 +168,7 @@ func (s *Service) handleClarificationAnswered(ctx context.Context, event *bus.Ev
 		return nil
 	}
 
+	defer s.refreshCommands(ctx, data.SessionID, "input")
 	if err := s.resumeDetachedClarification(ctx, data); err != nil {
 		s.logger.Error("failed to resume agent with clarification answer",
 			zap.String("task_id", data.TaskID),
@@ -293,6 +295,7 @@ func (s *Service) handleClarificationPrimaryAnswered(ctx context.Context, event 
 }
 
 func (s *Service) handleClarificationPrimaryAnsweredData(ctx context.Context, data clarificationAnsweredData) error {
+	defer s.refreshCommands(ctx, data.SessionID, "input")
 	if data.SessionID == "" || data.TaskID == "" || data.PendingID == "" {
 		return nil
 	}

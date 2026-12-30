@@ -11,6 +11,9 @@ const (
 	SessionMetaKeyAgentDeliveryRecovery     = "agent_delivery_recovery"
 	SessionMetaKeyRecoveryNoticePending     = "session_recovery_notice_pending"
 	SessionMetaKeyDeliveryPromptTurnBinding = "delivery_prompt_turn_binding"
+	// SessionMetaKeyDeliveryJournalDamage names the delivery stream whose
+	// journal was found damaged, until an explicit Resume has replaced it.
+	SessionMetaKeyDeliveryJournalDamage = "delivery_journal_damage"
 	// SessionMetaKeyRemoteResourceAbsent records the agent execution whose
 	// remote resource absence was positively confirmed by recovery. The value
 	// is the execution ID; a successor execution never inherits the marker.

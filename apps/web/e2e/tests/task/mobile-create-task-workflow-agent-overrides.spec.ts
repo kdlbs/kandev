@@ -10,6 +10,7 @@ import {
   cleanupColdWorkflowMetadataScenario,
   createOverrideTask,
   deleteFixtureTasks,
+  expectPreviewModel,
   hasWorkflowSnapshot,
   recordWorkflowMetadataRequests,
   saveColdWorkflowMetadataSettings,
@@ -188,9 +189,7 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       const plannedTopbarRow = tabletDrawer.getByTestId(
         `workflow-step-disclosure-row-${fixture.implementStep.id}`,
       );
-      await expect(plannedTopbarRow.getByTestId("workflow-move-preview")).toContainText(
-        "mock-slow",
-      );
+      await expectPreviewModel(plannedTopbarRow, "mock-slow", true);
       const topbarMove = plannedTopbarRow.getByTestId(
         `workflow-step-disclosure-move-${fixture.implementStep.id}`,
       );
@@ -208,10 +207,9 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await longPress(testPage, plannedAboveChatButton);
       const plannedAboveChatOptions = testPage.getByTestId("workflow-move-options");
       await expect(plannedAboveChatOptions).toBeVisible();
-      await expect(plannedAboveChatOptions.getByTestId("workflow-move-preview")).toContainText(
-        "mock-slow",
-      );
-      await plannedAboveChatOptions.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expectPreviewModel(plannedAboveChatOptions, "mock-slow", true);
+      await testPage.keyboard.press("Escape");
+      await expect(plannedAboveChatOptions).toBeHidden();
 
       await apiClient.moveTask(runtimeTask.id, fixture.workflow.id, fixture.implementStep.id);
       await waitForWorkflowStep(apiClient, runtimeTask.id, fixture.implementStep.id);
@@ -275,9 +273,7 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       const actualTopbarRow = actualTabletDrawer.getByTestId(
         `workflow-step-disclosure-row-${fixture.prStep.id}`,
       );
-      await expect(actualTopbarRow.getByTestId("workflow-move-preview")).toContainText(
-        "mock-smart",
-      );
+      await expectPreviewModel(actualTopbarRow, "mock-smart", true);
       await tabletTestPage.keyboard.press("Escape");
 
       await testPage.reload();
@@ -289,10 +285,9 @@ test.describe("mobile: task-specific workflow agent overrides", () => {
       await longPress(testPage, actualAboveChatButton);
       const actualAboveChatOptions = testPage.getByTestId("workflow-move-options");
       await expect(actualAboveChatOptions).toBeVisible();
-      await expect(actualAboveChatOptions.getByTestId("workflow-move-preview")).toContainText(
-        "mock-smart",
-      );
-      await actualAboveChatOptions.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expectPreviewModel(actualAboveChatOptions, "mock-smart", true);
+      await testPage.keyboard.press("Escape");
+      await expect(actualAboveChatOptions).toBeHidden();
       await assertNoDocumentHorizontalOverflow(tabletTestPage);
       await assertNoDocumentHorizontalOverflow(testPage);
     } finally {

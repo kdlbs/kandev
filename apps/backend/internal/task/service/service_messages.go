@@ -1421,7 +1421,8 @@ func (s *Service) SetUserMessageDeliveryStatus(
 		currentStatus, _ = message.Metadata[models.MessageMetaKeyDeliveryStatus].(string)
 	}
 	if currentStatus == status ||
-		(currentStatus == models.MessageDeliveryStatusDelivered && status == models.MessageDeliveryStatusBlocked) {
+		(currentStatus == models.MessageDeliveryStatusDelivered &&
+			(status == models.MessageDeliveryStatusBlocked || status == models.MessageDeliveryStatusInterrupted)) {
 		return true, nil
 	}
 	metadata := make(map[string]interface{}, len(message.Metadata)+1)

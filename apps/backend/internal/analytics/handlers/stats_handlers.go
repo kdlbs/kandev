@@ -80,6 +80,8 @@ func (h *StatsHandlers) registerHTTP(router *gin.Engine, tokenUsage bool) {
 	}
 	api.GET("/workspaces/:id/stats/repositories", h.httpGetRepositoryStats)
 	api.GET("/workspaces/:id/stats/git", h.httpGetGitStats)
+	api.GET("/workspaces/:id/stats/workflows", h.httpGetWorkflowUsage)
+	api.GET("/workspaces/:id/stats/workflows/steps/:stepId/tasks", h.httpGetWorkflowUsageTasks)
 }
 
 // taskStatsResponse pairs the workload list with a paging flag.

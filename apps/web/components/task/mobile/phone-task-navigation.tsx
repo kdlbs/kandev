@@ -8,7 +8,7 @@ import { AppNavSheet } from "@/components/navigation/app-nav-sheet";
 import { useAppStore } from "@/components/state-provider";
 import { useConversationUsage } from "@/hooks/domains/session/use-conversation-usage";
 import { useSessionSubscriptionUsage } from "@/hooks/domains/session/use-session-subscription-usage";
-import { ConversationUsageDrawer, hasConversationUsage } from "../chat/conversation-usage-display";
+import { ConversationUsageDrawer } from "../chat/conversation-usage-display";
 import { shareableSessionStateClient } from "../share/share-button";
 import { ShareDialog } from "../share/share-dialog";
 import { PhoneChatSession } from "./phone-chat-session";
@@ -23,8 +23,16 @@ export function PhoneTaskNavigation({
   ...nav
 }: NavigationProps & { taskId?: string | null; sessionId?: string | null }) {
   const chatSession = useContext(PhoneChatSession);
-  if (!taskId || !sessionId || sessionId !== chatSession) return <AppNavSheet {...nav} />;
-  return <ChatNavigation key={sessionId} taskId={taskId} sessionId={sessionId} nav={nav} />;
+  // A task without a session still has workflow usage to show.
+  if (!taskId || (sessionId && sessionId !== chatSession)) return <AppNavSheet {...nav} />;
+  return (
+    <ChatNavigation
+      key={sessionId ?? taskId}
+      taskId={taskId}
+      sessionId={sessionId ?? null}
+      nav={nav}
+    />
+  );
 }
 
 function ChatNavigation({
@@ -33,15 +41,16 @@ function ChatNavigation({
   nav,
 }: {
   taskId: string;
-  sessionId: string;
+  sessionId: string | null;
   nav: NavigationProps;
 }) {
-  const sessionState = useAppStore((state) => state.taskSessions.items[sessionId]?.state);
-  const usage = useConversationUsage(taskId, sessionId);
-  const subscriptionBilling = useSessionSubscriptionUsage(sessionId);
-  const canShare = shareableSessionStateClient(sessionState);
-  const showUsage = hasConversationUsage(usage);
+  const sessionState = useAppStore((state) =>
+    sessionId ? state.taskSessions.items[sessionId]?.state : undefined,
+  );
   const [action, setAction] = useState<Action | null>(null);
+  const usage = useConversationUsage(taskId, sessionId, true, action === "usage");
+  const subscriptionBilling = useSessionSubscriptionUsage(sessionId);
+  const canShare = sessionId !== null && shareableSessionStateClient(sessionState);
   const pending = useRef<Action | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
 
@@ -76,27 +85,23 @@ function ChatNavigation({
         taskActions={(close) => {
           const existing =
             typeof nav.taskActions === "function" ? nav.taskActions(close) : nav.taskActions;
-          if (!showUsage && !canShare) return existing;
           return (
             <>
-              <SessionActions
-                canShare={canShare}
-                showUsage={showUsage}
-                onSelect={(next) => select(next, close)}
-              />
+              <SessionActions canShare={canShare} onSelect={(next) => select(next, close)} />
               {existing}
             </>
           );
         }}
       />
       <ConversationUsageDrawer
+        taskId={taskId}
         open={action === "usage"}
         setOpen={onOpenChange}
         usage={usage}
         subscriptionBilling={subscriptionBilling}
         closeFocus={closeFocus}
       />
-      {canShare && (
+      {canShare && sessionId && (
         <ShareDialog
           open={action === "share"}
           taskId={taskId}
@@ -111,29 +116,25 @@ function ChatNavigation({
 
 function SessionActions({
   canShare,
-  showUsage,
   onSelect,
 }: {
   canShare: boolean;
-  showUsage: boolean;
   onSelect: (action: Action) => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col">
-      {showUsage && (
-        <Button
-          type="button"
-          variant="ghost"
-          className={row}
-          data-testid="conversation-usage-trigger"
-          aria-haspopup="dialog"
-          onClick={() => onSelect("usage")}
-        >
-          <IconChartBar aria-hidden="true" />
-          {t("task:conversationUsage.open")}
-        </Button>
-      )}
+      <Button
+        type="button"
+        variant="ghost"
+        className={row}
+        data-testid="conversation-usage-trigger"
+        aria-haspopup="dialog"
+        onClick={() => onSelect("usage")}
+      >
+        <IconChartBar aria-hidden="true" />
+        {t("task:conversationUsage.open")}
+      </Button>
       {canShare && (
         <Button
           type="button"

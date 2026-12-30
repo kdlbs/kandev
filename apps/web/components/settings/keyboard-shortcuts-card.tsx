@@ -50,6 +50,8 @@ type ShortcutRecorderProps = {
   isDirty?: boolean;
   conflictsWith?: string[];
   touchSized?: boolean;
+  /** The surrounding row already shows the label, so only the controls render. */
+  hideLabel?: boolean;
 };
 
 function useShortcutRecorder(shortcutId: string, onChange: ShortcutRecorderProps["onChange"]) {
@@ -84,7 +86,7 @@ function useShortcutRecorder(shortcutId: string, onChange: ShortcutRecorderProps
         delete newShortcut.modifiers;
       }
 
-      if (shortcutId === "PALETTE_TASK_ACTIONS" && !validActionShortcut(newShortcut)) {
+      if (requiresModifiedActionShortcut(shortcutId) && !validActionShortcut(newShortcut)) {
         setInvalid(true);
         setRecording(false);
         return;
@@ -111,6 +113,10 @@ function useShortcutRecorder(shortcutId: string, onChange: ShortcutRecorderProps
   return { recording, setRecording, invalid, setInvalid };
 }
 
+function requiresModifiedActionShortcut(shortcutId: string): boolean {
+  return shortcutId === "PALETTE_TASK_ACTIONS" || shortcutId === "QUICK_TERMINAL";
+}
+
 export function ShortcutRecorder({
   shortcutId,
   label,
@@ -122,6 +128,7 @@ export function ShortcutRecorder({
   isDirty = false,
   conflictsWith,
   touchSized = false,
+  hideLabel = false,
 }: ShortcutRecorderProps) {
   const statusId = useId();
   const { t } = useTranslation();
@@ -134,18 +141,15 @@ export function ShortcutRecorder({
   const defaultIsUnbound = isUnboundShortcut(defaultShortcut);
 
   return (
-    <div
-      className={
-        touchSized
-          ? "flex flex-col items-stretch gap-2 py-3"
-          : "flex items-center justify-between py-2"
-      }
-    >
+    <div className={recorderLayoutClassName(touchSized, hideLabel)}>
       <div>
-        <ShortcutRecorderLabel label={label} conflictsWith={conflictsWith} />
+        <ShortcutRecorderLabel
+          label={hideLabel ? undefined : label}
+          conflictsWith={conflictsWith}
+        />
         {invalid && (
           <p role="alert" className="text-xs text-destructive">
-            {t("settings:shortcutPaletteInvalid")}
+            {t("settings:shortcutModifiedKeyInvalid")}
           </p>
         )}
       </div>
@@ -184,11 +188,17 @@ export function ShortcutRecorder({
   );
 }
 
+function recorderLayoutClassName(touchSized: boolean, hideLabel: boolean) {
+  if (hideLabel) return "flex min-w-0 items-center justify-end gap-2";
+  if (touchSized) return "flex flex-col items-stretch gap-2 py-3";
+  return "flex items-center justify-between py-2";
+}
+
 function ShortcutRecorderLabel({
   label,
   conflictsWith,
 }: {
-  label: string;
+  label?: string;
   conflictsWith?: string[];
 }) {
   const { t } = useTranslation();

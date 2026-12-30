@@ -286,7 +286,7 @@ function NavigatorTrigger({
       <Button
         type="button"
         variant="outline"
-        className="h-14 min-w-0 cursor-pointer justify-between rounded-xl bg-muted/30 px-3 shadow-sm transition-[background-color,color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.96]"
+        className="[--control-inset:0px] h-14 min-w-0 cursor-pointer justify-between rounded-xl bg-muted/30 px-3 shadow-sm transition-[background-color,color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.96]"
         data-testid="mobile-board-navigator"
         aria-label={ariaLabel}
       >

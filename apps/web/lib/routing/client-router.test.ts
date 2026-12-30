@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearNavigationBlockerForTests, setNavigationBlocker } from "./navigation-guard";
 import {
+  isRestoredTaskSession,
   useParams,
   usePathname,
   useRouter,
@@ -211,6 +212,19 @@ it("keeps a committed conversation activation across same-task URL replaces", ()
   expect(result.current.activation).toBe(committed);
   act(() => result.current.router.push(CONVERSATION_HREF));
   expect(result.current.activation).toBe("");
+});
+
+it("marks a restored task session until another navigation names it", () => {
+  setLocation("/t/t2");
+  vi.stubGlobal("scrollTo", vi.fn());
+  const { result } = renderHook(() => useRouter());
+  const restored = { restoredTaskSession: { taskId: "t1", sessionId: "b" } };
+
+  act(() => result.current.replace(CONVERSATION_HREF, restored));
+  expect(isRestoredTaskSession("t1", "b")).toBe(true);
+  expect(isRestoredTaskSession("t1", "c")).toBe(false);
+  act(() => result.current.push(CONVERSATION_HREF));
+  expect(isRestoredTaskSession("t1", "b")).toBe(false);
 });
 
 it("scopes an explicit view to its task, workspace, and history entry", () => {

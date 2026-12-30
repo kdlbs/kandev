@@ -1708,7 +1708,7 @@ dependencies = [
 
 [[package]]
 name = "kandev-desktop"
-version = "0.111.0"
+version = "0.112.0"
 dependencies = [
  "base64 0.22.1",
  "darling 0.21.3",

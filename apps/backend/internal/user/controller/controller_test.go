@@ -326,9 +326,11 @@ func TestUpdateUserSettingsMapsMarkdownPreview(t *testing.T) {
 	}}
 	controller := NewController(service.NewService(repo, nil, log))
 	want := false
+	width := "wide"
 
 	response, err := controller.UpdateUserSettings(context.Background(), dto.UpdateUserSettingsRequest{
 		MarkdownPreviewByDefault: &want,
+		MarkdownPreviewWidth:     &width,
 	})
 	if err != nil {
 		t.Fatalf("UpdateUserSettings: %v", err)
@@ -336,9 +338,23 @@ func TestUpdateUserSettingsMapsMarkdownPreview(t *testing.T) {
 	if response.Settings.MarkdownPreviewByDefault != want {
 		t.Fatalf("MarkdownPreviewByDefault = %v, want %v", response.Settings.MarkdownPreviewByDefault, want)
 	}
+	var patch dto.UpdateUserSettingsRequest
+	if err := json.Unmarshal([]byte(`{"markdown_preview_width":null}`), &patch); err != nil {
+		t.Fatal(err)
+	}
+	response, err = controller.UpdateUserSettings(t.Context(), patch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Settings.MarkdownPreviewWidth != width {
+		t.Fatal("null patch reset width")
+	}
 	response, err = controller.UpdateUserSettings(context.Background(), dto.UpdateUserSettingsRequest{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if response.Settings.MarkdownPreviewWidth != width {
+		t.Fatalf("width = %q", response.Settings.MarkdownPreviewWidth)
 	}
 	if response.Settings.MarkdownPreviewByDefault {
 		t.Fatal("omitted patch reset explicit false")

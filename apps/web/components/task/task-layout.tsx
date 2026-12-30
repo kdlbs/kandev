@@ -1,6 +1,7 @@
 "use client";
 
 import { TaskGraphPanelRequest } from "@/components/task-graph/task-graph-panel-request";
+import { WorkflowUsagePanelRequest } from "@/components/task/usage/workflow-usage-panel-request";
 import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { ClarificationDraftProvider } from "./chat/clarification-draft-context";
 import dynamic from "@/lib/routing/client-dynamic";
@@ -88,7 +89,13 @@ export const TaskLayout = memo(function TaskLayout(props: TaskLayoutProps) {
             </SessionlessChatContentContext.Provider>
           </ClarificationDraftProvider>
           {props.taskId && (
-            <TaskGraphPanelRequest taskId={props.taskId} usesDockview={usesDesktopWorkbench} />
+            <>
+              <TaskGraphPanelRequest taskId={props.taskId} usesDockview={usesDesktopWorkbench} />
+              <WorkflowUsagePanelRequest
+                taskId={props.taskId}
+                usesDockview={usesDesktopWorkbench}
+              />
+            </>
           )}
           <ResponsiveTaskPicker
             key={pickerWorkspaceId}

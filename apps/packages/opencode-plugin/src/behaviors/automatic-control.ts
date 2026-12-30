@@ -22,6 +22,13 @@ export interface ControlRuntime {
     remove(key: string): Promise<void>;
   };
   session: {
+    hook(
+      name: "experimental.idle",
+      callback: (input: {
+        sessionID: string;
+        background: readonly { kind: string; sessionID: string; shellID?: string }[];
+      }) => void,
+    ): Promise<Registration>;
     hook(name: "model.request", callback: Hook): Promise<Registration>;
     hook(name: "context", callback: (input: ModelContext) => void): Promise<Registration>;
     interrupt(input: { sessionID: string; resume: false }): Promise<{ interrupted: boolean }>;

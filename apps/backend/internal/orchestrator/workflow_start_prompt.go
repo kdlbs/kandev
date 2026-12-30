@@ -419,6 +419,7 @@ func (s *Service) persistWorkflowStartPromptAttempt(
 			attempt.configMode,
 			attempt.queueIdentity,
 			attempt.workflowEntry,
+			"",
 		)
 	} else {
 		_, err = s.persistAutoStartPrompt(

@@ -551,6 +551,9 @@ type Adapter struct {
 	// Guarded by asyncTurnMu and cleared on the same lifecycle as the
 	// asyncTurn maps above (new session, adapter close).
 	turnStartedAt map[string]time.Time
+	// providerSettlementStartedAt preserves the first prompt or session
+	// attachment in this provider process for replacement safety checks.
+	providerSettlementStartedAt map[string]time.Time
 
 	// lifetimeCtx is cancelled by Close. Background work that may outlive
 	// the call site (e.g. the synthetic wakeup prompt goroutine) derives its
@@ -767,6 +770,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		cancelJoinTimeout:                 cfg.PromptCancelJoinTimeout,
 		asyncTurnEpochs:                   make(map[string]uint64),
 		turnStartedAt:                     make(map[string]time.Time),
+		providerSettlementStartedAt:       make(map[string]time.Time),
 		lifetimeCtx:                       ctx,
 		lifetimeCancel:                    cancel,
 		closedCh:                          make(chan struct{}),

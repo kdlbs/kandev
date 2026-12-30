@@ -90,6 +90,16 @@ function buildTranscriptActions(set: StoreSet, get: StoreGet) {
  * `closePluginPanels` which removes every open panel contributed by a plugin.
  */
 function buildSidePanelActions(get: StoreGet) {
+  const addCenteredPanel = (id: "task-graph" | "workflow-usage", opts?: SidePanelOpts) => {
+    const { api, centerGroupId } = get();
+    if (!api) return;
+    addSidePanel(
+      api,
+      centerGroupId,
+      { id, component: id, title: panelTitle(id) },
+      { inCenter: true, ...opts },
+    );
+  };
   return {
     addPlanPanel: (opts?: SidePanelOpts) => {
       const { api, centerGroupId } = get();
@@ -144,41 +154,49 @@ function buildSidePanelActions(get: StoreGet) {
         opts,
       );
     },
-    addTaskGraphPanel: (opts?: SidePanelOpts) => {
-      const { api, centerGroupId } = get();
-      if (!api) return;
-      addSidePanel(
-        api,
-        centerGroupId,
-        { id: "task-graph", component: "task-graph", title: panelTitle("task-graph") },
-        { inCenter: true, ...opts },
-      );
+    addTaskGraphPanel: (opts?: SidePanelOpts) => addCenteredPanel("task-graph", opts),
+    addWorkflowUsagePanel: (opts?: SidePanelOpts) => addCenteredPanel("workflow-usage", opts),
+    addBackgroundWorkPanel: buildBackgroundWorkPanelAction(get),
+  };
+}
+
+function buildBackgroundWorkPanelAction(get: StoreGet) {
+  return (
+    opts?: SidePanelOpts & {
+      sessionId?: string;
+      workId?: string;
+      title?: string;
+      history?: boolean;
     },
-    addBackgroundWorkPanel: (
-      opts?: SidePanelOpts & { sessionId?: string; workId?: string; title?: string },
-    ) => {
-      const { api, centerGroupId } = get();
-      if (!api) return;
-      const sId = opts?.sessionId || "";
-      let id = "background-work";
-      if (opts?.workId) {
-        id = sId ? `background-work:${sId}:${opts.workId}` : `background-work:${opts.workId}`;
-      } else if (sId) {
-        id = `background-work:${sId}`;
-      }
-      const title = opts?.title || panelTitle("background-work");
-      addSidePanel(
-        api,
-        centerGroupId,
-        {
-          id,
-          component: "background-work",
-          title,
-          params: { sessionId: sId, workId: opts?.workId },
-        },
-        opts,
-      );
-    },
+  ) => {
+    const { api, centerGroupId } = get();
+    if (!api) return;
+    const sId = opts?.sessionId || "";
+    const id = ["background-work", sId, opts?.workId].filter(Boolean).join(":");
+    const title = opts?.title || panelTitle("background-work");
+    const existing = api.getPanel(id);
+    const history = opts?.history;
+    const params = {
+      sessionId: sId,
+      workId: opts?.workId,
+      ...(history
+        ? {
+            historyRequest: Number(existing?.params?.historyRequest ?? 0) + 1,
+          }
+        : {}),
+    };
+    if (history && existing) existing.api.updateParameters(params);
+    addSidePanel(
+      api,
+      centerGroupId,
+      {
+        id,
+        component: "background-work",
+        title,
+        params,
+      },
+      opts,
+    );
   };
 }
 

@@ -1187,10 +1187,17 @@ func validateTaskRelativeWorktreeRequest(req CreateRequest) (string, error) {
 		return "", fmt.Errorf("invalid task directory name")
 	}
 	relative := filepath.Clean(filepath.FromSlash(req.WorkspaceRelativePath))
-	if invalidWorkspaceRelativePath(relative) {
+	if invalidWorkspaceRelativePath(relative) || inTaskArtifactsFolder(relative) {
 		return "", fmt.Errorf("invalid workspace relative path")
 	}
 	return relative, nil
+}
+
+// inTaskArtifactsFolder keeps checkouts out of the disposable artifact folder,
+// which task archive and delete remove wholesale.
+func inTaskArtifactsFolder(relative string) bool {
+	first, _, _ := strings.Cut(relative, string(filepath.Separator))
+	return first == storageworkspaces.TaskArtifactsDirName
 }
 
 func invalidWorkspaceRelativePath(relative string) bool {

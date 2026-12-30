@@ -362,3 +362,39 @@ test("a compiled non-shell behavior negotiates and delivers without core shell b
     await bridge.close();
   }
 });
+
+test("terminal delivery rejection withdraws the shell coverage lease", async () => {
+  const bridge = await startFakeBridge({
+    claims: [{ ...claim(), waitVersion: 1 }],
+    eventResponse: (events) => ({
+      accepted: [],
+      rejected: events.map(({ eventId }) => ({ eventId, code: "admission_revoked" })),
+    }),
+  });
+  const events = makeEventSource();
+  let subscriptionSignal;
+  const context = makeContext({
+    bootstrapFile: bridge.bootstrapFile,
+    eventSource: (signal) => {
+      subscriptionSignal = signal;
+      return events.stream(signal);
+    },
+  });
+  const runtime = { session: { hook: async () => ({ dispose: async () => {} }) } };
+  const cleanup = await startCore(context, [new ShellOutcomesBehavior(runtime)]);
+  try {
+    await until(() => bridge.state.configPolls.length > 0);
+    events.push({
+      type: "shell.created",
+      data: {
+        info: { id: "shell-1", metadata: { sessionID: "session-1" }, time: { started: 1000 } },
+      },
+    });
+    events.push({ type: "shell.exited", data: { id: "shell-1", status: "exited", exit: 0 } });
+    await until(() => subscriptionSignal?.aborted);
+    assert.equal(bridge.state.events[0].payload.wait, "exited");
+  } finally {
+    await cleanup();
+    await bridge.close();
+  }
+});

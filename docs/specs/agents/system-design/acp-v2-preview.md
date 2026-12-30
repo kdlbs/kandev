@@ -1,6 +1,6 @@
 ---
 status: current
-updated: 2026-12-26
+updated: 2026-12-28
 system: agents
 requirements:
   - REQ-AGENTS-ACP-V2-001
@@ -39,10 +39,12 @@ entries. Leave old override rows inert under
 Remove the startup setter and flag-only prompt admission checks. Preserve
 the per-launch preference and selected connection version.
 
-The lifecycle manager resolves eligibility before it sends the local standalone
-launch configuration. Offer v2 on every local structured ACP task launch with
-ordinary local credentials. Apply the same
-decision to cold, promoted and restored connections. Remove agent ID, package
+The lifecycle manager resolves eligibility before it sends the
+launch configuration. Offer v2 on every local, SSH and Remote Docker structured ACP task launch with
+ordinary credentials. Antigravity is excluded by agent ID on every executor:
+locally its auth policy already keeps v1, remote launches have no such policy, and
+the v2 adapter does not send its required client identity. Apply the same
+decision to cold, promoted and restored connections. Apart from that exclusion, remove agent ID, package
 version and native binary preference checks from protocol selection. Keep the
 chosen executable, arguments, auth and installation policy unchanged. Never
 force a managed binary just to negotiate v2. Keep provider extensions gated by
@@ -159,7 +161,8 @@ connection, root session and notification cycle. Use the same freshness
 rule for settlement, including after `replay_complete`. Transitions between
 these states keep the same scope. A request may precede its tool row.
 Replay snapshots, background lists, terminal output, child events and
-requests alone cannot establish ownership.
+requests alone cannot establish root ownership. Background subagents have
+their own scopes, described [below](#requests-from-background-subagents).
 
 Opening the scope does not create a prompt or imply activity. A validated
 permission or supported form dispatched to its configured handler **does**
@@ -220,6 +223,45 @@ A timeout alone cannot settle the turn. Ignore stale answers even when IDs
 are reused. Log bounded local cancellation reasons without arguments, answers
 or prompt text. Desktop and phone retain their existing controls.
 
+### Requests from background subagents
+
+A provider keeps background subagents working after the root goes idle, so
+root ownership cannot authorize their requests. Each `subagent` entry in the
+`background` list of a live root state opens an interaction scope for that
+child session. The scope is independent of the prompt turn and of the root
+scope. Every live root state resynchronizes the set: a child missing from the
+list, or a state without a list, retires the scope and withdraws its pending
+requests. This also applies to the attached session while a replacement is
+being set up. Replayed states open none.
+
+The root list names a direct child while it or any descendant works. Resolve a
+nested session through its recorded parents to that direct child, and use the
+child's scope. A session with no recorded launch stays unowned. A child with no
+scope, such as a foreground subagent, keeps the prompt-turn routing.
+
+A provider cancel can spare background subagents. An explicit stop therefore
+cancels and blocks the scopes open at that moment, so an automatic approval
+cannot run commands after the stop. A blocked child stays blocked if it leaves
+the list and returns. The next prompt reopens the scopes that are still listed.
+A stop that finds the session idle sends `agent.background.block_requests`,
+which applies the same block without cancelling the agent. Session
+replacement, connection loss and adapter close retire all scopes.
+
+A child permission is marked `background` through the permission event. It
+records no unsolicited activity, because no root idle would settle a turn it
+opened, and it does not defer prompt admission. The marker is also on the
+pending-permission snapshot: admitting a prompt cancels only foreground
+requests, and queue guards ignore background ones. Cancellation and external
+replacement still count them, because both withdraw them. The orchestrator stores it on
+the open or reserved turn. Without one, it uses the session's current turn,
+which is where pending actions are read, and it never opens a turn. Answering
+it resumes the running session state only when a turn is open or reserved. A
+child form can still create a turn through the clarification path, so it counts
+as activity and the next root idle with a stop reason settles that turn.
+
+Refusals with no live owner or no handler are logged at warning level with a
+bounded reason and no request payload.
+
 ## Background work projection
 
 When `AgentBackgroundWorkEnabled` is on, read the attached root session's live
@@ -253,6 +295,9 @@ observed so the first terminal frame remains a tool-call announcement.
 - A matching terminal exit records its outcome and any exit code after
   foreground idle or delisting. Reuse the terminal's bounded retained output
   when publishing the observation.
+- A Claude shell can exit before any list names it. Its exit still settles the
+  launched job under the
+  [exit-before-listing rule](claude-background-shell-terminal-evidence.md#exit-before-listing-0022-and-0106).
 
 ### Turn-boundary baseline
 

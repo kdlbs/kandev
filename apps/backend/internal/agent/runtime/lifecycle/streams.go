@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/constants"
+
 	"go.uber.org/zap"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -243,25 +245,52 @@ func (sm *StreamManager) ConnectAllAndWait(ctx context.Context, execution *Agent
 		ctx = context.Background()
 	}
 	if client, releaseClient := execution.AcquireAgentCtlClient(); client != nil {
+		err := ctx.Err()
 		connected := client.HasAgentStream()
 		releaseClient()
+		if err != nil {
+			return err
+		}
 		if connected {
-			return nil
+			sm.ConnectWorkspaceStream(execution, nil)
+			return execution.deliveryStreamFailureSnapshot()
 		}
 	} else {
 		return errors.New("agentctl client is unavailable")
 	}
 
-	ready := make(chan struct{})
-	sm.ConnectAll(execution, ready)
+	startup, cancel := context.WithTimeout(ctx, constants.AgentLaunchTimeout)
+	defer cancel()
+	generation := execution.startupAttemptSnapshot()
+	result := make(chan error, 1)
+	if !sm.start(func() {
+		result <- sm.dialUpdatesStream(execution, nil, updatesStreamDialOptions{
+			startupGeneration: generation, startup: startup,
+		})
+	}) {
+		return errors.New("stream manager stopped before updates stream connected")
+	}
+	sm.ConnectWorkspaceStream(execution, nil)
 	select {
-	case <-ready:
-	case <-ctx.Done():
-		return ctx.Err()
+	case err := <-result:
+		if err != nil && !errors.Is(err, agentctl.ErrUpdatesStreamAlreadyActive) {
+			return err
+		}
+	case <-startup.Done():
+		return fmt.Errorf("wait for agent stream: %w", startup.Err())
 	case <-sm.waitCh:
 		return errors.New("stream manager stopped before updates stream connected")
 	case <-sm.stopCh:
 		return errors.New("stream manager stopped before updates stream connected")
+	}
+	if err := startup.Err(); err != nil {
+		return err
+	}
+	if generation != execution.startupAttemptSnapshot() {
+		return errUpdatesStreamReattachSuperseded
+	}
+	if err := execution.deliveryStreamFailureSnapshot(); err != nil {
+		return err
 	}
 
 	client, releaseClient := execution.AcquireAgentCtlClient()
@@ -423,9 +452,7 @@ func (sm *StreamManager) ReconnectAll(execution *AgentExecution) {
 		}
 		sm.ConnectWorkspaceStream(execution, nil)
 	} else {
-		connectCtx, cancelConnect := context.WithTimeout(context.Background(), 10*time.Second)
-		err = sm.connectAllAndRefreshMCPCatalog(connectCtx, execution)
-		cancelConnect()
+		err = sm.connectAllAndRefreshMCPCatalog(execution.SessionTraceContext(), execution)
 		if err != nil {
 			sm.logger.Warn("failed to reconnect agent streams after recovery",
 				zap.String("instance_id", execution.ID), zap.Error(err))
@@ -500,6 +527,7 @@ type updatesStreamDialOptions struct {
 	// pending dial) and binds it to startupGeneration instead of the current one.
 	reattach          bool
 	startupGeneration uint64
+	startup           context.Context
 }
 
 // errUpdatesStreamReattachSuperseded reports that a newer startup replaced the
@@ -519,20 +547,42 @@ func (sm *StreamManager) dialUpdatesStream(
 	}
 	ctx := sm.streamContext(execution)
 	startupGeneration, attempt := execution.deliveryStreamStartupSnapshot()
-	if opts.reattach && startupGeneration != opts.startupGeneration {
+	if (opts.reattach || opts.startup != nil) && startupGeneration != opts.startupGeneration {
 		return errUpdatesStreamReattachSuperseded
+	}
+	startupLifetime, err := execution.deliveryStartupDialLifetime(startupGeneration)
+	if err != nil {
+		return err
 	}
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	if client == nil {
 		return errors.New("agentctl client is unavailable")
 	}
 	delivery := sm.deliveryRepository()
-	after, cursorErr := sm.updatesStreamReplayCursor(ctx, execution, delivery, client, startupGeneration)
+	preflight := opts.startup
+	if preflight == nil {
+		preflight = ctx
+	}
+	preflight, cancelPreflight := context.WithTimeout(preflight, constants.AgentLaunchTimeout)
+	defer cancelPreflight()
+	stopPreflight := context.AfterFunc(ctx, cancelPreflight)
+	defer stopPreflight()
+	stopSuperseded := context.AfterFunc(startupLifetime, cancelPreflight)
+	defer stopSuperseded()
+	after, cursorErr := sm.updatesStreamReplayCursor(preflight, execution, delivery, client, startupGeneration)
 	if cursorErr != nil {
 		releaseClient()
 		return cursorErr
 	}
 
+	if err := preflight.Err(); err != nil {
+		releaseClient()
+		return err
+	}
+	if execution.startupAttemptSnapshot() != startupGeneration {
+		releaseClient()
+		return errUpdatesStreamReattachSuperseded
+	}
 	// Bind this connection to the startup attempt captured before the replay
 	// RPC. Reconnects and replacement attempts must never complete this gate.
 	processor := newStreamEventProcessor(sm, ctx, execution, client, delivery, startupGeneration, attempt)
@@ -541,10 +591,12 @@ func (sm *StreamManager) dialUpdatesStream(
 	// Processor failure cancels only this connection, including when no later
 	// frame arrives. Disconnect handling reports the original processing error.
 	dialCtx := processor.ctx
-	if opts.reattach {
+	if opts.reattach || opts.startup != nil {
 		dialCtx = agentctl.WithExclusiveUpdatesDial(dialCtx)
 	}
-	err := client.StreamUpdatesFromWithOwner(dialCtx, func(event agentctl.AgentEvent) {
+	dialDeadline, cancelDial := context.WithTimeout(preflight, 10*time.Second)
+	defer cancelDial()
+	err = client.StreamUpdatesFromWithDialContext(dialCtx, dialDeadline, func(event agentctl.AgentEvent) {
 		processor.enqueue(event)
 	}, sm.mcpHandlerFor(execution), func(disconnectErr error) {
 		if attachment != nil {
@@ -610,7 +662,7 @@ func (sm *StreamManager) updatesStreamReplayCursor(
 			zap.Error(err))
 		return 0, err
 	}
-	if execution.DeliveryMode == DurableDeliveryV1 && after > 0 {
+	if ctx.Err() == nil && execution.acceptsStartupAttempt(startupGeneration) && execution.DeliveryMode == DurableDeliveryV1 && after > 0 {
 		sm.scheduleDurableDeliveryAck(execution, client, agentctl.AgentEvent{DeliveryStreamID: streamID, DeliverySequence: after})
 	}
 	return after, nil

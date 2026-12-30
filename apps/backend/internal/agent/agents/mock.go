@@ -222,6 +222,7 @@ func (a *MockAgent) Runtime() *RuntimeConfig {
 		SupportsManagedToolPolicy: true,
 		SessionConfig: SessionConfig{
 			NativeSessionResume: true,
+			LiveSessionLoad:     a.ID() == OpenCodeACPAgentID,
 			CanRecover:          &canRecover,
 			SessionDirTemplate:  "{home}/.mock-agent",
 			SessionDirTarget:    "/root/.mock-agent",

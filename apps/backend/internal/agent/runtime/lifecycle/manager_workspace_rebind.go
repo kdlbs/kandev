@@ -14,9 +14,8 @@ import (
 const agentctlProcessStatusRunning = "running"
 
 var (
-	workspaceRebindReadyTimeout  = 10 * time.Second
-	workspaceRebindReadyPoll     = 500 * time.Millisecond
-	workspaceRebindStreamTimeout = 10 * time.Second
+	workspaceRebindReadyTimeout = 10 * time.Second
+	workspaceRebindReadyPoll    = 500 * time.Millisecond
 )
 
 // RebindWorkspaceForSession moves an idle native host execution to a prepared
@@ -213,9 +212,7 @@ func (m *Manager) restoreReboundACPSession(ctx context.Context, execution *Agent
 	if err := waitForReboundAgentReady(ctx, execution); err != nil {
 		return err
 	}
-	updatesReady := make(chan struct{})
-	m.streamManager.ConnectAll(execution, updatesReady)
-	if err := waitForReboundUpdatesStream(ctx, updatesReady); err != nil {
+	if err := m.streamManager.ConnectAllAndWait(ctx, execution); err != nil {
 		return err
 	}
 	operation := &preparedMCPOperation{}
@@ -341,18 +338,5 @@ func waitForReboundAgentReady(ctx context.Context, execution *AgentExecution) er
 			return fmt.Errorf("wait for restarted agent readiness: %w", lastErr)
 		case <-ticker.C:
 		}
-	}
-}
-
-func waitForReboundUpdatesStream(ctx context.Context, updatesReady <-chan struct{}) error {
-	timer := time.NewTimer(workspaceRebindStreamTimeout)
-	defer timer.Stop()
-	select {
-	case <-updatesReady:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return fmt.Errorf("timeout waiting for agent stream after workspace rebind")
 	}
 }

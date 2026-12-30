@@ -15,6 +15,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/ptyexec"
+	"github.com/kandev/kandev/internal/common/subproc"
 	"go.uber.org/zap"
 )
 
@@ -645,6 +646,7 @@ func (s *Session) respawn() error {
 
 // buildShellEnv creates the environment for the shell process
 func buildShellEnv(workDir string, overrides map[string]string) []string {
+	overrides = subproc.WithoutAutolaunchSessionBus(overrides)
 	env := os.Environ()
 	for key, value := range overrides {
 		env = upsertShellEnv(env, key, value)

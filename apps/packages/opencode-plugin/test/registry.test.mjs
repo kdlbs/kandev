@@ -74,3 +74,21 @@ test("each production behavior declares required lifecycle methods", () => {
     assert.equal(typeof behavior.configure, "function");
   }
 });
+
+test("later stable OpenCode releases negotiate command waits when the idle hook registers", async () => {
+  const runtime = {
+    session: { hook: async () => ({ dispose: async () => {} }) },
+  };
+  for (const [version, supported] of [
+    ["2.6.6", false],
+    ["2.6.7", true],
+    ["2.7.0", true],
+  ]) {
+    const shell = productionBehaviors(version, { runtime }).find(
+      (behavior) => behavior.id === SHELL_OUTCOMES_BEHAVIOR,
+    );
+    await shell.prepare(() => {});
+    assert.equal(shell.commandWait, supported, version);
+    shell.dispose();
+  }
+});

@@ -95,7 +95,8 @@ func (h *ssoUpgradeHarness) checkPreparedRestarts(t *testing.T, cell ssoUpgradeC
 		if h.order == "05" {
 			compare = compareSSOOrder05Snapshots
 		}
-		require.NoError(t, compare(controls[count+1], snapshot, h.control.Revision, h.candidate.Revision, nil))
+		require.NoError(t, compare(ssoSnapshotWithoutLocalBackupReceipt(controls[count+1]),
+			ssoSnapshotWithoutLocalBackupReceipt(snapshot), h.control.Revision, h.candidate.Revision, nil))
 		h.assertOrdinarySSOProfile(t, target, 3, 2)
 		assertSSOOrder05TablesComplete(t, target)
 		h.recordCheckpoint(t, cellReport, label, h.candidate, target, snapshot, nil, true, map[string]string{
@@ -185,8 +186,8 @@ func (h *ssoUpgradeHarness) assertOrdinarySSOUpgradeMatches(
 		addedTables = mergeSSOTableSets(addedTables, tables)
 		addedColumns = columns
 	}
-	require.NoError(t, compareSSOUpgradeSnapshots(expected, current, h.control.Revision, h.candidate.Revision,
-		addedTables, addedColumns, extraFiles))
+	require.NoError(t, compareSSOUpgradeSnapshots(ssoSnapshotWithoutLocalBackupReceipt(expected),
+		ssoSnapshotWithoutLocalBackupReceipt(current), h.control.Revision, h.candidate.Revision, addedTables, addedColumns, extraFiles))
 	require.False(t, ssoSnapshotHasCoverageColumn(current))
 	h.assertOrdinarySSOProfile(t, target, authVersion, grantVersion)
 	if authVersion == 1 {

@@ -75,6 +75,7 @@ func registerE2EResetRoutes(
 	}
 	if os.Getenv("KANDEV_E2E_MOCK") == "true" && lifecycleMgr != nil {
 		api.POST("/agent-runtime/disconnect-session-stream", handleE2EDisconnectSessionAgentStream(lifecycleMgr))
+		api.POST("/agent-runtime/command-wait/:session/:job/:phase", handleCommandWaitFixture(repo, eventBus))
 	}
 	api.DELETE("/reset/:workspaceId", handleE2EReset(repo, taskSvc, automationSvc, githubSvc, gitlabSvc, coordinatorSvc, promptSyncSvc, retentionWorker, appCtx, log))
 	if githubSvc != nil {

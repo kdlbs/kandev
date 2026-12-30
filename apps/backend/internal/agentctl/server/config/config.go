@@ -33,6 +33,7 @@ import (
 	"github.com/kandev/kandev/internal/common/mcpurl"
 	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/gitconfigenv"
 	"github.com/kandev/kandev/internal/githubauth"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
@@ -528,6 +529,8 @@ type InstanceConfig struct {
 	// DeliveryStreamID is the generation-scoped durable event stream identity.
 	// It remains stable when agentctl is replaced within the same generation.
 	DeliveryStreamID string
+	// DeliveryJournalSetAsideID authorizes replacing a damaged journal.
+	DeliveryJournalSetAsideID string
 
 	// DeliveryIncarnationID identifies the owning Kandev session incarnation.
 	DeliveryIncarnationID string
@@ -975,6 +978,9 @@ func applyOverrides(cfg *InstanceConfig, overrides *InstanceOverrides) {
 		value := *overrides.DurableJournalInitialize
 		cfg.DurableJournalInitialize = &value
 	}
+	if overrides.DeliveryJournalSetAsideID != "" {
+		cfg.DeliveryJournalSetAsideID = overrides.DeliveryJournalSetAsideID
+	}
 	if overrides.DeliveryStreamID != "" {
 		cfg.DeliveryStreamID = overrides.DeliveryStreamID
 	}
@@ -1054,6 +1060,7 @@ type InstanceOverrides struct {
 	TaskWorkspaceRoot            string
 	DurableJournalPath           string
 	DurableJournalInitialize     *bool
+	DeliveryJournalSetAsideID    string
 	DeliveryStreamID             string
 	DeliveryIncarnationID        string
 	DeliveryHarnessGeneration    uint64
@@ -1174,6 +1181,7 @@ func destinationEnvMap() map[string]string {
 }
 
 func collectAgentEnvWithPolicy(additional map[string]string, instance bool, policy InstanceAgentEnvPolicy) ([]string, error) {
+	additional = subproc.WithoutAutolaunchSessionBus(additional)
 	envMap := destinationEnvMap()
 
 	if instance {

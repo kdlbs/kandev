@@ -302,13 +302,19 @@ function useSidebarTaskSelection(params: {
     (taskId: string) => {
       const state = store.getState();
       const task = findSidebarTask(state, taskId, pageTasks);
+      const pendingAction = effectiveTaskPendingAction(task);
       const onTaskRoute =
         !!pathname && (pathname.startsWith("/t/") || pathname.startsWith("/office/tasks/"));
-      if (!onTaskRoute && !task?.isArchived && !effectiveTaskPendingAction(task)) {
+      if (!onTaskRoute && !task?.isArchived && !pendingAction) {
         setActiveTask(taskId);
         router.push(linkToTask(taskId));
         return;
       }
+      // A pending action asks for its session; otherwise the sidebar restores one.
+      const navigationOptions = (selectedTaskId: string, sessionId?: string) =>
+        sessionId && !pendingAction
+          ? { restoredTaskSession: { taskId: selectedTaskId, sessionId } }
+          : undefined;
       selectTaskWithLayout({
         taskId,
         task: task ?? undefined,
@@ -320,8 +326,16 @@ function useSidebarTaskSelection(params: {
         setActiveTask,
         setPreparingTaskId,
         navigateToTask: onTaskRoute
-          ? (selectedTaskId, sessionId) => router.replace(linkToTask(selectedTaskId, { sessionId }))
-          : (selectedTaskId, sessionId) => router.push(linkToTask(selectedTaskId, { sessionId })),
+          ? (selectedTaskId, sessionId) =>
+              router.replace(
+                linkToTask(selectedTaskId, { sessionId }),
+                navigationOptions(selectedTaskId, sessionId),
+              )
+          : (selectedTaskId, sessionId) =>
+              router.push(
+                linkToTask(selectedTaskId, { sessionId }),
+                navigationOptions(selectedTaskId, sessionId),
+              ),
         selectionSignal: selectionControllerRef.current?.signal,
       });
     },

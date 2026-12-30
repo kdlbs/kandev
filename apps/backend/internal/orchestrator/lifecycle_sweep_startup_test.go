@@ -287,6 +287,10 @@ func (r *countingFeederPullReconciler) ReconcileFeederPulls(context.Context, str
 	return nil
 }
 
+func (r *countingFeederPullReconciler) AdmitUnblockedTask(context.Context, string) (bool, error) {
+	return true, nil
+}
+
 // TestRecoverTaskLifecycleTokenClearsInertCompletedToken is the regression
 // test for the non-convergence defect: a task carrying only
 // MetaKeyManualMoveLifecycleCompleted (its pending token already cleared)

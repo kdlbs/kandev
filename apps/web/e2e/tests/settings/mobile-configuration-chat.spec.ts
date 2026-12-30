@@ -1,8 +1,10 @@
+import { waitForWebSocketConnected } from "../../helpers/session-store";
 import { test, expect } from "../../fixtures/test-base";
 
 test.describe("Configuration Chat on mobile", () => {
   test("keeps the floating launcher visible and operable while open", async ({ testPage }) => {
     await testPage.goto("/settings/agents");
+    await waitForWebSocketConnected(testPage);
     await testPage.getByRole("button", { name: "Configuration Chat" }).tap();
 
     const popover = testPage.getByTestId("config-chat-popover");
@@ -35,6 +37,7 @@ test.describe("Configuration Chat on mobile", () => {
       default_config_agent_profile_id: seedData.agentProfileId,
     });
     await testPage.goto("/settings/agents");
+    await waitForWebSocketConnected(testPage);
     await testPage.getByRole("button", { name: "Configuration Chat" }).tap();
 
     const popover = testPage.getByTestId("config-chat-popover");

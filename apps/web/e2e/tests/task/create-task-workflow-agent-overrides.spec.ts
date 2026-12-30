@@ -9,6 +9,7 @@ import {
   cleanupColdWorkflowMetadataScenario,
   createOverrideTask,
   deleteFixtureTasks,
+  expectPreviewModel,
   hasWorkflowSnapshot,
   previewWorkflowMove,
   recordWorkflowMetadataRequests,
@@ -195,9 +196,7 @@ test.describe("task-specific workflow agent overrides", () => {
       await plannedTopbarStep.hover();
       const plannedTopbarPopover = testPage.getByTestId("workflow-step-popover");
       await expect(plannedTopbarPopover).toBeVisible();
-      await expect(plannedTopbarPopover.getByTestId("workflow-move-preview")).toContainText(
-        "mock-slow",
-      );
+      await expectPreviewModel(plannedTopbarPopover, "mock-slow");
       await testPage.mouse.move(0, 0);
 
       const plannedAboveChatButton = sessionPage.activeChat().getByTestId("proceed-next-step");
@@ -205,9 +204,7 @@ test.describe("task-specific workflow agent overrides", () => {
       await plannedAboveChatButton.hover();
       const plannedAboveChatOptions = testPage.getByTestId("proceed-next-step-options");
       await expect(plannedAboveChatOptions).toBeVisible();
-      await expect(plannedAboveChatOptions.getByTestId("workflow-move-preview")).toContainText(
-        "mock-slow",
-      );
+      await expectPreviewModel(plannedAboveChatOptions, "mock-slow");
       await testPage.mouse.move(0, 0);
       await plannedAboveChatButton.click();
       await waitForWorkflowStep(apiClient, runtimeTask.id, fixture.implementStep.id);
@@ -236,9 +233,7 @@ test.describe("task-specific workflow agent overrides", () => {
       await actualTopbarStep.hover();
       const actualTopbarPopover = testPage.getByTestId("workflow-step-popover");
       await expect(actualTopbarPopover).toBeVisible();
-      await expect(actualTopbarPopover.getByTestId("workflow-move-preview")).toContainText(
-        "mock-slow",
-      );
+      await expectPreviewModel(actualTopbarPopover, "mock-slow");
       await testPage.mouse.move(0, 0);
 
       const actualAboveChatButton = sessionPage.activeChat().getByTestId("proceed-next-step");
@@ -246,9 +241,7 @@ test.describe("task-specific workflow agent overrides", () => {
       await actualAboveChatButton.hover();
       const actualAboveChatOptions = testPage.getByTestId("proceed-next-step-options");
       await expect(actualAboveChatOptions).toBeVisible();
-      await expect(actualAboveChatOptions.getByTestId("workflow-move-preview")).toContainText(
-        "mock-slow",
-      );
+      await expectPreviewModel(actualAboveChatOptions, "mock-slow");
       await testPage.mouse.move(0, 0);
 
       const planned = await previewWorkflowMove(

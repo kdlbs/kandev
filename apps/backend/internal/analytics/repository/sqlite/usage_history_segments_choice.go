@@ -15,6 +15,9 @@ type usageSegmentChoice struct {
 	Ready              bool
 	TokenQuality       usageSegmentMetricQuality
 	CostQuality        usageSegmentMetricQuality
+	// Rival is true when more than one collector describes the window.
+	Rival     bool
+	Collector string
 }
 
 func (r *Repository) usageSegmentChoiceTx(ctx context.Context, tx *sqlx.Tx, scope, work string) (usageSegmentChoice, error) {

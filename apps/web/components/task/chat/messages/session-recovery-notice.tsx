@@ -3,7 +3,15 @@
 import { IconInfoCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-export function SessionRecoveryNotice() {
+type Props = {
+  messageKey?:
+    | "task:sessionRestoredAfterInterruption"
+    | "task:sessionRestoredDeliveryRecordReplaced";
+};
+
+export function SessionRecoveryNotice({
+  messageKey = "task:sessionRestoredAfterInterruption",
+}: Props) {
   const { t } = useTranslation();
   return (
     <div
@@ -13,7 +21,7 @@ export function SessionRecoveryNotice() {
       aria-live="polite"
     >
       <IconInfoCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-      <p className="min-w-0">{t("task:sessionRestoredAfterInterruption")}</p>
+      <p className="min-w-0">{t(messageKey)}</p>
     </div>
   );
 }

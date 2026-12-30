@@ -55,6 +55,7 @@ export const KNOWN_PANEL_IDS = new Set([
   "environment",
   "background-work",
   "task-graph",
+  "workflow-usage",
   DEV_SERVER_PANEL_ID,
 ]);
 
@@ -157,6 +158,11 @@ export const PANEL_REGISTRY: Record<string, Omit<LayoutPanel, "id"> & { titleKey
     titleKey: "task:panelBackgroundWork",
   },
   "task-graph": { component: "task-graph", title: "Task graph", titleKey: "task:panelTaskGraph" },
+  "workflow-usage": {
+    component: "workflow-usage",
+    title: "Workflow usage",
+    titleKey: "task:panelWorkflowUsage",
+  },
 };
 
 /**

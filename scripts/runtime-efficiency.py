@@ -9,6 +9,8 @@ import statistics
 import subprocess
 import tempfile
 
+import task_artifacts
+
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = "tests/task/runtime-efficiency.spec.ts"
 
@@ -108,7 +110,7 @@ if __name__ == "__main__":
     options = parser.parse_args()
     if options.pairs < 1 or min(options.tasks) < 1:
         parser.error("pairs and task counts must be positive")
-    cache = Path.home() / ".cache/kdev-control/runs"
+    cache = task_artifacts.runs_root()
     cache.mkdir(parents=True, exist_ok=True)
     destination = Path(tempfile.mkdtemp(prefix="runtime-efficiency-", dir=cache))
     print("Samples", destination, flush=True)

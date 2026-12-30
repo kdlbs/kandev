@@ -18,7 +18,9 @@ type deliveryStreamFailure struct {
 }
 
 func (e *AgentExecution) recordDeliveryStreamFailure(generation uint64, err error) {
-	if e.startupAttemptSnapshot() == generation {
+	e.startupLifecycleMu.Lock()
+	defer e.startupLifecycleMu.Unlock()
+	if e.startupAttemptGeneration == generation {
 		e.deliveryStreamConnectError.Store(&deliveryStreamFailure{generation: generation, err: err})
 	}
 }
@@ -30,12 +32,32 @@ func (e *AgentExecution) deliveryStreamFailureSnapshot() error {
 	return nil
 }
 
+func (e *AgentExecution) invalidateDeliveryStartupDialLocked() {
+	if e.cancelDeliveryStartupDial != nil {
+		e.cancelDeliveryStartupDial()
+		e.cancelDeliveryStartupDial = nil
+		e.deliveryStartupDialContext = nil
+	}
+}
+
+func (e *AgentExecution) deliveryStartupDialLifetime(generation uint64) (context.Context, error) {
+	e.startupLifecycleMu.Lock()
+	defer e.startupLifecycleMu.Unlock()
+	if e.startupAttemptGeneration != generation {
+		return nil, errUpdatesStreamReattachSuperseded
+	}
+	if e.deliveryStartupDialContext == nil {
+		e.deliveryStartupDialContext, e.cancelDeliveryStartupDial = context.WithCancel(context.Background())
+	}
+	return e.deliveryStartupDialContext, nil
+}
+
 func (sm *StreamManager) initialDeliveryReplayCursor(ctx context.Context, execution *AgentExecution, delivery AgentDeliveryRepository, client *agentctl.Client, streamID string) (uint64, error) {
 	after, err := sm.deliveryReplayCursor(ctx, delivery, streamID)
 	if err != nil || delivery == nil || execution.DeliveryIncarnationID == "" || execution.DeliveryHarnessGeneration == 0 {
 		return after, err
 	}
-	status, err := client.GetDeliveryStatus(ctx, streamID)
+	status, err := client.GetDeliveryCursorStatus(ctx, streamID)
 	if err != nil {
 		if canUseLegacyEmptyDelivery(ctx, execution, delivery, streamID, err) {
 			return after, nil

@@ -8,6 +8,16 @@ import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { verifyNativeResumeClearsRecoveryNotice } from "../../helpers/native-resume-notice";
 
+import { verifyStartupRecoveryBar } from "../../helpers/startup-recovery-bar";
+
+test("keeps the draft and blocks sending throughout the startup recovery states", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  await verifyStartupRecoveryBar(testPage, apiClient, seedData);
+});
+
 test("native resume clears the uncertain notice after reload and accepts another prompt", async ({
   testPage,
   apiClient,

@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Workflow steps with a WIP limit now skip tasks that still wait for a dependency and take the next task that can start. A waiting task is admitted when its last dependency resolves."}

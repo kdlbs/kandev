@@ -133,6 +133,7 @@ func (r *Repository) ListWorkflowTransitionGroups(ctx context.Context, workspace
 type stepTransitionTx interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 // readTaskStepInTx reads the task's current (workflow_id, workflow_step_id)
@@ -240,8 +241,12 @@ func (r *Repository) recordStepTransition(ctx context.Context, tx stepTransition
 	attribution := steptelemetry.FromContext(ctx)
 	insertSQL := `
 		INSERT INTO task_step_transitions
-			(task_id, session_id, from_workflow_id, from_workflow_step_id, to_workflow_id, to_workflow_step_id, trigger, actor_kind, actor_id, causing_run_id, contract_version, occurred_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			(task_id, session_id, from_workflow_id, from_workflow_step_id, to_workflow_id, to_workflow_step_id, trigger, actor_kind, actor_id, causing_run_id, contract_version, occurred_at,
+			 to_workspace_id, to_workflow_name, to_workflow_step_name)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			(SELECT workspace_id FROM workflows WHERE id = ?),
+			(SELECT name FROM workflows WHERE id = ?),
+			(SELECT name FROM workflow_steps WHERE id = ? AND workflow_id = ?))
 	`
 	args := []any{
 		in.taskID,
@@ -256,6 +261,7 @@ func (r *Repository) recordStepTransition(ctx context.Context, tx stepTransition
 		nullableString(attribution.CausingRunID),
 		steptelemetry.ContractVersion,
 		occurredAt,
+		in.toWorkflowID, in.toWorkflowID, in.toWorkflowStepID, in.toWorkflowID,
 	}
 
 	if dialect.IsPostgres(r.db.DriverName()) {
@@ -273,6 +279,14 @@ func (r *Repository) recordStepTransition(ctx context.Context, tx stepTransition
 		}
 	}
 
+	if attribution.Trigger == steptelemetry.TriggerEngineTransition && attribution.SessionID != "" {
+		if turn := models.WorkflowCompletionTurnIDFromContext(ctx, in.taskID, attribution.SessionID); turn != "" {
+			if err := r.carryCommandCompletion(ctx, tx, in, id, attribution.SessionID, turn); err != nil {
+				return 0, err
+			}
+		}
+	}
+
 	// Counted at INSERT time, not at commit: a later statement in the same
 	// caller-owned transaction failing after this point (rare — e.g. the
 	// runner sync in UpdateTask) rolls the row back but the counter still
@@ -280,6 +294,9 @@ func (r *Repository) recordStepTransition(ctx context.Context, tx stepTransition
 	// ("is the writer alive"), not a commit-confirmed row-for-row audit
 	// trail; the ledger table itself is that audit trail.
 	steptelemetry.RecordLedgerRow(r.log, attribution.Trigger)
+	if err := r.recaptureWorkflowProfileSnapshotTx(ctx, tx, in.taskID, in.fromWorkflowID, in.toWorkflowID); err != nil {
+		return 0, err
+	}
 	return id, nil
 }
 

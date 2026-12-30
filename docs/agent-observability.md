@@ -13,3 +13,12 @@
 - Backend durable-delivery lag metrics are owned by `apps/backend/internal/task/repository/sqlite/agent_delivery_metrics.go`: `agent_delivery_inbox_lag_events` and `agent_delivery_projection_lag_events`. A negative value means that the metric query is unavailable. Do not interpret it as zero. The same file publishes the SQLite journal-release barrier metrics: `agent_delivery_durability_barrier_total` (closed `success`/`error` keys) and `agent_delivery_durability_barrier_seconds` (fixed buckets through 1 s). The barrier itself lives in `internal/db/durability_barrier.go`; it commits one FULL `kandev_meta` generation per coalesced run and discards the writer connection when a run fails. In-process agentctl replacement metrics are owned by `apps/backend/internal/agent/runtime/agentctl/recovery_coordinator.go`: `agent_runtime_recovery_attempts_total` (closed `automatic`/`manual` keys), `agent_runtime_recovery_outcomes_total` (closed `success`/`start_failed`/`exhausted`/`blocked` keys), `agent_runtime_recovery_duration_seconds` (fixed buckets through 60 seconds), and `agent_runtime_recovery_in_progress`. Recovery IDs and runtime epochs belong in structured logs, never metric keys.
 
 - Retained usage history exposes `usage_source_adoption_total` (`internal/analytics/repository/sqlite/`), labelled by the closed set `adopted`, `no_transcript`, `forked`, `unsafe`, and `transferred`. No task, session, or workspace identifier is a label. The restart-required `features.usageHistory` toggle gates native admission, preservation, the migration worker, the Token Usage route, and the retained usage Host APIs; erasure and task/session completion remain active while it is off.
+
+## Durable delivery acknowledgment stalls
+
+A worker logs `durable delivery acknowledgment stalled` after five minutes
+with pending output and no verified cursor advance. The error includes the
+stream, execution, last acknowledged cursor, pending cursor and failure reason.
+Check the reason and compare the durable and retained watermarks before
+investigating storage, transport or worker ownership. A confirmed advance
+allows one new error if the cursor stalls again.

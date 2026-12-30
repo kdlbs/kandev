@@ -42,19 +42,27 @@ followed by the chip. Allow the prefix to wrap. Never nest anchors.
 
 ### Metadata and geometry
 
-For AC-INTEGRATIONS-CHAT-PR-001.3 and .5, convert the list in chat-pr-cards.tsx
+For AC-INTEGRATIONS-CHAT-PR-001.3, .5 and .6, convert the list in chat-pr-cards.tsx
 to a ChatPrProvider around the visible ChatPrMarkdown subtree. Reuse its distinct
 targets, task and workspace guards, public host checks and chat-pr-card-lookup.ts
 invalidation. Repeated occurrences read one identity through context. Keep
 viewer data outside cached Markdown and avoid per-link subscriptions to the
 entire task list. No new fetches on hover, persistence or association writes.
 
+The browser does not filter lookups by the workspace repository list. The PR
+info endpoint owns access: it enforces the workspace GitHub repository scope
+and the viewer's credential, and a refusal settles as a failed lookup. Run at
+most six lookups at once and queue the rest. Reuse a successful result for one
+minute per viewer scope and workspace, so remounting a message does not repeat
+its requests. Do not reuse failures.
+
 Render a nonwrapping inline-flex chip styled like TaskMentionChip immediately
 from the URL. Reserve the same PRStatusGlyph slot, including its absolute CI
 corner, and tabular number in every state. Keep font, padding, border and
-line metrics constant. Use getPRStatusColor for matched task data. Effective
-merged and closed states take purple and red priority. Otherwise use muted
-for provider-only or unavailable data. Align the number by its cap height
+line metrics constant. Derive the color from the PR state and draft flag alone,
+for task and provider data alike. Green marks an open, non-draft PR, which is ready
+for review. Use muted for drafts and
+unavailable data. Leave the CI corner empty. Align the number by its cap height
 with the center of the glyph. Never insert titles into the line,
 remount on status changes or compensate by scrolling the transcript.
 

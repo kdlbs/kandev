@@ -15,6 +15,16 @@ const (
 	ghSessionBusAssignmentPrefix  = ghSessionBusAddressEnv + "="
 )
 
+// PreventSessionBusAutolaunch gives this process an explicit session bus address.
+// Every child it starts inherits the address, so an agent's own D-Bus clients
+// cannot launch a daemon that outlives them. Call it before starting children.
+func PreventSessionBusAutolaunch() error {
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	return os.Setenv(ghSessionBusAddressEnv, selectGHSessionBusAddress(os.Environ(), ghRuntimeDirectory()))
+}
+
 // prepareGHCommand keeps managed GitHub CLI requests from launching a session bus.
 func prepareGHCommand(cmd *exec.Cmd) {
 	if cmd == nil || runtime.GOOS != "linux" {

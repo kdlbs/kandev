@@ -55,14 +55,16 @@ func TestMigrate_PriorityRebuildPreservesTaskIdentity(t *testing.T) {
 		agent_project_id TEXT REFERENCES agent_projects(id) ON DELETE RESTRICT,
 			labels TEXT DEFAULT '[]',
 			identifier TEXT,
-			assignee_user_id TEXT NOT NULL DEFAULT ''
+			assignee_user_id TEXT NOT NULL DEFAULT '',
+			workflow_profile_snapshot TEXT,
+			workflow_profile_pinning TEXT
 		);
 	`); err != nil {
 		t.Fatalf("seed legacy schema: %v", err)
 	}
 	if _, err := db.Exec(`
-		INSERT INTO tasks (id, workspace_id, title, assignee_user_id, agent_project_id)
-		VALUES ('task-1', 'ws-1', 'assigned task', 'user-42', 'project-1')
+		INSERT INTO tasks (id, workspace_id, title, assignee_user_id, agent_project_id, workflow_profile_snapshot, workflow_profile_pinning)
+		VALUES ('task-1', 'ws-1', 'assigned task', 'user-42', 'project-1', '{"workflow_id":"wf-1"}', 'eligible')
 	`); err != nil {
 		t.Fatalf("seed assigned task: %v", err)
 	}
@@ -84,5 +86,12 @@ func TestMigrate_PriorityRebuildPreservesTaskIdentity(t *testing.T) {
 	}
 	if projectID != "project-1" {
 		t.Fatalf("agent project identity lost by priority rebuild: got %q, want %q", projectID, "project-1")
+	}
+	var snapshot, pinning string
+	if err := db.QueryRow(`SELECT workflow_profile_snapshot, workflow_profile_pinning FROM tasks WHERE id = 'task-1'`).Scan(&snapshot, &pinning); err != nil {
+		t.Fatalf("workflow profile columns missing after priority rebuild: %v", err)
+	}
+	if snapshot != `{"workflow_id":"wf-1"}` || pinning != "eligible" {
+		t.Fatalf("workflow profile pin lost by priority rebuild: snapshot %q, pinning %q", snapshot, pinning)
 	}
 }

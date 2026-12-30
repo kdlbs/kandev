@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"runtime"
 	"sort"
@@ -1049,6 +1048,10 @@ func (s *Service) startCreatedSession(
 	}
 	defer seam2Res.releaseIfNotConsumed()
 
+	if _, err := s.captureWorkflowProfileSnapshot(ctx, taskID, direct); err != nil {
+		return nil, err
+	}
+
 	// Reserve any pending "start it later" intent for the rest of this start.
 	// Taken here rather than just before the launch: everything below persists
 	// session state this start owns, and a gate that claims the intent during
@@ -1087,41 +1090,8 @@ func (s *Service) startCreatedSession(
 		return nil, err
 	}
 
-	// If the workflow step overrode the profile, update the session record in DB
-	// so the frontend tab displays the correct agent (it reads session.agent_profile_id).
-	if effectiveProfileID != session.AgentProfileID {
-		observedState := session.State
-		s.logger.Info("updating session agent profile for workflow step override",
-			zap.String("session_id", sessionID),
-			zap.String("old_profile", session.AgentProfileID),
-			zap.String("new_profile", effectiveProfileID))
-		session.AgentProfileID = effectiveProfileID
-		// Re-resolve the agent profile snapshot so the tab shows the correct agent logo/name.
-		// Set a minimal snapshot first so stale data is never persisted if resolution fails.
-		session.AgentProfileSnapshot = map[string]interface{}{"id": effectiveProfileID}
-		if profileInfo, err := s.agentManager.ResolveAgentProfile(ctx, effectiveProfileID); err != nil {
-			s.logger.Warn("failed to resolve agent profile snapshot for workflow step override",
-				zap.String("session_id", sessionID),
-				zap.String("profile_id", effectiveProfileID),
-				zap.Error(err))
-		} else if profileInfo != nil {
-			session.AgentProfileSnapshot = map[string]interface{}{
-				"id":             profileInfo.ProfileID,
-				"name":           profileInfo.ProfileName,
-				"agent_id":       profileInfo.AgentID,
-				"agent_name":     profileInfo.AgentName,
-				"model":          profileInfo.Model,
-				"mode":           profileInfo.Mode,
-				"config_options": maps.Clone(profileInfo.ConfigOptions),
-			}
-		}
-		if err := s.persistFullTaskSessionIfCurrent(ctx, session, observedState); err != nil {
-			return nil, fmt.Errorf("persist workflow session profile: %w", err)
-		}
-		// Tag as workflow-spawned provenance only after the guarded profile
-		// write succeeds; a concurrent stop owns a rejected session.
-		s.tagSessionAsWorkflowSwitchedForSnapshot(ctx, session)
-		s.promoteSessionIfTaskHasNoPrimary(ctx, taskID, session)
+	if err := s.applyWorkflowProfileToSession(ctx, session, effectiveProfileID); err != nil {
+		return nil, err
 	}
 
 	// Transition task state: CREATED → SCHEDULING → (IN_PROGRESS via executor).
@@ -2143,6 +2113,26 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		return nil, ErrCeilingLaunchDeferred
 	}
 	defer seam1Res.releaseIfNotConsumed()
+
+	pinned, err := s.captureWorkflowProfileSnapshot(ctx, taskID, opts.AdHoc)
+	if err != nil {
+		return nil, err
+	}
+	if pinned && (!opts.ProfileExplicit || agentProfileID == "") {
+		resolved, resolveErr := s.resolveEffectiveAgentProfile(ctx, taskID, workflowStepID, agentProfileID)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		preflightProfileID = resolved
+		if s.profileExecutionResolver != nil {
+			if err := s.profileExecutionResolver.ValidateProfile(ctx, preflightProfileID); err != nil {
+				return nil, err
+			}
+		}
+		if err := s.refreshStartSelection(ctx, taskID, workflowStepID, preflightProfileID, seam1Res.selection); err != nil {
+			return nil, err
+		}
+	}
 
 	// Reserve any pending "start it later" intent for the whole of this start,
 	// taken before the session is prepared rather than just before the launch:
@@ -4095,6 +4085,9 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		defer releaseAdmission()
 		ctx = admittedCtx
 	}
+	if err := s.checkStartupRoundOwnership(ctx, sessionID); err != nil {
+		return nil, err
+	}
 	entryBinding := ceilingEntryBindingFromContext(ctx)
 	s.logger.Debug("resuming task session",
 		zap.String("task_id", taskID),
@@ -4186,12 +4179,15 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	options.AfterRuntimeAdmitted = func(admittedCtx context.Context) {
 		s.abandonOpenTurnsForResume(admittedCtx, sessionID)
 	}
-	execution, err := s.executor.ResumeSessionWithOptions(dispatchCtx, session, true, options)
+	execution, err := s.executor.ResumeSessionWithOptions(executor.WithStartupRecoveryRound(dispatchCtx, startupRoundFromContext(resumeCtx).attempt()), session, true, options)
 	if options.BeforeInitialPromptDispatch == nil || err != nil || execution == nil {
 		releaseCeilingDispatch()
 	}
 	if execution != nil {
 		attempt.setExecutionID(execution.AgentExecutionID)
+	}
+	if round := startupRoundFromContext(resumeCtx); round != nil && err != nil {
+		return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
 	}
 	if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
 		s.cleanupCancelledResumeAttempt(attempt)
@@ -4247,6 +4243,9 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 			if executor.IsSafeResumeInspectionDeferral(err) {
 				return nil, decorateResumeFailure(err)
 			}
+			if executor.RetriesDamagedJournal(resumeCtx, err) {
+				return nil, err
+			}
 			persistBranchRecovery()
 			// Use resumeCtx (WithoutCancel) for the failure-recording writes too —
 			// if the caller's ctx was already cancelled (e.g. WS client navigated
@@ -4265,6 +4264,9 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	if readySession == nil {
 		readySession, err = waitForResume(resumeCtx, sessionID)
 		if err != nil {
+			if round := startupRoundFromContext(resumeCtx); round != nil {
+				return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
+			}
 			if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
 				s.cleanupCancelledResumeAttempt(attempt)
 				return nil, attemptErr
@@ -4307,6 +4309,10 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 			}
 			resumeCtx = withInitialSubmissionTranscriptRecorded(resumeCtx, recordErr == nil && recorded)
 		}
+	}
+
+	if startupRoundFromContext(ctx) == nil {
+		s.supersedeStartupMarker(resumeCtx, taskID, sessionID)
 	}
 
 	s.logger.Debug("task session resumed",
@@ -5545,6 +5551,9 @@ func (s *Service) startAgentOnPreparedWorkspace(
 	if err := s.validateContextCeilingEntry(launchCtx, session.TaskID); err != nil {
 		return err
 	}
+	if err := s.pinPreparedSessionProfile(launchCtx, session); err != nil {
+		return err
+	}
 	var execution *executor.TaskExecution
 	if execution, err = s.launchPreparedSessionWithDynamicFallback(launchCtx, task, sessionID, executor.LaunchOptions{
 		AgentProfileID: session.AgentProfileID,
@@ -5701,6 +5710,7 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 	resp.AgentProfileID = session.AgentProfileID
 	resp.ShutdownPending = s.sessionAdmissions.isShutdownPending(sessionID)
 	resp.AutoResumeAllowed, resp.AutoResumeBlockedReason = s.autoResumeEligibility(ctx, task, session)
+	resp.StartupRecoveryActive = s.startupRecoveryStatus(ctx, session)
 	if task.ArchivedAt != nil {
 		resp.AutoResumeAllowed = false
 		resp.AutoResumeBlockedReason = resumeReasonTaskArchived
@@ -6520,6 +6530,8 @@ func (s *Service) StopSession(ctx context.Context, sessionID string, reason stri
 		return err
 	}
 
+	s.cancelStartupRound(sessionID, "")
+
 	// A direct session stop is a true retry-ending transition. Retire the
 	// in-memory loop and its durable notice before stopping the execution.
 	s.resetTransientRetryWithContext(ctx, sessionID, true)
@@ -6535,6 +6547,7 @@ func (s *Service) StopSession(ctx context.Context, sessionID string, reason stri
 		if errors.Is(err, lifecycle.ErrNoExecutionForSession) {
 			if settled, settleErr := s.settleExecutionLessSessionStop(ctx, sessionID); settled || settleErr != nil {
 				if settled && settleErr == nil {
+					s.refreshCommands(ctx, sessionID, "retire")
 					s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 				}
 				return settleErr
@@ -6542,6 +6555,7 @@ func (s *Service) StopSession(ctx context.Context, sessionID string, reason stri
 		}
 		return err
 	}
+	s.refreshCommands(ctx, sessionID, "retire")
 	s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	s.settleOpenBackgroundWork(ctx, sessionID)
@@ -6556,6 +6570,7 @@ func (s *Service) StopSessionSynchronously(ctx context.Context, sessionID string
 	if s.lspLeases != nil {
 		s.lspLeases.StopLSPLeasesForSession(sessionID)
 	}
+	s.cancelStartupRound(sessionID, "")
 	stoppedExecutionID := ""
 	if s.agentManager != nil {
 		executionID, err := s.agentManager.GetExecutionIDForSession(ctx, sessionID)
@@ -6626,6 +6641,7 @@ func (s *Service) DeleteSessionWithIdentity(
 		return err
 	}
 	defer releaseDeletion()
+	s.cancelStartupRound(sessionID, "")
 	lock, release := s.acquireCancelInFlightGuard(sessionID)
 	defer release()
 	lock.Lock()
@@ -7800,7 +7816,9 @@ type promptTaskOptions struct {
 	cancellationFence       *promptCancellationFence
 	// configModeOverride preserves the launch-time mode for a deferred
 	// workflow prompt whose raw queue content is intentionally empty.
-	configModeOverride *bool
+	configModeOverride         *bool
+	workflowEndpointHold       func(context.Context, string) error
+	workflowEndpointHoldTurnID string
 	// expectedDeliveryGeneration fences an explicitly prepared continuation to
 	// the generation whose native candidate passed admission. A successor that
 	// rotates the session before the durable submission is created must force
@@ -7985,6 +8003,9 @@ func (s *Service) clearLowDiskResumeAfterPromptAcceptance(
 // (clearQueuedDispatchInFlightIfCurrent), which is safe since none of them
 // block on an agent turn.
 func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prompt string, model string, planMode bool, attachments []v1.MessageAttachment, dispatchOnly bool, origin launchOrigin, options promptTaskOptions) (*PromptResult, error) {
+	if err := s.checkStartupRoundOwnership(ctx, sessionID); err != nil {
+		return nil, err
+	}
 	if err := s.checkSessionNotDeleting(sessionID); err != nil {
 		return nil, err
 	}
@@ -8337,6 +8358,7 @@ func (s *Service) runPromptTurn(
 		resumeAttempt,
 	)
 	if bindErr != nil {
+		rollback, bindErr = s.holdPromptForUnattachedEndpoint(promptCtx, sessionID, rollback, options, bindErr)
 		return nil, s.failPromptDispatch(ctx, taskID, sessionID, foregroundDispatch, rollback, options, resumeAttempt, bindErr)
 	}
 	activityExecutionID, _ := s.agentManager.GetExecutionIDForSession(promptCtx, sessionID)
@@ -8905,7 +8927,13 @@ func (s *Service) preparePromptDispatchCallback(
 		s.retireContinuationForHumanDispatch(sessionID)
 	}
 	if err := s.bindPromptTurnID(promptCtx, session, rollback.turnID); err != nil {
-		return nil, nil, err
+		var unattached *lifecycle.WorkflowEndpointUnattachedError
+		if !errors.As(err, &unattached) || options.workflowEndpointHold != nil {
+			return nil, nil, err
+		}
+		if err := s.recordUnattachedWorkflowEndpoint(promptCtx, sessionID, rollback.turnID, unattached.Reason); err != nil {
+			return nil, nil, err
+		}
 	}
 	s.bindFixedProfileAttempt(sessionID, rollback.turnID)
 	s.beginInteractivePromptAttempt(
@@ -8975,12 +9003,15 @@ func (s *Service) preparePromptDispatchAcceptance(
 	interruptionSnapshot := s.captureInterruptedTaskWarning(
 		ctx, taskID, session, acceptedExecutionID, acceptedAttemptID, rollback.turnID,
 	)
-	if options.onAccepted == nil && !interruptionSnapshot.captured &&
+	if !options.userInitiatedPrompt && options.onAccepted == nil && !interruptionSnapshot.captured &&
 		!options.retireInitialSubmissionReplay && options.promptAccepted == nil && heldRevision == "" &&
 		options.resumeStopID == "" {
 		return outcome, acceptedExecutionID
 	}
 	outcome.onAccepted = func(executionID, turnID string) {
+		if options.userInitiatedPrompt {
+			s.refreshCommands(context.WithoutCancel(ctx), sessionID, "manual")
+		}
 		s.clearLowDiskResumeAfterPromptAcceptance(
 			context.WithoutCancel(ctx), sessionID, options.userInitiatedPrompt,
 		)
@@ -11563,6 +11594,9 @@ func (s *Service) drainQueuedMessageForPromptableSessionForIdentity(
 }
 
 func (s *Service) drainQueuedMessageForPromptableSessionLockedForIdentity(ctx context.Context, identity messagequeue.QueueSessionIdentity) (bool, error) {
+	if s.startupRound(identity.SessionID) != nil {
+		return false, nil
+	}
 	if s.builtinApplicationBlocksQueue(ctx, identity.SessionID) {
 		return false, nil
 	}
@@ -12562,6 +12596,7 @@ func (s *Service) CancelAgent(ctx context.Context, sessionID string) (err error)
 	if s.repo == nil {
 		return errors.New("cancel agent: repository is not configured")
 	}
+	s.cancelStartupRound(sessionID, "")
 	var operation *cancelOperation
 	var owner bool
 	var action *cancellationAction
@@ -12595,6 +12630,9 @@ func (s *Service) runExplicitCancellation(requestCtx context.Context, sessionID 
 	operationCtx, cancel := context.WithTimeout(context.WithoutCancel(requestCtx), cancellationOperationTTL)
 	defer cancel()
 	err := s.runExplicitCancellationOwned(operationCtx, sessionID, operation)
+	if err == nil {
+		s.refreshCommands(operationCtx, sessionID, "retire")
+	}
 	finishCtx, cancelFinish := context.WithTimeout(context.WithoutCancel(operationCtx), cancellationOperationTTL)
 	defer cancelFinish()
 	s.finishCancellationWithActions(finishCtx, sessionID, operation, err)
@@ -12628,10 +12666,12 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 	// Cancellation can arrive just after the backend settled the turn, while
 	// the control is still visible. A fully idle target has nothing to
 	// interrupt, so succeed without creating a turn or a status message.
+	// Background subagents can still be running, so the stop must reach them.
 	if s.explicitCancellationTargetIsIdle(ctx, sessionID) {
 		s.logger.Debug("ignoring explicit cancel for idle session",
 			zap.String("session_id", sessionID))
 		executionID, promptGeneration := s.captureCancellationAgentIdentity(ctx, sessionID)
+		s.blockBackgroundRequests(ctx, sessionID)
 		s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 		guard.unlock()
 		s.acknowledgeRetainedPromptFailure(cancellationIdentity{
@@ -12773,7 +12813,7 @@ func (s *Service) sessionHasCancellableWorkBeyondTurn(ctx context.Context, sessi
 		return true
 	}
 	if s.sessionHasLiveClarification(ctx, sessionID) ||
-		s.sessionHasLivePendingPermission(ctx, sessionID) {
+		s.sessionHasAnyPendingPermission(ctx, sessionID) {
 		return true
 	}
 	if _, inFlight := s.steerInFlight.Load(sessionID); inFlight {

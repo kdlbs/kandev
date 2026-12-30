@@ -392,8 +392,15 @@ func (r *Repository) updateHumanTaskState(
 	if err := r.guardTaskCompletionStateTx(ctx, tx, id, previousState, task.State, task.WorkflowID, task.WorkflowStepID); err != nil {
 		return nil, "", false, err
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, id)
+	if err != nil {
+		return nil, "", false, err
+	}
 	task.UpdatedAt = r.nowUTC()
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE tasks SET state = ?, updated_at = ? WHERE id = ?`), task.State, task.UpdatedAt, id); err != nil {
+		return nil, "", false, err
+	}
+	if err := recordClosure(); err != nil {
 		return nil, "", false, err
 	}
 	if err := tx.Commit(); err != nil {

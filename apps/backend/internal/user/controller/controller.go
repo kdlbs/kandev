@@ -138,6 +138,7 @@ func (c *Controller) UpdateUserSettings(ctx context.Context, req dto.UpdateUserS
 		LspAutoInstallLanguages:           req.LspAutoInstallLanguages,
 		LspServerConfigs:                  req.LspServerConfigs,
 		MarkdownPreviewByDefault:          req.MarkdownPreviewByDefault,
+		MarkdownPreviewWidth:              req.MarkdownPreviewWidth,
 		LspStatusLocation:                 req.LspStatusLocation,
 		SavedLayouts:                      req.SavedLayouts,
 		SidebarViews:                      req.SidebarViews,

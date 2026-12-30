@@ -464,6 +464,13 @@ function isClarificationVisible(
   return true;
 }
 
+/** A failed launch of a startup retry round. The retry bar or the recovery card
+ *  reports the round's outcome, so the attempt adds no row of its own. */
+function isFailedStartupRoundBoot(message: Message): boolean {
+  const metadata = message.metadata as Record<string, unknown> | undefined;
+  return metadata?.startup_round_attempt === true && metadata.status === "failed";
+}
+
 export function filterVisibleMessages(
   messages: Message[],
   toolCallIds: Set<string>,
@@ -476,6 +483,7 @@ export function filterVisibleMessages(
     if (isPassthrough && isEmptyTurnNotice(message)) return false;
     if (isDismissedGitPushErrorMessage(message)) return false;
     if (subagentChildIds.has(message.id) || isSetupScriptMessage(message)) return false;
+    if (isFailedStartupRoundBoot(message)) return false;
     if (message.type === "clarification_request") {
       return isClarificationVisible(message, activeClarification);
     }

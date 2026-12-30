@@ -534,6 +534,7 @@ type Service struct {
 	statusSummaries                         repository.TaskStatusSummaryRepository
 	taskActivity                            repository.TaskActivityRepository
 	subagentContexts                        repository.SubagentContextRepository
+	selectedWorkflowUsage                   SelectedUsageReader
 	usage                                   repository.UsageRepository
 	backgroundWork                          repository.BackgroundWorkRepository
 	recoveryOperations                      repository.TaskEnvironmentRecoveryOperationRepository

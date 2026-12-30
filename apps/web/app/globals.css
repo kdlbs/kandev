@@ -73,6 +73,7 @@
 
 :root {
   --app-status-bar-height: 0px;
+  --app-notice-height: 0px;
   --font-geist-sans:
     "Geist", "NerdFontLocalGlyphs", "NerdFontBundledGlyphs", ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", sans-serif;
@@ -223,6 +224,13 @@
 
   [data-settings-dirty="true"] {
     border-color: color-mix(in oklab, var(--success) 65%, var(--border)) !important;
+  }
+
+  /* The shared control face draws its own outline. See `.control-face`. */
+  @media (width < 48rem), (any-pointer: coarse) {
+    .control-face[data-settings-dirty="true"] {
+      border-color: transparent !important;
+    }
   }
 
   [data-settings-dirty="true"]:not(:focus-visible) {
@@ -2499,9 +2507,97 @@ pre.shiki-placeholder code {
   }
 }
 
+/* Shared controls keep a 44px target on touch screens but paint a 32px face.
+   The transparent block borders belong to the control, so taps near the edge
+   still hit it. Borders cannot outline the face, so an inset shadow does, and
+   Tailwind rings are drawn inside the face. Set `--control-inset: 0px` on a
+   control whose whole target must stay painted. */
+@media (width < 48rem), (any-pointer: coarse) {
+  .control-face:where(:not(.fixed, [data-day])) {
+    --control-stroke: transparent;
+    --control-corner: var(--radius);
+    --tw-ring-inset: inset;
+    border-block: var(--control-inset, 0.375rem) solid transparent;
+    border-radius: calc(var(--control-corner) + 1px) /
+      calc(var(--control-corner) + var(--control-inset, 0.375rem));
+    background-clip: padding-box;
+    /* Keep Tailwind's shadow variables in the list, or unlayered rules would
+       replace shadow-* utilities. */
+    box-shadow:
+      inset 0 0 0 1px var(--control-stroke),
+      var(--tw-inset-shadow, 0 0 #0000),
+      var(--tw-inset-ring-shadow, 0 0 #0000),
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      var(--tw-shadow, 0 0 #0000);
+  }
+  .control-face-icon:where(:not(.fixed, [data-day])) {
+    border-inline: var(--control-inset, 0.375rem) solid transparent;
+    border-radius: calc(var(--control-corner) + var(--control-inset, 0.375rem));
+  }
+  .control-face.rounded-full:where(:not(.fixed, [data-day])) {
+    --control-corner: 1rem;
+  }
+  .control-face.rounded-none {
+    border-radius: 0;
+  }
+  .control-face.rounded-l-none {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+  .control-face.rounded-r-none {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+  .control-face.border:where(
+      :not(
+        .fixed,
+        .border-transparent,
+        .border-0,
+        .border-none,
+        [class*="border-primary-foreground"]
+      )
+    ) {
+    --control-stroke: var(--border);
+    border-inline-color: transparent;
+  }
+  /* Drop the shared edge between the halves of a split button. */
+  .control-face.border.border-r-0:where(:not(.fixed, [data-day])) {
+    box-shadow:
+      inset 1px 0 var(--control-stroke),
+      inset 0 1px var(--control-stroke),
+      inset 0 -1px var(--control-stroke),
+      var(--tw-ring-shadow);
+  }
+  .control-face.border.border-input {
+    --control-stroke: var(--input);
+  }
+  .control-face.border:is([class~="border-primary/40"], [class~="border-primary/50"]) {
+    --control-stroke: color-mix(in oklab, var(--primary) 45%, transparent);
+  }
+  .control-face.border:is(.border-destructive, [class~="border-destructive/40"]) {
+    --control-stroke: color-mix(in oklab, var(--destructive) 60%, transparent);
+  }
+  .control-face.border[class~="border-amber-500/40"] {
+    --control-stroke: color-mix(in oklab, var(--color-amber-500) 40%, transparent);
+  }
+  .control-face.border[data-settings-dirty="true"]:not(:focus-visible) {
+    --control-stroke: color-mix(in oklab, var(--success) 65%, var(--border));
+  }
+  .control-face.border:focus-visible,
+  .control-face:has([data-slot="input-group-control"]:focus-visible) {
+    --control-stroke: var(--ring);
+  }
+  .control-face.border[aria-invalid="true"],
+  .control-face:has([data-slot][aria-invalid="true"]) {
+    --control-stroke: var(--destructive);
+  }
+}
+
 /* Transparent insets belong to the button so edge taps hit the same action. */
 @media (width < 48rem) {
   .phone-action {
+    --control-inset: 0.25rem;
     min-height: max(44px, 2.75rem);
     min-width: 44px;
     height: auto;
@@ -2516,11 +2612,11 @@ pre.shiki-placeholder code {
   .phone-action.rounded-full {
     border-radius: 50%;
   }
-  .phone-action[data-variant="outline"] {
+  .phone-action[data-variant="outline"]:not(.control-face) {
     border-inline-color: transparent;
     box-shadow: inset 0 0 0 1px var(--border);
   }
-  .phone-action:focus-visible {
+  .phone-action:not(.control-face):focus-visible {
     outline: 2px solid var(--ring);
   }
 }

@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/kandev/kandev/internal/common/launchwrapper"
+	"github.com/kandev/kandev/internal/common/subproc"
 	"go.uber.org/zap"
 )
 
@@ -75,6 +76,7 @@ func NewTerminalManager(logger *zap.Logger) *TerminalManager {
 // Create starts a command in a new terminal and returns its ID.
 func (m *TerminalManager) Create(command string, args []string, cwd string, env map[string]string, outputByteLimit int) (string, error) {
 	id := fmt.Sprintf("t-%d", m.nextID.Add(1))
+	env = subproc.WithoutAutolaunchSessionBus(env)
 
 	cmd := exec.Command(command, args...)
 	if cwd != "" {

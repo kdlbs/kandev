@@ -13,6 +13,7 @@ import { JiraPageClient } from "@/app/jira/jira-page-client";
 import { LinearPageClient } from "@/app/linear/linear-page-client";
 import { StatsPageClient } from "@/app/stats/stats-page-client";
 import { TokenUsageRoute } from "@/app/stats/token-usage-route";
+import { WorkflowUsagePageClient } from "@/app/stats/workflow-usage-page-client";
 import type { RangeKey } from "@/app/stats/stats-utils";
 import { TasksPageClient } from "@/app/tasks/tasks-page-client";
 import { TasksWorkspaceError } from "@/app/tasks/tasks-workspace-error";
@@ -124,6 +125,7 @@ export type SpaRoute =
   | { kind: "linear" }
   | { kind: "stats"; range?: RangeKey }
   | { kind: "tokenUsage"; range?: RangeKey }
+  | { kind: "workflowStats"; range?: RangeKey }
   | { kind: "runs"; view?: string }
   | { kind: "runDetail"; automationId: string; tab?: string; runId?: string }
   | { kind: "canvas"; canvasId: string }
@@ -481,7 +483,8 @@ function PluginRoute({ path }: { path: string }) {
 }
 
 function routeUsesStatsWorkspace(kind: DataBackedSpaRoute["kind"], usageHistoryEnabled: boolean) {
-  return kind === "stats" || (kind === "tokenUsage" && usageHistoryEnabled);
+  if (kind === "tokenUsage") return usageHistoryEnabled;
+  return kind === "stats" || kind === "workflowStats";
 }
 
 function DataBackedRoute({
@@ -645,6 +648,8 @@ function ExternalDataRoute({
       return (
         <TokenUsageRoute workspaceId={workspaceId} activeRange={route.range} initialError={null} />
       );
+    case "workflowStats":
+      return <WorkflowUsagePageClient workspaceId={workspaceId} activeRange={route.range} />;
     case "runs":
       // The flat feed is demoted to a lens over the list, not deleted: with
       // many automations "what happened overnight" is a real question a

@@ -10,8 +10,11 @@ import (
 // the precedent this mirrors). Counters only, keyed by trigger or by
 // presence, so a process restart never needs to reconstruct a gauge.
 var (
-	stepTransitionsTotal = expvar.NewMap("telemetry_step_transitions_inserted_total")
-	turnStampsTotal      = expvar.NewMap("telemetry_turn_stamps_total")
+	stepTransitionsTotal  = expvar.NewMap("telemetry_step_transitions_inserted_total")
+	turnStampsTotal       = expvar.NewMap("telemetry_turn_stamps_total")
+	usageWithoutStepStamp = expvar.NewMap("telemetry_usage_without_step_stamp_total")
+	stepUsageUnresolved   = expvar.NewInt("telemetry_step_usage_unresolved_visit_total")
+	stepUsageMismatch     = expvar.NewMap("telemetry_step_usage_reconciliation_failed_total")
 )
 
 // metricLabel builds a "k1=v1;k2=v2;..." label string for an expvar map key.

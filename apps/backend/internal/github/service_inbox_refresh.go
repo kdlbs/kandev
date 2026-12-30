@@ -244,6 +244,8 @@ func (s *Service) confirmInboxBatchChecks(
 		ctx, cancel = context.WithDeadline(ctx, deadline.Add(-inboxRefreshApplyReserve))
 		defer cancel()
 	}
+	ctx, cancel := batchedFailureConfirmationContext(ctx)
+	defer cancel()
 	now := s.now()
 	s.pruneBatchedFailureEscalations(now)
 	budget := newBatchedFailureEscalationBudget()
@@ -265,12 +267,9 @@ func (s *Service) confirmInboxBatchChecks(
 		return attempts[keyFor(a)].Compare(attempts[keyFor(b)])
 	})
 	for _, ref := range ordered {
-		if ctx.Err() != nil {
-			budget.remaining = 0
-		}
 		key := prStatusCacheKey(ref.Owner, ref.Repo, ref.Number)
 		status := results[key].status
-		s.confirmBatchedFailureDisplay(batchedFailureRead{
+		s.confirmBatchedFailureDisplay(ctx, batchedFailureRead{
 			key: keyFor(ref), status: status,
 			fetch: func() (*PRStatus, error) {
 				if err := requireGitHubOperationCurrent(ctx); err != nil {

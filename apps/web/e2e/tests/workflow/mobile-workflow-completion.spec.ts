@@ -11,6 +11,10 @@ import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 
+test.afterEach(async ({ testPage }) => {
+  await testPage.unrouteAll({ behavior: "wait" });
+});
+
 test("keeps completion recovery readable and touch-sized on phone", async ({
   testPage,
   apiClient,

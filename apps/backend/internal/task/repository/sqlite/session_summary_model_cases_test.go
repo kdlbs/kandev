@@ -82,6 +82,86 @@ func sessionSummaryModelLabelCases() []sessionSummaryModelLabelCase {
 			},
 			wantID: "model-a", wantName: "model-a",
 		},
+		{
+			name: "model known only from config options keeps its name",
+			metadata: map[string]interface{}{
+				models.SessionMetaKeyACPModelState: map[string]interface{}{
+					"current_model_id": "model-d",
+					"config_options": []interface{}{
+						map[string]interface{}{
+							"id": "model", "category": "model",
+							"options": []interface{}{map[string]interface{}{"value": "model-d", "name": "Model D"}},
+						},
+					},
+				},
+			},
+			wantID: "model-d", wantName: "Model D",
+		},
+		{
+			name: "scalar config entries and options are skipped",
+			metadata: map[string]interface{}{
+				models.SessionMetaKeyACPModelState: map[string]interface{}{
+					"current_model_id": "model-f",
+					"config_options": []interface{}{
+						"legacy",
+						map[string]interface{}{
+							"id": "model", "category": "model",
+							"options": []interface{}{"legacy", map[string]interface{}{"value": "model-f", "name": "Model F"}},
+						},
+					},
+				},
+			},
+			wantID: "model-f", wantName: "Model F",
+		},
+		{
+			name: "scalar config entries without a match fall back to the ID",
+			metadata: map[string]interface{}{
+				models.SessionMetaKeyACPModelState: map[string]interface{}{
+					"current_model_id": "model-g",
+					"config_options":   []interface{}{"legacy", float64(7), nil},
+				},
+			},
+			wantID: "model-g", wantName: "model-g",
+		},
+		{
+			name: "non-array config options are ignored",
+			metadata: map[string]interface{}{
+				models.SessionMetaKeyACPModelState: map[string]interface{}{
+					"current_model_id": "model-h",
+					"config_options": []interface{}{
+						map[string]interface{}{"id": "model", "options": "legacy"},
+					},
+				},
+			},
+			wantID: "model-h", wantName: "model-h",
+		},
+		{
+			name: "scalar catalog entries are skipped",
+			metadata: map[string]interface{}{
+				models.SessionMetaKeyACPModelState: map[string]interface{}{
+					"current_model_id": "model-a",
+					"models":           []interface{}{"legacy", catalog[0]},
+				},
+			},
+			wantID: "model-a", wantName: "Model A",
+		},
+		{
+			name: "catalog name wins over a config option name",
+			metadata: map[string]interface{}{
+				models.SessionMetaKeyACPModelState: map[string]interface{}{
+					"current_model_id": "model-a",
+					"models":           []interface{}{catalog[0]},
+					"config_options": []interface{}{
+						"legacy",
+						map[string]interface{}{
+							"category": "model",
+							"options":  []interface{}{"legacy", map[string]interface{}{"value": "model-a", "name": "Config A"}},
+						},
+					},
+				},
+			},
+			wantID: "model-a", wantName: "Model A",
+		},
 		{name: "empty metadata text has no label", rawMetadata: &empty},
 		{name: "null metadata text has no label", rawMetadata: &null},
 	}

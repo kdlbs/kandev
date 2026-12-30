@@ -31,6 +31,10 @@ func (r *Repository) ArchiveAgentProjectWorkerIfCurrent(
 	if err := r.lockTaskStepForWrite(ctx, tx, id); err != nil {
 		return false, err
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
 	now := time.Now().UTC()
 	query := r.db.Rebind(`
 		UPDATE tasks AS t
@@ -78,6 +82,9 @@ func (r *Repository) ArchiveAgentProjectWorkerIfCurrent(
 	}
 	if rows == 0 {
 		return false, tx.Commit()
+	}
+	if err := recordClosure(); err != nil {
+		return false, err
 	}
 	sessions, err := r.taskQueueSessionsInTx(ctx, tx, id)
 	if err != nil {

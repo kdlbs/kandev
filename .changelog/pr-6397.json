@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "GitHub sync no longer hangs until a restart when a workspace connected with a personal access token updates a pull request's status."}
