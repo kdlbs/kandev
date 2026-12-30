@@ -29,6 +29,14 @@ async function switchWorkspace(page: Page, workspaceId: string, mobile: boolean)
   await expect(page).toHaveURL((url) => url.searchParams.get("workspaceId") === workspaceId);
 }
 
+async function captureHome(page: Page, state: string) {
+  await page.screenshot({
+    path: test.info().outputPath(`home-${state}.png`),
+    animations: "disabled",
+    scale: "css",
+  });
+}
+
 async function expectComposerAboveKeyboard(page: Page) {
   const home = page.getByTestId("workspace-home");
   const editor = home.getByTestId("task-description-input");
@@ -48,6 +56,7 @@ async function expectComposerAboveKeyboard(page: Page) {
       return gap >= 0 && gap <= 24;
     })
     .toBe(true);
+  await captureHome(page, "keyboard");
   await page.evaluate(() => {
     const viewport = window.visualViewport!;
     Reflect.deleteProperty(viewport, "height");
@@ -76,6 +85,7 @@ function registerHomeSend(mobile: boolean) {
       await expectComposerAboveKeyboard(testPage);
     } else {
       await expect(editor).toBeFocused();
+      await captureHome(testPage, "keyboard");
     }
 
     const prompt = "Keep this opening message through retry.";
@@ -109,6 +119,7 @@ function registerHomeSend(mobile: boolean) {
     await expect(editor).toHaveValue(prompt);
     await expect(home.getByTestId("quick-chat-creation-retry")).toBeEnabled();
     expect(starts).toHaveLength(1);
+    await captureHome(testPage, "retry");
     await home.getByTestId("quick-chat-creation-retry").click();
 
     const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
@@ -123,6 +134,7 @@ function registerHomeSend(mobile: boolean) {
       creation_id: starts[0]!.creation_id,
       session_id: starts[0]!.session_id,
     });
+    await captureHome(testPage, "session");
     const sessionId = starts[0]!.session_id;
     await expect
       .poll(async () => {
@@ -166,6 +178,7 @@ function registerHomeRecent(mobile: boolean) {
     await expect(recent).toHaveCount(3);
     await expect(recent.filter({ hasText: "Older chat" })).toHaveCount(0);
     await expect(recent.filter({ hasText: "Other workspace chat" })).toHaveCount(0);
+    await captureHome(testPage, "recent");
     await recent.filter({ hasText: "Recent three" }).click();
     const modal = testPage.getByRole("dialog", { name: "Quick Chat" });
     await expect(
@@ -207,19 +220,23 @@ function registerHomeConnect() {
     const home = testPage.getByTestId("workspace-home");
     await expect(home.getByTestId("workspace-home-agents-loading")).toBeVisible();
     await expect(home.getByTestId("quick-chat-send")).toHaveCount(0);
+    await captureHome(testPage, "loading");
     releaseFirstRead();
     await expect(home.getByRole("heading", { name: "Couldn't load your agents" })).toBeVisible();
+    await captureHome(testPage, "error");
     agentListState = "empty";
     await home.getByRole("button", { name: "Try again" }).click();
     await expect(
       home.getByRole("heading", { name: "Connect an agent to get started" }),
     ).toBeVisible();
     await expect(home.getByTestId("quick-chat-send")).toHaveCount(0);
+    await captureHome(testPage, "connect");
     await home.getByRole("link", { name: "Connect an agent" }).click();
     await expect(testPage).toHaveURL(/\/settings\/agents\/browse/);
     agentListState = "ready";
     await testPage.goBack();
     await expect(home.getByTestId("task-description-input")).toBeVisible();
+    await captureHome(testPage, "ready");
   });
 }
 

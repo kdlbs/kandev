@@ -137,7 +137,7 @@ frontend-tests.yml and e2e-tests.yml. No CI result is assumed.
 - AC-UI-WORKSPACE-APPS-002.2 — `apps/web/lib/settings-discovery/search.test.ts`, case `recover` for the underlying selection or state transition.
 - AC-UI-WORKSPACE-APPS-003.1 — `apps/web/lib/navigation/workspace-apps.test.ts`, case `office` for the underlying selection or state transition.
 - AC-UI-WORKSPACE-APPS-004.1 — `apps/web/components/quick-chat/use-quick-chat-creation.test.tsx`, case `send` for the underlying selection or state transition.
-- AC-UI-WORKSPACE-APPS-004.2 — `apps/web/components/quick-chat/use-quick-chat-creation.test.tsx`, case `connect` for the underlying selection or state transition.
+- AC-UI-WORKSPACE-APPS-004.2 — `apps/web/hooks/domains/settings/agent-list-resource.test.ts`, case `connect` for the underlying selection or state transition.
 ## E2E tests
 
 Relative to apps/web/e2e, run managed host tests with the shared lock in

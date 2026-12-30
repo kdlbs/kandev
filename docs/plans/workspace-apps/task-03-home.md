@@ -59,16 +59,33 @@ Required layout states for desktop and phone include loading, empty workspace, n
 {
   "version": 1,
   "inputs": [
-    "apps/web/components/workspace-home.tsx",
+    "apps/web/components/quick-chat/quick-chat-home-setup.tsx",
+    "apps/web/components/quick-chat/quick-chat-home-target.ts",
     "apps/web/components/quick-chat/quick-chat-modal.tsx",
+    "apps/web/components/quick-chat/quick-chat-provider.tsx",
+    "apps/web/components/quick-chat/quick-chat-setup-layout.tsx",
     "apps/web/components/quick-chat/quick-chat-setup.tsx",
-    "apps/web/components/quick-chat/use-quick-chat-modal.ts",
-    "apps/web/components/quick-chat/use-quick-chat-creation.ts",
+    "apps/web/components/quick-chat/use-quick-chat-agent-selection.ts",
     "apps/web/components/quick-chat/use-quick-chat-creation.test.tsx",
-    "apps/web/lib/navigation/workspace-apps.ts",
-    "apps/web/e2e/tests/settings/workspace-apps-home.spec.ts",
-    "apps/web/e2e/tests/settings/mobile-workspace-apps-home.spec.ts",
+    "apps/web/components/quick-chat/use-quick-chat-creation.ts",
+    "apps/web/components/quick-chat/use-quick-chat-modal.ts",
+    "apps/web/components/quick-chat/use-quick-chat-setup-draft-generation.test.ts",
+    "apps/web/components/quick-chat/use-quick-chat-setup-draft.ts",
+    "apps/web/components/workspace-home-content.tsx",
+    "apps/web/components/workspace-home-recent-chats.tsx",
+    "apps/web/components/workspace-home.tsx",
     "apps/web/e2e/fixtures/test-base.ts",
+    "apps/web/e2e/tests/auth/workspace-apps-kanban-access.spec.ts",
+    "apps/web/e2e/tests/settings/mobile-workspace-apps-home.spec.ts",
+    "apps/web/e2e/tests/settings/workspace-apps-home-journeys.ts",
+    "apps/web/e2e/tests/settings/workspace-apps-home.spec.ts",
+    "apps/web/e2e/tests/settings/workspace-apps-kanban-journeys.ts",
+    "apps/web/hooks/domains/settings/agent-list-resource.test.ts",
+    "apps/web/hooks/domains/settings/agent-list-resource.ts",
+    "apps/web/hooks/domains/settings/use-settings-data.ts",
+    "apps/web/lib/navigation/workspace-apps.ts",
+    "apps/web/src/kanban-route-startup.test.tsx",
+    "apps/web/src/kanban-route.tsx",
     "apps/web/src/locales/en/settings.json",
     "apps/web/src/locales/fr/settings.json",
     "apps/web/src/locales/ja/settings.json",
@@ -89,7 +106,7 @@ Required layout states for desktop and phone include loading, empty workspace, n
       "setup": "all off, two workspaces and selectable profile",
       "action": "switch drafts, send, lose acknowledgement, reconnect and retry",
       "expected": "picker and composer remain usable, draft scoped, exactly one session and opening message",
-      "check": "Run send in both Playwright files below and review rendered states, focus and keyboard access. Compare with components/quick-chat/use-quick-chat-creation.test.tsx case send. Follow S2. Seed four chats and verify three recent entries, correct reopen identity, access to the fourth via history and no cross-workspace leakage.",
+      "check": "Run send in both Playwright files below and review rendered states, focus and keyboard access. Compare with components/quick-chat/use-quick-chat-creation.test.tsx case send. Seed four chats and verify three recent entries, correct reopen identity, access to the fourth via history and no cross-workspace leakage.",
       "surfaces": [
         "desktop/composer",
         "desktop/keyboard",
@@ -114,7 +131,7 @@ Required layout states for desktop and phone include loading, empty workspace, n
       "setup": "no workspace then workspace with no profile",
       "action": "load, fail and retry profile fetch, check restricted viewer, configure agent and return",
       "expected": "no premature send or setup, permitted setup returns to usable chat",
-      "check": "Run connect in both Playwright files below and review rendered states, focus and keyboard access. Compare with components/quick-chat/use-quick-chat-creation.test.tsx case connect.",
+      "check": "Run connect in both Playwright files below and review rendered states, focus and keyboard access. Compare with hooks/domains/settings/agent-list-resource.test.ts case connect.",
       "surfaces": [
         "desktop/no-workspace",
         "desktop/loading",
@@ -144,7 +161,7 @@ worktree. Apply the package checks in [the plan](plan.md#tests).
 ```bash
 set -e
 pnpm --dir apps install --frozen-lockfile
-pnpm --dir apps/web exec vitest run components/quick-chat/use-quick-chat-creation.test.tsx
+pnpm --dir apps/web exec vitest run components/quick-chat/use-quick-chat-creation.test.tsx hooks/domains/settings/agent-list-resource.test.ts components/quick-chat/use-quick-chat-setup-draft-generation.test.ts
 flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/settings/workspace-apps-home.spec.ts
 flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-workspace-apps-home.spec.ts
 git diff --check

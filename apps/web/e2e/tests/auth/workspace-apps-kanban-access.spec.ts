@@ -81,6 +81,7 @@ async function checkViewerPage(
   ).toBeVisible();
   await expect(home.getByRole("link", { name: "Connect an agent" })).toHaveCount(0);
   await expect(home.getByTestId("quick-chat-send")).toHaveCount(0);
+  await report(page, `restricted-${label}`);
   return page;
 }
 
@@ -154,6 +155,14 @@ test("a viewer reads confirmed state on desktop and phone and cannot save apps",
             "/settings/workspaces?new=1",
           );
           await expect(home.getByTestId("quick-chat-send")).toHaveCount(0);
+          await page.screenshot({ path: info.outputPath("no-workspace-phone.png"), scale: "css" });
+          await page.setViewportSize({ width: 1440, height: 900 });
+          await page.reload();
+          await expect(home.getByRole("link", { name: "Create workspace" })).toBeVisible();
+          await page.screenshot({
+            path: info.outputPath("no-workspace-desktop.png"),
+            scale: "css",
+          });
         }
       } finally {
         await reader.close();
