@@ -37,7 +37,7 @@ func TestRefreshWorkspaceRepositoryTracksUpdatedPullRequest(t *testing.T) {
 	for revision := 0; revision < 3; revision++ {
 		runGit(t, seed, "commit", "--allow-empty", "-m", fmt.Sprintf("PR revision %d", revision))
 		runGit(t, seed, "push", "origin", "HEAD:refs/pull/42/head")
-		if err := cloner.refreshWorkspaceRepository(context.Background(), checkout, origin, nil, 42); err != nil {
+		if err := cloner.refreshWorkspaceRepository(context.Background(), checkout, origin, nil, 42, ""); err != nil {
 			t.Fatalf("refresh PR revision %d: %v", revision, err)
 		}
 		want := strings.TrimSpace(runGit(t, seed, "rev-parse", "HEAD"))

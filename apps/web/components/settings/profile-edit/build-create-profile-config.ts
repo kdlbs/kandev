@@ -36,6 +36,7 @@ export type BuildProfileConfigInput = {
   dockerfile: string;
   imageTag: string;
   allowUserNamespaces: boolean;
+  useDevcontainer: boolean;
   primaryNetwork: string;
   primaryGwPriority: string;
   additionalNetworks: AdditionalNetworkRow[];
@@ -119,5 +120,6 @@ function applyDockerCreateConfig(
   if (input.isLocalDocker && input.allowUserNamespaces) {
     config.allow_user_namespaces = "true";
   }
+  if (input.isDocker && input.useDevcontainer) config.devcontainer = "true";
   applyDockerNetworks(config, input);
 }

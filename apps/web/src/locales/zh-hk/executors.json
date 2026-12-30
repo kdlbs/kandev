@@ -712,5 +712,11 @@
   "dockerLogMaxFilesHint": "例如 3。需要設定日誌檔案大小上限。",
   "dockerSizeError": "請輸入大小，例如 {{example}}。",
   "dockerFileCountError": "請輸入不小於 1 的整數。",
-  "dockerStorageInvalid": "請修正容器限制後再儲存。"
+  "dockerStorageInvalid": "請修正容器限制後再儲存。",
+  "devcontainerTitle": "使用儲存庫的開發容器",
+  "devcontainerDescription": "使用儲存庫的 devcontainer.json 構建任務容器，而不是此設定檔的 Docker 鏡像。",
+  "devcontainerNote": "設定從任務的基礎分支讀取。如果包含 Kandev 無法應用的設定，例如特權模式、主機掛載、其他用戶、Docker Compose 或 features，任務將不會啓動。僅適用於新建立的容器。",
+  "devcontainerRebuild": "重新構建鏡像",
+  "devcontainerRebuildHint": "忽略構建快取並拉取更新的基礎鏡像。",
+  "devcontainerRebuildPending": "下一個新容器將構建全新的鏡像。儲存設定檔以應用。"
 }

@@ -712,5 +712,11 @@
   "dockerLogMaxFilesHint": "例: 3。ログファイルの最大サイズが必要です。",
   "dockerSizeError": "{{example}} のようにサイズを入力してください。",
   "dockerFileCountError": "1 以上の整数を入力してください。",
-  "dockerStorageInvalid": "保存するにはコンテナの制限を修正してください。"
+  "dockerStorageInvalid": "保存するにはコンテナの制限を修正してください。",
+  "devcontainerTitle": "リポジトリの開発コンテナを使用",
+  "devcontainerDescription": "このプロファイルの Docker イメージの代わりに、リポジトリの devcontainer.json からタスクコンテナをビルドします。",
+  "devcontainerNote": "設定はタスクのベースブランチから読み取られます。特権モード、ホストのマウント、別のユーザー、Docker Compose、features など、Kandev が適用できない設定があるとタスクは開始されません。新しく作成されるコンテナに適用されます。",
+  "devcontainerRebuild": "イメージを再ビルド",
+  "devcontainerRebuildHint": "ビルドキャッシュを使わず、新しいベースイメージを取得します。",
+  "devcontainerRebuildPending": "次に作成されるコンテナで新しいイメージをビルドします。適用するにはプロファイルを保存してください。"
 }

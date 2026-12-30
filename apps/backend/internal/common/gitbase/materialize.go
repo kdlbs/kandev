@@ -217,6 +217,13 @@ func githubSSHComparisonURL(originURL, providerHost, repositoryPath string) stri
 	return gitSSHUser + "@" + host + ":" + strings.Trim(repositoryPath, "/") + ".git"
 }
 
+// IsRemoteOf reports whether a Git remote URL belongs to a provider repository.
+func IsRemoteOf(remoteURL string, repository models.ComparisonTargetRepository) bool {
+	trim := func(value string) string { return strings.TrimSuffix(strings.TrimSpace(value), ".git") }
+	return repository.RemoteURL != "" && strings.EqualFold(trim(remoteURL), trim(repository.RemoteURL)) ||
+		sameGitHubComparisonRepository(remoteURL, repository.Host, repository.Path)
+}
+
 func sameGitHubComparisonRepository(raw, providerHost, repositoryPath string) bool {
 	if !strings.EqualFold(strings.TrimSpace(providerHost), "github.com") || repositoryPath == "" {
 		return false

@@ -15,7 +15,11 @@ import (
 	"go.uber.org/zap"
 )
 
-const allowUserNamespacesProfileConfigKey = "allow_user_namespaces"
+const (
+	allowUserNamespacesProfileConfigKey = "allow_user_namespaces"
+	devcontainerProfileConfigKey        = "devcontainer"
+	devcontainerRebuildProfileConfigKey = "devcontainer_rebuild"
+)
 
 // Container network placement keys. Spelled out rather than imported from
 // internal/agent/runtime/lifecycle, which this tier must not depend on
@@ -35,6 +39,9 @@ const (
 // powerful).
 var operatorOnlyConfigKeys = []string{
 	allowUserNamespacesProfileConfigKey,
+	// The daemon builds and runs what the repository describes.
+	devcontainerProfileConfigKey,
+	devcontainerRebuildProfileConfigKey,
 	// Network placement decides what a task container can reach: an internal
 	// network denies egress, a macvlan gives it an address on the operator's
 	// physical LAN. An agent that set these on a profile it creates would be

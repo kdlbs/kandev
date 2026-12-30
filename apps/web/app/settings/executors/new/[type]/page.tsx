@@ -43,6 +43,8 @@ import {
   type DockerBuildSuccess,
 } from "@/components/settings/profile-edit/docker-sections";
 import { SpritesApiKeyCard } from "@/components/settings/profile-edit/sprites-api-key-card";
+import { DevcontainerCard } from "@/components/settings/profile-edit/devcontainer-card";
+import { useDevcontainerFormState } from "@/components/settings/profile-edit/use-devcontainer-form-state";
 import { DockerNetworkCard } from "@/components/settings/profile-edit/docker-network-card";
 import { buildProfileConfig } from "@/components/settings/profile-edit/build-create-profile-config";
 import { dockerNetworksInvalidReasonKey } from "@/components/settings/profile-edit/build-docker-network-config";
@@ -175,6 +177,7 @@ function useCreateProfileFormState(executorType: ExecutorType) {
   const [dockerfile, setDockerfile] = useState("");
   const [imageTag, setImageTag] = useState("");
   const [allowUserNamespaces, setAllowUserNamespaces] = useState(false);
+  const devcontainer = useDevcontainerFormState();
   const dockerNetworks = useDockerNetworksFormState(undefined);
   const [builtDockerImage, setBuiltDockerImage] = useState<DockerBuildSuccess | null>(null);
   const mcpPolicyErrorKey = useMemo(() => validateMcpPolicy(mcpPolicy), [mcpPolicy]);
@@ -194,10 +197,6 @@ function useCreateProfileFormState(executorType: ExecutorType) {
     }
     return vars;
   }, [envVarRows, flags.isSprites, spritesSecretId]);
-
-  const recordDockerBuildSuccess = useCallback((result: DockerBuildSuccess) => {
-    setBuiltDockerImage(result);
-  }, []);
 
   const dockerImageBuilt =
     !flags.isDocker ||
@@ -251,8 +250,9 @@ function useCreateProfileFormState(executorType: ExecutorType) {
     setImageTag,
     allowUserNamespaces,
     setAllowUserNamespaces,
+    ...devcontainer,
     ...dockerNetworks,
-    recordDockerBuildSuccess,
+    recordDockerBuildSuccess: setBuiltDockerImage,
     dockerImageBuilt,
     gitUserName: remote.gitUserName,
     setGitUserName: remote.setGitUserName,
@@ -306,6 +306,42 @@ function useCreateProfileSave(executorId: string, executorType: ExecutorType) {
   return { saving, error, handleSave };
 }
 
+function CreateDockerSections({ form }: { form: ReturnType<typeof useCreateProfileFormState> }) {
+  return (
+    <>
+      <DevcontainerCard enabled={form.useDevcontainer} onChange={form.setUseDevcontainer} />
+      {!form.useDevcontainer && (
+        <DockerfileBuildCard
+          dockerfile={form.dockerfile}
+          baselineDockerfile=""
+          onDockerfileChange={form.setDockerfile}
+          imageTag={form.imageTag}
+          baselineImageTag=""
+          onImageTagChange={form.setImageTag}
+          onBuildSuccess={form.recordDockerBuildSuccess}
+        />
+      )}
+      <DockerNetworkCard
+        primaryNetwork={form.primaryNetwork}
+        onPrimaryNetworkChange={form.setPrimaryNetwork}
+        primaryGwPriority={form.primaryGwPriority}
+        onPrimaryGwPriorityChange={form.setPrimaryGwPriority}
+        additionalNetworks={form.additionalNetworks}
+        onAddAdditionalNetwork={form.addAdditionalNetwork}
+        onUpdateAdditionalNetwork={form.updateAdditionalNetwork}
+        onRemoveAdditionalNetwork={form.removeAdditionalNetwork}
+      />
+      {form.isLocalDocker && (
+        <UserNamespacesCard
+          enabled={form.allowUserNamespaces}
+          baselineEnabled={false}
+          onChange={form.setAllowUserNamespaces}
+        />
+      )}
+    </>
+  );
+}
+
 function CreateProfileSections({
   executorType,
   form,
@@ -328,36 +364,7 @@ function CreateProfileSections({
           secrets={secrets.filter((secret) => secret.owner_kind !== "org")}
         />
       )}
-      {form.isDocker && (
-        <>
-          <DockerfileBuildCard
-            dockerfile={form.dockerfile}
-            baselineDockerfile=""
-            onDockerfileChange={form.setDockerfile}
-            imageTag={form.imageTag}
-            baselineImageTag=""
-            onImageTagChange={form.setImageTag}
-            onBuildSuccess={form.recordDockerBuildSuccess}
-          />
-          <DockerNetworkCard
-            primaryNetwork={form.primaryNetwork}
-            onPrimaryNetworkChange={form.setPrimaryNetwork}
-            primaryGwPriority={form.primaryGwPriority}
-            onPrimaryGwPriorityChange={form.setPrimaryGwPriority}
-            additionalNetworks={form.additionalNetworks}
-            onAddAdditionalNetwork={form.addAdditionalNetwork}
-            onUpdateAdditionalNetwork={form.updateAdditionalNetwork}
-            onRemoveAdditionalNetwork={form.removeAdditionalNetwork}
-          />
-          {form.isLocalDocker && (
-            <UserNamespacesCard
-              enabled={form.allowUserNamespaces}
-              baselineEnabled={false}
-              onChange={form.setAllowUserNamespaces}
-            />
-          )}
-        </>
-      )}
+      {form.isDocker && <CreateDockerSections form={form} />}
       <CreateRemoteCredentialsSection executorType={executorType} form={form} secrets={secrets} />
       {form.isSprites && (
         <NetworkPoliciesCard
@@ -437,7 +444,7 @@ function getCreateDisabledReasonKey(
   if (form.mcpPolicyErrorKey) return form.mcpPolicyErrorKey;
   if (form.llmProxyValidation) return `executors:llmProxyError_${form.llmProxyValidation}`;
   if (spritesTokenMissing) return "executors:addASpritesApiKeyBeforeCreating";
-  if (form.isDocker) {
+  if (form.isDocker && !form.useDevcontainer) {
     if (!form.imageTag.trim()) return "executors:enterAnImageTagBeforeCreating";
     if (!form.dockerfile.trim()) return "executors:addDockerfileContentBeforeCreating";
     if (!form.dockerImageBuilt) return "executors:buildThisDockerImageBeforeCreating";
@@ -468,6 +475,7 @@ function buildCreateProfilePayload(form: ReturnType<typeof useCreateProfileFormS
       dockerfile: form.dockerfile,
       imageTag: form.imageTag,
       allowUserNamespaces: form.allowUserNamespaces,
+      useDevcontainer: form.useDevcontainer,
       primaryNetwork: form.primaryNetwork,
       primaryGwPriority: form.primaryGwPriority,
       additionalNetworks: form.additionalNetworks,

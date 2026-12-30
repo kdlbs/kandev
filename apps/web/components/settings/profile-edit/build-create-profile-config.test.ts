@@ -23,6 +23,7 @@ function input(overrides: Partial<BuildProfileConfigInput> = {}): BuildProfileCo
     dockerfile: "",
     imageTag: "",
     allowUserNamespaces: false,
+    useDevcontainer: false,
     primaryNetwork: "",
     primaryGwPriority: "",
     additionalNetworks: [],

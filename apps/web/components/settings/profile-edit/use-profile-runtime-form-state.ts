@@ -7,6 +7,7 @@ import {
   type KubernetesProfileConfigForm,
 } from "@/components/settings/kubernetes-config";
 import { getExecutorProfileRuntimeFlags } from "@/components/settings/profile-edit/serialize-executor-config";
+import { useDevcontainerFormState } from "@/components/settings/profile-edit/use-devcontainer-form-state";
 import type { Executor, ExecutorProfile } from "@/lib/types/http";
 
 export function useProfileRuntimeFormState(executor: Executor, profile: ExecutorProfile) {
@@ -21,15 +22,19 @@ export function useProfileRuntimeFormState(executor: Executor, profile: Executor
     parseKubernetesProfileConfig(profile.config),
   );
 
+  const { resetDevcontainer, ...devcontainer } = useDevcontainerFormState(profile.config);
+
   const resetRuntime = useCallback(() => {
     setDockerfile(profile.config?.dockerfile ?? "");
     setImageTag(profile.config?.image_tag ?? "");
     setSshShell(profile.config?.ssh_shell ?? "");
     setSshReclaimTaskDir(isSSHReclaimEnabled(profile.config));
     setKubernetesProfile(parseKubernetesProfileConfig(profile.config));
-  }, [profile.config]);
+    resetDevcontainer();
+  }, [profile.config, resetDevcontainer]);
 
   return {
+    ...devcontainer,
     dockerfile,
     setDockerfile,
     imageTag,

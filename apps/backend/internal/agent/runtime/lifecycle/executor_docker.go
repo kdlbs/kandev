@@ -232,6 +232,9 @@ func (r *DockerExecutor) CreateInstance(ctx context.Context, req *ExecutorCreate
 	if err != nil {
 		return nil, fmt.Errorf("build container launch config: %w", err)
 	}
+	if err := applyDevcontainer(baseCtx, dockerClient, req, &containerCfg); err != nil {
+		return nil, err
+	}
 	if containerCfg.StateVolume != "" {
 		if _, err := dockerClient.EnsureVolume(baseCtx, containerCfg.StateVolume, dockerStateVolumeLabels(req)); err != nil {
 			return nil, fmt.Errorf("prepare durable session state volume: %w", err)

@@ -54,6 +54,8 @@ function form(): ExecutorProfileConfigForm {
     dockerfile: "",
     imageTag: "",
     allowUserNamespaces: false,
+    useDevcontainer: false,
+    devcontainerRebuild: "",
     isSSH: false,
     sshShell: "",
     sshReclaimTaskDir: false,

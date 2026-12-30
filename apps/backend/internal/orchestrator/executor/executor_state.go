@@ -468,6 +468,10 @@ var profileConfigAuthoritativeKeys = []string{
 	// which the reader treats as disabled.
 	lifecycle.MetadataKeySSHReclaimTaskDir,
 	lifecycle.MetadataKeyAllowUserNamespaces,
+	// Building the image a repository describes runs that repository's
+	// Dockerfile on the daemon, so only the profile may switch it on.
+	lifecycle.MetadataKeyDevcontainer,
+	lifecycle.MetadataKeyDevcontainerRebuild,
 	// The offline budget bounds how long an agent runs unattended; a task
 	// must not lengthen what its profile set.
 	lifecycle.MetadataKeyOfflineBudgetMinutes,

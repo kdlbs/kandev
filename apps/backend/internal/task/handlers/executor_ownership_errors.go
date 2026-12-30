@@ -16,7 +16,8 @@ func executorResourceError(err error) (int, string, string) {
 	switch {
 	case errors.Is(err, repoerrors.ErrExecutorProfileNotFound), errors.Is(err, models.ErrExecutorNotFound):
 		return http.StatusNotFound, ws.ErrorCodeNotFound, "Executor profile not found"
-	case errors.Is(err, service.ErrForbidden), errors.Is(err, service.ErrRemoteDockerAdminRequired):
+	case errors.Is(err, service.ErrForbidden), errors.Is(err, service.ErrRemoteDockerAdminRequired),
+		errors.Is(err, models.ErrDevcontainerAdminRequired):
 		return http.StatusForbidden, ws.ErrorCodeForbidden, "Executor configuration access denied"
 	case errors.Is(err, models.ErrProfileCredentialSourcesChanged):
 		return http.StatusConflict, ws.ErrorCodeConflict, "Profile credential sources changed. Reload before saving."

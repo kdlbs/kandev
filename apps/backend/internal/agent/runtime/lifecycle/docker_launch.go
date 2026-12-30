@@ -55,6 +55,9 @@ func launchDockerContainer(
 	if err != nil {
 		return nil, fmt.Errorf("build container launch config: %w", err)
 	}
+	if err := applyDevcontainer(baseCtx, target.dockerClient, req, &containerCfg); err != nil {
+		return nil, err
+	}
 	if containerCfg.StateVolume != "" {
 		if _, err := target.dockerClient.EnsureVolume(ctx, containerCfg.StateVolume, dockerStateVolumeLabels(req)); err != nil {
 			return nil, fmt.Errorf("prepare durable session state volume: %w", err)

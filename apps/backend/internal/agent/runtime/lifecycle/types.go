@@ -2298,8 +2298,11 @@ type LaunchRequest struct {
 	// until worktree materialization. A valid reusable worktree bypasses it.
 	RefreshRepository          func(context.Context) error
 	RefreshRepositoryWithState func(context.Context) (repoclone.RemoteRefState, error)
-	RemoteRefState             repoclone.RemoteRefState
-	ContributionDestination    *models.ContributionDestination
+	// RefreshManagedClone updates the primary repository's clone regardless of
+	// PullBeforeWorktree. Nil when the repository is the user's own.
+	RefreshManagedClone     func(context.Context) error
+	RemoteRefState          repoclone.RemoteRefState
+	ContributionDestination *models.ContributionDestination
 
 	// Task directory mode: place worktree at ~/.kandev/tasks/{TaskDirName}/{RepoName}/
 	TaskDirName string // Semantic task directory name (e.g. "fix-bug_ab12")

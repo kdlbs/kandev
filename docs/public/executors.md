@@ -91,6 +91,51 @@ The connection test's **Docker daemon** step reports which of three different pr
 
 Choose Remote Docker over a single-node Kubernetes cluster when you want a container per task on one machine and do not otherwise run Kubernetes. Kubernetes covers the same ground and adds resource limits, admission control, and scheduling, but it asks for a storage provisioner, a namespace, RBAC, and a worker image built and pushed to a registry by digest. Remote Docker keeps the Docker executor's Dockerfile-and-build loop, with no registry in the basic case.
 
+## Development containers
+
+A Local Docker or Remote Docker profile can build the task container from the repository instead of a fixed image. An administrator turns on **Use the repository's development container** in the profile. Kandev then reads `.devcontainer/devcontainer.json`, or `.devcontainer.json` if the first file is missing. A task whose repository has neither file does not start.
+
+This is a subset of the [Development Container Specification](https://containers.dev/implementors/json_reference/):
+
+| Property | Behavior |
+| --- | --- |
+| `image` | Used as the base image. |
+| `build` with `dockerfile`, `context`, `target`, `args` | Built on the profile's Docker daemon. The Dockerfile must be inside the context. Docker Engine builds it without BuildKit, so `RUN --mount` and other BuildKit syntax fail there. |
+| `containerEnv` | Set in the image. Only `${containerWorkspaceFolder}` and `${containerWorkspaceFolderBasename}` are replaced. |
+| `onCreateCommand`, `updateContentCommand`, `postCreateCommand` | Run in this order, once for each new container. See below. |
+| `name`, `customizations`, `forwardPorts`, `portsAttributes`, `otherPortsAttributes`, `hostRequirements`, `secrets` | No effect. |
+| `remoteUser`, `containerUser` | Only `root`. The agent and all commands run as root in the container. |
+| `workspaceFolder` | Only `/workspace`. |
+| `overrideCommand`, `updateRemoteUserUID` | Only `true` and `false` respectively, which is how Kandev runs the container. |
+| `shutdownAction`, `userEnvProbe` | Only `none`. |
+| `waitFor` | Only one of the three setup commands. The agent always waits for all of them. |
+
+Every other property stops the task from starting, and the message names it, unless Kandev knows it and its value is `null`, `false` or empty. Examples are `features`, `dockerComposeFile`, `mounts`, `runArgs`, `privileged`, `initializeCommand`, `postStartCommand` and `postAttachCommand`. No command runs on the Docker host. Metadata that an image carries in its `devcontainer.metadata` label is not read.
+
+The base image must use glibc. Images based on musl, such as Alpine, do not work. Kandev adds Git, curl and Node.js when they are missing, which needs `apt-get` or `dnf` in the image. The image must exist for the daemon's architecture.
+
+### Setup commands
+
+The commands run in `/workspace` after the clone, the checkout and the profile's prepare script, and before the agent starts. They run again when Kandev has to create a new container for the task. They do not run when it reconnects to the existing one. If a command fails, the remaining ones are skipped, the agent still starts, and the container's log shows the error. The commands share the preparation limit (`KANDEV_TASK_PREPARATION_TIMEOUT`, `10m` by default) with the prepare script. When it is exceeded, Kandev stops them, and a session that keeps its state in a volume does not start. They do not run after a prepare script that failed. Named commands run one after another in the order of their names.
+
+### What the base branch protects
+
+Kandev fetches the task's base branch from the remote and resolves it to one commit. It reads the configuration, the Dockerfile and the complete build context from that commit. A pull request therefore cannot change the image or the list of commands for its own task. If the task's repository is a fork and its pull request targets another repository, the commit comes from the target branch of that other repository. The task does not start if Kandev cannot fetch it.
+
+The build context contains every tracked file as the commit stores it, except those its `.dockerignore` excludes. `export-ignore` has no effect, and Git LFS files stay pointers.
+
+This does not make untrusted code safe. The setup commands run in the checked-out branch, so `npm ci` from the base branch can execute scripts that the pull request changed. The agent works with the same files. The build itself runs with the authority of the Docker daemon, so turn the option on only for repositories whose base branch you trust. Whoever creates a task with the profile chooses its base branch, and with it the image.
+
+### Image reuse and rebuild
+
+Tasks with the same configuration share one image, and each task has its own container. Kandev builds a new image when the configuration or a file in the build context changes. Files outside the context do not matter.
+
+Changes on the remote's base branch apply to the next new container. If Kandev manages the repository's clone and cannot refresh it, the task does not start. For a repository that you added from a local path, Kandev uses the credentials of its own Git. If that fetch fails, it uses the last fetched commit, or the local branch if nothing was fetched yet, and shows a warning in the preparation step.
+
+Kandev does not check a moving tag such as `debian:latest` again. To refresh it, select **Rebuild image** in the profile and save. The next new container then gets an image built without cache from the newest base images. Base images must be available from a registry for this. Existing containers keep their image.
+
+Old images stay on the daemon. Remove unused `kandev/devcontainer` images there to free space.
+
 <a id="docker-log-and-temporary-storage-limits"></a>
 
 ## Docker container limits

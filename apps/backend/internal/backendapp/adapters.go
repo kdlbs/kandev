@@ -575,6 +575,7 @@ func buildLifecycleLaunchRequest(
 		RemoteSyncHandled:             req.RemoteSyncHandled,
 		RefreshRepository:             req.RefreshRepository,
 		RefreshRepositoryWithState:    req.RefreshRepositoryWithState,
+		RefreshManagedClone:           req.RefreshManagedClone,
 		RemoteRefState:                req.RemoteRefState,
 		TaskDirName:                   req.TaskDirName,
 		RepoName:                      req.RepoName,

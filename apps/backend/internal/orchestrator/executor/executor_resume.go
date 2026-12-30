@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/devcontainer"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agentruntime"
@@ -94,6 +95,7 @@ type repoInfo struct {
 	RemoteSyncHandled                 bool
 	RefreshRepository                 func(context.Context) error
 	RefreshRepositoryWithState        func(context.Context) (repoclone.RemoteRefState, error)
+	RefreshManagedClone               func(context.Context) error
 	RemoteRefState                    repoclone.RemoteRefState
 	Repository                        *models.Repository
 }
@@ -275,6 +277,11 @@ func (e *Executor) resolveTaskRepoInfoForSession(
 	if info.IntegrationRef == "" {
 		info.IntegrationRef = info.BaseBranch
 	}
+	if repo.SourceType != sourceTypeLocal {
+		info.RefreshManagedClone = func(refreshCtx context.Context) error {
+			return e.refreshManagedClone(refreshCtx, tr.TaskID, sessionID, repo, info, options)
+		}
+	}
 	if info.PullBeforeWorktree {
 		refreshRequired, refreshErr := e.shouldRefreshRepositoryForSession(ctx, repo)
 		if refreshErr != nil {
@@ -285,12 +292,12 @@ func (e *Executor) resolveTaskRepoInfoForSession(
 		}
 		info.RefreshRepository = func(refreshCtx context.Context) error {
 			return e.refreshManagedRepositoryForSession(
-				refreshCtx, tr.TaskID, sessionID, repo, info.PRNumber, info.CheckoutBranch, options,
+				refreshCtx, tr.TaskID, sessionID, repo, info.PRNumber, info.CheckoutBranch, "", options,
 			)
 		}
 		info.RefreshRepositoryWithState = func(refreshCtx context.Context) (repoclone.RemoteRefState, error) {
 			return e.refreshManagedRepositoryForSessionWithState(
-				refreshCtx, tr.TaskID, sessionID, repo, info.PRNumber, info.CheckoutBranch, options,
+				refreshCtx, tr.TaskID, sessionID, repo, info.PRNumber, info.CheckoutBranch, "", options,
 			)
 		}
 	}
@@ -601,6 +608,23 @@ func (e *Executor) shouldRefreshRepositoryForSession(
 	return policy.Mode != taskGitCredentialsModeExecutor, nil
 }
 
+// refreshManagedClone updates a clone that Kandev created, including the files
+// of the base branch, which are read without credentials afterwards. Where the
+// workspace leaves Git credentials to the executor, the backend uses its own
+// Git configuration, as it did for the clone.
+func (e *Executor) refreshManagedClone(
+	ctx context.Context, taskID, sessionID string, repo *models.Repository, info *repoInfo, options *models.RepositoryCheckoutOptions,
+) error {
+	withProvider, err := e.shouldRefreshRepositoryForSession(ctx, repo)
+	if err != nil {
+		return err
+	}
+	if withProvider {
+		return e.refreshManagedRepositoryForSession(ctx, taskID, sessionID, repo, info.PRNumber, info.CheckoutBranch, info.BaseBranch, options)
+	}
+	return devcontainer.Fetch(ctx, repo.LocalPath, info.BaseBranch)
+}
+
 func isPluginManagedRepository(repo *models.Repository) bool {
 	if repo == nil || repo.SourceType == sourceTypeLocal || !hasProviderRepositoryIdentity(repo) {
 		return false
@@ -614,16 +638,16 @@ func isPluginManagedRepository(repo *models.Repository) bool {
 }
 
 func (e *Executor) refreshManagedRepositoryForSession(
-	ctx context.Context, taskID, sessionID string, repo *models.Repository, prNumber int, checkoutBranch string, options ...*models.RepositoryCheckoutOptions,
+	ctx context.Context, taskID, sessionID string, repo *models.Repository, prNumber int, checkoutBranch, filesOfBranch string, options ...*models.RepositoryCheckoutOptions,
 ) error {
 	_, err := e.refreshManagedRepositoryForSessionWithState(
-		ctx, taskID, sessionID, repo, prNumber, checkoutBranch, options...,
+		ctx, taskID, sessionID, repo, prNumber, checkoutBranch, filesOfBranch, options...,
 	)
 	return err
 }
 
 func (e *Executor) refreshManagedRepositoryForSessionWithState(
-	ctx context.Context, taskID, sessionID string, repo *models.Repository, prNumber int, checkoutBranch string, options ...*models.RepositoryCheckoutOptions,
+	ctx context.Context, taskID, sessionID string, repo *models.Repository, prNumber int, checkoutBranch, filesOfBranch string, options ...*models.RepositoryCheckoutOptions,
 ) (repoclone.RemoteRefState, error) {
 	if e.repoCloner == nil || repo.LocalPath == "" {
 		return repoclone.RemoteRefStateUnknown, errors.New("managed repository refresh is unavailable")
@@ -648,6 +672,7 @@ func (e *Executor) refreshManagedRepositoryForSessionWithState(
 		}
 	}
 	request := repositoryGitCredentialRequest(taskID, sessionID, repo, cloneURL)
+	request.FilesOfBranch = filesOfBranch
 	if len(options) > 0 {
 		request.CheckoutOptions = options[0]
 	}
@@ -2967,6 +2992,8 @@ func (e *Executor) applyResumeRepoConfig(
 	for _, info := range allRepos {
 		if info != nil && info.RepositoryID == repositoryID {
 			repository = info.Repository
+			req.ComparisonTarget = info.ComparisonTarget
+			req.RefreshManagedClone = info.RefreshManagedClone
 			break
 		}
 	}
@@ -2990,6 +3017,12 @@ func (e *Executor) applyResumeRepoConfig(
 		// but never re-resolve the complete task set.
 		if err := e.ensureRepoLocalPathForSession(ctx, task.ID, session.ID, repository); err != nil {
 			return "", err
+		}
+		if repository.SourceType != sourceTypeLocal {
+			detached := &repoInfo{BaseBranch: baseBranch}
+			req.RefreshManagedClone = func(refreshCtx context.Context) error {
+				return e.refreshManagedClone(refreshCtx, task.ID, session.ID, repository, detached, nil)
+			}
 		}
 	}
 

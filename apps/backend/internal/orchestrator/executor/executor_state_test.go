@@ -195,6 +195,13 @@ func TestResolveExecutorConfig_AuthoritativeSSHKeys_ClobberTaskMetadata(t *testi
 			taskValue:    "true",
 			wantMetadata: "",
 		},
+		{
+			name:         "empty_devcontainer_profile_clobbers_task",
+			key:          lifecycle.MetadataKeyDevcontainer,
+			profileValue: "",
+			taskValue:    "true",
+			wantMetadata: "",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -269,6 +276,8 @@ func TestResolveExecutorConfig_AuthoritativeKeysClearedWithoutProfile(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			for _, key := range []string{
 				lifecycle.MetadataKeyAllowUserNamespaces,
+				lifecycle.MetadataKeyDevcontainer,
+				lifecycle.MetadataKeyDevcontainerRebuild,
 				lifecycle.MetadataKeySSHWorkdirRoot,
 				lifecycle.MetadataKeySSHShell,
 			} {

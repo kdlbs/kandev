@@ -3684,6 +3684,7 @@ func (e *Executor) applyRepositoryConfig(req *LaunchAgentRequest, task *v1.Task,
 		req.RemoteSyncHandled = repoInfo.RemoteSyncHandled
 		req.RefreshRepository = repoInfo.RefreshRepository
 		req.RefreshRepositoryWithState = repoInfo.RefreshRepositoryWithState
+		req.RefreshManagedClone = repoInfo.RefreshManagedClone
 		req.RemoteRefState = repoInfo.RemoteRefState
 		if repoInfo.Repository != nil {
 			req.DefaultBranch = repoInfo.Repository.DefaultBranch
