@@ -2,9 +2,10 @@ import type { Page, TestInfo } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
-import { waitForAgentSessionInput, waitForSessionDone } from "../../helpers/session";
+import { waitForSessionDone } from "../../helpers/session";
 import { uninstallFixturePlugin } from "../../helpers/plugin-fixture";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
+import { waitForAgentSessionInput } from "../chat/agent-message-comments-helpers";
 import {
   createPluginTaskInput,
   installAndGrantTaskWrite,

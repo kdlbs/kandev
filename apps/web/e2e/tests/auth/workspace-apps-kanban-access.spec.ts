@@ -48,6 +48,7 @@ async function checkViewerPage(
   label: string,
   report: (page: import("@playwright/test").Page, name: string) => Promise<void>,
 ) {
+  await context.addInitScript({ content: "window.__KANDEV_E2E_EXPOSE_STORE__ = true;" });
   const page = await context.newPage();
   await page.goto(`/settings/workspaces/${workspaceId}`);
   const control = page.getByTestId("workspace-kanban-switch");
