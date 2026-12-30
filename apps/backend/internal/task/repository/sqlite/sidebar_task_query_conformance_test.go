@@ -13,10 +13,11 @@ import (
 
 type sidebarLocalFixtureTask struct {
 	models.Task
-	Summary             json.RawMessage `json:"summary"`
-	ExecutorType        string          `json:"executor_type"`
-	PrimarySessionState string          `json:"primary_session_state"`
-	RepositoryIDs       []string        `json:"repository_ids"`
+	ParkedOnBackgroundWork bool            `json:"parked_on_background_work"`
+	Summary                json.RawMessage `json:"summary"`
+	ExecutorType           string          `json:"executor_type"`
+	PrimarySessionState    string          `json:"primary_session_state"`
+	RepositoryIDs          []string        `json:"repository_ids"`
 }
 type sidebarLocalFixtureCase struct {
 	Name          string                            `json:"name"`
@@ -67,11 +68,16 @@ func TestSidebarLocalViewSQLiteConformance(t *testing.T) {
 				task.ParentID = ""
 				require.NoError(t, repo.CreateTask(t.Context(), &task))
 			}
+			var parkedIDs []string
 			for _, row := range scenario.Tasks {
 				seedSidebarLocalProjection(t, repo, row)
+				if row.ParkedOnBackgroundWork {
+					parkedIDs = append(parkedIDs, row.ID)
+				}
 			}
 			for _, item := range scenario.Cases {
 				t.Run(item.Name, func(t *testing.T) {
+					item.Preferences.ParkedTaskIDs = parkedIDs
 					page, err := repo.QuerySidebarTaskPage(t.Context(), "conformance", item.Query, item.Preferences)
 					require.NoError(t, err)
 					assertSidebarLocalConformance(t, page, item)

@@ -164,3 +164,15 @@ describe("toSheetItem unread projection", () => {
     expect(toSheetItem(cleared, emptyCtx()).unreadSessionIds).toBeUndefined();
   });
 });
+
+it("preserves parked background work on a settled phone row", () => {
+  const item = toSheetItem(
+    task({
+      state: "REVIEW",
+      parkedOnBackgroundWork: true,
+      statusSummary: { revision: 1, updated_at: "2026-07-22T00:00:00Z" },
+    }),
+    emptyCtx(),
+  );
+  expect(item.parkedOnBackgroundWork).toBe(true);
+});

@@ -37,7 +37,7 @@ import { dwell } from "../../helpers/causal-waits";
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { SessionPage } from "../../pages/session-page";
-import { showProcessFallback } from "./parked-background-work-helpers";
+import { checkLiveStatusOrder, showProcessFallback } from "./parked-background-work-helpers";
 
 test.use({ trace: "retain-on-failure" });
 
@@ -185,6 +185,24 @@ test.describe("Parked on background work", () => {
 
   test.afterAll(async ({ backend }) => {
     await backend.restart();
+  });
+
+  test("live Status order while a background job settles", async ({
+    apiClient,
+    seedData,
+    testPage,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    const profile = await createClaudeAcpProfile(apiClient);
+    await checkLiveStatusOrder(
+      testPage,
+      apiClient,
+      seedData,
+      { mobile: false, prCapture },
+      (beforeSettle) =>
+        createParkedTask(apiClient, seedData, profile, "Status order tests", beforeSettle),
+    );
   });
 
   test("AC-73/AC-62: live samples show the affordance in the sidebar, settle clears it via WS", async ({

@@ -16,7 +16,7 @@ import {
   getStateBucket,
   getTaskStateGroup,
   resolveEffectiveStateMap,
-  STATE_BUCKET_ORDER,
+  stateSortRank,
   STATE_GROUP_ORDER,
   type EffectiveTaskTreeState,
 } from "./effective-task-tree-state";
@@ -136,13 +136,10 @@ export function applyFilters(
 
 type SortComparator = (a: TaskSwitcherItem, b: TaskSwitcherItem) => number;
 
-const SORT_COMPARATORS: Record<Exclude<SortKey, "custom" | "running" | "color">, SortComparator> = {
-  state: (a, b) => {
-    const bucket = STATE_BUCKET_ORDER[getStateBucket(a)] - STATE_BUCKET_ORDER[getStateBucket(b)];
-    if (bucket !== 0) return bucket;
-    // Tiebreak: newest createdAt first (preserves historical sidebar ordering)
-    return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
-  },
+const SORT_COMPARATORS: Record<
+  Exclude<SortKey, "custom" | "running" | "color" | "state">,
+  SortComparator
+> = {
   updatedAt: (a, b) => (a.updatedAt ?? "").localeCompare(b.updatedAt ?? ""),
   lastActivityAt: (a, b) =>
     compareActivityTimestamps(taskActivitySortValue(a), taskActivitySortValue(b)),
@@ -177,9 +174,8 @@ function compareSortState(
   b: TaskSwitcherItem,
   evaluation: SortEvaluation,
 ): number {
-  const left = evaluation.resolvedStates?.get(a.id)?.bucket ?? getStateBucket(a);
-  const right = evaluation.resolvedStates?.get(b.id)?.bucket ?? getStateBucket(b);
-  const stateOrder = STATE_BUCKET_ORDER[left] - STATE_BUCKET_ORDER[right];
+  const stateOrder =
+    stateSortRank(a, evaluation.resolvedStates) - stateSortRank(b, evaluation.resolvedStates);
   if (stateOrder !== 0 || evaluation.rules.length > 1) return stateOrder;
   return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
 }
