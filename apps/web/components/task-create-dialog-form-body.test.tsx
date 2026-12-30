@@ -1,11 +1,8 @@
 import { createRef, type ComponentProps } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  CreateEditSelectors,
-  DialogPromptSection,
-  WorkflowSection,
-} from "./task-create-dialog-form-body";
+import { CreateEditSelectors, DialogPromptSection } from "./task-create-dialog-form-body";
+import { WorkflowSection } from "./task-create-dialog-workflow-section";
 import type { DialogFormState, TaskFormInputsHandle } from "./task-create-dialog-types";
 import type { TaskCreateLaunchPreview } from "./task-create-dialog-launch-preview";
 
@@ -415,6 +412,7 @@ const createEditSelectorsBaseProps: Omit<
   agentProfilesLoading: false,
   agentProfileOptions: [],
   agentProfileId: "",
+  effectiveAgentProfileId: "",
   onAgentProfileChange: () => {},
   isCreatingSession: false,
   executorProfileOptions: [],

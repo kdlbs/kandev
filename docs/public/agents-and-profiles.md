@@ -40,6 +40,52 @@ for the separate credential boundaries.
 3. Create a profile and verify model, mode, permissions, environment, and executor compatibility.
 4. Use the advanced sections only when you need passthrough, MCP, or custom launch behavior.
 
+## Check sign-in on the Kandev host
+
+In **Settings > Agents**, find the installed agent on the Kandev server.
+For Claude Code, choose **Sign in**, finish the terminal steps, then choose
+**Check sign-in**. Use the refresh icon to check an existing login again.
+
+Open-source Kandev includes ChatGPT sign-in by default. For Codex ACP or
+the enabled Codex app server, choose **Sign in with ChatGPT**.
+This connects the operating-system account running Kandev. Other jobs running
+under that account can use the same login.
+
+- In the desktop app, continue in the browser. If the browser does not open,
+  choose **Open ChatGPT**. If the browser cannot return to Codex, choose
+  **Use a device code**.
+- From a phone or web browser, copy the displayed code, choose **Open ChatGPT**
+  and enter the code on the authorization page. If device login is disabled,
+  check your ChatGPT security settings or workspace policy. Use the browser
+  option only on the machine running Kandev. Device codes work over a
+  private network as long as Codex can reach OpenAI. You do not need to
+  expose Kandev or publish a callback URL.
+
+Return to Kandev. After approval, Kandev verifies the connection and closes
+the dialog automatically. If your Codex version lacks the requested method,
+choose **Use terminal** and finish with **Check sign-in**.
+
+**For service operators**
+
+Kandev does not check deployment eligibility.
+[OpenAI excludes commercial and hosted services](https://learn.chatgpt.com/docs/app-server#auth-endpoints)
+from Codex app-server authentication. If you offer such a service, use
+OpenAI's [registered Sign in with ChatGPT integration](https://developers.openai.com/siwc)
+instead. Kandev does not include that integration.
+
+Start Task offers sign-in only when a matching host login is needed. A
+successful check removes the prompt and keeps the draft for you to start.
+This applies when the selected Claude or Codex profile uses
+the default credentials and the selected executor uses the Kandev host. This
+applies to Local and Worktree profiles. Custom providers, profile credential
+overrides, SSH, and container executors use separate credential contexts.
+Use the executor's existing credential setup in those cases. The native
+ChatGPT sign-in on the Kandev host does not copy a login to remote executors.
+
+If a session cannot start because provider sign-in is required, its recovery
+card names the executor recorded for that session. Complete sign-in in that
+executor's environment, then use the available retry action.
+
 ## Agent page options
 
 On **Settings > Agents**, select **Options** beside **Terminal** to open Agent
@@ -1962,7 +2008,7 @@ Only custom TUI agents can be deleted from the agent list. Built-in definitions 
 ## Troubleshooting
 
 - **Agent unavailable after install:** confirm the executable as Kandev's service user, select **Rescan**, and compare the service `PATH` with your shell.
-- **Login required:** use the agent card's login terminal or sign in under Kandev's operating-system user; signing in as another user does not help the service.
+- **Login required:** for Claude Code or Codex on the Kandev host, select **Sign in** on the agent card and select **Check sign-in** if Kandev cannot verify the result. For other agents, use the offered login terminal or authenticate as the operating-system user that runs the selected executor. A host login does not authenticate a remote executor.
 - **Model, mode, or command probe fails:** authenticate first, refresh discovery, and choose a value advertised by the installed version.
 - **Launch fails after editing flags:** inspect the command preview, remove stale arguments, and correct unmatched quotes or trailing escapes. If a queued automatic launch has an invalid built agent or continue command, Kandev drops that launch instead of retrying it. Correct the profile before starting the task again. Temporary provider or environment failures are not command-validation failures.
 - **Managed npm runtime cannot start:** Retry covers strict `ETARGET` for the exact package or a verified exact dependency, recognized temporary npm errors, an ordinary pre-initialization exit with complete generation-matched evidence of empty stderr, and independently verified missing npm execution manifests. Other permanent or unclassified errors and incomplete evidence do not retry. Kandev confirms cleanup and keeps the selected package and npm trees. A successful repair is reused by later compatible cold launches on the same execution-host storage; a changed user, version, platform, npm configuration, or installer environment falls back to a normal start. If startup still fails, review the card's technical details and verify the service user's npm configuration and registry. Use **Settings > Agents** to prepare another trusted stable version when needed. Do not start with `npm cache clean --force`.

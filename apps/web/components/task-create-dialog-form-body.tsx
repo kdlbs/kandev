@@ -1,13 +1,11 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useId } from "react";
 import Link from "@/components/routing/app-link";
 import type { AgentProfileOption } from "@/lib/state/slices";
-import type { WorkflowSnapshotData } from "@/lib/state/slices/kanban/types";
-import { WorkflowSelectorRow } from "@/components/workflow-selector-row";
-import { AgentLogo } from "@/components/agent-logo";
 import type {
   AgentCompatState,
+  DialogFormBodyProps,
   DialogFormState,
   DialogPromptEnhance,
 } from "@/components/task-create-dialog-types";
@@ -22,6 +20,7 @@ import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-ro
 import { useTranslation } from "react-i18next";
 import type { ComboboxOption } from "@/components/combobox";
 import { ExecutorRecoveryEstimateInfo } from "@/components/executor-recovery-estimate";
+import { TaskHostSetupAction } from "@/components/task-create-dialog-host-setup-action";
 
 type SelectorOption = {
   value: string;
@@ -35,6 +34,7 @@ type CreateEditSelectorsProps = {
   agentProfilesLoading: boolean;
   agentProfileOptions: SelectorOption[];
   agentProfileId: string;
+  effectiveAgentProfileId?: string;
   onAgentProfileChange: (value: string) => void;
   isCreatingSession: boolean;
   executorProfileOptions: ComboboxOption[];
@@ -47,6 +47,7 @@ type CreateEditSelectorsProps = {
     onValueChange: (value: string) => void;
     disabled: boolean;
     placeholder: string;
+    triggerId?: string;
     triggerClassName?: string;
     popoverPortal?: boolean;
   }>;
@@ -68,6 +69,8 @@ type CreateEditSelectorsProps = {
   runnerEditable: boolean;
   /** Presented instead of the selector when runnerEditable is false. */
   runnerIneligibleReason: string;
+  selectedRepositories?: DialogFormState["repositories"];
+  repositories?: DialogFormBodyProps["repositories"];
 };
 
 type AgentColumnProps = Pick<
@@ -76,6 +79,7 @@ type AgentColumnProps = Pick<
   | "agentProfilesLoading"
   | "agentProfileOptions"
   | "agentProfileId"
+  | "effectiveAgentProfileId"
   | "onAgentProfileChange"
   | "isCreatingSession"
   | "AgentSelectorComponent"
@@ -85,6 +89,8 @@ type AgentColumnProps = Pick<
   | "effectiveWorkflowName"
   | "executorProfileName"
   | "executorProfileId"
+  | "selectedRepositories"
+  | "repositories"
 >;
 
 function credentialsHref(executorProfileId: string): string {
@@ -191,22 +197,11 @@ function UnavailableAgentNote({
   );
 }
 
-function AgentColumn({
-  agentProfiles,
-  agentProfilesLoading,
-  agentProfileOptions,
-  agentProfileId,
-  onAgentProfileChange,
-  isCreatingSession,
-  AgentSelectorComponent,
-  workflowAgentLocked,
-  agentCompatState,
-  selectedAgentProfileName,
-  effectiveWorkflowName,
-  executorProfileName,
-  executorProfileId,
-}: AgentColumnProps) {
-  const { t } = useTranslation();
+function agentColumnNotice(
+  props: AgentColumnProps,
+  t: ReturnType<typeof useTranslation>["t"],
+): React.ReactNode | null {
+  const { agentProfiles, agentProfilesLoading, agentCompatState, workflowAgentLocked } = props;
   if (agentProfiles.length === 0 && !agentProfilesLoading) {
     return (
       <div
@@ -224,33 +219,71 @@ function AgentColumn({
   if (settled && agentCompatState === "none-compatible") {
     return (
       <NoCompatibleAgentState
-        executorProfileName={executorProfileName}
-        executorProfileId={executorProfileId}
+        executorProfileName={props.executorProfileName}
+        executorProfileId={props.executorProfileId}
       />
     );
   }
-  const selectedIncompatible = settled && agentCompatState === "selected-incompatible";
-  const selectedUnavailable = settled && agentCompatState === "selected-unavailable";
-  if (selectedIncompatible && workflowAgentLocked) {
+  if (settled && agentCompatState === "selected-incompatible" && workflowAgentLocked) {
     return (
       <IncompatibleAgentNote
-        workflowName={effectiveWorkflowName ?? ""}
-        agentName={selectedAgentProfileName}
-        executorProfileName={executorProfileName}
-        executorProfileId={executorProfileId}
+        workflowName={props.effectiveWorkflowName ?? ""}
+        agentName={props.selectedAgentProfileName}
+        executorProfileName={props.executorProfileName}
+        executorProfileId={props.executorProfileId}
       />
     );
   }
+  return null;
+}
+
+function AgentColumn(props: AgentColumnProps) {
+  const {
+    agentProfiles,
+    agentProfilesLoading,
+    agentProfileOptions,
+    agentProfileId,
+    effectiveAgentProfileId,
+    onAgentProfileChange,
+    isCreatingSession,
+    AgentSelectorComponent,
+    workflowAgentLocked,
+    agentCompatState,
+    selectedAgentProfileName,
+    executorProfileName,
+    executorProfileId,
+  } = props;
+  const { t } = useTranslation();
+  const triggerId = useId();
+  const notice = agentColumnNotice(props, t);
+  if (notice) return notice;
+
+  const settled = !agentProfilesLoading;
+  const setupProfile = agentProfiles.find(
+    (profile) => profile.id === (effectiveAgentProfileId || agentProfileId),
+  );
+  const selectedIncompatible = settled && agentCompatState === "selected-incompatible";
+  const selectedUnavailable = settled && agentCompatState === "selected-unavailable";
   const placeholder = agentProfilesLoading ? t("task:loadingAgents") : t("task:selectAgent");
   return (
     <>
       <AgentSelectorComponent
+        triggerId={triggerId}
         options={agentProfileOptions}
         value={agentProfileId}
         onValueChange={onAgentProfileChange}
         placeholder={placeholder}
         disabled={agentProfilesLoading || isCreatingSession || workflowAgentLocked}
         popoverPortal
+      />
+      <TaskHostSetupAction
+        triggerId={triggerId}
+        profile={setupProfile}
+        agentProfileId={agentProfileId}
+        effectiveAgentProfileId={effectiveAgentProfileId}
+        executorProfileId={executorProfileId}
+        selectedRepositories={props.selectedRepositories}
+        repositories={props.repositories}
       />
       {selectedIncompatible && (
         <IncompatibleAgentNote
@@ -402,113 +435,6 @@ export const SessionSelectors = memo(function SessionSelectors({
       </div>
     </div>
   );
-});
-
-type WorkflowSectionProps = {
-  isCreateMode: boolean;
-  isTaskStarted: boolean;
-  compact?: boolean;
-  workflows: Array<{
-    id: string;
-    name: string;
-    agent_profile_id?: string;
-    hidden?: boolean;
-    [key: string]: unknown;
-  }>;
-  snapshots: Record<string, WorkflowSnapshotData>;
-  previewWorkspaceId?: string | null;
-  effectiveWorkflowId: string | null;
-  onWorkflowChange: (value: string) => void;
-  agentProfiles: AgentProfileOption[];
-  launchPreview?: TaskCreateLaunchPreview | null;
-  /**
-   * When true the picker is hidden entirely. Used by feature wrappers
-   * (Improve Kandev) where the workflow is enforced and the user must not be
-   * able to switch to a different one. The wrapper is responsible for
-   * surfacing the workflow elsewhere (e.g. a steps preview).
-   */
-  workflowLocked?: boolean;
-};
-
-function renderWorkflowSection({
-  isCreateMode,
-  isTaskStarted,
-  workflows: allWorkflows,
-  snapshots,
-  previewWorkspaceId,
-  effectiveWorkflowId,
-  onWorkflowChange,
-  agentProfiles,
-  launchPreview,
-  workflowLocked,
-  compact,
-}: WorkflowSectionProps) {
-  // Hidden workflows (e.g. improve-kandev) are excluded from the picker; they
-  // remain reachable via their dedicated entry point.
-  const workflows = allWorkflows.filter((w) => !w.hidden);
-
-  if (!isCreateMode || isTaskStarted) return null;
-  if (workflowLocked) return null;
-
-  if (!effectiveWorkflowId || workflows.length > 1) {
-    return (
-      <WorkflowSelectorRow
-        workflows={workflows}
-        snapshots={snapshots}
-        previewWorkspaceId={previewWorkspaceId}
-        selectedWorkflowId={effectiveWorkflowId ?? null}
-        onWorkflowChange={onWorkflowChange}
-        agentProfiles={agentProfiles}
-        launchPreview={launchPreview}
-        compact={compact}
-      />
-    );
-  }
-
-  // Single selected workflow — show agent override info if any overrides exist
-  if (workflows.length === 1) {
-    const singleWorkflow = workflows[0];
-    if (!singleWorkflow) return null;
-    const snapshot = snapshots[singleWorkflow.id];
-    const workflowProfile = singleWorkflow.agent_profile_id
-      ? agentProfiles.find((p) => p.id === singleWorkflow.agent_profile_id)
-      : null;
-    const stepsWithOverrides = (snapshot?.steps ?? [])
-      .filter((s) => s.agent_profile_id)
-      .map((s) => ({
-        name: s.title,
-        profile: agentProfiles.find((p) => p.id === s.agent_profile_id),
-      }))
-      .filter((s) => s.profile);
-    if (!workflowProfile && stepsWithOverrides.length === 0) return null;
-    return (
-      <div
-        className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
-        data-testid="workflow-override-info"
-      >
-        {workflowProfile && (
-          <span className="flex items-center gap-1">
-            <AgentLogo agentName={workflowProfile.agent_name} size={14} className="shrink-0" />
-            <span>{workflowProfile.label}</span>
-          </span>
-        )}
-        {stepsWithOverrides.map((s) => (
-          <span key={s.name} className="flex items-center gap-1">
-            <span className="text-muted-foreground/50">{s.name}:</span>
-            <AgentLogo agentName={s.profile!.agent_name} size={14} className="shrink-0" />
-            <span>{s.profile!.label}</span>
-          </span>
-        ))}
-      </div>
-    );
-  }
-
-  return null;
-}
-
-export const WorkflowSection = memo(function WorkflowSection(workflowProps: WorkflowSectionProps) {
-  if (!workflowProps.isCreateMode || workflowProps.isTaskStarted) return null;
-  return renderWorkflowSection(workflowProps);
 });
 
 export type DialogPromptSectionProps = {

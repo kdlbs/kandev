@@ -12,10 +12,51 @@ import { PtyTerminalDialog, type StartPtySession } from "@/components/settings/p
 
 import { MiniMaxLoginRegion } from "./minimax-login-region";
 
+function loginStartError(error: unknown): never {
+  if (error instanceof ApiError && error.errorCode === "login_command_conflict") {
+    throw new Error(translate("agents:minimaxLoginConflict"));
+  }
+  if (error instanceof ApiError && error.errorCode === "login_runtime_changed") {
+    throw new Error(translate("agents:antigravityLoginRuntimeChanged"));
+  }
+  throw error;
+}
+
+function completeAgentLogin(
+  agentName: string,
+  refreshModelsOnDone: boolean,
+  onLoginSuccess?: () => void | Promise<void>,
+) {
+  if (!refreshModelsOnDone) return Promise.resolve(onLoginSuccess?.()).then(() => undefined);
+  const finish = () => onLoginSuccess?.();
+  return fetchDynamicModels(agentName, { refresh: true })
+    .then(finish, finish)
+    .then(() => undefined);
+}
+
+function defaultCommandVariant(
+  agentName: string,
+  runtimeVariant: AntigravityRuntimeVariant | undefined,
+): string | undefined {
+  if (agentName === "antigravity-acp" && runtimeVariant === "cli") return "antigravity-cli";
+  return undefined;
+}
+
+function needsMiniMaxLoginRegion(
+  agentName: string,
+  variants: Props["variants"],
+  selectedVariant: string | undefined,
+) {
+  return (
+    agentName === "minimax-acp" && Boolean(variants?.cn && variants.global && !selectedVariant)
+  );
+}
+
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   agentName: string;
+  displayName?: string;
   /** Optional human-readable description rendered above the terminal. */
   description?: string;
   /** Argv of the login command. Surfaced in the dialog so the user can see
@@ -24,9 +65,13 @@ type Props = {
   variants?: Record<string, string[]>;
   runtimeVariant?: AntigravityRuntimeVariant;
   /** Called when the user clicks Done. Used to trigger a capability rescan. */
-  onLoginSuccess?: () => void;
+  onLoginSuccess?: () => void | Promise<void>;
   /** Refresh the catalog when the caller only rescans cached agent cards. */
   refreshModelsOnDone?: boolean;
+  /** Use the focused install-to-sign-in flow and its explicit setup check. */
+  hostSetupFlow?: boolean;
+  /** Override focus return when the login action disappears after success. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 /**
@@ -38,48 +83,33 @@ export function AgentLoginDialog({
   open,
   onOpenChange,
   agentName,
+  displayName,
   description,
   command,
   variants,
   runtimeVariant,
   onLoginSuccess,
   refreshModelsOnDone = false,
+  hostSetupFlow = false,
+  onCloseAutoFocus,
 }: Props) {
   const { t } = useTranslation();
   const [selectedVariant, setSelectedVariant] = useState<string>();
-  const commandVariant =
-    selectedVariant ??
-    (agentName === "antigravity-acp" && runtimeVariant === "cli" ? "antigravity-cli" : undefined);
+  const initialVariant = defaultCommandVariant(agentName, runtimeVariant);
+  const commandVariant = selectedVariant ?? initialVariant;
   useEffect(() => {
-    if (!open) {
-      setSelectedVariant(undefined);
-    } else if (agentName === "antigravity-acp" && runtimeVariant === "cli") {
-      setSelectedVariant("antigravity-cli");
-    }
-  }, [agentName, open, runtimeVariant]);
+    setSelectedVariant(open ? initialVariant : undefined);
+  }, [initialVariant, open]);
   const startSession: StartPtySession = useCallback(
     (size, options) =>
-      startAgentLogin(agentName, size, { ...options, commandVariant }).catch((error) => {
-        if (error instanceof ApiError && error.errorCode === "login_command_conflict") {
-          throw new Error(translate("agents:minimaxLoginConflict"));
-        }
-        if (error instanceof ApiError && error.errorCode === "login_runtime_changed") {
-          throw new Error(translate("agents:antigravityLoginRuntimeChanged"));
-        }
-        throw error;
-      }),
+      startAgentLogin(agentName, size, { ...options, commandVariant }).catch(loginStartError),
     [agentName, selectedVariant],
   );
   const handleLoginSuccess = useCallback(() => {
-    if (!refreshModelsOnDone) {
-      onLoginSuccess?.();
-      return;
-    }
-    const finish = () => onLoginSuccess?.();
-    void fetchDynamicModels(agentName, { refresh: true }).then(finish, finish);
+    return completeAgentLogin(agentName, refreshModelsOnDone, onLoginSuccess);
   }, [agentName, onLoginSuccess, refreshModelsOnDone]);
 
-  if (agentName === "minimax-acp" && variants?.cn && variants.global && !selectedVariant) {
+  if (needsMiniMaxLoginRegion(agentName, variants, selectedVariant)) {
     return (
       <MiniMaxLoginRegion open={open} onOpenChange={onOpenChange} onSelect={setSelectedVariant} />
     );
@@ -88,13 +118,15 @@ export function AgentLoginDialog({
     <PtyTerminalDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("agents:signInToAgent", { name: agentName })}
+      title={t("agents:signInToAgent", { name: displayName ?? agentName })}
       description={loginDescription(t, agentName, runtimeVariant, description)}
       command={commandVariant ? variants?.[commandVariant] : command}
-      presentation={agentName === "minimax-acp" ? "quick" : "standard"}
+      presentation={hostSetupFlow || agentName === "minimax-acp" ? "quick" : "standard"}
+      doneLabel={hostSetupFlow ? t("agents:checkSignIn") : undefined}
       testIdPrefix="agent-login"
       startSession={startSession}
       onDone={handleLoginSuccess}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
   );
 }

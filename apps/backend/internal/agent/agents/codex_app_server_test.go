@@ -1,6 +1,10 @@
 package agents
 
 import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -42,5 +46,34 @@ func TestCodexAppServerRuntimeIdentity(t *testing.T) {
 	}
 	if got := NewCodexAppServer(true).Enabled(); !got {
 		t.Fatal("enabled native agent ignored the feature flag")
+	}
+}
+
+func TestCodexAppServerNpxPrerequisiteProjectsSignInCommand(t *testing.T) {
+	binDir := t.TempDir()
+	npxPath := filepath.Join(binDir, "npx")
+	if runtime.GOOS == "windows" {
+		npxPath += ".exe"
+	}
+	if err := os.WriteFile(npxPath, []byte("npx fixture"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir)
+
+	agent := NewCodexAppServer(true)
+	availability, err := agent.IsInstalled(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !availability.Available || availability.MatchedPath != npxPath {
+		t.Fatalf("availability = %+v, want npx launcher", availability)
+	}
+	login := agent.LoginCommand()
+	if login == nil || len(login.Cmd) < 5 || login.Cmd[0] != "npx" ||
+		!slices.Equal(login.Cmd[len(login.Cmd)-2:], []string{"login", "--device-auth"}) {
+		t.Fatalf("login command = %+v, want an npx Codex sign-in command", login)
+	}
+	if !slices.Contains(login.Cmd, "@openai/codex@"+MustDefaultManagedNPMRuntimeVersion(codexAppServerPackage)) {
+		t.Fatalf("login command = %#v, want the pinned app-server runtime package", login.Cmd)
 	}
 }

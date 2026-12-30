@@ -23,11 +23,8 @@ import {
 } from "@/components/task-create-dialog-short-viewport-content";
 import { DialogHeaderContent } from "@/components/task-create-dialog-header";
 import { TaskCreateDialogPendingDiscardModal } from "@/components/task-create-dialog-pending-discard-modal";
-import {
-  SessionSelectors,
-  WorkflowSection,
-  DialogPromptSection,
-} from "@/components/task-create-dialog-form-body";
+import { SessionSelectors, DialogPromptSection } from "@/components/task-create-dialog-form-body";
+import { WorkflowSection } from "@/components/task-create-dialog-workflow-section";
 import { CreateModeSelectors } from "@/components/task-create-dialog-create-mode-selectors";
 import {
   AgentSelector,
