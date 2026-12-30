@@ -346,7 +346,8 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	if hasSettings {
 		state["userSettings"] = mapUserSettingsState(settings, activeWorkspaceID)
 	}
-	if activeWorkspaceID == "" {
+	if activeWorkspaceID == "" ||
+		(route != webapp.RouteUnknown && explicitWorkspaceID != "" && activeWorkspaceID != explicitWorkspaceID) {
 		return
 	}
 
@@ -379,8 +380,7 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	b.addRepositoriesState(ctx, state, activeWorkspaceID)
 	b.addRepositorySetsState(ctx, state, activeWorkspaceID)
 	b.addRepositoryBranchPoliciesState(ctx, state, activeWorkspaceID)
-	if route != webapp.RouteHome ||
-		workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office) {
+	if workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office) {
 		return
 	}
 	selected := bootSelectedWorkflowIDs(settings, hasSettings, activeWorkspaceID, workflows, queryValue(req, "workflowId"))

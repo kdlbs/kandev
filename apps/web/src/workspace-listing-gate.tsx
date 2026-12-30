@@ -86,10 +86,11 @@ function DisabledListing({
   const query = useSearchParams();
   const taskId = query.get("taskId");
   const sessionId = query.get("sessionId");
+  const retryVersion = useAppStore((state) => state.workspaceContextRead.retryVersion);
   const current = pathname + (query.size > 0 ? `?${query.toString()}` : "");
   const home = resolveHomeHref({ workspaceId: workspace.id, kanbanOff: true });
   const keepHome = !taskId && !sessionId && (preservePath || current === home);
-  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState<{ href: string; retryVersion: number }>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -103,13 +104,15 @@ function DisabledListing({
             router.replace(linkToTask(session.task_id, { sessionId }));
         })
         .catch(() => {
-          if (!controller.signal.aborted) setUnavailable(current);
+          if (!controller.signal.aborted) setUnavailable({ href: current, retryVersion });
         });
     } else if (!keepHome) router.replace(home);
     return () => controller.abort();
-  }, [current, home, keepHome, router, sessionId, store, taskId, workspace.id]);
+  }, [current, home, keepHome, retryVersion, router, sessionId, store, taskId, workspace.id]);
 
-  if (unavailable === current) return <TasksWorkspaceError missing={false} />;
+  if (unavailable?.href === current && unavailable.retryVersion === retryVersion) {
+    return <TasksWorkspaceError missing={false} />;
+  }
   return keepHome ? (
     <WorkspaceHome workspaceId={workspace.id} />
   ) : (

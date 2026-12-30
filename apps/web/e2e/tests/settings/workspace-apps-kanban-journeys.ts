@@ -2,7 +2,9 @@ import type { Page, TestInfo } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
+import { waitForSessionDone } from "../../helpers/session";
 import { uninstallFixturePlugin } from "../../helpers/plugin-fixture";
+import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 import {
   createPluginTaskInput,
   installAndGrantTaskWrite,
@@ -113,7 +115,13 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await testPage.goto(settingsPath(id));
     const toggle = testPage.getByTestId(SWITCH);
     await expect(toggle).toBeChecked();
-    await toggle.click();
+    if (mobile) {
+      await toggle.tap();
+    } else {
+      await toggle.focus();
+      await expect(toggle).toBeFocused();
+      await toggle.press("Space");
+    }
     await expect(toggle).not.toBeChecked();
     expect((await readWorkspace(testPage, id)).app_preferences?.enabled?.kanban).not.toBe(false);
     await apiClient.updateWorkspace(id, { name: "Workspace changed elsewhere" });
@@ -137,7 +145,22 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     seedData,
   }, info) => {
     const id = seedData.workspaceId;
-    await apiClient.saveUserSettings({ startup_page: "threads" });
+    const { settings } = await apiClient.getUserSettings();
+    await apiClient.saveUserSettings({
+      startup_page: "threads",
+      sidebar_layout_state: {
+        workspace_id: id,
+        expected_revision: settings.sidebar_layouts_by_workspace?.[id]?.revision ?? 0,
+        layout: {
+          version: 1,
+          revision: 0,
+          nodes: [
+            { id: "home", kind: "builtin", destination_id: "home", visible: true },
+            { id: "new-task", kind: "builtin", destination_id: "new_task", visible: true },
+          ],
+        },
+      },
+    });
     await setKanban(testPage, id, false);
     for (const path of [
       homePath(id),
@@ -163,8 +186,16 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       expect(payload.every((value) => value == null)).toBe(true);
     }
     await expect(testPage.getByRole("button", { name: START_CHAT })).toBeVisible();
+    const shortcutModifier = process.platform === "darwin" ? "Meta" : "Control";
+    await testPage.keyboard.press(`${shortcutModifier}+n`);
+    await expect(testPage.getByTestId("create-task-dialog")).toHaveCount(0);
     const enabled = await apiClient.createWorkspace("Enabled workspace");
     if (mobile) await testPage.getByTestId(MENU).tap();
+    const nav = mobile
+      ? testPage.getByRole("dialog", { name: "Menu" })
+      : testPage.getByTestId("app-sidebar");
+    await expect(nav.getByRole("link", { name: "Home", exact: true })).toBeVisible();
+    await expect(nav.getByRole("button", { name: "New Task", exact: true })).toHaveCount(0);
     const prefix = mobile ? "mobile" : "sidebar";
     await testPage.getByTestId(`${prefix}-workspace-trigger`).click();
     const enabledItem = testPage.getByTestId(`${prefix}-workspace-item-${enabled.id}`);
@@ -175,6 +206,12 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       (url) => url.pathname === "/threads" && url.searchParams.get("workspace") === enabled.id,
     );
     await expect(testPage.getByTestId("threads-empty-state")).toBeVisible();
+    await testPage.goBack();
+    await expect(testPage.getByTestId(HOME)).toBeVisible();
+    const surviving = (await apiClient.getUserSettings()).settings.sidebar_layouts_by_workspace?.[
+      id
+    ];
+    expect(surviving?.nodes.find((node) => node.id === "new-task")?.visible).toBe(true);
   });
 
   // @covers AC-UI-WORKSPACE-APPS-001.2
@@ -220,6 +257,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     apiClient,
     seedData,
   }, info) => {
+    test.setTimeout(60_000);
     const id = seedData.workspaceId;
     const task = await apiClient.createTaskWithAgent(
       id,
@@ -232,6 +270,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       },
     );
     if (!task.session_id) throw new Error("Expected a task session");
+    await waitForSessionDone(apiClient, task.id, task.session_id, "archive task after agent exits");
     await setKanban(testPage, id, false);
     for (const base of ["/t", "/tasks"]) {
       await testPage.goto(`${base}/${task.id}?sessionId=${task.session_id}`);
@@ -244,6 +283,18 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     );
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
     await testPage.screenshot({ path: info.outputPath("task-detail.png") });
+    await testPage.route(
+      `**/api/v1/task-sessions/${task.session_id}`,
+      (route) => route.fulfill({ status: 503, body: "Unavailable during this request" }),
+      { times: 1 },
+    );
+    await testPage.goto(`/tasks?workspace=${id}&sessionId=${task.session_id}`);
+    await testPage.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(testPage).toHaveURL(
+      (url) =>
+        url.pathname === `/t/${task.id}` && url.searchParams.get("sessionId") === task.session_id,
+    );
+    await expect(testPage.getByTestId("session-chat")).toBeVisible();
     const returnHome = mobile
       ? testPage.getByRole("link", { name: "Task overview", exact: true })
       : testPage.getByRole("link", { name: "Kandev home", exact: true });
@@ -254,6 +305,19 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
     await apiClient.archiveTask(task.id);
     await expect(testPage.getByTestId(HOME)).toBeVisible();
+
+    const workflows = new WorkflowSettingsPage(testPage);
+    await workflows.goto(id);
+    const description = "Workflow settings stay available while Kanban is off";
+    await workflows
+      .workflowCard(seedData.workflowId)
+      .getByLabel("Description", { exact: true })
+      .fill(description);
+    await workflows.saveChanges(mobile);
+    const persisted = (await apiClient.listWorkflows(id)).workflows.find(
+      (workflow) => workflow.id === seedData.workflowId,
+    );
+    expect(persisted?.description).toBe(description);
 
     await apiClient.saveUserSettings({ startup_page: "threads" });
     await setKanban(testPage, id, true);
@@ -315,7 +379,9 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await setKanban(testPage, id, false);
     await testPage.goto(homePath(id));
     await testPage.reload();
-    await testPage.getByRole("button", { name: START_CHAT }).click();
+    const launcher = testPage.getByRole("button", { name: START_CHAT });
+    if (mobile) await launcher.tap();
+    else await launcher.press("Enter");
     const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
     await expect(
       dialog.locator(`[data-tab-reference="conversation:${first.session_id}"]`),
@@ -325,6 +391,8 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     ).toBeVisible();
     await expect(dialog.getByTestId("quick-chat-tab")).toHaveCount(2);
     await testPage.screenshot({ path: info.outputPath("quick-chat-history.png") });
+    await testPage.keyboard.press("Escape");
+    await expect(launcher).toBeFocused();
   });
 
   test("layouts cover themes, responsive navigation and pseudo copy", async ({

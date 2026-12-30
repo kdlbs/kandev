@@ -40,10 +40,13 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	tasksListSort := tasksListSortForRoute(queryValue(req, "sort"), settingsTasksListSort)
 	tasksListGroup := tasksListGroupForRoute(queryValue(req, "group"), settingsTasksListGroup)
 	workspaceIDs := workspaceIDSet(workspaces)
+	requestedWorkspaceID := queryValue(req, "workspaceId")
+	if requestedWorkspaceID == "" {
+		requestedWorkspaceID = queryValue(req, "workspace")
+	}
 	activeWorkspaceID := firstValidID(
 		workspaceIDs,
-		queryValue(req, "workspaceId"),
-		queryValue(req, "workspace"),
+		requestedWorkspaceID,
 		readActiveWorkspaceCookie(req),
 		settingsWorkspaceID,
 		firstWorkspaceID(workspaces),
@@ -56,6 +59,9 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	}
 	if hasSettings {
 		state["userSettings"] = mapUserSettingsState(settings, activeWorkspaceID)
+	}
+	if requestedWorkspaceID != "" && activeWorkspaceID != requestedWorkspaceID {
+		return state, nil
 	}
 	if activeWorkspaceID == "" {
 		return state, map[string]any{"activeWorkspaceId": nil, "workflows": []any{}, "steps": []any{}, "repositories": []any{}, "repositorySets": []any{}, "repositoryBranchPolicies": []any{}, "tasks": []any{}, "total": 0, "tasksListSort": tasksListSort, "tasksListGroup": tasksListGroup}
