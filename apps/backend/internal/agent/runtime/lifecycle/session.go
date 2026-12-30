@@ -3044,6 +3044,9 @@ func (sm *SessionManager) dispatchPrompt(
 		return err
 	}
 
+	// The refusal proves the prompt was not sent, so the decision reopens and Stop
+	// can win while the stream reconnects.
+	execution.promptHandover.reopenDispatch(false)
 	sm.logger.Warn("agent stream not connected, reconnecting and retrying prompt once",
 		zap.String("execution_id", execution.ID))
 	retryErr := sm.retryPromptAfterReconnect(ctx, execution, prompt, attachments, promptGeneration, steer, submissionID)
@@ -3108,6 +3111,9 @@ func (sm *SessionManager) retryPromptAfterReconnect(
 		hasAgentStream = client.HasAgentStream()
 		releaseClient()
 		if hasAgentStream {
+			if !execution.promptHandover.claimDispatch() {
+				return &agentctl.RequestNotSentError{Err: ErrPromptCancelledBeforeDispatch}
+			}
 			if err := sm.callAgentctlPrompt(
 				reconnectCtx, execution, prompt, attachments, promptGeneration, steer, submissionID,
 			); err == nil {
@@ -3116,6 +3122,7 @@ func (sm *SessionManager) retryPromptAfterReconnect(
 				return err
 			} else {
 				lastErr = err
+				execution.promptHandover.reopenDispatch(false)
 			}
 		} else {
 			lastErr = &agentctl.RequestNotSentError{Err: agentctl.ErrAgentStreamNotConnected}

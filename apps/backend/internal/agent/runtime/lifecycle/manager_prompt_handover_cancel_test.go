@@ -210,7 +210,7 @@ func TestPromptHandoverStopReclaimsAfterScheduledDeferral(t *testing.T) {
 	require.NotNil(t, run)
 	require.False(t, won, "the sender owns the write")
 	require.NotNil(t, reopened)
-	h.deferDispatch()
+	h.reopenDispatch(true)
 	select {
 	case <-reopened:
 	default:

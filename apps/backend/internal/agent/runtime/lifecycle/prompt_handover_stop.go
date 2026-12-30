@@ -37,9 +37,14 @@ func (sm *SessionManager) dispatchAdmittedPrompt(
 		}
 		err := sm.triggerPrompt(ctx, execution, prompt, attachments, promptGeneration, steer, submissionID)
 		if !errors.Is(err, agentctl.ErrScheduledTurnActive) {
+			// A refusal after Stop won means agentctl never received the prompt.
+			var notSent *agentctl.RequestNotSentError
+			if errors.As(err, &notSent) && execution.promptHandover.stopped() {
+				return ErrPromptCancelledBeforeDispatch
+			}
 			return err
 		}
-		execution.promptHandover.deferDispatch()
+		execution.promptHandover.reopenDispatch(true)
 		waitErr := sm.waitForScheduledTurnRelease(ctx, execution, promptGeneration)
 		if waitErr != nil && !execution.promptHandover.stopped() {
 			return &agentctl.RequestNotSentError{Err: errors.Join(err, waitErr)}

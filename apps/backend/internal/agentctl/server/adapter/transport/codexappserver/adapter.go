@@ -31,6 +31,11 @@ const (
 
 var errNoActiveThread = errors.New("codex app-server thread is not active")
 
+// errTurnChangedBeforeInterrupt reports that the turn a cancel waited for ended
+// and a successor started before the cancel resumed. The successor is not the
+// turn the cancel targeted, so it must not be interrupted.
+var errTurnChangedBeforeInterrupt = errors.New("codex app-server turn ended before the cancel could interrupt it")
+
 type serverRequestDisposition uint8
 
 const (
@@ -84,6 +89,7 @@ type Adapter struct {
 	turnID                   string
 	promptPending            bool
 	turnStart                chan struct{} // Closed when the pending turn/start is resolved.
+	turnStartSeq             uint64        // Increments with each turn/start, so a waiter can detect a rollover.
 	modelID                  string
 	activeGeneration         uint64
 	turnSequence             uint64
@@ -356,6 +362,7 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 	a.activeGeneration = generation
 	a.promptPending = true
 	a.turnStart = make(chan struct{})
+	a.turnStartSeq++
 	a.providerTurnStart = time.Now()
 	a.mu.Unlock()
 	input := []protocol.UserInput{{Type: "text", Text: message}}
@@ -393,10 +400,12 @@ func (a *Adapter) resolveTurnStartLocked() {
 }
 
 // interruptibleTurn returns the active turn. A pending turn/start has no turn ID
-// to interrupt yet, so it waits for that request to resolve.
+// to interrupt yet, so it waits for that request to resolve. The waited start is
+// identified by its sequence: if a later turn/start began meanwhile, the turn the
+// caller targeted has ended and the current turn is not interrupted.
 func (a *Adapter) interruptibleTurn(ctx context.Context) (threadID, turnID string, err error) {
 	a.mu.RLock()
-	threadID, turnID, turnStart := a.threadID, a.turnID, a.turnStart
+	threadID, turnID, turnStart, startSeq := a.threadID, a.turnID, a.turnStart, a.turnStartSeq
 	a.mu.RUnlock()
 	if turnID != "" || turnStart == nil {
 		return threadID, turnID, nil
@@ -409,6 +418,9 @@ func (a *Adapter) interruptibleTurn(ctx context.Context) (threadID, turnID strin
 	}
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	if a.turnStartSeq != startSeq {
+		return "", "", errTurnChangedBeforeInterrupt
+	}
 	return a.threadID, a.turnID, nil
 }
 

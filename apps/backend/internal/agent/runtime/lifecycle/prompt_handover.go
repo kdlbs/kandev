@@ -93,14 +93,15 @@ func (h *promptHandover) claimDispatch() bool {
 	return true
 }
 
-// deferDispatch reopens the decision after agentctl refused the prompt for a
-// scheduled turn, so Stop can win while the sender waits to retry.
-func (h *promptHandover) deferDispatch() {
+// reopenDispatch reopens the decision after agentctl refused the prompt without
+// sending it, so Stop can win while the sender waits to retry. scheduledTurn
+// records that the refusal came from a provider-scheduled turn.
+func (h *promptHandover) reopenDispatch(scheduledTurn bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.active != nil && h.active.owner == handoverDispatching {
 		h.active.owner = handoverUndecided
-		h.active.scheduledTurn = true
+		h.active.scheduledTurn = scheduledTurn
 		close(h.active.reopened)
 		h.active.reopened = make(chan struct{})
 	}

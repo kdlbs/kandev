@@ -175,6 +175,9 @@ first claim wins:
   When agentctl refused the prompt because a scheduled turn owns the agent, Stop
   cancels that turn instead. If the cancel fails, Stop returns the error and does
   not finalize as cancelled, because the turn may still run.
+  A refusal because the agent updates stream is down also proves nothing was
+  sent. The decision reopens for it, so Stop can still win while the stream
+  reconnects, and each retry claims dispatch again before it writes.
 - **The sender wins.** Stop does not cancel the handover context, because an
   interrupted write has an unknown outcome. It waits for the acknowledgement
   within the existing five-second handover limit, and then sends `agent.cancel`.
