@@ -20,6 +20,12 @@ import (
 	"go.uber.org/zap"
 )
 
+// Platforms whose POSIX path rules apply to turn checkpoint paths.
+const (
+	turnCheckpointGOOSDarwin = "darwin"
+	turnCheckpointGOOSLinux  = "linux"
+)
+
 const (
 	turnCheckpointStartTimeout = 10 * time.Second
 	turnCheckpointEndTimeout   = 15 * time.Second
@@ -583,19 +589,25 @@ func (g *GitOperator) refreshTurnCheckpointIndexFlags(ctx context.Context, index
 	if err == nil {
 		assumePaths, skipPaths, parseErr := turnCheckpointFlaggedStagedPaths(ctx, staged, g.workDir)
 		if parseErr == nil {
-			if err := g.clearTurnCheckpointIndexFlags(ctx, indexPath, assumePaths, skipPaths); err != nil {
-				return nil, false, err
-			}
-			// Clearing assume-unchanged only changes the flag's case; staged
-			// metadata and skip-worktree preservation remain unchanged.
-			if len(skipPaths) == 0 {
-				return staged, true, nil
-			}
-			return nil, false, nil
+			return g.applyTurnCheckpointStagedFlags(ctx, indexPath, staged, assumePaths, skipPaths)
 		}
 	}
 	if err := g.refreshTurnCheckpointIndexFlagsLegacy(ctx, indexPath); err != nil {
 		return nil, false, err
+	}
+	return nil, false, nil
+}
+
+// applyTurnCheckpointStagedFlags clears the assume-unchanged flags for a parsed
+// staged listing and reports whether that listing can be reused.
+func (g *GitOperator) applyTurnCheckpointStagedFlags(ctx context.Context, indexPath string, staged, assumePaths, skipPaths []byte) ([]byte, bool, error) {
+	if err := g.clearTurnCheckpointIndexFlags(ctx, indexPath, assumePaths, skipPaths); err != nil {
+		return nil, false, err
+	}
+	// Clearing assume-unchanged only changes the flag's case; staged
+	// metadata and skip-worktree preservation remain unchanged.
+	if len(skipPaths) == 0 {
+		return staged, true, nil
 	}
 	return nil, false, nil
 }
@@ -719,7 +731,7 @@ func safeTurnCheckpointPath(workDir string, path []byte) bool {
 	if len(path) == 0 {
 		return false
 	}
-	if runtime.GOOS == "darwin" || runtime.GOOS == "linux" {
+	if runtime.GOOS == turnCheckpointGOOSDarwin || runtime.GOOS == turnCheckpointGOOSLinux {
 		if path[0] == '/' {
 			return false
 		}

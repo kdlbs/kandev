@@ -55,7 +55,7 @@ func RegisterAgentctlProfileRoutes(group *gin.RouterGroup, source agentctlProfil
 			c.AbortWithStatus(status)
 			return
 		}
-		defer capture.Close()
+		defer func() { _ = capture.Close() }()
 		file, ok := capture.(interface{ Stat() (os.FileInfo, error) })
 		if !ok {
 			c.AbortWithStatus(http.StatusBadGateway)

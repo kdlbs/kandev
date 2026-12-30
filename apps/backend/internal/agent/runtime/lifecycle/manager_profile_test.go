@@ -48,7 +48,7 @@ func TestAgentctlProfileReleasesLeaseAfterCapture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	if !execution.agentctlLifecycleMu.TryLock() {
 		t.Fatal("profile capture retained lifecycle lock after returning")
 	}
