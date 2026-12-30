@@ -11,6 +11,7 @@ export function composerSubmitHandlers(
   const refusal =
     p.submitDisabled && (hasContent || p.hasSubmitComments) ? p.onRefusedSubmit : undefined;
   const wrappedSubmit = canSubmit ? handleSubmitWithReset : (refusal ?? (() => {}));
+  // The send button and the submit shortcut both accept a visible suggestion.
   const submitWithSuggestion = () => {
     const handle = inputRef.current;
     if (handle) handle.submitWithPromptSuggestion(handleSubmitWithReset);

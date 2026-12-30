@@ -487,6 +487,7 @@ describe("ChatInputToolbar refused send", () => {
       const button = screen.getByTestId(SUBMIT_MESSAGE_BUTTON_TEST_ID) as HTMLButtonElement;
       expect(button.disabled).toBe(false);
       expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(button.getAttribute("aria-label")).toBe("Send");
       fireEvent.click(button);
       expect(onRefusedSubmit).toHaveBeenCalledOnce();
       expect(onSubmit).not.toHaveBeenCalled();

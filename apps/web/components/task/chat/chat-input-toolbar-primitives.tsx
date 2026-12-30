@@ -86,11 +86,19 @@ function mobileSubmitName(
 /** A refused send stays dimmed but activatable so it can say why. */
 function submitControlProps(
   isDisabled: boolean,
+  name: string | undefined,
   onSubmit: () => void,
   onRefusedSubmit?: () => void,
 ) {
-  if (isDisabled && onRefusedSubmit) return { "aria-disabled": true, onClick: onRefusedSubmit };
-  return { disabled: isDisabled, onClick: onSubmit };
+  if (isDisabled && onRefusedSubmit) {
+    // Focusable while refused, so it needs a name on desktop too.
+    return {
+      "aria-disabled": true,
+      "aria-label": name ?? t("task:send"),
+      onClick: onRefusedSubmit,
+    };
+  }
+  return { disabled: isDisabled, "aria-label": name, onClick: onSubmit };
 }
 
 function SendSubmitButton({
@@ -108,7 +116,8 @@ function SendSubmitButton({
   tooltipDescription,
 }: SendSubmitButtonProps) {
   const { t } = useTranslation();
-  const control = submitControlProps(isDisabled, onSubmit, onRefusedSubmit);
+  const name = mobileSubmitName(presentation, isAgentBusy, planModeEnabled);
+  const control = submitControlProps(isDisabled, name, onSubmit, onRefusedSubmit);
   return (
     <KeyboardShortcutTooltip
       shortcut={submitShortcut}
@@ -132,7 +141,6 @@ function SendSubmitButton({
             "aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
           )}
           {...control}
-          aria-label={mobileSubmitName(presentation, isAgentBusy, planModeEnabled)}
           onMouseDown={(e) => e.preventDefault()}
           data-testid="submit-message-button"
         >

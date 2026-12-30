@@ -302,7 +302,6 @@ function ChatInputEditorField({
   );
 }
 
-// The send button and the submit shortcut both accept a visible suggestion.
 export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
   useComposerActivity({ busy: Boolean(p.isEnhancingPrompt) });
   const { t } = useTranslation("chat");
