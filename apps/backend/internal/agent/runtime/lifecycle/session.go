@@ -109,6 +109,7 @@ type SessionManager struct {
 	stopCh                   <-chan struct{} // For graceful shutdown coordination
 	turnChangeAdmitted       func(context.Context, *AgentExecution, uint64) error
 	turnChangeFailed         func(context.Context, *AgentExecution, uint64, error)
+	promptHandoffEnded       func(execution *AgentExecution, generation uint64, unsent bool)
 	// beforeSteerDispatchHook, when set (tests only), runs inside tryDispatchSteer
 	// after the active generation is selected but before the steer RPC, while
 	// promptLifecycleMu is held — used to drive the completion-vs-dispatch race
@@ -2573,6 +2574,11 @@ func (sm *SessionManager) sendPrompt(
 		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
 		return nil, err
 	}
+	defer func() {
+		if sm.promptHandoffEnded != nil {
+			sm.promptHandoffEnded(execution, promptGeneration, err != nil && (!transportStarted || isUnsentPrompt(err)))
+		}
+	}()
 	if callbacks.deliverySubmissionID != "" {
 		execution.setDeliverySubmissionID(deliverySubmissionIdentityForPrompt(callbacks.deliverySubmissionID, ""))
 	}
@@ -2668,6 +2674,11 @@ func (sm *SessionManager) sendPrompt(
 		})
 	}
 	return result, err
+}
+
+func isUnsentPrompt(err error) bool {
+	var notSent *agentctl.RequestNotSentError
+	return errors.As(err, &notSent) || errors.Is(err, ErrPromptNotDispatched)
 }
 
 func successfulInitialPromptStopReason(stopReason string) bool {

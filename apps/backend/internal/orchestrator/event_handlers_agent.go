@@ -861,7 +861,12 @@ func (s *Service) drainQueuedBeforeWorkflowTransition(
 // queued successors without inventing a turn or advancing workflow.
 func nativeAsyncIdleWaitingSession(session *models.TaskSession, data watcher.AgentEventData) bool {
 	return session != nil && session.State == models.TaskSessionStateWaitingForInput &&
-		data.NativeAsyncCompletion && data.TurnID == "" && data.PromptGeneration == 0 &&
+		data.TurnID == "" && isNativeIdleBoundary(data)
+}
+
+// isNativeIdleBoundary identifies a successful native async idle terminal.
+func isNativeIdleBoundary(data watcher.AgentEventData) bool {
+	return data.NativeAsyncCompletion && data.PromptGeneration == 0 &&
 		data.DeliverySubmissionID == "" && data.DeliveryStreamID != "" && data.DeliverySequence > 0 &&
 		(data.DeliveryOutcome == "" || data.DeliveryOutcome == string(models.DeliverySubmissionCompleted))
 }
@@ -941,6 +946,9 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			zap.String("agent_execution_id", data.AgentExecutionID))
 		return
 	}
+	// Before any early return: this may be the only ready event the provider
+	// sends for a message that the in-flight dispatch is about to requeue.
+	s.noteIdleDuringQueuedDispatch(ctx, data)
 
 	session, err := s.repo.GetTaskSession(ctx, data.SessionID)
 	if err != nil {
@@ -2084,6 +2092,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 	promptCtx = admittedCtx
 	defer func() {
 		s.clearQueuedDispatchInFlightIfCurrent(reservedSessionID, reservation)
+		s.consumeIdleDuringDispatch(reservedSessionID, reservation, allowFollowupDrain)
 		if allowFollowupDrain {
 			s.drainQueuedDispatchIfPending(promptCtx, reservedSessionID)
 		}
@@ -2913,7 +2922,13 @@ func (s *Service) handleQueuedMessageExecutionError(
 	lifecyclePrompt, userMessageRecorded bool,
 	err error,
 ) {
-	s.logger.Error("failed to execute queued message",
+	// A provider that refused admission is busy, not broken: the message is
+	// requeued and delivered on the next ready event.
+	logFailure := s.logger.Error
+	if isPromptAdmissionDeferredError(err) {
+		logFailure = s.logger.Info
+	}
+	logFailure("failed to execute queued message",
 		zap.String("session_id", callerSessionID),
 		zap.String("task_id", queuedMsg.TaskID),
 		zap.String("queue_id", queuedMsg.ID),

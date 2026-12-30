@@ -62,12 +62,16 @@ test.describe("Mobile environment setup launch", () => {
 
       await link.tap();
       await expect(testPage).toHaveURL(/\/t\//);
+      const recoveryCard = testPage.getByTestId("session-recovery-card");
+      await expect(recoveryCard).toBeVisible({ timeout: 20_000 });
+      await expect(recoveryCard.getByTestId("setup-recovery-open-profile")).toBeVisible();
+      await recoveryCard.getByText("Technical details", { exact: true }).tap();
       await expect(
-        testPage
+        recoveryCard
           .getByText(/missing-branch/)
           .filter({ visible: true })
           .first(),
-      ).toBeVisible({ timeout: 20_000 });
+      ).toBeVisible();
       await expect(testPage.getByText(EMPTY_CHAT)).toHaveCount(0);
     } finally {
       await profile.cleanup();

@@ -21,6 +21,9 @@ import (
 type processManager interface {
 	CloseAdmission()
 	StopForTeardown(context.Context) error
+	// StartJournalReclamation schedules background space recovery for a
+	// reopened delivery journal. It never blocks publication.
+	StartJournalReclamation()
 	// WorkspaceSourceRoots returns the live, current source-root allowlist a
 	// rescan/rebind may have changed since creation (AC-EXECUTORS-SURVIVAL-
 	// 002.14's "workspace source roots" reconstruction row).

@@ -173,13 +173,14 @@ async function assertCoordinatorBell(
     : `session-tab-subscription-count-${sessionId}`;
   const count = page.getByTestId(testId);
   if (mobile) {
-    await page.getByTestId("mobile-sessions-pill").tap();
-    const row = page.getByTestId(`mobile-session-row-${sessionId}`);
+    await page.getByTestId("mobile-task-picker-trigger").tap();
+    const drawer = page.getByTestId("mobile-task-context-drawer");
+    const row = drawer.getByTestId(`mobile-session-row-${sessionId}`);
     await expect(row).toBeVisible();
     if (expectedCount === 0) await expect(count).toHaveCount(0);
     else await expect(count).toContainText(String(expectedCount));
     await row.tap();
-    await expect(row).toBeHidden();
+    await expect(drawer).toBeHidden();
   } else if (expectedCount === 0) {
     await expect(count).toHaveCount(0);
   } else {

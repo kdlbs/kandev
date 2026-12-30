@@ -898,10 +898,16 @@ type SessionUnreadStateRepository interface {
 // the task environment's repository rows. Sessions reference worktrees only
 // through task_sessions.task_environment_id.
 type SessionWorktreeRepository interface {
+	ListSessionWatchWorktrees(ctx context.Context, sessionID string) ([]models.SessionWatchWorktree, error)
 	UpdateTaskSessionWorktreeBranch(ctx context.Context, sessionID, branch string) error
 	UpdateTaskSessionWorktreeBranchByRepository(ctx context.Context, sessionID, repositoryID, branch string) error
 	ListTaskSessionWorktrees(ctx context.Context, sessionID string) ([]*models.TaskEnvironmentRepo, error)
 	ListWorktreesBySessionIDs(ctx context.Context, sessionIDs []string) (map[string][]*models.TaskEnvironmentRepo, error)
+}
+
+// ActiveSessionMonitoringReader provides task-scoped stall classification data.
+type ActiveSessionMonitoringReader interface {
+	ListActiveSessionMonitoring(ctx context.Context, taskID string) ([]*models.ActiveSessionMonitoring, error)
 }
 
 // TaskResourceCleanupRepository persists restart-safe task lifecycle cleanup.

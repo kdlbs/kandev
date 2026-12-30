@@ -4,6 +4,7 @@ import { SessionPage } from "../../pages/session-page";
 import {
   addTurnWithoutUsage,
   removeUsageCosts,
+  scrolledHeaderInsets,
   seedWorkflowUsageTask,
 } from "./workflow-usage-helpers";
 
@@ -66,6 +67,14 @@ test("shows both visits, keeps them across sessions and follows a step move", as
   await implement.getByTestId("workflow-usage-visit").first().getByRole("button").press("Enter");
   await expect(implement.getByTestId("workflow-usage-visit-details")).toContainText("mock-model");
   await prCapture.screenshot("workflow-usage-expanded");
+  // @covers AC-COSTS-STEP-USAGE-003.1
+  expect(await scrolledHeaderInsets(popover)).toEqual({
+    scrolled: true,
+    top: 0,
+    left: 0,
+    right: 0,
+  });
+  await prCapture.screenshot("workflow-usage-scrolled");
   await popover.getByRole("button", { name: "Close", exact: true }).click();
   await expect(popover).toBeHidden();
 

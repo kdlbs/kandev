@@ -406,6 +406,9 @@ func beginExecutionPromptLocked(execution *AgentExecution) uint64 {
 		}
 	}
 	execution.promptCompletionGeneration = 0
+	execution.promptHandoffGeneration = execution.promptGeneration
+	execution.promptAdmittedFromReady = execution.Status == v1.AgentStatusReady
+	execution.deferredIdle = nil
 	// The new generation is not dispatched until its triggerPrompt succeeds; a
 	// steer must not reuse it until then (its buffers are still being reset).
 	execution.dispatchedPromptGeneration = 0
@@ -434,6 +437,7 @@ func (s *ExecutionStore) MarkPromptDispatched(executionID string, generation uin
 		return
 	}
 	execution.dispatchedPromptGeneration = generation
+	execution.deferredIdle = nil
 	execution.armAcceptedPromptActivity()
 }
 

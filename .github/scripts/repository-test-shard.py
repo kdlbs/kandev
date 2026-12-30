@@ -87,6 +87,8 @@ def read_events(path):
 def command(mode, output, selector=None):
     args = ["go", "test", "-trimpath", "-race", "-json", "-count=1"]
     args += ["-timeout=90m" if mode == "postgres" else "-timeout=120m"]
+    if mode == "postgres":
+        args += ["-tags", "postgres_integration"]
     if mode == "normal":
         args += ["-covermode=atomic"]
         if selector is not None:

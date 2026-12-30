@@ -42,11 +42,7 @@ func (s *Service) withCommittedWorkflowSessionOwnerGuard(
 	step *wfmodels.WorkflowStep,
 	route models.WorkflowSessionRoute,
 ) (context.Context, bool) {
-	if route.Phase != workflowSessionRouteCommitted || route.OwnerEpoch == 0 ||
-		!route.OwnerEntryIDSet || route.DestinationID == "" || route.DestinationID != session.ID {
-		return ctx, false
-	}
-	entryID, valid := s.currentWorkflowOwnerEntry(ctx, task.ID, step.ID, route)
+	entryID, valid := s.committedWorkflowOwnerEntry(ctx, task.ID, step.ID, session.ID, route)
 	if !valid {
 		return ctx, false
 	}
@@ -72,6 +68,44 @@ func (s *Service) withCommittedWorkflowSessionOwnerGuard(
 		EntryID: entryID, OwnerEpoch: route.OwnerEpoch, SessionID: session.ID, TurnID: turnID,
 	})
 	return ctx, true
+}
+
+// committedWorkflowOwnerEntry returns the current step entry when sessionID is
+// the committed owner of it.
+func (s *Service) committedWorkflowOwnerEntry(
+	ctx context.Context,
+	taskID, stepID, sessionID string,
+	route models.WorkflowSessionRoute,
+) (int64, bool) {
+	if route.Phase != workflowSessionRouteCommitted || route.OwnerEpoch == 0 ||
+		!route.OwnerEntryIDSet || route.DestinationID == "" || route.DestinationID != sessionID {
+		return 0, false
+	}
+	return s.currentWorkflowOwnerEntry(ctx, taskID, stepID, route)
+}
+
+// workflowOwnerLacksSignal reports whether the owner guard refuses this session
+// only because it has no matching completion signal. Any other refusal is not a
+// decision about the turn.
+func (s *Service) workflowOwnerLacksSignal(
+	ctx context.Context,
+	task *models.Task,
+	session *models.TaskSession,
+	step *wfmodels.WorkflowStep,
+) bool {
+	if task == nil || task.WorkflowStepID != step.ID || !step.AutoAdvanceRequiresSignal {
+		return false
+	}
+	route, valid := models.LoadWorkflowSessionRoute(task.Metadata)
+	if !valid || route.DestinationStepID != step.ID {
+		return false
+	}
+	entryID, owner := s.committedWorkflowOwnerEntry(ctx, task.ID, step.ID, session.ID, route)
+	if !owner {
+		return false
+	}
+	_, signaled := workflowSessionOwnerSignalTurn(session, step.ID, entryID, route.OwnerEpoch)
+	return !signaled
 }
 
 func (s *Service) currentWorkflowOwnerEntry(ctx context.Context, taskID, stepID string, route models.WorkflowSessionRoute) (int64, bool) {

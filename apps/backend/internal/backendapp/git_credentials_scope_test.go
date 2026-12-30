@@ -38,6 +38,28 @@ func TestScratchGitHubCLIAuthority(t *testing.T) {
 	}
 }
 
+// @covers AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.31
+func TestAccountScopeAuthority(t *testing.T) {
+	repo := gitCredentialScopeTestRepository("https://github.com/acme/widgets.git")
+	repo.session.ExecutorID = "worktree"
+	repo.session.ExecutorActorUserID = "actor"
+	repo.session.RepositoryID = "repository-1"
+	authority := &githubBrokerScopeAuthorizer{repo: repo, provider: &scratchAuthority{}}
+	scope := gitcredentials.Scope{ProviderID: "github", WorkspaceID: "workspace-1", TaskID: "task-1", SessionID: "session-1", ExecutorID: "worktree", ActorID: "actor", Generation: 7, AccountScope: true, Host: "github.com"}
+	if err := authority.AuthorizeGitCredential(t.Context(), scope); err != nil {
+		t.Fatalf("repository task denied: %v", err)
+	}
+	stale := scope
+	stale.Generation = 6
+	if err := authority.AuthorizeGitCredential(t.Context(), stale); err == nil {
+		t.Fatal("replaced connection admitted")
+	}
+	repo.session.State = taskmodels.TaskSessionStateCompleted
+	if err := authority.AuthorizeGitCredential(t.Context(), scope); err == nil {
+		t.Fatal("ended session admitted")
+	}
+}
+
 func gitCredentialScopeTestRepository(remoteURL string) *fakeGitHubBrokerTaskRepository {
 	repository := gitCredentialScopeRepository(remoteURL)
 	repository.ProviderOwner = "acme"

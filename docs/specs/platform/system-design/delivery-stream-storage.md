@@ -165,6 +165,8 @@ result, changed replay fails, and its callback is not repeated.
 Retirement still requires every row from `retired_sequence + 1` to be present and
 independently eligible. An unsupported control between two eligible rows is a genuine
 barrier; neither MAX(sequence) nor a later eligible row permits crossing it.
+On adoption, [automatic reclamation](automatic-delivery-reclamation.md) retains
+such a row and continues past it.
 
 Delete expired inbox rows and only their exact completed generic effects in the same
 transaction as the monotonic retired cursor. Preserve authoritative terminal/workflow

@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Kandev now removes old agent delivery data automatically, so busy databases stop growing as fast. The first cleanup can run for hours in the background. The file keeps its size, but freed space is reused."}

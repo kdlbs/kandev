@@ -9,7 +9,6 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
-	"github.com/kandev/kandev/internal/orchestrator/sessionstate"
 	"go.uber.org/zap"
 )
 
@@ -317,16 +316,7 @@ func (s *Service) clearLeaseStatus(ctx context.Context) {
 }
 
 func (s *Service) hasWorkingSession(ctx context.Context) (bool, error) {
-	sessions, err := s.sessions.ListActiveTaskSessions(ctx)
-	if err != nil {
-		return false, err
-	}
-	for _, session := range sessions {
-		if session != nil && sessionstate.IsWorking(session.State) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return s.sessions.HasWorkingTaskSession(ctx)
 }
 
 func (s *Service) currentLeaseWatch() leaseWatch {

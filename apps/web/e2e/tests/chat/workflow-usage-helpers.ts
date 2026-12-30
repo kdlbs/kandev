@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { BackendContext } from "../../fixtures/backend";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -283,5 +283,21 @@ export function setImplementModel(backend: BackendContext, task: WorkflowUsageTa
     database
       .prepare("UPDATE task_usage_events SET model = ? WHERE task_id = ? AND turn_id LIKE ?")
       .run(model, task.taskId, `usage-${task.taskId}-1-%`);
+  });
+}
+
+/** Scrolls the Usage surface to the end and measures the pinned header against its edges. */
+export function scrolledHeaderInsets(scroller: Locator) {
+  return scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    const header = element.querySelector('[role="tablist"]')!.parentElement!;
+    const outer = element.getBoundingClientRect();
+    const inner = header.getBoundingClientRect();
+    return {
+      scrolled: element.scrollTop > 0,
+      top: Math.round(inner.top - outer.top),
+      left: Math.round(inner.left - outer.left),
+      right: Math.round(outer.left + element.clientWidth - inner.right),
+    };
   });
 }

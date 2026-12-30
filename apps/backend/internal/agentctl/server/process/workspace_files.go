@@ -460,6 +460,9 @@ func sameStringSlice(left, right []string) bool {
 }
 
 func filterFileList(update types.FileListUpdate, exclusions []string) types.FileListUpdate {
+	if len(exclusions) == 0 && update.Files != nil {
+		return update
+	}
 	filtered := update
 	filtered.Files = make([]types.FileEntry, 0, len(update.Files))
 	for _, file := range update.Files {
