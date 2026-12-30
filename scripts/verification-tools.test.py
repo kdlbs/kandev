@@ -35,11 +35,19 @@ class HostBuild(unittest.TestCase):
             subprocess.run(["git", *cmd], cwd=self.root, check=True, env=git_fixture_env())
         self.tool("make", """cd "$2"
 case "$3" in
-  build-dev)
+  build-e2e-dev)
     echo backend >> "$LOG"
     mkdir -p bin
-    for target in kandev mock-agent agentctl winjob acpdbg codexdbg e2e-delivery-fixture e2e-send-now-fixture agentctl-linux-amd64; do
+    for target in kandev-e2e mock-agent agentctl winjob acpdbg codexdbg agentctl-linux-amd64; do
       echo ok > "bin/$target"; chmod +x "bin/$target"
+    done
+    shift 3
+    for target do
+      case "$target" in
+        build-e2e-*-fixture)
+          artifact="${target#build-}"
+          echo ok > "bin/$artifact"; chmod +x "bin/$artifact" ;;
+      esac
     done ;;
   e2e-plugin-ui)
     echo plugin >> "$LOG"
@@ -191,7 +199,11 @@ raise SystemExit(3)
         self.assertTrue(self.invoke(*args).startswith("backend\nplugin\nrun "))
         self.write("apps/web/app.ts", "changed")
         self.assertTrue(self.invoke(*args).startswith("web\nrun "))
-        self.write("apps/backend/bin/kandev", "tampered")
+        self.write("apps/backend/bin/kandev", "ordinary build")
+        calls = self.invoke(*args).splitlines()
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0].startswith("run "))
+        self.write("apps/backend/bin/kandev-e2e", "tampered")
         self.assertTrue(self.invoke(*args).startswith("backend\nrun "))
         (self.root / "apps/backend/.build/e2e-plugin-identity.json").unlink()
         self.assertTrue(self.invoke(*args).startswith("plugin\nrun "))

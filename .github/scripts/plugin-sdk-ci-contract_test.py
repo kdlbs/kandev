@@ -53,7 +53,11 @@ class SDKSelectionTests(unittest.TestCase):
         self.assertIn("consumer-smoke.mjs --mode local --backend-only", backend)
         self.assertNotIn("--skip-compatibility-check", backend)
         self.assertIn("make -C apps/backend e2e-plugin-ui e2e-plugin-package", e2e)
-        self.assertIn("make -C apps/backend build-kandev build-agentctl", e2e)
+        self.assertIn(
+            "make -C apps/backend build-kandev-e2e build-agentctl build-agentctl-linux build-mock-agent",
+            e2e,
+        )
+        self.assertIn('"bin/kandev-e2e",', e2e)
 
     def test_docker_builder_is_part_of_required_backend_gate(self):
         text = (ROOT / ".github/workflows/backend-tests.yml").read_text()

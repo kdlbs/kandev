@@ -78,6 +78,11 @@ dismissal or removal. Local loading and failure leave native controls usable.
 {
   "version": 1,
   "inputs": [
+    ".github/scripts/ci-gates_test.py",
+    ".github/scripts/full-ci-gate.py",
+    ".github/scripts/plugin-sdk-ci-contract_test.py",
+    ".github/workflows/sso-account-lifecycle-validation.yml",
+    "scripts/verification-tools.test.py",
     "pluginsdk/sdk-release.json",
     "apps/packages/plugin-sdk/package.json",
     "apps/packages/plugin-sdk/sdk-release.json",

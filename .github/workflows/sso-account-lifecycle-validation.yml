@@ -468,7 +468,7 @@ jobs:
           (cd apps && pnpm install --frozen-lockfile)
           (cd apps/web && pnpm run i18n:check)
           (cd apps/web && pnpm exec playwright install --with-deps chromium)
-          make -C apps/backend build-dev e2e-plugin-package build-e2e-sso-fixture
+          make -C apps/backend build-e2e-dev e2e-plugin-package build-e2e-sso-fixture
           make build-web-e2e
           sso05_filter='@sso05-(policy|managed|connection|accessible|upgrade)\b'
           (cd apps/web && PLAYWRIGHT_JSON_OUTPUT_FILE="$SSO_EVIDENCE_DIR/browser-desktop.json" \
