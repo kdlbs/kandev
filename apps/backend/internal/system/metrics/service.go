@@ -317,7 +317,7 @@ func (s *Service) recordHostHistory(snapshot Snapshot) {
 				memory = metric.Value
 			}
 		}
-		s.history.RecordHost(observed, cpu, memory, nil, nil)
+		s.history.RecordHost(observed, cpu, memory, nil, nil, float64(snapshot.IntervalSeconds))
 		break
 	}
 }

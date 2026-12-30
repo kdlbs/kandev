@@ -425,7 +425,7 @@ func (s *ResourceStream) recordHistory(frame ResourceFrame) {
 	s.mu.Lock()
 	history := s.history
 	s.mu.Unlock()
-	history.RecordSession(frame.SessionID, frame.ExecutionID, frame.ObservedAt, frame.Totals)
+	history.RecordSession(frame.SessionID, frame.ExecutionID, frame.ObservedAt, frame.Totals, frame.IntervalSeconds)
 }
 
 func (s *ResourceStream) sessionInterval(sessionID string) time.Duration {

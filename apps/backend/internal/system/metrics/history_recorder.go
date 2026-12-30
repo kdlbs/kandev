@@ -48,10 +48,11 @@ type historyKey struct {
 }
 
 type historySource struct {
-	sessionID   string
-	executionID string
-	ring        [HistorySlotCount]historySlot
-	lastUsed    uint64
+	sessionID       string
+	executionID     string
+	intervalSeconds float64
+	ring            [HistorySlotCount]historySlot
+	lastUsed        uint64
 }
 
 // HistoryRecorder keeps a bounded in-memory ring for the host and sessions.
@@ -72,8 +73,9 @@ func NewHistoryRecorder() *HistoryRecorder {
 	}
 }
 
-// RecordHost retains one host sample. Nil marks an unmeasured channel.
-func (r *HistoryRecorder) RecordHost(at time.Time, cpu, memory, read, write *float64) {
+// RecordHost retains one host sample and its actual sampling interval. Nil
+// marks an unmeasured channel.
+func (r *HistoryRecorder) RecordHost(at time.Time, cpu, memory, read, write *float64, intervalSeconds float64) {
 	if r == nil {
 		return
 	}
@@ -85,12 +87,14 @@ func (r *HistoryRecorder) RecordHost(at time.Time, cpu, memory, read, write *flo
 	}
 	r.order++
 	r.host.lastUsed = r.order
+	recordHistoryInterval(r.host, intervalSeconds)
 	recordHistorySlot(r.host, at, cpu, memory, read, write)
 	r.pruneLocked(r.sampleTime(time.Time{}))
 }
 
-// RecordSession retains totals for one session execution.
-func (r *HistoryRecorder) RecordSession(sessionID, executionID string, at time.Time, totals ResourceTotals) {
+// RecordSession retains totals for one session execution and its actual
+// sampling interval.
+func (r *HistoryRecorder) RecordSession(sessionID, executionID string, at time.Time, totals ResourceTotals, intervalSeconds float64) {
 	if r == nil || sessionID == "" {
 		return
 	}
@@ -105,6 +109,7 @@ func (r *HistoryRecorder) RecordSession(sessionID, executionID string, at time.T
 	}
 	r.order++
 	source.lastUsed = r.order
+	recordHistoryInterval(source, intervalSeconds)
 	r.latest[sessionID] = key
 	recordHistorySlot(source, at, totals.CPUCores, float64Pointer(totals.MemoryBytes), totals.ReadBytesPerSecond, totals.WriteBytesPerSecond)
 	r.pruneLocked(r.sampleTime(time.Time{}))
@@ -214,6 +219,12 @@ func (r *HistoryRecorder) sampleTime(at time.Time) time.Time {
 		return time.Now()
 	}
 	return r.now()
+}
+
+func recordHistoryInterval(source *historySource, intervalSeconds float64) {
+	if intervalSeconds > 0 && !math.IsNaN(intervalSeconds) && !math.IsInf(intervalSeconds, 0) {
+		source.intervalSeconds = intervalSeconds
+	}
 }
 
 func recordHistorySlot(source *historySource, at time.Time, cpu, memory, read, write *float64) {
@@ -348,10 +359,14 @@ func historyFromSource(source *historySource, now time.Time) ResourceHistory {
 			Write:  historyFloatPointer(slot.Write),
 		})
 	}
+	interval := source.intervalSeconds
+	if interval <= 0 || math.IsNaN(interval) || math.IsInf(interval, 0) {
+		interval = HistoryIntervalSeconds
+	}
 	return ResourceHistory{
 		SessionID:       source.sessionID,
 		ExecutionID:     source.executionID,
-		IntervalSeconds: HistoryIntervalSeconds,
+		IntervalSeconds: interval,
 		Samples:         samples,
 	}
 }

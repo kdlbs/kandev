@@ -17,8 +17,8 @@ func TestHistoryRecorderSlotsAndRetention(t *testing.T) {
 	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	recorder := historyTestRecorder(now)
 
-	recorder.RecordHost(now, pointer(10), pointer(20), nil, nil)
-	recorder.RecordHost(now.Add(2*time.Second), pointer(5), pointer(25), nil, nil)
+	recorder.RecordHost(now, pointer(10), pointer(20), nil, nil, 5)
+	recorder.RecordHost(now.Add(2*time.Second), pointer(5), pointer(25), nil, nil, 5)
 	history := recorder.HostHistory()
 	if len(history.Samples) != 1 {
 		t.Fatalf("same-slot samples=%d, want 1", len(history.Samples))
@@ -31,9 +31,9 @@ func TestHistoryRecorderSlotsAndRetention(t *testing.T) {
 	recorder = historyTestRecorder(now)
 	for old := uint32(200); old >= 1; old-- {
 		at := time.Unix(int64(slot-old)*HistorySlotSeconds, 0)
-		recorder.RecordHost(at, pointer(float64(old)), nil, nil, nil)
+		recorder.RecordHost(at, pointer(float64(old)), nil, nil, nil, 5)
 	}
-	recorder.RecordHost(now, pointer(1), nil, nil, nil)
+	recorder.RecordHost(now, pointer(1), nil, nil, nil, 5)
 	history = recorder.HostHistory()
 	if len(history.Samples) != HistorySlotCount {
 		t.Fatalf("retained samples=%d, want %d", len(history.Samples), HistorySlotCount)
@@ -58,7 +58,7 @@ func TestHistoryRecorderSessionHistoryEvictionAndBounds(t *testing.T) {
 	write := float64(20)
 	recorder.RecordSession("session-1", "exec-1", now, ResourceTotals{
 		CPUCores: &cpu, MemoryBytes: &memory, ReadBytesPerSecond: &read, WriteBytesPerSecond: &write,
-	})
+	}, 5)
 	history, ok := recorder.SessionHistory("session-1")
 	if !ok || history.SessionID != "session-1" || history.ExecutionID != "exec-1" ||
 		len(history.Samples) != 1 || *history.Samples[0].CPU != 0.5 ||
@@ -73,7 +73,7 @@ func TestHistoryRecorderSessionHistoryEvictionAndBounds(t *testing.T) {
 	for index := 0; index < HistorySourceLimit+5; index++ {
 		recorder.RecordSession(
 			string(rune('a'+index%26))+string(rune('a'+index/26)),
-			"exec", now, ResourceTotals{CPUCores: &cpu},
+			"exec", now, ResourceTotals{CPUCores: &cpu}, 5,
 		)
 	}
 	if bytes := recorder.SampleBytes(); bytes > 400*1024 || bytes > MaxHistorySampleBytes() {
@@ -82,10 +82,29 @@ func TestHistoryRecorderSessionHistoryEvictionAndBounds(t *testing.T) {
 	if _, ok := recorder.SessionHistory("session-1"); ok {
 		t.Fatal("least recently used session history was not evicted")
 	}
-	recorder.RecordSession("deleted", "exec", now, ResourceTotals{CPUCores: &cpu})
+	recorder.RecordSession("deleted", "exec", now, ResourceTotals{CPUCores: &cpu}, 5)
 	recorder.EvictSession("deleted")
 	if _, ok := recorder.SessionHistory("deleted"); ok {
 		t.Fatal("evicted session history remained")
+	}
+}
+
+func TestHistoryRecorderSendsActualSamplingInterval(t *testing.T) {
+	start := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	recorder := historyTestRecorder(start)
+	for index := 0; index < 10; index++ {
+		at := start.Add(time.Duration(index) * 30 * time.Second)
+		recorder.now = func() time.Time { return at }
+		recorder.RecordHost(at, pointer(float64(index)), nil, nil, nil, 30)
+		recorder.RecordSession("session-1", "exec-1", at, ResourceTotals{CPUCores: pointer(float64(index))}, 30)
+	}
+	host := recorder.HostHistory()
+	if host.IntervalSeconds != 30 || len(host.Samples) != 10 {
+		t.Fatalf("host history interval=%v samples=%d, want 30s and 10 samples", host.IntervalSeconds, len(host.Samples))
+	}
+	session, ok := recorder.SessionHistory("session-1")
+	if !ok || session.IntervalSeconds != 30 || len(session.Samples) != 10 {
+		t.Fatalf("session history = %#v, %v; want interval 30s and 10 samples", session, ok)
 	}
 }
 
@@ -104,7 +123,7 @@ func BenchmarkRecorder(b *testing.B) {
 		for _, sessionID := range sessions {
 			recorder.RecordSession(sessionID, "exec", at, ResourceTotals{
 				CPUCores: &cpu, MemoryBytes: &memory,
-			})
+			}, 5)
 		}
 	}
 }

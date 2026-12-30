@@ -127,3 +127,48 @@ it("seeds retained host and session readings, dropping duplicates and keeping ga
     3, 5,
   ]);
 });
+
+it("draws 30-second history samples without gaps but keeps a real gap", () => {
+  const history = new MetricsHistory();
+  history.seedHost({
+    interval_seconds: 30,
+    samples: Array.from({ length: 10 }, (_, index) => ({
+      time: (index + 1) * 30_000,
+      cpu: index + 1,
+    })),
+  });
+  const points = history.series(null, "cpu", 300_000, 300_000, 100);
+  expect(points.filter((point) => point.value === null)).toHaveLength(0);
+  expect(points.map((point) => point.value)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+  const gapped = new MetricsHistory();
+  gapped.seedHost({
+    interval_seconds: 30,
+    samples: [
+      { time: 30_000, cpu: 1 },
+      { time: 150_000, cpu: 2 },
+    ],
+  });
+  expect(
+    gapped.series(null, "cpu", 150_000, 180_000, 100).filter((point) => point.value === null),
+  ).toHaveLength(1);
+});
+
+it("merges older seeded history when a live sample arrived first", () => {
+  const history = new MetricsHistory();
+  const key = sessionHistoryKey("s", "exec");
+  history.append(key, { time: 70_000, interval: 30_000, cpu: 3 });
+  history.seedSession("s", "exec", {
+    session_id: "s",
+    execution_id: "exec",
+    interval_seconds: 30,
+    samples: [
+      { time: 10_000, cpu: 1 },
+      { time: 40_000, cpu: 2 },
+      { time: 70_000, cpu: 99 },
+    ],
+  });
+  const points = history.series(key, "cpu", 70_000, 90_000, 100);
+  expect(points.filter((point) => point.value === null)).toHaveLength(0);
+  expect(points.map((point) => point.value)).toEqual([1, 2, 3]);
+});
