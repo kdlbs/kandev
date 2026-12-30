@@ -33,14 +33,14 @@ afterEach(() => {
 
 describe("maintenanceRefreshDelay", () => {
   // @covers AC-SYSTEM-PAGE-DATABASE-MAINTENANCE-PROGRESS-001.2
-  it("polls every 5 seconds while an operation is not idle and every 60 seconds otherwise", () => {
+  it("polls every 5 seconds while an operation is not idle and every 10 seconds otherwise", () => {
     expect(maintenanceRefreshDelay([operation("delivery_cleanup", "running")], null)).toBe(5_000);
     expect(maintenanceRefreshDelay([operation("delivery_cleanup", "checking")], null)).toBe(5_000);
-    expect(maintenanceRefreshDelay([operation("delivery_cleanup", "idle")], null)).toBe(60_000);
-    expect(maintenanceRefreshDelay(undefined, null)).toBe(60_000);
+    expect(maintenanceRefreshDelay([operation("delivery_cleanup", "idle")], null)).toBe(10_000);
+    expect(maintenanceRefreshDelay(undefined, null)).toBe(10_000);
     expect(
       maintenanceRefreshDelay([operation("delivery_cleanup", "running")], new Error("down")),
-    ).toBe(60_000);
+    ).toBe(10_000);
   });
 });
 

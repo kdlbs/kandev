@@ -70,11 +70,14 @@ report to the registry later.
 - `Wait` after a failed pass, after a busy pass with no continuation, or after a failed readiness check during a run. A busy pass with continuation stays `running`, because the loop does not sleep before the next pass.
 - `Finish` after a pass with no continuation, no failed batch, and no busy batch.
 
-A pass that only scanned, while the backlog is zero, does not start or continue a
-run. Kept receipts are scanned again on every interval. Without this rule, a
-database with many kept receipts would show a notice after each interval.
+A pass that only scanned, while the backlog is zero, does not start a run. Kept
+receipts are scanned again on every interval. Without this rule, a database with
+many kept receipts would show a notice after each interval. Inside a run, such a
+pass does not finish it either. The sweep can still reach a protected payload that
+cleanup prunes later, and the backlog count does not include payload pruning. The
+run finishes at the first pass with no continuation.
 
-`Options.Backlog func(context.Context) (int64, error)` is optional, like
+`Options.Backlog func(context.Context, models.AgentDeliveryRetentionBatchOptions) (int64, error)` is optional, like
 `Options.Readiness`. `Repository.CountExpiredAgentDeliveryPositions` implements
 it. The worker calls it once after each pass of a run.
 
@@ -125,8 +128,10 @@ values, so this adds no WebSocket event, store slice, or boot payload field.
 
 `useMaintenanceProgress` is one TanStack Query with the identity key pattern from
 `system-info-query.ts`. The key includes the boot ID. It polls every 5 seconds
-while any operation is not `idle`, and every 60 seconds otherwise or after an
-error. It does not poll in a hidden tab. A read error hides the notices, because
+while any operation is not `idle`, and every 10 seconds otherwise or after an
+error. A run is shown after 30 seconds, so a 10-second read catches a run that
+starts between reads and lasts about 35 seconds or longer. A shorter gap is
+possible; closing it needs a server push, which this design does not add. It does not poll in a hidden tab. A read error hides the notices, because
 the connection notice covers an unreachable backend.
 
 `AppNoticeRegion` adds one `MaintenanceProgressNotice` for each operation in

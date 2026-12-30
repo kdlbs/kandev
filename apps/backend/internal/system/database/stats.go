@@ -132,10 +132,14 @@ type ResetDirs struct {
 // quit and relaunch Kandev. The previous syscall.Exec approach was brittle
 // under desktop launchers and `make dev` watchers.
 type Service struct {
-	pool               *db.Pool
-	databasePath       string
-	dirs               ResetDirs
-	jobs               *jobs.Tracker
+	pool         *db.Pool
+	databasePath string
+	dirs         ResetDirs
+	jobs         *jobs.Tracker
+	// vacuumMu guards vacuumJobID, the latest VACUUM job, so that a second request
+	// while one is queued or running gets that job instead of starting another.
+	vacuumMu           sync.Mutex
+	vacuumJobID        string
 	log                *logger.Logger
 	logicalStats       *logicalStatsCache
 	metadataMu         sync.RWMutex

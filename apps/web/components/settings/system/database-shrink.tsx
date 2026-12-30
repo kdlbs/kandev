@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@kandev/ui/button";
 import {
   AlertDialog,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -52,6 +53,8 @@ function databaseSizeBytes(storage: CleanupStorageStatus): number | undefined {
 function isKnown(value: number | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
+
+const TERMINAL_JOB_STATES = new Set<string>(["succeeded", "failed", "cancelled"]);
 
 /** Whether the file is SQLite and its unused space passes both limits. */
 function offersShrink(storage: CleanupStorageStatus): boolean {
@@ -100,8 +103,12 @@ export function useDatabaseShrink({ storage, onRefreshed, finished }: DatabaseSh
   // The finished run carries a newer measurement than a status read before it ended.
   const offered = isAdmin && Boolean(storage && (finished || offersShrink(storage)));
   const reason = offered && storage ? capacityReason(storage, t) : null;
+  // A started job that has not reached a terminal state still owns the database.
+  const running = jobId !== null && !TERMINAL_JOB_STATES.has(job?.state ?? "queued");
+  const pending = start.state === "pending";
 
   const confirm = async () => {
+    if (pending || running) return;
     setStartFailed(false);
     const result = await start.run(() => vacuumDatabase());
     if (!result.ok) {
@@ -124,7 +131,8 @@ export function useDatabaseShrink({ storage, onRefreshed, finished }: DatabaseSh
     job,
     startFailed,
     hasStatus: startFailed || jobId !== null,
-    pending: start.state === "pending",
+    pending,
+    running,
     confirm: () => void confirm(),
   };
 }
@@ -151,7 +159,7 @@ export function ShrinkSuggestion({ view }: { view: DatabaseShrinkView }) {
           variant="outline"
           size="sm"
           className="max-md:h-11"
-          disabled={view.reason !== null}
+          disabled={view.reason !== null || view.running}
           onClick={() => view.setOpen(true)}
         >
           {t("system:maintenance.shrink.action")}
@@ -202,21 +210,12 @@ export function ShrinkDialog({ view }: { view: DatabaseShrinkView }) {
   const { isMobile } = useResponsiveBreakpoint();
   const title = t("system:maintenance.shrink.dialogTitle");
   const description = t("system:maintenance.shrink.dialogDescription");
-  const cancel = (
-    <Button
-      type="button"
-      variant="outline"
-      className="max-md:h-11 max-md:flex-1"
-      onClick={() => view.setOpen(false)}
-    >
-      {t("system:maintenance.shrink.cancel")}
-    </Button>
-  );
+  const cancelLabel = t("system:maintenance.shrink.cancel");
   const confirm = (
     <Button
       type="button"
       className="max-md:h-11 max-md:flex-1"
-      disabled={view.pending}
+      disabled={view.pending || view.running}
       onClick={view.confirm}
     >
       {t("system:maintenance.shrink.action")}
@@ -233,13 +232,22 @@ export function ShrinkDialog({ view }: { view: DatabaseShrinkView }) {
             </DrawerDescription>
           </DrawerHeader>
           <div className="flex gap-2 px-5 pb-5 pt-4">
-            {cancel}
+            <Button
+              type="button"
+              variant="outline"
+              className="max-md:h-11 max-md:flex-1"
+              onClick={() => view.setOpen(false)}
+            >
+              {cancelLabel}
+            </Button>
             {confirm}
           </div>
         </DrawerContent>
       </Drawer>
     );
   }
+  // Radix focuses the registered AlertDialogCancel when the dialog opens, so the
+  // desktop cancel must be that control rather than a plain button.
   return (
     <AlertDialog open={view.open} onOpenChange={view.setOpen}>
       <AlertDialogContent data-testid="database-shrink-dialog" className="sm:max-w-[440px]">
@@ -248,7 +256,7 @@ export function ShrinkDialog({ view }: { view: DatabaseShrinkView }) {
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          {cancel}
+          <AlertDialogCancel className="max-md:h-11 max-md:flex-1">{cancelLabel}</AlertDialogCancel>
           {confirm}
         </AlertDialogFooter>
       </AlertDialogContent>

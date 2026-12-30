@@ -453,10 +453,12 @@ func (w *Worker) runBatch(ctx context.Context, phase string, snapshot *Snapshot)
 }
 
 // reportProgress mirrors one pass onto the progress operation. A run starts at
-// the first pass that leaves work and ends at the first that leaves none. Each
-// pass that belongs to a run reads the backlog once. A pass waits only when the
-// loop sleeps before the next one: after a failure, or when it was busy and
-// leaves no work.
+// the first pass that leaves work and ends at the first that leaves no
+// continuation. A scan-only pass with no backlog starts nothing, but it does not
+// end a run that already started: a protected payload can still be found later
+// in the same sweep. Each pass that belongs to a run reads the backlog once. A
+// pass waits only when the loop sleeps before the next one: after a failure, or
+// when it was busy and leaves no work.
 func (w *Worker) reportProgress(ctx context.Context, passStart time.Time, snapshot Snapshot) {
 	if w.opts.Progress == nil {
 		return
@@ -469,7 +471,7 @@ func (w *Worker) reportProgress(ctx context.Context, passStart time.Time, snapsh
 		return
 	}
 	remaining := w.measureBacklog(ctx)
-	if !disturbed && (!snapshot.ContinuationPending || onlyScanned(snapshot, remaining)) {
+	if !disturbed && (!snapshot.ContinuationPending || (!w.inRun && onlyScanned(snapshot, remaining))) {
 		w.inRun = false
 		w.opts.Progress.Finish()
 		return

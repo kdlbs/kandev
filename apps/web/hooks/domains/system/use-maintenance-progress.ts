@@ -9,7 +9,9 @@ import type { MaintenanceOperation, MaintenanceShrink } from "@/lib/types/system
 import { createMaintenanceProgressQueryKey, useSystemInfoQueryIdentity } from "./system-info-query";
 
 const ACTIVE_REFRESH_INTERVAL_MS = 5_000;
-const IDLE_REFRESH_INTERVAL_MS = 60_000;
+// Idle polling must catch a long run that starts between reads. A run is shown
+// after 30 seconds, so a 10-second read keeps runs of about 35 seconds visible.
+const IDLE_REFRESH_INTERVAL_MS = 10_000;
 const DISMISSAL_STORAGE_PREFIX = "kandev:maintenance-notice-dismissed:v1";
 const SHRINK_DISMISSAL_STORAGE_PREFIX = "kandev:maintenance-shrink-dismissed:v1";
 

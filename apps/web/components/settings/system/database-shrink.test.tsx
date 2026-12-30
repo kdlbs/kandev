@@ -228,6 +228,27 @@ describe("MaintenanceProgressSection shrink confirmation", () => {
   });
 });
 
+describe("MaintenanceProgressSection shrink dialog focus and running job", () => {
+  it("moves focus to the cancel action when the confirmation opens", async () => {
+    renderShrink();
+    const dialog = openDialog();
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+  });
+
+  it("disables the shrink action while the started job has not finished", async () => {
+    vacuum.start.mockResolvedValue({ job_id: "job-1" });
+    renderShrink();
+    const dialog = openDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: SHRINK_BUTTON }));
+    await waitFor(() => expect(vacuum.start).toHaveBeenCalledTimes(1));
+
+    const action = () => screen.getByRole("button", { name: SHRINK_BUTTON }) as HTMLButtonElement;
+    act(() => store.getState().upsertSystemJob(job("running")));
+    await waitFor(() => expect(action().disabled).toBe(true));
+  });
+});
+
 describe("MaintenanceProgressSection shrink suggestion", () => {
   // @covers AC-SYSTEM-PAGE-DATABASE-MAINTENANCE-PROGRESS-002.1
   it("replaces the state line of the only idle operation", () => {

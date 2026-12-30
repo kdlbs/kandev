@@ -157,10 +157,21 @@ func TestDeliveryRetentionScanOfKeptRowsIsNotARun(t *testing.T) {
 	pass(scan, 30*time.Second)
 	progressStatus(t, registry, maintenance.StateRunning)
 
-	// The run ends when only scanning is left.
+	// A scan tail with no backlog left keeps an active run open, because the
+	// sweep can still reach a protected payload that cleanup has to prune.
 	backlog = 0
 	pass(Snapshot{ContinuationPending: true, EventRowsRetired: 1000}, 5*time.Second)
 	progressStatus(t, registry, maintenance.StateRunning)
 	pass(scan, 5*time.Second)
+	progressStatus(t, registry, maintenance.StateRunning)
+	if _, finished := registry.LastLongRunFinishedAt(); finished {
+		t.Fatal("a scan tail finished the run before the sweep stopped")
+	}
+
+	// The run ends when a pass leaves no continuation.
+	pass(Snapshot{}, 5*time.Second)
 	progressStatus(t, registry, maintenance.StateIdle)
+	if _, finished := registry.LastLongRunFinishedAt(); !finished {
+		t.Fatal("the finished run was not recorded as a long run")
+	}
 }
