@@ -11,10 +11,10 @@ import { recoveryNoticeActions } from "./recovery-notice-actions";
 import { useDynamicRouteActions, type RouteAction } from "./use-dynamic-route-actions";
 
 const ROUTE_REASON_KEYS: Record<string, string> = {
-  candidate_order: "dynamicRouteReasonCandidateOrder",
-  no_eligible_candidate: "dynamicRouteReasonNoEligibleCandidate",
-  provider_unavailable: "dynamicRouteReasonProviderUnavailable",
-  quota_limited: "dynamicRouteReasonQuotaLimited",
+  candidate_order: "task:dynamicRouteReasonCandidateOrder",
+  no_eligible_candidate: "task:dynamicRouteReasonNoEligibleCandidate",
+  provider_unavailable: "task:dynamicRouteReasonProviderUnavailable",
+  quota_limited: "task:dynamicRouteReasonQuotaLimited",
 };
 
 /** A route waiting for a timed decision, as opposed to one that needs the user. */

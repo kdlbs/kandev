@@ -50,12 +50,18 @@ type DropdownMenuContentProps = React.ComponentPropsWithoutRef<
 function usePressStartedInside(
   onPointerDownCapture?: React.PointerEventHandler<HTMLDivElement>,
   onClickCapture?: React.MouseEventHandler<HTMLDivElement>,
+  onPointerCancelCapture?: React.PointerEventHandler<HTMLDivElement>,
 ) {
   const pressed = React.useRef(false);
   return {
     onPointerDownCapture: (event: React.PointerEvent<HTMLDivElement>) => {
       pressed.current = true;
       onPointerDownCapture?.(event);
+    },
+    // A press that turns into a scroll never produces a click.
+    onPointerCancelCapture: (event: React.PointerEvent<HTMLDivElement>) => {
+      pressed.current = false;
+      onPointerCancelCapture?.(event);
     },
     onClickCapture: (event: React.MouseEvent<HTMLDivElement>) => {
       const startedInside = pressed.current;
@@ -79,11 +85,16 @@ const DropdownMenuContent = React.forwardRef<HTMLDivElement, DropdownMenuContent
       portalContainer,
       onPointerDownCapture,
       onClickCapture,
+      onPointerCancelCapture,
       ...props
     },
     ref,
   ) {
-    const pressGuard = usePressStartedInside(onPointerDownCapture, onClickCapture);
+    const pressGuard = usePressStartedInside(
+      onPointerDownCapture,
+      onClickCapture,
+      onPointerCancelCapture,
+    );
     return (
       <DropdownMenuPrimitive.Portal container={portalContainer ?? undefined}>
         <DropdownMenuPrimitive.Content
