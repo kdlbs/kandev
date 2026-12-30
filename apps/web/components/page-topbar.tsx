@@ -163,6 +163,7 @@ function TopbarBreadcrumb({
   crumbsCollapsed: boolean;
 }) {
   const { t } = useTranslation();
+  if (title === "") return null;
   // The Home prefix is redundant on desktop, where the AppSidebar always shows
   // a Home nav item. Only render the back link when a page sets a non-root
   // backHref (e.g. a true ancestor route within a section).

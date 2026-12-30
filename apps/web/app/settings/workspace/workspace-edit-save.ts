@@ -172,10 +172,14 @@ async function refreshWorkspaceConflict({
 >) {
   const fresh = await getWorkspaceAction(currentWorkspace.id).catch(() => null);
   const { workspaces, setWorkspaces } = storeApi.getState();
-  if (!fresh || !workspaces.items.some((item) => item.id === fresh.id)) return;
-  setCurrentWorkspace((previous) => ({ ...previous, ...fresh }));
-  setSavedState({ ...savedState, kanbanEnabled: fresh.app_preferences?.enabled?.kanban ?? true });
-  setWorkspaces(
-    workspaces.items.map((item) => (item.id === fresh.id ? { ...item, ...fresh } : item)),
-  );
+  const known = workspaces.items.find((item) => item.id === currentWorkspace.id);
+  if (!fresh || !known) return;
+  const latest = isOlderWorkspaceVersion(fresh.updated_at, known.updated_at)
+    ? known
+    : { ...known, ...fresh };
+  setCurrentWorkspace((previous) => ({ ...previous, ...latest }));
+  setSavedState({ ...savedState, kanbanEnabled: latest.app_preferences?.enabled?.kanban ?? true });
+  if (latest !== known) {
+    setWorkspaces(workspaces.items.map((item) => (item.id === latest.id ? latest : item)));
+  }
 }

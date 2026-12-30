@@ -11,7 +11,12 @@ export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
   const returnFocusRef = useRef<HTMLButtonElement>(null);
   const openQuickChat = useQuickChatLauncher(workspaceId, "chat", { returnFocusRef });
   return (
-    <PageShell title="" contentTestId="workspace-home" className="border-b-0">
+    <PageShell
+      title=""
+      contentTestId="workspace-home"
+      className="border-b-0"
+      showStatusTrigger={false}
+    >
       <div className="flex min-h-full flex-col px-4 py-6 md:items-center">
         <div className="flex grow-[2] basis-0" />
         <div className="mx-auto w-full max-w-2xl text-center">

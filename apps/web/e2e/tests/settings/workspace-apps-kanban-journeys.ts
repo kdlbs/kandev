@@ -57,6 +57,10 @@ async function expectNoOverflow(page: Page) {
   );
 }
 
+async function capture(page: Page, info: TestInfo, file: string) {
+  await page.screenshot({ path: info.outputPath(file), animations: "disabled", scale: "css" });
+}
+
 async function captureLayout(
   page: Page,
   info: TestInfo,
@@ -79,24 +83,26 @@ async function captureLayout(
   const suffix = `${size.width}x${size.height}-${theme}`;
   await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
   await expectNoOverflow(page);
-  await page.screenshot({ path: info.outputPath(`settings-${suffix}.png`) });
+  await capture(page, info, `settings-${suffix}.png`);
   await page.goto(homePath(id));
   await expect(page.getByTestId(HOME)).toBeVisible();
+  await expect(page.getByTestId("topbar-phone-home")).toHaveCount(0);
   await expectNoOverflow(page);
-  await page.screenshot({ path: info.outputPath(`home-${suffix}.png`) });
+  await capture(page, info, `home-${suffix}.png`);
   if (mobile) {
     await page.getByTestId(MENU).tap();
     const sheet = page.getByRole("dialog", { name: "Menu" });
     await expect(sheet.getByRole("link", { name: "Home", exact: true })).toBeVisible();
+    await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toBeInViewport();
     await expect(sheet.getByRole("link", { name: /^(Tasks|Threads)$/ })).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath(`menu-${suffix}.png`) });
+    await capture(page, info, `menu-${suffix}.png`);
   } else {
     await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
     const palette = page.getByRole("dialog");
     await palette.getByRole("combobox").fill("Go to");
     await expect(palette.getByText("Go to Home", { exact: true })).toBeVisible();
     await expect(palette.getByText("Go to Archived Tasks", { exact: true })).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath(`palette-${suffix}.png`) });
+    await capture(page, info, `palette-${suffix}.png`);
   }
 }
 
@@ -128,7 +134,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await save(testPage, id, 409);
     await expect(toggle).not.toBeChecked();
     await expect(testPage.getByRole("button", { name: "Retry save" })).toBeVisible();
-    await testPage.screenshot({ path: info.outputPath("conflict.png") });
+    await capture(testPage, info, "conflict.png");
     await save(testPage, id, 200);
     expect((await readWorkspace(testPage, id)).app_preferences?.enabled?.kanban).toBe(false);
     await testPage.reload();
@@ -200,7 +206,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await testPage.getByTestId(`${prefix}-workspace-trigger`).click();
     const enabledItem = testPage.getByTestId(`${prefix}-workspace-item-${enabled.id}`);
     await expect(enabledItem).toBeVisible();
-    await testPage.screenshot({ path: info.outputPath("workspace-picker.png") });
+    await capture(testPage, info, "workspace-picker.png");
     await enabledItem.click();
     await expect(testPage).toHaveURL(
       (url) => url.pathname === "/threads" && url.searchParams.get("workspace") === enabled.id,
@@ -282,14 +288,18 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
         url.pathname === `/t/${task.id}` && url.searchParams.get("sessionId") === task.session_id,
     );
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
-    await testPage.screenshot({ path: info.outputPath("task-detail.png") });
+    await capture(testPage, info, "task-detail.png");
     await testPage.route(
       `**/api/v1/task-sessions/${task.session_id}`,
       (route) => route.fulfill({ status: 503, body: "Unavailable during this request" }),
       { times: 1 },
     );
-    await testPage.goto(`/tasks?workspace=${id}&sessionId=${task.session_id}`);
-    await testPage.getByRole("button", { name: "Retry", exact: true }).click();
+    await testPage.goto(`/tasks?workspace=${id}&sessionId=${task.session_id}`, {
+      waitUntil: "commit",
+    });
+    const retry = testPage.getByRole("button", { name: "Retry", exact: true });
+    await expect(retry).toBeVisible();
+    await retry.click();
     await expect(testPage).toHaveURL(
       (url) =>
         url.pathname === `/t/${task.id}` && url.searchParams.get("sessionId") === task.session_id,
@@ -300,7 +310,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       : testPage.getByRole("link", { name: "Kandev home", exact: true });
     await returnHome.click();
     await expect(testPage.getByTestId(HOME)).toBeVisible();
-    await testPage.screenshot({ path: info.outputPath("task-return.png") });
+    await capture(testPage, info, "task-return.png");
     await testPage.goto(`/t/${task.id}?sessionId=${task.session_id}`);
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
     await apiClient.archiveTask(task.id);
@@ -328,7 +338,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await expect(
       testPage.getByTestId("threads-board").or(testPage.getByTestId("threads-empty-state")),
     ).toBeVisible();
-    await testPage.screenshot({ path: info.outputPath("restored-listing.png") });
+    await capture(testPage, info, "restored-listing.png");
   });
 
   // @covers AC-UI-WORKSPACE-APPS-001.3
@@ -383,14 +393,17 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     if (mobile) await launcher.tap();
     else await launcher.press("Enter");
     const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
-    await expect(
-      dialog.locator(`[data-tab-reference="conversation:${first.session_id}"]`),
-    ).toBeVisible();
+    const firstTab = dialog.locator(`[data-tab-reference="conversation:${first.session_id}"]`);
+    await expect(firstTab).toBeVisible();
     await expect(
       dialog.locator(`[data-tab-reference="conversation:${second.session_id}"]`),
     ).toBeVisible();
+    await firstTab.click();
+    await expect(
+      dialog.getByTestId("quick-chat-content").getByText("First retained chat", { exact: true }),
+    ).toBeVisible();
     await expect(dialog.getByTestId("quick-chat-tab")).toHaveCount(2);
-    await testPage.screenshot({ path: info.outputPath("quick-chat-history.png") });
+    await capture(testPage, info, "quick-chat-history.png");
     await testPage.keyboard.press("Escape");
     await expect(launcher).toBeFocused();
   });
@@ -423,12 +436,12 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       testPage.getByText(pseudoSettings.workspaceAppsTitle, { exact: true }),
     ).toBeVisible();
     await expectNoOverflow(testPage);
-    await testPage.screenshot({ path: info.outputPath("settings-pseudo.png") });
+    await capture(testPage, info, "settings-pseudo.png");
     await testPage.goto(homePath(id));
     await expect(
       testPage.getByRole("heading", { name: pseudoSettings.workspaceHomeHeading }),
     ).toBeVisible();
     await expectNoOverflow(testPage);
-    await testPage.screenshot({ path: info.outputPath("home-pseudo.png") });
+    await capture(testPage, info, "home-pseudo.png");
   });
 }
