@@ -923,8 +923,10 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 
 /* Chat-input "running" affordance.
  *
- * The colored border is a static border-color (painted once). The pulsing glow
- * lives on an absolute HTML target that animates only `opacity`. The target is
+ * The colored border is a static border-color (painted once). The halo lives
+ * on an absolute HTML target that animates only `opacity`, in discrete steps
+ * between holds so the compositor draws only a few frames per second. Keep the
+ * keyframes in sync with `fadeSteps` in CompositorPulse. The target is
  * a child of the OUTER `.relative` wrapper because the inner input box has
  * `overflow-hidden`, which would clip its outer box-shadow. */
 .chat-input-running,
@@ -937,11 +939,21 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
 }
 
 @keyframes chat-input-glow-pulse {
-  0%,
-  100% {
-    opacity: 0.4;
+  0% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 1;
+    animation-timing-function: steps(8);
   }
   50% {
+    opacity: 0.35;
+  }
+  80% {
+    opacity: 0.35;
+    animation-timing-function: steps(8);
+  }
+  100% {
     opacity: 1;
   }
 }
@@ -953,19 +965,19 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   border-radius: 0.25rem;
   pointer-events: none;
   z-index: -1;
-  animation: chat-input-glow-pulse 3s ease-in-out infinite;
+  animation: chat-input-glow-pulse 3s linear infinite;
 }
 
 .chat-input-glow-running {
   box-shadow:
-    0 0 20px 4px color-mix(in oklab, var(--primary) 20%, transparent),
-    0 0 50px 8px color-mix(in oklab, var(--primary) 10%, transparent);
+    0 0 0 3px color-mix(in oklab, var(--primary) 16%, transparent),
+    0 0 14px 2px color-mix(in oklab, var(--primary) 22%, transparent);
 }
 
 .chat-input-glow-starting {
   box-shadow:
-    0 0 12px 3px color-mix(in oklab, var(--primary) 15%, transparent),
-    0 0 30px 6px color-mix(in oklab, var(--primary) 8%, transparent);
+    0 0 0 2px color-mix(in oklab, var(--primary) 12%, transparent),
+    0 0 10px 1px color-mix(in oklab, var(--primary) 16%, transparent);
   animation-duration: 2s;
 }
 

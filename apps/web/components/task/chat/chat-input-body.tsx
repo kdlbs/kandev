@@ -503,8 +503,8 @@ function ChatInputGlow({ className }: { className: string }) {
       aria-hidden
       data-testid="chat-input-glow"
       className={className}
-      minimumOpacity={0.4}
-      minimumAtEndpoints
+      minimumOpacity={0.35}
+      fadeSteps={8}
     />
   );
 }
