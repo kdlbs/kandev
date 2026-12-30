@@ -4186,7 +4186,9 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	if execution != nil {
 		attempt.setExecutionID(execution.AgentExecutionID)
 	}
-	if round := startupRoundFromContext(resumeCtx); round != nil && err != nil {
+	round := startupRoundFromContext(resumeCtx)
+	// A joined rollback or cleanup error is not a clean duplicate admission.
+	if round != nil && err != nil && err != executor.ErrExecutionAlreadyRunning {
 		return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
 	}
 	if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
@@ -4200,8 +4202,11 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	var readySession *models.TaskSession
 	if err != nil {
 		// If the execution is already running (duplicate resume request), return it as success.
-		if errors.Is(err, executor.ErrExecutionAlreadyRunning) && options.RequiredNativeConversationID == "" {
+		if errors.Is(err, executor.ErrExecutionAlreadyRunning) && (options.RequiredNativeConversationID == "" || round != nil) {
 			execution, readySession, err = s.recoverAlreadyRunningResume(resumeCtx, taskID, sessionID, options, waitForResume)
+			if round != nil && err != nil {
+				return nil, err
+			}
 			if execution != nil {
 				attempt.setExecutionID(execution.AgentExecutionID)
 			}
@@ -4683,7 +4688,8 @@ func (s *Service) recoverAlreadyRunningResume(
 	waitForResume func(context.Context, string) (*models.TaskSession, error),
 ) (*executor.TaskExecution, *models.TaskSession, error) {
 	existing, ok := s.executor.GetExecutionBySession(sessionID)
-	if !ok || existing == nil {
+	nativeID := options.RequiredNativeConversationID
+	if !ok || existing == nil || (nativeID != "" && s.currentACPSessionID(sessionID) != nativeID) {
 		return nil, nil, executor.ErrExecutionAlreadyRunning
 	}
 	if err := s.bindExistingResumeAttempt(resumeCtx, sessionID); err != nil {
@@ -4691,11 +4697,15 @@ func (s *Service) recoverAlreadyRunningResume(
 	}
 
 	readySession, waitErr := waitForResume(resumeCtx, sessionID)
+	// A round may join the pinned conversation, but cannot reap a runtime it did not launch.
 	if waitErr == nil {
+		if nativeID != "" && s.currentACPSessionID(sessionID) != nativeID {
+			return nil, nil, executor.ErrExecutionAlreadyRunning
+		}
 		existing.SessionState = v1.TaskSessionState(readySession.State)
 		return existing, readySession, nil
 	}
-	if !errors.Is(waitErr, ErrAgentNotReadyForPrompt) {
+	if nativeID != "" || !errors.Is(waitErr, ErrAgentNotReadyForPrompt) {
 		return nil, nil, waitErr
 	}
 

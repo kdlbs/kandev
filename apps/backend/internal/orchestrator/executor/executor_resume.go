@@ -1395,7 +1395,7 @@ func (e *Executor) resumeSession(
 	if err != nil {
 		return nil, err
 	}
-	req, _, execCfg, existingEnv, _, err := e.buildResumeRequestAtCredentialBoundaryWithOptions(
+	req, _, execCfg, existingEnv, retained, err := e.buildResumeRequestAtCredentialBoundaryWithOptions(
 		preflight.ctx, task, session, startAgent, beforeCredentialLease, options,
 	)
 	if err != nil {
@@ -1472,7 +1472,7 @@ func (e *Executor) resumeSession(
 	req.Env = e.applyPreferredShellEnv(launchCtx, req.ExecutorType, req.Env)
 
 	resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
-	if err != nil && isAgentAlreadyRunningError(err) && options.RequiredNativeConversationID == "" {
+	if err != nil && isAgentAlreadyRunningError(err) && (options.RequiredNativeConversationID == "" || inStartupRecoveryRound(ctx)) {
 		// A registered execution may be live or stale. Only clean up a live-state
 		// session after checking liveness; terminal sessions already passed cleanup.
 		if !wasTerminalResume && e.agentManager.IsAgentRunningForSession(ctx, session.ID) {
@@ -1509,7 +1509,7 @@ func (e *Executor) resumeSession(
 		e.logger.Info("cleaning up stale execution and retrying launch",
 			zap.String("task_id", task.ID),
 			zap.String("session_id", session.ID))
-		if cleanupErr := e.cleanupStaleExecutionBeforeResume(launchCtx, session.ID); cleanupErr != nil {
+		if cleanupErr := e.cleanupResumeConflict(launchCtx, session.ID, retained); cleanupErr != nil {
 			e.logger.Warn("failed to clean up stale execution",
 				zap.String("session_id", session.ID),
 				zap.Error(cleanupErr))
