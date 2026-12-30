@@ -355,9 +355,6 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	}
 	workflowItems := make([]map[string]any, 0, len(workflows))
 	for _, workflow := range workflows {
-		if workflow == nil {
-			continue
-		}
 		workflowItems = append(workflowItems, mapWorkflowItemState(taskdto.FromWorkflow(workflow)))
 	}
 	activeWorkflowID := resolveHomeWorkflowID(
