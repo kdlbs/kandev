@@ -105,6 +105,26 @@ describe("migrate sidebar activity sort", () => {
   });
 });
 
+describe("migrate sidebar priority sort", () => {
+  it("preserves priority on saved views and drafts", () => {
+    const view = makeSidebarView("view-priority", "By priority");
+    view.sort = {
+      key: "priority",
+      direction: "desc",
+      thenBy: [{ key: "lastActivityAt", direction: "desc" }],
+    };
+    const draft = makeSidebarDraft("view-priority");
+    draft.sort = {
+      key: "title",
+      direction: "asc",
+      thenBy: [{ key: "priority", direction: "asc" }],
+    };
+
+    expect(migrateView(view).sort).toEqual(view.sort);
+    expect(migrateSidebarViewDraft(draft).sort).toEqual(draft.sort);
+  });
+});
+
 describe("migrate sidebar sort chains and group indentation", () => {
   it("defaults legacy indentation to enabled but preserves explicit false", () => {
     const missing = makeSidebarView("legacy-indent", "Legacy");

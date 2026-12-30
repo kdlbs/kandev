@@ -35,6 +35,7 @@ type RunningWorkSummaryProps = {
   touchTargets?: boolean;
   initialFocusWorkId?: string;
   commandWait?: CommandWait | null;
+  onOpenResources?: () => void;
 };
 
 const ACTION_BASE_CLASS =
@@ -47,6 +48,20 @@ function sectionHeaderClass(touchTargets: boolean) {
   );
 }
 
+function ResourcesButton({ actionClass, onClick }: { actionClass: string; onClick: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      className={actionClass}
+      onClick={onClick}
+      data-testid="background-work-resources-button"
+    >
+      {t("task:backgroundResources")}
+    </button>
+  );
+}
+
 function SectionHeader({
   title,
   onOpenAll,
@@ -55,8 +70,10 @@ function SectionHeader({
   onClose,
   touchTargets,
   actionClass,
+  onOpenResources,
 }: {
   title: string;
+  onOpenResources?: () => void;
   onOpenAll: () => void;
   viewAllTestId: string;
   showClose: boolean;
@@ -71,6 +88,7 @@ function SectionHeader({
       <button type="button" className={actionClass} onClick={onOpenAll} data-testid={viewAllTestId}>
         {t("task:viewAllBackgroundWork")} <IconArrowUpRight aria-hidden size={14} />
       </button>
+      {onOpenResources && <ResourcesButton actionClass={actionClass} onClick={onOpenResources} />}
       {showClose && onClose && (
         <button
           type="button"
@@ -102,7 +120,9 @@ function SummarySections({
   showClose,
   onClose,
   actionClass,
+  onOpenResources,
 }: {
+  onOpenResources?: () => void;
   listRef: React.RefObject<HTMLDivElement | null>;
   scrollClass: string;
   sessionId: string;
@@ -133,6 +153,7 @@ function SummarySections({
             onClose={onClose}
             touchTargets={touchTargets}
             actionClass={actionClass}
+            onOpenResources={workloads.length === 0 ? onOpenResources : undefined}
           />
           <AgentList
             sessionId={sessionId}
@@ -153,6 +174,7 @@ function SummarySections({
             onClose={onClose}
             touchTargets={touchTargets}
             actionClass={actionClass}
+            onOpenResources={onOpenResources}
           />
           {workloads.map((workload) => (
             <RunningRow
@@ -183,6 +205,7 @@ export function RunningWorkSummary({
   touchTargets = false,
   initialFocusWorkId,
   commandWait,
+  onOpenResources,
 }: RunningWorkSummaryProps) {
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement>(null);
@@ -236,19 +259,25 @@ export function RunningWorkSummary({
           showClose={showCloseButton}
           onClose={onClose}
           actionClass={actionClass}
+          onOpenResources={onOpenResources}
         />
       )}
-      {!hasSections && showCloseButton && (
+      {!hasSections && (showCloseButton || onOpenResources) && (
         <div className={cn(sectionHeaderClass(touchTargets), "justify-end")}>
-          <button
-            type="button"
-            className={actionClass}
-            onClick={onClose}
-            aria-label={t("task:backgroundWorkClose")}
-            data-testid="background-work-summary-close"
-          >
-            <IconX aria-hidden size={15} />
-          </button>
+          {onOpenResources && (
+            <ResourcesButton actionClass={actionClass} onClick={onOpenResources} />
+          )}
+          {showCloseButton && (
+            <button
+              type="button"
+              className={actionClass}
+              onClick={onClose}
+              aria-label={t("task:backgroundWorkClose")}
+              data-testid="background-work-summary-close"
+            >
+              <IconX aria-hidden size={15} />
+            </button>
+          )}
         </div>
       )}
       {commandWait && (

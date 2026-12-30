@@ -26,4 +26,4 @@ Platform owns resource sampling across providers. Users diagnosing slow remote w
 
 ## Out of scope
 
-Provider billing, per-process attribution, trends, new polling services and changes to the order of status items.
+Provider billing and changes to the order of status items. [Session resources](session-resources.md) owns attributed process collection, temporary diagnostic interest and trend views. These views do not change the compact item’s remote collection gate or add executor names to it.

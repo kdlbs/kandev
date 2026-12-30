@@ -25,6 +25,7 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useBackgroundWork } from "@/hooks/domains/session/use-background-work";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import { isStoredUserPrompt } from "@/lib/session-last-prompt";
+import { openTaskManager } from "@/lib/state/task-manager-dialog";
 import { cn } from "@/lib/utils";
 import type { AgentView } from "@/lib/subagents/subagent-views";
 import { COMPOSER_STATUS_ACTION_CLASS } from "../composer-status-item";
@@ -400,6 +401,9 @@ function BackgroundWorkSummary({
           initialFocusWorkId={ui.returnWorkId}
           onOpenWorkload={ui.inspect}
           onOpenAll={(history) => ui.inspect(undefined, undefined, history)}
+          onOpenResources={
+            sessionId ? () => openTaskManager({ tab: "processes", sessionId }) : undefined
+          }
           focusHandlers={focusHandlers}
         >
           <BackgroundWorkTrigger

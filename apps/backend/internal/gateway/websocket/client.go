@@ -62,13 +62,17 @@ type Client struct {
 	userSubscriptions         map[string]bool // User IDs this client is subscribed to
 	runSubscriptions          map[string]bool // Office run IDs this client is subscribed to (for run.event.appended)
 	systemMetricsSubscribed   bool
-	mu                        sync.RWMutex
-	closed                    bool
-	logger                    *logger.Logger
-	gitRefreshMu              sync.Mutex
-	gitRefreshCancels         map[uint64]context.CancelFunc
-	gitRefreshNextID          uint64
-	gitRefreshClosed          bool
+	resourceSessions          []string
+	// resourceMu orders resource demand changes. Take it before hub.mu.
+	resourceMu         sync.Mutex
+	resourceGeneration uint64
+	mu                 sync.RWMutex
+	closed             bool
+	logger             *logger.Logger
+	gitRefreshMu       sync.Mutex
+	gitRefreshCancels  map[uint64]context.CancelFunc
+	gitRefreshNextID   uint64
+	gitRefreshClosed   bool
 
 	// Replaceable session.message.updated traffic is scheduled separately from
 	// semantic notifications so one noisy session cannot fill the shared FIFO.
@@ -311,6 +315,12 @@ func (c *Client) handleMessage(msg *ws.Message) {
 		return
 	case ws.ActionSystemMetricsUnsubscribe:
 		c.handleSystemMetricsUnsubscribe(msg)
+		return
+	case ws.ActionSystemResourcesReplace:
+		c.handleSystemResourcesReplace(msg)
+		return
+	case ws.ActionSystemResourcesList:
+		c.handleSystemResourcesList(msg)
 		return
 	}
 
@@ -652,13 +662,28 @@ func (c *Client) handleRunUnsubscribe(msg *ws.Message) {
 }
 
 func (c *Client) handleSystemMetricsSubscribe(msg *ws.Message) {
-	c.hub.SubscribeToSystemMetrics(c)
-	resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
-		"success": true,
-	})
+	newlySubscribed := c.hub.SubscribeToSystemMetrics(c)
+	active := false
+	if len(msg.Payload) > 0 {
+		var demand struct {
+			Active bool `json:"active"`
+		}
+		if err := json.Unmarshal(msg.Payload, &demand); err == nil {
+			active = demand.Active
+		}
+	}
+	c.hub.setSystemMetricsActive(c.ID, active)
+	payload := map[string]interface{}{"success": true}
+	if newlySubscribed {
+		if history, ok := c.hub.hostMetricsHistory(); ok {
+			payload["history"] = history
+		}
+	}
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, payload)
 	c.sendMessage(resp)
 }
 func (c *Client) handleSystemMetricsUnsubscribe(msg *ws.Message) {
+	c.hub.setSystemMetricsActive(c.ID, false)
 	c.hub.UnsubscribeFromSystemMetrics(c)
 	resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
 		"success": true,

@@ -1,3 +1,9 @@
+import type {
+  SessionDetailsTrigger,
+  SystemMetricIndicator,
+  SystemMetricLabels,
+} from "@/lib/types/system";
+import type { SessionResourceVisibility } from "@/lib/types/session-resources";
 import type { SidebarWorkspaceStateApi } from "@/lib/types/http-user-settings";
 import type {
   Agent,
@@ -542,7 +548,24 @@ export type UserSettingsState = {
   changesPanelLayout: "flat" | "tree";
   lastSeenDisplay: LastSeenDisplay;
   messageTimeDisplay: MessageTimeDisplay;
-  systemMetricsDisplay: { showInTopbar: boolean; simplified: boolean };
+  systemMetricsDisplay: {
+    showInTopbar: boolean;
+    simplified: boolean;
+    /** Composer session meters. Missing means "active". */
+    sessionVisibility?: SessionResourceVisibility;
+    /** Missing means the default labels. */
+    labels?: SystemMetricLabels;
+    /** Missing resolves from simplified (icons for legacy Compact). */
+    indicator?: SystemMetricIndicator;
+    /** Missing resolves from simplified (off for legacy Compact). */
+    rings?: boolean;
+    /** Show percentages beside rings. Missing means true. */
+    values?: boolean;
+    /** Missing means click. */
+    sessionDetailsTrigger?: SessionDetailsTrigger;
+    /** Missing means true. */
+    collectAllSessions?: boolean;
+  };
   appStatusBarEnabled: boolean;
   sidebarFastActionsEnabled: boolean;
   sidebarNewTaskStyle: "simple" | "compact";

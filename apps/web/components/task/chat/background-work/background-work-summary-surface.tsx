@@ -35,6 +35,7 @@ export function SummarySurface({
   initialFocusWorkId,
   onOpenWorkload,
   onOpenAll,
+  onOpenResources,
   focusHandlers,
   children,
 }: {
@@ -51,6 +52,7 @@ export function SummarySurface({
   initialFocusWorkId?: string;
   onOpenWorkload: (workId: string, title: string) => void;
   onOpenAll: (history?: boolean) => void;
+  onOpenResources?: () => void;
   focusHandlers: FocusHandlers;
   children: ReactNode;
 }) {
@@ -69,6 +71,7 @@ export function SummarySurface({
         initialFocusWorkId={initialFocusWorkId}
         onOpenWorkload={onOpenWorkload}
         onOpenAll={onOpenAll}
+        onOpenResources={onOpenResources}
         focusHandlers={focusHandlers}
       >
         {children}
@@ -87,6 +90,7 @@ export function SummarySurface({
       workloads={workloads}
       onOpenWorkload={onOpenWorkload}
       onOpenAll={onOpenAll}
+      onOpenResources={onOpenResources}
       focusHandlers={focusHandlers}
     >
       {children}
@@ -106,6 +110,7 @@ function DesktopSummaryPopover({
   workloads,
   onOpenWorkload,
   onOpenAll,
+  onOpenResources,
   focusHandlers,
 }: {
   children: ReactNode;
@@ -119,6 +124,7 @@ function DesktopSummaryPopover({
   workloads: WorkloadRunObservation[];
   onOpenWorkload: (workId: string, title: string) => void;
   onOpenAll: (history?: boolean) => void;
+  onOpenResources?: () => void;
   focusHandlers: FocusHandlers;
 }) {
   return (
@@ -142,6 +148,7 @@ function DesktopSummaryPopover({
           commandWait={commandWait}
           onOpenWorkload={onOpenWorkload}
           onOpenAll={() => onOpenAll(!!commandWait && !commandWait.active)}
+          onOpenResources={onOpenResources}
         />
       </PopoverContent>
     </Popover>
@@ -162,6 +169,7 @@ function MobileSummaryDrawer({
   initialFocusWorkId,
   onOpenWorkload,
   onOpenAll,
+  onOpenResources,
   focusHandlers,
 }: {
   children: ReactNode;
@@ -177,6 +185,7 @@ function MobileSummaryDrawer({
   initialFocusWorkId?: string;
   onOpenWorkload: (workId: string, title: string) => void;
   onOpenAll: (history?: boolean) => void;
+  onOpenResources?: () => void;
   focusHandlers: FocusHandlers;
 }) {
   const { t } = useTranslation();
@@ -212,6 +221,7 @@ function MobileSummaryDrawer({
             commandWait={commandWait}
             onOpenWorkload={onOpenWorkload}
             onOpenAll={() => onOpenAll(!!commandWait && !commandWait.active)}
+            onOpenResources={onOpenResources}
             onClose={() => onOpenChange(false)}
             showClose
             touchTargets

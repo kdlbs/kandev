@@ -3,6 +3,7 @@ status: current
 system: ui
 requirements:
   - REQ-UI-SIDEBAR-RUNNING-ACTIVITY-001
+  - REQ-UI-SIDEBAR-PRIORITY-SORT-001
   - REQ-UI-SIDEBAR-GROUP-INDENT-001
 ---
 
@@ -25,6 +26,7 @@ Do not expose the preset as the final multi-sort interface.
 | Requirement | Design sections |
 | --- | --- |
 | `REQ-UI-SIDEBAR-RUNNING-ACTIVITY-001` | Sort contract; Evaluation; Effective color; Server and local paths; Editor; Compatibility and recovery |
+| `REQ-UI-SIDEBAR-PRIORITY-SORT-001` | Sort contract; Priority rank; Editor; Compatibility and recovery |
 | `REQ-UI-SIDEBAR-GROUP-INDENT-001` | Group indentation preference |
 
 ## Sort contract
@@ -50,9 +52,10 @@ Example wire value:
 ```
 
 The logical chain is `[primary, ...then_by]`. Supported ordinary keys are
-`state`, `updatedAt`, `lastActivityAt`, `createdAt`, `title`, and `running`.
+`state`, `updatedAt`, `lastActivityAt`, `createdAt`, `title`, `priority`, and `running`.
 `color` requires a named token from the ten-color automatic palette.
 `desc` puts running or matching-color rows first; `asc` puts the other set first.
+For `priority`, `desc` is Highest first and `asc` is Lowest first.
 For date/text fields, retain existing direction semantics.
 
 Allow one to ten criteria. Reject duplicate ordinary keys and duplicate color
@@ -86,6 +89,19 @@ Reuse filter-before-tree evaluation, strict nanosecond timestamp handling,
 cycle guards, and existing malformed-value fallbacks. Preserve pins, manual
 children, and group-heading precedence. Generic complete-data `applySort`
 retains stable input ordinal after all criteria tie. Server pages stay authoritative.
+
+## Priority rank
+
+Rank the compared row's own `priority`: critical, high, medium, low. Like color,
+it has no subtree aggregation, so a critical child does not promote its parent.
+A missing or unknown value ranks below low on both paths. Tasks normally store
+`medium` when no priority is given, so this only guards untrusted data.
+
+SQLite and PostgreSQL project a numeric `priority_rank` into the candidate rows
+only when the chain contains the rule. Ordering uses that column before paging.
+The web comparators reuse the board's `priorityRank`. Covered local evaluation
+requires the `priority` field; otherwise the view falls back to the server.
+A priority change arrives as `task.updated`, which already refreshes both paths.
 
 ## Effective color
 
@@ -272,8 +288,8 @@ including the matching automatic-color and task-row controls, is described in
 the [sidebar view editor reordering design](sidebar-view-editor-reordering.md).
 
 A color rule shows a labelled swatch selector and order, such as Red first.
-Running shows Running first or Others first. Date fields show Newest first or
-Oldest first. The collapsed Sort summary lists the ordered rules and each order.
+Running shows Running first or Others first. Priority shows Highest first or
+Lowest first. Date fields show Newest first or Oldest first. The collapsed Sort summary lists the ordered rules and each order.
 At ten rules, disable Add sort with localized explanation. The final rule cannot
 be removed. Incomplete additions stay as transient editor state until valid;
 they never broaden a server query. The editor identifies invalid stored rules.
@@ -365,3 +381,4 @@ rather than ranking from an unauthorized or incomplete color snapshot.
 
 - [Plan and work orders](../../../plans/sidebar-running-first-activity-sort/plan.md)
 - [Task-wide running rank fix](../../../plans/sidebar-task-wide-running-rank/plan.md)
+- [Priority sort rule](../../../plans/sidebar-priority-sort/plan.md)

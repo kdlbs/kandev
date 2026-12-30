@@ -170,6 +170,7 @@ func (s *Server) setupRoutes() {
 		api.GET("/runtime/storage", s.handleRuntimeStorage)
 		api.GET("/info", s.handleInfo)
 		api.GET("/system/metrics", s.handleSystemMetrics)
+		api.POST("/system/resource-counters", s.handleResourceCounters)
 
 		// Process control
 		api.POST("/agent/configure", s.providerAdmissionMiddleware(), s.handleAgentConfigure)

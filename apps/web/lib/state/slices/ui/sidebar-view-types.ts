@@ -30,6 +30,7 @@ export type SortKey =
   | "lastActivityAt"
   | "createdAt"
   | "title"
+  | "priority"
   | "running"
   | "color"
   | "custom";

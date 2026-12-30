@@ -59,7 +59,7 @@ describe("TopbarMetrics preference fallback", () => {
     expect(screen.getByTestId("topbar-metrics")).toBeTruthy();
     expect(screen.getByTestId("topbar-metrics").className).toContain("h-8");
     expect(screen.getByLabelText("CPU 42%")).toBeTruthy();
-    expect(subscribeMock).toHaveBeenCalledWith(true);
+    expect(subscribeMock).toHaveBeenCalledWith(true, expect.any(Boolean));
   });
 
   it("yields metrics ownership to the app status bar when enabled", () => {

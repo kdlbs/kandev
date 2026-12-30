@@ -37,7 +37,9 @@ import { ChatStatusBar, ComposerCIStatus, resolveStatusRowTaskId } from "./chat-
 import { toTaskPlanCommentRefs } from "@/lib/plan-comment-refs";
 import { toTaskPreviewFeedbackRefs } from "@/lib/preview-feedback-refs";
 import { PreviewFeedbackFallbackSurface } from "./preview-feedback-fallback-surface";
-import { isSessionSubmissionBlocked } from "@/lib/session-recovery-flow";
+import { isSessionSubmissionBlocked, recoveryRefusalMessageKey } from "@/lib/session-recovery-flow";
+import { summaryForSession } from "@/lib/session-recovery-summary";
+import { useRecoveryProgressClock } from "@/hooks/domains/session/use-recovery-progress-clock";
 export { shouldShowPreviewFeedbackFallback } from "./preview-feedback-fallback-surface";
 import {
   ComposerCollapseButton,
@@ -66,16 +68,16 @@ function useMeasuredHeight<T extends HTMLElement>() {
   return [ref, height] as const;
 }
 
+function showNotSentToast(description: string, toast: ReturnType<typeof useToast>["toast"]) {
+  toast({ title: t("task:messageNotSent"), description, variant: "error" });
+}
+
 /** Shows an error toast for a failed message send, distinguishing a known
  *  send error from an ambiguous connection drop/timeout. */
 function showMessageSendToast(error: unknown, toast: ReturnType<typeof useToast>["toast"]) {
   console.error("Failed to send message:", sanitizeSessionErrorDetails(error));
   if (error instanceof QueueFullError) {
-    toast({
-      title: t("task:messageNotSent"),
-      description: t("task:queueAdmissionFull"),
-      variant: "error",
-    });
+    showNotSentToast(t("task:queueAdmissionFull"), toast);
     return;
   }
   if (error instanceof QueueAdmissionError) {
@@ -85,19 +87,11 @@ function showMessageSendToast(error: unknown, toast: ReturnType<typeof useToast>
       "session-unavailable": t("task:queueAdmissionSessionUnavailable"),
       unavailable: t("task:queueAdmissionUnavailable"),
     }[error.code];
-    toast({
-      title: t("task:messageNotSent"),
-      description: copy,
-      variant: "error",
-    });
+    showNotSentToast(copy, toast);
     return;
   }
   if (isMessageSendError(error)) {
-    toast({
-      title: t("task:messageNotSent"),
-      description: sanitizeSessionErrorDetails(error, 240),
-      variant: "error",
-    });
+    showNotSentToast(sanitizeSessionErrorDetails(error, 240), toast);
     return;
   }
   toast({
@@ -230,6 +224,18 @@ async function submitChatPayload({
   return completeChatSubmission(payload, panelState, submittedContext);
 }
 
+/** Explains a send the composer refuses because recovery is blocked. */
+function useRefusedSendHandler(session: ChatPanelState["session"]) {
+  const { toast } = useToast();
+  const summary = session ? summaryForSession(session) : null;
+  const { now, anchorMs } = useRecoveryProgressClock(session, summary);
+  const messageKey = recoveryRefusalMessageKey(session, { now, progressStartedAt: anchorMs });
+  const explain = useCallback(() => {
+    if (messageKey) showNotSentToast(t(messageKey), toast);
+  }, [messageKey, toast]);
+  return messageKey ? explain : undefined;
+}
+
 export type SubmitHandlerOptions = {
   /** Applied to the composer message once per submit, before
    *  {@link buildSubmitMessage}, on both the `onSend` and direct send paths.
@@ -257,10 +263,12 @@ export function useSubmitHandler(
       if (isSending || isSessionRestartPending(storeApi, panelState.resolvedSessionId))
         return false;
       const liveState = storeApi.getState();
-      if (
-        panelState.resolvedSessionId &&
-        isSessionSubmissionBlocked(liveState.taskSessions.items[panelState.resolvedSessionId])
-      ) {
+      const liveSession = panelState.resolvedSessionId
+        ? liveState.taskSessions.items[panelState.resolvedSessionId]
+        : undefined;
+      if (isSessionSubmissionBlocked(liveSession)) {
+        const refusalKey = recoveryRefusalMessageKey(liveSession);
+        if (refusalKey) showNotSentToast(t(refusalKey), toast);
         return false;
       }
       if (panelState.planCommentMigration?.isBlocking) {
@@ -453,7 +461,8 @@ function useChatInputDerived(props: ChatInputAreaProps) {
     executor,
     placeholder,
   });
-  return { planActions, executor, composerProps };
+  const onRefusedSubmit = useRefusedSendHandler(panelState.session);
+  return { planActions, executor, composerProps: { ...composerProps, onRefusedSubmit } };
 }
 
 function blocksQueueAutoDelivery(

@@ -121,8 +121,12 @@ infinite Web Animations API opacity effect on the HTML span.
 Outside the [standard phone composer](phone-composer-actions.md),
 the chat composer replaces its animated `::after` pseudo-element with an
 `aria-hidden` absolute HTML pulse target inside the existing isolated wrapper.
-The target retains the current running and starting glow classes, box shadows,
-opacity bounds, and two- or three-second cadence. The editor, resize handle,
+The target retains the running and starting glow classes and their two- or
+three-second cadence. Its `fadeSteps` option holds the halo at each extreme and
+uses `steps()` easing between opacity 1 and 0.35, so Chromium draws about five
+frames per second instead of one per display refresh. The CSS keyframes repeat
+the same holds and steps for the fallback path. The halo stays within a few
+pixels of the border to keep its blurred layer small. The editor, resize handle,
 focus behavior, and input geometry remain unchanged.
 
 Long-lived `animate-pulse` status dots on task, session, agent, and run surfaces

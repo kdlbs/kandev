@@ -335,6 +335,27 @@ describe("combined summary sections", () => {
   });
 });
 
+describe("combined summary resources", () => {
+  beforeEach(() => {
+    state.messages[SESSION_ID] = [userMessage()];
+    state.agents = [agent("running", "running", { title: LIST_TITLE })];
+    state.workloads = [workload("job-1")];
+  });
+
+  it.each([
+    ["the background jobs section", true, BACKGROUND_SECTION_ID],
+    ["the agents section when no jobs exist", false, AGENTS_SECTION_ID],
+  ])("offers Resources once, in %s", async (_name, withJobs, sectionId) => {
+    if (!withJobs) state.workloads = [];
+    renderChip();
+    fireEvent.click(screen.getByTestId(CHIP_ID));
+    await screen.findByTestId(SUMMARY_ID);
+    const buttons = screen.getAllByTestId("background-work-resources-button");
+    expect(buttons).toHaveLength(1);
+    expect(screen.getByTestId(sectionId).contains(buttons[0]!)).toBe(true);
+  });
+});
+
 describe("phone combined summary", () => {
   it("keeps Close in the first section header with 44px controls and returns focus to the chip", async () => {
     await withPhoneViewport(async () => {

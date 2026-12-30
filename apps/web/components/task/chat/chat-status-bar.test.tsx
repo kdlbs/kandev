@@ -96,6 +96,9 @@ vi.mock("@/components/github/pr-status-chip", () => ({ PRStatusChip: () => null 
 vi.mock("@/components/gitlab/mr-status-chip", () => ({ MRStatusChip: () => null }));
 vi.mock("@/components/task/task-dependency-chip", () => ({ TaskDependencyChip: () => null }));
 vi.mock("./background-work/background-work-chip", () => ({ BackgroundWorkChip: () => null }));
+vi.mock("@/components/system-metrics/session-resources", () => ({
+  SessionResources: () => null,
+}));
 vi.mock("@/components/task-graph/task-graph-button", () => ({
   TaskGraphButton: ({ taskId }: { taskId: string | null }) =>
     graphAvailable.value && taskId ? (

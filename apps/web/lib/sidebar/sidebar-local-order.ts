@@ -1,4 +1,5 @@
 import type { TaskSwitcherItem } from "@/components/task/task-switcher-types";
+import { priorityRank } from "@/lib/kanban/task-order";
 import type { SortRule, SortSpec } from "@/lib/state/slices/ui/sidebar-view-types";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 import { stateSortRank, type EffectiveTaskTreeState } from "./effective-task-tree-state";
@@ -100,6 +101,8 @@ function compareLocalRule(
       return sqliteBinary(sqliteTaskTime(a.updatedAt), sqliteTaskTime(b.updatedAt));
     case "lastActivityAt":
       return sqliteBinary(values.activities.get(a.id) ?? "", values.activities.get(b.id) ?? "");
+    case "priority":
+      return priorityRank(b.priority) - priorityRank(a.priority);
     case "running":
       return Number(values.running.get(a.id) === true) - Number(values.running.get(b.id) === true);
     case "color":

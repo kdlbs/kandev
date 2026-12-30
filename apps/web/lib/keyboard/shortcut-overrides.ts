@@ -18,7 +18,8 @@ export type ConfigurableShortcutId =
   | "TASK_SWITCHER_REVERSE"
   | "REVERSE_SEARCH"
   | "OPEN_TASK_PR"
-  | "WORKSPACE_PICKER";
+  | "WORKSPACE_PICKER"
+  | "TASK_MANAGER";
 
 export type StoredShortcutOverrides = Record<
   string,
@@ -87,6 +88,10 @@ export const CONFIGURABLE_SHORTCUTS: Record<
   WORKSPACE_PICKER: {
     labelKey: "settings:shortcutOpenWorkspacePicker",
     default: SHORTCUTS.WORKSPACE_PICKER,
+  },
+  TASK_MANAGER: {
+    labelKey: "settings:shortcutTaskManager",
+    default: SHORTCUTS.TASK_MANAGER,
   },
 };
 

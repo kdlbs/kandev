@@ -10,6 +10,7 @@ import {
   isSessionSubmissionBlocked,
   recoveryIndicatorForSession,
   recoveryProgressSignature,
+  recoveryRefusalMessageKey,
 } from "./session-recovery-flow";
 
 const START = new Date("2026-12-23T10:00:00Z").getTime();
@@ -186,4 +187,31 @@ it("shows only the active uncertain queue reason", () => {
       session_recovery_blocks: [{ ...block, consumer_reference: "agent_delivery" }],
     }),
   ).toBe(false);
+});
+
+// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.12
+describe("recoveryRefusalMessageKey", () => {
+  const key = (overrides: Partial<RecoverySummary>, elapsed = 0) =>
+    recoveryRefusalMessageKey(session({ recovery_summary: summary(overrides) }), {
+      now: START + elapsed,
+    });
+
+  it("names the cause in the recovery notice's precedence", () => {
+    expect(key({ reason: "owner_mismatch" })).toBe("task:recoveryReasonOwnerMismatch");
+    expect(key({ reason: "owner_mismatch", workspace_lost: true })).toBe(
+      "task:recoveryWorkspaceLostAdvice",
+    );
+    expect(key({ connection: "stopped", send_blocked: true })).toBe(
+      "task:recoveryOutputUnavailableAdvice",
+    );
+    expect(key({}, RECOVERY_NEXT_STEP_AFTER_MS)).toBe("task:recoveryStalledChecking");
+  });
+
+  it("stays silent while recovery is healthy or still in progress", () => {
+    expect(key({})).toBeNull();
+    expect(key({}, RECOVERY_SLOW_AFTER_MS)).toBeNull();
+    expect(key({ connection: "catching_up" })).toBeNull();
+    expect(key({ connection: "connected", output_recovery: "unavailable" })).toBeNull();
+    expect(recoveryRefusalMessageKey(session())).toBeNull();
+  });
 });

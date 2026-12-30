@@ -14,10 +14,14 @@ package probe
 import (
 	"errors"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
-const kandevSessionIDEnvVar = "KANDEV_SESSION_ID"
+const (
+	kandevSessionIDEnvVar = "KANDEV_SESSION_ID"
+	goosWindows           = "windows"
+)
 
 var errProcessEnvironmentUnavailable = errors.New("process environment unavailable")
 
@@ -48,6 +52,8 @@ type processInfo struct {
 	// current wall clock. It distinguishes a live process from a different
 	// process that later reused the same pid.
 	StartTimeDatum int64
+	cpuTicks       int64  //nolint:unused // read only by the Windows reader
+	workingSet     uint64 //nolint:unused // read only by the Windows reader
 }
 
 // processTableReader captures the whole host process table in one pass —
@@ -122,6 +128,10 @@ func (m *Match) record(p processInfo, method string) {
 }
 
 func ProbeWithMatch(agentPID int, turnStart time.Time, sessionID string, match *Match) (Result, error) {
+	// Windows resource snapshots cannot prove that detached work has ended.
+	if runtime.GOOS == goosWindows {
+		return ResultUnknown, nil
+	}
 	reader := platformProcessTableReader()
 	if reader == nil {
 		return ResultUnknown, nil
