@@ -96,7 +96,7 @@ export function ImportWorkflowsDialog({
         <DialogHeader>
           <DialogTitle>{t("workflows:importWorkflowsTitle")}</DialogTitle>
         </DialogHeader>
-        <div className="min-h-0 space-y-5 overflow-y-auto">
+        <div className="-m-0.5 p-0.5 min-h-0 space-y-5 overflow-y-auto">
           <div className="space-y-2">
             <Label htmlFor="workflow-import-file">{t("workflows:uploadYamlFile")}</Label>
             <input
@@ -222,7 +222,7 @@ export function CreateWorkflowDialog({
         <DialogHeader>
           <DialogTitle>{t("workflows:addWorkflow")}</DialogTitle>
         </DialogHeader>
-        <div className="space-y-6 overflow-y-auto">
+        <div className="-m-0.5 p-0.5 space-y-6 overflow-y-auto">
           <div className="space-y-2">
             <Label htmlFor="workflowName">{t("workflows:name")}</Label>
             <Input

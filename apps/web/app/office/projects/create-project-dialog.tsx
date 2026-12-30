@@ -335,7 +335,7 @@ export function CreateProjectDialog({ open, onOpenChange, workspaceId }: CreateP
 
         <div
           data-testid="create-project-dialog-body"
-          className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain"
+          className="-m-0.5 p-0.5 min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain"
         >
           <ProjectFormBody
             form={form}
