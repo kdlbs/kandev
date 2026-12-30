@@ -9,6 +9,7 @@ import type { ActiveSessionInfo } from "@/lib/types/agent-profile-errors";
 import { formatDate } from "@/lib/i18n/formats";
 import { linkToTask } from "@/lib/links";
 import { groupSessionsByWorkspace } from "@/lib/settings/agent-profile-delete-conflict";
+import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
 import { getSessionStateIcon } from "@/lib/ui/state-icons";
 import { formatTaskSessionStateLabel } from "@/lib/ui/state-labels";
 import type { TaskSessionState } from "@/lib/types/http";
@@ -226,8 +227,9 @@ function TaskConflictLink({
 }
 
 function formatLastActive(value: string, t: ReturnType<typeof useTranslation>["t"]): string {
-  const timestamp = Date.parse(value);
-  if (!Number.isFinite(timestamp)) return "";
+  const nanoseconds = parseTurnTimestamp(value);
+  if (nanoseconds === null) return "";
+  const timestamp = Number(nanoseconds / BigInt(1_000_000));
   const date = new Date(timestamp);
   const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
   if (date.getFullYear() !== new Date().getFullYear()) options.year = "numeric";

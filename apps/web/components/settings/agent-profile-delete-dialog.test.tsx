@@ -422,6 +422,12 @@ describe("AgentProfileDeleteConflictDialog task activity", () => {
         last_active_at: previousYearDate,
       },
       { task_id: "task/old", task_title: "Older backend task", is_ephemeral: false },
+      {
+        task_id: "task/invalid-date",
+        task_title: "Invalid date task",
+        is_ephemeral: false,
+        last_active_at: "2026-02-30T09:00:00Z",
+      },
     ] as unknown as AgentProfileDeleteConflict["activeSessions"];
     renderConflictDialog({ activeSessions, watchers: [], routingTiers: [], automations: [] });
 
@@ -450,6 +456,8 @@ describe("AgentProfileDeleteConflictDialog task activity", () => {
 
     const olderLink = screen.getByRole("link", { name: "Older backend task" });
     expect(within(olderLink).queryByText(/Last active/)).toBeNull();
+    const invalidDateLink = screen.getByRole("link", { name: "Invalid date task" });
+    expect(within(invalidDateLink).queryByText(/Last active/)).toBeNull();
     fireEvent.click(runningLink);
     expect(screen.getByTestId("agent-profile-delete-conflict-dialog")).toBeTruthy();
   });

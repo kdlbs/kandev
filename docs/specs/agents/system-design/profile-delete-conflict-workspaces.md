@@ -58,13 +58,16 @@ conflict sections are unchanged.
   lookup before ordering, so groups sort by the name the dialog shows;
   response-provided names stay authoritative.
 - `SessionConflictSection` in
-  `apps/web/components/settings/agent-profile-delete-dialog.tsx` renders the
+  `apps/web/components/settings/agent-profile-delete-conflict-details.tsx` renders the
   section title, then one workspace group per helper result: a heading and a
   list of item titles. The heading is an `h3` so heading navigation reaches
   each workspace group. The heading label is `workspace_name`, else the name of
   the matching entry in `useAppStore((s) => s.workspaces.items)`, else
   `t("agents:conflictUnknownWorkspace")`. Each group carries
   `data-testid="profile-conflict-workspace-group"`.
+- `AgentProfileDeleteTasks`
+  (`apps/web/components/settings/agent-profile-delete-tasks.tsx`) renders the
+  task rows, with their state, last activity and archive failure.
 
 ## Shared deletion flow
 

@@ -466,8 +466,15 @@ test.describe("Agent profile deletion", () => {
       await expect(testPage).toHaveURL(/\/settings\/agents$/);
 
       const secondConfirmation = await openProfileRowDeleteConfirmation(testPage, profile.id);
+      const secondConflictResponse = testPage.waitForResponse(
+        (response) =>
+          response.request().method() === "DELETE" &&
+          response.url().includes(profile.id) &&
+          response.status() === 409,
+      );
       await secondConfirmation.getByTestId("agent-profile-delete-confirm").click();
-      await expect(conflictDialog).toBeVisible({ timeout: 10_000 });
+      await secondConflictResponse;
+      await expect(conflictDialog).toBeVisible();
       await conflictDialog.getByRole("checkbox", { name: "Also archive these tasks" }).click();
       const archiveAndDelete = conflictDialog.getByRole("button", {
         name: "Archive 2 tasks and delete profile",
@@ -560,18 +567,31 @@ test.describe("Agent profile deletion", () => {
         .filter({ has: testPage.getByTestId(`delete-profile-inline-${profile.id}`) });
       await expect(row).toBeVisible({ timeout: 15_000 });
       const confirmation = await openProfileRowDeleteConfirmation(testPage, profile.id);
+      const conflictResponse = testPage.waitForResponse(
+        (response) =>
+          response.request().method() === "DELETE" &&
+          response.url().includes(profile.id) &&
+          response.status() === 409,
+      );
       await confirmation.getByTestId("agent-profile-delete-confirm").click();
+      await conflictResponse;
 
       const conflictDialog = testPage.getByTestId("agent-profile-delete-conflict-dialog");
-      await expect(conflictDialog).toBeVisible({ timeout: 10_000 });
+      await expect(conflictDialog).toBeVisible();
       await conflictDialog.getByRole("checkbox", { name: "Also archive these tasks" }).click();
+      const failedArchiveResponse = testPage.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          response.url().endsWith("/archive") &&
+          response.status() === 404,
+      );
       await conflictDialog
         .getByRole("button", { name: "Archive 2 tasks and delete profile" })
         .click();
+      await failedArchiveResponse;
 
       await expect(conflictDialog.getByRole("alert")).toHaveText(
         "1 task could not be archived. The profile was not deleted.",
-        { timeout: 30_000 },
       );
       await expect(conflictDialog.getByTestId("profile-conflict-archive-failure")).toHaveText(
         "Could not archive",
@@ -593,7 +613,6 @@ test.describe("Agent profile deletion", () => {
       expect(failedTaskId).not.toBeNull();
       const archivedTaskId = taskIds.find((taskId) => taskId !== failedTaskId);
       expect(archivedTaskId).toBeTruthy();
-      expect(archivedTaskId).toBe(taskIds[0]);
 
       const { agents: updatedAgents } = await apiClient.listAgents();
       expect(

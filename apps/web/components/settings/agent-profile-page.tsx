@@ -32,7 +32,7 @@ import {
   errorMessage,
   useProfileEditorState,
   useProfileSave,
-  useSyncAgentsToStore,
+  useProfileDeletedHandler,
 } from "@/components/settings/agent-profile-page-state";
 import { useAgentProfileDelete } from "@/hooks/domains/settings/use-agent-profile-delete";
 import {
@@ -347,10 +347,8 @@ function ProfileEditor({
   const { t } = useTranslation();
   const { toast } = useToast();
   const [modelConfigResolutionPending, setModelConfigResolutionPending] = useState(false);
-  const settingsAgents = useAppStore((state) => state.settingsAgents.items);
   const nativeCodexAvailable = useAppStore((state) => state.features?.codexAppServer ?? false);
   const nativeCodexUnavailable = agent.name === "codex-app-server" && !nativeCodexAvailable;
-  const syncAgentsToStore = useSyncAgentsToStore();
   const {
     items: secrets,
     loading: secretsLoading,
@@ -426,20 +424,10 @@ function ProfileEditor({
     save: () => handleSave(),
     discard: discardProfileDraft,
   });
+  const handleProfileDeleted = useProfileDeletedHandler(agent.id, draft.id);
   const deleteState = useAgentProfileDelete({
     profileId: draft.id,
-    onDeleted: () => {
-      const nextAgents = settingsAgents.map((agentItem) =>
-        agentItem.id === agent.id
-          ? {
-              ...agentItem,
-              profiles: agentItem.profiles.filter((saved) => saved.id !== draft.id),
-            }
-          : agentItem,
-      );
-      syncAgentsToStore(nextAgents);
-      window.location.assign("/settings/agents");
-    },
+    onDeleted: handleProfileDeleted,
     toast,
   });
   const { handleDuplicate: handleDuplicateProfile, duplicating } = useProfileDuplicateAction({

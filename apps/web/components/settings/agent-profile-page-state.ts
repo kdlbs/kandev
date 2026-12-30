@@ -68,6 +68,26 @@ export function useSyncAgentsToStore() {
   };
 }
 
+/** Applies a finished deletion; redirects only while the browser is still on that profile. */
+export function useProfileDeletedHandler(agentId: string, profileId: string) {
+  const storeApi = useAppStoreApi();
+  const syncAgentsToStore = useSyncAgentsToStore();
+  return () => {
+    const nextAgents = storeApi
+      .getState()
+      .settingsAgents.items.map((item) =>
+        item.id === agentId
+          ? { ...item, profiles: item.profiles.filter((saved) => saved.id !== profileId) }
+          : item,
+      );
+    syncAgentsToStore(nextAgents);
+    // The delete event unmounts the editor early, so the URL is what shows where the user is.
+    if (window.location.pathname.split("/").includes(profileId)) {
+      window.location.assign("/settings/agents");
+    }
+  };
+}
+
 export function shouldSyncProfileSaveResponse(
   response: AgentProfile,
   currentSaved: AgentProfile,

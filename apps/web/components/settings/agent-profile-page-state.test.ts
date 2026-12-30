@@ -1,14 +1,15 @@
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { updateAgentProfileAction } from "@/app/actions/agents";
 import { ApiError } from "@/lib/api/client";
 import type { Agent } from "@/lib/types/http";
 import { createAppStore } from "@/lib/state/store";
-import { useAppStoreApi } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
 import {
   reconcileAgentProfileOptions,
   shouldSyncProfileSaveResponse,
+  useProfileDeletedHandler,
   useProfileSave,
 } from "./agent-profile-page-state";
 
@@ -51,6 +52,59 @@ function option(id: string, updatedAt = ""): AgentProfileOption {
     updatedAt,
   };
 }
+
+describe("useProfileDeletedHandler", () => {
+  function setup(pathname = "/settings/agents/a1/profiles/p1") {
+    const state = {
+      settingsAgents: { items: [agent("a1", "p1", "p2")] },
+      agentProfiles: { items: [] as AgentProfileOption[] },
+      setSettingsAgents: vi.fn(),
+      setAgentProfiles: vi.fn(),
+    };
+    vi.mocked(useAppStoreApi).mockReturnValue({ getState: () => state } as never);
+    vi.mocked(useAppStore).mockImplementation((selector) => selector(state as never));
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, pathname, assign });
+    const hook = renderHook(() => useProfileDeletedHandler("a1", "p1"));
+    return { state, assign, hook };
+  }
+
+  const savedProfileIds = (state: ReturnType<typeof setup>["state"]) =>
+    state.setSettingsAgents.mock.calls[0][0].flatMap((item: Agent) =>
+      item.profiles.map((profile) => profile.id),
+    );
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("removes the profile and returns to the agents list", () => {
+    const { state, assign, hook } = setup();
+
+    act(() => hook.result.current());
+
+    expect(savedProfileIds(state)).toEqual(["p2"]);
+    expect(assign).toHaveBeenCalledWith("/settings/agents");
+  });
+
+  it("still redirects when the delete event already unmounted the editor", () => {
+    const { state, assign, hook } = setup();
+    const onDeleted = hook.result.current;
+    hook.unmount();
+    state.settingsAgents.items = [agent("a1", "p2", "p3")];
+
+    act(() => onDeleted());
+
+    expect(savedProfileIds(state)).toEqual(["p2", "p3"]);
+    expect(assign).toHaveBeenCalledWith("/settings/agents");
+  });
+
+  it("does not redirect once the user has moved to another page", () => {
+    const { assign, hook } = setup("/settings/agents/a1/profiles/p2");
+
+    act(() => hook.result.current());
+
+    expect(assign).not.toHaveBeenCalled();
+  });
+});
 
 describe("reconcileAgentProfileOptions", () => {
   it("rebuilds options from the next agent list", () => {

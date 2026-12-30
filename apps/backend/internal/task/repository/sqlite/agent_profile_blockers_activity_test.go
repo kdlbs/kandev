@@ -75,6 +75,9 @@ func TestAgentProfileBlockersReportActivity(t *testing.T) {
 	if err := json.Unmarshal(encoded, &got); err != nil {
 		t.Fatalf("unmarshal blockers: %v", err)
 	}
+	if len(got) != 4 {
+		t.Fatalf("expected only the four tasks using the profile, got %+v", got)
+	}
 	byTask := make(map[string]struct {
 		IsEphemeral  bool
 		SessionState string
