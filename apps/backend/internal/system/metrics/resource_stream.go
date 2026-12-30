@@ -140,21 +140,22 @@ type ResourceStream struct {
 func NewResourceStream(reader ResourceReader, deliver ResourceDeliverer) *ResourceStream {
 	refreshCtx, refreshCancel := context.WithCancel(context.Background())
 	s := &ResourceStream{
-		reader:             reader,
-		deliver:            deliver,
-		reads:              make(chan struct{}, resourceReadConcurrency),
-		demands:            make(map[string]ResourceDemand),
-		loops:              make(map[string]*resourceLoop),
-		history:            NewHistoryRecorder(),
-		background:         make(map[string]bool),
-		backgroundInterval: resourceQuietInterval,
-		refreshWake:        make(chan struct{}, 1),
-		refreshStop:        refreshCancel,
-		refreshDone:        make(chan struct{}),
-		activeInterval:     resourceActiveInterval,
-		quietInterval:      resourceQuietInterval,
-		minimumInterval:    resourceMinimumInterval,
-		refreshInterval:    resourceRefreshInterval,
+		reader:              reader,
+		deliver:             deliver,
+		reads:               make(chan struct{}, resourceReadConcurrency),
+		demands:             make(map[string]ResourceDemand),
+		loops:               make(map[string]*resourceLoop),
+		history:             NewHistoryRecorder(),
+		background:          make(map[string]bool),
+		backgroundInterval:  resourceQuietInterval,
+		refreshWake:         make(chan struct{}, 1),
+		refreshStop:         refreshCancel,
+		refreshDone:         make(chan struct{}),
+		activeInterval:      resourceActiveInterval,
+		quietInterval:       resourceQuietInterval,
+		minimumInterval:     resourceMinimumInterval,
+		firstSampleInterval: resourceFirstSampleInterval,
+		refreshInterval:     resourceRefreshInterval,
 	}
 	go s.refreshLoop(refreshCtx)
 	return s

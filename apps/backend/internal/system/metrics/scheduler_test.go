@@ -43,6 +43,7 @@ func TestResourceStreamBackgroundAndDemandRates(t *testing.T) {
 	defer stream.Close()
 	stream.activeInterval = 15 * time.Millisecond
 	stream.quietInterval = 120 * time.Millisecond
+	stream.backgroundInterval = 120 * time.Millisecond
 	stream.minimumInterval = time.Millisecond
 	stream.refreshInterval = 10 * time.Millisecond
 	policy := &fakeCollectionPolicy{}
@@ -89,6 +90,7 @@ func TestResourceStreamCommandsOnlyForOpenDetails(t *testing.T) {
 	defer stream.Close()
 	stream.activeInterval = 10 * time.Millisecond
 	stream.quietInterval = 20 * time.Millisecond
+	stream.backgroundInterval = 20 * time.Millisecond
 	stream.minimumInterval = time.Millisecond
 	stream.refreshInterval = 10 * time.Millisecond
 	policy := &fakeCollectionPolicy{}

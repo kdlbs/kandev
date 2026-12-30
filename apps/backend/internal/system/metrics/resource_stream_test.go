@@ -62,6 +62,7 @@ func newTestResourceStream() (*ResourceStream, *fakeResourceReader, chan deliver
 	})
 	stream.activeInterval, stream.quietInterval, stream.minimumInterval =
 		5*time.Millisecond, 5*time.Millisecond, time.Millisecond
+	stream.backgroundInterval = 5 * time.Millisecond
 	return stream, reader, frames
 }
 
@@ -209,6 +210,7 @@ func TestResourceStreamTakesQuickBaselineSample(t *testing.T) {
 	defer stream.Close()
 	stream.activeInterval = 5 * time.Second
 	stream.quietInterval = 5 * time.Second
+	stream.backgroundInterval = 5 * time.Second
 	stream.minimumInterval = time.Millisecond
 	stream.firstSampleInterval = 20 * time.Millisecond
 
