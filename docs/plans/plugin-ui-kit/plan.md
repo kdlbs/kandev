@@ -134,6 +134,10 @@ Retain private captures and separate visual quality and simplicity assessments.
 
 ## Verification results
 
+The additive ActionMenu contract advances the SDK candidate to 0.13.0.
+The candidate is unreleased and its host floor is unassigned. The archive
+hashes and browser checks below describe earlier candidates.
+
 On 2026-12-30 the independent candidate at `d113f531924e` passed against
 main `8c3c89b04dd7`. All 13 new JavaScript input cases reproduced the
 bug or an enabled invalid trigger before the fix. All 74 focused web tests,
@@ -142,9 +146,9 @@ lint, Prettier, locale checks and documentation validation passed.
 
 Both managed projects passed for the gallery and the local Reports plugin.
 Reviewed the desktop and phone captures for all required states.
-The local SDK package uses the version and release metadata inherited from
-main. It includes the proposed menu types. The published 0.12.0 package
-does not establish availability of this new API.
+That build used the version and release metadata inherited from main and
+included the proposed menu types. ActionMenu is absent from the published
+0.12.0 package.
 
 - Local SDK archive SHA-256 `a641931d73e2078bc30364137dede043aa1aa381af2db07ec4bcbe75605cf800`
 - Reports revision `334520dfa0908fe584330167d3ce06723075ce21`
@@ -154,11 +158,11 @@ does not establish availability of this new API.
 ### Earlier verification
 
 On 2026-12-28 the local sync with #6217 at `e1cc9cd94c50` brought in the
-SDK 0.12.0 candidate. The SDK host minimum remains unset. The earlier
+SDK 0.12.0 candidate with its host minimum unset at the time. The earlier
 0.11.0 archive hashes and browser results below describe prior builds.
-The current web and SDK typechecks, 61 plugin tests, 27 Changes tests,
+The web and SDK typechecks, 61 plugin tests, 27 Changes tests,
 three SDK tests, five packed consumer tests, focused lint, Prettier and
-locale checks passed. Browser verification remains open for both the
+locale checks passed. Browser verification was still open for both the
 gallery and an independent Reports archive built with SDK 0.12.0.
 
 On 2026-12-26 all three work orders passed their local checks. SDK type
