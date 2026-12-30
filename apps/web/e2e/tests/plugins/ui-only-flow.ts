@@ -23,7 +23,7 @@ const sha = (data: Buffer | string) => createHash("sha256").update(data).digest(
 function archive(
   info: TestInfo,
   version: string,
-  { broken = false, id = "outline" }: { broken?: boolean; id?: string } = {},
+  { broken = false, id = "outline", longFilename = false } = {},
 ) {
   const name = id === "outline" ? version : id + "-" + version;
   const dir = info.outputPath(name);
@@ -63,7 +63,8 @@ if (paused) state.moduleSettled = String(attempt);`,
       .map(([name, data]) => sha(data) + "  " + name + "\n")
       .join(""),
   );
-  const output = info.outputPath(name + ".tar.gz");
+  const filename = longFilename ? `${name}-${"a".repeat(120)}` : name;
+  const output = info.outputPath(filename + ".tar.gz");
   execFileSync(
     "tar",
     [
@@ -85,7 +86,10 @@ async function upload(page: Page, file: string) {
   await page.getByTestId("install-plugin-trigger").click();
   await page.getByTestId("install-plugin-tab-upload").click();
   await page.getByTestId("install-plugin-file-input").setInputFiles(file);
-  await page.getByTestId("install-plugin-upload-submit").click();
+  const submit = page.getByTestId("install-plugin-upload-submit");
+  await expect(submit).toBeEnabled();
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  await submit.click();
   await expect(page.getByTestId("install-plugin-dialog")).toBeHidden({ timeout: 30000 });
 }
 function button(page: Page, name: string) {
@@ -428,7 +432,7 @@ export function uiOnlyFlow(width: number, height: number) {
         const access = await setupAccess(admin, member, bob, eve, backend.baseUrl);
         const page = await admin.newPage();
         await open(page, backend);
-        await upload(page, archive(info, "1.0.0"));
+        await upload(page, archive(info, "1.0.0", { longFilename: true }));
         const api = backend.baseUrl + "/api/plugins";
         expect((await member.request.get(api + "/ui-only/v1/admin")).status()).toBe(403);
         expect(
