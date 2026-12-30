@@ -153,6 +153,7 @@ func RegisterRoutes(
 	api.POST("/:id/cost-estimates", ctrl.costEstimates)
 	api.DELETE("/:id/cost-estimates", ctrl.costEstimates)
 	registerConversationRoutes(api, ctrl)
+	registerDataViewRoutes(api, ctrl)
 	api.POST("/:id/webhooks/:key", ctrl.webhook)
 	api.GET("/:id/webhooks/:key", ctrl.webhook)
 }
