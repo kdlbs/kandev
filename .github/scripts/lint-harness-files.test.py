@@ -7,10 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 from git_fixture import git_fixture_env
 
-
-ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / ".github" / "scripts" / "lint-harness-files.py"
 
 
@@ -96,6 +96,18 @@ class HarnessLinterTest(unittest.TestCase):
         self.assertIn("file is 3 lines (limit 2, over by 1)", violations[0].msg)
 
         self.assertEqual(linter.lint_path(path, "agent", {"agent-line-limit": {"limit": 0}}), [])
+
+    def test_skill_and_reference_byte_limits_count_utf8_bytes(self) -> None:
+        linter = load_linter()
+        for kind, relative in (("skill", ".agents/skills/demo/SKILL.md"),
+                               ("reference", ".agents/skills/demo/references/topic.md")):
+            with self.subTest(kind=kind):
+                rule = f"{kind}-byte-limit"
+                path = self.write(relative, "\u00e9" * 5)
+                self.assertEqual(linter.lint_path(path, kind, {rule: {"limit": 10}}), [])
+                violations = linter.lint_path(path, kind, {rule: {"limit": 9}})
+                self.assertEqual([violation.rule for violation in violations], [rule])
+                self.assertIn(rule, linter.DEFAULT_RULES_BY_KIND[kind])
 
     def test_codex_budget_counts_utf8_and_inherited_files(self) -> None:
         linter = load_linter()
@@ -450,7 +462,7 @@ class GitIsolationTest(unittest.TestCase):
     def test_lint_fixtures_leave_caller_untouched(self):
         cases = [
             [
-                "lint-harness-files.test.py",
+                str(ROOT / ".github" / "scripts" / "lint-harness-files.test.py"),
                 "HarnessLinterTest.test_cli_all_uses_tracked_files_and_skips_untracked",
             ],
             [

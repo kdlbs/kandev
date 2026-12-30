@@ -12,7 +12,7 @@ Before changing backend subsystem behavior, read the relevant sections of [backe
 
 ## Execution Flow
 
-When changing task execution or lifecycle, read [execution flow](EXECUTION-FLOW.md).
+When changing task execution or lifecycle, read [execution flow](EXECUTION-FLOW.md) and the [agent runtime concepts](concepts/agent-runtime.md), which hold the lifecycle callback and event rules.
 
 ## Conventions
 
