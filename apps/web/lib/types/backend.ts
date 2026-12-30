@@ -521,6 +521,10 @@ export type BackendMessageMap = SessionBackendMessageMap &
       "system.storage.analysis.updated",
       StorageAnalysisUpdatedPayload
     >;
+    "system.database.maintenance.updated": BackendMessage<
+      "system.database.maintenance.updated",
+      Record<string, never>
+    >;
     "system.metrics.updated": BackendMessage<"system.metrics.updated", SystemMetricsSnapshot>;
     [SYSTEM_AGENT_RUNTIME_STATUS_CHANGED]: BackendMessage<
       typeof SYSTEM_AGENT_RUNTIME_STATUS_CHANGED,

@@ -91,13 +91,22 @@ func wsGet(svc *Service, log *logger.Logger) func(ctx context.Context, msg *ws.M
 		}
 		a, err := svc.GetAutomation(ctx, id)
 		if err != nil {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
+			return automationReadError(msg, err)
 		}
 		if a == nil {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "automation not found", nil)
+			return automationReadError(msg, ErrAutomationNotFound)
 		}
 		return ws.NewResponse(msg.ID, msg.Action, a)
 	}
+}
+
+// automationReadError separates a missing automation, which a client must stop
+// reading, from a failure it may retry.
+func automationReadError(msg *ws.Message, err error) (*ws.Message, error) {
+	if errors.Is(err, ErrAutomationNotFound) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "automation not found", nil)
+	}
+	return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
 }
 
 // wsCreate admits native editor selections and rejects automation-authored configuration changes.
@@ -278,7 +287,7 @@ func wsListRuns(svc *Service, log *logger.Logger) func(ctx context.Context, msg 
 		}
 		runs, err := svc.ListRuns(ctx, automationID, limit)
 		if err != nil {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
+			return automationReadError(msg, err)
 		}
 		return ws.NewResponse(msg.ID, msg.Action, runs)
 	}
@@ -354,7 +363,7 @@ func wsGetAutomationSummary(svc *Service, log *logger.Logger) func(ctx context.C
 		}
 		summary, err := svc.GetAutomationSummary(ctx, automationID)
 		if err != nil {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, err.Error(), nil)
+			return automationReadError(msg, err)
 		}
 		return ws.NewResponse(msg.ID, msg.Action, map[string]any{"summary": summary})
 	}

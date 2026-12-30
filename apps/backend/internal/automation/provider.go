@@ -24,6 +24,7 @@ type Components struct {
 	Evaluator          *GitHubEvaluator
 	WebhookSubscriber  *GitHubWebhookSubscriber
 	PRMergedSubscriber *GitHubPRMergedSubscriber
+	TaskRunSubscriber  *TaskRunSubscriber
 }
 
 // Start begins background processing (scheduler + durable retry scheduler +
@@ -62,6 +63,7 @@ func (c *Components) Start(ctx context.Context) {
 	c.Evaluator.Start(ctx)
 	c.WebhookSubscriber.Start(ctx)
 	c.PRMergedSubscriber.Start(ctx)
+	c.TaskRunSubscriber.Start(ctx)
 	c.RetryScheduler.Start(ctx)
 }
 
@@ -80,6 +82,7 @@ func (c *Components) Stop() {
 	c.Evaluator.Stop()
 	c.WebhookSubscriber.Stop()
 	c.PRMergedSubscriber.Stop()
+	c.TaskRunSubscriber.Stop()
 }
 
 func (s *Service) runManagedAutomationDeliveryWorker(ctx context.Context) {
@@ -117,10 +120,11 @@ func Provide(
 	evaluator := NewGitHubEvaluator(svc, ghSvc, log)
 	webhookSubscriber := NewGitHubWebhookSubscriber(svc, eventBus, log)
 	prMergedSubscriber := NewGitHubPRMergedSubscriber(svc, eventBus, log)
+	taskRunSubscriber := NewTaskRunSubscriber(svc, eventBus, log)
 
 	return &Components{
 		Service: svc, Scheduler: scheduler, RetryScheduler: retryScheduler,
 		Evaluator: evaluator, WebhookSubscriber: webhookSubscriber,
-		PRMergedSubscriber: prMergedSubscriber,
+		PRMergedSubscriber: prMergedSubscriber, TaskRunSubscriber: taskRunSubscriber,
 	}, nil
 }

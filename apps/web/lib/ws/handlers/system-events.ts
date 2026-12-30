@@ -3,6 +3,7 @@ import type { AppState } from "@/lib/state/store";
 import { SYSTEM_AGENT_RUNTIME_STATUS_CHANGED } from "@/lib/types/backend";
 import type { WsHandlers } from "@/lib/ws/handlers/types";
 import { handleBrowserLogCapture } from "@/lib/logger/capture";
+import { emitSystemDatabaseMaintenanceUpdated } from "@/lib/system-database-maintenance";
 
 export function registerSystemEventsHandlers(store: StoreApi<AppState>): WsHandlers {
   return {
@@ -14,6 +15,9 @@ export function registerSystemEventsHandlers(store: StoreApi<AppState>): WsHandl
     },
     "system.storage.analysis.updated": () => {
       store.getState().bumpSystemStorageAnalysisRevision();
+    },
+    "system.database.maintenance.updated": () => {
+      emitSystemDatabaseMaintenanceUpdated();
     },
     "system.metrics.updated": (message) => {
       store.getState().setSystemMetricsSnapshot(message.payload);

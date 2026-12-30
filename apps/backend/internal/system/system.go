@@ -285,13 +285,30 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		retentionSvc.SetAdoptionProbeTx(cleanupSvc.IsAdoptedTx)
 		dataRetentionSvc.SetAdoptionProbeTx(cleanupSvc.IsAdoptedTx)
 	}
+	maintenanceRegistry := maintenance.NewRegistry(time.Now)
+	if eventBus != nil {
+		maintenanceRegistry.SetOnChange(func() {
+			event := bus.NewEvent(
+				events.SystemDatabaseMaintenanceUpdated,
+				"system-maintenance",
+				map[string]any{},
+			)
+			if err := eventBus.Publish(
+				context.Background(),
+				events.SystemDatabaseMaintenanceUpdated,
+				event,
+			); err != nil && log != nil {
+				log.Warn("failed to publish system.database.maintenance.updated", zap.Error(err))
+			}
+		})
+	}
 	return &Service{
 		logger:        log,
 		Info:          info.NewServiceWithBootID(build.Version, build.Commit, build.BuildTime, build.BootID),
 		Jobs:          tracker,
 		Disk:          disk.NewService(homeDir, tracker, log),
 		Database:      dbSvc,
-		Maintenance:   maintenance.NewRegistry(time.Now),
+		Maintenance:   maintenanceRegistry,
 		Backups:       backupsSvc,
 		ToolRetention: retentionSvc,
 		DataRetention: dataRetentionSvc,

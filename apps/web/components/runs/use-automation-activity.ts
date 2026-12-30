@@ -7,6 +7,9 @@ import {
   listAutomationRuns,
 } from "@/lib/api/domains/automation-api";
 import type { Automation, AutomationRun, AutomationSummary } from "@/lib/types/automation";
+import { WebSocketRequestError } from "@/lib/ws/request-error";
+import { summaryHasPendingRetries } from "./automation-rows";
+import { useInFlightRefresh } from "./use-in-flight-refresh";
 import { t } from "@/lib/i18n";
 
 /**
@@ -36,6 +39,8 @@ type LoadedActivity = {
    * read as zero — the page would report nothing in flight and stop polling.
    */
   openRuns: number;
+  /** A scheduled or claimed retry keeps the visible page polling until it settles. */
+  hasPendingRetries: boolean;
 };
 
 const NOTHING_LOADED: LoadedActivity = {
@@ -43,12 +48,28 @@ const NOTHING_LOADED: LoadedActivity = {
   automation: null,
   runs: EMPTY_RUNS,
   openRuns: 0,
+  hasPendingRetries: false,
 };
+
+function emptyActivity(automationId: string): LoadedActivity {
+  return {
+    automationId,
+    automation: null,
+    runs: EMPTY_RUNS,
+    openRuns: 0,
+    hasPendingRetries: false,
+  };
+}
+
+function isNotFoundError(error: unknown): boolean {
+  return error instanceof WebSocketRequestError && error.code === "NOT_FOUND";
+}
 
 export function useAutomationActivity(automationId: string) {
   const [loaded, setLoaded] = useState<LoadedActivity>(NOTHING_LOADED);
   const [loading, setLoading] = useState(Boolean(automationId));
   const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const requestRef = useRef(0);
   const activeAutomationIdRef = useRef(automationId);
 
@@ -56,7 +77,7 @@ export function useAutomationActivity(automationId: string) {
     activeAutomationIdRef.current = automationId;
   }, [automationId]);
 
-  const refresh = useCallback((): Promise<void> => {
+  const load = useCallback((): Promise<void> => {
     if (activeAutomationIdRef.current !== automationId) return Promise.resolve();
     const requestId = ++requestRef.current;
     if (!automationId) {
@@ -82,7 +103,9 @@ export function useAutomationActivity(automationId: string) {
             automation,
             runs: runs ?? EMPTY_RUNS,
             openRuns: summary?.open_runs ?? 0,
+            hasPendingRetries: summaryHasPendingRetries(summary),
           });
+          setNotFound(false);
           setError(null);
         },
       )
@@ -90,11 +113,14 @@ export function useAutomationActivity(automationId: string) {
         if (requestRef.current !== requestId || activeAutomationIdRef.current !== automationId) {
           return;
         }
-        setLoaded((current) =>
-          current.automationId === automationId && current.automation
+        const missing = isNotFoundError(err);
+        setLoaded((current) => {
+          if (missing) return emptyActivity(automationId);
+          return current.automationId === automationId && current.automation
             ? current
-            : { automationId, automation: null, runs: EMPTY_RUNS, openRuns: 0 },
-        );
+            : emptyActivity(automationId);
+        });
+        setNotFound(missing);
         setError(err instanceof Error ? err.message : t("automations:failedToLoadThisAutomation"));
       })
       .finally(() => {
@@ -105,8 +131,10 @@ export function useAutomationActivity(automationId: string) {
       });
   }, [automationId]);
 
+  const { refresh, refreshIfIdle } = useInFlightRefresh(load);
+
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   const switching = loaded.automationId !== automationId;
@@ -114,8 +142,11 @@ export function useAutomationActivity(automationId: string) {
     automation: switching ? null : loaded.automation,
     runs: switching ? EMPTY_RUNS : loaded.runs,
     openRuns: switching ? 0 : loaded.openRuns,
+    hasPendingRetries: switching ? false : loaded.hasPendingRetries,
     loading: loading || (switching && Boolean(automationId)),
     error: switching ? null : error,
+    notFound: switching ? false : notFound,
     refresh,
+    refreshIfIdle,
   };
 }

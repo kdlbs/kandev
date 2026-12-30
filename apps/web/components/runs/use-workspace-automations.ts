@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listAutomations } from "@/lib/api/domains/automation-api";
 import type { Automation } from "@/lib/types/automation";
+import { useInFlightRefresh } from "./use-in-flight-refresh";
 import { t } from "@/lib/i18n";
 
 const EMPTY_AUTOMATIONS: Automation[] = [];
@@ -25,11 +26,13 @@ const EMPTY_AUTOMATIONS: Automation[] = [];
 type LoadedAutomations = {
   workspaceId: string | undefined;
   automations: Automation[];
+  settled: boolean;
 };
 
 const NOTHING_LOADED: LoadedAutomations = {
   workspaceId: undefined,
   automations: EMPTY_AUTOMATIONS,
+  settled: true,
 };
 
 export function useWorkspaceAutomations(
@@ -37,53 +40,52 @@ export function useWorkspaceAutomations(
   { active = true }: { active?: boolean } = {},
 ) {
   const [loaded, setLoaded] = useState<LoadedAutomations>(NOTHING_LOADED);
-  const [loading, setLoading] = useState(Boolean(workspaceId));
   const [error, setError] = useState<string | null>(null);
   // Ordered by issue, not by arrival: a slow first load must not overwrite a
   // refresh the user asked for afterwards.
   const requestRef = useRef(0);
 
-  const refresh = useCallback(() => {
+  const load = useCallback((): Promise<void> => {
     // Claimed even with no workspace, so a response already in flight for the
     // previous workspace cannot land and repopulate a list that should be empty.
     const requestId = ++requestRef.current;
 
     if (!workspaceId || !active) {
-      setLoaded({ workspaceId, automations: EMPTY_AUTOMATIONS });
+      setLoaded({
+        workspaceId,
+        automations: EMPTY_AUTOMATIONS,
+        settled: !workspaceId,
+      });
       setError(null);
-      setLoading(false);
-      return;
+      return Promise.resolve();
     }
-    setLoading(true);
-    listAutomations(workspaceId)
+    return listAutomations(workspaceId)
       .then((result) => {
         if (requestRef.current !== requestId) return;
-        setLoaded({ workspaceId, automations: result ?? EMPTY_AUTOMATIONS });
+        setLoaded({ workspaceId, automations: result ?? EMPTY_AUTOMATIONS, settled: true });
         setError(null);
       })
       .catch((err: unknown) => {
         if (requestRef.current !== requestId) return;
-        setLoaded({ workspaceId, automations: EMPTY_AUTOMATIONS });
+        setLoaded((current) =>
+          current.workspaceId === workspaceId
+            ? { ...current, settled: true }
+            : { workspaceId, automations: EMPTY_AUTOMATIONS, settled: true },
+        );
         setError(err instanceof Error ? err.message : t("automations:failedToLoadAutomations"));
-      })
-      .finally(() => {
-        if (requestRef.current !== requestId) return;
-        setLoading(false);
       });
   }, [active, workspaceId]);
 
+  const { refresh, refreshIfIdle } = useInFlightRefresh(load);
+
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   const switching = loaded.workspaceId !== workspaceId;
   const automations = switching ? EMPTY_AUTOMATIONS : loaded.automations;
+  const loading = Boolean(workspaceId && active) && (switching || !loaded.settled);
   const staleError = switching ? null : error;
-  // Derived for the same reason the rows are: the fetch is issued from a
-  // passive effect, so on a switch there is a render where nothing has loaded
-  // and nothing has been requested yet. Reporting "not loading" there flashes
-  // the empty state before the request even starts.
-  const pending = loading || (switching && Boolean(workspaceId));
 
-  return { automations, loading: pending, error: staleError, refresh };
+  return { automations, loading, error: staleError, refresh, refreshIfIdle };
 }

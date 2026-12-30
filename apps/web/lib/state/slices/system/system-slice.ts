@@ -1,7 +1,10 @@
 import type { SliceCreator } from "@/lib/state/slice-creator";
+import type { SystemJobState } from "@/lib/types/system";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 
 import type { SystemSlice, SystemSliceState } from "./types";
+
+const TERMINAL_JOB_STATES = new Set<SystemJobState>(["succeeded", "failed", "cancelled"]);
 
 export const defaultSystemState: SystemSliceState = {
   system: {
@@ -35,6 +38,14 @@ export const createSystemSlice: SliceCreator<SystemSlice> = (set: ImmerSet) => (
     }),
   upsertSystemJob: (job) =>
     set((draft) => {
+      const current = draft.system.jobs[job.id];
+      if (
+        current &&
+        TERMINAL_JOB_STATES.has(current.state) &&
+        !TERMINAL_JOB_STATES.has(job.state)
+      ) {
+        return;
+      }
       draft.system.jobs[job.id] = job;
     }),
   clearSystemJob: (jobId) =>

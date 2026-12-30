@@ -132,6 +132,7 @@
   "noWorkflow": "ワークフローなし",
   "nothingHasRunYet": "まだ何も実行なし。",
   "openAutomations": "自動化を開く",
+  "automationNoLongerExists": "この自動化はもう存在しません",
   "orUseWebhookInstead": "代わりに webhook 使用",
   "outcome": "結果",
   "pickAWorkflowFirst": "先にワークフロー選択",

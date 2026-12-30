@@ -102,3 +102,16 @@ it("unknown activity retains its error description without exposing stale failur
     "Failed to load automation activity",
   );
 });
+
+it("shows a short status when an alert already explains the failure", () => {
+  render(
+    <MobileAutomationRow
+      shortcut={shortcut}
+      activity={{ state: "unknown", loading: false, error: true }}
+      failureExplained
+      onNavigate={() => undefined}
+    />,
+  );
+  expect(screen.getByTestId("mobile-automation-status").textContent).toBe("Unknown");
+  expect(screen.getByText("Failed to load automation activity")).toBeTruthy();
+});

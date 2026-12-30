@@ -1024,7 +1024,7 @@ func startAgentInfrastructure(
 	// quietly, hours later. Name them in the confirmation instead.
 	if services.Automation != nil {
 		agentSettingsController.SetAutomationDependencyChecker(&automationDepsAdapter{
-			store: services.Automation.Service.Store(),
+			svc: services.Automation.Service,
 		})
 	}
 

@@ -279,9 +279,10 @@ const PluginSidebarGroupingUpdated = "plugins.sidebar-grouping.updated"
 // create/restore, disk walk). Published by internal/system/jobs.Tracker on
 // every state transition and broadcast to all WebSocket clients.
 const (
-	SystemJobUpdate                 = "system.job.update"
-	SystemStorageAnalysisUpdated    = "system.storage.analysis.updated"
-	AgentRuntimeAvailabilityChanged = "system.agent_runtime.availability_changed"
+	SystemJobUpdate                  = "system.job.update"
+	SystemStorageAnalysisUpdated     = "system.storage.analysis.updated"
+	SystemDatabaseMaintenanceUpdated = "system.database.maintenance.updated"
+	AgentRuntimeAvailabilityChanged  = "system.agent_runtime.availability_changed"
 )
 
 // Event types for environments
@@ -413,6 +414,7 @@ const (
 const (
 	AutomationTriggered  = "automation.triggered"   // A trigger fired
 	AutomationRunCreated = "automation.run.created" // Run outcome recorded
+	AutomationChanged    = "automation.changed"     // Automation definition or run history changed
 )
 
 // Event types for GitHub integration

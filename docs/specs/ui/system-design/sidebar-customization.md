@@ -395,8 +395,8 @@ Use one proposed workspace activity controller per mounted navigation surface,
 shared by all shortcut groups and the visible automation section. Adapt existing
 `useWorkspaceAutomations`, `useAutomationSummaries`, and `useLiveRefresh`.
 Do not create one request loop per button. Poll summaries every ten seconds
-while at least one pinned automation is visible, including folded groups and
-rail/overflow launchers. Poll idle pins too, so later starts become visible.
+only under the [active-work rule](../../platform/system-design/idle-live-updates.md),
+including folded groups and rail/overflow launchers.
 Refresh immediately on mount, workspace change, reconnect, and return to visible
 navigation. Pause when the document or phone menu is hidden and no consumer needs
 activity. Invalidate/refresh automation definitions for pause changes too.

@@ -35,6 +35,7 @@ import {
 import { useMessageFetchState } from "./use-message-fetch-state";
 import type { MessageHistoryStatus } from "./use-message-fetch-state";
 import { reconcileLatestMessageWindow } from "./message-window-reconciliation";
+import { signatureOf } from "@/lib/state/slices/session/message-signature";
 import { t } from "@/lib/i18n";
 
 export { shouldRetryUnknownSessionSubscription } from "./use-session-subscription-retry";
@@ -43,7 +44,7 @@ export { ensureSessionTurnsLoaded } from "./use-session-turns-hydration";
 
 const INITIAL_FETCH_LIMIT = 100;
 const RUNNING_BACKFILL_INITIAL_DELAY_MS = 1200;
-const RUNNING_BACKFILL_INTERVAL_MS = 5000;
+const RUNNING_BACKFILL_INTERVAL_MS = 30_000;
 const MAX_HISTORY_FETCH_ATTEMPTS = 2;
 const TERMINAL_SESSION_STATES: Partial<Record<TaskSessionState, true>> = {
   WAITING_FOR_INPUT: true,
@@ -284,6 +285,30 @@ function requestSessionMessages({
   return entry;
 }
 
+function countMessageRepairs(
+  cached: Message[],
+  reconciled: Message[],
+): { added: number; replaced: number } {
+  const cachedById = new Map(cached.map((message) => [message.id, message]));
+  let added = 0;
+  let replaced = 0;
+  for (const message of reconciled) {
+    const previous = cachedById.get(message.id);
+    if (!previous) {
+      added += 1;
+    } else if (signatureOf(previous) !== signatureOf(message)) {
+      replaced += 1;
+    }
+  }
+  return { added, replaced };
+}
+
+function logMessageRepairs(sessionId: string, cached: Message[], reconciled: Message[]): void {
+  const { added, replaced } = countMessageRepairs(cached, reconciled);
+  if (added === 0 && replaced === 0) return;
+  debug("running backfill repaired", { sessionId, added, replaced });
+}
+
 /** Fetch latest messages via WS and merge with any that arrived via live notifications. */
 // eslint-disable-next-line complexity -- The ordered snapshot path keeps its guards adjacent to the commit fence.
 async function fetchAndStoreMessagesAttempt({
@@ -341,9 +366,10 @@ async function fetchAndStoreMessagesAttempt({
   if (isActive && !isActive()) return [];
   const fetched = [...(response.messages ?? [])].reverse();
   logFetchSummary(sessionId, fetched, response, INITIAL_FETCH_LIMIT);
+  const cachedAtResponse = store.getState().messages.bySession[sessionId] ?? [];
   const { messages: merged, oldestCursor } = reconcileLatestMessageWindow({
     cachedAtRequest: request.cachedAtRequest,
-    cachedAtResponse: store.getState().messages.bySession[sessionId] ?? [],
+    cachedAtResponse,
     fetched,
     authoritative: options?.authoritative,
   });
@@ -354,6 +380,7 @@ async function fetchAndStoreMessagesAttempt({
     debug("message.list stale fetch skipped", { sessionId, seq });
     return store.getState().messages.bySession[sessionId] ?? merged;
   }
+  if (options?.reportRepairs) logMessageRepairs(sessionId, cachedAtResponse, merged);
   // Idempotent merge: the store reconciles this snapshot against current state,
   // preserving object/array identity for unchanged messages so the periodic
   // refetch doesn't re-render the whole chat (see reconcileMessages).
@@ -702,6 +729,10 @@ function useRunningMessageBackfill(
         taskSessionId,
         store,
         () => sessionFetchGenerationRef.current === generation,
+        undefined,
+        undefined,
+        undefined,
+        { reportRepairs: true },
       )
         .catch((err) => {
           debug("running backfill failed", { sessionId: taskSessionId, err });

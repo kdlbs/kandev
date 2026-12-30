@@ -23,6 +23,7 @@ import { ComposerStatusNotices } from "./composer-status-notices";
 import { commentAttachmentsForDelivery } from "@/lib/state/slices/comments/format";
 import { usePlanActions } from "@/hooks/domains/kanban/use-plan-actions";
 import { useExecutorEnvironmentAvailability } from "@/hooks/domains/session/use-executor-environment-availability";
+import { environmentLiveResource } from "@/hooks/domains/session/environment-live-resource";
 import { useToast } from "@/components/toast-provider";
 import { isMessageSendError, MessageSendError } from "@/lib/chat/message-send-error";
 import { QueueAdmissionError, QueueFullError } from "@/lib/api/domains/queue-api";
@@ -272,6 +273,11 @@ export function useSubmitHandler(
           toast,
         );
         return false;
+      }
+      if (panelState.taskId && panelState.resolvedSessionId) {
+        void environmentLiveResource
+          .refresh(storeApi, panelState.taskId, panelState.resolvedSessionId)
+          .catch(() => undefined);
       }
       setIsSending(true);
       try {
