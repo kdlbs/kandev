@@ -3,10 +3,30 @@ package service
 import (
 	"testing"
 
+	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWorkspaceAppsRevocationInvalidatesReaderWithoutWorkspaceData(t *testing.T) {
+	f := settingsServices(t)[0]
+	workspaceID := "settings-row"
+	require.NoError(t, f.gate.UpsertWorkspaceMember(t.Context(), &models.WorkspaceMember{
+		WorkspaceID: workspaceID, UserID: "viewer", Role: "viewer",
+	}))
+	require.NoError(t, f.service.RemoveWorkspaceMember(ctxAs("settings-owner"), workspaceID, "viewer"))
+	seen := f.bus.GetPublishedEvents()
+	require.Len(t, seen, 2)
+	require.Equal(t, events.UserWorkspaceAccessInvalidated, seen[1].Type)
+	require.Equal(t, map[string]any{"user_id": "viewer"}, seen[1].Data)
+	require.Equal(t, events.WorkspaceUpdated, seen[0].Type)
+	readable, err := f.service.ListWorkspaces(ctxAs("viewer"))
+	require.NoError(t, err)
+	for _, workspace := range readable {
+		require.NotEqual(t, workspaceID, workspace.ID)
+	}
+}
 
 // @covers AC-UI-WORKSPACE-APPS-001.1
 func TestWorkspaceAppsSaveAndConflicts(t *testing.T) {

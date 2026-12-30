@@ -2,6 +2,7 @@ import path from "node:path";
 import { devices, expect, type Browser, type BrowserContext } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { acceptInvite, createInviteToken, login, setupAdmin } from "../../helpers/auth";
+import { waitForWebSocketConnected } from "../../helpers/session-store";
 
 const admin = {
   email: "workspace-apps-owner@e2e.dev",
@@ -35,7 +36,7 @@ async function addViewer(
       data: { role: "viewer" },
     });
     expect(response.ok()).toBe(true);
-    return await account.storageState();
+    return { id, storageState: await account.storageState() };
   } finally {
     await account.close();
   }
@@ -60,8 +61,15 @@ async function checkViewerPage(
   await report(page, label);
   await page.reload();
   await expect(control).not.toBeChecked();
+  await page.goto("/settings/preferences/appearance");
+  await expect(page.getByRole("heading", { name: "Appearance", exact: true })).toBeVisible();
+  await expect(page.getByTestId("startup-page-settings-card")).toHaveCount(0);
+  await page.goto("/settings/preferences/keyboard-shortcuts");
+  await expect(page.getByTestId("shortcut-recorder-SEARCH")).toBeVisible();
+  await expect(page.getByText("New Task", { exact: true })).toHaveCount(0);
   await page.goto(`/?workspaceId=${workspaceId}`);
   await expect(page.getByTestId("workspace-home")).toBeVisible();
+  return page;
 }
 
 // @covers AC-UI-WORKSPACE-APPS-001.1
@@ -84,7 +92,7 @@ test("a viewer reads confirmed state on desktop and phone and cannot save apps",
     expect(created.ok()).toBe(true);
     const { id, updated_at } = await created.json();
     const endpoint = `${backend.baseUrl}/api/v1/workspaces/${id}`;
-    const storageState = await addViewer(browser, owner, backend, endpoint);
+    const viewerAccount = await addViewer(browser, owner, backend, endpoint);
     const saved = await owner.request.patch(endpoint, {
       data: {
         expected_updated_at: updated_at,
@@ -100,12 +108,16 @@ test("a viewer reads confirmed state on desktop and phone and cannot save apps",
     ] as const) {
       const reader = await browser.newContext({
         ...settings,
-        storageState,
+        storageState: viewerAccount.storageState,
         baseURL: backend.frontendUrl,
       });
       try {
-        await checkViewerPage(reader, id, label, async (page, name) => {
-          await page.screenshot({ path: info.outputPath(`viewer-${name}.png`) });
+        const page = await checkViewerPage(reader, id, label, async (page, name) => {
+          await page.screenshot({
+            path: info.outputPath(`viewer-${name}.png`),
+            animations: "disabled",
+            scale: "css",
+          });
         });
         const denied = await reader.request.patch(endpoint, {
           data: {
@@ -114,6 +126,13 @@ test("a viewer reads confirmed state on desktop and phone and cannot save apps",
           },
         });
         expect(denied.status()).toBe(403);
+        if (label === "phone") {
+          await waitForWebSocketConnected(page);
+          const removed = await owner.request.delete(`${endpoint}/members/${viewerAccount.id}`);
+          expect(removed.ok()).toBe(true);
+          await expect(page.getByRole("alert")).toHaveText("Workspace not found");
+          await expect(page.getByTestId("workspace-home")).toHaveCount(0);
+        }
       } finally {
         await reader.close();
       }

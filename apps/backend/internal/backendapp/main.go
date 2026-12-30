@@ -81,6 +81,7 @@ import (
 
 	// WebSocket gateway
 	gateways "github.com/kandev/kandev/internal/gateway/websocket"
+	wsprotocol "github.com/kandev/kandev/pkg/websocket"
 
 	editorcontroller "github.com/kandev/kandev/internal/editors/controller"
 	notificationcontroller "github.com/kandev/kandev/internal/notifications/controller"
@@ -1355,6 +1356,9 @@ func startGatewayAndServe(
 	if services.Auth != nil {
 		services.Auth.SetRevocationNotifier(func(_ context.Context, userID string) {
 			gateway.Hub.RevalidateUser(userID)
+			if msg, err := wsprotocol.NewNotification(wsprotocol.ActionUserWorkspaceAccessInvalidated, nil); err == nil {
+				gateway.Hub.SendToIdentity(userID, msg)
+			}
 		})
 	}
 

@@ -72,9 +72,14 @@ export function useWebSocket(store: StoreApi<AppState>, url: string) {
     );
 
     const removeWorkspaceListener = client.on("workspace.updated", workspaceAccess.refresh);
+    const removeAccessListener = client.on(
+      "user.workspace_access.invalidated",
+      workspaceAccess.refresh,
+    );
     return () => {
       active = false;
       removeWorkspaceListener();
+      removeAccessListener();
       workspaceAccess.dispose();
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       registration.dispose();
