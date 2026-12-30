@@ -288,6 +288,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
         url.pathname === `/t/${task.id}` && url.searchParams.get("sessionId") === task.session_id,
     );
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
+    if (mobile) await expect(testPage.getByTestId("mobile-task-picker-trigger")).toHaveCount(0);
     await capture(testPage, info, "task-detail.png");
     await testPage.route(
       `**/api/v1/task-sessions/${task.session_id}`,

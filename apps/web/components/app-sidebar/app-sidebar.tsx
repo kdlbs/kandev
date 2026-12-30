@@ -145,11 +145,6 @@ function AppSidebarModeNav({ collapsed, inOffice }: { collapsed: boolean; inOffi
   return (
     <>
       {navigation}
-      {/* In regular kanban mode, Tasks is the flex-grow middle section so
-          it absorbs remaining vertical space and scrolls internally.
-          Office has a dedicated /office/tasks page, so the sidebar only
-          renders a lightweight Tasks nav row above. */}
-      {!inOffice && !kanbanOff && <TasksSection collapsed={collapsed} />}
       {inOffice && (
         <div
           aria-hidden="true"

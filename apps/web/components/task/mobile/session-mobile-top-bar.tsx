@@ -1,7 +1,7 @@
 "use client";
 
 import { useKanbanOff } from "@/hooks/use-workspace-apps";
-import { memo, useState, type ReactNode } from "react";
+import { memo, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "@/components/routing/app-link";
 import { IconArrowLeft, IconChevronDown, IconGitBranch, IconCheck } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -20,6 +20,7 @@ import { TaskUnarchiveButton } from "@/components/task/task-unarchive-button";
 import { MRTaskLinkDialog, MRTopbarButton } from "@/components/gitlab/mr-topbar-button";
 import { PortForwardButton } from "@/components/task/port-forward-dialog";
 import { resolveHomeHref } from "@/lib/navigation/workspace-home";
+import { cn } from "@/lib/utils";
 import { PhoneTaskNavigation } from "./phone-task-navigation";
 import { WorkspaceCollaborationAction } from "@/components/task/workspace-collaboration-action";
 import { useWorkspaceCopilotLauncherSlotRegistration } from "@/hooks/domains/coordinator/workspace-copilot-context";
@@ -72,27 +73,38 @@ function MobileTaskTitle({
   displayBranch?: string;
   totalAdditions: number;
   totalDeletions: number;
-  onTaskPickerClick: () => void;
+  onTaskPickerClick?: () => void;
   taskPickerOpen: boolean;
 }) {
   const { t } = useTranslation();
+  const title = taskTitle ?? t("task:taskDetails");
+  const Wrapper = onTaskPickerClick ? "button" : "div";
+  const triggerProps = onTaskPickerClick
+    ? {
+        type: "button" as const,
+        onClick: (event: MouseEvent<HTMLElement>) => {
+          event.currentTarget.focus();
+          onTaskPickerClick();
+        },
+        "aria-haspopup": "dialog" as const,
+        "aria-expanded": taskPickerOpen,
+        "aria-label": t("task:openTaskSwitcherFor", { title }),
+        "data-testid": "mobile-task-picker-trigger",
+        "data-legacy-testid": "mobile-session-menu",
+      }
+    : {};
   return (
-    <button
-      type="button"
-      className="flex h-11 min-w-11 flex-1 flex-col justify-center rounded-md text-left cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-      onClick={(event) => {
-        event.currentTarget.focus();
-        onTaskPickerClick();
-      }}
-      aria-haspopup="dialog"
-      aria-expanded={taskPickerOpen}
-      aria-label={t("task:openTaskSwitcherFor", { title: taskTitle ?? t("task:taskDetails") })}
-      data-testid="mobile-task-picker-trigger"
-      data-legacy-testid="mobile-session-menu"
+    <Wrapper
+      {...triggerProps}
+      className={cn(
+        "flex h-11 min-w-11 flex-1 flex-col justify-center rounded-md text-left",
+        onTaskPickerClick &&
+          "cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+      )}
     >
       <span className="flex w-full min-w-0 items-center gap-1">
-        <span className="text-sm font-medium truncate">{taskTitle ?? t("task:taskDetails")}</span>
-        <IconChevronDown className="size-4 shrink-0" />
+        <span className="text-sm font-medium truncate">{title}</span>
+        {onTaskPickerClick && <IconChevronDown className="size-4 shrink-0" />}
       </span>
       {/* The phone bar has no breadcrumb, so the repository rides the same
           secondary line as the branch. It shrinks first: on a phone the branch
@@ -120,7 +132,7 @@ function MobileTaskTitle({
           </>
         )}
       </div>
-    </button>
+    </Wrapper>
   );
 }
 
@@ -304,7 +316,7 @@ type MobileTopBarActionsProps = {
   taskTitle?: string;
   isArchived?: boolean;
   onTaskUnarchived?: (taskId: string) => void;
-  onTaskPickerClick: () => void;
+  onTaskPickerClick?: () => void;
 };
 
 /**
@@ -479,6 +491,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
   );
   const { identityRef, compact } = useMobileTopBarOverflow();
   const kanbanOff = useKanbanOff(props.workspaceId);
+  const onTaskPickerClick = kanbanOff ? undefined : props.onTaskPickerClick;
   return (
     <header
       className="flex items-center justify-between h-14 px-2 py-1 bg-background max-[359px]:px-1"
@@ -508,7 +521,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
           displayBranch={displayBranch}
           totalAdditions={totalAdditions}
           totalDeletions={totalDeletions}
-          onTaskPickerClick={props.onTaskPickerClick}
+          onTaskPickerClick={onTaskPickerClick}
           taskPickerOpen={props.taskPickerOpen}
         />
       </div>
@@ -530,7 +543,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
         taskTitle={props.taskTitle}
         isArchived={props.isArchived}
         onTaskUnarchived={props.onTaskUnarchived}
-        onTaskPickerClick={props.onTaskPickerClick}
+        onTaskPickerClick={onTaskPickerClick}
       />
     </header>
   );
