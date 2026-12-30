@@ -131,14 +131,33 @@ func (r *Repository) scanWorkspaceRow(scanner workspaceScanner) (*models.Workspa
 		return nil, err
 	}
 	if appPreferences.Valid {
-		if err := json.Unmarshal([]byte(appPreferences.String), &workspace.AppPreferences); err != nil {
-			workspace.AppPreferences = nil
-			if r.log != nil {
-				r.log.Warn("invalid stored workspace app preferences", zap.String("workspace_id", workspace.ID))
-			}
+		workspace.AppPreferences = decodeWorkspaceAppPreferences(appPreferences.String)
+		if workspace.AppPreferences == nil && r.log != nil {
+			r.log.Warn("invalid stored workspace app preferences", zap.String("workspace_id", workspace.ID))
 		}
 	}
 	return workspace, nil
+}
+
+func decodeWorkspaceAppPreferences(raw string) *models.WorkspaceAppPreferences {
+	var decoded *models.WorkspaceAppPreferencesPatch
+	if err := json.Unmarshal([]byte(raw), &decoded); err != nil || decoded == nil {
+		return nil
+	}
+	preferences := &models.WorkspaceAppPreferences{}
+	if decoded.Home != nil {
+		preferences.Home = *decoded.Home
+	}
+	if len(decoded.Enabled) > 0 {
+		preferences.Enabled = make(map[string]bool, len(decoded.Enabled))
+	}
+	for id, enabled := range decoded.Enabled {
+		if enabled == nil {
+			return nil
+		}
+		preferences.Enabled[id] = *enabled
+	}
+	return preferences
 }
 
 // UpdateWorkspace updates an existing workspace

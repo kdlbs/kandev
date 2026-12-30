@@ -48,14 +48,28 @@ export function resolveWorkspaceApps(workspace: WorkspaceAppContext, officeEnabl
   });
 }
 
+export function selectWorkspaceHomeApp<T extends { id: string; enabled: boolean }>(
+  apps: readonly T[],
+  preferredId: string | undefined,
+  defaultId: string,
+): T | undefined {
+  const enabled = apps.filter((app) => app.enabled);
+  return (
+    enabled.find((app) => app.id === preferredId) ??
+    enabled.find((app) => app.id === defaultId) ??
+    enabled[0]
+  );
+}
+
 // Office keeps its existing navigation until it joins the app registry.
 export function isKanbanOff(
   workspace: WorkspaceAppContext | undefined,
   officeEnabled: boolean,
 ): boolean {
+  const preferences = workspace?.app_preferences;
+  if (!workspace || !preferences?.enabled) return false;
+  const [kanban] = resolveWorkspaceApps(workspace, officeEnabled);
   return Boolean(
-    workspace &&
-    !(officeEnabled && workspace.office_workflow_id) &&
-    workspace.app_preferences?.enabled?.kanban === false,
+    kanban?.eligible && !selectWorkspaceHomeApp([kanban], preferences.home, kanban.id),
   );
 }

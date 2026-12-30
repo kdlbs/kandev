@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveHomeHref, workspaceHomeHref } from "./workspace-home";
-import { resolveWorkspaceApps } from "./workspace-apps";
+import { resolveWorkspaceApps, selectWorkspaceHomeApp } from "./workspace-apps";
 
 // @covers AC-UI-WORKSPACE-APPS-001.1, AC-UI-WORKSPACE-APPS-001.2
 describe("workspace app projection", () => {
@@ -30,4 +30,12 @@ it("keeps every Home intent scoped when a workspace turns Kanban off", () => {
   expect(workspaceHomeHref(workspace, "last_task", "/t/allowed?sessionId=one")).toBe(
     "/t/allowed?sessionId=one",
   );
+});
+
+it("selects an enabled preferred Home, then its default, then registry order", () => {
+  const alpha = { id: "alpha", enabled: true };
+  const beta = { id: "beta", enabled: true };
+  expect(selectWorkspaceHomeApp([alpha, beta], "beta", "alpha")).toBe(beta);
+  expect(selectWorkspaceHomeApp([alpha, beta], "missing", "beta")).toBe(beta);
+  expect(selectWorkspaceHomeApp([alpha, { ...beta, enabled: false }], "beta", "beta")).toBe(alpha);
 });

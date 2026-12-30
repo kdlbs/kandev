@@ -115,7 +115,7 @@ func bootInitialState(
 	// (like host.ui.TaskCreateDialog) has workspaces and workflows to work
 	// with, not an empty store.
 	if route.Route == webapp.RouteHome || route.Route == webapp.RouteThreads || route.Route == webapp.RouteUnknown {
-		builder.addHomeKanbanRouteState(ctx, req, state)
+		builder.addHomeKanbanRouteState(ctx, req, state, route.Route)
 	}
 	if route.Route == webapp.RouteTasks {
 		tasksState, _ := builder.tasksPageBootData(ctx, req)
@@ -311,7 +311,7 @@ func (b bootStateBuilder) addSettingsRouteState(ctx context.Context, state map[s
 	}
 }
 
-func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http.Request, state map[string]any) {
+func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http.Request, state map[string]any, route webapp.RouteName) {
 	if b.p.taskSvc == nil {
 		return
 	}
@@ -328,7 +328,6 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	if hasSettings {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
 	}
-	route := webapp.ClassifyRoute(req.URL.Path).Route
 	explicitWorkspaceID := queryValue(req, "workspaceId")
 	if explicitWorkspaceID == "" && route == webapp.RouteThreads {
 		explicitWorkspaceID = queryValue(req, "workspace")

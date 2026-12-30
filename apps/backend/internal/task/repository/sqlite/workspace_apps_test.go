@@ -41,4 +41,9 @@ func assertWorkspaceAppsLegacyAndStoredValues(t *testing.T, repo *Repository) {
 	require.Equal(t, updated.AppPreferences, items[index].AppPreferences)
 	require.NoError(t, repo.db.GetContext(ctx, &raw, "SELECT app_preferences FROM workspaces WHERE id = 'apps'"))
 	require.Equal(t, &value, raw)
+	_, err = repo.db.ExecContext(ctx, repo.db.Rebind("UPDATE workspaces SET app_preferences = ? WHERE id = 'apps'"), `{"enabled":{"kanban":null}}`)
+	require.NoError(t, err)
+	malformed, err := repo.GetWorkspace(ctx, ws.ID)
+	require.NoError(t, err)
+	require.Nil(t, malformed.AppPreferences)
 }
