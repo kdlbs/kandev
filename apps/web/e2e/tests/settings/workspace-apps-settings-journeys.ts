@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "../../fixtures/test-base";
+import { expect, setupPage, test } from "../../fixtures/test-base";
 import { waitForWebSocketConnected } from "../../helpers/session-store";
 import {
   capture,
@@ -172,6 +172,7 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
   // @covers AC-UI-WORKSPACE-APPS-002.1 AC-UI-WORKSPACE-APPS-002.2
   test("the open Kanban settings page follows a switch saved in another tab", async ({
     testPage,
+    backend,
     apiClient,
     seedData,
   }) => {
@@ -186,6 +187,7 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
       await testPage.goto(APP_PATH);
       await waitForWebSocketConnected(testPage);
       await expect(testPage.getByTestId("app-settings-workspace-row")).toHaveCount(1);
+      await setupPage(editor, backend);
       await editor.goto(settingsPath(id));
       await waitForWebSocketConnected(editor);
       await editor.getByTestId(SWITCH).click();
