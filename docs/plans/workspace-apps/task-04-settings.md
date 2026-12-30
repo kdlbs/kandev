@@ -175,19 +175,30 @@ The implementation can start from published 1B while 03-home is in review.
 
 ## Results
 
-The first managed capture passed in Chromium at 1440 × 900 and mobile
-Chromium at 390 × 844. It captured the Settings menu and Kanban page
-in light and dark. Capture index: `../s4-previews/index.txt` from the
-worktree root. The menu was approved. The revised Kanban page has a separate visual review before the full scenario replay.
+The first managed capture covered the Settings menu and Kanban page in both
+themes on desktop and phone. The menu was approved. Its captures remain in
+`../s4-previews/index.txt` from the worktree root.
+
+The revised Kanban page passed both managed Chromium preview journeys. The
+desktop and phone rows had equal top and bottom padding. Desktop label and
+action centers were within one CSS pixel. Phone action targets were at least
+44 CSS pixels high with an 8 CSS pixel gap. The current workspace appeared
+first and the long name truncated at both sizes. All 53 focused tests and
+the web typecheck passed.
+
+The revised page captures cover both themes at 1440 × 900 and 390 × 844,
+plus off and load failure on desktop light and phone dark. The capture index
+and checksums are in `../s4-redesign-previews/index.txt`. The 01 and 02
+receipts that share changed inputs need replay after the revised page review.
 
 ## Resume
 
 ```json
 {
-  "progress": "The core Apps group, Kanban index, catalogue recovery and search projection are implemented on the isolated branch. Focused checks and first captures are available.",
+  "progress": "The Apps menu is approved. The revised Kanban index, catalogue recovery and search projection passed focused checks and both browser preview journeys.",
   "files": "See the scenario inputs and local implementation commits.",
-  "evidence": "Sibling task workspace directory s4-previews contains the eight dimension-checked PNGs and their checksums.",
-  "remaining": "Obtain preview review, apply any visual corrections, and run and record the full Settings scenarios on desktop and phone.",
-  "next": "Wait for the coordinator's feedback on the menu and page before starting the full matrix."
+  "evidence": "The task workspace directories s4-previews and s4-redesign-previews hold the dimension-checked PNGs and their checksums.",
+  "remaining": "Obtain review of the revised Kanban page, apply any visual corrections, run the full Settings scenarios, and replay affected earlier receipts.",
+  "next": "Wait for the coordinator's feedback on the revised page before starting the full matrix."
 }
 ```
