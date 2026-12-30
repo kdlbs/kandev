@@ -15,8 +15,8 @@ export type ProviderQuotaOutcome = {
   blocked: boolean;
 };
 
-/** Describe the latest recovery attempt of a session stopped at a usage limit. */
-export function providerQuotaOutcome(
+/** Describe the latest recovery attempt of a stopped session, for any cause. */
+export function recoveryAttemptOutcome(
   actions: SessionRecoveryActions,
   t: TFunction,
 ): ProviderQuotaOutcome | null {

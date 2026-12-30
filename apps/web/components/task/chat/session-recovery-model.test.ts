@@ -267,7 +267,7 @@ describe("manual provider recovery copy", () => {
       translate,
     );
     expect(copy.summary).toBe("localized:chat:providerManualRecoveryBody");
-    expect(copy.title).toBe("localized:task:sessionRecoveryFailed");
+    expect(copy.title).toBe("localized:chat:recoveryStoppedTitle");
   });
 
   it("preserves ordinary readable failure summaries", () => {

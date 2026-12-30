@@ -7,6 +7,7 @@ import type { SessionRecoveryActions } from "@/hooks/domains/session/use-session
 import type { Message } from "@/lib/types/http";
 import { SessionRecoveryCard } from "./session-recovery-card";
 import { ScriptExecutionMessage } from "./messages/script-execution-message";
+import { openRecoveryTechnicalDetails } from "./recovery-notice.test-helpers";
 
 afterEach(() => {
   cleanup();
@@ -88,7 +89,7 @@ it.each([
     expect(screen.getByRole("heading", { name: title })).toBeTruthy();
     expect(card.textContent).toContain(summary);
     expect(screen.getAllByTestId("managed-runtime-npm-retry-button")).toHaveLength(1);
-    expect(card.querySelector("details")?.open).toBe(false);
+    expect(card.querySelector("details")).toBeNull();
 
     fireEvent.click(screen.getByTestId("managed-runtime-npm-retry-button"));
     expect(handleRecover).toHaveBeenCalledWith("runtime_retry");
@@ -133,7 +134,7 @@ it("keeps bootstrap causes visible on managed runtime recovery", () => {
     </StateProvider>,
   );
 
-  fireEvent.click(screen.getByText("Technical details"));
+  openRecoveryTechnicalDetails();
   expect(screen.getByTestId("session-recovery-card").textContent).toContain(
     "The provider rejected the configured credential.",
   );

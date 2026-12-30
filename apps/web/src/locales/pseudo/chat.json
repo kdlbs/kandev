@@ -268,5 +268,8 @@
   "activitySearches_other": "Ŕàń {{count}} śēàŕćĥēś",
   "workedFor": "Ŵōŕķēď ƒōŕ {{duration}}",
   "viewActivity": "Vĩēŵ àćţĩvĩţŷ",
-  "thoughtFor": "Ţĥōũĝĥţ ƒōŕ {{duration}}"
+  "thoughtFor": "Ţĥōũĝĥţ ƒōŕ {{duration}}",
+  "recoveryStoppedTitle": "Ţĥē àĝēńţ śţōƥƥēď",
+  "recoveryRouteWaitingTitle": "Ŵàĩţĩńĝ ƒōŕ àń àvàĩĺàƀĺē àĝēńţ",
+  "recoveryRouteNeedsDecisionTitle": "Ţĥē àĝēńţ ćōũĺďń'ţ ćōńţĩńũē"
 }

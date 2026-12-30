@@ -58,7 +58,9 @@ function usePressStartedInside(
       onPointerDownCapture?.(event);
     },
     onClickCapture: (event: React.MouseEvent<HTMLDivElement>) => {
-      if (!pressed.current && event.detail > 0) {
+      const startedInside = pressed.current;
+      pressed.current = false;
+      if (!startedInside && event.detail > 0) {
         event.preventDefault();
         event.stopPropagation();
         return;

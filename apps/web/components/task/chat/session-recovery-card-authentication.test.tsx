@@ -9,6 +9,7 @@ import { SessionRecoveryCard } from "./session-recovery-card";
 import { i18n } from "@/lib/i18n";
 import ptTask from "@/src/locales/pt-pt/task.json";
 import { TooltipProvider } from "@kandev/ui/tooltip";
+import { openRecoveryNoticeMenu } from "./recovery-notice.test-helpers";
 
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/components/settings/antigravity-login-dialog", () => ({
@@ -210,6 +211,7 @@ describe("authentication recovery eligibility", () => {
     );
     expect(screen.queryByRole("button", { name: "Open terminal" })).toBeNull();
     expect(screen.queryByTestId(RESUME_BUTTON_TEST_ID)).toBeNull();
+    openRecoveryNoticeMenu();
     expect(screen.getByTestId(RESTORE_BUTTON_TEST_ID)).toBeTruthy();
     expect(screen.getByTestId(RESTART_BUTTON_TEST_ID).textContent).toContain("Restart session");
     expect(card.textContent).not.toContain("released-execution");
@@ -334,8 +336,11 @@ describe("authentication recovery choices", () => {
       },
     );
 
+    openRecoveryNoticeMenu();
     fireEvent.click(screen.getByTestId(NEW_BRANCH_BUTTON_TEST_ID));
+    openRecoveryNoticeMenu();
     fireEvent.click(screen.getByTestId(HISTORY_CONTINUATION_BUTTON_TEST_ID));
+    openRecoveryNoticeMenu();
     fireEvent.click(screen.getByTestId(RESTORE_BUTTON_TEST_ID));
     expect(handleNewBranch).toHaveBeenCalledOnce();
     expect(handleContinueFromHistory).toHaveBeenCalledOnce();
@@ -362,8 +367,9 @@ describe("authentication recovery choices", () => {
     });
 
     const status = screen.getByTestId("session-recovery-error");
-    expect(status.textContent).toContain("Failed to resume session");
+    expect(status.textContent).toBe("Open Technical details to see why.");
     expect(status.textContent).not.toContain(PROVIDER_AUTH_SUMMARY);
+    expect(screen.getByRole("heading", { name: "Couldn't resume the session" })).toBeTruthy();
   });
 
   it("does not invent Resume while startup authentication has no native identity and inspection is busy", () => {

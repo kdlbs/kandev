@@ -112,6 +112,6 @@ describe("storage recovery copy", () => {
       { sessionId: "session", kind: "generic", summary: "Agent stopped" },
       t,
     );
-    expect(copy.title).toBe("task:sessionRecoveryFailed");
+    expect(copy.title).toBe("chat:recoveryStoppedTitle");
   });
 });

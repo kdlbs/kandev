@@ -268,5 +268,8 @@
   "activitySearches_other": "已搜索 {{count}} 次",
   "workedFor": "工作用时 {{duration}}",
   "viewActivity": "查看活动",
-  "thoughtFor": "思考用时 {{duration}}"
+  "thoughtFor": "思考用时 {{duration}}",
+  "recoveryStoppedTitle": "智能体已停止",
+  "recoveryRouteWaitingTitle": "正在等待可用的智能体",
+  "recoveryRouteNeedsDecisionTitle": "智能体无法继续"
 }

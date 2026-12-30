@@ -350,7 +350,7 @@ test.describe("Setup script progress UX", () => {
       // The "agent stopped" recovery affordances must not appear — the task
       // continued normally.
       await expect(session.recoveryResumeButton()).toBeHidden();
-      await expect(session.recoveryFreshButton()).toBeHidden();
+      await session.expectRecoveryActionAbsent("recovery-fresh-button");
     } finally {
       // Reset the worker-scoped seed repo so sibling specs aren't contaminated.
       await apiClient.updateRepository(seedData.repositoryId, { setup_script: "" }).catch(() => {});

@@ -268,5 +268,8 @@
   "activitySearches_other": "검색 {{count}}회 수행함",
   "workedFor": "{{duration}} 동안 작업함",
   "viewActivity": "활동 보기",
-  "thoughtFor": "{{duration}} 동안 생각함"
+  "thoughtFor": "{{duration}} 동안 생각함",
+  "recoveryStoppedTitle": "에이전트가 중지되었습니다",
+  "recoveryRouteWaitingTitle": "사용 가능한 에이전트를 기다리는 중",
+  "recoveryRouteNeedsDecisionTitle": "에이전트가 계속할 수 없었습니다"
 }

@@ -4,6 +4,7 @@ import { SessionPage } from "../pages/session-page";
 import { assertDeliveryRecoveryGeometry } from "./delivery-recovery-controls";
 import { waitForSessionDone } from "./session";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
+import { expectRecoveryNoticeActionAbsent, recoveryNoticeAction } from "./recovery-notice";
 
 type RecoveryRequest = { task_id: string; session_id: string; action: string };
 type ContinuationResponseGate = { requestReceived: () => void; responseRelease: Promise<void> };
@@ -110,12 +111,16 @@ export function historyContinuationRecoveryScenario() {
     await new SessionPage(testPage).waitForLoad();
     const card = testPage.getByTestId("session-recovery-card");
     await expect(card).toBeVisible();
-    const continuation = card.getByTestId("recovery-continue-from-history-button");
-    await expect(continuation).toHaveCount(0);
+    await expectRecoveryNoticeActionAbsent(testPage, card, "recovery-continue-from-history-button");
     expect(requests).toHaveLength(0);
     const resume = card.getByTestId("recovery-resume-button");
     if (testInfo.project.name === "mobile-chrome") await resume.tap();
     else await resume.click();
+    const continuation = await recoveryNoticeAction(
+      testPage,
+      card,
+      "recovery-continue-from-history-button",
+    );
     await expect(continuation).toBeVisible();
     await expect(continuation).toBeEnabled();
     expect(
@@ -202,7 +207,11 @@ export function historyContinuationRecoveryScenario() {
     );
     const retry = banner.getByTestId("recovery-retry-connection-button");
     await expect(retry).toBeVisible();
-    await expect(banner.getByTestId("recovery-continue-from-history-button")).toHaveCount(0);
+    await expectRecoveryNoticeActionAbsent(
+      testPage,
+      banner,
+      "recovery-continue-from-history-button",
+    );
     expect(requests).toEqual([]);
     if (mobile) await retry.tap();
     else await retry.click();
@@ -210,7 +219,11 @@ export function historyContinuationRecoveryScenario() {
       .poll(() => requests)
       .toEqual([{ task_id: task.id, session_id: sessionId, action: "retry_connection" }]);
 
-    const continuation = banner.getByTestId("recovery-continue-from-history-button");
+    const continuation = await recoveryNoticeAction(
+      testPage,
+      banner,
+      "recovery-continue-from-history-button",
+    );
     await expect(continuation).toBeVisible();
     await expect(banner.getByTestId("provider-restored-resume-disclosure")).toContainText(
       "Saved history starts a new native conversation. The interrupted prompt outcome remains unknown.",
@@ -253,7 +266,11 @@ export function historyContinuationRecoveryScenario() {
     } finally {
       continuationResponse.resolve();
     }
-    await expect(banner.getByTestId("recovery-continue-from-history-button")).toHaveCount(0);
+    await expectRecoveryNoticeActionAbsent(
+      testPage,
+      banner,
+      "recovery-continue-from-history-button",
+    );
     expect(requests.filter((request) => request.action === "continue_from_history")).toHaveLength(
       1,
     );

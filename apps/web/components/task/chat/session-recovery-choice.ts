@@ -30,7 +30,7 @@ function recoveryActionCopy(
       label: t("task:managedCloneRelocateResume"),
       testId: "managed-clone-relocate-button",
     };
-  return { label: t("task:resumeSession"), testId: "recovery-resume-button" };
+  return { label: t("task:resume"), testId: "recovery-resume-button" };
 }
 
 export function createRecoveryChoice({

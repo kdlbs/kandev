@@ -268,5 +268,8 @@
   "activitySearches_other": "{{count}} 回検索しました",
   "workedFor": "作業時間 {{duration}}",
   "viewActivity": "アクティビティを表示",
-  "thoughtFor": "思考時間 {{duration}}"
+  "thoughtFor": "思考時間 {{duration}}",
+  "recoveryStoppedTitle": "エージェントが停止しました",
+  "recoveryRouteWaitingTitle": "利用可能なエージェントを待機中",
+  "recoveryRouteNeedsDecisionTitle": "エージェントは続行できませんでした"
 }

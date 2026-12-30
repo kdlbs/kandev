@@ -33,7 +33,7 @@ import {
 import { cancelStartupRecovery } from "@/lib/services/session-recovery-service";
 import { causeLabel, operationLabel } from "./session-bootstrap-cause-labels";
 import { useSessionProfileExists } from "./session-stopped-banner";
-import { RecoveryAuthenticationGuidance } from "./session-recovery-card";
+import { RecoveryAuthenticationGuidance } from "./recovery-authentication-guidance";
 
 export function useStartupRecoveryBar(
   sessionId: string | null,

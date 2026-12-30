@@ -68,7 +68,7 @@ test("generic prompt error keeps the runtime and accepts a follow-up prompt", as
     await expectPromptErrorRow(session);
     await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await expect(session.activeChat().getByTestId("session-recovery-card")).toHaveCount(0);
     await expectTurnErrorBadge(session, fixture.taskTitle);
 

@@ -268,5 +268,8 @@
   "activitySearches_other": "Fez {{count}} pesquisas",
   "workedFor": "Trabalhou durante {{duration}}",
   "viewActivity": "Ver atividade",
-  "thoughtFor": "Pensou durante {{duration}}"
+  "thoughtFor": "Pensou durante {{duration}}",
+  "recoveryStoppedTitle": "O agente parou",
+  "recoveryRouteWaitingTitle": "A aguardar um agente disponível",
+  "recoveryRouteNeedsDecisionTitle": "O agente não conseguiu continuar"
 }

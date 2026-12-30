@@ -4,6 +4,7 @@ import { waitForSessionDone } from "./session";
 import { SessionPage } from "../pages/session-page";
 import type { Page } from "@playwright/test";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
+import { checkRecoveryNoticeAction, openRecoveryTechnicalDetails } from "./recovery-notice";
 
 export function automaticRecoveryOwnerScenario() {
   test("automatic recovery has one owner without bootstrap metadata", async ({
@@ -52,7 +53,7 @@ export function automaticRecoveryOwnerScenario() {
     ).toHaveCount(0);
     await expect(testPage.getByTestId("ensure-session-error-banner")).toHaveCount(0);
     await expect(testPage.getByTestId("recovery-resume-button")).toHaveCount(1);
-    await card.getByText("Technical details", { exact: true }).click();
+    await openRecoveryTechnicalDetails(testPage, card);
     await expect(card.locator("pre")).toContainText("Automatic resume transport failed");
     await expect(card.locator("pre")).toContainText("Automatic workspace restore failed");
     await expect(
@@ -76,7 +77,9 @@ export function automaticRecoveryOwnerScenario() {
     else await resume.click();
     await expect.poll(() => attempts.manual).toBe(1);
     await expect(resume).toBeDisabled();
-    await expect(card.getByTestId("recovery-fresh-button")).toBeDisabled();
+    await checkRecoveryNoticeAction(testPage, card, "recovery-fresh-button", (action) =>
+      expect(action).toBeDisabled(),
+    );
     attempts.finishManual();
     await expect(card.getByTestId("session-recovery-error")).toBeVisible();
     await expect(resume).toBeEnabled();

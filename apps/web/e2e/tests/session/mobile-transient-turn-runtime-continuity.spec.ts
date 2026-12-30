@@ -66,7 +66,7 @@ test("phone: capacity after tools shows one inline error and keeps the composer 
     await expect(errorRows).toHaveCount(1);
     await expect(errorRows).toContainText("Selected model is at capacity.");
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await expect(session.activeChat().getByTestId("session-recovery-card")).toHaveCount(0);
     await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();
     await expect(
@@ -375,7 +375,7 @@ test("phone and desktop: one capacity episode exhausts after eleven dispatches a
     expect(failure.metadata?.attempts_started).toBe(11);
     await expect(session.transientRetryCard()).toBeHidden();
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();
     const feedback = session.activeChat().getByTestId("retained-turn-recovery-feedback");
     await expect(feedback).toBeVisible();

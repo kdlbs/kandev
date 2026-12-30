@@ -165,14 +165,22 @@ export async function expectAcceptedLaunchLifecycle(options: AcceptedLaunchOptio
     const recoveryCard = chat.getByTestId("session-recovery-card");
     await expect(recoveryCard).toBeVisible();
     await expect(recoveryCard).toContainText("could not start");
-    await expect(session.recoveryFreshButton()).toBeEnabled();
-    await expect(session.recoveryRestoreWorkspaceButton()).toBeEnabled();
+    await session.checkRecoveryAction("recovery-fresh-button", (action) =>
+      expect(action).toBeEnabled(),
+    );
+    await session.checkRecoveryAction("recovery-restore-workspace-button", (action) =>
+      expect(action).toBeEnabled(),
+    );
 
     await reloadConversation(page, session, mobile, launched.id);
     await expect(bubble).toHaveCount(1);
     await expect(recoveryCard).toContainText("could not start", { timeout: 30_000 });
-    await expect(session.recoveryFreshButton()).toBeEnabled();
-    await expect(session.recoveryRestoreWorkspaceButton()).toBeEnabled();
+    await session.checkRecoveryAction("recovery-fresh-button", (action) =>
+      expect(action).toBeEnabled(),
+    );
+    await session.checkRecoveryAction("recovery-restore-workspace-button", (action) =>
+      expect(action).toBeEnabled(),
+    );
     await page.screenshot({ path: testInfo.outputPath(`${surface}-failed.png`) });
     await prCapture.screenshot(`${surface}-failed`, {
       caption: `${surface === "phone" ? "Phone" : "Desktop"} session after startup fails`,

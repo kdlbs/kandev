@@ -123,7 +123,7 @@ test.describe("New session dialog", () => {
     await expect(session.submitButton()).not.toBeVisible();
     await expect(session.recoveryResumeButton()).toBeVisible();
     await expect(session.recoveryResumeButton()).toHaveText("Resume");
-    await expect(session.recoveryFreshButton()).not.toBeVisible();
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
 
     await session.completedSessionNewAgentButton().click();
     await expect(session.newSessionDialog()).toBeVisible({ timeout: 5_000 });

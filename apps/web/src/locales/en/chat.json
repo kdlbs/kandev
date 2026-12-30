@@ -268,5 +268,8 @@
   "activitySearches_other": "Ran {{count}} searches",
   "workedFor": "Worked for {{duration}}",
   "viewActivity": "View activity",
-  "thoughtFor": "Thought for {{duration}}"
+  "thoughtFor": "Thought for {{duration}}",
+  "recoveryStoppedTitle": "The agent stopped",
+  "recoveryRouteWaitingTitle": "Waiting for an available agent",
+  "recoveryRouteNeedsDecisionTitle": "The agent couldn't continue"
 }

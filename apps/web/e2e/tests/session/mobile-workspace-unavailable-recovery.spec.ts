@@ -1,6 +1,10 @@
 import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
+import {
+  expectRecoveryNoticeActionAbsent,
+  recoveryNoticeAction,
+} from "../../helpers/recovery-notice";
 
 test("explains unavailable workspace restore on desktop and phone", async ({
   testPage,
@@ -66,7 +70,11 @@ test("explains unavailable workspace restore on desktop and phone", async ({
   await expect(desktopCard.getByTestId("session-recovery-prerequisite")).toHaveText(
     "Workspace restore is unavailable right now.",
   );
-  await expect(desktopCard.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
+  await expectRecoveryNoticeActionAbsent(
+    desktopTestPage,
+    desktopCard,
+    "recovery-restore-workspace-button",
+  );
   if (prCapture.capturing) {
     await desktopCard.scrollIntoViewIfNeeded();
     await prCapture.screenshot("desktop-workspace-unavailable-recovery", {
@@ -84,9 +92,9 @@ test("explains unavailable workspace restore on desktop and phone", async ({
   await expect(card.getByTestId("session-recovery-prerequisite")).toHaveText(
     "Workspace restore is unavailable right now.",
   );
-  await expect(card.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
+  await expectRecoveryNoticeActionAbsent(testPage, card, "recovery-restore-workspace-button");
 
-  const freshStart = card.getByTestId("recovery-fresh-button");
+  const freshStart = await recoveryNoticeAction(testPage, card, "recovery-fresh-button");
   await expect(freshStart).toBeVisible();
   const freshStartBox = await freshStart.boundingBox();
   expect(freshStartBox).not.toBeNull();
@@ -106,6 +114,10 @@ test("explains unavailable workspace restore on desktop and phone", async ({
   await expect(reloadedCard.getByTestId("session-recovery-prerequisite")).toHaveText(
     "Workspace restore is unavailable right now.",
   );
-  await expect(reloadedCard.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
+  await expectRecoveryNoticeActionAbsent(
+    testPage,
+    reloadedCard,
+    "recovery-restore-workspace-button",
+  );
   await assertNoDocumentHorizontalOverflow(testPage, "reloaded workspace recovery on phone");
 });

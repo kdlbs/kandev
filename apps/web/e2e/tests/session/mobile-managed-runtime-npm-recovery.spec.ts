@@ -72,7 +72,7 @@ test("keeps managed npm recovery touch-safe on mobile", async ({
   const box = await retry.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.height).toBeGreaterThanOrEqual(44);
-  await expect(recovery.locator("details")).not.toHaveAttribute("open");
+  await expect(recovery.locator("details")).toHaveCount(0);
   await expect(testPage.getByRole("dialog")).toHaveCount(0);
 
   await retry.tap();
@@ -107,7 +107,7 @@ test("keeps release-age policy guidance touch-safe on mobile", async ({
   await expect(recovery).toContainText(
     "Check npm's min-release-age or before setting. Wait until this version is eligible or select an older version, then retry.",
   );
-  await expect(recovery.locator("details")).not.toHaveAttribute("open");
+  await expect(recovery.locator("details")).toHaveCount(0);
   const retry = recovery.getByTestId("managed-runtime-npm-retry-button");
   await expect(retry).toBeVisible();
   await prCapture.screenshot("managed-runtime-npm-release-age-policy-mobile", {

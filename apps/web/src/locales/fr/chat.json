@@ -282,5 +282,8 @@
   "activitySearches_many": "{{count}} recherches effectuées",
   "workedFor": "Travail effectué en {{duration}}",
   "viewActivity": "Voir l’activité",
-  "thoughtFor": "Réflexion de {{duration}}"
+  "thoughtFor": "Réflexion de {{duration}}",
+  "recoveryStoppedTitle": "L'agent s'est arrêté",
+  "recoveryRouteWaitingTitle": "En attente d'un agent disponible",
+  "recoveryRouteNeedsDecisionTitle": "L'agent n'a pas pu continuer"
 }

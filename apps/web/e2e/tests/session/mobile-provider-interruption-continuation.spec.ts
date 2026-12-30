@@ -244,7 +244,7 @@ test("phone: legacy pending tools show refusal details without recovery controls
       "Kandev cannot continue automatically because a tool is pending or its outcome is uncertain.",
     );
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await expect(session.transientRetryCard()).toBeHidden();
     assertNativeNoContinuationTrace(fixture.tracePath, "pending");
     await assertNoDocumentHorizontalOverflow(testPage);

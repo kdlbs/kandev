@@ -6,6 +6,11 @@ import {
   SESSION_AUTHENTICATION_PRIVACY_SENTINEL,
 } from "../../helpers/session-authentication-recovery";
 import { SessionPage } from "../../pages/session-page";
+import {
+  checkRecoveryNoticeAction,
+  openRecoveryTechnicalDetails,
+  recoveryNoticeAction,
+} from "../../helpers/recovery-notice";
 
 test("keeps authentication recovery touch-safe and pending on phone", async ({
   testPage,
@@ -40,7 +45,12 @@ test("keeps authentication recovery touch-safe and pending on phone", async ({
     await expect(recovery).toContainText("cursor-agent login");
     await expect(recovery.getByRole("button", { name: "Copy command" })).toBeVisible();
     await expect(recovery.getByRole("button", { name: "Run in terminal" })).toHaveCount(0);
-    await expect(recovery.getByTestId("recovery-restore-workspace-button")).toBeVisible();
+    await checkRecoveryNoticeAction(
+      testPage,
+      recovery,
+      "recovery-restore-workspace-button",
+      (action) => expect(action).toBeVisible(),
+    );
     if (prCapture.capturing) {
       await waitForFiniteAnimations(recovery);
       await prCapture.screenshot("mobile-authentication-recovery", {
@@ -49,15 +59,17 @@ test("keeps authentication recovery touch-safe and pending on phone", async ({
       });
     }
 
-    const restart = recovery.getByTestId("recovery-fresh-button");
+    const restart = await recoveryNoticeAction(testPage, recovery, "recovery-fresh-button");
     await expect(restart).toBeVisible();
     const restartBounds = await restart.boundingBox();
     expect(restartBounds).not.toBeNull();
     expect(restartBounds!.height).toBeGreaterThanOrEqual(44);
 
-    const details = recovery.locator("details").first();
-    await details.locator("summary").tap();
-    await expect(details).toContainText("Cause: authentication_required");
+    await expect(recovery.locator("details")).toHaveCount(0);
+    await openRecoveryTechnicalDetails(testPage, recovery);
+    await expect(recovery.locator("details").first()).toContainText(
+      "Cause: authentication_required",
+    );
     await expect(recovery).not.toContainText(SESSION_AUTHENTICATION_PRIVACY_SENTINEL);
     await assertNoDocumentHorizontalOverflow(testPage, "ACP authentication recovery on phone");
 

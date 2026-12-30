@@ -81,6 +81,14 @@ export function recoveryCopy(
 ) {
   const storageCause = storageCauseFromError(model.error);
   if (storageCause) return storageFailureCopy(storageCause, model.error, t);
+  return stoppedKindCopy(model, t) ?? genericRecoveryCopy(model, t);
+}
+
+/** Copy for the kinds that own their title, checked in the order the causes take precedence. */
+function stoppedKindCopy(
+  model: ActiveSessionRecovery,
+  t: ReturnType<typeof useTranslation>["t"],
+): RecoveryCopy | null {
   if (model.kind === "delivery_history_gap")
     return {
       title: t("task:deliveryHistoryGapTitle"),
@@ -95,7 +103,7 @@ export function recoveryCopy(
     };
   if (model.kind === "provider_interrupted")
     return {
-      title: t("task:sessionRecoveryFailed"),
+      title: t("chat:recoveryStoppedTitle"),
       summary: t(interruptionRecoveryKey(model.metadata ?? {}), {
         count: model.metadata?.attempts_started,
       }),
@@ -110,10 +118,19 @@ export function recoveryCopy(
       summary: t("task:managedCloneRelocationBody"),
       showSummary: true,
     };
+  return null;
+}
+
+/** Copy for any other failure: the stopped title for a generic stop, otherwise the failed-session title. */
+function genericRecoveryCopy(
+  model: ActiveSessionRecovery,
+  t: ReturnType<typeof useTranslation>["t"],
+): RecoveryCopy {
   const summary = model.summary?.trim();
   const safe = summary && summary.length <= 240 && sanitizeSessionErrorDetails(summary) === summary;
   return {
-    title: t("task:sessionRecoveryFailed"),
+    title:
+      model.kind === "generic" ? t("chat:recoveryStoppedTitle") : t("task:sessionRecoveryFailed"),
     summary: safe ? summary : t("task:agentHasStopped"),
     showSummary: true,
   };

@@ -57,7 +57,7 @@ test("phone: generic prompt error shows one inline error with a usable composer"
     const row = await expectPromptErrorRow(session);
     await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await assertNoDocumentHorizontalOverflow(testPage);
 
     await expectMobileBadge(testPage, fixture.taskTitle, true);
