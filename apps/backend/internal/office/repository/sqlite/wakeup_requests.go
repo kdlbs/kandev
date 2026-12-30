@@ -169,7 +169,7 @@ func (r *Repository) ListQueuedWakeupRequestsForAgent(
 // active agents in one workspace. A non-positive limit leaves the result
 // unbounded; resume uses that mode, while the recovery tick supplies a cap.
 func (r *Repository) ListQueuedWakeupRequestsForWorkspaceAndSource(
-	ctx context.Context, workspaceID, source string, limit int,
+	ctx context.Context, workspaceID, source string, limit int, excludedWorkspaceIDs ...string,
 ) ([]*WakeupRequest, error) {
 	query := `
 		SELECT w.id, w.agent_profile_id, w.source, w.reason, w.payload, w.status,
@@ -184,6 +184,9 @@ func (r *Repository) ListQueuedWakeupRequestsForWorkspaceAndSource(
 		query += ` AND a.workspace_id = ?`
 		args = append(args, workspaceID)
 	}
+	outside, outsideArgs := outsideWorkspaces("a.workspace_id", excludedWorkspaceIDs)
+	query += outside
+	args = append(args, outsideArgs...)
 	query += ` ORDER BY w.requested_at ASC`
 	if limit > 0 {
 		query += ` LIMIT ?`

@@ -3226,10 +3226,12 @@ func buildOfficeFeatureServices(
 		services.Office.SetRunPermissionResolver(runRuntime)
 	}
 	routineSvc.SetPauseGate(pauseSvc)
+	routineSvc.SetOfficeAppGate(taskRepo)
 	routineWakeupDispatcher.SetPauseGate(pauseSvc)
 	schedulerSvc.SetPauseGate(pauseSvc)
 	if services.Office != nil {
 		services.Office.SetPauseGate(pauseSvc)
+		services.Office.SetOfficeAppGate(taskRepo)
 		pauseSvc.SetAssignmentReplayer(services.Office)
 	}
 

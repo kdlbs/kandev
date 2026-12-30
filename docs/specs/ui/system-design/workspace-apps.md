@@ -200,6 +200,13 @@ with the existing authorized lookup before navigating. Preserve ordinary
 unavailable behavior for missing access or unavailable lookup. Keep the
 install flag authoritative for APIs and runtime services.
 
+Off also stops new Office agent work for that workspace. Scheduled, manual and
+webhook routine fires, heartbeats and periodic recovery sweeps start nothing.
+Queued and running work finishes and saved data stays. Missed schedule slots are
+never caught up. The server reads the saved switch and starts nothing when the
+read fails. [Task 05](../../../plans/workspace-apps/task-05-office.md) lists each
+starter.
+
 Keep Quick Chat history independent of Kanban task views. The core launcher
 must expose existing sessions while the board is off. Derive up to three
 recent entries from authorized sessions in the active workspace and open

@@ -90,12 +90,14 @@ func (s *Service) updateQueuedBlockerFailureRecipient(
 	return req, nil
 }
 
-func (s *Service) replayBlockerFailureWakeups(ctx context.Context, workspaceID string, limit int) error {
+func (s *Service) replayBlockerFailureWakeups(
+	ctx context.Context, workspaceID string, limit int, offWorkspaces ...string,
+) error {
 	if s.wakeupRequestDispatcher == nil {
 		return nil
 	}
 	requests, err := s.repo.ListQueuedWakeupRequestsForWorkspaceAndSource(
-		ctx, workspaceID, wakeup.SourceBlockerFailure, limit,
+		ctx, workspaceID, wakeup.SourceBlockerFailure, limit, offWorkspaces...,
 	)
 	if err != nil {
 		return fmt.Errorf("list queued blocker failure wakeups: %w", err)

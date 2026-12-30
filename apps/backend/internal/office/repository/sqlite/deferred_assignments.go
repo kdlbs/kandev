@@ -116,18 +116,22 @@ func (r *Repository) ListPendingDeferredAssignmentsForWorkspace(ctx context.Cont
 // covers a Resume hook that never ran (a process restart between release
 // and replay) or that failed transiently, by re-deriving "replayable" from
 // current pause state instead of trusting that Resume always fires it.
-func (r *Repository) ListReplayablePendingDeferredAssignments(ctx context.Context, limit int) ([]models.DeferredAssignment, error) {
+func (r *Repository) ListReplayablePendingDeferredAssignments(
+	ctx context.Context, limit int, excludedWorkspaceIDs ...string,
+) ([]models.DeferredAssignment, error) {
 	var rows []models.DeferredAssignment
+	outside, args := outsideWorkspaces("da.workspace_id", excludedWorkspaceIDs)
+	args = append(args, limit)
 	err := r.ro.SelectContext(ctx, &rows, r.ro.Rebind(`
 		SELECT da.* FROM office_deferred_assignments da
-		WHERE da.resolved_at IS NULL
+		WHERE da.resolved_at IS NULL`+outside+`
 		  AND NOT EXISTS (
 		      SELECT 1 FROM office_workspace_pauses p
 		      WHERE p.workspace_id = da.workspace_id AND p.released_at IS NULL
 		  )
 		ORDER BY da.created_at ASC
 		LIMIT ?
-	`), limit)
+	`), args...)
 	if err != nil {
 		return nil, err
 	}

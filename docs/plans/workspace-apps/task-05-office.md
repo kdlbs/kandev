@@ -40,9 +40,34 @@ workspaces, Office-bound workspaces, and the install flag when disabled.
 - Declare Office with the existing runtime ceiling and binding. Replace the legacy mode branch in navigation with resolved app ownership. Keep domain type checks for workflow identity, deletion and service calls.
 - Gate addOfficeRouteState, OfficeRoutes, setup, workspace hooks and cross-links. Preserve authorized identifier lookup. Link from the host settings index to existing workspace forms.
 
+## Off means off
+
+User decision, 30 December 2026. It replaces the earlier rule that background
+work continues. While Office is off for a workspace no new Office agent work
+starts on a timer or trigger. Queued and running runs finish. Nothing is
+deleted, disarmed or rewritten.
+
+| Starter | While off | Why |
+| --- | --- | --- |
+| Scheduled routines | Stopped. The cursor moves to the next future slot | Missed runs are never caught up |
+| Manual and webhook routine fires | Refused, 409 `office_off` | Nothing starts silently |
+| Step heartbeat | Stopped for Office agents of the workspace | Periodic start |
+| Parent wake sweep | Skipped. It repairs the wake after Office is on again | Periodic start |
+| Unstarted task recovery | Skipped | Periodic start |
+| Deferred assignment and blocker alert replay | Kept pending, not replayed | Periodic start of work that has no run yet |
+| Budget check | Unchanged | It resolves no alert task today, so it starts nothing |
+| Config sync | Unchanged | It starts no runs. The user's sync may still update saved definitions |
+| Runs processor, retries, running work recovery, handoff outbox | Unchanged | They finish work that already exists |
+| Event wakes (comment, assignment, child or blocker completion) | Unchanged | They follow a user action or finishing work, not a timer |
+
+The gate reads `app_preferences` on the server. A read failure or unreadable
+stored value starts nothing and leaves due slots in place. Switching on records
+`office_resumed_at`, so a slot that came due while off is skipped even when the
+backend was down. A tick reads each workspace with due routines once.
+
 ## Out of scope
 
-Office service lifecycle, workflow conversion and chat layout.
+Office service lifecycle beyond the gate above, workflow conversion and chat layout.
 
 ## Acceptance
 

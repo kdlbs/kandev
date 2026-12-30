@@ -147,8 +147,14 @@ type StuckParentCandidate struct {
 // condition that can change between this SELECT and the write a moment
 // later (guardAgentStatus in the caller is exactly that — a cheap,
 // redundant closing of that race window, not the primary filter).
-func (r *Repository) ListStuckParents(ctx context.Context, reason string, limit int) ([]StuckParentCandidate, error) {
+//
+//nolint:funlen // one SQL statement; splitting it would hide the predicate
+func (r *Repository) ListStuckParents(
+	ctx context.Context, reason string, limit int, excludedWorkspaceIDs ...string,
+) ([]StuckParentCandidate, error) {
 	driver := r.ro.DriverName()
+	outside, outsideArgs := outsideWorkspaces("p.workspace_id", excludedWorkspaceIDs)
+	args := append(append([]interface{}{}, outsideArgs...), reason, reason, reason, limit)
 	// These mirror ListWaveMembers' membership filter. Keep the unaliased form
 	// for OrderedIDConcat's subquery and the aliased form for state checks.
 	waveMemberPredicate := "parent_id = p.id AND archived_at IS NULL AND is_ephemeral = 0 AND COALESCE(origin, '') != 'automation_run'"
@@ -176,7 +182,7 @@ func (r *Repository) ListStuckParents(ctx context.Context, reason string, limit 
 					WHERE c.parent_id = p.id AND c.archived_at IS NULL
 				) AS newest_child_updated_at
 			FROM tasks p
-			WHERE p.archived_at IS NULL
+			WHERE p.archived_at IS NULL`+outside+`
 			  AND p.is_ephemeral = 0
 			  AND p.state NOT IN ('COMPLETED', 'CANCELLED')
 			  AND `+taskrepo.IsFromOfficePredicate("p")+`
@@ -240,7 +246,7 @@ func (r *Repository) ListStuckParents(ctx context.Context, reason string, limit 
 		  )
 		ORDER BY s.parent_task_id
 		LIMIT ?
-	`), reason, reason, reason, limit)
+	`), args...)
 	if err != nil {
 		return nil, err
 	}

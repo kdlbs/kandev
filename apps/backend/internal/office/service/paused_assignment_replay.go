@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	runsmodels "github.com/kandev/kandev/internal/runs/models"
 
@@ -102,6 +103,14 @@ func (s *Service) recordDeferredAssignment(ctx context.Context, taskID, pauseID,
 // workspace's pause record is released — the caller already knows the
 // workspace has no active pause, so this does not re-check.
 func (s *Service) ReplayDeferredAssignments(ctx context.Context, workspaceID string) error {
+	off, err := s.officeOffWorkspaces(ctx)
+	if err != nil {
+		return fmt.Errorf("read Office switch: %w", err)
+	}
+	if slices.Contains(off, workspaceID) {
+		// Deferred work stays pending until Office is switched on again.
+		return nil
+	}
 	pending, err := s.repo.ListPendingDeferredAssignmentsForWorkspace(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("list pending deferred assignments: %w", err)
@@ -119,14 +128,18 @@ func (s *Service) ReplayDeferredAssignments(ctx context.Context, workspaceID str
 // eventually replayed. Bounded to maxRecoveryTickDeferredReplay rows per
 // call, matching recoverUnstartedTasks' own per-tick budget.
 func (s *Service) ReplayPendingDeferredAssignments(ctx context.Context) error {
-	pending, err := s.repo.ListReplayablePendingDeferredAssignments(ctx, maxRecoveryTickDeferredReplay)
+	off, err := s.officeOffWorkspaces(ctx)
+	if err != nil {
+		return fmt.Errorf("read Office switch: %w", err)
+	}
+	pending, err := s.repo.ListReplayablePendingDeferredAssignments(ctx, maxRecoveryTickDeferredReplay, off...)
 	if err != nil {
 		return fmt.Errorf("list replayable deferred assignments: %w", err)
 	}
 	for _, da := range pending {
 		s.replayDeferredAssignment(ctx, &da)
 	}
-	return s.replayBlockerFailureWakeups(ctx, "", maxRecoveryTickDeferredReplay)
+	return s.replayBlockerFailureWakeups(ctx, "", maxRecoveryTickDeferredReplay, off...)
 }
 
 // replayDeferredAssignment re-validates one pending deferred assignment

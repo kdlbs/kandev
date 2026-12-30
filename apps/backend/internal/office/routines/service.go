@@ -196,6 +196,7 @@ type RoutineService struct {
 	taskCreator     RoutineTaskCreator
 	stuckLog        stuckTriggerLog
 	pauseGate       shared.PauseGate
+	officeGate      shared.OfficeAppGate
 }
 
 // NewRoutineService creates a new RoutineService.
@@ -723,8 +724,9 @@ func (s *RoutineService) TickScheduledTriggers(ctx context.Context, now time.Tim
 	if err != nil {
 		return fmt.Errorf("get due triggers: %w", err)
 	}
+	officeApps := s.tickOfficeApps()
 	for _, trigger := range triggers {
-		if err := s.processCronTrigger(ctx, trigger, now); err != nil {
+		if err := s.processCronTriggerWith(ctx, trigger, now, officeApps); err != nil {
 			s.logger.Error("process cron trigger",
 				zap.String("trigger_id", trigger.ID), zap.Error(err))
 		}
@@ -761,6 +763,12 @@ func (s *RoutineService) reconcileStrandedTriggers(ctx context.Context, now time
 }
 
 func (s *RoutineService) processCronTrigger(ctx context.Context, trigger *RoutineTrigger, now time.Time) error {
+	return s.processCronTriggerWith(ctx, trigger, now, s.officeApp)
+}
+
+func (s *RoutineService) processCronTriggerWith(
+	ctx context.Context, trigger *RoutineTrigger, now time.Time, officeApps officeAppLookup,
+) error {
 	if trigger.NextRunAt == nil {
 		return nil
 	}
@@ -779,6 +787,9 @@ func (s *RoutineService) processCronTrigger(ctx context.Context, trigger *Routin
 	}
 	if !models.RoutineStatus(routine.Status).CanFire() {
 		return s.suppressCronSlot(ctx, trigger, routine, now)
+	}
+	if skip, err := s.skipForOffice(ctx, trigger, routine, now, officeApps); skip {
+		return err
 	}
 	claimed, err := s.repo.ClaimTrigger(ctx, trigger.ID, *trigger.NextRunAt)
 	if err != nil || !claimed {
@@ -822,11 +833,7 @@ func (s *RoutineService) processCronTrigger(ctx context.Context, trigger *Routin
 	}
 	gap := buildGapSummary(routine, result)
 	run, err := s.dispatchRoutineRun(ctx, routine, trigger, shared.RoutineSourceCron, nil, "", gap, claimedTick)
-	if errors.Is(err, shared.ErrWorkspacePaused) {
-		// A confirmed operator pause is not a cron-tick failure — the
-		// blocked fire is already recorded as a skipped run, and
-		// TickScheduledTriggers logs any non-nil error at ERROR, which
-		// would otherwise page on-call for expected behaviour.
+	if isBlockedFire(err) {
 		return nil
 	}
 	if err != nil && run != nil {
@@ -839,6 +846,14 @@ func (s *RoutineService) processCronTrigger(ctx context.Context, trigger *Routin
 		}
 	}
 	return err
+}
+
+// isBlockedFire reports a fire refused on purpose: a confirmed operator pause,
+// whose skipped run is already recorded, or Office switched off. Neither is a
+// cron-tick failure, and TickScheduledTriggers logs any returned error at
+// ERROR, which would page on-call for expected behaviour.
+func isBlockedFire(err error) bool {
+	return errors.Is(err, shared.ErrWorkspacePaused) || errors.Is(err, shared.ErrOfficeOff)
 }
 
 // suppressCronSlot handles a due cron trigger for a routine that does not
@@ -1057,6 +1072,9 @@ func (s *RoutineService) dispatchRoutineRun(
 	}
 	payloadJSON, _ := json.Marshal(vars)
 
+	if err := s.checkOfficeApp(ctx, routine.WorkspaceID, routine.ID); err != nil {
+		return nil, err
+	}
 	if err := s.checkPauseGate(ctx, routine.WorkspaceID, routine.ID, triggerID, source); err != nil {
 		return nil, err
 	}

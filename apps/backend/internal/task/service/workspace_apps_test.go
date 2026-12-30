@@ -153,3 +153,42 @@ func TestWorkspaceAppsSelectedHomeRemainsDormant(t *testing.T) {
 	require.Equal(t, "kanban", disabled.AppPreferences.Home)
 	require.True(t, disabled.KanbanOff(false))
 }
+
+func TestWorkspaceAppsOfficeSwitchStampsResume(t *testing.T) {
+	f := settingsServices(t)[0]
+	ctx := ctxAs("settings-owner")
+	f.service.SetOfficeRuntimeEnabled(true)
+	_, err := f.database.Exec(`UPDATE workspaces SET office_workflow_id = 'wf-office' WHERE id = 'settings-row'`)
+	require.NoError(t, err)
+	set := func(app string, on bool) (*models.Workspace, error) {
+		current, err := f.gate.GetWorkspace(ctx, "settings-row")
+		require.NoError(t, err)
+		return f.service.UpdateWorkspace(ctx, current.ID, &UpdateWorkspaceRequest{
+			ExpectedUpdatedAt: &current.UpdatedAt,
+			AppPreferences: &models.WorkspaceAppPreferencesPatch{
+				Enabled: map[string]*bool{app: &on},
+			},
+		})
+	}
+
+	_, err = set("kanban", false)
+	require.ErrorIs(t, err, ErrWorkspaceAppPreferencesInvalid)
+	off, err := set("office", false)
+	require.NoError(t, err)
+	require.True(t, off.AppPreferences.OfficeApp().Off)
+	require.True(t, off.AppPreferences.OfficeApp().ResumedAt.IsZero())
+
+	before := time.Now().UTC()
+	on, err := set("office", true)
+	require.NoError(t, err)
+	require.False(t, on.AppPreferences.OfficeApp().Off)
+	stored, err := f.gate.GetWorkspace(ctx, "settings-row")
+	require.NoError(t, err)
+	resumed := stored.AppPreferences.OfficeApp().ResumedAt
+	require.False(t, resumed.Before(before))
+
+	// Saving an already-on switch must not move the resume time.
+	again, err := set("office", true)
+	require.NoError(t, err)
+	require.True(t, again.AppPreferences.OfficeApp().ResumedAt.Equal(resumed))
+}
