@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconLayoutKanban } from "@tabler/icons-react";
 import { useFeature } from "@/hooks/domains/features/use-feature";
@@ -66,4 +66,33 @@ export function WorkspaceAppsSettings({
       </div>
     </SettingsGroup>
   );
+}
+
+export function useWorkspaceKanbanDraft({
+  workspace,
+  saved,
+  onBegin,
+}: {
+  workspace: WorkspaceItem;
+  saved?: boolean;
+  onBegin: (confirmed: boolean, version: string) => void;
+}) {
+  const [draft, setDraft] = useState<boolean>();
+  const confirmed = workspace.app_preferences?.enabled?.kanban ?? true;
+  useEffect(() => {
+    if (draft === saved) setDraft(undefined);
+  }, [draft, saved]);
+
+  return {
+    draft,
+    enabled: draft ?? confirmed,
+    dirty: draft !== undefined && draft !== saved,
+    change(enabled: boolean) {
+      if (draft === undefined) onBegin(confirmed, workspace.updated_at);
+      setDraft(enabled);
+    },
+    discard() {
+      setDraft(undefined);
+    },
+  };
 }

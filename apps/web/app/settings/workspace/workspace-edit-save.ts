@@ -1,3 +1,4 @@
+import { isOlderWorkspaceVersion } from "@/lib/workspaces/workspace-version";
 import { getWorkspaceAction } from "@/app/actions/workspaces";
 import type { TFunction } from "i18next";
 import { SettingsSaveDeferredError } from "@/components/settings/settings-save-provider";
@@ -139,21 +140,23 @@ function publishSavedWorkspace(
 ) {
   const { workspaces, setWorkspaces } = storeApi.getState();
   setWorkspaces(
-    workspaces.items.map((workspace) =>
-      workspace.id === updated.id
-        ? {
-            ...workspace,
-            name: updated.name,
-            app_preferences: updated.app_preferences ?? workspace.app_preferences,
-            updated_at: updated.updated_at ?? workspace.updated_at,
-            default_executor_id: updated.default_executor_id ?? null,
-            default_environment_id: updated.default_environment_id ?? null,
-            default_agent_profile_id: updated.default_agent_profile_id ?? null,
-            acp_idle_suspension_enabled: updated.acp_idle_suspension_enabled,
-            acp_idle_timeout_minutes: updated.acp_idle_timeout_minutes,
-          }
-        : workspace,
-    ),
+    workspaces.items.map((workspace) => {
+      if (workspace.id !== updated.id) return workspace;
+      const older = isOlderWorkspaceVersion(updated.updated_at, workspace.updated_at);
+      return {
+        ...workspace,
+        name: updated.name,
+        app_preferences: older
+          ? workspace.app_preferences
+          : (updated.app_preferences ?? workspace.app_preferences),
+        updated_at: older ? workspace.updated_at : (updated.updated_at ?? workspace.updated_at),
+        default_executor_id: updated.default_executor_id ?? null,
+        default_environment_id: updated.default_environment_id ?? null,
+        default_agent_profile_id: updated.default_agent_profile_id ?? null,
+        acp_idle_suspension_enabled: updated.acp_idle_suspension_enabled,
+        acp_idle_timeout_minutes: updated.acp_idle_timeout_minutes,
+      };
+    }),
   );
 }
 

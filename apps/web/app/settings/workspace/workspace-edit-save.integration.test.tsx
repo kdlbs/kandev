@@ -424,3 +424,25 @@ it.each(["blank name", "invalid timeout", "unmanaged"])(
     expect(current.tickets).toEqual([]);
   },
 );
+
+// @covers AC-UI-WORKSPACE-APPS-001.1
+it("refreshes the untouched Kanban switch and fences a later edit with that version", async () => {
+  const current = await mountWorkspace();
+  const control = await screen.findByTestId("workspace-kanban-switch");
+  expect(control.getAttribute("aria-checked")).toBe("true");
+  const currentVersion = "2026-12-30T00:00:00.123456Z";
+  notify(current, "workspace.updated", {
+    id: TARGET_ID,
+    name: NEWER_NAME,
+    app_preferences: { enabled: { kanban: false } },
+    updated_at: currentVersion,
+  });
+  expect(control.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(control);
+  const ticket = await beginSave(current);
+  expect(ticket.updates).toEqual({
+    app_preferences: { enabled: { kanban: true } },
+    expected_updated_at: currentVersion,
+  });
+  await finishSave(current, ticket);
+});

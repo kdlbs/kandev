@@ -55,8 +55,11 @@ function useListingWorkspace(kind: ListingKind, requested: string | null) {
           ? (readable.find((workspace) => !workspace.office_workflow_id) ?? readable[0])
           : readable[0];
       const id = candidates.find((candidate) => readable.some((item) => item.id === candidate));
-      store.getState().setWorkspaces(readable);
-      setResult({ request: requested, workspaceId: id ?? first?.id ?? null, status: "ready" });
+      const workspaceId = id ?? first?.id ?? null;
+      const state = store.getState();
+      state.hydrate({ workspaces: { items: readable, activeId: state.workspaces.activeId } });
+      if (state.workspaces.activeId !== workspaceId) state.setActiveWorkspace(workspaceId);
+      setResult({ request: requested, workspaceId, status: "ready" });
     });
     return () => controller.abort();
   }, [activeId, kind, known, requested, retryVersion, store]);

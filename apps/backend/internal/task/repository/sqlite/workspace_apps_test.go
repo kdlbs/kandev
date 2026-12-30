@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -35,8 +36,9 @@ func assertWorkspaceAppsLegacyAndStoredValues(t *testing.T, repo *Repository) {
 	require.Equal(t, map[string]bool{"kanban": false, "future": true}, updated.AppPreferences.Enabled)
 	items, err := repo.ListWorkspaces(ctx)
 	require.NoError(t, err)
-	require.Len(t, items, 1)
-	require.Equal(t, updated.AppPreferences, items[0].AppPreferences)
+	index := slices.IndexFunc(items, func(item *models.Workspace) bool { return item.ID == ws.ID })
+	require.GreaterOrEqual(t, index, 0)
+	require.Equal(t, updated.AppPreferences, items[index].AppPreferences)
 	require.NoError(t, repo.db.GetContext(ctx, &raw, "SELECT app_preferences FROM workspaces WHERE id = 'apps'"))
 	require.Equal(t, &value, raw)
 }

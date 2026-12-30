@@ -37,7 +37,7 @@ import { useSettingsSaveContributor } from "@/components/settings/settings-save-
 import { SettingsTarget } from "@/components/settings/settings-target";
 import { workspaceDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
 import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspace-section-header";
-import { WorkspaceAppsSettings } from "./workspace-apps-settings";
+import { useWorkspaceKanbanDraft, WorkspaceAppsSettings } from "./workspace-apps-settings";
 import { WorkspaceAccessSettings } from "./workspace-access-settings";
 import { canConfigureWorkspace, hasScope, SCOPE } from "@/lib/types/team-access";
 import { WorkspaceIdlePolicyFormSection } from "./workspace-idle-policy-form-section";
@@ -378,8 +378,15 @@ function useWorkspaceEditForm(workspace: Workspace) {
   const [defaultAgentProfileId, setDefaultAgentProfileId] = useState(
     workspace.default_agent_profile_id ?? "",
   );
-  const [kanbanDraft, setKanbanDraft] = useState<boolean>();
   const [savedState, setSavedState] = useState(() => savedWorkspaceState(workspace));
+  const kanban = useWorkspaceKanbanDraft({
+    workspace,
+    saved: savedState.kanbanEnabled,
+    onBegin(confirmed, version) {
+      setSavedState((state) => ({ ...state, kanbanEnabled: confirmed }));
+      setCurrentWorkspace((previous) => ({ ...previous, updated_at: version }));
+    },
+  });
   const {
     enabled: idleSuspensionEnabled,
     setEnabled: setIdleSuspensionEnabled,
@@ -399,14 +406,12 @@ function useWorkspaceEditForm(workspace: Workspace) {
     workspaceNameDraft.trim() !== savedState.name ||
     defaultExecutorId !== savedState.executorId ||
     defaultAgentProfileId !== savedState.agentProfileId;
-  const kanbanEnabled = kanbanDraft ?? savedState.kanbanEnabled ?? true;
-  const kanbanDirty = kanbanDraft !== undefined && kanbanDraft !== savedState.kanbanEnabled;
-  const isWorkspaceDirty = isDirty || idlePolicyIsDirty || kanbanDirty;
+  const isWorkspaceDirty = isDirty || idlePolicyIsDirty || kanban.dirty;
 
   const handleSave = buildWorkspaceSaveHandler({
     currentWorkspace,
     draft: {
-      kanbanEnabled: kanbanDraft,
+      kanbanEnabled: kanban.draft,
       workspaceNameDraft,
       defaultExecutorId,
       defaultAgentProfileId,
@@ -424,7 +429,7 @@ function useWorkspaceEditForm(workspace: Workspace) {
   });
 
   const handleDiscard = () => {
-    setKanbanDraft(undefined);
+    kanban.discard();
     setWorkspaceNameDraft(savedState.name);
     setDefaultExecutorId(savedState.executorId);
     setDefaultAgentProfileId(savedState.agentProfileId);
@@ -433,9 +438,9 @@ function useWorkspaceEditForm(workspace: Workspace) {
   };
 
   return {
-    kanbanEnabled,
-    kanbanDirty,
-    setKanbanDraft,
+    kanbanEnabled: kanban.enabled,
+    kanbanDirty: kanban.dirty,
+    setKanbanDraft: kanban.change,
     currentWorkspace,
     workspaceNameDraft,
     setWorkspaceNameDraft,
