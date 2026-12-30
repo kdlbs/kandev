@@ -19,6 +19,7 @@ const (
 type acpDialect struct {
 	goalBridge                  string
 	nativeRetry                 func(AgentEvent, time.Time) nativeRetryObservation
+	promptErrorKind             func(error) string
 	continuationSupport         streams.ContinuationSupport
 	continuationSupportForError func(error) streams.ContinuationSupport
 	capacityContinuationSupport streams.CapacityContinuationSupport

@@ -42,6 +42,8 @@
   "continuationPhase_continuing": "正在繼續之前的請求...",
   "continuationPhase_reconnecting": "正在重新連線...",
   "continuationPhase_waiting": "等待重新連線。",
+  "storeFailurePaused": "代理意外暫停了。",
+  "storeFailureReconnecting": "正在重新連線…",
   "coordinatorAboutTag": "關於 {{id}}",
   "delete": "刪除",
   "deleteQuickChat": "刪除快速聊天？",

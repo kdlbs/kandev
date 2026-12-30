@@ -937,6 +937,8 @@ func (a *mockAgent) CloseSession(_ context.Context, req acp.CloseSessionRequest)
 	clearRetainedCapacityCounters(req.SessionId)
 	_ = os.Remove(transportLostCounterPath(req.SessionId))
 	_ = os.Remove(promptErrorCounterPath(req.SessionId))
+	_ = os.Remove(openCodeStorageCounterPath(req.SessionId))
+	_ = os.Remove(openCodeStorageStatePath(req.SessionId))
 	_ = os.Remove(mockContinuationPath(req.SessionId))
 	if dynamicFallbackCounterID == "" {
 		_ = os.Remove(dynamicUnclassifiedFallbackCounterPath(req.SessionId))

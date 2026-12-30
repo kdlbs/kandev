@@ -19,6 +19,7 @@ import { ManagedRuntimeNpmRecoveryMessage } from "./managed-runtime-npm-recovery
 import { CodexPolicyWarningMessage } from "./codex-policy-warning-message";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { TransientRetryNotice } from "./transient-retry-notice";
+import { storeFailureStoppedNotice } from "./store-failure-notice";
 import { ActionButtons } from "./action-message-actions";
 import { SessionRecoveryActionButtons, sessionRecoveryAction } from "./action-message-recovery";
 import { RecoveryHistory, resolveRecoveryHistoryState } from "./action-message-recovery-history";
@@ -174,7 +175,7 @@ function SettledActionMessage({
     metadata.runtime_retained === true;
   if (metadata?.retrying) {
     return retryNoticeVisible(sessionState, metadata) ? (
-      <TransientRetryNotice metadata={metadata} taskId={taskId} />
+      <TransientRetryNotice metadata={metadata} taskId={taskId} comment={comment} />
     ) : null;
   }
   if (
@@ -246,6 +247,7 @@ function SettledFailureMessage({
     message,
     sessionError,
     taskId,
+    comment,
     onRecoveryRequested,
   });
   if (specialRecovery) return specialRecovery;
@@ -397,14 +399,18 @@ function renderSpecialRecovery({
   message,
   sessionError,
   taskId,
+  comment,
   onRecoveryRequested,
 }: {
   metadata: ActionMeta | undefined;
   message: string;
   sessionError?: string;
   taskId?: string;
+  comment: Message;
   onRecoveryRequested: () => void;
 }): ReactElement | null {
+  const storeFailure = storeFailureStoppedNotice({ metadata, taskId, comment });
+  if (storeFailure) return storeFailure;
   if (metadata?.failure_kind === "missing_pr_branch") {
     return (
       <MissingBranchRecovery

@@ -42,6 +42,8 @@
   "continuationPhase_continuing": "기존 대화에서 작업을 계속하는 중입니다.",
   "continuationPhase_reconnecting": "기존 대화에 다시 연결하는 중입니다.",
   "continuationPhase_waiting": "연결이 끊겼습니다. 복구를 기다리는 중입니다.",
+  "storeFailurePaused": "에이전트가 예기치 않게 일시 중지되었습니다.",
+  "storeFailureReconnecting": "다시 연결 중…",
   "coordinatorAboutTag": "{{id}} 관련",
   "delete": "삭제",
   "deleteQuickChat": "빠른 채팅을 삭제하시겠습니까?",
