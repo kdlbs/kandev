@@ -237,3 +237,21 @@ as the only row action.
 This pass exercises the affected presentation states. The activation and
 identity receipts retain earlier runtime and viewport proof for the other
 journeys. The new captures and verification logs are under `/root/.cache/kdev-control/runs/6215-a-polish.j5kTOu`.
+
+### Recovery and runtime build verification
+
+Focused backend checks reproduced three failures before the fix. Promotion
+now retains verified ownership before it drops a rollback descriptor.
+A failed record write keeps rollback data. Startup reaps interrupted
+extraction and assembly only with an owned staging marker and the expected
+private layout. Checksum digests allow uppercase hex while paths retain
+their case. The focused archive, boot and lifecycle tests passed under
+both `fts5` and `fts5,e2e_ui_only`.
+
+The runtime-bundle and SDK CI contracts passed. The coordinator's
+proof for `215e3bfab3e4` under `/root/.cache/kdev-control/runs/6215-runtime.mOELc6` records matching release commands on
+main, the negative test for a leaked tag, Docker and SSO target checks,
+and 63 passing action-pinning commands. The Docker verification is a build
+command and contract check. This correction reuses the earlier browser
+and historical managed-reader proof. New logs and retained failures are
+under `/root/.cache/kdev-control/runs/6215-recovery.z72o8j`.
