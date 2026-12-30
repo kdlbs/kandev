@@ -16,6 +16,23 @@ export type ResourceHistory = {
   samples: ResourceHistorySample[];
 };
 
+export type ResourceSessionRow = {
+  session_id: string;
+  task_id: string;
+  task_title: string;
+  session_name?: string;
+  executor_label?: string;
+  executor_type?: string;
+  execution_id?: string;
+};
+
+export type ResourceSessionPage = {
+  sessions: ResourceSessionRow[];
+  next_cursor?: string;
+};
+
+export type TaskManagerTab = "tasks" | "processes" | "performance";
+
 export type SessionResourceTotals = {
   cpu_cores?: number | null;
   memory_bytes?: number | null;

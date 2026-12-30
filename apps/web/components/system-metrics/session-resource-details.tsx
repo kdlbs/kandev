@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import { Button } from "@kandev/ui/button";
 import { sessionHistoryKey } from "@/lib/system-metric-history";
 import type { SessionResourceFrame, SessionResourceProcess } from "@/lib/types/session-resources";
 import { formatBytes } from "@/lib/utils/format-bytes";
@@ -184,9 +185,11 @@ const EMPTY_TRENDS: SessionResourceTrends = {
 export function SessionResourceDetailsView({
   frame,
   trends = EMPTY_TRENDS,
+  onOpenProcesses,
 }: {
   frame: SessionResourceFrame | undefined;
   trends?: SessionResourceTrends;
+  onOpenProcesses?: () => void;
 }) {
   const { t } = useTranslation();
   if (!frame?.available) {
@@ -203,13 +206,39 @@ export function SessionResourceDetailsView({
       {frame.partial && (
         <p className="text-muted-foreground">{t("task:sessionResourcesPartial")}</p>
       )}
+      {onOpenProcesses && (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-7 cursor-pointer"
+            onClick={onOpenProcesses}
+            data-testid="session-resources-processes"
+          >
+            {t("system:taskManagerTabProcesses")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
-export function SessionResourceDetails({ frame }: { frame: SessionResourceFrame | undefined }) {
+export function SessionResourceDetails({
+  frame,
+  onOpenProcesses,
+}: {
+  frame: SessionResourceFrame | undefined;
+  onOpenProcesses?: () => void;
+}) {
   const source = frame ? sessionHistoryKey(frame.session_id, frame.execution_id ?? "") : "";
   const cpu = useTrend(source, "cpu", frame?.observed_at);
   const memory = useTrend(source, "memory", frame?.observed_at);
-  return <SessionResourceDetailsView frame={frame} trends={{ cpu, memory }} />;
+  return (
+    <SessionResourceDetailsView
+      frame={frame}
+      trends={{ cpu, memory }}
+      onOpenProcesses={onOpenProcesses}
+    />
+  );
 }

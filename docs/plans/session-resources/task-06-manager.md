@@ -2,7 +2,7 @@
 id: "06-manager"
 specification_version: 1
 title: "Connect the native Task Manager"
-status: pending
+status: done
 wave: 4
 depends_on: ["04-composer", "05-monitor", "12-manager-data"]
 finishes_after: []
@@ -194,4 +194,10 @@ sequential
 
 ## Results
 
-Pending.
+2026-12-30: Added one native Task Manager dialog with fixed header, compact Tasks/Processes/Performance tabs, a collapsible search button, Hide idle toggle, sortable task columns, expandable session rows and Open task navigation. The page consumer uses `system.resources.list`, leases the visible page or selected session per tab, refreshes the authorized page once after a generic access denial with a new generation and shows Retry after recovery fails; closing, hiding or switching tabs cancels recovery. Processes follows the selected session with command, PID, CPU, RAM, elapsed time and an output button that resolves only a unique current actionable workload with readable output. Performance identifies the execution, offers 1/5/15 minute windows and shows CPU/RAM/Disk trends, waiting states and the disabled remote collection note with an Appearance link; opening Performance temporarily subscribes to host metrics without changing settings. Entry points open Tasks from the machine metrics popover and phone Status drawer, and Processes from session resource details and background jobs (Resources). Focus returns to the opener on close.
+
+Verified:
+- `pnpm exec vitest run components/system-metrics/task-manager.test.tsx hooks/use-resource-demand.test.ts components/system-metrics/session-resources.test.tsx components/system-metrics/status-surface-metrics.test.tsx components/system-metrics/topbar-metrics.test.tsx components/app-status-bar/app-status-surface-provider.test.tsx components/app-status-bar/app-status-drawer.test.tsx lib/ws/client-history.test.ts lib/ws/handlers/system-events.test.ts` passed (53 tests in the first run after the topbar expectation update; focused task-manager/topbar rerun passed 9 tests).
+- `pnpm typecheck` and `pnpm i18n:check` passed from `apps/web`; changed-file Oxlint passed.
+
+Not yet verified: no Playwright coverage was run for the dialog, phone layout, focus return or multi-viewer recovery; those journeys are owned by order 08. The Performance remote source currently uses retained session readings rather than a separate machine throughput stream.

@@ -4237,5 +4237,6 @@
   "environmentSetupWarnUntested": "{{agent}} ĥàś ńōţ ƀēēń ţēśţēď ōń ţĥĩś ƥŕōƒĩĺē.",
   "panelEnvironmentSetup": "Ēńvĩŕōńḿēńţ śēţũƥ",
   "environmentSetupOpenProfile": "Ōƥēń ƥŕōƒĩĺē śēţţĩńĝś",
-  "fileBrowserWorkspaceEnded": "Ţĥĩś ŵōŕķśƥàćē ĥàś ēńďēď; ƒĩĺēś àŕē ũńàvàĩĺàƀĺē."
+  "fileBrowserWorkspaceEnded": "Ţĥĩś ŵōŕķśƥàćē ĥàś ēńďēď; ƒĩĺēś àŕē ũńàvàĩĺàƀĺē.",
+  "backgroundResources": "Ŕēśōũŕćēś"
 }

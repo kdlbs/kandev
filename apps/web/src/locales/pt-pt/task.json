@@ -4237,5 +4237,6 @@
   "environmentSetupWarnUntested": "{{agent}} não foi testado neste perfil.",
   "panelEnvironmentSetup": "Configuração do ambiente",
   "environmentSetupOpenProfile": "Abrir definições do perfil",
-  "fileBrowserWorkspaceEnded": "Esta área de trabalho terminou; os ficheiros não estão disponíveis."
+  "fileBrowserWorkspaceEnded": "Esta área de trabalho terminou; os ficheiros não estão disponíveis.",
+  "backgroundResources": "Recursos"
 }

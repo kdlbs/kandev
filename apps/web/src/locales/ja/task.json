@@ -4237,5 +4237,6 @@
   "environmentSetupWarnUntested": "{{agent}} はこのプロファイルでテストされていません。",
   "panelEnvironmentSetup": "環境設定",
   "environmentSetupOpenProfile": "プロファイル設定を開く",
-  "fileBrowserWorkspaceEnded": "このワークスペースは終了しました。ファイルは利用できません。"
+  "fileBrowserWorkspaceEnded": "このワークスペースは終了しました。ファイルは利用できません。",
+  "backgroundResources": "リソース"
 }

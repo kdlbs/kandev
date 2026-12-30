@@ -9,6 +9,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useSystemMetricsSubscription } from "@/hooks/use-system-metrics-subscription";
 import { useMetricsFreshnessClock } from "@/hooks/use-metrics-freshness-clock";
+import { openTaskManager } from "@/lib/state/task-manager-dialog";
 import type {
   SystemMetricSample,
   SystemMetricsSnapshot,
@@ -92,6 +93,7 @@ export function StatusSurfaceMetrics({
         timestamp={snapshot?.timestamp}
         display={display}
         iconSize={iconSize}
+        onOpenManager={() => openTaskManager({ tab: "tasks", sessionId: activeSessionId })}
       />
     );
   }
@@ -106,6 +108,7 @@ export function StatusSurfaceMetrics({
       display={display}
       iconSize={iconSize}
       onViewingChange={setMachineActive}
+      onOpenManager={() => openTaskManager({ tab: "tasks", sessionId: activeSessionId })}
     />
   );
 }
@@ -133,12 +136,14 @@ function MobileMetricsSurface({
   timestamp,
   display,
   iconSize,
+  onOpenManager,
 }: {
   selection: MetricsSelection;
   source: SystemMetricsSource | null;
   timestamp?: string;
   display: ReturnType<typeof useMetricDisplay>;
   iconSize: string;
+  onOpenManager: () => void;
 }) {
   const { t } = useTranslation();
   const remote = selection.kind === "remote";
@@ -169,6 +174,14 @@ function MobileMetricsSurface({
           selection={selection}
         />
       )}
+      <button
+        type="button"
+        className="min-h-11 w-full cursor-pointer rounded-md border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={onOpenManager}
+        data-testid="mobile-status-task-manager"
+      >
+        {t("system:taskManager")}
+      </button>
     </section>
   );
 }

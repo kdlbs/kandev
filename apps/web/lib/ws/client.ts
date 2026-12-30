@@ -6,7 +6,8 @@ import type {
   ConfigurationCommandResult,
 } from "@/lib/types/backend";
 import type { ConversationChangedPayload } from "@/lib/types/session-events";
-import type { ResourceHistory } from "@/lib/types/session-resources";
+import type { ResourceHistory, ResourceSessionPage } from "@/lib/types/session-resources";
+import type { ResourceDemandPayload } from "@/lib/ws/resource-demand";
 import type { ConnectionStatus } from "@/lib/types/connection";
 import { generateUUID } from "@/lib/utils";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
@@ -429,6 +430,7 @@ export class WebSocketClient {
   private runSubscriptionReadyListeners = new Map<string, Map<symbol, () => void>>();
   private systemMetricsSubscriptionCount = 0;
   private systemMetricsActive = false;
+  private resourceRejectedListeners = new Set<(payload: ResourceDemandPayload) => void>();
   readonly resources = new ResourceDemandRegistry(
     (payload) => {
       void this.request<{ histories?: ResourceHistory[] }>("system.resources.replace", payload)
@@ -439,10 +441,27 @@ export class WebSocketClient {
             });
           }
         })
-        .catch(() => undefined);
+        .catch(() => {
+          this.resourceRejectedListeners.forEach((listener) => listener(payload));
+        });
     },
     () => this.status === "connected",
   );
+
+  /** Listens for rejected resource demand updates so a page can recover once. */
+  onResourceDemandRejected(listener: (payload: ResourceDemandPayload) => void) {
+    this.resourceRejectedListeners.add(listener);
+    return () => {
+      this.resourceRejectedListeners.delete(listener);
+    };
+  }
+
+  listResourceSessions(cursor?: string): Promise<ResourceSessionPage> {
+    return this.request<ResourceSessionPage>("system.resources.list", {
+      ...(cursor ? { cursor } : {}),
+      limit: 50,
+    });
+  }
 
   constructor(
     private url: string,

@@ -3,6 +3,7 @@
 import { useEffect, useState, type MouseEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { IconCloud, IconServer } from "@tabler/icons-react";
+import { Button } from "@kandev/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { useHoverPopover } from "@/components/integrations/use-hover-popover";
 import { useDateLocale } from "@/lib/i18n/date-locale";
@@ -52,6 +53,7 @@ type MachineMetricsProps = {
   testId?: string;
   popoverTestId?: string;
   onViewingChange?: (active: boolean) => void;
+  onOpenManager?: () => void;
 };
 
 function metricShare(metric: SystemMetricSample) {
@@ -191,12 +193,14 @@ function MachineDetails({
   unavailableReason,
   updatedAt,
   trends,
+  onOpenManager,
 }: {
   source: SystemMetricsSource;
   remote: boolean;
   unavailableReason: RemoteMetricsUnavailableReason | null;
   updatedAt?: string;
   trends: MachineTrends;
+  onOpenManager?: () => void;
 }) {
   const { t } = useTranslation();
   const locale = useDateLocale();
@@ -229,6 +233,18 @@ function MachineDetails({
         {unavailableReason && <p role="status">{unavailableReasonText(t, unavailableReason)}</p>}
         <p>{lastUpdatedText(t, locale, updatedAt)}</p>
       </div>
+      {onOpenManager && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-h-7 w-full cursor-pointer text-xs"
+          onClick={onOpenManager}
+          data-testid="machine-metrics-task-manager"
+        >
+          {t("system:taskManager")}
+        </Button>
+      )}
     </>
   );
 }
@@ -307,6 +323,7 @@ export function MachineMetricsView(props: MachineMetricsViewProps) {
           unavailableReason={props.unavailableReason}
           updatedAt={updatedAt}
           trends={trends}
+          onOpenManager={props.onOpenManager}
         />
       </PopoverContent>
     </Popover>

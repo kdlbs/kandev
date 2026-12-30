@@ -25,6 +25,7 @@ import { useHoverPopover } from "@/components/integrations/use-hover-popover";
 import { useMetricDisplay } from "@/components/system-metrics/usage-graphics";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useSessionResources } from "@/hooks/use-session-resources";
+import { openTaskManager } from "@/lib/state/task-manager-dialog";
 import type { ResolvedMetricDisplay } from "@/lib/system-metric-display";
 import type { SessionResourceFrame } from "@/lib/types/session-resources";
 import { cn } from "@/lib/utils";
@@ -177,11 +178,13 @@ function SessionDetailsDrawer({
   onOpenChange,
   trigger,
   details,
+  onOpenProcesses,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   trigger: ReactNode;
   details: ReactNode;
+  onOpenProcesses?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -194,6 +197,16 @@ function SessionDetailsDrawer({
         </DrawerHeader>
         <div className="min-h-0 overflow-y-auto px-4">{details}</div>
         <DrawerFooter>
+          {onOpenProcesses && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 cursor-pointer"
+              onClick={onOpenProcesses}
+            >
+              {t("system:taskManagerTabProcesses")}
+            </Button>
+          )}
           <DrawerClose asChild>
             <Button variant="outline" className="min-h-11 cursor-pointer">
               {t("task:sessionResourcesClose")}
@@ -260,6 +273,7 @@ export function SessionResourceMeter({
   onHoverChange,
   onFocusChange,
   detailTrends,
+  onOpenProcesses,
 }: {
   frame: SessionResourceFrame | undefined;
   display: SessionMeterDisplay;
@@ -268,6 +282,7 @@ export function SessionResourceMeter({
   onHoverChange?: (hovered: boolean) => void;
   onFocusChange?: (focused: boolean) => void;
   detailTrends?: SessionResourceTrends;
+  onOpenProcesses?: () => void;
 }) {
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const touchDrawer = isMobile || !isFinePointer;
@@ -311,9 +326,13 @@ export function SessionResourceMeter({
     />
   );
   const details = detailTrends ? (
-    <SessionResourceDetailsView frame={frame} trends={detailTrends} />
+    <SessionResourceDetailsView
+      frame={frame}
+      trends={detailTrends}
+      onOpenProcesses={onOpenProcesses}
+    />
   ) : (
-    <SessionResourceDetails frame={frame} />
+    <SessionResourceDetails frame={frame} onOpenProcesses={onOpenProcesses} />
   );
   if (touchDrawer) {
     return (
@@ -322,6 +341,7 @@ export function SessionResourceMeter({
         onOpenChange={onOpenChange}
         trigger={trigger}
         details={details}
+        onOpenProcesses={onOpenProcesses}
       />
     );
   }
@@ -362,6 +382,7 @@ export function SessionResources({
       onOpenChange={setOpen}
       onHoverChange={setHovered}
       onFocusChange={setFocused}
+      onOpenProcesses={() => openTaskManager({ tab: "processes", sessionId })}
     />
   );
 }

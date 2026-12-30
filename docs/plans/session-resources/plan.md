@@ -202,7 +202,7 @@ Order 08 owns journey across all criteria. Run chromium at 1440x900 and 820x1180
 - [x] [Task 10: Preview and choose the display](task-10-display-preview.md)
 - [x] [Task 11: Cache recent history on the backend](task-11-history-cache.md)
 - [x] [Task 12: List running sessions for the manager](task-12-manager-data.md)
-- [ ] [Task 06: Connect the native Task Manager](task-06-manager.md)
+- [x] [Task 06: Connect the native Task Manager](task-06-manager.md)
 - [ ] [Task 07: Route native and plugin shortcuts](task-07-shortcuts.md)
 - [ ] [Task 08: Document and exercise resource access across devices](task-08-resource-access.md)
 

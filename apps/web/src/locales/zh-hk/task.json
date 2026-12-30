@@ -4237,5 +4237,6 @@
   "environmentSetupWarnUntested": "{{agent}} 尚未在此設定檔上測試。",
   "panelEnvironmentSetup": "環境設定",
   "environmentSetupOpenProfile": "開啟設定頁面",
-  "fileBrowserWorkspaceEnded": "此工作區已結束，檔案無法使用。"
+  "fileBrowserWorkspaceEnded": "此工作區已結束，檔案無法使用。",
+  "backgroundResources": "資源"
 }

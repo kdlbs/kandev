@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useBackgroundWork } from "@/hooks/domains/session/use-background-work";
 import { useDockviewStore } from "@/lib/state/dockview-store";
+import { openTaskManager } from "@/lib/state/task-manager-dialog";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { COMPOSER_STATUS_ACTION_CLASS } from "../composer-status-item";
 import { BackgroundWorkMobileSurface } from "./background-work-mobile-surface";
@@ -188,6 +189,9 @@ function BackgroundWorkSummary({
           initialFocusWorkId={returnWorkId}
           onOpenWorkload={inspect}
           onOpenAll={(history) => inspect(undefined, undefined, history)}
+          onOpenResources={
+            sessionId ? () => openTaskManager({ tab: "processes", sessionId }) : undefined
+          }
           focusHandlers={focusHandlers}
         >
           <BackgroundWorkTrigger label={label} count={count} open={open} {...focusHandlers} />
@@ -326,6 +330,7 @@ function SummarySurface({
   initialFocusWorkId,
   onOpenWorkload,
   onOpenAll,
+  onOpenResources,
   focusHandlers,
   children,
 }: {
@@ -338,6 +343,7 @@ function SummarySurface({
   initialFocusWorkId?: string;
   onOpenWorkload: (workId: string, title: string) => void;
   onOpenAll: (history?: boolean) => void;
+  onOpenResources?: () => void;
   focusHandlers: FocusHandlers;
   children: React.ReactNode;
 }) {
@@ -352,6 +358,7 @@ function SummarySurface({
         initialFocusWorkId={initialFocusWorkId}
         onOpenWorkload={onOpenWorkload}
         onOpenAll={onOpenAll}
+        onOpenResources={onOpenResources}
         focusHandlers={focusHandlers}
       >
         {children}
@@ -366,6 +373,7 @@ function SummarySurface({
       workloads={workloads}
       onOpenWorkload={onOpenWorkload}
       onOpenAll={onOpenAll}
+      onOpenResources={onOpenResources}
       focusHandlers={focusHandlers}
     >
       {children}
@@ -381,6 +389,7 @@ function DesktopSummaryPopover({
   workloads,
   onOpenWorkload,
   onOpenAll,
+  onOpenResources,
   focusHandlers,
 }: {
   children: React.ReactNode;
@@ -390,6 +399,7 @@ function DesktopSummaryPopover({
   workloads: WorkloadRunObservation[];
   onOpenWorkload: (workId: string, title: string) => void;
   onOpenAll: (history?: boolean) => void;
+  onOpenResources?: () => void;
   focusHandlers: FocusHandlers;
 }) {
   return (
@@ -409,6 +419,7 @@ function DesktopSummaryPopover({
           commandWait={commandWait}
           onOpenWorkload={onOpenWorkload}
           onOpenAll={() => onOpenAll(!!commandWait && !commandWait.active)}
+          onOpenResources={onOpenResources}
         />
       </PopoverContent>
     </Popover>
@@ -425,6 +436,7 @@ function MobileSummaryDrawer({
   initialFocusWorkId,
   onOpenWorkload,
   onOpenAll,
+  onOpenResources,
   focusHandlers,
 }: {
   children: React.ReactNode;
@@ -436,6 +448,7 @@ function MobileSummaryDrawer({
   initialFocusWorkId?: string;
   onOpenWorkload: (workId: string, title: string) => void;
   onOpenAll: (history?: boolean) => void;
+  onOpenResources?: () => void;
   focusHandlers: FocusHandlers;
 }) {
   const { t } = useTranslation();
@@ -467,6 +480,7 @@ function MobileSummaryDrawer({
             commandWait={commandWait}
             onOpenWorkload={onOpenWorkload}
             onOpenAll={() => onOpenAll(!!commandWait && !commandWait.active)}
+            onOpenResources={onOpenResources}
             onClose={() => onOpenChange(false)}
             showClose
             touchTargets
