@@ -301,5 +301,6 @@
   "managedRuntimeStartupRetryShortBody": "啓動嘗試 {{attempts}} 次後失敗。",
   "managedRuntimeStartupFirstAttemptShortBody": "Kandev 無法在首次嘗試時完成啓動。",
   "recoveryRelocationTitle": "移動檔案以恢復工作階段",
-  "recoveryRelocationBody": "檔案安全地儲存在儲存庫的舊副本中。"
+  "recoveryRelocationBody": "檔案安全地儲存在儲存庫的舊副本中。",
+  "retainedTurnFailureSentence": "代理程式未能完成此輪對話。"
 }

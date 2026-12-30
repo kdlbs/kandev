@@ -301,5 +301,6 @@
   "managedRuntimeStartupRetryShortBody": "启动尝试 {{attempts}} 次后失败。",
   "managedRuntimeStartupFirstAttemptShortBody": "Kandev 无法在首次尝试时完成启动。",
   "recoveryRelocationTitle": "移动文件以恢复会话",
-  "recoveryRelocationBody": "文件安全地保存在仓库的旧副本中。"
+  "recoveryRelocationBody": "文件安全地保存在仓库的旧副本中。",
+  "retainedTurnFailureSentence": "智能体未能完成此轮对话。"
 }

@@ -301,5 +301,6 @@
   "managedRuntimeStartupRetryShortBody": "O arranque falhou após {{attempts}} tentativas.",
   "managedRuntimeStartupFirstAttemptShortBody": "O Kandev não conseguiu concluir o arranque na primeira tentativa.",
   "recoveryRelocationTitle": "Mova os ficheiros para retomar",
-  "recoveryRelocationBody": "Estão seguros numa cópia mais antiga do repositório."
+  "recoveryRelocationBody": "Estão seguros numa cópia mais antiga do repositório.",
+  "retainedTurnFailureSentence": "O agente não conseguiu concluir este turno."
 }

@@ -301,5 +301,6 @@
   "managedRuntimeStartupRetryShortBody": "Startup failed after {{attempts}} attempts.",
   "managedRuntimeStartupFirstAttemptShortBody": "Kandev could not complete startup on its first attempt.",
   "recoveryRelocationTitle": "Move your files to resume",
-  "recoveryRelocationBody": "They are safe in an older copy of the repository."
+  "recoveryRelocationBody": "They are safe in an older copy of the repository.",
+  "retainedTurnFailureSentence": "The agent couldn't finish this turn."
 }

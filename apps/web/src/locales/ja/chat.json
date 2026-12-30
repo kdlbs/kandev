@@ -301,5 +301,6 @@
   "managedRuntimeStartupRetryShortBody": "{{attempts}} 回試しましたが、起動に失敗しました。",
   "managedRuntimeStartupFirstAttemptShortBody": "Kandev は最初の試行で起動を完了できませんでした。",
   "recoveryRelocationTitle": "ファイルを移して再開",
-  "recoveryRelocationBody": "ファイルはリポジトリの古いコピーに安全に残っています。"
+  "recoveryRelocationBody": "ファイルはリポジトリの古いコピーに安全に残っています。",
+  "retainedTurnFailureSentence": "エージェントはこのターンを完了できませんでした。"
 }

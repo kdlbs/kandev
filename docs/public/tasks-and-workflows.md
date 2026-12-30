@@ -1019,20 +1019,23 @@ or a backend restart stops pending automatic recovery.
 ### Prompt errors on a usable runtime
 
 When an ACP agent returns a prompt error while its process and ACP connection
-are still usable, Kandev ends that turn with a sanitized error entry and keeps
-the same native conversation. This includes generic internal, database,
+are still usable, Kandev ends that turn with a quiet error row and keeps the
+same native conversation. This includes generic internal, database,
 authentication, quota, and invalid-model errors. The composer stays available,
 so your next message runs on the existing runtime instead of starting a new
 conversation.
 
 Retention is not a retry. Kandev does not replay the failed prompt and does not
-start automatic recovery for an error class that has no existing policy. The
-task row keeps an error badge until you select **Dismiss turn error**, use the
-task menu dismissal, send a new prompt after the error appears, or select
-**Dismiss and continue**. **Dismiss and continue** sends one visible `continue`
-message to the same conversation, then acknowledges the error after the message
-is accepted. It keeps your composer draft and attachments, and it is unavailable
-while another turn or automatic recovery owns the session.
+start automatic recovery for an error class that has no existing policy. Chat
+shows one quiet row saying **The agent couldn't finish this turn.**, with the
+original failure behind **Show details** and no red text or warning surface.
+The task row keeps an error badge until you select **Dismiss** in the current
+failed-turn row, use the task menu **Dismiss turn error** action, send a new
+prompt after the error appears, or select **Continue**. **Continue** sends one
+visible `continue` message to the same conversation, then acknowledges the error
+after the message is accepted. It keeps your composer draft and attachments, and
+it is unavailable while another turn or automatic recovery owns the session.
+Older failed turns keep the sentence and **Show details** without live actions.
 A real process exit, transport loss, or recovery failure still uses the normal
 runtime recovery controls.
 

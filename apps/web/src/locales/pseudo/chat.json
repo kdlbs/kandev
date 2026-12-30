@@ -301,5 +301,6 @@
   "managedRuntimeStartupRetryShortBody": "Śţàŕţũƥ ƒàĩĺēď àƒţēŕ {{attempts}} àţţēḿƥţś.",
   "managedRuntimeStartupFirstAttemptShortBody": "Ķàńďēv ćōũĺď ńōţ ćōḿƥĺēţē śţàŕţũƥ ōń ĩţś ƒĩŕśţ àţţēḿƥţ.",
   "recoveryRelocationTitle": "Ḿōvē ŷōũŕ ƒĩĺēś ţō ŕēśũḿē",
-  "recoveryRelocationBody": "Ţĥēŷ àŕē śàƒē ĩń àń ōĺďēŕ ćōƥŷ ōƒ ţĥē ŕēƥōśĩţōŕŷ."
+  "recoveryRelocationBody": "Ţĥēŷ àŕē śàƒē ĩń àń ōĺďēŕ ćōƥŷ ōƒ ţĥē ŕēƥōśĩţōŕŷ.",
+  "retainedTurnFailureSentence": "Ţĥē àĝēńţ ćōũĺďń'ţ ƒĩńĩśĥ ţĥĩś ţũŕń."
 }

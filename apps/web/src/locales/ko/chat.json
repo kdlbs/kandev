@@ -301,5 +301,6 @@
   "managedRuntimeStartupRetryShortBody": "{{attempts}}회 시도 후 시작하지 못했습니다.",
   "managedRuntimeStartupFirstAttemptShortBody": "Kandev가 첫 번째 시도에서 시작을 완료하지 못했습니다.",
   "recoveryRelocationTitle": "파일을 옮기고 재개",
-  "recoveryRelocationBody": "파일은 리포지토리의 이전 복사본에 안전하게 남아 있습니다."
+  "recoveryRelocationBody": "파일은 리포지토리의 이전 복사본에 안전하게 남아 있습니다.",
+  "retainedTurnFailureSentence": "에이전트가 이 턴을 완료하지 못했습니다."
 }

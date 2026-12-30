@@ -315,5 +315,6 @@
   "managedRuntimeStartupRetryShortBody": "Le démarrage a échoué après {{attempts}} tentatives.",
   "managedRuntimeStartupFirstAttemptShortBody": "Kandev n'a pas pu terminer le démarrage à sa première tentative.",
   "recoveryRelocationTitle": "Déplacez vos fichiers pour reprendre",
-  "recoveryRelocationBody": "Ils sont en sécurité dans une ancienne copie du dépôt."
+  "recoveryRelocationBody": "Ils sont en sécurité dans une ancienne copie du dépôt.",
+  "retainedTurnFailureSentence": "L'agent n'a pas pu terminer ce tour."
 }
