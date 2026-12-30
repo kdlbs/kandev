@@ -19,8 +19,8 @@ import (
 func TestCodexDialect_MarksTypedUsageEstimated(t *testing.T) {
 	response := &acp.PromptResponse{
 		Usage: &acp.Usage{
-			InputTokens:  37616,
-			OutputTokens: 410,
+			InputTokens:  acp.Ptr(37616),
+			OutputTokens: acp.Ptr(410),
 			TotalTokens:  38026,
 		},
 	}

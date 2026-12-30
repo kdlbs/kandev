@@ -13,7 +13,6 @@ import {
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   isSessionStoppable,
-  isSessionDeletable,
   isSessionResumable,
 } from "@/hooks/domains/session/use-session-actions";
 import type { TaskSessionState } from "@/lib/types/http";
@@ -43,7 +42,7 @@ function sessionMenuCapabilities(state: TaskSessionState | null) {
     canSetPrimary: !!state,
     stoppable: !!state && isSessionStoppable(state),
     resumable: !!state && isSessionResumable(state),
-    deletable: !!state && isSessionDeletable(state),
+    deletable: !!state,
   };
 }
 

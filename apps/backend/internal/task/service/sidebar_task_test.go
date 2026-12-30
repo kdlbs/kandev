@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
@@ -81,4 +83,55 @@ func TestSidebarPluginGroupingServiceResolvesAfterAuthorization(t *testing.T) {
 	if restarted.Page != 1 {
 		t.Fatalf("changed classification continued a mixed snapshot on page %d", restarted.Page)
 	}
+}
+
+type sidebarPreferenceRecorder struct {
+	repository.TaskRepository
+	delegate sidebarTaskViewQueryRepository
+	parked   []string
+}
+
+func (r *sidebarPreferenceRecorder) QuerySidebarTaskPage(ctx context.Context, ws string, q models.SidebarTaskViewQuery, prefs models.SidebarTaskViewPreferences) (*models.SidebarTaskPageResult, error) {
+	r.parked = prefs.ParkedTaskIDs
+	return r.delegate.QuerySidebarTaskPage(ctx, ws, q, prefs)
+}
+
+func TestQuerySidebarTaskPageParkedSnapshot(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	seedScopedWorkspaces(t, repo)
+	if err := repo.CreateTask(t.Context(), &models.Task{ID: "foreign", WorkspaceID: "ws-a", Title: "Foreign", State: "REVIEW"}); err != nil {
+		t.Fatal(err)
+	}
+	recorder := &sidebarPreferenceRecorder{TaskRepository: svc.tasks, delegate: repo}
+	svc.tasks = recorder
+	calls := 0
+	server := []string{"task-b", "foreign"}
+	svc.SetSidebarParkedTaskIDs(func() []string { calls++; return server })
+	prefs := models.SidebarTaskViewPreferences{ParkedTaskIDs: []string{"forged"}}
+	status := models.SidebarTaskViewSort{Key: "state", Direction: "desc"}
+	q := models.SidebarTaskViewQuery{Sort: status, Group: "none", Page: 1, PageSize: 100, Locale: "en"}
+	if _, err := svc.QuerySidebarTaskPage(ctxAs("user-a"), "ws-b", q, prefs); !errors.Is(err, repoerrors.ErrWorkspaceNotFound) || calls != 0 {
+		t.Fatalf("unauthorized query: %v, snapshot calls %d", err, calls)
+	}
+	check := func(sort models.SidebarTaskViewSort, want []string, wantCalls int) {
+		t.Helper()
+		q.Sort = sort
+		page, err := svc.QuerySidebarTaskPage(ctxAs("user-b"), "ws-b", q, prefs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if calls != wantCalls || !slices.Equal(recorder.parked, want) {
+			t.Fatalf("sort %+v: snapshot calls %d, IDs %v", sort, calls, recorder.parked)
+		}
+		if !slices.Equal(sidebarTaskIDsForService(page.Tasks), []string{"task-b"}) || page.TotalTasks != 1 {
+			t.Fatalf("unexpected workspace page: %+v", page)
+		}
+	}
+	title := models.SidebarTaskViewSort{Key: "title", Direction: "asc"}
+	check(title, nil, 0)
+	check(status, server, 1)
+	title.ThenBy = []models.SidebarTaskViewSortCriterion{{Key: "state", Direction: "desc"}}
+	check(title, server, 2)
+	svc.SetSidebarParkedTaskIDs(nil)
+	check(status, nil, 2)
 }

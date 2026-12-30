@@ -2655,6 +2655,7 @@
   "movedTasksWorkflowDescription_one": "Basculez vers le flux de travail de destination pour la voir.",
   "movedTasksWorkflowDescription_other": "Basculez vers le flux de travail de destination pour les voir.",
   "movedTasksWorkflowDescription_many": "Basculez vers le flux de travail de destination pour les voir.",
+  "sessionDeleteStopsWorkingAgent": "L'agent travaille encore. Il sera d'abord arrêté.",
   "sessionActionDelete": "Suppression de la session",
   "sessionActionFailed": "Échec : {{action}}",
   "sessionActionProgress": "{{action}}...",

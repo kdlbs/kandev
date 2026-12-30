@@ -4,6 +4,7 @@ import { IconAdjustmentsHorizontal, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { DialogClose } from "@kandev/ui/dialog";
 import { useTranslation } from "react-i18next";
+import type { DialogFormBodyProps } from "@/components/task-create-dialog-types";
 
 export function shouldShowMobileTaskOptionsHeader(
   isMobile: boolean,
@@ -49,5 +50,16 @@ export function TaskCreateDialogMobileHeader({
         </span>
       </Button>
     </div>
+  );
+}
+
+export function shouldUseMobilePrimaryChoiceRow(props: DialogFormBodyProps): boolean {
+  const selectableWorkflows = props.workflows.filter((workflow) => !workflow.hidden);
+  return (
+    !!props.mobileWritingSpace &&
+    props.isCreateMode &&
+    !props.isTaskStarted &&
+    !props.workflowLocked &&
+    (!props.effectiveWorkflowId || selectableWorkflows.length > 1)
   );
 }

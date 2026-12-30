@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	acp "github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
@@ -120,5 +121,69 @@ func TestHandlePermissionRequest_EmitsSyntheticAfterTimeout(t *testing.T) {
 	}
 	if synthetic.ToolTitle != "Kandev: List Workspaces" {
 		t.Errorf("synthetic ToolTitle = %q, want %q", synthetic.ToolTitle, "Kandev: List Workspaces")
+	}
+}
+
+func TestHandlePermissionRequest_PreservesChildToolParent(t *testing.T) {
+	cases := []struct {
+		name       string
+		meta       map[string]any
+		wantParent string
+	}{
+		{
+			name:       "child tool",
+			meta:       map[string]any{"claudeCode": map[string]any{"parentToolUseId": "parent-tool"}},
+			wantParent: "parent-tool",
+		},
+		{name: "top-level tool"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestAdapter()
+			toolCall := a.convertToolCallUpdate("sess-1", &acp.SessionUpdateToolCall{
+				ToolCallId: acp.ToolCallId("tool-1"), Title: "Run command", Meta: tc.meta,
+			})
+			if toolCall == nil {
+				t.Fatal("tool call conversion returned nil")
+			}
+			var gotParent string
+			a.SetPermissionHandler(func(_ context.Context, req *PermissionRequest) (*PermissionResponse, error) {
+				gotParent = req.ParentToolCallID
+				return &PermissionResponse{}, nil
+			})
+
+			_, err := a.handlePermissionRequest(t.Context(), &PermissionRequest{
+				SessionID: "sess-1", ToolCallID: "tool-1", Title: "Run command",
+			})
+			if err != nil {
+				t.Fatalf("handlePermissionRequest: %v", err)
+			}
+			if gotParent != tc.wantParent {
+				t.Errorf("handler ParentToolCallID = %q, want %q", gotParent, tc.wantParent)
+			}
+		})
+	}
+}
+
+func TestHandlePermissionRequest_UsesParentFromRequestMetadata(t *testing.T) {
+	a := newTestAdapter()
+	a.mu.Lock()
+	a.activeToolCalls["child-tool"] = &streams.NormalizedPayload{}
+	a.mu.Unlock()
+
+	var gotParent string
+	a.SetPermissionHandler(func(_ context.Context, req *PermissionRequest) (*PermissionResponse, error) {
+		gotParent = req.ParentToolCallID
+		return &PermissionResponse{}, nil
+	})
+	_, err := a.handlePermissionRequest(t.Context(), &PermissionRequest{
+		SessionID: "sess-1", ToolCallID: "child-tool",
+		ToolMeta: map[string]any{"claudeCode": map[string]any{"parentToolUseId": "parent-tool"}},
+	})
+	if err != nil {
+		t.Fatalf("handlePermissionRequest: %v", err)
+	}
+	if gotParent != "parent-tool" {
+		t.Fatalf("handler ParentToolCallID = %q, want parent-tool", gotParent)
 	}
 }

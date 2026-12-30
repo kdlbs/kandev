@@ -212,17 +212,6 @@ func (r *updateOrderingReader) gateLine(line []byte) (consume bool, err error) {
 	if !notification && frame.Method != "" {
 		return false, r.order.waitHandled()
 	}
-	// The v2 SDK lacks the v1 notification allowlist. Only ignore the
-	// advisory itself, keeping requests and protocol errors visible.
-	if notification && frame.Version == "2.0" && frame.Method == "auth/status_update" {
-		var advisory struct {
-			Result json.RawMessage `json:"result"`
-			Error  json.RawMessage `json:"error"`
-		}
-		if json.Unmarshal(trimmed, &advisory) == nil && advisory.Result == nil && advisory.Error == nil {
-			return true, nil
-		}
-	}
 	if notification && frame.Method == "session/update" {
 		// Only count notifications the SDK will dispatch to handleUpdate. A
 		// rejected notification never increments handled and must not block

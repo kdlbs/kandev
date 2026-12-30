@@ -2574,6 +2574,7 @@
   "movedTasksToWorkflow_other": "{{count}} 件のタスクをワークフローに移動",
   "movedTasksWorkflowDescription_one": "表示するには移動先ワークフローに切り替えて。",
   "movedTasksWorkflowDescription_other": "表示するには移動先ワークフローに切り替えて。",
+  "sessionDeleteStopsWorkingAgent": "エージェントはまだ作業中。先に停止される。",
   "sessionActionDelete": "セッション削除中",
   "sessionActionFailed": "{{action}} 失敗",
   "sessionActionProgress": "{{action}}...",

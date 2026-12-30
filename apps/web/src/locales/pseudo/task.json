@@ -2581,6 +2581,7 @@
   "movedTasksToWorkflow_other": "Ḿōvēď {{count}} ţàśķś ţō ŵōŕķƒĺōŵ",
   "movedTasksWorkflowDescription_one": "Śŵĩţćĥ ţō ţĥē ďēśţĩńàţĩōń ŵōŕķƒĺōŵ ţō śēē ĩţ.",
   "movedTasksWorkflowDescription_other": "Śŵĩţćĥ ţō ţĥē ďēśţĩńàţĩōń ŵōŕķƒĺōŵ ţō śēē ţĥēḿ.",
+  "sessionDeleteStopsWorkingAgent": "Ţĥē àĝēńţ ĩś śţĩĺĺ ŵōŕķĩńĝ. Ĩţ ŵĩĺĺ ƀē śţōƥƥēď ƒĩŕśţ.",
   "sessionActionDelete": "Ďēĺēţĩńĝ śēśśĩōń",
   "sessionActionFailed": "{{action}} ƒàĩĺēď",
   "sessionActionProgress": "{{action}}...",

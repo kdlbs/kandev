@@ -40,6 +40,24 @@ func TestWakeupHold_BuffersRetiringWakeupWithoutPublishing(t *testing.T) {
 	require.Equal(t, "unexpected wakeup", execution.wakeupHoldEvents[0].event.Text)
 }
 
+func TestWakeupHold_PermissionParentDoesNotAffectGuard(t *testing.T) {
+	manager, _ := createTestManagerWithTracking()
+	guard := func(parent string) [2]bool {
+		execution := createTestExecution("exec-held-permission", "task-held-permission", "session-held-permission")
+		execution.wakeupHold = &models.WakeupHold{Revision: "hold-permission", State: models.WakeupHoldStateHeld}
+		execution.wakeupHoldLoaded = true
+		execution.wakeupHoldRetiring = true
+		blocked, historyOnly := manager.guardHeldWakeup(execution, agentctl.AgentEvent{
+			Type: streams.EventTypePermissionRequest, PermissionParentToolCallID: parent,
+		}, true, "")
+		return [2]bool{blocked, historyOnly}
+	}
+
+	withoutParent := guard("")
+	withParent := guard("parent-tool")
+	require.Equal(t, withoutParent, withParent)
+}
+
 type wakeupHoldCanonicalDeliveryRepository struct {
 	recordingAgentDeliveryRepository
 	canonicalCalls int

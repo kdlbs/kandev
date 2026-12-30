@@ -110,6 +110,9 @@ type queuedDispatchReservation struct {
 	requiredExecutionID string
 	phase               atomic.Uint32
 	providerAccepted    atomic.Bool
+	// stoppedByUser records an explicit Stop of this dispatch. A prompt that
+	// Stop kept from the agent is then finished, not returned to the queue.
+	stoppedByUser atomic.Bool
 	// idleDuringDispatch records a provider idle report seen while this
 	// dispatch was unsettled. It is consumed once.
 	idleDuringDispatch atomic.Bool

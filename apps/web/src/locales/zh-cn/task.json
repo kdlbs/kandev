@@ -2478,6 +2478,7 @@
   "movedTasksToWorkflow_other": "已将 {{count}} 个任务移动到工作流",
   "movedTasksWorkflowDescription_one": "切换到目标工作流即可查看。",
   "movedTasksWorkflowDescription_other": "切换到目标工作流即可查看。",
+  "sessionDeleteStopsWorkingAgent": "智能体仍在工作，将先被停止。",
   "sessionActionDelete": "删除会话中",
   "sessionActionFailed": "{{action}}失败",
   "sessionActionProgress": "正在{{action}}...",

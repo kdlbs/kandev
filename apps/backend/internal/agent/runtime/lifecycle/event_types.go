@@ -98,6 +98,9 @@ type AgentEventPayload struct {
 	// MaintenanceOnlyCompletion marks a native idle terminal whose turn
 	// contained only provider maintenance and must not evaluate workflow actions.
 	MaintenanceOnlyCompletion bool `json:"maintenance_only_completion,omitempty"`
+	// CancelledPromptEnd marks an agent that ended a prompt after its cancelled
+	// outcome was settled. It closes a reopened turn without workflow evaluation.
+	CancelledPromptEnd bool `json:"cancelled_prompt_end,omitempty"`
 	// ScheduledTurnCompletion marks a native scheduled-run terminal that must
 	// settle the conversation without evaluating workflow placement.
 	ScheduledTurnCompletion bool   `json:"scheduled_turn_completion,omitempty"`
@@ -393,9 +396,10 @@ type AgentStreamEventData struct {
 	ModelSelectionWarning *streams.ModelSelectionWarning `json:"model_selection_warning,omitempty"`
 
 	// Session info (from "session_info" event)
-	SessionTitle     string         `json:"session_title,omitempty"`
-	SessionUpdatedAt string         `json:"session_updated_at,omitempty"`
-	SessionMeta      map[string]any `json:"session_meta,omitempty"`
+	SessionTitle       string         `json:"session_title,omitempty"`
+	TaskTitleCandidate bool           `json:"task_title_candidate,omitempty"`
+	SessionUpdatedAt   string         `json:"session_updated_at,omitempty"`
+	SessionMeta        map[string]any `json:"session_meta,omitempty"`
 
 	// Usage (attached to "complete" event)
 	Usage            *streams.PromptUsage            `json:"usage,omitempty"`
@@ -738,6 +742,7 @@ type ContextWindowEventPayload struct {
 	ContextWindowUsed      int64   `json:"context_window_used"`
 	ContextWindowRemaining int64   `json:"context_window_remaining"`
 	ContextEfficiency      float64 `json:"context_efficiency"`
+	ContextWindowState     string  `json:"context_window_state,omitempty"`
 	// CompactionInferenceDisabled excludes this sample from usage-drop
 	// compaction inference. It is derived from the trusted provider type, not
 	// from the payload's agent_id execution identifier, and is omitted for

@@ -131,7 +131,7 @@ and run with `E2E_SOURCE_COVERAGE=1 E2E_SOURCE_OUTPUT=<dir>`. Omit the runtime
 flag or set it to `0` to compare the same build without collecting observations.
 
 Local reproduction and index interpretation are documented in
-[apps/web/e2e/README.md](apps/web/e2e/README.md#playwright-source-coverage-observations).
+[apps/web/e2e/docs/coverage.md](apps/web/e2e/docs/coverage.md).
 Use `source-index.ts --local <sample>` for untrusted local readback; it reports
 per-project and per-journey loaded/post-load overlap after removing common
 startup, with `null` for zero denominators. Built-in Playwright pages, extra

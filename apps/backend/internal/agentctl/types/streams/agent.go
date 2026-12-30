@@ -50,6 +50,10 @@ const (
 	// EventTypeContextWindow indicates a context window update.
 	EventTypeContextWindow = "context_window"
 
+	ContextWindowStateKnown       = "known"
+	ContextWindowStateUsedUnknown = "used_unknown"
+	ContextWindowStateSizeUnknown = "size_unknown"
+
 	// EventTypeForegroundIdle indicates the provider finished its foreground
 	// model cycle even when the prompt RPC remains open for background work.
 	EventTypeForegroundIdle = "foreground_idle"
@@ -162,6 +166,7 @@ const (
 	SyntheticReasonAsyncTurnIdle               = "async_turn_idle"
 	SyntheticReasonScheduleWakeup              = "schedule_wakeup"
 	SyntheticReasonOpencodeScheduledTurn       = "opencode_scheduled_turn"
+	SyntheticReasonCancelledPromptEnd          = "cancelled_prompt_end"
 	AgentEventDataMaintenanceOnly              = "maintenance_only"
 	AgentEventDataScheduledTurn                = "scheduled_turn"
 	AgentEventDataScheduledTurnUncertain       = "scheduled_turn_uncertain"
@@ -191,6 +196,16 @@ func IsSyntheticAsyncTurnIdle(data any) bool {
 	synthetic, _ := values[AgentEventDataSynthetic].(bool)
 	reason, _ := values[AgentEventDataSyntheticReason].(string)
 	return synthetic && reason == SyntheticReasonAsyncTurnIdle
+}
+
+// IsCancelledPromptEnd reports whether event data marks the turn end of a prompt
+// whose cancelled outcome was already stored.
+func IsCancelledPromptEnd(data any) bool {
+	values, ok := data.(map[string]any)
+	if !ok {
+		return false
+	}
+	return values[AgentEventDataSyntheticReason] == SyntheticReasonCancelledPromptEnd
 }
 
 // IsMaintenanceOnlyCompletion reports whether event data marks a synthetic
@@ -601,6 +616,9 @@ type AgentEvent struct {
 	// PermissionBackground marks a request from a background subagent. It can
 	// arrive with no foreground turn and must not open one.
 	PermissionBackground bool `json:"permission_background,omitempty"`
+	// PermissionParentToolCallID names the subagent call that owns the permission.
+	// It does not affect routing or wakeup holds.
+	PermissionParentToolCallID string `json:"permission_parent_tool_call_id,omitempty"`
 
 	// RequestedModeID is set on a session_mode event only when Kandev asked for
 	// a mode the agent did not end up in, or could not confirm. It is what makes
@@ -655,6 +673,11 @@ type AgentEvent struct {
 
 	// ContextEfficiency is the percentage utilization (0-100).
 	ContextEfficiency float64 `json:"context_efficiency,omitempty"`
+
+	// ContextWindowState carries explicit measurement presence for ACP samples:
+	// known, used_unknown (known capacity, unknown use) or size_unknown
+	// (missing capacity). It is absent for legacy producers.
+	ContextWindowState string `json:"context_window_state,omitempty"`
 
 	// ContextWindowPlugin marks a context reading observed by the OpenCode
 	// integration plugin rather than a native ACP usage report.
@@ -766,6 +789,10 @@ type AgentEvent struct {
 
 	// SessionTitle is the agent-provided human-readable ACP session title.
 	SessionTitle string `json:"session_title,omitempty"`
+
+	// TaskTitleCandidate marks a live SessionTitle from an agent whose titles are
+	// qualified to name the task. It never marks an echo of a local rename.
+	TaskTitleCandidate bool `json:"task_title_candidate,omitempty"`
 
 	// SessionUpdatedAt is the provider-reported ISO 8601 last activity timestamp.
 	SessionUpdatedAt string `json:"session_updated_at,omitempty"`
@@ -1050,11 +1077,14 @@ type PromptUsage struct {
 	// downstream consumers can distinguish false from a legacy missing field.
 	OutputTokensPresent bool `json:"output_tokens_present"`
 
-	CachedReadTokens             int64 `json:"cached_read_tokens,omitempty"`
-	CachedWriteTokens            int64 `json:"cached_write_tokens,omitempty"`
-	ThoughtTokens                int64 `json:"thought_tokens,omitempty"`
-	TotalTokens                  int64 `json:"total_tokens"`
-	ProviderReportedCostSubcents int64 `json:"provider_reported_cost_subcents,omitempty"`
+	CachedReadTokens  int64 `json:"cached_read_tokens,omitempty"`
+	CachedWriteTokens int64 `json:"cached_write_tokens,omitempty"`
+	ThoughtTokens     int64 `json:"thought_tokens,omitempty"`
+	// ReasoningOutputTokens is a non-additive detail for providers that include
+	// reasoning inside OutputTokens. It never adds to totals or prices.
+	ReasoningOutputTokens        *int64 `json:"reasoning_output_tokens,omitempty"`
+	TotalTokens                  int64  `json:"total_tokens"`
+	ProviderReportedCostSubcents int64  `json:"provider_reported_cost_subcents,omitempty"`
 	// ProviderReportedCostPresent distinguishes an explicit provider-reported
 	// zero from a missing cost sample. Providers can legitimately report zero
 	// for BYOK/free turns, and that value must still suppress list-price

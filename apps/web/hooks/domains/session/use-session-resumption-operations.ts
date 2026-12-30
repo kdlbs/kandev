@@ -2,6 +2,7 @@ import {
   launchSession,
   type LaunchActivationSource,
   type LaunchSessionRequest,
+  type LaunchSessionResponse,
 } from "@/lib/services/session-launch-service";
 import {
   buildResumeRequest,
@@ -80,6 +81,7 @@ export type ResumeStateSetter = {
     started_at: string;
     updated_at: string;
     queue_incarnation_id?: string;
+    agent_execution_id?: string;
     resume_projection_id?: string;
     metadata?: Record<string, unknown>;
     session_recovery_blocks?: SessionRecoveryBlockProjection[];
@@ -191,15 +193,7 @@ export function markSessionStarting(
   };
 }
 
-type ResumeResponse = {
-  success: boolean;
-  state?: string;
-  worktree_path?: string;
-  worktree_branch?: string;
-  error?: string;
-  activation_disposition?: "queued" | "suppressed" | "restoring";
-  activation_reason?: string;
-};
+type ResumeResponse = Omit<LaunchSessionResponse, "task_id" | "state"> & { state?: string };
 
 type LaunchAttempt =
   | { ok: true; waiting?: boolean }
@@ -238,6 +232,7 @@ function applyResumeResponse(
         state: resp.state as TaskSessionState,
         started_at: session?.started_at ?? "",
         updated_at: session?.updated_at ?? "",
+        ...(resp.agent_execution_id ? { agent_execution_id: resp.agent_execution_id } : {}),
       });
     }
     if (resp.worktree_path) setters.setWorktreePath(resp.worktree_path);

@@ -157,6 +157,7 @@ it("keeps older Activity pages outside a partial compact timeline that starts wi
     id: "group",
     turn_id: "turn",
     count: 2,
+    tool_count: 2,
     running: false,
     failed: false,
     cancelled: false,

@@ -187,8 +187,10 @@ type Adapter struct {
 	normalizer *Normalizer
 
 	// Subprocess stdin/stdout (set via Connect)
-	stdin  io.Writer
-	stdout io.Reader
+	stdin io.Writer
+	// promptFrames wraps stdin for the current connection.
+	promptFrames *promptFrameWriter
+	stdout       io.Reader
 
 	// ACP SDK connection
 	acpClient *acpclient.Client
@@ -205,8 +207,9 @@ type Adapter struct {
 	nativeRetryFencedSessionID string
 
 	// Agent info (populated after Initialize)
-	agentInfo    *AgentInfo
-	capabilities acp.AgentCapabilities
+	agentInfo      *AgentInfo
+	titleForwarded bool
+	capabilities   acp.AgentCapabilities
 
 	// authStatus is the transient provider authentication snapshot used by the
 	// dedicated operator sign-in instance. It never contains durable state.
@@ -699,6 +702,7 @@ func (t *promptTurnState) cursorRetriableFailureDetails() (bool, string, time.Ti
 
 type asyncTurnFinalizer struct {
 	messageID        string
+	childMessageIDs  map[string]string
 	activeTools      map[string]struct{}
 	launches         map[string]asyncLaunchRetirement
 	timer            *time.Timer
@@ -708,6 +712,7 @@ type asyncTurnFinalizer struct {
 	nativeGeneration uint64
 	nativeBound      bool
 	recheckUsed      bool
+	mainActivity     bool
 }
 
 // asyncLaunchRetirement captures the exact native ownership of an unverified
@@ -854,9 +859,10 @@ func (a *Adapter) Initialize(ctx context.Context) error {
 	if a.agentID == cursorAgentID {
 		sessionClient = cursorSessionClient{Client: a.acpClient, adapter: a}
 	}
+	a.promptFrames = &promptFrameWriter{Writer: a.stdin}
 	a.acpConn = acpclient.NewClientSideConnectionWithLogger(
 		sessionClient,
-		a.stdin,
+		a.promptFrames,
 		a.stdout,
 		slog.Default().With("component", "acp-conn"),
 		connectionOptions...,

@@ -67,7 +67,8 @@ func (s *Service) measureStorage(ctx context.Context, generation uint64) Storage
 	}
 	status.Sources = orderedSources(status.Sources)
 	s.fillReviewCapacity(measureCtx, &status)
-	if s.currentGeneration() == generation {
+	// A caller that left says nothing about the storage, so its result is not shared.
+	if ctx.Err() == nil && s.currentGeneration() == generation {
 		s.storageMu.Lock()
 		s.storageCache = &storageCacheEntry{
 			status: cloneStorageStatus(status), measuredAt: now, generation: generation,

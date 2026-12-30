@@ -113,7 +113,6 @@ vi.mock("@/hooks/domains/session/use-session-actions", () => ({
   }),
   isSessionStoppable: (s: string) =>
     s === "RUNNING" || s === "STARTING" || s === "WAITING_FOR_INPUT",
-  isSessionDeletable: (s: string) => s !== "RUNNING" && s !== "STARTING",
   isSessionResumable: (s: string) => s === "COMPLETED" || s === "FAILED" || s === "CANCELLED",
 }));
 vi.mock("@/components/agent-logo", () => ({
@@ -560,7 +559,7 @@ describe("PreviewSessionTabs session context menu", () => {
     ).toBe("true");
   });
 
-  it("shows Stop (not Resume) and hides Delete for a running session", () => {
+  it("shows Stop (not Resume) and offers Delete for a running session", () => {
     mocks.sessions = [makeSession("session-a", { state: "RUNNING" })];
     render(<PreviewSessionTabs taskId={TASK_ID} sessionId="session-a" />);
 
@@ -568,7 +567,11 @@ describe("PreviewSessionTabs session context menu", () => {
 
     expect(screen.getByRole("menuitem", { name: "Stop" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Resume" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    expect(screen.getByTestId("session-delete-confirm-popover").textContent).toContain(
+      "The agent is still working. It will be stopped first.",
+    );
+    expect(mocks.remove).not.toHaveBeenCalled();
   });
 
   it("opens the inline rename input and commits through the shared rename hook", async () => {

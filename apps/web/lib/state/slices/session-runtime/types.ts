@@ -292,11 +292,15 @@ export type ContextCompactionReporting = {
   revision: number;
 };
 
+export type ContextWindowPresence = "known" | "used_unknown" | "size_unknown";
+
 export type ContextWindowEntry = {
   size: number;
   used: number;
   remaining: number;
   efficiency: number;
+  /** Explicit ACP presence; absent for legacy producers. */
+  state?: ContextWindowPresence;
   compactionCount: number;
   compactionReporting?: ContextCompactionReporting;
   source?: "acp" | "api";

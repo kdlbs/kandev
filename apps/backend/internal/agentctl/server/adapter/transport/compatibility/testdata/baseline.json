@@ -1,0 +1,5715 @@
+{
+ "v1-auggie-legacy-models": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/set_model",
+    "params": {
+     "modelId": "a2",
+     "sessionId": "session-1"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "current_model_id": "a1",
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "a1",
+      "name": "A1"
+     },
+     {
+      "description": "Second",
+      "model_id": "a2",
+      "name": "A2"
+     }
+    ],
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "current_model_id": "a2",
+    "data": {
+     "config_options_display_only": true
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "a1",
+      "name": "A1"
+     },
+     {
+      "description": "Second",
+      "model_id": "a2",
+      "name": "A2"
+     }
+    ],
+    "session_settings_generation": 2,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "model: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-auth-required": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "error": "Authentication required",
+    "prompt_failure_disposition": "retain_runtime",
+    "prompt_generation": 1,
+    "provider_error": {
+     "diagnostic_identity_complete": true,
+     "message": "Authentication required",
+     "occurred_at": "\u003ctime\u003e",
+     "provider_id": "gemini",
+     "rpc_code": -32000,
+     "source": "acp_prompt"
+    },
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "error"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-client-requests": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   },
+   {
+    "result": {
+     "outcome": {
+      "optionId": "yes",
+      "outcome": "selected"
+     }
+    }
+   },
+   {
+    "error": {
+     "code": -32601,
+     "data": {
+      "method": "elicitation/create"
+     },
+     "message": "Method not found"
+    }
+   },
+   {
+    "error": {
+     "code": -32601,
+     "data": {
+      "method": "vendor/unknown"
+     },
+     "message": "Method not found"
+    }
+   },
+   {
+    "error": {
+     "code": -32601,
+     "data": {
+      "method": "_vendor/unknown"
+     },
+     "message": "Method not found"
+    }
+   },
+   {
+    "error": {
+     "code": -32603,
+     "data": {
+      "error": "path \"/outside/file\" resolves outside workspace root \"\u003cworkdir\u003e\""
+     },
+     "message": "Internal error"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "normalized": {
+     "kind": "shell_exec",
+     "shell_exec": {
+      "command": ""
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "run-1",
+    "tool_name": "execute",
+    "tool_status": "pending",
+    "tool_title": "ls",
+    "type": "tool_call"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "normalized": {
+     "kind": "shell_exec",
+     "shell_exec": {
+      "command": ""
+     }
+    },
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "run-1",
+    "tool_status": "complete",
+    "type": "tool_update"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-config-options": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/set_config_option",
+    "params": {
+     "configId": "mode",
+     "sessionId": "session-1",
+     "value": "code"
+    }
+   },
+   {
+    "method": "session/set_config_option",
+    "params": {
+     "configId": "model",
+     "sessionId": "session-1",
+     "value": "m2"
+    }
+   },
+   {
+    "method": "session/set_config_option",
+    "params": {
+     "configId": "effort",
+     "sessionId": "session-1",
+     "value": "high"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "available_modes": [
+     {
+      "id": "ask",
+      "name": "ASK"
+     },
+     {
+      "id": "code",
+      "name": "CODE"
+     }
+    ],
+    "current_mode_id": "ask",
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "config_options": [
+     {
+      "category": "model",
+      "current_value": "m1",
+      "id": "model",
+      "name": "Model",
+      "options": [
+       {
+        "name": "M1",
+        "value": "m1"
+       },
+       {
+        "name": "M2",
+        "value": "m2"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "mode",
+      "current_value": "ask",
+      "id": "mode",
+      "name": "Mode",
+      "options": [
+       {
+        "name": "ASK",
+        "value": "ask"
+       },
+       {
+        "name": "CODE",
+        "value": "code"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "thought_level",
+      "current_value": "low",
+      "id": "effort",
+      "name": "Effort",
+      "options": [
+       {
+        "name": "LOW",
+        "value": "low"
+       },
+       {
+        "name": "HIGH",
+        "value": "high"
+       }
+      ],
+      "type": "select"
+     }
+    ],
+    "current_model_id": "m1",
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "m1",
+      "name": "M1"
+     },
+     {
+      "model_id": "m2",
+      "name": "M2"
+     }
+    ],
+    "session_settings_generation": 2,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models",
+    "verified_config_option_ids": [
+     "model",
+     "mode",
+     "effort"
+    ]
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "config_options": [
+     {
+      "category": "model",
+      "current_value": "m2",
+      "id": "model",
+      "name": "Model",
+      "options": [
+       {
+        "name": "M1",
+        "value": "m1"
+       },
+       {
+        "name": "M2",
+        "value": "m2"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "mode",
+      "current_value": "code",
+      "id": "mode",
+      "name": "Mode",
+      "options": [
+       {
+        "name": "ASK",
+        "value": "ask"
+       },
+       {
+        "name": "CODE",
+        "value": "code"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "thought_level",
+      "current_value": "low",
+      "id": "effort",
+      "name": "Effort",
+      "options": [
+       {
+        "name": "LOW",
+        "value": "low"
+       },
+       {
+        "name": "HIGH",
+        "value": "high"
+       }
+      ],
+      "type": "select"
+     }
+    ],
+    "current_model_id": "m2",
+    "data": {
+     "config_options_config_id": "mode",
+     "config_options_source": "provider_response"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "m1",
+      "name": "M1"
+     },
+     {
+      "model_id": "m2",
+      "name": "M2"
+     }
+    ],
+    "session_settings_generation": 3,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models",
+    "verified_config_option_ids": [
+     "model",
+     "mode",
+     "effort"
+    ]
+   },
+   {
+    "available_modes": [
+     {
+      "id": "ask",
+      "name": "ASK"
+     },
+     {
+      "id": "code",
+      "name": "CODE"
+     }
+    ],
+    "current_mode_id": "code",
+    "session_id": "session-1",
+    "session_settings_generation": 4,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "available_modes": [
+     {
+      "id": "ask",
+      "name": "ASK"
+     },
+     {
+      "id": "code",
+      "name": "CODE"
+     }
+    ],
+    "current_mode_id": "code",
+    "session_id": "session-1",
+    "session_settings_generation": 5,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "config_options": [
+     {
+      "category": "model",
+      "current_value": "m2",
+      "id": "model",
+      "name": "Model",
+      "options": [
+       {
+        "name": "M1",
+        "value": "m1"
+       },
+       {
+        "name": "M2",
+        "value": "m2"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "mode",
+      "current_value": "code",
+      "id": "mode",
+      "name": "Mode",
+      "options": [
+       {
+        "name": "ASK",
+        "value": "ask"
+       },
+       {
+        "name": "CODE",
+        "value": "code"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "thought_level",
+      "current_value": "low",
+      "id": "effort",
+      "name": "Effort",
+      "options": [
+       {
+        "name": "LOW",
+        "value": "low"
+       },
+       {
+        "name": "HIGH",
+        "value": "high"
+       }
+      ],
+      "type": "select"
+     }
+    ],
+    "current_model_id": "m2",
+    "data": {
+     "config_options_config_id": "model",
+     "config_options_source": "provider_response"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "m1",
+      "name": "M1"
+     },
+     {
+      "model_id": "m2",
+      "name": "M2"
+     }
+    ],
+    "session_settings_generation": 5,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models",
+    "verified_config_option_ids": [
+     "model",
+     "mode",
+     "effort"
+    ]
+   },
+   {
+    "available_modes": [
+     {
+      "id": "ask",
+      "name": "ASK"
+     },
+     {
+      "id": "code",
+      "name": "CODE"
+     }
+    ],
+    "current_mode_id": "code",
+    "session_id": "session-1",
+    "session_settings_generation": 6,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "config_options": [
+     {
+      "category": "model",
+      "current_value": "m2",
+      "id": "model",
+      "name": "Model",
+      "options": [
+       {
+        "name": "M1",
+        "value": "m1"
+       },
+       {
+        "name": "M2",
+        "value": "m2"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "mode",
+      "current_value": "code",
+      "id": "mode",
+      "name": "Mode",
+      "options": [
+       {
+        "name": "ASK",
+        "value": "ask"
+       },
+       {
+        "name": "CODE",
+        "value": "code"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "thought_level",
+      "current_value": "low",
+      "id": "effort",
+      "name": "Effort",
+      "options": [
+       {
+        "name": "LOW",
+        "value": "low"
+       },
+       {
+        "name": "HIGH",
+        "value": "high"
+       }
+      ],
+      "type": "select"
+     }
+    ],
+    "current_model_id": "m2",
+    "data": {
+     "config_options_config_id": "effort",
+     "config_options_source": "provider_response"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "m1",
+      "name": "M1"
+     },
+     {
+      "model_id": "m2",
+      "name": "M2"
+     }
+    ],
+    "session_settings_generation": 6,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models",
+    "verified_config_option_ids": [
+     "model",
+     "mode",
+     "effort"
+    ]
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "config_options": [
+     {
+      "category": "model",
+      "current_value": "m2",
+      "id": "model",
+      "name": "Model",
+      "options": [
+       {
+        "name": "M1",
+        "value": "m1"
+       },
+       {
+        "name": "M2",
+        "value": "m2"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "thought_level",
+      "current_value": "high",
+      "id": "effort",
+      "name": "Effort",
+      "options": [
+       {
+        "name": "LOW",
+        "value": "low"
+       },
+       {
+        "name": "HIGH",
+        "value": "high"
+       }
+      ],
+      "type": "select"
+     }
+    ],
+    "current_model_id": "m2",
+    "data": {
+     "config_options_complete": true,
+     "config_options_source": "provider_update"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "m1",
+      "name": "M1"
+     },
+     {
+      "model_id": "m2",
+      "name": "M2"
+     }
+    ],
+    "session_settings_generation": 7,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "mode: ok",
+   "model: ok",
+   "option effort: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-cursor-task": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "parameterizedModelPicker": true,
+       "subagents": {},
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   },
+   {
+    "result": {}
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "normalized": {
+     "kind": "subagent_task",
+     "subagent_task": {
+      "description": "",
+      "prompt": "",
+      "subagent_type": ""
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "tool-1",
+    "tool_name": "other",
+    "tool_status": "in_progress",
+    "tool_title": "Task",
+    "type": "tool_call"
+   },
+   {
+    "normalized": {
+     "kind": "subagent_task",
+     "subagent_task": {
+      "description": "Summary",
+      "model": "fast",
+      "prompt": "Summarize",
+      "subagent_type": ""
+     }
+    },
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "tool-1",
+    "tool_status": "in_progress",
+    "type": "tool_update"
+   },
+   {
+    "normalized": {
+     "kind": "subagent_task",
+     "subagent_task": {
+      "description": "Summary",
+      "model": "fast",
+      "prompt": "Summarize",
+      "subagent_type": ""
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "tool-1",
+    "tool_status": "complete",
+    "type": "tool_update"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-load-replay": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/load",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": [],
+     "sessionId": "session-1"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "context_efficiency": 12,
+    "context_window_remaining": 88,
+    "context_window_size": 100,
+    "context_window_used": 12,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "context_window"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "resumed"
+    },
+    "session_id": "session-1",
+    "session_status": "resumed",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "load: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-messages": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "role": "user",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Explain the fixture.",
+    "type": "message_chunk"
+   },
+   {
+    "prompt_generation": 1,
+    "reasoning_text": "Thinking.",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "reasoning"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "First ",
+    "type": "message_chunk"
+   },
+   {
+    "prompt_generation": 1,
+    "protocol_message_id": "m-1",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "second.",
+    "type": "message_chunk"
+   },
+   {
+    "content_blocks": [
+     {
+      "data": "aGk=",
+      "mime_type": "image/png",
+      "type": "image"
+     }
+    ],
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "message_chunk"
+   },
+   {
+    "content_blocks": [
+     {
+      "data": "aGk=",
+      "mime_type": "audio/wav",
+      "type": "audio"
+     }
+    ],
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "message_chunk"
+   },
+   {
+    "content_blocks": [
+     {
+      "name": "notes.md",
+      "type": "resource_link",
+      "uri": "file:///notes.md"
+     }
+    ],
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "message_chunk"
+   },
+   {
+    "content_blocks": [
+     {
+      "mime_type": "text/markdown",
+      "text": "Notes",
+      "type": "resource",
+      "uri": "file:///notes.md"
+     }
+    ],
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-nested-session": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "jetbrains": {
+        "air": {
+         "capabilities": [],
+         "version": 1
+        }
+       },
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "normalized": {
+     "generic": {
+      "input": {
+       "kind": "think",
+       "raw_input": {
+        "description": "Inspect",
+        "prompt": "Find it",
+        "subagent_type": "Explore"
+       }
+      },
+      "name": "Task"
+     },
+     "kind": "generic"
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "task-1",
+    "tool_name": "Task",
+    "tool_status": "in_progress",
+    "tool_title": "Inspect files",
+    "type": "tool_call"
+   },
+   {
+    "normalized": {
+     "kind": "read_file",
+     "read_file": {
+      "file_path": ""
+     }
+    },
+    "parent_tool_call_id": "task-1",
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "child-1",
+    "tool_name": "Read",
+    "tool_status": "completed",
+    "tool_title": "Read",
+    "type": "tool_call"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-2",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Child text.",
+    "type": "message_chunk"
+   },
+   {
+    "normalized": {
+     "generic": {
+      "input": {
+       "kind": "think",
+       "raw_input": {
+        "description": "Inspect",
+        "prompt": "Find it",
+        "subagent_type": "Explore"
+       }
+      },
+      "name": "Task"
+     },
+     "kind": "generic"
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_contents": [
+     {
+      "content": {
+       "text": "Found it",
+       "type": "text"
+      },
+      "type": "content"
+     }
+    ],
+    "tool_call_id": "task-1",
+    "tool_status": "complete",
+    "type": "tool_update"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "normalized": {
+     "kind": "read_file",
+     "read_file": {
+      "file_path": ""
+     }
+    },
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "child-1",
+    "tool_status": "complete",
+    "type": "tool_update"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-plans": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "plan_entries": [
+     {
+      "description": "Read",
+      "priority": "high",
+      "status": "completed"
+     },
+     {
+      "description": "Write",
+      "priority": "low",
+      "status": "pending"
+     }
+    ],
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "plan"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-prompt-error": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "error": "Fixture failure",
+    "prompt_failure_disposition": "retain_runtime",
+    "prompt_generation": 1,
+    "provider_error": {
+     "diagnostic_identity_complete": true,
+     "message": "Fixture failure",
+     "occurred_at": "\u003ctime\u003e",
+     "provider_id": "gemini",
+     "rpc_code": -32603,
+     "source": "acp_prompt"
+    },
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "error"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-session-state": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/set_mode",
+    "params": {
+     "modeId": "code",
+     "sessionId": "session-1"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "available_modes": [
+     {
+      "id": "ask",
+      "name": "Ask"
+     },
+     {
+      "description": "Write code",
+      "id": "code",
+      "name": "Code"
+     }
+    ],
+    "current_mode_id": "ask",
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "available_modes": [
+     {
+      "id": "ask",
+      "name": "Ask"
+     },
+     {
+      "description": "Write code",
+      "id": "code",
+      "name": "Code"
+     }
+    ],
+    "requested_mode_id": "code",
+    "session_id": "session-1",
+    "session_settings_generation": 2,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "available_commands": [
+     {
+      "description": "Review changes",
+      "input_hint": "path",
+      "name": "review"
+     }
+    ],
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "available_commands"
+   },
+   {
+    "current_mode_id": "ask",
+    "session_id": "session-1",
+    "session_settings_generation": 3,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "session_id": "session-1",
+    "session_meta": {
+     "vendor": {
+      "a": 1
+     }
+    },
+    "session_title": "Fixture title",
+    "session_updated_at": "2026-01-02T03:04:05Z",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_info"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_info"
+   },
+   {
+    "context_efficiency": 20,
+    "context_window_remaining": 80,
+    "context_window_size": 100,
+    "context_window_used": 20,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "context_window"
+   },
+   {
+    "context_window_remaining": 100,
+    "context_window_size": 100,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "context_window"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete",
+    "usage": {
+     "correlation_id": "acp-555bcbbf3cff2d9c",
+     "cost_currency": "USD",
+     "counter_epoch": "epoch-fixture",
+     "counter_key": "gemini:acct:account-fixture:acp:session-1:epoch:epoch-fixture:usd_cost:USD",
+     "counter_mode": "cumulative",
+     "counter_start_mode": "fresh",
+     "estimated": true,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "output_tokens_present": false,
+     "provider_reported_cost_cumulative_present": true,
+     "provider_reported_cost_cumulative_subcents": 1500,
+     "provider_reported_cost_present": true,
+     "provider_reported_cost_subcents": 1500,
+     "total_tokens": 0,
+     "usage_lifecycle": "live",
+     "usage_transport": "acp"
+    }
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "mode: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-stop-cancelled": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "cancelled"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "excluded",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-stop-max-tokens": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "max_tokens"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "excluded",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-stop-max-turn-requests": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "max_turn_requests"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "excluded",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-stop-refusal": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "refusal"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "excluded",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-tools": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "normalized": {
+     "kind": "read_file",
+     "read_file": {
+      "file_path": "/repo/notes.md"
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "read-1",
+    "tool_name": "read",
+    "tool_status": "pending",
+    "tool_title": "Read notes",
+    "type": "tool_call"
+   },
+   {
+    "normalized": {
+     "kind": "read_file",
+     "read_file": {
+      "file_path": "/repo/notes.md"
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_contents": [
+     {
+      "content": {
+       "text": "Notes",
+       "type": "text"
+      },
+      "type": "content"
+     }
+    ],
+    "tool_call_id": "read-1",
+    "tool_status": "complete",
+    "type": "tool_update"
+   },
+   {
+    "normalized": {
+     "kind": "modify_file",
+     "modify_file": {
+      "file_path": "/repo/notes.md",
+      "mutations": [
+       {
+        "diff": "diff --git a//repo/notes.md b//repo/notes.md\nindex 0000000..0000000 100644\n--- a//repo/notes.md\n+++ b//repo/notes.md\n@@ -1,1 +1,1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n",
+        "type": "patch"
+       }
+      ]
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_contents": [
+     {
+      "new_text": "b",
+      "old_text": "a",
+      "path": "/repo/notes.md",
+      "type": "diff"
+     }
+    ],
+    "tool_call_id": "edit-1",
+    "tool_name": "edit",
+    "tool_status": "in_progress",
+    "tool_title": "Edit notes",
+    "type": "tool_call"
+   },
+   {
+    "normalized": {
+     "kind": "modify_file",
+     "modify_file": {
+      "file_path": "/repo/notes.md",
+      "mutations": [
+       {
+        "diff": "diff --git a//repo/notes.md b//repo/notes.md\nindex 0000000..0000000 100644\n--- a//repo/notes.md\n+++ b//repo/notes.md\n@@ -1,1 +1,1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n",
+        "type": "patch"
+       }
+      ]
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "edit-1",
+    "tool_status": "complete",
+    "type": "tool_update"
+   },
+   {
+    "normalized": {
+     "kind": "shell_exec",
+     "shell_exec": {
+      "command": "ls"
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "run-1",
+    "tool_name": "execute",
+    "tool_status": "in_progress",
+    "tool_title": "ls",
+    "type": "tool_call"
+   },
+   {
+    "normalized": {
+     "kind": "shell_exec",
+     "shell_exec": {
+      "command": "ls",
+      "output": {
+       "stderr": "missing"
+      }
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "run-1",
+    "tool_status": "error",
+    "type": "tool_update"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "unknown-1",
+    "tool_status": "complete",
+    "type": "tool_update"
+   },
+   {
+    "normalized": {
+     "generic": {
+      "input": {
+       "kind": "new_kind"
+      },
+      "name": "new_kind"
+     },
+     "kind": "generic"
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "odd-1",
+    "tool_name": "new_kind",
+    "tool_status": "new_status",
+    "tool_title": "Odd",
+    "type": "tool_call"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "normalized": {
+     "generic": {
+      "input": {
+       "kind": "new_kind"
+      },
+      "name": "new_kind"
+     },
+     "kind": "generic"
+    },
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "odd-1",
+    "tool_status": "complete",
+    "type": "tool_update"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-unknown-updates": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "message_chunk"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-usage-antigravity": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "zed",
+      "version": "0.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete",
+    "usage": {
+     "input_tokens": 500,
+     "output_tokens": 50,
+     "output_tokens_present": true,
+     "thought_tokens": 20,
+     "total_tokens": 550
+    }
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-usage-grok": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete",
+    "usage": {
+     "cached_read_tokens": 100,
+     "input_tokens": 500,
+     "output_tokens": 50,
+     "output_tokens_present": true,
+     "thought_tokens": 30,
+     "total_tokens": 550
+    }
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-usage-opencode": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "opencode/child-session-updates": true,
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "context_efficiency": 73.1,
+    "context_window_remaining": 269,
+    "context_window_size": 1000,
+    "context_window_used": 731,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "context_window"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete",
+    "usage": {
+     "cached_read_tokens": 100,
+     "correlation_id": "acp-555bcbbf3cff2d9c",
+     "cost_currency": "USD",
+     "counter_epoch": "epoch-fixture",
+     "counter_key": "opencode-acp:acct:account-fixture:acp:session-1:epoch:epoch-fixture:usd_cost:USD",
+     "counter_mode": "cumulative",
+     "counter_start_mode": "fresh",
+     "input_tokens": 600,
+     "output_tokens": 20,
+     "output_tokens_present": true,
+     "provider_reported_cost_cumulative_present": true,
+     "provider_reported_cost_present": true,
+     "thought_tokens": 11,
+     "total_tokens": 731,
+     "usage_lifecycle": "live",
+     "usage_transport": "acp"
+    }
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-usage-quota": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete",
+    "usage": {
+     "input_tokens": 70,
+     "output_tokens": 5,
+     "output_tokens_present": true,
+     "total_tokens": 75
+    }
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v1-usage-typed": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "clientCapabilities": {
+      "_meta": {
+       "terminal_output": true
+      },
+      "auth": {},
+      "fs": {},
+      "session": {
+       "compaction": {}
+      }
+     },
+     "clientInfo": {
+      "name": "kandev-agentctl",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 1
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e",
+     "mcpServers": []
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "auth_methods": [
+     {
+      "description": "Use the fixture login",
+      "id": "login",
+      "name": "Log in"
+     }
+    ],
+    "native_prompt_suggestions_supported": false,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "data": {
+     "init": true,
+     "session_status": "new"
+    },
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete",
+    "usage": {
+     "input_tokens": 40,
+     "output_tokens": 8,
+     "output_tokens_present": true,
+     "total_tokens": 48
+    }
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v2-children-and-compaction": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "info": {
+      "name": "kandev",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 2
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "idempotencyKey": "submission-fixture",
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "subagent_task",
+     "subagent_task": {
+      "description": "Child",
+      "prompt": "Inspect",
+      "subagent_type": ""
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "\"session-1\":subagent:child-1",
+    "tool_name": "Task",
+    "tool_status": "running",
+    "tool_title": "Child",
+    "type": "tool_call"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "parent_tool_call_id": "\"session-1\":subagent:child-1",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"child-1\":c-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Child text.",
+    "type": "message_chunk"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "subagent_task",
+     "subagent_task": {
+      "description": "Child",
+      "prompt": "Inspect",
+      "subagent_type": ""
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "\"session-1\":subagent:child-1",
+    "tool_name": "Task",
+    "tool_status": "completed",
+    "tool_title": "Child",
+    "type": "tool_update"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "context_compaction": {
+      "compaction_id": "k-1",
+      "status": "in_progress"
+     },
+     "kind": "context_compaction"
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "compaction:session-1:k-1",
+    "tool_name": "context_compaction",
+    "tool_status": "in_progress",
+    "tool_title": "Context compaction",
+    "type": "tool_call"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "context_compaction": {
+      "compaction_id": "k-1",
+      "status": "in_progress",
+      "summary": "Summary"
+     },
+     "kind": "context_compaction"
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "compaction:session-1:k-1",
+    "tool_name": "context_compaction",
+    "tool_status": "in_progress",
+    "tool_title": "Context compaction",
+    "type": "tool_update"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "context_compaction": {
+      "compaction_id": "k-1",
+      "status": "completed",
+      "summary": "Summary"
+     },
+     "kind": "context_compaction"
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "compaction:session-1:k-1",
+    "tool_name": "context_compaction",
+    "tool_status": "complete",
+    "tool_title": "Context compaction",
+    "type": "tool_update"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "delivery_submission_id": "submission-fixture",
+    "operation_id": "user-1",
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v2-client-requests": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "info": {
+      "name": "kandev",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 2
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "idempotencyKey": "submission-fixture",
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   },
+   {
+    "result": {
+     "outcome": {
+      "optionId": "yes",
+      "outcome": "selected"
+     }
+    }
+   },
+   {
+    "error": {
+     "code": -32601,
+     "data": {
+      "method": "_vendor/unknown"
+     },
+     "message": "Method not found"
+    }
+   }
+  ],
+  "events": [
+   {
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "shell_exec",
+     "shell_exec": {
+      "command": ""
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "\"session-1\":run-1",
+    "tool_name": "execute",
+    "tool_status": "started",
+    "tool_title": "ls",
+    "type": "tool_call"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "delivery_submission_id": "submission-fixture",
+    "operation_id": "user-1",
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v2-config-options": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "info": {
+      "name": "kandev",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 2
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e"
+    }
+   },
+   {
+    "method": "session/set_config_option",
+    "params": {
+     "configId": "mode",
+     "sessionId": "session-1",
+     "type": "id",
+     "value": "code"
+    }
+   },
+   {
+    "method": "session/set_config_option",
+    "params": {
+     "configId": "model",
+     "sessionId": "session-1",
+     "type": "id",
+     "value": "m2"
+    }
+   },
+   {
+    "method": "session/set_config_option",
+    "params": {
+     "configId": "fast",
+     "sessionId": "session-1",
+     "type": "boolean",
+     "value": true
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "idempotencyKey": "submission-fixture",
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "config_options": [
+     {
+      "category": "model",
+      "current_value": "m1",
+      "id": "model",
+      "name": "Model",
+      "options": [
+       {
+        "name": "M1",
+        "value": "m1"
+       },
+       {
+        "name": "M2",
+        "value": "m2"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "mode",
+      "current_value": "ask",
+      "id": "mode",
+      "name": "Mode",
+      "options": [
+       {
+        "name": "ASK",
+        "value": "ask"
+       },
+       {
+        "name": "CODE",
+        "value": "code"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "thought_level",
+      "current_value": "low",
+      "id": "effort",
+      "name": "Effort",
+      "options": [
+       {
+        "name": "LOW",
+        "value": "low"
+       },
+       {
+        "name": "HIGH",
+        "value": "high"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "current_value": "false",
+      "id": "fast",
+      "name": "Fast",
+      "type": "boolean"
+     }
+    ],
+    "current_model_id": "m1",
+    "data": {
+     "config_options_complete": true,
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "m1",
+      "name": "M1"
+     },
+     {
+      "model_id": "m2",
+      "name": "M2"
+     }
+    ],
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "available_modes": [
+     {
+      "id": "ask",
+      "name": "ASK"
+     },
+     {
+      "id": "code",
+      "name": "CODE"
+     }
+    ],
+    "current_mode_id": "ask",
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "config_options": [
+     {
+      "category": "model",
+      "current_value": "m2",
+      "id": "model",
+      "name": "Model",
+      "options": [
+       {
+        "name": "M1",
+        "value": "m1"
+       },
+       {
+        "name": "M2",
+        "value": "m2"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "mode",
+      "current_value": "code",
+      "id": "mode",
+      "name": "Mode",
+      "options": [
+       {
+        "name": "ASK",
+        "value": "ask"
+       },
+       {
+        "name": "CODE",
+        "value": "code"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "thought_level",
+      "current_value": "low",
+      "id": "effort",
+      "name": "Effort",
+      "options": [
+       {
+        "name": "LOW",
+        "value": "low"
+       },
+       {
+        "name": "HIGH",
+        "value": "high"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "current_value": "false",
+      "id": "fast",
+      "name": "Fast",
+      "type": "boolean"
+     }
+    ],
+    "current_model_id": "m2",
+    "data": {
+     "config_options_complete": true,
+     "config_options_config_id": "mode",
+     "config_options_source": "provider_response"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "m1",
+      "name": "M1"
+     },
+     {
+      "model_id": "m2",
+      "name": "M2"
+     }
+    ],
+    "session_settings_generation": 2,
+    "session_settings_policy": "strict",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "available_modes": [
+     {
+      "id": "ask",
+      "name": "ASK"
+     },
+     {
+      "id": "code",
+      "name": "CODE"
+     }
+    ],
+    "current_mode_id": "code",
+    "session_id": "session-1",
+    "session_settings_generation": 2,
+    "session_settings_policy": "strict",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "config_options": [
+     {
+      "category": "model",
+      "current_value": "m2",
+      "id": "model",
+      "name": "Model",
+      "options": [
+       {
+        "name": "M1",
+        "value": "m1"
+       },
+       {
+        "name": "M2",
+        "value": "m2"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "mode",
+      "current_value": "code",
+      "id": "mode",
+      "name": "Mode",
+      "options": [
+       {
+        "name": "ASK",
+        "value": "ask"
+       },
+       {
+        "name": "CODE",
+        "value": "code"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "thought_level",
+      "current_value": "low",
+      "id": "effort",
+      "name": "Effort",
+      "options": [
+       {
+        "name": "LOW",
+        "value": "low"
+       },
+       {
+        "name": "HIGH",
+        "value": "high"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "current_value": "false",
+      "id": "fast",
+      "name": "Fast",
+      "type": "boolean"
+     }
+    ],
+    "current_model_id": "m2",
+    "data": {
+     "config_options_complete": true,
+     "config_options_config_id": "model",
+     "config_options_source": "provider_response"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "m1",
+      "name": "M1"
+     },
+     {
+      "model_id": "m2",
+      "name": "M2"
+     }
+    ],
+    "session_settings_generation": 3,
+    "session_settings_policy": "strict",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "available_modes": [
+     {
+      "id": "ask",
+      "name": "ASK"
+     },
+     {
+      "id": "code",
+      "name": "CODE"
+     }
+    ],
+    "current_mode_id": "code",
+    "session_id": "session-1",
+    "session_settings_generation": 3,
+    "session_settings_policy": "strict",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "config_options": [
+     {
+      "category": "model",
+      "current_value": "m2",
+      "id": "model",
+      "name": "Model",
+      "options": [
+       {
+        "name": "M1",
+        "value": "m1"
+       },
+       {
+        "name": "M2",
+        "value": "m2"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "mode",
+      "current_value": "code",
+      "id": "mode",
+      "name": "Mode",
+      "options": [
+       {
+        "name": "ASK",
+        "value": "ask"
+       },
+       {
+        "name": "CODE",
+        "value": "code"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "category": "thought_level",
+      "current_value": "low",
+      "id": "effort",
+      "name": "Effort",
+      "options": [
+       {
+        "name": "LOW",
+        "value": "low"
+       },
+       {
+        "name": "HIGH",
+        "value": "high"
+       }
+      ],
+      "type": "select"
+     },
+     {
+      "current_value": "false",
+      "id": "fast",
+      "name": "Fast",
+      "type": "boolean"
+     }
+    ],
+    "current_model_id": "m2",
+    "data": {
+     "config_options_complete": true,
+     "config_options_config_id": "fast",
+     "config_options_source": "provider_response"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "m1",
+      "name": "M1"
+     },
+     {
+      "model_id": "m2",
+      "name": "M2"
+     }
+    ],
+    "session_settings_generation": 4,
+    "session_settings_policy": "strict",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "available_modes": [
+     {
+      "id": "ask",
+      "name": "ASK"
+     },
+     {
+      "id": "code",
+      "name": "CODE"
+     }
+    ],
+    "current_mode_id": "code",
+    "session_id": "session-1",
+    "session_settings_generation": 4,
+    "session_settings_policy": "strict",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_mode"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "config_options": [
+     {
+      "category": "model",
+      "current_value": "m1",
+      "id": "model",
+      "name": "Model",
+      "options": [
+       {
+        "name": "M1",
+        "value": "m1"
+       },
+       {
+        "name": "M2",
+        "value": "m2"
+       }
+      ],
+      "type": "select"
+     }
+    ],
+    "current_model_id": "m1",
+    "data": {
+     "config_options_complete": true,
+     "config_options_source": "provider_update"
+    },
+    "session_id": "session-1",
+    "session_models": [
+     {
+      "model_id": "m1",
+      "name": "M1"
+     },
+     {
+      "model_id": "m2",
+      "name": "M2"
+     }
+    ],
+    "session_settings_generation": 5,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "delivery_submission_id": "submission-fixture",
+    "operation_id": "user-1",
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "mode: ok",
+   "model: ok",
+   "option fast: ok",
+   "prompt: ok"
+  ]
+ },
+ "v2-messages": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "info": {
+      "name": "kandev",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 2
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "idempotencyKey": "submission-fixture",
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":t-1",
+    "reasoning_text": "Thinking.",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "reasoning"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":t-1",
+    "reasoning_text": " Done.",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "reasoning"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": " More.",
+    "type": "message_chunk"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "replace_message_content": true,
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Replaced.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "delivery_submission_id": "submission-fixture",
+    "operation_id": "user-1",
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v2-provider-error": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "info": {
+      "name": "kandev",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 2
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "idempotencyKey": "submission-fixture",
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "error"
+    },
+    "delivery_submission_id": "submission-fixture",
+    "error": "ACP v2 agent reported a foreground error",
+    "operation_id": "user-1",
+    "prompt_failure_disposition": "retain_runtime",
+    "prompt_generation": 1,
+    "provider_error": {
+     "diagnostic_identity_complete": true,
+     "message": "Fixture failure",
+     "occurred_at": "\u003ctime\u003e",
+     "provider_id": "gemini",
+     "rpc_code": 10,
+     "source": "acp_prompt"
+    },
+    "reply_disposition": "excluded",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "error"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ACP v2 agent reported a foreground error"
+  ]
+ },
+ "v2-session-state": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "info": {
+      "name": "kandev",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 2
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "idempotencyKey": "submission-fixture",
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "context_efficiency": 20,
+    "context_window_remaining": 80,
+    "context_window_size": 100,
+    "context_window_used": 20,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "context_window"
+   },
+   {
+    "context_efficiency": 30,
+    "context_window_remaining": 70,
+    "context_window_size": 100,
+    "context_window_used": 30,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "context_window"
+   },
+   {
+    "plan_entries": [
+     {
+      "description": "Check",
+      "priority": "medium",
+      "status": "in_progress"
+     }
+    ],
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "plan"
+   },
+   {
+    "plan_content": "# Plan",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "agent_plan"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "delivery_submission_id": "submission-fixture",
+    "operation_id": "user-1",
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v2-stop-cancelled": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "info": {
+      "name": "kandev",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 2
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "idempotencyKey": "submission-fixture",
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "cancelled"
+    },
+    "delivery_submission_id": "submission-fixture",
+    "operation_id": "user-1",
+    "prompt_generation": 1,
+    "reply_disposition": "excluded",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v2-stop-max-tokens": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "info": {
+      "name": "kandev",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 2
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "idempotencyKey": "submission-fixture",
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "max_tokens"
+    },
+    "delivery_submission_id": "submission-fixture",
+    "operation_id": "user-1",
+    "prompt_generation": 1,
+    "reply_disposition": "excluded",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v2-stop-refusal": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "info": {
+      "name": "kandev",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 2
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "idempotencyKey": "submission-fixture",
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "refusal"
+    },
+    "delivery_submission_id": "submission-fixture",
+    "operation_id": "user-1",
+    "prompt_generation": 1,
+    "reply_disposition": "excluded",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ },
+ "v2-tools": {
+  "outbound": [
+   {
+    "method": "initialize",
+    "params": {
+     "info": {
+      "name": "kandev",
+      "version": "1.0.0"
+     },
+     "protocolVersion": 2
+    }
+   },
+   {
+    "method": "session/new",
+    "params": {
+     "cwd": "\u003cworkdir\u003e"
+    }
+   },
+   {
+    "method": "session/prompt",
+    "params": {
+     "idempotencyKey": "submission-fixture",
+     "prompt": [
+      {
+       "text": "Explain the fixture.",
+       "type": "text"
+      }
+     ],
+     "sessionId": "session-1"
+    }
+   }
+  ],
+  "events": [
+   {
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": true,
+    "supports_prompt_queueing": false,
+    "type": "agent_capabilities"
+   },
+   {
+    "session_id": "session-1",
+    "session_status": "new",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_status"
+   },
+   {
+    "data": {
+     "config_options_source": "session_setup"
+    },
+    "session_id": "session-1",
+    "session_settings_generation": 1,
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "session_models"
+   },
+   {
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "turn_started"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "read_file",
+     "read_file": {
+      "file_path": "/repo/notes.md"
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "\"session-1\":read-1",
+    "tool_name": "read",
+    "tool_status": "running",
+    "tool_title": "Read notes",
+    "type": "tool_call"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "read_file",
+     "read_file": {
+      "file_path": "/repo/notes.md"
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_contents": [
+     {
+      "content": {
+       "text": "Notes",
+       "type": "text"
+      },
+      "type": "content"
+     }
+    ],
+    "tool_call_id": "\"session-1\":read-1",
+    "tool_name": "read",
+    "tool_status": "running",
+    "tool_title": "Read notes",
+    "type": "tool_update"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "read_file",
+     "read_file": {
+      "file_path": "/repo/notes.md"
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_contents": [
+     {
+      "content": {
+       "text": "Notes",
+       "type": "text"
+      },
+      "type": "content"
+     }
+    ],
+    "tool_call_id": "\"session-1\":read-1",
+    "tool_name": "read",
+    "tool_status": "completed",
+    "tool_title": "Read notes",
+    "type": "tool_update"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "shell_exec",
+     "shell_exec": {
+      "command": ""
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "\"session-1\":run-1",
+    "tool_name": "execute",
+    "tool_status": "running",
+    "tool_title": "ls",
+    "type": "tool_call"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "shell_exec",
+     "shell_exec": {
+      "command": "ls",
+      "output": {}
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "\"session-1\":terminal:term-1",
+    "tool_name": "terminal",
+    "tool_status": "running",
+    "tool_title": "ls",
+    "type": "tool_call"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "shell_exec",
+     "shell_exec": {
+      "command": "ls",
+      "output": {
+       "stdout": "notes"
+      }
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "\"session-1\":terminal:term-1",
+    "tool_name": "terminal",
+    "tool_status": "running",
+    "tool_title": "ls",
+    "type": "tool_update"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "shell_exec",
+     "shell_exec": {
+      "command": "ls",
+      "output": {
+       "exit_code": 0,
+       "stdout": "notes"
+      }
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "\"session-1\":terminal:term-1",
+    "tool_name": "terminal",
+    "tool_status": "completed",
+    "tool_title": "ls",
+    "type": "tool_update"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "normalized": {
+     "kind": "shell_exec",
+     "shell_exec": {
+      "command": ""
+     }
+    },
+    "prompt_generation": 1,
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "tool_call_id": "\"session-1\":run-1",
+    "tool_name": "execute",
+    "tool_status": "completed",
+    "tool_title": "ls",
+    "type": "tool_update"
+   },
+   {
+    "delivery_submission_id": "submission-fixture",
+    "prompt_generation": 1,
+    "protocol_message_id": "\"session-1\":a-1",
+    "role": "assistant",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "text": "Answer.",
+    "type": "message_chunk"
+   },
+   {
+    "data": {
+     "stop_reason": "end_turn"
+    },
+    "delivery_submission_id": "submission-fixture",
+    "operation_id": "user-1",
+    "prompt_generation": 1,
+    "reply_disposition": "completed",
+    "session_id": "session-1",
+    "supports_audio": false,
+    "supports_embedded_context": false,
+    "supports_image": false,
+    "supports_prompt_queueing": false,
+    "type": "complete"
+   }
+  ],
+  "results": [
+   "initialize: ok",
+   "new: ok",
+   "prompt: ok"
+  ]
+ }
+}

@@ -82,7 +82,6 @@ vi.mock("@/hooks/domains/session/use-session-actions", () => ({
   },
   isSessionStoppable: (state: string) =>
     ["RUNNING", "STARTING", "WAITING_FOR_INPUT"].includes(state),
-  isSessionDeletable: () => true,
   isSessionResumable: () => false,
 }));
 

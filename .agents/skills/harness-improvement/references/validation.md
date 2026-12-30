@@ -4,7 +4,7 @@ Use this reference for the shared checks after changing skills, agents,
 references, or always-on instruction files.
 
 ```bash
-python3 scripts/lint-harness-files.test.py
+python3 .github/scripts/lint-harness-files.test.py
 python3 .github/scripts/lint-harness-files.py --all
 python3 scripts/lint-spec-files.test.py
 python3 scripts/lint-spec-files.py --all
@@ -27,6 +27,8 @@ chain to 28 KiB, leaving 4 KiB of the default budget for instructions outside
 the repository. User-level instructions and custom Codex limits can still change
 the available budget. Keep topic references near their owning subsystem and link
 them with an explicit reading trigger.
+
+Each `SKILL.md` is capped at 32,000 bytes and each skill reference at 64,000.
 
 Compare word and byte counts with the previous version. If the common workflow
 grows, remove duplicate rules or move conditional detail into linked references.

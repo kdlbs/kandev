@@ -20,7 +20,8 @@ This contract owns presentation. The owning systems keep the conditions,
 permissions, and recovery actions for
 [backend restart](../../platform/requirements/backend-restart-page-recovery.md),
 [agent runtime availability](../../platform/requirements/agent-runtime-availability.md),
-and [connectivity](ws-connectivity-warning.md).
+[connectivity](ws-connectivity-warning.md), and
+[database maintenance progress](../../system-page/requirements/database-maintenance-progress.md).
 
 ## Requirements
 
@@ -37,11 +38,12 @@ and [connectivity](ws-connectivity-warning.md).
 - **AC-UI-APPLICATION-RECOVERY-NOTICES-001.2:** Severity shall match impact.
   Stopped agents use error styling. A lost connection uses warning styling.
   A backend restart uses informational styling. Recovery in progress uses
-  neutral styling. Title and body text shall use normal text colors.
+  neutral styling. Expected background work uses neutral styling. Title and body
+  text shall use normal text colors.
 - **AC-UI-APPLICATION-RECOVERY-NOTICES-001.3:** When several notices apply, the
   region shall show one, in this order: agent runtime, backend restart, lost
-  connection. A labelled control shall show how many others exist and shall
-  reveal them with their actions.
+  connection, database maintenance progress. A labelled control shall show how many
+  others exist and shall reveal them with their actions.
 - **AC-UI-APPLICATION-RECOVERY-NOTICES-001.4:** The agent runtime notice shall
   distinguish stopped, failed retry, outdated retry, and recovering states. When
   the user cannot act in Kandev, it shall name the next step. It shall state

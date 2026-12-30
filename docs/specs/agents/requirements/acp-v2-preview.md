@@ -43,6 +43,13 @@ Local, SSH and Remote Docker task chat negotiates the highest supported ACP vers
 - **AC-AGENTS-ACP-V2-004.1:** A developer can select v1 or v2 in `acpdbg` and see the requested version, selected version, and the result of session setup in the capture.
 - **AC-AGENTS-ACP-V2-004.2:** A v2 capture can show a prompt acknowledgement, foreground completion, and the replay boundary for a saved conversation. Agentctl records its selected version and any compatibility fallback without credentials or prompt content.
 
+### REQ-AGENTS-ACP-V2-005: Preserve context usage across patches and replay
+
+- **AC-AGENTS-ACP-V2-005.1:** Omitted counts shall retain prior values per session. Null clears only its field. Zero remains a known count. Malformed optional cost data shall leave valid counts usable.
+- **AC-AGENTS-ACP-V2-005.2:** Successful attachment shall publish one merged replay snapshot before queued live patches. A failed attachment or a child update shall leave the active parent unchanged.
+- **AC-AGENTS-ACP-V2-005.3:** Clearing usage shall remove stale measurements through reload without catalog fallback. A known positive capacity with unknown use shall show the pending ring. Missing capacity shall hide the ring.
+- **AC-AGENTS-ACP-V2-005.4:** The client shall support advertised session deletion and individual tool cancellation independently of terminal cancellation. Kandev shall send neither operation automatically.
+
 ## Scope
 
 Structured ACP task chat on local, worktree, SSH and Remote Docker executors

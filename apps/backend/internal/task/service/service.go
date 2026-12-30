@@ -503,6 +503,7 @@ type Service struct {
 	unitReach                               UnitReachResolver
 	userOrgs                                func(ctx context.Context, userID string) (string, error)
 	tasks                                   repository.TaskRepository
+	sidebarParkedTaskIDs                    func() []string
 	sidebarGroupingResolver                 sidebarGroupingResolver
 	taskRepos                               repository.TaskRepoRepository
 	workspaceFolders                        repository.TaskWorkspaceFolderRepository

@@ -56,6 +56,7 @@ function projectedGroup(id: string, running: boolean): TurnGroup {
       id: `turn-group-${id}`,
       turn_id: TURN,
       count: 1,
+      tool_count: 1,
       running,
       failed: false,
       cancelled: false,

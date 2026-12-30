@@ -205,6 +205,13 @@ type Manager struct {
 	deliverySubmissionHistory   map[uint64]string
 	deliverySubmissionOrder     []uint64
 
+	// deliveryTerminal orders the terminal decision for a submission with a
+	// user cancellation's commit. Taken before deliveryActiveMu when both are needed.
+	deliveryTerminal deliveryTerminalLock
+	// deliveryCommitHook, when set, runs before the ordered writer commits a
+	// batch. Tests use it to hold a commit at a known point.
+	deliveryCommitHook func([]adapter.AgentEvent)
+
 	openCodePluginMu             sync.Mutex
 	openCodePluginSyncMu         sync.Mutex
 	openCodePluginHost           *opencodeplugin.Host
@@ -1300,7 +1307,8 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 	if isTerminalDeliveryEvent(update) {
 		m.publicationEpoch++
 		switch update.Data[streams.AgentEventDataSyntheticReason] {
-		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle:
+		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle,
+			streams.SyntheticReasonCancelledPromptEnd:
 			return ""
 		}
 		delete(m.deliveryPromptByGeneration, update.PromptGeneration)
@@ -1429,6 +1437,10 @@ func sameMissingUnknownSubmissionIdentity(existing, requested journal.Submission
 // Unlike retirement, cancellation is valid in the current harness generation
 // and preserves the record as an auditable terminal outcome.
 func (m *Manager) CancelDeliverySubmission(ctx context.Context, id string) error {
+	if err := m.deliveryTerminal.acquire(ctx); err != nil {
+		return err
+	}
+	defer m.deliveryTerminal.release()
 	deliveryJournal, err := m.DeliveryJournal()
 	if err != nil {
 		return err
@@ -4048,6 +4060,19 @@ func (m *Manager) persistDeliveryEventContext(ctx context.Context, update adapte
 		}
 		return update, err
 	}
+	if isTerminalDeliveryEvent(update) {
+		// Classification and the commit that follows must not interleave with a
+		// user cancellation. Otherwise a terminal classified as dispatching can
+		// fail its sequence check after the cancellation commits its own terminal.
+		if err := m.deliveryTerminal.acquire(ctx); err != nil {
+			return update, err
+		}
+		defer m.deliveryTerminal.release()
+	}
+	update, drop := m.resolveCancelledPromptEnd(ctx, deliveryJournal, update)
+	if drop {
+		return adapter.AgentEvent{}, nil
+	}
 	if writer != nil {
 		persisted, err := writer.persist(ctx, update)
 		if err != nil {
@@ -5486,17 +5511,18 @@ func (m *Manager) permissionRequestEvent(pending *PendingPermission) adapter.Age
 		}
 	}
 	event := adapter.AgentEvent{
-		Type:                 adapter.EventTypePermissionRequest,
-		SessionID:            m.permissionSessionID(pending),
-		ToolCallID:           pending.Request.ToolCallID,
-		RequestID:            pending.RequestID,
-		PendingID:            pending.ID,
-		PermissionTitle:      pending.Snapshot.Title,
-		PermissionOptions:    options,
-		PermissionHumanInput: pending.HumanInput,
-		PermissionBackground: pending.Request.Background,
-		ActionType:           pending.Snapshot.Action.Type,
-		ActionDetails:        permissionActionDetailsForEvent(pending.Snapshot.Action),
+		Type:                       adapter.EventTypePermissionRequest,
+		SessionID:                  m.permissionSessionID(pending),
+		ToolCallID:                 pending.Request.ToolCallID,
+		RequestID:                  pending.RequestID,
+		PendingID:                  pending.ID,
+		PermissionTitle:            pending.Snapshot.Title,
+		PermissionOptions:          options,
+		PermissionHumanInput:       pending.HumanInput,
+		PermissionBackground:       pending.Request.Background,
+		PermissionParentToolCallID: pending.Request.ParentToolCallID,
+		ActionType:                 pending.Snapshot.Action.Type,
+		ActionDetails:              permissionActionDetailsForEvent(pending.Snapshot.Action),
 	}
 	if pending.AutoApproveOption != nil {
 		event.AutoApprovedOptionID = pending.AutoApproveOption.OptionID

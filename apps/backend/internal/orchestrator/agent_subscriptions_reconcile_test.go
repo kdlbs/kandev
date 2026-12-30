@@ -62,6 +62,11 @@ func TestAgentSubscriptionReconcileEndsRowsForMissingResources(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := newLifecycleDeliveryFixture(t, false)
 			ctx := context.Background()
+			// A busy subscriber keeps queued terminal notices pending instead of
+			// racing an asynchronous auto-drain before the assertions below.
+			require.NoError(t, fixture.repo.UpdateTaskSessionState(
+				ctx, "s1", models.TaskSessionStateRunning, "",
+			))
 			subscriberSessionID := "s1"
 			if test.subscriberTaskID != "t1" {
 				subscriberSessionID = "missing-subscriber-session"
@@ -285,6 +290,11 @@ func TestAgentSubscriptionReconcileRecoversEventsAndTerminalNoticeOnce(t *testin
 	require.EqualValues(t, 1, stored.WakeCount)
 	require.Equal(t, "replacement-session", stored.LastRecipientSessionID)
 
+	// Keep the recipient busy so the queued terminal notice stays pending while
+	// the assertions below inspect it instead of racing an async auto-drain.
+	require.NoError(t, fixture.repo.UpdateTaskSessionState(
+		ctx, "replacement-session", models.TaskSessionStateRunning, "",
+	))
 	require.NoError(t, fixture.repo.ArchiveTask(ctx, "target-task"))
 	require.NoError(t, fixture.service.reconcileAgentSubscriptions(ctx))
 	ended, err := fixture.repo.GetAgentSubscription(ctx, subscription.ID)

@@ -1,4 +1,3 @@
-import { isSessionDeletable } from "@/hooks/domains/session/session-action-state";
 import type { TaskSessionState } from "@/lib/types/http";
 
 /** Counts task-owned session panels, excluding stale sessions and other panel types. */
@@ -24,11 +23,5 @@ export function shouldShowSessionTabCloseAction(
   },
 ): boolean {
   if (behavior === "hide_panel") return state.visibleSessionCount > 1;
-  return (
-    !state.isRestarting &&
-    !state.isBlocked &&
-    state.sessionCount > 1 &&
-    !!sessionState &&
-    isSessionDeletable(sessionState)
-  );
+  return !state.isRestarting && !state.isBlocked && state.sessionCount > 1 && !!sessionState;
 }

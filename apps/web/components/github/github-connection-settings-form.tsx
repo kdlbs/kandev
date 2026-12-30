@@ -303,7 +303,7 @@ export function GitHubConnectionSettingsForm(
           data-testid="github-connection-scroll"
           className={cn(
             "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8",
-            isMobile ? "px-4 pt-4" : "pr-1",
+            isMobile ? "px-4 pt-4" : "pt-0.5 pl-0.5 pr-1",
           )}
         >
           <div className="space-y-5">

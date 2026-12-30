@@ -16,6 +16,21 @@ func PromptSubmissionID(ctx context.Context) string {
 	return id
 }
 
+type promptStartedKey struct{}
+
+// WithPromptStarted attaches a callback that an adapter runs once the agent has
+// received the prompt, so that a later cancel can reach it. An adapter whose
+// prompt call returns at that point does not need to run the callback.
+func WithPromptStarted(ctx context.Context, started func()) context.Context {
+	return context.WithValue(ctx, promptStartedKey{}, started)
+}
+
+// PromptStarted returns the callback from WithPromptStarted, or nil.
+func PromptStarted(ctx context.Context) func() {
+	started, _ := ctx.Value(promptStartedKey{}).(func())
+	return started
+}
+
 // ReportedPromptFailure is an accepted turn failure already emitted on the
 // adapter's ordered event stream.
 type ReportedPromptFailure struct{ Message string }

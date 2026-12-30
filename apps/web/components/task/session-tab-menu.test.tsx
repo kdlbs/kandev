@@ -4,58 +4,8 @@ import { useRef, useState } from "react";
 
 import { ContextMenu, ContextMenuTrigger } from "@kandev/ui/context-menu";
 
-import {
-  DeleteSessionDialog,
-  DeleteSessionPopover,
-  SessionContextMenuItems,
-} from "./session-tab-menu";
+import { DeleteSessionPopover, SessionContextMenuItems } from "./session-tab-menu";
 import { TabRenameInput } from "./tab-rename-input";
-
-describe("DeleteSessionDialog", () => {
-  it("states conversation deletion and workspace retention", () => {
-    render(
-      <DeleteSessionDialog
-        open
-        onOpenChange={vi.fn()}
-        isPrimary={false}
-        sessionCount={1}
-        onConfirm={vi.fn()}
-      />,
-    );
-
-    const dialog = screen.getByRole("alertdialog");
-    expect(dialog.textContent).toContain("permanently delete the conversation history");
-    expect(dialog.textContent).toContain("task workspace and its files are kept");
-    expect(dialog.textContent).toContain("only session for this task");
-    const description = dialog.querySelector('[data-slot="alert-dialog-description"]');
-    expect(description).not.toBeNull();
-    expect(description?.id).toBe(dialog.getAttribute("aria-describedby"));
-    expect(description?.classList.contains("min-w-0")).toBe(true);
-    expect(description?.classList.contains("text-left")).toBe(true);
-    expect(description?.querySelectorAll("p")).toHaveLength(2);
-    // No uncommitted/unpushed warning belongs on session deletion.
-    expect(dialog.textContent).not.toContain("uncommitted");
-    expect(dialog.textContent).not.toContain("unpushed");
-  });
-
-  it("confirms deletion when the destructive action is activated", () => {
-    const onConfirm = vi.fn();
-    const onOpenChange = vi.fn();
-    render(
-      <DeleteSessionDialog
-        open
-        onOpenChange={onOpenChange}
-        isPrimary={false}
-        sessionCount={2}
-        onConfirm={onConfirm}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(onConfirm).toHaveBeenCalledTimes(1);
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-});
 
 afterEach(() => {
   cleanup();
@@ -269,6 +219,7 @@ function SessionDeletePopoverHarness({ onConfirm }: { onConfirm: () => void }) {
         Delete session
       </button>
       <DeleteSessionPopover
+        sessionState="WAITING_FOR_INPUT"
         open={open}
         anchorRef={anchorRef}
         onOpenChange={setOpen}

@@ -1258,6 +1258,21 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		return probeAuthFailure(agentID, initResp, err)
 	}
 
+	zcodeMethod := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	configOnly := model == "" && mode == "" && len(requestedConfigOptions) == 0 && zcodeMethod == ""
+	if configOnly && initResp.AgentCapabilities.SessionCapabilities.Options != nil {
+		out, err := e.probeSessionOptions(ctx, conn, workDir, agentID, initResp)
+		if err != nil {
+			if errors.Is(err, acp.ErrPeerDisconnected) || ctx.Err() != nil {
+				return nil, describeACPFailure(ctx, "session/options", err)
+			}
+			return probeAuthFailure(agentID, initResp, err)
+		}
+		if out != nil {
+			return out, nil
+		}
+	}
+
 	sessionResp, err := conn.NewSession(ctx, acp.NewSessionRequest{
 		Cwd:        workDir,
 		McpServers: []acp.McpServer{},
@@ -1265,7 +1280,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	if err != nil {
 		return nil, describeACPFailure(ctx, "session/new", err)
 	}
-	method := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	method := zcodeMethod
 	if err := acpclient.CheckZCodeCredentials(ctx, conn, method, sessionResp.ConfigOptions); err != nil {
 		return probeAuthFailure(agentID, initResp, err)
 	}
@@ -1329,6 +1344,57 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	applySessionProbeFields(out, sessionResp, agentID)
 	out.Commands = updates.commandsSnapshot()
 	return out, nil
+}
+
+// sessionOptionsTimeout bounds the optional session/options request.
+const sessionOptionsTimeout = 10 * time.Second
+
+// probeSessionOptions reads settings without opening a session. It returns no
+// response and no error when session/new must answer instead: the call is
+// unsupported or slow, or the options do not cover both models and modes, which
+// an agent may advertise only through session/new. Authentication and transport
+// failures are returned.
+func (e *ACPInferenceExecutor) probeSessionOptions(
+	ctx context.Context,
+	conn *acp.ClientSideConnection,
+	workDir, agentID string,
+	initResp acp.InitializeResponse,
+) (*ProbeResponse, error) {
+	optionsCtx, cancel := context.WithTimeout(ctx, sessionOptionsBudget(ctx))
+	defer cancel()
+	resp, err := conn.SessionOptions(optionsCtx, acp.SessionOptionsRequest{Cwd: workDir})
+	if err != nil {
+		if optionsProbeFailureIsFatal(ctx, err) {
+			return nil, err
+		}
+		e.logger.Debug("session/options probe failed, opening a session instead",
+			zap.String("agent_id", agentID), zap.Error(err))
+		return nil, nil
+	}
+	out := buildInitProbeFields(agentID, initResp)
+	applySessionProbeFields(out, acp.NewSessionResponse{ConfigOptions: resp.ConfigOptions}, agentID)
+	if len(out.Models) == 0 || len(out.Modes) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+// sessionOptionsBudget leaves most of the probe deadline for the session/new
+// fallback.
+func sessionOptionsBudget(ctx context.Context) time.Duration {
+	budget := sessionOptionsTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(deadline)/4)
+	}
+	return budget
+}
+
+func optionsProbeFailureIsFatal(ctx context.Context, err error) bool {
+	if ctx.Err() != nil || errors.Is(err, acp.ErrPeerDisconnected) || isAuthRequiredError(err) {
+		return true
+	}
+	var rpc *acp.RequestError
+	return errors.As(err, &rpc) && rpc.Code == -32000
 }
 
 // buildInitProbeFields populates agent info, protocol version, capabilities and

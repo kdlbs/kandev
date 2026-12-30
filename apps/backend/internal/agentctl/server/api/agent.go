@@ -821,6 +821,8 @@ func (s *Server) handleAgentStreamRequest(ctx context.Context, msg *ws.Message) 
 		return s.handleWSSetModel(ctx, msg)
 	case "agent.session.set_config_option":
 		return s.handleWSSetConfigOption(ctx, msg)
+	case "agent.session.set_title":
+		return s.handleWSSetSessionTitle(ctx, msg)
 	case "agent.session.authenticate":
 		return s.handleWSAuthenticate(ctx, msg)
 	case "agent.auth.status":
@@ -1557,7 +1559,14 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 	// The prompt completes naturally when the agent process exits (stdin/stdout close),
 	// the user cancels, or agentctl shuts down.
 	promptAdmissionTransferred = true
+	// An admitted run already owns its turn, and a steer joins a started one.
+	var start *promptStart
+	if preparation.run == nil && !req.Steer {
+		start = newPromptStart()
+		s.promptStart.Store(start)
+	}
 	go func() {
+		defer start.finish()
 		if releasePromptAdmission != nil {
 			defer releasePromptAdmission()
 		}
@@ -1574,7 +1583,10 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 				}
 				return err
 			}
-			return s.promptWithCanvasGuidance(promptCtx, adapter, req, preparation.pendingCanvas)
+			defer start.finish()
+			return s.promptWithCanvasGuidance(
+				streams.WithPromptStarted(promptCtx, start.finish), adapter, req, preparation.pendingCanvas,
+			)
 		}
 		var err error
 		if durableDelivery {
@@ -1745,14 +1757,8 @@ func (s *Server) handleWSCancel(ctx context.Context, msg *ws.Message) *ws.Messag
 	if reporter, ok := agentAdapter.(adapter.ProviderTurnEndEvidenceReporter); ok {
 		response.ProviderTurnEndEvidenceSupported = reporter.SupportsProviderTurnEndEvidence()
 	}
-	var cancelErr error
-	if confirmer, ok := agentAdapter.(adapter.NativeInterruptConfirmer); ok {
-		nativeConfirmed, err := confirmer.CancelWithEvidence(ctx)
-		cancelErr = err
-		response.NativeInterruptionConfirmed = nativeConfirmed && err == nil
-	} else {
-		cancelErr = agentAdapter.Cancel(ctx)
-	}
+	nativeConfirmed, cancelErr := s.cancelAcceptedTurn(ctx, agentAdapter)
+	response.NativeInterruptionConfirmed = nativeConfirmed
 	if cancelErr != nil {
 		notAck := errors.Is(cancelErr, acptransport.ErrTurnCancelNotAcknowledged)
 		if notAck {
@@ -1989,6 +1995,31 @@ func (s *Server) handleWSSetConfigOption(ctx context.Context, msg *ws.Message) *
 		return resp
 	}
 	settled, _ := ws.NewResponse(msg.ID, msg.Action, result)
+	return settled
+}
+
+func (s *Server) handleWSSetSessionTitle(ctx context.Context, msg *ws.Message) *ws.Message {
+	var req struct {
+		SessionID string `json:"session_id"`
+		Title     string `json:"title"`
+	}
+	var title string
+	resp := s.adapterAction(ctx, msg, &req, func(a adapter.AgentAdapter) error {
+		setter, ok := a.(adapter.SessionTitleSetter)
+		if !ok {
+			return fmt.Errorf("agent does not support session titles")
+		}
+		normalized, err := setter.SetSessionTitle(ctx, req.SessionID, req.Title)
+		if err != nil {
+			return err
+		}
+		title = normalized
+		return nil
+	})
+	if resp.Type == ws.MessageTypeError {
+		return resp
+	}
+	settled, _ := ws.NewResponse(msg.ID, msg.Action, map[string]any{"success": true, "title": title})
 	return settled
 }
 

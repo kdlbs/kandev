@@ -183,6 +183,7 @@ func provideOrchestrator(
 	}
 	orchestratorSvc.SetSessionAttachmentTransferer(taskSvc)
 	orchestratorSvc.SetTitleBranchRuntime(lifecycleMgr)
+	orchestratorSvc.SetPendingTaskTitleSetter(taskSvc)
 	orchestratorSvc.SetWorkflowProcessObserver(lifecycleMgr)
 	if githubSvc != nil {
 		orchestratorSvc.SetWorkflowCompletionVerifier(workflowCompletionEvidenceReader{

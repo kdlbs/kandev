@@ -61,6 +61,11 @@ This capability defines the missing authentication outcome, including failures b
   When no name is recorded, the existing generic execution-host guidance shall remain.
   A failed startup shall leave no task-level launch reservation that rejects the next explicit retry as a concurrent launch.
 
+### REQ-AGENTS-SESSION-AUTHENTICATION-002: Keep auth status advisory
+
+- **AC-AGENTS-SESSION-AUTHENTICATION-002.1:** Task and utility clients shall ignore unsolicited status advisories silently, including before initialization. A request using that name shall still receive a protocol response.
+- **AC-AGENTS-SESSION-AUTHENTICATION-002.2:** SDK subscribers shall receive replacement snapshots with unknown states mapped to unknown and invalid accounts skipped. Kandev shall keep account details out of diagnostics, storage and UI. Typed auth failures retain recovery authority.
+
 ## Compatibility and exclusions
 
 Older unknown records retain their safe fallback; Kandev shall not invent authentication history from generic text.
