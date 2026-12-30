@@ -4197,8 +4197,13 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	if execution != nil {
 		attempt.setExecutionID(execution.AgentExecutionID)
 	}
-	if round := startupRoundFromContext(resumeCtx); round != nil && err != nil {
-		return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
+	round := startupRoundFromContext(resumeCtx)
+	if round != nil && err != nil {
+		// Only the bare duplicate sentinel permits a join. Wrapped errors must settle the round.
+		if err != executor.ErrExecutionAlreadyRunning {
+			return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
+		}
+		s.resumeAttemptStore().observeExisting(attempt)
 	}
 	if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
 		s.cleanupCancelledResumeAttempt(attempt)
@@ -4211,8 +4216,22 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	var readySession *models.TaskSession
 	if err != nil {
 		// If the execution is already running (duplicate resume request), return it as success.
-		if errors.Is(err, executor.ErrExecutionAlreadyRunning) && options.RequiredNativeConversationID == "" {
+		if errors.Is(err, executor.ErrExecutionAlreadyRunning) && (options.RequiredNativeConversationID == "" || round != nil) {
 			execution, readySession, err = s.recoverAlreadyRunningResume(resumeCtx, taskID, sessionID, options, waitForResume)
+			if round != nil && err != nil {
+				return nil, &retainedResumeError{err}
+			}
+			if round != nil && execution != nil {
+				registry := s.resumeAttemptStore()
+				if !registry.beginAdoption(attempt) {
+					return nil, ErrResumeAttemptCancelled
+				}
+				if bindErr := s.bindExistingResumeAttempt(resumeCtx, sessionID); bindErr != nil {
+					// Observing preserves the prior binding. A failed join still has no teardown rights.
+					registry.observeExisting(attempt)
+					return nil, &retainedResumeError{bindErr}
+				}
+			}
 			if execution != nil {
 				attempt.setExecutionID(execution.AgentExecutionID)
 			}
@@ -4694,19 +4713,26 @@ func (s *Service) recoverAlreadyRunningResume(
 	waitForResume func(context.Context, string) (*models.TaskSession, error),
 ) (*executor.TaskExecution, *models.TaskSession, error) {
 	existing, ok := s.executor.GetExecutionBySession(sessionID)
-	if !ok || existing == nil {
+	nativeID := options.RequiredNativeConversationID
+	if !ok || existing == nil || (nativeID != "" && s.currentACPSessionID(sessionID) != nativeID) {
 		return nil, nil, executor.ErrExecutionAlreadyRunning
 	}
-	if err := s.bindExistingResumeAttempt(resumeCtx, sessionID); err != nil {
-		return nil, nil, err
+	if nativeID == "" {
+		if err := s.bindExistingResumeAttempt(resumeCtx, sessionID); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	readySession, waitErr := waitForResume(resumeCtx, sessionID)
+	// A round may join the pinned conversation, but cannot reap a runtime it did not launch.
 	if waitErr == nil {
+		if nativeID != "" && s.currentACPSessionID(sessionID) != nativeID {
+			return nil, nil, executor.ErrExecutionAlreadyRunning
+		}
 		existing.SessionState = v1.TaskSessionState(readySession.State)
 		return existing, readySession, nil
 	}
-	if !errors.Is(waitErr, ErrAgentNotReadyForPrompt) {
+	if nativeID != "" || !errors.Is(waitErr, ErrAgentNotReadyForPrompt) {
 		return nil, nil, waitErr
 	}
 

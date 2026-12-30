@@ -43,9 +43,16 @@ func (e *Executor) captureResumeCleanupFailureSnapshot(ctx context.Context, err 
 		return
 	}
 	session, loadErr := e.repo.GetTaskSession(ctx, sessionID)
-	if loadErr != nil || session == nil || session.State != state ||
-		models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID]) != attemptID ||
-		session.ErrorMessage != failure.SafeDetail() {
+	if loadErr != nil || session == nil ||
+		models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID]) != attemptID {
+		return
+	}
+	// A round rolls back to STARTING until it publishes its terminal cause.
+	if inStartupRecoveryRound(ctx) {
+		if session.State != models.TaskSessionStateStarting {
+			return
+		}
+	} else if session.State != state || session.ErrorMessage != failure.SafeDetail() {
 		return
 	}
 	copy := *session

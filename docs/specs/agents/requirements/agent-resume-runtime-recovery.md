@@ -44,7 +44,7 @@ Preserve the observable behavior documented for Agent Resume and Runtime Recover
 #### Acceptance criteria
 
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.1:** A failed `session.recover` request shows the backend error near the recovery controls. The error remains visible after the request ends and after repeated attempts.
-- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.2:** A failed automatic resume that restores the workspace in read-only mode shows a nonblocking notice. The notice includes the resume failure cause and states that the restored workspace is read-only.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.2:** When a user restores the workspace in read-only mode after automatic resume fails, Kandev shows a nonblocking notice. The notice includes the resume failure cause and states that the restored workspace is read-only.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.3:** If resume and read-only workspace restore both fail, the recovery surface shows both causes. It does not replace them with only a generic message.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.4:** A user can select read-only workspace restore after a manual resume failure. Kandev does not silently replace a manual Resume request with read-only restore.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.5:** Desktop, narrow desktop, and mobile task views use the existing inline alert and chat recovery patterns. Recovery actions remain reachable by keyboard and touch without horizontal overflow.
@@ -65,7 +65,7 @@ in [Resume cleanup failure feedback](../../../plans/resume-cleanup-failure-feedb
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.11:** A failed cleanup shall retain runtime ownership records, workspace resources, credentials, and the saved conversation identity needed for a later retry. Unreachable transport alone shall not authorize deletion or establish that the runtime is dead.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.12:** Manual and automatic Resume shall show a short localized cleanup-failure explanation near the existing recovery controls, with guidance to check executor connectivity before retrying. They shall not claim successful recovery or prove a node is dead. The explanation and safe cause shall survive reload; independent workspace-restoration failures shall remain separately identifiable.
 - **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.13:** Desktop and phone shall expose the same explanation, eligible retry, pending feedback, and initially collapsed safe details. Visible and copied details shall exclude raw Kubernetes responses, connection addresses, credentials, paths, and private identifiers. A later owned successful retry shall retire only its matching active failure and retain history.
-- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.14:** If a session newly reaches `RUNNING` from a non-running state under another owner before an automatic resume attempt settles, the late attempt failure shall not start read-only workspace restoration, show the read-only notice, or leave workspace restoration pending. A persisted `RUNNING` session whose runtime is gone, or any genuinely failed automatic resume without a newly running owner, retains the existing read-only fallback and its notice.
+- **AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002.14:** If another owner moves a session into `RUNNING` during automatic resume, a late failure shall neither start read-only restore, leave it pending, nor show its notice. After a failed startup round, including a lost runtime with persisted `RUNNING` state, offer read-only access when permitted. Open it only on user request and keep Resume available.
 
 ### Recovery across task archive transitions
 
@@ -149,10 +149,10 @@ in [Resume cleanup failure feedback](../../../plans/resume-cleanup-failure-feedb
 - **GIVEN** the targeted cache repair or retry also fails, **WHEN** the update
   job becomes terminal, **THEN** it reports the bounded failure and performs no
   additional retry or broad cache deletion.
-- **GIVEN** automatic resume fails and read-only restore succeeds, **WHEN** the
-  task view loads, **THEN** it shows the resume cause and states that the
+- **GIVEN** automatic resume fails and the user selects read-only restore, **WHEN** the
+  restore succeeds, **THEN** the task view shows the resume cause and states that the
   workspace is read-only.
-- **GIVEN** automatic resume and read-only restore both fail, **WHEN** the task
+- **GIVEN** automatic resume and a user-selected read-only restore both fail, **WHEN** the task
   view loads, **THEN** it shows both failure causes.
 - **GIVEN** navigation selects a session on another task while the prior
   task's automatic session-status request remains unresolved, **WHEN** the

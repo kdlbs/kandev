@@ -40,9 +40,7 @@ test.describe("@chat message pagination", () => {
   }) => {
     test.setTimeout(180_000);
     // @covers AC-UI-TASK-PROMPT-TRANSCRIPT-VISIBILITY-001.14
-    // Reproduce the restored-panel race deterministically: the browser keeps
-    // the hidden chat mounted but does not deliver a fresh sentinel entry when
-    // its geometry later becomes visible.
+    // Restoring the inactive tab must work without a fresh sentinel entry.
     await suppressChatPaginationIntersections(testPage);
     const { taskId, primarySessionId, targetSessionId } = await seedRestoredInactiveSessionHistory(
       apiClient,
@@ -62,14 +60,17 @@ test.describe("@chat message pagination", () => {
     await session.waitForLoad();
     await expect(session.sessionTabBySessionId(primarySessionId)).toBeVisible();
     await expect(session.sessionTabBySessionId(targetSessionId)).toBeVisible();
+    await expect(session.activeChat()).toHaveAttribute("data-session-id", primarySessionId);
+    await session.sessionTabBySessionId(targetSessionId).click();
     const restoredChat = testPage
       .locator('[data-testid="session-chat"]')
       .filter({ hasText: RESTORED_SESSION_TAIL_MARKER });
     await expect(restoredChat).toBeAttached();
     olderRequests.length = 0;
 
-    await session.sessionTabBySessionId(targetSessionId).click();
     const chat = session.activeChat();
+    await expect(chat).toHaveAttribute("data-session-id", targetSessionId);
+    await expect(chat).toContainText(RESTORED_SESSION_TAIL_MARKER);
     const list = chat.locator(".chat-message-list");
     await list.evaluate((element) => {
       element.scrollTop = 0;

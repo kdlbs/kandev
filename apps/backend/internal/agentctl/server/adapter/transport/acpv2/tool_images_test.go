@@ -43,7 +43,11 @@ func toolImageUpdate(id, status string, content ...any) map[string]any {
 
 func startImageTurn(t *testing.T) *wireFixture {
 	t.Helper()
-	fixture := newWireFixtureWithTimeout(t, 30*time.Second)
+	return beginImageTurn(newWireFixtureWithTimeout(t, 30*time.Second))
+}
+
+func beginImageTurn(fixture *wireFixture) *wireFixture {
+	fixture.t.Helper()
 	fixture.initialize()
 	fixture.newSession(fixtureSession)
 	_, request := fixture.prompt()
@@ -60,7 +64,14 @@ func requireImage(t *testing.T, event streams.AgentEvent, data string) {
 }
 
 func TestToolImagesEmitOnceOutsideToolPayload(t *testing.T) {
-	fixture := startImageTurn(t)
+	// Both copies of the full image traverse the JSON decoder under race
+	// instrumentation. Leave half the remaining test budget for cleanup and
+	// other tests, and bound the wait even when go test has no deadline.
+	timeout := 30 * time.Second
+	if deadline, ok := t.Deadline(); ok {
+		timeout = min(timeout, time.Until(deadline)/2)
+	}
+	fixture := beginImageTurn(newWireFixtureWithTimeout(t, timeout))
 	data := pngData(t, 1, 1374464)
 	fixture.update(fixtureSession, toolImageUpdate("generate", "in_progress"))
 	fixture.event(streams.EventTypeToolCall)
