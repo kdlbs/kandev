@@ -87,7 +87,7 @@ export function SessionPicker({
           aria-haspopup="listbox"
           aria-label={t("system:taskManagerChooseSession")}
           data-testid="task-manager-session-picker"
-          className="flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2.5 text-xs outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 max-sm:w-full sm:min-w-72 sm:max-w-96"
+          className="flex min-h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-background px-2.5 text-xs outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 max-sm:w-full sm:min-w-72 sm:max-w-96"
         >
           <IconList className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           {selected ? (
@@ -170,7 +170,7 @@ export function PerformanceWindowControl({
           aria-pressed={value === minutes}
           onClick={() => onChange(minutes)}
           className={cn(
-            "min-h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11",
+            "min-h-6 cursor-pointer rounded-md px-2.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 [@media(pointer:coarse)]:min-h-11",
             value === minutes && "bg-background text-foreground shadow-sm",
           )}
         >

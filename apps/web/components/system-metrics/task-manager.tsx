@@ -86,7 +86,7 @@ function TaskManagerSearch({
         size="icon-sm"
         aria-label={t("system:taskManagerSearchButton")}
         onClick={onOpenSearch}
-        className="min-h-8 min-w-8 cursor-pointer max-sm:min-h-11 max-sm:min-w-11"
+        className="size-7 cursor-pointer max-sm:size-11"
         data-testid="task-manager-search-button"
       >
         <IconSearch className="size-4" aria-hidden="true" />
@@ -105,7 +105,7 @@ function TaskManagerSearch({
         onChange={(event) => onQueryChange(event.target.value)}
         placeholder={t("system:taskManagerSearchPlaceholder")}
         aria-label={t("system:taskManagerSearchButton")}
-        className="h-8 pl-7 max-sm:h-11"
+        className="h-7 pl-7 max-sm:h-11"
         data-testid="task-manager-search"
         onBlur={() => {
           if (query.trim() === "") onCollapseSearch();
@@ -145,7 +145,7 @@ function TaskManagerTabs({
           data-testid={`task-manager-tab-${item.value}`}
           onClick={() => onSelect(item.value)}
           className={cn(
-            "min-h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "min-h-6 cursor-pointer rounded-md px-2.5 text-xs font-medium max-sm:min-h-8 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             tab === item.value && "bg-background text-foreground shadow-sm",
           )}
         >
