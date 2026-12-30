@@ -181,16 +181,23 @@ func (j *Journal) prepareReclaim(ctx context.Context) (*reclaimCandidate, Reclai
 		source: db, allocated: allocated,
 		path: reclaimPath(j.config.Path),
 	}
-	if err := candidate.copySource(ctx, j.config.OpenTimeout); err != nil {
-		if errors.Is(err, errReclaimSnapshotTooLarge) {
-			return candidate, ReclaimIneligible, nil
-		}
-		return candidate, "", err
-	}
-	if candidate.candidateSize >= allocated {
-		return candidate, ReclaimNoGain, nil
+	if outcome, err := j.prepareCandidate(ctx, candidate); err != nil || outcome != "" {
+		return candidate, outcome, err
 	}
 	return candidate, "", nil
+}
+
+func (j *Journal) prepareCandidate(ctx context.Context, candidate *reclaimCandidate) (ReclaimOutcome, error) {
+	if err := candidate.copySource(ctx, j.config.OpenTimeout); err != nil {
+		if errors.Is(err, errReclaimSnapshotTooLarge) {
+			return ReclaimIneligible, nil
+		}
+		return "", err
+	}
+	if candidate.candidateSize >= candidate.allocated {
+		return ReclaimNoGain, nil
+	}
+	return "", nil
 }
 
 func (c *reclaimCandidate) copySource(ctx context.Context, openTimeout time.Duration) error {
