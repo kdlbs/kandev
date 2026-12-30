@@ -1636,16 +1636,14 @@ func (m *Manager) handleAvailableCommandsEvent(execution *AgentExecution, event 
 	m.eventPublisher.PublishAvailableCommands(execution, event.AvailableCommands)
 }
 
-// turnContentEventTypes is the set of agent event types that unambiguously
-// signal a real turn is in progress — assistant text, reasoning, tool work,
-// plan/permission updates. These are the only events that drive the
-// Ready → Running flip for wakeup-driven turns; boot/metadata events
+// turnContentEventTypes is the set of agent event types that can represent
+// turn activity. Boot/metadata events
 // (agent_capabilities, available_commands, session_mode/models/status,
 // context_window, etc.) can arrive *after* MarkBootReady has put the
 // execution into Ready (e.g. claude-agent-acp emits available_commands
 // asynchronously ~50ms after session/new, well after dispatchInitialPrompt
-// has fired MarkBootReady for a no-prompt task) and must NOT be treated
-// as turn starts. Terminal events (complete/error) are excluded too —
+// has fired MarkBootReady for a no-prompt task) and are not turn activity.
+// Terminal events (complete/error) are excluded too —
 // they own their own status transitions via handleCompleteEvent and a
 // dedicated empty-turn fallback in handleCompleteEventMarkState.
 var turnContentEventTypes = map[string]struct{}{
@@ -1656,6 +1654,32 @@ var turnContentEventTypes = map[string]struct{}{
 	"plan":               {},
 	"agent_plan":         {},
 	"permission_request": {},
+}
+
+// startsMainAgentTurn allows READY to reopen only for main-agent turn activity.
+func startsMainAgentTurn(event agentctl.AgentEvent) bool {
+	if event.ParentToolCallID != "" || event.ProviderDiagnosticCandidate {
+		return false
+	}
+	switch event.Type {
+	case streams.EventTypeMessageChunk, agentEventReasoning, streams.EventTypeToolCall,
+		streams.EventTypePlan, streams.EventTypeAgentPlan:
+		return true
+	case streams.EventTypePermissionRequest:
+		return !event.PermissionBackground && event.PermissionParentToolCallID == ""
+	case streams.EventTypeToolUpdate:
+		return startsMainAgentToolUpdate(event)
+	default:
+		return false
+	}
+}
+
+func startsMainAgentToolUpdate(event agentctl.AgentEvent) bool {
+	if isTerminalToolUpdate(event) || isStatuslessToolUpdate(event) {
+		return false
+	}
+	payload := event.NormalizedPayload
+	return payload == nil || (!payload.IsActiveBackgroundWork() && payload.Kind() != streams.ToolKindSubagentTask)
 }
 
 func isTerminalToolUpdate(event agentctl.AgentEvent) bool {
@@ -1693,11 +1717,8 @@ func isStatuslessToolUpdate(event agentctl.AgentEvent) bool {
 // AgentReady event, the orchestrator never calls completeTurnForSession,
 // and workflow on_turn_complete + queued-message dispatch silently break.
 //
-// The flip is gated on `turnContentEventTypes` so post-boot metadata events
-// (available_commands_update arriving 50ms after MarkBootReady, etc.) don't
-// accidentally re-arm a freshly-booted no-prompt session as Running. A
-// tool_update with no status carries metadata only and is treated like a
-// terminal update here: the finalizer ignores it, so it must not start a turn.
+// The flip is gated on main-agent turn content so background activity and
+// post-boot metadata cannot re-arm a READY execution as Running.
 func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.AgentEvent) {
 	if event.SettledToolUpdate {
 		return
@@ -1752,8 +1773,7 @@ func (m *Manager) recordActivityState(execution *AgentExecution, event agentctl.
 	// Snapshot status and event fields together. Ready executions ignore delayed
 	// metadata, while fresh turn content can resume a wakeup-driven execution.
 	ready, payload := m.captureRunningActivity(execution, true)
-	if ready && m.executionStore != nil && isTurnContent && !isProviderDiagnostic &&
-		!isTerminalToolUpdate(event) && !isStatuslessToolUpdate(event) {
+	if ready && m.executionStore != nil && startsMainAgentTurn(event) {
 		payload = m.resumeRunningActivity(execution, event.Type)
 	}
 	return payload

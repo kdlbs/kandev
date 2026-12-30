@@ -63,7 +63,7 @@ func (s *midTurnProfileStore) GetAgentProfile(_ context.Context, id string) (*se
 			return nil, settingsstore.ErrAgentProfileDeleted
 		}
 	}
-	return &settingsmodels.AgentProfile{ID: id, AgentID: agentID, Enabled: true}, nil
+	return &settingsmodels.AgentProfile{ID: id, Name: "Name of " + id, AgentID: agentID, Enabled: true}, nil
 }
 
 func (s *midTurnProfileStore) GetAgent(_ context.Context, id string) (*settingsmodels.Agent, error) {

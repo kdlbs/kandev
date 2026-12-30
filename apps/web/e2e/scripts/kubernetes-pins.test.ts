@@ -88,7 +88,10 @@ describe("Kubernetes E2E version pins", () => {
   });
 
   it("documents the fixture's public version and node-image pins", () => {
-    const readme = fs.readFileSync(path.join(REPOSITORY_ROOT, "apps/web/e2e/README.md"), "utf8");
+    const readme = fs.readFileSync(
+      path.join(REPOSITORY_ROOT, "apps/web/e2e/docs/containers.md"),
+      "utf8",
+    );
 
     expect(readme).toContain(KIND_VERSION);
     expect(readme).toContain(KUBERNETES_VERSION);

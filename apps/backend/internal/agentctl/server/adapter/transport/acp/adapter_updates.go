@@ -809,12 +809,16 @@ func (a *Adapter) convertACPContentNotification(
 
 	switch {
 	case u.AgentMessageChunk != nil:
-		return a.convertMessageChunkWithProtocolID(
+		event := a.convertMessageChunkWithProtocolID(
 			sessionID,
 			u.AgentMessageChunk.Content,
 			acpAssistantRole,
 			derefStr(u.AgentMessageChunk.MessageId),
-		), true
+		)
+		if event != nil {
+			event.ParentToolCallID = parentToolUseID(u.AgentMessageChunk.Meta)
+		}
+		return event, true
 
 	case u.UserMessageChunk != nil:
 		return a.convertMessageChunkWithProtocolID(
@@ -831,6 +835,7 @@ func (a *Adapter) convertACPContentNotification(
 				SessionID:         sessionID,
 				ProtocolMessageID: derefStr(u.AgentThoughtChunk.MessageId),
 				ReasoningText:     u.AgentThoughtChunk.Content.Text.Text,
+				ParentToolCallID:  parentToolUseID(u.AgentThoughtChunk.Meta),
 			}, true
 		}
 		return nil, true

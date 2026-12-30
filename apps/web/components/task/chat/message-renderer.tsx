@@ -32,6 +32,8 @@ import { MonitorMessage } from "@/components/task/chat/messages/monitor-message"
 import { ContextCompactionMessage } from "@/components/task/chat/messages/context-compaction-message";
 import { AgentPlanMessage } from "@/components/task/chat/messages/agent-plan-message";
 import { ActionMessage } from "@/components/task/chat/messages/action-message";
+import { AutomaticHandoffRow } from "@/components/task/chat/messages/automatic-handoff-row";
+import { readAutomaticHandoff } from "@/lib/automatic-handoff";
 import { SessionRecoveryNotice } from "@/components/task/chat/messages/session-recovery-notice";
 import {
   KandevToolMessage,
@@ -450,6 +452,10 @@ const adapters: MessageAdapter[] = [
         />
       );
     },
+  },
+  {
+    matches: (comment) => readAutomaticHandoff(comment.metadata) !== null,
+    render: (comment) => <AutomaticHandoffRow comment={comment} />,
   },
   {
     matches: (comment) => {

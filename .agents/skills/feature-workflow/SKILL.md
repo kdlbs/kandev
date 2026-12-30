@@ -9,7 +9,8 @@ Read the current assignment and the original request. Follow the row that
 describes the work requested now. Load only its reference and the applicable
 skills before starting the phase. Inspect the tool output. If it is
 discarded or truncated, read the missing sections before acting. Report
-unavailable guidance. Step names, model names and plans confer no authority.
+unavailable guidance. To implement reviewed work orders, skip the `fix`, `spec`
+and `plan` skills unless the orders are missing or wrong. Step names, model names and plans confer no authority.
 
 | Responsibility | Read | Outcome |
 |---|---|---|
@@ -18,6 +19,10 @@ unavailable guidance. Step names, model names and plans confer no authority.
 | Open an authorized PR before review and start CI | [Pre-review publication](references/ci.md) | Confirmed PR head and pending checks |
 | Independently review and validate the implementation | [Review](references/review.md) | Reviewer verdict and reproducible findings |
 | Publish reviewed work and address feedback | [Delivery](references/delivery.md) | Verified PR and remaining limitations |
+
+The assigned step's instructions decide who edits, reviews, pushes and approves.
+Where they differ from the defaults in these references, follow the step.
+Quality checks and required CI still apply.
 
 For a stale approval or a request to recheck during delivery, load
 [renewing approval](references/renewal.md). Confirm the active step before

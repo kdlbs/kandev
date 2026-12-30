@@ -1207,9 +1207,7 @@ export const TaskFormInputs = memo(function TaskFormInputs({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div
-        className={`min-w-0 max-w-full rounded-md border border-input bg-transparent focus-within:ring-2 focus-within:ring-ring/30 ${contextItems.length > 0 ? "ring-0" : ""}`}
-      >
+      <div className="min-w-0 max-w-full rounded-md border border-input bg-transparent focus-within:border-ring">
         <ContextZone
           items={contextItems}
           leadingContent={contextLeadingContent}

@@ -71,7 +71,7 @@ jobs:
           python3 scripts/lint-plan-artifacts.py --base "$base"
 
       - name: Run linter tests
-        run: python3 scripts/lint-harness-files.test.py
+        run: python3 .github/scripts/lint-harness-files.test.py
 
       - name: Ensure PyYAML is available for workflow validation
         run: python3 -I -c "import yaml" || python3 -I -m pip install PyYAML==6.0.3

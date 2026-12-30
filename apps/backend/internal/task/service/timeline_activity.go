@@ -368,6 +368,9 @@ func (idx *timelineIndex) summary(rows []*models.Message) *TimelineSummary {
 			continue
 		}
 		s.Count++
+		if timelineToolRow(op[0]) {
+			s.ToolCount++
+		}
 		running := false
 		for _, m := range op {
 			running = idx.addMember(s, m) || running

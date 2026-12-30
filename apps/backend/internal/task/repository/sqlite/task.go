@@ -6069,7 +6069,7 @@ func (r *Repository) purgeTaskQueueInTx(
 ) error {
 	if deleteTask {
 		for _, sessionID := range sessions {
-			if err := r.releaseRuntimeReferenceIn(ctx, tx, sessionID); err != nil {
+			if err := r.releaseRuntimeReferenceUnlessRunningIn(ctx, tx, sessionID); err != nil {
 				return err
 			}
 		}

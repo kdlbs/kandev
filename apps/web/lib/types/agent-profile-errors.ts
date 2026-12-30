@@ -5,6 +5,8 @@ export type ActiveSessionInfo = {
   // Optional so a conflict body from an older backend still renders.
   workspace_id?: string;
   workspace_name?: string;
+  session_state?: string;
+  last_active_at?: string;
 };
 
 // WatcherReference points at one issue/PR watcher row that uses the agent
@@ -39,3 +41,12 @@ export type UtilityAgentReference = { id: string; name: string };
 // agent profile as a routing candidate. Soft-deleted dynamic profiles are
 // never reported: their routes can no longer run.
 export type DynamicProfileReference = { id: string; name: string };
+
+export type AgentProfileDeleteConflict = {
+  activeSessions: ActiveSessionInfo[];
+  watchers: WatcherReference[];
+  routingTiers: RoutingTierReference[];
+  automations: AutomationReference[];
+  utilityAgents?: UtilityAgentReference[];
+  dynamicProfiles?: DynamicProfileReference[];
+};

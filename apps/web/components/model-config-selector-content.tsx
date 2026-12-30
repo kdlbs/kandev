@@ -102,7 +102,7 @@ function ConfigOptionSubSelector({
         </span>
       </button>
       <div
-        className="max-h-[min(18rem,calc(100dvh-8rem))] overflow-y-auto overscroll-contain pr-2"
+        className="max-h-[min(18rem,calc(100dvh-8rem))] overflow-y-auto overscroll-contain p-0.5 pr-2 -m-0.5"
         data-testid={`config-option-section-${option.id}`}
       >
         <div className="space-y-1">

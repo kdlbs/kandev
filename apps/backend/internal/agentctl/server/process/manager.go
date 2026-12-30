@@ -5511,17 +5511,18 @@ func (m *Manager) permissionRequestEvent(pending *PendingPermission) adapter.Age
 		}
 	}
 	event := adapter.AgentEvent{
-		Type:                 adapter.EventTypePermissionRequest,
-		SessionID:            m.permissionSessionID(pending),
-		ToolCallID:           pending.Request.ToolCallID,
-		RequestID:            pending.RequestID,
-		PendingID:            pending.ID,
-		PermissionTitle:      pending.Snapshot.Title,
-		PermissionOptions:    options,
-		PermissionHumanInput: pending.HumanInput,
-		PermissionBackground: pending.Request.Background,
-		ActionType:           pending.Snapshot.Action.Type,
-		ActionDetails:        permissionActionDetailsForEvent(pending.Snapshot.Action),
+		Type:                       adapter.EventTypePermissionRequest,
+		SessionID:                  m.permissionSessionID(pending),
+		ToolCallID:                 pending.Request.ToolCallID,
+		RequestID:                  pending.RequestID,
+		PendingID:                  pending.ID,
+		PermissionTitle:            pending.Snapshot.Title,
+		PermissionOptions:          options,
+		PermissionHumanInput:       pending.HumanInput,
+		PermissionBackground:       pending.Request.Background,
+		PermissionParentToolCallID: pending.Request.ParentToolCallID,
+		ActionType:                 pending.Snapshot.Action.Type,
+		ActionDetails:              permissionActionDetailsForEvent(pending.Snapshot.Action),
 	}
 	if pending.AutoApproveOption != nil {
 		event.AutoApprovedOptionID = pending.AutoApproveOption.OptionID

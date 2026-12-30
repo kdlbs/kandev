@@ -84,6 +84,25 @@ collapsed group does not look finished.
   activity rule to nested parent rows. If running state is unknown in local data, the cue shall
   use authoritative server results rather than counting the unknown task as stopped.
 
+### REQ-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003: Background work in Status order
+
+**Intent:** Users can find tasks that still have jobs running even when idle tasks have newer activity.
+
+#### Acceptance criteria
+
+- **AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.1:** For Status descending, foreground work
+  shall precede background-only work (purple), which shall precede idle review rows.
+  Ascending shall reverse this priority. Other sort criteria retain their position, so
+  Last activity descending as the second rule orders peers newest first within each tier.
+- **AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.2:** The strongest included activity shall
+  determine tree priority even when collapsed. A filtered child shall have no effect.
+  Status grouping, individual indicators, running counts and the separate Running sort
+  shall retain their existing meanings.
+- **AC-UI-SIDEBAR-EFFECTIVE-TASK-TREE-STATE-003.3:** Desktop and phone shall show the same
+  order across local and paginated lists. Starting or finishing background work or resuming
+  foreground work shall reposition the tree without a manual reload. Missing activity data
+  shall preserve ordinary state ordering until a fresh update restores the correct position.
+
 ## Out of scope
 
 - Changing persisted task or session states.

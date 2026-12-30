@@ -3348,6 +3348,7 @@ export class ApiClient {
     primary_executor_type?: string | null;
     state?: string;
     interrupted?: boolean;
+    archived_at?: string | null;
     workflow_step_id?: string;
     workflow_agent_overrides?: WorkflowAgentOverrides;
     wip_admitted?: boolean;

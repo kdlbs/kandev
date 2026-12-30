@@ -170,6 +170,21 @@ func (r *ProfileExecutionResolver) ProfileAgentID(ctx context.Context, profileID
 	return profile.AgentID, nil
 }
 
+// ProfileName returns the display name of a concrete or dynamic profile.
+func (r *ProfileExecutionResolver) ProfileName(ctx context.Context, profileID string) (string, error) {
+	if r.profiles == nil {
+		return "", errors.New("profile execution resolver has no profile store")
+	}
+	profile, err := r.profiles.GetAgentProfile(ctx, profileID)
+	if err != nil {
+		return "", fmt.Errorf("read profile %s name: %w", profileID, err)
+	}
+	if profile == nil || profile.Name == "" {
+		return "", fmt.Errorf("profile %s has no name", profileID)
+	}
+	return profile.Name, nil
+}
+
 // ResolveExecution preserves the small utility resolver contract for callers
 // that do not carry a session identity.
 func (r *ProfileExecutionResolver) ResolveExecution(ctx context.Context, profileID string) (*agentsettingsmodels.AgentProfile, string, error) {

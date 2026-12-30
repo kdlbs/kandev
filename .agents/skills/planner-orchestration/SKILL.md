@@ -74,6 +74,10 @@ for subagents, a compact work packet. They must include requirement IDs,
 system-design references, scope, dependencies, owned files, acceptance,
 verification, and risks. They must not name an agent role or model tier.
 
+When handing work to another agent or session, link the work orders instead of
+restating them. Add only authorization, limits and facts they do not contain.
+Do not ask it to read the root `AGENTS.md`, which its harness already loads.
+
 ## User-Authorized Subagents
 
 Plans may label dependency waves and parallel-safe candidates. That is planning

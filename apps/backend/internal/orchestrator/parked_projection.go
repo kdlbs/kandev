@@ -147,6 +147,19 @@ func (s *Service) ParkedEpoch() uint64 {
 	return s.parkedEpoch
 }
 
+// ParkedTaskIDs snapshots only positive runtime overrides for sidebar ranking.
+func (s *Service) ParkedTaskIDs() []string {
+	s.parkedMu.Lock()
+	defer s.parkedMu.Unlock()
+	var ids []string
+	for id, state := range s.taskParkedStates {
+		if state.parked {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 // TaskParkedSnapshot returns taskID's task-level parked_on_background_work
 // OR-aggregate and its own monotonic revision, read from one critical section
 // (spec: "Data model -> Task-level projection"). A task with no tracked

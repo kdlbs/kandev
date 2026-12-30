@@ -143,9 +143,11 @@ type AgentTypeData struct {
 
 // ActiveTaskInfo holds lightweight task info for sessions using a given agent profile.
 type ActiveTaskInfo struct {
-	TaskID      string `json:"task_id"`
-	TaskTitle   string `json:"task_title"`
-	IsEphemeral bool   `json:"is_ephemeral"`
+	TaskID       string    `json:"task_id"`
+	TaskTitle    string    `json:"task_title"`
+	IsEphemeral  bool      `json:"is_ephemeral"`
+	SessionState string    `json:"session_state"`
+	LastActiveAt time.Time `json:"last_active_at"`
 	// WorkspaceName is empty when the workspace row no longer exists.
 	WorkspaceID   string `json:"workspace_id"`
 	WorkspaceName string `json:"workspace_name"`

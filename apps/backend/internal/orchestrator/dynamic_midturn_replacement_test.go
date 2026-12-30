@@ -50,13 +50,24 @@ func (f *midTurnFixture) recordSuccessorLaunches() *[]executor.LaunchAgentReques
 func (f *midTurnFixture) failWithUsageLimit(nativeAsync bool) {
 	f.t.Helper()
 	const message = "You've hit your 5-hour limit · resets 3:50am (UTC)"
+	session, err := f.repo.GetTaskSession(f.ctx, f.session)
+	require.NoError(f.t, err)
 	data := watcher.AgentEventData{
 		TaskID: f.taskID, SessionID: f.session, AgentExecutionID: f.execution, PromptGeneration: 1,
+		ExecutionProfileID: session.ExecutionProfileID,
 		NativeAsyncFailure: nativeAsync, AgentID: "claude-acp", ErrorMessage: message,
 		ProviderError: &streams.ProviderError{
 			Source: streams.ProviderErrorSourceACPPrompt, ProviderID: "claude-acp", Message: message,
 			RPCCode: -32003, ErrorKind: "rate_limit_error",
 		},
+	}
+	// The provider accepted a launched successor's first prompt before the turn
+	// failed, and the failure names that launch attempt.
+	registry := f.svc.resumeAttemptStore()
+	if attempt, active := registry.current(f.session); active {
+		data.AttemptID = attempt.identity()
+		require.True(f.t, registry.accept(attempt, f.execution))
+		registry.finishAfterInitialPromptAcceptance(attempt)
 	}
 	f.svc.handleAgentFailed(f.ctx, data)
 	f.svc.dynamicSuccessorWorkers.Wait()

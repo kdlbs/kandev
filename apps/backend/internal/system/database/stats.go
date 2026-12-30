@@ -132,10 +132,14 @@ type ResetDirs struct {
 // quit and relaunch Kandev. The previous syscall.Exec approach was brittle
 // under desktop launchers and `make dev` watchers.
 type Service struct {
-	pool               *db.Pool
-	databasePath       string
-	dirs               ResetDirs
-	jobs               *jobs.Tracker
+	pool         *db.Pool
+	databasePath string
+	dirs         ResetDirs
+	jobs         *jobs.Tracker
+	// vacuumMu guards vacuumJobID, the latest VACUUM job, so that a second request
+	// while one is queued or running gets that job instead of starting another.
+	vacuumMu           sync.Mutex
+	vacuumJobID        string
 	log                *logger.Logger
 	logicalStats       *logicalStatsCache
 	metadataMu         sync.RWMutex
@@ -556,6 +560,28 @@ func (s *Service) databaseDriver() string {
 	default:
 		return driver
 	}
+}
+
+// ErrNotSQLite reports that file space is measured only for SQLite databases.
+var ErrNotSQLite = errors.New("database file space is measured only for SQLite")
+
+// SQLiteFileSpace returns the database file size and the bytes of unused pages
+// that a shrink would return to the disk. It reads through the reader pool and
+// fails on other engines.
+func (s *Service) SQLiteFileSpace(ctx context.Context) (databaseBytes, reusableBytes int64, err error) {
+	if s.pool == nil || s.databaseDriver() != databaseDriverSQLite {
+		return 0, 0, ErrNotSQLite
+	}
+	reader := s.pool.Reader()
+	databaseBytes, err = readDatabaseSizeContext(ctx, reader)
+	if err != nil {
+		return 0, 0, err
+	}
+	pageSize, freelist, err := readSQLitePageFactsContext(ctx, reader)
+	if err != nil {
+		return 0, 0, err
+	}
+	return databaseBytes, pageSize * freelist, nil
 }
 
 func readDatabaseSize(d *sqlx.DB) (int64, error) {

@@ -3,7 +3,7 @@ import type { TaskSwitcherItem } from "@/components/task/task-switcher";
 import type { TaskState } from "@/lib/types/http";
 import { formatTaskStateLabel } from "@/lib/ui/state-labels";
 
-export const STATE_BUCKET_ORDER: Record<TaskBucket, number> = {
+const STATE_BUCKET_ORDER: Record<TaskBucket, number> = {
   review: 0,
   in_progress: 1,
   backlog: 2,
@@ -15,6 +15,7 @@ export type EffectiveTaskTreeState = {
   groupKey: string;
   label: string;
   bucket: TaskBucket;
+  activityRank?: number;
 };
 
 type StateAggregate = {
@@ -64,6 +65,32 @@ function compareStateCandidates(a: TaskSwitcherItem, b: TaskSwitcherItem): numbe
   );
 }
 
+const STATUS_SORT_ORDER = { review: 0, background: 1, in_progress: 2, backlog: 3 };
+
+function memberActivityRank(task: TaskSwitcherItem): number {
+  if (!task.hasPendingPermission && !task.hasPendingClarification) {
+    if (task.foregroundActivity === "generating") return STATUS_SORT_ORDER.in_progress;
+    if (task.foregroundActivity === "background" || task.parkedOnBackgroundWork)
+      return STATUS_SORT_ORDER.background;
+  }
+  return task.state === "IN_PROGRESS" ||
+    task.state === "SCHEDULING" ||
+    task.sessionState === "RUNNING"
+    ? STATUS_SORT_ORDER.in_progress
+    : 0;
+}
+
+export function stateSortRank(
+  task: TaskSwitcherItem,
+  states?: ReadonlyMap<string, EffectiveTaskTreeState>,
+): number {
+  const state = states?.get(task.id);
+  const rank = state?.activityRank ?? memberActivityRank(task);
+  if (rank) return rank;
+  const bucket = state?.bucket ?? getStateBucket(task);
+  return STATUS_SORT_ORDER[bucket];
+}
+
 function createStateAggregate(task: TaskSwitcherItem): StateAggregate {
   return {
     hasActive: task.state === "IN_PROGRESS" || task.sessionState === "RUNNING",
@@ -110,6 +137,32 @@ function buildTaskGraph(
     );
   }
   return { tasksById, childrenById };
+}
+
+function resolveActivityRanks(graph: TaskGraph): Map<string, number> {
+  const ranks = new Map<string, number>();
+  const parentsById = new Map<string, string[]>();
+  for (const [taskId, task] of graph.tasksById) {
+    ranks.set(taskId, memberActivityRank(task));
+    parentsById.set(taskId, []);
+  }
+  for (const [parentId, childIds] of graph.childrenById) {
+    for (const childId of childIds) parentsById.get(childId)?.push(parentId);
+  }
+
+  // Each node's activity rank can only rise to one of the finite member ranks.
+  const pending = [...graph.tasksById.keys()];
+  for (let index = 0; index < pending.length; index += 1) {
+    const childId = pending[index];
+    if (!childId) continue;
+    const childRank = ranks.get(childId) ?? 0;
+    for (const parentId of parentsById.get(childId) ?? []) {
+      if (childRank <= (ranks.get(parentId) ?? 0)) continue;
+      ranks.set(parentId, childRank);
+      pending.push(parentId);
+    }
+  }
+  return ranks;
 }
 
 type AggregateFrame = { taskId: string; expanded: boolean };
@@ -206,6 +259,7 @@ export function resolveEffectiveStateMap(
   subMap: Map<string, TaskSwitcherItem[]>,
 ): Map<string, EffectiveTaskTreeState> {
   const graph = buildTaskGraph(tasks, subMap);
+  const activityRanks = resolveActivityRanks(graph);
   const aggregates = new Map<string, StateAggregate>();
   for (const task of graph.tasksById.values()) {
     if (!aggregates.has(task.id)) {
@@ -216,7 +270,11 @@ export function resolveEffectiveStateMap(
   const resolved = new Map<string, EffectiveTaskTreeState>();
   for (const task of tasks) {
     const aggregate = aggregates.get(task.id);
-    if (aggregate) resolved.set(task.id, resolveEffectiveState(task, aggregate));
+    if (aggregate)
+      resolved.set(task.id, {
+        ...resolveEffectiveState(task, aggregate),
+        activityRank: activityRanks.get(task.id) ?? 0,
+      });
   }
   return resolved;
 }

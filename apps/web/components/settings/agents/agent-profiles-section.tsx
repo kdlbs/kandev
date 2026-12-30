@@ -36,13 +36,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import Link from "@/components/routing/app-link";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useToast } from "@/components/toast-provider";
-import { AgentProfileDeleteConfirmation } from "@/components/settings/agent-profile-delete-dialog";
-import { deleteAgentProfileAction } from "@/app/actions/agents";
+import {
+  AgentProfileDeleteConfirmation,
+  AgentProfileDeleteConflictDialog,
+} from "@/components/settings/agent-profile-delete-dialog";
+import { useAgentProfileDelete } from "@/hooks/domains/settings/use-agent-profile-delete";
 import { useProfileDuplicate } from "@/hooks/domains/settings/use-profile-duplicate";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useConfirmationBoundary } from "@/components/confirmation/mobile-action-confirmation";
-import { useRouter } from "@/lib/routing/client-router";
 import { classifyAgentProfileFallback } from "@/lib/agent-profile-fallback";
 import type { Agent, AgentProfile } from "@/lib/types/http";
 import { RecordDot } from "@/components/settings/record-dot";
@@ -492,59 +494,42 @@ export function ProfileRow({
   dragHandle?: ReactNode;
 }) {
   const canManage = useIsAdmin();
-  const { t } = useTranslation();
   const { toast } = useToast();
-  const router = useRouter();
   const { isFinePointer, isFullDesktop } = useResponsiveBreakpoint();
   const handleDuplicate = useProfileDuplicate();
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  useConfirmationBoundary(confirmOpen, profile.id, setConfirmOpen);
   const deleteAnchorRef = useRef<HTMLButtonElement>(null);
   const store = useAppStoreApi();
   const setSettingsAgents = useAppStore((state) => state.setSettingsAgents);
   const setAgentProfiles = useAppStore((state) => state.setAgentProfiles);
   const nativeCodexAvailable = useAppStore((state) => state.features?.codexAppServer ?? false);
+  const deleteState = useAgentProfileDelete({
+    profileId: profile.id,
+    onDeleted: () => {
+      // Read the store at write time so overlapping deletes cannot resurrect each other.
+      const nextAgents = store.getState().settingsAgents.items.map((item) => ({
+        ...item,
+        profiles: item.profiles.filter((saved) => saved.id !== profile.id),
+      }));
+      setSettingsAgents(nextAgents);
+      // Filtering preserves selector order and profiles absent from Settings agents.
+      setAgentProfiles(
+        store.getState().agentProfiles.items.filter((item) => item.id !== profile.id),
+      );
+      store.getState().bumpAgentProfilesVersion();
+    },
+    toast,
+  });
+  const confirmOpen = deleteState.showDeleteConfirm;
+  const setConfirmOpen = deleteState.setShowDeleteConfirm;
+  useConfirmationBoundary(confirmOpen, profile.id, setConfirmOpen);
   const href = profileHref(agent.name, profile.id);
   const closeDeleteConfirmation = () => {
     setConfirmOpen(false);
     queueMicrotask(() => deleteAnchorRef.current?.focus());
   };
   const handleDelete = async () => {
-    setConfirmOpen(false);
-    const result = await deleteAgentProfileAction(profile.id);
-    if (result.status === "ok") {
-      // Read the store at write time, not at render: this closure was created
-      // before the await, so a snapshot taken then would be stale by now and
-      // two profiles deleted in quick succession would resurrect each other.
-      const nextAgents = store.getState().settingsAgents.items.map((item) => ({
-        ...item,
-        profiles: item.profiles.filter((p) => p.id !== profile.id),
-      }));
-      setSettingsAgents(nextAgents);
-      // Deletion preserves selector order and profiles absent from the Settings list.
-      setAgentProfiles(
-        store.getState().agentProfiles.items.filter((item) => item.id !== profile.id),
-      );
-      store.getState().bumpAgentProfilesVersion();
-      return;
-    }
-    // Conflicts (active sessions, watchers, routing tiers) carry a guided
-    // resolution flow that lives on the profile page — send the user there.
-    if (result.status === "conflict") {
-      toast({ title: t("agents:cannotDeleteAgentProfile"), variant: "error" });
-      router.push(href);
-      return;
-    }
-    if (result.handled) {
-      closeDeleteConfirmation();
-      return;
-    }
-    toast({
-      title: t("agents:cannotDeleteAgentProfile"),
-      description: result.message,
-      variant: "error",
-    });
-    closeDeleteConfirmation();
+    const outcome = await deleteState.handleDeleteProfile();
+    if (outcome !== "conflict") closeDeleteConfirmation();
   };
   const confirmationProps = {
     profileId: profile.id,
@@ -557,22 +542,41 @@ export function ProfileRow({
     onConfirm: () => void handleDelete(),
   };
   return (
-    <ProfileRowCard
-      profile={profile}
-      href={href}
-      canManage={canManage}
-      confirmOpen={confirmOpen}
-      isFinePointer={isFinePointer}
-      isFullDesktop={isFullDesktop}
-      deleteAnchorRef={deleteAnchorRef}
-      onDuplicate={() => void handleDuplicate(agent, profile)}
-      onConfirmDelete={() => setConfirmOpen(true)}
-      confirmationProps={confirmationProps}
-      duplicateDisabled={agent.name === "codex-app-server" && !nativeCodexAvailable}
-      dragHandle={dragHandle}
-      migrationHref={
-        canManage && agent.name === CURSOR_AGENT_NAME ? grokMigrationHref(profile.id) : undefined
-      }
-    />
+    <>
+      <ProfileRowCard
+        profile={profile}
+        href={href}
+        canManage={canManage}
+        confirmOpen={confirmOpen}
+        isFinePointer={isFinePointer}
+        isFullDesktop={isFullDesktop}
+        deleteAnchorRef={deleteAnchorRef}
+        onDuplicate={() => void handleDuplicate(agent, profile)}
+        onConfirmDelete={deleteState.requestDelete}
+        confirmationProps={confirmationProps}
+        duplicateDisabled={agent.name === "codex-app-server" && !nativeCodexAvailable}
+        dragHandle={dragHandle}
+        migrationHref={
+          canManage && agent.name === CURSOR_AGENT_NAME ? grokMigrationHref(profile.id) : undefined
+        }
+      />
+      {deleteState.conflict ? (
+        <AgentProfileDeleteConflictDialog
+          conflict={deleteState.conflict}
+          profileName={profile.name}
+          onOpenChange={(open) => {
+            if (!open) {
+              if (deleteState.isBusy) return;
+              deleteState.clearConflict();
+              closeDeleteConfirmation();
+            }
+          }}
+          onConfirm={deleteState.handleConflictConfirm}
+          isBusy={deleteState.isBusy}
+          archiveProgress={deleteState.archiveProgress}
+          failedTaskIds={deleteState.failedTaskIds}
+        />
+      ) : null}
+    </>
   );
 }

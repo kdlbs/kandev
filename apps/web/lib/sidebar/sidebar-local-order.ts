@@ -1,11 +1,8 @@
 import type { TaskSwitcherItem } from "@/components/task/task-switcher-types";
+import { priorityRank } from "@/lib/kanban/task-order";
 import type { SortRule, SortSpec } from "@/lib/state/slices/ui/sidebar-view-types";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
-import {
-  getStateBucket,
-  STATE_BUCKET_ORDER,
-  type EffectiveTaskTreeState,
-} from "./effective-task-tree-state";
+import { stateSortRank, type EffectiveTaskTreeState } from "./effective-task-tree-state";
 import { sqliteLower } from "./sidebar-local-filter";
 import { sidebarSortRules } from "./sidebar-sort-chain";
 import { sidebarColorMatches } from "./sidebar-color-rank";
@@ -65,16 +62,6 @@ type LocalSortValues = Omit<LocalTaskComparatorOptions, "sort" | "orderedIds"> &
   order: (id: string) => number;
 };
 
-function compareLocalState(
-  a: TaskSwitcherItem,
-  b: TaskSwitcherItem,
-  values: LocalSortValues,
-): number {
-  const left = values.states.get(a.id)?.bucket ?? getStateBucket(a);
-  const right = values.states.get(b.id)?.bucket ?? getStateBucket(b);
-  return STATE_BUCKET_ORDER[left] - STATE_BUCKET_ORDER[right];
-}
-
 function compareLocalColor(
   color: string | undefined,
   a: TaskSwitcherItem,
@@ -105,7 +92,7 @@ function compareLocalRule(
 ) {
   switch (rule.key) {
     case "state":
-      return compareLocalState(a, b, values);
+      return stateSortRank(a, values.states) - stateSortRank(b, values.states);
     case "title":
       return sqliteNoCase(a.title, b.title);
     case "createdAt":
@@ -114,6 +101,8 @@ function compareLocalRule(
       return sqliteBinary(sqliteTaskTime(a.updatedAt), sqliteTaskTime(b.updatedAt));
     case "lastActivityAt":
       return sqliteBinary(values.activities.get(a.id) ?? "", values.activities.get(b.id) ?? "");
+    case "priority":
+      return priorityRank(b.priority) - priorityRank(a.priority);
     case "running":
       return Number(values.running.get(a.id) === true) - Number(values.running.get(b.id) === true);
     case "color":

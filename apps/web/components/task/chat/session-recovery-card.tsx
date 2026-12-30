@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useLayoutEffect, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "@/components/routing/app-link";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -21,84 +21,22 @@ import { sessionRecoveryAction } from "./messages/action-message-recovery";
 import { ManagedCloneRelocationConfirmation } from "./managed-clone-relocation-confirmation";
 
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { cn } from "@kandev/ui/lib/utils";
+import { ProviderQuotaRecoveryBar, showsProviderQuotaBar } from "./provider-quota-recovery-bar";
+import { providerQuotaOutcome } from "./provider-quota-outcome";
+import { useRecoveryFocus } from "./use-recovery-focus";
 import { isLocalStorageCause, storageCauseFromError } from "@/lib/session-delivery-storage";
 import { isProcessExitCause } from "./session-process-exit-recovery";
 import { SessionThinkingRecovery } from "./session-thinking-recovery";
 import { resolveAuthenticationRecovery } from "@/lib/session-authentication-recovery";
 import {
   automaticInspectionRetry,
+  recoveryCardActions,
   useAutomaticRecoveryForSession,
   useRecoveryCardEffectiveActions,
   useRecoveryCardEnvironment,
+  workspaceRecoveryMatchesModel,
 } from "./session-recovery-card-state";
-
-function useRecoveryFocus(
-  ref: { current: HTMLDivElement | null },
-  recoveryPending: boolean,
-  sessionId: string,
-) {
-  const focusOwnedRef = useRef(false);
-  const recoveryActionActivatedRef = useRef(false);
-  const recoveryPendingRef = useRef(recoveryPending);
-
-  useLayoutEffect(() => {
-    recoveryPendingRef.current = recoveryPending;
-  }, [recoveryPending]);
-
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    const trackFocus = (event: FocusEvent) => {
-      if (event.type === "focusout") {
-        const next = event.relatedTarget;
-        if (next instanceof Node && node.contains(next)) return;
-        if ((!next || next === document.body) && recoveryPendingRef.current) return;
-        focusOwnedRef.current = false;
-        return;
-      }
-      const target = event.target;
-      if (target instanceof Node && node.contains(target)) {
-        focusOwnedRef.current = true;
-      } else if (target !== document.body || !recoveryPendingRef.current) {
-        focusOwnedRef.current = false;
-      }
-    };
-    node.addEventListener("focusin", trackFocus);
-    node.addEventListener("focusout", trackFocus);
-    document.addEventListener("focusin", trackFocus, true);
-    return () => {
-      node.removeEventListener("focusin", trackFocus);
-      node.removeEventListener("focusout", trackFocus);
-      document.removeEventListener("focusin", trackFocus, true);
-    };
-  }, [ref]);
-
-  useLayoutEffect(() => {
-    const node = ref.current;
-    return () => {
-      if (
-        !node ||
-        (!focusOwnedRef.current &&
-          !recoveryActionActivatedRef.current &&
-          !node.contains(document.activeElement))
-      ) {
-        return;
-      }
-      requestAnimationFrame(() => {
-        const panel = Array.from(
-          document.querySelectorAll<HTMLElement>('[data-testid="session-chat"]'),
-        ).find((candidate) => candidate.dataset.sessionId === sessionId);
-        panel?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
-      });
-    };
-  }, [sessionId]);
-
-  return (target: EventTarget | null) => {
-    if (target instanceof Element && target.closest('[data-testid^="recovery-"]')) {
-      recoveryActionActivatedRef.current = true;
-    }
-  };
-}
 
 export function SessionRecoveryCard({
   model,
@@ -109,6 +47,7 @@ export function SessionRecoveryCard({
   actions: SessionRecoveryActions;
   onNewSession: () => void;
 }) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const [relocationConfirmationOpen, setRelocationConfirmationOpen] = useState(false);
   const { profileExists, environmentLabel } = useRecoveryCardEnvironment(model.sessionId);
@@ -116,11 +55,11 @@ export function SessionRecoveryCard({
   const projectionMatchesModel = workspaceRecoveryMatchesModel(model, actions.workspaceRecovery);
   const { context, automaticRecovery } = useAutomaticRecoveryForSession(model.sessionId);
   const { effectiveActions } = useRecoveryCardEffectiveActions(model.sessionId, actions);
-  const recoveryActions = {
-    ...actionsForRecoveryModel(effectiveActions, projectionMatchesModel),
-    recoveryNoticeKind:
-      effectiveActions.recoveryNoticeKind ?? automaticRecovery?.noticeKind ?? null,
-  };
+  const { recoveryActions, quotaActions } = recoveryCardActions(
+    effectiveActions,
+    projectionMatchesModel,
+    automaticRecovery,
+  );
   const choices = useRecoveryChoices({
     model,
     actions: recoveryActions,
@@ -129,11 +68,19 @@ export function SessionRecoveryCard({
     onRelocateRequested: () => setRelocationConfirmationOpen(true),
     onInspectionRetry: automaticInspectionRetry(automaticRecovery, effectiveActions),
   });
-  const { copy, busy, busyAction, details, detailFields, failure, agentDisplayName } =
-    useRecoveryPresentation(model, recoveryActions, context);
+  const presentation = useRecoveryPresentation(model, recoveryActions, context);
+  const { copy, busy, busyAction, details } = presentation;
   const authentication = resolveAuthenticationRecovery(model.error?.causes, model.metadata);
-  const { relevant: workspaceRecoveryRelevant, forActions: workspaceRecoveryForActions } =
-    recoveryCardWorkspaceState(model, effectiveActions, projectionMatchesModel, choices);
+  const workspace = recoveryCardWorkspaceState(
+    model,
+    effectiveActions,
+    projectionMatchesModel,
+    choices,
+  );
+  const quotaBar =
+    !authentication.required &&
+    !recoveryOwnsWorkspace(workspace) &&
+    showsProviderQuotaBar(model, recoveryActions, choices);
   const markRecoveryInteraction = useRecoveryFocus(ref, busyAction !== null, model.sessionId);
   if (projectionMatchesModel && actions.workspaceRecovery?.agent_ready) return null;
 
@@ -145,53 +92,37 @@ export function SessionRecoveryCard({
       data-testid="session-recovery-card"
       data-recovering={busyAction !== null}
       onClickCapture={(event) => markRecoveryInteraction(event.target)}
-      className="max-h-[50dvh] min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-md border border-amber-500/35 bg-card"
+      className={cn(
+        "max-h-[50dvh] min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-md border bg-card",
+        quotaBar ? "border-border" : "border-amber-500/35",
+      )}
     >
-      <RecoveryCardHeader
-        model={model}
-        actions={effectiveActions}
-        choices={choices}
-        workspaceRecoveryRelevant={workspaceRecoveryRelevant}
-        profileExists={profileExists}
-        copy={copy}
-        failure={failure}
-        authenticationRequired={authentication.required}
-        authenticationProviderName={agentDisplayName}
-        environmentLabel={environmentLabel}
-      />
-      <div className="min-w-0 bg-card px-3 pb-3 md:px-4 md:pb-4 [&:not(:has(>:not(:empty)))]:hidden">
-        <StorageSettingsLink cause={storageCauseFromError(model.error)} />
-        <SessionThinkingRecovery sessionId={model.sessionId} error={model.error} />
-        <RecoveryAuthenticationGuidance
-          required={authentication.required}
-          methods={authentication.methods}
-          metadata={model.metadata}
-          error={model.error}
-          sessionId={model.sessionId}
-          environmentLabel={environmentLabel}
+      {quotaBar ? (
+        <ProviderQuotaRecoveryBar
+          model={model}
+          title={copy.title}
+          choices={choices}
+          busy={busy}
+          busyAction={busyAction}
+          profileExists={profileExists}
+          prerequisite={copy.prerequisite}
+          details={effectiveActions.guardDetails ? (model.details ?? "") : details}
+          outcome={providerQuotaOutcome(quotaActions, t)}
         />
-        <SetupRecoveryAction taskId={context?.taskId}>
-          <RecoveryActions
-            actions={choices}
-            busy={busy}
-            busyAction={busyAction}
-            preferred={preferredRecoveryAction(model, profileExists)}
-            blocked={Boolean(
-              effectiveActions.guardDetails && !effectiveActions.guardDetails.retryable,
-            )}
-            workspaceRecovery={workspaceRecoveryForActions}
-            workspaceRecoveryReadyApplies={projectionMatchesModel}
-            workspaceRecoveryRepositoryName={actions.workspaceRecoveryRepositoryName}
-            workspaceRecoveryStatusCheck={
-              workspaceRecoveryRelevant ? actions.workspaceRecoveryStatusCheck : "idle"
-            }
-            onCheckWorkspaceRecoveryStatus={() => void actions.checkWorkspaceRecoveryStatus()}
-          />
-        </SetupRecoveryAction>
-        <AdditionalActions model={model} taskId={context?.taskId} />
-        <RecoveryErrorDetails fields={detailFields}>{details}</RecoveryErrorDetails>
-        <RecoveryTranscriptDetails required={authentication.required} model={model} />
-      </div>
+      ) : (
+        <RecoveryCardContent
+          model={model}
+          actions={actions}
+          effectiveActions={effectiveActions}
+          choices={choices}
+          presentation={presentation}
+          profileExists={profileExists}
+          authentication={authentication}
+          environmentLabel={environmentLabel}
+          taskId={context?.taskId}
+          workspace={workspace}
+        />
+      )}
       <ManagedCloneRelocationConfirmation
         open={relocationConfirmationOpen}
         targetKey={`${model.sessionId}:${actions.managedCloneRecoveryStamp ?? model.stamp ?? ""}`}
@@ -199,6 +130,90 @@ export function SessionRecoveryCard({
         onConfirm={() => actions.handleManagedCloneRelocation()}
         disabled={actions.busyAction !== null}
       />
+    </div>
+  );
+}
+
+type RecoveryCardContentProps = {
+  model: ActiveSessionRecovery;
+  actions: SessionRecoveryActions;
+  effectiveActions: SessionRecoveryActions;
+  choices: ReturnType<typeof useRecoveryChoices>;
+  presentation: ReturnType<typeof useRecoveryPresentation>;
+  profileExists: boolean;
+  authentication: ReturnType<typeof resolveAuthenticationRecovery>;
+  environmentLabel: string;
+  taskId?: string;
+  workspace: ReturnType<typeof recoveryCardWorkspaceState>;
+};
+
+function RecoveryCardContent(props: RecoveryCardContentProps) {
+  const { copy, failure, agentDisplayName } = props.presentation;
+  return (
+    <>
+      <RecoveryCardHeader
+        model={props.model}
+        actions={props.effectiveActions}
+        choices={props.choices}
+        workspaceRecoveryRelevant={props.workspace.relevant}
+        profileExists={props.profileExists}
+        copy={copy}
+        failure={failure}
+        authenticationRequired={props.authentication.required}
+        authenticationProviderName={agentDisplayName}
+        environmentLabel={props.environmentLabel}
+      />
+      <RecoveryCardBody {...props} />
+    </>
+  );
+}
+
+function RecoveryCardBody({
+  model,
+  actions,
+  effectiveActions,
+  choices,
+  presentation,
+  profileExists,
+  authentication,
+  environmentLabel,
+  taskId,
+  workspace,
+}: RecoveryCardContentProps) {
+  const { busy, busyAction, details, detailFields } = presentation;
+  return (
+    <div className="min-w-0 bg-card px-3 pb-3 md:px-4 md:pb-4 [&:not(:has(>:not(:empty)))]:hidden">
+      <StorageSettingsLink cause={storageCauseFromError(model.error)} />
+      <SessionThinkingRecovery sessionId={model.sessionId} error={model.error} />
+      <RecoveryAuthenticationGuidance
+        required={authentication.required}
+        methods={authentication.methods}
+        metadata={model.metadata}
+        error={model.error}
+        sessionId={model.sessionId}
+        environmentLabel={environmentLabel}
+      />
+      <SetupRecoveryAction taskId={taskId}>
+        <RecoveryActions
+          actions={choices}
+          busy={busy}
+          busyAction={busyAction}
+          preferred={preferredRecoveryAction(model, profileExists)}
+          blocked={Boolean(
+            effectiveActions.guardDetails && !effectiveActions.guardDetails.retryable,
+          )}
+          workspaceRecovery={workspace.forActions}
+          workspaceRecoveryReadyApplies={workspace.projectionMatchesModel}
+          workspaceRecoveryRepositoryName={actions.workspaceRecoveryRepositoryName}
+          workspaceRecoveryStatusCheck={
+            workspace.relevant ? actions.workspaceRecoveryStatusCheck : "idle"
+          }
+          onCheckWorkspaceRecoveryStatus={() => void actions.checkWorkspaceRecoveryStatus()}
+        />
+      </SetupRecoveryAction>
+      <AdditionalActions model={model} taskId={taskId} />
+      <RecoveryErrorDetails fields={detailFields}>{details}</RecoveryErrorDetails>
+      <RecoveryTranscriptDetails required={authentication.required} model={model} />
     </div>
   );
 }
@@ -304,27 +319,14 @@ function recoveryCardWorkspaceState(
   choices: ReturnType<typeof useRecoveryChoices>,
 ) {
   return {
+    projectionMatchesModel,
     relevant: isWorkspaceRecoveryRelevant(model, actions, projectionMatchesModel, choices),
     forActions: workspaceRecoveryForProgress(actions.workspaceRecovery, projectionMatchesModel),
   };
 }
 
-function workspaceRecoveryMatchesModel(
-  model: ActiveSessionRecovery,
-  projection: SessionRecoveryActions["workspaceRecovery"],
-) {
-  return Boolean(
-    model.stamp &&
-    projection?.session_id === model.sessionId &&
-    projection.error_stamp === model.stamp,
-  );
-}
-
-function actionsForRecoveryModel(
-  actions: SessionRecoveryActions,
-  projectionMatchesModel: boolean,
-): SessionRecoveryActions {
-  return projectionMatchesModel ? actions : { ...actions, workspaceRecovery: null };
+function recoveryOwnsWorkspace(workspace: ReturnType<typeof recoveryCardWorkspaceState>) {
+  return workspace.relevant || Boolean(workspace.forActions);
 }
 
 function isWorkspaceRecoveryRelevant(

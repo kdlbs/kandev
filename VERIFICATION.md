@@ -39,8 +39,19 @@ runs tests nor confirms CI coverage.
    blocked. Normal commits format Go files. For backend changes confirm
    `Backend Static Checks` runs the lint step. Diagnose a failure or fill a
    coverage gap with `bash scripts/lint-go-changed <changed-go-files>` from
-   the root. Run heavy jobs sequentially. On a constrained host a deliberate
-   manual run can set `KANDEV_GO_LINT_TIMEOUT=15m` (default 5m, range 1m–30m).
+   the root. Never call `golangci-lint run` directly for backend packages, since
+   it bypasses the wrapper's memory and CPU limits. On a constrained host a
+   deliberate manual run can set `KANDEV_GO_LINT_TIMEOUT=15m` (default 5m,
+   range 1m–30m).
+5. **Bound local load.** Run one heavy job at a time per task: a full Go or
+   Vitest suite, a race run, lint or E2E. Never start parallel shards of a suite
+   yourself, since worker limits apply to each process. Only the managed E2E
+   runner may shard, within its memory checks. Run a full suite locally only
+   when the user asks for it or CI cannot cover it. After a rebase rerun
+   affected tests only. Exit code 137 usually means the job was killed for
+   memory. Do not retry it unchanged: narrow it or leave it to CI. Do not chain
+   broad checks into one unattended script. Finish or stop your background
+   checks before handing off.
 
 Aim for 2–5 minutes per cheap check, 10–15 minutes across integration and
 15–20 minutes for integrated QA. After corrections target affected and
@@ -131,7 +142,7 @@ and run with `E2E_SOURCE_COVERAGE=1 E2E_SOURCE_OUTPUT=<dir>`. Omit the runtime
 flag or set it to `0` to compare the same build without collecting observations.
 
 Local reproduction and index interpretation are documented in
-[apps/web/e2e/README.md](apps/web/e2e/README.md#playwright-source-coverage-observations).
+[apps/web/e2e/docs/coverage.md](apps/web/e2e/docs/coverage.md).
 Use `source-index.ts --local <sample>` for untrusted local readback; it reports
 per-project and per-journey loaded/post-load overlap after removing common
 startup, with `null` for zero denominators. Built-in Playwright pages, extra

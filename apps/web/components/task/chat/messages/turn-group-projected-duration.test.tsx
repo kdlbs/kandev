@@ -17,6 +17,7 @@ it("formats a summarized group's duration in minutes and seconds", () => {
           id: "g",
           turn_id: "turn-1",
           count: 49,
+          tool_count: 49,
           running: false,
           failed: false,
           cancelled: false,

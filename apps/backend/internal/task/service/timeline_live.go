@@ -195,7 +195,7 @@ func (s *Service) timelineHeader(ctx context.Context, sessionID, key string) (*T
 		action = t.facts[t.lastRunning].kind
 	}
 	return &TimelineSummary{
-		Count: len(t.facts), Running: t.running > 0, Cancelled: t.cancelled > 0, Failed: t.failed > 0,
+		Count: len(t.facts), ToolCount: len(t.facts), Running: t.running > 0, Cancelled: t.cancelled > 0, Failed: t.failed > 0,
 		FoldEligible: t.blocked == 0, LatestAction: action, LastID: last.id,
 		Epoch:    strconv.Itoa(len(t.facts)) + "-" + hex.EncodeToString(t.digest.Sum(nil)),
 		Revision: t.revision.UTC().Format(time.RFC3339Nano), DurationMS: max(0, t.revision.Sub(t.facts[0].at).Milliseconds()),

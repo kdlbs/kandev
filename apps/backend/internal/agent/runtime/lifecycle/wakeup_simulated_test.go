@@ -1,12 +1,170 @@
 package lifecycle
 
 import (
+	"context"
 	"testing"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
+
+func TestWakeup_BackgroundActivityKeepsExecutionReady(t *testing.T) {
+	card := streams.NewSubagentTask("child", "run child work", "general-purpose")
+	shell := streams.NewGeneric("Bash", map[string]any{"command": "sleep 1"})
+	shell.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "work-1", true, false)
+	cases := []struct {
+		name  string
+		event agentctl.AgentEvent
+	}{
+		{
+			name:  "child text",
+			event: agentctl.AgentEvent{Type: "message_chunk", Text: "child output", ParentToolCallID: "parent-tool"},
+		},
+		{
+			name:  "child reasoning",
+			event: agentctl.AgentEvent{Type: "reasoning", ReasoningText: "child thought", ParentToolCallID: "parent-tool"},
+		},
+		{
+			name:  "child tool call",
+			event: agentctl.AgentEvent{Type: "tool_call", ToolCallID: "child-tool", ParentToolCallID: "parent-tool"},
+		},
+		{
+			name: "subagent card update",
+			event: agentctl.AgentEvent{
+				Type: "tool_update", ToolCallID: "parent-tool", ToolStatus: "in_progress",
+				NormalizedPayload: card,
+			},
+		},
+		{
+			name:  "terminal tool update",
+			event: agentctl.AgentEvent{Type: "tool_update", ToolCallID: "parent-tool", ToolStatus: "complete"},
+		},
+		{
+			name: "child permission request",
+			event: agentctl.AgentEvent{
+				Type: "permission_request", PermissionParentToolCallID: "parent-tool",
+			},
+		},
+		{
+			name:  "background permission request",
+			event: agentctl.AgentEvent{Type: "permission_request", PermissionBackground: true},
+		},
+		{
+			name: "background shell update",
+			event: agentctl.AgentEvent{
+				Type: "tool_update", ToolCallID: "background-shell", ToolStatus: "in_progress",
+				NormalizedPayload: shell,
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr, eventBus := createTestManagerWithTracking()
+			mock := newMockAgentServer(t)
+			t.Cleanup(mock.Close)
+			client := createTestClient(t, mock.server.URL)
+			t.Cleanup(client.Close)
+			connectAgentStream(t, mock, client)
+
+			execution := createTestExecution("exec-1", "task-1", "session-1")
+			execution.Status = v1.AgentStatusReady
+			execution.agentctl = client
+			execution.setACPSessionID("acp-session-1")
+			execution.sessionInitialized = true
+			if err := mgr.executionStore.Add(execution); err != nil {
+				t.Fatalf("add execution: %v", err)
+			}
+			if !mgr.IsAgentReadyForPrompt(context.Background(), execution.SessionID) {
+				t.Fatal("setup: execution should be ready for a prompt")
+			}
+
+			execution.lastActivityAtMu.Lock()
+			beforeEpoch := execution.promptActivityEpoch
+			execution.lastActivityAtMu.Unlock()
+			mgr.handleAgentEvent(execution, tc.event)
+
+			if execution.Status != v1.AgentStatusReady {
+				t.Errorf("execution.Status = %q, want %q", execution.Status, v1.AgentStatusReady)
+			}
+			if !mgr.IsAgentReadyForPrompt(context.Background(), execution.SessionID) {
+				t.Error("execution should remain ready for a prompt")
+			}
+			execution.lastActivityAtMu.Lock()
+			afterEpoch := execution.promptActivityEpoch
+			execution.lastActivityAtMu.Unlock()
+			if afterEpoch != beforeEpoch+1 {
+				t.Errorf("activity epoch = %d, want %d", afterEpoch, beforeEpoch+1)
+			}
+			for _, published := range eventBus.PublishedEvents {
+				if published.Event != nil && published.Event.Type == events.AgentRunning {
+					t.Error("background activity must not publish agent.running")
+				}
+			}
+		})
+	}
+}
+
+func TestWakeup_UnmarkedPermissionRequestStartsTurn(t *testing.T) {
+	mgr, eventBus := createTestManagerWithTracking()
+	execution := createTestExecution("exec-1", "task-1", "session-1")
+	execution.firstActivityOnce.Do(func() {})
+	execution.Status = v1.AgentStatusReady
+	if err := mgr.executionStore.Add(execution); err != nil {
+		t.Fatalf("add execution: %v", err)
+	}
+
+	mgr.handleAgentEvent(execution, agentctl.AgentEvent{Type: "permission_request"})
+	if execution.Status != v1.AgentStatusRunning {
+		t.Fatalf("execution.Status = %q, want %q", execution.Status, v1.AgentStatusRunning)
+	}
+	runningCount := 0
+	for _, published := range eventBus.PublishedEvents {
+		if published.Event != nil && published.Event.Type == events.AgentRunning {
+			runningCount++
+		}
+	}
+	if runningCount != 1 {
+		t.Fatalf("agent.running count = %d, want 1", runningCount)
+	}
+}
+
+func TestWakeup_MainTurnAfterBackgroundActivity(t *testing.T) {
+	mgr, eventBus := createTestManagerWithTracking()
+	execution := createTestExecution("exec-1", "task-1", "session-1")
+	execution.firstActivityOnce.Do(func() {})
+	execution.Status = v1.AgentStatusReady
+	if err := mgr.executionStore.Add(execution); err != nil {
+		t.Fatalf("add execution: %v", err)
+	}
+
+	mgr.handleAgentEvent(execution, agentctl.AgentEvent{
+		Type: "message_chunk", Text: "child output", ParentToolCallID: "parent-tool",
+	})
+	mgr.handleAgentEvent(execution, agentctl.AgentEvent{Type: "message_chunk", Text: "main reply"})
+	if execution.Status != v1.AgentStatusRunning {
+		t.Fatalf("execution.Status after main turn starts = %q, want %q", execution.Status, v1.AgentStatusRunning)
+	}
+	mgr.handleAgentEvent(execution, agentctl.AgentEvent{Type: "complete"})
+
+	runningCount, readyCount := 0, 0
+	for _, published := range eventBus.PublishedEvents {
+		if published.Event == nil {
+			continue
+		}
+		switch published.Event.Type {
+		case events.AgentRunning:
+			runningCount++
+		case events.AgentReady:
+			readyCount++
+		}
+	}
+	if runningCount != 1 || readyCount != 1 {
+		t.Errorf("agent.running/agent.ready counts = %d/%d, want 1/1", runningCount, readyCount)
+	}
+}
 
 // TestWakeup_SecondTurnAgentReadyIsSuppressed reproduces the bug deterministically
 // without needing the bridge or auth.

@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Deleting a task that used a managed SSH executor now stops its remote runtime and reclaims its task directory instead of leaving cleanup retrying with ssh_resource_changed."}

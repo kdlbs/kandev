@@ -142,6 +142,7 @@ function DesktopRightSection(props: {
   planActionDisabledReason?: string;
   isDisabled: boolean;
   submitDisabledReason?: string;
+  onRefusedSubmit?: () => void;
   isSending: boolean;
   onCancel: () => void | Promise<void>;
   onSubmit: () => void;
@@ -186,6 +187,7 @@ function DesktopRightSection(props: {
           hasContent={props.hasContent}
           isDisabled={props.isDisabled}
           submitDisabledReason={props.submitDisabledReason}
+          onRefusedSubmit={props.onRefusedSubmit}
           isSending={props.isSending}
           planModeEnabled={props.planModeEnabled}
           onCancel={props.onCancel}
@@ -283,6 +285,7 @@ export function DesktopChatInputToolbar(props: DesktopToolbarProps) {
         planActionDisabledReason={props.planActionDisabledReason}
         isDisabled={props.isDisabled}
         submitDisabledReason={props.submitDisabledReason}
+        onRefusedSubmit={props.onRefusedSubmit}
         isSending={props.isSending}
         onCancel={props.onCancel}
         onSubmit={props.onSubmit}

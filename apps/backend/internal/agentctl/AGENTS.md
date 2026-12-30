@@ -12,7 +12,7 @@ For agent adapters and dialects, read [adapter guidance](ADAPTERS.md).
 
 ## ACP Protocol
 
-When changing or debugging ACP handling, read [ACP protocol guidance](ACP-PROTOCOL.md).
+For ACP changes or debugging, read the matching [ACP protocol](ACP-PROTOCOL.md) sections (`rg -n '^##'`).
 
 ## Process-group cleanup and `RequiresProcessKill`
 

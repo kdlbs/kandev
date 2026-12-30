@@ -15,6 +15,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@kandev/ui/dropdown-menu";
 import { useAppStore } from "@/components/state-provider";
+import { cn } from "@/lib/utils";
 import { isHealthyAgentProfile } from "@/hooks/domains/settings/use-healthy-agent-profiles";
 import { useRemoteAuthSpecs } from "@/hooks/domains/settings/use-remote-auth-specs";
 import { useTaskExecutorProfile } from "@/hooks/domains/session/use-task-executor-profile";
@@ -92,11 +93,13 @@ function HandoffProfileList({
   hasSelectableProfiles,
   onSelectProfile,
   Item,
+  itemClassName,
 }: {
   profiles: HandoffProfile[];
   hasSelectableProfiles: boolean;
   onSelectProfile: (profileId: string) => void;
   Item: typeof ContextMenuItem | typeof DropdownMenuItem;
+  itemClassName?: string;
 }) {
   const { t } = useTranslation();
   if (profiles.length === 0) {
@@ -112,7 +115,7 @@ function HandoffProfileList({
   return profiles.map((profile) => (
     <Item
       key={profile.id}
-      className="cursor-pointer"
+      className={cn("cursor-pointer", itemClassName)}
       disabled={profile.disabled}
       title={profile.disabled ? t("task:notConfiguredForThisExecutor") : undefined}
       data-testid={`handoff-profile-${profile.id}`}
@@ -133,6 +136,26 @@ type HandoffMenuProps = {
   disabled?: boolean;
   onSelectProfile: (profileId: string) => void;
 };
+
+/** Handoff targets for a dropdown menu that is already open. */
+export function HandoffProfileMenuItems({
+  taskId,
+  excludeProfileId,
+  onSelectProfile,
+  itemClassName,
+}: Omit<HandoffMenuProps, "disabled"> & { excludeProfileId?: string; itemClassName?: string }) {
+  const profiles = useHandoffProfiles(taskId);
+  const hasSelectableProfiles = useHasSelectableAgentProfiles();
+  return (
+    <HandoffProfileList
+      profiles={profiles.filter((profile) => profile.id !== excludeProfileId)}
+      hasSelectableProfiles={hasSelectableProfiles}
+      onSelectProfile={onSelectProfile}
+      Item={DropdownMenuItem}
+      itemClassName={itemClassName}
+    />
+  );
+}
 
 export function HandoffContextMenuSub({ taskId, disabled, onSelectProfile }: HandoffMenuProps) {
   const { t } = useTranslation();

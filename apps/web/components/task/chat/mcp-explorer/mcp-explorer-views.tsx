@@ -134,7 +134,7 @@ function CustomizationBody({
     <div className="flex h-full min-h-0 flex-col">
       <div
         data-testid="mcp-customization-scroll"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1"
+        className="-m-0.5 min-h-0 flex-1 overflow-y-auto overscroll-contain p-0.5 pr-1"
       >
         <div className="mx-auto max-w-2xl pb-1">
           {builtin && <BuiltinPackageSelector {...builtin} />}

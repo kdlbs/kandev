@@ -1295,6 +1295,13 @@ off or is empty.
 card also permit one turn. A provider account hold has no **Try now** action;
 see [Release a provider account hold](#release-a-provider-account-hold).
 
+When a usage limit stops a session and no other agent takes over, a bar replaces
+the message box and shows when the limit resets. Select **Use another agent** to
+continue in a new session with a different profile, or **Resume** after the reset.
+**More actions** has **Start fresh session** and the technical details. Kandev
+does not resume the session for you at the reset time. If **Resume** fails, the
+bar shows the reason and offers **Try again**.
+
 When a task launch waits for session capacity, Kandev keeps the selected
 destination and retries it automatically. Inspecting another session does not
 change the workflow's selected step or primary session. You can open another
@@ -1330,7 +1337,8 @@ task, a rate limit, exhausted quota, overloaded or unavailable provider, or
 model capacity error that stops a turn which already produced output or edited
 files performs **Try next agent** once for
 you after the turn settles. The next candidate continues from the saved task
-context; the failed request is not sent again. This also covers a turn that the
+context; the failed request is not sent again. One line in the conversation then
+says which agent stopped, why, and which one continued. This also covers a turn that the
 agent started itself, for example after a background job finished. If the same
 candidate fails the same way again in that chain, or no candidate is left, the
 session waits for you as before.
@@ -1994,6 +2002,13 @@ Deleting a profile is irreversible. Kandev checks references before deletion:
 - enabled automations bound to the profile are disabled **before** it is deleted, and a failure to disable them aborts the deletion. Unlike watchers, an automation has no preflight that would notice a profile had vanished, so it would otherwise keep firing at a profile that no longer exists;
 - feature-flagged Office routing-tier references are hard conflicts and cannot be forced;
 - Kandev attempts to clean every ephemeral task with a session using the profile, including matching Quick Chat and Configuration Chat. A cleanup failure is logged and does not prevent profile deletion, so audit leftover resources afterward.
+
+When tasks still use a profile, the conflict dialog lists them with their
+session activity. **Also archive these tasks** is off by default. Selecting it
+deletes each task's Git worktree and local changes, and stops its sessions;
+subtasks stay active. Kandev deletes the profile only after all listed tasks
+are archived. If any archive fails, the profile stays, the failed tasks are
+shown, and you can retry or continue without archiving.
 
 You can also disable a profile that live dynamic profiles or utility agents use.
 The confirmation lists both kinds of references. A dynamic profile skips a

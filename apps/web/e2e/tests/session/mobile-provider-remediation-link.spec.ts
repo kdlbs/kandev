@@ -75,7 +75,8 @@ test("keeps the OpenCode recovery link touch-safe on mobile", async ({
   await expect(recovery).not.toContainText("opencode.ai");
   await expect(recovery).not.toContainText("wrk_");
   const technicalOutput = recovery.locator("details").locator("pre");
-  await recovery.getByText("Technical details", { exact: true }).tap();
+  await recovery.getByRole("button", { name: "More actions" }).tap();
+  await testPage.getByRole("menuitem", { name: "Technical details" }).tap();
   await expect(technicalOutput).toBeVisible();
   await expect(technicalOutput).not.toContainText("https://opencode.ai");
   await expect(technicalOutput).not.toContainText("wrk_");

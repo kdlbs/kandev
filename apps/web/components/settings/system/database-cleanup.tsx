@@ -23,6 +23,7 @@ import { CleanupRunPanel } from "./cleanup-run-panel";
 import { CleanupScheduleSection } from "./cleanup-schedule";
 import { CleanupStorageSummary } from "./cleanup-storage-summary";
 import { DatabaseDetailsDialog } from "./database-details";
+import { MaintenanceProgressSection } from "./maintenance-progress-section";
 import { canAnalyzeDraft } from "./cleanup-model";
 import {
   cleanupCancelId,
@@ -264,6 +265,10 @@ export function DatabaseCleanupView({
           onRefresh={workspace.refresh}
           onOpenDetails={() => workspace.setDetailsOpen(true)}
           onManageBackups={onManageBackups}
+        />
+        <MaintenanceProgressSection
+          storage={workspace.status?.storage}
+          onRefreshed={() => void workspace.refresh()}
         />
         {!isAdmin && <MemberSections status={workspace.status} />}
         {isAdmin && <AdminCleanupControls cleanup={cleanup} workspace={workspace} />}

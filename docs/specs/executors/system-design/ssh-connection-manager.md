@@ -91,7 +91,9 @@ that reference, route stamp and credential generations before it dials. These
 internal capabilities do not accept free-form caller routing overrides.
 Startup removes references from interrupted launches without a saved runtime
 record. References owned by retained runtime records continue to protect their
-routes.
+routes. Task or session row purge keeps that runtime reference while the
+session's retained `executors_running` row still exists; deleting the row
+releases the reference in the same transaction.
 Handshake cleanup closes agent sockets and releases private buffers; it does not forward an agent, export a
 key, or put secrets in subprocess environments.
 
