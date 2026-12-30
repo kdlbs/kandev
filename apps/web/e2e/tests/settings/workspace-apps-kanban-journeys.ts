@@ -2,7 +2,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
-import { waitForSessionDone } from "../../helpers/session";
+import { waitForAgentSessionInput, waitForSessionDone } from "../../helpers/session";
 import { uninstallFixturePlugin } from "../../helpers/plugin-fixture";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 import {
@@ -387,6 +387,12 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       seedData.agentProfileId,
       "Second retained chat",
     );
+    const previousMessage = "A reply from the original chat";
+    await waitForAgentSessionInput(apiClient, first.task_id, first.session_id);
+    await apiClient.seedSessionMessage(first.session_id, {
+      type: "message",
+      content: previousMessage,
+    });
     await setKanban(testPage, id, false);
     await testPage.goto(homePath(id));
     await testPage.reload();
@@ -401,7 +407,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     ).toBeVisible();
     await firstTab.click();
     await expect(
-      dialog.getByTestId("quick-chat-content").getByText("First retained chat", { exact: true }),
+      dialog.getByTestId("quick-chat-content").getByText(previousMessage, { exact: true }),
     ).toBeVisible();
     await expect(dialog.getByTestId("quick-chat-tab")).toHaveCount(2);
     await capture(testPage, info, "quick-chat-history.png");
