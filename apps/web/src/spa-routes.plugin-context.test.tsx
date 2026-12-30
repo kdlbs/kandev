@@ -93,7 +93,7 @@ describe("workspace plugin metadata", () => {
     fireEvent.change(input, { target: { value: "Pending" } });
     expect(context()?.steps[0].title).toBe("Inbox");
     edit();
-    expect(context()).toBeNull();
+    expect(context()?.steps[0].title).toBe("Inbox");
     await waitFor(() => expect(context()?.steps[0].title).toBe("Incoming"));
     expect(screen.getByDisplayValue("Pending")).toBe(input);
   });
@@ -105,6 +105,34 @@ describe("workspace plugin metadata", () => {
     reads.steps.mockResolvedValue({ steps: [{ ...updated, name: "Edited again" }] });
     edit();
     await waitFor(() => expect(context()?.steps[0].title).toBe("Edited again"));
+  });
+
+  it("retries a failed refresh on the next edit", async () => {
+    const { context, edit } = mount("/t/task-1", false, true);
+    reads.steps.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      edit();
+    });
+    edit();
+    await waitFor(() => expect(context()?.steps[0].title).toBe("Incoming"));
+    expect(reads.steps).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores an older response when another edit arrives in flight", async () => {
+    const { context, edit } = mount("/t/task-1", false, true);
+    let resolve!: (value: { steps: (typeof step)[] }) => void;
+    reads.steps.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    edit();
+    edit();
+    await act(async () => {
+      resolve({ steps: [{ ...step, name: "Stale" }] });
+    });
+    await waitFor(() => expect(context()?.steps[0].title).toBe("Incoming"));
+    expect(reads.steps).toHaveBeenCalledTimes(2);
   });
 
   it("adds no shell metadata requests when Kanban is enabled", () => {
