@@ -75,6 +75,7 @@ Setting Enter (as before)
     "apps/web/components/task/chat/clarification-answer-attachment-submit.test.tsx",
     "apps/web/components/task/chat/clarification-custom-input.test.tsx",
     "apps/web/components/task/chat/clarification-input-overlay.test.tsx",
+    "apps/web/components/task/chat/clarification-input-overlay.tsx",
     "apps/web/components/task/chat/clarification-overlay-parts.tsx",
     "apps/web/components/task/chat/clarification-panel-section.test.tsx",
     "apps/web/components/task/chat/messages/clarification-request-message.test.tsx",
@@ -105,9 +106,9 @@ Setting Enter (as before)
         "AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003.5"
       ],
       "owner": "01-submit-key",
-      "setup": "One custom answer under each submit setting, with open and complete forms, and with empty, held and over-limit input. One form with two questions.",
+      "setup": "One custom answer under each submit setting, with open and complete forms, and with empty, held and over-limit input. One form with two questions, and one with three where the second is skipped.",
       "action": "Press Enter, Shift+Enter, Ctrl+Enter and Cmd+Enter with a hardware keyboard, and Enter on a touch device.",
-      "expected": "Under cmd_enter, Enter adds a line and the chord saves, moves on, then sends. Under enter, the keys work as before. No key saves an empty or over-limit answer.",
+      "expected": "Under cmd_enter, Enter adds a line and the chord saves, moves on, goes back from the last question to a skipped one, then sends. Under enter, the keys work as before. No key saves an empty or over-limit answer.",
       "check": "Run clarification-custom-input.test.tsx and clarification-input-overlay.test.tsx.",
       "surfaces": []
     },
@@ -269,6 +270,90 @@ None.
         "visual": "Enter and the Shift+Enter hint are unchanged."
       }
     }
+  },
+  {
+    "id": "keys-by-setting",
+    "attempt": 2,
+    "revision": "f1d06123f8 + working tree",
+    "digest": "68c03ccc2656ff80764ea5e827345f86ba509f5f00f152dc4f5bee594d3691a2",
+    "command": "cd apps/web && pnpm exec vitest run components/task\ncd apps/web && pnpm exec vitest run components/needs-you-inbox components/quick-chat app/coordinator",
+    "observed": "9725 tests in 998 files passed. Under cmd_enter, Enter reached the textarea, Ctrl+Enter and Cmd+Enter saved an answer while a question was open and requested the final submit once the form was complete. Two questions were answered and sent once with one key. From the last question it went back to a skipped one. The cases for the enter setting and touch passed unchanged.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/web-task.log",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/web-other.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/web-task.log": "2efd95d2157670ce1d2aed9d5e74ae476d083db3b65845cce78699b15eeff5b8",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/web-other.log": "0e97da7f8ce10b02976b8a87070f9c721855c49945c04ee3ee9ea716bdc52a3e"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "After a review, the submit key goes from the last question back to the first one without an answer. All checks ran again on the final code."
+  },
+  {
+    "id": "shown-keys",
+    "attempt": 2,
+    "revision": "f1d06123f8 + working tree",
+    "digest": "68c03ccc2656ff80764ea5e827345f86ba509f5f00f152dc4f5bee594d3691a2",
+    "command": "cd apps/web && pnpm exec vitest run components/task\ncd apps/web && pnpm exec vitest run components/needs-you-inbox components/quick-chat app/coordinator\ncd apps/web && pnpm run typecheck && pnpm run lint && pnpm run i18n:check",
+    "observed": "The row, the update placeholder and the single-question Send button named Ctrl+Enter under cmd_enter and Enter under enter. Touch showed no key. All locales have both new texts.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/web-task.log",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/static.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/web-task.log": "2efd95d2157670ce1d2aed9d5e74ae476d083db3b65845cce78699b15eeff5b8",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/static.log": "a1db55d30daa5f714657330b9ee5850d6cf2f0bd0461d785258a160020f2b53f"
+    },
+    "verdict": "pass",
+    "review": {},
+    "resolution": "After a review, the submit key goes from the last question back to the first one without an answer. All checks ran again on the final code."
+  },
+  {
+    "id": "answer-journey",
+    "attempt": 2,
+    "revision": "f1d06123f8 + working tree",
+    "digest": "68c03ccc2656ff80764ea5e827345f86ba509f5f00f152dc4f5bee594d3691a2",
+    "command": "cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --reuse-build --project chromium e2e/tests/chat/clarification-submit-key.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project chromium e2e/tests/chat/clarification.spec.ts -- --retries=0\ncd apps/web && pnpm e2e:run --host --reuse-build --shards 2 --project mobile-chrome e2e/tests/chat/mobile-clarification.spec.ts -- --retries=0",
+    "observed": "One key answered three questions and sent them, and both lines of the first answer arrived in the chat. A single question kept Enter as a new line. Under enter, Enter saved the answer and moved on. The control files passed: 29 tests on desktop and 17 on the emulated phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/e2e-new.log",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/control-desktop.log",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/control-phone.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/e2e-new.log": "f4420aeb1a0d21f8858144a0f48494167aeb4db40ff96873145abeec6a6aa6e9",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/control-desktop.log": "4cd4d3480c0d18fc45531f9adbcda9531d920cd3c2ab3c83542964a5d67e13a8",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/control-phone.log": "83688a02f7596368b845c8a1e96c337a5b1c6b22ccda9ee85078c451726f54f2",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/desktop-several.png": "664ae816df983cc8a32c79fac7008e444a5d8080141600c69ad3ffeedff3f57f",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/desktop-single.png": "6dd99cbafdb23b6b49e85d1912d555580c3d978cd9ecd0a04016c28805b36fd8",
+      "~/.cache/kdev-control/runs/clarification-submit-key/a2/desktop-enter.png": "b5e2fb96e2bfa9fefd60721d05833ba82b5d892708709dad185b4cb1dd146f51"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/several-questions": {
+        "capture": "~/.cache/kdev-control/runs/clarification-submit-key/a2/desktop-several.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No new element. The existing hint names the key that works.",
+        "visual_verdict": "pass",
+        "visual": "Ctrl+Enter and the new line hint fit in the row beside a two-line answer."
+      },
+      "desktop/single-question": {
+        "capture": "~/.cache/kdev-control/runs/clarification-submit-key/a2/desktop-single.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The key replaces the Enter icon inside Send.",
+        "visual_verdict": "pass",
+        "visual": "Send Ctrl+Enter stays on one line and the answer keeps its width."
+      },
+      "desktop/enter-setting": {
+        "capture": "~/.cache/kdev-control/runs/clarification-submit-key/a2/desktop-enter.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Same row as before the change.",
+        "visual_verdict": "pass",
+        "visual": "Enter and the Shift+Enter hint are unchanged."
+      }
+    },
+    "resolution": "After a review, the submit key goes from the last question back to the first one without an answer. All checks ran again on the final code."
   }
 ]
 ```

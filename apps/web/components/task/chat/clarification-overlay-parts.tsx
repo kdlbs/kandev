@@ -208,7 +208,7 @@ type CustomInputProps = {
   // check icon so it matches the visual language of a selected option.
   active: boolean;
   onChange: (text: string) => void;
-  onSubmit: (text: string) => void;
+  onSubmit: (text: string, toOpenQuestion?: boolean) => void;
   // Called for the final-submit key so the parent can attempt a batch submit
   // (no-op when not all questions are answered yet).
   onRequestFinalSubmit?: () => void;
@@ -380,7 +380,7 @@ type CustomInputKeyContext = {
   overLimit: boolean;
   finalSubmitMode: boolean;
   finalSubmitDisabled: boolean;
-  onSubmit: (text: string) => void;
+  onSubmit: (text: string, toOpenQuestion?: boolean) => void;
   onRequestFinalSubmit?: () => void;
 };
 
@@ -394,9 +394,10 @@ function handleModifiedEnter(e: KeyboardEvent<HTMLTextAreaElement>, ctx: CustomI
   e.preventDefault();
   if (e.repeat || ctx.overLimit) return;
   // When plain Enter is a newline there is no other key to save this answer and
-  // move on, so the chord does that while the form cannot be sent yet.
+  // move on, so the chord does that while the form cannot be sent yet. From the
+  // last question it goes back to one that is still open.
   const saveOnly = !ctx.submitsOnEnter && ctx.finalSubmitDisabled && ctx.trimmed.length > 0;
-  if (saveOnly) ctx.onSubmit(ctx.trimmed);
+  if (saveOnly) ctx.onSubmit(ctx.trimmed, true);
   else ctx.onRequestFinalSubmit?.();
 }
 

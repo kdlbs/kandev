@@ -249,6 +249,7 @@ and late answers share this input, so they need no wiring of their own.
 
 The final action's existing disabled state decides between saving and sending in
 `cmd_enter`. Drafts are recorded while typing, so the last answer already counts.
+Saving the last question while an earlier one is open shows the first open one.
 Coarse-pointer devices keep Enter as a new line and their Send button.
 
 `formatShortcut` names the key for the platform in the answer row, in the update

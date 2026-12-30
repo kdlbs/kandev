@@ -1,12 +1,20 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
-import { seedClarificationSession } from "../../helpers/clarification";
+import { watchWs } from "../../helpers/causal-waits";
+import { activeSessionId, seedClarificationSession } from "../../helpers/clarification";
 import { useRegularMode } from "../../helpers/regular-mode";
+import { waitForSessionSettled } from "./quick-chat-helpers";
 
 useRegularMode();
 
 /** The key named in the custom answer row, such as "Ctrl+Enter" or "⌘+Enter". */
 const submitHint = (answer: Locator) => answer.locator("xpath=..").locator("kbd");
+
+async function openSessionId(page: Page): Promise<string> {
+  const sessionId = await activeSessionId(page);
+  if (!sessionId) throw new Error("expected an active session for the question form");
+  return sessionId;
+}
 
 test.describe("custom answer keys follow the chat submit setting", () => {
   test.describe.configure({ retries: 1, timeout: 120_000 });
@@ -18,6 +26,7 @@ test.describe("custom answer keys follow the chat submit setting", () => {
     prCapture,
   }) => {
     await apiClient.saveUserSettings({ chat_submit_key: "cmd_enter" });
+    const ws = watchWs(testPage);
     const session = await seedClarificationSession(
       testPage,
       apiClient,
@@ -45,10 +54,12 @@ test.describe("custom answer keys follow the chat submit setting", () => {
     await language.press("ControlOrMeta+Enter");
     const deploy = session.clarificationInputForQuestion("deploy");
     await deploy.fill("Nomad cluster");
+    const settled = waitForSessionSettled(ws, await openSessionId(testPage));
     await deploy.press("ControlOrMeta+Enter");
+    await settled;
 
-    await expect(session.clarificationOverlay()).not.toBeVisible({ timeout: 30_000 });
-    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+    await expect(session.clarificationOverlay()).toBeHidden();
+    await expect(session.idleInput()).toBeVisible();
     for (const answer of ["CockroachDB", "three nodes", "Elixir", "Nomad cluster"]) {
       await expect(session.chat).toContainText(answer);
     }
@@ -61,6 +72,7 @@ test.describe("custom answer keys follow the chat submit setting", () => {
     prCapture,
   }) => {
     await apiClient.saveUserSettings({ chat_submit_key: "cmd_enter" });
+    const ws = watchWs(testPage);
     const session = await seedClarificationSession(
       testPage,
       apiClient,
@@ -81,8 +93,10 @@ test.describe("custom answer keys follow the chat submit setting", () => {
       caption: "A single question shows the same key inside Send",
     });
 
+    const settled = waitForSessionSettled(ws, await openSessionId(testPage));
     await input.press("ControlOrMeta+Enter");
-    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+    await settled;
+    await expect(session.idleInput()).toBeVisible();
     await expect(session.chat).toContainText("second line");
   });
 

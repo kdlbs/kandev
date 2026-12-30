@@ -118,8 +118,9 @@ shown key that does not send.
   neither save the answer, change the question, nor send the form.
 - **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003.2:** When the submit setting
   is Cmd/Ctrl+Enter, that key in a custom answer shall save the answer and show
-  the next question while another question is unanswered. It shall send the form
-  when every question has an answer.
+  the next question while another question is unanswered. From the last question
+  it shall go back to the first unanswered one. It shall send the form when every
+  question has an answer.
 - **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003.3:** When the submit setting
   is Enter, plain Enter shall save the answer and show the next question, or
   send a single question. Cmd/Ctrl+Enter shall send a complete form.

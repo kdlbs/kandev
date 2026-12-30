@@ -252,7 +252,7 @@ describe("ClarificationCustomInput with the Cmd/Ctrl+Enter submit setting", () =
     (modifier) => {
       const { getByTestId, props } = renderWithSpies({ draft: "  answer  " });
       expect(pressEnter(getByTestId(INPUT_TESTID), modifier)).toBe(false);
-      expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith("answer");
+      expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith("answer", true);
       expect(props.onRequestFinalSubmit).not.toHaveBeenCalled();
     },
   );

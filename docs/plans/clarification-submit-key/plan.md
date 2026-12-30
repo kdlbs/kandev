@@ -38,7 +38,7 @@ in one web-only change.
 leaves plain Enter to the textarea under `cmd_enter`. `handleModifiedEnter` uses the
 existing `finalSubmitDisabled` value: while the form cannot be sent it saves the
 answer through `onSubmit`, which already moves on, otherwise it requests the final
-submit. The hints use `formatShortcut` with the existing `SHORTCUTS.SUBMIT` pair.
+submit. From the last question `onSubmit` then opens the first one without an answer. The hints use `formatShortcut` with the existing `SHORTCUTS.SUBMIT` pair.
 
 ## ASCII UI preview
 

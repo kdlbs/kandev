@@ -464,6 +464,24 @@ describe("ClarificationInputOverlay — Cmd/Ctrl+Enter submit setting", () => {
       "second",
     ]);
   });
+
+  it("goes back from the last question to one that was skipped", () => {
+    renderOverlay([
+      clarMessage({ id: "m1", questionId: "q1", index: 0, total: 3 }),
+      clarMessage({ id: "m2", questionId: "q2", index: 1, total: 3 }),
+      clarMessage({ id: "m3", questionId: "q3", index: 2, total: 3 }),
+    ]);
+
+    fireEvent.change(screen.getByTestId(TESTID_INPUT), { target: { value: "first" } });
+    fireEvent.keyDown(screen.getByTestId(TESTID_INPUT), { key: "Enter", ctrlKey: true });
+    fireEvent.click(screen.getByTestId("clarification-next"));
+    expect(screen.getByText("Question 3?")).toBeTruthy();
+    fireEvent.change(screen.getByTestId(TESTID_INPUT), { target: { value: "third" } });
+    fireEvent.keyDown(screen.getByTestId(TESTID_INPUT), { key: "Enter", ctrlKey: true });
+
+    expect(screen.getByText("Question 2?")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 // eslint-disable-next-line max-lines-per-function -- submit failure cases share one overlay harness.
