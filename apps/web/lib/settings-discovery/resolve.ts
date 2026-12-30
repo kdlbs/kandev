@@ -1,4 +1,10 @@
-import { enabledWorkspaceAppSettings, hasEnabledKanban } from "@/lib/navigation/workspace-apps";
+import {
+  enabledWorkspaceAppSettings,
+  hasEnabledKanban,
+  resolveWorkspaceApps,
+  workspaceAppsSettingsHref,
+  WORKSPACE_APPS_SETTINGS_TARGET,
+} from "@/lib/navigation/workspace-apps";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import type {
   ResolvedSettingsDiscoveryItem,
@@ -14,6 +20,7 @@ import {
   workspaceDiscoveryTarget,
 } from "./dynamic-targets";
 import { executorProfileSettingsPath } from "../settings/executor-settings-routes";
+import { canConfigureWorkspace, hasScope, SCOPE } from "@/lib/types/team-access";
 import type { PluginRecord } from "@/lib/types/plugins";
 import { pluginShortcutTargetId } from "./plugin-targets";
 
@@ -34,6 +41,7 @@ function workspaceSubpages(coordinatorEnabled: boolean): Array<[string, string]>
 function workspaceDefinitions(
   workspaces: SettingsDiscoveryContext["workspaces"],
   coordinatorEnabled: boolean,
+  officeEnabled: boolean,
 ): SettingsDiscoveryDefinition[] {
   const entries: SettingsDiscoveryDefinition[] = [];
   for (const [workspaceIndex, workspace] of workspaces.entries()) {
@@ -66,6 +74,18 @@ function workspaceDefinitions(
           suffix as "name" | "default-executor" | "default-agent-profile",
         ),
         order: order + index + 1,
+      });
+    }
+    if (resolveWorkspaceApps(workspace, officeEnabled).some((app) => app.eligible)) {
+      entries.push({
+        id: `${workspaceId}:apps`,
+        kind: "section",
+        labelKey: "settings:workspaceAppsTitle",
+        parentId: workspaceId,
+        groupId: "workspaces",
+        href,
+        targetId: WORKSPACE_APPS_SETTINGS_TARGET,
+        order: order + 4,
       });
     }
     for (const [index, [suffix, labelKey]] of workspaceSubpages(coordinatorEnabled).entries()) {
@@ -231,7 +251,11 @@ function pluginDefinitions(plugins: PluginRecord[]): SettingsDiscoveryDefinition
 
 function dynamicDefinitions(context: SettingsDiscoveryContext): SettingsDiscoveryDefinition[] {
   return [
-    ...workspaceDefinitions(context.workspaces, context.coordinatorEnabled ?? false),
+    ...workspaceDefinitions(
+      context.workspaces,
+      context.coordinatorEnabled ?? false,
+      context.officeEnabled ?? false,
+    ),
     ...agentProfileDefinitions(context.agents),
     ...executorProfileDefinitions(context.executors),
     ...pluginDefinitions(context.plugins ?? []),
@@ -254,16 +278,19 @@ function appDefinitions(
       const title = context.t(app.labelKey);
       for (const setting of app.settings) addAliases(discoveryHref(setting), title);
       for (const workspace of workspaces) {
-        addAliases(
-          workspaceSettingsHref(workspace.id, "overview"),
-          title,
-          context.t("settings:appUsedIn"),
-        );
-        for (const { tab, labelKey } of app.workspaceSettings) {
+        if (canConfigureWorkspace(workspace.scopes)) {
+          addAliases(
+            workspaceAppsSettingsHref(workspace.id),
+            title,
+            context.t("settings:appManageApps"),
+          );
+        }
+        if (workspace.scopes && !hasScope(workspace.scopes, SCOPE.workspaceRead)) continue;
+        for (const { tab, accessibleLabelKey } of app.workspaceSettings) {
           addAliases(
             workspaceSettingsHref(workspace.id, tab),
             title,
-            context.t(labelKey, { workspace: workspace.name }),
+            context.t(accessibleLabelKey, { workspace: workspace.name }),
           );
         }
       }

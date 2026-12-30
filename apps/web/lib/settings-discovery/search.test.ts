@@ -88,7 +88,12 @@ describe("searchSettingsDiscovery", () => {
 
 it("finds Kanban and its canonical links only across readable enabled workspaces", () => {
   const title = "Kanban";
-  const design = { id: "design", name: "Design" };
+  const design = {
+    id: "design",
+    name: "Design",
+    scopes: ["workspace.read", "workspace.configure"],
+  };
+  const viewer = { id: "viewer", name: "Viewer", scopes: ["workspace.read"] };
   const ops = { id: "ops", name: "Ops", app_preferences: { enabled: { kanban: false } } };
   const appHref = "/settings/apps/kanban";
   const definitions = (workspaces: Array<typeof design | typeof ops>) =>
@@ -105,10 +110,16 @@ it("finds Kanban and its canonical links only across readable enabled workspaces
       showUsers: false,
       showOrganizations: false,
     });
-  const result = searchSettingsDiscovery(definitions([design, ops]), title).map(({ href }) => href);
+  const result = searchSettingsDiscovery(definitions([design, viewer, ops]), title).map(
+    ({ href }) => href,
+  );
   expect(result[0]).toBe(appHref);
   expect(result.filter((href) => href === "/settings/workspaces/design/workflows")).toHaveLength(1);
   expect(result).not.toContain("/settings/workspaces/ops/workflows");
+  expect(result).toContain("/settings/workspaces/viewer/workflows");
+  expect(result).toContain("/settings/workspaces/design#workspace-apps");
+  expect(result).not.toContain("/settings/workspaces/viewer#workspace-apps");
+  expect(result).toContain("/settings/preferences/appearance#setting-startup-page");
   expect(searchSettingsDiscovery(definitions([ops]), title).map(({ href }) => href)).not.toContain(
     appHref,
   );

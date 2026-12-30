@@ -1,5 +1,6 @@
 {
-  "appUsedIn": "［Üšēđ ïñ］",
+  "appEnabledWorkspacesDescription": "［{{app}} ïš ōñ ïñ ţhēšē ŵōřķšƥāçēš.］",
+  "appManageApps": "［Māñāğē āƥƥš］",
   "appWorkflowsIn": "［Ŵöřķflöŵş ïñ {{workspace}}］",
   "appPageLoadFailed": "［Ţhïš þáĝē çöülđñ’ţ löáđ］",
   "appManageInWorkspace": "［Mánáĝē áþþš ïñ ŵöřķšþáçē šēţţïñĝš］",

@@ -1,5 +1,6 @@
 {
-  "appUsedIn": "Used in",
+  "appEnabledWorkspacesDescription": "{{app}} is on in these workspaces.",
+  "appManageApps": "Manage apps",
   "appWorkflowsIn": "Workflows in {{workspace}}",
   "appPageLoadFailed": "This page couldn't load",
   "appManageInWorkspace": "Manage apps in workspace settings",

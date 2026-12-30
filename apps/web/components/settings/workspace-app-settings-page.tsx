@@ -2,24 +2,27 @@
 
 import { useContext } from "react";
 import { useTranslation } from "react-i18next";
+import { IconChevronRight } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import Link from "@/components/routing/app-link";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-group";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
+import { SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
 import { SettingsWorkspaceCatalogue } from "@/components/settings/settings-workspace-catalogue";
 import {
   enabledWorkspaceAppSettings,
-  WORKSPACE_APPS_SETTINGS_TARGET,
+  resolveWorkspaceApps,
+  workspaceAppsSettingsHref,
   type WorkspaceApp,
 } from "@/lib/navigation/workspace-apps";
 import { WORKSPACES_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/workspaces";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import type { WorkspaceItem } from "@/lib/state/slices/workspace/selectors";
+import { canConfigureWorkspace, hasScope, SCOPE } from "@/lib/types/team-access";
 
-const linkStyle =
-  "inline-flex min-h-7 items-center text-sm text-primary hover:underline max-md:min-h-[44px]";
+const workspaceActionClass = "md:h-6 max-md:px-3";
 
 function WorkspaceAppLinks({
   app,
@@ -31,48 +34,73 @@ function WorkspaceAppLinks({
   const { t } = useTranslation();
   return (
     <div className="space-y-6">
-      <SettingsGroup title="" showHeader={false}>
-        <SettingsRow
-          label={<span className="text-sm">{t("settings:appUsedIn")}</span>}
-          className="md:items-start md:justify-start"
-          controlWrapperClassName="md:max-w-none md:justify-start"
-          control={
-            <ul className="flex flex-wrap gap-x-4">
-              {workspaces.map((workspace) => (
-                <li key={workspace.id}>
-                  <Link
-                    className={linkStyle}
-                    href={workspaceSettingsHref(workspace.id, "overview")}
-                  >
-                    {workspace.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          }
-        />
+      <SettingsGroup
+        title={t("common:workspaces")}
+        description={t("settings:appEnabledWorkspacesDescription", { app: t(app.labelKey) })}
+        contentClassName="py-0"
+      >
+        {workspaces.map((workspace) => {
+          const canRead =
+            workspace.scopes === undefined || hasScope(workspace.scopes, SCOPE.workspaceRead);
+          const canManageApps = canConfigureWorkspace(workspace.scopes);
+          return (
+            <SettingsRow
+              key={workspace.id}
+              data-testid="app-settings-workspace-row"
+              className="gap-2 first:pt-3 last:pb-3 [&_label]:min-w-0"
+              label={
+                <span
+                  className="truncate text-sm text-foreground"
+                  data-testid="app-settings-workspace-name"
+                  title={workspace.name}
+                >
+                  {workspace.name}
+                </span>
+              }
+              controlWrapperClassName={canRead || canManageApps ? "md:max-w-none" : "hidden"}
+              control={
+                <div className="flex flex-wrap gap-2">
+                  {canRead &&
+                    app.workspaceSettings.map(({ tab, labelKey, accessibleLabelKey }) => (
+                      <Button asChild key={tab} variant="outline" className={workspaceActionClass}>
+                        <Link
+                          href={workspaceSettingsHref(workspace.id, tab)}
+                          aria-label={t(accessibleLabelKey, { workspace: workspace.name })}
+                        >
+                          {t(labelKey)}
+                        </Link>
+                      </Button>
+                    ))}
+                  {canManageApps && (
+                    <Button asChild variant="outline" className={workspaceActionClass}>
+                      <Link href={workspaceAppsSettingsHref(workspace.id)}>
+                        {t("settings:appManageApps")}
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+              }
+            />
+          );
+        })}
       </SettingsGroup>
-      <SettingsGroup title={t("workflows:workflows")}>
-        {app.workspaceSettings.flatMap(({ tab, labelKey }) =>
-          workspaces.map((workspace) => (
-            <Link
-              key={`${tab}:${workspace.id}`}
-              className={`${linkStyle} w-full`}
-              href={workspaceSettingsHref(workspace.id, tab)}
-            >
-              {t(labelKey, { workspace: workspace.name })}
-            </Link>
-          )),
-        )}
-      </SettingsGroup>
-      <SettingsGroup title={t("settings:appearance")}>
-        {app.settings.map(({ href, targetId, labelKey }) => (
+      <SettingsGroup title={t("settings:preferences")} contentClassName="p-0">
+        {app.settings.map(({ href, targetId, labelKey, descriptionKey }) => (
           <Link
             key={targetId}
-            className={`${linkStyle} w-full`}
+            className="flex min-h-11 items-center justify-between gap-3 rounded-md px-4 py-3 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             href={`${href}#${encodeURIComponent(targetId)}`}
           >
-            {t(labelKey)}
+            <span className="min-w-0 space-y-1">
+              <span className="block text-sm font-medium">{t(labelKey)}</span>
+              <span className={`block ${SETTINGS_TYPOGRAPHY.fieldDescription}`}>
+                {t(descriptionKey)}
+              </span>
+            </span>
+            <IconChevronRight
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground"
+            />
           </Link>
         ))}
       </SettingsGroup>
@@ -89,14 +117,25 @@ export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceApp }) {
   const enabled = enabledWorkspaceAppSettings(workspaces, officeEnabled).find(
     (entry) => entry.app.id === app.id,
   );
-  const recoveryWorkspace = workspaces.find((item) => item.id === activeId) ?? workspaces[0];
+  const sortedWorkspaces = enabled?.workspaces.toSorted(
+    (left, right) =>
+      Number(right.id === activeId) - Number(left.id === activeId) ||
+      left.name.localeCompare(right.name) ||
+      left.id.localeCompare(right.id),
+  );
+  const eligibleWorkspaces = workspaces.filter((workspace) =>
+    resolveWorkspaceApps(workspace, officeEnabled).some((candidate) => candidate.eligible),
+  );
+  const recoveryWorkspace =
+    eligibleWorkspaces.find((item) => item.id === activeId) ?? eligibleWorkspaces[0];
   const recoveryHref = recoveryWorkspace
-    ? `${workspaceSettingsHref(recoveryWorkspace.id, "overview")}#${WORKSPACE_APPS_SETTINGS_TARGET}`
+    ? workspaceAppsSettingsHref(recoveryWorkspace.id)
     : WORKSPACES_SETTINGS_HREF;
 
   return (
     <SettingsPageTemplate
       title={t(app.labelKey)}
+      description={t(app.descriptionKey)}
       isDirty={false}
       saveStatus="idle"
       onSave={() => undefined}
@@ -105,26 +144,25 @@ export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceApp }) {
     >
       {status === "loading" && <p role="status">{t("common:loading")}</p>}
       {status === "error" && (
-        <SettingsGroup title={t("settings:appPageLoadFailed")}>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
-            <Button type="button" variant="outline" onClick={retry}>
-              {t("task:tryAgain")}
-            </Button>
-            <Link className={linkStyle} href={recoveryHref}>
-              {t("settings:appManageInWorkspace")}
-            </Link>
-          </div>
-        </SettingsGroup>
+        <div className="space-y-3">
+          <p role="alert" className="text-sm">
+            {t("settings:appPageLoadFailed")}
+          </p>
+          <Button type="button" variant="outline" onClick={retry}>
+            {t("task:tryAgain")}
+          </Button>
+        </div>
       )}
       {status === "ready" &&
-        (enabled ? (
-          <WorkspaceAppLinks app={app} workspaces={enabled.workspaces} />
+        (sortedWorkspaces ? (
+          <WorkspaceAppLinks app={app} workspaces={sortedWorkspaces} />
         ) : (
-          <SettingsGroup title={t("settings:appOffEverywhere", { app: t(app.labelKey) })}>
-            <Link className={linkStyle} href={recoveryHref}>
-              {t("settings:appManageInWorkspace")}
-            </Link>
-          </SettingsGroup>
+          <div className="space-y-3">
+            <p className="text-sm">{t("settings:appOffEverywhere", { app: t(app.labelKey) })}</p>
+            <Button asChild variant="outline">
+              <Link href={recoveryHref}>{t("settings:appManageInWorkspace")}</Link>
+            </Button>
+          </div>
         ))}
     </SettingsPageTemplate>
   );

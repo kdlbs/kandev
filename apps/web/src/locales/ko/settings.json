@@ -1,5 +1,6 @@
 {
-  "appUsedIn": "사용 중인 워크스페이스",
+  "appEnabledWorkspacesDescription": "다음 워크스페이스에서 {{app}}이(가) 켜져 있습니다.",
+  "appManageApps": "앱 관리",
   "appWorkflowsIn": "{{workspace}}의 워크플로",
   "appPageLoadFailed": "이 페이지를 불러올 수 없습니다",
   "appManageInWorkspace": "워크스페이스 설정에서 앱 관리",

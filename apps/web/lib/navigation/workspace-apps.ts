@@ -1,6 +1,7 @@
 import type { WorkspaceAppPreferences } from "@/lib/types/http";
 import { IconLayoutKanban } from "@tabler/icons-react";
 import { linkToTaskOverview } from "@/lib/links";
+import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import type { ConfigurableShortcutId } from "@/lib/keyboard/shortcut-overrides";
 import {
   APPEARANCE_SETTINGS_HREF,
@@ -10,6 +11,7 @@ import {
 const KANBAN_APP = {
   id: "kanban",
   labelKey: "kanban:kanban",
+  descriptionKey: "settings:workspaceAppKanbanDescription",
   icon: IconLayoutKanban,
   start: {
     kind: "kanban",
@@ -24,9 +26,16 @@ const KANBAN_APP = {
       href: APPEARANCE_SETTINGS_HREF,
       targetId: GENERAL_SETTINGS_TARGETS.startupPage,
       labelKey: "settings:startupPage",
+      descriptionKey: "settings:chooseWhatOpensWhenKandevStarts",
     },
   ],
-  workspaceSettings: [{ tab: "workflows", labelKey: "settings:appWorkflowsIn" }],
+  workspaceSettings: [
+    {
+      tab: "workflows",
+      labelKey: "workflows:workflows",
+      accessibleLabelKey: "settings:appWorkflowsIn",
+    },
+  ],
   commandIds: [
     "nav-tasks",
     "nav-threads",
@@ -44,6 +53,10 @@ const KANBAN_APP = {
 export const WORKSPACE_APPS = [KANBAN_APP] as const;
 export type WorkspaceApp = (typeof WORKSPACE_APPS)[number];
 export const WORKSPACE_APPS_SETTINGS_TARGET = "workspace-apps";
+
+export function workspaceAppsSettingsHref(workspaceId: string): string {
+  return `${workspaceSettingsHref(workspaceId, "overview")}#${WORKSPACE_APPS_SETTINGS_TARGET}`;
+}
 
 type WorkspaceAppContext = {
   office_workflow_id?: string | null;

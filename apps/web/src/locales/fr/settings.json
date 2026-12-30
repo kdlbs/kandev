@@ -1,5 +1,6 @@
 {
-  "appUsedIn": "Utilisé dans",
+  "appEnabledWorkspacesDescription": "{{app}} est activé dans ces espaces de travail.",
+  "appManageApps": "Gérer les applications",
   "appWorkflowsIn": "Workflows dans {{workspace}}",
   "appPageLoadFailed": "Impossible de charger cette page",
   "appManageInWorkspace": "Gérer les applications dans les paramètres de l’espace",

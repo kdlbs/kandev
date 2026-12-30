@@ -1,5 +1,6 @@
 {
-  "appUsedIn": "使用位置",
+  "appEnabledWorkspacesDescription": "这些工作区已开启 {{app}}。",
+  "appManageApps": "管理应用",
   "appWorkflowsIn": "{{workspace}}中的工作流",
   "appPageLoadFailed": "无法加载此页面",
   "appManageInWorkspace": "在工作区设置中管理应用",

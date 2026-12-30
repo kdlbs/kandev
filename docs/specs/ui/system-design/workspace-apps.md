@@ -165,16 +165,21 @@ Keep the per-workspace app list, switches and Home in
 /settings/workspaces/:id, including Off entries even when Apps disappears.
 Show unavailable prerequisites separately from Off. Core owns the frame,
 Save, switches and a link back to management outside lazy imports and error
-boundaries. On module failure offer retry and workspace management. A stale
-app settings URL with no eligible workspace shows recovery without mounting
-its content. On permission loss clear inaccessible results and close that
+boundaries. On module failure offer retry in the Settings frame. A stale app settings
+URL with no enabled workspace shows one recovery action without mounting its
+content. On permission loss clear inaccessible results and close that
 content. Protect unsaved edits through the settings coordinator.
 
-Use /settings/apps/kanban as the core index for Kanban settings. It shows
-the workspaces that use Kanban and links to their existing workflow pages
-and Appearance's existing startup target. The Settings boot catalogue
-distinguishes a failed read from an authorized empty read and provides retry
-inside the page frame. Desktop and phone use the same Settings menu
+Use /settings/apps/kanban as the core index for Kanban settings. The Workspaces
+card shows one row per readable enabled workspace, with the current workspace
+first and the rest sorted by name. Workflows uses the workspace read grant and
+Manage apps uses the workspace configure grant. Both link to existing workspace
+settings. Stack the two controls below the workspace name on phone and use the
+standard touch targets. A Preferences card links to Appearance's existing
+Startup Page target. Search resolves these links to their canonical settings.
+The Settings boot catalogue distinguishes a failed read from an authorized
+empty read. The empty page links to the current workspace's Apps section when
+available, and the failed page offers retry. Desktop and phone use the same Settings menu
 projection. Keep general shortcut editing canonical with app-specific rows
 filtered by the union. For Office use /settings/apps/office
 as a host index linking to eligible workspace configuration. Keep existing

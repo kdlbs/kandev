@@ -49,7 +49,12 @@ Desktop Settings tree | Phone settings list -> Apps -> app page
 Search / header -> same target | No enabled apps -> group absent
 ```
 
-Desktop and phone share the existing Settings sections and rows. The app page presents Used in followed by workspace and Appearance links. Capture the menu and page in both themes for initial review, then verify empty, failed, and read-only states.
+Desktop and phone share the existing Settings sections and rows. The Kanban
+page uses one Workspaces card with a name and permitted actions per row, and
+one Preferences card linking to Startup Page. On phone the actions stack
+below the name and keep their standard touch targets. Off everywhere and
+load failure each have one action. Verify truncation and row alignment with
+three workspaces before running the full browser matrix.
 
 ## Scenarios
 
@@ -103,7 +108,7 @@ Desktop and phone share the existing Settings sections and rows. The app page pr
       ],
       "owner": "04-settings",
       "setup": "Current workspace off, another readable workspace on, and an installed small plugin",
-      "action": "Open Apps, use Settings search, and follow workspace workflows and Appearance links",
+      "action": "Open Apps, use Settings search, and follow workspace Workflows, Manage apps, and Startup Page links",
       "expected": "One authorized app row and canonical search result. Settings links reach their existing pages.",
       "check": "Run discover in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/settings-discovery/search.test.ts case discover. Follow S4. Verify workspace links and the empty group, stale URL and failed contribution recovery states.",
       "surfaces": [
@@ -138,7 +143,7 @@ Desktop and phone share the existing Settings sections and rows. The app page pr
 
 ## Verification
 
-A partial workspace list can hide settings or leak names. Compare two viewers after revocation. Check existing Appearance focus links and startup-page tests. Inject a workspace catalogue failure and verify retry and the host recovery link.
+A partial workspace list can hide settings or leak names. Compare two viewers after revocation. Check existing Appearance focus links and startup-page tests. Inject a workspace catalogue failure and verify retry, then disable the app and verify the host recovery link.
 Run the scenario cases above on both projects. Record independent readback,
 screens and keyboard review per state. Install dependencies once per fresh
 worktree. Apply the package checks in [the plan](plan.md#tests).
@@ -173,7 +178,7 @@ The implementation can start from published 1B while 03-home is in review.
 The first managed capture passed in Chromium at 1440 × 900 and mobile
 Chromium at 390 × 844. It captured the Settings menu and Kanban page
 in light and dark. Capture index: `../s4-previews/index.txt` from the
-worktree root. The full scenario replay is pending visual review.
+worktree root. The menu was approved. The revised Kanban page has a separate visual review before the full scenario replay.
 
 ## Resume
 

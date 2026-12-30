@@ -60,6 +60,7 @@ export type SettingsDiscoveryContext = {
   workspaces: Array<{
     id: string;
     name: string;
+    scopes?: readonly string[];
     app_preferences?: WorkspaceAppPreferences | null;
     office_workflow_id?: string | null;
   }>;
