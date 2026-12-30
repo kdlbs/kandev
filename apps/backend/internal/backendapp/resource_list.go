@@ -7,6 +7,8 @@ import (
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
+const resourceWorktreeExecutorName = "Worktree"
+
 type resourceSessionStore interface {
 	GetTaskSession(ctx context.Context, id string) (*taskmodels.TaskSession, error)
 	GetTask(ctx context.Context, id string) (*taskmodels.Task, error)
@@ -16,12 +18,17 @@ type resourceExecutorStore interface {
 	GetExecutor(ctx context.Context, id string) (*taskmodels.Executor, error)
 }
 
+type resourceEnvironmentStore interface {
+	GetTaskEnvironment(ctx context.Context, id string) (*taskmodels.TaskEnvironment, error)
+}
+
 // resourceSessionLister builds authorized running-session pages from the live
 // execution list and stored task/session projections without reading processes.
 type resourceSessionLister struct {
 	runningSessions func() []string
 	sessions        resourceSessionStore
 	executors       resourceExecutorStore
+	environments    resourceEnvironmentStore
 	authorize       func(ctx context.Context, sessionID string) error
 }
 
@@ -72,6 +79,7 @@ func (l resourceSessionLister) row(
 	}
 	executorType := resourceExecutorType(session)
 	label := resourceExecutorLabel(ctx, l.executors, session, &executorType)
+	label, executorType = l.environmentExecutor(ctx, session, label, executorType)
 	return metrics.ResourceSessionRow{
 		SessionID:     session.ID,
 		TaskID:        task.ID,
@@ -104,14 +112,95 @@ func resourceExecutorLabel(
 		}
 	}
 	if executors == nil || session.ExecutorID == "" {
-		return *executorType
+		return resourceExecutorDisplayFallback(*executorType)
 	}
 	executor, err := executors.GetExecutor(ctx, session.ExecutorID)
 	if err != nil || executor == nil || executor.Name == "" {
-		return *executorType
+		return resourceExecutorDisplayFallback(*executorType)
 	}
 	if *executorType == "" {
 		*executorType = string(executor.Type)
 	}
 	return executor.Name
+}
+
+func (l resourceSessionLister) environmentExecutor(
+	ctx context.Context,
+	session *taskmodels.TaskSession,
+	label string,
+	executorType string,
+) (string, string) {
+	if session.TaskEnvironmentID == "" || l.environments == nil ||
+		(label != "" && executorType != "") {
+		return label, executorType
+	}
+	environment, err := l.environments.GetTaskEnvironment(ctx, session.TaskEnvironmentID)
+	if err != nil || environment == nil {
+		return label, executorType
+	}
+	environmentType := resourceEnvironmentType(environment)
+	if executorType == "" {
+		executorType = environmentType
+	}
+	if label == "" {
+		label = resourceEnvironmentLabel(ctx, l.executors, environment, environmentType)
+	}
+	return label, executorType
+}
+
+func resourceEnvironmentType(environment *taskmodels.TaskEnvironment) string {
+	if environment.ExecutorType != "" {
+		return environment.ExecutorType
+	}
+	if executorType, ok := environment.EffectiveExecutorType(); ok {
+		return string(executorType)
+	}
+	return ""
+}
+
+func resourceEnvironmentLabel(
+	ctx context.Context,
+	executors resourceExecutorStore,
+	environment *taskmodels.TaskEnvironment,
+	environmentType string,
+) string {
+	if executors != nil && environment.ExecutorID != "" {
+		if executor, err := executors.GetExecutor(ctx, environment.ExecutorID); err == nil &&
+			executor != nil && executor.Name != "" {
+			return executor.Name
+		}
+	}
+	return resourceExecutorTypeName(environmentType)
+}
+
+func resourceExecutorTypeName(executorType string) string {
+	switch taskmodels.ExecutorType(executorType) {
+	case taskmodels.ExecutorTypeLocal, taskmodels.ExecutorTypeLocalPC:
+		return "Local"
+	case taskmodels.ExecutorTypeWorktree:
+		return resourceWorktreeExecutorName
+	case taskmodels.ExecutorTypeLocalDocker:
+		return "Local Docker"
+	case taskmodels.ExecutorTypeRemoteDocker:
+		return "Remote Docker"
+	case taskmodels.ExecutorTypeSprites:
+		return "Sprites"
+	case taskmodels.ExecutorTypeSSH:
+		return "SSH"
+	case taskmodels.ExecutorTypeKubernetes:
+		return "Kubernetes"
+	case taskmodels.ExecutorTypeMockRemote:
+		return "Mock Remote"
+	case taskmodels.ExecutorTypePluginRemote:
+		return "Plugin Remote"
+	default:
+		return ""
+	}
+}
+
+func resourceExecutorDisplayFallback(executorType string) string {
+	if name := resourceExecutorTypeName(executorType); name != "" {
+		return name
+	}
+	return executorType
 }

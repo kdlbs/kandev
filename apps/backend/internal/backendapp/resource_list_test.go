@@ -10,8 +10,9 @@ import (
 )
 
 type fakeResourceSessions struct {
-	sessions map[string]*taskmodels.TaskSession
-	tasks    map[string]*taskmodels.Task
+	sessions     map[string]*taskmodels.TaskSession
+	tasks        map[string]*taskmodels.Task
+	environments map[string]*taskmodels.TaskEnvironment
 }
 
 func (f fakeResourceSessions) GetTaskSession(_ context.Context, id string) (*taskmodels.TaskSession, error) {
@@ -28,6 +29,14 @@ func (f fakeResourceSessions) GetTask(_ context.Context, id string) (*taskmodels
 		return nil, errors.New("task missing")
 	}
 	return task, nil
+}
+
+func (f fakeResourceSessions) GetTaskEnvironment(_ context.Context, id string) (*taskmodels.TaskEnvironment, error) {
+	environment, ok := f.environments[id]
+	if !ok {
+		return nil, errors.New("environment missing")
+	}
+	return environment, nil
 }
 
 // @covers AC-PLATFORM-RESOURCES-004.2, AC-PLATFORM-RESOURCES-001.5
@@ -112,7 +121,7 @@ func TestResourceSessionListerResolvesExecutorNameWithoutRawIDs(t *testing.T) {
 		sessions:        store,
 		executors: fakeResourceExecutors{executors: map[string]*taskmodels.Executor{
 			taskmodels.ExecutorIDWorktree: {
-				ID: taskmodels.ExecutorIDWorktree, Name: "Worktree", Type: taskmodels.ExecutorTypeWorktree,
+				ID: taskmodels.ExecutorIDWorktree, Name: resourceWorktreeExecutorName, Type: taskmodels.ExecutorTypeWorktree,
 			},
 		}},
 	}
@@ -124,7 +133,43 @@ func TestResourceSessionListerResolvesExecutorNameWithoutRawIDs(t *testing.T) {
 		t.Fatalf("sessions = %#v, want one", page.Sessions)
 	}
 	row := page.Sessions[0]
-	if row.ExecutorLabel != "Worktree" || row.ExecutorType != string(taskmodels.ExecutorTypeWorktree) {
+	if row.ExecutorLabel != resourceWorktreeExecutorName || row.ExecutorType != string(taskmodels.ExecutorTypeWorktree) {
 		t.Fatalf("executor = %q/%q, want Worktree/worktree", row.ExecutorLabel, row.ExecutorType)
+	}
+}
+
+// @covers AC-PLATFORM-RESOURCES-004.2, AC-PLATFORM-RESOURCES-004.3
+func TestResourceSessionListerFallsBackToTaskEnvironmentExecutor(t *testing.T) {
+	store := fakeResourceSessions{
+		sessions: map[string]*taskmodels.TaskSession{
+			"s1": {
+				ID: "s1", TaskID: "t1", Name: "Build", AgentExecutionID: "exec-uuid-1",
+				TaskEnvironmentID: "env-1",
+			},
+		},
+		tasks: map[string]*taskmodels.Task{
+			"t1": {ID: "t1", Title: "Environment fallback task"},
+		},
+		environments: map[string]*taskmodels.TaskEnvironment{
+			"env-1": {
+				ID: "env-1", TaskID: "t1", ExecutorType: string(taskmodels.ExecutorTypeWorktree),
+			},
+		},
+	}
+	lister := resourceSessionLister{
+		runningSessions: func() []string { return []string{"s1"} },
+		sessions:        store,
+		environments:    store,
+	}
+	page, err := lister.ListResourceSessions(context.Background(), "", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Sessions) != 1 {
+		t.Fatalf("sessions = %#v, want one", page.Sessions)
+	}
+	row := page.Sessions[0]
+	if row.ExecutorLabel != resourceWorktreeExecutorName || row.ExecutorType != string(taskmodels.ExecutorTypeWorktree) {
+		t.Fatalf("executor = %q/%q, want Worktree/worktree from task environment", row.ExecutorLabel, row.ExecutorType)
 	}
 }

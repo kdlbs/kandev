@@ -1850,6 +1850,7 @@ func startGatewayAndServe(
 		runningSessions: func() []string { return runningResourceSessions(lifecycleMgr) },
 		sessions:        repos.Task,
 		executors:       repos.Task,
+		environments:    repos.Task,
 		authorize:       services.Task.AuthorizeSessionAccess,
 	})
 	addCleanup(func() error { resourceStream.Close(); return nil })

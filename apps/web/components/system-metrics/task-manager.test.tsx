@@ -275,6 +275,18 @@ describe("TaskManagerDialog", () => {
     );
   });
 
+  it("omits the executor line in Performance when it is truly unknown", async () => {
+    mockClient.listResourceSessions.mockResolvedValue({
+      sessions: [{ session_id: "s3", task_id: "t3", task_title: "Unknown executor" }],
+    });
+    const entry = frameEntry(1);
+    entry.frame.session_id = "s3";
+    render(<Harness initialTab="performance" initialSession="s3" frames={{ s3: entry }} />);
+    const panel = await screen.findByTestId("task-manager-performance");
+    expect(within(panel).getByText("Unknown executor")).toBeTruthy();
+    expect(within(panel).queryByText("-")).toBeNull();
+  });
+
   it("stacks CPU, RAM and Disk readings in phone cards", async () => {
     responsive.isMobile = true;
     mockClient.listResourceSessions.mockResolvedValue({ sessions: ROWS });

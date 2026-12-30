@@ -280,15 +280,14 @@ function PerformanceHeader({
   onWindowChange: (value: PerformanceWindow) => void;
 }) {
   const { t } = useTranslation();
-  const executor = row.executor_label || row.executor_type || "-";
+  const executorLine = [row.executor_label || row.executor_type, row.session_name]
+    .filter(Boolean)
+    .join(" / ");
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
         <p className="truncate text-sm font-medium">{row.task_title}</p>
-        <p className="truncate text-xs text-muted-foreground">
-          {executor}
-          {row.session_name ? ` / ${row.session_name}` : ""}
-        </p>
+        {executorLine && <p className="truncate text-xs text-muted-foreground">{executorLine}</p>}
       </div>
       <div className="flex gap-1" role="group">
         {WINDOWS.map((minutes) => (
