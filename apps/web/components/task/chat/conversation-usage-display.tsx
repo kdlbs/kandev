@@ -232,7 +232,7 @@ function UsageDesktopPopover({
         <PopoverContent
           align="end"
           side="top"
-          className="max-h-[min(75dvh,34rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto p-3"
+          className="max-h-[min(75dvh,34rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto px-3 pt-0 pb-3"
           aria-label={t("task:conversationUsage.title")}
           data-testid="conversation-usage-popover"
         >

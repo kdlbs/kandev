@@ -37,7 +37,8 @@ export function UsageTabs({
       <div
         className={cn(
           "sticky top-0 z-10 flex items-center justify-between gap-2",
-          touch ? "bg-background" : "bg-popover",
+          // Negative margins cancel the scroll container's padding, so no content shows around it.
+          touch ? "-mx-2 bg-background px-2" : "-mx-3 bg-popover px-3 pt-3",
         )}
       >
         <TabsList variant="line" className="h-auto gap-4 p-0 group-data-horizontal/tabs:h-auto">

@@ -212,6 +212,9 @@ use a neutral color. A name and value next to each color carry the same informat
 Every bar is one tab stop. Arrow keys move between its parts, and hover, focus or tap shows
 a part's name, value and share.
 
+The popover header stays pinned and covers the full width and top edge of its scroll
+container, so scrolled content never shows around it.
+
 The popover header holds the tabs, the activity and Close in one row. Its accessible name
 stays Usage. The Conversation tab requests up to 12 turns from the existing turns
 endpoint for its chart. The last-turn details stay behind a disclosure.
