@@ -91,6 +91,8 @@ three workspaces before running the full browser matrix.
     "apps/web/components/settings/settings-workspace-catalogue.ts",
     "apps/web/components/app-sidebar/sections/settings/settings-tree.tsx",
     "apps/web/components/app-sidebar/sections/settings/settings-tree-render.test.tsx",
+    "apps/web/components/app-sidebar/sections/settings/settings-tree.test.ts",
+    "apps/web/src/settings-routes.test.ts",
     "apps/web/components/settings/settings-breadcrumbs.ts",
     "apps/web/app/settings/workspace/workspace-apps-settings.tsx",
     "apps/web/src/settings-routes.bootstrap.tsx",
@@ -109,7 +111,7 @@ three workspaces before running the full browser matrix.
       "owner": "04-settings",
       "setup": "Current workspace off, another readable workspace on, and an installed small plugin",
       "action": "Open Apps, use Settings search, and follow workspace Workflows, Manage apps, and Startup Page links",
-      "expected": "One authorized app row and canonical search result. Settings links reach their existing pages.",
+      "expected": "One authorized app row and canonical search result. Bare desktop Settings restores Kanban. Manage apps reveals its workspace Apps control.",
       "check": "Run discover in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/settings-discovery/search.test.ts case discover. Follow S4. Verify workspace links and the empty group, stale URL and failed contribution recovery states.",
       "surfaces": [
         "desktop/group",
@@ -126,7 +128,7 @@ three workspaces before running the full browser matrix.
       "owner": "04-settings",
       "setup": "An enabled workspace, a read-only catalogue response, a failed catalogue read, and a second tab",
       "action": "Follow Workflows as a reader, retry the failed page, then save Off and On from the second tab while the Kanban settings page stays open",
-      "expected": "Read-only workspaces expose their Workflows link. The open page updates without reload, and the empty state links to workspace Apps.",
+      "expected": "Read-only workspaces expose their Workflows link. The open page updates without reload. The empty state prefers the current configurable workspace, then another configurable workspace or the workspace list.",
       "check": "Run recover in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/settings-discovery/search.test.ts case recover.",
       "surfaces": [
         "desktop/error",

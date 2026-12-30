@@ -1,6 +1,7 @@
 {
   "appEnabledWorkspacesDescription": "次のワークスペースで {{app}} が有効になっています。",
   "appManageApps": "アプリを管理",
+  "appManageAppsIn": "{{workspace}} のアプリを管理",
   "appWorkflowsIn": "{{workspace}} のワークフロー",
   "appPageLoadFailed": "このページを読み込めませんでした",
   "appOffEverywhere": "すべてのワークスペースで {{app}} がオフになっています",

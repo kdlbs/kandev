@@ -1,6 +1,7 @@
 {
   "appEnabledWorkspacesDescription": "这些工作区已开启 {{app}}。",
   "appManageApps": "管理应用",
+  "appManageAppsIn": "管理 {{workspace}} 中的应用",
   "appWorkflowsIn": "{{workspace}}中的工作流",
   "appPageLoadFailed": "无法加载此页面",
   "appOffEverywhere": "{{app}} 在你的所有工作区中均已关闭",

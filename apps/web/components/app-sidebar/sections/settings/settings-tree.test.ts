@@ -75,12 +75,13 @@ describe("settingsMenuOwnerOf", () => {
 });
 
 describe("settings menu shape", () => {
-  it("is exactly two levels: five static sections of plain page rows", () => {
+  it("keeps six sections and reserves Apps for registered rows", () => {
     expect(SETTINGS_MENU_SECTIONS.map((section) => section.id)).toEqual([
       "preferences",
       "workspaces",
       "agents",
       "access",
+      "apps",
       "system",
     ]);
     for (const section of SETTINGS_MENU_SECTIONS) {

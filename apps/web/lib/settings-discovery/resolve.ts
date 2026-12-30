@@ -283,6 +283,7 @@ function appDefinitions(
             workspaceAppsSettingsHref(workspace.id),
             title,
             context.t("settings:appManageApps"),
+            context.t("settings:appManageAppsIn", { workspace: workspace.name }),
           );
         }
         if (workspace.scopes && !hasScope(workspace.scopes, SCOPE.workspaceRead)) continue;

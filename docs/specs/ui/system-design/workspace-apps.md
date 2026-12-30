@@ -178,8 +178,9 @@ settings. Stack the two controls below the workspace name on phone and use the
 standard touch targets. A Preferences card links to Appearance's existing
 Startup Page target. Search resolves these links to their canonical settings.
 The Settings boot catalogue distinguishes a failed read from an authorized
-empty read. The empty page links to the current workspace's Apps section when
-available, and the failed page offers retry. Desktop and phone use the same Settings menu
+empty read. The empty page links to an Apps section the user can configure,
+preferring the current workspace. If none are available it opens the workspace
+list. The failed page offers retry. Desktop and phone use the same Settings menu
 projection. Keep general shortcut editing canonical with app-specific rows
 filtered by the union. For Office use /settings/apps/office
 as a host index linking to eligible workspace configuration. Keep existing

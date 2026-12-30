@@ -21,6 +21,8 @@ vi.mock("@/hooks/domains/features/use-feature", () => ({ useFeature: () => false
 const TEAM = "Design";
 const WORKSPACE_URL = "/settings/workspaces/design";
 const RECOVERY = "Manage apps";
+const MANAGE_DESIGN = "Manage apps in Design";
+const WORKSPACE_CONFIGURE = "workspace.configure";
 const WORKSPACE: WorkspaceItem = {
   id: "design",
   name: TEAM,
@@ -52,7 +54,7 @@ describe("workspace app settings", () => {
     expect(screen.getByRole("heading", { name: "Workspaces" })).toBeTruthy();
     expect(screen.getByText(TEAM)).toBeTruthy();
     expect(screen.queryByRole("link", { name: TEAM })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Manage apps" })).toBeNull();
+    expect(screen.queryByRole("link", { name: MANAGE_DESIGN })).toBeNull();
     expect(screen.getByRole("link", { name: `Workflows in ${TEAM}` }).getAttribute("href")).toBe(
       `${WORKSPACE_URL}/workflows`,
     );
@@ -69,14 +71,14 @@ describe("workspace app settings", () => {
     state.workspaces.items = [
       { ...WORKSPACE, id: "zulu", name: "Zulu" },
       { ...WORKSPACE, id: "alpha", name: "Alpha" },
-      { ...WORKSPACE, scopes: ["workspace.read", "workspace.configure"] },
+      { ...WORKSPACE, scopes: ["workspace.read", WORKSPACE_CONFIGURE] },
     ];
     render(appPage("ready"));
     const rows = screen.getAllByTestId("app-settings-workspace-row");
     expect(
       rows.map((row) => within(row).getByTestId("app-settings-workspace-name").textContent),
     ).toEqual([TEAM, "Alpha", "Zulu"]);
-    expect(within(rows[0]).getByRole("link", { name: "Manage apps" }).getAttribute("href")).toBe(
+    expect(within(rows[0]).getByRole("link", { name: MANAGE_DESIGN }).getAttribute("href")).toBe(
       `${WORKSPACE_URL}#workspace-apps`,
     );
     expect(screen.getByText("Boards, lists and threads for your tasks")).toBeTruthy();
@@ -89,13 +91,36 @@ describe("workspace app settings", () => {
     ).toBeTruthy();
   });
 
-  it("links to core workspace recovery when the app is off everywhere", () => {
-    state.workspaces.items = [{ ...WORKSPACE, app_preferences: { enabled: { kanban: false } } }];
-    render(appPage("ready"));
+  it("prefers an eligible configurable workspace for recovery", () => {
+    const off = { ...WORKSPACE, app_preferences: { enabled: { kanban: false } } };
+    state.workspaces.items = [off];
+    const { rerender } = render(appPage("ready"));
+    const recoveryLink = () => screen.getByRole("link", { name: RECOVERY }).getAttribute("href");
     expect(screen.getByText("Kanban is off in all your workspaces")).toBeTruthy();
-    expect(screen.getByRole("link", { name: RECOVERY }).getAttribute("href")).toBe(
-      `${WORKSPACE_URL}#workspace-apps`,
-    );
+    expect(recoveryLink()).toBe("/settings/workspaces");
+
+    state.workspaces.items = [off, { ...off, id: "ops", scopes: [WORKSPACE_CONFIGURE] }];
+    rerender(appPage("ready"));
+    expect(recoveryLink()).toBe("/settings/workspaces/ops#workspace-apps");
+
+    state.workspaces.items = [
+      { ...off, id: "ops", scopes: [WORKSPACE_CONFIGURE] },
+      {
+        ...off,
+        scopes: [WORKSPACE_CONFIGURE],
+      },
+    ];
+    rerender(appPage("ready"));
+    expect(recoveryLink()).toBe(`${WORKSPACE_URL}#workspace-apps`);
+  });
+
+  it("shows a known workspace while the Settings bootstrap refreshes", () => {
+    const { rerender } = render(appPage("loading"));
+    expect(screen.getByRole("status").textContent).toBe("Loading…");
+    state.workspaces.items = [WORKSPACE];
+    rerender(appPage("loading"));
+    expect(screen.getByRole("heading", { name: "Workspaces" })).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("retains the page title and offers only retry when loading fails", () => {
@@ -105,7 +130,10 @@ describe("workspace app settings", () => {
     expect(screen.getByRole("heading", { name: /^Kanban$/ })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe("This page couldn't load");
     expect(screen.queryByRole("link", { name: RECOVERY })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const action = screen.getByRole("button", { name: "Try again" });
+    action.focus();
+    fireEvent.click(action);
+    expect(document.activeElement?.textContent).toContain("Kanban");
     expect(retry).toHaveBeenCalledOnce();
   });
 });

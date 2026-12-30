@@ -127,6 +127,21 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
       await expect(
         testPage.getByRole("link", { name: `Workflows in ${workspaces[0].name}`, exact: true }),
       ).toHaveAttribute("href", `/settings/workspaces/${workspaces[0].id}/workflows`);
+      if (!mobile) {
+        await testPage.goto("/settings");
+        await expect(testPage).toHaveURL(new RegExp(`${APP_PATH}$`));
+      }
+      const manageApps = testPage.getByRole("link", {
+        name: `Manage apps in ${workspace.name}`,
+        exact: true,
+      });
+      await manageApps.click();
+      await expect(testPage).toHaveURL(
+        new RegExp(`/settings/workspaces/${workspace.id}#workspace-apps$`),
+      );
+      const card = testPage.getByTestId("workspace-apps-settings");
+      await expect(card).toBeInViewport();
+      await expect(card.getByTestId(SWITCH)).toBeFocused();
     } finally {
       for (const [index, workspace] of workspaces.entries()) {
         await setKanban(
@@ -162,7 +177,9 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
     await testPage.goto(APP_PATH);
     const row = testPage.getByTestId("app-settings-workspace-row");
     await expect(row).toHaveCount(1);
-    await expect(row.getByRole("link", { name: "Manage apps", exact: true })).toHaveCount(0);
+    await expect(
+      row.getByRole("link", { name: `Manage apps in ${workspace.name}`, exact: true }),
+    ).toHaveCount(0);
     await row.getByRole("link", { name: `Workflows in ${workspace.name}`, exact: true }).click();
     await expect(testPage).toHaveURL(
       new RegExp(`/settings/workspaces/${seedData.workspaceId}/workflows$`),

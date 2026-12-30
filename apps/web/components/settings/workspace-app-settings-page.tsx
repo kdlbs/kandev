@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext } from "react";
+import { useContext, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronRight } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -9,7 +9,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-group";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
-import { SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
+import { SettingsPageHeader, SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
 import { SettingsWorkspaceCatalogue } from "@/components/settings/settings-workspace-catalogue";
 import {
   enabledWorkspaceAppSettings,
@@ -73,7 +73,10 @@ function WorkspaceAppLinks({
                     ))}
                   {canManageApps && (
                     <Button asChild variant="outline" className={workspaceActionClass}>
-                      <Link href={workspaceAppsSettingsHref(workspace.id)}>
+                      <Link
+                        href={workspaceAppsSettingsHref(workspace.id)}
+                        aria-label={t("settings:appManageAppsIn", { workspace: workspace.name })}
+                      >
                         {t("settings:appManageApps")}
                       </Link>
                     </Button>
@@ -114,6 +117,9 @@ export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceApp }) {
   const activeId = useAppStore((state) => state.workspaces.activeId);
   const officeEnabled = useFeature("office");
   const { status, retry } = useContext(SettingsWorkspaceCatalogue);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const title = t(app.labelKey);
+  const showCatalogue = status === "ready" || (status === "loading" && workspaces.length > 0);
   const enabled = enabledWorkspaceAppSettings(workspaces, officeEnabled).find(
     (entry) => entry.app.id === app.id,
   );
@@ -123,42 +129,60 @@ export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceApp }) {
       left.name.localeCompare(right.name) ||
       left.id.localeCompare(right.id),
   );
-  const eligibleWorkspaces = workspaces.filter((workspace) =>
-    resolveWorkspaceApps(workspace, officeEnabled).some((candidate) => candidate.eligible),
+  const configurableWorkspaces = workspaces.filter(
+    (workspace) =>
+      canConfigureWorkspace(workspace.scopes) &&
+      resolveWorkspaceApps(workspace, officeEnabled).some((candidate) => candidate.eligible),
   );
   const recoveryWorkspace =
-    eligibleWorkspaces.find((item) => item.id === activeId) ?? eligibleWorkspaces[0];
+    configurableWorkspaces.find((item) => item.id === activeId) ?? configurableWorkspaces[0];
   const recoveryHref = recoveryWorkspace
     ? workspaceAppsSettingsHref(recoveryWorkspace.id)
     : WORKSPACES_SETTINGS_HREF;
 
   return (
     <SettingsPageTemplate
-      title={t(app.labelKey)}
-      description={t(app.descriptionKey)}
+      title={title}
+      header={
+        <SettingsPageHeader
+          title={
+            <span ref={titleRef} tabIndex={-1}>
+              {title}
+            </span>
+          }
+          description={t(app.descriptionKey)}
+        />
+      }
       isDirty={false}
       saveStatus="idle"
       onSave={() => undefined}
       showSaveButton={false}
       contentFrame="none"
     >
-      {status === "loading" && <p role="status">{t("common:loading")}</p>}
+      {status === "loading" && !showCatalogue && <p role="status">{t("common:loading")}</p>}
       {status === "error" && (
         <div className="space-y-3">
           <p role="alert" className="text-sm">
             {t("settings:appPageLoadFailed")}
           </p>
-          <Button type="button" variant="outline" onClick={retry}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              titleRef.current?.focus();
+              retry();
+            }}
+          >
             {t("task:tryAgain")}
           </Button>
         </div>
       )}
-      {status === "ready" &&
+      {showCatalogue &&
         (sortedWorkspaces ? (
           <WorkspaceAppLinks app={app} workspaces={sortedWorkspaces} />
         ) : (
           <div className="space-y-3">
-            <p className="text-sm">{t("settings:appOffEverywhere", { app: t(app.labelKey) })}</p>
+            <p className="text-sm">{t("settings:appOffEverywhere", { app: title })}</p>
             <Button asChild variant="outline">
               <Link href={recoveryHref}>{t("settings:appManageApps")}</Link>
             </Button>

@@ -1,6 +1,7 @@
 {
   "appEnabledWorkspacesDescription": "다음 워크스페이스에서 {{app}}이(가) 켜져 있습니다.",
   "appManageApps": "앱 관리",
+  "appManageAppsIn": "{{workspace}}의 앱 관리",
   "appWorkflowsIn": "{{workspace}}의 워크플로",
   "appPageLoadFailed": "이 페이지를 불러올 수 없습니다",
   "appOffEverywhere": "모든 워크스페이스에서 {{app}} 앱이 꺼져 있습니다",
