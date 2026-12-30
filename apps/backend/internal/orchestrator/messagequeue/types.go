@@ -129,6 +129,10 @@ const DeliveryReservationTTL = 30 * time.Second
 // never mixes prompts issued by different agents.
 const MetadataSenderTaskID = "sender_task_id"
 
+// MetadataSenderSessionID identifies the session of the producing task. Sorted
+// folding groups by sender task and session together.
+const MetadataSenderSessionID = "sender_session_id"
+
 // MetadataDeferredMoveID identifies the hand-off prompt created for one
 // deferred workflow move. The orchestrator uses it to remove only stale move
 // prompts after a replay.
