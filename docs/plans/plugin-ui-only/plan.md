@@ -115,8 +115,8 @@ Retain redacted per-role network and disk readback alongside UI captures.
 ## Work orders
 
 - [x] [Task 01: Validate portable browser archives](task-01-format.md)
-- [x] [Task 02: Stage, promote and recover reviewed revisions](task-02-lifecycle.md)
-- [x] [Task 03: Connect trusted trials and per-tab recovery](task-03-activation.md)
+- [ ] [Task 02: Stage, promote and recover reviewed revisions](task-02-lifecycle.md)
+- [ ] [Task 03: Connect trusted trials and per-tab recovery](task-03-activation.md)
 
 ## Decisions
 
@@ -139,4 +139,25 @@ A hung trusted script requires operator recovery outside that tab.
 
 ## Verification results
 
-Frozen snapshot A12 (`634b1e16ce60b4dc4d4842a92f645e06944bf329ecafd53337325e712488513f`) passed all three work orders locally and passed `scripts/lint-go-changed` with `0 issues` (`lint-go-changed13.log`). Test host `final12/kandev` (`89d47584220369155a7073d70ad7226750f28203c515c836306038470d6eb169`) was built from A11; A12 only replaces four repeated action string literals with identical constants (verified by `lint-go-changed13.log` and `plugins13-const`). See [Task 01](task-01-format.md#results), [Task 02](task-02-lifecycle.md#results), and [Task 03](task-03-activation.md#results). Limitations: native case-insensitive storage runtime testing is unavailable on Linux; Windows coverage is compile-only; a failed removal may already have cleared owned data before an unrelated file blocks completion, though retry identity and unrelated bytes survive. Both unrelated `TestUsageHistoryToggle*` failures also reproduce on the clean published base `541bf0210788` (`OffStopsWrites` fails earlier at retained binding creation on clean base; `Reenable` fails at the same off-period session adoption assertion). The old `v0.110.0` reader used the shared plugin root with a separate compatible database. Delta review of A12, production floor, admission, and merge remain pending.
+Historical snapshot A12 (`634b1e16ce60b4dc4d4842a92f645e06944bf329ecafd53337325e712488513f`) passed all three work orders locally and passed `scripts/lint-go-changed` with `0 issues` (`lint-go-changed13.log`). Test host `final12/kandev` (`89d47584220369155a7073d70ad7226750f28203c515c836306038470d6eb169`) was built from A11; A12 only replaces four repeated action string literals with identical constants (verified by `lint-go-changed13.log` and `plugins13-const`). See [Task 01](task-01-format.md#results), [Task 02](task-02-lifecycle.md#results), and [Task 03](task-03-activation.md#results). Limitations: native case-insensitive storage runtime testing is unavailable on Linux; Windows coverage is compile-only; a failed removal may already have cleared owned data before an unrelated file blocks completion, though retry identity and unrelated bytes survive. Both unrelated `TestUsageHistoryToggle*` failures also reproduce on the clean published base `541bf0210788` (`OffStopsWrites` fails earlier at retained binding creation on clean base; `Reenable` fails at the same off-period session adoption assertion). The old `v0.110.0` reader used the shared plugin root with a separate compatible database. Delta review of A12, production floor, admission, and merge remain pending.
+
+### Main integration on December 30, 2026
+
+Merged `8c3c89b04dd7aae4e7831ffc15796bc2a8ff2053` with the reviewed UI-only package.
+The candidate `88ec23e560248051db2f33c2754e68ea8caf1e94` adds archive metadata validation, refreshes the
+exact WebSocket subscription count and wraps long installer filenames.
+Production admission remains closed. The SDK, composer shortcuts and
+installed-version stylesheet behavior match main. The delta contains the
+original 65 paths and two additional files for the subscription assertion
+and installer layout.
+
+Focused Go and web checks, both theme journeys on desktop and phone, and
+all three checked-in identity cases passed. The pinned v0.110.0 reader
+retained its own database. The candidate kept the populated SQLite rows
+across two restarts. Supplemental activation captures use the same test
+host and cover light and dark at desktop, tablet and phone widths.
+
+The two original managed archives are missing from the prior run directory.
+Orders 02 and 03 remain open for the managed readback and checked-in
+installed journey at each width. Evidence and first failures are under
+`/root/.cache/kdev-control/runs/6215-a-main.SAQfxA`.
