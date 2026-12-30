@@ -106,9 +106,10 @@ Plugin authors own their exact SDK pins, manifest and lockfiles.
    the highest required host minimum across both SDKs. Each floor applies
    even if the plugin uses only one method. A new SDK grants no permissions.
 3. Rerun `kandev-sdk-check` and your plugin tests. Test on the minimum host.
-   For example, a plugin that previously called `renderButtons()` can use
-   `if (ui.ActionMenu) ui.ActionMenu(props); else renderButtons();` when
-   compiled against a version exposing the optional menu. Exercise both paths.
+   In a personal settings slot, call
+   `slotProps.shortcutEditor?.("toggle-dictation")` and attach the returned
+   mount's `ref` beside the shortcut label when present. Otherwise leave the
+   binding in the host's shortcuts card. Exercise both paths.
 4. If verification fails, restore the saved files together, reinstall from
    those pins, and rerun the same checks before deploying. Keep checkout
    replacements confined to host development.
@@ -119,12 +120,20 @@ From a trusted Kandev checkout with workspace dependencies installed, Go,
 Make and Node available, select a [verified SDK release](release-process.md#plugin-sdk-publication).
 Match its signed receipt's `sdk_tag` and `source_commit` to the signed local
 tag. Check the release record digest and npm archive integrity against the
-receipt. Refresh both pins together. This example uses SDK 0.11.0.
+receipt. Refresh both pins together. This example uses SDK 0.12.0.
 
 ```bash
-node scripts/pluginsdk/check-contract.mjs --base pluginsdk/v0.11.0 \
-  --commit 0a73c8bf962e66c107537f44cb6af7090ceceae5
+node scripts/pluginsdk/check-contract.mjs --base pluginsdk/v0.12.0 \
+  --commit f05cdd1e912e98dd5c5c9070c8f968236d724dca
 ```
+
+For an offline run, first install the repository's Go toolchain and workspace
+dependencies and run `GOWORK=off make -C pluginsdk proto` in a disposable copy
+with normal Go proxy settings. This provisions the pinned Buf and Go
+generators and their module metadata. Use that verified local cache with
+`GOPROXY="file://$(go env GOMODCACHE)/cache/download" GONOPROXY=none GOSUMDB=off GOTOOLCHAIN=local`
+on the comparison command. If the cache lacks a pin or metadata, restore it
+during provisioning and rerun offline.
 
 The command reads working files, including untracked SDK inputs, and runs
 the candidate's generation tools in a temporary directory. It reports the

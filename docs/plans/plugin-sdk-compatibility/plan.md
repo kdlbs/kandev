@@ -65,9 +65,38 @@ The tagged record and npm archive match the signed receipt.
 Recheck nested optional properties, new messages and RPCs, manual Go
 compatibility and packed consumers. Preserve the earlier attempts below.
 
+2026-12-30. The reviewer requested unstacking #6248 onto main at
+`8c3c89b04dd7aae4e7831ffc15796bc2a8ff2053`. SDK 0.12.0 has shipped with host
+v0.112.0. Use the signed [SDK 0.12.0 release](https://github.com/kdlbs/kandev/releases/tag/pluginsdk/v0.12.0)
+at peeled commit `f05cdd1e912e98dd5c5c9070c8f968236d724dca` for current
+verification. The reviewer verified the tag, receipt, canonical record, direct
+npm registry bytes and Go proxy. Refresh all three scenarios and keep the
+previous 0.11.0 tag as a comparison for the additions that shipped.
+
+- Record SHA-256 `54bab8482bdbb7816855330e6343610b1abd7da0b9397659bd92aa4cb9153468`
+- Archive integrity `sha512-5lPzK6nrOku4CLsaeGLES4Th23ys+wpPcxuuUabWkTGJ3Sc/3tcyZ5pjencaQnw3kP4vTldSvzKsWMw7LsXbmw==`
+
+For outside-consumer proof, use main's packed test fixtures and verify the
+optional shortcut editor with and without a mount. This replaces the
+provisional fixture dependency for AC-PLUGINS-SDK-COMPATIBILITY-001.3.
+
 ## Verification results
 
-### Current 0.11.0 baseline
+### Current 0.12.0 baseline
+
+The merged candidate's contract inputs agree with the signed 0.12.0 release.
+Two offline runs returned identical JSON, exit 0 and SDK input digest
+`e952bf2b754a57b36f64a122a9e5dfbd48b558a66ddea7464f77572994052470`.
+The earlier 0.11.0 tag comparison returned exit 0 and 14 named additions,
+including four profile fields, two messages, a profile RPC and seven
+TypeScript declarations or members. The six paths listed for manual review
+cover version metadata, host wiring, Go profile writes and conversions, and
+RPC classification. Work-order results record negative probes and consumer
+verification. The signed archive passed the shortcut editor consumer in both
+compiler modes. Main packed consumers and local combined Go/npm smoke passed
+with the published 0.112.0 minimum host.
+
+### Earlier 0.11.0 baseline
 
 The draft 0.12.0 comparison ran twice with identical output and exit 0.
 The SDK input digest was

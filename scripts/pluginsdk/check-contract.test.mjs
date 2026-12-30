@@ -19,7 +19,7 @@ const entry = "apps/packages/plugin-sdk/src/index.ts";
 const proto = "pluginsdk/proto/kandev/plugin/v1/plugin.proto";
 const generated = proto.replace(".proto", ".pb.go");
 const original = "export interface Registry { register?(): void }";
-const tag = "pluginsdk/v0.11.0";
+const tag = "pluginsdk/v0.12.0";
 const readMethod = "rpc Read(Session) returns (Session);";
 
 function fixture(t) {
@@ -47,8 +47,8 @@ function fixture(t) {
       sdk_version: version,
       change_kind,
       api_versions,
-      host_release: "0.111.0",
-      min_kandev_version: "0.111.0",
+      host_release: "0.112.0",
+      min_kandev_version: "0.112.0",
     });
     write("pluginsdk/sdk-release.json", data);
     write("apps/packages/plugin-sdk/sdk-release.json", data);
@@ -71,7 +71,7 @@ function fixture(t) {
     });
   }
   git("init", "-q");
-  record("0.11.0", "additive");
+  record("0.12.0", "additive");
   write(entry, original);
   for (const path of [
     "pluginsdk/Makefile",
@@ -125,7 +125,7 @@ test("classifies surfaces", (t) => {
   const clean = check(0);
   assert.equal(clean.classification, "unchanged");
   assert.deepEqual(check(0), clean);
-  record("0.12.0", "additive");
+  record("0.13.0", "additive");
   write(entry, original.replace("void", "void; action?: string"));
   schema(
     "string id=1; string label=2;",
@@ -180,19 +180,19 @@ test("rejects understated changes", (t) => {
   const { check, write, record } = fixture(t);
   write(entry, "export interface Registry {}");
   assert.match(check(1).policyErrors.join(), /new shared version/);
-  record("0.12.0", "additive");
+  record("0.13.0", "additive");
   assert.match(check(1).policyErrors.join(), /breaking/);
-  record("0.12.0", "breaking");
+  record("0.13.0", "breaking");
   const declared = check(1);
   assert.deepEqual(declared.policyErrors, []);
   assert.equal(declared.classification, "breaking");
-  record("0.11.1", "patch");
+  record("0.12.1", "patch");
   write(entry, original.replace("void", "void; action?: string"));
   assert.match(check(1).policyErrors.join(), /additive/);
   write(entry, original);
-  record("0.12.0", "additive", [2]);
+  record("0.13.0", "additive", [2]);
   assert.match(check(1).breaks.join(), /api_version.*1/);
-  record("0.12.0", "additive");
+  record("0.13.0", "additive");
   assert.deepEqual(check(0).breaks, []);
 });
 
@@ -200,15 +200,15 @@ test("rejects understated changes", (t) => {
 test("keeps optional kit controls distinct from the mapped UI shape", async () => {
   const { compareTypes } = await import("./contract-types.mjs");
   const kit = "export type UI = {readonly [K in keyof Shape]: Shape[K]}";
-  const menu = kit + " & {readonly ActionMenu?: string}";
+  const withControl = kit + " & {readonly PreviewControl?: string}";
   const report = { breaks: [], additions: [] };
-  compareTypes(kit, menu, report);
+  compareTypes(kit, withControl, report);
   assert.deepEqual(report, {
     breaks: [],
-    additions: ["Optional UI.ActionMenu"],
+    additions: ["Optional UI.PreviewControl"],
   });
-  compareTypes(menu, menu.replace("?:", ":"), report);
-  assert.deepEqual(report.breaks, ["Changed UI.ActionMenu"]);
+  compareTypes(withControl, withControl.replace("?:", ":"), report);
+  assert.deepEqual(report.breaks, ["Changed UI.PreviewControl"]);
   assert.throws(
     () => compareTypes(kit, kit + "; export * from './private'"),
     /Unsupported/,

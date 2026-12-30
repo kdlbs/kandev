@@ -130,35 +130,49 @@ runtime changes and pipeline work.
 Run from the root with Node 24.19.0, npm 11.21.0, jq and Go. Before running,
 refresh the [plan's baseline](plan.md#decisions) from the verified release
 record and signed source for the intended upgrade. Export `SDK_BASE_TAG`
-(`pluginsdk/v0.11.0`) and `SDK_BASE_COMMIT` (full peeled commit) from
+(`pluginsdk/v0.12.0`) and `SDK_BASE_COMMIT` (full peeled commit) from
 that evidence. Record both and the evidence reference in Results. Stop if
 the release cannot be verified. Reassess expected deltas if the pair changes.
-Install workspace dependencies on a fresh checkout. Run classification first.
+Install workspace dependencies on a fresh checkout. Provision the Go version
+from `pluginsdk/go.mod` and run `GOWORK=off make -C pluginsdk proto` in a
+disposable SDK copy with the normal Go proxy. Versioned `go run` and
+`go install` also look up module deprecation metadata. Use the verified
+Go download cache as a file-only proxy. If provisioning is incomplete,
+refresh the missing metadata or dependencies with the normal trusted proxy
+before retrying. Run classification first.
 
 ```bash
 set -eu
 (cd apps && pnpm install --frozen-lockfile)
-node --test scripts/pluginsdk/check-contract.test.mjs
-test "$(git rev-parse --verify "refs/tags/${SDK_BASE_TAG:?}^{commit}")" = "${SDK_BASE_COMMIT:?}"
-tmp=$(mktemp -d)
-echo "Comparison evidence in $tmp"
-for run in 1 2; do
-  status=0
-  node scripts/pluginsdk/check-contract.mjs --base "$SDK_BASE_TAG" \
-    --commit "$SDK_BASE_COMMIT" > "$tmp/$run.json" || status=$?
-  echo "$status" > "$tmp/$run.status"
-  case "$status" in
-    0|1) jq -se 'length == 1 and (.[0] | type == "object")' "$tmp/$run.json" >/dev/null || exit 2 ;;
-    *) echo "Run $run inconclusive (exit $status)" >&2; exit 2 ;;
-  esac
-done
-cmp "$tmp/1.status" "$tmp/2.status" || exit 2
-cmp "$tmp/1.json" "$tmp/2.json" || exit 2
-cat "$tmp/1.json"
-if [ "$status" = 1 ]; then exit 1; fi
+(
+  export GOPROXY="file://$(go env GOMODCACHE)/cache/download"
+  export GONOPROXY=none GOSUMDB=off GOTOOLCHAIN=local
+  node --test scripts/pluginsdk/check-contract.test.mjs
+  test "$(git rev-parse --verify "refs/tags/${SDK_BASE_TAG:?}^{commit}")" = "${SDK_BASE_COMMIT:?}"
+  tmp=$(mktemp -d)
+  echo "Comparison evidence in $tmp"
+  for run in 1 2; do
+    status=0
+    node scripts/pluginsdk/check-contract.mjs --base "$SDK_BASE_TAG" \
+      --commit "$SDK_BASE_COMMIT" > "$tmp/$run.json" || status=$?
+    echo "$status" > "$tmp/$run.status"
+    case "$status" in
+      0|1) jq -se 'length == 1 and (.[0] | type == "object")' "$tmp/$run.json" >/dev/null || exit 2 ;;
+      *) echo "Run $run inconclusive (exit $status)" >&2; exit 2 ;;
+    esac
+  done
+  cmp "$tmp/1.status" "$tmp/2.status" || exit 2
+  cmp "$tmp/1.json" "$tmp/2.json" || exit 2
+  cat "$tmp/1.json"
+  if [ "$status" = 1 ]; then exit 1; fi
+)
+node scripts/release/plugin-sdk.mjs --check
 node scripts/validate-public-docs.mjs
-node --test scripts/pluginsdk/pack-candidate.test.mjs
-node scripts/pluginsdk/consumer-smoke.mjs --mode local
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+(cd apps && pnpm --filter @kdlbs/plugin-sdk typecheck && pnpm --filter @kdlbs/plugin-sdk test)
+npm exec --yes --package=npm@11.21.0 -- node --test scripts/pluginsdk/pack-candidate.test.mjs
+npm exec --yes --package=npm@11.21.0 -- node scripts/pluginsdk/consumer-smoke.mjs --mode local
 git diff --check
 ```
 
@@ -171,9 +185,12 @@ For classify, preserve JSON and test output for unchanged, fresh field,
 optional control, required prop, renumbering, stale generation, wrong commit
 and unavailable tool. Highest risk is an addition masking a removed optional
 method. Mix both in one fixture and assert nonzero with both names.
-Against the 0.11.0 pin expect additions including `AgentProfile.fallback_model`,
-`Host.ReplaceAgentProfileModel`, its two new messages, `ActionMenu` and the
-optional `PluginHostApi.api.supportsCostEstimates`. Check that changing an
+Against the 0.12.0 pin expect main to be unchanged. As a secondary check
+compare the shipped candidate to the prior 0.11.0 tag at
+`0a73c8bf962e66c107537f44cb6af7090ceceae5`. Expect additions including
+`AgentProfile.fallback_model`, `Host.ReplaceAgentProfileModel`, its two new
+messages, `PluginPersonalSettingsSlotProps.shortcutEditor` and
+`PluginHostApi.api.supportsCostEstimates`. Check that changing an
 existing nested signature still breaks compatibility. In a disposable fixture add
 an untracked matching Go file and verify its review entry and changed digest.
 Staging it without changing bytes must preserve both. An unrelated untracked
@@ -186,7 +203,12 @@ against a concrete old/new usage example, dependency ownership, exact pins,
 host/API eligibility, deprecation window, removal authority and rollback.
 
 For outside, retain archive integrity, both compiler modes, fixture names,
-Go module selection and checker result. Capture missing-tool failures before
+Go module selection and checker result. Reuse the current range viewer, linked
+navigation and workspace panel packed cases. With `checkPackedConsumer` on
+the signed archive, compile a personal settings slot that calls
+`slot.shortcutEditor?.("toggle-dictation")` and returns a fallback when the
+call returns null or the method is missing. Exercise both fallbacks and a
+present recorder mount. Reject a mount without `ref`. Capture missing-tool failures before
 restoring pins and rerunning. Keep logs under the private run directory.
 No browser surfaces change.
 
@@ -218,6 +240,17 @@ sequential
 ## Inputs
 
 Use the linked design, the SDK release policy and existing packed tests.
+
+## CI coverage
+
+In `.github/workflows/backend-tests.yml`, `sdk_package` runs on full CI with
+a full-history checkout, pinned Node and npm, and Go from `pluginsdk/go.mod`.
+It runs the release planner, selected SDK tests and local combined consumer.
+`static_checks` runs generation parity, its supporting tests and the local
+backend-only consumer. Neither job runs `check-contract.mjs` or
+`check-contract.test.mjs`. The comparison is a local requirement. It uses
+workspace TypeScript, Git with the verified tag and its objects, Node, Make,
+Go and the exact protocol tooling pins from `pluginsdk/Makefile`.
 
 ## Results
 
@@ -483,6 +516,109 @@ fields independently retained both findings. All cases passed on rerun.
       "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/sdk-ts": "94e9cb657c88ad84b0f548f9fe23089347359767d634478a794309be64f1eb8d",
       "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/sdk-test": "f5f9ba82206755b39c311ecaee032c3f6c67fc5fe46d524ad71c640272a69766",
       "~/.cache/kdev-control/runs/r05-20979fcf/sync-6217-1228/web": "b9976292d249668deea0c227fdd19319bf481653805dc5a20899cb35bc03f288"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "classify",
+    "attempt": 4,
+    "revision": "72e6c2e2ca1fdd4b7fa847ef6b8ec6ed7345b1f6 with working files bound by digest",
+    "digest": "e281a6f27d161934fabf0c1a40bf2eb68a993cbe9eeef50ea5aa29a7f4b1dae7",
+    "resolution": "Refreshed after unstacking onto 8c3c89b04dd7 and advancing the signed baseline. GOPROXY=off initially exited 2 because Go could not look up Buf deprecation metadata. Repeated with the provisioned download cache as the only Go proxy.",
+    "observed": "All four comparison tests passed. A file-only Go proxy gave two identical unchanged comparisons with exit 0 against signed 0.12.0. The comparison against 0.11.0 exited 0 with 14 additions and no breaks or policy errors. In a disposable SDK copy, CompatibilityPreview was additive with exit 0. Its addition remained visible alongside the named removal of PluginPersonalSettingsSlotProps.shortcutEditor with exit 1. Wrong commit and stale generation failed closed in the test suite.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/initial-0.12.0.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/comparator-tests.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.12.0.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.12.0.status",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.12.0-repeat.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.12.0-repeat.status",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.11.0.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.11.0.status",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/cli-cases.sh",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/cli-cases.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/deliberate-addition.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/deliberate-break.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/initial-0.12.0.json": "8746b8998d37d5ef092c11d1ebafd87093ff8d8a95fbc09eecbdc68b6bb8707a",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/comparator-tests.log": "5c4cf10346d78d5b21b943c29257026d048577443b9f49b615b558ede40d5ba8",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.12.0.json": "15c6bcc2793aa940a5848166bd3dc4ed8c69f3acaffa841903cfff4a08aae0f6",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.12.0.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.12.0-repeat.json": "15c6bcc2793aa940a5848166bd3dc4ed8c69f3acaffa841903cfff4a08aae0f6",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.12.0-repeat.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.11.0.json": "9bc88652209d6a0babadc1a1fc7d0474e838ae7d332f32c7bd7f269feddf2df6",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/compare-0.11.0.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/cli-cases.sh": "99fa4575dfbc95d60cc574b72be0edd46424d4cf15622614ac439711813d3868",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/cli-cases.log": "21d91041c5d1a59661f8936571ee5c87e96f6f0c7a532b52ec17c5b9bea8220b",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/deliberate-addition.json": "65849c2728b0bb343cf7cf9739671eaae39408656608d78f5b3855e1fc559453",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/deliberate-break.json": "4535b6eac981fceb6480d6cfead0bf142856ed9b5f296bdf14826b60e3892497"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "upgrade",
+    "attempt": 4,
+    "revision": "72e6c2e2ca1fdd4b7fa847ef6b8ec6ed7345b1f6 with working files bound by digest",
+    "digest": "e281a6f27d161934fabf0c1a40bf2eb68a993cbe9eeef50ea5aa29a7f4b1dae7",
+    "resolution": "Advanced the baseline after the coordinator verified the signed 0.12.0 publication. Swapped the provisional menu example for the shipped shortcut editor and documented offline provisioning. The initial release-script run used the default npm and failed five tool-version checks. The pinned invocation resolved them.",
+    "observed": "The release planner reused signed 0.12.0 and returned no changed SDK inputs. Verified the prior tag and receipt signature proof against the release fingerprint and matched the tagged record, direct npm metadata and both archives to the signed digests. The coordinator verified the Go proxy. The deliberate removed shortcut editor names the break and requires change_kind breaking. Review of the six earlier-baseline paths checked the npm version, new capability and settings docs, optional Go host extension, mirrored profile fields and RPC classification. SDK consumers with unkeyed AgentProfile literals or custom generated interface implementations still require inspection. Public docs, spec lint, formatting and git diff checks passed. All 146 SDK release-script tests passed with npm 11.21.0.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/tag",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/sig",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/record",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/plugin-sdk-0.12.0.receipt.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/plugin-sdk-0.12.0.receipt.json.asc",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/release-evidence.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/release-planner.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/deliberate-break.json",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/manual-review.patch",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/docs-validation.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/prettier.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/format.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/release-tests.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/release-tests-pinned.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/tag": "87f93db13b3b53dbe30ea9c3ad9268a6d70faa357d57757685407b100e224bc1",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/sig": "aaf9b3affe70a9af5069e8c1dca13625197a3fc2901d3c549ef604e4af679f48",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/record": "54bab8482bdbb7816855330e6343610b1abd7da0b9397659bd92aa4cb9153468",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/plugin-sdk-0.12.0.receipt.json": "988b3fce4f59cd3d689b6aa97a3d7c90e8e32fc5aa6591c00920e13abe894b3f",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/plugin-sdk-0.12.0.receipt.json.asc": "51bbb933963814722d0bacfa0219985ed279df29acd8ed60786cef0c9c0e3b31",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/release-evidence.log": "dcb12144dfb8f9a24e545f4f69b48fa02923bddbc1a8e624320ade29a5592982",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/release-planner.log": "e8a4db50a64a1adad1ebbadae0e33f7b9102d2fac3272f7be9c2bc2188fb6e7d",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/deliberate-break.json": "4535b6eac981fceb6480d6cfead0bf142856ed9b5f296bdf14826b60e3892497",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/manual-review.patch": "70b75788a55f41ab525027362edfcd74b72270173290a9af345dce95d87660f4",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/docs-validation.log": "9bd9c9ecbd09ae4ea2fb91f3c3614c4f8c23567438fa1999715a2628831bbd8a",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/format.log": "1aaf84447a358e396f5cd227a9d777ef15fb389b28bb04479e7f9c5e67c2f787",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/release-tests.log": "28303c19ad0c98f6bbfbc432c5f9fbfbe3f702d1fb654beef2e2538d3107c858",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/release-tests-pinned.log": "80450e7e240963759d3eca7c4125e61b7dd7745428930c1eccc4a5da3b8321aa"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "outside",
+    "attempt": 4,
+    "revision": "72e6c2e2ca1fdd4b7fa847ef6b8ec6ed7345b1f6 with working files bound by digest",
+    "digest": "e281a6f27d161934fabf0c1a40bf2eb68a993cbe9eeef50ea5aa29a7f4b1dae7",
+    "resolution": "Replaced the provisional Changes and ActionMenu proof with current main packed consumers and an independent settings slot against the signed npm archive. Restored pinned npm after the initial SDK script run failed its packaging version check.",
+    "observed": "All 5 packed tests and 17 supporting SDK script tests passed with Node 24.19.0 and npm 11.21.0. Main packed the range viewer, linked navigation and workspace panel examples in strict NodeNext and Bundler. The signed 0.12.0 archive verified its receipt integrity and compiled the shortcut editor fixture in both modes. Its executable assertions exercised the existing shortcuts card fallback for a missing method or undeclared binding and returned the recorder mount for a declared binding. Local combined smoke reproduced the signed npm integrity, selected Go SDK v0.12.0 without replacements, built, vetted and tested Go and accepted the real 0.112.0 floor. It rejected the deliberately low floor. SDK typecheck and all three package tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/packed-tests.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/shortcut-packed.mjs",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/shortcut-packed.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/sdk-checks.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/sdk-checks-pinned.log",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/smoke.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/packed-tests.log": "b89ebd561ffdf1c2ed966c54afa8cc9a688dbc47c055c5f1a6d6616f63616cd5",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/shortcut-packed.mjs": "1701ea6fe0698e6dd782cfef1f7751107056a140cde7e23fb3e7c75b6e2817e4",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/shortcut-packed.log": "084ede4a5a1e8b36f9edc02bf263f4964a30536eea204a7dc7f201d6d33cfa2e",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/sdk-checks.log": "5a0cb794cb99718609717dc04696b1fc634f0ef6996d10f21e456a8d6feb8661",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/sdk-checks-pinned.log": "f77f19c7ad3adc079f6ad4db863d261b1f1431cdc055a7fa59abc0f13f5ed000",
+      "~/.cache/kdev-control/runs/r05-20979fcf/main-1230/implement/smoke.log": "a7a116acfdf3ed29dc8db8ff70e0a440b904526b5bf2d0a35d3fdafbcef55d99"
     },
     "verdict": "pass"
   }

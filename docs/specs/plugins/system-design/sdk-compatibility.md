@@ -108,16 +108,12 @@ the consumer checks before deployment.
 
 ## Outside consumers
 
-Reuse `checkPackedConsumer` with the existing Changes and ActionMenu fixtures
-in `pack-candidate.test.mjs`. Verify the installed archive integrity, strict
-NodeNext and Bundler compilation, legacy shapes and invalid props. Preserve
-the generic historical backfill fixture. Run local `consumer-smoke.mjs` for
-a replacement-free Go build, vet, tests and combined `kandev-sdk-check`
-positive and low-floor rejection in disposable projects. Draft floors in
-those copies are synthetic. Record failures separately from the comparison.
-Public availability and signed source verification remain release gates.
-
-Under the [lifecycle audit](../../../decisions/2026-12-25-plugin-replacement-boundaries.md),
-future provider reviews must cover scoped versioned snapshots, stable IDs,
-revision gaps, resync, disposal, deterministic selection, host focus and
-accessible fallback. Surface owners define these behaviors before extraction.
+Reuse the current packed consumers in `pack-candidate.test.mjs` and exercise a
+supported optional UI control with `checkPackedConsumer`. Verify the installed
+archive integrity, strict NodeNext and Bundler compilation, and fallback when
+the host omits the control. Preserve the generic historical backfill fixture.
+Run local `consumer-smoke.mjs` for a replacement-free Go build, vet, tests and
+combined `kandev-sdk-check` positive and low-floor rejection in disposable
+projects. Draft floors in those copies are synthetic. Record failures separately
+from the comparison. Verify public availability and signed source through the
+release gates.
