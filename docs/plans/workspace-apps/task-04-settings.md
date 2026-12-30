@@ -170,4 +170,19 @@ The implementation can start from published 1B while 03-home is in review.
 
 ## Results
 
-Pending.
+The first managed capture passed in Chromium at 1440 × 900 and mobile
+Chromium at 390 × 844. It captured the Settings menu and Kanban page
+in light and dark. Capture index: `../s4-previews/index.txt` from the
+worktree root. The full scenario replay is pending visual review.
+
+## Resume
+
+```json
+{
+  "progress": "The core Apps group, Kanban index, catalogue recovery and search projection are implemented on the isolated branch. Focused checks and first captures are available.",
+  "files": "See the scenario inputs and local implementation commits.",
+  "evidence": "Sibling task workspace directory s4-previews contains the eight dimension-checked PNGs and their checksums.",
+  "remaining": "Obtain preview review, apply any visual corrections, and run and record the full Settings scenarios on desktop and phone.",
+  "next": "Wait for the coordinator's feedback on the menu and page before starting the full matrix."
+}
+```

@@ -78,7 +78,7 @@ describe("workspace app settings", () => {
     state.workspaces.items = [WORKSPACE];
     const retry = vi.fn();
     render(appPage("error", retry));
-    expect(screen.getByRole("heading", { name: "Kanban", exact: true })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Kanban$/ })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "This page couldn't load" })).toBeTruthy();
     expect(screen.getByRole("link", { name: RECOVERY }).getAttribute("href")).toBe(
       `${WORKSPACE_URL}#workspace-apps`,

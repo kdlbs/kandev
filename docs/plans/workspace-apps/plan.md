@@ -46,8 +46,8 @@ APIs and background lifecycle changes. Preserve current defaults and data.
 
 ### PR 3 · Apps settings and discovery
 
-- Build dynamic Apps rows beside SETTINGS_MENU_SECTIONS and the matching resolveSettingsDiscovery projection. Keep the workspace switch independent. Link to eligible workspaces from each app page. Move the startup card, contributor and target to the canonical Kanban page and redirect old focus links. Update startup-page helpers and tests.
-- Share href resolution with headers and existing plugin targets. Isolate lazy app failures inside core. Exercise a second full app via test data only.
+- Build dynamic Apps rows beside SETTINGS_MENU_SECTIONS and the matching resolveSettingsDiscovery projection. Keep the workspace switch independent. Link to eligible workspaces and the existing Workflow and Startup Page settings from each core app page.
+- Use the same app catalogue for navigation and discovery. Keep small plugins in Plugins and distinguish an unavailable workspace catalogue from an empty one.
 
 ### PR 4 · Office registration
 
