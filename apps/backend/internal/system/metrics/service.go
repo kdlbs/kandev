@@ -47,6 +47,8 @@ type Service struct {
 
 	publishMu        sync.Mutex
 	settingsVersion  uint64
+	settingsMu       sync.RWMutex
+	settings         GlobalSettings
 	mu               sync.Mutex
 	interested       map[string]struct{}
 	hostActive       map[string]bool
@@ -54,15 +56,23 @@ type Service struct {
 	cancel           context.CancelFunc
 	runDone          chan struct{}
 	broadcaster      Broadcaster
+	settingsListener func(GlobalSettings)
 	executions       ExecutionProvider
 	executionMetrics map[executionMetricsKey]executionMetricsCacheEntry
 }
 
 func NewService(store *Store, collector *Collector) *Service {
+	settings := DefaultSettings()
+	if store != nil {
+		if loaded, err := store.GetSettings(context.Background()); err == nil {
+			settings = loaded
+		}
+	}
 	return &Service{
 		store:            store,
 		collector:        collector,
 		history:          NewHistoryRecorder(),
+		settings:         settings,
 		interested:       make(map[string]struct{}),
 		hostActive:       make(map[string]bool),
 		wake:             make(chan struct{}, 1),
@@ -74,6 +84,46 @@ func (s *Service) SetBroadcaster(b Broadcaster) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.broadcaster = b
+}
+
+// SetSettingsListener registers a callback for saved sampling settings. The
+// callback runs after the in-memory interval has been updated.
+func (s *Service) SetSettingsListener(listener func(GlobalSettings)) {
+	s.mu.Lock()
+	s.settingsListener = listener
+	s.mu.Unlock()
+}
+
+// BackgroundInterval returns the cached sampling interval without querying the
+// settings store. SaveSettings updates it when the interval changes.
+func (s *Service) BackgroundInterval() time.Duration {
+	settings := s.cachedSettings()
+	interval := time.Duration(settings.IntervalSeconds) * time.Second
+	if interval <= 0 {
+		return time.Duration(DefaultIntervalSeconds) * time.Second
+	}
+	return interval
+}
+
+func (s *Service) cachedSettings() GlobalSettings {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	return s.settings
+}
+
+func (s *Service) storeCachedSettings(settings GlobalSettings) {
+	s.settingsMu.Lock()
+	s.settings = settings
+	s.settingsMu.Unlock()
+}
+
+func (s *Service) notifySettings(settings GlobalSettings) {
+	s.mu.Lock()
+	listener := s.settingsListener
+	s.mu.Unlock()
+	if listener != nil {
+		listener(settings)
+	}
 }
 
 func (s *Service) SetExecutionProvider(provider ExecutionProvider) {
@@ -96,11 +146,13 @@ func (s *Service) SaveSettings(ctx context.Context, settings GlobalSettings) (Gl
 	}
 	s.settingsVersion++
 	version := s.settingsVersion
+	s.storeCachedSettings(saved)
 	s.clearExecutionMetrics()
 	s.publishMu.Unlock()
 	if !saved.CollectExecution {
 		s.publish(ctx, saved, version)
 	}
+	s.notifySettings(saved)
 	select {
 	case s.wake <- struct{}{}:
 	default:
@@ -189,13 +241,11 @@ func (s *Service) run(ctx context.Context, done chan struct{}) {
 	defer close(done)
 	for {
 		version := s.currentVersion()
-		settings, err := s.store.GetSettings(ctx)
-		if err == nil {
-			s.publish(ctx, settings, version)
-		}
-		interval := time.Duration(DefaultIntervalSeconds) * time.Second
-		if err == nil {
-			interval = time.Duration(settings.IntervalSeconds) * time.Second
+		settings := s.cachedSettings()
+		s.publish(ctx, settings, version)
+		interval := time.Duration(settings.IntervalSeconds) * time.Second
+		if interval <= 0 {
+			interval = time.Duration(DefaultIntervalSeconds) * time.Second
 		}
 		timer := time.NewTimer(s.hostInterval(interval))
 		select {

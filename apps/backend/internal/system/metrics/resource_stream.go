@@ -121,13 +121,13 @@ type ResourceStream struct {
 	closed  bool
 	running sync.WaitGroup
 
-	history        *HistoryRecorder
-	policy         CollectionPolicy
-	backgroundRate func(context.Context) time.Duration
-	background     map[string]bool
-	refreshWake    chan struct{}
-	refreshStop    context.CancelFunc
-	refreshDone    chan struct{}
+	history            *HistoryRecorder
+	policy             CollectionPolicy
+	backgroundInterval time.Duration
+	background         map[string]bool
+	refreshWake        chan struct{}
+	refreshStop        context.CancelFunc
+	refreshDone        chan struct{}
 
 	activeInterval  time.Duration
 	quietInterval   time.Duration
@@ -138,20 +138,21 @@ type ResourceStream struct {
 func NewResourceStream(reader ResourceReader, deliver ResourceDeliverer) *ResourceStream {
 	refreshCtx, refreshCancel := context.WithCancel(context.Background())
 	s := &ResourceStream{
-		reader:          reader,
-		deliver:         deliver,
-		reads:           make(chan struct{}, resourceReadConcurrency),
-		demands:         make(map[string]ResourceDemand),
-		loops:           make(map[string]*resourceLoop),
-		history:         NewHistoryRecorder(),
-		background:      make(map[string]bool),
-		refreshWake:     make(chan struct{}, 1),
-		refreshStop:     refreshCancel,
-		refreshDone:     make(chan struct{}),
-		activeInterval:  resourceActiveInterval,
-		quietInterval:   resourceQuietInterval,
-		minimumInterval: resourceMinimumInterval,
-		refreshInterval: resourceRefreshInterval,
+		reader:             reader,
+		deliver:            deliver,
+		reads:              make(chan struct{}, resourceReadConcurrency),
+		demands:            make(map[string]ResourceDemand),
+		loops:              make(map[string]*resourceLoop),
+		history:            NewHistoryRecorder(),
+		background:         make(map[string]bool),
+		backgroundInterval: resourceQuietInterval,
+		refreshWake:        make(chan struct{}, 1),
+		refreshStop:        refreshCancel,
+		refreshDone:        make(chan struct{}),
+		activeInterval:     resourceActiveInterval,
+		quietInterval:      resourceQuietInterval,
+		minimumInterval:    resourceMinimumInterval,
+		refreshInterval:    resourceRefreshInterval,
 	}
 	go s.refreshLoop(refreshCtx)
 	return s
@@ -181,14 +182,43 @@ func (s *ResourceStream) SetCollectionPolicy(policy CollectionPolicy) {
 	}
 }
 
-// SetBackgroundRate installs the configured frequency provider.
-func (s *ResourceStream) SetBackgroundRate(rate func(context.Context) time.Duration) {
+// SetBackgroundInterval updates the in-memory sampling frequency and wakes
+// running loops so a shorter interval applies without waiting for the old one.
+func (s *ResourceStream) SetBackgroundInterval(interval time.Duration) {
 	if s == nil {
 		return
 	}
+	if interval <= 0 {
+		interval = resourceQuietInterval
+	}
 	s.mu.Lock()
-	s.backgroundRate = rate
+	changed := s.backgroundInterval != interval
+	s.backgroundInterval = interval
+	loops := make([]*resourceLoop, 0, len(s.loops))
+	if changed {
+		for _, loop := range s.loops {
+			loops = append(loops, loop)
+		}
+	}
 	s.mu.Unlock()
+	for _, loop := range loops {
+		select {
+		case loop.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// RequestBackgroundRefresh wakes the policy refresh loop without blocking the
+// caller. Used when a cached policy input changes.
+func (s *ResourceStream) RequestBackgroundRefresh() {
+	if s == nil {
+		return
+	}
+	select {
+	case s.refreshWake <- struct{}{}:
+	default:
+	}
 }
 
 // EvictSession removes retained history for a deleted session.
@@ -364,7 +394,7 @@ func (s *ResourceStream) run(ctx context.Context, sessionID string, wake <-chan 
 		if ctx.Err() != nil {
 			return
 		}
-		interval := s.sessionInterval(ctx, sessionID)
+		interval := s.sessionInterval(sessionID)
 		frame.IntervalSeconds = interval.Seconds()
 		s.recordHistory(frame)
 		s.publish(ctx, frame)
@@ -398,9 +428,12 @@ func (s *ResourceStream) recordHistory(frame ResourceFrame) {
 	history.RecordSession(frame.SessionID, frame.ExecutionID, frame.ObservedAt, frame.Totals)
 }
 
-func (s *ResourceStream) sessionInterval(ctx context.Context, sessionID string) time.Duration {
-	background := s.backgroundInterval(ctx)
+func (s *ResourceStream) sessionInterval(sessionID string) time.Duration {
 	s.mu.Lock()
+	background := s.backgroundInterval
+	if background <= 0 {
+		background = s.quietInterval
+	}
 	inspecting := false
 	for _, demand := range s.demands {
 		if (demand.Active || demand.Detail) && slices.Contains(demand.SessionIDs, sessionID) {
@@ -408,24 +441,12 @@ func (s *ResourceStream) sessionInterval(ctx context.Context, sessionID string) 
 			break
 		}
 	}
+	active := s.activeInterval
 	s.mu.Unlock()
-	if inspecting && s.activeInterval < background {
-		return s.activeInterval
+	if inspecting && active < background {
+		return active
 	}
 	return background
-}
-
-func (s *ResourceStream) backgroundInterval(ctx context.Context) time.Duration {
-	s.mu.Lock()
-	provider := s.backgroundRate
-	fallback := s.quietInterval
-	s.mu.Unlock()
-	if provider != nil {
-		if interval := provider(ctx); interval > 0 {
-			return interval
-		}
-	}
-	return fallback
 }
 
 func (s *ResourceStream) sample(

@@ -269,14 +269,17 @@ func TestExecutionMetricsCacheIsScopedFreshAndPrivate(t *testing.T) {
 func TestSaveSettingsAppliesNewIntervalWithoutWaitingForOldTimer(t *testing.T) {
 	ctx := context.Background()
 	svc := newTestService(t)
-	settings, err := svc.store.GetSettings(ctx)
+	settings, err := svc.GetSettings(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	settings.IntervalSeconds = 60
 	settings.CollectExecution = true
-	if _, err := svc.store.SaveSettings(ctx, settings); err != nil {
+	if _, err := svc.SaveSettings(ctx, settings); err != nil {
 		t.Fatal(err)
+	}
+	if got := svc.BackgroundInterval(); got != time.Minute {
+		t.Fatalf("cached interval = %s, want 1m", got)
 	}
 	published := make(chan Snapshot, 4)
 	svc.SetBroadcaster(func(message *ws.Message) {
@@ -309,6 +312,25 @@ func TestSaveSettingsAppliesNewIntervalWithoutWaitingForOldTimer(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("saving a shorter interval did not wake the background host loop")
+	}
+}
+
+func TestBackgroundIntervalUpdatesOnSave(t *testing.T) {
+	ctx := context.Background()
+	svc := newTestService(t)
+	if got := svc.BackgroundInterval(); got != time.Second {
+		t.Fatalf("initial cached interval = %s, want 1s", got)
+	}
+	settings, err := svc.GetSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.IntervalSeconds = 42
+	if _, err := svc.SaveSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	if got := svc.BackgroundInterval(); got != 42*time.Second {
+		t.Fatalf("cached interval after save = %s, want 42s", got)
 	}
 }
 

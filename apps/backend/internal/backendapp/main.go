@@ -1815,14 +1815,11 @@ func startGatewayAndServe(
 	)
 	if systemSvc.Metrics != nil {
 		resourceStream.SetHistoryRecorder(systemSvc.Metrics.HistoryRecorder())
-		resourceStream.SetBackgroundRate(func(context.Context) time.Duration {
-			settings, err := systemSvc.Metrics.GetSettings(context.Background())
-			if err != nil || settings.IntervalSeconds <= 0 {
-				return 5 * time.Second
-			}
-			return time.Duration(settings.IntervalSeconds) * time.Second
+		resourceStream.SetBackgroundInterval(systemSvc.Metrics.BackgroundInterval())
+		systemSvc.Metrics.SetSettingsListener(func(settings metrics.GlobalSettings) {
+			resourceStream.SetBackgroundInterval(time.Duration(settings.IntervalSeconds) * time.Second)
 		})
-		resourceStream.SetCollectionPolicy(resourceCollectionPolicy{
+		collectionPolicy := &resourceCollectionPolicy{
 			runningSessions: func() []string { return runningResourceSessions(lifecycleMgr) },
 			users:           repos.UserAccounts,
 			settings:        repos.User,
@@ -1830,7 +1827,15 @@ func startGatewayAndServe(
 			authEnforced: func() bool {
 				return services.Auth != nil && services.Auth.Mode() != auth.ModeDisabled
 			},
-		})
+		}
+		resourceStream.SetCollectionPolicy(collectionPolicy)
+		if _, err := eventBus.Subscribe(events.UserSettingsUpdated, func(_ context.Context, _ *bus.Event) error {
+			collectionPolicy.Invalidate()
+			resourceStream.RequestBackgroundRefresh()
+			return nil
+		}); err != nil {
+			log.Warn("failed to subscribe resource collection policy to user settings", zap.Error(err))
+		}
 		if _, err := eventBus.Subscribe(events.SessionRemoved, func(_ context.Context, event *bus.Event) error {
 			if sessionID := mcpEventString(event, "session_id"); sessionID != "" {
 				resourceStream.EvictSession(sessionID)
