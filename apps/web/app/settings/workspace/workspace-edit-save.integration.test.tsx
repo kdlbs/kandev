@@ -472,6 +472,10 @@ it("refreshes the untouched Kanban switch and fences a later edit with that vers
   });
   expect(control.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(control);
+  const section = screen.getByTestId("workspace-apps-settings");
+  expect(section.querySelector('[data-settings-row][data-settings-dirty="true"]')).toMatchObject({
+    dataset: expect.objectContaining({ settingsDirtyLevel: "container" }),
+  });
   const ticket = await beginSave(current);
   expect(ticket.updates).toEqual({
     app_preferences: { enabled: { kanban: true } },
