@@ -359,6 +359,8 @@ export function SpaRoutes({ routeData }: { routeData?: BootRouteData }) {
   // load) re-resolves without requiring a navigation.
   usePluginRegistry();
   const route = useResolvedSpaRoute();
+  // Disabled listings render Home without mounting StandardSpaRoutes.
+  const loadingCreationContext = usePluginTaskCreationContextLoading();
   const tasksPage = useTasksBootPage(route, routeData?.tasksPage);
   if (route.kind === "integratedControl") {
     return (
@@ -368,7 +370,11 @@ export function SpaRoutes({ routeData }: { routeData?: BootRouteData }) {
     );
   }
   const content = (
-    <StandardSpaRoutes route={route} routeData={routeData && { ...routeData, tasksPage }} />
+    <StandardSpaRoutes
+      loadingCreationContext={loadingCreationContext}
+      route={route}
+      routeData={routeData && { ...routeData, tasksPage }}
+    />
   );
   if (route.kind === "kanban" || route.kind === "threads" || route.kind === "tasks") {
     return <WorkspaceListingGate kind={route.kind}>{content}</WorkspaceListingGate>;
@@ -395,14 +401,14 @@ function useTasksBootPage(route: SpaRoute, tasksPage: BootRouteData["tasksPage"]
 }
 
 function StandardSpaRoutes({
+  loadingCreationContext,
   route,
   routeData,
 }: {
+  loadingCreationContext: boolean;
   route: Exclude<SpaRoute, { kind: "integratedControl" }>;
   routeData?: BootRouteData;
 }) {
-  // Plugin actions also run outside plugin pages, including on direct task links.
-  const loadingCreationContext = usePluginTaskCreationContextLoading();
   const canvasesEnabled = useFeature("canvases");
   const needsYouInboxEnabled = useFeature("needsYouInbox");
   const coordinatorEnabled = useFeature("coordinator");
