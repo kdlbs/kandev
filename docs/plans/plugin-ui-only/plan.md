@@ -212,3 +212,16 @@ contract tests and frontend SDK checks passed.
 This metadata change leaves the tested host and package implementations
 unchanged. The activation receipts carry forward the browser proof from
 `39436c0abdb4` and add the SDK checks from `/root/.cache/kdev-control/runs/6215-a-sdk.6suxIg`.
+
+### Quick CI consumer verification
+
+Updated the host build fixture, SDK CI assertion and exact E2E workflow
+blob pin to match the tagged backend. The SSO browser workflow builds the
+same tagged backend and keeps its existing fixtures and selectors. The
+host cache check detects changes to the E2E binary. Cleanup retains its
+exact workflow identity requirement.
+
+The application and plugin runtime sources match the previous verified
+candidate. Existing lifecycle, identity, theme, historical reader and
+packed SDK proof carries forward. The focused CI verification and original
+failures are in `/root/.cache/kdev-control/runs/6215-a-quick.SBm9OB`.
