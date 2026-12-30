@@ -1,7 +1,7 @@
 ---
 status: current
 system: executors
-updated: 2026-11-14
+updated: 2026-12-31
 requirements:
   - REQ-SSH-TASKDIR-RECLAMATION-001
   - REQ-SSH-TASKDIR-RECLAMATION-002
@@ -122,6 +122,13 @@ produces one target, and a task spanning two hosts produces two.
 Inside `executeTaskResourceCleanupJob`, after the existing stop phase and the
 existing `performTaskCleanup`, and only when `len(failedStops) == 0` and no
 context cancellation is pending:
+
+The stop phase admits each retained SSH runtime through its protected route
+reference. Task and session row purge therefore keeps that reference while the
+session's `executors_running` row exists; deleting the row in the cleanup
+transaction releases it. If purge drops the reference early, stop admission
+fails with `ssh_resource_changed`, `len(failedStops)` stays non-zero, and this
+reclamation phase never runs.
 
 1. **Gate on the setting.** Skip targets whose snapshot does not carry
    `ssh_reclaim_task_dir == "true"`.
