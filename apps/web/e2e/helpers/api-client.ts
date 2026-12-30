@@ -3674,11 +3674,30 @@ export class ApiClient {
     auto_run: boolean;
     auto_merge_enabled: boolean;
   }> {
-    return this.wsRequest("message.queue.get", {
+    const payload = {
       task_id: identity.taskId,
       session_id: identity.sessionId,
       session_incarnation_id: identity.sessionIncarnationId,
-    });
+    };
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.wsRequest("message.queue.get", payload);
+      } catch (error) {
+        // A workflow step move can briefly hold the queue transfer guard.
+        if (
+          attempt >= 2 ||
+          !(error instanceof Error) ||
+          !error.message.includes("Failed to read queue status")
+        ) {
+          throw error;
+        }
+        await dwell(
+          250,
+          "poll-interval",
+          "waiting for a transient workflow queue transfer to settle before rereading queue status",
+        );
+      }
+    }
   }
 
   async setQueueAutoRun(
