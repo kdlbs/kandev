@@ -226,7 +226,7 @@ func (s *Server) handleResourceCounters(c *gin.Context) {
 		c.Status(http.StatusBadRequest)
 		return
 	}
-	snapshot, err := s.procMgr.ReadResourceTree(req.Candidates)
+	snapshot, err := s.procMgr.ReadResourceTree(req)
 	if err != nil {
 		c.Status(http.StatusServiceUnavailable)
 		return

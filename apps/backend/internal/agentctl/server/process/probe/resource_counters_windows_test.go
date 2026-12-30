@@ -11,9 +11,9 @@ import (
 
 // @covers AC-PLATFORM-RESOURCES-001.1
 func TestResourceTreeWindowsChild(t *testing.T) {
-	const session = "probe-test-session"
+	const owner = "probe-test-session"
 	cmd := exec.Command("cmd.exe", "/d", "/q")
-	cmd.Env = append(os.Environ(), kandevSessionIDEnvVar+"="+session)
+	cmd.Env = append(os.Environ(), ProviderWorkloadEnvKey+"="+owner)
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -50,11 +50,11 @@ func TestResourceTreeWindowsChild(t *testing.T) {
 	child.PPID = 0
 	inventory = indexResourceProcesses([]processInfo{child})
 	owned := map[int]processInfo{}
-	inventory.addDetached(r, owned, child.StartTimeDatum, session+"-other", nil, 0)
+	inventory.addDetached(r, owned, child.StartTimeDatum, owner+"-other", nil, 0)
 	if len(owned) != 0 {
-		t.Fatal("adopted mismatched session")
+		t.Fatal("adopted mismatched owner")
 	}
-	inventory.addDetached(r, owned, child.StartTimeDatum, session, nil, 0)
+	inventory.addDetached(r, owned, child.StartTimeDatum, owner, nil, 0)
 	if len(owned) != 1 {
 		t.Fatal("missing tagged child")
 	}

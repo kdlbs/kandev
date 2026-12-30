@@ -111,6 +111,7 @@ func mapUserSettingsPreferenceState(settings userdto.UserSettingsDTO) map[string
 			"simplified":   settings.SystemMetricsDisplay.Simplified,
 
 			"sessionVisibility": sessionVisibility(settings.SystemMetricsDisplay.SessionVisibility),
+			"labels":            settings.SystemMetricsDisplay.Labels,
 		},
 		"appStatusBarEnabled":               settings.AppStatusBarEnabled,
 		"sidebarFastActionsEnabled":         settings.SidebarFastActionsEnabled,

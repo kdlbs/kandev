@@ -12,8 +12,9 @@ import (
 
 // @covers AC-PLATFORM-RESOURCES-001.1
 func TestResourceTreeSeparatesToolGroupsAndDetachedJobs(t *testing.T) {
-	const session = "resource-tree-test-session"
-	t.Setenv("KANDEV_SESSION_ID", "")
+	const owner = "resource-tree-test-owner"
+	t.Setenv("KANDEV_SESSION_ID", "shared-session")
+	t.Setenv(ProviderWorkloadEnvKey, "")
 	spawn := func(env ...string) int {
 		executable, err := os.Executable()
 		if err != nil {
@@ -30,18 +31,22 @@ func TestResourceTreeSeparatesToolGroupsAndDetachedJobs(t *testing.T) {
 		return cmd.Process.Pid
 	}
 	root := spawn()
-	tagged := spawn("KANDEV_SESSION_ID=" + session)
-	stranger := spawn("KANDEV_SESSION_ID=someone-else")
+	tagged := spawn(ProviderWorkloadEnvKey + "=" + owner)
+	// A user terminal shares the session ID but not the agent marker.
+	stranger := spawn()
 	time.Sleep(resourceInventoryMaxAge) // Let both platform caches expire after spawning.
 
-	matched, matchErr := platformResourceReader().HasSessionID(tagged, session)
+	matched, matchErr := platformResourceReader().HasProviderWorkloadID(tagged, owner)
 	if matchErr != nil || !matched {
-		t.Fatalf("session environment proof: matched=%v err=%v", matched, matchErr)
+		t.Fatalf("owner marker proof: matched=%v err=%v", matched, matchErr)
 	}
 	foreign := map[int]int64{}
-	snapshot, err := ReadResourceTree(ResourceTreeRequest{RootPID: root, SessionID: session, Foreign: foreign})
+	snapshot, err := ReadResourceTree(ResourceTreeRequest{RootPID: root, OwnerID: owner, Foreign: foreign})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if snapshot.Partial {
+		t.Error("a fully measured tree must not be partial")
 	}
 	overhead := map[int]bool{}
 	for _, entry := range snapshot.Processes {
@@ -57,7 +62,7 @@ func TestResourceTreeSeparatesToolGroupsAndDetachedJobs(t *testing.T) {
 		t.Errorf("detached tagged job must be owned workload: %v", overhead)
 	}
 	if _, ok := overhead[stranger]; ok {
-		t.Errorf("another session's process was adopted: %v", overhead)
+		t.Errorf("a user terminal was adopted: %v", overhead)
 	}
 	if _, ok := foreign[stranger]; !ok {
 		t.Error("foreign process was not cached")

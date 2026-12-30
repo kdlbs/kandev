@@ -18,7 +18,8 @@ type resourceProcessIdentity struct {
 }
 
 // ProcessResourceRates compares counters from the same authorized execution.
-// The caller supplies the monotonic interval between the samples.
+// The caller supplies the interval between the two reads. Without a positive
+// interval there are no rates.
 func ProcessResourceRates(previous, current ResourceTreeCounters, elapsed time.Duration) []ProcessResourceRate {
 	baseline := make(map[resourceProcessIdentity]ResourceProcessCounters, len(previous.Processes))
 	if elapsed > 0 {

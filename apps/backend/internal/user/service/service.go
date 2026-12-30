@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -154,6 +156,7 @@ type SystemMetricsDisplaySettingsPatch struct {
 	ShowInTopbar      *bool
 	Simplified        *bool
 	SessionVisibility *string
+	Labels            *models.SystemMetricsLabels
 }
 
 // NewService builds the user settings service with its repository, event bus,
@@ -952,6 +955,13 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 	if value == nil {
 		return nil
 	}
+	if value.Labels != nil {
+		labels, err := normalizeSystemMetricsLabels(*value.Labels)
+		if err != nil {
+			return err
+		}
+		settings.SystemMetricsDisplay.Labels = &labels
+	}
 	if value.SessionVisibility != nil {
 		switch *value.SessionVisibility {
 		case models.SessionVisibilityActive, models.SessionVisibilityAlways, models.SessionVisibilityOff:
@@ -967,6 +977,18 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 		settings.SystemMetricsDisplay.Simplified = *value.Simplified
 	}
 	return nil
+}
+
+func normalizeSystemMetricsLabels(labels models.SystemMetricsLabels) (models.SystemMetricsLabels, error) {
+	for _, label := range []*string{&labels.CPU, &labels.Memory, &labels.Disk} {
+		*label = strings.TrimSpace(*label)
+		if utf8.RuneCountInString(*label) > models.SystemMetricsLabelMaxLength ||
+			strings.ContainsFunc(*label, unicode.IsControl) {
+			return labels, fmt.Errorf("%w: metric labels must be at most %d characters without control characters",
+				ErrValidation, models.SystemMetricsLabelMaxLength)
+		}
+	}
+	return labels, nil
 }
 
 // applyTerminalFontPreferences applies the terminal font family and validates

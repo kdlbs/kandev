@@ -7,23 +7,35 @@ import (
 	"time"
 )
 
+var resourceTestStart = time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+
 type fakeResourceReader struct {
 	mu    sync.Mutex
 	reads map[string]int
+	// tree replaces the default counters for a read number.
+	tree func(read int) *ResourceTreeCounters
 }
 
-func (f *fakeResourceReader) ReadSessionResources(_ context.Context, sessionID string) (ResourceReading, error) {
+func (f *fakeResourceReader) ReadSessionResources(_ context.Context, sessionID string, commands bool) (ResourceReading, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads[sessionID]++
 	if sessionID == "stopped" {
 		return ResourceReading{}, ErrResourceSessionNotRunning
 	}
+	if f.tree != nil {
+		return ResourceReading{ExecutionID: "exec", Counters: f.tree(f.reads[sessionID])}, nil
+	}
 	seconds := float64(f.reads[sessionID])
+	command := ""
+	if commands {
+		command = "make build"
+	}
 	return ResourceReading{TaskID: "task", ExecutionID: "exec", Counters: &ResourceTreeCounters{
+		ObservedAt: resourceTestStart.Add(time.Duration(seconds) * time.Second),
 		Processes: []ResourceProcessCounters{
 			{PID: 1, Birth: 1, Overhead: true, CPUSeconds: &seconds, ResidentBytes: new(uint64(400))},
-			{PID: 2, Birth: 2, CPUSeconds: &seconds, ResidentBytes: new(uint64(100))},
+			{PID: 2, Birth: 2, Command: command, CPUSeconds: &seconds, ResidentBytes: new(uint64(100))},
 		},
 	}}, nil
 }
@@ -81,6 +93,13 @@ func TestResourceStreamLeases(t *testing.T) {
 	if len(rated.Processes) != 2 || *rated.Totals.MemoryBytes != 500 || *rated.Workload.MemoryBytes != 100 {
 		t.Fatalf("unexpected totals: %#v", rated)
 	}
+	// One CPU second per process per second of the machine's own clock.
+	if *rated.Totals.CPUCores != 2 || *rated.Workload.CPUCores != 1 {
+		t.Fatalf("rates do not use the counters' clock: %v", *rated.Totals.CPUCores)
+	}
+	if rated.Processes[1].Command != "make build" {
+		t.Fatalf("detail viewer has no command: %#v", rated.Processes[1])
+	}
 	summary := awaitFrame(t, frames, func(d delivered) bool { return d.clientID == "b" })
 	if summary.Processes != nil || summary.Generation != 7 {
 		t.Fatalf("summary viewer received detail or wrong generation: %#v", summary)
@@ -123,5 +142,63 @@ func TestResourceTotalsBusy(t *testing.T) {
 	}
 	if !(ResourceTotals{CPUCores: &cores}).busy() || !(ResourceTotals{WriteBytesPerSecond: &written}).busy() {
 		t.Fatal("CPU and disk activity must use the fast rate")
+	}
+}
+
+// @covers AC-PLATFORM-RESOURCES-001.1
+func TestResourceStreamKeepsUnknownWorkloadUnknown(t *testing.T) {
+	stream, reader, _ := newTestResourceStream()
+	defer stream.Close()
+	reader.tree = func(read int) *ResourceTreeCounters {
+		counters := &ResourceTreeCounters{
+			ObservedAt: resourceTestStart.Add(time.Duration(read) * time.Second),
+			Processes: []ResourceProcessCounters{
+				{PID: 1, Birth: 1, Overhead: true, CPUSeconds: new(float64(read)), ResidentBytes: new(uint64(4))},
+			},
+		}
+		if read == 2 {
+			counters.Processes = append(counters.Processes,
+				ResourceProcessCounters{PID: 2, Birth: 2, CPUSeconds: new(float64(9)), ResidentBytes: new(uint64(6))})
+		}
+		return counters
+	}
+	_, first := stream.sample(t.Context(), "s", nil)
+	started, second := stream.sample(t.Context(), "s", first)
+	if started.Workload.CPUCores != nil || *started.Workload.MemoryBytes != 6 {
+		t.Fatalf("a new tool's CPU use is unknown, not zero: %#v", started.Workload)
+	}
+	idle, _ := stream.sample(t.Context(), "s", second)
+	if idle.Workload.CPUCores == nil || *idle.Workload.CPUCores != 0 {
+		t.Fatalf("an agent without tools has zero workload: %#v", idle.Workload)
+	}
+}
+
+func TestResourceStreamCloseWaitsForReads(t *testing.T) {
+	stream, reader, _ := newTestResourceStream()
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	reader.tree = func(int) *ResourceTreeCounters {
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		<-release
+		return &ResourceTreeCounters{}
+	}
+	stream.Replace("a", ResourceDemand{Generation: 1, SessionIDs: []string{"s"}})
+	<-entered
+	closed := make(chan struct{})
+	go func() { stream.Close(); close(closed) }()
+	select {
+	case <-closed:
+		t.Fatal("closed while a read was in flight")
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	<-closed
+	reads := reader.count("s")
+	stream.Replace("a", ResourceDemand{Generation: 2, SessionIDs: []string{"s"}})
+	time.Sleep(20 * time.Millisecond)
+	if reader.count("s") != reads {
+		t.Fatal("a closed stream started a new loop")
 	}
 }

@@ -14,8 +14,10 @@ var ErrResourceCountersUnavailable = errors.New("process resource counters unava
 
 // ResourceTreeRequest selects the processes owned by one execution.
 type ResourceTreeRequest struct {
-	RootPID     int
-	SessionID   string
+	RootPID int
+	// OwnerID is the marker given only to the agent's command. The session ID
+	// is not proof: the user's own terminals carry it too.
+	OwnerID     string
 	MCPCommands []MCPCommand
 	// Verified holds pid to start-time proofs from the previous read, so a
 	// reparented descendant stays owned.
@@ -26,7 +28,7 @@ type ResourceTreeRequest struct {
 
 // resourceReader is what a platform provides to measure an owned tree.
 type resourceReader interface {
-	environmentReader
+	providerEnvironmentReader
 	processCommandReader
 	// readCounters measures the entries that are still the same live process.
 	readCounters(entries map[int]processInfo, now time.Time) ([]metrics.ResourceProcessCounters, error)
@@ -54,19 +56,21 @@ func readResourceTree(reader resourceReader, req ResourceTreeRequest) (metrics.R
 	if len(owned) == 0 {
 		return none, ErrResourceCountersUnavailable
 	}
-	inventory.addDetached(reader, owned, start, req.SessionID, req.Foreign, os.Getpid())
+	inventory.addDetached(reader, owned, start, req.OwnerID, req.Foreign, os.Getpid())
 	overhead := agentOverhead(reader, owned, req)
 	now := time.Now()
 	processes, err := reader.readCounters(owned, now)
 	if err != nil {
 		return none, err
 	}
+	partial := false
 	for index := range processes {
 		counters := &processes[index]
 		entry := owned[counters.PID]
 		if _, ok := owned[entry.PPID]; ok {
 			counters.ParentPID = entry.PPID
 		}
+		partial = partial || counters.CPUSeconds == nil || counters.ResidentBytes == nil
 		_, counters.Overhead = overhead[entry.PID]
 		counters.Args, _ = reader.ReadCommandLine(entry.PID)
 	}
@@ -81,9 +85,8 @@ func readResourceTree(reader resourceReader, req ResourceTreeRequest) (metrics.R
 	return metrics.ResourceTreeCounters{
 		ObservedAt:  now,
 		MemoryBasis: basis,
-		// A detached process with a cleared environment can never be proven.
-		Partial:   true,
-		Processes: processes,
+		Partial:     partial,
+		Processes:   processes,
 	}, nil
 }
 

@@ -256,7 +256,20 @@ type SystemMetricsDisplaySettings struct {
 	// SessionVisibility controls the composer's session meters. Empty means
 	// SessionVisibilityActive.
 	SessionVisibility string `json:"session_visibility,omitempty"`
+	// Labels is nil until the user changes them. An empty label shows only
+	// the ring.
+	Labels *SystemMetricsLabels `json:"labels,omitempty"`
 }
+
+// SystemMetricsLabels are the short texts next to the compact meters.
+type SystemMetricsLabels struct {
+	CPU    string `json:"cpu"`
+	Memory string `json:"memory"`
+	Disk   string `json:"disk"`
+}
+
+// SystemMetricsLabelMaxLength is counted in characters.
+const SystemMetricsLabelMaxLength = 6
 
 const (
 	SessionVisibilityActive = "active"

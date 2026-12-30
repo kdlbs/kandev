@@ -44,6 +44,19 @@ func TestResourceStreamBatch(t *testing.T) {
 		t.Fatalf("mixed batch was not rejected and released: %#v", tracker)
 	}
 
+	// Requests run concurrently, so an older one can finish last.
+	replace(`{"generation":4,"session_ids":["sess-a"]}`)
+	replace(`{"generation":3,"session_ids":["sess-a"],"detail":true}`)
+	replace(`{"generation":3,"session_ids":["sess-b"]}`)
+	if len(tracker.replaced) != 2 || tracker.released != 1 || len(client.resourceSessions) != 1 {
+		t.Fatalf("an older request changed newer demand: %#v", tracker)
+	}
+	replace(`{"generation":6,"session_ids":[]}`)
+	replace(`{"generation":5,"session_ids":["sess-a"]}`)
+	if len(tracker.replaced) != 2 || tracker.released != 2 || client.resourceSessions != nil {
+		t.Fatalf("an older request revived released demand: %#v", tracker)
+	}
+
 	// A frame for a session the connection no longer wants is not queued.
 	queued := len(client.send)
 	client.hub.DeliverResource(client.ID, "sess-a", metrics.ResourceFrame{SessionID: "sess-a"})

@@ -283,7 +283,10 @@ func (h *Hub) removeClient(client *Client) {
 	h.mu.Unlock()
 
 	if resources != nil {
+		// A demand request still in flight must not take a lease after this.
+		client.resourceMu.Lock()
 		resources.Release(client.ID)
+		client.resourceMu.Unlock()
 	}
 	if tracker != nil && metricClientID != "" {
 		tracker.MetricsUnsubscribe(metricClientID)

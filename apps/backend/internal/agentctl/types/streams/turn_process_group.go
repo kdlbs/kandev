@@ -52,5 +52,8 @@ func ParseTurnProcessGroupStopData(data string) (string, bool) {
 
 // ResourceCountersRequest asks agentctl for the processes one execution owns.
 type ResourceCountersRequest struct {
+	// Candidates let agentctl label processes of a background workload.
 	Candidates []TurnProcessGroupMatchCandidate `json:"candidates,omitempty"`
+	// Commands adds command lines with likely secrets masked.
+	Commands bool `json:"commands,omitempty"`
 }

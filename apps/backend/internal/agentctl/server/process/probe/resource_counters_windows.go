@@ -37,7 +37,7 @@ func (windowsResourceReader) ReadCommandLine(pid int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	var size uint32
 	err = windows.NtQueryInformationProcess(h, windows.ProcessCommandLineInformation, nil, 0, &size)
 	if size < uint32(unsafe.Sizeof(windows.NTUnicodeString{})) || size > 128<<10 {
@@ -53,17 +53,17 @@ func (windowsResourceReader) ReadCommandLine(pid int) ([]string, error) {
 
 // Read only same-user candidates. Inaccessible or incompatible process
 // layouts leave detached attribution unknown. Ancestry still works.
-func (windowsResourceReader) HasSessionID(pid int, sessionID string) (bool, error) {
+func (windowsResourceReader) HasProviderWorkloadID(pid int, ownerID string) (bool, error) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ, false, uint32(pid))
 	if err != nil {
 		return false, err
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	var token windows.Token
 	if err := windows.OpenProcessToken(h, windows.TOKEN_QUERY, &token); err != nil {
 		return false, err
 	}
-	defer token.Close()
+	defer func() { _ = token.Close() }()
 	owner, err := token.GetTokenUser()
 	if err != nil {
 		return false, err
@@ -93,7 +93,7 @@ func (windowsResourceReader) HasSessionID(pid int, sessionID string) (bool, erro
 	if err != nil || read != length {
 		return false, errProcessEnvironmentUnavailable
 	}
-	return matchesWindowsSession(block, sessionID)
+	return matchesWindowsOwner(block, ownerID)
 }
 
 func processWord(h windows.Handle, address uintptr) uintptr {
@@ -105,7 +105,7 @@ func processWord(h windows.Handle, address uintptr) uintptr {
 	return word
 }
 
-func matchesWindowsSession(block []uint16, sessionID string) (bool, error) {
+func matchesWindowsOwner(block []uint16, ownerID string) (bool, error) {
 	start := 0
 	for i, u := range block {
 		if u != 0 {
@@ -115,8 +115,8 @@ func matchesWindowsSession(block []uint16, sessionID string) (bool, error) {
 			return false, nil
 		}
 		name, value, ok := strings.Cut(windows.UTF16ToString(block[start:i]), "=")
-		if ok && strings.EqualFold(name, kandevSessionIDEnvVar) {
-			return sessionID != "" && value == sessionID, nil
+		if ok && strings.EqualFold(name, ProviderWorkloadEnvKey) {
+			return ownerID != "" && value == ownerID, nil
 		}
 		start = i + 1
 	}

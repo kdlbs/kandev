@@ -53,17 +53,17 @@ func (inventory resourceInventory) addTree(owned map[int]processInfo, pid int, s
 }
 
 // addDetached adopts processes that left the tree before they were first seen.
-// The environment tag is accepted only when the start time is unchanged after
+// The owner marker is accepted only when the start time is unchanged after
 // reading it. Unreadable processes are excluded.
 func (inventory resourceInventory) addDetached(
-	reader environmentReader,
+	reader providerEnvironmentReader,
 	owned map[int]processInfo,
 	start int64,
-	sessionID string,
+	ownerID string,
 	foreign map[int]int64,
 	excludedPID int,
 ) {
-	if sessionID == "" {
+	if ownerID == "" {
 		return
 	}
 	for pid, entry := range inventory.processes {
@@ -73,7 +73,7 @@ func (inventory resourceInventory) addDetached(
 		if birth, known := foreign[pid]; known && birth == entry.StartTimeDatum {
 			continue
 		}
-		matches, err := reader.HasSessionID(pid, sessionID)
+		matches, err := reader.HasProviderWorkloadID(pid, ownerID)
 		if err != nil || !matches {
 			if foreign != nil {
 				foreign[pid] = entry.StartTimeDatum

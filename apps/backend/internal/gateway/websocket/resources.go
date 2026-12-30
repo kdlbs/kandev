@@ -53,7 +53,15 @@ func (h *Hub) DeliverResource(clientID, sessionID string, frame metrics.Resource
 	}
 }
 
+// releaseResources ends the connection's interest whatever its generation.
 func (h *Hub) releaseResources(client *Client) {
+	client.resourceMu.Lock()
+	defer client.resourceMu.Unlock()
+	h.releaseResourcesLocked(client)
+}
+
+// releaseResourcesLocked requires client.resourceMu.
+func (h *Hub) releaseResourcesLocked(client *Client) {
 	h.mu.Lock()
 	client.resourceSessions = nil
 	tracker := h.resourceTracker
@@ -63,12 +71,45 @@ func (h *Hub) releaseResources(client *Client) {
 	}
 }
 
+// applyResourceDemand sets the connection's interest, or ends it when demand
+// names no session. Requests run concurrently, so an older one that finishes
+// late must not undo a newer one.
+func (c *Client) applyResourceDemand(demand metrics.ResourceDemand) (enabled bool) {
+	c.resourceMu.Lock()
+	defer c.resourceMu.Unlock()
+	c.hub.mu.RLock()
+	_, connected := c.hub.clients[c]
+	tracker := c.hub.resourceTracker
+	c.hub.mu.RUnlock()
+	if !connected || demand.Generation < c.resourceGeneration {
+		return tracker != nil
+	}
+	c.resourceGeneration = demand.Generation
+	if len(demand.SessionIDs) == 0 {
+		c.hub.releaseResourcesLocked(c)
+		return tracker != nil
+	}
+	c.hub.mu.Lock()
+	c.resourceSessions = demand.SessionIDs
+	c.hub.mu.Unlock()
+	if tracker != nil {
+		tracker.Replace(c.ID, demand)
+	}
+	return tracker != nil
+}
+
 // handleSystemResourcesReplace authorizes every named session before any read.
 // One refused ID rejects the whole batch without saying which one.
 func (c *Client) handleSystemResourcesReplace(msg *ws.Message) {
 	var demand metrics.ResourceDemand
-	if err := json.Unmarshal(msg.Payload, &demand); err != nil || !validResourceDemand(demand) {
+	if err := json.Unmarshal(msg.Payload, &demand); err != nil {
 		c.hub.releaseResources(c)
+		c.sendError(msg.ID, msg.Action, ws.ErrorCodeValidation, "invalid resource demand", nil)
+		return
+	}
+	refused := metrics.ResourceDemand{Generation: demand.Generation}
+	if !validResourceDemand(demand) {
+		c.applyResourceDemand(refused)
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeValidation, "invalid resource demand", nil)
 		return
 	}
@@ -76,27 +117,14 @@ func (c *Client) handleSystemResourcesReplace(msg *ws.Message) {
 	authorize := c.hub.authPolicy.Subscriptions.Session
 	for _, sessionID := range demand.SessionIDs {
 		if authorize != nil && authorize(ctx, sessionID) != nil {
-			c.hub.releaseResources(c)
+			c.applyResourceDemand(refused)
 			c.sendError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "not found", nil)
 			return
 		}
 	}
 
-	c.hub.mu.Lock()
-	_, connected := c.hub.clients[c]
-	tracker := c.hub.resourceTracker
-	if connected {
-		c.resourceSessions = demand.SessionIDs
-	}
-	c.hub.mu.Unlock()
-	if connected && tracker != nil {
-		if len(demand.SessionIDs) == 0 {
-			tracker.Release(c.ID)
-		} else {
-			tracker.Replace(c.ID, demand)
-		}
-	}
-	resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"success": tracker != nil})
+	enabled := c.applyResourceDemand(demand)
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"success": enabled})
 	c.sendMessage(resp)
 }
 

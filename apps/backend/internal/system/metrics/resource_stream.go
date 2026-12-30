@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 )
@@ -20,7 +21,7 @@ const (
 	resourceReadTimeout     = 5 * time.Second
 	resourceReadConcurrency = 4
 
-	// Workload usage at or above these keeps a focused session at the active rate.
+	// Usage at or above these keeps a focused session at the active rate.
 	resourceActiveCPUCores = 0.1
 	resourceActiveIOBytes  = 1 << 20
 )
@@ -35,7 +36,9 @@ type ResourceReading struct {
 // ResourceReader resolves a session to its live execution and reads it. It must
 // never start an executor.
 type ResourceReader interface {
-	ReadSessionResources(ctx context.Context, sessionID string) (ResourceReading, error)
+	// commands asks for masked process command lines, which only a viewer
+	// with the details open needs.
+	ReadSessionResources(ctx context.Context, sessionID string, commands bool) (ResourceReading, error)
 }
 
 // ResourceDeliverer sends a frame to one connection after rechecking access.
@@ -61,10 +64,12 @@ type ResourceTotals struct {
 
 // ResourceProcessRow is one process in a detail frame.
 type ResourceProcessRow struct {
-	PID        int     `json:"pid"`
-	ParentPID  int     `json:"parent_pid,omitempty"`
-	Birth      int64   `json:"birth"`
-	Name       string  `json:"name"`
+	PID       int    `json:"pid"`
+	ParentPID int    `json:"parent_pid,omitempty"`
+	Birth     int64  `json:"birth"`
+	Name      string `json:"name"`
+	// Command is the command line with likely secrets masked.
+	Command    string  `json:"command,omitempty"`
 	WorkID     string  `json:"work_id,omitempty"`
 	AgeSeconds float64 `json:"age_seconds"`
 	Overhead   bool    `json:"overhead"`
@@ -106,6 +111,8 @@ type ResourceStream struct {
 	mu      sync.Mutex
 	demands map[string]ResourceDemand
 	loops   map[string]*resourceLoop
+	closed  bool
+	running sync.WaitGroup
 
 	activeInterval  time.Duration
 	quietInterval   time.Duration
@@ -129,6 +136,9 @@ func NewResourceStream(reader ResourceReader, deliver ResourceDeliverer) *Resour
 func (s *ResourceStream) Replace(clientID string, demand ResourceDemand) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
 	if current, ok := s.demands[clientID]; ok && demand.Generation < current.Generation {
 		return
 	}
@@ -152,12 +162,14 @@ func (s *ResourceStream) Release(clientID string) {
 	s.reconcileLocked()
 }
 
-// Close stops every loop.
+// Close stops every loop and waits for reads in flight. No loop starts after it.
 func (s *ResourceStream) Close() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.closed = true
 	clear(s.demands)
 	s.reconcileLocked()
+	s.mu.Unlock()
+	s.running.Wait()
 }
 
 func (s *ResourceStream) reconcileLocked() {
@@ -180,14 +192,13 @@ func (s *ResourceStream) reconcileLocked() {
 		ctx, cancel := context.WithCancel(context.Background())
 		loop := &resourceLoop{cancel: cancel, wake: make(chan struct{}, 1)}
 		s.loops[sessionID] = loop
-		go s.run(ctx, sessionID, loop.wake)
+		s.running.Go(func() { s.run(ctx, sessionID, loop.wake) })
 	}
 }
 
 type resourceBaseline struct {
 	executionID string
 	counters    ResourceTreeCounters
-	at          time.Time
 }
 
 func (s *ResourceStream) run(ctx context.Context, sessionID string, wake <-chan struct{}) {
@@ -230,12 +241,11 @@ func (s *ResourceStream) sample(
 		return frame, nil
 	}
 	readCtx, cancel := context.WithTimeout(ctx, resourceReadTimeout)
-	reading, err := s.reader.ReadSessionResources(readCtx, sessionID)
+	reading, err := s.reader.ReadSessionResources(readCtx, sessionID, s.wantsDetail(sessionID))
 	cancel()
 	<-s.reads
 
-	now := time.Now()
-	frame.ObservedAt = now.UTC()
+	frame.ObservedAt = time.Now().UTC()
 	if err != nil || reading.Counters == nil {
 		frame.Reason = ResourceReasonUnavailable
 		if errors.Is(err, ErrResourceSessionNotRunning) {
@@ -253,19 +263,35 @@ func (s *ResourceStream) sample(
 	var previous ResourceTreeCounters
 	var elapsed time.Duration
 	if baseline != nil && baseline.executionID == reading.ExecutionID {
-		previous, elapsed = baseline.counters, now.Sub(baseline.at)
+		// The counters' own clock, so a slow connection does not distort rates.
+		previous, elapsed = baseline.counters, counters.ObservedAt.Sub(baseline.counters.ObservedAt)
 	}
+	hasWorkload := false
 	for _, rate := range ProcessResourceRates(previous, counters, elapsed) {
 		row := resourceRow(rate)
 		frame.Totals.add(row.ResourceTotals)
 		if !row.Overhead {
+			hasWorkload = true
 			frame.Workload.add(row.ResourceTotals)
 		}
 		frame.Processes = append(frame.Processes, row)
 	}
 	// A measured tree with no workload has zero workload, not an unknown one.
-	frame.Workload.zeroFrom(frame.Totals)
-	return frame, &resourceBaseline{executionID: reading.ExecutionID, counters: counters, at: now}
+	if !hasWorkload {
+		frame.Workload.zeroFrom(frame.Totals)
+	}
+	return frame, &resourceBaseline{executionID: reading.ExecutionID, counters: counters}
+}
+
+func (s *ResourceStream) wantsDetail(sessionID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, demand := range s.demands {
+		if demand.Detail && slices.Contains(demand.SessionIDs, sessionID) {
+			return true
+		}
+	}
+	return false
 }
 
 // publish sends the frame to each interested connection and returns the delay
@@ -293,7 +319,7 @@ func (s *ResourceStream) publish(ctx context.Context, frame ResourceFrame) time.
 	case frame.Available && frame.Totals.CPUCores == nil:
 		// Rates need a second reading.
 		interval = s.minimumInterval
-	case inspecting || frame.Workload.busy():
+	case inspecting || frame.Totals.busy():
 		interval = s.activeInterval
 	}
 	frame.IntervalSeconds = interval.Seconds()
@@ -316,7 +342,7 @@ func (s *ResourceStream) publish(ctx context.Context, frame ResourceFrame) time.
 func resourceRow(rate ProcessResourceRate) ResourceProcessRow {
 	p := rate.Process
 	return ResourceProcessRow{
-		PID: p.PID, ParentPID: p.ParentPID, Birth: p.Birth, Name: p.Name, WorkID: p.WorkID,
+		PID: p.PID, ParentPID: p.ParentPID, Birth: p.Birth, Name: p.Name, Command: p.Command, WorkID: p.WorkID,
 		AgeSeconds: p.AgeSeconds, Overhead: p.Overhead,
 		ResourceTotals: ResourceTotals{
 			CPUCores: rate.CPUCores, MemoryBytes: p.ResidentBytes,

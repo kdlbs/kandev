@@ -17,7 +17,7 @@ type resourceProofs struct {
 
 // ReadResourceTree collects counters only for the current agent generation.
 func (m *Manager) ReadResourceTree(
-	candidates []streams.TurnProcessGroupMatchCandidate,
+	req streams.ResourceCountersRequest,
 ) (metrics.ResourceTreeCounters, error) {
 	m.resourceProofs.Lock()
 	defer m.resourceProofs.Unlock()
@@ -33,12 +33,12 @@ func (m *Manager) ReadResourceTree(
 	}
 	request := probe.ResourceTreeRequest{
 		RootPID:  before.PID,
+		OwnerID:  m.ProcessManagerID(),
 		Verified: m.resourceProofs.members,
 		Foreign:  m.resourceProofs.foreign,
 	}
 	m.mu.RLock()
 	if m.cfg != nil {
-		request.SessionID = m.cfg.SessionID
 		request.MCPCommands = append(request.MCPCommands, configuredMCPCommands(m.cfg.McpServers)...)
 	}
 	if m.adapterCfg != nil {
@@ -58,7 +58,12 @@ func (m *Manager) ReadResourceTree(
 		members[entry.PID] = entry.Birth
 	}
 	m.resourceProofs.members = members
-	labelResourceWorkloads(result.Processes, candidates)
+	labelResourceWorkloads(result.Processes, req.Candidates)
+	if req.Commands {
+		for i := range result.Processes {
+			result.Processes[i].Command = resourceCommand(result.Processes[i].Args)
+		}
+	}
 	return result, nil
 }
 

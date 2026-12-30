@@ -37,12 +37,11 @@ func (c *Client) SystemMetrics(ctx context.Context, metricIDs []string, diskPath
 }
 
 // ResourceCounters gets one live process-counter snapshot for this instance.
-// Candidates let agentctl label processes that belong to a background workload.
 func (c *Client) ResourceCounters(
 	ctx context.Context,
-	candidates []streams.TurnProcessGroupMatchCandidate,
+	request streams.ResourceCountersRequest,
 ) (*metrics.ResourceTreeCounters, error) {
-	body, err := json.Marshal(streams.ResourceCountersRequest{Candidates: candidates})
+	body, err := json.Marshal(request)
 	if err != nil {
 		return nil, err
 	}

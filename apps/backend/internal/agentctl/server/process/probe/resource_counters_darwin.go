@@ -10,8 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/kandev/kandev/internal/system/metrics"
 )
 
@@ -22,23 +20,10 @@ const (
 	resourcePSFormat = "pid=,rss=,time="
 )
 
-// darwinResourceReader adds session-environment matching and counters. It is a
-// separate type so the liveness probe keeps its own macOS behavior.
+// darwinResourceReader adds counters to the process table.
 type darwinResourceReader struct{ darwinProcessTableReader }
 
 func platformResourceReader() resourceReader { return darwinResourceReader{} }
-
-func (darwinResourceReader) HasSessionID(pid int, sessionID string) (bool, error) {
-	data, err := unix.SysctlRaw("kern.procargs2", pid)
-	if err != nil {
-		return false, err
-	}
-	matches, available := processEnvironmentEntryMatches(data, kandevSessionIDEnvVar, sessionID)
-	if !available {
-		return false, errProcessEnvironmentUnavailable
-	}
-	return matches, nil
-}
 
 func (r darwinResourceReader) readCounters(
 	entries map[int]processInfo,

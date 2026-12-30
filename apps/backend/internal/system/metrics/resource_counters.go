@@ -9,6 +9,8 @@ type ResourceProcessCounters struct {
 	GroupID   int    `json:"group_id,omitempty"`
 	Birth     int64  `json:"birth"`
 	Name      string `json:"name"`
+	// Command is set only on request, with likely secrets masked.
+	Command string `json:"command,omitempty"`
 	// WorkID is set only for a unique match with a background workload.
 	WorkID     string  `json:"work_id,omitempty"`
 	AgeSeconds float64 `json:"age_seconds"`

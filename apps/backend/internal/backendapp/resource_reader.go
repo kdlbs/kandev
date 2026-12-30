@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -11,7 +12,8 @@ import (
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
-type resourceWorkloadLister interface {
+type resourceWorkloadStore interface {
+	GetTurn(ctx context.Context, id string) (*taskmodels.Turn, error)
 	ListBackgroundWorkloadsBySession(ctx context.Context, sessionID string) ([]*taskmodels.BackgroundWorkload, error)
 }
 
@@ -21,12 +23,13 @@ type sessionResourceReader struct {
 	executions interface {
 		GetExecutionBySessionID(sessionID string) (*agentruntime.AgentExecution, bool)
 	}
-	workloads resourceWorkloadLister
+	workloads resourceWorkloadStore
 }
 
 func (r sessionResourceReader) ReadSessionResources(
 	ctx context.Context,
 	sessionID string,
+	commands bool,
 ) (metrics.ResourceReading, error) {
 	execution, found := r.executions.GetExecutionBySessionID(sessionID)
 	if !found || execution == nil {
@@ -37,7 +40,9 @@ func (r sessionResourceReader) ReadSessionResources(
 	if client == nil {
 		return metrics.ResourceReading{}, errors.New("agentctl client is unavailable")
 	}
-	counters, err := client.ResourceCounters(ctx, r.candidates(ctx, sessionID))
+	counters, err := client.ResourceCounters(ctx, streams.ResourceCountersRequest{
+		Candidates: r.candidates(ctx, sessionID), Commands: commands,
+	})
 	if err != nil {
 		return metrics.ResourceReading{}, err
 	}
@@ -61,16 +66,40 @@ func (r sessionResourceReader) candidates(
 	if err != nil {
 		return nil
 	}
+	turns := make(map[string]time.Time)
 	var out []streams.TurnProcessGroupMatchCandidate
 	for _, work := range workloads {
-		if work == nil || work.StartedAt == nil || strings.TrimSpace(work.Command) == "" ||
+		if work == nil || strings.TrimSpace(work.Command) == "" ||
 			streams.NormalizeWorkloadKind(work.Kind) != streams.WorkloadKindShell ||
 			!streams.WorkloadActionableState(streams.RunState(work.State)) {
 			continue
 		}
-		out = append(out, streams.TurnProcessGroupMatchCandidate{
-			WorkID: work.ID, Command: work.Command, StartedAt: *work.StartedAt,
-		})
+		if started := r.earliestStart(ctx, work, turns); !started.IsZero() {
+			out = append(out, streams.TurnProcessGroupMatchCandidate{
+				WorkID: work.ID, Command: work.Command, StartedAt: started,
+			})
+		}
 	}
 	return out
+}
+
+// earliestStart is the earliest time the workload's process can have started.
+// Some providers report a command only after it is running, so the turn that
+// launched it is the safe bound.
+func (r sessionResourceReader) earliestStart(
+	ctx context.Context,
+	work *taskmodels.BackgroundWorkload,
+	turns map[string]time.Time,
+) time.Time {
+	started, known := turns[work.OriginTurnID]
+	if !known && work.OriginTurnID != "" {
+		if turn, err := r.workloads.GetTurn(ctx, work.OriginTurnID); err == nil && turn != nil {
+			started = turn.StartedAt
+		}
+		turns[work.OriginTurnID] = started
+	}
+	if started.IsZero() && work.StartedAt != nil {
+		return *work.StartedAt
+	}
+	return started
 }

@@ -204,6 +204,7 @@ func systemMetricsDisplayPatch(patch *dto.SystemMetricsDisplaySettingsPatch) *se
 		Simplified:   patch.Simplified,
 
 		SessionVisibility: patch.SessionVisibility,
+		Labels:            patch.Labels,
 	}
 }
 

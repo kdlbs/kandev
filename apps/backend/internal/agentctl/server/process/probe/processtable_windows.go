@@ -61,7 +61,7 @@ func (windowsProcessTableReader) StartTimeDatum(pid int) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	var created, exit, kernel, user windows.Filetime
 	if err := windows.GetProcessTimes(h, &created, &exit, &kernel, &user); err != nil {
 		return 0, err

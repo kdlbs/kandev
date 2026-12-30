@@ -63,13 +63,16 @@ type Client struct {
 	runSubscriptions          map[string]bool // Office run IDs this client is subscribed to (for run.event.appended)
 	systemMetricsSubscribed   bool
 	resourceSessions          []string
-	mu                        sync.RWMutex
-	closed                    bool
-	logger                    *logger.Logger
-	gitRefreshMu              sync.Mutex
-	gitRefreshCancels         map[uint64]context.CancelFunc
-	gitRefreshNextID          uint64
-	gitRefreshClosed          bool
+	// resourceMu orders resource demand changes. Take it before hub.mu.
+	resourceMu         sync.Mutex
+	resourceGeneration uint64
+	mu                 sync.RWMutex
+	closed             bool
+	logger             *logger.Logger
+	gitRefreshMu       sync.Mutex
+	gitRefreshCancels  map[uint64]context.CancelFunc
+	gitRefreshNextID   uint64
+	gitRefreshClosed   bool
 
 	// Replaceable session.message.updated traffic is scheduled separately from
 	// semantic notifications so one noisy session cannot fill the shared FIFO.

@@ -261,6 +261,8 @@ type SystemMetricsDisplaySettingsPatch struct {
 	ShowInTopbar      *bool   `json:"show_in_topbar,omitempty"`
 	Simplified        *bool   `json:"simplified,omitempty"`
 	SessionVisibility *string `json:"session_visibility,omitempty"`
+
+	Labels *models.SystemMetricsLabels `json:"labels,omitempty"`
 }
 
 // NullableSidebarDraft preserves the JSON PATCH distinction between an omitted
