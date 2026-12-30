@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
-import { test, expect } from "../../fixtures/ssh-test-base";
+import { test, expect, type SSHSeedData } from "../../fixtures/ssh-test-base";
+import type { ApiClient } from "../../helpers/api-client";
 import { randomUUID } from "node:crypto";
 import { readRemoteFile, remotePathExists } from "../../helpers/ssh";
 import { waitForLatestSessionDone, waitForSessionState } from "../../helpers/session";
@@ -21,6 +22,24 @@ import {
   readManagedRuntimeResumeToken,
 } from "../../helpers/managed-runtime-session-tokens";
 import { SessionPage } from "../../pages/session-page";
+
+async function expectLegacyFallback(api: ApiClient, seed: SSHSeedData, taskId: string) {
+  const session = (await api.listSSHSessions(seed.sshExecutorId)).find(
+    (candidate) => candidate.task_id === taskId,
+  );
+  expect(session?.remote_task_dir).toBeTruthy();
+  const log = readRemoteFile(
+    seed.sshTarget,
+    `${session!.remote_task_dir}/.kandev/sessions/${session!.session_id}/agentctl.log`,
+  );
+  const fallbacks = log
+    .split(/\r?\n/)
+    .filter((line) => line.includes("ACP initialized with fallback"));
+  expect(fallbacks).toHaveLength(1);
+  expect(fallbacks[0]).toContain("validated_legacy_peer");
+  expect(fallbacks[0]).toMatch(/requested_version"?:\s*2/);
+  expect(fallbacks[0]).toMatch(/selected_version"?:\s*1/);
+}
 
 function expectProviderPermissionFlag(invocations: string[][]): void {
   expect(invocations.length).toBeGreaterThan(0);
@@ -71,13 +90,10 @@ test.describe("managed npm review fixes: SSH executor - managed npm runtime reco
       );
 
       await waitForLatestSessionDone(apiClient, task.id, 1, "Wait for SSH managed recovery");
-      const session = (await apiClient.listSSHSessions(seedData.sshExecutorId)).find(
-        (candidate) => candidate.task_id === task.id,
-      );
-      expect(session?.remote_task_dir).toBeTruthy();
+      await expectLegacyFallback(apiClient, seedData, task.id);
       expect(
         readRemoteFile(seedData.sshTarget, managedRuntimeStartupAttemptFile(launchId)).trim(),
-      ).toBe("2");
+      ).toBe("3");
       const sentinels = managedRuntimeStartupSentinels(packageSpec, launchId);
       expect(remotePathExists(seedData.sshTarget, sentinels.selected)).toBe(true);
       expect(readRemoteFile(seedData.sshTarget, sentinels.selected)).toBe("preserved\n");
@@ -91,6 +107,7 @@ test.describe("managed npm review fixes: SSH executor - managed npm runtime reco
         .filter((line) => line.startsWith(`${launchId}\t`));
       expect(launches.map((line) => line.split("\t")[3])).toEqual([
         "--prefer-offline",
+        "--prefer-online",
         "--prefer-online",
       ]);
 
@@ -143,10 +160,16 @@ test("managed npm review fixes: privately prepares the exact runtime on the exec
 
     expect(readRemoteFile(seedData.sshTarget, fixture.sentinels.selected)).toBe("preserved\n");
     expect(readRemoteFile(seedData.sshTarget, fixture.sentinels.sibling)).toBe("preserved\n");
-    const privateProject = readRemoteFile(
+    const roots = readRemoteFile(
       seedData.sshTarget,
       `${fixture.cacheRoot}/kandev-e2e-private-roots`,
-    ).trim();
+    )
+      .trim()
+      .split(/\r?\n/);
+    await expectLegacyFallback(apiClient, seedData, task.id);
+    expect(roots).toHaveLength(2);
+    const [privateProject, fallbackProject] = roots;
+    expect(fallbackProject).toBe(privateProject);
     expect(privateProject).toMatch(
       /(?:\/kandev-managed-runtime-[^/]+|\/managed-runtime-repairs\/v1\/generations\/[a-f0-9]{32})\/project$/,
     );
@@ -219,7 +242,9 @@ test("managed npm review fixes: reusable verified cache repair keeps the publish
     const providerArgv = parseProviderArgvLog(
       readRemoteFile(seedData.sshTarget, fixture.npmArgvCapture),
     );
-    expect(providerArgv).toHaveLength(1);
+    await expectLegacyFallback(apiClient, seedData, task.id);
+    expect(providerArgv).toHaveLength(2);
+    expect(providerArgv[1]).toEqual(providerArgv[0]);
     expectProviderPermissionFlag(providerArgv);
     const installerCalls = countInstallerCalls(
       readRemoteFile(seedData.sshTarget, fixture.npmInvocationLog),
@@ -234,16 +259,19 @@ test("managed npm review fixes: reusable verified cache repair keeps the publish
     const initialPIDs = parseProviderPIDLog(
       readRemoteFile(seedData.sshTarget, fixture.npmPidCapture),
     );
-    expect(initialPIDs).toHaveLength(1);
-    const providerPID = initialPIDs[0];
+    expect(initialPIDs).toHaveLength(2);
+    const providerPID = initialPIDs[1];
+    expect(providerPID).not.toBe(initialPIDs[0]);
     expect(providerPID).not.toBe("");
-    const privateProject = readRemoteFile(
+    const roots = readRemoteFile(
       seedData.sshTarget,
       `${fixture.cacheRoot}/kandev-e2e-private-roots`,
     )
       .trim()
-      .split("\n")
-      .at(-1)!;
+      .split(/\r?\n/);
+    expect(roots).toHaveLength(2);
+    const [privateProject, fallbackProject] = roots;
+    expect(fallbackProject).toBe(privateProject);
     expect(privateProject).toMatch(
       /(?:\/kandev-managed-runtime-[^/]+|\/managed-runtime-repairs\/v1\/generations\/[a-f0-9]{32})\/project$/,
     );
@@ -291,7 +319,8 @@ test("managed npm review fixes: reusable verified cache repair keeps the publish
     const resumedProviderArgv = parseProviderArgvLog(
       readRemoteFile(seedData.sshTarget, fixture.npmArgvCapture),
     );
-    expect(resumedProviderArgv).toHaveLength(2);
+    expect(resumedProviderArgv).toHaveLength(4);
+    expect(resumedProviderArgv[3]).toEqual(resumedProviderArgv[2]);
     expectProviderPermissionFlag(resumedProviderArgv);
     expect(readRemoteFile(seedData.sshTarget, fixture.sentinels.selected)).toBe(selectedSentinel);
     expect(readRemoteFile(seedData.sshTarget, fixture.sentinels.sibling)).toBe(siblingSentinel);
@@ -307,6 +336,8 @@ test("managed npm review fixes: reusable verified cache repair keeps the publish
     const resumedPIDs = parseProviderPIDLog(
       readRemoteFile(seedData.sshTarget, fixture.npmPidCapture),
     );
+    expect(resumedPIDs).toHaveLength(4);
+    expect(new Set(resumedPIDs).size).toBe(4);
     const resumedPID = resumedPIDs.at(-1) ?? "";
     expect(resumedPID).not.toBe("");
     expect(resumedPID).not.toBe(providerPID);
