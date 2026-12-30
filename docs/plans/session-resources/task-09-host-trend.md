@@ -2,7 +2,7 @@
 id: "09-host-trend"
 specification_version: 1
 title: "Draw the host trend and fix settings padding"
-status: pending
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -102,3 +102,12 @@ sequential
 ## Results
 
 Cause confirmed on 2026-12-30 with real sampling: every frame had observed_at 0001-01-01T00:00:00Z and the popover held no drawn path.
+
+2026-12-30: The collector stamps host sources with the sample time, and the browser falls back to the snapshot timestamp when a sample time is zero or missing. All resource settings rows now use `SettingsRow` and the card no longer adds its own padding. Added `collector_test.go` host observation coverage and a zero/missing observed_at case in `system-metric-history.test.ts`, plus a Playwright check in `resource-metrics-display.spec.ts` counting drawn trend paths from real samples.
+
+Verified:
+- RED `pnpm exec vitest run lib/system-metric-history.test.ts` failed with empty series for zero observed_at; after the fix `pnpm exec vitest run lib/system-metric-history.test.ts components/settings/system-metrics-settings-card.test.tsx` passed (7 tests).
+- `go test -trimpath ./internal/system/metrics -count=1` passed, including `TestCollectorHostSourceCarriesObservationTime`.
+- `pnpm typecheck` and `pnpm i18n:check` passed from `apps/web`.
+
+Not yet verified: the added Playwright check was not executed in this order; it is deferred to the integrated E2E build and journey.

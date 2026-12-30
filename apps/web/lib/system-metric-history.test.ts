@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { SystemMetricsSnapshot } from "@/lib/types/system";
 import { MetricsHistory } from "./system-metric-history";
 
 // @covers AC-PLATFORM-RESOURCES-002.1
@@ -51,6 +52,32 @@ describe("MetricsHistory", () => {
     expect(points.some((point) => point.value === 0)).toBe(true);
     expect(points.filter((point) => point.value === null)).toHaveLength(2);
     expect(history.series("run", "cpu", 100_000, 60_000, 100)).toEqual([]);
+  });
+
+  it("falls back to the snapshot time when a host sample time is zero or missing", () => {
+    const time = Date.UTC(2026, 11, 30, 12, 0, 0);
+    for (const observedAt of ["0001-01-01T00:00:00Z", undefined]) {
+      const history = new MetricsHistory();
+      const snapshot: SystemMetricsSnapshot = {
+        timestamp: "2026-12-30T12:00:00Z",
+        interval_seconds: 5,
+        sources: [
+          {
+            id: "kandev-backend",
+            label: "Kandev backend",
+            kind: "backend",
+            observed_at: observedAt,
+            metrics: [
+              { id: "cpu_percent", label: "CPU", unit: "%", value: 12, available: true },
+              { id: "memory_percent", label: "Memory", unit: "%", value: 34, available: true },
+            ],
+          },
+        ],
+      };
+      history.recordMachine(snapshot);
+      expect(history.series(null, "cpu", time, 60_000, 100)).toEqual([{ time, value: 12 }]);
+      expect(history.series(null, "memory", time, 60_000, 100)).toEqual([{ time, value: 34 }]);
+    }
   });
 
   it("keeps the line when a quiet session speeds up, and breaks it on a late sample", () => {

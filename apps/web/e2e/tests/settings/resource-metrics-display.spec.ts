@@ -10,6 +10,7 @@ import {
   metricsUnavailableWasRendered,
   observeMetricsUnavailable,
 } from "./metrics-loading-observer";
+import type { SystemMetricsGlobalSettings } from "@/lib/types/system";
 
 type SystemMetricsDisplay = {
   show_in_topbar: boolean;
@@ -19,12 +20,18 @@ type SystemMetricsDisplay = {
 test.describe("Resource metrics display", () => {
   let baseline: SystemMetricsDisplay;
   let statusBarBaseline: AppStatusBarSettingsBaseline;
+  let globalMetricsBaseline: SystemMetricsGlobalSettings;
 
   test.beforeEach(async ({ apiClient, testPage }) => {
     void testPage;
     const settings = await apiClient.getUserSettings();
     baseline = settings.settings.system_metrics_display as SystemMetricsDisplay;
     statusBarBaseline = await captureAppStatusBarSettings(apiClient);
+    const metricsResponse = await apiClient.rawRequest("GET", "/api/v1/system/metrics/settings");
+    expect(metricsResponse.ok).toBe(true);
+    globalMetricsBaseline = (
+      (await metricsResponse.json()) as { settings: SystemMetricsGlobalSettings }
+    ).settings;
     await setAppStatusBarEnabled(apiClient, true);
   });
 
@@ -32,7 +39,41 @@ test.describe("Resource metrics display", () => {
     await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
       system_metrics_display: baseline,
     });
+    const metricsRestore = await apiClient.rawRequest(
+      "PATCH",
+      "/api/v1/system/metrics/settings",
+      globalMetricsBaseline,
+    );
+    expect(metricsRestore.ok).toBe(true);
     await restoreAppStatusBarSettings(apiClient, statusBarBaseline);
+  });
+
+  test("draws host CPU and memory trends from real samples", async ({ testPage, apiClient }) => {
+    test.setTimeout(45_000);
+    const update = await apiClient.rawRequest("PATCH", "/api/v1/system/metrics/settings", {
+      ...globalMetricsBaseline,
+      metrics: ["cpu_percent", "memory_percent"],
+      interval_seconds: 1,
+    });
+    expect(update.ok).toBe(true);
+
+    await testPage.goto("/");
+    const metrics = testPage.getByTestId("app-status-metrics");
+    await expect(metrics.getByLabel(/^CPU /)).toBeVisible();
+    await metrics.click();
+
+    const popover = testPage.getByTestId("machine-metrics-popover");
+    await expect(popover).toBeVisible();
+    await expect
+      .poll(
+        async () => {
+          const rows = await popover.locator("svg").count();
+          const paths = await popover.locator("svg path").count();
+          return rows >= 2 && paths >= 4;
+        },
+        { timeout: 15_000, intervals: [500] },
+      )
+      .toBe(true);
   });
 
   test("keeps detailed desktop metrics in a compact inline status bar", async ({

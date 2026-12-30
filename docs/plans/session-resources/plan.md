@@ -198,7 +198,7 @@ Order 08 owns journey across all criteria. Run chromium at 1440x900 and 820x1180
 - [ ] [Task 03: Bound browser sample retention](task-03-history.md)
 - [ ] [Task 04: Reveal activity beside background jobs](task-04-composer.md)
 - [ ] [Task 05: Expose machine trends on existing surfaces](task-05-monitor.md)
-- [ ] [Task 09: Draw the host trend and fix settings padding](task-09-host-trend.md)
+- [x] [Task 09: Draw the host trend and fix settings padding](task-09-host-trend.md)
 - [ ] [Task 10: Preview and choose the display](task-10-display-preview.md)
 - [ ] [Task 11: Cache recent history on the backend](task-11-history-cache.md)
 - [ ] [Task 12: List running sessions for the manager](task-12-manager-data.md)

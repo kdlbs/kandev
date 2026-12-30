@@ -14,6 +14,7 @@ import type {
   SystemMetricsGlobalSettings,
 } from "@/lib/types/system";
 import { useSettingsSaveContributor } from "./settings-save-provider";
+import { SettingsRow } from "./settings-group";
 import { useSettingsTargetRegistration } from "./settings-target-provider";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
 import { METRIC_LABEL_MAX_LENGTH } from "@/lib/system-metric-labels";
@@ -142,7 +143,7 @@ export function SystemMetricsSettingsCard(props: DisplayPreferencesProps) {
   return (
     <div
       ref={registerTarget}
-      className="space-y-5 py-3"
+      className="min-w-0"
       data-testid="system-metrics-settings-card"
       data-settings-dirty={[
         isDirty,
@@ -193,31 +194,35 @@ function SessionVisibilitySelect({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <div className="space-y-1">
-        <Label htmlFor="session-resource-visibility">{t("settings:sessionResources")}</Label>
-        <p className="text-xs text-muted-foreground">{t("settings:sessionResourcesDescription")}</p>
-      </div>
-      <Select
-        value={value}
-        onValueChange={(next) => onValueChange(next as SessionResourceVisibility)}
-      >
-        <SelectTrigger
-          id="session-resource-visibility"
-          className="w-44 cursor-pointer"
-          data-settings-dirty={isDirty}
+    <SettingsRow
+      isDirty={isDirty}
+      label={t("settings:sessionResources")}
+      description={t("settings:sessionResourcesDescription")}
+      descriptionId="session-resource-visibility-description"
+      controlId="session-resource-visibility"
+      control={
+        <Select
+          value={value}
+          onValueChange={(next) => onValueChange(next as SessionResourceVisibility)}
         >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {SESSION_VISIBILITY_OPTIONS.map((option) => (
-            <SelectItem key={option.value} value={option.value} className="cursor-pointer">
-              {t(option.labelKey)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+          <SelectTrigger
+            id="session-resource-visibility"
+            aria-describedby="session-resource-visibility-description"
+            className="w-44 cursor-pointer"
+            data-settings-dirty={isDirty}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SESSION_VISIBILITY_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value} className="cursor-pointer">
+                {t(option.labelKey)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
   );
 }
 
@@ -232,20 +237,21 @@ function SimplifiedMetricsToggle({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="space-y-1">
-        <Label htmlFor="simplified-system-metrics">{t("settings:simplifiedMetrics")}</Label>
-        <p className="text-xs text-muted-foreground">
-          {t("settings:removesTheHostMarkerAndProgress")}
-        </p>
-      </div>
-      <Switch
-        id="simplified-system-metrics"
-        checked={checked}
-        data-settings-dirty={isDirty}
-        onCheckedChange={onCheckedChange}
-      />
-    </div>
+    <SettingsRow
+      isDirty={isDirty}
+      label={t("settings:simplifiedMetrics")}
+      description={t("settings:removesTheHostMarkerAndProgress")}
+      controlId="simplified-system-metrics"
+      touchTarget="switch"
+      control={
+        <Switch
+          id="simplified-system-metrics"
+          checked={checked}
+          data-settings-dirty={isDirty}
+          onCheckedChange={onCheckedChange}
+        />
+      }
+    />
   );
 }
 
@@ -260,20 +266,21 @@ function MetricsDisplayToggle({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="space-y-1">
-        <Label htmlFor="show-system-metrics">{t("settings:showHostMetricsInStatusBar")}</Label>
-        <p className="text-xs text-muted-foreground">
-          {t("settings:showsKandevHostValuesOnlyCollection")}
-        </p>
-      </div>
-      <Switch
-        id="show-system-metrics"
-        checked={checked}
-        data-settings-dirty={isDirty}
-        onCheckedChange={onCheckedChange}
-      />
-    </div>
+    <SettingsRow
+      isDirty={isDirty}
+      label={t("settings:showHostMetricsInStatusBar")}
+      description={t("settings:showsKandevHostValuesOnlyCollection")}
+      controlId="show-system-metrics"
+      touchTarget="switch"
+      control={
+        <Switch
+          id="show-system-metrics"
+          checked={checked}
+          data-settings-dirty={isDirty}
+          onCheckedChange={onCheckedChange}
+        />
+      }
+    />
   );
 }
 
@@ -380,23 +387,22 @@ function ExecutionMetricsToggle({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div className="space-y-1">
-        <Label htmlFor="collect-execution-metrics">
-          {t("settings:collectExecutionEnvironmentMetrics")}
-        </Label>
-        <p className="text-xs text-muted-foreground">
-          {t("settings:makesAgentctlValuesAvailableToPlugins")}
-        </p>
-      </div>
-      <Switch
-        id="collect-execution-metrics"
-        checked={checked}
-        data-settings-dirty={isDirty}
-        disabled={disabled}
-        onCheckedChange={onCheckedChange}
-      />
-    </div>
+    <SettingsRow
+      isDirty={isDirty}
+      label={t("settings:collectExecutionEnvironmentMetrics")}
+      description={t("settings:makesAgentctlValuesAvailableToPlugins")}
+      controlId="collect-execution-metrics"
+      touchTarget="switch"
+      control={
+        <Switch
+          id="collect-execution-metrics"
+          checked={checked}
+          data-settings-dirty={isDirty}
+          disabled={disabled}
+          onCheckedChange={onCheckedChange}
+        />
+      }
+    />
   );
 }
 
@@ -417,24 +423,28 @@ function MetricLabelInputs({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <GroupTitle title={t("settings:resourceLabels")} note={t("settings:resourceLabelsNote")} />
-      <div className="flex gap-3">
-        {LABEL_FIELDS.map(([key, nameKey]) => (
-          <label key={key} className="space-y-1 text-xs text-muted-foreground">
-            <span className="block">{t(nameKey)}</span>
-            <Input
-              className="w-20 text-foreground"
-              data-testid={`metric-label-${key}`}
-              data-settings-dirty={isDirty}
-              maxLength={METRIC_LABEL_MAX_LENGTH}
-              value={labels[key]}
-              onChange={(event) => onChange({ ...labels, [key]: event.target.value })}
-            />
-          </label>
-        ))}
-      </div>
-    </div>
+    <SettingsRow
+      isDirty={isDirty}
+      label={t("settings:resourceLabels")}
+      description={t("settings:resourceLabelsNote")}
+      control={
+        <div className="flex gap-3">
+          {LABEL_FIELDS.map(([key, nameKey]) => (
+            <label key={key} className="space-y-1 text-xs text-muted-foreground">
+              <span className="block">{t(nameKey)}</span>
+              <Input
+                className="w-20 text-foreground"
+                data-testid={`metric-label-${key}`}
+                data-settings-dirty={isDirty}
+                maxLength={METRIC_LABEL_MAX_LENGTH}
+                value={labels[key]}
+                onChange={(event) => onChange({ ...labels, [key]: event.target.value })}
+              />
+            </label>
+          ))}
+        </div>
+      }
+    />
   );
 }
 

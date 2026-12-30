@@ -1,4 +1,4 @@
-import type { SystemMetricsSnapshot } from "@/lib/types/system";
+import type { SystemMetricsSnapshot, SystemMetricsSource } from "@/lib/types/system";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 
 const RETENTION_MS = 15 * 60_000;
@@ -94,7 +94,7 @@ export class MetricsHistory {
 
   recordMachine(snapshot: SystemMetricsSnapshot, selectedExecutionKey?: string) {
     for (const source of snapshot.sources) {
-      const time = parseStrictRfc3339Timestamp(source.observed_at ?? snapshot.timestamp);
+      const time = sampleTimestampMs(source, snapshot.timestamp);
       if (time === null) continue;
       const isHost = source.kind === "backend";
       let key: string | null = null;
@@ -107,7 +107,7 @@ export class MetricsHistory {
       const value = (id: string) =>
         source.metrics.find((metric) => metric.id === id && metric.available)?.value;
       this.append(key, {
-        time: Number(time / BigInt(1_000_000)),
+        time,
         interval: snapshot.interval_seconds * 1000,
         cpu: value("cpu_percent"),
         memory: value("memory_percent"),
@@ -212,6 +212,18 @@ function readSeries(
     sampler.add(time, value, Math.floor((time - start) / bucketWidth), recordedTime < 0);
   }
   return sampler.finish();
+}
+
+/** A zero or missing sample time belongs to the snapshot that carried it. */
+function sampleTimestampMs(source: SystemMetricsSource, snapshotTimestamp: string) {
+  const observed = parseStrictRfc3339Timestamp(source.observed_at);
+  const zero = BigInt(0);
+  const nanos =
+    observed !== null && observed > zero
+      ? observed
+      : parseStrictRfc3339Timestamp(snapshotTimestamp);
+  if (nanos === null || nanos <= zero) return null;
+  return Number(nanos / BigInt(1_000_000));
 }
 
 export function machineHistoryKey(taskId: string, sessionId: string, executionId: string) {

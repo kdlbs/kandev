@@ -46,6 +46,15 @@ describe("SystemMetricsSettingsCard", () => {
     const settingsRoot = screen.getByTestId("system-metrics-settings-card");
     expect(simplified.getAttribute(DIRTY_ATTRIBUTE)).toBe("true");
     expect(settingsRoot.getAttribute(DIRTY_ATTRIBUTE)).toBe("true");
+    expect(simplified.closest('[data-settings-row="true"]')).toBeTruthy();
+    expect(
+      screen.getByTestId("metric-label-cpu").closest('[data-settings-row="true"]'),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("combobox", { name: "Session resources" })
+        .closest('[data-settings-row="true"]'),
+    ).toBeTruthy();
     expect(
       screen.getByText("Only icons and values, without rings, labels and the host marker."),
     ).toBeTruthy();
