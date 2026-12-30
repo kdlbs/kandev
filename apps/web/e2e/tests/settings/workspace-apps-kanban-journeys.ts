@@ -1,3 +1,4 @@
+import { openPhoneTaskContext } from "../../helpers/phone-task-navigation";
 import type { Route } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
@@ -240,7 +241,14 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
         url.pathname === `/t/${task.id}` && url.searchParams.get("sessionId") === task.session_id,
     );
     await expect(testPage.getByTestId("session-chat")).toBeVisible();
-    if (mobile) await expect(testPage.getByTestId("mobile-task-picker-trigger")).toHaveCount(0);
+    if (mobile) {
+      const context = await openPhoneTaskContext(testPage);
+      await expect(context.getByTestId("mobile-context-task-actions")).toBeVisible();
+      await expect(context.getByTestId("mobile-context-switch-task")).toHaveCount(0);
+      await capture(testPage, info, "task-context.png");
+      await testPage.keyboard.press("Escape");
+      await expect(context).toBeHidden();
+    }
     if (!mobile) {
       await testPage.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
       const palette = testPage.getByRole("dialog");
@@ -272,7 +280,6 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     const recoveredUrl = new URL(testPage.url());
     expect(recoveredUrl.pathname).toBe(`/t/${task.id}`);
     expect(recoveredUrl.searchParams.get("sessionId")).toBe(task.session_id);
-    if (mobile) await expect(testPage.getByTestId("mobile-task-picker-trigger")).toHaveCount(0);
     const returnHome = mobile
       ? testPage.getByRole("link", { name: "Task overview", exact: true })
       : testPage.getByRole("link", { name: "Kandev home", exact: true });
