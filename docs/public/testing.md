@@ -47,7 +47,7 @@ set `KANDEV_GO_LINT_TIMEOUT=15m` for one run. Accepted values range from
 `1m` through `30m`. Check for active jobs before retrying. Queue time outside
 the linter can extend elapsed time beyond this setting.
 
-The wrapper defaults to `GOMEMLIMIT=3GiB`, `GOMAXPROCS=2`, two lint CPUs, and two Go build workers. Explicit environment values and `GOFLAGS=-p=N` override those defaults; other Go flags are preserved. The memory setting is a soft target for each Go process, not a limit on the combined process tree.
+The wrapper defaults to `GOMEMLIMIT=3GiB` and sets `GOMAXPROCS`, lint CPUs, and Go build workers to the number of online CPUs, up to eight. Set `GOMAXPROCS=2` on a machine with little memory. Explicit environment values and `GOFLAGS=-p=N` override those defaults; other Go flags are preserved. The memory setting is a soft target for each Go process, not a limit on the combined process tree.
 
 Run lint and race/build suites sequentially. CI retains full-backend lint coverage. `make lint` and `make lint-backend` still select the entire backend; use OS-level resource limits covering subprocesses when running a full local scan. `--new-from-rev` filters reported findings and does not narrow the packages analyzed.
 

@@ -64,6 +64,11 @@ class ChangedGoLintTest(unittest.TestCase):
                 """),
         ).chmod(0o755)
         shutil.copy2(ROOT / ".pre-commit-config.yaml", self.repo)
+        self.write(
+            "bin/getconf",
+            '#!/bin/sh\n[ "$1" = _NPROCESSORS_ONLN ] || exit 2\n'
+            'value=${GO_LINT_TEST_CPUS-2}\n[ -n "$value" ] || exit 1\necho "$value"\n',
+        ).chmod(0o755)
         (self.repo / "scripts").mkdir()
         for name in ("resolve-go-lint-base", "lint-go-changed"):
             source = ROOT / "scripts" / name
@@ -136,6 +141,19 @@ class ChangedGoLintTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("KANDEV_GO_LINT_TIMEOUT", result.stdout + result.stderr)
         self.assertEqual(len(self.lint_calls()), 1)
+
+    def test_default_cpu_budget_follows_host_up_to_eight(self):
+        for reported, expected in (("1", "1"), ("6", "6"), ("16", "8"), ("undefined", "2"), ("", "2")):
+            with self.subTest(reported=reported):
+                self.calls.unlink(missing_ok=True)
+                self.env["GO_LINT_TEST_CPUS"] = reported
+                result = self.run_hook("--files", "apps/backend/internal/first/one.go")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                call, = self.lint_calls()
+                self.assertEqual(call["env"], {
+                    "GOMEMLIMIT": "3GiB", "GOMAXPROCS": expected, "GOFLAGS": f"-trimpath -p={expected}",
+                })
+                self.assertIn(f"--concurrency={expected}", call["args"])
 
     def test_effective_flags(self):
         marker = self.repo / "must-not-run"
