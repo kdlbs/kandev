@@ -56,6 +56,7 @@ export type MobileToolbarProps = {
   isUtilityConfigured: boolean;
   isDisabled: boolean;
   submitDisabledReason?: string;
+  onRefusedSubmit?: () => void;
   isSending: boolean;
   onCancel: () => void | Promise<void>;
   onSubmit: () => void;
@@ -280,6 +281,7 @@ function Submission(props: MobileToolbarProps & { standardPhone?: boolean }) {
       hasContent={props.hasContent}
       isDisabled={props.isDisabled}
       submitDisabledReason={props.submitDisabledReason}
+      onRefusedSubmit={props.onRefusedSubmit}
       isSending={props.isSending}
       planModeEnabled={props.planModeEnabled}
       onCancel={props.onCancel}

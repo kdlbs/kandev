@@ -36,6 +36,8 @@ type SubmitButtonProps = {
   hasContent: boolean;
   isDisabled: boolean;
   submitDisabledReason?: string;
+  /** Keeps a disabled send control activatable so it can explain the refusal. */
+  onRefusedSubmit?: () => void;
   isSending: boolean;
   planModeEnabled: boolean;
   onCancel: () => void | Promise<void>;
@@ -55,6 +57,7 @@ type SendSubmitButtonProps = Pick<
   | "isSending"
   | "planModeEnabled"
   | "onSubmit"
+  | "onRefusedSubmit"
   | "submitShortcut"
 > & {
   tooltipDescription?: string;
@@ -80,6 +83,16 @@ function mobileSubmitName(
   return submitTooltipDescription(isAgentBusy, planModeEnabled) ?? t("task:send");
 }
 
+/** A refused send stays dimmed but activatable so it can say why. */
+function submitControlProps(
+  isDisabled: boolean,
+  onSubmit: () => void,
+  onRefusedSubmit?: () => void,
+) {
+  if (isDisabled && onRefusedSubmit) return { "aria-disabled": true, onClick: onRefusedSubmit };
+  return { disabled: isDisabled, onClick: onSubmit };
+}
+
 function SendSubmitButton({
   isAgentBusy,
   sessionId,
@@ -89,11 +102,13 @@ function SendSubmitButton({
   isSending,
   planModeEnabled,
   onSubmit,
+  onRefusedSubmit,
   submitShortcut,
   presentation = "desktop",
   tooltipDescription,
 }: SendSubmitButtonProps) {
   const { t } = useTranslation();
+  const control = submitControlProps(isDisabled, onSubmit, onRefusedSubmit);
   return (
     <KeyboardShortcutTooltip
       shortcut={submitShortcut}
@@ -114,11 +129,11 @@ function SendSubmitButton({
               ? "phone-action min-h-11 min-w-11 rounded-full cursor-pointer"
               : "h-7 w-7 rounded-full cursor-pointer",
             planModeEnabled && "bg-violet-600 hover:bg-violet-500",
+            "aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
           )}
-          disabled={isDisabled}
+          {...control}
           aria-label={mobileSubmitName(presentation, isAgentBusy, planModeEnabled)}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={onSubmit}
           data-testid="submit-message-button"
         >
           {isSending && <GridSpinner className="text-primary-foreground" />}
@@ -154,6 +169,7 @@ export function SubmitButton({
   planModeEnabled,
   onCancel,
   onSubmit,
+  onRefusedSubmit,
   submitShortcut,
   presentation = "desktop",
 }: SubmitButtonProps) {
@@ -227,6 +243,7 @@ export function SubmitButton({
           isSending={isSending}
           planModeEnabled={planModeEnabled}
           onSubmit={onSubmit}
+          onRefusedSubmit={onRefusedSubmit}
           submitShortcut={submitShortcut}
           presentation={presentation}
           tooltipDescription={tooltipDescription}
