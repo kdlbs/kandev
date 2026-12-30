@@ -83,27 +83,6 @@ Use [bounded waits](evidence-handoff.md#waiting-for-verification) for long check
    Pass on explicit user limits separately. An uncommitted candidate or
    unrun hosted CI describes current state only.
 
-## Asking the initial agent
-
-Use when the assigned step authorizes messages to the task's initial session.
-Ask instead of guessing when the plan is unclear or contradicts the code, the
-design cannot work, a design, UX, data or security choice is not covered, or
-the same problem survives two attempts. First check that the plan and code do
-not already answer it.
-
-- **Implementer:** find the oldest session with `list_task_sessions_kandev` and
-  send one `message_task_kandev` with the question, evidence, attempts, options,
-  recommendation and your session ID. Continue independent work. Otherwise end
-  the turn without signaling and resume on the reply. After two replies without
-  a resolution, report the question to the user.
-- **Initial agent:** check the evidence against the code, then reply to that
-  session with one decision and its reason. Record a design change under
-  [Decisions](evidence-handoff.md#requirement-changes) and update the affected
-  orders. Do not edit product code or advance the step. Ask the user before
-  changing scope, requirements or permissions.
-
-## Repairs and corrections
-
 Own repairs to blocked builds and QA environments. Independently inspect
 any [reviewer patch](review.md#localized-corrections) against its base and
 exercise the affected behavior on the integrated candidate. Reject stale

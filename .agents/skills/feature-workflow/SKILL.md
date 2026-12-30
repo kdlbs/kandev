@@ -20,6 +20,11 @@ and `plan` skills unless the orders are missing or wrong. Step names, model name
 | Independently review and validate the implementation | [Review](references/review.md) | Reviewer verdict and reproducible findings |
 | Publish reviewed work and address feedback | [Delivery](references/delivery.md) | Verified PR and remaining limitations |
 
+Load [optional step rules](references/step-options.md) only when the assigned
+step or the user explicitly lets the reviewer push fixes, lets an approval carry
+over, or lets the implementer question the planning session. Otherwise the
+defaults apply.
+
 For a stale approval or a request to recheck during delivery, load
 [renewing approval](references/renewal.md). Confirm the active step before
 acting on a resumed session. Use the existing reviewer and delivery sessions.
@@ -41,8 +46,7 @@ continuing. A later message does not cancel it.
 
 For Implement, require the entire `handoff --phase implement` check to return
 `action=complete`. For Delivery, require `handoff --phase delivery` with the
-approved report, subject to [carried approval](references/delivery.md#carried-approval)
-when the step authorizes it. A failed implementation gate never permits a completion
+approved report. A failed implementation gate never permits a completion
 signal. During a Review correction loop, only the assigned reviewer may pass
 the corrected inputs.
 

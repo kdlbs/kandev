@@ -3,8 +3,6 @@
 Use when a hook, conflict resolution, CI fix, review correction or other edit
 changes reviewed inputs. Check the active step, checkout, latest user limits,
 requesting session and existing approval. Keep the delivery step open.
-When the step authorizes [carried approval](delivery.md#carried-approval),
-fixes that meet its conditions do not need renewal.
 Never waive a failed gate, skip hooks or send a completion signal for a
 different session's step.
 
