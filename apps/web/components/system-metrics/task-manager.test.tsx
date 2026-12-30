@@ -43,6 +43,7 @@ vi.mock("@/lib/routing/client-router", () => ({
 }));
 
 const COMMAND = "go test ./...";
+const SESSION_FOOTER = "task-manager-session-footer";
 const STORAGE = "Storage tests";
 const RUN_SUITE = "Run suite";
 const CHOOSE_SESSION_LABEL = "Choose a session";
@@ -315,7 +316,7 @@ describe("TaskManagerDialog", () => {
       "descending",
     );
     const footer = screen.getByTestId("task-manager-machine-footer");
-    expect(screen.queryByTestId("task-manager-session-footer")).toBeNull();
+    expect(screen.queryByTestId(SESSION_FOOTER)).toBeNull();
     expect(footer.textContent).toContain("Host:");
     expect(footer.textContent).toContain("SSH build:");
     const totals = machineTotals(ROWS, makeInitialState().system.resources);
@@ -398,7 +399,7 @@ describe("TaskManagerDialog", () => {
     expect(oneMin.getAttribute("aria-pressed")).toBe("true");
     expect(within(cpu).getByText("1 min ago")).toBeTruthy();
 
-    const footer = screen.getByTestId("task-manager-session-footer");
+    const footer = screen.getByTestId(SESSION_FOOTER);
     expect(footer.textContent).toContain("3.29 of 8 cores");
     expect(footer.textContent).toContain("4.3 GB of 16 GB");
   });
@@ -555,13 +556,23 @@ describe("TaskManagerDialog", () => {
       />,
     );
     await screen.findByTestId("task-manager-process-10");
-    const footer = screen.getByTestId("task-manager-session-footer");
+    const footer = screen.getByTestId(SESSION_FOOTER);
     expect(footer.textContent).toContain("4 processes");
     expect(footer.textContent).toContain("3.29 of 8 cores");
     expect(footer.textContent).toContain("4.3 GB of 16 GB");
     fireEvent.click(within(footer).getByRole("button", { name: "Open task" }));
     expect(routerPush).toHaveBeenCalledWith("/t/t1?sessionId=s1");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("omits the process count when no process list was requested", async () => {
+    const entry = frameEntryWithProcesses([]);
+    delete entry.frame.processes;
+    mockClient.listResourceSessions.mockResolvedValue({ sessions: ROWS });
+    render(<Harness initialTab="performance" initialSession="s1" frames={{ s1: entry }} />);
+    const footer = await screen.findByTestId(SESSION_FOOTER);
+    expect(footer.textContent).toContain("of 4 cores");
+    expect(footer.textContent).not.toContain("process");
   });
 
   it("stacks CPU, RAM and Disk readings in phone cards", async () => {

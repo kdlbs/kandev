@@ -302,16 +302,21 @@ func TestSaveSettingsAppliesNewIntervalWithoutWaitingForOldTimer(t *testing.T) {
 	if _, err := svc.SaveSettings(ctx, settings); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case snapshot := <-published:
-		if snapshot.IntervalSeconds != 1 {
-			t.Fatalf("publish interval = %d, want 1 after settings wake", snapshot.IntervalSeconds)
+	// A publish from before the change may still be queued.
+	deadline := time.After(time.Second)
+	for {
+		select {
+		case snapshot := <-published:
+			if snapshot.IntervalSeconds != 1 {
+				continue
+			}
+			if elapsed := time.Since(started); elapsed > time.Second {
+				t.Fatalf("new interval took %s to apply", elapsed)
+			}
+			return
+		case <-deadline:
+			t.Fatal("no publish with the new interval after settings wake")
 		}
-		if elapsed := time.Since(started); elapsed > time.Second {
-			t.Fatalf("settings wake took %s, want immediate refresh", elapsed)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("saving a shorter interval did not wake the background host loop")
 	}
 }
 

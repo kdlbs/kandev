@@ -58,7 +58,10 @@ export function SelectedSessionFooter({
   const frame = entry?.frame;
   const segments: string[] = [];
   if (frame?.available) {
-    segments.push(t("system:taskManagerProcessCount", { count: frame.processes?.length ?? 0 }));
+    // Only tabs that request process detail receive the list.
+    if (frame.processes) {
+      segments.push(t("system:taskManagerProcessCount", { count: frame.processes.length }));
+    }
     const cpu = frame.totals.cpu_cores;
     if (cpu != null) {
       const capacity = frame.cpu_capacity_cores;
