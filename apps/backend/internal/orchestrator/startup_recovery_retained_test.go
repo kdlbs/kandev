@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	backendexecutor "github.com/kandev/kandev/internal/agent/executor"
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -27,6 +28,7 @@ type roundConflictManager struct {
 	pending                           bool
 	conditional, unconditional, binds atomic.Int32
 	bound                             atomic.Value
+	afterBind                         func()
 }
 
 func (m *roundConflictManager) ProbeAgentRunningForSession(ctx context.Context, id string) (bool, error) {
@@ -58,6 +60,9 @@ func (m *roundConflictManager) BindResumeAttempt(_ context.Context, _, id string
 		return m.bindErr
 	}
 	m.bound.Store(id)
+	if m.afterBind != nil {
+		m.afterBind()
+	}
 	return nil
 }
 
@@ -289,6 +294,68 @@ func TestStartupRoundCleanupSnapshotLost(t *testing.T) {
 			if mode == "updated_at changed" {
 				require.Equal(t, "kept", session.Metadata["concurrent"])
 			}
+		})
+	}
+}
+
+// @covers AC-PLATFORM-BACKLOG-RESUME-002.5
+func TestStartupRoundCancelledAfterJoin(t *testing.T) {
+	for _, exit := range []string{"cancel", "deadline"} {
+		t.Run(exit, func(t *testing.T) {
+			f, m := newRoundConflict(t)
+			m.isAgentRunningFn = func(context.Context, string) bool { return true }
+			m.isAgentReadyFn = func(context.Context, string) bool { return true }
+			m.getACPSessionIDForSessionFunc = func(string) (string, bool) { return roundTestNative, true }
+			if exit == "cancel" {
+				m.afterBind = func() {
+					r := f.service.startupRound(roundTestSession)
+					if r == nil || !f.service.CancelStartupRecovery(context.Background(), roundTestTask, roundTestSession, r.id) {
+						t.Error("could not cancel joined round")
+					}
+				}
+				settleConflict(t, f)
+				require.Equal(t, "cancelled", f.phase(t))
+			} else {
+				round := &startupRecoveryRound{taskID: roundTestTask, sessionID: roundTestSession, nativeID: roundTestNative}
+				round.ordinal.Add(1)
+				ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), startupRoundKey{}, round), 2*time.Second)
+				defer cancel()
+				m.afterBind = func() { <-ctx.Done() }
+				_, err := f.service.ResumeTaskSessionWithOptions(ctx, roundTestTask, roundTestSession, executor.ResumeOptions{RequiredNativeConversationID: roundTestNative, NoInitialPrompt: true})
+				require.Error(t, err)
+				require.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
+			}
+			require.EqualValues(t, 1, m.binds.Load())
+			require.Zero(t, f.launches.Load())
+			require.Empty(t, m.stopAgentWithReasonArgs)
+			require.True(t, f.service.resumeAttemptAllowsExecution(roundTestSession, m.current, m.bound.Load().(string)))
+		})
+	}
+}
+
+// @covers AC-PLATFORM-BACKLOG-RESUME-002.2
+func TestStartupRoundCleanupFallbackPreservesSuccessor(t *testing.T) {
+	for _, mode := range []string{"new round", "new attempt"} {
+		t.Run(mode, func(t *testing.T) {
+			f, _ := newRoundConflict(t)
+			ctx := context.Background()
+			round := &startupRecoveryRound{id: uuid.NewString(), taskID: roundTestTask, sessionID: roundTestSession}
+			current := round
+			if mode == "new round" {
+				current = &startupRecoveryRound{id: uuid.NewString(), sessionID: roundTestSession}
+			}
+			f.service.startupRecoveryRounds = map[string]*startupRecoveryRound{roundTestSession: current}
+			session := f.session(t)
+			session.State = models.TaskSessionStateStarting
+			require.NoError(t, f.repo.UpdateTaskSession(ctx, session))
+			observed := f.session(t)
+			if mode == "new attempt" {
+				require.NoError(t, f.repo.SetSessionMetadataKey(ctx, roundTestSession, models.SessionMetaKeyAgentStartAttemptID, "successor"))
+			}
+			f.service.turnService = cleanupTurnLookup{lookup: func() error { return errors.New("unavailable") }}
+			failure := &executor.ResumeCleanupFailure{ObservedSession: observed, BootstrapFailure: &agentruntime.BootstrapFailure{Operation: models.AgentErrorCauseOperationResume, Code: models.AgentErrorCauseCodeRuntimeCleanupFailed}}
+			f.service.recordStartupFailure(context.WithValue(ctx, startupRoundKey{}, round), round, failure)
+			require.Equal(t, models.TaskSessionStateStarting, f.session(t).State)
 		})
 	}
 }

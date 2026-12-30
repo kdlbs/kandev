@@ -54,6 +54,9 @@ type resumeAttempt struct {
 	// An observer reserves admission without replacing the live execution's
 	// callback identity. Protected by resumeAttemptRegistry.mu.
 	observing bool
+	// A join transfers callbacks, never teardown of the live agent.
+	// Protected by resumeAttemptRegistry.mu.
+	joined bool
 	// accepted is protected by resumeAttemptRegistry.mu. Once provider
 	// acceptance is recorded, explicit session cancellation no longer owns
 	// startup teardown for this attempt.
@@ -283,7 +286,7 @@ func (r *resumeAttemptRegistry) canCleanup(attempt *resumeAttempt) bool {
 	if current := r.attempts[attempt.sessionID]; current != nil && current != attempt {
 		return false
 	}
-	if attempt.accepted {
+	if attempt.accepted || attempt.joined {
 		return false
 	}
 	for _, tombstone := range r.tombstones[attempt.sessionID] {
@@ -312,6 +315,7 @@ func (r *resumeAttemptRegistry) beginAdoption(attempt *resumeAttempt) bool {
 		return false
 	}
 	attempt.observing = false
+	attempt.joined = true
 	return true
 }
 
@@ -365,7 +369,7 @@ func (r *resumeAttemptRegistry) retainLocked(attempt *resumeAttempt) {
 		id:                        attempt.id,
 		executionID:               executionID,
 		recoveryErrorStamp:        attempt.recoveryErrorStamp,
-		cancelled:                 attempt.ctx.Err() != nil,
+		cancelled:                 attempt.ctx.Err() != nil && !attempt.joined,
 		accepted:                  attempt.accepted,
 		promptReady:               attempt.promptReady,
 		interruptedMarker:         attempt.interruptedMarkerValue(),
@@ -486,7 +490,7 @@ func (r *resumeAttemptRegistry) canCleanupIdentityOrCurrent(sessionID, execution
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if current := r.attempts[sessionID]; current != nil {
-		if current.id != id || current.ctx.Err() == nil || current.accepted || current.execution() != executionID {
+		if current.id != id || current.ctx.Err() == nil || current.accepted || current.joined || current.execution() != executionID {
 			return false
 		}
 		return r.latestExecution[sessionID][executionID] <= id
