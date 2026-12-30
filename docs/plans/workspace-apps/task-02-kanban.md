@@ -190,7 +190,9 @@ check the saved sidebar, picker, read-only settings and pseudo locale.
     "apps/web/lib/plugins/use-plugin-task-creation-context.ts",
     "apps/web/lib/state/slices/kanban/types.ts",
     "apps/web/lib/ws/handlers/workflows.ts",
-    "apps/web/components/app-sidebar/app-sidebar-primary-nav.test.tsx",
+    "apps/web/components/app-sidebar/sidebar-layout-navigation.test.tsx",
+    "apps/web/lib/sidebar/layout-types.ts",
+    "apps/web/lib/sidebar/layout-projection.test.ts",
     "apps/web/components/app-sidebar/new-task-presentation.tsx",
     "apps/web/e2e/tests/settings/workspace-apps-kanban-helpers.ts",
     "apps/web/e2e/tests/settings/workspace-apps-kanban-visual.ts"

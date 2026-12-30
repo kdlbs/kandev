@@ -101,7 +101,10 @@ Settings, storage, toggles, boot optimizations, new UI, new copy and Office regi
     "apps/backend/internal/backendapp/workspace_apps_test.go",
     "apps/web/lib/plugins/plugin-context-api.ts",
     "apps/web/lib/plugins/use-plugin-task-creation-context.ts",
-    "apps/web/components/app-sidebar/app-sidebar-new-task-item.tsx"
+    "apps/web/components/app-sidebar/app-sidebar-new-task-item.tsx",
+    "apps/web/components/app-sidebar/sidebar-layout-navigation.tsx",
+    "apps/web/lib/sidebar/layout-types.ts",
+    "apps/web/hooks/domains/sidebar/use-sidebar-layout-navigation.ts"
   ],
   "scenarios": [
     {
