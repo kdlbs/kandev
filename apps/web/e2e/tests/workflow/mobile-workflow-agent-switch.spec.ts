@@ -103,6 +103,7 @@ test.describe("Workflow agent profile switching on mobile", () => {
       state: "WAITING_FOR_INPUT",
     });
     expect(profileBSession).toMatchObject({
+      agent_profile_id: profileB.id,
       is_primary: false,
       state: "WAITING_FOR_INPUT",
     });
@@ -117,7 +118,7 @@ test.describe("Workflow agent profile switching on mobile", () => {
       const row = testPage.getByTestId(`mobile-session-row-${taskSession.id}`);
       await expect(row).toBeVisible();
       await expect(row).toContainText(
-        taskSession.agent_profile_id === profileA.id ? profileA.name : profileB.name,
+        taskSession.agent_profile_id === profileA.id ? "Mock Fast" : "Mock Slow",
       );
       await expect(testPage.getByTestId(`mobile-session-state-${taskSession.id}`)).toBeVisible();
       const rowBox = await row.boundingBox();
