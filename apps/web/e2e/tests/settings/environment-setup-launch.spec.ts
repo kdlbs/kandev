@@ -28,7 +28,7 @@ test.describe("Environment setup launch", () => {
       `while [ ! -f '${releaseFile}' ]; do sleep 0.1; done`,
     );
     try {
-      await submitAgentSetup(testPage, profile.profileId, seedData.repositoryId);
+      await submitAgentSetup(testPage, apiClient, profile.profileId, seedData.repositoryId);
       const activeRun = async () =>
         (await getSetupSnapshot(apiClient, profile.profileId)).active_run;
       await expect.poll(async () => (await activeRun())?.task_id).toBeTruthy();

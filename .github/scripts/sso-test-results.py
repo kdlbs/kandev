@@ -483,6 +483,7 @@ UNIT_GRANT_TESTS = {
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/background_command_default",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/background_source_provenance_backfill",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/changed_historical_data",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/local_upgrade_backup_receipt",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/access-result",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order03/control-difference",

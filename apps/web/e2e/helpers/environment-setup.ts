@@ -119,11 +119,22 @@ export async function pickSetupRepository(page: Page, repositoryId: string): Pro
 /** Submits the start dialog from the profile page. */
 export async function submitAgentSetup(
   page: Page,
+  apiClient: ApiClient,
   profileId: string,
   repositoryId: string,
 ): Promise<void> {
+  const { workspace_id: workspaceId } = await apiClient.getRepository(repositoryId);
+  const { workspaces } = await apiClient.listWorkspaces();
+  const workspace = workspaces.find(({ id }) => id === workspaceId);
+  if (!workspace) throw new Error(`Setup repository workspace ${workspaceId} was not found`);
   await openEnvironmentSetupProfile(page, profileId);
   await page.getByTestId("environment-setup-start-with-agent").click();
+  const selector = page.getByTestId("environment-setup-workspace-select");
+  if (workspaces.length > 1) {
+    await selector.click();
+    await page.getByRole("option", { name: workspace.name, exact: true }).click();
+    await expect(selector).toContainText(workspace.name);
+  }
   await pickSetupRepository(page, repositoryId);
   const submit = page.getByTestId("environment-setup-start-submit");
   await expect(submit).toBeEnabled({ timeout: 30_000 });
@@ -138,7 +149,7 @@ export async function startAgentSetup(
   profileId: string,
   repositoryId: string,
 ): Promise<string> {
-  await submitAgentSetup(page, profileId, repositoryId);
+  await submitAgentSetup(page, apiClient, profileId, repositoryId);
   await expect
     .poll(async () => (await getSetupSnapshot(apiClient, profileId)).open_revision?.summary, {
       timeout: 60_000,
