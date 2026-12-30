@@ -17,13 +17,14 @@ vi.mock("@/lib/ws/connection", () => ({
   useWebSocketClient: () => mocks.client,
 }));
 
-const page = (ids: string[]): ResourceSessionPage => ({
+const page = (ids: string[], nextCursor?: string): ResourceSessionPage => ({
   sessions: ids.map((id) => ({
     session_id: id,
     task_id: `task-${id}`,
     task_title: `Task ${id}`,
     executor_label: "SSH",
   })),
+  ...(nextCursor ? { next_cursor: nextCursor } : {}),
 });
 
 function makeClient() {
@@ -94,6 +95,29 @@ describe("useResourceDemand", () => {
     expect(onInvalid).not.toHaveBeenCalled();
     unmount();
     expect(releases.length).toBeGreaterThan(0);
+  });
+
+  it("follows next_cursor so sessions after the first page are reachable", async () => {
+    const { client, leases } = makeClient();
+    const first = Array.from({ length: 50 }, (_, index) => `s${index + 1}`);
+    client.listResourceSessions
+      .mockResolvedValueOnce(page(first, "s50"))
+      .mockResolvedValueOnce(page(["s51"]));
+    const { result, unmount } = renderHook(() =>
+      useResourceDemand({
+        open: true,
+        visible: true,
+        tab: "tasks",
+        selectedSessionId: null,
+        onSelectionInvalid: vi.fn(),
+      }),
+    );
+    await waitFor(() => expect(result.current.sessions).toHaveLength(51));
+    expect(result.current.sessions.at(-1)?.session_id).toBe("s51");
+    expect(client.listResourceSessions).toHaveBeenNthCalledWith(1, undefined);
+    expect(client.listResourceSessions).toHaveBeenNthCalledWith(2, "s50");
+    expect(leases.some((lease) => lease.sessionId === "s51")).toBe(true);
+    unmount();
   });
 
   it("refreshes once after denial and then exposes Retry when recovery fails", async () => {

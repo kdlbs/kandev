@@ -44,6 +44,24 @@ function useTabLeases(
   }, [client, active, tab, sessions, selectedSessionId]);
 }
 
+async function loadAllSessionPages(
+  client: NonNullable<ReturnType<typeof useWebSocketClient>>,
+  current: () => boolean,
+): Promise<ResourceSessionRow[] | null> {
+  const rows: ResourceSessionRow[] = [];
+  const seenCursors = new Set<string>();
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await client.listResourceSessions(cursor);
+    if (!current()) return null;
+    rows.push(...(page?.sessions ?? []));
+    const next = page?.next_cursor;
+    if (!next || seenCursors.has(next)) return rows;
+    seenCursors.add(next);
+    cursor = next;
+  }
+}
+
 /**
  * Loads the authorized running-session page for the open manager tab, acquires
  * the tab's sampling leases and recovers once from an access denial.
@@ -84,11 +102,10 @@ export function useResourceDemand({
         setError(false);
       }
       setLoading(true);
-      client
-        .listResourceSessions()
-        .then((page) => {
-          if (requestId !== requestRef.current || !activeRef.current) return;
-          const rows = page?.sessions ?? [];
+      const current = () => requestId === requestRef.current && activeRef.current;
+      void loadAllSessionPages(client, current)
+        .then((rows) => {
+          if (!rows) return;
           setSessions(rows);
           setLoading(false);
           setError(false);
@@ -97,7 +114,7 @@ export function useResourceDemand({
           }
         })
         .catch(() => {
-          if (requestId !== requestRef.current || !activeRef.current) return;
+          if (!current()) return;
           setSessions([]);
           setLoading(false);
           setError(true);

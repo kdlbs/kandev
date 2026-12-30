@@ -202,3 +202,29 @@ func TestResourceStreamCloseWaitsForReads(t *testing.T) {
 		t.Fatal("a closed stream started a new loop")
 	}
 }
+
+// @covers AC-PLATFORM-RESOURCES-001.5, AC-PLATFORM-RESOURCES-003.3
+func TestResourceStreamTakesQuickBaselineSample(t *testing.T) {
+	stream, _, frames := newTestResourceStream()
+	defer stream.Close()
+	stream.activeInterval = 5 * time.Second
+	stream.quietInterval = 5 * time.Second
+	stream.minimumInterval = time.Millisecond
+	stream.firstSampleInterval = 20 * time.Millisecond
+
+	stream.Replace("viewer", ResourceDemand{Generation: 1, SessionIDs: []string{"s"}})
+	first := awaitFrame(t, frames, func(d delivered) bool { return d.frame.Available })
+	if first.Totals.CPUCores != nil {
+		t.Fatalf("first frame CPU = %v, want nil until a baseline exists", *first.Totals.CPUCores)
+	}
+	started := time.Now()
+	second := awaitFrame(t, frames, func(d delivered) bool {
+		return d.frame.Available && d.frame.Totals.CPUCores != nil
+	})
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Fatalf("baseline follow-up took %s, want about 1s or less", elapsed)
+	}
+	if second.Totals.CPUCores == nil || *second.Totals.CPUCores != 2 {
+		t.Fatalf("second frame CPU = %v, want measured cores", second.Totals.CPUCores)
+	}
+}

@@ -220,3 +220,21 @@ func TestResourceStreamReplaceCarriesAuthorizedHistoryOnce(t *testing.T) {
 		t.Fatalf("denied replace leaked history: %s calls=%d", refused.Payload, tracker.calls)
 	}
 }
+
+// @covers AC-PLATFORM-RESOURCES-001.4
+func TestValidResourceDemandAllowsPagePlusFocusedSession(t *testing.T) {
+	ids := make([]string, 0, 51)
+	for index := 0; index < 51; index++ {
+		ids = append(ids, "session-"+string(rune('A'+index%26))+string(rune('a'+index/26)))
+	}
+	if !validResourceDemand(metrics.ResourceDemand{Generation: 1, SessionIDs: ids}) {
+		t.Fatal("page of 50 leases plus the focused session was rejected")
+	}
+	oversized := append(append([]string(nil), ids...), make([]string, 450)...)
+	for index := 51; index < len(oversized); index++ {
+		oversized[index] = "extra-" + string(rune('A'+index%26)) + string(rune('a'+index/26))
+	}
+	if validResourceDemand(metrics.ResourceDemand{Generation: 1, SessionIDs: oversized[:501]}) {
+		t.Fatal("oversized resource demand was accepted")
+	}
+}

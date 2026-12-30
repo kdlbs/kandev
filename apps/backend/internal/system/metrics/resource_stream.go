@@ -15,12 +15,13 @@ const (
 	ResourceReasonNotRunning  = "not_running"
 	ResourceReasonUnavailable = "unavailable"
 
-	resourceActiveInterval  = 2 * time.Second
-	resourceQuietInterval   = 5 * time.Second
-	resourceMinimumInterval = time.Second
-	resourceReadTimeout     = 5 * time.Second
-	resourceReadConcurrency = 4
-	resourceRefreshInterval = time.Second
+	resourceActiveInterval      = 2 * time.Second
+	resourceQuietInterval       = 5 * time.Second
+	resourceMinimumInterval     = time.Second
+	resourceFirstSampleInterval = time.Second
+	resourceReadTimeout         = 5 * time.Second
+	resourceReadConcurrency     = 4
+	resourceRefreshInterval     = time.Second
 
 	// Usage at or above these keeps a focused session at the active rate.
 	resourceActiveCPUCores = 0.1
@@ -129,10 +130,11 @@ type ResourceStream struct {
 	refreshStop        context.CancelFunc
 	refreshDone        chan struct{}
 
-	activeInterval  time.Duration
-	quietInterval   time.Duration
-	minimumInterval time.Duration
-	refreshInterval time.Duration
+	activeInterval      time.Duration
+	quietInterval       time.Duration
+	minimumInterval     time.Duration
+	firstSampleInterval time.Duration
+	refreshInterval     time.Duration
 }
 
 func NewResourceStream(reader ResourceReader, deliver ResourceDeliverer) *ResourceStream {
@@ -389,6 +391,7 @@ func (s *ResourceStream) run(ctx context.Context, sessionID string, wake <-chan 
 	var baseline *resourceBaseline
 	for {
 		started := time.Now()
+		hadBaseline := baseline != nil
 		frame, next := s.sample(ctx, sessionID, baseline)
 		baseline = next
 		if ctx.Err() != nil {
@@ -398,7 +401,11 @@ func (s *ResourceStream) run(ctx context.Context, sessionID string, wake <-chan 
 		frame.IntervalSeconds = interval.Seconds()
 		s.recordHistory(frame)
 		s.publish(ctx, frame)
-		timer := time.NewTimer(interval)
+		wait := interval
+		if s.needsBaselineSample(frame, hadBaseline, baseline) && s.firstSampleInterval < wait {
+			wait = s.firstSampleInterval
+		}
+		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -416,6 +423,20 @@ func (s *ResourceStream) run(ctx context.Context, sessionID string, wake <-chan 
 			}
 		}
 	}
+}
+
+func (s *ResourceStream) needsBaselineSample(
+	frame ResourceFrame,
+	hadBaseline bool,
+	baseline *resourceBaseline,
+) bool {
+	if hadBaseline || baseline == nil || !frame.Available || frame.Totals.CPUCores != nil {
+		return false
+	}
+	if s.firstSampleInterval <= 0 {
+		return resourceFirstSampleInterval < s.sessionInterval(frame.SessionID)
+	}
+	return true
 }
 
 func (s *ResourceStream) recordHistory(frame ResourceFrame) {

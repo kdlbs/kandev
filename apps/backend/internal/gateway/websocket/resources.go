@@ -8,7 +8,7 @@ import (
 	"go.uber.org/zap"
 )
 
-const maxResourceSessions = 50
+const maxResourceSessions = 500
 
 // ResourceInterestTracker owns the sampling leases behind resource frames.
 type ResourceInterestTracker interface {
