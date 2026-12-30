@@ -491,41 +491,42 @@ it("gives neutral Pi thinking guidance when the source is unknown", () => {
   expect(screen.queryByRole("link", { name: "Edit profile" })).toBeNull();
 });
 
+function renderAttempt(attempt: object) {
+  render(
+    <StateProvider
+      initialState={
+        {
+          taskSessions: { items: { session } },
+          agentProfiles: { items: [{ id: "profile", label: "Agent" }] },
+        } as unknown as Partial<AppState>
+      }
+    >
+      <SessionRecoveryCard
+        model={{
+          sessionId: "session",
+          stamp: "failure",
+          kind: "generic",
+          summary: CONNECTION_LOST,
+        }}
+        actions={{ ...actions, ...attempt } as unknown as SessionRecoveryActions}
+        onNewSession={vi.fn()}
+      />
+    </StateProvider>,
+  );
+}
+
 describe("one compact recovery notice", () => {
   it("updates the same notice for a failed resume and keeps the original cause in details", () => {
-    render(
-      <StateProvider
-        initialState={
-          {
-            taskSessions: { items: { session } },
-            agentProfiles: { items: [{ id: "profile" }] },
-          } as unknown as Partial<AppState>
-        }
-      >
-        <SessionRecoveryCard
-          model={{
-            sessionId: "session",
-            stamp: "failure",
-            kind: "generic",
-            summary: CONNECTION_LOST,
-          }}
-          actions={
-            {
-              ...actions,
-              recoveryError: new Error("Resume failed"),
-              manualRecoveryFailure: {
-                operation: "resume",
-                sessionId: "session",
-                errorStamp: "failure",
-                requestKey: "task\u0000session\u0000failure",
-                operationId: 1,
-              },
-            } as unknown as SessionRecoveryActions
-          }
-          onNewSession={vi.fn()}
-        />
-      </StateProvider>,
-    );
+    renderAttempt({
+      recoveryError: new Error("Resume failed"),
+      manualRecoveryFailure: {
+        operation: "resume",
+        sessionId: "session",
+        errorStamp: "failure",
+        requestKey: "task\u0000session\u0000failure",
+        operationId: 1,
+      },
+    });
     expect(screen.getByRole("heading", { name: "Couldn't resume the session" })).toBeTruthy();
     expect(screen.getByTestId("session-recovery-error").textContent).toBe(
       "Open Technical details to see why.",
@@ -536,6 +537,16 @@ describe("one compact recovery notice", () => {
     const original = screen.getByTestId("session-recovery-original-cause").textContent;
     expect(original).toContain("The agent stopped");
     expect(original).toContain(CONNECTION_LOST);
+  });
+
+  it.each([true, false])("keeps the handoff after a guarded resume, retryable: %s", (retryable) => {
+    renderAttempt({
+      recoveryError: new Error("The executor plugin is unavailable."),
+      guardDetails: { kind: "executor_unavailable", retryable },
+    });
+    if (!retryable) openRecoveryNoticeMenu();
+    const handoff = retryable ? "recovery-use-another-agent" : "session-handoff-submenu";
+    expect(screen.getByTestId(handoff)).toBeTruthy();
   });
 
   it("titles a stopped agent, leads with Resume and moves fresh start into the menu", () => {

@@ -191,7 +191,7 @@ export function RecoveryNotice({
           onToggleDetails={() => setDetailsOpen((open) => !open)}
         />
       </div>
-      {body && <div className="mt-2 min-w-0">{body}</div>}
+      {body && <div className="mt-2 min-w-0 empty:hidden">{body}</div>}
       {detailsOpen && details && (
         <div className="mt-2 min-w-0 border-t border-border pt-2 text-xs text-muted-foreground">
           {details}

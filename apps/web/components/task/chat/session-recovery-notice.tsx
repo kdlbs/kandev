@@ -370,7 +370,7 @@ function noticeCause(input: {
   if (isManagedRuntimeFailure(model.kind)) return "runtime";
   if (input.routePending) return "route";
   const stopped = model.kind === "generic" || model.kind === "provider_interrupted";
-  if (stopped && !actions.branchDetails && !actions.guardDetails) return "generic";
+  if (stopped && !actions.branchDetails) return "generic";
   return "other";
 }
 
