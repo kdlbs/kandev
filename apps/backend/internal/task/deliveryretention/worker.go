@@ -23,6 +23,9 @@ import (
 // BackgroundBatchRows bounds event-retention writer leases under the configured candidate ceiling.
 const BackgroundBatchRows = 50
 
+// ProgressKind is the maintenance progress operation that delivery cleanup reports as.
+const ProgressKind = "delivery_cleanup"
+
 const (
 	defaultInterval = time.Minute
 	passBudget      = 5 * time.Second
@@ -67,6 +70,11 @@ type Options struct {
 	Now          func() time.Time
 	Logger       *logger.Logger
 	OnSnapshot   func(Snapshot)
+	// Progress receives the run state of each pass. A nil operation records nothing.
+	Progress *maintenance.Operation
+	// Backlog counts the expired positions that cleanup still has to process.
+	// It is optional, and it is read once per pass of a run while the maintenance lease is free.
+	Backlog func(context.Context, models.AgentDeliveryRetentionBatchOptions) (int64, error)
 }
 
 // Snapshot contains only aggregate values. It never carries session or stream identity.
@@ -114,6 +122,9 @@ type Worker struct {
 	retryAttempt int
 	discovery    discoveryProgress
 	batchRows    map[string]int
+	// inRun is owned by the loop goroutine. It is true from the first pass that
+	// leaves work until a pass that leaves none.
+	inRun bool
 }
 
 func New(repo Repository, pool *db.Pool, options Options) *Worker {
@@ -196,6 +207,9 @@ func (w *Worker) loop(ctx context.Context) {
 			readiness := w.checkReadiness(ctx)
 			if !readiness.ReadinessRecovered {
 				w.report(readiness)
+				if w.inRun {
+					w.opts.Progress.Wait()
+				}
 				w.retryAttempt++
 				if !wait(ctx, w.opts.After, w.opts.RetryDelay(w.retryAttempt)) {
 					return
@@ -203,11 +217,13 @@ func (w *Worker) loop(ctx context.Context) {
 				continue
 			}
 		}
+		passStart := w.opts.Now()
 		snapshot := w.runPass(ctx)
 		if w.suspended && snapshot.FailedBatches == 0 && snapshot.CommittedBatches > 0 {
 			w.suspended = false
 			snapshot.ReadinessRecovered = true
 		}
+		w.reportProgress(ctx, passStart, snapshot)
 		w.report(snapshot)
 		delay := w.opts.Interval
 		switch {
@@ -434,6 +450,71 @@ func (w *Worker) runBatch(ctx context.Context, phase string, snapshot *Snapshot)
 		return false, fmt.Errorf("unknown delivery retention batch %q", phase)
 	}
 	return true, nil
+}
+
+// reportProgress mirrors one pass onto the progress operation. A run starts at
+// the first pass that leaves work and ends at the first that leaves none. Each
+// pass that belongs to a run reads the backlog once. A pass waits only when the
+// loop sleeps before the next one: after a failure, or when it was busy and
+// leaves no work.
+func (w *Worker) reportProgress(ctx context.Context, passStart time.Time, snapshot Snapshot) {
+	if w.opts.Progress == nil {
+		return
+	}
+	disturbed := snapshot.FailedBatches > 0 || snapshot.BusyBatches > 0
+	if !w.inRun && !snapshot.ContinuationPending {
+		if !disturbed {
+			w.opts.Progress.Finish()
+		}
+		return
+	}
+	remaining := w.measureBacklog(ctx)
+	if !disturbed && (!snapshot.ContinuationPending || onlyScanned(snapshot, remaining)) {
+		w.inRun = false
+		w.opts.Progress.Finish()
+		return
+	}
+	if !w.inRun {
+		w.inRun = true
+		w.opts.Progress.Start(passStart)
+	}
+	w.opts.Progress.Report(processedRows(snapshot), remaining)
+	if snapshot.FailedBatches > 0 || !snapshot.ContinuationPending {
+		w.opts.Progress.Wait()
+	}
+}
+
+// onlyScanned reports a pass that changed nothing while no expired position
+// remains. Kept receipts are scanned again on every interval, and that scan is
+// not cleanup progress.
+func onlyScanned(snapshot Snapshot, remaining *int64) bool {
+	return remaining != nil && *remaining == 0 &&
+		committedRetentionWork(snapshot) == snapshot.DiscoveryBatches
+}
+
+// measureBacklog reads the expired-position count only while the maintenance
+// lease is free. It returns nil when the count is unavailable.
+func (w *Worker) measureBacklog(ctx context.Context) *int64 {
+	if w.opts.Backlog == nil {
+		return nil
+	}
+	release, acquired := maintenance.ForPool(w.pool).TryAcquire()
+	if !acquired {
+		return nil
+	}
+	defer release()
+	count, err := w.opts.Backlog(ctx, models.AgentDeliveryRetentionBatchOptions{
+		ReplayAge: w.opts.ReplayAge, ReplayEvents: w.opts.ReplayEvents,
+	})
+	if err != nil {
+		return nil
+	}
+	return &count
+}
+
+// processedRows counts the receipts that a pass removed or chose to keep.
+func processedRows(snapshot Snapshot) int64 {
+	return int64(snapshot.EventRowsRetired + snapshot.EventRowsRetained.Total())
 }
 
 func committedRetentionWork(snapshot Snapshot) int {

@@ -36,8 +36,10 @@ surfaces use.
 
 `AppNoticeRegion` evaluates the sources in priority order and renders the first.
 When others exist, a button with `aria-expanded` reveals them below. The region
-owns no timers or persisted state. The error and restart notices use
-`role="alert"`. Connection and recovery notices use `role="status"`.
+owns no timers. The database maintenance source keeps its own
+[close state](../../system-page/system-design/database-maintenance-progress.md#notice).
+The error and restart notices use `role="alert"`. Connection, recovery, and
+database maintenance notices use `role="status"`.
 
 The region publishes its rendered height as `--app-notice-height`. The fixed
 phone task header and the fixed preview panels start at that offset, so they do
@@ -53,6 +55,7 @@ notice is visible. A hidden source must not lose an active restart flow.
 | Agent runtime | `agentRuntime.status` is not `available` | Existing retry and restart, with existing permission checks |
 | Backend restart | Coordinator requires a reload, with no owner or automatic reload | Reload |
 | Connection | `connection.issueSeverity` is `lost` | None |
+| Database maintenance | One notice for each operation with a long run that is running or waiting, and that the user has not closed. For administrators, also a shrink suggestion after a finished run | View progress or Shrink database, close |
 
 The connection notice adds reconnecting text while `connection.status` is
 `connecting` or `reconnecting`. The WebSocket client reports `error` after it

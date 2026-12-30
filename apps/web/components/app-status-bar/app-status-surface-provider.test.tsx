@@ -45,6 +45,12 @@ vi.mock("@/hooks/domains/system/use-kandev-restart", () => ({
   useKandevRestart: () => restartState.restart,
 }));
 
+vi.mock("@/hooks/domains/system/use-maintenance-progress", () => ({
+  useMaintenanceProgress: () => ({ operations: [], error: false }),
+  useMaintenanceDismissal: () => ({ isClosed: () => false, close: () => undefined }),
+  useShrinkDismissal: () => ({ isClosed: false, close: () => undefined }),
+}));
+
 vi.mock("./app-status-bar", () => ({
   AppStatusBar: () => <div data-testid={STATUS_BAR_TEST_ID} />,
 }));

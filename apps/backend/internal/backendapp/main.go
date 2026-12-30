@@ -1532,6 +1532,8 @@ func startGatewayAndServe(
 		ReplayEvents: retentionConfig.ReplayEvents,
 		Readiness:    repos.Task.CheckAgentDeliveryRetentionReady,
 		Logger:       log,
+		Progress:     systemSvc.Maintenance.Register(deliveryretention.ProgressKind),
+		Backlog:      repos.Task.CountExpiredAgentDeliveryPositions,
 	})
 	stopDeliveryRetention := func() error { services.DeliveryRetention.Stop(); return nil }
 	addCleanup(stopDeliveryRetention)
