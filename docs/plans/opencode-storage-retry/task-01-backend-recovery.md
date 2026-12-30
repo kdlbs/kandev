@@ -147,6 +147,80 @@ None.
       "~/.cache/kdev-control/runs/opencode-storage-qa/native-probe.log": "b3c482cd4dd198bac38de76122c3023d6040e4e73c0f73a8df40186f67620637"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "recognize",
+    "attempt": 2,
+    "revision": "c5ebc4ba986046999b661fcdbd8267fc886f122c",
+    "digest": "a12e0bc26370a5ac847d7e82d4188e0998eed56ff29ed5bdea8409d49bed31f6",
+    "resolution": "Refreshed digest after merging origin/main; post-merge Go suites and targeted orchestrator storage tests passed with the exact OpenCode envelope and continuation behavior unchanged.",
+    "observed": "Post-merge full orchestrator package (483.779s) and Go suites passed for routingerr, routingpolicy, streams, ACP, and mock-agent; targeted orchestrator OpenCode storage tests passed. The exact OpenCode envelope maps to agent_storage_unavailable for opencode-acp with the five-attempt ladder, while near matches and other agents remain manual.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-go-tests.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-storage-tests.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-full.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-go-tests.log": "0b1300451b23247198048b4f1b30e583448b9724bdae5d03c3bac2d344382d78",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-storage-tests.log": "031c95246a380ff36789d7b06af19391e8e218d24815df87492f53206d11d3cf",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-full.log": "6cda97c0f221964e3c60ad09f33765683d2d61876145fd3036b2fd7f07f8cf03"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "evidence",
+    "attempt": 2,
+    "revision": "c5ebc4ba986046999b661fcdbd8267fc886f122c",
+    "digest": "a12e0bc26370a5ac847d7e82d4188e0998eed56ff29ed5bdea8409d49bed31f6",
+    "resolution": "Refreshed digest after merging origin/main; post-merge Go suites and targeted orchestrator storage tests passed with the exact OpenCode envelope and continuation behavior unchanged.",
+    "observed": "Post-merge full orchestrator package (483.779s) and Go suites and targeted orchestrator OpenCode storage tests passed. They cover settled completed and failed tools, 300 settled tools accepted, pending tools, unresolved permissions, background work, subagents, malformed updates, empty-output replay, and retained non-empty turns continued through agent_store_live.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-go-tests.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-storage-tests.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-full.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-go-tests.log": "0b1300451b23247198048b4f1b30e583448b9724bdae5d03c3bac2d344382d78",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-storage-tests.log": "031c95246a380ff36789d7b06af19391e8e218d24815df87492f53206d11d3cf",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-full.log": "6cda97c0f221964e3c60ad09f33765683d2d61876145fd3036b2fd7f07f8cf03"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "supersede",
+    "attempt": 2,
+    "revision": "c5ebc4ba986046999b661fcdbd8267fc886f122c",
+    "digest": "a12e0bc26370a5ac847d7e82d4188e0998eed56ff29ed5bdea8409d49bed31f6",
+    "resolution": "Refreshed digest after merging origin/main; post-merge Go suites and targeted orchestrator storage tests passed with the exact OpenCode envelope and continuation behavior unchanged.",
+    "observed": "Post-merge full orchestrator package (483.779s) and Go suites and targeted orchestrator OpenCode storage tests passed. Cancel, stop, a new human prompt, and a queued prompt end pending storage recovery without a late continuation dispatch, and replay supersession settles cleanly.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-go-tests.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-storage-tests.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-full.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-go-tests.log": "0b1300451b23247198048b4f1b30e583448b9724bdae5d03c3bac2d344382d78",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-storage-tests.log": "031c95246a380ff36789d7b06af19391e8e218d24815df87492f53206d11d3cf",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-orchestrator-full.log": "6cda97c0f221964e3c60ad09f33765683d2d61876145fd3036b2fd7f07f8cf03"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "native",
+    "attempt": 2,
+    "revision": "c5ebc4ba986046999b661fcdbd8267fc886f122c",
+    "digest": "a12e0bc26370a5ac847d7e82d4188e0998eed56ff29ed5bdea8409d49bed31f6",
+    "resolution": "Re-recorded the digest after syncing origin/main; the probed adapter, dialect, and continuation inputs are unchanged and the installed OpenCode 2.6.7 probe log remains valid.",
+    "observed": "The native probe evidence remains the installed OpenCode 2.6.7 run using an isolated XDG_DATA_HOME, a disposable SQLite lock, and a local stand-in OpenAI-compatible model provider: one completed shell tool call carried probe-tool-output, the exact storage failure produced a safe opencode_live_session_settled_tools_v1 snapshot, same-session continue carried the tool output, and a subsequent non-storage error published no snapshot. Post-merge ACP package tests including the storage failure suite also passed.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/native-probe.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-go-tests.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/native-probe.log": "b3c482cd4dd198bac38de76122c3023d6040e4e73c0f73a8df40186f67620637",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-go-tests.log": "0b1300451b23247198048b4f1b30e583448b9724bdae5d03c3bac2d344382d78"
+    },
+    "verdict": "pass"
   }
 ]
 ```

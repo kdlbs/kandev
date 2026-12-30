@@ -195,6 +195,88 @@ UI-03: Stopped, phone. Text wraps; controls are at least 44px high.
         "visual": "The paused text wraps cleanly across two lines, the diagnostic and buttons fit the card width, and no controls overlap or overflow."
       }
     }
+  },
+  {
+    "id": "recovers",
+    "attempt": 2,
+    "revision": "c5ebc4ba986046999b661fcdbd8267fc886f122c",
+    "digest": "dc9938dec6f2d667c7326e9dd216b3354e7e0022cb4f137a246c7a1aa51bd253",
+    "resolution": "Refreshed digest after syncing upstream main locale additions and adding the touch-target and overflow assertions to the browser specs; reran the component and browser checks.",
+    "observed": "After syncing origin/main, the desktop and phone Playwright specs passed (2 passed each), and the components/task/chat/messages suite passed 86 files / 938 tests. Fresh captures show one quiet amber row with spinner, Reconnecting…, and plain amber Cancel; the browser runs confirmed the row clears on recovery with agent output and no visible continue.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-chromium.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-mobile-chrome.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-vitest.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-chromium.log": "9427f7f8ac2338fc5d12e6ce61877620bce6a869794f61f4a294947c74f656f4",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-mobile-chrome.log": "4d29c82ff4dfc628a33d4dc9d6b34afa2d450aec7279321384e9f40612d9cc32",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/opencode-storage-retry-desktop-recovers-after-one-opencode-storage-failure-without-a-visible-continue--desktop-reconnecting.png": "d7123b1c0acc69e3a75c3513c92d2584950342d2083c68fa711f72d81c45d4c1",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/mobile-opencode-storage-retry-phone-recovers-after-one-opencode-storage-failure-without-a-visible-continue--phone-reconnecting.png": "2d2940fbc1265ad21eac1084984c38c4edbd3ebc58f4715a72284d89128c0950",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-vitest.log": "960477b4358380503bc80a4da1d606382794e34782b7cab3b27f5c6f233288f2"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/opencode-storage-retry-desktop-recovers-after-one-opencode-storage-failure-without-a-visible-continue--desktop-reconnecting.png",
+        "proof_environment": "local host Chromium desktop light theme (chromium project, simulated OpenCode provider)",
+        "simulated_provider": "KANDEV_MOCK_PROVIDERS=opencode-acp",
+        "simplicity_verdict": "pass",
+        "simplicity": "One quiet in-chat amber row exposes only Cancel while reconnecting, so recovery stays visible without extra choices.",
+        "visual_verdict": "pass",
+        "visual": "The spinner, Reconnecting… label, and plain amber Cancel without an icon sit cleanly inside the amber row with no clipping."
+      },
+      "phone": {
+        "capture": "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/mobile-opencode-storage-retry-phone-recovers-after-one-opencode-storage-failure-without-a-visible-continue--phone-reconnecting.png",
+        "proof_environment": "local Chromium Pixel 5 emulation light theme (mobile-chrome project, simulated OpenCode provider)",
+        "simulated_provider": "KANDEV_MOCK_PROVIDERS=opencode-acp",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same single reconnecting row and text Cancel action remain the only needed action on the phone view.",
+        "visual_verdict": "pass",
+        "visual": "Reconnecting… and Cancel fit the narrow chat width without wrapping or overflow, and the amber row remains visually clear."
+      }
+    }
+  },
+  {
+    "id": "paused",
+    "attempt": 2,
+    "revision": "c5ebc4ba986046999b661fcdbd8267fc886f122c",
+    "digest": "dc9938dec6f2d667c7326e9dd216b3354e7e0022cb4f137a246c7a1aa51bd253",
+    "resolution": "Refreshed digest after syncing upstream main locale additions and adding the touch-target and overflow assertions to the browser specs; reran the component and browser checks.",
+    "observed": "After syncing origin/main, the desktop and phone Playwright specs passed after exhausting retries, and the components/task/chat/messages suite passed 86 files / 938 tests. Fresh captures show one amber row with Details revealing the raw Internal error: Failed to execute statement, Copy, Dismiss, and Continue; the browser runs confirmed Continue sends one visible continue and recovery output appears.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-chromium.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-mobile-chrome.log",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-vitest.log"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-chromium.log": "9427f7f8ac2338fc5d12e6ce61877620bce6a869794f61f4a294947c74f656f4",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-mobile-chrome.log": "4d29c82ff4dfc628a33d4dc9d6b34afa2d450aec7279321384e9f40612d9cc32",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/merged-vitest.log": "960477b4358380503bc80a4da1d606382794e34782b7cab3b27f5c6f233288f2",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/opencode-storage-retry-desktop-stops-after-exhausted-retries-reveals-details-and-sends-one-visible-continue--desktop-paused-details.png": "dfae32144ae8c7cda7cfa136e9616984e602ab230be8525fa4a833a685c6b528",
+      "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/mobile-opencode-storage-retry-phone-stops-after-exhausted-retries-reveals-details-and-sends-one-visible-continue--phone-paused-details.png": "a08fde9a1e192442bd9c5452906b4dc64c8fb33d1665bf813558b55fc0365984"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/opencode-storage-retry-desktop-stops-after-exhausted-retries-reveals-details-and-sends-one-visible-continue--desktop-paused-details.png",
+        "proof_environment": "local host Chromium desktop light theme (chromium project, simulated OpenCode provider)",
+        "simulated_provider": "KANDEV_MOCK_PROVIDERS=opencode-acp",
+        "simplicity_verdict": "pass",
+        "simplicity": "The paused row keeps one clear title with Details and Continue, and the open disclosure reveals the raw diagnostic with Copy and Dismiss.",
+        "visual_verdict": "pass",
+        "visual": "The amber card groups the paused message, filled amber Continue, monospace diagnostic panel, and action buttons with legible contrast and aligned controls."
+      },
+      "phone": {
+        "capture": "/home/worker/.cache/kdev-control/runs/opencode-storage-qa/mobile-opencode-storage-retry-phone-stops-after-exhausted-retries-reveals-details-and-sends-one-visible-continue--phone-paused-details.png",
+        "proof_environment": "local Chromium Pixel 5 emulation light theme (mobile-chrome project, simulated OpenCode provider)",
+        "simulated_provider": "KANDEV_MOCK_PROVIDERS=opencode-acp",
+        "simplicity_verdict": "pass",
+        "simplicity": "Phone keeps the paused message, Details disclosure, filled Continue, and diagnostic actions in one card without extra steps.",
+        "visual_verdict": "pass",
+        "visual": "The paused text wraps cleanly across two lines, the diagnostic and buttons fit the card width, and no controls overlap or overflow."
+      }
+    }
   }
 ]
 ```

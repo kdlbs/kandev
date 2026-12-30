@@ -104,6 +104,12 @@ Both work orders completed on 2026-12-30 in the user-started session.
   the Task 02 Results; `python3 scripts/list-docs.py validate` and
   `python3 scripts/lint-spec-files.py --all` passed after the documentation
   updates.
+- After syncing `origin/main` (`c367d2b82e`), the full orchestrator package (483.779s)
+  and affected Go suites, `components/task/chat/messages` (86 files, 938 tests),
+  and desktop/phone Playwright specs passed again with fresh
+  captures; typecheck, lints, and spec validation passed. The installed
+  OpenCode 2.6.7 probe remains valid because the probed adapter, dialect, and
+  continuation inputs are unchanged by the sync.
 
 ## Risks
 
