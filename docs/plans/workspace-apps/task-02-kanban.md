@@ -191,6 +191,7 @@ check the saved sidebar, picker, read-only settings and pseudo locale.
     "apps/web/lib/state/slices/kanban/types.ts",
     "apps/web/lib/ws/handlers/workflows.ts",
     "apps/web/components/app-sidebar/sidebar-layout-navigation.test.tsx",
+    "apps/web/src/spa-routes.plugin-context.test.tsx",
     "apps/web/lib/sidebar/layout-types.ts",
     "apps/web/lib/sidebar/layout-projection.test.ts",
     "apps/web/components/app-sidebar/new-task-presentation.tsx",
