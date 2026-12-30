@@ -359,6 +359,8 @@ export function SpaRoutes({ routeData }: { routeData?: BootRouteData }) {
   // load) re-resolves without requiring a navigation.
   usePluginRegistry();
   const route = useResolvedSpaRoute();
+  // Disabled listings render Home without mounting StandardSpaRoutes.
+  const loadingCreationContext = usePluginTaskCreationContextLoading();
   const tasksPage = useTasksBootPage(route, routeData?.tasksPage);
   if (route.kind === "integratedControl") {
     return (
@@ -368,7 +370,11 @@ export function SpaRoutes({ routeData }: { routeData?: BootRouteData }) {
     );
   }
   const content = (
-    <StandardSpaRoutes route={route} routeData={routeData && { ...routeData, tasksPage }} />
+    <StandardSpaRoutes
+      loadingCreationContext={loadingCreationContext}
+      route={route}
+      routeData={routeData && { ...routeData, tasksPage }}
+    />
   );
   if (route.kind === "kanban" || route.kind === "threads" || route.kind === "tasks") {
     return <WorkspaceListingGate kind={route.kind}>{content}</WorkspaceListingGate>;
@@ -395,9 +401,11 @@ function useTasksBootPage(route: SpaRoute, tasksPage: BootRouteData["tasksPage"]
 }
 
 function StandardSpaRoutes({
+  loadingCreationContext,
   route,
   routeData,
 }: {
+  loadingCreationContext: boolean;
   route: Exclude<SpaRoute, { kind: "integratedControl" }>;
   routeData?: BootRouteData;
 }) {
@@ -428,7 +436,7 @@ function StandardSpaRoutes({
     );
   }
   if (route.kind === "plugin") {
-    return <PluginRoute path={route.path} />;
+    return <PluginRoute key={route.path} path={route.path} loading={loadingCreationContext} />;
   }
   if (route.kind === "kanban") {
     return <KanbanRoute route={route} fallback={<RouteLoading routeNameKey="sidebar:home" />} />;
@@ -477,11 +485,15 @@ function StandardSpaRoutes({
  * `PluginErrorBoundary` makes a throwing plugin route render a fallback
  * instead of white-screening the rest of the SPA.
  */
-function PluginRoute({ path }: { path: string }) {
+function PluginRoute({ path, loading }: { path: string; loading: boolean }) {
   const match = pluginRegistry.getRoutes().find((route) => route.path === path);
-  const loadingCreationContext = usePluginTaskCreationContextLoading();
+  // Refreshes must leave the plugin mounted so local edits survive workflow events.
+  const [entered, setEntered] = useState(!loading);
+  useEffect(() => {
+    if (!loading) setEntered(true);
+  }, [loading]);
   if (!match) return null;
-  if (loadingCreationContext) return <RouteLoading routeNameKey="common:tasks" />;
+  if (!entered && loading) return <RouteLoading routeNameKey="common:tasks" />;
   const Component = match.Component;
   return (
     <PluginErrorBoundary context={`route "${path}"`} fallback={<PluginRouteFallback />}>

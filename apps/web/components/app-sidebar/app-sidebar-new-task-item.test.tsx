@@ -135,7 +135,7 @@ vi.mock("@/components/task-create-dialog", () => ({
     </button>
   ),
 }));
-import { AppSidebarNewTaskItem } from "./app-sidebar-new-task-item";
+import { AppSidebarNewTaskItem, AppSidebarWorkspaceUtilities } from "./app-sidebar-new-task-item";
 import { requestNewTaskCreation } from "@/lib/desktop/new-task-request";
 
 const OFFICE_DIALOG_TESTID = "office-new-task-dialog";
@@ -373,20 +373,35 @@ describe("AppSidebarNewTaskItem row actions", () => {
   });
 });
 
+const PLUGIN_TEST_ID = "plugin-workspace-action";
+
+function registerPlugin(Component: (props: { slotProps?: unknown }) => JSX.Element) {
+  workspaceActionsRegistrations = [{ registrationId: "reg-1", pluginId: "plugin-1", Component }];
+}
+
+function registerPlugins(components: Array<(props: { slotProps?: unknown }) => JSX.Element>) {
+  workspaceActionsRegistrations = components.map((Component, index) => ({
+    registrationId: `reg-${index + 1}`,
+    pluginId: `plugin-${index + 1}`,
+    Component,
+  }));
+}
+
 describe("AppSidebarNewTaskItem sidebar-workspace-actions plugin slot", () => {
-  const PLUGIN_TEST_ID = "plugin-workspace-action";
-
-  function registerPlugin(Component: (props: { slotProps?: unknown }) => JSX.Element) {
-    workspaceActionsRegistrations = [{ registrationId: "reg-1", pluginId: "plugin-1", Component }];
-  }
-
-  function registerPlugins(components: Array<(props: { slotProps?: unknown }) => JSX.Element>) {
-    workspaceActionsRegistrations = components.map((Component, index) => ({
-      registrationId: `reg-${index + 1}`,
-      pluginId: `plugin-${index + 1}`,
-      Component,
-    }));
-  }
+  it.each([true, false])(
+    "retains plugin actions without duplicating pinned shortcuts (terminal pinned %s)",
+    (hideTerminal) => {
+      registerPlugin(() => <button type="button" data-testid={PLUGIN_TEST_ID} />);
+      render(
+        <TooltipProvider>
+          <AppSidebarWorkspaceUtilities hideChat hideTerminal={hideTerminal} />
+        </TooltipProvider>,
+      );
+      expect(screen.getByTestId(PLUGIN_TEST_ID)).toBeTruthy();
+      expect(screen.queryByTestId(QUICK_CHAT_TEST_ID)).toBeNull();
+      expect(Boolean(screen.queryByTestId(QUICK_TERMINAL_TEST_ID))).toBe(!hideTerminal);
+    },
+  );
 
   it("A1: renders a registered component after Quick Terminal and Quick Chat", () => {
     registerPlugin(() => <button type="button" data-testid={PLUGIN_TEST_ID} />);

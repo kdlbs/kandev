@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+vi.mock("@/hooks/use-workspace-apps", () => ({ useKanbanOff: () => true }));
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state),
 }));
@@ -65,6 +66,23 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 import { useSidebarLayoutNavigation } from "./use-sidebar-layout-navigation";
 
 describe("useSidebarLayoutNavigation", () => {
+  it.each([true, false])(
+    "keeps a customized layout's action row visibility (%s) when Kanban is off",
+    (visible) => {
+      const nodes = mocks.state.userSettings.sidebarLayoutsByWorkspace["workspace-1"].nodes;
+      nodes.push({ id: "new-task", kind: "builtin", visible, destination_id: "new_task" });
+      try {
+        const { result } = renderHook(() => useSidebarLayoutNavigation());
+        expect(result.current.showWorkspaceUtilities).toBe(visible);
+        expect(
+          result.current.projection.nodes.some((node) => node.destinationId === "new_task"),
+        ).toBe(false);
+      } finally {
+        nodes.pop();
+      }
+    },
+  );
+
   beforeEach(() => {
     mocks.flags = { coordinator: false, needsYouInbox: false, canvases: false };
     mocks.officeMode = "kanban";

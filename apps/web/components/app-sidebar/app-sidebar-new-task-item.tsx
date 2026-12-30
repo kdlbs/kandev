@@ -219,7 +219,8 @@ function useWorkspaceUtilities(workspaceId: string | null) {
   return { handleOpenQuickChat, handleOpenQuickTerminal, quickChatActivity, quickChatLabel };
 }
 
-export function AppSidebarWorkspaceUtilities() {
+type PinnedUtilities = { hideChat?: boolean; hideTerminal?: boolean };
+export function AppSidebarWorkspaceUtilities(props: PinnedUtilities) {
   const activeWorkspace = useAppStore((s) =>
     s.workspaces.items.find((workspace) => workspace.id === s.workspaces.activeId),
   );
@@ -227,7 +228,7 @@ export function AppSidebarWorkspaceUtilities() {
   if (!activeWorkspace) return null;
   return (
     <div className="min-w-0 space-y-1">
-      <NewTaskUtilityActions {...utilities} />
+      <NewTaskUtilityActions {...utilities} {...props} />
       <AppSidebarWorkspaceActions
         workspaceId={activeWorkspace.id}
         workspaceLabel={activeWorkspace.name}
@@ -351,17 +352,20 @@ function CompactNewTaskTrigger({
 }
 
 function NewTaskUtilityActions({
+  hideChat,
+  hideTerminal,
   handleOpenQuickChat,
   handleOpenQuickTerminal,
   quickChatLabel,
   quickChatActivity,
-}: {
+}: PinnedUtilities & {
   handleOpenQuickChat: () => void;
   handleOpenQuickTerminal: () => void;
   quickChatLabel: string;
   quickChatActivity: QuickChatActivityState;
 }) {
   const { t } = useTranslation();
+  if (hideChat && hideTerminal) return null;
   return (
     <div
       role="group"
@@ -369,24 +373,28 @@ function NewTaskUtilityActions({
       data-testid="sidebar-labelled-utilities"
       className="flex items-center rounded-md border border-border/70"
     >
-      <LabelledUtility
-        icon={
-          <span className="relative">
-            <IconMessageCircle className="size-4" />
-            <QuickChatActivityIndicator activity={quickChatActivity} />
-          </span>
-        }
-        label={quickChatLabel}
-        onClick={handleOpenQuickChat}
-        testId="sidebar-quick-chat-shortcut"
-      />
-      <span aria-hidden="true" className="h-4 border-l" />
-      <LabelledUtility
-        icon={<IconTerminal2 className="size-4" />}
-        label={t("sidebar:quickTerminal")}
-        onClick={handleOpenQuickTerminal}
-        testId="sidebar-quick-terminal-shortcut"
-      />
+      {!hideChat && (
+        <LabelledUtility
+          icon={
+            <span className="relative">
+              <IconMessageCircle className="size-4" />
+              <QuickChatActivityIndicator activity={quickChatActivity} />
+            </span>
+          }
+          label={quickChatLabel}
+          onClick={handleOpenQuickChat}
+          testId="sidebar-quick-chat-shortcut"
+        />
+      )}
+      {!hideChat && !hideTerminal && <span aria-hidden="true" className="h-4 border-l" />}
+      {!hideTerminal && (
+        <LabelledUtility
+          icon={<IconTerminal2 className="size-4" />}
+          label={t("sidebar:quickTerminal")}
+          onClick={handleOpenQuickTerminal}
+          testId="sidebar-quick-terminal-shortcut"
+        />
+      )}
     </div>
   );
 }

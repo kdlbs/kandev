@@ -88,7 +88,7 @@ function builtinNode(
 export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNavigationProps) {
   const { isMobile } = useResponsiveBreakpoint();
   const kanbanOff = useKanbanOff();
-  const { workspaceId, usesDefaultLayout, catalog, projection, activity } =
+  const { workspaceId, showWorkspaceUtilities, catalog, projection, activity } =
     useSidebarLayoutNavigation({
       active: !isMobile,
     });
@@ -121,6 +121,7 @@ export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNa
   const visibleNodes = renderNodes.filter(
     (node) => node.visible && (!inOffice || !isKanbanOnlyNode(node)),
   );
+  const pinnedActions = pinnedHostActions(visibleNodes);
   const hasVisibleNewTask = visibleNodes.some((node) => node.destinationId === "new_task");
   const items: { id: string; content: React.ReactNode }[] = [];
 
@@ -159,17 +160,23 @@ export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNa
 
   return (
     <>
-      {kanbanOff && usesDefaultLayout && !collapsed && <AppSidebarWorkspaceUtilities />}
+      {kanbanOff && showWorkspaceUtilities && !collapsed && (
+        <AppSidebarWorkspaceUtilities
+          hideChat={pinnedActions.has("quick_chat")}
+          hideTerminal={pinnedActions.has("quick_terminal")}
+        />
+      )}
       <SidebarCustomizeMenu nodes={projection.nodes} catalog={catalog.catalog}>
         <SidebarDraggableNavigation rows={items} catalog={catalog.catalog} disabled={collapsed} />
       </SidebarCustomizeMenu>
-      {collapsed && (!kanbanOff || usesDefaultLayout) && (
-        <AppSidebarFixedNav
-          collapsed={collapsed}
-          showOfficeInbox={false}
-          showNeedsYouInbox={false}
-        />
-      )}
+      {collapsed &&
+        (!kanbanOff || (showWorkspaceUtilities && !pinnedActions.has("quick_chat"))) && (
+          <AppSidebarFixedNav
+            collapsed={collapsed}
+            showOfficeInbox={false}
+            showNeedsYouInbox={false}
+          />
+        )}
       {!hasVisibleNewTask && !kanbanOff && (
         <div className="hidden" aria-hidden="true">
           <AppSidebarNewTaskItem collapsed={collapsed} />
@@ -184,5 +191,15 @@ function isKanbanOnlyNode(node: ProjectedSidebarNode): boolean {
     node.destinationId === "automations" ||
     node.destinationId === "canvases" ||
     node.destinationId === "integrations"
+  );
+}
+
+function pinnedHostActions(visibleNodes: ProjectedSidebarNode[]) {
+  return new Set(
+    visibleNodes.flatMap((node) =>
+      node.shortcuts
+        .filter((shortcut) => shortcut.available && shortcut.target.kind === "host_action")
+        .map((shortcut) => shortcut.target.id),
+    ),
   );
 }

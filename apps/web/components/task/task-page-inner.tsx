@@ -1,5 +1,7 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
+
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { IconPlus } from "@tabler/icons-react";
 import { PortForwardingManager } from "./port-forward-dialog";
@@ -179,8 +181,9 @@ function TaskPageCommandSurfaces({
   const { t } = useTranslation();
   const { workspace } = useWorkspaceScope();
   const inOffice = useInOffice();
+  const kanbanOff = useKanbanOff();
   const canCreateTask =
-    !!workspace && !inOffice && workspace.name !== IMPROVE_KANDEV_WORKSPACE_NAME;
+    !!workspace && !inOffice && !kanbanOff && workspace.name !== IMPROVE_KANDEV_WORKSPACE_NAME;
   const commands = useMemo<CommandItem[]>(
     () =>
       canCreateTask
