@@ -364,6 +364,63 @@ func TestAsyncTurnComplete_ChildActivityDoesNotPostponeIdle(t *testing.T) {
 		})
 	})
 
+	t.Run("background Monitor activity preserves a pending idle deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session",
+			})
+			time.Sleep(7 * time.Millisecond)
+			synctest.Wait()
+			payload := streams.NewGeneric("other", nil)
+			payload.SetMonitorIdentity("monitor-task", false)
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeToolUpdate, SessionID: "session",
+				ToolCallID: "monitor", ToolStatus: toolStatusInProgress,
+				NormalizedPayload: payload,
+			})
+			time.Sleep(4 * time.Millisecond)
+			synctest.Wait()
+			select {
+			case event := <-a.updatesCh:
+				if event.Type != streams.EventTypeComplete {
+					t.Fatalf("event = %q, want complete", event.Type)
+				}
+			default:
+				t.Fatal("background Monitor activity postponed the pending idle completion")
+			}
+		})
+	})
+
+	t.Run("child permission preserves a pending idle deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)
+			a := newTestAdapter()
+			defer func() { _ = a.Close() }()
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypeMessageChunk, SessionID: "session",
+			})
+			time.Sleep(7 * time.Millisecond)
+			synctest.Wait()
+			a.maybeScheduleAsyncTurnComplete(AgentEvent{
+				Type: streams.EventTypePermissionRequest, SessionID: "session",
+				PermissionParentToolCallID: "parent-tool",
+			})
+			time.Sleep(4 * time.Millisecond)
+			synctest.Wait()
+			select {
+			case event := <-a.updatesCh:
+				if event.Type != streams.EventTypeComplete {
+					t.Fatalf("event = %q, want complete", event.Type)
+				}
+			default:
+				t.Fatal("child permission postponed the pending idle completion")
+			}
+		})
+	})
+
 	t.Run("child activity cannot release a foreground tool", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			setAsyncTurnCompleteIdleForTest(t, 10*time.Millisecond)

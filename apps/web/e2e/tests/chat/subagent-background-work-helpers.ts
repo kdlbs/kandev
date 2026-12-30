@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { type Page, type TestInfo } from "@playwright/test";
 import { expect, type SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { watchWs } from "../../helpers/causal-waits";
 import { firstSessionId } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 
@@ -279,6 +280,7 @@ export async function expectPromptReachesAgentDuringSubagentText(
     },
   );
 
+  const ws = watchWs(page);
   await page.goto(`/t/${task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
@@ -291,10 +293,23 @@ export async function expectPromptReachesAgentDuringSubagentText(
     .toBeGreaterThan(3);
   await expectReadyComposer(session, page);
 
-  await session.sendMessageViaButton("/e2e:simple-message");
   // Shorter than the 30s readiness wait that precedes a forced agent restart.
-  await session.expectChatResponseVisible("This is a simple mock response for e2e testing.", 0, {
+  const simpleReply = "This is a simple mock response for e2e testing.";
+  const promptStartedAt = Date.now();
+  const replyAdded = ws.waitForEvent("session.message.added", {
     timeout: 15_000,
+    where: (payload) =>
+      payload.session_id === sessionId &&
+      typeof payload.content === "string" &&
+      payload.content.includes(simpleReply),
+  });
+  await Promise.all([session.sendMessageViaButton("/e2e:simple-message"), replyAdded]);
+  const remainingPromptTimeout = 15_000 - (Date.now() - promptStartedAt);
+  if (remainingPromptTimeout <= 0) {
+    throw new Error("agent reply was not rendered before the 15 second prompt deadline");
+  }
+  await session.expectChatResponseVisible(simpleReply, 0, {
+    timeout: remainingPromptTimeout,
   });
   const stepAfterReply = await latestStreamingChildStep(apiClient, sessionId);
   await expect

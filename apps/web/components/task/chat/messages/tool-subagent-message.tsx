@@ -123,7 +123,7 @@ export function isSubagentEffectivelyActive(
 }
 
 function deriveSubagentBody(
-  childCount: number,
+  hasChildren: boolean,
   subagentTask: SubagentTaskPayload | undefined,
 ): {
   resultText?: string;
@@ -134,7 +134,7 @@ function deriveSubagentBody(
     return { resultText, prompt: subagentTask.prompt };
   }
   if (resultText) return { resultText };
-  if (childCount > 0) return {};
+  if (hasChildren) return {};
   return { prompt: subagentTask?.prompt };
 }
 
@@ -151,18 +151,18 @@ export function firstResultLine(resultText: string | undefined): string {
 
 function deriveSubagentDisplay(
   metadata: ToolCallMetadata | undefined,
-  childCount: number,
+  hasChildren: boolean,
   isContainingTurnActive: boolean,
 ) {
   const subagentTask = metadata?.normalized?.subagent_task;
   const isActive = isSubagentEffectivelyActive(metadata, isContainingTurnActive);
-  const { resultText, prompt } = deriveSubagentBody(childCount, subagentTask);
+  const { resultText, prompt } = deriveSubagentBody(hasChildren, subagentTask);
   return {
     subagentTask,
     isActive,
     resultText,
     prompt,
-    hasExpandableContent: childCount > 0 || Boolean(resultText) || Boolean(prompt),
+    hasExpandableContent: hasChildren || Boolean(resultText) || Boolean(prompt),
   };
 }
 
@@ -454,7 +454,8 @@ function useChildSummary(id: string, children: Message[]) {
   const action = useChildAction(children, summary?.latest_action);
   const childCount = summary?.count ?? children.length;
   const toolCount = summary?.tool_count ?? children.filter(isToolMessage).length;
-  return { open, handleToggle, summary, action, childCount, toolCount };
+  const hasChildren = summary !== undefined || childCount > 0;
+  return { open, handleToggle, summary, action, toolCount, hasChildren };
 }
 
 export const ToolSubagentMessage = memo(function ToolSubagentMessage({
@@ -469,12 +470,12 @@ export const ToolSubagentMessage = memo(function ToolSubagentMessage({
 }: ToolSubagentMessageProps) {
   const { t } = useTranslation();
   const metadata = comment.metadata as ToolCallMetadata | undefined;
-  const { open, handleToggle, summary, action, childCount, toolCount } = useChildSummary(
+  const { open, handleToggle, summary, action, toolCount, hasChildren } = useChildSummary(
     comment.id,
     childMessages,
   );
   const { subagentTask, isActive, resultText, prompt, hasExpandableContent } =
-    deriveSubagentDisplay(metadata, childCount, isContainingTurnActive);
+    deriveSubagentDisplay(metadata, hasChildren, isContainingTurnActive);
   const isCopilotSubagent = subagentTask?.provider === "copilot";
   const resultSummary = firstResultLine(resultText);
   const description = subagentTask?.description || comment.content || t("task:subagent");

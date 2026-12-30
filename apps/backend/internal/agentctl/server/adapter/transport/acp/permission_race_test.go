@@ -164,3 +164,26 @@ func TestHandlePermissionRequest_PreservesChildToolParent(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlePermissionRequest_UsesParentFromRequestMetadata(t *testing.T) {
+	a := newTestAdapter()
+	a.mu.Lock()
+	a.activeToolCalls["child-tool"] = &streams.NormalizedPayload{}
+	a.mu.Unlock()
+
+	var gotParent string
+	a.SetPermissionHandler(func(_ context.Context, req *PermissionRequest) (*PermissionResponse, error) {
+		gotParent = req.ParentToolCallID
+		return &PermissionResponse{}, nil
+	})
+	_, err := a.handlePermissionRequest(t.Context(), &PermissionRequest{
+		SessionID: "sess-1", ToolCallID: "child-tool",
+		ToolMeta: map[string]any{"claudeCode": map[string]any{"parentToolUseId": "parent-tool"}},
+	})
+	if err != nil {
+		t.Fatalf("handlePermissionRequest: %v", err)
+	}
+	if gotParent != "parent-tool" {
+		t.Fatalf("handler ParentToolCallID = %q, want parent-tool", gotParent)
+	}
+}

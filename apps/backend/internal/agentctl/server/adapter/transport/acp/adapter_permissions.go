@@ -35,6 +35,9 @@ func (a *Adapter) handlePermissionRequest(ctx context.Context, req *PermissionRe
 	a.mu.RLock()
 	req.ParentToolCallID = a.toolCallParents[req.ToolCallID]
 	a.mu.RUnlock()
+	if req.ParentToolCallID == "" {
+		req.ParentToolCallID = parentToolUseID(req.ToolMeta)
+	}
 	if a.usesAntigravityCLI() {
 		switch {
 		case req.ToolName == nil:
