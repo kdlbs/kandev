@@ -2,7 +2,7 @@
 id: "01-resolver"
 specification_version: 1
 title: "One Home resolver"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -516,6 +516,69 @@ Office routes. Bare-root entry links still apply the existing startup policy.
       },
       "phone/startup": {
         "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "defaults",
+    "attempt": 5,
+    "revision": "5c572ea30842965bed8395c8a34a32965bcc1756",
+    "digest": "a1df1b343ef1c849bb102b24385dbab3f48ea906e4af5218c7bd450475dbb4c5",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md": "cdf4af3ea428d31095c6a5d40dec7033331a16a6b8b01308b25e493adfd79d5a"
+    },
+    "resolution": "Replayed affected checks after the coordinator visual corrections."
+  },
+  {
+    "id": "fallback",
+    "attempt": 5,
+    "revision": "5c572ea30842965bed8395c8a34a32965bcc1756",
+    "digest": "a1df1b343ef1c849bb102b24385dbab3f48ea906e4af5218c7bd450475dbb4c5",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md": "cdf4af3ea428d31095c6a5d40dec7033331a16a6b8b01308b25e493adfd79d5a"
+    },
+    "resolution": "Replayed affected checks after the coordinator visual corrections."
+  },
+  {
+    "id": "startup",
+    "attempt": 5,
+    "revision": "5c572ea30842965bed8395c8a34a32965bcc1756",
+    "digest": "a1df1b343ef1c849bb102b24385dbab3f48ea906e4af5218c7bd450475dbb4c5",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md": "cdf4af3ea428d31095c6a5d40dec7033331a16a6b8b01308b25e493adfd79d5a",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/visual-corrections/desktop-detail-attempt13/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "71fcc398b04873572f2ee693681c40bca2f4035d9e6d952c2a2bee103de6090c",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/visual-corrections/phone-attempt13/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "resolution": "Replayed affected checks after the coordinator visual corrections.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/visual-corrections/desktop-detail-attempt13/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/visual-corrections/phone-attempt13/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
         "simplicity": "Home restores the saved Threads destination.",
         "simplicity_verdict": "pass",
         "visual": "The existing listing and navigation remain visible at this width.",
