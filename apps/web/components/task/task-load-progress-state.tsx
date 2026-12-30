@@ -4,7 +4,7 @@ import { Button } from "@kandev/ui/button";
 import Link from "@/components/routing/app-link";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
-import { linkToTaskOverview } from "@/lib/links";
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 import { GridSpinner } from "@/components/grid-spinner";
 
 /**
@@ -45,7 +45,7 @@ export function TaskLoadProgressState({ onRetry }: { onRetry?: () => void }) {
           className="w-full max-w-xs px-3"
           data-testid="task-unavailable-overview-link"
         >
-          <Link href={linkToTaskOverview({ workspaceId: activeWorkspaceId ?? undefined })}>
+          <Link href={resolveHomeHref({ intent: "overview", workspaceId: activeWorkspaceId })}>
             {t("common:backToTaskOverview")}
           </Link>
         </Button>

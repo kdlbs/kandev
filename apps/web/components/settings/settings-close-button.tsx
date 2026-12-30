@@ -24,7 +24,7 @@ export function SettingsCloseButton() {
       className="size-11 shrink-0 cursor-pointer md:hidden"
       aria-label={t("sidebar:closeSettings")}
       data-testid="settings-close-button"
-      onClick={() => router.push(returnHref ?? workspaceHomeHref(workspace, startupPage))}
+      onClick={() => router.push(workspaceHomeHref(workspace, startupPage, returnHref))}
     >
       <IconX className="size-4" />
     </Button>

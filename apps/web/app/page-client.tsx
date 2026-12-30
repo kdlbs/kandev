@@ -10,13 +10,10 @@ import { STORAGE_KEYS } from "@/lib/settings/constants";
 import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { useTaskListingView } from "@/hooks/use-task-listing-view";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { BOARD_GRAPH_FOCUS_PARAM, linkToTask } from "@/lib/links";
+import { BOARD_GRAPH_FOCUS_PARAM } from "@/lib/links";
 import { getRecentTasks } from "@/lib/recent-tasks";
-import {
-  isExplicitHomeDestination,
-  resolveStartupTaskId,
-  resolveStartupListingRedirect,
-} from "@/lib/startup-page";
+import { readStartupHomeIntent } from "@/lib/startup-page";
+import { resolveHomeStartup } from "@/lib/navigation/workspace-home";
 import { useTranslation } from "react-i18next";
 
 type PageClientProps = {
@@ -33,30 +30,14 @@ export function PageClient({ workspaceId, initialTaskId, initialSessionId }: Pag
   const { isMobile } = useResponsiveBreakpoint();
   const { preferredView } = useTaskListingView();
   const startupPage = useAppStore((state) => state.userSettings.startupPage);
-  const hasExplicitDestination = isExplicitHomeDestination(
-    searchParams,
-    initialTaskId,
-    initialSessionId,
-  );
   const [recentTasks, setRecentTasks] = useState<ReturnType<typeof getRecentTasks> | null>(null);
-  const startupTaskId = resolveStartupTaskId({
+  const { href: redirectHref, openingLastTask } = resolveHomeStartup({
     startupPage,
+    preferredView,
     workspaceId,
-    recentTasks: recentTasks ?? [],
-    hasExplicitDestination,
+    recentTasks,
+    intent: readStartupHomeIntent(searchParams, initialTaskId, initialSessionId),
   });
-  const isResolvingStartupTask =
-    startupPage === "last_task" && !hasExplicitDestination && recentTasks === null;
-  const redirectHref = startupTaskId
-    ? linkToTask(startupTaskId)
-    : resolveStartupListingRedirect({
-        startupPage,
-        preferredView,
-        workspaceId,
-        searchParams,
-        initialTaskId,
-        initialSessionId,
-      });
   const [showOnboarding, setShowOnboarding] = useState(() => {
     if (typeof window === "undefined") return false;
     const completed = getLocalStorage(STORAGE_KEYS.ONBOARDING_COMPLETED, false);
@@ -75,10 +56,10 @@ export function PageClient({ workspaceId, initialTaskId, initialSessionId }: Pag
   }, []);
 
   useEffect(() => {
-    if (!isResolvingStartupTask && redirectHref) router.replace(redirectHref);
-  }, [isResolvingStartupTask, redirectHref, router]);
+    if (redirectHref) router.replace(redirectHref);
+  }, [redirectHref, router]);
 
-  if (isResolvingStartupTask || startupTaskId) {
+  if (openingLastTask) {
     return (
       <div className="flex h-full min-h-0 w-full items-center justify-center bg-background">
         <p role="status" aria-live="polite" className="text-sm text-muted-foreground">

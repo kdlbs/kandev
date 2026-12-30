@@ -24,10 +24,9 @@ import { cn } from "@/lib/utils";
 import {
   WorkspacePickerContent,
   WorkspaceTrigger,
-  workspaceType,
   type WorkspaceItem,
 } from "@/components/workspaces/workspace-picker-content";
-import { workspaceHomeHref } from "./app-sidebar-workspace-navigation";
+import { resolveWorkspacePickerHome } from "@/lib/navigation/workspace-home";
 import { useSelectWorkspace } from "@/hooks/use-select-workspace";
 import { requestNavigation } from "@/lib/routing/navigation-guard";
 import { countKanbanWorkspaces } from "@/lib/workspaces/workspace-type";
@@ -150,23 +149,15 @@ export function AppSidebarWorkspacePicker({
 
   const handleSelect = useCallback(
     (workspace: WorkspaceItem) => {
-      const { id } = workspace;
       requestNavigation(() => {
-        if (id === activeId && !inControl) {
-          if (officeEnabled && workspaceType(workspace) === "kanban") {
-            selectWorkspace(workspace);
-            router.push(workspaceHomeHref(workspace, startupPage));
-          }
-          setOpen(false);
-          onActionComplete?.();
-          return;
-        }
-        selectWorkspace(workspace);
-        if (workspaceType(workspace) === "kanban") {
-          router.push(workspaceHomeHref(workspace, startupPage));
-        } else if (officeEnabled) {
-          router.push(`/office?workspaceId=${id}`);
-        }
+        const { select, href } = resolveWorkspacePickerHome({
+          workspace,
+          alreadySelected: workspace.id === activeId && !inControl,
+          officeEnabled,
+          startupPage,
+        });
+        if (select) selectWorkspace(workspace);
+        if (href) router.push(href);
         setOpen(false);
         onActionComplete?.();
       });

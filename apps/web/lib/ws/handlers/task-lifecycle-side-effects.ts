@@ -1,6 +1,7 @@
 import type { AppState } from "@/lib/state/store";
 import { softNavigate } from "@/lib/routing/client-router";
-import { isTaskDetailPath, linkToTaskOverview, normalizePathname } from "@/lib/links";
+import { isTaskDetailPath, normalizePathname } from "@/lib/links";
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 
 export function clearRemovedTaskSelection(state: AppState, taskId: string): AppState {
   let next = state;
@@ -41,7 +42,7 @@ export function clearDeletedTaskWalkthrough(state: AppState, taskId: string): Ap
 }
 
 export function removedTaskRedirectHref(pathname: string, taskId: string): string | null {
-  if (isTaskDetailPath(pathname, taskId)) return linkToTaskOverview();
+  if (isTaskDetailPath(pathname, taskId)) return resolveHomeHref({ intent: "overview" });
   const normalized = normalizePathname(pathname);
   return normalized === `/office/tasks/${taskId}` ? "/office/tasks" : null;
 }

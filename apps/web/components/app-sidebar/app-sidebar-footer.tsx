@@ -331,7 +331,7 @@ function useSettingsGearToggle(
       return;
     }
     if (settingsMode && onSettingsRoute) {
-      router.push(returnHref ?? workspaceHomeHref(activeWorkspace, startupPage), {
+      router.push(workspaceHomeHref(activeWorkspace, startupPage, returnHref), {
         onNavigated: onToggleSettingsMode,
       });
       return;

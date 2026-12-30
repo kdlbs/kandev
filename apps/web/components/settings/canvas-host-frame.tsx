@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { PageShell } from "@/components/page-shell";
@@ -76,7 +77,7 @@ export function CanvasHostFrame({
         )
       }
       subtitle={isMobile ? undefined : dataScopeLabel}
-      backHref="/"
+      backHref={resolveHomeHref({ intent: "entry" })}
       backLabel={t("sidebar:home")}
       scroll="none"
       topbarTestId="canvas-host-header"

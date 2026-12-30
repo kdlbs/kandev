@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 import { SSHSetupContinuationProvider } from "./ssh-connections/setup-continuation";
 import { usePathname } from "@/lib/routing/client-router";
 import { TooltipProvider } from "@kandev/ui/tooltip";
@@ -24,7 +25,7 @@ export function SettingsLayoutClient({ children }: { children: React.ReactNode }
     <SSHSetupContinuationProvider>
       <SettingsShell
         title={title}
-        backHref="/"
+        backHref={resolveHomeHref({ intent: "entry" })}
         backLabel="Kandev"
         parents={parents}
         showIntegrationCopyAction={integrationFromPathname(pathname) !== null}

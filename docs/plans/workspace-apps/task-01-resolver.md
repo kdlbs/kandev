@@ -88,6 +88,10 @@ Settings, storage, toggles, boot optimizations, new UI, new copy and Office regi
     "apps/web/components/task/task-page-content.test.tsx",
     "apps/web/hooks/use-home-affordance.test.ts",
     "apps/web/app/office/workspace/settings/components/danger-zone-section.test.ts",
+    "apps/web/app/tasks/tasks-workspace-error.tsx",
+    "apps/web/components/settings/canvas-host-frame.tsx",
+    "apps/web/components/settings/settings-layout-client.tsx",
+    "apps/web/src/spa-route-chrome.tsx",
     "apps/web/e2e/tests/settings/startup-page.spec.ts",
     "apps/web/e2e/tests/settings/mobile-startup-page.spec.ts",
     "apps/web/e2e/tests/settings/startup-page-helpers.ts",
@@ -144,7 +148,23 @@ A common failure is resuming a recent task on explicit Home or changing the work
 ```bash
 set -e
 pnpm --dir apps install --frozen-lockfile
-pnpm --dir apps/web exec vitest run lib/navigation/workspace-home.test.ts lib/navigation/core-destinations.test.ts lib/startup-page.test.ts src/spa-routes.plugin.test.tsx src/spa-routes.workspace.test.tsx app/page-client.test.tsx components/app-sidebar/app-sidebar-workspace-navigation.test.ts
+pnpm --dir apps/web pretest
+pnpm --dir apps/web exec vitest run \
+  lib/navigation/workspace-home.test.ts lib/navigation/core-destinations.test.ts \
+  lib/startup-page.test.ts src/spa-routes.plugin.test.tsx src/spa-routes.workspace.test.tsx \
+  app/page-client.test.tsx components/app-sidebar/app-sidebar-workspace-navigation.test.ts \
+  src/kanban-route-startup.test.tsx src/kanban-route.test.ts \
+  components/settings/settings-navigation-provider.test.tsx \
+  lib/navigation/resolve-destinations.test.ts lib/ws/handlers/tasks.deleted.test.ts \
+  hooks/use-task-removal.test.ts hooks/use-task-removal-coordinator.test.ts \
+  components/app-sidebar/app-sidebar-workspace-picker.test.tsx \
+  components/app-sidebar/app-sidebar-footer.test.tsx \
+  components/app-sidebar/app-sidebar-header.test.tsx components/page-topbar.test.tsx \
+  components/app-sidebar/app-sidebar-primary-nav.test.tsx \
+  components/task/mobile/session-mobile-top-bar.test.tsx \
+  components/task/task-load-progress-state.test.tsx components/task/task-page-content.test.tsx \
+  hooks/use-home-affordance.test.ts \
+  app/office/workspace/settings/components/danger-zone-section.test.ts
 flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/settings/startup-page.spec.ts
 flock /tmp/epic-6215-heavy.lock pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/settings/mobile-startup-page.spec.ts
 rg -n 'linkToTaskOverview|workspaceHomeHref|homeDestinationHref|resolveHomeHref|resolveStartup|resolveKanbanRoute' apps/web -g '*.ts' -g '*.tsx' -g '!*.test.*'
