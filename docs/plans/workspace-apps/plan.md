@@ -152,7 +152,7 @@ focus recovery, translations, narrow overflow and independent state readback.
 
 ## Work orders
 
-- [ ] [Task 01 · One Home resolver](task-01-resolver.md)
+- [x] [Task 01 · One Home resolver](task-01-resolver.md)
 - [ ] [Task 02 · Kanban switch](task-02-kanban.md)
 - [ ] [Task 03 · Quick Chat on empty Home](task-03-home.md)
 - [ ] [Task 04 · Apps settings and discovery](task-04-settings.md)
@@ -160,7 +160,8 @@ focus recovery, translations, narrow overflow and independent state readback.
 
 ## Verification results
 
-Pending.
+Task 01 passed the before-and-after focused and managed startup checks. See
+[its results](task-01-resolver.md#results). Later work orders are pending.
 
 ## Risks
 

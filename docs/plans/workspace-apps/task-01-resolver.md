@@ -2,7 +2,7 @@
 id: "01-resolver"
 specification_version: 1
 title: "One Home resolver"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -221,4 +221,101 @@ sequential
 
 ## Results
 
-Pending.
+The characterization baseline was `624861e69bfa64eabb522489700758c21cb27591`. Production navigation
+changed in `6c21bf624fc612c0c0c3e965d912376fd3947770`. The command block above reproduces the focused
+Vitest and managed desktop and phone startup checks. The candidate browser
+runs used checked host build reuse and saved captures outside the checkout.
+Changed-file formatting, lint and `git diff --check` passed.
+
+The remaining direct overview builders serve explicit destinations.
+`homepage-commands.tsx` requests a Kanban or Pipeline view.
+`view-navigation.ts` handles deliberate view switches and listing history
+scope changes. `use-kanban-actions.ts` changes the board's workspace or
+workflow scope. `use-open-task-graph.ts` gives the board an explicit task to
+focus. Office setup completion and the Office Tasks return remain explicit
+Office routes. Bare-root entry links still apply the existing startup policy.
+
+```json
+[
+  {
+    "id": "defaults",
+    "attempt": 1,
+    "revision": "6c21bf624fc612c0c0c3e965d912376fd3947770",
+    "digest": "376fa72018b910d95a361bd98bf1e254577590982254b14bb6addba721162200",
+    "verdict": "pass",
+    "observed": "Identical exact Home defaults, palette links, settings returns and workspace selection across 327 focused cases before and after the migration. An additional 94 adjacent cases passed on the candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/baseline-vitest-complete.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/final-vitest.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/adjacent-vitest.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/candidate-commit.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/format-check.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/home-callsite-audit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/baseline-vitest-complete.log": "e666f75b28e8a0b88a583ce77d2fff212fa3d5070cf45b55af3bb0379a0f0e1b",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/final-vitest.log": "dd859be3c3e564745e2ff7ea88063e8ee0f1ef43f6b1d54ddfa55f0459598536",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/adjacent-vitest.log": "f1d319b87e3102f09e72bc881a7d8d855a77f18c4727e361911b311ef802d6aa",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/candidate-commit.log": "0a97f602e801a2afd7bc66753640a6023beb2440d47436e839278c3eccf1924e",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/format-check.log": "b01ac503a700baf16125ffc0340392653038e89859d988d21a520d908c2185b6",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/home-callsite-audit.log": "014d68c7025d3e9ea74f34ebd20493170c44af3d10f522950fc51107914b458a"
+    }
+  },
+  {
+    "id": "fallback",
+    "attempt": 1,
+    "revision": "6c21bf624fc612c0c0c3e965d912376fd3947770",
+    "digest": "376fa72018b910d95a361bd98bf1e254577590982254b14bb6addba721162200",
+    "verdict": "pass",
+    "observed": "The focused replay preserved plugin precedence, explicit route hints, legacy Office startup, remembered listing, last-task startup and task-removal history.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/baseline-vitest-complete.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/final-vitest.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/baseline-vitest-complete.log": "e666f75b28e8a0b88a583ce77d2fff212fa3d5070cf45b55af3bb0379a0f0e1b",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/final-vitest.log": "dd859be3c3e564745e2ff7ea88063e8ee0f1ef43f6b1d54ddfa55f0459598536"
+    }
+  },
+  {
+    "id": "startup",
+    "attempt": 1,
+    "revision": "6c21bf624fc612c0c0c3e965d912376fd3947770",
+    "digest": "376fa72018b910d95a361bd98bf1e254577590982254b14bb6addba721162200",
+    "verdict": "pass",
+    "observed": "The unchanged managed startup suites passed on both revisions with 6 desktop and 3 phone cases. Production Vite build and frontend typecheck passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/baseline-desktop-full.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/baseline-phone-full.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/final-desktop.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/final-phone.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/typecheck.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/baseline-desktop-full.log": "9ae3fb1a377ae436db611f3a02952f6e2779313a31b03696cbfd0199e30ab336",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/baseline-phone-full.log": "1b09ad6f810cc16854335a50a47a265921182cfc0a47130e1f606f84beb4f41b",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/final-desktop.log": "b485a6aab9dd4000a4ac5b3b96578c0aaaa29455f545c3a7fd8f39e349459848",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/final-phone.log": "69ff6bf1f4f37941f19049aa27b61da1c2c017d856acf407232d824d0e32ae4d",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/typecheck.log": "f7079e27f6241d05030c248a7b2aa2df81f4e67310265aa0e6f9e80ef70ab28a",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/desktop-startup.png": "df77130aa01aec3a5ad5b0967b82f42275a7f3d9d3c8a626888a013170c455fa",
+      "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/final-phone-media/settings-mobile-startup-pa-e2bbd-turns-Home-after-using-List-mobile-chrome/threads-home-deck-phone.png": "71abeb8f764b6b99dc8cdc30e622f98eb3876dd3df3d9e335a90b30b19ddade6"
+    },
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/desktop-startup.png",
+        "simplicity": "The sidebar and listing controls expose the same actions after selecting the second workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing Threads layout retains its sidebar, header and empty-state hierarchy.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1a.LEdGriJ7/final-phone-media/settings-mobile-startup-pa-e2bbd-turns-Home-after-using-List-mobile-chrome/threads-home-deck-phone.png",
+        "simplicity": "The phone menu returns to the selected workspace's Threads listing after List.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone Threads capture is byte-identical to the baseline. Its header and menu stay visible above the empty state.",
+        "visual_verdict": "pass"
+      }
+    }
+  }
+]
+```
