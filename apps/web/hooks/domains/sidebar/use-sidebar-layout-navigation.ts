@@ -8,7 +8,7 @@ import { useOfficeModeState } from "@/hooks/use-in-office";
 import { useAppStore } from "@/components/state-provider";
 import { useSidebarShortcutCatalog } from "./use-sidebar-shortcut-catalog";
 import { useShortcutActivity } from "./use-shortcut-activity";
-import { fromApiSidebarLayout } from "@/lib/sidebar/layout-types";
+import { fromApiSidebarLayout, usesDefaultSidebarNodes } from "@/lib/sidebar/layout-types";
 import { projectSidebarLayout } from "@/lib/sidebar/layout-projection";
 import {
   BUILTIN_LAYOUT_NODES,
@@ -116,6 +116,7 @@ export function useSidebarLayoutNavigation({ active = true }: { active?: boolean
 
   return {
     workspaceId,
+    usesDefaultLayout: usesDefaultSidebarNodes(layout),
     catalog,
     layout,
     projection,

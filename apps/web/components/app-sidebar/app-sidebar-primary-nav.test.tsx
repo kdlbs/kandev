@@ -9,10 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const state = {
-  workspaces: {
-    activeId: "ws-1" as string | null,
-    items: [] as { id: string; app_preferences: { enabled: { kanban: boolean } } }[],
-  },
+  workspaces: { activeId: "ws-1" as string | null },
   userSettings: { ...defaultState.userSettings },
   features: { ...defaultFeatureFlags } as FeatureFlags,
   office: { inboxCountByWorkspaceId: {} as Record<string, number> },
@@ -74,7 +71,6 @@ vi.mock("./app-sidebar-new-task-item", () => ({
   AppSidebarNewTaskItem: ({ collapsed }: { collapsed: boolean }) => (
     <div data-testid="new-task-item" data-collapsed={collapsed ? "true" : "false"} />
   ),
-  AppSidebarWorkspaceUtilities: () => <div data-testid="sidebar-labelled-utilities" />,
 }));
 
 import { AppSidebarPrimaryNav } from "./app-sidebar-primary-nav";
@@ -87,26 +83,23 @@ function renderNav(collapsed: boolean) {
   );
 }
 
-function resetPrimaryNavFixture() {
-  state.workspaces.activeId = "ws-1";
-  state.workspaces.items = [];
-  state.userSettings = { ...defaultState.userSettings };
-  state.features = { ...defaultFeatureFlags };
-  state.needsYouInbox = { byWorkspaceId: {} };
-  state.inboxHistory = { byWorkspaceId: {} };
-  state.office.inboxCountByWorkspaceId = {};
-  state.quickChat.isOpen = false;
-  state.quickChat.sessions = [];
-  state.quickChat.unseenIdleByWorkspace = {};
-  state.taskSessions.items = {};
-  state.prepareProgress.bySessionId = {};
-  mode = "kanban";
-  pathname = "/";
-  mocks.openQuickChat.mockClear();
-}
-
 describe("AppSidebarPrimaryNav", () => {
-  beforeEach(resetPrimaryNavFixture);
+  beforeEach(() => {
+    state.workspaces.activeId = "ws-1";
+    state.userSettings = { ...defaultState.userSettings };
+    state.features = { ...defaultFeatureFlags };
+    state.needsYouInbox = { byWorkspaceId: {} };
+    state.inboxHistory = { byWorkspaceId: {} };
+    state.office.inboxCountByWorkspaceId = {};
+    state.quickChat.isOpen = false;
+    state.quickChat.sessions = [];
+    state.quickChat.unseenIdleByWorkspace = {};
+    state.taskSessions.items = {};
+    state.prepareProgress.bySessionId = {};
+    mode = "kanban";
+    pathname = "/";
+    mocks.openQuickChat.mockClear();
+  });
 
   afterEach(() => cleanup());
 
@@ -153,16 +146,6 @@ describe("AppSidebarPrimaryNav", () => {
 
   it("omits the standalone Quick Chat row while expanded", () => {
     renderNav(false);
-    expect(screen.queryByRole("button", { name: QUICK_CHAT_LABEL })).toBeNull();
-  });
-
-  it("keeps the existing utilities above Home when the default rail has Kanban off", () => {
-    state.workspaces.items = [{ id: "ws-1", app_preferences: { enabled: { kanban: false } } }];
-    renderNav(false);
-    const utilities = screen.getByTestId("sidebar-labelled-utilities");
-    const home = screen.getByRole("link", { name: "Home" });
-    expect(utilities.compareDocumentPosition(home) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByTestId("new-task-item")).toBeNull();
     expect(screen.queryByRole("button", { name: QUICK_CHAT_LABEL })).toBeNull();
   });
 

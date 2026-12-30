@@ -6,7 +6,7 @@ import { SidebarCustomizeMenu } from "./sidebar-customize-menu";
 import { SidebarDraggableNavigation } from "./sidebar-draggable-navigation";
 import { AppSidebarNavItem } from "./app-sidebar-nav-item";
 import { AppSidebarFixedNav, AppSidebarHomeItem } from "./app-sidebar-primary-nav";
-import { AppSidebarNewTaskItem } from "./app-sidebar-new-task-item";
+import { AppSidebarNewTaskItem, AppSidebarWorkspaceUtilities } from "./app-sidebar-new-task-item";
 import { AutomationsSection } from "./sections/automations-section";
 import { CoordinatorsSection } from "./sections/coordinators-section";
 import { CanvasesSection } from "./sections/canvases-section";
@@ -88,9 +88,10 @@ function builtinNode(
 export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNavigationProps) {
   const { isMobile } = useResponsiveBreakpoint();
   const kanbanOff = useKanbanOff();
-  const { workspaceId, catalog, projection, activity } = useSidebarLayoutNavigation({
-    active: !isMobile,
-  });
+  const { workspaceId, usesDefaultLayout, catalog, projection, activity } =
+    useSidebarLayoutNavigation({
+      active: !isMobile,
+    });
   const openQuickChat = useQuickChatLauncher(workspaceId);
   const openQuickTerminal = useQuickTerminalLauncher(workspaceId);
   const destinationHrefs = useMemo(
@@ -158,10 +159,11 @@ export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNa
 
   return (
     <>
+      {kanbanOff && usesDefaultLayout && !collapsed && <AppSidebarWorkspaceUtilities />}
       <SidebarCustomizeMenu nodes={projection.nodes} catalog={catalog.catalog}>
         <SidebarDraggableNavigation rows={items} catalog={catalog.catalog} disabled={collapsed} />
       </SidebarCustomizeMenu>
-      {collapsed && !kanbanOff && (
+      {collapsed && (!kanbanOff || usesDefaultLayout) && (
         <AppSidebarFixedNav
           collapsed={collapsed}
           showOfficeInbox={false}
