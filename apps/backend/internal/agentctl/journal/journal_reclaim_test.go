@@ -158,7 +158,7 @@ func TestSmallJournalReclamation(t *testing.T) {
 		require.NoError(t, err)
 		records := journalRecords(t, j)
 
-		result, err := j.swapReclaimed(t.Context(), candidate)
+		result, err := j.swapReclaimed(t.Context(), candidate, nil)
 		require.NoError(t, err)
 		require.Equal(t, ReclaimChanged, result.Outcome)
 		candidate.discard()
@@ -173,7 +173,7 @@ func TestSmallJournalReclamation(t *testing.T) {
 		defer candidate.discard()
 		j.mu.RLock()
 		defer j.mu.RUnlock()
-		result, err := j.swapReclaimed(t.Context(), candidate)
+		result, err := j.swapReclaimed(t.Context(), candidate, nil)
 		require.NoError(t, err)
 		require.Equal(t, ReclaimBusy, result.Outcome)
 	})
@@ -184,7 +184,7 @@ func TestSmallJournalReclamation(t *testing.T) {
 		candidate, _, err := j.prepareReclaim(t.Context())
 		require.NoError(t, err)
 		require.NoError(t, os.Remove(candidate.path))
-		_, err = j.swapReclaimed(t.Context(), candidate)
+		_, err = j.swapReclaimed(t.Context(), candidate, nil)
 		require.ErrorIs(t, err, os.ErrNotExist)
 		candidate.discard()
 		require.Equal(t, records, journalRecords(t, j))
@@ -201,7 +201,7 @@ func TestSmallJournalReclamation(t *testing.T) {
 		candidate, _, err := j.prepareReclaim(ctx)
 		require.NoError(t, err)
 		cancel()
-		_, err = j.swapReclaimed(ctx, candidate)
+		_, err = j.swapReclaimed(ctx, candidate, nil)
 		require.ErrorIs(t, err, context.Canceled)
 		candidate.discard()
 		result, err := j.ReclaimSmall(ctx)
@@ -250,6 +250,49 @@ func TestSmallJournalReclamation(t *testing.T) {
 		require.Equal(t, ReclaimCompacted, result.Outcome)
 		require.ErrorIs(t, <-opened, bolt.ErrTimeout, "an owner of the replaced file would lose its writes")
 	})
+
+	t.Run("guarded swap reports busy", func(t *testing.T) {
+		j, path := fragmentedJournal(t)
+		candidate, _, err := j.prepareReclaim(t.Context())
+		require.NoError(t, err)
+		records := journalRecords(t, j)
+		result, err := j.swapReclaimed(t.Context(), candidate, func() bool { return false })
+		require.NoError(t, err)
+		require.Equal(t, ReclaimBusy, result.Outcome)
+		candidate.discard()
+		require.Equal(t, records, journalRecords(t, j))
+		requireNoScratch(t, path)
+	})
+}
+
+// A journal that grew past the bound after preflight still rejects the copy
+// from the captured snapshot without creating the sibling file.
+func TestJournalReclamationSnapshotBound(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "delivery.bbolt")
+	j, err := Open(Config{Path: path})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = j.Close() })
+	event := Event{
+		SessionID: "session", IncarnationID: "incarnation", HarnessGeneration: 1,
+		StreamID: "stream", Type: "message",
+	}
+	for range 80 {
+		event.Payload = []byte(`"` + strings.Repeat("x", 60_000) + `"`)
+		_, err = j.Append(t.Context(), event)
+		require.NoError(t, err)
+	}
+	require.NoError(t, j.db.View(func(tx *bolt.Tx) error {
+		require.Greater(t, tx.Size(), maximumReclaimFileBytes)
+		return nil
+	}))
+	candidate := &reclaimCandidate{
+		source: j.db, allocated: fileAllocation(t, path), path: reclaimPath(path),
+	}
+	err = candidate.copySource(t.Context(), time.Second)
+	require.ErrorIs(t, err, errReclaimSnapshotTooLarge)
+	_, statErr := os.Lstat(candidate.path)
+	require.ErrorIs(t, statErr, os.ErrNotExist)
+	candidate.discard()
 }
 
 const reclaimCrashPathEnv = "KANDEV_TEST_RECLAIM_CRASH_PATH"
@@ -263,7 +306,7 @@ func TestJournalReclamationCrash(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, outcome)
 		if os.Getenv(reclaimCrashPathEnv+"_SWAP") != "" {
-			_, err = j.swapReclaimed(t.Context(), candidate)
+			_, err = j.swapReclaimed(t.Context(), candidate, nil)
 			require.NoError(t, err)
 		}
 		process, err := os.FindProcess(os.Getpid())
@@ -311,7 +354,7 @@ func TestJournalReclamationKeepsLiveAndForeignFiles(t *testing.T) {
 		defer candidate.discard()
 		_, err = Open(Config{Path: path, OpenTimeout: 20 * time.Millisecond})
 		require.ErrorIs(t, err, bolt.ErrTimeout)
-		result, err := j.swapReclaimed(t.Context(), candidate)
+		result, err := j.swapReclaimed(t.Context(), candidate, nil)
 		require.NoError(t, err)
 		require.Equal(t, ReclaimCompacted, result.Outcome)
 	})
@@ -327,7 +370,7 @@ func TestJournalReclamationKeepsLiveAndForeignFiles(t *testing.T) {
 		candidate, _, err := next.prepareReclaim(t.Context())
 		require.NoError(t, err)
 		late.discard()
-		result, err := next.swapReclaimed(t.Context(), candidate)
+		result, err := next.swapReclaimed(t.Context(), candidate, nil)
 		require.NoError(t, err)
 		require.Equal(t, ReclaimCompacted, result.Outcome)
 	})

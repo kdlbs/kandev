@@ -435,6 +435,8 @@ type Manager struct {
 	admissionMu              sync.Mutex
 	admissionCount           int
 	agentStreamAdmissions    int
+	reclaiming               bool
+	reclaimDone              chan struct{}
 	admissionDrained         chan struct{}
 	stopping                 bool
 	instanceCleanupHooks     []func() error
@@ -493,23 +495,42 @@ var ErrManagerStopping = errors.New("process manager is stopping")
 var ErrConfigureWhileRunning = errors.New("cannot configure while agent is running")
 
 func (m *Manager) admitStart() (func(), error) {
-	return m.admitOperation(false)
+	return m.admitOperation(context.Background(), false)
 }
 
-func (m *Manager) admitOperation(agentStream bool) (func(), error) {
-	m.admissionMu.Lock()
-	if m.stopping {
+func (m *Manager) admitOperation(ctx context.Context, agentStream bool) (func(), error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	for {
+		m.admissionMu.Lock()
+		if m.stopping {
+			m.admissionMu.Unlock()
+			return nil, ErrManagerStopping
+		}
+		if !agentStream && m.reclaiming {
+			done := m.reclaimDone
+			m.admissionMu.Unlock()
+			select {
+			case <-done:
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		if m.admissionCount == 0 {
+			m.admissionDrained = make(chan struct{})
+		}
+		m.admissionCount++
+		if agentStream {
+			m.agentStreamAdmissions++
+		}
 		m.admissionMu.Unlock()
-		return nil, ErrManagerStopping
+		return m.admissionRelease(agentStream), nil
 	}
-	if m.admissionCount == 0 {
-		m.admissionDrained = make(chan struct{})
-	}
-	m.admissionCount++
-	if agentStream {
-		m.agentStreamAdmissions++
-	}
-	m.admissionMu.Unlock()
+}
+
+func (m *Manager) admissionRelease(agentStream bool) func() {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -523,7 +544,72 @@ func (m *Manager) admitOperation(agentStream bool) (func(), error) {
 			}
 			m.admissionMu.Unlock()
 		})
-	}, nil
+	}
+}
+
+// beginOwnedReclamation atomically admits a journal reclamation only when no
+// foreground operation owns an admission. Foreground admissions wait for the
+// active reclamation through admitOperation.
+func (m *Manager) beginOwnedReclamation(parent context.Context) (context.Context, func(), bool, error) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	m.admissionMu.Lock()
+	if m.stopping {
+		m.admissionMu.Unlock()
+		return nil, nil, false, ErrManagerStopping
+	}
+	if m.reclaiming || m.admissionCount > m.agentStreamAdmissions {
+		m.admissionMu.Unlock()
+		return nil, nil, false, nil
+	}
+	m.reclaiming = true
+	m.reclaimDone = make(chan struct{})
+	done := m.reclaimDone
+	if m.admissionCount == 0 {
+		m.admissionDrained = make(chan struct{})
+	}
+	m.admissionCount++
+	m.admissionMu.Unlock()
+	var once sync.Once
+	releaseAdmission := func() {
+		once.Do(func() {
+			m.admissionMu.Lock()
+			m.admissionCount--
+			m.reclaiming = false
+			close(done)
+			if m.admissionCount == 0 {
+				close(m.admissionDrained)
+			}
+			m.admissionMu.Unlock()
+		})
+	}
+	operationCtx, release := m.ownedOperationContext(parent, releaseAdmission)
+	return operationCtx, release, true, nil
+}
+
+func (m *Manager) foregroundIdleForReclaim() bool {
+	m.admissionMu.Lock()
+	defer m.admissionMu.Unlock()
+	return m.reclaiming && m.admissionCount == m.agentStreamAdmissions+1
+}
+
+func (m *Manager) ownedOperationContext(parent context.Context, releaseAdmission func()) (context.Context, func()) {
+	operationCtx, cancel := context.WithCancel(parent)
+	lifetimeCtx := m.lifetimeCtx
+	if lifetimeCtx == nil {
+		lifetimeCtx = context.Background()
+	}
+	stopLifetimeCancel := context.AfterFunc(lifetimeCtx, cancel)
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			stopLifetimeCancel()
+			cancel()
+			releaseAdmission()
+		})
+	}
+	return operationCtx, release
 }
 
 // CloseAdmission rejects new process owners without waiting for in-flight
@@ -609,24 +695,11 @@ func (m *Manager) BeginAgentStream(parent context.Context) (context.Context, fun
 }
 
 func (m *Manager) beginOwnedOperation(parent context.Context, agentStream bool) (context.Context, func(), error) {
-	releaseAdmission, err := m.admitOperation(agentStream)
+	releaseAdmission, err := m.admitOperation(parent, agentStream)
 	if err != nil {
 		return nil, nil, err
 	}
-	operationCtx, cancel := context.WithCancel(parent)
-	lifetimeCtx := m.lifetimeCtx
-	if lifetimeCtx == nil {
-		lifetimeCtx = context.Background()
-	}
-	stopLifetimeCancel := context.AfterFunc(lifetimeCtx, cancel)
-	var once sync.Once
-	release := func() {
-		once.Do(func() {
-			stopLifetimeCancel()
-			cancel()
-			releaseAdmission()
-		})
-	}
+	operationCtx, release := m.ownedOperationContext(parent, releaseAdmission)
 	return operationCtx, release, nil
 }
 

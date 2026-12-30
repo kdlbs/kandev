@@ -16,6 +16,8 @@ const (
 	minimumReclaimReusableBytes int64 = 512 << 10
 )
 
+var errReclaimSnapshotTooLarge = errors.New("journal snapshot exceeds reclamation size bound")
+
 // ReclaimOutcome is the bounded result of one small-journal reclamation.
 type ReclaimOutcome string
 
@@ -116,10 +118,16 @@ func removeAbandonedReclaim(path string) error {
 // The copy is prepared while normal operations continue. It replaces the
 // journal only when no write committed since the copied transaction.
 func (j *Journal) ReclaimSmall(ctx context.Context) (ReclaimResult, error) {
+	return j.ReclaimSmallGuarded(ctx, nil)
+}
+
+// ReclaimSmallGuarded is ReclaimSmall with a guard that rechecks caller
+// admission just before the prepared copy replaces the journal.
+func (j *Journal) ReclaimSmallGuarded(ctx context.Context, allowSwap func() bool) (ReclaimResult, error) {
 	if j == nil {
 		return ReclaimResult{Outcome: ReclaimFailed}, ErrJournalClosed
 	}
-	result, err := j.reclaimSmall(ctx)
+	result, err := j.reclaimSmall(ctx, allowSwap)
 	if err != nil {
 		result.Outcome = ReclaimFailed
 		if ctx.Err() != nil {
@@ -130,7 +138,7 @@ func (j *Journal) ReclaimSmall(ctx context.Context) (ReclaimResult, error) {
 	return result, err
 }
 
-func (j *Journal) reclaimSmall(ctx context.Context) (ReclaimResult, error) {
+func (j *Journal) reclaimSmall(ctx context.Context, allowSwap func() bool) (ReclaimResult, error) {
 	candidate, outcome, err := j.prepareReclaim(ctx)
 	if candidate != nil {
 		defer candidate.discard()
@@ -138,7 +146,7 @@ func (j *Journal) reclaimSmall(ctx context.Context) (ReclaimResult, error) {
 	if err != nil || outcome != "" {
 		return ReclaimResult{Outcome: outcome}, err
 	}
-	return j.swapReclaimed(ctx, candidate)
+	return j.swapReclaimed(ctx, candidate, allowSwap)
 }
 
 // prepareReclaim returns a verified copy, or the reason why none was made.
@@ -174,6 +182,9 @@ func (j *Journal) prepareReclaim(ctx context.Context) (*reclaimCandidate, Reclai
 		path: reclaimPath(j.config.Path),
 	}
 	if err := candidate.copySource(ctx, j.config.OpenTimeout); err != nil {
+		if errors.Is(err, errReclaimSnapshotTooLarge) {
+			return candidate, ReclaimIneligible, nil
+		}
 		return candidate, "", err
 	}
 	if candidate.candidateSize >= allocated {
@@ -183,19 +194,25 @@ func (j *Journal) prepareReclaim(ctx context.Context) (*reclaimCandidate, Reclai
 }
 
 func (c *reclaimCandidate) copySource(ctx context.Context, openTimeout time.Duration) error {
-	destination, identity, err := openDatabase(c.path, &bolt.Options{
-		Timeout: openTimeout,
-		OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
-			return os.OpenFile(name, flags|os.O_EXCL, mode)
-		},
-	})
-	if err != nil {
-		return fmt.Errorf("open reclaimed journal: %w", err)
-	}
-	c.db, c.identity = destination, identity
-	err = c.source.View(func(source *bolt.Tx) error {
+	return c.source.View(func(source *bolt.Tx) error {
+		if source.Size() > maximumReclaimFileBytes {
+			return errReclaimSnapshotTooLarge
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		destination, identity, err := openDatabase(c.path, &bolt.Options{
+			Timeout: openTimeout,
+			OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
+				return os.OpenFile(name, flags|os.O_EXCL, mode)
+			},
+		})
+		if err != nil {
+			return fmt.Errorf("open reclaimed journal: %w", err)
+		}
+		c.db, c.identity = destination, identity
 		c.sourceTxID = source.ID()
-		return destination.Update(func(target *bolt.Tx) error {
+		if err := destination.Update(func(target *bolt.Tx) error {
 			return source.ForEach(func(name []byte, bucket *bolt.Bucket) error {
 				copied, err := target.CreateBucket(name)
 				if err != nil {
@@ -203,17 +220,16 @@ func (c *reclaimCandidate) copySource(ctx context.Context, openTimeout time.Dura
 				}
 				return copyJournalBucket(ctx, copied, bucket)
 			})
-		})
+		}); err != nil {
+			return fmt.Errorf("copy journal: %w", err)
+		}
+		info, err := os.Lstat(c.path)
+		if err != nil {
+			return err
+		}
+		c.candidateSize, _ = allocatedBytes(info)
+		return nil
 	})
-	if err != nil {
-		return fmt.Errorf("copy journal: %w", err)
-	}
-	info, err := os.Lstat(c.path)
-	if err != nil {
-		return err
-	}
-	c.candidateSize, _ = allocatedBytes(info)
-	return nil
 }
 
 func copyJournalBucket(ctx context.Context, target, source *bolt.Bucket) error {
@@ -239,7 +255,7 @@ func copyJournalBucket(ctx context.Context, target, source *bolt.Bucket) error {
 // swapReclaimed replaces the journal with the candidate. The source stays open
 // and locked until the rename succeeds, and the candidate is already locked, so
 // no other process can own either file in between.
-func (j *Journal) swapReclaimed(ctx context.Context, candidate *reclaimCandidate) (ReclaimResult, error) {
+func (j *Journal) swapReclaimed(ctx context.Context, candidate *reclaimCandidate, allowSwap func() bool) (ReclaimResult, error) {
 	if !j.mu.TryLock() {
 		return ReclaimResult{Outcome: ReclaimBusy}, nil
 	}
@@ -261,6 +277,9 @@ func (j *Journal) swapReclaimed(ctx context.Context, candidate *reclaimCandidate
 	}
 	if !current || db != candidate.source || txID != candidate.sourceTxID {
 		return ReclaimResult{Outcome: ReclaimChanged}, nil
+	}
+	if allowSwap != nil && !allowSwap() {
+		return ReclaimResult{Outcome: ReclaimBusy}, nil
 	}
 	if err := os.Rename(candidate.path, j.config.Path); err != nil {
 		return ReclaimResult{}, fmt.Errorf("replace reclaimed journal: %w", err)

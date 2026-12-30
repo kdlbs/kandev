@@ -111,6 +111,33 @@ func TestDeliveryRetentionWorkerRepeatsProductiveSweep(t *testing.T) {
 	require.Equal(t, 10, repo.calls["retention"], "an idle sweep must end the phase after the payload source had its turn")
 }
 
+// A full protected payload page leaves the discovery vector unchanged, but the
+// payload source has not exhausted the receipt backlog. It counts as one empty
+// source so receipt cleanup continues in the same pass.
+func TestDeliveryRetentionWorkerContinuesReceiptsAfterProtectedPayloadPage(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	stable := models.AgentDeliveryRetentionDiscovery{
+		CompactionValid: true, CompactionAt: at, CompactionStreamID: "protected",
+		CompactionSequence: 2, ReceiptStreamID: "receipts", ReceiptSequence: 1,
+	}
+	removal := models.AgentDeliveryRetentionBatchResult{
+		DiscoveryBefore: stable, DiscoveryAfter: stable, EventRowsRetired: 10,
+	}
+	protectedPage := models.AgentDeliveryRetentionBatchResult{
+		DiscoveryBefore: stable, DiscoveryAfter: stable, Candidates: BackgroundBatchRows,
+	}
+	repo := &scriptedExpiryRepository{results: []models.AgentDeliveryRetentionBatchResult{
+		removal,
+		protectedPage,
+		removal,
+	}}
+	worker, _ := newScriptedExpiryWorker(t, repo)
+	snapshot := worker.runPass(t.Context())
+	require.Equal(t, 20, snapshot.EventRowsRetired,
+		"receipt cleanup must continue after a protected payload page")
+	require.GreaterOrEqual(t, repo.calls["retention"], 4)
+}
+
 // Batches alternate between payloads and receipts. After the payload sweep wraps,
 // its pages hold only protected rows and remove nothing. They must not end the
 // phase before the receipt sweep finishes, and must not keep an idle phase running.

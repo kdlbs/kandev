@@ -103,10 +103,10 @@ Settlement of historical turns. Removal of retained evidence below the checkpoin
         "AC-PLATFORM-DELIVERY-RECLAMATION-001.1"
       ],
       "owner": "01-expiry",
-      "setup": "Seed one stream per protected reason, each with a protected first event and expired removable events after it. Include a recent event, a sequence gap and a payload over the batch byte budget.",
+      "setup": "Seed one stream per protected reason, each with a protected first event and expired removable events after it. Include a recent event, a sequence gap, a payload larger than the batch byte budget, and a separate normal payload that only fits a fresh batch.",
       "action": "Run default cleanup until idle on both engines.",
-      "expected": "Only removable receipts and their generic effects are gone. Protected rows and effects are identical. The checkpoint stops before the gap, the recent event and the unloaded payload.",
-      "check": "TestDeliveryRetentionExpiryPastProtected and TestDeliveryRetentionTaskArchivedBlockKeepsPromptPayload on SQLite and PostgreSQL",
+      "expected": "Only removable receipts and their generic effects are gone. Protected rows and effects are identical. The oversized payload is retained while the checkpoint advances past it. The checkpoint stops before the gap, the recent event and the payload that only waits for batch capacity.",
+      "check": "TestDeliveryRetentionExpiryPastProtected, TestDeliveryRetentionExpiryStopsBeforeTransientPosition, TestDeliveryRetentionExpiryPayloadCapacity and TestDeliveryRetentionTaskArchivedBlockKeepsPromptPayload on SQLite and PostgreSQL",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"

@@ -79,7 +79,6 @@ Production changes, tool-detail cleanup, deleting backups, and committing the ha
     "apps/backend/internal/task/repository/sqlite/agent_delivery_retention_storage_due_test.go",
     "apps/backend/internal/task/repository/sqlite/agent_delivery_retention_storage_selection_test.go",
     "apps/backend/internal/task/repository/sqlite/agent_delivery_retention_storage_test.go",
-    "docs/plans/automatic-delivery-reclamation/storage-analysis.md",
     "docs/agent-observability.md",
     "docs/decisions/2026-12-28-delivery-expiry-past-protected-evidence.md",
     "docs/plans/delivery-receipt-discovery-plan/plan.md",

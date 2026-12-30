@@ -32,20 +32,28 @@ func TestJournalReclamationAfterPublication(t *testing.T) {
 
 	mgr := newConcurrencyTestManager(t, 1)
 	const id = "reclaim"
+	var releaseAdmission func()
 	mgr.afterTrackerStart = func() {
 		mgr.mu.RLock()
-		defer mgr.mu.RUnlock()
-		mgr.provisional[id].procMgr.(*process.Manager).SetJournalReclamationInterval(50 * time.Millisecond)
+		procMgr := mgr.provisional[id].procMgr.(*process.Manager)
+		mgr.mu.RUnlock()
+		procMgr.SetJournalReclamationInterval(50 * time.Millisecond)
+		var err error
+		_, releaseAdmission, err = procMgr.BeginOwnedOperation(t.Context())
+		require.NoError(t, err)
 	}
 	request := &CreateRequest{
 		ID: id, SessionID: "session", WorkspacePath: t.TempDir(), DurableJournalPath: path,
 	}
 	_, err = mgr.CreateInstance(t.Context(), request)
 	require.NoError(t, err)
+	require.NotNil(t, releaseAdmission)
+	defer func() { releaseAdmission() }()
 	published, err := os.Stat(path)
 	require.NoError(t, err)
 	require.True(t, os.SameFile(before, published), "publication must not wait for reclamation")
 
+	releaseAdmission()
 	require.Eventually(t, func() bool {
 		info, err := os.Stat(path)
 		return err == nil && !os.SameFile(before, info) && info.Size() < before.Size()

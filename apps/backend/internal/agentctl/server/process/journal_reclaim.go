@@ -20,7 +20,7 @@ const (
 type journalReclaimer struct {
 	reopened bool
 	interval time.Duration
-	reclaim  func(context.Context, *journal.Journal) (journal.ReclaimResult, error)
+	reclaim  func(context.Context, *journal.Journal, func() bool) (journal.ReclaimResult, error)
 	start    sync.Once
 	wg       sync.WaitGroup
 }
@@ -28,8 +28,8 @@ type journalReclaimer struct {
 func newJournalReclaimer() journalReclaimer {
 	return journalReclaimer{
 		interval: journalReclaimInterval,
-		reclaim: func(ctx context.Context, deliveryJournal *journal.Journal) (journal.ReclaimResult, error) {
-			return deliveryJournal.ReclaimSmall(ctx)
+		reclaim: func(ctx context.Context, deliveryJournal *journal.Journal, allowSwap func() bool) (journal.ReclaimResult, error) {
+			return deliveryJournal.ReclaimSmallGuarded(ctx, allowSwap)
 		},
 	}
 }
@@ -86,16 +86,16 @@ func (m *Manager) attemptJournalReclamation(ctx context.Context, lastTxID *int) 
 	if err != nil {
 		return true
 	}
-	if txID != *lastTxID || m.hasForegroundOperation() {
+	if txID != *lastTxID {
 		*lastTxID = txID
 		return false
 	}
-	operationCtx, release, err := m.BeginOwnedOperation(ctx)
-	if err != nil {
-		return true
+	operationCtx, release, active, err := m.beginOwnedReclamation(ctx)
+	if err != nil || !active {
+		return err != nil
 	}
 	defer release()
-	result, err := m.journalReclaim.reclaim(operationCtx, deliveryJournal)
+	result, err := m.journalReclaim.reclaim(operationCtx, deliveryJournal, m.foregroundIdleForReclaim)
 	if err == nil && result.Retryable() {
 		*lastTxID = -1
 		return false
@@ -107,10 +107,4 @@ func (m *Manager) attemptJournalReclamation(ctx context.Context, lastTxID *int) 
 		m.logger.Info("reclaimed delivery journal space", zap.Int64("bytes", result.ReclaimedBytes))
 	}
 	return true
-}
-
-func (m *Manager) hasForegroundOperation() bool {
-	m.admissionMu.Lock()
-	defer m.admissionMu.Unlock()
-	return m.admissionCount > m.agentStreamAdmissions
 }

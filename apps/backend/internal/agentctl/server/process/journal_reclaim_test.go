@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,9 +32,9 @@ func newReclaimManager(t *testing.T, reopened bool) *Manager {
 }
 
 func TestManagerJournalReclamationGuard(t *testing.T) {
-	type attempt = func(context.Context, *journal.Journal) (journal.ReclaimResult, error)
+	type attempt = func(context.Context, *journal.Journal, func() bool) (journal.ReclaimResult, error)
 	count := func(calls chan struct{}, result journal.ReclaimResult) attempt {
-		return func(context.Context, *journal.Journal) (journal.ReclaimResult, error) {
+		return func(context.Context, *journal.Journal, func() bool) (journal.ReclaimResult, error) {
 			calls <- struct{}{}
 			return result, nil
 		}
@@ -77,6 +78,7 @@ func TestManagerJournalReclamationGuard(t *testing.T) {
 		defer releaseStream()
 		_, release, err := mgr.BeginOwnedOperation(t.Context())
 		require.NoError(t, err)
+		defer release()
 		deliveryJournal, err := mgr.DeliveryJournal()
 		require.NoError(t, err)
 		quiet, err := deliveryJournal.LastTransactionID()
@@ -95,10 +97,51 @@ func TestManagerJournalReclamationGuard(t *testing.T) {
 		require.Len(t, calls, 1)
 	})
 
+	t.Run("foreground admission waits for active reclamation", func(t *testing.T) {
+		mgr := newReclaimManager(t, true)
+		entered := make(chan struct{})
+		proceed := make(chan struct{})
+		var openOnce sync.Once
+		open := func() { openOnce.Do(func() { close(proceed) }) }
+		defer open()
+		swapAllowed := make(chan bool, 1)
+		mgr.journalReclaim.reclaim = func(ctx context.Context, _ *journal.Journal, allowSwap func() bool) (journal.ReclaimResult, error) {
+			swapAllowed <- allowSwap()
+			close(entered)
+			select {
+			case <-proceed:
+				return journal.ReclaimResult{Outcome: journal.ReclaimCompacted}, nil
+			case <-ctx.Done():
+				return journal.ReclaimResult{Outcome: journal.ReclaimCancelled}, ctx.Err()
+			}
+		}
+		deliveryJournal, err := mgr.DeliveryJournal()
+		require.NoError(t, err)
+		quiet, err := deliveryJournal.LastTransactionID()
+		require.NoError(t, err)
+		done := make(chan bool, 1)
+		go func() { done <- mgr.attemptJournalReclamation(t.Context(), &quiet) }()
+		<-entered
+		require.True(t, <-swapAllowed)
+		canceled, cancel := context.WithCancel(t.Context())
+		cancel()
+		_, releaseBlocked, err := mgr.BeginOwnedOperation(canceled)
+		require.ErrorIs(t, err, context.Canceled)
+		require.Nil(t, releaseBlocked)
+		_, releaseStream, err := mgr.BeginAgentStream(t.Context())
+		require.NoError(t, err)
+		releaseStream()
+		open()
+		require.True(t, <-done)
+		_, release, err := mgr.BeginOwnedOperation(t.Context())
+		require.NoError(t, err)
+		release()
+	})
+
 	t.Run("teardown cancels preparation and starts nothing", func(t *testing.T) {
 		mgr := newReclaimManager(t, true)
 		entered := make(chan struct{})
-		mgr.journalReclaim.reclaim = func(ctx context.Context, _ *journal.Journal) (journal.ReclaimResult, error) {
+		mgr.journalReclaim.reclaim = func(ctx context.Context, _ *journal.Journal, _ func() bool) (journal.ReclaimResult, error) {
 			close(entered)
 			<-ctx.Done()
 			return journal.ReclaimResult{Outcome: journal.ReclaimCancelled}, ctx.Err()

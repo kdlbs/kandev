@@ -68,19 +68,45 @@ func (s *Service) recordMissingSignalOutcome(
 ) {
 	effect := workflowEffectFromContext(ctx)
 	if !isBoundAgentDeliveryWorkflowEffect(effect) || effect.SessionID != session.ID ||
-		!s.deliveryTurnClosed(ctx, effect) || s.workflowEntryPromptPendingForStep(ctx, task, step.ID) {
+		!s.deliveryTurnClosedOnStep(ctx, effect, task, step) || s.workflowEntryPromptPendingForStep(ctx, task, step.ID) {
 		return
 	}
 	guarded := workflowEffectFromContext(withWorkflowPolicy(ctx, task, step.UpdatedAt))
 	s.recordDeliveryWorkflowNoOp(ctx, task, guarded, models.DeliveryWorkflowOutcomeNoAutomaticTransition)
 }
 
-func (s *Service) deliveryTurnClosed(ctx context.Context, effect *models.AgentDeliveryEffect) bool {
-	if s.turnService == nil {
+// deliveryTurnClosedOnStep verifies the turn ended on the exact workflow step
+// that it started on. A turn from another step, including an earlier visit to
+// the same step, must stay unsettled.
+func (s *Service) deliveryTurnClosedOnStep(
+	ctx context.Context,
+	effect *models.AgentDeliveryEffect,
+	task *models.Task,
+	step *wfmodels.WorkflowStep,
+) bool {
+	if s.turnService == nil || task == nil || step == nil {
 		return false
 	}
 	turn, err := s.turnService.GetTurn(ctx, effect.TurnID)
-	return err == nil && turn != nil && turn.CompletedAt != nil && turn.TaskSessionID == effect.SessionID
+	if err != nil || turn == nil || turn.CompletedAt == nil ||
+		turn.TaskSessionID != effect.SessionID ||
+		models.StringFromAny(turn.Metadata[models.TurnMetaKeyWorkflowStepIDAtStart]) != step.ID {
+		return false
+	}
+	reader, ok := s.repo.(workflowTaskStepEntryReader)
+	if !ok {
+		return false
+	}
+	workflowID, currentStep, currentEntry, err := reader.GetTaskWorkflowStepEntry(ctx, task.ID)
+	if err != nil || workflowID != task.WorkflowID || currentStep != step.ID {
+		return false
+	}
+	raw, present := turn.Metadata[models.TurnMetaKeyWorkflowStepTransitionIDAtStart]
+	if !present {
+		return currentEntry == 0
+	}
+	turnEntry, valid := models.WorkflowEntryIDFromAny(raw)
+	return valid && currentEntry == turnEntry
 }
 
 // hasPendingStepSignal reports a stored signal for stepID. When matching

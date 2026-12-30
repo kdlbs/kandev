@@ -34,7 +34,7 @@ func (p *discoveryProgress) advance(result models.AgentDeliveryRetentionBatchRes
 	case moved || removed:
 		p.empty = 0
 		return moved
-	case before == after:
+	case before == after && result.Candidates == 0:
 		return false
 	}
 	p.empty++

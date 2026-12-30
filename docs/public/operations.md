@@ -730,7 +730,7 @@ Logical removal makes database space reusable. It does not guarantee a smaller f
 SQLite file shrinkage uses the existing **Vacuum** action or verified offline [CLI compaction](cli.md#database-maintenance).
 PostgreSQL operators use normal vacuum or autovacuum for reusable space. The worker never runs `VACUUM FULL`.
 WAL, dead tuples, indexes, backups, and retained copies need separate capacity planning.
-Agent runtimes also compact a small, mostly empty delivery journal once while idle after they reopen it.
+On platforms that report allocated block counts (excluding Windows), agent runtimes also opportunistically compact a small, mostly empty delivery journal once while idle after they reopen it.
 Backups can still contain payload bytes removed from the live database.
 
 ## Database operation
