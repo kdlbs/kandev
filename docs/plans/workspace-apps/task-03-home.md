@@ -2,7 +2,7 @@
 id: "03-home"
 specification_version: 1
 title: "Quick Chat on empty Home"
-status: in_progress
+status: done
 wave: 3
 depends_on: ["02-kanban"]
 finishes_after: []
@@ -262,7 +262,290 @@ journey passed on both viewport sizes. The coordinator approved the
 desktop and phone layouts.
 
 ```json
-[]
+[
+  {
+    "id": "send",
+    "attempt": 1,
+    "revision": "c9d3a2b03fd9219d101046e980ac2ddc49da3af0",
+    "digest": "ffeba2dfdd0b3b005d7229bf7f9bb39f8352152cdc05797a3477bc519b7471e1",
+    "verdict": "pass",
+    "observed": "Opening a recent conversation during an upload preserved the file. Leaving Home before the start response delivered one opening message and cleared the draft. Rejection restored desktop focus and kept the text and file. Retry after a lost response kept one session and one message.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth.log",
+      "/root/.cache/kdev-control/runs/blank-home/late.log",
+      "/root/.cache/kdev-control/runs/blank-home/late-types.log",
+      "/root/.cache/kdev-control/runs/blank-home/red-before.log",
+      "/root/.cache/kdev-control/runs/blank-home/red-review.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow-focus.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/home-true.json",
+      "/root/.cache/kdev-control/runs/blank-home/follow/home-false.json",
+      "/root/.cache/kdev-control/runs/blank-home/follow/parent-true.json",
+      "/root/.cache/kdev-control/runs/blank-home/follow/parent-false.json",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-ready.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-keyboard.png",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-sending.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-retry.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-session.png",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-ready.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-keyboard.png",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-sending.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-retry.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-session.png",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-recent.png",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-recent.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log": "cc07dca38d911391ea28413d673de6a28c9a3a1e59693fb78bcd7446768f035d",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log": "57f468e20f3fa5fe4e756700b5bb48acc1fb5358c2602bc7b83734ec249c3d0f",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth.log": "77ff270e340c2e590d251c0d63f8228c48af937be945428686c3c8ad736c5b68",
+      "/root/.cache/kdev-control/runs/blank-home/late.log": "032d68b57c9e0eb5a2866f2fc109905134fcc718292942006d78afd1700f6f30",
+      "/root/.cache/kdev-control/runs/blank-home/late-types.log": "0cb3329a11ac7e4301fcdca9d849fe4c63f57fa6f1a87650a215056ac3712b18",
+      "/root/.cache/kdev-control/runs/blank-home/red-before.log": "7cb7b63092c0d9deea5ca92f1dca121cb1176a157bdc6122d79c894a3904359a",
+      "/root/.cache/kdev-control/runs/blank-home/red-review.log": "c009291b1b7f76bd21fcc05caed50ed1194671dfcb48cee745f33bc99a9f3cc8",
+      "/root/.cache/kdev-control/runs/blank-home/follow-focus.log": "8ed8316356cdc5c8a8e974c1198d146279c91572d6e8be34cf59d7992485a5b1",
+      "/root/.cache/kdev-control/runs/blank-home/follow/home-true.json": "c2e04e706a99cd9d6fca495a0fe1f5cc2fde54d8833f64a233e1ed52d1b12606",
+      "/root/.cache/kdev-control/runs/blank-home/follow/home-false.json": "5b0d88189c09ffc83d285f09f4312eacc55ba00e561202e7e840caa1ee66f9ec",
+      "/root/.cache/kdev-control/runs/blank-home/follow/parent-true.json": "ecfab7ba63da588e8ef262b6cae37a2997e523e47cdb5d4502f28ee1d355225b",
+      "/root/.cache/kdev-control/runs/blank-home/follow/parent-false.json": "d8771636dc5df74cded4b685c2f30337c37cb140f9d7c8cdeda9cbd7b5532101",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-ready.png": "e1bb04f1ed06a50900a72b749fcf79e175beaa9dc0adfcf0188852594b8e41c5",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-keyboard.png": "90fbc850a1459c3037053493254f77eb2217ea286fbb4a7d461f6d57e2cf7e81",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-sending.png": "7f0f3e2c9261f9584bc7ead1f9d6c8fa5610ae5fd9e1e74c4c83b278e29ab8dd",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-retry.png": "cb0c69bf32d4682ca4194e01b4dd0e9687484aa1228df88a5372863d6dd514b1",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-session.png": "0cdb587a1b34a125ab29951d335b9815ba3635bef723a71f30d8d77fde2d8b4c",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-ready.png": "386a4f6ffbcb69ca30e991c7c94315107c33b86a195fa302392ec575c899abed",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-keyboard.png": "4ec6aa5049fb2a8ec4da58772b598d194b69f2a169602ee4077226cd510338a6",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-sending.png": "071e038d0e25fb0868aa0c959ed305729e6a810f36b3bcb514ace104044fac85",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-retry.png": "59bb2e981fd2488e812c120ced719a6199858ee26500d801cb5a192083255ab6",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-session.png": "3de4596d69819401d44ef5b050b10fbe28721a2de9a04b2cb1db78e491682085",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-recent.png": "ad8fe81ffcac70defda39b06671ae1a31cbbed018f780ddb5c9d0e4fa1c0cef4",
+      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-recent.png": "1b9d331888ad6b539f07b9f1e9c404a634d6872613bd753380ed278ac72705e4"
+    },
+    "review": {
+      "desktop/composer": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-ready.png",
+        "simplicity": "One input starts the chat directly.",
+        "visual": "The heading aligns with the centre of the unified composer.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/keyboard": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-keyboard.png",
+        "simplicity": "The input is reachable without opening a dialog.",
+        "visual": "Desktop focus is visible. The phone input clears the simulated keyboard.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/pending": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-sending.png",
+        "simplicity": "The pending state blocks further submissions.",
+        "visual": "Dimmed controls retain their positions inside the border.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/retry": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-retry.png",
+        "simplicity": "The retained draft can be retried in place.",
+        "visual": "Recovery controls and message remain legible together.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/session": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-session.png",
+        "simplicity": "The accepted message opens directly in Quick Chat.",
+        "visual": "The opening message is visible in the conversation.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/composer": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-ready.png",
+        "simplicity": "One input starts the chat directly.",
+        "visual": "The heading aligns with the centre of the unified composer.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/keyboard": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-keyboard.png",
+        "simplicity": "The input is reachable without opening a dialog.",
+        "visual": "Desktop focus is visible. The phone input clears the simulated keyboard.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/pending": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-sending.png",
+        "simplicity": "The pending state blocks further submissions.",
+        "visual": "Dimmed controls retain their positions inside the border.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/retry": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-retry.png",
+        "simplicity": "The retained draft can be retried in place.",
+        "visual": "Recovery controls and message remain legible together.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/session": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-session.png",
+        "simplicity": "The accepted message opens directly in Quick Chat.",
+        "visual": "The opening message is visible in the conversation.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/recent": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-recent.png",
+        "simplicity": "Three rows reopen sessions without an extra menu.",
+        "visual": "The long title truncates before the time column.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/recent": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-recent.png",
+        "simplicity": "Three rows reopen sessions without an extra menu.",
+        "visual": "The long title truncates before the time column.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "connect",
+    "attempt": 1,
+    "revision": "c9d3a2b03fd9219d101046e980ac2ddc49da3af0",
+    "digest": "ffeba2dfdd0b3b005d7229bf7f9bb39f8352152cdc05797a3477bc519b7471e1",
+    "verdict": "pass",
+    "observed": "Agent loading, retry, restricted access, setup and return passed on desktop and phone. A viewer with no remaining workspace saw the creation route.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth.log",
+      "/root/.cache/kdev-control/runs/blank-home/late.log",
+      "/root/.cache/kdev-control/runs/blank-home/late-types.log",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-desktop.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-loading.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-error.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-desktop.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-connect.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-ready.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-phone.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-loading.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-error.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-phone.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-connect.png",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-ready.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log": "cc07dca38d911391ea28413d673de6a28c9a3a1e59693fb78bcd7446768f035d",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log": "57f468e20f3fa5fe4e756700b5bb48acc1fb5358c2602bc7b83734ec249c3d0f",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth.log": "77ff270e340c2e590d251c0d63f8228c48af937be945428686c3c8ad736c5b68",
+      "/root/.cache/kdev-control/runs/blank-home/late.log": "032d68b57c9e0eb5a2866f2fc109905134fcc718292942006d78afd1700f6f30",
+      "/root/.cache/kdev-control/runs/blank-home/late-types.log": "0cb3329a11ac7e4301fcdca9d849fe4c63f57fa6f1a87650a215056ac3712b18",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-desktop.png": "498dfab3dbbb255a86919ac88dc511f0c3630ef8936c11e2cfb162e1bd589d9d",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-loading.png": "962b39fc33c4d5cb3e1702cbada3351f6f7b682216477b3b05dd3c1572d6396e",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-error.png": "eec74ab72e731354faf146bb4fbf2aefb212ca5a4096e25bd1b03c1ee4ce08f6",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-desktop.png": "d6726ca8fcc8af851649001427d58490b0185bcbe106e690a21cfd4b6ff69130",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-connect.png": "1baa0901456117c0fbfb2c07d7c0bd187980c449b9587ea5338a3404f18da5e1",
+      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-ready.png": "90fbc850a1459c3037053493254f77eb2217ea286fbb4a7d461f6d57e2cf7e81",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-phone.png": "8e203a576a9ee2c08f74fdf44653141dfb5d6cdcab04b080c531795f8dbb038f",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-loading.png": "2cd3006afa6f2266a125533914352b4679c7fc8f7bae2982fcc964694d930bb9",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-error.png": "40ccfe8ff782adca5e4daece9173ce1260b7b6235b0a0dea5dbee1371db65352",
+      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-phone.png": "f152f07e7ede7fc831b3c0b6e2f4af5ffee0b95f99c815939c524ffbeb33b972",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-connect.png": "970511e795253e99ecabfc48589dca6b7ff9ee3fea937e33991bd44f8dcdac7d",
+      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-ready.png": "ea237d4718875d72a17d8d401c17f560d6c4e8aa769dcc13e0d9c7957e8cb6b3"
+    },
+    "review": {
+      "desktop/no-workspace": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-desktop.png",
+        "simplicity": "One action opens workspace creation.",
+        "visual": "The creation prompt is centred in the available area.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/loading": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-loading.png",
+        "simplicity": "One placeholder reserves the input area.",
+        "visual": "The skeleton follows the size and position of the input.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/error": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-error.png",
+        "simplicity": "A single action retries the agent read.",
+        "visual": "The outline action is visible below the heading.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/restricted": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-desktop.png",
+        "simplicity": "A short explanation replaces the unavailable setup action.",
+        "visual": "The guidance wraps within the content column.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/connect": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-connect.png",
+        "simplicity": "The primary action goes directly to agent setup.",
+        "visual": "The muted description separates heading and action.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/ready": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-ready.png",
+        "simplicity": "Returning from agent setup reveals the composer.",
+        "visual": "The heading and input fit within the available width.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/no-workspace": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-phone.png",
+        "simplicity": "One action opens workspace creation.",
+        "visual": "The creation prompt is centred in the available area.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/loading": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-loading.png",
+        "simplicity": "One placeholder reserves the input area.",
+        "visual": "The skeleton follows the size and position of the input.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/error": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-error.png",
+        "simplicity": "A single action retries the agent read.",
+        "visual": "The outline action is visible below the heading.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/restricted": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-phone.png",
+        "simplicity": "A short explanation replaces the unavailable setup action.",
+        "visual": "The guidance wraps within the content column.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/connect": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-connect.png",
+        "simplicity": "The primary action goes directly to agent setup.",
+        "visual": "The muted description separates heading and action.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      },
+      "phone/ready": {
+        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-ready.png",
+        "simplicity": "Returning from agent setup reveals the composer.",
+        "visual": "The heading and input fit within the available width.",
+        "visual_verdict": "pass",
+        "simplicity_verdict": "pass"
+      }
+    }
+  }
+]
 ```
 
 ## Earlier Home verification
@@ -605,290 +888,6 @@ desktop and phone layouts.
     "sha256": {
       "/root/.cache/kdev-control/runs/blank-home/follow/chromium.log": "6c0aa330318312a4a3abd532cd2a622bd9906231ee900c66287afaccf4ab4ca9"
     }
-  },
-  {
-    "id": "send",
-    "attempt": 3,
-    "revision": "0e6a3396753762c2fe90af5935cfd2e641915f6e",
-    "digest": "84f93bf8dae27a8ac0ed687fe55f7ecc050f3a8bf48335b74766614dcc3ad251",
-    "verdict": "pass",
-    "observed": "Opening a recent conversation during an upload preserved the file. Leaving Home before the start response delivered one opening message and cleared the draft. Rejection restored desktop focus and kept the text and file. Retry after a lost response kept one session and one message.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth.log",
-      "/root/.cache/kdev-control/runs/blank-home/late.log",
-      "/root/.cache/kdev-control/runs/blank-home/late-types.log",
-      "/root/.cache/kdev-control/runs/blank-home/red-before.log",
-      "/root/.cache/kdev-control/runs/blank-home/red-review.log",
-      "/root/.cache/kdev-control/runs/blank-home/follow-focus.log",
-      "/root/.cache/kdev-control/runs/blank-home/follow/home-true.json",
-      "/root/.cache/kdev-control/runs/blank-home/follow/home-false.json",
-      "/root/.cache/kdev-control/runs/blank-home/follow/parent-true.json",
-      "/root/.cache/kdev-control/runs/blank-home/follow/parent-false.json",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-ready.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-keyboard.png",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-sending.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-retry.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-session.png",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-ready.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-keyboard.png",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-sending.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-retry.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-session.png",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-recent.png",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-recent.png"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log": "cc07dca38d911391ea28413d673de6a28c9a3a1e59693fb78bcd7446768f035d",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log": "57f468e20f3fa5fe4e756700b5bb48acc1fb5358c2602bc7b83734ec249c3d0f",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth.log": "77ff270e340c2e590d251c0d63f8228c48af937be945428686c3c8ad736c5b68",
-      "/root/.cache/kdev-control/runs/blank-home/late.log": "032d68b57c9e0eb5a2866f2fc109905134fcc718292942006d78afd1700f6f30",
-      "/root/.cache/kdev-control/runs/blank-home/late-types.log": "0cb3329a11ac7e4301fcdca9d849fe4c63f57fa6f1a87650a215056ac3712b18",
-      "/root/.cache/kdev-control/runs/blank-home/red-before.log": "7cb7b63092c0d9deea5ca92f1dca121cb1176a157bdc6122d79c894a3904359a",
-      "/root/.cache/kdev-control/runs/blank-home/red-review.log": "c009291b1b7f76bd21fcc05caed50ed1194671dfcb48cee745f33bc99a9f3cc8",
-      "/root/.cache/kdev-control/runs/blank-home/follow-focus.log": "8ed8316356cdc5c8a8e974c1198d146279c91572d6e8be34cf59d7992485a5b1",
-      "/root/.cache/kdev-control/runs/blank-home/follow/home-true.json": "c2e04e706a99cd9d6fca495a0fe1f5cc2fde54d8833f64a233e1ed52d1b12606",
-      "/root/.cache/kdev-control/runs/blank-home/follow/home-false.json": "5b0d88189c09ffc83d285f09f4312eacc55ba00e561202e7e840caa1ee66f9ec",
-      "/root/.cache/kdev-control/runs/blank-home/follow/parent-true.json": "ecfab7ba63da588e8ef262b6cae37a2997e523e47cdb5d4502f28ee1d355225b",
-      "/root/.cache/kdev-control/runs/blank-home/follow/parent-false.json": "d8771636dc5df74cded4b685c2f30337c37cb140f9d7c8cdeda9cbd7b5532101",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-ready.png": "e1bb04f1ed06a50900a72b749fcf79e175beaa9dc0adfcf0188852594b8e41c5",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-keyboard.png": "90fbc850a1459c3037053493254f77eb2217ea286fbb4a7d461f6d57e2cf7e81",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-sending.png": "7f0f3e2c9261f9584bc7ead1f9d6c8fa5610ae5fd9e1e74c4c83b278e29ab8dd",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-retry.png": "cb0c69bf32d4682ca4194e01b4dd0e9687484aa1228df88a5372863d6dd514b1",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-session.png": "0cdb587a1b34a125ab29951d335b9815ba3635bef723a71f30d8d77fde2d8b4c",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-ready.png": "386a4f6ffbcb69ca30e991c7c94315107c33b86a195fa302392ec575c899abed",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-keyboard.png": "4ec6aa5049fb2a8ec4da58772b598d194b69f2a169602ee4077226cd510338a6",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-sending.png": "071e038d0e25fb0868aa0c959ed305729e6a810f36b3bcb514ace104044fac85",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-retry.png": "59bb2e981fd2488e812c120ced719a6199858ee26500d801cb5a192083255ab6",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-session.png": "3de4596d69819401d44ef5b050b10fbe28721a2de9a04b2cb1db78e491682085",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-recent.png": "ad8fe81ffcac70defda39b06671ae1a31cbbed018f780ddb5c9d0e4fa1c0cef4",
-      "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-recent.png": "1b9d331888ad6b539f07b9f1e9c404a634d6872613bd753380ed278ac72705e4"
-    },
-    "review": {
-      "desktop/composer": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-ready.png",
-        "simplicity": "One input starts the chat directly.",
-        "visual": "The heading aligns with the centre of the unified composer.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "desktop/keyboard": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-keyboard.png",
-        "simplicity": "The input is reachable without opening a dialog.",
-        "visual": "Desktop focus is visible. The phone input clears the simulated keyboard.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "desktop/pending": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-sending.png",
-        "simplicity": "The pending state blocks further submissions.",
-        "visual": "Dimmed controls retain their positions inside the border.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "desktop/retry": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-retry.png",
-        "simplicity": "The retained draft can be retried in place.",
-        "visual": "Recovery controls and message remain legible together.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "desktop/session": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-1b1f5-h-the-same-chat-and-message-chromium/home-session.png",
-        "simplicity": "The accepted message opens directly in Quick Chat.",
-        "visual": "The opening message is visible in the conversation.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/composer": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-ready.png",
-        "simplicity": "One input starts the chat directly.",
-        "visual": "The heading aligns with the centre of the unified composer.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/keyboard": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-keyboard.png",
-        "simplicity": "The input is reachable without opening a dialog.",
-        "visual": "Desktop focus is visible. The phone input clears the simulated keyboard.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/pending": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-sending.png",
-        "simplicity": "The pending state blocks further submissions.",
-        "visual": "Dimmed controls retain their positions inside the border.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/retry": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-retry.png",
-        "simplicity": "The retained draft can be retried in place.",
-        "visual": "Recovery controls and message remain legible together.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/session": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--89b99-h-the-same-chat-and-message-mobile-chrome/home-session.png",
-        "simplicity": "The accepted message opens directly in Quick Chat.",
-        "visual": "The opening message is visible in the conversation.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "desktop/recent": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/1440-light-recent.png",
-        "simplicity": "Three rows reopen sessions without an extra menu.",
-        "visual": "The long title truncates before the time column.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/recent": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/candidate-captures/390-light-recent.png",
-        "simplicity": "Three rows reopen sessions without an extra menu.",
-        "visual": "The long title truncates before the time column.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      }
-    },
-    "resolution": "Rechecked the workspace journeys after fixing Home navigation during Quick Chat creation."
-  },
-  {
-    "id": "connect",
-    "attempt": 2,
-    "revision": "0e6a3396753762c2fe90af5935cfd2e641915f6e",
-    "digest": "84f93bf8dae27a8ac0ed687fe55f7ecc050f3a8bf48335b74766614dcc3ad251",
-    "verdict": "pass",
-    "observed": "Agent loading, retry, restricted access, setup and return passed on desktop and phone. A viewer with no remaining workspace saw the creation route.",
-    "evidence": [
-      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth.log",
-      "/root/.cache/kdev-control/runs/blank-home/late.log",
-      "/root/.cache/kdev-control/runs/blank-home/late-types.log",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-desktop.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-loading.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-error.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-desktop.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-connect.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-ready.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-phone.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-loading.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-error.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-phone.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-connect.png",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-ready.png"
-    ],
-    "sha256": {
-      "/root/.cache/kdev-control/runs/blank-home/integrated-review.log": "49fa4cfba091560139055fba026e953572f4826c67dfa50dcbbed70c2b9c9f96",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry.log": "cc07dca38d911391ea28413d673de6a28c9a3a1e59693fb78bcd7446768f035d",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry.log": "57f468e20f3fa5fe4e756700b5bb48acc1fb5358c2602bc7b83734ec249c3d0f",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth.log": "77ff270e340c2e590d251c0d63f8228c48af937be945428686c3c8ad736c5b68",
-      "/root/.cache/kdev-control/runs/blank-home/late.log": "032d68b57c9e0eb5a2866f2fc109905134fcc718292942006d78afd1700f6f30",
-      "/root/.cache/kdev-control/runs/blank-home/late-types.log": "0cb3329a11ac7e4301fcdca9d849fe4c63f57fa6f1a87650a215056ac3712b18",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-desktop.png": "498dfab3dbbb255a86919ac88dc511f0c3630ef8936c11e2cfb162e1bd589d9d",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-loading.png": "962b39fc33c4d5cb3e1702cbada3351f6f7b682216477b3b05dd3c1572d6396e",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-error.png": "eec74ab72e731354faf146bb4fbf2aefb212ca5a4096e25bd1b03c1ee4ce08f6",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-desktop.png": "d6726ca8fcc8af851649001427d58490b0185bcbe106e690a21cfd4b6ff69130",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-connect.png": "1baa0901456117c0fbfb2c07d7c0bd187980c449b9587ea5338a3404f18da5e1",
-      "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-ready.png": "90fbc850a1459c3037053493254f77eb2217ea286fbb4a7d461f6d57e2cf7e81",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-phone.png": "8e203a576a9ee2c08f74fdf44653141dfb5d6cdcab04b080c531795f8dbb038f",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-loading.png": "2cd3006afa6f2266a125533914352b4679c7fc8f7bae2982fcc964694d930bb9",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-error.png": "40ccfe8ff782adca5e4daece9173ce1260b7b6235b0a0dea5dbee1371db65352",
-      "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-phone.png": "f152f07e7ede7fc831b3c0b6e2f4af5ffee0b95f99c815939c524ffbeb33b972",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-connect.png": "970511e795253e99ecabfc48589dca6b7ff9ee3fea937e33991bd44f8dcdac7d",
-      "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-ready.png": "ea237d4718875d72a17d8d401c17f560d6c4e8aa769dcc13e0d9c7957e8cb6b3"
-    },
-    "review": {
-      "desktop/no-workspace": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-desktop.png",
-        "simplicity": "One action opens workspace creation.",
-        "visual": "The creation prompt is centred in the available area.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "desktop/loading": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-loading.png",
-        "simplicity": "One placeholder reserves the input area.",
-        "visual": "The skeleton follows the size and position of the input.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "desktop/error": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-error.png",
-        "simplicity": "A single action retries the agent read.",
-        "visual": "The outline action is visible below the heading.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "desktop/restricted": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-desktop.png",
-        "simplicity": "A short explanation replaces the unavailable setup action.",
-        "visual": "The guidance wraps within the content column.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "desktop/connect": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-connect.png",
-        "simplicity": "The primary action goes directly to agent setup.",
-        "visual": "The muted description separates heading and action.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "desktop/ready": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/chromium-retry/settings-workspace-apps-ho-18379-e-and-refreshes-after-setup-chromium/home-ready.png",
-        "simplicity": "Returning from agent setup reveals the composer.",
-        "visual": "The heading and input fit within the available width.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/no-workspace": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/no-workspace-phone.png",
-        "simplicity": "One action opens workspace creation.",
-        "visual": "The creation prompt is centred in the available area.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/loading": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-loading.png",
-        "simplicity": "One placeholder reserves the input area.",
-        "visual": "The skeleton follows the size and position of the input.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/error": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-error.png",
-        "simplicity": "A single action retries the agent read.",
-        "visual": "The outline action is visible below the heading.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/restricted": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/auth/auth-workspace-apps-kanban-c48d4--phone-and-cannot-save-apps-auth/viewer-restricted-phone.png",
-        "simplicity": "A short explanation replaces the unavailable setup action.",
-        "visual": "The guidance wraps within the content column.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/connect": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-connect.png",
-        "simplicity": "The primary action goes directly to agent setup.",
-        "visual": "The muted description separates heading and action.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      },
-      "phone/ready": {
-        "capture": "/root/.cache/kdev-control/runs/blank-home/follow/mobile-chrome-retry/settings-mobile-workspace--78d9b-e-and-refreshes-after-setup-mobile-chrome/home-ready.png",
-        "simplicity": "Returning from agent setup reveals the composer.",
-        "visual": "The heading and input fit within the available width.",
-        "visual_verdict": "pass",
-        "simplicity_verdict": "pass"
-      }
-    },
-    "resolution": "Rechecked the workspace journeys after fixing Home navigation during Quick Chat creation."
   }
 ]
 ```
