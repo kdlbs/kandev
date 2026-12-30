@@ -179,9 +179,6 @@ it("requires a fresh scope inventory and snapshot after a reconnect gap", () => 
 it("requires the priority field before locally evaluating Priority sort", () => {
   const store = fixture();
   const view = { ...DEFAULT_VIEW, sort: { key: "priority", direction: "desc" } as const };
-  store.setState((state) => {
-    delete state.taskOverview.byId.task.priority;
-  });
   expect(coveredTaskOverviews(store.getState(), "workspace", view)).toBeNull();
 
   store.setState((state) => {
