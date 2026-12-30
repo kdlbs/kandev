@@ -40,7 +40,7 @@ func (w *Worker) recordBatchFailure(ctx context.Context, phase, reason string, e
 		w.opts.Logger.Warn("agent_delivery.retention.batch_failed",
 			zap.String("phase", phase), zap.String("reason", reason),
 			zap.Int("candidate_rows", previous), zap.Int("next_candidate_rows", w.batchRowLimit(phase)),
-			zap.Error(err))
+			zap.String("source", failureSource(err)), zap.Error(loggableBatchError(err)))
 	}
 }
 

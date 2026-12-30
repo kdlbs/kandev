@@ -84,6 +84,7 @@ Reuse the existing workflow effect key/type and `Outcome` field; fill its existi
 No-workflow/quick-chat sessions and scheduler-owned Office terminals certify `not_required`; workflow-routed Office turns still require their actual workflow decision.
 Successful evaluation with no actions or only RequiresApproval-skipped actions records `no_automatic_transition`; it does not grant approval or consume a later human action.
 Clarification, missing completion signals, queued-input drainage, pending moves and read/engine failures remain deferred, never no-op.
+On adoption, [automatic reclamation](automatic-delivery-reclamation.md) records a missing completion signal as `no_automatic_transition`.
 The writer rechecks exact turn/generation and workflow-policy revision under existing admission plus shared delivery locks; losing that comparison leaves evidence protected.
 Persist the receipt with its guarded decision; receipt failure blocks full settlement. Recovery reuses the original bound decision, never evaluates against a successor step.
 Retention never creates workflow receipts.

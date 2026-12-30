@@ -125,6 +125,10 @@ The [stream storage design](../system-design/delivery-stream-storage.md) and
 [combined repair plan](../../../plans/delivery-stream-storage/plan.md) address
 known control notifications that pin otherwise expired replay receipts.
 
+On adoption, [automatic reclamation](automatic-delivery-reclamation.md) replaces
+the rule in AC-PLATFORM-DELIVERY-RETENTION-005.7 that a protected event stops
+removal of later events.
+
 ## Out of scope
 
 - Canonical conversation expiry, canonical tool-payload removal policy or changes to native harness state. Redundant projected tool-update inbox payloads remain in scope.

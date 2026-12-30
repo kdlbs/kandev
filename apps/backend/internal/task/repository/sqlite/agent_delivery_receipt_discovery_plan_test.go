@@ -7,11 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type receiptDiscoveryKey struct {
-	streamID string
-	sequence int64
-}
-
 // @covers AC-PLATFORM-DELIVERY-RETENTION-005.1
 // @covers AC-PLATFORM-DELIVERY-RETENTION-005.5
 func TestReceiptDiscoveryStopsAtLimitWithStatistics(t *testing.T) {
@@ -21,53 +16,46 @@ func TestReceiptDiscoveryStopsAtLimitWithStatistics(t *testing.T) {
 	_, err := repo.db.Exec("ANALYZE")
 	require.NoError(t, err)
 
+	query, args := agentDeliveryReceiptFrontierQuery("stream-0002", agentDeliveryReceiptVisitPage, ageCutoff, agentDeliveryRetentionCompactEventLimit)
+	plan := retentionSQLiteExplain(t, repo, query, args)
+	require.Contains(t, plan, "(stream_id>?)", "discovery must seek past earlier checkpoints")
+	require.Contains(t, plan, "(stream_id=? AND sequence=?)", "discovery must read one receipt per checkpoint")
+	require.NotContains(t, plan, "USE TEMP B-TREE")
+	query, args = agentDeliveryReceiptRangeQuery(agentDeliveryReceiptFrontier{
+		StreamID: "stream-0003", ProjectedSequence: 20, RetiredSequence: 2,
+	}, 200)
+	plan = retentionSQLiteExplain(t, repo, query, args)
+	require.Contains(t, plan, "(stream_id=? AND sequence>? AND sequence<?)")
+	require.NotContains(t, plan, "USE TEMP B-TREE")
+
 	const limit = 97
-	driver := repo.db.DriverName()
-	for _, start := range []receiptDiscoveryKey{{}, {streamID: "stream-0002", sequence: 5}} {
-		query, args := agentDeliveryReceiptCandidateQuery(
-			driver, start.streamID, start.sequence, limit, ageCutoff, agentDeliveryRetentionCompactEventLimit,
-		)
-		plan := retentionSQLiteExplain(t, repo, query, args)
-		require.Contains(t, plan, "idx_agent_delivery_inbox_retention_receipts")
-		require.NotContains(t, plan, "USE TEMP B-TREE", "discovery from %+v must not sort", start)
-		if start.streamID != "" {
-			require.Contains(t, plan, "(stream_id>?)", "discovery must seek past earlier cursors")
-		}
-	}
-
-	var last receiptDiscoveryKey
-	total := 0
-	for {
-		page := readReceiptDiscoveryPage(t, repo, driver, last, limit, ageCutoff)
-		// The portable PostgreSQL form also runs on SQLite, so it serves as the reference.
-		require.Equal(t, readReceiptDiscoveryPage(t, repo, "pgx", last, limit, ageCutoff), page)
-		if len(page) == 0 {
-			break
-		}
-		total += len(page)
-		last = page[len(page)-1]
-	}
-	// 300 streams with 15 expired receipts, minus 2 already retired in 100 streams.
-	require.Equal(t, 4300, total)
-}
-
-func readReceiptDiscoveryPage(
-	t *testing.T, repo *Repository, driver string, last receiptDiscoveryKey, limit int, ageCutoff time.Time,
-) []receiptDiscoveryKey {
-	t.Helper()
-	query, args := agentDeliveryReceiptCandidateQuery(
-		driver, last.streamID, last.sequence, limit, ageCutoff, agentDeliveryRetentionCompactEventLimit,
-	)
 	tx, err := repo.db.BeginTxx(t.Context(), nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
-	candidates, err := repo.scanAgentDeliveryDiscoveryCandidates(t.Context(), tx, query, args)
-	require.NoError(t, err)
-	keys := make([]receiptDiscoveryKey, 0, len(candidates))
-	for _, candidate := range candidates {
-		keys = append(keys, receiptDiscoveryKey{candidate.event.StreamID, candidate.event.Sequence})
+	next := make(map[string]int64)
+	var progress agentDeliveryRetentionProgress
+	for {
+		page, visit, err := repo.selectAgentDeliveryReceiptCandidates(
+			t.Context(), tx, progress, limit, ageCutoff, agentDeliveryRetentionCompactEventLimit,
+		)
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(page), limit)
+		for _, candidate := range page {
+			require.Greater(t, candidate.event.StreamID, progress.lastStreamID)
+			if next[candidate.event.StreamID] == 0 {
+				next[candidate.event.StreamID] = candidate.event.Sequence
+				require.LessOrEqual(t, candidate.event.Sequence, int64(3), "a run must start after the checkpoint")
+			}
+			require.Equal(t, next[candidate.event.StreamID], candidate.event.Sequence)
+			require.LessOrEqual(t, candidate.event.Sequence, int64(15), "a recent receipt must stay")
+			next[candidate.event.StreamID]++
+		}
+		if visit.streamID == "" {
+			break
+		}
+		progress.lastStreamID = visit.streamID
 	}
-	return keys
+	require.Len(t, next, 300, "one sweep must reach every stream")
 }
 
 // seedReceiptDiscoveryRows creates 300 streams of 20 compacted receipts. The

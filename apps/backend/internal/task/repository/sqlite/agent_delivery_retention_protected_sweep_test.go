@@ -111,6 +111,7 @@ func TestDeliveryRetentionDiscoveryVectorCommit(t *testing.T) {
 			})
 			reopened.clockNow = repo.clockNow
 			before = result.DiscoveryAfter
+			setRetentionEventSweepPhase(t, repo, agentDeliveryRetentionPhaseCompaction)
 			result, err = reopened.RunAgentDeliveryRetentionBatch(t.Context(), models.AgentDeliveryRetentionBatchOptions{MaxCandidates: 1})
 			if err != nil || result.DiscoveryBefore != before || result.DiscoveryAfter != readDiscoveryVector(t, reopened) || !result.DiscoveryAfter.CompactionValid || result.DiscoveryAfter.CompactionSequence != 1 {
 				t.Fatalf("reopen lost progress: %+v %v", result, err)
@@ -193,6 +194,13 @@ func seedProtectedSweepPrompt(t *testing.T, repo *Repository, event *models.Agen
 	}
 	// Legacy settlement time alone cannot authorize pruning without terminal proofs.
 	if _, err := repo.db.Exec(repo.db.Rebind(`UPDATE agent_delivery_submissions SET fully_settled_at = ?`), repo.nowUTC().Add(-26*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func setRetentionEventSweepPhase(t *testing.T, repo *Repository, phase string) {
+	t.Helper()
+	if _, err := repo.db.Exec(repo.db.Rebind(`UPDATE agent_delivery_retention_state SET event_sweep_phase = ? WHERE id = 1`), phase); err != nil {
 		t.Fatal(err)
 	}
 }

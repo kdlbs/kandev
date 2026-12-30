@@ -26,8 +26,8 @@ func TestDeliveryRetentionStorageDiscoverySelection(t *testing.T) {
 				t.Fatal(err)
 			}
 			result, err := repo.RunAgentDeliveryRetentionBatch(context.Background(), models.AgentDeliveryRetentionBatchOptions{MaxPayloadBytes: 2048})
-			if err != nil || result.Candidates != 200 || result.EventPayloadsPruned != 2 || result.PayloadBytesRead != 2048 || result.EventRowsRetired != 0 {
-				t.Fatalf("locked authority must retain pending prefix and enforce actual byte budget: %+v %v", result, err)
+			if err != nil || result.Candidates != 200 || result.EventPayloadsPruned != 2 || result.PayloadBytesRead != 2048 || result.EventRowsRetired != 2 || result.EventRowsRetained.Effect != 1 {
+				t.Fatalf("locked authority must retain the pending event and enforce actual byte budget: %+v %v", result, err)
 			}
 			assertRetentionRowCount(t, repo, "agent_delivery_inbox", "stream_id=? AND sequence=1 AND payload_pruned_at IS NULL", events[0].StreamID, 1)
 		})
