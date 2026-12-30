@@ -1824,7 +1824,7 @@
   "resourceIndicatorIcons": "图标",
   "resourceIndicatorNone": "无",
   "resourceOpenDetails": "悬停时打开详情",
-  "resourceOpenDetailsNote": "单击始终有效。",
+  "resourceOpenDetailsNote": "适用于会话详情和机器读数。关闭时，两者均通过单击或键盘打开。开启时，悬停显示详情，单击机器读数会打开任务管理器。",
   "resourceCollectAllSessions": "测量所有运行中的会话",
   "resourceCollectAllSessionsNote": "关闭后仅测量您正在查看的任务。这是您的个人设置。",
   "shortcutTaskManager": "任务管理器",

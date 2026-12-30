@@ -1824,7 +1824,7 @@
   "resourceIndicatorIcons": "Icons",
   "resourceIndicatorNone": "Nothing",
   "resourceOpenDetails": "Open details on hover",
-  "resourceOpenDetailsNote": "Click always works.",
+  "resourceOpenDetailsNote": "Applies to session details and machine readings. Off, both open on click or keyboard. On, hover shows details and clicking machine readings opens Task Manager.",
   "resourceCollectAllSessions": "Measure all running sessions",
   "resourceCollectAllSessionsNote": "Off: only the task you are looking at. Your setting.",
   "shortcutTaskManager": "Task Manager",

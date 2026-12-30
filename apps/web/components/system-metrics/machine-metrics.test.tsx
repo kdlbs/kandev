@@ -109,6 +109,20 @@ describe("MachineMetrics popover", () => {
 
 describe("MachineMetrics activation", () => {
   // @covers AC-PLATFORM-RESOURCES-003.6
+  it("keeps hover closed in click mode and opens details on click or keyboard", () => {
+    vi.useFakeTimers();
+    const onOpenManager = renderMachine();
+    const trigger = screen.getByTestId(TRIGGER);
+    fireEvent.pointerEnter(trigger);
+    act(() => void vi.advanceTimersByTime(300));
+    expect(screen.queryByTestId(POPOVER)).toBeNull();
+    expect(onOpenManager).not.toHaveBeenCalled();
+    fireEvent.click(trigger, { detail: 0 });
+    expect(screen.getByTestId(POPOVER)).toBeTruthy();
+    expect(onOpenManager).not.toHaveBeenCalled();
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-003.6
   it("opens the Task Manager on click and closes hover details in hover mode", () => {
     vi.useFakeTimers();
     const onOpenManager = renderMachine(false, { sessionDetailsTrigger: "hover" });

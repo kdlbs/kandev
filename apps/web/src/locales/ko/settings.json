@@ -1824,7 +1824,7 @@
   "resourceIndicatorIcons": "아이콘",
   "resourceIndicatorNone": "없음",
   "resourceOpenDetails": "마우스를 올리면 세부 정보 열기",
-  "resourceOpenDetailsNote": "클릭은 항상 작동합니다.",
+  "resourceOpenDetailsNote": "세션 세부 정보와 머신 측정값에 적용됩니다. 끄면 둘 다 클릭 또는 키보드로 열립니다. 켜면 마우스를 올리면 세부 정보가 표시되고 머신 측정값을 클릭하면 작업 관리자가 열립니다.",
   "resourceCollectAllSessions": "실행 중인 모든 세션 측정",
   "resourceCollectAllSessionsNote": "끄면 보고 있는 작업만 측정합니다. 개인 설정입니다.",
   "shortcutTaskManager": "작업 관리자",

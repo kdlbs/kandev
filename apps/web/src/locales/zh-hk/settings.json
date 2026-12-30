@@ -1824,7 +1824,7 @@
   "resourceIndicatorIcons": "圖標",
   "resourceIndicatorNone": "無",
   "resourceOpenDetails": "懸停時開啟詳情",
-  "resourceOpenDetailsNote": "點擊始終有效。",
+  "resourceOpenDetailsNote": "適用於工作階段詳情和機器讀數。關閉時，兩者均透過點擊或鍵盤開啟。開啟時，懸停會顯示詳情，點擊機器讀數會開啟任務管理器。",
   "resourceCollectAllSessions": "測量所有執行中的工作階段",
   "resourceCollectAllSessionsNote": "關閉後僅測量您正在查看的任務。這是您的個人設定。",
   "shortcutTaskManager": "任務管理員",

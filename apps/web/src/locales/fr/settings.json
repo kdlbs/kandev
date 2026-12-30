@@ -1846,7 +1846,7 @@
   "resourceIndicatorIcons": "Icônes",
   "resourceIndicatorNone": "Aucun",
   "resourceOpenDetails": "Ouvrir les détails au survol",
-  "resourceOpenDetailsNote": "Le clic fonctionne toujours.",
+  "resourceOpenDetailsNote": "S’applique aux détails de session et aux relevés de la machine. Désactivé, les deux s’ouvrent au clic ou au clavier. Activé, le survol affiche les détails et un clic sur les relevés de la machine ouvre le Gestionnaire des tâches.",
   "resourceCollectAllSessions": "Mesurer toutes les sessions en cours",
   "resourceCollectAllSessionsNote": "Désactivé : seule la tâche que vous consultez est mesurée. Votre réglage.",
   "shortcutTaskManager": "Gestionnaire des tâches",

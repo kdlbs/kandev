@@ -1824,7 +1824,7 @@
   "resourceIndicatorIcons": "アイコン",
   "resourceIndicatorNone": "なし",
   "resourceOpenDetails": "ホバーで詳細を開く",
-  "resourceOpenDetailsNote": "クリックでも常に開けます。",
+  "resourceOpenDetailsNote": "セッションの詳細とマシンの計測値に適用されます。オフの場合、どちらもクリックまたはキーボードで開きます。オンの場合、ホバーで詳細を表示し、マシンの計測値をクリックするとタスクマネージャーが開きます。",
   "resourceCollectAllSessions": "実行中のすべてのセッションを計測",
   "resourceCollectAllSessionsNote": "オフの場合、表示中のタスクのみを計測します。個人設定です。",
   "shortcutTaskManager": "タスクマネージャー",

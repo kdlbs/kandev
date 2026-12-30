@@ -1824,7 +1824,7 @@
   "resourceIndicatorIcons": "Ícones",
   "resourceIndicatorNone": "Nada",
   "resourceOpenDetails": "Abrir detalhes ao passar o rato",
-  "resourceOpenDetailsNote": "O clique funciona sempre.",
+  "resourceOpenDetailsNote": "Aplica-se aos detalhes da sessão e às leituras da máquina. Desativado, ambos abrem com clique ou teclado. Ativado, passar o rato mostra os detalhes e clicar nas leituras da máquina abre o Gestor de tarefas.",
   "resourceCollectAllSessions": "Medir todas as sessões em execução",
   "resourceCollectAllSessionsNote": "Desativado: mede apenas a tarefa que está a ver. A sua definição.",
   "shortcutTaskManager": "Gestor de tarefas",

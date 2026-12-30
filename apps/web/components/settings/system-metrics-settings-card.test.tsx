@@ -226,7 +226,11 @@ describe("SystemMetricsSettingsCard", () => {
 
     const hover = screen.getByRole("switch", { name: "Open details on hover" });
     expect(hover.getAttribute(DATA_STATE)).toBe("unchecked");
-    expect(screen.getByText("Click always works.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Applies to session details and machine readings. Off, both open on click or keyboard. On, hover shows details and clicking machine readings opens Task Manager.",
+      ),
+    ).toBeTruthy();
     fireEvent.click(hover);
     expect(onSessionDetailsTriggerChange).toHaveBeenCalledWith("hover");
 

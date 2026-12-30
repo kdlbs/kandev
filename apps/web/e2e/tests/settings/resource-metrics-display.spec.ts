@@ -1,4 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
+import { dwell } from "../../helpers/causal-waits";
 import { assertNoDocumentHorizontalOverflow, requireBox } from "../../helpers/layout-assertions";
 import {
   captureAppStatusBarSettings,
@@ -101,6 +102,42 @@ test.describe("Resource metrics display", () => {
         { timeout: 15_000, intervals: [500] },
       )
       .toBe(true);
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-003.6
+  test("keeps machine details closed on hover when hover is off and opens them on click or keyboard", async ({
+    testPage,
+    apiClient,
+  }) => {
+    const update = await apiClient.rawRequest("PATCH", "/api/v1/user/settings", {
+      system_metrics_display: {
+        show_in_topbar: true,
+        simplified: false,
+        session_details_trigger: "click",
+      },
+    });
+    expect(update.ok).toBe(true);
+    await testPage.goto("/");
+    const metrics = testPage.getByTestId("app-status-metrics");
+    await expect(metrics).toBeVisible();
+    const popover = testPage.getByTestId("machine-metrics-popover");
+    await metrics.hover();
+    await dwell(
+      testPage,
+      300,
+      "product-timer",
+      "the machine hover delay is 150 ms; verify hover stays closed in click mode",
+    );
+    await expect(popover).toHaveCount(0);
+
+    await metrics.click();
+    await expect(popover).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(popover).toHaveCount(0);
+
+    await metrics.focus();
+    await testPage.keyboard.press("Enter");
+    await expect(popover).toBeVisible();
   });
 
   test("keeps detailed desktop metrics in a compact inline status bar", async ({

@@ -277,8 +277,12 @@ export function MachineMetricsView(props: MachineMetricsViewProps) {
   const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const hover = useHoverPopover({ openDelayMs: OPEN_DELAY_MS, closeDelayMs: CLOSE_DELAY_MS });
   const hoverEnabled = display.sessionDetailsTrigger === "hover";
+  const hover = useHoverPopover({
+    openDelayMs: OPEN_DELAY_MS,
+    closeDelayMs: CLOSE_DELAY_MS,
+    disabled: !hoverEnabled,
+  });
   useEffect(() => {
     props.onViewingChange?.(hover.open || focused);
   }, [props.onViewingChange, hover.open, focused]);
