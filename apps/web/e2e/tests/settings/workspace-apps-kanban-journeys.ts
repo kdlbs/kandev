@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from "@playwright/test";
+import type { Page, Route, TestInfo } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
@@ -62,6 +62,33 @@ async function capture(page: Page, info: TestInfo, file: string) {
   await page.screenshot({ path: info.outputPath(file), animations: "disabled", scale: "css" });
 }
 
+type ListingBootPayload = {
+  initialState: {
+    workspaces?: unknown;
+    workflows?: { creationSteps?: unknown };
+    kanban?: unknown;
+    kanbanMulti?: unknown;
+  };
+  routeData?: { tasksPage?: unknown };
+};
+
+async function rewriteBootPayload(route: Route, modify: (payload: ListingBootPayload) => void) {
+  const response = await route.fetch();
+  const html = await response.text();
+  const assignment = "window.__KANDEV_BOOT_PAYLOAD__=";
+  const start = html.indexOf(assignment);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const jsonStart = start + assignment.length;
+  const end = html.indexOf(";</script>", jsonStart);
+  expect(end).toBeGreaterThan(jsonStart);
+  const payload = JSON.parse(html.slice(jsonStart, end)) as ListingBootPayload;
+  modify(payload);
+  await route.fulfill({
+    response,
+    body: `${html.slice(0, jsonStart)}${serializeInlineScriptJSON(payload)}${html.slice(end)}`,
+  });
+}
+
 async function captureLayout(
   page: Page,
   info: TestInfo,
@@ -78,13 +105,50 @@ async function captureLayout(
 ) {
   await page.setViewportSize(size);
   await page.evaluate((value) => localStorage.setItem("theme", value), theme);
+  await setKanban(page, id, true);
   await page.goto(settingsPath(id));
-  await expect(page.getByTestId(SWITCH)).not.toBeChecked();
-  await page.getByTestId("workspace-apps-settings").scrollIntoViewIfNeeded();
+  const toggle = page.getByTestId(SWITCH);
+  await expect(toggle).toBeChecked();
+  await page
+    .getByTestId("workspace-apps-settings")
+    .evaluate((element) => element.scrollIntoView({ block: "center" }));
   const suffix = `${size.width}x${size.height}-${theme}`;
   await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
   await expectNoOverflow(page);
-  await capture(page, info, `settings-${suffix}.png`);
+  await capture(page, info, `settings-on-${suffix}.png`);
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  const url = new RegExp(`/api/v1/workspaces/${id}$`);
+  const before = await readWorkspace(page, id);
+  const concurrentUpdate = await page.request.patch(workspaceApi(id), {
+    data: { name: `Workspace ${suffix}`, expected_updated_at: before.updated_at },
+  });
+  expect(concurrentUpdate.ok()).toBe(true);
+  const release = Promise.withResolvers<void>();
+  const holdSave = async (route: Route) => {
+    if (route.request().method() === "PATCH") await release.promise;
+    await route.continue();
+  };
+  await page.route(url, holdSave);
+  const saved = save(page, id, 409);
+  try {
+    await expect(page.getByTestId(SAVE)).toHaveAttribute("data-status", "saving");
+    await capture(page, info, `settings-saving-${suffix}.png`);
+  } finally {
+    release.resolve();
+    await saved;
+    await page.unroute(url, holdSave);
+  }
+  await expect(page.getByRole("button", { name: "Retry save" })).toBeVisible();
+  await capture(page, info, `settings-error-${suffix}.png`);
+  await save(page, id, 200);
+  await expect(page.getByTestId(SAVE)).toHaveAttribute("data-status", "saved");
+  await page.reload();
+  await expect(toggle).not.toBeChecked();
+  await page
+    .getByTestId("workspace-apps-settings")
+    .evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await capture(page, info, `settings-off-${suffix}.png`);
   await page.goto(homePath(id));
   await expect(page.getByTestId(HOME)).toBeVisible();
   await expect(page.getByTestId("topbar-phone-home")).toHaveCount(0);
@@ -234,24 +298,12 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await setKanban(testPage, id, false);
     await testPage.route(
       (url) => url.pathname === "/tasks",
-      async (route) => {
-        const response = await route.fetch();
-        const html = await response.text();
-        const assignment = "window.__KANDEV_BOOT_PAYLOAD__=";
-        const start = html.indexOf(assignment);
-        expect(start).toBeGreaterThanOrEqual(0);
-        const jsonStart = start + assignment.length;
-        const end = html.indexOf(";</script>", jsonStart);
-        expect(end).toBeGreaterThan(jsonStart);
-        const payload = JSON.parse(html.slice(jsonStart, end));
-        delete payload.initialState.workspaces;
-        delete payload.initialState.workflows;
-        delete payload.routeData;
-        await route.fulfill({
-          response,
-          body: `${html.slice(0, jsonStart)}${serializeInlineScriptJSON(payload)}${html.slice(end)}`,
-        });
-      },
+      (route) =>
+        rewriteBootPayload(route, (payload) => {
+          delete payload.initialState.workspaces;
+          delete payload.initialState.workflows;
+          delete payload.routeData;
+        }),
     );
     const listingReads: string[] = [];
     testPage.on("request", (request) => {
@@ -348,19 +400,76 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
   });
 
   // @covers AC-UI-WORKSPACE-APPS-001.3
-  test("detail keeps authorized plugin task creation available while Off", async ({
+  test("plugin reads creation context on cold and warm routes and can create while Off", async ({
     testPage,
     apiClient,
-    seedData,
   }) => {
-    const id = seedData.workspaceId;
-    await setKanban(testPage, id, false);
+    test.setTimeout(120_000);
+    const workspaceName = "Plugin creation context";
+    const { id } = await apiClient.createWorkspace(workspaceName);
+    const { workflows } = await apiClient.listWorkflows(id);
+    const workflow = workflows[0] ?? (await apiClient.createWorkflow(id, "Plugin workflow"));
+    const { steps } = await apiClient.listWorkflowSteps(workflow.id);
+    const step =
+      steps.toSorted((left, right) => left.position - right.position)[0] ??
+      (await apiClient.createWorkflowStep(workflow.id, "Backlog", 0));
+    expect((await readWorkspace(testPage, id)).app_preferences?.enabled?.kanban).toBeUndefined();
     await installAndGrantTaskWrite(testPage, apiClient, id);
     try {
+      const pluginPath = `/plugins/e2e-hello?workspaceId=${encodeURIComponent(id)}`;
+      const context = testPage.getByTestId("fixture-task-creation-context");
+      for (const enabled of [undefined, true, false]) {
+        if (enabled !== undefined) await setKanban(testPage, id, enabled);
+        await testPage.goto(pluginPath);
+        await expect(context).toHaveAttribute("data-workspace", id);
+        await expect(context).toHaveAttribute("data-workflow", workflow.id);
+        await expect(context).toHaveAttribute("data-step", step.id);
+        const boot = await testPage.evaluate(() => {
+          const { initialState } = (
+            window as unknown as {
+              __KANDEV_BOOT_PAYLOAD__: { initialState: Record<string, unknown> };
+            }
+          ).__KANDEV_BOOT_PAYLOAD__;
+          return {
+            board: initialState.kanban != null && initialState.kanbanMulti != null,
+            steps: "creationSteps" in (initialState.workflows as Record<string, unknown>),
+          };
+        });
+        expect(boot).toEqual({ board: enabled !== false, steps: enabled === false });
+      }
+
+      await testPage.route(
+        (url) => url.pathname === "/" && url.searchParams.get("workspaceId") === id,
+        (route) =>
+          rewriteBootPayload(route, ({ initialState }) => {
+            delete initialState.workflows?.creationSteps;
+          }),
+        { times: 1 },
+      );
+      await testPage.goto(homePath(id));
+      await expect(testPage.getByTestId(HOME)).toBeVisible();
+      const timeOrigin = await testPage.evaluate(() => performance.timeOrigin);
+      if (mobile) await testPage.getByTestId(MENU).tap();
+      const nav = mobile
+        ? testPage.getByRole("dialog", { name: "Menu" })
+        : testPage.getByTestId("app-sidebar");
+      const stepsRead = waitForHttp(
+        testPage,
+        "GET",
+        new RegExp(`/api/v1/workspaces/${id}/workflow-steps$`),
+      );
+      await nav.getByRole("link", { name: "Hello E2E", exact: true }).click();
+      expect((await stepsRead).status()).toBe(200);
+      await expect(context).toHaveAttribute("data-workspace", id);
+      expect(await testPage.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+      const workflowId = await context.getAttribute("data-workflow");
+      const stepId = await context.getAttribute("data-step");
+      if (!workflowId || !stepId) throw new Error("Missing authorized plugin workflow or step");
+      expect({ workflowId, stepId }).toEqual({ workflowId: workflow.id, stepId: step.id });
       const input = createPluginTaskInput(
         "Plugin task from a workspace without Kanban",
-        seedData.workflowId,
-        seedData.startStepId,
+        workflowId,
+        stepId,
       );
       const created = await invokeExactTaskCreate(apiClient, id, input);
       expect(created).toMatchObject({ status: "APPLIED" });
@@ -372,6 +481,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       );
     } finally {
       await uninstallFixturePlugin(apiClient);
+      await apiClient.deleteWorkspace(id, workspaceName);
     }
   });
 
@@ -425,7 +535,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     seedData,
     backend,
   }, info) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const id = seedData.workspaceId;
     await setKanban(testPage, id, false);
     await testPage.goto(settingsPath(id));

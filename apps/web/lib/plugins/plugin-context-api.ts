@@ -5,9 +5,12 @@ import type {
   TaskCreationContext,
 } from "@kdlbs/plugin-sdk";
 import type { AppState } from "@/lib/state/store";
+import { isKanbanOff } from "@/lib/navigation/workspace-apps";
 import { toPluginHostRepository } from "./host-repository";
 
 function taskCreationContext(state: AppState, workspaceId: string): TaskCreationContext | null {
+  const workspace = state.workspaces.items.find((candidate) => candidate.id === workspaceId);
+  if (!workspace) return null;
   const workflow =
     state.workflows.items.find(
       (candidate) =>
@@ -15,10 +18,9 @@ function taskCreationContext(state: AppState, workspaceId: string): TaskCreation
     ) ?? state.workflows.items.find((candidate) => candidate.workspaceId === workspaceId);
   if (!workflow) return null;
 
-  const rawSteps =
-    state.kanban.workflowId === workflow.id
-      ? state.kanban.steps
-      : (state.kanbanMulti.snapshots[workflow.id]?.steps ?? []);
+  const rawSteps = isKanbanOff(workspace, state.features.office)
+    ? creationSteps(state, workspaceId, workflow.id)
+    : boardSteps(state, workflow.id);
   const steps = [...rawSteps]
     .sort((left, right) => left.position - right.position)
     .map((step) => ({
@@ -37,6 +39,19 @@ function taskCreationContext(state: AppState, workspaceId: string): TaskCreation
       toPluginHostRepository,
     ),
   };
+}
+
+function boardSteps(state: AppState, workflowId: string) {
+  if (state.kanban.workflowId === workflowId) return state.kanban.steps;
+  return state.kanbanMulti.snapshots[workflowId]?.steps ?? [];
+}
+
+function creationSteps(state: AppState, workspaceId: string, workflowId: string) {
+  const metadata = state.workflows.creationSteps;
+  if (metadata?.workspaceId !== workspaceId) return [];
+  return metadata.items
+    .filter((step) => step.workflow_id === workflowId)
+    .map((step) => ({ ...step, title: step.name }));
 }
 
 function subscribeDerived<T>(

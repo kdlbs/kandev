@@ -54,11 +54,18 @@ function applyWorkflowStepChange(
   const nextSnapshotSteps = snapshot ? update(snapshot.steps) : undefined;
   const kanbanChanged = nextKanbanSteps !== state.kanban.steps;
   const snapshotChanged = snapshot !== undefined && nextSnapshotSteps !== snapshot.steps;
+  const creationWorkspaceId = state.workflows.creationSteps?.workspaceId;
+  const creationChanged =
+    creationWorkspaceId !== undefined &&
+    state.workflows.items.some(
+      (workflow) => workflow.id === workflowId && workflow.workspaceId === creationWorkspaceId,
+    );
 
-  if (!kanbanChanged && !snapshotChanged) return state;
+  if (!kanbanChanged && !snapshotChanged && !creationChanged) return state;
 
   return {
     ...state,
+    workflows: creationChanged ? { ...state.workflows, creationSteps: undefined } : state.workflows,
     kanban: kanbanChanged ? { ...state.kanban, steps: nextKanbanSteps } : state.kanban,
     kanbanMulti:
       snapshotChanged && snapshot && nextSnapshotSteps
@@ -82,6 +89,10 @@ function applyWorkflowCreated(state: AppState, payload: WorkflowPayload): AppSta
     ...state,
     workflows: {
       ...state.workflows,
+      creationSteps:
+        state.workflows.creationSteps?.workspaceId === payload.workspace_id
+          ? undefined
+          : state.workflows.creationSteps,
       items: [
         {
           id: payload.id,

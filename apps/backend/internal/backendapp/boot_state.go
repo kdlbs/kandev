@@ -366,11 +366,12 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 		resolvedSoleWorkflowID(settings, hasSettings, activeWorkspaceID, workflows),
 		hasSettings,
 	)
-	state["workflows"] = map[string]any{
+	workflowState := map[string]any{
 		"items":                workflowItems,
 		"activeId":             nullString(activeWorkflowID),
 		"taskWorkflowCoverage": b.taskWorkflowCoverage(ctx, activeWorkspaceID),
 	}
+	state["workflows"] = workflowState
 	if hasSettings {
 		state["userSettings"] = mapUserSettingsStateWithWorkflow(settings, activeWorkspaceID, activeWorkflowID)
 	}
@@ -378,6 +379,7 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	b.addRepositorySetsState(ctx, state, activeWorkspaceID)
 	b.addRepositoryBranchPoliciesState(ctx, state, activeWorkspaceID)
 	if workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office) {
+		b.addTaskCreationSteps(ctx, workflowState, activeWorkspaceID, workflows)
 		return
 	}
 	selected := bootSelectedWorkflowIDs(settings, hasSettings, activeWorkspaceID, workflows, queryValue(req, "workflowId"))

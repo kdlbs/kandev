@@ -127,10 +127,14 @@ ownership from an unrelated recent task.
 4. Split shared workspace/settings reads ahead of useKanbanRouteBootstrap
    for client-only entry. Gate route components before effects. On server
    boot preserve workspace, settings, repositories, workflow context and
-   Quick Chat. Skip board snapshots for disabled Home, Threads and unknown
-   routes. Guard both calls to tasksPageBootData before list queries.
-   Preserve task detail hydration, including its kanban slice. Keep workflow
-   refresh for plugin creation. Ignore late board data for inactive selections.
+   Quick Chat. For Home, Threads and unknown paths, include the existing board
+   snapshots when Kanban is enabled, including when its switch has never been
+   set. With Kanban off, give plugins authorized workflow and step metadata in
+   a separate projection. A warm plugin route can load missing context for its
+   active workspace. This projection carries zero tasks and cannot satisfy a
+   board snapshot read when Kanban is re-enabled. Guard both calls to
+   tasksPageBootData before list queries. Preserve task detail hydration,
+   including its kanban slice. Ignore late board data for inactive selections.
 5. Filter default sections, saved sidebar nodes, shortcut editor, phone
    menu and palette from the same active IDs. Suppress empty groups without
    rewriting saved layouts or bindings. Guard invocation as well as display.

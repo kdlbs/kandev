@@ -2,12 +2,74 @@ package service
 
 import (
 	"testing"
+	"time"
 
+	"github.com/kandev/kandev/internal/auth/authn"
+	internaldb "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/orgunit"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/stretchr/testify/require"
 )
+
+func TestWorkspaceAppsCombinedUnitMove(t *testing.T) {
+	f := settingsServices(t)[0]
+	ctx := t.Context()
+	unitStore, err := orgunit.NewStore(internaldb.NewPool(f.database, f.database))
+	require.NoError(t, err)
+	units := orgunit.NewService(unitStore, nil)
+	root, err := units.EnsureRoot(ctx, "", "Settings org")
+	require.NoError(t, err)
+	target, err := units.Create(ctx, root.ID, "New unit")
+	require.NoError(t, err)
+	require.NoError(t, f.gate.PlaceWorkspace(ctx, "settings-row", root.ID))
+	f.service.SetUnitPlacer(units)
+	before, err := f.gate.GetWorkspace(ctx, "settings-row")
+	require.NoError(t, err)
+	request := &UpdateWorkspaceRequest{
+		UnitID: &target.ID, ExpectedUpdatedAt: &before.UpdatedAt,
+		AppPreferences: &models.WorkspaceAppPreferencesPatch{
+			Enabled: map[string]*bool{"kanban": settingsPointer(false)},
+		},
+	}
+	_, err = f.service.UpdateWorkspace(ctxAs("settings-owner"), before.ID, request)
+	require.ErrorIs(t, err, ErrForbidden)
+	afterDenied, err := f.gate.GetWorkspace(ctx, before.ID)
+	require.NoError(t, err)
+	require.Equal(t, before, afterDenied)
+	admin := authn.WithIdentity(ctx, authn.Identity{UserID: "settings-owner", Role: authn.RoleAdmin})
+	saved, err := f.service.UpdateWorkspace(admin, before.ID, request)
+	require.NoError(t, err)
+	require.Equal(t, target.ID, saved.UnitID)
+	require.True(t, saved.KanbanOff(false))
+	reloaded, err := f.gate.GetWorkspace(ctx, before.ID)
+	require.NoError(t, err)
+	require.Equal(t, saved, reloaded)
+}
+
+func TestWorkspaceAppsFirstSaveFromWorkspaceUpdated(t *testing.T) {
+	f := settingsServices(t)[0]
+	ctx := ctxAs("settings-owner")
+	workspace, err := f.service.UpdateWorkspace(ctx, "settings-row", &UpdateWorkspaceRequest{
+		Description: settingsPointer("Before enabling an override"),
+	})
+	require.NoError(t, err)
+	require.Nil(t, workspace.AppPreferences)
+	seen := f.bus.GetPublishedEvents()
+	require.Len(t, seen, 1)
+	require.Equal(t, events.WorkspaceUpdated, seen[0].Type)
+	version, err := time.Parse(time.RFC3339Nano, seen[0].Data.(map[string]any)["updated_at"].(string))
+	require.NoError(t, err)
+	saved, err := f.service.UpdateWorkspace(ctx, workspace.ID, &UpdateWorkspaceRequest{
+		ExpectedUpdatedAt: &version,
+		AppPreferences: &models.WorkspaceAppPreferencesPatch{
+			Enabled: map[string]*bool{"kanban": settingsPointer(false)},
+		},
+	})
+	require.NoError(t, err)
+	require.True(t, saved.KanbanOff(false))
+}
 
 func TestWorkspaceAppsRevocationInvalidatesReaderWithoutWorkspaceData(t *testing.T) {
 	f := settingsServices(t)[0]

@@ -22,6 +22,36 @@ func listingWorkspaceQuery(req *http.Request, acceptWorkspaceAlias bool) string 
 	return id
 }
 
+// Task creation uses workflow metadata independently of board snapshot completeness.
+func (b bootStateBuilder) addTaskCreationSteps(ctx context.Context, state map[string]any, workspaceID string, workflows []*taskmodels.Workflow) {
+	if b.p.services == nil || b.p.services.Workflow == nil {
+		return
+	}
+	steps, err := b.p.services.Workflow.ListStepsByWorkspaceID(ctx, workspaceID)
+	if err != nil {
+		b.logBootError("list task creation workflow steps", err)
+		return
+	}
+	allowed := make(map[string]bool, len(workflows))
+	for _, workflow := range workflows {
+		allowed[workflow.ID] = true
+	}
+	items := make([]map[string]any, 0, len(steps))
+	for _, step := range steps {
+		if step == nil || !allowed[step.WorkflowID] {
+			continue
+		}
+		item := map[string]any{
+			"id": step.ID, "workflow_id": step.WorkflowID, "name": step.Name, "position": step.Position,
+		}
+		if events := taskdto.FromWorkflowStepWithTimestamps(step).Events; events != nil {
+			item["events"] = events
+		}
+		items = append(items, item)
+	}
+	state["creationSteps"] = map[string]any{"workspaceId": workspaceID, "items": items}
+}
+
 // tasksPageBootData builds the tasks page boot payload: workspaces, repositories, workflows, steps, tasks, and the user's settings.
 func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Request) (map[string]any, map[string]any) {
 	if b.p.taskSvc == nil {
