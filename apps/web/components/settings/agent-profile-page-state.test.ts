@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { deleteAgentProfileAction, updateAgentProfileAction } from "@/app/actions/agents";
+import { updateAgentProfileAction } from "@/app/actions/agents";
 import { ApiError } from "@/lib/api/client";
 import type { Agent } from "@/lib/types/http";
 import { createAppStore } from "@/lib/state/store";
@@ -9,12 +9,10 @@ import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
 import {
   reconcileAgentProfileOptions,
   shouldSyncProfileSaveResponse,
-  useProfileDelete,
   useProfileSave,
 } from "./agent-profile-page-state";
 
 vi.mock("@/app/actions/agents", () => ({
-  deleteAgentProfileAction: vi.fn(),
   updateAgentProfileAction: vi.fn(),
 }));
 vi.mock("@/components/state-provider", () => ({ useAppStore: vi.fn(), useAppStoreApi: vi.fn() }));
@@ -148,38 +146,6 @@ describe("shouldSyncProfileSaveResponse", () => {
     const baseline = { ...current, name: "websocket update", updatedAt: "2026-01-01T01:00:00Z" };
 
     expect(shouldSyncProfileSaveResponse(response, baseline)).toBe(false);
-  });
-});
-
-describe("useProfileDelete dynamic profile conflicts", () => {
-  const conflictResult = {
-    status: "conflict" as const,
-    activeSessions: [],
-    watchers: [],
-    routingTiers: [],
-    automations: [],
-    utilityAgents: [],
-    dynamicProfiles: [{ id: "d1", name: "Balanced selector" }],
-  };
-
-  it("keeps dynamic profiles in the conflict and re-requests with force", async () => {
-    vi.mocked(deleteAgentProfileAction).mockResolvedValue(conflictResult);
-    const owner = agent("a1", "p1");
-    const { result } = renderHook(() =>
-      useProfileDelete(owner, owner.profiles[0], [owner], vi.fn(), vi.fn()),
-    );
-
-    await act(async () => {
-      await result.current.handleDeleteProfile();
-    });
-    expect(result.current.conflict?.dynamicProfiles).toEqual([
-      { id: "d1", name: "Balanced selector" },
-    ]);
-
-    await act(async () => {
-      await result.current.handleForceDelete();
-    });
-    expect(deleteAgentProfileAction).toHaveBeenLastCalledWith("p1", true);
   });
 });
 

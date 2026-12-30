@@ -30,11 +30,11 @@ import {
 } from "@/components/settings/profile-edit/profile-env-vars-section";
 import {
   errorMessage,
-  useProfileDelete,
   useProfileEditorState,
   useProfileSave,
   useSyncAgentsToStore,
 } from "@/components/settings/agent-profile-page-state";
+import { useAgentProfileDelete } from "@/hooks/domains/settings/use-agent-profile-delete";
 import {
   profileSaveInvalidReason,
   resolveProfileEditorInvalidReason,
@@ -426,7 +426,22 @@ function ProfileEditor({
     save: () => handleSave(),
     discard: discardProfileDraft,
   });
-  const deleteState = useProfileDelete(agent, draft, settingsAgents, syncAgentsToStore, toast);
+  const deleteState = useAgentProfileDelete({
+    profileId: draft.id,
+    onDeleted: () => {
+      const nextAgents = settingsAgents.map((agentItem) =>
+        agentItem.id === agent.id
+          ? {
+              ...agentItem,
+              profiles: agentItem.profiles.filter((saved) => saved.id !== draft.id),
+            }
+          : agentItem,
+      );
+      syncAgentsToStore(nextAgents);
+      window.location.assign("/settings/agents");
+    },
+    toast,
+  });
   const { handleDuplicate: handleDuplicateProfile, duplicating } = useProfileDuplicateAction({
     agent,
     draft,
@@ -502,7 +517,7 @@ function ProfileEditor({
         onDelete={deleteState.requestDelete}
         open={deleteState.showDeleteConfirm}
         onOpenChange={deleteState.setShowDeleteConfirm}
-        onConfirm={deleteState.handleDeleteProfile}
+        onConfirm={() => void deleteState.handleDeleteProfile()}
       />
       <AgentProfileDisableConflictDialog
         agents={profileConflict.utilityAgents}
@@ -515,10 +530,14 @@ function ProfileEditor({
       />
       <AgentProfileDeleteConflictDialog
         conflict={deleteState.conflict}
+        profileName={savedProfile.name}
         onOpenChange={(open) => {
-          if (!open) deleteState.setConflict(null);
+          if (!open && !deleteState.isBusy) deleteState.clearConflict();
         }}
-        onConfirm={deleteState.handleForceDelete}
+        onConfirm={deleteState.handleConflictConfirm}
+        isBusy={deleteState.isBusy}
+        archiveProgress={deleteState.archiveProgress}
+        failedTaskIds={deleteState.failedTaskIds}
       />
     </div>
   );

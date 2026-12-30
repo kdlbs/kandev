@@ -5094,27 +5094,73 @@ func (r *Repository) GetActiveTaskInfoByAgentProfile(ctx context.Context, agentP
 	// an old run afterwards fails. That is the accepted trade — see
 	// docs/specs/office/requirements/automations-settings.md.
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(`
-		SELECT DISTINCT t.id, t.title, t.is_ephemeral, t.workspace_id, COALESCE(w.name, '')
-		FROM task_sessions ts
-		JOIN tasks t ON t.id = ts.task_id
+		SELECT t.id, t.title, t.is_ephemeral, t.workspace_id, COALESCE(w.name, ''), activity.state, activity.updated_at
+		FROM tasks t
+		JOIN task_sessions activity ON activity.task_id = t.id
+		  AND activity.state IN ('CREATED', 'STARTING', 'RUNNING', 'WAITING_FOR_INPUT')
 		LEFT JOIN workspaces w ON w.id = t.workspace_id
-		WHERE ts.agent_profile_id = ? AND ts.state IN ('CREATED', 'STARTING', 'RUNNING', 'WAITING_FOR_INPUT')
-		  AND NOT (COALESCE(t.origin, '') = '`+models.TaskOriginAutomationRun+`'
-		           AND ts.state = 'WAITING_FOR_INPUT')
+		WHERE EXISTS (
+			SELECT 1
+			FROM task_sessions blocker
+			WHERE blocker.task_id = t.id
+			  AND blocker.agent_profile_id = ?
+			  AND blocker.state IN ('CREATED', 'STARTING', 'RUNNING', 'WAITING_FOR_INPUT')
+			  AND NOT (COALESCE(t.origin, '') = '`+models.TaskOriginAutomationRun+`'
+			           AND blocker.state = 'WAITING_FOR_INPUT')
+		)
 	`), agentProfileID)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var result []agentdto.ActiveTaskInfo
+	result := make([]agentdto.ActiveTaskInfo, 0)
+	indexByTaskID := make(map[string]int)
 	for rows.Next() {
 		var info agentdto.ActiveTaskInfo
-		if err := rows.Scan(&info.TaskID, &info.TaskTitle, &info.IsEphemeral, &info.WorkspaceID, &info.WorkspaceName); err != nil {
+		var sessionState string
+		var lastActiveAt time.Time
+		if err := rows.Scan(
+			&info.TaskID,
+			&info.TaskTitle,
+			&info.IsEphemeral,
+			&info.WorkspaceID,
+			&info.WorkspaceName,
+			&sessionState,
+			&lastActiveAt,
+		); err != nil {
 			return nil, err
 		}
+		if index, ok := indexByTaskID[info.TaskID]; ok {
+			current := &result[index]
+			if agentProfileBlockerSessionStateRank(sessionState) > agentProfileBlockerSessionStateRank(current.SessionState) {
+				current.SessionState = sessionState
+			}
+			if lastActiveAt.After(current.LastActiveAt) {
+				current.LastActiveAt = lastActiveAt
+			}
+			continue
+		}
+		info.SessionState = sessionState
+		info.LastActiveAt = lastActiveAt
+		indexByTaskID[info.TaskID] = len(result)
 		result = append(result, info)
 	}
 	return result, rows.Err()
+}
+
+func agentProfileBlockerSessionStateRank(state string) int {
+	switch state {
+	case string(models.TaskSessionStateRunning):
+		return 4
+	case string(models.TaskSessionStateStarting):
+		return 3
+	case string(models.TaskSessionStateWaitingForInput):
+		return 2
+	case string(models.TaskSessionStateCreated):
+		return 1
+	default:
+		return 0
+	}
 }
 
 func (r *Repository) HasActiveTaskSessionsByEnvironment(ctx context.Context, environmentID string) (bool, error) {
