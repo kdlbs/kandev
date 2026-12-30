@@ -1092,6 +1092,214 @@ The final highlight replay starts a new receipt series.
       }
     },
     "resolution": "Replayed the affected journeys and focused checks after the plugin and sidebar review."
+  },
+  {
+    "id": "save",
+    "attempt": 4,
+    "revision": "d047a96081eb7c118103a5373912b4d72d67518d",
+    "digest": "8054aa8391a7d47928fd7fba1e40fba809b17e6b8051c1b7fcaad2ad9e108cf5",
+    "verdict": "pass",
+    "observed": "The workspace form recovered from stale writes, and the authenticated viewer could read the state but could not save.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md": "e55f6699a85875dd39dbf00071cec85eff39a05d686c0b51db648e2768a54dc7"
+    },
+    "resolution": "Replayed the affected checks against the merged Settings candidate.",
+    "review": {
+      "desktop/off": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The workspace form shows Kanban off.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "desktop/read-only": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The workspace viewer can read the disabled switch.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "desktop/conflict": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "One card border and the retry action are visible.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/off": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The workspace form shows Kanban off.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/read-only": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The workspace viewer can read the disabled switch.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/conflict": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "One card border and the retry action are visible.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "routes",
+    "attempt": 4,
+    "revision": "d047a96081eb7c118103a5373912b4d72d67518d",
+    "digest": "8054aa8391a7d47928fd7fba1e40fba809b17e6b8051c1b7fcaad2ad9e108cf5",
+    "verdict": "pass",
+    "observed": "Desktop and phone preserved workspace selection, Home and disabled listing boot behavior.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md": "e55f6699a85875dd39dbf00071cec85eff39a05d686c0b51db648e2768a54dc7"
+    },
+    "resolution": "Replayed the affected checks against the merged Settings candidate.",
+    "review": {
+      "desktop/shell": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "Home remains in the selected workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "desktop/picker": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The picker remains available when Kanban is off.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "desktop/menu": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The navigation surface offers available workspace actions.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/shell": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "Home remains in the selected workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/picker": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The picker remains available when Kanban is off.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/menu": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The navigation surface offers available workspace actions.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "detail",
+    "attempt": 6,
+    "revision": "d047a96081eb7c118103a5373912b4d72d67518d",
+    "digest": "8054aa8391a7d47928fd7fba1e40fba809b17e6b8051c1b7fcaad2ad9e108cf5",
+    "verdict": "pass",
+    "observed": "Explicit task and session links, plugin creation and workflow settings stayed available with Kanban off.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md": "e55f6699a85875dd39dbf00071cec85eff39a05d686c0b51db648e2768a54dc7"
+    },
+    "resolution": "Replayed the affected checks against the merged Settings candidate.",
+    "review": {
+      "desktop/task": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The explicit task opens with its session.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "desktop/return": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The task has a route back to the workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "desktop/restored": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The saved listing is available again after enabling Kanban.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/task": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The explicit task opens with its session.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/return": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The task has a route back to the workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/restored": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The saved listing is available again after enabling Kanban.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "history",
+    "attempt": 4,
+    "revision": "d047a96081eb7c118103a5373912b4d72d67518d",
+    "digest": "8054aa8391a7d47928fd7fba1e40fba809b17e6b8051c1b7fcaad2ad9e108cf5",
+    "verdict": "pass",
+    "observed": "Existing Quick Chats reopened with their messages after reload.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md": "e55f6699a85875dd39dbf00071cec85eff39a05d686c0b51db648e2768a54dc7"
+    },
+    "resolution": "Replayed the affected checks against the merged Settings candidate.",
+    "review": {
+      "desktop/history": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The launcher reopens the existing session and its messages.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/history": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "The launcher reopens the existing session and its messages.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

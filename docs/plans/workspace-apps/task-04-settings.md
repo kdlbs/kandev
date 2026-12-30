@@ -186,20 +186,25 @@ action centers were within one CSS pixel. Phone action targets were at least
 first and the long name truncated at both sizes. All 53 focused tests and
 the web typecheck passed.
 
-The revised page captures cover both themes at 1440 × 900 and 390 × 844,
-plus off and load failure on desktop light and phone dark. The capture index
-and checksums are in `../s4-redesign-previews/index.txt`. The approved copy
-follow-up uses Manage apps as the off-state action. The 01 and 02 receipts
-that share changed inputs need replay against the updated Kanban-switch base.
+The final Settings browser matrix verified search, read-only workspace
+links, retry, and live changes after saves from a second tab on both form
+factors. The Off state uses Manage apps. The phone visual replay passed
+with the pseudo-locale heading scoped to the workspace Apps card.
+
+The final captures cover both themes at 1440 × 900 and 390 × 844,
+plus Off and load failure on desktop light and phone dark. The final
+capture index is in `../s4-final-previews/index.txt` from the worktree root.
+[The replay summary](evidence/settings-apps-merged-replay.md) records the
+merged runs and affected resolver and workspace-switch receipts.
 
 ## Resume
 
 ```json
 {
-  "progress": "The Apps menu is approved. The revised Kanban index, catalogue recovery and search projection passed focused checks and both browser preview journeys.",
+  "progress": "The Apps menu and Kanban previews are approved. The merged Settings matrix and targeted follow-up checks passed.",
   "files": "See the scenario inputs and local implementation commits.",
-  "evidence": "The task workspace directories s4-previews and s4-redesign-previews hold the dimension-checked PNGs and their checksums.",
-  "remaining": "Merge the published Kanban-switch update, run the full Settings scenarios, and replay affected earlier receipts.",
-  "next": "Wait for the updated base SHA from the architect before starting the full matrix."
+  "evidence": "The task workspace directory s4-final-previews holds the final screenshots and checksums. The merged replay summary records the managed checks.",
+  "remaining": "Review the final captures on the stacked PR and close the order after Task 03.",
+  "next": "Request review of the final stacked PR and captures."
 }
 ```

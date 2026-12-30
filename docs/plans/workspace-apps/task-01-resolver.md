@@ -648,6 +648,67 @@ Office routes. Bare-root entry links still apply the existing startup policy.
       }
     },
     "resolution": "Replayed the affected journeys and focused checks after the plugin and sidebar review."
+  },
+  {
+    "id": "defaults",
+    "attempt": 7,
+    "revision": "d047a96081eb7c118103a5373912b4d72d67518d",
+    "digest": "95f97b877f3a3254537a513ceb55a82ed90eafda85efa76d97fe128577a95022",
+    "verdict": "pass",
+    "observed": "The focused Home resolver and managed startup replays passed.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md": "e55f6699a85875dd39dbf00071cec85eff39a05d686c0b51db648e2768a54dc7"
+    },
+    "resolution": "Replayed the affected checks against the merged Settings candidate."
+  },
+  {
+    "id": "fallback",
+    "attempt": 7,
+    "revision": "d047a96081eb7c118103a5373912b4d72d67518d",
+    "digest": "95f97b877f3a3254537a513ceb55a82ed90eafda85efa76d97fe128577a95022",
+    "verdict": "pass",
+    "observed": "The focused fallback and managed startup replays passed.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md": "e55f6699a85875dd39dbf00071cec85eff39a05d686c0b51db648e2768a54dc7"
+    },
+    "resolution": "Replayed the affected checks against the merged Settings candidate."
+  },
+  {
+    "id": "startup",
+    "attempt": 7,
+    "revision": "d047a96081eb7c118103a5373912b4d72d67518d",
+    "digest": "95f97b877f3a3254537a513ceb55a82ed90eafda85efa76d97fe128577a95022",
+    "verdict": "pass",
+    "observed": "Desktop and phone restored the saved listing after the app was enabled.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md": "e55f6699a85875dd39dbf00071cec85eff39a05d686c0b51db648e2768a54dc7"
+    },
+    "resolution": "Replayed the affected checks against the merged Settings candidate.",
+    "review": {
+      "desktop/startup": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "docs/plans/workspace-apps/evidence/settings-apps-merged-replay.md",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The captured surface retains the previously reviewed layout.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```
