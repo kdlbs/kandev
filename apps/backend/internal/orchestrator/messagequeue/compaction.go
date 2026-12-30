@@ -44,10 +44,7 @@ func compactQueueRows[T QueuedMessage | *QueuedMessage](rows []T, leased map[str
 			result.kept = append(result.kept, compactionRow{original: source, originalIndex: i})
 			continue
 		}
-		sender := ""
-		if source.QueuedBy == QueuedByAgent {
-			sender = metadataString(source.Metadata, MetadataSenderTaskID)
-		}
+		sender := foldSenderKey(source)
 		_, sourceLeased := leased[source.ID]
 		if !sourceLeased && result.fold(source, sender, latest, leased) {
 			result.removed = append(result.removed, i)
