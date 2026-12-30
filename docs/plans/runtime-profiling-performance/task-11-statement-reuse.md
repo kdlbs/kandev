@@ -5,7 +5,7 @@ title: "Reuse SQLite prepared statements"
 status: in_progress
 wave: 2
 depends_on: []
-finishes_after: ["06-measurement-tooling"]
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-PLATFORM-RUNTIME-PROFILING-002
@@ -104,7 +104,7 @@ claim unmeasured cache hits. A no-change result must retain its trial evidence.
 
 ## Dependencies
 
-Local work can start now; completion follows order 06 for measured proof.
+Local work can start now; completion requires measured proof, which this change does not provide.
 
 ## Risks
 

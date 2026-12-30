@@ -54,8 +54,7 @@ exception.
 
 Follow the [design](../../specs/platform/system-design/runtime-profiling-performance.md).
 Implement order 01 first for operator value. Order 06 (the comparison driver) was cancelled at the user's request, so no comparison tool ships in this change.
-Orders 02-05 can start local correctness/fixture work independently but finish
-after verified order 06 tooling and their own required measurement evidence.
+Orders 02-05 can start local correctness/fixture work independently and finish after their own required measurement evidence.
 None depends on the profiling proxy. No numerical margin has been selected. The user will check stability with a multi-day run of the merged build on their Linux machine.
 A no-change exit for 04/05 requires evidence, not merely an unavailable environment.
 
@@ -170,7 +169,7 @@ PostgreSQL proof, real wiring files and public docs have named owners. Timing is
 opt-in, measured at consumers and governed by a strict decision rule. Backend
 compression/installation no longer depend on the helper profiling bridge.
 
-The earlier multi-hour calibration and comparison protocol has been superseded at the user’s request. Order 06 owns the shorter fixed-workload comparison; one baseline pair indicates noise but does not prove equivalence or select a margin.
+The earlier multi-hour calibration and comparison protocol has been superseded at the user’s request. Order 06 owned the shorter fixed-workload comparison and was cancelled; one baseline pair indicates noise but does not prove equivalence or select a margin.
 
 ## CI and integration
 

@@ -5,7 +5,7 @@ title: "Reduce background session decoding"
 status: in_progress
 wave: 1
 depends_on: []
-finishes_after: ["06-measurement-tooling"]
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-PLATFORM-RUNTIME-PROFILING-002
@@ -145,7 +145,7 @@ schema harness. The explicit test must fail on missing DSN, not skip. Run:
 
 ```bash
 : "${KANDEV_TEST_POSTGRES_DSN:?Disposable PostgreSQL DSN with schema creation rights required}"
-(cd apps/backend && go test -trimpath -tags fts5,postgres_integration ./internal/task/repository/sqlite -run '^TestPostgresMonitoringProjection$' -count=1 -v)
+(cd apps/backend && go test -trimpath -tags fts5,postgres_integration ./internal/task/repository/sqlite -run '^TestPostgresMonitoringProjectionWorktrees$' -count=1 -v)
 ```
 
 Performance fixtures live in the consumer package and carry the `runtimeperf` build
@@ -164,8 +164,7 @@ workload. An internal five-minute cap leaves cleanup room within `-timeout=7m`. 
 For a production candidate, follow the integrated comparison in
 [measurement.md](measurement.md#integrated-comparison) once a runnable command exists (order 06 was cancelled). This host is macOS; the offered Linux runner must be idle and safely isolated.
 User approval of the foreground margin is also unresolved. All four optimization
-orders remain blocked from final closure until the margin, Linux evidence and
-order 06 tooling obligations are satisfied. Local correctness is not a substitute.
+orders remain blocked from final closure until the margin, Linux evidence obligations are satisfied. Local correctness is not a substitute.
 Retain all failed and inconclusive runs.
 
 The filter intentionally includes all `ActiveSessionSweep` cases, branch resolver,
@@ -203,9 +202,7 @@ failures. Retry settlement must use a full reload with unchanged original marker
 
 ## Dependencies
 
-Local correctness and fixture work may start independently. Completion follows
-order 06 for measurement tooling, plus this order’s own required Linux evidence
-and the user-approved margin. Neither the profiling proxy nor the sleep-query
+Local correctness and fixture work may start independently. Completion requires this order’s own required Linux evidence and the user-approved margin. Neither the profiling proxy nor the sleep-query
 optimization is a prerequisite.
 
 ## Risks

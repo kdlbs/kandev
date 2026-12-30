@@ -5,7 +5,7 @@ title: "Make agent event queues faster and smaller"
 status: in_progress
 wave: 2
 depends_on: []
-finishes_after: ["06-measurement-tooling"]
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-PLATFORM-RUNTIME-PROFILING-002
@@ -81,7 +81,7 @@ Add benchmarks under the `runtimeperf` build tag and follow
 
 ## Dependencies
 
-Local work can start now; completion follows order 06 for measured proof.
+Local work can start now; completion requires measured proof, which this change does not provide.
 
 ## Risks
 

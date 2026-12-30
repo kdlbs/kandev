@@ -33,7 +33,7 @@ func TestAgentctlProfileRejectsInvalidRequests(t *testing.T) {
 	source := &fakeProfileSource{}
 	router := gin.New()
 	RegisterAgentctlProfileRoutes(router.Group("/debug"), source, nil)
-	for _, path := range []string{"/debug/agentctl/sessions/s/heap?gc=1", "/debug/agentctl/sessions/s/cmdline"} {
+	for _, path := range []string{"/debug/agentctl/sessions/s/heap?gc=1", "/debug/agentctl/sessions/s/heap?%zz=1", "/debug/agentctl/sessions/s/cmdline"} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 		if response.Code != http.StatusBadRequest {

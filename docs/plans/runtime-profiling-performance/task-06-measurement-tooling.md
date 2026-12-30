@@ -110,7 +110,7 @@ The Python tests must cover injected clock, process and platform fixtures, pair 
 ## Dependencies
 
 None. Can progress independently of the sleep-query change after implementation
-is requested. Other orders use finishes_after for verified tooling; they own
+is requested. No order depends on this cancelled tooling; each order owns
 separate real-environment acceptance.
 
 ## Risks

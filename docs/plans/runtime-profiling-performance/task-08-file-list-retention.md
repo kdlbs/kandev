@@ -5,7 +5,7 @@ title: "Retain less per workspace file list"
 status: in_progress
 wave: 2
 depends_on: []
-finishes_after: ["06-measurement-tooling"]
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-PLATFORM-RUNTIME-PROFILING-002
@@ -55,7 +55,7 @@ File list, search and recovery-exclusion results match the baseline, including e
       "setup": "File list, search and recovery-exclusion results match the baseline, including exclusion changes and concurrent reads. Retained bytes and refresh time are measured at 1,000 and 42,000 files.",
       "action": "Share one immutable slice between `allFiles` and `currentFiles` when no exclusion applies. Store paths so the staged listing with its object headers is not retained. Keep the change only if refresh and search are not slower.",
       "expected": "Outputs match the baseline; target work improves with no slower foreground result.",
-      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process -run 'FileList|FileSearch|Exclusion' -count=1)",
+      "check": "(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process -run 'FileList|SearchFile|FileInventory|Exclusion|OwnershipMarker' -count=1)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -67,7 +67,7 @@ File list, search and recovery-exclusion results match the baseline, including e
 ## Verification
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process -run 'FileList|FileSearch|Exclusion' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process -run 'FileList|SearchFile|FileInventory|Exclusion|OwnershipMarker' -count=1)
 ```
 
 Add benchmarks under the `runtimeperf` build tag and follow
@@ -83,7 +83,7 @@ Add benchmarks under the `runtimeperf` build tag and follow
 
 ## Dependencies
 
-Local work can start now; completion follows order 06 for measured proof.
+Local work can start now; completion requires measured proof, which this change does not provide.
 
 ## Risks
 

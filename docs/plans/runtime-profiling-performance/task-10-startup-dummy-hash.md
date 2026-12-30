@@ -5,7 +5,7 @@ title: "Avoid the startup password hash"
 status: in_progress
 wave: 2
 depends_on: []
-finishes_after: ["06-measurement-tooling"]
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-PLATFORM-RUNTIME-PROFILING-002
@@ -83,7 +83,7 @@ Add benchmarks under the `runtimeperf` build tag and follow
 
 ## Dependencies
 
-Local work can start now; completion follows order 06 for measured proof.
+Local work can start now; completion requires measured proof, which this change does not provide.
 
 ## Risks
 
@@ -106,7 +106,7 @@ and [design](../../specs/platform/system-design/runtime-profiling-performance.md
   "progress": "Replaced startup dummy derivation with a valid fixed Argon2id hash and added a parameter and verification regression test.",
   "files": "apps/backend/internal/auth/service.go, password.go, password_test.go and password_runtime_perf_test.go; this work order.",
   "evidence": "Focused login and full auth-package tests passed on the current dirty tree using a private Go cache. The first focused test failed to compile because the constant did not yet exist. Three preliminary single-operation macOS samples of the removed hash measured 16.9-24.9 ms and about 64 MiB allocated; selecting the precomputed value allocated zero in the same isolated benchmark. This is not a complete startup comparison.",
-  "remaining": "Complete backend startup and foreground comparison, order 06 and final implementation verification remain outstanding.",
+  "remaining": "Complete backend startup and foreground comparison, measured proof and final implementation verification remain outstanding.",
   "next": "Run complete startup and foreground measurements with the recorded baseline; do not mark done until proof passes."
 }
 ```

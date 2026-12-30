@@ -104,7 +104,7 @@ CPU/trace routes, forced GC, raw core dumps, automatic helper restart, configura
       "setup": "Owned isolated debug backend and real local agentctl, no user sessions.",
       "action": "Download heap, allocs and memory; validate profile files with go tool pprof -top; disable helper profiling in a separate fixture.",
       "expected": "Valid profiles with process scope; disabled helper gives 503 without restart.",
-      "check": "Real isolated HTTP capture test in backendapp/agentctl_profile_test.go and go tool pprof -top on each saved profile.",
+      "check": "Real isolated HTTP capture test TestAgentctlProfileWithExternalHelper (lifecycle/manager_profile_external_test.go, profile_integration tag, KANDEV_TEST_AGENTCTL_BINARY set) and go tool pprof -top on each saved profile.",
       "surfaces": [],
       "risk": "standard",
       "cadence": "focused"

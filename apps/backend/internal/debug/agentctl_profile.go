@@ -24,7 +24,7 @@ func RegisterAgentctlProfileRoutes(group *gin.RouterGroup, source agentctlProfil
 	slot := make(chan struct{}, 1)
 	group.GET("/agentctl/sessions/:sessionID/:profile", func(c *gin.Context) {
 		profile := c.Param("profile")
-		if len(c.Request.URL.Query()) != 0 || (profile != "heap" && profile != "allocs" && profile != "memory") {
+		if c.Request.URL.RawQuery != "" || (profile != "heap" && profile != "allocs" && profile != "memory") {
 			c.AbortWithStatus(http.StatusBadRequest)
 			return
 		}

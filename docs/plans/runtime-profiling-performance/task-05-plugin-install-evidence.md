@@ -5,7 +5,7 @@ title: "Measure bounded plugin installation"
 status: in_progress
 wave: 1
 depends_on: []
-finishes_after: ["06-measurement-tooling"]
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-PLATFORM-RUNTIME-PROFILING-002
@@ -103,10 +103,9 @@ workload. An internal five-minute cap leaves cleanup room within `-timeout=7m`. 
 ```
 
 For a production candidate, follow the integrated comparison in
-[measurement.md](measurement.md#integrated-comparison) once order 06 supplies a runnable command. This host is macOS; the offered Linux runner must be idle and safely isolated.
+[measurement.md](measurement.md#integrated-comparison) once a runnable comparison command exists (order 06 was cancelled). This host is macOS; the offered Linux runner must be idle and safely isolated.
 User approval of the foreground margin is also unresolved. All four optimization
-orders remain blocked from final closure until the margin, Linux evidence and
-order 06 tooling obligations are satisfied. Local correctness is not a substitute.
+orders remain blocked from final closure until the margin, Linux evidence obligations are satisfied. Local correctness is not a substitute.
 Retain all failed and inconclusive runs.
 
 Measure the entire service pipeline, not only readCapped. Streaming staging is the
@@ -123,9 +122,7 @@ required checks. A slower or inconclusive candidate leaves production unchanged.
 
 ## Dependencies
 
-Local correctness and fixture work may start independently. Completion follows
-order 06 for measurement tooling, plus this order’s own required Linux evidence
-and the user-approved margin. Neither the profiling proxy nor the sleep-query
+Local correctness and fixture work may start independently. Completion requires this order’s own required Linux evidence and the user-approved margin. Neither the profiling proxy nor the sleep-query
 optimization is a prerequisite.
 
 ## Risks

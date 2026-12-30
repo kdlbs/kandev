@@ -10,7 +10,7 @@ evidence or a claim that small differences are safe.
 
 ## Integrated comparison
 
-Order 06 owns an opt-in Linux driver and managed fixed workload. Use one fixed,
+Order 06 owned an opt-in Linux driver and managed fixed workload; it was cancelled. Use one fixed,
 scripted workload with a few mock sessions and a fixed set of turns. Record its
 configuration and identity before comparing; exercise actual user-visible work and
 verify ordered, exactly-once readback and errors. Do not invent per-event
@@ -100,8 +100,7 @@ it. Correctness evidence and clearly described exploratory results can still be
 recorded. A measured no-change disposition is valid only when its required trial was
 actually run; missing evidence is not a passing disposition.
 
-The short comparison driver is implemented but has not yet been validated end to
-end on Linux. Its process-group cleanup, detached-process checks and resource
+The withdrawn short comparison driver was never validated end to end on Linux. Its process-group cleanup, detached-process checks and resource
 sampler must be verified on an idle isolated Linux host before using it against a
 host with live work. Deterministic tests and a correctness-only macOS workload run
 do not establish that proof. The older `runtime-efficiency.py` is unchanged.

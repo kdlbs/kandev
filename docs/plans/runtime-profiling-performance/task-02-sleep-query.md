@@ -5,7 +5,7 @@ title: "Avoid full session loads for sleep checks"
 status: in_progress
 wave: 1
 depends_on: []
-finishes_after: ["06-measurement-tooling"]
+finishes_after: []
 plan: "plan.md"
 requirements:
   - REQ-PLATFORM-RUNTIME-PROFILING-002
@@ -134,8 +134,7 @@ workload. An internal five-minute cap leaves cleanup room within `-timeout=7m`. 
 For a production candidate, follow the integrated comparison in
 [measurement.md](measurement.md#integrated-comparison) once a runnable command exists (order 06 was cancelled). This host is macOS; the offered Linux runner must be idle and safely isolated.
 User approval of the foreground margin is also unresolved. All four optimization
-orders remain blocked from final closure until the margin, Linux evidence and
-order 06 tooling obligations are satisfied. Local correctness is not a substitute.
+orders remain blocked from final closure until the margin, Linux evidence obligations are satisfied. Local correctness is not a substitute.
 Retain all failed and inconclusive runs.
 
 ## Files likely touched
@@ -154,8 +153,7 @@ Retain all failed and inconclusive runs.
 
 ## Dependencies
 
-Local correctness and fixture work can start independently. Completion follows
-order 06 tooling and this order’s own Linux evidence and user-approved margin.
+Local correctness and fixture work can start independently. Completion requires this order’s own Linux evidence and the user-approved margin.
 The profiling proxy is not a prerequisite.
 
 ## Risks

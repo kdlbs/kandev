@@ -87,7 +87,7 @@ func TestAgentctlProfileRejectsUnavailableAndBusy(t *testing.T) {
 }
 
 func TestAgentctlProfileRemovesCaptureOnClose(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	setProfileTempDir(t, t.TempDir())
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(gzipFixture(t, "profile")) }))
 	defer server.Close()
 	u, _ := url.Parse(server.URL)
@@ -315,7 +315,7 @@ func TestAgentctlProfileTempDirectoryFailure(t *testing.T) {
 	if err := manager.executionStore.Add(&AgentExecution{ID: "profile-execution", SessionID: "profile-session", agentctl: agentctlclient.NewClient(u.Hostname(), port, log)}); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("TMPDIR", missing)
+	setProfileTempDir(t, missing)
 	body, err := manager.CaptureAgentctlProfile(t.Context(), "profile-session", "heap")
 	if body != nil {
 		_ = body.Close()
@@ -366,7 +366,7 @@ func TestAgentctlProfileRejectsIncompatiblePayloads(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			temp := t.TempDir()
-			t.Setenv("TMPDIR", temp)
+			setProfileTempDir(t, temp)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, tc.body) }))
 			defer server.Close()
 			u, _ := url.Parse(server.URL)
@@ -392,4 +392,12 @@ func TestAgentctlProfileRejectsIncompatiblePayloads(t *testing.T) {
 			}
 		})
 	}
+}
+
+// setProfileTempDir points every platform's temporary-directory variable at dir.
+func setProfileTempDir(t *testing.T, dir string) {
+	t.Helper()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+	t.Setenv("TEMP", dir)
 }
