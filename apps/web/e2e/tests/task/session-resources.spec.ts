@@ -241,7 +241,11 @@ test.describe("Session resources and Task Manager", () => {
       timeout: 15_000,
     });
     await dialog.getByRole("tab", { name: "Processes" }).click();
-    await dialog.getByRole("combobox", { name: "Choose a session" }).selectOption(task.sessionId);
+    await dialog.getByRole("combobox", { name: "Choose a session" }).click();
+    await testPage
+      .getByTestId("task-manager-session-picker-content")
+      .getByTestId(`task-manager-session-option-${task.sessionId}`)
+      .click();
     await expect(dialog.getByRole("tab", { name: "Processes" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -252,6 +256,224 @@ test.describe("Session resources and Task Manager", () => {
     await assertNoDocumentHorizontalOverflow(testPage);
     await dialog.getByTestId("task-manager-close").click();
     await expect(dialog).toBeHidden();
+  });
+
+  // @covers AC-PLATFORM-RESOURCES-004.2, AC-PLATFORM-RESOURCES-004.3
+  test("searches sessions in the toolbar picker and fits Performance cards without scrolling", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(120_000);
+    const first = await createMetricsTask(apiClient, seedData, "Picker alpha fixture");
+    const second = await createMetricsTask(apiClient, seedData, "Picker beta fixture");
+    await testPage.goto(`/t/${first.taskId}?sessionId=${first.sessionId}`);
+    await expect(testPage.getByTestId("chat-input-area")).toBeVisible();
+    await testPage.keyboard.press("Control+Shift+Escape");
+    const dialog = testPage.getByTestId("task-manager-dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("tab", { name: "Processes" }).click();
+    await expect(dialog.getByRole("tab", { name: "Processes" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const picker = dialog.getByRole("combobox", { name: "Choose a session" });
+    await expect(picker).toBeVisible();
+    const tabsBox = await dialog.getByRole("tablist").boundingBox();
+    const pickerBox = await picker.boundingBox();
+    expect(tabsBox).not.toBeNull();
+    expect(pickerBox).not.toBeNull();
+    expect(
+      Math.abs(tabsBox!.y + tabsBox!.height / 2 - pickerBox!.y - pickerBox!.height / 2),
+    ).toBeLessThanOrEqual(8);
+
+    await picker.click();
+    const pickerContent = testPage.getByTestId("task-manager-session-picker-content");
+    await expect(pickerContent).toBeVisible();
+    const search = pickerContent.getByPlaceholder("Search sessions");
+    await expect(search).toBeFocused();
+    await expect(
+      pickerContent.getByTestId(`task-manager-session-option-${first.sessionId}`),
+    ).toBeVisible();
+    await expect(
+      pickerContent.getByTestId(`task-manager-session-option-${second.sessionId}`),
+    ).toBeVisible();
+    await search.fill("beta");
+    await expect(
+      pickerContent.getByTestId(`task-manager-session-option-${second.sessionId}`),
+    ).toBeVisible();
+    await expect(
+      pickerContent.getByTestId(`task-manager-session-option-${first.sessionId}`),
+    ).toHaveCount(0);
+    await search.press("Escape");
+    await expect(pickerContent).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+
+    await picker.click();
+    await testPage
+      .getByTestId("task-manager-session-picker-content")
+      .getByTestId(`task-manager-session-option-${second.sessionId}`)
+      .click();
+    await expect(picker).toContainText("Picker beta fixture");
+    await testPage.evaluate((sessionId) => {
+      const store = (
+        window as Window & {
+          __KANDEV_E2E_STORE__?: {
+            setState: (
+              updater: (state: {
+                system: { resources: Record<string, unknown> };
+                backgroundWork: { workloadsBySessionId: Record<string, unknown> };
+              }) => void,
+            ) => void;
+          };
+        }
+      ).__KANDEV_E2E_STORE__;
+      if (!store) throw new Error("E2E store bridge is unavailable");
+      const processes = [
+        {
+          pid: 101,
+          parent_pid: 0,
+          birth: "1",
+          name: "claude-agent-acp",
+          command: "/usr/bin/claude-agent-acp --serve",
+          overhead: true,
+          cpu_cores: 0.12,
+          memory_bytes: 512 * 1024 ** 2,
+          age_seconds: 840,
+        },
+        {
+          pid: 102,
+          parent_pid: 101,
+          birth: "2",
+          name: "vitest",
+          command: "vitest run --pool=forks",
+          cpu_cores: 1.82,
+          memory_bytes: 1.9 * 1024 ** 3,
+          age_seconds: 120,
+        },
+        {
+          pid: 103,
+          parent_pid: 101,
+          birth: "3",
+          name: "tsc",
+          command: "tsc --noEmit -p tsconfig.json",
+          cpu_cores: 0.94,
+          memory_bytes: 1.3 * 1024 ** 3,
+          age_seconds: 48,
+        },
+        {
+          pid: 104,
+          parent_pid: 101,
+          birth: "4",
+          name: "go",
+          command: "go test ./internal/system/...",
+          cpu_cores: 0.41,
+          memory_bytes: 640 * 1024 ** 2,
+          age_seconds: 12,
+        },
+      ];
+      store.setState((state) => {
+        state.system.resources = {
+          ...state.system.resources,
+          [sessionId]: {
+            receivedAt: Date.now(),
+            frame: {
+              generation: 1,
+              session_id: sessionId,
+              execution_id: "exec-picker-fixture",
+              observed_at: new Date().toISOString(),
+              interval_seconds: 5,
+              available: true,
+              cpu_capacity_cores: 8,
+              memory_limit_bytes: 16 * 1024 ** 3,
+              totals: {
+                cpu_cores: 3.29,
+                memory_bytes: 4.3 * 1024 ** 3,
+                read_bytes_per_second: 2.4 * 1024 ** 2,
+                write_bytes_per_second: 18 * 1024 ** 2,
+              },
+              workload: { cpu_cores: 1, memory_bytes: 1024 ** 2 },
+              processes,
+            },
+          },
+        };
+        state.backgroundWork.workloadsBySessionId = {
+          ...state.backgroundWork.workloadsBySessionId,
+          [sessionId]: [],
+        };
+      });
+    }, second.sessionId);
+
+    const rootProcess = dialog.getByTestId("task-manager-process-101");
+    await expect(rootProcess).toBeVisible();
+    await expect(dialog.getByRole("columnheader", { name: "Output" })).toHaveCount(0);
+    const rootCommand = dialog.getByTestId("task-manager-process-command-101");
+    await expect(rootCommand).toHaveAttribute("title", "/usr/bin/claude-agent-acp --serve");
+    await expect(rootCommand).toContainText("claude-agent-acp");
+    await expect(rootCommand).toContainText("--serve");
+    await expect(rootProcess).toContainText("agent");
+    const processesFooter = dialog.getByTestId("task-manager-session-footer");
+    await expect(processesFooter).toContainText("4 processes");
+    await expect(processesFooter).toContainText("3.29 of 8 cores");
+    await expect(processesFooter).toContainText("4.3 GB of 16 GB");
+
+    await dialog.getByRole("tab", { name: "Performance" }).click();
+    const panel = dialog.getByTestId("task-manager-performance");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText("Picker beta fixture")).toHaveCount(0);
+    const range = dialog.getByTestId("task-manager-window-control");
+    await expect(range).toBeVisible();
+    const rangeBox = await range.boundingBox();
+    const perfPickerBox = await picker.boundingBox();
+    expect(rangeBox).not.toBeNull();
+    expect(perfPickerBox).not.toBeNull();
+    expect(rangeBox!.x + rangeBox!.width).toBeLessThanOrEqual(perfPickerBox!.x + 1);
+    expect(
+      Math.abs(rangeBox!.y + rangeBox!.height / 2 - perfPickerBox!.y - perfPickerBox!.height / 2),
+    ).toBeLessThanOrEqual(8);
+
+    const cpuCard = panel.getByTestId("task-manager-trend-cpu");
+    await expect(cpuCard).toBeVisible({ timeout: 15_000 });
+    const ramCard = panel.getByTestId("task-manager-trend-ram");
+    const diskCard = panel.getByTestId("task-manager-trend-disk");
+    await expect(ramCard).toBeVisible();
+    await expect(diskCard).toBeVisible();
+    await expect(cpuCard).toContainText("5 min ago");
+    await expect(cpuCard).toContainText("now");
+    await expect(diskCard).toContainText("Read");
+    await expect(diskCard).toContainText("Write");
+    await expect(panel.getByText(/^Read:/)).toHaveCount(0);
+    const cardBoxes = await Promise.all(
+      [cpuCard, ramCard, diskCard].map(async (card) => {
+        const box = await card.boundingBox();
+        if (!box) throw new Error("Performance card is missing a box");
+        return box;
+      }),
+    );
+    expect(cardBoxes[1].y).toBeGreaterThan(cardBoxes[0].y);
+    expect(cardBoxes[2].y).toBeGreaterThan(cardBoxes[1].y);
+    const panelBox = await panel.boundingBox();
+    expect(panelBox).not.toBeNull();
+    for (const box of cardBoxes) {
+      expect(box.width).toBeGreaterThanOrEqual(panelBox!.width - 2);
+    }
+    const scroller = dialog.locator(".overflow-y-auto");
+    await expect(scroller).toHaveCount(1);
+    const scrollMetrics = await scroller.evaluate((element) => ({
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+    }));
+    expect(scrollMetrics.scrollHeight).toBeLessThanOrEqual(scrollMetrics.clientHeight + 1);
+
+    await dialog.getByRole("button", { name: "1 min", exact: true }).click();
+    await expect(cpuCard).toContainText("1 min ago");
+    const footer = dialog.getByTestId("task-manager-session-footer");
+    await expect(footer).toBeVisible();
+    await expect(footer.getByRole("button", { name: "Open task" })).toBeVisible();
+    await footer.getByRole("button", { name: "Open task" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(testPage).toHaveURL(new RegExp(`/t/${second.taskId}`));
+    await assertNoDocumentHorizontalOverflow(testPage);
   });
 
   test("keeps status readings and Task Manager usable at tablet width", async ({
@@ -319,8 +541,8 @@ test.describe("Session resources and Task Manager", () => {
       "aria-selected",
       "true",
     );
-    await expect(dialog.getByRole("combobox", { name: "Choose a session" })).toHaveValue(
-      task.sessionId,
+    await expect(dialog.getByRole("combobox", { name: "Choose a session" })).toContainText(
+      "Resource passive off fixture",
     );
     await dialog.getByRole("tab", { name: "Performance" }).click();
     await expect(dialog.getByTestId("task-manager-performance")).toBeVisible();

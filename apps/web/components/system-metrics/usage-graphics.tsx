@@ -110,11 +110,13 @@ export function Trend({
   max,
   tone,
   className,
+  grid = false,
 }: {
   data: TrendData;
   max: number;
   tone: string;
   className?: string;
+  grid?: boolean;
 }) {
   return (
     <svg
@@ -123,6 +125,18 @@ export function Trend({
       className={cn("w-full", tone, className)}
       aria-hidden="true"
     >
+      {grid &&
+        [8, 16, 24].map((y) => (
+          <line
+            key={y}
+            x1="0"
+            x2="100"
+            y1={y}
+            y2={y}
+            className="stroke-border"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
       {trendRuns(data, max).map((run) => {
         const line = run.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join("L");
         return (

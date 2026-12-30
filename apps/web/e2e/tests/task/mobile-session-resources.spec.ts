@@ -110,6 +110,40 @@ test.describe("Mobile session resources and Task Manager", () => {
     });
     await expectTaskManagerCellsInsideDialog(dialog, task.sessionId);
     await assertNoDocumentHorizontalOverflow(testPage);
+
+    await dialog.getByRole("tab", { name: "Processes" }).tap();
+    const picker = dialog.getByRole("combobox", { name: "Choose a session" });
+    await expect(picker).toBeVisible();
+    const dialogBox = await dialog.boundingBox();
+    const tabsBox = await dialog.getByRole("tablist").boundingBox();
+    const pickerBox = await picker.boundingBox();
+    expect(dialogBox).not.toBeNull();
+    expect(tabsBox).not.toBeNull();
+    expect(pickerBox).not.toBeNull();
+    expect(pickerBox!.y).toBeGreaterThanOrEqual(tabsBox!.y + tabsBox!.height - 1);
+    expect(pickerBox!.height).toBeGreaterThanOrEqual(44);
+    expect(pickerBox!.width).toBeGreaterThanOrEqual(dialogBox!.width - 40);
+    await picker.tap();
+    const pickerContent = testPage.getByTestId("task-manager-session-picker-content");
+    await expect(pickerContent).toBeVisible();
+    await expect(pickerContent.getByPlaceholder("Search sessions")).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(pickerContent).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole("tab", { name: "Performance" }).tap();
+    const range = dialog.getByTestId("task-manager-window-control");
+    await expect(range).toBeVisible();
+    const rangeButtons = range.getByRole("button");
+    await expect(rangeButtons).toHaveCount(3);
+    for (const button of await rangeButtons.all()) {
+      expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    await expect(picker).toBeVisible();
+    const perfPickerBox = await picker.boundingBox();
+    expect(perfPickerBox).not.toBeNull();
+    expect(perfPickerBox!.width).toBeGreaterThanOrEqual(dialogBox!.width - 40);
+    await assertNoDocumentHorizontalOverflow(testPage);
     await dialog.getByTestId("task-manager-close").tap();
     await expect(dialog).toBeHidden();
     await assertNoDocumentHorizontalOverflow(testPage);

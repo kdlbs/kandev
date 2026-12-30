@@ -9,12 +9,9 @@ import type {
 } from "@/lib/types/session-resources";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { TaskManagerTasks } from "./task-manager-tasks";
-import {
-  PerformancePanel,
-  ProcessesPanel,
-  SessionPicker,
-  type PerformanceWindow,
-} from "./task-manager-inspect";
+import { ProcessesPanel } from "./task-manager-inspect";
+import { PerformancePanel } from "./task-manager-performance";
+import type { PerformanceWindow } from "./task-manager-picker";
 
 function TaskManagerPageStatus({
   state,
@@ -55,8 +52,6 @@ export function TaskManagerBody({
   sessions,
   selectedRow,
   selectedEntry,
-  selectedSessionId,
-  onSessionChange,
   loading,
   error,
   retry,
@@ -70,14 +65,11 @@ export function TaskManagerBody({
   workloads,
   onOpenOutput,
   windowMinutes,
-  onWindowChange,
 }: {
   tab: TaskManagerTab;
   sessions: ResourceSessionRow[];
   selectedRow: ResourceSessionRow | null;
   selectedEntry: SessionResourceEntry | undefined;
-  selectedSessionId: string | null;
-  onSessionChange: (id: string | null) => void;
   loading: boolean;
   error: boolean;
   retry: () => void;
@@ -91,7 +83,6 @@ export function TaskManagerBody({
   workloads: WorkloadRunObservation[];
   onOpenOutput: (workload: WorkloadRunObservation) => void;
   windowMinutes: PerformanceWindow;
-  onWindowChange: (value: PerformanceWindow) => void;
 }) {
   if (tab === "tasks") {
     return (
@@ -115,12 +106,7 @@ export function TaskManagerBody({
     return <TaskManagerPageStatus state="loading" retry={retry} />;
   if (sessions.length === 0) return <TaskManagerPageStatus state="empty" retry={retry} />;
   return (
-    <div className="min-w-0 space-y-3">
-      <SessionPicker
-        sessions={sessions}
-        selectedSessionId={selectedSessionId}
-        onChange={onSessionChange}
-      />
+    <div className="min-w-0">
       {tab === "processes" ? (
         <ProcessesPanel
           row={selectedRow}
@@ -129,12 +115,7 @@ export function TaskManagerBody({
           onOpenOutput={onOpenOutput}
         />
       ) : (
-        <PerformancePanel
-          row={selectedRow}
-          entry={selectedEntry}
-          windowMinutes={windowMinutes}
-          onWindowChange={onWindowChange}
-        />
+        <PerformancePanel row={selectedRow} entry={selectedEntry} windowMinutes={windowMinutes} />
       )}
     </div>
   );

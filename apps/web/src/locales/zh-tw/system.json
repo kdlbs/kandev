@@ -1405,5 +1405,12 @@
   "taskManagerIdleSummary_other": "{{count}} 個閒置任務，{{memory}}",
   "taskManagerMachineTotals": "{{label}}：{{cpuUsed}} / {{cpuTotal}} 核，{{memoryUsed}} / {{memoryTotal}}",
   "taskManagerOpen": "開啟任務管理員",
-  "taskManagerSearchPlaceholder": "篩選"
+  "taskManagerSearchPlaceholder": "篩選",
+  "taskManagerSearchSessions": "搜尋工作階段",
+  "taskManagerNoMatchingSessions": "沒有符合的工作階段",
+  "taskManagerPerformanceRange": "時間範圍",
+  "taskManagerMinutesAgo": "{{minutes}} 分鐘前",
+  "taskManagerNow": "現在",
+  "taskManagerProcessCount_one": "{{count}} 個處理程序",
+  "taskManagerProcessCount_other": "{{count}} 個處理程序"
 }

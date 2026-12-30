@@ -27,8 +27,12 @@ import type {
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { cn } from "@/lib/utils";
 import { TaskManagerBody } from "./task-manager-body";
-import { TaskManagerFooter } from "./task-manager-footer";
-import type { PerformanceWindow } from "./task-manager-inspect";
+import { SelectedSessionFooter, TaskManagerFooter } from "./task-manager-footer";
+import {
+  PerformanceWindowControl,
+  SessionPicker,
+  type PerformanceWindow,
+} from "./task-manager-picker";
 
 const TABS: Array<{ value: TaskManagerTab; labelKey: string }> = [
   { value: "tasks", labelKey: "system:taskManagerTabTasks" },
@@ -118,6 +122,40 @@ function TaskManagerSearch({
   );
 }
 
+function TaskManagerTabs({
+  tab,
+  onSelect,
+}: {
+  tab: TaskManagerTab;
+  onSelect: (tab: TaskManagerTab) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="tablist"
+      aria-label={t("system:taskManager")}
+      className="flex gap-1 rounded-lg bg-muted/50 p-0.5"
+    >
+      {TABS.map((item) => (
+        <button
+          key={item.value}
+          type="button"
+          role="tab"
+          aria-selected={tab === item.value}
+          data-testid={`task-manager-tab-${item.value}`}
+          onClick={() => onSelect(item.value)}
+          className={cn(
+            "min-h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            tab === item.value && "bg-background text-foreground shadow-sm",
+          )}
+        >
+          {t(item.labelKey)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function TaskManagerToolbar({
   tab,
   searchOpen,
@@ -128,6 +166,14 @@ function TaskManagerToolbar({
   onCollapseSearch,
   onQueryChange,
   onToggleHideIdle,
+  sessions,
+  frames,
+  selectedSessionId,
+  onSessionChange,
+  windowMinutes,
+  onWindowChange,
+  pickerOpen,
+  onPickerOpenChange,
 }: {
   tab: TaskManagerTab;
   searchOpen: boolean;
@@ -138,32 +184,26 @@ function TaskManagerToolbar({
   onCollapseSearch: () => void;
   onQueryChange: (query: string) => void;
   onToggleHideIdle: () => void;
+  sessions: ResourceSessionRow[];
+  frames: Record<string, SessionResourceEntry>;
+  selectedSessionId: string | null;
+  onSessionChange: (sessionId: string | null) => void;
+  windowMinutes: PerformanceWindow;
+  onWindowChange: (value: PerformanceWindow) => void;
+  pickerOpen: boolean;
+  onPickerOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const selectTab = (next: TaskManagerTab) => {
+    onPickerOpenChange(false);
+    onTabChange(next);
+  };
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 pb-2">
-      <div
-        role="tablist"
-        aria-label={t("system:taskManager")}
-        className="flex gap-1 rounded-lg bg-muted/50 p-0.5"
-      >
-        {TABS.map((item) => (
-          <button
-            key={item.value}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.value}
-            data-testid={`task-manager-tab-${item.value}`}
-            onClick={() => onTabChange(item.value)}
-            className={cn(
-              "min-h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              tab === item.value && "bg-background text-foreground shadow-sm",
-            )}
-          >
-            {t(item.labelKey)}
-          </button>
-        ))}
-      </div>
+    <div
+      data-testid="task-manager-toolbar"
+      className="flex shrink-0 flex-wrap items-center gap-2 px-4 pb-2"
+    >
+      <TaskManagerTabs tab={tab} onSelect={selectTab} />
       <div className="flex-1 max-sm:hidden" />
       {tab === "tasks" && (
         <TaskManagerSearch
@@ -187,6 +227,21 @@ function TaskManagerToolbar({
           />
           <span>{t("system:taskManagerHideIdle")}</span>
         </label>
+      )}
+      {tab !== "tasks" && sessions.length > 0 && (
+        <div className="flex min-w-0 items-center gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
+          {tab === "performance" && (
+            <PerformanceWindowControl value={windowMinutes} onChange={onWindowChange} />
+          )}
+          <SessionPicker
+            sessions={sessions}
+            frames={frames}
+            selectedSessionId={selectedSessionId}
+            open={pickerOpen}
+            onOpenChange={onPickerOpenChange}
+            onChange={onSessionChange}
+          />
+        </div>
       )}
     </div>
   );
@@ -259,12 +314,14 @@ function useTaskManagerControls(open: boolean) {
   const [query, setQuery] = useState("");
   const [hideIdle, setHideIdle] = useState(true);
   const [windowMinutes, setWindowMinutes] = useState<PerformanceWindow>(5);
+  const [pickerOpen, setPickerOpen] = useState(false);
   useEffect(() => {
     if (open) return;
     setExpandedSessionId(null);
     setSearchOpen(false);
     setQuery("");
     setHideIdle(true);
+    setPickerOpen(false);
   }, [open]);
   const collapseSearch = () => {
     setSearchOpen(false);
@@ -281,6 +338,8 @@ function useTaskManagerControls(open: boolean) {
     setHideIdle,
     windowMinutes,
     setWindowMinutes,
+    pickerOpen,
+    setPickerOpen,
     collapseSearch,
   };
 }
@@ -296,6 +355,7 @@ type TaskManagerContentProps = {
   hideIdle: boolean;
   expandedSessionId: string | null;
   windowMinutes: PerformanceWindow;
+  pickerOpen: boolean;
   sessions: ResourceSessionRow[];
   selectedRow: ResourceSessionRow | null;
   selectedEntry: SessionResourceEntry | undefined;
@@ -313,6 +373,7 @@ type TaskManagerContentProps = {
   setHideIdle: (toggle: (current: boolean) => boolean) => void;
   collapseSearch: () => void;
   setWindowMinutes: (minutes: PerformanceWindow) => void;
+  setPickerOpen: (open: boolean) => void;
 };
 
 function TaskManagerContent(props: TaskManagerContentProps) {
@@ -331,6 +392,11 @@ function TaskManagerContent(props: TaskManagerContentProps) {
       className="flex h-[min(44rem,90vh)] w-[min(72rem,95vw)] max-w-none flex-col gap-0 overflow-hidden p-0 max-sm:w-[calc(100vw-1rem)] max-sm:rounded-xl sm:max-w-none"
       data-testid="task-manager-dialog"
       onEscapeKeyDown={(event) => {
+        if (props.pickerOpen) {
+          event.preventDefault();
+          props.setPickerOpen(false);
+          return;
+        }
         if (!props.searchOpen) return;
         event.preventDefault();
         props.setQuery("");
@@ -348,6 +414,14 @@ function TaskManagerContent(props: TaskManagerContentProps) {
         onCollapseSearch={props.collapseSearch}
         onQueryChange={props.setQuery}
         onToggleHideIdle={() => props.setHideIdle((current) => !current)}
+        sessions={sessions}
+        frames={frames}
+        selectedSessionId={sessionId}
+        onSessionChange={props.onSessionChange}
+        windowMinutes={props.windowMinutes}
+        onWindowChange={props.setWindowMinutes}
+        pickerOpen={props.pickerOpen}
+        onPickerOpenChange={props.setPickerOpen}
       />
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pb-3">
         <TaskManagerBody
@@ -355,8 +429,6 @@ function TaskManagerContent(props: TaskManagerContentProps) {
           sessions={sessions}
           selectedRow={selectedRow}
           selectedEntry={selectedEntry}
-          selectedSessionId={sessionId}
-          onSessionChange={props.onSessionChange}
           loading={props.loading}
           error={props.error}
           retry={props.retry}
@@ -370,10 +442,13 @@ function TaskManagerContent(props: TaskManagerContentProps) {
           workloads={selectedWorkloads}
           onOpenOutput={openOutput}
           windowMinutes={props.windowMinutes}
-          onWindowChange={props.setWindowMinutes}
         />
       </div>
-      <TaskManagerFooter sessions={sessions} frames={frames} />
+      {tab === "tasks" ? (
+        <TaskManagerFooter sessions={sessions} frames={frames} />
+      ) : (
+        <SelectedSessionFooter row={selectedRow} entry={selectedEntry} onOpenTask={openTask} />
+      )}
     </DialogContent>
   );
 }
@@ -407,6 +482,8 @@ export function TaskManagerDialog({
     setHideIdle,
     windowMinutes,
     setWindowMinutes,
+    pickerOpen,
+    setPickerOpen,
     collapseSearch,
   } = useTaskManagerControls(open);
   const { sessions, loading, error, retry } = useResourceDemand({
@@ -446,6 +523,7 @@ export function TaskManagerDialog({
           hideIdle={hideIdle}
           expandedSessionId={expandedSessionId}
           windowMinutes={windowMinutes}
+          pickerOpen={pickerOpen}
           sessions={sessions}
           selectedRow={selectedRow}
           selectedEntry={selectedEntry}
@@ -463,6 +541,7 @@ export function TaskManagerDialog({
           setHideIdle={setHideIdle}
           collapseSearch={collapseSearch}
           setWindowMinutes={setWindowMinutes}
+          setPickerOpen={setPickerOpen}
         />
       )}
     </Dialog>

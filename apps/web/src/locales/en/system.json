@@ -1405,5 +1405,12 @@
   "taskManagerIdleSummary_other": "{{count}} idle tasks, {{memory}}",
   "taskManagerMachineTotals": "{{label}}: {{cpuUsed}} of {{cpuTotal}} cores, {{memoryUsed}} of {{memoryTotal}}",
   "taskManagerOpen": "Open Task Manager",
-  "taskManagerSearchPlaceholder": "Filter"
+  "taskManagerSearchPlaceholder": "Filter",
+  "taskManagerSearchSessions": "Search sessions",
+  "taskManagerNoMatchingSessions": "No matching sessions",
+  "taskManagerPerformanceRange": "Time range",
+  "taskManagerMinutesAgo": "{{minutes}} min ago",
+  "taskManagerNow": "now",
+  "taskManagerProcessCount_one": "{{count}} process",
+  "taskManagerProcessCount_other": "{{count}} processes"
 }

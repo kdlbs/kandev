@@ -1405,5 +1405,12 @@
   "taskManagerIdleSummary_other": "{{count}} ĩďĺē ţàśķś, {{memory}}",
   "taskManagerMachineTotals": "{{label}}: {{cpuUsed}} ōƒ {{cpuTotal}} ćōŕēś, {{memoryUsed}} ōƒ {{memoryTotal}}",
   "taskManagerOpen": "Ōƥēń Ţàśķ Ḿàńàĝēŕ",
-  "taskManagerSearchPlaceholder": "Ƒĩĺţēŕ"
+  "taskManagerSearchPlaceholder": "Ƒĩĺţēŕ",
+  "taskManagerSearchSessions": "Śēàŕćĥ śēśśĩōńś",
+  "taskManagerNoMatchingSessions": "Ńō ḿàţćĥĩńĝ śēśśĩōńś",
+  "taskManagerPerformanceRange": "Ţĩḿē ŕàńĝē",
+  "taskManagerMinutesAgo": "{{minutes}} ḿĩń àĝō",
+  "taskManagerNow": "ńōŵ",
+  "taskManagerProcessCount_one": "{{count}} ƥŕōćēśś",
+  "taskManagerProcessCount_other": "{{count}} ƥŕōćēśśēś"
 }

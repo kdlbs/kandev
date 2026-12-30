@@ -1405,5 +1405,12 @@
   "taskManagerIdleSummary_other": "유휴 작업 {{count}}개, {{memory}}",
   "taskManagerMachineTotals": "{{label}}: 코어 {{cpuUsed}}/{{cpuTotal}}, {{memoryUsed}}/{{memoryTotal}}",
   "taskManagerOpen": "작업 관리자 열기",
-  "taskManagerSearchPlaceholder": "필터"
+  "taskManagerSearchPlaceholder": "필터",
+  "taskManagerSearchSessions": "세션 검색",
+  "taskManagerNoMatchingSessions": "일치하는 세션이 없습니다",
+  "taskManagerPerformanceRange": "시간 범위",
+  "taskManagerMinutesAgo": "{{minutes}}분 전",
+  "taskManagerNow": "지금",
+  "taskManagerProcessCount_one": "프로세스 {{count}}개",
+  "taskManagerProcessCount_other": "프로세스 {{count}}개"
 }

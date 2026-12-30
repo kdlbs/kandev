@@ -1405,5 +1405,12 @@
   "taskManagerIdleSummary_other": "{{count}} 件のアイドルタスク、{{memory}}",
   "taskManagerMachineTotals": "{{label}}: {{cpuUsed}} / {{cpuTotal}} コア、{{memoryUsed}} / {{memoryTotal}}",
   "taskManagerOpen": "タスクマネージャーを開く",
-  "taskManagerSearchPlaceholder": "絞り込み"
+  "taskManagerSearchPlaceholder": "絞り込み",
+  "taskManagerSearchSessions": "セッションを検索",
+  "taskManagerNoMatchingSessions": "一致するセッションはありません",
+  "taskManagerPerformanceRange": "時間範囲",
+  "taskManagerMinutesAgo": "{{minutes}} 分前",
+  "taskManagerNow": "現在",
+  "taskManagerProcessCount_one": "{{count}} プロセス",
+  "taskManagerProcessCount_other": "{{count}} プロセス"
 }

@@ -1405,5 +1405,12 @@
   "taskManagerIdleSummary_other": "{{count}} 个空闲任务，{{memory}}",
   "taskManagerMachineTotals": "{{label}}：{{cpuUsed}} / {{cpuTotal}} 核，{{memoryUsed}} / {{memoryTotal}}",
   "taskManagerOpen": "打开任务管理器",
-  "taskManagerSearchPlaceholder": "筛选"
+  "taskManagerSearchPlaceholder": "筛选",
+  "taskManagerSearchSessions": "搜索会话",
+  "taskManagerNoMatchingSessions": "没有匹配的会话",
+  "taskManagerPerformanceRange": "时间范围",
+  "taskManagerMinutesAgo": "{{minutes}} 分钟前",
+  "taskManagerNow": "现在",
+  "taskManagerProcessCount_one": "{{count}} 个进程",
+  "taskManagerProcessCount_other": "{{count}} 个进程"
 }
