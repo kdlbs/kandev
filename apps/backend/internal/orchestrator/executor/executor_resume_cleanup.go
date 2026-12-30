@@ -2,7 +2,6 @@ package executor
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
@@ -46,18 +45,4 @@ func (e *Executor) cleanupResumeConflict(ctx context.Context, sessionID string, 
 		e.onStaleExecutionCleanup(ctx, sessionID)
 	}
 	return nil
-}
-
-// A transport error cannot prove that the registered agent has exited.
-func (e *Executor) resumeConflictRunning(ctx context.Context, sessionID string, terminal bool) (bool, error) {
-	if !inStartupRecoveryRound(ctx) {
-		return !terminal && e.agentManager.IsAgentRunningForSession(ctx, sessionID), nil
-	}
-	probe, ok := e.agentManager.(interface {
-		ProbeAgentRunningForSession(context.Context, string) (bool, error)
-	})
-	if !ok {
-		return false, errors.New("agent liveness probe unavailable")
-	}
-	return probe.ProbeAgentRunningForSession(ctx, sessionID)
 }

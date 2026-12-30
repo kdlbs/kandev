@@ -2146,10 +2146,6 @@ type retainedResumeManager struct {
 	clean func(string, string, time.Time) bool
 }
 
-func (m *retainedResumeManager) ProbeAgentRunningForSession(ctx context.Context, sessionID string) (bool, error) {
-	return m.IsAgentRunningForSession(ctx, sessionID), nil
-}
-
 func (m *retainedResumeManager) CleanupStaleExecutionBySessionIDIfCurrentResult(_ context.Context, sessionID, executionID string, updatedAt time.Time) (bool, error) {
 	return m.clean(sessionID, executionID, updatedAt), nil
 }

@@ -3,31 +3,43 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"net"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	backendexecutor "github.com/kandev/kandev/internal/agent/executor"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
 
 type roundConflictManager struct {
 	*mockAgentManager
-	probeErr, stopErr                 error
+	manager                           *lifecycle.Manager
+	stopErr                           error
 	current                           string
 	pending                           bool
 	conditional, unconditional, binds atomic.Int32
 }
 
 func (m *roundConflictManager) ProbeAgentRunningForSession(ctx context.Context, id string) (bool, error) {
-	return m.IsAgentRunningForSession(ctx, id), m.probeErr
+	if m.manager != nil {
+		return m.manager.ProbeAgentRunningForSession(ctx, id)
+	}
+	return m.IsAgentRunningForSession(ctx, id), nil
 }
 
-func (m *roundConflictManager) CleanupStaleExecutionBySessionIDIfCurrentResult(_ context.Context, _ string, id string, _ time.Time) (bool, error) {
+func (m *roundConflictManager) CleanupStaleExecutionBySessionIDIfCurrentResult(ctx context.Context, sessionID, id string, updatedAt time.Time) (bool, error) {
 	m.conditional.Add(1)
+	if m.manager != nil {
+		return m.manager.CleanupStaleExecutionBySessionIDIfCurrentResult(ctx, sessionID, id, updatedAt)
+	}
 	if m.pending || m.current != id {
 		return false, nil
 	}
@@ -75,8 +87,6 @@ func TestStartupRoundCleanupFailure(t *testing.T) {
 		{"gone", false, func(m *roundConflictManager) { m.current = "" }},
 		{"pending remote recovery", false, func(m *roundConflictManager) { m.pending = true }},
 		{"stop refused", false, func(m *roundConflictManager) { m.stopErr = errors.New("stop refused") }},
-		{"probe failed", false, func(m *roundConflictManager) { m.probeErr = errors.New("unreachable") }},
-		{"probe before second launch", true, func(m *roundConflictManager) { m.probeErr = errors.New("unreachable") }},
 		{"cleanup before second launch", true, func(m *roundConflictManager) { m.stopErr = errors.New("stop failed") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -95,12 +105,12 @@ func TestStartupRoundCleanupFailure(t *testing.T) {
 			f.clock.release <- struct{}{}
 			settleConflict(t, f)
 			require.EqualValues(t, 1, f.launches.Load())
-			if retry || m.probeErr != nil {
+			if retry {
 				require.Zero(t, m.conditional.Load())
 			} else {
 				require.EqualValues(t, 1, m.conditional.Load())
 			}
-			if !retry || m.probeErr != nil {
+			if !retry {
 				require.Zero(t, m.unconditional.Load())
 			}
 			require.Equal(t, "failed", f.phase(t))
@@ -163,6 +173,108 @@ func TestStartupRoundLeaveLiveExecution(t *testing.T) {
 			require.Zero(t, m.unconditional.Load())
 			require.Empty(t, m.stopAgentWithReasonArgs)
 			require.Zero(t, f.launches.Load())
+		})
+	}
+}
+
+type closedDockerRuntime struct {
+	lifecycle.ExecutorBackend
+	stopped []string
+}
+
+func (*closedDockerRuntime) Name() backendexecutor.Name { return backendexecutor.NameDocker }
+func (r *closedDockerRuntime) StopInstance(_ context.Context, instance *lifecycle.ExecutorInstance, _ bool) error {
+	r.stopped = append(r.stopped, instance.InstanceID)
+	return nil
+}
+
+// @covers AC-PLATFORM-BACKLOG-RESUME-002.4
+func TestStartupRoundClosedEndpoint(t *testing.T) {
+	f, m := newRoundConflict(t)
+	log := newTestLogger()
+	rt := &closedDockerRuntime{}
+	registry := lifecycle.NewExecutorRegistry(log)
+	registry.Register(rt)
+	mgr := lifecycle.NewManager(nil, nil, registry, nil, nil, nil, lifecycle.ExecutorFallbackDeny, t.TempDir(), log)
+	t.Cleanup(func() { require.NoError(t, mgr.Stop()) })
+	mgr.SetExecutorRunningWriter(f.repo)
+	server := httptest.NewServer(nil)
+	client := agentctl.NewClient("127.0.0.1", server.Listener.Addr().(*net.TCPAddr).Port, log)
+	server.Close()
+	t.Cleanup(client.Close)
+	execution := &lifecycle.AgentExecution{ID: m.current, SessionID: roundTestSession, TaskID: roundTestTask, RuntimeName: backendexecutor.NameDocker, Status: v1.AgentStatusFailed}
+	execution.SetAgentCtlClientForTesting(client)
+	require.NoError(t, mgr.ExecutionStoreForTesting().Add(execution))
+	m.manager = mgr
+	m.isAgentRunningFn = mgr.IsAgentRunningForSession
+	launch := m.launchAgentFunc
+	m.launchAgentFunc = func(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+		if _, exists := mgr.GetExecutionBySessionID(roundTestSession); exists {
+			return nil, lifecycle.ErrAgentAlreadyRunning
+		}
+		return launch(ctx, req)
+	}
+	settleConflict(t, f)
+	require.Equal(t, []string{execution.ID}, rt.stopped)
+	require.EqualValues(t, 1, m.conditional.Load())
+	require.Zero(t, m.unconditional.Load())
+	require.EqualValues(t, 1, f.launches.Load())
+	require.Equal(t, roundTestNative, <-f.native)
+	require.Equal(t, "restored", f.phase(t))
+}
+
+// @covers AC-PLATFORM-BACKLOG-RESUME-002.4
+func TestStartupRoundTerminalResume(t *testing.T) {
+	for _, state := range []models.TaskSessionState{models.TaskSessionStateFailed, models.TaskSessionStateCancelled} {
+		t.Run(string(state), func(t *testing.T) {
+			f, m := newRoundConflict(t)
+			current := f.session(t)
+			current.State = state
+			require.NoError(t, f.repo.UpdateTaskSession(context.Background(), current))
+			m.isAgentRunningFn = func(context.Context, string) bool { return m.unconditional.Load() == 0 }
+			m.getACPSessionIDForSessionFunc = func(string) (string, bool) { return roundTestNative, true }
+			settleConflict(t, f)
+			require.EqualValues(t, 1, m.unconditional.Load())
+			require.EqualValues(t, 1, f.launches.Load())
+			require.Equal(t, roundTestNative, <-f.native)
+			require.Equal(t, "restored", f.phase(t))
+		})
+	}
+}
+
+type cleanupTurnLookup struct {
+	TurnService
+	lookup func() error
+}
+
+func (l cleanupTurnLookup) GetActiveTurn(context.Context, string) (*models.Turn, error) {
+	return nil, l.lookup()
+}
+
+// @covers AC-PLATFORM-BACKLOG-RESUME-002.2
+func TestStartupRoundCleanupSnapshotLost(t *testing.T) {
+	for _, mode := range []string{"turn lookup failed", "updated_at changed"} {
+		t.Run(mode, func(t *testing.T) {
+			f, m := newRoundConflict(t)
+			m.current = "successor"
+			m.isAgentRunningFn = func(context.Context, string) bool { return false }
+			m.launchAgentFunc = func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+				return nil, lifecycle.ErrAgentAlreadyRunning
+			}
+			f.service.turnService = cleanupTurnLookup{TurnService: f.service.turnService, lookup: func() error {
+				if mode == "turn lookup failed" {
+					return errors.New("turn unavailable")
+				}
+				return f.repo.SetSessionMetadataKey(context.Background(), roundTestSession, "concurrent", "kept")
+			}}
+			settleConflict(t, f)
+			require.Equal(t, "failed", f.phase(t))
+			session := f.session(t)
+			require.Equal(t, models.TaskSessionStateFailed, session.State)
+			require.NotEmpty(t, session.ErrorMessage)
+			if mode == "updated_at changed" {
+				require.Equal(t, "kept", session.Metadata["concurrent"])
+			}
 		})
 	}
 }

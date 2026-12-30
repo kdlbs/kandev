@@ -498,6 +498,16 @@ func (s *Service) recordStartupFailure(ctx context.Context, round *startupRecove
 	var cleanup *executor.ResumeCleanupFailure
 	if errors.As(failure, &cleanup) {
 		s.persistResumeCleanupFailure(ctx, round.id, cleanup)
+		// A lost snapshot write must not strand the round's session in STARTING.
+		session, err := s.repo.GetTaskSession(ctx, round.sessionID)
+		if err == nil && session != nil && session.State == models.TaskSessionStateStarting && s.startupRound(round.sessionID) == round {
+			attemptID := models.StringFromAny(session.Metadata[models.SessionMetaKeyAgentStartAttemptID])
+			if observed := cleanup.ObservedSession; observed != nil &&
+				models.StringFromAny(observed.Metadata[models.SessionMetaKeyAgentStartAttemptID]) != attemptID {
+				return models.AgentErrorCauseCodeRuntimeCleanupFailed
+			}
+			_ = s.handleSessionPreparationFailure(ctx, round.taskID, round.sessionID, failure, session)
+		}
 		return models.AgentErrorCauseCodeRuntimeCleanupFailed
 	}
 	failure = typedStartupFailure(s.branchRecoveryError(ctx, round.taskID, round.sessionID, failure))
