@@ -17,7 +17,7 @@ export const CPU_TONE = "text-emerald-500";
 export const MEMORY_TONE = "text-violet-500";
 
 export type TrendPoint = { time: number; value: number | null };
-export type TrendData = { points: TrendPoint[]; end: number };
+export type TrendData = { points: TrendPoint[]; end: number; windowMs?: number };
 
 export function useMetricDisplay() {
   const display = useAppStore((state) => state.userSettings.systemMetricsDisplay);
@@ -91,14 +91,14 @@ export function useTrend(
 }
 
 /** Splits at gaps, so missing readings are not drawn as a line. */
-function trendRuns({ points, end }: TrendData, max: number) {
+function trendRuns({ points, end, windowMs = TREND_WINDOW_MS }: TrendData, max: number) {
   const runs: Array<Array<[number, number]>> = [[]];
   for (const { time, value } of points) {
     if (value === null) {
       runs.push([]);
       continue;
     }
-    const x = 100 - ((end - time) / TREND_WINDOW_MS) * 100;
+    const x = 100 - ((end - time) / windowMs) * 100;
     const y = 30 - Math.min(1, Math.max(0, value / max)) * 28;
     runs[runs.length - 1].push([x, y]);
   }

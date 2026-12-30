@@ -118,6 +118,7 @@ function PerformanceTrends({
 }) {
   const { t, i18n } = useTranslation();
   const format = useResourceFormat();
+  const windowMs = windowMinutes * 60_000;
   const cpu = frame.totals.cpu_cores;
   const capacity = frame.cpu_capacity_cores;
   const hasCapacity = capacity != null && capacity > 0;
@@ -146,7 +147,7 @@ function PerformanceTrends({
         label={t("system:taskManagerColumnCpu")}
         value={cpuValue}
         detail={cpuDetail}
-        data={{ points: series.cpu, end }}
+        data={{ points: series.cpu, end, windowMs }}
         max={trendMax(series.cpu, capacity ?? null)}
         tone="text-emerald-500"
         windowMinutes={windowMinutes}
@@ -156,7 +157,7 @@ function PerformanceTrends({
         label={t("system:taskManagerColumnRam")}
         value={memoryValue}
         detail={memoryDetail}
-        data={{ points: series.memory, end }}
+        data={{ points: series.memory, end, windowMs }}
         max={trendMax(series.memory, limit ?? null)}
         tone="text-violet-500"
         windowMinutes={windowMinutes}
@@ -164,7 +165,7 @@ function PerformanceTrends({
       <TrendCard
         kind="disk"
         label={t("system:taskManagerColumnDisk")}
-        data={{ points: series.write, end }}
+        data={{ points: series.write, end, windowMs }}
         max={trendMax(series.write, null)}
         tone="text-sky-500"
         windowMinutes={windowMinutes}
