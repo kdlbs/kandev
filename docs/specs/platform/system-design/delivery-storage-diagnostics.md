@@ -358,7 +358,7 @@ It does not require an additional modal, drawer, title block, explanatory paragr
 
 Desktop keeps ordinary 28px controls inside the padded row.
 Phone retains 44px touch targets with concise text and an explicit details control.
-Only historical recovery cards keep stacked full-width phone actions.
+[Recovery notices](../../agents/system-design/recovery-notices.md) own failure actions.
 The existing recovery region owns bounded vertical scrolling and expanded details.
 Keep title and primary action reachable on short screens and with enlarged text.
 Preserve focus and transcript position on a background update.
