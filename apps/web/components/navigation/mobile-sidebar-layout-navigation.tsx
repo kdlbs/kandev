@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconInbox } from "@tabler/icons-react";
@@ -417,6 +418,7 @@ export function MobileSidebarLayoutNavigation({
     active: true,
   });
   const workspaceMode = useOfficeModeState();
+  const kanbanOff = useKanbanOff();
   const openQuickChat = useQuickChatLauncher(workspaceId);
   const openQuickTerminal = useQuickTerminalLauncher(workspaceId);
   const primary = useStaticDestinations("mobileMenu", "primary");
@@ -433,11 +435,11 @@ export function MobileSidebarLayoutNavigation({
     (shortcut) => {
       if (shortcut.target.kind !== "host_action") return;
       onNavigate();
-      if (shortcut.target.id === "new_task") requestNewTaskCreation();
+      if (!kanbanOff && shortcut.target.id === "new_task") requestNewTaskCreation();
       if (shortcut.target.id === "quick_chat") openQuickChat();
       if (shortcut.target.id === "quick_terminal") void openQuickTerminal();
     },
-    [onNavigate, openQuickChat, openQuickTerminal],
+    [kanbanOff, onNavigate, openQuickChat, openQuickTerminal],
   );
   // The phone projection keeps saved tools in order without rewriting desktop preferences.
   const grouped = integrationPluginLayout(projection.nodes);

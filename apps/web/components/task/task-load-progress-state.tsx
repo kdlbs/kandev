@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { Button } from "@kandev/ui/button";
 import Link from "@/components/routing/app-link";
 import { useTranslation } from "react-i18next";
@@ -13,7 +14,6 @@ import { GridSpinner } from "@/components/grid-spinner";
  */
 export function TaskLoadProgressState({ onRetry }: { onRetry?: () => void }) {
   const { t } = useTranslation();
-  const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
 
   return (
     <div
@@ -39,17 +39,32 @@ export function TaskLoadProgressState({ onRetry }: { onRetry?: () => void }) {
         >
           {t("task:retry")}
         </Button>
-        <Button
-          asChild
-          size="default"
-          className="w-full max-w-xs px-3"
-          data-testid="task-unavailable-overview-link"
-        >
-          <Link href={resolveHomeHref({ intent: "overview", workspaceId: activeWorkspaceId })}>
-            {t("common:backToTaskOverview")}
-          </Link>
-        </Button>
+        <TaskOverviewReturnLink />
       </div>
     </div>
+  );
+}
+
+export function TaskOverviewReturnLink() {
+  const { t } = useTranslation();
+  const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
+  const kanbanOff = useKanbanOff(activeWorkspaceId);
+  return (
+    <Button
+      asChild
+      size="default"
+      className="w-full max-w-xs px-3"
+      data-testid="task-unavailable-overview-link"
+    >
+      <Link
+        href={resolveHomeHref({
+          intent: "overview",
+          workspaceId: activeWorkspaceId,
+          kanbanOff,
+        })}
+      >
+        {t(kanbanOff ? "sidebar:home" : "common:backToTaskOverview")}
+      </Link>
+    </Button>
   );
 }

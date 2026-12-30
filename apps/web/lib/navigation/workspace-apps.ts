@@ -1,3 +1,4 @@
+import type { WorkspaceAppPreferences } from "@/lib/types/http";
 import { linkToTaskOverview } from "@/lib/links";
 import type { ConfigurableShortcutId } from "@/lib/keyboard/shortcut-overrides";
 import {
@@ -31,3 +32,55 @@ const KANBAN_APP = {
 } as const;
 
 export const WORKSPACE_APPS = [KANBAN_APP] as const;
+
+type WorkspaceAppContext = {
+  office_workflow_id?: string | null;
+  app_preferences?: WorkspaceAppPreferences | null;
+};
+
+export function resolveWorkspaceApps(workspace: WorkspaceAppContext, officeEnabled: boolean) {
+  const inOffice = officeEnabled && Boolean(workspace.office_workflow_id);
+  return WORKSPACE_APPS.map((app) => {
+    const eligible = app.isEligible({ inOffice });
+    const enabled =
+      eligible && (workspace.app_preferences?.enabled?.[app.id] ?? app.defaultEnabled);
+    return { ...app, eligible, enabled };
+  });
+}
+
+export function hasEnabledKanban(
+  workspaces: readonly WorkspaceAppContext[],
+  officeEnabled: boolean,
+) {
+  return workspaces.some((workspace) =>
+    resolveWorkspaceApps(workspace, officeEnabled).some(
+      (app) => app.id === KANBAN_APP.id && app.enabled,
+    ),
+  );
+}
+
+export function selectWorkspaceHomeApp<T extends { id: string; enabled: boolean }>(
+  apps: readonly T[],
+  preferredId: string | undefined,
+  defaultId: string,
+): T | undefined {
+  const enabled = apps.filter((app) => app.enabled);
+  return (
+    enabled.find((app) => app.id === preferredId) ??
+    enabled.find((app) => app.id === defaultId) ??
+    enabled[0]
+  );
+}
+
+// Office keeps its existing navigation until it joins the app registry.
+export function isKanbanOff(
+  workspace: WorkspaceAppContext | undefined,
+  officeEnabled: boolean,
+): boolean {
+  const preferences = workspace?.app_preferences;
+  if (!workspace || !preferences?.enabled) return false;
+  const [kanban] = resolveWorkspaceApps(workspace, officeEnabled);
+  return Boolean(
+    kanban?.eligible && !selectWorkspaceHomeApp([kanban], preferences.home, kanban.id),
+  );
+}

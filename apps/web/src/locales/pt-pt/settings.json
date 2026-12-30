@@ -1,4 +1,11 @@
 {
+  "workspaceAppsTitle": "Aplicações",
+  "workspaceAppsDescription": "Escolha as aplicações deste espaço de trabalho. Esta escolha aplica-se a todos os membros.",
+  "workspaceAppsReadOnly": "Só quem tem permissão para configurar este espaço de trabalho pode alterar esta opção.",
+  "workspaceAppKanbanDescription": "Quadros, listas e conversas para as suas tarefas",
+  "workspaceAppKanbanOff": "As tarefas e os fluxos de trabalho são mantidos. Os agentes continuam a trabalhar e as ligações para tarefas permanecem válidas.",
+  "workspaceHomeHeading": "O que pretende fazer?",
+  "workspaceHomeStartChat": "Iniciar uma conversa",
   "repositoryOrder": "Ordem dos repositórios",
   "repositoryOrderDescription": "Ordene as listas de repositórios e os resultados da pesquisa ao adicionar repositórios a tarefas.",
   "repositoryOrderRecent": "Usados mais recentemente",

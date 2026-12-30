@@ -18,6 +18,7 @@ import (
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
 	sqlitetaskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kandev/kandev/internal/webapp"
 	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
 	workflowservice "github.com/kandev/kandev/internal/workflow/service"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -150,7 +151,7 @@ func newJourneyReadFixture(tb testing.TB, taskCount int) *journeyReadFixture {
 func (f *journeyReadFixture) homeSnapshot(ctx context.Context) map[string]any {
 	state := map[string]any{}
 	request := httptest.NewRequest("GET", "/?workspaceId="+f.workspaceID+"&workflowId="+f.workflowID, nil)
-	bootStateBuilder{p: f.params}.addHomeKanbanRouteState(ctx, request, state)
+	bootStateBuilder{p: f.params}.addHomeKanbanRouteState(ctx, request, state, webapp.RouteHome)
 	return state
 }
 

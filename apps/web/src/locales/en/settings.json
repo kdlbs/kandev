@@ -1,4 +1,11 @@
 {
+  "workspaceAppsTitle": "Apps",
+  "workspaceAppsDescription": "Choose which apps this workspace uses. This applies to everyone in it.",
+  "workspaceAppsReadOnly": "Only people who can configure this workspace can change this.",
+  "workspaceAppKanbanDescription": "Boards, lists and threads for your tasks",
+  "workspaceAppKanbanOff": "Your tasks and workflows are kept. Running agents continue, and task links still work.",
+  "workspaceHomeHeading": "What do you want to do?",
+  "workspaceHomeStartChat": "Start a chat",
   "repositoryOrder": "Repository order",
   "repositoryOrderDescription": "Sort repository lists and search results when you add repositories to tasks.",
   "repositoryOrderRecent": "Most recently used",

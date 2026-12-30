@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
@@ -95,7 +96,8 @@ export function HomepageCommands({ onCreateTask }: HomepageCommandsProps) {
     t,
   ]);
 
-  useRegisterCommands(commands);
+  const kanbanOff = useKanbanOff();
+  useRegisterCommands(kanbanOff ? [] : commands);
 
   return null;
 }

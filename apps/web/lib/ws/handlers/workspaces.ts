@@ -1,3 +1,4 @@
+import { isOlderWorkspaceVersion } from "@/lib/workspaces/workspace-version";
 import type { StoreApi } from "zustand";
 import type { AppState, WorkspaceState } from "@/lib/state/store";
 import type { WorkspacePayload } from "@/lib/types/backend";
@@ -35,6 +36,7 @@ function workspaceIdlePolicyUpdate(
 }
 
 function updateWorkspaceItem(item: WorkspaceItem, payload: WorkspacePayload): WorkspaceItem {
+  const older = isOlderWorkspaceVersion(payload.updated_at, item.updated_at);
   return {
     ...item,
     name: payload.name,
@@ -44,7 +46,9 @@ function updateWorkspaceItem(item: WorkspaceItem, payload: WorkspacePayload): Wo
     default_agent_profile_id: payload.default_agent_profile_id ?? null,
     ...workspacePlacementUpdate(item, payload),
     ...workspaceIdlePolicyUpdate(item, payload),
-    updated_at: payload.updated_at ?? item.updated_at,
+    app_preferences:
+      !older && "app_preferences" in payload ? payload.app_preferences : item.app_preferences,
+    updated_at: older ? item.updated_at : (payload.updated_at ?? item.updated_at),
   };
 }
 
@@ -102,6 +106,7 @@ export function registerWorkspacesHandlers(store: StoreApi<AppState>): WsHandler
           default_config_agent_profile_id: payload.default_config_agent_profile_id ?? null,
           unit_id: payload.unit_id ?? "",
           acp_idle_suspension_enabled: payload.acp_idle_suspension_enabled ?? false,
+          app_preferences: payload.app_preferences,
           acp_idle_timeout_minutes: payload.acp_idle_timeout_minutes ?? 120,
           created_at: payload.created_at ?? new Date().toISOString(),
           updated_at: payload.updated_at ?? new Date().toISOString(),

@@ -1,11 +1,12 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useCallback, useMemo } from "react";
 import { SidebarCustomizeMenu } from "./sidebar-customize-menu";
 import { SidebarDraggableNavigation } from "./sidebar-draggable-navigation";
 import { AppSidebarNavItem } from "./app-sidebar-nav-item";
 import { AppSidebarFixedNav, AppSidebarHomeItem } from "./app-sidebar-primary-nav";
-import { AppSidebarNewTaskItem } from "./app-sidebar-new-task-item";
+import { AppSidebarNewTaskItem, AppSidebarWorkspaceUtilities } from "./app-sidebar-new-task-item";
 import { AutomationsSection } from "./sections/automations-section";
 import { CoordinatorsSection } from "./sections/coordinators-section";
 import { CanvasesSection } from "./sections/canvases-section";
@@ -86,9 +87,11 @@ function builtinNode(
 
 export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNavigationProps) {
   const { isMobile } = useResponsiveBreakpoint();
-  const { workspaceId, catalog, projection, activity } = useSidebarLayoutNavigation({
-    active: !isMobile,
-  });
+  const kanbanOff = useKanbanOff();
+  const { workspaceId, showWorkspaceUtilities, catalog, projection, activity } =
+    useSidebarLayoutNavigation({
+      active: !isMobile,
+    });
   const openQuickChat = useQuickChatLauncher(workspaceId);
   const openQuickTerminal = useQuickTerminalLauncher(workspaceId);
   const destinationHrefs = useMemo(
@@ -104,11 +107,11 @@ export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNa
   const activateShortcut = useCallback(
     (shortcut: ProjectedShortcut) => {
       if (shortcut.target.kind !== "host_action") return;
-      if (shortcut.target.id === "new_task") requestNewTaskCreation();
+      if (!kanbanOff && shortcut.target.id === "new_task") requestNewTaskCreation();
       if (shortcut.target.id === "quick_chat") openQuickChat();
       if (shortcut.target.id === "quick_terminal") void openQuickTerminal();
     },
-    [openQuickChat, openQuickTerminal],
+    [kanbanOff, openQuickChat, openQuickTerminal],
   );
 
   const plugins = integrationPluginDestinations(projection.nodes, catalog.catalog);
@@ -118,6 +121,7 @@ export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNa
   const visibleNodes = renderNodes.filter(
     (node) => node.visible && (!inOffice || !isKanbanOnlyNode(node)),
   );
+  const pinnedActions = pinnedHostActions(visibleNodes);
   const hasVisibleNewTask = visibleNodes.some((node) => node.destinationId === "new_task");
   const items: { id: string; content: React.ReactNode }[] = [];
 
@@ -156,13 +160,24 @@ export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNa
 
   return (
     <>
+      {kanbanOff && showWorkspaceUtilities && !collapsed && (
+        <AppSidebarWorkspaceUtilities
+          hideChat={pinnedActions.has("quick_chat")}
+          hideTerminal={pinnedActions.has("quick_terminal")}
+        />
+      )}
       <SidebarCustomizeMenu nodes={projection.nodes} catalog={catalog.catalog}>
         <SidebarDraggableNavigation rows={items} catalog={catalog.catalog} disabled={collapsed} />
       </SidebarCustomizeMenu>
-      {collapsed && (
-        <AppSidebarFixedNav collapsed showOfficeInbox={false} showNeedsYouInbox={false} />
-      )}
-      {!hasVisibleNewTask && (
+      {collapsed &&
+        (!kanbanOff || (showWorkspaceUtilities && !pinnedActions.has("quick_chat"))) && (
+          <AppSidebarFixedNav
+            collapsed={collapsed}
+            showOfficeInbox={false}
+            showNeedsYouInbox={false}
+          />
+        )}
+      {!hasVisibleNewTask && !kanbanOff && (
         <div className="hidden" aria-hidden="true">
           <AppSidebarNewTaskItem collapsed={collapsed} />
         </div>
@@ -176,5 +191,15 @@ function isKanbanOnlyNode(node: ProjectedSidebarNode): boolean {
     node.destinationId === "automations" ||
     node.destinationId === "canvases" ||
     node.destinationId === "integrations"
+  );
+}
+
+function pinnedHostActions(visibleNodes: ProjectedSidebarNode[]) {
+  return new Set(
+    visibleNodes.flatMap((node) =>
+      node.shortcuts
+        .filter((shortcut) => shortcut.available && shortcut.target.kind === "host_action")
+        .map((shortcut) => shortcut.target.id),
+    ),
   );
 }

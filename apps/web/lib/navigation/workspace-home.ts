@@ -5,12 +5,14 @@ import {
   resolveHomeTaskListingRedirect,
   type TaskListingView,
 } from "@/lib/task-listing/view-preference";
+import type { AppState } from "@/lib/state/store";
 import type { StartupPage } from "@/lib/types/http-user-settings";
-import { WORKSPACE_APPS } from "./workspace-apps";
+import { isKanbanOff, WORKSPACE_APPS } from "./workspace-apps";
 
 const [kanban] = WORKSPACE_APPS;
 
 type HomeHrefInput = {
+  kanbanOff?: boolean;
   workspaceId?: string | null;
   inOffice?: boolean;
   startupPage?: StartupPage;
@@ -22,14 +24,20 @@ function fixedThreadsHref(startupPage: StartupPage, workspaceId?: string): strin
   return startupPage === "threads" && workspaceId ? linkToThreads(workspaceId) : null;
 }
 
-export function resolveHomeHref({
+export function resolveHomeHref(input: HomeHrefInput = {}): string {
+  if (input.returnHref != null) return input.returnHref;
+  if (input.kanbanOff && input.workspaceId) {
+    return `/?${new URLSearchParams({ workspaceId: input.workspaceId }).toString()}`;
+  }
+  return resolveLegacyHomeHref(input);
+}
+
+function resolveLegacyHomeHref({
   workspaceId: scopedWorkspaceId,
   inOffice = false,
   startupPage = "task_overview",
   intent = "home",
-  returnHref,
-}: HomeHrefInput = {}): string {
-  if (returnHref != null) return returnHref;
+}: HomeHrefInput): string {
   const workspaceId = scopedWorkspaceId ?? undefined;
   if (intent === "entry") return kanban.start.path;
   if (intent === "overview") return kanban.start.href(workspaceId);
@@ -43,13 +51,29 @@ export function resolveHomeHref({
   return fixedThreadsHref(startupPage, workspaceId) ?? kanban.start.href(workspaceId);
 }
 
+export function workspaceOverviewReturnHref(
+  state: Pick<AppState, "workspaces" | "features"> | undefined,
+  workspaceId?: string | null,
+): string {
+  const targetId = workspaceId ?? state?.workspaces?.activeId;
+  const target = state?.workspaces?.items?.find((workspace) => workspace.id === targetId);
+  const kanbanOff = isKanbanOff(target, state?.features?.office ?? false);
+  return resolveHomeHref({
+    intent: "overview",
+    workspaceId: kanbanOff ? targetId : workspaceId,
+    kanbanOff,
+  });
+}
+
 export function workspaceHomeHref(
   workspace: ModeWorkspace | undefined,
   startupPage?: StartupPage,
   returnHref?: string | null,
+  officeEnabled = true,
 ): string {
   return resolveHomeHref({
     workspaceId: workspace?.id,
+    kanbanOff: isKanbanOff(workspace, officeEnabled),
     inOffice: isOfficeWorkspace(workspace),
     startupPage,
     returnHref,
@@ -68,14 +92,16 @@ export function resolveWorkspacePickerHome({
   startupPage?: StartupPage;
 }): { select: boolean; href: string | null } {
   const inOffice = isOfficeWorkspace(workspace);
+  const kanbanOff = isKanbanOff(workspace, officeEnabled);
   if (alreadySelected && (!officeEnabled || inOffice)) return { select: false, href: null };
   return {
     select: true,
     href:
-      inOffice && !officeEnabled
+      inOffice && !officeEnabled && !kanbanOff
         ? null
         : resolveHomeHref({
             workspaceId: workspace.id,
+            kanbanOff,
             inOffice,
             startupPage,
             intent: "workspace-picker",

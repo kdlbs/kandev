@@ -3,7 +3,7 @@ import type { AppState } from "@/lib/state/store";
 import { fetchTask } from "@/lib/api";
 import { confirmSidebarDeletion } from "@/lib/sidebar/confirm-sidebar-deletion";
 import { linkToTask } from "@/lib/links";
-import { resolveHomeHref } from "@/lib/navigation/workspace-home";
+import { workspaceOverviewReturnHref } from "@/lib/navigation/workspace-home";
 import { softNavigate } from "@/lib/routing/client-router";
 import {
   ownsTaskRemovalDeparture,
@@ -362,7 +362,7 @@ async function recoverFailedDeparture(params: {
   const canRestore = await canRestoreDeparture(action, departure.taskId);
   if (!ownsDeparture(store, token, departure.navigationRevision)) return;
   if (!canRestore) {
-    softNavigate(resolveHomeHref({ intent: "overview", workspaceId }), "replace");
+    softNavigate(workspaceOverviewReturnHref(store.getState(), workspaceId), "replace");
     return;
   }
   if (departure.sessionId && sessionBelongsToTask(store, departure.taskId, departure.sessionId)) {
@@ -429,7 +429,7 @@ async function reconcileSuccessfulRemoval(params: {
   } catch (error) {
     errorsByTaskId[departure.taskId] = error;
     if (ownsDeparture(deps.store, token, navigationRevision)) {
-      softNavigate(resolveHomeHref({ intent: "overview", workspaceId }), "replace");
+      softNavigate(workspaceOverviewReturnHref(deps.store.getState(), workspaceId), "replace");
     }
     return switchedTaskId;
   }

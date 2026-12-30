@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { IconHome, IconInbox, IconMessageCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { usePathname } from "@/lib/routing/client-router";
@@ -32,8 +33,11 @@ export function AppSidebarHomeItem({ collapsed }: { collapsed: boolean }) {
   const mode = useOfficeModeState();
   const pathname = usePathname();
   const inOffice = mode === "office";
+  const kanbanOff = useKanbanOff();
   const homeHref =
-    mode === "unknown" ? undefined : homeDestinationHref({ workspaceId, inOffice, startupPage });
+    mode === "unknown"
+      ? undefined
+      : homeDestinationHref({ workspaceId, inOffice, startupPage, kanbanOff });
 
   return (
     <AppSidebarNavItem
@@ -62,7 +66,6 @@ export function AppSidebarFixedNav({
   showQuickChat?: boolean;
 }) {
   const { t } = useTranslation();
-  const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const inboxCount = useAppStore(selectOfficeInboxCount);
   const needsYouInboxEnabled = useFeature("needsYouInbox");
   const needsYouInboxCount = useAppStore(selectAttentionCount);
@@ -70,8 +73,6 @@ export function AppSidebarFixedNav({
   const needsYouInboxTruncated = useAppStore(selectAttentionTruncated);
   const mode = useOfficeModeState();
   const inOffice = mode === "office";
-  const handleOpenQuickChat = useQuickChatLauncher(workspaceId);
-  const { activity: quickChatActivity, label: quickChatLabel } = useQuickChatActivity(workspaceId);
 
   let needsYouBadgeSuffix: string | undefined;
   if (needsYouInboxIncomplete) {
@@ -109,16 +110,25 @@ export function AppSidebarFixedNav({
           testId="sidebar-needs-you-inbox"
         />
       )}
-      {workspaceId && collapsed && showQuickChat && (
-        <AppSidebarNavItem
-          icon={IconMessageCircle}
-          label={quickChatLabel}
-          onClick={handleOpenQuickChat}
-          collapsed={collapsed}
-          activity={quickChatActivity}
-        />
-      )}
+      {showQuickChat && <SidebarQuickChatItem collapsed={collapsed} />}
     </>
+  );
+}
+
+function SidebarQuickChatItem({ collapsed }: { collapsed: boolean }) {
+  const workspaceId = useAppStore((s) => s.workspaces.activeId);
+  const kanbanOff = useKanbanOff();
+  const open = useQuickChatLauncher(workspaceId);
+  const { activity, label } = useQuickChatActivity(workspaceId);
+  if (!workspaceId || (!collapsed && !kanbanOff)) return null;
+  return (
+    <AppSidebarNavItem
+      icon={IconMessageCircle}
+      label={label}
+      onClick={open}
+      collapsed={collapsed}
+      activity={activity}
+    />
   );
 }
 
@@ -127,9 +137,10 @@ export function AppSidebarPrimaryNav({
   showHome = true,
   showNewTask = true,
 }: AppSidebarPrimaryNavProps) {
+  const kanbanOff = useKanbanOff();
   return (
     <div className="flex flex-col gap-1">
-      {showNewTask && <AppSidebarNewTaskItem collapsed={collapsed} />}
+      {showNewTask && !kanbanOff && <AppSidebarNewTaskItem collapsed={collapsed} />}
       {showHome && <AppSidebarHomeItem collapsed={collapsed} />}
       <AppSidebarFixedNav collapsed={collapsed} />
     </div>

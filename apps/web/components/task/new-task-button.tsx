@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { memo, useMemo, useState } from "react";
 import { IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -56,8 +57,10 @@ export const NewTaskButton = memo(function NewTaskButton({
     ],
     [newTaskShortcut],
   );
-  useRegisterCommands(commands);
+  const kanbanOff = useKanbanOff();
+  useRegisterCommands(kanbanOff ? [] : commands);
 
+  if (kanbanOff) return null;
   return (
     <>
       <Button

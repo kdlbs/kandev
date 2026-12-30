@@ -1,8 +1,14 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StateProvider } from "@/components/state-provider";
 import { pluginRegistry } from "@/lib/plugins/registry";
 import { resolveSpaRoute, SpaRoutes } from "./spa-routes";
+
+const loading = vi.hoisted(() => vi.fn(() => false));
+vi.mock("@/lib/plugins/use-plugin-task-creation-context", () => ({
+  usePluginTaskCreationContextLoading: loading,
+}));
+vi.mock("./task-detail-route", () => ({ TaskDetailRoute: () => <div>Task detail</div> }));
 
 const PLUGIN_ID = "plugin-a";
 const PLUGIN_PATH = "/plugins/hello";
@@ -63,8 +69,44 @@ describe("resolveSpaRoute — plugin fallthrough", () => {
 describe("SpaRoutes — plugin route rendering", () => {
   afterEach(() => {
     cleanup();
+    loading.mockReset();
     cleanupPlugins(PLUGIN_ID);
     window.history.pushState({}, "", "/");
+  });
+
+  it("loads creation metadata for task plugin slots without blocking the task", () => {
+    window.history.pushState({}, "", "/t/task-1");
+    loading.mockReturnValue(true);
+    render(
+      <StateProvider>
+        <SpaRoutes />
+      </StateProvider>,
+    );
+    expect(screen.getByText("Task detail")).toBeTruthy();
+    expect(loading).toHaveBeenCalled();
+  });
+
+  it("gates first entry but preserves typed plugin input during workflow refresh", () => {
+    pluginRegistry
+      .forPlugin(PLUGIN_ID)
+      .registerRoute(PLUGIN_PATH, () => <input aria-label="Draft" />);
+    window.history.pushState({}, "", PLUGIN_PATH);
+    const page = () => (
+      <StateProvider>
+        <SpaRoutes />
+      </StateProvider>
+    );
+    loading.mockReturnValue(true);
+    const view = render(page());
+    expect(screen.queryByLabelText("Draft")).toBeNull();
+    loading.mockReturnValue(false);
+    view.rerender(page());
+    fireEvent.change(screen.getByLabelText("Draft"), { target: { value: "work in progress" } });
+    loading.mockReturnValue(true);
+    view.rerender(page());
+    loading.mockReturnValue(false);
+    view.rerender(page());
+    expect(screen.getByDisplayValue("work in progress")).toBeTruthy();
   });
 
   it("renders the registered plugin component inside the app shell for a matching path", () => {

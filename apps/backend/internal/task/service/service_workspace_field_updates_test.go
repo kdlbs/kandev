@@ -141,7 +141,7 @@ func assertSettingsEvent(t *testing.T, f settingsServiceFixture, row *models.Wor
 	require.Equal(t, row.DefaultConfigAgentProfileID, data["default_config_agent_profile_id"])
 	require.Equal(t, row.ACPIdleSuspensionEnabled, data["acp_idle_suspension_enabled"])
 	require.Equal(t, row.ACPIdleTimeoutMinutes, data["acp_idle_timeout_minutes"])
-	require.Equal(t, row.UpdatedAt.Format(time.RFC3339), data["updated_at"])
+	require.Equal(t, row.UpdatedAt.Format(time.RFC3339Nano), data["updated_at"])
 }
 
 // @covers AC-WORKSPACES-SETTINGS-UPDATES-001.1, AC-WORKSPACES-SETTINGS-UPDATES-001.7

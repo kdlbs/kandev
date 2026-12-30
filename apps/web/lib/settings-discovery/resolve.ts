@@ -1,3 +1,4 @@
+import { hasEnabledKanban } from "@/lib/navigation/workspace-apps";
 import type {
   ResolvedSettingsDiscoveryItem,
   SettingsDiscoveryContext,
@@ -237,6 +238,9 @@ function dynamicDefinitions(context: SettingsDiscoveryContext): SettingsDiscover
 }
 
 function isVisible(entry: SettingsDiscoveryDefinition, context: SettingsDiscoveryContext) {
+  if (entry.id === "appearance-startup-page") {
+    return hasEnabledKanban(context.workspaces, context.officeEnabled ?? false);
+  }
   if (entry.requires === "office") return context.officeEnabled ?? false;
   if (entry.requires === "account") return context.showAccount;
   if (entry.requires === "users") return context.showUsers;

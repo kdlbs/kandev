@@ -101,6 +101,13 @@ export async function getWorkflowTemplate(templateId: string, options?: ApiReque
 }
 
 // Workflow Step operations
+export function listWorkspaceWorkflowSteps(workspaceId: string, options?: ApiRequestOptions) {
+  return fetchJson<ListWorkflowStepsResponse>(
+    `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/workflow-steps`,
+    options,
+  );
+}
+
 export async function listWorkflowSteps(workflowId: string, options?: ApiRequestOptions) {
   const response = await fetchJson<BackendListWorkflowStepsResponse>(
     `/api/v1/workflows/${workflowId}/workflow/steps`,

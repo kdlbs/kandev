@@ -46,6 +46,13 @@ afterEach(() => {
 });
 
 const facetKey = "facet:route-boot-proof:tags";
+const workspace = {
+  id: "ws",
+  name: "Tasks workspace",
+  owner_id: "test-owner",
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+};
 
 function renderTaskBoot(sort: string, query = "") {
   const timestamp = "2026-01-01T00:00:00Z";
@@ -56,7 +63,7 @@ function renderTaskBoot(sort: string, query = "") {
   ] as Task[];
   window.history.replaceState({}, "", `/tasks${query}`);
   render(
-    <StateProvider initialState={{ workspaces: { items: [], activeId: "ws" } }}>
+    <StateProvider initialState={{ workspaces: { items: [workspace], activeId: workspace.id } }}>
       <SpaRoutes
         routeData={
           {
@@ -121,7 +128,7 @@ it.each(["state", "workflow_step", "invalid"])("resolves a live SPA %s grouping 
     },
   } as BootRouteData;
   render(
-    <StateProvider initialState={{ workspaces: { items: [], activeId: "ws" } }}>
+    <StateProvider initialState={{ workspaces: { items: [workspace], activeId: workspace.id } }}>
       <SpaRoutes routeData={routeData} />
     </StateProvider>,
   );
@@ -139,7 +146,7 @@ it("does not present saved active boot rows beneath an explicit archive query", 
     "/tasks?workspace=ws&archive=archived&workflow=all&repository=all",
   );
   render(
-    <StateProvider initialState={{ workspaces: { items: [], activeId: "ws" } }}>
+    <StateProvider initialState={{ workspaces: { items: [workspace], activeId: workspace.id } }}>
       <SpaRoutes
         routeData={
           {

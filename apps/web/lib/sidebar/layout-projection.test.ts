@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CoordinatorIcon } from "@/lib/coordinator/icon";
-import { defaultSidebarLayout, type SidebarLayout } from "./layout-types";
+import { defaultSidebarLayout, usesDefaultSidebarNodes, type SidebarLayout } from "./layout-types";
 import { materializeSidebarPluginNodes, projectSidebarLayout } from "./layout-projection";
 
 const SLACK_ID = "plugin:p:slack";
@@ -39,6 +39,24 @@ const EXPECTED_NODE_LABELS = [
   "Integrations",
   "Slack",
 ];
+
+describe("default sidebar navigation", () => {
+  it("recognizes the projected defaults and a persisted reset", () => {
+    const layout = defaultSidebarLayout();
+    expect(usesDefaultSidebarNodes(layout)).toBe(true);
+    expect(usesDefaultSidebarNodes({ ...layout, revision: 3 })).toBe(true);
+  });
+
+  it("defers to saved visibility, order and future layout versions", () => {
+    const layout = defaultSidebarLayout();
+    expect(usesDefaultSidebarNodes({ ...layout, nodes: layout.nodes.toReversed() })).toBe(false);
+    layout.nodes[0].visible = false;
+    expect(usesDefaultSidebarNodes(layout)).toBe(false);
+    expect(usesDefaultSidebarNodes({ ...defaultSidebarLayout(), unsupportedVersion: true })).toBe(
+      false,
+    );
+  });
+});
 
 describe("sidebar layout projection", () => {
   it("keeps protected defaults and appends newly registered plugin entries", () => {

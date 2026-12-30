@@ -367,7 +367,7 @@ function departWorkspace(
     if (onDetailRoute) adoptOpenTaskWorkspace(store, destination, record.apply);
     return;
   }
-  redirectAwayFromRemovedTask(taskId);
+  redirectAwayFromRemovedTask(taskId, store.getState());
 }
 
 /**

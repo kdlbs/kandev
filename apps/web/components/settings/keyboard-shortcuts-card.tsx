@@ -327,6 +327,7 @@ export function KeyboardShortcutsCard({
   onChange,
   pluginEntries = [],
   integrationEntries,
+  showNewTaskShortcut = true,
 }: {
   overrides: StoredShortcutOverrides;
   baselineOverrides?: StoredShortcutOverrides;
@@ -334,6 +335,7 @@ export function KeyboardShortcutsCard({
   /** Dynamic plugin-declared shortcuts (see `lib/keyboard/plugin-shortcuts.ts`). */
   pluginEntries?: ShortcutEntry[];
   integrationEntries?: IntegrationShortcutEntry[];
+  showNewTaskShortcut?: boolean;
 }) {
   const { t } = useTranslation();
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
@@ -341,8 +343,9 @@ export function KeyboardShortcutsCard({
   const integrations = integrationEntries ?? buildIntegrationShortcutEntries([], [], t);
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const matches = (label: string) => label.toLocaleLowerCase().includes(normalizedQuery);
-  const visibleIds = CONFIGURABLE_SHORTCUT_IDS.filter((id) =>
-    matches(t(CONFIGURABLE_SHORTCUTS[id].labelKey)),
+  const visibleIds = CONFIGURABLE_SHORTCUT_IDS.filter(
+    (id) =>
+      (showNewTaskShortcut || id !== "NEW_TASK") && matches(t(CONFIGURABLE_SHORTCUTS[id].labelKey)),
   );
   const visibleIntegrations = integrations.filter((entry) => matches(entry.label));
   const shortcuts = resolveAllShortcuts(overrides);

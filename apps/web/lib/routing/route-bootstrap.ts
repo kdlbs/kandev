@@ -77,6 +77,7 @@ export function mapWorkspaceItem(ws: WorkspaceItem): WorkspaceState["items"][num
     default_agent_profile_id: ws.default_agent_profile_id ?? null,
     default_config_agent_profile_id: ws.default_config_agent_profile_id ?? null,
     acp_idle_suspension_enabled: ws.acp_idle_suspension_enabled ?? false,
+    app_preferences: ws.app_preferences,
     acp_idle_timeout_minutes: ws.acp_idle_timeout_minutes ?? 120,
     office_workflow_id: ws.office_workflow_id ?? null,
     task_prefix: ws.task_prefix,

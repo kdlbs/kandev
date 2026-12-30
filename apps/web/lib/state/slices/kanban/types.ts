@@ -14,6 +14,7 @@ import type {
   WorkflowAgentOverrides,
   WorkflowCompletionConditions,
   WorkflowProfileSnapshot,
+  WorkflowStep,
 } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { BeginTaskRemovalInput, TaskRemovalState } from "@/lib/state/task-removal";
@@ -296,6 +297,13 @@ export type SidebarArchivedTasksState = {
 
 export type WorkflowsState = {
   taskWorkflowCoverage?: TaskWorkflowCoverage;
+  /** Workflow events advance this while the last usable creation steps remain available. */
+  creationRevision?: number;
+  creationSteps?: {
+    revision?: number;
+    workspaceId: string;
+    items: Array<Pick<WorkflowStep, "id" | "workflow_id" | "name" | "position" | "events">>;
+  };
   /**
    * Workspace whose `items` were fetched with hidden workflows included. The
    * map holds one entry and is replaced wholesale with `items`.

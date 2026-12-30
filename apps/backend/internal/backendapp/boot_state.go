@@ -115,7 +115,7 @@ func bootInitialState(
 	// (like host.ui.TaskCreateDialog) has workspaces and workflows to work
 	// with, not an empty store.
 	if route.Route == webapp.RouteHome || route.Route == webapp.RouteThreads || route.Route == webapp.RouteUnknown {
-		builder.addHomeKanbanRouteState(ctx, req, state)
+		builder.addHomeKanbanRouteState(ctx, req, state, route.Route)
 	}
 	if route.Route == webapp.RouteTasks {
 		tasksState, _ := builder.tasksPageBootData(ctx, req)
@@ -311,7 +311,7 @@ func (b bootStateBuilder) addSettingsRouteState(ctx context.Context, state map[s
 	}
 }
 
-func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http.Request, state map[string]any) {
+func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http.Request, state map[string]any, route webapp.RouteName) {
 	if b.p.taskSvc == nil {
 		return
 	}
@@ -328,9 +328,10 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	if hasSettings {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
 	}
+	explicitWorkspaceID := listingWorkspaceQuery(req, route == webapp.RouteThreads)
 	activeWorkspaceID := firstValidID(
 		workspaceIDs,
-		queryValue(req, "workspaceId"),
+		explicitWorkspaceID,
 		readActiveWorkspaceCookie(req),
 		settingsWorkspaceID,
 		firstWorkspaceID(workspaces),
@@ -342,7 +343,8 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	if hasSettings {
 		state["userSettings"] = mapUserSettingsState(settings, activeWorkspaceID)
 	}
-	if activeWorkspaceID == "" {
+	if activeWorkspaceID == "" ||
+		(route != webapp.RouteUnknown && explicitWorkspaceID != "" && activeWorkspaceID != explicitWorkspaceID) {
 		return
 	}
 
@@ -353,9 +355,6 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	}
 	workflowItems := make([]map[string]any, 0, len(workflows))
 	for _, workflow := range workflows {
-		if workflow == nil {
-			continue
-		}
 		workflowItems = append(workflowItems, mapWorkflowItemState(taskdto.FromWorkflow(workflow)))
 	}
 	activeWorkflowID := resolveHomeWorkflowID(
@@ -364,17 +363,25 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 		resolvedSoleWorkflowID(settings, hasSettings, activeWorkspaceID, workflows),
 		hasSettings,
 	)
-	state["workflows"] = map[string]any{
-		"items":                workflowItems,
-		"activeId":             nullString(activeWorkflowID),
-		"taskWorkflowCoverage": b.taskWorkflowCoverage(ctx, activeWorkspaceID),
+	workflowState := map[string]any{
+		"items":    workflowItems,
+		"activeId": nullString(activeWorkflowID),
 	}
+	state["workflows"] = workflowState
 	if hasSettings {
 		state["userSettings"] = mapUserSettingsStateWithWorkflow(settings, activeWorkspaceID, activeWorkflowID)
 	}
 	b.addRepositoriesState(ctx, state, activeWorkspaceID)
 	b.addRepositorySetsState(ctx, state, activeWorkspaceID)
 	b.addRepositoryBranchPoliciesState(ctx, state, activeWorkspaceID)
+	kanbanOff := workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office)
+	if kanbanOff || route == webapp.RouteUnknown {
+		b.addTaskCreationSteps(ctx, workflowState, activeWorkspaceID, workflows)
+	}
+	if kanbanOff {
+		return
+	}
+	workflowState["taskWorkflowCoverage"] = b.taskWorkflowCoverage(ctx, activeWorkspaceID)
 	selected := bootSelectedWorkflowIDs(settings, hasSettings, activeWorkspaceID, workflows, queryValue(req, "workflowId"))
 	b.addKanbanSnapshotsStateFor(ctx, state, workflows, activeWorkflowID, selected)
 }

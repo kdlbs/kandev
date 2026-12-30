@@ -95,7 +95,16 @@ Settings, storage, toggles, boot optimizations, new UI, new copy and Office regi
     "apps/web/e2e/tests/settings/startup-page.spec.ts",
     "apps/web/e2e/tests/settings/mobile-startup-page.spec.ts",
     "apps/web/e2e/tests/settings/startup-page-helpers.ts",
-    "apps/web/e2e/fixtures/test-base.ts"
+    "apps/web/e2e/fixtures/test-base.ts",
+    "apps/backend/internal/backendapp/boot_state.go",
+    "apps/backend/internal/backendapp/boot_state_routes.go",
+    "apps/backend/internal/backendapp/workspace_apps_test.go",
+    "apps/web/lib/plugins/plugin-context-api.ts",
+    "apps/web/lib/plugins/use-plugin-task-creation-context.ts",
+    "apps/web/components/app-sidebar/app-sidebar-new-task-item.tsx",
+    "apps/web/components/app-sidebar/sidebar-layout-navigation.tsx",
+    "apps/web/lib/sidebar/layout-types.ts",
+    "apps/web/hooks/domains/sidebar/use-sidebar-layout-navigation.ts"
   ],
   "scenarios": [
     {
@@ -316,6 +325,332 @@ Office routes. Bare-root entry links still apply the existing startup policy.
         "visual_verdict": "pass"
       }
     }
-  }
+  },
+  {
+    "id": "defaults",
+    "attempt": 2,
+    "revision": "34e20da5f4786a7830ad6388c87e877a00c3b69a",
+    "digest": "e506ee4a5e20c4098e3d278e9ec344e947c0ce0918c1de3022d177919bc9058d",
+    "verdict": "pass",
+    "observed": "The original 327 focused cases passed again against the Task 02 candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log": "e6fbb8cd785feff0d95ec44160deb46435097105fb10b02a2dbca57304309e01"
+    },
+    "resolution": "Replayed the compatibility suite after Task 02 changed shared inputs."
+  },
+  {
+    "id": "fallback",
+    "attempt": 2,
+    "revision": "34e20da5f4786a7830ad6388c87e877a00c3b69a",
+    "digest": "e506ee4a5e20c4098e3d278e9ec344e947c0ce0918c1de3022d177919bc9058d",
+    "verdict": "pass",
+    "observed": "The original 327 focused cases passed again against the Task 02 candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log": "e6fbb8cd785feff0d95ec44160deb46435097105fb10b02a2dbca57304309e01"
+    },
+    "resolution": "Replayed the compatibility suite after Task 02 changed shared inputs."
+  },
+  {
+    "id": "startup",
+    "attempt": 2,
+    "revision": "34e20da5f4786a7830ad6388c87e877a00c3b69a",
+    "digest": "e506ee4a5e20c4098e3d278e9ec344e947c0ce0918c1de3022d177919bc9058d",
+    "verdict": "pass",
+    "observed": "The original six desktop and three phone startup cases still pass with Kanban enabled. The restore journeys also confirm the saved Threads preference.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt7.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt7.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r6.log": "e6fbb8cd785feff0d95ec44160deb46435097105fb10b02a2dbca57304309e01",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt7.log": "2a777281f93a2e79642d0d42915a8ab44c31540f086d7dd1371a856b5810cc43",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt7.log": "62e8c5ba73237251f10e8174c8674424a3557adc70b9fe5ec7feb0d3fd5e8f92",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt7/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "1250fb56b9b5743a2756f77812632a1c7dd2bf4e7f93c15310fab29b49e24e8e",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt7/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "resolution": "Replayed the compatibility suite after Task 02 changed shared inputs.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt7/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home reaches Threads after the existing preference is restored.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop Threads header, sidebar and listing controls stay in their usual positions.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt7/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home reaches the saved Threads listing from a phone workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The Threads header and menu remain visible at phone width.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "defaults",
+    "attempt": 3,
+    "revision": "e2cb7efb90dd0be1ce785d67e4336c3813548b66",
+    "digest": "5bcfaabac71020303cf346313f9465bf37fd771fe7c60e32ca14ab5b33bcd924",
+    "verdict": "pass",
+    "observed": "The original 327 focused cases passed again against the Task 02 candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r8.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r8.log": "0daf4310640bcd3424c5d1fc0240c88f3ccfd6c51ce7aef36369c968b7243f3b"
+    },
+    "resolution": "Replayed the compatibility suite after Task 02 changed shared inputs."
+  },
+  {
+    "id": "fallback",
+    "attempt": 3,
+    "revision": "e2cb7efb90dd0be1ce785d67e4336c3813548b66",
+    "digest": "5bcfaabac71020303cf346313f9465bf37fd771fe7c60e32ca14ab5b33bcd924",
+    "verdict": "pass",
+    "observed": "The original 327 focused cases passed again against the Task 02 candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r8.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r8.log": "0daf4310640bcd3424c5d1fc0240c88f3ccfd6c51ce7aef36369c968b7243f3b"
+    },
+    "resolution": "Replayed the compatibility suite after Task 02 changed shared inputs."
+  },
+  {
+    "id": "startup",
+    "attempt": 3,
+    "revision": "e2cb7efb90dd0be1ce785d67e4336c3813548b66",
+    "digest": "5bcfaabac71020303cf346313f9465bf37fd771fe7c60e32ca14ab5b33bcd924",
+    "verdict": "pass",
+    "observed": "The original six desktop and three phone startup cases still pass with Kanban enabled. The restore journeys also confirm the saved Threads preference.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r8.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt8.log",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt8.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/1a-final-r8.log": "0daf4310640bcd3424c5d1fc0240c88f3ccfd6c51ce7aef36369c968b7243f3b",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt8.log": "aa06c067525158abb423d99269cb8c3d1a73f5452de09f5342cdaf4cf7629459",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt8.log": "386227196597ac43e409c25f1f5f8489704e3aee4a497ee4f3dcdbe9a12ec203",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt8/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "1250fb56b9b5743a2756f77812632a1c7dd2bf4e7f93c15310fab29b49e24e8e",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt8/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "resolution": "Replayed the compatibility suite after Task 02 changed shared inputs.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/desktop-attempt8/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home reaches Threads after the existing preference is restored.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop Threads header, sidebar and listing controls stay in their usual positions.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/phone-attempt8/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home reaches the saved Threads listing from a phone workspace.",
+        "simplicity_verdict": "pass",
+        "visual": "The Threads header and menu remain visible at phone width.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "defaults",
+    "attempt": 4,
+    "revision": "906836a64e8bca288a284e75a908cefb4eeaab04",
+    "digest": "09966632e0c3936cbc6aa557f5709b5fe77905e419fcfe81fd867227f4fa0027",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md": "26a3c0043ffbc819fe83c5ca0b17f32a90ac0fa0db88e1fd87be949c243831ad"
+    },
+    "resolution": "Reran the affected checks after the shared review corrections."
+  },
+  {
+    "id": "fallback",
+    "attempt": 4,
+    "revision": "906836a64e8bca288a284e75a908cefb4eeaab04",
+    "digest": "09966632e0c3936cbc6aa557f5709b5fe77905e419fcfe81fd867227f4fa0027",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md": "26a3c0043ffbc819fe83c5ca0b17f32a90ac0fa0db88e1fd87be949c243831ad"
+    },
+    "resolution": "Reran the affected checks after the shared review corrections."
+  },
+  {
+    "id": "startup",
+    "attempt": 4,
+    "revision": "906836a64e8bca288a284e75a908cefb4eeaab04",
+    "digest": "09966632e0c3936cbc6aa557f5709b5fe77905e419fcfe81fd867227f4fa0027",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-review-replay.md": "26a3c0043ffbc819fe83c5ca0b17f32a90ac0fa0db88e1fd87be949c243831ad",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "1250fb56b9b5743a2756f77812632a1c7dd2bf4e7f93c15310fab29b49e24e8e",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "resolution": "Reran the affected checks after the shared review corrections.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/desktop-attempt11/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/review-corrections/phone-attempt11/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "defaults",
+    "attempt": 5,
+    "revision": "5c572ea30842965bed8395c8a34a32965bcc1756",
+    "digest": "a1df1b343ef1c849bb102b24385dbab3f48ea906e4af5218c7bd450475dbb4c5",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md": "cdf4af3ea428d31095c6a5d40dec7033331a16a6b8b01308b25e493adfd79d5a"
+    },
+    "resolution": "Replayed affected checks after the coordinator visual corrections."
+  },
+  {
+    "id": "fallback",
+    "attempt": 5,
+    "revision": "5c572ea30842965bed8395c8a34a32965bcc1756",
+    "digest": "a1df1b343ef1c849bb102b24385dbab3f48ea906e4af5218c7bd450475dbb4c5",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md": "cdf4af3ea428d31095c6a5d40dec7033331a16a6b8b01308b25e493adfd79d5a"
+    },
+    "resolution": "Replayed affected checks after the coordinator visual corrections."
+  },
+  {
+    "id": "startup",
+    "attempt": 5,
+    "revision": "5c572ea30842965bed8395c8a34a32965bcc1756",
+    "digest": "a1df1b343ef1c849bb102b24385dbab3f48ea906e4af5218c7bd450475dbb4c5",
+    "verdict": "pass",
+    "observed": "All 327 inherited focused cases and all six desktop and three phone startup cases passed on the reviewed candidate.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-01-visual-replay.md": "cdf4af3ea428d31095c6a5d40dec7033331a16a6b8b01308b25e493adfd79d5a",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/visual-corrections/desktop-detail-attempt13/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "71fcc398b04873572f2ee693681c40bca2f4035d9e6d952c2a2bee103de6090c",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/visual-corrections/phone-attempt13/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "resolution": "Replayed affected checks after the coordinator visual corrections.",
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/visual-corrections/desktop-detail-attempt13/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/visual-corrections/phone-attempt13/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "defaults",
+    "attempt": 6,
+    "revision": "2866b2b03be81f8851128fae76ca09159c54e3f0",
+    "digest": "684484e04ceab0c058cd3a4623adab46777dc10c258c8b03cfb11ab833104e06",
+    "verdict": "pass",
+    "observed": "The resolver kept the original startup destination for enabled workspaces.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md": "315d338ee07efefaf4c281ed829aefcf6a6c56891c0da9098c71b53130dd65c1"
+    },
+    "resolution": "Replayed the affected journeys and focused checks after the plugin and sidebar review."
+  },
+  {
+    "id": "fallback",
+    "attempt": 6,
+    "revision": "2866b2b03be81f8851128fae76ca09159c54e3f0",
+    "digest": "684484e04ceab0c058cd3a4623adab46777dc10c258c8b03cfb11ab833104e06",
+    "verdict": "pass",
+    "observed": "Explicit task links opened and returning Home kept the selected workspace.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md": "315d338ee07efefaf4c281ed829aefcf6a6c56891c0da9098c71b53130dd65c1"
+    },
+    "resolution": "Replayed the affected journeys and focused checks after the plugin and sidebar review."
+  },
+  {
+    "id": "startup",
+    "attempt": 6,
+    "revision": "2866b2b03be81f8851128fae76ca09159c54e3f0",
+    "digest": "684484e04ceab0c058cd3a4623adab46777dc10c258c8b03cfb11ab833104e06",
+    "verdict": "pass",
+    "observed": "The desktop and phone startup cases passed, including returning to saved Threads.",
+    "evidence": [
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md"
+    ],
+    "sha256": {
+      "docs/plans/workspace-apps/evidence/task-02-plugin-refresh.md": "315d338ee07efefaf4c281ed829aefcf6a6c56891c0da9098c71b53130dd65c1",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png": "ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829",
+      "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png": "88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"
+    },
+    "review": {
+      "desktop/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      },
+      "phone/startup": {
+        "capture": "/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png",
+        "simplicity": "Home restores the saved Threads destination.",
+        "simplicity_verdict": "pass",
+        "visual": "The existing listing and navigation remain visible at this width.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Replayed the affected journeys and focused checks after the plugin and sidebar review."
+  },
+{"id":"defaults","attempt":7,"revision":"9068b039daf0b17de528b24c713b720bf1d4c561","digest":"05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749","verdict":"pass","observed":"Home resolver checks passed. The shell still makes no plugin metadata requests with Kanban enabled.","evidence":["docs/plans/workspace-apps/evidence/task-02-refresh.md"],"sha256":{"docs/plans/workspace-apps/evidence/task-02-refresh.md":"21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a"},"resolution":"Focused replay and verified unchanged captures from 2866b2b03be8."},
+{"id":"fallback","attempt":7,"revision":"9068b039daf0b17de528b24c713b720bf1d4c561","digest":"05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749","verdict":"pass","observed":"Desktop and phone retained workspace scope on unknown and disabled listing routes.","evidence":["docs/plans/workspace-apps/evidence/task-02-refresh.md"],"sha256":{"docs/plans/workspace-apps/evidence/task-02-refresh.md":"21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a"},"resolution":"Focused replay and verified unchanged captures from 2866b2b03be8."},
+{"id":"startup","attempt":7,"revision":"9068b039daf0b17de528b24c713b720bf1d4c561","digest":"05129cd51669cb2dbba25acf63b0923e42dbb9012a64078d6df448ca8c316749","verdict":"pass","observed":"Startup unit checks passed. The existing Threads restoration captures are unchanged.","evidence":["docs/plans/workspace-apps/evidence/task-02-refresh.md"],"sha256":{"docs/plans/workspace-apps/evidence/task-02-refresh.md":"21656a4629f7457c9d622136ac72bd10aaf0f57810c108e36aaaeba4d723777a","/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png":"ec1857d50511a7ce2da95c07090b88ec95cf897e2e055c57c615416ce79cc829","/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png":"88a94bd4dd1a3cb725be4418de5a2b7c1dde723fe6b55a7d555bc31f922e2e84"},"resolution":"Focused replay and verified unchanged captures from 2866b2b03be8.","review":{"desktop/startup":{"capture":"/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/desktop/settings-workspace-apps-ka-ce262-n-links-available-while-Off-chromium/restored-listing.png","simplicity":"Home restores the saved Threads destination.","simplicity_verdict":"pass","visual":"The existing listing and navigation remain visible at this width.","visual_verdict":"pass"},"phone/startup":{"capture":"/root/.cache/kdev-control/runs/workspace-apps-1b/final-review-2-final/phone/settings-mobile-workspace--8344a-n-links-available-while-Off-mobile-chrome/restored-listing.png","simplicity":"Home restores the saved Threads destination.","simplicity_verdict":"pass","visual":"The existing listing and navigation remain visible at this width.","visual_verdict":"pass"}}}
 ]
 ```

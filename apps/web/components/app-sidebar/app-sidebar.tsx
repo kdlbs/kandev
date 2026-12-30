@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "@/lib/routing/client-router";
 import { isSettingsRoute } from "./app-sidebar-route";
@@ -100,6 +101,7 @@ function AppSidebarModeSections({
 }
 
 function AppSidebarModeNav({ collapsed, inOffice }: { collapsed: boolean; inOffice: boolean }) {
+  const kanbanOff = useKanbanOff();
   const hasSavedSidebarLayout = useHasSavedSidebarLayout();
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const navigation = (
@@ -131,7 +133,7 @@ function AppSidebarModeNav({ collapsed, inOffice }: { collapsed: boolean; inOffi
       />
     </div>
   );
-  if (!inOffice)
+  if (!inOffice && !kanbanOff)
     return (
       <SidebarNavigationSplit
         key={workspaceId}
@@ -143,11 +145,6 @@ function AppSidebarModeNav({ collapsed, inOffice }: { collapsed: boolean; inOffi
   return (
     <>
       {navigation}
-      {/* In regular kanban mode, Tasks is the flex-grow middle section so
-          it absorbs remaining vertical space and scrolls internally.
-          Office has a dedicated /office/tasks page, so the sidebar only
-          renders a lightweight Tasks nav row above. */}
-      {!inOffice && <TasksSection collapsed={collapsed} />}
       {inOffice && (
         <div
           aria-hidden="true"

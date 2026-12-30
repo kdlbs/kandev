@@ -9,6 +9,8 @@ import { pluginRegistry } from "@/lib/plugins/registry";
 const state = vi.hoisted(() => ({
   workspaces: { activeId: "ws" },
   userSettings: { sidebarFastActionsEnabled: true },
+  showWorkspaceUtilities: true,
+  kanbanOff: false,
 }));
 const registry = pluginRegistry;
 registry
@@ -32,9 +34,11 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
 }));
 vi.mock("@/hooks/use-quick-chat-launcher", () => ({ useQuickChatLauncher: () => vi.fn() }));
 vi.mock("@/hooks/use-quick-terminal-launcher", () => ({ useQuickTerminalLauncher: () => vi.fn() }));
+vi.mock("@/hooks/use-workspace-apps", () => ({ useKanbanOff: () => state.kanbanOff }));
 vi.mock("@/hooks/domains/sidebar/use-sidebar-layout-navigation", () => ({
   useSidebarLayoutNavigation: () => ({
     workspaceId: "ws",
+    showWorkspaceUtilities: state.showWorkspaceUtilities,
     catalog: { catalog },
     projection,
     activity: { getActivity: vi.fn() },
@@ -61,10 +65,19 @@ vi.mock("./app-sidebar-section", () => ({
   ),
 }));
 vi.mock("./app-sidebar-primary-nav", () => ({
-  AppSidebarFixedNav: () => null,
-  AppSidebarHomeItem: () => null,
+  AppSidebarFixedNav: ({
+    collapsed,
+    showQuickChat = true,
+  }: {
+    collapsed: boolean;
+    showQuickChat?: boolean;
+  }) => (collapsed && showQuickChat ? <button type="button">Quick Chat</button> : null),
+  AppSidebarHomeItem: () => <a href="/">Home</a>,
 }));
-vi.mock("./app-sidebar-new-task-item", () => ({ AppSidebarNewTaskItem: () => null }));
+vi.mock("./app-sidebar-new-task-item", () => ({
+  AppSidebarNewTaskItem: () => null,
+  AppSidebarWorkspaceUtilities: () => <div data-testid="workspace-utilities" />,
+}));
 vi.mock("./sections/automations-section", () => ({ AutomationsSection: () => null }));
 vi.mock("./sections/coordinators-section", () => ({ CoordinatorsSection: () => null }));
 vi.mock("./sections/canvases-section", () => ({ CanvasesSection: () => null }));
@@ -73,9 +86,34 @@ import { SidebarLayoutNavigation } from "./sidebar-layout-navigation";
 
 afterEach(() => {
   cleanup();
+  state.showWorkspaceUtilities = true;
+  state.kanbanOff = false;
   projection.nodes.forEach((node) => {
     node.visible = true;
   });
+});
+
+describe("workspace utilities while Kanban is off", () => {
+  it("keeps the default utilities above Home", () => {
+    state.kanbanOff = true;
+    render(<SidebarLayoutNavigation collapsed={false} inOffice={false} />);
+    const row = screen.getByTestId("workspace-utilities");
+    const home = screen.getByRole("link", { name: "Home" });
+    expect(row.compareDocumentPosition(home) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([true, false])(
+    "honors the saved action row in the expanded sidebar and rail (visible %s)",
+    (visible) => {
+      state.kanbanOff = true;
+      state.showWorkspaceUtilities = visible;
+      const { rerender } = render(<SidebarLayoutNavigation collapsed={false} inOffice={false} />);
+      expect(Boolean(screen.queryByTestId("workspace-utilities"))).toBe(visible);
+      rerender(<SidebarLayoutNavigation collapsed inOffice={false} />);
+      expect(Boolean(screen.queryByRole("button", { name: "Quick Chat" }))).toBe(visible);
+      expect(screen.queryByTestId("workspace-utilities")).toBeNull();
+    },
+  );
 });
 describe("integration plugin layout wiring", () => {
   it("hides children with their parent while retaining the child choice", () => {

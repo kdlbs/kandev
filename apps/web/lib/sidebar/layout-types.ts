@@ -57,6 +57,19 @@ export function defaultSidebarLayout(): SidebarLayout {
   };
 }
 
+export function usesDefaultSidebarNodes(layout: SidebarLayout): boolean {
+  return (
+    !layout.unsupportedVersion &&
+    layout.nodes.length === BUILTIN_LAYOUT_NODES.length &&
+    layout.nodes.every(
+      (node, index) =>
+        node.kind === "builtin" &&
+        node.visible &&
+        node.destinationId === BUILTIN_LAYOUT_NODES[index].destinationId,
+    )
+  );
+}
+
 export function targetKey(target: SidebarShortcutTarget): string {
   return `${target.kind}:${target.id}`;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { MobileTaskSearchAction } from "./mobile-task-search-action";
 
 import { useArchivedTaskState } from "@/components/task/task-archived-context";
@@ -153,6 +154,7 @@ function AppNavMenuContents({
   controls: ReturnType<typeof useAppNavDialogs>;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
 }) {
+  const kanbanOff = useKanbanOff();
   return (
     <>
       {isMobile && (
@@ -185,7 +187,7 @@ function AppNavMenuContents({
                   localNav={rendered.pageNav}
                   taskActions={rendered.taskActions}
                   workspaceId={workspace?.id}
-                  showTasks={open && !inOffice}
+                  showTasks={open && !inOffice && !kanbanOff}
                   listContext={currentPage === "tasks"}
                   close={close}
                 />

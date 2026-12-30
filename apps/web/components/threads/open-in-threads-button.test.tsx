@@ -39,8 +39,10 @@ function renderButton(
   sessions: TaskSession[],
   props: Partial<ComponentProps<typeof OpenInThreadsButton>> = {},
   taskOverrides: Partial<KanbanState["tasks"][number]> = {},
+  kanban = true,
 ) {
   const initialState = {
+    workspaces: { activeId: "ws", items: [{ id: "ws", app_preferences: { enabled: { kanban } } }] },
     kanban: {
       tasks: [
         {
@@ -71,6 +73,11 @@ function renderButton(
 const BUTTON_NAME = "Open in Threads";
 
 describe("OpenInThreadsButton", () => {
+  it("hides the jump for a live session when Kanban is off", () => {
+    renderButton([session()], {}, {}, false);
+    expect(screen.queryByRole("button", { name: BUTTON_NAME })).toBeNull();
+  });
+
   it("offers the jump for a live primary session", () => {
     renderButton([session()]);
 

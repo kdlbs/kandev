@@ -1,3 +1,5 @@
+import { isOlderWorkspaceVersion } from "@/lib/workspaces/workspace-version";
+import { getWorkspaceAction } from "@/app/actions/workspaces";
 import type { TFunction } from "i18next";
 import { SettingsSaveDeferredError } from "@/components/settings/settings-save-provider";
 import type { useToast } from "@/components/toast-provider";
@@ -7,6 +9,7 @@ import { canConfigureWorkspace } from "@/lib/types/team-access";
 type Workspace = WorkspaceState["items"][number];
 
 export type SavedState = {
+  kanbanEnabled?: boolean;
   name: string;
   executorId: string;
   agentProfileId: string;
@@ -15,6 +18,8 @@ export type SavedState = {
 };
 
 export type WorkspaceUpdates = {
+  app_preferences?: { enabled: Record<string, boolean> };
+  expected_updated_at?: string;
   name?: string;
   default_executor_id?: string;
   default_agent_profile_id?: string;
@@ -23,6 +28,7 @@ export type WorkspaceUpdates = {
 };
 
 export type WorkspaceDraftState = {
+  kanbanEnabled?: boolean;
   workspaceNameDraft: string;
   defaultExecutorId: string;
   defaultAgentProfileId: string;
@@ -40,6 +46,7 @@ type WorkspaceSaveHandlerOptions = {
   savedState: SavedState;
   isDirty: boolean;
   setSavedState: (state: SavedState) => void;
+  rebaseDraft: (latest: SavedState) => void;
   setCurrentWorkspace: (update: (previous: Workspace) => Workspace) => void;
   storeApi: { getState: () => Pick<AppState, "workspaces" | "setWorkspaces"> };
   saveWorkspaceRequest: SaveRequestLike;
@@ -73,6 +80,7 @@ export function buildWorkspaceSaveHandler({
   savedState,
   isDirty,
   setSavedState,
+  rebaseDraft,
   setCurrentWorkspace,
   storeApi,
   saveWorkspaceRequest,
@@ -87,32 +95,23 @@ export function buildWorkspaceSaveHandler({
     if (!canConfigureWorkspace(workspace?.scopes)) throw new SettingsSaveDeferredError();
     try {
       const updates = buildWorkspaceUpdates(draft, savedState);
+      if (draft.kanbanEnabled !== undefined && draft.kanbanEnabled !== savedState.kanbanEnabled) {
+        updates.app_preferences = { enabled: { kanban: draft.kanbanEnabled } };
+        updates.expected_updated_at = currentWorkspace.updated_at;
+      }
       const updated = await saveWorkspaceRequest.run(currentWorkspace.id, updates);
       setCurrentWorkspace((previous) => ({ ...previous, ...updated }));
-      setSavedState({
-        name: updated.name ?? draft.workspaceNameDraft.trim(),
-        executorId: updated.default_executor_id ?? "",
-        agentProfileId: updated.default_agent_profile_id ?? "",
-        idleSuspensionEnabled: updated.acp_idle_suspension_enabled ?? draft.idleSuspensionEnabled,
-        idleTimeoutMinutes: updated.acp_idle_timeout_minutes ?? Number(draft.idleTimeoutMinutes),
-      });
-      const { workspaces, setWorkspaces } = storeApi.getState();
-      setWorkspaces(
-        workspaces.items.map((workspace) =>
-          workspace.id === updated.id
-            ? {
-                ...workspace,
-                name: updated.name,
-                default_executor_id: updated.default_executor_id ?? null,
-                default_environment_id: updated.default_environment_id ?? null,
-                default_agent_profile_id: updated.default_agent_profile_id ?? null,
-                acp_idle_suspension_enabled: updated.acp_idle_suspension_enabled,
-                acp_idle_timeout_minutes: updated.acp_idle_timeout_minutes,
-              }
-            : workspace,
-        ),
-      );
+      setSavedState(savedWorkspaceState(updated, draft));
+      publishSavedWorkspace(storeApi, updated);
     } catch (error) {
+      if (error instanceof Error && "status" in error && error.status === 409) {
+        await refreshWorkspaceConflict({
+          currentWorkspace,
+          rebaseDraft,
+          setCurrentWorkspace,
+          storeApi,
+        });
+      }
       toast({
         title: t("workspaces:failedToSaveWorkspace"),
         description: error instanceof Error ? error.message : t("common:requestFailed"),
@@ -121,4 +120,66 @@ export function buildWorkspaceSaveHandler({
       throw error;
     }
   };
+}
+
+export function savedWorkspaceState(updated: Workspace, draft?: WorkspaceDraftState): SavedState {
+  return {
+    kanbanEnabled: updated.app_preferences?.enabled?.kanban ?? true,
+    name: updated.name ?? draft?.workspaceNameDraft.trim() ?? "",
+    executorId: updated.default_executor_id ?? "",
+    agentProfileId: updated.default_agent_profile_id ?? "",
+    idleSuspensionEnabled:
+      updated.acp_idle_suspension_enabled ?? draft?.idleSuspensionEnabled ?? false,
+    idleTimeoutMinutes:
+      updated.acp_idle_timeout_minutes ?? Number(draft?.idleTimeoutMinutes ?? 120),
+  };
+}
+
+function publishSavedWorkspace(
+  storeApi: WorkspaceSaveHandlerOptions["storeApi"],
+  updated: Workspace,
+) {
+  const { workspaces, setWorkspaces } = storeApi.getState();
+  setWorkspaces(
+    workspaces.items.map((workspace) => {
+      if (workspace.id !== updated.id) return workspace;
+      const older = isOlderWorkspaceVersion(updated.updated_at, workspace.updated_at);
+      return {
+        ...workspace,
+        name: updated.name,
+        app_preferences: older
+          ? workspace.app_preferences
+          : (updated.app_preferences ?? workspace.app_preferences),
+        updated_at: older ? workspace.updated_at : (updated.updated_at ?? workspace.updated_at),
+        default_executor_id: updated.default_executor_id ?? null,
+        default_environment_id: updated.default_environment_id ?? null,
+        default_agent_profile_id: updated.default_agent_profile_id ?? null,
+        acp_idle_suspension_enabled: updated.acp_idle_suspension_enabled,
+        acp_idle_timeout_minutes: updated.acp_idle_timeout_minutes,
+      };
+    }),
+  );
+}
+
+async function refreshWorkspaceConflict({
+  currentWorkspace,
+  rebaseDraft,
+  setCurrentWorkspace,
+  storeApi,
+}: Pick<
+  WorkspaceSaveHandlerOptions,
+  "currentWorkspace" | "rebaseDraft" | "setCurrentWorkspace" | "storeApi"
+>) {
+  const fresh = await getWorkspaceAction(currentWorkspace.id).catch(() => null);
+  const { workspaces, setWorkspaces } = storeApi.getState();
+  const known = workspaces.items.find((item) => item.id === currentWorkspace.id);
+  if (!fresh || !known) return;
+  const latest = isOlderWorkspaceVersion(fresh.updated_at, known.updated_at)
+    ? known
+    : { ...known, ...fresh };
+  setCurrentWorkspace((previous) => ({ ...previous, ...latest }));
+  rebaseDraft(savedWorkspaceState(latest));
+  if (latest !== known) {
+    setWorkspaces(workspaces.items.map((item) => (item.id === latest.id ? latest : item)));
+  }
 }
