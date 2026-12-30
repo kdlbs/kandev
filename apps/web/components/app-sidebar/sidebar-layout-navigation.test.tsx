@@ -65,7 +65,13 @@ vi.mock("./app-sidebar-section", () => ({
   ),
 }));
 vi.mock("./app-sidebar-primary-nav", () => ({
-  AppSidebarFixedNav: () => null,
+  AppSidebarFixedNav: ({
+    collapsed,
+    showQuickChat = true,
+  }: {
+    collapsed: boolean;
+    showQuickChat?: boolean;
+  }) => (collapsed && showQuickChat ? <button type="button">Quick Chat</button> : null),
   AppSidebarHomeItem: () => <a href="/">Home</a>,
 }));
 vi.mock("./app-sidebar-new-task-item", () => ({
@@ -96,12 +102,18 @@ describe("workspace utilities while Kanban is off", () => {
     expect(row.compareDocumentPosition(home) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("respects a hidden workspace actions row", () => {
-    state.kanbanOff = true;
-    state.showWorkspaceUtilities = false;
-    render(<SidebarLayoutNavigation collapsed={false} inOffice={false} />);
-    expect(screen.queryByTestId("workspace-utilities")).toBeNull();
-  });
+  it.each([true, false])(
+    "honors the saved action row in the expanded sidebar and rail (visible %s)",
+    (visible) => {
+      state.kanbanOff = true;
+      state.showWorkspaceUtilities = visible;
+      const { rerender } = render(<SidebarLayoutNavigation collapsed={false} inOffice={false} />);
+      expect(Boolean(screen.queryByTestId("workspace-utilities"))).toBe(visible);
+      rerender(<SidebarLayoutNavigation collapsed inOffice={false} />);
+      expect(Boolean(screen.queryByRole("button", { name: "Quick Chat" }))).toBe(visible);
+      expect(screen.queryByTestId("workspace-utilities")).toBeNull();
+    },
+  );
 });
 describe("integration plugin layout wiring", () => {
   it("hides children with their parent while retaining the child choice", () => {
