@@ -966,33 +966,18 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 		}
 		settings.SystemMetricsDisplay.Labels = &labels
 	}
-	if value.SessionVisibility != nil {
-		switch *value.SessionVisibility {
-		case models.SessionVisibilityActive, models.SessionVisibilityAlways, models.SessionVisibilityOff:
-			settings.SystemMetricsDisplay.SessionVisibility = *value.SessionVisibility
-		default:
-			return fmt.Errorf("%w: session_visibility must be 'active', 'always' or 'off'", ErrValidation)
-		}
+	if err := applySystemMetricsSessionVisibility(&settings.SystemMetricsDisplay, value.SessionVisibility); err != nil {
+		return err
 	}
-	if value.Indicator != nil {
-		switch *value.Indicator {
-		case models.SystemMetricsIndicatorLabels, models.SystemMetricsIndicatorIcons, models.SystemMetricsIndicatorNone:
-			settings.SystemMetricsDisplay.Indicator = *value.Indicator
-		default:
-			return fmt.Errorf("%w: indicator must be 'labels', 'icons' or 'none'", ErrValidation)
-		}
+	if err := applySystemMetricsIndicator(&settings.SystemMetricsDisplay, value.Indicator); err != nil {
+		return err
 	}
 	if value.Rings != nil {
 		rings := *value.Rings
 		settings.SystemMetricsDisplay.Rings = &rings
 	}
-	if value.SessionDetailsTrigger != nil {
-		switch *value.SessionDetailsTrigger {
-		case models.SessionDetailsTriggerClick, models.SessionDetailsTriggerHover:
-			settings.SystemMetricsDisplay.SessionDetailsTrigger = *value.SessionDetailsTrigger
-		default:
-			return fmt.Errorf("%w: session_details_trigger must be 'click' or 'hover'", ErrValidation)
-		}
+	if err := applySystemMetricsDetailsTrigger(&settings.SystemMetricsDisplay, value.SessionDetailsTrigger); err != nil {
+		return err
 	}
 	if value.Indicator != nil || value.Rings != nil {
 		migrateSystemMetricsDisplay(&settings.SystemMetricsDisplay)
@@ -1008,6 +993,45 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 		settings.SystemMetricsDisplay.Simplified = *value.Simplified
 	}
 	return nil
+}
+
+func applySystemMetricsSessionVisibility(display *models.SystemMetricsDisplaySettings, value *string) error {
+	if value == nil {
+		return nil
+	}
+	switch *value {
+	case models.SessionVisibilityActive, models.SessionVisibilityAlways, models.SessionVisibilityOff:
+		display.SessionVisibility = *value
+		return nil
+	default:
+		return fmt.Errorf("%w: session_visibility must be 'active', 'always' or 'off'", ErrValidation)
+	}
+}
+
+func applySystemMetricsIndicator(display *models.SystemMetricsDisplaySettings, value *string) error {
+	if value == nil {
+		return nil
+	}
+	switch *value {
+	case models.SystemMetricsIndicatorLabels, models.SystemMetricsIndicatorIcons, models.SystemMetricsIndicatorNone:
+		display.Indicator = *value
+		return nil
+	default:
+		return fmt.Errorf("%w: indicator must be 'labels', 'icons' or 'none'", ErrValidation)
+	}
+}
+
+func applySystemMetricsDetailsTrigger(display *models.SystemMetricsDisplaySettings, value *string) error {
+	if value == nil {
+		return nil
+	}
+	switch *value {
+	case models.SessionDetailsTriggerClick, models.SessionDetailsTriggerHover:
+		display.SessionDetailsTrigger = *value
+		return nil
+	default:
+		return fmt.Errorf("%w: session_details_trigger must be 'click' or 'hover'", ErrValidation)
+	}
 }
 
 func migrateSystemMetricsDisplay(display *models.SystemMetricsDisplaySettings) {
