@@ -119,9 +119,8 @@ export function QuickChatProvider({ children }: { children: React.ReactNode }) {
     activeWorkspace,
   );
   const activeHome = homeTarget?.workspaceId === activeWorkspace ? homeTarget : null;
-  const workspaceId = isOpen
-    ? selectedWorkspaceId
-    : (activeHome?.workspaceId ?? selectedWorkspaceId ?? retainedTerminalWorkspaceId);
+  const workspaceId =
+    (!isOpen && activeHome?.workspaceId) || selectedWorkspaceId || retainedTerminalWorkspaceId;
 
   useEffect(() => {
     if (wasOpen.current && !isOpen) restoreQuickChatLauncherFocus();
@@ -132,7 +131,7 @@ export function QuickChatProvider({ children }: { children: React.ReactNode }) {
     <QuickChatHomeTargetContext.Provider value={setHomeTarget}>
       {children}
       {mounted && workspaceId && (
-        <QuickChatModal workspaceId={workspaceId} homeTarget={activeHome?.element} />
+        <QuickChatModal workspaceId={workspaceId} homeTarget={activeHome ?? undefined} />
       )}
     </QuickChatHomeTargetContext.Provider>
   );

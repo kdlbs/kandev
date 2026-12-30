@@ -429,7 +429,7 @@ function useQuickChatCreationSubmission(
     if (!pendingCreation || retrying.current || ownsInlineSetup?.() === false) return false;
     retrying.current = true;
     try {
-      await check(pendingCreation);
+      if (ownsInlineSetup) await check(pendingCreation);
       if (ownsInlineSetup?.() === false) return false;
       if (!updatePendingCreation(pendingCreation.creationId, { state: "submitting" })) return false;
       return await submit(pendingCreation, pendingCreationPayload(pendingCreation));

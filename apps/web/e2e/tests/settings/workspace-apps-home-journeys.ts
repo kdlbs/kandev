@@ -8,13 +8,13 @@ const homeUrl = (workspaceId: string) => `/?workspaceId=${encodeURIComponent(wor
 const agentList = /\/api\/v1\/agents$/;
 const creationStatus = /\/api\/v1\/workspaces\/[^/]+\/quick-chat\/creations\/[^/]+$/;
 
-async function disableKanban(page: Page, workspaceId: string) {
+async function setKanban(page: Page, workspaceId: string, kanban = false) {
   const url = `/api/v1/workspaces/${workspaceId}`;
   const current = await page.request.get(url);
   expect(current.ok()).toBe(true);
   const { updated_at } = await current.json();
   const response = await page.request.patch(url, {
-    data: { expected_updated_at: updated_at, app_preferences: { enabled: { kanban: false } } },
+    data: { expected_updated_at: updated_at, app_preferences: { enabled: { kanban } } },
   });
   expect(response.ok()).toBe(true);
 }
@@ -23,7 +23,9 @@ async function switchWorkspace(page: Page, workspaceId: string, mobile: boolean)
   if (mobile) await page.getByTestId("app-nav-trigger").tap();
   const prefix = mobile ? "mobile" : "sidebar";
   await page.getByTestId(`${prefix}-workspace-trigger`).click();
-  await page.getByTestId(`${prefix}-workspace-item-${workspaceId}`).click();
+  const option = page.getByTestId(`${prefix}-workspace-item-${workspaceId}`);
+  await option.click();
+  await expect(option).toHaveCount(0);
   await expect(page).toHaveURL((url) => url.searchParams.get("workspaceId") === workspaceId);
 }
 
@@ -41,7 +43,9 @@ async function expectComposerAboveKeyboard(page: Page) {
   await expect
     .poll(async () => {
       const send = await home.getByTestId("quick-chat-send").boundingBox();
-      return send !== null && send.y + send.height <= keyboardTop;
+      if (!send) return false;
+      const gap = keyboardTop - send.y - send.height;
+      return gap >= 0 && gap <= 24;
     })
     .toBe(true);
   await page.evaluate(() => {
@@ -61,8 +65,8 @@ function registerHomeSend(mobile: boolean) {
     test.setTimeout(120_000);
     const workspaceId = seedData.workspaceId;
     const second = await apiClient.createWorkspace("Second Home workspace");
-    await disableKanban(testPage, workspaceId);
-    await disableKanban(testPage, second.id);
+    await setKanban(testPage, workspaceId);
+    await setKanban(testPage, second.id);
     await testPage.goto(homeUrl(workspaceId));
     const home = testPage.getByTestId("workspace-home");
     const editor = home.getByTestId("task-description-input");
@@ -96,7 +100,7 @@ function registerHomeSend(mobile: boolean) {
     });
 
     await selectAgentIfNeeded(home, testPage);
-    await home.getByTestId("quick-chat-send").click();
+    await home.getByTestId("quick-chat-send").dblclick();
     await expect(home.getByTestId("quick-chat-creation-retry")).toBeEnabled();
     await expect(editor).toHaveValue(prompt);
     expect(starts).toHaveLength(1);
@@ -146,10 +150,10 @@ function registerHomeRecent(mobile: boolean) {
     seedData,
   }) => {
     const workspaceId = seedData.workspaceId;
-    await disableKanban(testPage, workspaceId);
+    await setKanban(testPage, workspaceId);
     test.setTimeout(120_000);
     const second = await apiClient.createWorkspace("Unrelated Home chats");
-    await disableKanban(testPage, second.id);
+    await setKanban(testPage, second.id);
     const chats = [];
     for (const title of ["Older chat", "Recent one", "Recent two", "Recent three"]) {
       const chat = await apiClient.startQuickChat(workspaceId, seedData.agentProfileId, title);
@@ -170,7 +174,9 @@ function registerHomeRecent(mobile: boolean) {
     const older = modal.locator(`[data-tab-reference="conversation:${chats[0]!.session_id}"]`);
     await older.getByTestId("quick-chat-tab-name").click();
     await expect(older).toHaveAttribute("data-quick-chat-active", "");
-    await modal.getByTestId("quick-chat-close").click();
+    if (mobile) await modal.getByTestId("quick-chat-close").tap();
+    else await testPage.keyboard.press("Escape");
+    await expect(modal).toBeHidden();
     await switchWorkspace(testPage, second.id, mobile);
     await expect(recent).toHaveCount(1);
     await expect(recent).toHaveText(/Other workspace chat/);
@@ -184,7 +190,7 @@ function registerHomeConnect() {
     seedData,
   }) => {
     const workspaceId = seedData.workspaceId;
-    await disableKanban(testPage, workspaceId);
+    await setKanban(testPage, workspaceId);
     let agentListState: "fail" | "empty" | "ready" = "fail";
     let releaseFirstRead!: () => void;
     const firstRead = new Promise<void>((resolve) => {
@@ -218,6 +224,64 @@ function registerHomeConnect() {
 }
 
 export function workspaceAppsHomeJourneys(mobile: boolean) {
+  test.afterEach(async ({ testPage, seedData }) => {
+    await setKanban(testPage, seedData.workspaceId, true);
+  });
+  // @covers AC-UI-WORKSPACE-APPS-004.1
+  test("send: a rejected start keeps the file and text for a corrected submission", async ({
+    testPage,
+    seedData,
+  }) => {
+    await setKanban(testPage, seedData.workspaceId);
+    await testPage.goto(homeUrl(seedData.workspaceId));
+    const home = testPage.getByTestId("workspace-home");
+    await selectAgentIfNeeded(home, testPage);
+    const editor = home.getByTestId("task-description-input");
+    const prompt = "Review these notes";
+    await editor.fill(prompt);
+    const chooser = testPage.waitForEvent("filechooser");
+    await home.getByRole("button", { name: "Attach files" }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: "review.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Home attachment"),
+    });
+    const file = home.getByText("review.txt", { exact: true });
+    await expect(file).toBeVisible();
+    await testPage.route(
+      "**/api/v1/workspaces/*/quick-chat",
+      (route) =>
+        route.fulfill({
+          status: 422,
+          json: {
+            error: "Repository unavailable",
+            error_code: "quick_chat_creation_rejected",
+          },
+        }),
+      { times: 1 },
+    );
+    const send = home.getByTestId("quick-chat-send");
+    const initial = await editor.boundingBox();
+    await send.click();
+    await expect(home.getByRole("alert")).toContainText("Repository unavailable");
+    await expect.poll(async () => (await editor.boundingBox())?.y).toBe(initial?.y);
+    await expect(editor).toHaveValue(prompt);
+    await expect(file).toBeVisible();
+    await expect(send).toBeEnabled();
+    await send.click();
+    const chat = testPage.getByRole("dialog", { name: "Quick Chat" });
+    await expect(chat.getByTestId("user-message-bubble").filter({ hasText: prompt })).toHaveCount(
+      1,
+      { timeout: 30_000 },
+    );
+    if (mobile) await chat.getByTestId("quick-chat-close").tap();
+    else await testPage.keyboard.press("Escape");
+    await expect(chat).toBeHidden();
+    await expect(editor).toHaveValue("");
+    await expect(file).toHaveCount(0);
+  });
   registerHomeSend(mobile);
   registerHomeRecent(mobile);
   registerHomeConnect();

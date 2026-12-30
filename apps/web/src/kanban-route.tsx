@@ -11,6 +11,7 @@ import {
 
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { WorkspaceHomeWithoutWorkspace } from "@/components/workspace-home";
 import { PageClient } from "@/app/page-client";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { resolveKanbanHomeRedirect, type HomeRouteScope } from "@/lib/navigation/workspace-home";
@@ -317,6 +318,9 @@ export function KanbanRoute({
   const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
 
   if (redirectHref || !ready) return <>{fallback}</>;
+  if (!activeWorkspaceId && !route.workspaceId && !route.taskId && !route.sessionId) {
+    return <WorkspaceHomeWithoutWorkspace />;
+  }
 
   return (
     <PageClient

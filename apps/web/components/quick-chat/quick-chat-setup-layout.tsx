@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -458,10 +458,25 @@ export function QuickChatSetupLayout(props: QuickChatSetupLayoutProps) {
 }
 
 function QuickChatInlineLayout(props: QuickChatSetupLayoutProps) {
-  const { pendingCreation, quickChatError } = props;
+  const { pendingCreation, quickChatError, isStarting } = props;
+  const feedback = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = feedback.current;
+    if (!element || !quickChatError) return;
+    const column = element.closest<HTMLElement>("[data-home-column]");
+    if (!column) return;
+    const place = () => column.style.setProperty("--home-error", `${element.offsetHeight}px`);
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      column.style.removeProperty("--home-error");
+    };
+  }, [quickChatError]);
   return (
     <div className="relative min-w-0" data-testid="quick-chat-setup">
-      <div className="mb-2 empty:hidden">
+      <div ref={feedback} className="pb-2 empty:hidden">
         <QuickChatSetupError error={quickChatError} />
         {pendingCreation?.state !== "submitting" ? (
           <QuickChatCreationStatus
@@ -473,9 +488,26 @@ function QuickChatInlineLayout(props: QuickChatSetupLayoutProps) {
           />
         ) : null}
       </div>
-      <div className="[&_textarea]:min-h-20 [&_[contenteditable]]:min-h-20 [&_textarea]:max-h-[var(--workspace-home-prompt-height)] [&_[contenteditable]]:max-h-[var(--workspace-home-prompt-height)]">
-        <QuickChatSetupComposer {...props} />
-      </div>
+      <fieldset
+        disabled={isStarting}
+        inert={isStarting}
+        className="min-w-0 disabled:opacity-50 [&_button:disabled]:opacity-100 [&_textarea]:min-h-20 [&_textarea]:max-h-[var(--workspace-home-prompt-height)] [&_textarea]:bg-transparent [&_textarea:disabled]:opacity-100"
+      >
+        <QuickChatSetupComposer
+          {...props}
+          sources={
+            isStarting
+              ? {
+                  ...props.sources,
+                  sourcePickerProps: {
+                    ...props.sources.sourcePickerProps,
+                    repositoryLocked: false,
+                  },
+                }
+              : props.sources
+          }
+        />
+      </fieldset>
     </div>
   );
 }

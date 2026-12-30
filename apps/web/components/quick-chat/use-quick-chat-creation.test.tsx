@@ -121,6 +121,7 @@ it("keeps an uncertain submission and retries with the same identity before clea
   await act(async () => {
     expect(await result.current.creation.retry()).toBe(true);
   });
+  expect(getCreation).toHaveBeenCalledTimes(1);
   const retryCall = handleSelectAgent.mock.calls[1] as unknown[];
   expect(retryCall[3]).toBe(firstCall[3]);
   expect(retryCall[4]).toMatchObject({ destination: { executorId: "cluster", profileId: "dev" } });
