@@ -138,14 +138,41 @@ func canRestoreUIOwner(root *os.Root, dir string, d *uiDescriptor, bundle string
 		return false
 	}
 	checksums, err := uiRead(root, filepath.Join(dir, uiChecksumsFile), 1<<20)
-	if err != nil {
+	return err == nil && uiChecksumsMatch(checksums, d, bundle)
+}
+
+func uiChecksumsMatch(checksums []byte, d *uiDescriptor, bundle string) bool {
+	fields := strings.Fields(string(checksums))
+	if len(fields) != 4 {
 		return false
 	}
-	lines := strings.Fields(string(checksums))
-	first := d.ManifestHash + " " + manifestFileName
-	second := d.EntryHash + " ui/" + bundle
-	normalized := strings.Join(lines, " ")
-	return normalized == first+" "+second || normalized == second+" "+first
+	first, second := fields[:2], fields[2:]
+	if second[1] == manifestFileName {
+		first, second = second, first
+	}
+	return first[1] == manifestFileName && strings.EqualFold(first[0], d.ManifestHash) &&
+		second[1] == uiBundleDir+"/"+bundle && strings.EqualFold(second[0], d.EntryHash)
+}
+
+// Keep ownership proof for a version about to leave the durable record.
+func preserveUIVersionOwner(root *os.Root, r *uiRecord, d *uiDescriptor) error {
+	base := filepath.Join(uiDir, r.ID, "versions")
+	if info, err := root.Lstat(base); err != nil || !info.IsDir() {
+		return errUIConflict
+	}
+	dir := filepath.Join(base, d.Version)
+	if info, err := root.Lstat(dir); os.IsNotExist(err) {
+		return nil
+	} else if err != nil || !info.IsDir() {
+		return errUIConflict
+	}
+	bundle := uiBundleName(root, dir, d)
+	if uiOwned(root, dir, r.Installation, r.ID, d.Version) == nil {
+		if _, err := uiPayloadForCleanup(root, dir, bundle); err != nil {
+			return err
+		}
+	}
+	return verifyUICleanupOwner(root, r, d, dir, bundle)
 }
 
 func deleteUIVersion(root *os.Root, r *uiRecord, d *uiDescriptor) error {

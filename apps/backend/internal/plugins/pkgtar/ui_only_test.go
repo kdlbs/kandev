@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -38,7 +39,7 @@ func TestUIOnlyArchive(t *testing.T) {
 	_, err = Verify(bytes.NewReader(data))
 	require.Error(t, err)
 	for _, host := range []string{"dev", "", "8.9.9"} {
-		_, err = policy.Extract(bytes.NewReader(data), root, host)
+		_, err = policy.Extract(bytes.NewReader(data), filepath.Join(root, "payload"), host)
 		require.Error(t, err)
 	}
 	require.Empty(t, mustEntries(t, root))
@@ -114,7 +115,7 @@ func rejectArchive(t *testing.T, p UIOnlyPolicy, data []byte) {
 	root := t.TempDir()
 	_, err := p.Verify(bytes.NewReader(data))
 	require.Error(t, err)
-	_, err = p.Extract(bytes.NewReader(data), root, "9.0.0")
+	_, err = p.Extract(bytes.NewReader(data), filepath.Join(root, "payload"), "9.0.0")
 	require.Error(t, err)
 	require.Empty(t, mustEntries(t, root))
 	t.Logf("sha256=%x rejected=%v destination empty", sha256.Sum256(data), err)
@@ -162,7 +163,7 @@ func TestUIOnlyPortableNames(t *testing.T) {
 			}
 			_, err := policy.Verify(bytes.NewReader(data))
 			require.NoError(t, err)
-			_, err = policy.Extract(bytes.NewReader(data), t.TempDir(), "9.0.0")
+			_, err = policy.Extract(bytes.NewReader(data), filepath.Join(t.TempDir(), "payload"), "9.0.0")
 			require.NoError(t, err)
 		})
 	}

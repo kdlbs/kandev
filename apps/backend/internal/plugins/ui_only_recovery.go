@@ -2,7 +2,6 @@ package plugins
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,16 +34,7 @@ type uiOwner struct {
 const ownerFile = ".owner.json"
 
 func writeUIOwner(root *os.Root, dir, installation string, d *uiDescriptor) error {
-	data, err := json.Marshal(uiOwner{installation, *d})
-	if err != nil {
-		return err
-	}
-	f, err := root.OpenFile(filepath.Join(dir, ownerFile), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(data)
-	if err := errors.Join(err, f.Sync(), f.Close()); err != nil {
+	if err := writeUIJSON(root, filepath.Join(dir, ownerFile), uiOwner{installation, *d}); err != nil {
 		return err
 	}
 	return syncUIFolder(root, dir)
@@ -88,6 +78,10 @@ func (s *Service) recoverUIEntry(root *os.Root, entry os.DirEntry) {
 		return
 	}
 	if !entry.IsDir() || s.uiOnly.floor == "" {
+		return
+	}
+	if strings.HasPrefix(id, uiStagePrefix) {
+		_ = cleanUIStage(root, filepath.Join(uiDir, id))
 		return
 	}
 	if !uiID.MatchString(id) || s.uiCollision(id) {

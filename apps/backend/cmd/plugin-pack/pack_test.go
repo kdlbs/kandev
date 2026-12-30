@@ -231,7 +231,7 @@ ui:
 				require.Equal(t, first, buf.Bytes())
 			}
 			require.ElementsMatch(t, []string{manifestFileName, "ui/index.js", checksumsFileName}, tarEntryNames(t, buf.Bytes()))
-			result, err := policy.Extract(bytes.NewReader(buf.Bytes()), t.TempDir(), "9.0.0")
+			result, err := policy.Extract(bytes.NewReader(buf.Bytes()), filepath.Join(t.TempDir(), "payload"), "9.0.0")
 			require.NoError(t, err)
 			sums := fmt.Sprintf("%x  manifest.yaml\n%x  ui/index.js\n", sha256.Sum256(data), sha256.Sum256(js))
 			for name, want := range map[string][]byte{manifestFileName: data, "ui/index.js": js, checksumsFileName: []byte(sums)} {

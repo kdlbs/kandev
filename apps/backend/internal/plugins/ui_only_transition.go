@@ -207,6 +207,11 @@ func (s *Service) finishUITrial(root *os.Root, r *uiRecord, d *uiDescriptor, a a
 
 func (s *Service) promoteUI(root *os.Root, r *uiRecord, d *uiDescriptor, actor, operation string) error {
 	if d != r.Current {
+		if r.Previous != nil && r.Previous != d {
+			if err := preserveUIVersionOwner(root, r, r.Previous); err != nil {
+				return err
+			}
+		}
 		r.Previous = r.Current
 	}
 	r.Pending = nil
@@ -214,6 +219,9 @@ func (s *Service) promoteUI(root *os.Root, r *uiRecord, d *uiDescriptor, actor, 
 	r.Enabled = true
 	d.ApprovedBy, d.ApprovedAt = actor, time.Now().UTC()
 	if err := saveUI(root, r, operation, uiActionPromote); err != nil {
+		return err
+	}
+	if err := syncUIFolder(root, filepath.Join(uiDir, r.ID)); err != nil {
 		return err
 	}
 	s.pruneUI(root, r)

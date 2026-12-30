@@ -100,11 +100,11 @@ func (s *Service) uiHostVersion() string {
 }
 
 func (s *Service) stageUI(root *os.Root, policy pkgtar.UIOnlyPolicy, data []byte, attempt, source string) (string, *manifest.Manifest, *uiDescriptor, error) {
-	staged, err := policy.Extract(bytes.NewReader(data), filepath.Join(s.pluginsDir, attempt), s.uiHostVersion())
+	temp := filepath.Join(attempt, uiStagePayload)
+	staged, err := policy.Extract(bytes.NewReader(data), filepath.Join(s.pluginsDir, temp), s.uiHostVersion())
 	if err != nil {
 		return "", nil, nil, err
 	}
-	temp := filepath.Join(attempt, filepath.Base(staged.InstallPath))
 	m := staged.Manifest
 	raw, err := root.ReadFile(filepath.Join(temp, manifestFileName))
 	if err != nil {
@@ -153,11 +153,11 @@ func (s *Service) routePackage(ctx context.Context, r io.Reader, source string) 
 	if err != nil {
 		return nil, err
 	}
-	attempt := filepath.Join(uiDir, ".stage-"+uuid.NewString())
-	if err = root.Mkdir(attempt, 0700); err != nil {
+	attempt := filepath.Join(uiDir, uiStagePrefix+uuid.NewString())
+	if err = beginUIStage(root, attempt, candidate); err != nil {
 		return nil, err
 	}
-	defer func() { _ = root.RemoveAll(attempt) }()
+	defer func() { _ = cleanUIStage(root, attempt) }()
 	temp, m, d, err := s.stageUI(root, policy, data, attempt, source)
 	if err != nil {
 		return nil, err
@@ -225,7 +225,7 @@ func checkExistingUIAdoption(rec *uiRecord, d *uiDescriptor) (reuse bool, err er
 func (s *Service) adoptUI(root *os.Root, temp string, d *uiDescriptor) (*uiRecord, error) {
 	base := filepath.Join(uiDir, d.ID)
 	if !s.uiReserved(d.ID) {
-		return createUI(root, temp, &uiRecord{Schema: 1, ID: d.ID, Installation: uuid.NewString()}, d)
+		return createUI(root, temp, d)
 	}
 	rec, err := loadUI(root, d.ID)
 	if err != nil {
@@ -258,7 +258,9 @@ func (s *Service) adoptUI(root *os.Root, temp string, d *uiDescriptor) (*uiRecor
 }
 
 // First install appears atomically with its record, even on interruption.
-func createUI(root *os.Root, temp string, r *uiRecord, d *uiDescriptor) (*uiRecord, error) {
+func createUI(root *os.Root, temp string, d *uiDescriptor) (*uiRecord, error) {
+	r := &uiRecord{Schema: 1, ID: d.ID, Installation: uuid.NewString(), Pending: d,
+		Revision: 1, Operation: uuid.NewString(), Outcome: "stage"}
 	base := filepath.Join(filepath.Dir(temp), r.ID)
 	if err := root.MkdirAll(filepath.Join(base, "versions"), 0700); err != nil {
 		return nil, err
@@ -269,8 +271,7 @@ func createUI(root *os.Root, temp string, r *uiRecord, d *uiDescriptor) (*uiReco
 	if err := root.Rename(temp, filepath.Join(base, "versions", d.Version)); err != nil {
 		return nil, err
 	}
-	r.Pending = d
-	if err := writeUIRecord(root, base, r, uuid.NewString(), "stage"); err != nil {
+	if err := writeUIJSON(root, filepath.Join(base, uiRecordFile), r); err != nil {
 		return nil, err
 	}
 	if err := root.Rename(base, filepath.Join(uiDir, r.ID)); err != nil {
@@ -349,30 +350,35 @@ func uiRead(root *os.Root, name string, limit int64) ([]byte, error) {
 }
 
 func saveUI(root *os.Root, rec *uiRecord, operation, outcome string) error {
-	return writeUIRecord(root, filepath.Join(uiDir, rec.ID), rec, operation, outcome)
-}
-
-func writeUIRecord(root *os.Root, base string, rec *uiRecord, operation, outcome string) error {
+	base := filepath.Join(uiDir, rec.ID)
 	next := *rec
 	next.Revision++
 	next.Operation, next.Outcome = operation, outcome
-	data, err := json.Marshal(next)
-	if err != nil {
-		return err
-	}
 	tmp := filepath.Join(base, ".save-"+uuid.NewString())
-	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
+	if err := writeUIJSON(root, tmp, next); err != nil {
 		return err
 	}
 	defer func() { _ = root.Remove(tmp) }()
-	_, err = f.Write(data)
-	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
-		return err
-	}
-	if err = root.Rename(tmp, filepath.Join(base, uiRecordFile)); err != nil {
+	if err := root.Rename(tmp, filepath.Join(base, uiRecordFile)); err != nil {
 		return err
 	}
 	*rec = next
+	return nil
+}
+
+func writeUIJSON(root *os.Root, name string, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err := errors.Join(err, f.Sync(), f.Close()); err != nil {
+		_ = root.Remove(name)
+		return err
+	}
 	return nil
 }

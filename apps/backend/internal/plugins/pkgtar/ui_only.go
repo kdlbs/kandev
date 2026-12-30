@@ -21,9 +21,9 @@ func (p UIOnlyPolicy) validate(m *manifest.Manifest) error {
 	return m.Validate()
 }
 
-// Extract verifies a UI-only archive and stages inert files in a private
-// directory under an existing caller-owned root.
-func (p UIOnlyPolicy) Extract(r io.Reader, root, host string) (*InstallResult, error) {
+// Extract verifies a UI-only archive before creating a private staging
+// directory at dest. The caller owns cleanup if writing is interrupted.
+func (p UIOnlyPolicy) Extract(r io.Reader, dest, host string) (*InstallResult, error) {
 	files, result, err := p.verifyArchive(r, true, maxPackageTotalSize)
 	if err != nil {
 		return nil, err
@@ -35,15 +35,13 @@ func (p UIOnlyPolicy) Extract(r io.Reader, root, host string) (*InstallResult, e
 	if err := m.CheckUIOnlyHost(host); err != nil {
 		return nil, err
 	}
-	dir, err := os.MkdirTemp(root, ".ui-*")
-	if err != nil {
+	if err := os.Mkdir(dest, 0700); err != nil {
 		return nil, err
 	}
-	if err := writePackageFiles(dir, files, nil); err != nil {
-		_ = os.RemoveAll(dir)
+	if err := writePackageFiles(dest, files, nil); err != nil {
 		return nil, err
 	}
-	return &InstallResult{Manifest: m, Version: m.Version, InstallPath: dir}, nil
+	return &InstallResult{Manifest: m, Version: m.Version, InstallPath: dest}, nil
 }
 
 func readUIOnly(r io.Reader, m *manifest.Manifest) (map[string][]byte, error) {
