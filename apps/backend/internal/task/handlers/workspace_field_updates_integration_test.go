@@ -197,7 +197,7 @@ func requireSettingsObservation(t *testing.T, f *registeredSettingsFixture, row 
 	require.Equal(t, row.DefaultConfigAgentProfileID, data["default_config_agent_profile_id"])
 	require.Equal(t, row.ACPIdleSuspensionEnabled, data["acp_idle_suspension_enabled"])
 	require.Equal(t, row.ACPIdleTimeoutMinutes, data["acp_idle_timeout_minutes"])
-	require.Equal(t, row.UpdatedAt.Format(time.RFC3339), data["updated_at"])
+	require.Equal(t, row.UpdatedAt.Format(time.RFC3339Nano), data["updated_at"])
 	select {
 	case extra := <-f.observations:
 		t.Fatalf("unexpected extra successful workspace event: %v", extra)
