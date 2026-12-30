@@ -184,7 +184,7 @@ test.describe("Session tab management — close behavior", () => {
 
     await session.sessionTabCloseButton(session1Id).click();
 
-    const dialog = session.alertDialog();
+    const dialog = testPage.getByTestId("session-delete-confirm-popover");
     await expect(dialog).toBeVisible({ timeout: 5_000 });
     await expect(dialog).toContainText("Delete session?");
     await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -197,7 +197,7 @@ test.describe("Session tab management — close behavior", () => {
     await expect(dialog).toContainText("Delete session?");
     wire.holdNext("session.delete");
     const held = wire.waitForHeld();
-    await dialog.getByRole("button", { name: "Delete" }).click();
+    await dialog.getByTestId("session-delete-confirm").click();
     await held;
     const close = session.sessionTabCloseButton(session1Id);
     await expect(close).toBeDisabled();

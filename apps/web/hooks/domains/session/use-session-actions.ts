@@ -25,7 +25,7 @@ import {
   type SessionShutdownDeps,
 } from "./session-shutdown-controller";
 
-export { isSessionStoppable, isSessionDeletable, isSessionResumable } from "./session-action-state";
+export { isSessionStoppable, isSessionWorking, isSessionResumable } from "./session-action-state";
 export type { SessionActionFeedback } from "./session-shutdown-controller";
 
 type SessionActionsArgs = {

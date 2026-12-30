@@ -1,7 +1,7 @@
 "use client";
 import { isSessionShutdownRefreshAvailable } from "@/lib/session/session-shutdown-state";
 
-import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DockviewDefaultTab, type IDockviewPanelHeaderProps } from "dockview-react";
 import { useTranslation } from "react-i18next";
 import { IconAlertCircle, IconStar } from "@tabler/icons-react";
@@ -21,7 +21,7 @@ import { TabRenameInput } from "./tab-rename-input";
 import { useTabMaximizeOnDoubleClick } from "./use-tab-maximize";
 import { SessionTabCloseAction } from "./session-tab-close-action";
 import { clearHiddenSessionPanel, hideSessionPanel } from "./dockview-hidden-session-panels";
-import { useSessionTabDelete, useSessionTabDeleteControls } from "./use-session-tab-delete";
+import { useSessionTabDelete } from "./use-session-tab-delete";
 import { useSessionTabUserActivationIntent } from "./use-session-tab-user-activation";
 import { limitSessionName, useSessionRenameCommitter } from "./use-session-rename";
 import {
@@ -273,7 +273,7 @@ function SessionTabTriggerContent({
   isActive: boolean;
   showDeleteOnClose: boolean;
   closeBehavior: "delete_session" | "hide_panel";
-  onCloseTab: () => void;
+  onCloseTab: (anchor: HTMLElement) => void;
   shutdownFeedback?: ReturnType<typeof useSessionActions>["shutdownFeedback"];
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
@@ -389,7 +389,7 @@ function SessionTabBody({
   isActive: boolean;
   showDeleteOnClose: boolean;
   closeBehavior: "delete_session" | "hide_panel";
-  onCloseTab: () => void;
+  onCloseTab: (anchor: HTMLElement) => void;
   shutdownFeedback?: ReturnType<typeof useSessionActions>["shutdownFeedback"];
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
@@ -426,8 +426,7 @@ function useSessionTabTitleSync(api: IDockviewPanelHeaderProps["api"], tabTitle:
 type SessionTabDialogHostProps = {
   dialogs: ReturnType<typeof useSessionTabDialogState>;
   deleteState: ReturnType<typeof useSessionTabDelete>;
-  menuDeleteAnchorRef: RefObject<HTMLElement | null>;
-  menuDeleteFocusBoundaryRef: RefObject<HTMLElement | null>;
+  sessionState: TaskSessionState | null;
   isPrimary: boolean;
   sessionCount: number;
   targetName: string | null;
@@ -439,8 +438,7 @@ type SessionTabDialogHostProps = {
 function SessionTabDialogHost({
   dialogs,
   deleteState,
-  menuDeleteAnchorRef,
-  menuDeleteFocusBoundaryRef,
+  sessionState,
   isPrimary,
   sessionCount,
   targetName,
@@ -450,11 +448,11 @@ function SessionTabDialogHost({
 }: SessionTabDialogHostProps) {
   return (
     <SessionTabDialogs
-      confirmDelete={dialogs.confirmDelete && deleteState.deleteOrigin === "tab"}
-      menuDeleteOpen={dialogs.confirmDelete && deleteState.deleteOrigin === "menu"}
-      menuDeleteAnchorRef={menuDeleteAnchorRef}
-      menuDeleteFocusBoundaryRef={menuDeleteFocusBoundaryRef}
-      setConfirmDelete={deleteState.handleDeleteDialogOpenChange}
+      deleteOpen={dialogs.confirmDelete}
+      deleteAnchorRef={deleteState.deleteAnchorRef}
+      deleteFocusBoundaryRef={deleteState.deleteFocusBoundaryRef}
+      setConfirmDelete={dialogs.setConfirmDelete}
+      sessionState={sessionState}
       isPrimary={isPrimary}
       sessionCount={sessionCount}
       onConfirmDelete={deleteState.handleConfirmDelete}
@@ -508,8 +506,11 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
     isBlocked: actions.isBlocked,
   });
   const hasDeleteButton = showDeleteOnClose && agentTabCloseBehavior === "delete_session";
-  const { deleteState, menuDeleteAnchorRef, menuDeleteFocusBoundaryRef, handleMenuDelete } =
-    useSessionTabDeleteControls(dialogs.setConfirmDelete, actions.handleDelete, hasDeleteButton);
+  const deleteState = useSessionTabDelete(
+    dialogs.setConfirmDelete,
+    actions.handleDelete,
+    hasDeleteButton,
+  );
   const onCloseTab =
     agentTabCloseBehavior === "hide_panel" ? actions.handleHide : deleteState.handleCloseTab;
   const userActivationIntent = useSessionTabUserActivationIntent(sessionId, api);
@@ -556,7 +557,7 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
           taskId={taskId}
           sessionId={sessionId}
           actions={actions}
-          onDelete={handleMenuDelete}
+          onDelete={deleteState.handleMenuDelete}
           onShare={() => dialogs.setShareOpen(true)}
           onHandoffProfile={dialogs.handleHandoffProfile}
           onStartRename={() => dialogs.setIsRenaming(true)}
@@ -565,8 +566,7 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
       <SessionTabDialogHost
         dialogs={dialogs}
         deleteState={deleteState}
-        menuDeleteAnchorRef={menuDeleteAnchorRef}
-        menuDeleteFocusBoundaryRef={menuDeleteFocusBoundaryRef}
+        sessionState={sessionState}
         isPrimary={isPrimary}
         sessionCount={sessionCount}
         targetName={tabTitle}

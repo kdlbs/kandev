@@ -229,10 +229,10 @@ function PreviewSessionTabDialogHost({
     : null;
   return (
     <SessionTabDialogs
-      confirmDelete={false}
-      menuDeleteOpen={dialogs.menuDeleteState !== null}
-      menuDeleteAnchorRef={dialogs.menuDeleteAnchorRef}
-      menuDeleteFocusBoundaryRef={dialogs.menuDeleteFocusBoundaryRef}
+      deleteOpen={dialogs.menuDeleteState !== null}
+      deleteAnchorRef={dialogs.menuDeleteAnchorRef}
+      deleteFocusBoundaryRef={dialogs.menuDeleteFocusBoundaryRef}
+      sessionState={deleteTargetSession?.state ?? null}
       setConfirmDelete={dialogs.handleMenuDeleteOpenChange}
       isPrimary={deleteTargetSession ? isPrimarySession(deleteTargetSession) : false}
       sessionCount={sortedSessions.length}

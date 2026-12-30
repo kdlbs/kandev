@@ -30,7 +30,6 @@ import { getSessionStateIcon } from "@/lib/ui/state-icons";
 import {
   useSessionActions,
   isSessionStoppable,
-  isSessionDeletable,
   isSessionResumable,
 } from "@/hooks/domains/session/use-session-actions";
 import { useSessionPendingInput, type PendingInput } from "@/hooks/use-task-pending-input";
@@ -39,6 +38,7 @@ import { resolveComposerWorkspaceId } from "./chat/composer-workspace";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { DropdownSessionDeleteConfirmation } from "./sessions-dropdown-delete-confirmation";
 import { SessionShutdownFeedback } from "./session-shutdown-feedback";
 
 type SessionStatus = "running" | "waiting_input" | "complete" | "failed" | "cancelled";
@@ -351,6 +351,7 @@ function SessionDropdownList({
             number={sessions.length - index}
             isActive={activeSessionId === session.id}
             isPrimary={session.id === primarySessionId}
+            isOnlySession={sessions.length === 1}
             currentTime={currentTime}
             agentLabel={resolveAgentLabel(session)}
             onSelect={onSelectSession}
@@ -370,6 +371,7 @@ function SessionRow({
   number,
   isActive,
   isPrimary,
+  isOnlySession,
   currentTime,
   agentLabel,
   onSelect,
@@ -381,6 +383,7 @@ function SessionRow({
   number: number;
   isActive: boolean;
   isPrimary: boolean;
+  isOnlySession: boolean;
   currentTime: number;
   agentLabel: string;
   onSelect: (sessionId: string) => void;
@@ -389,12 +392,12 @@ function SessionRow({
   const { isMobile } = useResponsiveBreakpoint();
   const feedback = isMobile ? "inline" : "toast";
   const status = mapSessionStatus(session.state);
-  const pending = useSessionPendingInput(session.id);
   const actions = useSessionActions({
     sessionId: session.id,
     taskId,
     onDeleted: () => loadSessions(true),
   });
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const duration = formatDuration(session.started_at, status === "running", currentTime);
   const showDuration = duration !== "0s";
 
@@ -421,32 +424,21 @@ function SessionRow({
           onSetPrimary={onSetPrimary ?? actions.setPrimary}
           onStop={() => void actions.stop({ feedback })}
           onResume={() => void actions.resume().then((ok) => ok && loadSessions(true))}
-          onDelete={() => void actions.remove({ feedback })}
+          onDelete={() => setConfirmingDelete(true)}
           onRefreshShutdown={() => void actions.refreshShutdown()}
         />
-        <div className="w-5 shrink-0 flex items-center justify-center">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div>
-                {getSessionStateIcon(session.state, "h-3.5 w-3.5", {
-                  foregroundActivity: session.foreground_activity,
-                  hasPendingClarification: pending.clarification,
-                  hasPendingPermission: pending.permission,
-                  parkedOnBackgroundWork: session.parked_on_background_work,
-                })}
-              </div>
-            </TooltipTrigger>
-            <TooltipContent side="left">
-              {sessionStatusTooltip(
-                session.state,
-                pending,
-                session.foreground_activity,
-                session.parked_on_background_work,
-              )}
-            </TooltipContent>
-          </Tooltip>
-        </div>
+        <SessionRowStateIcon session={session} />
       </div>
+      {confirmingDelete && (
+        <DropdownSessionDeleteConfirmation
+          session={session}
+          agentLabel={agentLabel}
+          isPrimary={isPrimary}
+          isOnlySession={isOnlySession}
+          onClose={() => setConfirmingDelete(false)}
+          onConfirm={() => void actions.remove({ feedback })}
+        />
+      )}
       {actions.shutdownFeedback?.feedback === "inline" && (
         <div className="px-2 pb-2" data-testid={`dropdown-session-feedback-wrap-${session.id}`}>
           <SessionShutdownFeedback
@@ -456,6 +448,34 @@ function SessionRow({
           />
         </div>
       )}
+    </div>
+  );
+}
+
+function SessionRowStateIcon({ session }: { session: TaskSession }) {
+  const pending = useSessionPendingInput(session.id);
+  return (
+    <div className="w-5 shrink-0 flex items-center justify-center">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div>
+            {getSessionStateIcon(session.state, "h-3.5 w-3.5", {
+              foregroundActivity: session.foreground_activity,
+              hasPendingClarification: pending.clarification,
+              hasPendingPermission: pending.permission,
+              parkedOnBackgroundWork: session.parked_on_background_work,
+            })}
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="left">
+          {sessionStatusTooltip(
+            session.state,
+            pending,
+            session.foreground_activity,
+            session.parked_on_background_work,
+          )}
+        </TooltipContent>
+      </Tooltip>
     </div>
   );
 }
@@ -557,16 +577,15 @@ function SessionRowActions({
           <IconPlayerPlayFilled className="h-3 w-3" />
         </SessionRowActionButton>
       )}
-      {isSessionDeletable(session.state) && (
-        <SessionRowActionButton
-          label={t("task:deleteAgent")}
-          disabled={blocked}
-          onClick={guarded(onDelete)}
-          toneClass="hover:text-destructive"
-        >
-          <IconTrash className="h-3 w-3" />
-        </SessionRowActionButton>
-      )}
+      <SessionRowActionButton
+        label={t("task:deleteAgent")}
+        ariaLabel={t("task:deleteAgent")}
+        disabled={blocked}
+        onClick={guarded(onDelete)}
+        toneClass="hover:text-destructive"
+      >
+        <IconTrash className="h-3 w-3" />
+      </SessionRowActionButton>
       {canRefreshShutdown && (
         <SessionRowActionButton
           label={t("task:sessionShutdownRefresh")}

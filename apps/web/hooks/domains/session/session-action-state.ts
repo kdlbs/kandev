@@ -4,9 +4,9 @@ import type { TaskSessionState } from "@/lib/types/http";
 export function isSessionStoppable(s: TaskSessionState): boolean {
   return s === "RUNNING" || s === "STARTING" || s === "WAITING_FOR_INPUT";
 }
-/** Excludes starting and running sessions from the menu's deletion eligibility. */
-export function isSessionDeletable(s: TaskSessionState): boolean {
-  return s !== "RUNNING" && s !== "STARTING";
+/** Identifies states where deletion interrupts an agent that is still working. */
+export function isSessionWorking(s: TaskSessionState | null | undefined): boolean {
+  return s === "RUNNING" || s === "STARTING";
 }
 /** Identifies terminal states eligible for normal same-session Resume. */
 export function isSessionResumable(s: TaskSessionState): boolean {

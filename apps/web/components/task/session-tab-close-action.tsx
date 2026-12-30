@@ -7,7 +7,8 @@ type SessionTabCloseActionProps = {
   sessionId: string | undefined;
   isDeleting: boolean;
   closeBehavior?: "delete_session" | "hide_panel";
-  onClose: () => void;
+  /** Receives the pressed button so a confirmation can open beside it. */
+  onClose: (anchor: HTMLElement) => void;
 };
 
 export function SessionTabCloseAction({
@@ -36,7 +37,7 @@ export function SessionTabCloseAction({
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (!isDeleting) onClose();
+        if (!isDeleting) onClose(event.currentTarget);
       }}
     >
       {isDeleting ? (

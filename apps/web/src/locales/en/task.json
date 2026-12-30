@@ -2583,6 +2583,7 @@
   "movedTasksToWorkflow_other": "Moved {{count}} tasks to workflow",
   "movedTasksWorkflowDescription_one": "Switch to the destination workflow to see it.",
   "movedTasksWorkflowDescription_other": "Switch to the destination workflow to see them.",
+  "sessionDeleteStopsWorkingAgent": "The agent is still working. It will be stopped first.",
   "sessionActionDelete": "Deleting session",
   "sessionActionFailed": "{{action}} failed",
   "sessionActionProgress": "{{action}}...",

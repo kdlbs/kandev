@@ -2434,3 +2434,37 @@ describe("session.state_changed resume-skipped clearing", () => {
     expect(store.getState().setResumeSkipped).not.toHaveBeenCalled();
   });
 });
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.8
+describe("session execution identity after a resume", () => {
+  function sendAgentctl(
+    store: StoreApi<AppState>,
+    action: "session.agentctl_starting" | "session.agentctl_ready",
+    executionId: string,
+    timestamp: string,
+  ) {
+    registerTaskSessionHandlers(store)[action]!({
+      id: "m",
+      type: "notification",
+      action,
+      timestamp,
+      payload: { task_id: "t-1", session_id: "s-1", agent_execution_id: executionId },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+  }
+
+  it.each(["session.agentctl_starting", "session.agentctl_ready"] as const)(
+    "adopts the execution from %s and ignores an older one",
+    (action) => {
+      const store = makeRealActivityStore();
+      const row = store.getState().taskSessions.items["s-1"];
+      store.getState().setTaskSession({ ...row, agent_execution_id: "exec-old" });
+
+      sendAgentctl(store, action, "exec-new", "2026-06-14T15:00:10Z");
+      expect(store.getState().taskSessions.items["s-1"].agent_execution_id).toBe("exec-new");
+
+      sendAgentctl(store, action, "exec-old", "2026-06-14T15:00:05Z");
+      expect(store.getState().taskSessions.items["s-1"].agent_execution_id).toBe("exec-new");
+    },
+  );
+});

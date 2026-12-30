@@ -286,6 +286,7 @@ function SessionRowTrailingActions({
         focusReturnRef={triggerRef}
         open={isConfirming}
         targetKey={`${taskId}:${row.id}`}
+        sessionState={row.state}
         isPrimary={row.isPrimary}
         isOnlySession={totalSessions === 1}
         targetName={row.agentLabel}

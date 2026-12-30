@@ -2480,6 +2480,7 @@
   "movedTasksToWorkflow_other": "已將 {{count}} 個任務移動到工作流程",
   "movedTasksWorkflowDescription_one": "切換到目標工作流程即可查看。",
   "movedTasksWorkflowDescription_other": "切換到目標工作流程即可查看。",
+  "sessionDeleteStopsWorkingAgent": "代理程式仍在工作，將先被停止。",
   "sessionActionDelete": "刪除工作階段中",
   "sessionActionFailed": "{{action}}失敗",
   "sessionActionProgress": "正在{{action}}...",
