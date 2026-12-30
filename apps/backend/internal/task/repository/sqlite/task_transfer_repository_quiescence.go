@@ -52,7 +52,7 @@ func transferQuiescenceGuards() []transferQuiescenceGuard {
 			recoveryoperation.StateRunning),
 		newTransferQuiescenceGuard("task_runtime_creations", transferReachTask, `expires_at > ?`, time.Now().Unix()),
 		newTransferQuiescenceGuard("task_session_turns", transferReachTask, `completed_at IS NULL`),
-		newTransferQuiescenceGuard("turn_change_sets", transferReachTask, `availability = 'pending'`),
+		newTransferQuiescenceGuard(transferTableTurnChangeSets, transferReachTask, `availability = 'pending'`),
 		newTransferQuiescenceGuard("agent_delivery_submissions", transferReachSession, `state IN (?, ?, ?)`,
 			models.DeliverySubmissionPrepared, models.DeliverySubmissionAccepted, models.DeliverySubmissionDispatching),
 		newTransferQuiescenceGuard("session_recovery_blocks", transferReachSession, `state <> ?`, models.RecoveryBlockResolved),
