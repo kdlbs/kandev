@@ -3,7 +3,6 @@
   "appManageApps": "Gérer les applications",
   "appWorkflowsIn": "Workflows dans {{workspace}}",
   "appPageLoadFailed": "Impossible de charger cette page",
-  "appManageInWorkspace": "Gérer les applications dans les paramètres de l’espace",
   "appOffEverywhere": "{{app}} est désactivé dans tous vos espaces de travail",
   "workspaceAppsTitle": "Applications",
   "workspaceAppsDescription": "Choisissez les applications de cet espace de travail. Ce choix s’applique à tous ses membres.",

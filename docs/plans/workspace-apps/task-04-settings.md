@@ -53,7 +53,7 @@ Desktop and phone share the existing Settings sections and rows. The Kanban
 page uses one Workspaces card with a name and permitted actions per row, and
 one Preferences card linking to Startup Page. On phone the actions stack
 below the name and keep their standard touch targets. Off everywhere and
-load failure each have one action. Verify truncation and row alignment with
+load failure each have one action, Manage apps or Try again. Verify truncation and row alignment with
 three workspaces before running the full browser matrix.
 
 ## Scenarios
@@ -124,9 +124,9 @@ three workspaces before running the full browser matrix.
         "AC-UI-WORKSPACE-APPS-002.2"
       ],
       "owner": "04-settings",
-      "setup": "A readable enabled workspace, a read-only viewer, and a failed catalogue read",
-      "action": "Load the failed page, retry, disable the app from core and visit its saved URL",
-      "expected": "Core Settings and recovery remain usable. Off and inaccessible workspaces leave the Apps group and app search results.",
+      "setup": "An enabled workspace, a read-only catalogue response, a failed catalogue read, and a second tab",
+      "action": "Follow Workflows as a reader, retry the failed page, then save Off and On from the second tab while the Kanban settings page stays open",
+      "expected": "Read-only workspaces expose their Workflows link. The open page updates without reload, and the empty state links to workspace Apps.",
       "check": "Run recover in both Playwright files below and review rendered states, focus and keyboard access. Compare with lib/settings-discovery/search.test.ts case recover.",
       "surfaces": [
         "desktop/error",
@@ -176,7 +176,7 @@ The implementation can start from published 1B while 03-home is in review.
 ## Results
 
 The first managed capture covered the Settings menu and Kanban page in both
-themes on desktop and phone. The menu was approved. Its captures remain in
+themes on desktop and phone. The menu and revised Kanban page were approved. The menu captures remain in
 `../s4-previews/index.txt` from the worktree root.
 
 The revised Kanban page passed both managed Chromium preview journeys. The
@@ -188,8 +188,9 @@ the web typecheck passed.
 
 The revised page captures cover both themes at 1440 × 900 and 390 × 844,
 plus off and load failure on desktop light and phone dark. The capture index
-and checksums are in `../s4-redesign-previews/index.txt`. The 01 and 02
-receipts that share changed inputs need replay after the revised page review.
+and checksums are in `../s4-redesign-previews/index.txt`. The approved copy
+follow-up uses Manage apps as the off-state action. The 01 and 02 receipts
+that share changed inputs need replay against the updated Kanban-switch base.
 
 ## Resume
 
@@ -198,7 +199,7 @@ receipts that share changed inputs need replay after the revised page review.
   "progress": "The Apps menu is approved. The revised Kanban index, catalogue recovery and search projection passed focused checks and both browser preview journeys.",
   "files": "See the scenario inputs and local implementation commits.",
   "evidence": "The task workspace directories s4-previews and s4-redesign-previews hold the dimension-checked PNGs and their checksums.",
-  "remaining": "Obtain review of the revised Kanban page, apply any visual corrections, run the full Settings scenarios, and replay affected earlier receipts.",
-  "next": "Wait for the coordinator's feedback on the revised page before starting the full matrix."
+  "remaining": "Merge the published Kanban-switch update, run the full Settings scenarios, and replay affected earlier receipts.",
+  "next": "Wait for the updated base SHA from the architect before starting the full matrix."
 }
 ```

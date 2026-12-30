@@ -160,7 +160,7 @@ export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceApp }) {
           <div className="space-y-3">
             <p className="text-sm">{t("settings:appOffEverywhere", { app: t(app.labelKey) })}</p>
             <Button asChild variant="outline">
-              <Link href={recoveryHref}>{t("settings:appManageInWorkspace")}</Link>
+              <Link href={recoveryHref}>{t("settings:appManageApps")}</Link>
             </Button>
           </div>
         ))}

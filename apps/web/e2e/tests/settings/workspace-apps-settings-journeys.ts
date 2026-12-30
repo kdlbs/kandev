@@ -1,14 +1,19 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
+import { waitForWebSocketConnected } from "../../helpers/session-store";
 import {
   capture,
   expectNoOverflow,
   homePath,
+  save,
+  settingsPath,
+  SWITCH,
   readWorkspace,
   setKanban,
 } from "./workspace-apps-kanban-helpers";
 
 const APP_PATH = "/settings/apps/kanban";
+const SETTINGS_CATALOGUE = (url: URL) => url.pathname === "/api/v1/workspaces";
 
 export function workspaceAppsSettingsJourneys(mobile: boolean) {
   const menuHost = mobile ? "settings-index" : "app-sidebar";
@@ -63,12 +68,11 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
       ).toBeVisible();
       await capture(testPage, info, `settings-kanban-off-${suffix}.png`);
 
-      const catalogue = (url: URL) => url.pathname === "/api/v1/workspaces";
-      await testPage.route(catalogue, (route) => route.fulfill({ status: 503 }));
+      await testPage.route(SETTINGS_CATALOGUE, (route) => route.fulfill({ status: 503 }));
       await testPage.reload();
       await expect(testPage.getByRole("alert")).toHaveText("This page couldn't load");
       await capture(testPage, info, `settings-kanban-error-${suffix}.png`);
-      await testPage.unroute(catalogue);
+      await testPage.unroute(SETTINGS_CATALOGUE);
     } finally {
       for (const [index, workspace] of workspaces.entries()) {
         await setKanban(
@@ -96,7 +100,7 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
         testPage.getByText("Kanban is off in all your workspaces", { exact: true }),
       ).toBeVisible();
       await expect(
-        testPage.getByRole("link", { name: "Manage apps in workspace settings" }),
+        testPage.getByRole("link", { name: "Manage apps", exact: true }),
       ).toHaveAttribute("href", /#workspace-apps$/);
       await testPage.goto("/settings");
       await expect(testPage.getByTestId(menuHost).getByTestId("settings-section-apps")).toHaveCount(
@@ -105,9 +109,20 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
 
       await setKanban(testPage, workspaces[0].id, true);
       await testPage.goto("/settings");
-      const search = testPage.getByRole("searchbox", { name: "Search settings" });
-      await search.fill("Kanban");
-      await testPage.getByRole("link", { name: "Kanban", exact: true }).click();
+      const menu = testPage.getByTestId(menuHost);
+      await menu.getByRole("searchbox", { name: "Search settings" }).fill("Kanban");
+      const results = menu.getByTestId("settings-search-results");
+      const workspace = workspaces[0];
+      await expect(
+        results.getByTestId(`settings-search-result-workspace:${workspace.id}:workflows`),
+      ).toHaveAttribute("href", `/settings/workspaces/${workspace.id}/workflows`);
+      await expect(
+        results.getByTestId(`settings-search-result-workspace:${workspace.id}:apps`),
+      ).toHaveAttribute("href", `/settings/workspaces/${workspace.id}#workspace-apps`);
+      await expect(
+        results.getByTestId("settings-search-result-appearance-startup-page"),
+      ).toHaveAttribute("href", "/settings/preferences/appearance#setting-startup-page");
+      await results.getByTestId("settings-search-result-app:kanban").click();
       await expect(testPage).toHaveURL(new RegExp(`${APP_PATH}$`));
       await expect(
         testPage.getByRole("link", { name: `Workflows in ${workspaces[0].name}`, exact: true }),
@@ -123,18 +138,93 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
     }
   });
 
+  // @covers AC-UI-WORKSPACE-APPS-002.1
+  test("a readable workspace without configure permission keeps its Workflows link", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const { workspaces } = await apiClient.listWorkspaces();
+    const workspace = workspaces.find((item) => item.id === seedData.workspaceId);
+    if (!workspace) throw new Error("Missing workspace for permissions test");
+    await testPage.route(SETTINGS_CATALOGUE, async (route) => {
+      const response = await route.fetch();
+      const catalogue = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...catalogue,
+          total: 1,
+          workspaces: [{ ...workspace, scopes: ["workspace.read"] }],
+        },
+      });
+    });
+    await testPage.goto(APP_PATH);
+    const row = testPage.getByTestId("app-settings-workspace-row");
+    await expect(row).toHaveCount(1);
+    await expect(row.getByRole("link", { name: "Manage apps", exact: true })).toHaveCount(0);
+    await row.getByRole("link", { name: `Workflows in ${workspace.name}`, exact: true }).click();
+    await expect(testPage).toHaveURL(
+      new RegExp(`/settings/workspaces/${seedData.workspaceId}/workflows$`),
+    );
+  });
+
+  // @covers AC-UI-WORKSPACE-APPS-002.1 AC-UI-WORKSPACE-APPS-002.2
+  test("the open Kanban settings page follows a switch saved in another tab", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const { workspaces } = await apiClient.listWorkspaces();
+    const previous = await Promise.all(workspaces.map((item) => readWorkspace(testPage, item.id)));
+    const id = seedData.workspaceId;
+    const editor = await testPage.context().newPage();
+    try {
+      for (const workspace of workspaces)
+        await setKanban(testPage, workspace.id, workspace.id === id);
+      await testPage.goto(homePath(id));
+      await testPage.goto(APP_PATH);
+      await waitForWebSocketConnected(testPage);
+      await expect(testPage.getByTestId("app-settings-workspace-row")).toHaveCount(1);
+      await editor.goto(settingsPath(id));
+      await waitForWebSocketConnected(editor);
+      await editor.getByTestId(SWITCH).click();
+      await save(editor, id, 200);
+      await expect(
+        testPage.getByText("Kanban is off in all your workspaces", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        testPage.getByRole("link", { name: "Manage apps", exact: true }),
+      ).toHaveAttribute("href", `${settingsPath(id)}#workspace-apps`);
+      await expect(testPage).toHaveURL(new RegExp(`${APP_PATH}$`));
+
+      await editor.getByTestId(SWITCH).click();
+      await save(editor, id, 200);
+      await expect(testPage.getByTestId("app-settings-workspace-row")).toHaveCount(1);
+      await expect(
+        testPage.getByText("Kanban is off in all your workspaces", { exact: true }),
+      ).toHaveCount(0);
+    } finally {
+      await editor.close();
+      for (const [index, workspace] of workspaces.entries()) {
+        await setKanban(
+          testPage,
+          workspace.id,
+          previous[index].app_preferences?.enabled?.kanban !== false,
+        );
+      }
+    }
+  });
+
   // @covers AC-UI-WORKSPACE-APPS-002.2
   test("a failed Apps catalogue keeps the settings frame and retries the read", async ({
     testPage,
   }) => {
-    const catalogue = (url: URL) => url.pathname === "/api/v1/workspaces";
-    await testPage.route(catalogue, (route) => route.fulfill({ status: 503 }));
+    await testPage.route(SETTINGS_CATALOGUE, (route) => route.fulfill({ status: 503 }));
     await testPage.goto(APP_PATH);
     await expect(testPage.getByRole("alert")).toHaveText("This page couldn't load");
-    await expect(
-      testPage.getByRole("link", { name: "Manage apps in workspace settings" }),
-    ).toHaveCount(0);
-    await testPage.unroute(catalogue);
+    await expect(testPage.getByRole("link", { name: "Manage apps", exact: true })).toHaveCount(0);
+    await testPage.unroute(SETTINGS_CATALOGUE);
     await testPage.getByRole("button", { name: "Try again", exact: true }).click();
     await expect(testPage.getByRole("heading", { name: "Workspaces", exact: true })).toBeVisible();
   });

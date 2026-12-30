@@ -3,7 +3,6 @@
   "appManageApps": "アプリを管理",
   "appWorkflowsIn": "{{workspace}} のワークフロー",
   "appPageLoadFailed": "このページを読み込めませんでした",
-  "appManageInWorkspace": "ワークスペース設定でアプリを管理",
   "appOffEverywhere": "すべてのワークスペースで {{app}} がオフになっています",
   "workspaceAppsTitle": "アプリ",
   "workspaceAppsDescription": "このワークスペースで使うアプリを選択します。設定はこのワークスペースの全員に適用されます。",

@@ -3,7 +3,6 @@
   "appManageApps": "管理应用",
   "appWorkflowsIn": "{{workspace}}中的工作流",
   "appPageLoadFailed": "无法加载此页面",
-  "appManageInWorkspace": "在工作区设置中管理应用",
   "appOffEverywhere": "{{app}} 在你的所有工作区中均已关闭",
   "workspaceAppsTitle": "应用",
   "workspaceAppsDescription": "选择此工作区使用的应用。此设置对所有成员生效。",

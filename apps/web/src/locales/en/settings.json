@@ -3,7 +3,6 @@
   "appManageApps": "Manage apps",
   "appWorkflowsIn": "Workflows in {{workspace}}",
   "appPageLoadFailed": "This page couldn't load",
-  "appManageInWorkspace": "Manage apps in workspace settings",
   "appOffEverywhere": "{{app}} is off in all your workspaces",
   "workspaceAppsTitle": "Apps",
   "workspaceAppsDescription": "Choose which apps this workspace uses. This applies to everyone in it.",

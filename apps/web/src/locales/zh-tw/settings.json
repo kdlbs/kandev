@@ -3,7 +3,6 @@
   "appManageApps": "管理應用程式",
   "appWorkflowsIn": "{{workspace}}中的工作流程",
   "appPageLoadFailed": "無法載入此頁面",
-  "appManageInWorkspace": "在工作區設定中管理應用程式",
   "appOffEverywhere": "{{app}} 在你的所有工作區中均已關閉",
   "workspaceAppsTitle": "應用程式",
   "workspaceAppsDescription": "選擇此工作區使用的應用程式。此設定適用於所有成員。",

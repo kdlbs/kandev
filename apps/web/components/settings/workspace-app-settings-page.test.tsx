@@ -20,7 +20,7 @@ vi.mock("@/hooks/domains/features/use-feature", () => ({ useFeature: () => false
 
 const TEAM = "Design";
 const WORKSPACE_URL = "/settings/workspaces/design";
-const RECOVERY = "Manage apps in workspace settings";
+const RECOVERY = "Manage apps";
 const WORKSPACE: WorkspaceItem = {
   id: "design",
   name: TEAM,
