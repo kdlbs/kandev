@@ -12,7 +12,8 @@ import { formatBytes } from "@/lib/utils/format-bytes";
 import { formatPromptDuration } from "@/lib/turn-duration";
 import { strictTimestampMs } from "@/lib/utils/strict-timestamp";
 import { Trend, type TrendData } from "./usage-graphics";
-import { resolveOutputWorkload } from "./task-manager-model";
+import { orderProcessTree, resolveOutputWorkload } from "./task-manager-model";
+import { useResourceFormat } from "./session-resource-details";
 
 const WINDOWS = [1, 5, 15] as const;
 const CHOOSE_SESSION = "system:taskManagerChooseSession";
@@ -79,12 +80,76 @@ export function ProcessesPanel({
       />
     );
   }
-  const processes = [...(frame.processes ?? [])].sort(
-    (a, b) =>
-      (b.cpu_cores ?? 0) - (a.cpu_cores ?? 0) || (b.memory_bytes ?? 0) - (a.memory_bytes ?? 0),
-  );
+  const processes = frame.processes ?? [];
   if (processes.length === 0) return <WaitingMessage text={t("system:taskManagerWaiting")} />;
   return <ProcessTable processes={processes} workloads={workloads} onOpenOutput={onOpenOutput} />;
+}
+
+function ProcessRow({
+  process,
+  depth,
+  output,
+  onOpenOutput,
+}: {
+  process: NonNullable<SessionResourceEntry["frame"]["processes"]>[number];
+  depth: number;
+  output: WorkloadRunObservation | null;
+  onOpenOutput: (workload: WorkloadRunObservation) => void;
+}) {
+  const { t } = useTranslation();
+  const format = useResourceFormat();
+  return (
+    <tr
+      className="border-b border-border/70"
+      data-testid={`task-manager-process-${process.pid}`}
+      data-depth={depth}
+    >
+      <td className="w-full max-w-0 px-2 py-1.5">
+        <span
+          className="flex min-w-0 items-center gap-1.5 font-mono"
+          style={{ paddingLeft: `${depth * 14}px` }}
+        >
+          {depth > 0 && (
+            <span aria-hidden="true" className="shrink-0 text-muted-foreground">
+              └
+            </span>
+          )}
+          <span
+            className="min-w-0 truncate"
+            title={process.command || process.name}
+            data-testid={`task-manager-process-command-${process.pid}`}
+          >
+            {process.command || process.name}
+          </span>
+        </span>
+      </td>
+      <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{process.pid}</td>
+      <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">
+        {format.cores(process.cpu_cores)}
+      </td>
+      <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">
+        {process.memory_bytes == null ? "-" : formatBytes(process.memory_bytes)}
+      </td>
+      <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">
+        {processDuration(process.age_seconds, t)}
+      </td>
+      <td className="whitespace-nowrap px-2 py-1.5 text-right">
+        {output ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="min-h-7 cursor-pointer"
+            onClick={() => onOpenOutput(output)}
+          >
+            {t("system:taskManagerOpenOutput")}
+          </Button>
+        ) : (
+          "-"
+        )}
+      </td>
+    </tr>
+  );
 }
 
 function ProcessTable({
@@ -97,84 +162,47 @@ function ProcessTable({
   onOpenOutput: (workload: WorkloadRunObservation) => void;
 }) {
   const { t } = useTranslation();
+  const ordered = orderProcessTree(processes);
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] border-collapse text-xs">
+      <table className="w-full border-collapse text-xs">
         <thead className="text-muted-foreground">
           <tr className="border-b border-border">
-            <th scope="col" className="px-2 py-2 text-left font-medium">
+            <th scope="col" className="w-full px-2 py-2 text-left font-medium">
               {t("system:taskManagerColumnCommand")}
             </th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">
+            <th scope="col" className="whitespace-nowrap px-2 py-2 text-right font-medium">
               {t("system:taskManagerColumnPid")}
             </th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">
+            <th scope="col" className="whitespace-nowrap px-2 py-2 text-right font-medium">
               {t("system:taskManagerColumnCpu")}
             </th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">
+            <th scope="col" className="whitespace-nowrap px-2 py-2 text-right font-medium">
               {t("system:taskManagerColumnRam")}
             </th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">
+            <th scope="col" className="whitespace-nowrap px-2 py-2 text-right font-medium">
               {t("system:taskManagerElapsed")}
             </th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">
+            <th scope="col" className="whitespace-nowrap px-2 py-2 text-right font-medium">
               {t("system:taskManagerColumnOutput")}
             </th>
           </tr>
         </thead>
         <tbody>
-          {processes.map((process) => {
-            const output = resolveOutputWorkload(workloads, process.work_id);
-            return (
-              <tr
-                key={`${process.pid}-${process.birth}`}
-                className="border-b border-border/70"
-                data-testid={`task-manager-process-${process.pid}`}
-              >
-                <td className="max-w-0 px-2 py-1.5">
-                  <span
-                    className="block truncate font-mono"
-                    title={process.command || process.name}
-                  >
-                    {process.command || process.name}
-                  </span>
-                </td>
-                <td className="px-2 py-1.5 text-right tabular-nums">{process.pid}</td>
-                <td className="px-2 py-1.5 text-right tabular-nums">
-                  {process.cpu_cores == null
-                    ? "-"
-                    : process.cpu_cores.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                </td>
-                <td className="px-2 py-1.5 text-right tabular-nums">
-                  {process.memory_bytes == null ? "-" : formatBytes(process.memory_bytes)}
-                </td>
-                <td className="px-2 py-1.5 text-right tabular-nums">
-                  {processDuration(process.age_seconds, t)}
-                </td>
-                <td className="px-2 py-1.5 text-right">
-                  {output ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="min-h-7 cursor-pointer"
-                      onClick={() => onOpenOutput(output)}
-                    >
-                      {t("system:taskManagerOpenOutput")}
-                    </Button>
-                  ) : (
-                    "-"
-                  )}
-                </td>
-              </tr>
-            );
-          })}
+          {ordered.map(({ process, depth }) => (
+            <ProcessRow
+              key={`${process.pid}-${process.birth}`}
+              process={process}
+              depth={depth}
+              output={resolveOutputWorkload(workloads, process.work_id)}
+              onOpenOutput={onOpenOutput}
+            />
+          ))}
         </tbody>
       </table>
     </div>
   );
 }
-
 function WaitingMessage({ text }: { text: string }) {
   return (
     <p role="status" className="py-10 text-center text-xs text-muted-foreground">
@@ -244,12 +272,10 @@ function rateText(value: number | null | undefined, t: ReturnType<typeof useTran
 
 function PerformanceHeader({
   row,
-  frame,
   windowMinutes,
   onWindowChange,
 }: {
   row: ResourceSessionRow;
-  frame: SessionResourceEntry["frame"] | undefined;
   windowMinutes: PerformanceWindow;
   onWindowChange: (value: PerformanceWindow) => void;
 }) {
@@ -262,7 +288,6 @@ function PerformanceHeader({
         <p className="truncate text-xs text-muted-foreground">
           {executor}
           {row.session_name ? ` / ${row.session_name}` : ""}
-          {frame?.execution_id ? ` / ${frame.execution_id}` : ""}
         </p>
       </div>
       <div className="flex gap-1" role="group">
@@ -294,10 +319,8 @@ function PerformanceTrends({
   series: NonNullable<PerformanceSeries>;
 }) {
   const { t } = useTranslation();
-  const cpuText =
-    frame.totals.cpu_cores == null
-      ? "-"
-      : frame.totals.cpu_cores.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const format = useResourceFormat();
+  const cpuText = format.cores(frame.totals.cpu_cores);
   return (
     <>
       <div className="grid gap-2 sm:grid-cols-3">
@@ -357,12 +380,7 @@ export function PerformancePanel({
   );
   return (
     <div className="min-w-0 space-y-3" data-testid="task-manager-performance">
-      <PerformanceHeader
-        row={row}
-        frame={frame}
-        windowMinutes={windowMinutes}
-        onWindowChange={onWindowChange}
-      />
+      <PerformanceHeader row={row} windowMinutes={windowMinutes} onWindowChange={onWindowChange} />
       {remote && !collectExecution && (
         <p
           className="rounded border border-amber-500/30 bg-amber-500/5 px-2 py-1.5 text-xs text-muted-foreground"

@@ -255,7 +255,7 @@ export function TaskManagerDialog({
       {open && (
         <DialogContent
           showCloseButton={false}
-          className="flex h-[min(44rem,90vh)] w-[min(72rem,95vw)] max-w-none flex-col gap-0 overflow-hidden p-0 max-sm:w-[calc(100vw-1rem)] max-sm:rounded-xl"
+          className="flex h-[min(44rem,90vh)] w-[min(72rem,95vw)] max-w-none flex-col gap-0 overflow-hidden p-0 max-sm:w-[calc(100vw-1rem)] max-sm:rounded-xl sm:max-w-none"
           data-testid="task-manager-dialog"
         >
           <TaskManagerTitleRow onClose={onClose} />

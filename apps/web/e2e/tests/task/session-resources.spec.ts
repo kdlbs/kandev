@@ -18,6 +18,26 @@ type SystemMetricsDisplay = {
   collect_all_sessions?: boolean;
 };
 
+async function expectTaskManagerCellsInsideDialog(
+  dialog: import("@playwright/test").Locator,
+  sessionId: string,
+) {
+  const dialogBox = await dialog.boundingBox();
+  expect(dialogBox).not.toBeNull();
+  for (const metric of ["cpu", "ram", "disk"]) {
+    const cell = dialog.getByTestId(`task-manager-${metric}-${sessionId}`);
+    await expect(cell).toBeVisible();
+    const cellBox = await cell.boundingBox();
+    expect(cellBox).not.toBeNull();
+    expect(cellBox!.x).toBeGreaterThanOrEqual(dialogBox!.x - 0.5);
+    expect(cellBox!.x + cellBox!.width).toBeLessThanOrEqual(dialogBox!.x + dialogBox!.width + 0.5);
+    expect(cellBox!.y).toBeGreaterThanOrEqual(dialogBox!.y - 0.5);
+    expect(cellBox!.y + cellBox!.height).toBeLessThanOrEqual(
+      dialogBox!.y + dialogBox!.height + 0.5,
+    );
+  }
+}
+
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test.describe("Session resources and Task Manager", () => {
@@ -127,6 +147,7 @@ test.describe("Session resources and Task Manager", () => {
       timeout: 15_000,
     });
     await expect(dialog.getByRole("columnheader", { name: /Executor/ })).toBeVisible();
+    await expectTaskManagerCellsInsideDialog(dialog, task.sessionId);
     await expect(dialog.getByTestId("task-manager-search")).toHaveCount(0);
     await dialog.getByTestId("task-manager-search-button").click();
     await dialog.getByTestId("task-manager-search").fill("Resource manager");
@@ -174,6 +195,7 @@ test.describe("Session resources and Task Manager", () => {
     await expect(dialog.getByTestId(`task-manager-row-${task.sessionId}`)).toBeVisible({
       timeout: 15_000,
     });
+    await expectTaskManagerCellsInsideDialog(dialog, task.sessionId);
     await assertNoDocumentHorizontalOverflow(testPage);
     await dialog.getByTestId("task-manager-close").click();
     await expect(dialog).toBeHidden();

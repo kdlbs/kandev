@@ -81,3 +81,50 @@ func TestResourceSessionListerPagesAccessibleRunningSessions(t *testing.T) {
 		t.Fatalf("second page = %#v, want s2 without more pages", second)
 	}
 }
+
+type fakeResourceExecutors struct {
+	executors map[string]*taskmodels.Executor
+}
+
+func (f fakeResourceExecutors) GetExecutor(_ context.Context, id string) (*taskmodels.Executor, error) {
+	executor, ok := f.executors[id]
+	if !ok {
+		return nil, errors.New("executor missing")
+	}
+	return executor, nil
+}
+
+// @covers AC-PLATFORM-RESOURCES-004.2, AC-PLATFORM-RESOURCES-004.3
+func TestResourceSessionListerResolvesExecutorNameWithoutRawIDs(t *testing.T) {
+	store := fakeResourceSessions{
+		sessions: map[string]*taskmodels.TaskSession{
+			"s1": {
+				ID: "s1", TaskID: "t1", Name: "Build", AgentExecutionID: "exec-uuid-1",
+				ExecutorID: taskmodels.ExecutorIDWorktree, ExecutionRuntime: "standalone",
+			},
+		},
+		tasks: map[string]*taskmodels.Task{
+			"t1": {ID: "t1", Title: "Worktree task"},
+		},
+	}
+	lister := resourceSessionLister{
+		runningSessions: func() []string { return []string{"s1"} },
+		sessions:        store,
+		executors: fakeResourceExecutors{executors: map[string]*taskmodels.Executor{
+			taskmodels.ExecutorIDWorktree: {
+				ID: taskmodels.ExecutorIDWorktree, Name: "Worktree", Type: taskmodels.ExecutorTypeWorktree,
+			},
+		}},
+	}
+	page, err := lister.ListResourceSessions(context.Background(), "", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Sessions) != 1 {
+		t.Fatalf("sessions = %#v, want one", page.Sessions)
+	}
+	row := page.Sessions[0]
+	if row.ExecutorLabel != "Worktree" || row.ExecutorType != string(taskmodels.ExecutorTypeWorktree) {
+		t.Fatalf("executor = %q/%q, want Worktree/worktree", row.ExecutorLabel, row.ExecutorType)
+	}
+}

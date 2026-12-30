@@ -1,3 +1,4 @@
+/* eslint-disable max-lines-per-function -- Task Manager behavior matrix shares one dialog fixture. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,12 +8,13 @@ import { useDockviewStore } from "@/lib/state/dockview-store";
 import type { AppState } from "@/lib/state/store";
 import type {
   SessionResourceEntry,
+  SessionResourceProcess,
   ResourceSessionRow,
   TaskManagerTab,
 } from "@/lib/types/session-resources";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { TaskManagerDialog } from "./task-manager";
-import { resolveOutputWorkload } from "./task-manager-model";
+import { orderProcessTree, resolveOutputWorkload } from "./task-manager-model";
 
 const mockClient = vi.hoisted(() => ({
   listResourceSessions: vi.fn(),
@@ -22,7 +24,14 @@ const mockClient = vi.hoisted(() => ({
   setSystemMetricsActive: vi.fn(),
 }));
 const routerPush = vi.hoisted(() => vi.fn());
+const responsive = vi.hoisted(() => ({ isMobile: false }));
 
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => ({
+    isMobile: responsive.isMobile,
+    isFinePointer: !responsive.isMobile,
+  }),
+}));
 vi.mock("@/lib/ws/connection", () => ({
   useWebSocketClient: () => mockClient,
 }));
@@ -116,16 +125,22 @@ function workload(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunO
   };
 }
 
-function makeInitialState() {
+function makeInitialState(frames?: Record<string, SessionResourceEntry>) {
   return {
     system: {
       ...defaultSystemState.system,
-      resources: {
+      resources: frames ?? {
         s1: frameEntry(1.5),
         s2: { ...frameEntry(0, false), frame: { ...frameEntry(0, false).frame, session_id: "s2" } },
       },
     },
   } satisfies Partial<AppState>;
+}
+
+function frameEntryWithProcesses(processes: SessionResourceProcess[]): SessionResourceEntry {
+  const entry = frameEntry(1.5);
+  entry.frame.processes = processes;
+  return entry;
 }
 
 function SeedWorkloads({ workloads }: { workloads: WorkloadRunObservation[] }) {
@@ -146,16 +161,18 @@ function Harness({
   initialSession = null,
   onClose = vi.fn(),
   workloads,
+  frames,
 }: {
   initialTab?: TaskManagerTab;
   initialSession?: string | null;
   onClose?: () => void;
   workloads?: WorkloadRunObservation[];
+  frames?: Record<string, SessionResourceEntry>;
 }) {
   const [tab, setTab] = useState<TaskManagerTab>(initialTab);
   const [session, setSession] = useState<string | null>(initialSession);
   return (
-    <StateProvider initialState={makeInitialState()}>
+    <StateProvider initialState={makeInitialState(frames)}>
       <SeedWorkloads workloads={workloads ?? [workload()]} />
       <TaskManagerDialog
         open
@@ -174,6 +191,7 @@ beforeEach(() => {
   mockClient.resources.acquire.mockClear();
   mockClient.onResourceDemandRejected.mockClear();
   routerPush.mockClear();
+  responsive.isMobile = false;
   useDockviewStore.setState({
     addBackgroundWorkPanel: vi.fn(),
   } as never);
@@ -190,6 +208,7 @@ describe("TaskManagerDialog", () => {
     expect(await screen.findByText(STORAGE)).toBeTruthy();
     expect(screen.getByText("Run suite")).toBeTruthy();
     expect(screen.getByText("SSH build")).toBeTruthy();
+    expect(screen.getByTestId("task-manager-cpu-s1").textContent).toBe("1.5 cores");
     expect(screen.getByRole("columnheader", { name: /Task/ })).toBeTruthy();
     expect(screen.queryByTestId("task-manager-search")).toBeNull();
 
@@ -241,17 +260,97 @@ describe("TaskManagerDialog", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("shows the selected execution and window controls in Performance", async () => {
+  it("shows the executor name and formatted totals without raw execution IDs", async () => {
     mockClient.listResourceSessions.mockResolvedValue({ sessions: ROWS });
     render(<Harness initialTab="performance" initialSession="s1" />);
     const panel = await screen.findByTestId("task-manager-performance");
-    expect(within(panel).getByText(/exec-1/)).toBeTruthy();
+    expect(within(panel).getByText(/SSH build/)).toBeTruthy();
+    expect(within(panel).queryByText(/exec-1/)).toBeNull();
+    expect(within(panel).getByText("1.5 cores")).toBeTruthy();
     expect(within(panel).getByRole("button", { name: "1 min" })).toBeTruthy();
     expect(within(panel).getByRole("button", { name: "15 min" })).toBeTruthy();
     fireEvent.click(within(panel).getByRole("button", { name: "1 min" }));
     expect(within(panel).getByRole("button", { name: "1 min" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
+  });
+
+  it("stacks CPU, RAM and Disk readings in phone cards", async () => {
+    responsive.isMobile = true;
+    mockClient.listResourceSessions.mockResolvedValue({ sessions: ROWS });
+    render(<Harness />);
+    expect(await screen.findByTestId("task-manager-row-s1")).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: /Task/ })).toBeNull();
+    expect(screen.getByTestId("task-manager-cpu-s1").textContent).toBe("1.5 cores");
+    const card = within(screen.getByTestId("task-manager-row-s1"));
+    expect(card.getByText("CPU")).toBeTruthy();
+    expect(card.getByText("RAM")).toBeTruthy();
+    expect(card.getByText("Disk")).toBeTruthy();
+  });
+
+  it("orders processes by parent PID as a tree and formats cores", async () => {
+    const processes: SessionResourceProcess[] = [
+      {
+        pid: 9,
+        parent_pid: 8,
+        birth: "3",
+        name: "grandchild",
+        command: "go test ./...",
+        cpu_cores: 0.2,
+        memory_bytes: 10,
+      },
+      {
+        pid: 8,
+        parent_pid: 7,
+        birth: "2",
+        name: "child",
+        command: "sh -c make",
+        cpu_cores: 0.5,
+        memory_bytes: 20,
+      },
+      {
+        pid: 3,
+        parent_pid: 0,
+        birth: "4",
+        name: "other",
+        command: "sleep 10",
+        cpu_cores: 0.1,
+        memory_bytes: 30,
+      },
+      {
+        pid: 7,
+        parent_pid: 0,
+        birth: "1",
+        name: "root",
+        command: "make build",
+        cpu_cores: 0.5,
+        memory_bytes: 40,
+      },
+    ];
+    mockClient.listResourceSessions.mockResolvedValue({ sessions: ROWS });
+    render(
+      <Harness
+        initialTab="processes"
+        initialSession="s1"
+        frames={{ s1: frameEntryWithProcesses(processes) }}
+      />,
+    );
+    expect(await screen.findByTestId("task-manager-process-7")).toBeTruthy();
+    const rows = screen.getAllByTestId(/^task-manager-process-\d+$/);
+    expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual([
+      "task-manager-process-7",
+      "task-manager-process-8",
+      "task-manager-process-9",
+      "task-manager-process-3",
+    ]);
+    expect(rows.map((row) => row.getAttribute("data-depth"))).toEqual(["0", "1", "2", "0"]);
+    expect(screen.getByTestId("task-manager-process-8").textContent).toContain("0.5 cores");
+    expect(orderProcessTree(processes).map(({ process, depth }) => [process.pid, depth])).toEqual([
+      [7, 0],
+      [8, 1],
+      [9, 2],
+      [3, 0],
+    ]);
   });
 
   it("recovers the authorized page once after denial and offers Retry", async () => {

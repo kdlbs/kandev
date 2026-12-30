@@ -12,11 +12,16 @@ type resourceSessionStore interface {
 	GetTask(ctx context.Context, id string) (*taskmodels.Task, error)
 }
 
+type resourceExecutorStore interface {
+	GetExecutor(ctx context.Context, id string) (*taskmodels.Executor, error)
+}
+
 // resourceSessionLister builds authorized running-session pages from the live
 // execution list and stored task/session projections without reading processes.
 type resourceSessionLister struct {
 	runningSessions func() []string
 	sessions        resourceSessionStore
+	executors       resourceExecutorStore
 	authorize       func(ctx context.Context, sessionID string) error
 }
 
@@ -65,23 +70,48 @@ func (l resourceSessionLister) row(
 	if err != nil || task == nil {
 		return metrics.ResourceSessionRow{}, false
 	}
-	executorType, _ := session.ExecutorSnapshot["executor_type"].(string)
+	executorType := resourceExecutorType(session)
+	label := resourceExecutorLabel(ctx, l.executors, session, &executorType)
 	return metrics.ResourceSessionRow{
 		SessionID:     session.ID,
 		TaskID:        task.ID,
 		TaskTitle:     task.Title,
 		SessionName:   session.Name,
-		ExecutorLabel: resourceExecutorLabel(session.ExecutorSnapshot, executorType),
+		ExecutorLabel: label,
 		ExecutorType:  executorType,
 		ExecutionID:   session.AgentExecutionID,
 	}, true
 }
 
-func resourceExecutorLabel(snapshot map[string]interface{}, fallback string) string {
-	for _, key := range []string{"executor_profile_name", "executor_name", "executor_type"} {
-		if value, ok := snapshot[key].(string); ok && value != "" {
+func resourceExecutorType(session *taskmodels.TaskSession) string {
+	for _, key := range []string{"executor_type", "type"} {
+		if value, ok := session.ExecutorSnapshot[key].(string); ok && value != "" {
 			return value
 		}
 	}
-	return fallback
+	return ""
+}
+
+func resourceExecutorLabel(
+	ctx context.Context,
+	executors resourceExecutorStore,
+	session *taskmodels.TaskSession,
+	executorType *string,
+) string {
+	for _, key := range []string{"executor_profile_name", "executor_name"} {
+		if value, ok := session.ExecutorSnapshot[key].(string); ok && value != "" {
+			return value
+		}
+	}
+	if executors == nil || session.ExecutorID == "" {
+		return *executorType
+	}
+	executor, err := executors.GetExecutor(ctx, session.ExecutorID)
+	if err != nil || executor == nil || executor.Name == "" {
+		return *executorType
+	}
+	if *executorType == "" {
+		*executorType = string(executor.Type)
+	}
+	return executor.Name
 }
