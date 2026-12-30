@@ -609,6 +609,7 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		ContributionDestinations:   req.ContributionDestinations,
 		ComparisonTargets:          req.ComparisonTargets,
 		DeliveryStreamID:           req.DeliveryStreamID,
+		DeliveryJournalSetAsideID:  req.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:      req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
 		Env:                        selectedCheckoutAgentEnv(req.Env, req.Metadata),

@@ -328,16 +328,8 @@ func (r *memoryRepository) removeManagedQueueRowLocked(sessionID, inputID string
 }
 
 func isMemoryQueueHead(entries []*QueuedMessage, inputID string) bool {
-	if len(entries) == 0 {
-		return false
-	}
-	head := entries[0]
-	for _, entry := range entries[1:] {
-		if entry.Position < head.Position {
-			head = entry
-		}
-	}
-	return head.ID == inputID
+	index := dispatchableHeadIndex(entries)
+	return index >= 0 && entries[index].ID == inputID
 }
 
 func (r *memoryRepository) managedExecutionExistsLocked(

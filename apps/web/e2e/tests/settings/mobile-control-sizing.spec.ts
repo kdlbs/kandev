@@ -1,5 +1,9 @@
 import { expect, test } from "../../fixtures/test-base";
-import { expectTouchControl, expectTouchSquareControl } from "../../helpers/control-sizing";
+import {
+  expectTouchControl,
+  expectTouchFace,
+  expectTouchSquareControl,
+} from "../../helpers/control-sizing";
 import { LayoutSettingsPage } from "../../pages/layout-settings-page";
 
 test("keeps layout actions and repository secret fields touch-sized on mobile", async ({
@@ -24,8 +28,8 @@ test("keeps layout actions and repository secret fields touch-sized on mobile", 
     await testPage.goto(`/settings/workspace/${seedData.workspaceId}/repositories`);
     await testPage.getByRole("heading", { name: "E2E Repo", exact: true }).click();
     const editor = testPage.getByTestId("repository-secret-bindings");
-    await expectTouchControl(editor.getByTestId("repository-secret-key-0"));
-    await expectTouchControl(editor.getByTestId("repository-secret-select-0"));
+    await expectTouchFace(editor.getByTestId("repository-secret-key-0"));
+    await expectTouchFace(editor.getByTestId("repository-secret-select-0"));
   } finally {
     await apiClient.updateRepository(seedData.repositoryId, { secret_bindings: [] });
     await apiClient.deleteSecretIfPresent(secret.id);

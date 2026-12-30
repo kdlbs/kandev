@@ -386,7 +386,8 @@ func TestHandleSpawnSession_PreparedSessionKeepsConfigOverWorkflowRule(t *testin
 		name, profileID, model, effort string
 	}{
 		{name: "reused session", profileID: preparedSpawnProfile, model: "seeded-model", effort: "medium"},
-		{name: "new session", profileID: "other-profile", model: "workflow-model", effort: "low"},
+		// A helper session takes no step configuration, so it records no override.
+		{name: "new session", profileID: "other-profile"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newPreparedSpawnFixture(t, false)
@@ -411,7 +412,7 @@ func TestHandleSpawnSession_PreparedSessionKeepsConfigOverWorkflowRule(t *testin
 			session, err := f.repo.GetTaskSession(ctx, out.SessionID)
 			require.NoError(t, err)
 			overrides, found := models.LoadSessionRuntimeConfigOverrides(session.Metadata)
-			require.True(t, found)
+			require.Equal(t, tc.model != "", found)
 			require.Equal(t, tc.model, overrides.Model)
 			require.Equal(t, tc.effort, overrides.ConfigOptions["effort"])
 		})

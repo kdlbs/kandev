@@ -11,7 +11,8 @@ import (
 // DTOs while a WIP move is pending) must never expose it.
 func TestPublicTaskMetadataStripsWorkflowMoveMarker(t *testing.T) {
 	metadata := map[string]interface{}{
-		"title_generated": true,
+		"title_generated":     true,
+		MetaKeyDeferredLaunch: map[string]interface{}{DeferredLaunchSkipDependencyRecoveryKey: true},
 		MetaKeyWorkflowMovePending: map[string]interface{}{
 			"from_step_id": "step-1",
 			"move_id":      "move-abc",
@@ -26,6 +27,9 @@ func TestPublicTaskMetadataStripsWorkflowMoveMarker(t *testing.T) {
 
 	public := PublicTaskMetadata(metadata)
 
+	if _, leaked := public[MetaKeyDeferredLaunch].(map[string]interface{})[DeferredLaunchSkipDependencyRecoveryKey]; leaked {
+		t.Fatal("dependency recovery state is internal")
+	}
 	if _, leaked := public[MetaKeyWorkflowMovePending]; leaked {
 		t.Fatal("public metadata must not carry the transient workflow_move_pending marker")
 	}

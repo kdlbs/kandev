@@ -5,6 +5,7 @@ import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { checkPanelReturn } from "./panel-return";
 import { waitForSessionDone } from "../../helpers/session";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
@@ -1222,4 +1223,13 @@ for (const mode of ["animated", "instant", "reduced"] as const) {
   }) => {
     await checkThinkingPosition(testPage, apiClient, seedData, false, mode);
   });
+}
+
+for (const expanded of [false, true]) {
+  test(
+    "panel return with " + (expanded ? "expanded activity" : "hidden output"),
+    async ({ testPage, apiClient, seedData }) => {
+      await checkPanelReturn(testPage, apiClient, seedData, expanded);
+    },
+  );
 }

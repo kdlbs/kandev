@@ -190,6 +190,7 @@ type Journal struct {
 	diskPendingBytes         int64
 	diskReusablePendingBytes int64
 	diskWrittenBytes         int64
+	coverage                 operationCoverage
 }
 
 func Open(config Config) (journal *Journal, err error) {

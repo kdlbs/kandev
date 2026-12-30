@@ -23,6 +23,7 @@ Task deletion still detaches live links, and workspace or organization deletion 
 
 The effective setting has one precedence after a restart: an explicit environment value locks the toggle, a saved Settings override comes next, and configured or profile defaults come last.
 Saving the toggle in Settings does not change running behavior until the next restart.
+Published usage also feeds the Conversation summary and task Workflow usage. The turn details describe the usage recorded for individual turns.
 After upgrading, restart once with Usage history enabled; Kandev resumes interrupted adoption and publishes surviving eligible history without a toggle cycle, manual data repair, or plugin reinstall.
 Missing source data and erased history remain unavailable.
 While saved preparation is pending, the Session Cost toolbar prefers a still-authorized last saved result. With a compatible Session Cost plugin release that supports preparation estimates, it may otherwise show a clearly labeled live estimate that never becomes a saved charge; the automatic saved-history recovery described above does not require that plugin release.

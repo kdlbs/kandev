@@ -9,3 +9,18 @@ test("tool images survive live delivery, replay and reload", async ({
 }, info) => {
   await checkToolImages(testPage, apiClient, seedData, info, prCapture);
 });
+
+test("tool images from an ACP v2 agent survive live delivery and reload", async ({
+  backend,
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}, info) => {
+  const release = await backend.useEnv({ E2E_MOCK_AGENT_ACP_V2: "true" });
+  try {
+    await checkToolImages(testPage, apiClient, seedData, info, prCapture);
+  } finally {
+    await release();
+  }
+});

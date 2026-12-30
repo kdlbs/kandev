@@ -554,7 +554,10 @@ type StatusRowProps = {
   sessionId?: string | null;
   previewTarget?: WorkflowMovePreviewTarget;
   nextStepName: string | null;
-  onProceed: (options?: WorkflowMoveEntryOptions) => boolean | void | Promise<boolean | void>;
+  onProceed: (
+    options?: WorkflowMoveEntryOptions,
+    stepAgentProfileId?: string,
+  ) => boolean | void | Promise<boolean | void>;
   isMoving: boolean;
   showProceed: boolean;
   composerOpen: boolean;

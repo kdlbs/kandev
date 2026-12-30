@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/executor"
@@ -29,7 +30,8 @@ func (m *Manager) preflightWorkspaceProviderSlot(ctx context.Context, req *Launc
 const metadataPreparedWorkspaceHasSlots = "prepared_workspace_has_slots"
 
 func workspacePromotionRequiresCreation(execution *AgentExecution, req *LaunchRequest, profile *AgentProfileInfo) bool {
-	if hasWorkspaceSlotDefinitions(req.EnvironmentDefinitions) ||
+	if (req.NativeWorkspacePath != "" && (filepath.Clean(execution.WorkspacePath) != req.NativeWorkspacePath || req.AllowBranchReplacement)) ||
+		hasWorkspaceSlotDefinitions(req.EnvironmentDefinitions) ||
 		execution.metadataBool(metadataPreparedWorkspaceHasSlots) ||
 		selectedWorkspaceProviderSlot(req, profile) {
 		return true

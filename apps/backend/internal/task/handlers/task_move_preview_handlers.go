@@ -69,6 +69,18 @@ func (h *TaskHandlers) httpMoveTaskPreview(c *gin.Context) {
 			return
 		}
 	}
+	var candidateStepOverrides *models.WorkflowAgentOverrides
+	stepChoiceApplied := false
+	if body.StepAgentProfileID != nil {
+		candidateStepOverrides, err = h.service.PrepareWorkflowStepChoice(
+			c.Request.Context(), taskID, body.WorkflowID, body.WorkflowStepID, body.WorkflowChange, body.StepAgentProfileID,
+		)
+		if err != nil {
+			handleSelectedMoveError(c, h.logger, err)
+			return
+		}
+		stepChoiceApplied = true
+	}
 
 	preview, err := h.movePreviewer.PreviewWorkflowMove(c.Request.Context(), orchestrator.WorkflowMovePreviewRequest{
 		TaskID:                     taskID,
@@ -77,6 +89,9 @@ func (h *TaskHandlers) httpMoveTaskPreview(c *gin.Context) {
 		EntryOptions:               entryOptions,
 		WorkflowChange:             body.WorkflowChange,
 		CandidateWorkflowOverrides: candidateOverrides,
+		StepAgentProfileID:         body.StepAgentProfileID,
+		CandidateStepOverrides:     candidateStepOverrides,
+		StepChoiceApplied:          stepChoiceApplied,
 	})
 	if err != nil {
 		handleSelectedMoveError(c, h.logger, err)

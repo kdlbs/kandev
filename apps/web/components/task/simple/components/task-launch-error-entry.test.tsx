@@ -10,6 +10,7 @@ const { requestMock, toastMock } = vi.hoisted(() => ({
   requestMock: vi.fn(),
   toastMock: vi.fn(),
 }));
+const startupRecovery = vi.hoisted(() => ({ visible: false }));
 const launchErrorContext = vi.hoisted(() => ({ automaticRecovery: null as unknown }));
 
 vi.mock("@/lib/ws/connection", () => ({
@@ -18,6 +19,10 @@ vi.mock("@/lib/ws/connection", () => ({
 
 vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ toast: toastMock }),
+}));
+
+vi.mock("@/components/task/chat/startup-recovery-bar", () => ({
+  useStartupRecoveryBar: () => startupRecovery.visible,
 }));
 
 vi.mock("@/components/task/task-launch-branch-picker", () => ({
@@ -88,6 +93,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   launchErrorContext.automaticRecovery = null;
+  startupRecovery.visible = false;
 });
 
 // eslint-disable-next-line max-lines-per-function -- shared recovery-entry fixtures keep these related flows together.
@@ -247,6 +253,24 @@ describe("TaskLaunchErrorEntry", () => {
 
     expect(screen.getByTestId("session-bootstrap-recovery-card")).toBeTruthy();
     expect(screen.queryByTestId(ERROR_ENTRY_TEST_ID)).toBeNull();
+  });
+
+  // @covers AC-PLATFORM-BACKLOG-RESUME-002.2
+  it("leaves a startup recovery round to the composer row", () => {
+    startupRecovery.visible = true;
+    const { container } = render(
+      <TaskChatLaunchError
+        taskId={TASK_ID}
+        workspaceId={WORKSPACE_ID}
+        sessionId={SESSION_ID}
+        statusSummary={{
+          revision: 2,
+          updated_at: OCCURRED_AT,
+          active_error: { ...error, session_id: SESSION_ID, phase: "bootstrap" },
+        }}
+      />,
+    );
+    expect(container.childElementCount).toBe(0);
   });
 
   it("passes automatic recovery results into the detail recovery card", () => {

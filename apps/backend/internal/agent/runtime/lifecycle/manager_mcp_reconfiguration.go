@@ -28,6 +28,17 @@ const (
 
 var errWorkflowReattachmentUnsupported = errors.New("runtime cannot reattach a turn-scoped workflow endpoint")
 
+// WorkflowEndpointUnattachedError reports why a routed prompt cannot use a
+// turn-scoped workflow endpoint. The executor may still deliver the prompt;
+// task policy decides whether to hold it.
+type WorkflowEndpointUnattachedError struct {
+	Reason string
+}
+
+func (e *WorkflowEndpointUnattachedError) Error() string {
+	return fmt.Sprintf("workflow completion endpoint is unattached: %s", e.Reason)
+}
+
 // RequestSessionMCPReconfiguration schedules an MCP update for an existing
 // task session. The request is detached from the HTTP lifetime because the
 // provider call must finish even after the selection response is returned.
@@ -216,9 +227,31 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	if err != nil {
 		return err
 	}
+	if capabilityErr := ensureWorkflowSessionCapabilities(ctx, execution, client); capabilityErr != nil {
+		m.logger.Debug("could not verify negotiated session capabilities", zap.String("session_id", execution.SessionID), zap.Error(capabilityErr))
+		return &WorkflowEndpointUnattachedError{Reason: models.WorkflowEndpointReasonUnverified}
+	}
 	freshTransport, liveLoad, err := workflowInvocationBindingMode(client, agentConfig)
 	if err != nil {
 		return err
+	}
+	// Reattaching applies saved settings strictly. A conversation recovered
+	// without those settings must keep its provider's choices until relaunch.
+	if execution.sessionSettingsProjectionPolicy() == SessionSettingsPolicyProviderRestored {
+		return &WorkflowEndpointUnattachedError{Reason: models.WorkflowEndpointReasonUnsupported}
+	}
+	// Even an in-place load resets the adapter's tracking of live child jobs.
+	if liveLoad || (freshTransport && !client.SupportsSessionResume()) {
+		probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		result, probeErr := client.ProbeReplacementBackgroundWorkloads(probeCtx, execution.SessionID)
+		cancel()
+		if probeErr != nil || result != agentctl.ProbeResultSettled {
+			reason := models.WorkflowEndpointReasonUnverified
+			if probeErr == nil && result == agentctl.ProbeResultLive {
+				reason = models.WorkflowEndpointReasonBackgroundWork
+			}
+			return &WorkflowEndpointUnattachedError{Reason: reason}
+		}
 	}
 	runtimeConfig := m.captureSessionRuntimeConfigForReset(ctx, execution)
 	operation, err := m.prepareExecutionMCP(ctx, execution, agentConfig)
@@ -243,6 +276,40 @@ func (m *Manager) rebindWorkflowInvocation(ctx context.Context, execution *Agent
 	return nil
 }
 
+func (m *Manager) workflowEndpointUnattached(execution *AgentExecution, reason string) error {
+	m.logger.Warn("workflow completion endpoint is unattached",
+		zap.String("session_id", execution.SessionID), zap.String("reason", reason))
+	return &WorkflowEndpointUnattachedError{Reason: reason}
+}
+
+func ensureWorkflowSessionCapabilities(ctx context.Context, execution *AgentExecution, client *agentctl.Client) error {
+	if client.SessionCapabilitiesKnown() {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	association, err := client.GetAgentSessionAssociation(ctx)
+	if err != nil {
+		return err
+	}
+	if association.AgentStatus != agentProcessStatusRunning {
+		return errors.New("agent session association does not report a running agent")
+	}
+	if err := validateExistingAgentIdentity(execution, association); err != nil {
+		return err
+	}
+	if execution.DeliveryIncarnationID != "" || execution.DeliveryHarnessGeneration != 0 {
+		if err := validateExistingAgentGeneration(execution, association); err != nil {
+			return err
+		}
+	}
+	if association.SupportsSessionResume == nil || association.SupportsSessionLoad == nil {
+		return errors.New("agent session association did not report negotiated capabilities")
+	}
+	client.RememberSessionCapabilities(*association.SupportsSessionResume, *association.SupportsSessionLoad)
+	return nil
+}
+
 func workflowInvocationBindingMode(client *agentctl.Client, agentConfig agents.Agent) (freshTransport, liveLoad bool, err error) {
 	runtime := agentConfig.Runtime()
 	liveLoad = runtime != nil && runtime.SessionConfig.LiveSessionLoad && client.SupportsSessionLoad()
@@ -250,6 +317,10 @@ func workflowInvocationBindingMode(client *agentctl.Client, agentConfig agents.A
 		if !client.SupportsSessionResume() {
 			return false, false, errWorkflowReattachmentUnsupported
 		}
+		return true, false, nil
+	}
+	if runtime != nil && runtime.SessionConfig.NativeSessionResume && !liveLoad &&
+		!client.SupportsSessionResume() && client.SupportsSessionLoad() {
 		return true, false, nil
 	}
 	if !client.SupportsSessionResume() && !liveLoad {
@@ -314,6 +385,9 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		return fmt.Errorf("fresh agent transport not ready: %w", err)
 	}
 	attachCtx := streams.WithWorkflowInvocationID(operation.context(ctx), turnID)
+	if !client.SupportsSessionResume() {
+		attachCtx = streams.WithWorkflowEndpointHandshakeRequired(attachCtx)
+	}
 	result, err := m.sessionManager.InitializeSessionWithSettingsPolicyAndDirectories(
 		attachCtx, execution, client, preparation.agentConfig, acpSessionID,
 		execution.WorkspacePath, operation.servers, SessionSettingsPolicyStrict,
@@ -334,6 +408,9 @@ func (m *Manager) rebindWorkflowInvocationOnFreshTransport(
 		return err
 	}
 	m.recordAcceptedMCPSetupOperation(operation.context(ctx), execution, operation.setup, operation.revision, result.AttachmentAttemptID)
+	if result.WorkflowEndpointUnverified {
+		return &WorkflowEndpointUnattachedError{Reason: models.WorkflowEndpointReasonUnverified}
+	}
 	execution.markWorkflowInvocationAttached(turnID)
 	return nil
 }

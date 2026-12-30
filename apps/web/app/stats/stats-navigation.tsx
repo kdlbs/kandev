@@ -14,6 +14,14 @@ export const RANGE_LABEL_KEYS: Record<RangeKey, string> = {
   all: "stats:rangeAllTime",
 };
 
+const SECTION_PATHS: Record<string, string> = {
+  overview: "/stats",
+  "token-usage": "/stats/token-usage",
+  workflows: "/stats/workflows",
+};
+
+const TAB_CLASS = "h-11 cursor-pointer px-3 text-xs md:h-6 md:px-2 pointer-coarse:min-h-11";
+
 type StatsNavigationProps = {
   className?: string;
 };
@@ -24,10 +32,11 @@ export function StatsNavigation({ className }: StatsNavigationProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const usageHistoryEnabled = useOptionalAppStore((state) => state.features.usageHistory, false);
-  const activeSection = pathname === "/stats/token-usage" ? "token-usage" : "overview";
+  const activeSection =
+    Object.keys(SECTION_PATHS).find((section) => SECTION_PATHS[section] === pathname) ?? "overview";
 
   const navigate = (section: string) => {
-    const href = section === "token-usage" ? "/stats/token-usage" : "/stats";
+    const href = SECTION_PATHS[section] ?? "/stats";
     const query = searchParams.toString();
     router.push(query ? `${href}?${query}` : href, { scroll: false });
   };
@@ -43,20 +52,17 @@ export function StatsNavigation({ className }: StatsNavigationProps) {
         className="h-11 shrink-0 max-md:min-h-11 md:h-7 pointer-coarse:min-h-11"
         variant="line"
       >
-        <TabsTrigger
-          value="overview"
-          className="h-11 cursor-pointer px-3 text-xs md:h-6 md:px-2 pointer-coarse:min-h-11"
-        >
+        <TabsTrigger value="overview" className={TAB_CLASS}>
           {t("stats:overview")}
         </TabsTrigger>
         {usageHistoryEnabled ? (
-          <TabsTrigger
-            value="token-usage"
-            className="h-11 cursor-pointer px-3 text-xs md:h-6 md:px-2 pointer-coarse:min-h-11"
-          >
+          <TabsTrigger value="token-usage" className={TAB_CLASS}>
             {t("stats:tokenUsage")}
           </TabsTrigger>
         ) : null}
+        <TabsTrigger value="workflows" className={TAB_CLASS}>
+          {t("stats:workflows.tab")}
+        </TabsTrigger>
       </TabsList>
     </Tabs>
   );

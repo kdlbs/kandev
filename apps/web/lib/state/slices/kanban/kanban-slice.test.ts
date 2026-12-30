@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { getStoredLastSession } from "@/lib/local-storage";
+import { describe, expect, it, vi } from "vitest";
 import { create } from "zustand";
 import { immer } from "zustand/middleware/immer";
 import { createKanbanSlice } from "./kanban-slice";
@@ -54,6 +55,44 @@ describe("kanban slice active session selection", () => {
       pinnedSessionId: PINNED_SESSION_ID,
       lastSessionByTaskId: { [TASK_ID]: AUTO_SESSION_ID },
     });
+  });
+
+  /** @covers AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.1 */
+  it("stores deliberate selections without letting automatic ones replace them", () => {
+    window.sessionStorage.clear();
+    const store = makeStore();
+
+    store.getState().setActiveSession(TASK_ID, PINNED_SESSION_ID);
+    store.getState().setActiveSessionAuto(TASK_ID, AUTO_SESSION_ID);
+
+    expect(getStoredLastSession(TASK_ID)).toBe(PINNED_SESSION_ID);
+  });
+
+  it("selects without storing when the choice cannot be confirmed", () => {
+    window.sessionStorage.clear();
+    const store = makeStore();
+
+    store.getState().setActiveSession(TASK_ID, PINNED_SESSION_ID);
+    store.getState().setActiveSession(TASK_ID, AUTO_SESSION_ID, { remember: false });
+
+    expect(store.getState().tasks).toMatchObject({
+      activeSessionId: AUTO_SESSION_ID,
+      lastSessionByTaskId: { [TASK_ID]: PINNED_SESSION_ID },
+    });
+    expect(getStoredLastSession(TASK_ID)).toBe(PINNED_SESSION_ID);
+  });
+
+  it("still selects a session when browser storage is blocked", () => {
+    const setItem = vi.spyOn(window.sessionStorage, "setItem").mockImplementation(() => {
+      throw new Error("storage unavailable");
+    });
+    const store = makeStore();
+    try {
+      store.getState().setActiveSession(TASK_ID, PINNED_SESSION_ID);
+    } finally {
+      setItem.mockRestore();
+    }
+    expect(store.getState().tasks.lastSessionByTaskId[TASK_ID]).toBe(PINNED_SESSION_ID);
   });
 
   it("clears a pin when auto-selecting a session for a different task", () => {

@@ -28,6 +28,30 @@
       ]
     },
     {
+      "id": "workflow-step-usage",
+      "audiences": [
+        "user",
+        "operator"
+      ],
+      "stability": "stable",
+      "docs": [
+        "workflow-usage"
+      ],
+      "sources": [
+        "apps/backend/internal/task/stepusage/report.go",
+        "apps/backend/internal/task/stepusage/aggregate.go",
+        "apps/backend/internal/analytics/handlers/workflow_usage.go",
+        "apps/web/app/stats/workflow-usage-page-client.tsx",
+        "apps/web/components/task/usage/workflow-usage-panel.tsx"
+      ],
+      "tests": [
+        "apps/backend/internal/task/stepusage/aggregate_test.go",
+        "apps/web/app/stats/workflow-usage-page-client.test.tsx",
+        "apps/web/e2e/tests/layout/stats-workflows.spec.ts",
+        "apps/web/e2e/tests/layout/mobile-stats-workflows.spec.ts"
+      ]
+    },
+    {
       "id": "install-and-launch",
       "audiences": [
         "user",

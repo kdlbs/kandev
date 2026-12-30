@@ -31,6 +31,10 @@ func (r *Repository) UpdateTaskStateIfCurrentEntry(
 	if err := r.guardTaskCompletionStateTx(ctx, tx, observed.ID, observed.State, state, observed.WorkflowID, observed.WorkflowStepID); err != nil {
 		return false, time.Time{}, err
 	}
+	recordClosure, err := r.trackTaskClosureTx(ctx, tx, observed.ID)
+	if err != nil {
+		return false, time.Time{}, err
+	}
 	updatedAt := r.nowUTC()
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE tasks SET state = ?, updated_at = ?
@@ -41,6 +45,9 @@ func (r *Repository) UpdateTaskStateIfCurrentEntry(
 	}
 	rows, err := result.RowsAffected()
 	if err != nil || rows == 0 {
+		return false, time.Time{}, err
+	}
+	if err := recordClosure(); err != nil {
 		return false, time.Time{}, err
 	}
 	// Publish the value stored by the database, including its timestamp precision.

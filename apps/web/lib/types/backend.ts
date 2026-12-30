@@ -468,6 +468,7 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "task.reordered": BackendMessage<"task.reordered", TaskReorderedPayload>;
     "task.created": BackendMessage<"task.created", TaskEventPayload>;
     "task.updated": BackendMessage<"task.updated", TaskEventPayload>;
+    "task.usage_updated": BackendMessage<"task.usage_updated", { task_id: string }>;
     "task.deleted": BackendMessage<"task.deleted", TaskEventPayload>;
     "task.state_changed": BackendMessage<"task.state_changed", TaskEventPayload>;
     "task.status_summary.updated": BackendMessage<

@@ -72,3 +72,7 @@ The one-shot, higher-precedence, never-written-back nature of EntryOptions still
 - `agent_profile_id` is removed from EntryOptions. It was never an overlay: a profile change went through the session switch/reuse machinery and produced a durable new session with a different identity and model, which outlived the single move. Decision 3 above is superseded. A move no longer resolves or switches a target profile; it applies its overrides to the task's current primary session in place and never changes the primary session, its agent profile, or its resolved model. Selecting a different agent profile or model for one entry is out of scope. `OverlayStep` no longer bakes in a profile.
 - `skip_step_prompt` is added to EntryOptions v1. When set, the transient step copy suppresses the durable prompt and its `{{task_prompt}}` task-description fallback for this entry. With `instructions` present the copy's prompt becomes only the wrapped instructions; with no instructions the copy's `auto_start_agent` action is dropped so no turn starts and the session lands `WAITING_FOR_INPUT`. It combines independently with `reset_context` and `instructions`.
 - The typed EntryOptions decoder rejects unknown fields, so a removed or misspelled option fails closed rather than being silently ignored.
+
+## Amendment 2026-12-28: durable step profile choice stays outside EntryOptions
+
+[Task profile pinning](2026-12-28-task-workflow-profile-pinning.md) proposes a separate move field for a durable, per-task step profile. EntryOptions remains one-shot and its field set does not change.

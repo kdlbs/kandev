@@ -26,14 +26,34 @@ export async function resumeUpgradeTask(
       ).length
     : 0;
   if (task.session_id) {
-    const result = await backend.api.wsRequest<{ session_id: string }>(
-      "session.recover",
-      { task_id: task.id, session_id: task.session_id, action: "resume" },
-      90_000,
-    );
-    expect(result.session_id, "explicit recovery preserves selected conversation").toBe(
-      task.session_id,
-    );
+    const target = { task_id: task.id, session_id: task.session_id };
+    let agentRunning = false;
+    await expect
+      .poll(
+        async () => {
+          const status = await backend.api.wsRequest<{
+            is_agent_running: boolean;
+            startup_recovery_active?: boolean;
+            resume_reason?: string;
+            error?: string;
+          }>("task.session.status", target);
+          expect(status.error).toBeUndefined();
+          agentRunning = status.is_agent_running;
+          return !status.startup_recovery_active && status.resume_reason !== "launch_in_progress";
+        },
+        { timeout: 90_000, message: `startup recovery settled for ${target.session_id}` },
+      )
+      .toBe(true);
+    if (!agentRunning) {
+      const result = await backend.api.wsRequest<{ session_id: string }>(
+        "session.recover",
+        { ...target, action: "resume" },
+        90_000,
+      );
+      expect(result.session_id, "explicit recovery preserves selected conversation").toBe(
+        task.session_id,
+      );
+    }
     await expect
       .poll(
         async () =>

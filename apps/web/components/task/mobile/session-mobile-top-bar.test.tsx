@@ -18,6 +18,9 @@ vi.mock("@/components/state-provider", () => ({
 vi.mock("@/hooks/domains/session/use-conversation-usage", () => ({
   useConversationUsage: () => ({ totals: { event_count: 1 } }),
 }));
+vi.mock("@/hooks/domains/session/use-workflow-usage", () => ({
+  useWorkflowUsage: () => ({ data: null }),
+}));
 vi.mock("@/hooks/domains/session/use-session-subscription-usage", () => ({
   useSessionSubscriptionUsage: () => false,
 }));

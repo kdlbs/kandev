@@ -2,8 +2,10 @@
 package sqlite
 
 import (
-	"github.com/jmoiron/sqlx"
 	"sync"
+	"sync/atomic"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // Repository provides SQLite-based analytics operations.
@@ -18,6 +20,9 @@ type Repository struct {
 	// read/compare/write result deterministic for in-process callers.
 	usageWriteMu            sync.Mutex
 	usageHistoryEnabledFlag *bool
+	// stepUsage reads step evidence for workflow statistics.
+	stepUsage      StepUsageSource
+	usagePublished atomic.Pointer[usagePublishedCallback]
 }
 
 // NewWithDB creates a new analytics repository with existing database connections.

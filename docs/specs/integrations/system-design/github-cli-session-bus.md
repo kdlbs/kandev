@@ -12,7 +12,8 @@ requirements:
 Integrations owns this contract because it owns GitHub credential resolution.
 The shared subprocess package applies the policy at the existing execution boundary.
 The design covers managed `gh` requests from the backend and agentctl.
-It does not configure D-Bus for agent shells or arbitrary user commands.
+It also covers the environment that agentctl children inherit, including agent shells.
+It does not start, stop, or supervise a session bus.
 
 The [authentication requirements](../requirements/github-authentication.md)
 remain the behavioral source.
@@ -26,6 +27,7 @@ The [authentication design](github-authentication-02.md) owns credential routing
 | AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.20 | Credential compatibility |
 | AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.21 | Bus address selection; Failure and recovery |
 | AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.22 | Execution boundary; Credential compatibility |
+| AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.27 | Agent process environment |
 
 ## Execution boundary
 
@@ -51,9 +53,38 @@ Replace only the bus assignment when necessary.
 Do not change `os.Environ()` or the environment supplied to unrelated children.
 On other operating systems, leave the command untouched.
 
+## Agent process environment
+
+Agents run `gh` directly, outside the shared helpers.
+Each keyring lookup without a bus address can leave an orphan `dbus-daemon`.
+Each daemon can hold an inotify instance, and the per-user limit is finite.
+When none remain, file watchers in unrelated agents fail or hang.
+
+At server startup, before it creates any instance, agentctl calls
+`subproc.PreventSessionBusAutolaunch`. On Linux, this sets the selected address
+in the agentctl process environment. Agents, shells, terminals, passthrough
+sessions, and probes all derive their environments from that process.
+One assignment therefore covers every launch path.
+One-shot agentctl subcommands do not call it.
+
+Task and profile environment values replace the inherited address only when
+they are concrete. An empty or `autolaunch:` value is removed before each child
+environment is composed, so the child keeps the inherited address. The shell,
+terminal, interactive process, and agent environment composition paths all
+apply this rule.
+
+The inherited address is fixed for the lifetime of agentctl. A bus that later
+appears at the standard socket path works without a restart, because children
+already name that path. Agent processes do not detect a legacy address file
+created after startup. Restart agentctl after the selected legacy bus changes
+or stops, because children keep that address. The shim-run `gh` inherits the
+same address and does not perform later legacy discovery.
+
 ## Bus address selection
 
 Preserve a nonempty explicit address unless its value is exactly `autolaunch:`.
+Discovery never replaces an explicit address, including the standard socket
+address that agentctl supplies at startup.
 For an absent, empty, or autolaunch value, choose an explicit address for this command:
 
 1. Derive `/run/user/<uid>` from the process user ID, matching Linux godbus discovery.

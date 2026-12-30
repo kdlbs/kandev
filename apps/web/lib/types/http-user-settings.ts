@@ -2,6 +2,7 @@ import type { WorkspaceId } from "./ids";
 
 export type MCPTaskAgentProfileDefault = "current_task" | "workspace_default";
 export type StartupPage = "task_overview" | "last_task" | "threads";
+export type MarkdownPreviewWidth = "compact" | "wide" | "full";
 export type LspStatusLocation = "toolbar" | "status_bar";
 export type LastSeenDisplay = "absolute" | "relative";
 export type MessageTimeDisplay = "relative" | "absolute_short" | "absolute_long";
@@ -310,6 +311,7 @@ export type UserSettings = {
   lsp_auto_install_languages?: string[];
   lsp_server_configs?: Record<string, Record<string, unknown>>;
   markdown_preview_by_default?: boolean;
+  markdown_preview_width?: string;
   lsp_status_location?: LspStatusLocation;
   saved_layouts?: SavedLayout[];
   sidebar_views_by_workspace?: Record<string, SidebarWorkspaceStateApi>;
@@ -407,6 +409,7 @@ export type UserSettingsUpdatePayload = {
   lsp_auto_install_languages?: string[];
   lsp_server_configs?: Record<string, Record<string, unknown>>;
   markdown_preview_by_default?: boolean;
+  markdown_preview_width?: MarkdownPreviewWidth;
   lsp_status_location?: LspStatusLocation;
   saved_layouts?: SavedLayout[];
   sidebar_layout_state?: {

@@ -316,6 +316,7 @@ var _ interface {
 	OwnsPromptGeneration(sessionID, executionID string, generation uint64) bool
 	GetPromptGenerationForSession(ctx context.Context, sessionID string) (uint64, error)
 	AcknowledgeRetainedPromptFailure(executionID string, generation uint64) bool
+	BlockBackgroundRequestsBySessionID(ctx context.Context, sessionID string) error
 	GetACPSessionIDForSession(sessionID string) (string, bool)
 	OwnsPromptActivity(sessionID, executionID string, generation, activityEpoch uint64) bool
 	GetPromptActivityForSession(ctx context.Context, sessionID string) (executionID string, generation, activityEpoch uint64, lastActivityAt time.Time, err error)
@@ -476,6 +477,10 @@ func (a *lifecycleAdapter) LaunchAgent(ctx context.Context, req *executor.Launch
 func buildLifecycleLaunchRequest(
 	req *executor.LaunchAgentRequest, workspacePath, officeProfileID string,
 ) *lifecycle.LaunchRequest {
+	workspaceLayout := req.WorkspaceLayout
+	if req.NativeWorkspacePath != "" {
+		workspaceLayout = req.NativeWorkspaceLayout
+	}
 	launchReq := &lifecycle.LaunchRequest{
 		TaskID:                        req.TaskID,
 		CausingRunID:                  req.CausingRunID,
@@ -496,16 +501,19 @@ func buildLifecycleLaunchRequest(
 		AllowBranchReplacement:        req.AllowBranchReplacement,
 		ForceContextContinuation:      req.ForceContextContinuation,
 		ReplaceNativeConversation:     req.ReplaceNativeConversation,
+		DeliveryJournalSetAsideID:     req.DeliveryJournalSetAsideID,
 		RecoveryAction:                req.RecoveryAction,
 		TaskTitle:                     req.TaskTitle,
 		AgentProfileID:                officeProfileID,
 		ExecutionProfileID:            req.AgentProfileID,
 		StartAgent:                    req.StartAgent,
 		SuppressBootStatusMessage:     req.SuppressBootStatusMessage,
+		StartupRoundAttempt:           req.StartupRoundAttempt,
 		TurnID:                        req.TurnID,
 		WorkspacePath:                 workspacePath,
 		OriginalWorkspacePath:         req.OriginalWorkspacePath,
-		WorkspaceLayout:               req.WorkspaceLayout,
+		WorkspaceLayout:               workspaceLayout,
+		NativeWorkspacePath:           req.NativeWorkspacePath,
 		TaskDescription:               req.TaskDescription,
 		Attachments:                   convertToLifecycleAttachments(req.Attachments),
 		ModelSwitchInput:              req.ModelSwitchInput,
@@ -899,6 +907,10 @@ func (a *lifecycleAdapter) GetPromptGenerationForSession(ctx context.Context, se
 
 func (a *lifecycleAdapter) AcknowledgeRetainedPromptFailure(executionID string, generation uint64) bool {
 	return a.mgr.AcknowledgeRetainedPromptFailure(executionID, generation)
+}
+
+func (a *lifecycleAdapter) BlockBackgroundRequestsBySessionID(ctx context.Context, sessionID string) error {
+	return a.mgr.BlockBackgroundRequestsBySessionID(ctx, sessionID)
 }
 
 func (a *lifecycleAdapter) OwnsPromptActivity(sessionID, executionID string, generation, activityEpoch uint64) bool {

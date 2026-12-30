@@ -567,6 +567,7 @@ type wsMoveTaskRequest struct {
 	Position           int                                        `json:"position"`
 	EntryOptions       *workflowmove.EntryOptions                 `json:"entry_options,omitempty"`
 	WorkflowChange     *models.WorkflowChangeRequest              `json:"workflow_change,omitempty"`
+	StepAgentProfileID *string                                    `json:"step_agent_profile_id,omitempty"`
 	CompletionOverride *service.TaskCompletionMoveOverrideRequest `json:"completion_override,omitempty"`
 }
 
@@ -596,6 +597,7 @@ func (h *TaskHandlers) wsMoveTask(ctx context.Context, msg *ws.Message) (*ws.Mes
 			StepHistoryActor:          wfmodels.StepTransitionActorHuman,
 			EntryOptions:              req.EntryOptions,
 			WorkflowChange:            req.WorkflowChange,
+			StepAgentProfileID:        req.StepAgentProfileID,
 			CompletionOverride:        req.CompletionOverride,
 		},
 	)

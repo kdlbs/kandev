@@ -16,6 +16,7 @@ export type CompactWorkflowDisclosureControls = {
   handleContentBlur: (event: FocusEvent<HTMLDivElement>) => void;
   handleOpenAutoFocus: (event: Event) => void;
   handleCloseAutoFocus: (event: Event) => void;
+  setChildOpen: (open: boolean) => void;
 };
 
 function isElementWithin<T extends HTMLElement>(
@@ -56,6 +57,33 @@ function useCompactDisclosureCloseTimer(
   return { cancelScheduledClose, scheduleClose };
 }
 
+function useChildOpenGate({
+  cancelScheduledClose,
+  scheduleClose,
+}: {
+  cancelScheduledClose: () => void;
+  scheduleClose: () => void;
+}) {
+  const childOpenRef = useRef(false);
+  const wrappedScheduleClose = () => {
+    if (childOpenRef.current) {
+      cancelScheduledClose();
+      return;
+    }
+    scheduleClose();
+  };
+  const setChildOpen = (open: boolean) => {
+    childOpenRef.current = open;
+    if (open) cancelScheduledClose();
+    else wrappedScheduleClose();
+  };
+  return () => ({
+    cancelScheduledClose,
+    scheduleClose: wrappedScheduleClose,
+    setChildOpen,
+  });
+}
+
 /**
  * Hover/focus open-close state for the compact workflow step disclosure. Keeps
  * the popover open while focus stays within the trigger or content, and returns
@@ -71,11 +99,10 @@ export function useCompactWorkflowDisclosure(): CompactWorkflowDisclosureControl
   const suppressFocusOpenRef = useRef(false);
   const openedFromFocusRef = useRef(false);
   const contentHasFocusRef = useRef(false);
-  const { cancelScheduledClose, scheduleClose } = useCompactDisclosureCloseTimer(
-    triggerRef,
-    contentRef,
-    setOpen,
+  const childGate = useChildOpenGate(
+    useCompactDisclosureCloseTimer(triggerRef, contentRef, setOpen),
   );
+  const { cancelScheduledClose, scheduleClose, setChildOpen } = childGate();
   const openDisclosure = () => {
     openedFromFocusRef.current = false;
     cancelScheduledClose();
@@ -147,5 +174,6 @@ export function useCompactWorkflowDisclosure(): CompactWorkflowDisclosureControl
     handleContentBlur,
     handleOpenAutoFocus,
     handleCloseAutoFocus,
+    setChildOpen,
   };
 }

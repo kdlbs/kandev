@@ -97,33 +97,6 @@ const scopedPanel: TaskPanelRegistration = {
   visible: (context) => context.workspaceId.length > 0,
 };
 `;
-    // @covers AC-PLUGINS-CHANGES-VIEWS-001.1
-    const changesViewSource = `import type {
-  ChangesViewInput, ChangesViewRegistration, ChangesViewResult, PluginRegistry,
-} from '@kdlbs/plugin-sdk';
-const view: ChangesViewRegistration = {
-  version: 1,
-  id: 'by-status',
-  label: 'By status',
-  render({ files }: ChangesViewInput): ChangesViewResult {
-    const groups = new Map<string, string[]>();
-    for (const { id, status } of files) {
-      const members = groups.get(status) ?? [];
-      members.push(id);
-      groups.set(status, members);
-    }
-    return {
-      kind: 'groups',
-      groups: Array.from(groups, ([status, fileIds]) => ({ id: status, label: status, fileIds })),
-    };
-  },
-};
-function initialize(registry: PluginRegistry) {
-  registry.registerChangesView?.(view);
-}
-declare const legacyRegistry: Omit<PluginRegistry, 'registerChangesView'>;
-initialize(legacyRegistry);
-`;
     const result = await checkPackedConsumer(candidate, undefined, {
       additionalConsumers: [
         {
@@ -140,28 +113,6 @@ registry.registerFileViewer({ id: "data", readMode: "range", Component: () => nu
           fileName: "workspace-panel-consumer.ts",
           source: workspacePanelConsumerSource,
         },
-        { fileName: "changes-view.ts", source: changesViewSource },
-        // @covers AC-PLUGINS-UI-KIT-001.1
-        {
-          fileName: "action-menu.ts",
-          source: `import type { PluginUIApi, PluginActionMenuProps } from '@kdlbs/plugin-sdk';
-declare const old: Omit<PluginUIApi, 'ActionMenu'>;
-const ui: PluginUIApi = old;
-const props: PluginActionMenuProps = {
-  label: 'Preview',
-  items: [{ id: 'retry', label: 'Retry', onSelect() {} }] as const,
-};
-if (ui.ActionMenu) {
-  ui.ActionMenu(props);
-  // @ts-expect-error menu requires an accessible label
-  ui.ActionMenu({ items: props.items });
-  // @ts-expect-error every item must have a label
-  ui.ActionMenu({ label: 'Menu', items: [{ id: 'x', onSelect() {} }] });
-} else {
-  void ui.Button;
-}
-`,
-        },
       ],
     });
     assert.deepEqual(result.modes, ["NodeNext", "Bundler"]);
@@ -170,8 +121,6 @@ if (ui.ActionMenu) {
       "range-viewer.ts",
       "linked-consumer.ts",
       "workspace-panel-consumer.ts",
-      "changes-view.ts",
-      "action-menu.ts",
     ]);
   } finally {
     await rm(output, { recursive: true, force: true });

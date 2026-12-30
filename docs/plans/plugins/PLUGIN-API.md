@@ -531,33 +531,6 @@ Register one component, do not register both branches. A plugin that cannot use
 a legacy fallback can declare its actual `min_kandev_version`. This additive UI
 export does not require a manifest API-version bump by itself.
 
-#### Public UI kit
-
-The following groups cover the original host surface. A star includes the base
-name and its exported family. Existing documented usage stays supported.
-
-| Support | Names | Contract |
-| --- | --- | --- |
-| Typed, stable in documented contexts | Action, ActionGroup, PromptMentionText, SettingsRow, WorkspaceAgentChat, WorkspaceTaskStatus, WorkspaceTaskUsage | Preserve public props. Action and ActionGroup require a mounted action surface. |
-| Existing opaque primitives | Accordion*, Alert*, Badge, Button, Card*, Chart*, Checkbox, Collapsible*, Empty*, Input, Kbd*, Label, Pagination*, Progress, ScrollArea, Select*, Separator, Skeleton, Spinner, Switch, Table*, Tabs*, Textarea | Preserve names and documented usage via host.jsx. No inference of private prop types. |
-| Opaque composition needing interaction adapters | Dialog*, Drawer*, DropdownMenu*, Popover*, Sheet*, Tooltip*, Combobox | Only DropdownMenu composition gains a typed adapter here. Direct composition retains author responsibility for behavior. |
-| Existing opaque app components | ChangeRequest*, Integration*, PageTopbar, RichTextEditor, RichTextReadOnly, SettingsSection, SettingsCard, TaskCreateDialog, TaskRowIndicator, WorkspaceScopedSection | Preserve existing use. Require a demonstrated need before adding generic typed wrappers. |
-| Internal | Unlisted primitives such as Command, ContextMenu and Sidebar, Radix contexts, host hooks, registry internals, stores | No plugin imports or new exposure. |
-
-The additive typed export `host.ui.ActionMenu` works on a plugin page without
-a slot provider. Pass `PluginActionMenuProps` through host.jsx with a visible
-localized label and items containing stable unique IDs, localized labels,
-optional disabled flags and synchronous onSelect handlers. The host owns
-focus, dismissal, touch targets and the responsive menu. Empty or ambiguous
-choices disable the trigger. Keep the trigger mounted for focus return.
-Check availability before rendering. Keep other actions usable on older hosts.
-
-Inherit fonts, use rem spacing, currentColor and semantic CSS variables
-`--foreground`, `--background` and `--muted-foreground` in scoped custom content.
-Private classes, stores and DOM structure are outside the contract.
-Follow the installed SDK floor. Deprecations require migration notes and a
-replacement before removal in a breaking release (minor before 1.0, major after).
-
 In create mode, `TaskCreateDialog` accepts this optional transport seam:
 
 ```ts
@@ -1505,6 +1478,10 @@ interface PluginRegistry {
   // installationForm.ref to one empty div inside the personal contribution
   // to move the host editor there. Unmounting restores the default layout.
   // dirty and savedRevision let actions wait for a save without reading values.
+  // Optional shortcutEditor(bindingId) returns { ref } for a declared binding,
+  // or null. Attach ref to an empty div beside your own label to place the host
+  // recorder there. The ref is stable per binding. Placed bindings leave the
+  // shortcuts card, and the card disappears when all are placed.
   //
   // "plugin-settings" renders the administrator-only contribution alongside
   // the schema-driven form and forwards `{ pluginId, status, savedRevision }`.
@@ -1583,7 +1560,6 @@ interface PluginRegistry {
   // "Task filters" below.
   registerTaskFilter(registration: TaskFilterRegistration): void;
   registerTaskListFacet(registration: TaskListFacetRegistration): void;
-  registerChangesView?(registration: ChangesViewRegistration): void;
 }
 
 interface IntegrationSettingsRegistration {
@@ -1841,6 +1817,16 @@ interface PluginComposerCapability {
     status: "submitted" | "blocked" | "unavailable";
     reason?: string;
   }>;
+  /** Optional. Inserts one newline at the caret. */
+  insertLineBreak?(): { status: "inserted" | "unavailable" };
+  /**
+   * Optional. Reverts the latest insertText, insertLineBreak or clear made
+   * through this capability; repeat for earlier ones. "nothing" means no
+   * change is left or the draft was edited since. A send clears the history.
+   */
+  undo?(): { status: "undone" | "nothing" | "unavailable" };
+  /** Optional. Empties the draft text, keeps attachments; undo restores it. */
+  clear?(): { status: "cleared" | "nothing" | "unavailable" };
   /**
    * For an explicit human interruption in the current chat. The host checks
    * the caller's permission and cancels only the observed active turn.
@@ -2164,49 +2150,6 @@ plugin is unavailable, the list and controls temporarily use their built-in defa
 the saved selection remains intact and resumes when the plugin registers again. The host
 catches callback errors and revokes registrations and active subscriptions on unload.
 
-### Working file views in Changes
-
-`registerChangesView?` adds an opt-in layout for `core.changes.workingFiles`.
-The registry binds the plugin owner. A v1 descriptor needs a unique local ID
-matching `^[a-z0-9]+(?:-[a-z0-9]+)*$`, a nonblank label and a synchronous,
-pure `render` function. Duplicate or malformed registrations reject the
-candidate generation. A failed update keeps the prior view available.
-
-In the UI bundle of a separate plugin repository, feature-detect the method
-in `initialize`. This example sorts files by relative path inside each section.
-
-```ts
-import type { PluginRegistry } from "@kdlbs/plugin-sdk";
-
-export function initialize(registry: PluginRegistry) {
-  registry.registerChangesView?.({
-    version: 1,
-    id: "by-path",
-    label: "By path",
-    render({ files }) {
-      const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path));
-      return {
-        kind: "groups",
-        groups: [{ id: "paths", label: "Paths", fileIds: sorted.map((file) => file.id) }],
-      };
-    },
-  });
-}
-```
-
-Kandev calls `render(input: ChangesViewInput)` once per nonempty filtered
-repository and staging section. Readonly input contains `repositoryName`,
-`section` (`"staged"` or `"unstaged"`) and `files` with opaque `id`, relative
-`path` and `status`. Return a `ChangesViewResult` of `{ kind: "native" }`
-for the user's flat or tree layout, or ordered, nonempty groups with unique
-IDs and nonblank plain text labels. Use each input ID exactly once within its
-call. A throw, promise or invalid result restores the native layout across
-the working list. Git actions, selection, history and comparisons stay with
-the host. The callback runs as trusted same-origin JavaScript.
-
-See the [authoring example](../../public/plugins-authoring.md#group-working-files-in-changes)
-and [SDK release policy](../../decisions/2026-10-09-published-plugin-sdk.md).
-
 ### Complete saved-sidebar groupings
 
 Complete sidebar classification is manifest-owned, not a browser registration.
@@ -2252,8 +2195,7 @@ re-render when registrations change. Every registration records the owning
 `getSettingsRoutes()`, `getSlotComponents(slot)`, `getWsHandlers(action)`,
 `getPluginName(pluginId)` (display name recorded by `forPlugin(id, name)`, used
 for derived page-chrome titles), `getTaskPanels()` / `getTaskPanel(pluginId, id)`,
-`getTaskMenuActions(group?)`, `getTaskListFacets()` and `getChangesViews()`.
-The latter returns committed plugin views sorted by owner and local ID.
+and `getTaskMenuActions(group?)`, and `getTaskListFacets()` (each facet with its owning plugin id).
 `unregisterWsHandler(pluginId, action, handler)` removes exactly one WS handler (used by `host.storage.subscribe`'s returned
 unsubscribe) without disturbing the plugin's other registrations.
 

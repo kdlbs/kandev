@@ -542,6 +542,11 @@ func (h *Handlers) wsRecoverSession(ctx context.Context, msg *ws.Message) (*ws.M
 	// Cancel an in-progress transient provider retry loop and surface
 	// the manual recovery banner. Distinct from resume/fresh_start: it does not
 	// relaunch the agent, it stops the backoff timer.
+	if req.Action == "cancel_startup_recovery" {
+		cancelled := h.service.CancelStartupRecovery(ctx, req.TaskID, req.SessionID, req.IdempotencyKey)
+		return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"cancelled": cancelled})
+	}
+
 	if req.Action == "cancel_retry" {
 		cancelled := h.service.CancelTransientRetry(ctx, req.TaskID, req.SessionID)
 		return ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"cancelled": cancelled})

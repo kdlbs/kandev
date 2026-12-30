@@ -1463,6 +1463,7 @@ export const NativeMessageList = memo(
       dividerBeforeItemKey,
       anchoredBarHeight,
       isVisible = true,
+      dockviewHosted = false,
       launchErrorOwned = false,
       launchErrorStamp,
       launchErrorOccurredAt,
@@ -1584,6 +1585,7 @@ export const NativeMessageList = memo(
 
     return (
       <SessionPanelContent
+        restoreScroll={!dockviewHosted}
         ref={scrollRef}
         sessionId={sessionId ?? undefined}
         tabIndex={-1}

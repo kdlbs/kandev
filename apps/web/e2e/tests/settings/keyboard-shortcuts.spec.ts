@@ -11,6 +11,8 @@ import {
   PACKAGE_PATH,
   PLUGIN_ID,
 } from "../plugins/plugin-test-helpers";
+import { dwell } from "../../helpers/causal-waits";
+import { closeQuickTerminalTab } from "../terminal/terminal-test-helpers";
 import { test, expect } from "../../fixtures/test-base";
 
 const KEYBOARD_SETTINGS_PATH = "/settings/preferences/keyboard-shortcuts";
@@ -43,6 +45,100 @@ test.describe("Keyboard Shortcuts Settings", () => {
     await expect(testPage.getByTestId("shortcut-recorder-REVERSE_SEARCH")).toBeVisible();
     await expect(testPage.getByTestId("shortcut-recorder-WORKSPACE_PICKER")).toBeVisible();
     await expect(testPage.getByText("Open Workspace Picker")).toBeVisible();
+  });
+
+  // @covers AC-UI-QUICK-TERMINAL-004.1
+  test("saves, replaces and clears the Quick Terminal shortcut", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    const { settings } = await apiClient.getUserSettings();
+    const previous = (settings.keyboard_shortcuts ?? {}) as Record<string, unknown>;
+    const recorder = testPage.getByTestId("shortcut-recorder-QUICK_TERMINAL");
+    const save = async () => {
+      await saveIntegrationShortcuts(testPage);
+      await testPage.reload();
+    };
+    const modifier = process.platform === "darwin" ? "Meta" : "Control";
+    const press = (key: string) => testPage.keyboard.press(`${modifier}+Shift+${key}`);
+    const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
+    const tab = dialog.getByTestId("quick-terminal-tab");
+    const expectInactive = async (key: string) => {
+      const requests: string[] = [];
+      const track = (request: import("@playwright/test").Request) => {
+        if (
+          /^\/api\/v1\/(quick-terminal-tabs|host-shell\/start)$/.test(
+            new URL(request.url()).pathname,
+          )
+        )
+          requests.push(request.method());
+      };
+      testPage.on("request", track);
+      try {
+        await press(key);
+        await dwell(
+          testPage,
+          300,
+          "negative-assertion",
+          "A stale shortcut must not start asynchronous terminal lookup or creation",
+        );
+        expect(requests).toEqual([]);
+        await expect(dialog).toBeHidden();
+      } finally {
+        testPage.off("request", track);
+      }
+    };
+    try {
+      await apiClient.saveUserSettings({ keyboard_shortcuts: {} });
+      await testPage.goto(KEYBOARD_SETTINGS_PATH);
+      await testPage.getByRole("textbox", { name: "Search shortcuts" }).fill("Quick Terminal");
+      await expect(recorder).toHaveText("Unbound");
+      await prCapture.screenshot("desktop-unbound", {
+        caption: "Optional Quick Terminal shortcut",
+      });
+      for (const key of ["y", "u"]) {
+        await recorder.click();
+        await expect(recorder).toHaveAttribute("data-shortcut-recording", "true");
+        if (key === "y")
+          await prCapture.screenshot("desktop-recording", { caption: "Recording the shortcut" });
+        await press(key);
+        await save();
+        await expect(recorder).toContainText(key.toUpperCase());
+        await recorder.scrollIntoViewIfNeeded();
+      }
+      await prCapture.screenshot("desktop-bound", { caption: "Saved Quick Terminal binding" });
+      await recorder.click();
+      await expect(recorder).toHaveAttribute("data-shortcut-recording", "true");
+      await expectInactive("u");
+      await expect(recorder).toHaveAttribute("data-shortcut-recording", "false");
+      await expect(recorder).toContainText("U");
+      await navigateHomeWithinApp(testPage);
+      await expectInactive("y");
+      await press("u");
+      await expect(tab).toHaveCount(1);
+      await expect(dialog.getByTestId("quick-terminal-terminal")).toBeVisible();
+      await press("u");
+      await expect(dialog).toBeHidden();
+      await press("u");
+      await expect(tab).toBeVisible();
+      await closeQuickTerminalTab(testPage, tab);
+      await expect(tab).toHaveCount(0);
+      await testPage.goto(KEYBOARD_SETTINGS_PATH);
+      await recorder.locator("..").getByTitle(/Reset/).click();
+      await save();
+      await expect(recorder).toHaveText("Unbound");
+      await recorder.scrollIntoViewIfNeeded();
+      await prCapture.screenshot("desktop-reset", { caption: "Quick Terminal reset to unbound" });
+      await navigateHomeWithinApp(testPage);
+      await expectInactive("u");
+    } finally {
+      try {
+        if (await tab.isVisible()) await closeQuickTerminalTab(testPage, tab);
+      } finally {
+        await apiClient.saveUserSettings({ keyboard_shortcuts: previous });
+      }
+    }
   });
 
   test("can record a new shortcut and persist it", async ({ testPage, apiClient, seedData }) => {
@@ -412,9 +508,7 @@ test("task action shortcut can be changed, cleared and reset independently", asy
   for (const key of ["a", "Tab"]) {
     await recorder.click();
     await page.keyboard.press(key);
-    await expect(
-      page.getByText("Use Ctrl, Command or Alt with a key that does not control the menu."),
-    ).toBeVisible();
+    await expect(page.getByText("Use Ctrl, Command or Alt with a regular key.")).toBeVisible();
     await expect(recorder).toContainText("K");
   }
   await capture("invalid");

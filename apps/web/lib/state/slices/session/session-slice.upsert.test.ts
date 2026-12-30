@@ -459,6 +459,17 @@ describe("cancellation revision ordering", () => {
   });
 });
 
+const liveCommand: TaskSession["command_wait"] = {
+  phase: "live",
+  active: 1,
+  live_work_ids: ["shell-1"],
+  started: 10,
+  observed: 20,
+  completed: 0,
+  failed: 0,
+  interrupted: 0,
+};
+
 describe("parked-on-background-work revision ordering", () => {
   it("rejects a stale snapshot with a lower revision in the same epoch", () => {
     const store = makeStore();
@@ -467,22 +478,39 @@ describe("parked-on-background-work revision ordering", () => {
       TASK_ID,
       makeSession({
         parked_on_background_work: true,
+        command_wait: liveCommand,
         parked_on_process: true,
         revision: 2,
         parked_epoch: 100,
       }),
     );
-    store
-      .getState()
-      .setTaskSessionsForTask(
-        TASK_ID,
-        [makeSession({ parked_on_background_work: false, revision: 1, parked_epoch: 100 })],
-        {},
-      );
+    store.getState().setTaskSessionsForTask(
+      TASK_ID,
+      [
+        makeSession({
+          command_wait: null,
+          parked_on_background_work: false,
+          revision: 1,
+          parked_epoch: 100,
+        }),
+      ],
+      {},
+    );
 
     const session = store.getState().taskSessions.items[SESSION_ID];
     expect(session.parked_on_background_work).toBe(true);
     expect(session.parked_on_process).toBe(true);
+    expect(session.command_wait?.live_work_ids).toEqual(["shell-1"]);
+    store.getState().upsertTaskSessionFromEvent(
+      TASK_ID,
+      makeSession({
+        command_wait: null,
+        parked_on_background_work: false,
+        revision: 3,
+        parked_epoch: 100,
+      }),
+    );
+    expect(store.getState().taskSessions.items[SESSION_ID].command_wait).toBeNull();
     expect(session.revision).toBe(2);
   });
 

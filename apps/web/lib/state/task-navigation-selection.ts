@@ -63,32 +63,48 @@ export function isRequestedSessionUnavailable(store: StoreApi<AppState>, session
   );
 }
 
-/** Valid explicit routes supersede entry-time ownership, never a later owner. */
+/** The task of an explicit request that the incoming state already reflects, if any. */
+function requestedSelectionTaskId(
+  incoming: Partial<AppState>,
+  requestedSessionId: string | undefined,
+): string | undefined {
+  const taskId = incoming.tasks?.activeTaskId;
+  if (!taskId || !requestedSessionId) return undefined;
+  if (incoming.tasks?.activeSessionId !== requestedSessionId) return undefined;
+  return hasRequestedMembership(incoming, taskId, requestedSessionId) ? taskId : undefined;
+}
+
+function isExplicitSelectionCurrent(
+  store: StoreApi<AppState>,
+  owner: TaskNavigationSelectionOwner,
+  taskId: string,
+  requestedSessionId: string,
+): boolean {
+  return (
+    isTaskEntryCurrent(store.getState(), owner, taskId) &&
+    !isRequestedSessionUnavailable(store, requestedSessionId) &&
+    !hasNewerRemoval(store, owner, taskId)
+  );
+}
+
+/**
+ * Valid explicit routes supersede entry-time ownership, never a later owner.
+ * Pass `requestFocus: false` to select the session without raising its panel.
+ */
 export function admitExplicitTaskNavigationSelection(
   store: StoreApi<AppState>,
   incoming: Partial<AppState>,
   requestedSessionId: string | undefined,
   owner: TaskNavigationSelectionOwner | undefined,
+  { requestFocus = true }: { requestFocus?: boolean } = {},
 ): "deferred" | void {
-  const taskId = incoming.tasks?.activeTaskId;
-  if (
-    !owner ||
-    !taskId ||
-    !requestedSessionId ||
-    incoming.tasks?.activeSessionId !== requestedSessionId
-  )
-    return;
-  if (!hasRequestedMembership(incoming, taskId, requestedSessionId)) return;
+  const taskId = requestedSelectionTaskId(incoming, requestedSessionId);
+  if (!owner || !taskId || !requestedSessionId) return;
+  if (!isExplicitSelectionCurrent(store, owner, taskId, requestedSessionId)) return;
   const state = store.getState();
-  if (
-    !isTaskEntryCurrent(state, owner, taskId) ||
-    isRequestedSessionUnavailable(store, requestedSessionId)
-  )
-    return;
-  if (hasNewerRemoval(store, owner, taskId)) return;
   const workflow = state.workflowSessionFocus;
   if (workflow.nextRequestId !== owner.workflowRequestId && workflow.intent?.taskId === taskId)
     return "deferred";
   state.setActiveSession(taskId, requestedSessionId);
-  requestTaskRouteFocus(store, taskId, requestedSessionId);
+  if (requestFocus) requestTaskRouteFocus(store, taskId, requestedSessionId);
 }

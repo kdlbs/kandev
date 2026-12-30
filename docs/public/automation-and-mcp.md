@@ -1247,7 +1247,7 @@ After an accepted stop, Kandev attempts to move an unarchived, non-Office task f
 
 - It can target a same-workspace direct child. Kandev checks the caller's task and session on the backend; the agent cannot set them.
 - A `repository` source uses one saved repository ID, local Git path, or remote locator with branch fields. A `folder` source uses a local path and optional display name.
-- Repository sources work with Worktree, Local/Local PC, Local Docker, SSH, and Sprites. Folder sources work only with Worktree and Local/Local PC.
+- Repository sources work with Worktree, Local/Local PC, Local Docker, Remote Docker, Kubernetes, SSH, and Sprites. Folder sources work only with Worktree and Local/Local PC.
 - The task must be repository-backed and have no active turn or tool call.
 - Exact normalized retries are idempotent. Contradictory duplicates, unsupported sources, or failed sources roll back the batch.
 

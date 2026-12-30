@@ -84,6 +84,11 @@ jobs:
           python3 scripts/plan.test.py
           python3 scripts/review-handoff.test.py
 
+      - name: Test task artifact paths
+        run: |
+          python3 scripts/task_artifacts.test.py
+          node --test scripts/task-artifacts.test.mjs
+
       - name: Lint harness files
         run: python3 .github/scripts/lint-harness-files.py --all
 

@@ -20,6 +20,7 @@ import { useSettingsSaveContributor } from "@/components/settings/settings-save-
 import { PluginConfigForm } from "./plugin-config-form";
 import { PluginManifestCard } from "./plugin-manifest-card";
 import { PluginShortcutsCard } from "./plugin-shortcuts-card";
+import { isOwnedByPlugin, useShortcutEditorTargets } from "./use-shortcut-editor-targets";
 import { PluginRepoLink } from "./plugin-repo-link";
 import { PluginStatusBadge } from "./plugin-status-badge";
 import { PluginCapabilityApproval } from "./plugin-capability-approval";
@@ -103,8 +104,7 @@ function useInstallationFormTarget(
   const [formTarget, setFormTarget] = useState<HTMLDivElement | null>(null);
   const mountForm = useCallback(
     (node: HTMLDivElement | null) => {
-      const owner = node?.closest("[data-plugin-personal-owner]");
-      setFormTarget(owner?.getAttribute("data-plugin-personal-owner") === pluginId ? node : null);
+      setFormTarget(isOwnedByPlugin(node, pluginId) ? node : null);
     },
     [pluginId],
   );
@@ -127,6 +127,7 @@ function PluginDetailContent({ pluginId }: { pluginId: string }) {
   const form = usePluginConfigForm(canManage ? plugin : null);
   const personalSlotProps = usePluginPersonalSlotProps(plugin, canManage, router.push);
   const { formTarget, installationForm } = useInstallationFormTarget(pluginId, canManage, form);
+  const { targets: shortcutTargets, shortcutEditor } = useShortcutEditorTargets(pluginId, plugin);
   useSettingsSaveContributor({
     id: `plugin-config:${pluginId}`,
     revision: form.revision,
@@ -152,10 +153,10 @@ function PluginDetailContent({ pluginId }: { pluginId: string }) {
         <PluginSlot
           name="plugin-personal-settings"
           ownerPluginId={plugin.id}
-          slotProps={{ ...personalSlotProps, installationForm }}
+          slotProps={{ ...personalSlotProps, installationForm, shortcutEditor }}
         />
       </div>
-      <PluginShortcutsCard plugin={plugin} plugins={items} />
+      <PluginShortcutsCard plugin={plugin} plugins={items} inlineTargets={shortcutTargets} />
 
       {canManage && (
         <InstallationSettings

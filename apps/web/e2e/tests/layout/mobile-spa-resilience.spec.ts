@@ -131,7 +131,7 @@ test.describe("Mobile SPA resilience", () => {
     });
 
     await testPage.goto(SETTINGS_URL);
-    const recovery = testPage.getByRole("alert").filter({ hasText: "This page couldn’t load." });
+    const recovery = testPage.getByRole("alert").filter({ hasText: "This page crashed" });
     await expect(recovery).toBeVisible();
 
     const reloadAction = recovery.getByRole("button", { name: "Reload" });
@@ -141,7 +141,7 @@ test.describe("Mobile SPA resilience", () => {
     expect(reloadBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
     await assertNoDocumentHorizontalOverflow(testPage, "mobile route recovery");
-    await expect(testPage.locator("#root")).toContainText("This page couldn’t load.");
+    await expect(testPage.locator("#root")).toContainText("This page crashed");
     expect(chunkRequests).toBe(2);
     expect(documentRequests()).toBe(2);
     expectNoUnexpectedIssues(issues, isExpectedPersistentChunkConsole);

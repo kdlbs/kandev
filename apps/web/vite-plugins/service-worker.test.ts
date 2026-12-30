@@ -22,6 +22,7 @@ describe("createOfflineCopyScript", () => {
     expect(script).toContain("offline-description");
     expect(script).toContain("textContent = copy.description");
     expect(script).toContain('"zh-hk"');
+    expect(script).toContain("Cannot reach Kandev");
   });
 });
 

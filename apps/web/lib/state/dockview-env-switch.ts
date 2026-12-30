@@ -11,6 +11,7 @@ import type { DockviewApi, SerializedDockview } from "dockview-react";
 import { getEnvLayout, getManualRightWidth } from "@/lib/local-storage";
 import { getEnvHiddenSessions, resolveVisibleSessionId } from "@/lib/env-hidden-sessions";
 import { applyLayoutFixups } from "./dockview-layout-builders";
+import { findRestoredSessionGroup, slotAfterSessionTabs } from "./dockview-session-slots";
 import { isLayoutShapeHealthy } from "./dockview-layout-health";
 import {
   fromDockviewApi,
@@ -19,10 +20,8 @@ import {
   getPinnedWidth,
   getRootOrientation,
   getRootSplitview,
-  isCenterCandidateGroupId,
   setPinnedTarget,
   setReusableRightTarget,
-  CENTER_GROUP,
   RIGHT_TOP_GROUP,
   RIGHT_BOTTOM_GROUP,
 } from "./layout-manager";
@@ -148,19 +147,38 @@ function removeEphemeralPanels(api: DockviewApi): void {
   }
 }
 
+/** Adds the active session tab at the stale tabs' position; the caller states when that applies. */
+function anchorActiveSessionTab(
+  api: DockviewApi,
+  keepSessionId: string | null,
+  stale: DockviewApi["panels"],
+): void {
+  if (!keepSessionId || api.getPanel(`session:${keepSessionId}`) || stale.length === 0) return;
+  const first = stale[0];
+  const slot = slotAfterSessionTabs(api, stale) ?? {
+    groupId: first.group.id,
+    index: first.group.panels.findIndex((p) => p.id === first.id),
+  };
+  if (api.groups.some((g) => g.id === slot.groupId)) {
+    addIncomingSessionPanel(api, keepSessionId, slot.groupId, slot.index);
+  }
+}
+
 /**
- * Replace stale session chat panels with the incoming active session.
+ * Remove stale session chat panels and make sure the active session has one.
  *
- * A "stale" session is any `session:*` panel whose id isn't
- * `session:${keepSessionId}` — typically a phantom carried in from a saved
- * layout whose session belongs to a different env (or has been deleted).
+ * A "stale" session is any `session:*` panel that the incoming task does not
+ * show: typically a phantom carried in from a saved layout whose session
+ * belongs to a different env, was deleted, or was closed by the user. Tabs of
+ * the task's own sessions keep their group and position.
  *
- * Before closing the first stale panel, add the active session at the same
- * (group, tab-index). This preserves the user's grouping when the stale was
- * co-tabbed with non-session siblings (pr-detail, dragged file-editors,
- * etc.) — without it, the siblings would be orphaned in a group with no
- * session, and `useAutoSessionTab` would later add the active session as a
- * fresh split next to the sidebar.
+ * A missing active session goes after the tabs that stay. When none stays, it
+ * takes the first stale panel's (group, tab-index) before that panel closes.
+ * This preserves the user's grouping when the stale was co-tabbed with
+ * non-session siblings (pr-detail, dragged file-editors, etc.) — without it,
+ * the siblings would be orphaned in a group with no session, and
+ * `useAutoSessionTab` would later add the active session as a fresh split next
+ * to the sidebar.
  *
  * File-editors/diffs/browser/etc. are NEVER touched here — they
  * legitimately belong to this env's saved state.
@@ -172,11 +190,8 @@ export function replaceStaleSessionPanels(
   sessionListRestoreState?: SessionListRestoreState,
   envId: string | null = null,
 ): void {
-  keepSessionId = resolveVisibleSessionId(
-    keepSessionId,
-    currentSessionIds,
-    envId ? getEnvHiddenSessions(envId) : [],
-  );
+  const hiddenSessionIds = envId ? getEnvHiddenSessions(envId) : [];
+  keepSessionId = resolveVisibleSessionId(keepSessionId, currentSessionIds, hiddenSessionIds);
   const keepId = keepSessionId ? `session:${keepSessionId}` : null;
   const sessionListLoaded = sessionListRestoreState?.loaded ?? true;
   const knownForeignSessionIds = sessionListRestoreState?.knownForeignSessionIds;
@@ -187,10 +202,14 @@ export function replaceStaleSessionPanels(
       return false;
     }
     const sessionId = panel.id.slice("session:".length);
+    if (currentSessionIds.includes(sessionId) && !hiddenSessionIds.includes(sessionId)) {
+      return false;
+    }
     return sessionListLoaded || knownForeignSessionIds?.has(sessionId) === true;
   });
-  // Anchor the active session to the first stale's (group, index) so co-tabbed
-  // siblings (pr-detail etc.) stay grouped with the agent tab. Skipped when:
+  // Without a retained tab to follow, anchor the active session to the first
+  // stale's (group, index) so co-tabbed siblings (pr-detail etc.) stay grouped
+  // with the agent tab. Skipped when:
   //   - no keepSessionId (sessionless task)
   //   - the active session panel already exists in the layout
   //   - the stale's group is missing from the live api (defensive)
@@ -200,14 +219,7 @@ export function replaceStaleSessionPanels(
   // only the first stale's group keeps its siblings. Sessions in other
   // groups still close, orphaning anything co-tabbed with them. One active
   // session can only re-anchor one group.
-  if (keepSessionId && !api.getPanel(`session:${keepSessionId}`) && stale.length > 0) {
-    const first = stale[0];
-    const groupId = first.group.id;
-    if (api.groups.some((g) => g.id === groupId)) {
-      const idx = first.group.panels.findIndex((p) => p.id === first.id);
-      addIncomingSessionPanel(api, keepSessionId, groupId, idx);
-    }
-  }
+  anchorActiveSessionTab(api, keepSessionId, stale);
 
   if (isDebug()) {
     debug("replaceStaleSessionPanels", {
@@ -227,26 +239,16 @@ export function replaceStaleSessionPanels(
   addCurrentSessionSiblings(api, keepSessionId, currentSessionIds, envId);
 }
 
-const RESTORED_SESSION_ANCHOR_IDS = ["plan"];
-
-function findRestoredSessionGroup(api: DockviewApi): DockviewApi["groups"][number] | undefined {
-  const canonicalCenter = api.groups.find((group) => group.id === CENTER_GROUP);
-  if (canonicalCenter) return canonicalCenter;
-
-  for (const panelId of RESTORED_SESSION_ANCHOR_IDS) {
-    const group = api.getPanel(panelId)?.group;
-    if (group && isCenterCandidateGroupId(group.id)) return group;
-  }
-
-  return api.groups.find((group) => isCenterCandidateGroupId(group.id));
-}
-
 function restoreMissingSessionPanel(api: DockviewApi, sessionId: string): void {
   if (api.getPanel(`session:${sessionId}`)) return;
 
   const targetGroup = findRestoredSessionGroup(api);
+  const slot = slotAfterSessionTabs(api) ?? {
+    groupId: targetGroup?.id,
+    index: targetGroup ? 0 : -1,
+  };
   const shouldActivate = !api.activePanel;
-  const panel = addIncomingSessionPanel(api, sessionId, targetGroup?.id, targetGroup ? 0 : -1, {
+  const panel = addIncomingSessionPanel(api, sessionId, slot.groupId, slot.index, {
     inactive: !shouldActivate,
   });
   if (shouldActivate) panel?.api.setActive();
@@ -317,6 +319,15 @@ function switchInvolvesPluginPanel(
   return layoutHasPluginPanel(params.getDefaultLayout());
 }
 
+/**
+ * Panel reuse swaps one Agent tab for another, so it cannot reproduce the saved
+ * order or splits of several.
+ */
+function savedLayoutHasSeveralSessions(saved: object | null): boolean {
+  const panelIds = Object.keys((saved as SerializedDockview | null)?.panels ?? {});
+  return panelIds.filter((id) => id.startsWith("session:")).length > 1;
+}
+
 /** Root axis the incoming environment will use: its saved grid, else the effective default. */
 function targetRootOrientation(params: EnvSwitchParams, saved: object | null): string {
   if (saved) return (saved as SerializedDockview).grid?.orientation ?? "HORIZONTAL";
@@ -344,6 +355,12 @@ function canUseFastEnvSwitch(
 ): boolean {
   if (switchInvolvesPluginPanel(params, currentLayout, saved)) {
     debug("tryFastEnvSwitch: plugin panel involved, falling back to slow path", {
+      newEnvId: params.newEnvId,
+    });
+    return false;
+  }
+  if (savedLayoutHasSeveralSessions(saved)) {
+    debug("tryFastEnvSwitch: several saved Agent tabs, falling back to slow path", {
       newEnvId: params.newEnvId,
     });
     return false;

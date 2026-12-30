@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/agentctl/journal"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -164,6 +166,9 @@ type CreateInstanceRequest struct {
 	// DeliveryStreamID is the generation-scoped stream identity retained across
 	// replacement of the agentctl process.
 	DeliveryStreamID string `json:"delivery_stream_id,omitempty"`
+	// DeliveryJournalSetAsideID authorizes replacing a damaged journal for one
+	// explicit recovery.
+	DeliveryJournalSetAsideID string `json:"delivery_journal_set_aside_id,omitempty"`
 	// DeliveryIncarnationID fences events to the owning Kandev session lifetime.
 	DeliveryIncarnationID string `json:"delivery_incarnation_id,omitempty"`
 	// DeliveryHarnessGeneration fences events to one native harness conversation.
@@ -373,6 +378,13 @@ func (c *ControlClient) SubprocessAdmission(ctx context.Context) (subproc.Snapsh
 }
 
 // CreateInstance creates a new agent instance.
+// ErrDeliveryJournalDamaged marks an instance refused because its delivery
+// journal content is damaged.
+var ErrDeliveryJournalDamaged = errors.New("the delivery record for this session is damaged; resume to restore the conversation")
+
+// journalDamagedMessage is the peer's projection of a damaged journal open.
+const journalDamagedMessage = "open delivery journal: " + string(journal.OpenReasonCorrupt)
+
 func (c *ControlClient) CreateInstance(ctx context.Context, req *CreateInstanceRequest) (*CreateInstanceResponse, error) {
 	if err := c.requireBuiltinPackages(ctx, req); err != nil {
 		return nil, err
@@ -408,7 +420,11 @@ func (c *ControlClient) CreateInstance(ctx context.Context, req *CreateInstanceR
 		if err := json.NewDecoder(resp.Body).Decode(&errResp); err != nil {
 			return nil, fmt.Errorf("failed to decode error response: %w", err)
 		}
-		return nil, fmt.Errorf("failed to create instance: %s (status %d)", errResp.Error, resp.StatusCode)
+		err := fmt.Errorf("failed to create instance: %s (status %d)", errResp.Error, resp.StatusCode)
+		if strings.Contains(errResp.Error, journalDamagedMessage) {
+			err = errors.Join(ErrDeliveryJournalDamaged, err)
+		}
+		return nil, err
 	}
 
 	var result CreateInstanceResponse
@@ -582,7 +598,12 @@ func (c *ControlClient) stopInstance(ctx context.Context, instanceID string, idl
 	return c.stopInstanceRequest(ctx, instanceID, method, path, nil, idleOnly)
 }
 
-func (c *ControlClient) stopInstanceRequest(ctx context.Context, instanceID, method, path string, payload []byte, idleOnly bool) error {
+// DeleteInstanceExact distinguishes an absent instance from an unsupported route.
+func (c *ControlClient) DeleteInstanceExact(ctx context.Context, instanceID string) error {
+	return c.stopInstanceRequest(ctx, instanceID, http.MethodDelete, "/api/v1/instances/"+instanceID, nil, true)
+}
+
+func (c *ControlClient) stopInstanceRequest(ctx context.Context, instanceID, method, path string, payload []byte, exactNotFound bool) error {
 	var req *http.Request
 	var err error
 	if payload == nil {
@@ -604,14 +625,17 @@ func (c *ControlClient) stopInstanceRequest(ctx context.Context, instanceID, met
 	defer func() {
 		_ = resp.Body.Close()
 	}()
-	if resp.StatusCode == http.StatusNotFound && idleOnly {
+	if resp.StatusCode == http.StatusNotFound && exactNotFound {
 		_ = resp.Body.Close()
 		if _, checkErr := c.GetInstanceExact(ctx, instanceID); errors.Is(checkErr, ErrInstanceNotFound) {
 			return nil
 		} else if checkErr != nil {
-			return fmt.Errorf("confirm instance after unsupported idle reclaim: %w", checkErr)
+			return fmt.Errorf("confirm instance after unrecognized stop response: %w", checkErr)
 		}
-		return fmt.Errorf("agentctl control endpoint does not support idle instance reclaim")
+		if method == http.MethodPost {
+			return fmt.Errorf("agentctl control endpoint does not support idle instance reclaim")
+		}
+		return fmt.Errorf("agentctl did not confirm instance absence after stop")
 	}
 
 	// A retry may observe 404 after agentctl completed the first delete but its

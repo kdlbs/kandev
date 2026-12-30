@@ -25,7 +25,10 @@ func (s *Service) applyPRWatchStatusResult(
 		return false, false, nil
 	}
 	ctx = withInboxEvidenceFingerprint(ctx)
-	unlock := s.lockPRWatchLifecycle(watch.ID)
+	ctx, unlock, err := s.lockPRWatchApplication(ctx, watch)
+	if err != nil {
+		return false, false, err
+	}
 	defer unlock()
 	effectiveTaskID := s.resolveEffectiveAssociationTaskIDForSession(
 		ctx, watch.SessionID, watch.TaskID, watch.RepositoryID,
@@ -45,7 +48,6 @@ func (s *Service) applyPRWatchStatusResult(
 	terminal := status.PR.State == prStateMerged || status.PR.State == prStateClosed
 	holdTerminal := false
 	if terminal {
-		var err error
 		holdTerminal, err = s.ShouldHoldTerminalPRWatch(
 			ctx, effectiveTaskID, watch.RepositoryID, watch.PRNumber, status.PR.State,
 		)
@@ -88,6 +90,25 @@ type prWatchStatusResultApplication struct {
 	baseBranchChanged bool
 	taskPR            *TaskPR
 	events            []*bus.Event
+}
+
+// lockPRWatchApplication takes the workspace mutation lock and then the watch
+// lifecycle lock. Every path that applies a watch result uses this order.
+// Required-review lookups stay inside both locks so that an older result cannot
+// commit after a newer one. Event subscribers run under both locks and must not
+// wait on any other lock.
+func (s *Service) lockPRWatchApplication(
+	ctx context.Context, watch *PRWatch,
+) (context.Context, func(), error) {
+	ctx, unlockWorkspace, err := s.lockResourceMutation(ctx, watch.WorkspaceID)
+	if err != nil {
+		return ctx, func() {}, err
+	}
+	unlockWatch := s.lockPRWatchLifecycle(watch.ID)
+	return ctx, func() {
+		unlockWatch()
+		unlockWorkspace()
+	}, nil
 }
 
 func (s *Service) applyPRWatchStatusResultTx(
@@ -228,7 +249,10 @@ func (s *Service) applyPRWatchDiscoveryResult(
 	if pr.Number <= 0 {
 		return false, false, nil
 	}
-	unlock := s.lockPRWatchLifecycle(watch.ID)
+	ctx, unlock, err := s.lockPRWatchApplication(ctx, watch)
+	if err != nil {
+		return false, false, err
+	}
 	defer unlock()
 	effectiveTaskID := s.resolveEffectiveAssociationTaskIDForSession(
 		ctx, watch.SessionID, watch.TaskID, watch.RepositoryID,
@@ -269,7 +293,10 @@ type prWatchDiscoveryResultApplication struct {
 func (s *Service) applyEmptyPRWatchDiscoveryResult(
 	ctx context.Context, watch *PRWatch, checkedAt time.Time,
 ) (bool, bool, error) {
-	unlock := s.lockPRWatchLifecycle(watch.ID)
+	ctx, unlock, err := s.lockPRWatchApplication(ctx, watch)
+	if err != nil {
+		return false, false, err
+	}
 	defer unlock()
 	effectiveTaskID := s.resolveEffectiveAssociationTaskIDForSession(
 		ctx, watch.SessionID, watch.TaskID, watch.RepositoryID,

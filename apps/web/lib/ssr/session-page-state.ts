@@ -385,12 +385,15 @@ function resolveTaskSessionId(
   task: Task,
   allSessionsResponse: Awaited<ReturnType<typeof listTaskSessions>>,
   requestedSessionId?: string,
+  lastFocusedSessionId?: string,
 ) {
   const sessions = allSessionsResponse.sessions ?? [];
   const ownedSessions = sessions.filter((session) => session.task_id === task.id);
   const requestedSession = requestedSessionId
     ? ownedSessions.find((session) => session.id === requestedSessionId)
     : undefined;
+  // A remembered session is a preference, so it follows default-session replacement like the primary.
+  const rememberedSession = ownedSessions.find((session) => session.id === lastFocusedSessionId);
   const membershipPrimaries = ownedSessions.filter((session) => session.is_primary);
   const primarySession = task.primary_session_id
     ? ownedSessions.find((session) => session.id === task.primary_session_id)
@@ -399,17 +402,22 @@ function resolveTaskSessionId(
     requestedSession?.id ??
     resolveDefaultSessionId(
       ownedSessions,
-      membershipPrimaries.length === 1 ? membershipPrimaries[0].id : primarySession?.id,
+      rememberedSession?.id ??
+        (membershipPrimaries.length === 1 ? membershipPrimaries[0].id : primarySession?.id),
     ) ??
     ownedSessions[0]?.id ??
     null
   );
 }
 
-/** Builds task identity and lightweight session state before optional resources settle. */
+/**
+ * Builds task identity and lightweight session state before optional resources settle.
+ * `lastFocusedSessionId` is only a preference, so an unavailable list cannot admit it.
+ */
 export function buildTaskNavigationShellData(
   identity: TaskNavigationIdentity,
   requestedSessionId?: string,
+  lastFocusedSessionId?: string,
 ): FetchedSessionData {
   const { task, allSessionsResponse } = identity;
   const allSessions = (allSessionsResponse.sessions ?? []).filter(
@@ -417,7 +425,7 @@ export function buildTaskNavigationShellData(
   );
   const sessionId = identity.sessionListUnavailable
     ? (requestedSessionId ?? task.primary_session_id ?? null)
-    : resolveTaskSessionId(task, allSessionsResponse, requestedSessionId);
+    : resolveTaskSessionId(task, allSessionsResponse, requestedSessionId, lastFocusedSessionId);
   return {
     task,
     sessionId,

@@ -29,6 +29,11 @@ vi.mock("@/hooks/use-compact-task-chrome", () => ({
   useTouchDrawer: () => touchDrawerMock.enabled,
 }));
 
+const previewMock = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/domains/kanban/use-workflow-move-preview", () => ({
+  useWorkflowMovePreview: previewMock,
+}));
+
 afterEach(() => {
   cleanup();
 });
@@ -37,6 +42,8 @@ beforeEach(() => {
   workflowMoveMock.move.mockReset();
   workflowMoveMock.move.mockResolvedValue({ disposition: "committed", response: {} });
   touchDrawerMock.enabled = false;
+  previewMock.mockReset();
+  previewMock.mockReturnValue({ status: "idle", retry: vi.fn() });
 });
 
 function task(overrides: Partial<TaskSwitcherItem> = {}): TaskSwitcherItem {
@@ -152,6 +159,33 @@ describe("TaskItemWithContextMenu — single-task move options", () => {
     );
   });
 
+  it("offers the step agent picker for the task's own workflow", async () => {
+    previewMock.mockReturnValue({
+      status: "idle",
+      retry: vi.fn(),
+      preview: {
+        step_agent: {
+          mode: "choice",
+          baseline_profile_id: "",
+          baseline_source: "none",
+          has_saved_choice: false,
+          effective_profile_id: "",
+        },
+      },
+    });
+    renderWorkflowMoveMenu();
+    await openMoveSubmenu();
+
+    expect(await screen.findByTestId("workflow-step-agent-picker")).toBeTruthy();
+    expect(previewMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taskId: "task-1",
+        workflowId: WORKFLOW_1_ID,
+        workflowStepId: "step-2",
+      }),
+    );
+  });
+
   it("keeps desktop one-shot options when the move is rejected", async () => {
     workflowMoveMock.move.mockResolvedValueOnce({
       disposition: "failed",
@@ -180,8 +214,9 @@ describe("TaskItemWithContextMenu — single-task move options", () => {
     fireEvent.pointerMove(await screen.findByTestId(STEP_2_TEST_ID), {
       pointerType: "mouse",
     });
-    expect(await screen.findByTestId("workflow-move-skip-step-prompt")).toBeTruthy();
-    expect(screen.getByTestId(INSTRUCTIONS_TEST_ID)).toBeTruthy();
+    expect(await screen.findByTestId(INSTRUCTIONS_TEST_ID)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("workflow-move-more-options"));
+    expect(screen.getByTestId("workflow-move-skip-step-prompt")).toBeTruthy();
     expect(screen.getByTestId(SUBMIT_TEST_ID)).toBeTruthy();
     expect(screen.queryByTestId("task-context-step-options-step-2")).toBeNull();
   });

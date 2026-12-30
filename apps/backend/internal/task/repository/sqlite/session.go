@@ -5120,13 +5120,15 @@ func (r *Repository) HasActiveTaskSessionsByEnvironment(ctx context.Context, env
 	return err == nil, err
 }
 
+// IDLE sessions are resumable and still use the environment, so they keep it
+// shared. This matches HasActiveTaskSessionsByRepository.
 func (r *Repository) HasActiveTaskSessionsByTaskEnvironmentExcludingTask(ctx context.Context, taskEnvironmentID, taskID string) (bool, error) {
 	var exists int
 	err := r.ro.QueryRowContext(ctx, r.ro.Rebind(`
 		SELECT 1 FROM task_sessions
 		WHERE task_environment_id = ?
 			AND task_id != ?
-			AND state IN ('CREATED', 'STARTING', 'RUNNING', 'WAITING_FOR_INPUT')
+			AND state IN ('CREATED', 'STARTING', 'RUNNING', 'IDLE', 'WAITING_FOR_INPUT')
 		LIMIT 1
 	`), taskEnvironmentID, taskID).Scan(&exists)
 	if err == sql.ErrNoRows {
@@ -5568,6 +5570,9 @@ func (r *Repository) purgeTaskSessionStateTx(
 		if !db.IsMissingTableError(err) {
 			return nil, fmt.Errorf("purge deleted session queue: %w", err)
 		}
+	}
+	if err := r.retainDeletedSessionIntervalsTx(ctx, tx, session.TaskID, session.ID); err != nil {
+		return nil, err
 	}
 	deletedAttachments, err := r.deleteUnreferencedSessionAttachmentClaimsTx(ctx, tx, session.TaskID, session.ID)
 	if err != nil {

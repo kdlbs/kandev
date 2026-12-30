@@ -63,6 +63,8 @@ const GITHUB_ACTION_LABEL = "Open GitHub";
 const GITHUB_RECORDER = "shortcut-recorder-integration:github";
 const SEARCH_RECORDER = "shortcut-recorder-SEARCH";
 const SEARCH_LABEL = "Search shortcuts";
+const TAB_KEY = "Tab";
+const RECORDER_STOPPED = "false";
 
 describe("ShortcutRecorder keyboard accessibility", () => {
   function renderRecorder() {
@@ -106,7 +108,7 @@ describe("ShortcutRecorder keyboard accessibility", () => {
       const button = screen.getByRole("button", { name: GITHUB_ACTION_LABEL });
       fireEvent.click(button);
       const event = new KeyboardEvent("keydown", {
-        key: "Tab",
+        key: TAB_KEY,
         shiftKey,
         bubbles: true,
         cancelable: true,
@@ -114,9 +116,36 @@ describe("ShortcutRecorder keyboard accessibility", () => {
       fireEvent(window, event);
       expect(onChange).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBe(false);
-      expect(button.getAttribute("data-shortcut-recording")).toBe("false");
+      expect(button.dataset.shortcutRecording).toBe(RECORDER_STOPPED);
     },
   );
+
+  // @covers AC-UI-QUICK-TERMINAL-004.1
+  it.each([
+    ["a bare letter", { key: "t" }],
+    [TAB_KEY, { key: TAB_KEY }],
+    ["Ctrl+Tab", { key: TAB_KEY, ctrlKey: true }],
+  ])("rejects unsafe Quick Terminal shortcut: %s", (_description, keyEvent) => {
+    const onChange = vi.fn();
+    const label = "Quick Terminal";
+    const button = render(
+      <ShortcutRecorder
+        shortcutId="QUICK_TERMINAL"
+        label={label}
+        defaultShortcut={UNBOUND_SHORTCUT}
+        current={UNBOUND_SHORTCUT}
+        onChange={onChange}
+        onReset={vi.fn()}
+      />,
+    ).getByRole("button", { name: label });
+
+    fireEvent.click(button);
+    fireEvent.keyDown(window, keyEvent);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(button.dataset.shortcutRecording).toBe(RECORDER_STOPPED);
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
 });
 
 describe("KeyboardShortcutsCard", () => {
@@ -285,7 +314,7 @@ it("stops recording and lets filter typing through without changing shortcuts", 
   const event = new KeyboardEvent("keydown", { key: "g", bubbles: true, cancelable: true });
   fireEvent(search, event);
   expect(event.defaultPrevented).toBe(false);
-  expect(recorder.getAttribute("data-shortcut-recording")).toBe("false");
+  expect(recorder.dataset.shortcutRecording).toBe(RECORDER_STOPPED);
   expect(onChange).not.toHaveBeenCalled();
 });
 

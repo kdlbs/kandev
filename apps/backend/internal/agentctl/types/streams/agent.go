@@ -595,6 +595,10 @@ type AgentEvent struct {
 	// wire payload, and automatic consumers must leave it pending.
 	PermissionHumanInput bool `json:"permission_human_input,omitempty"`
 
+	// PermissionBackground marks a request from a background subagent. It can
+	// arrive with no foreground turn and must not open one.
+	PermissionBackground bool `json:"permission_background,omitempty"`
+
 	// RequestedModeID is set on a session_mode event only when Kandev asked for
 	// a mode the agent did not end up in, or could not confirm. It is what makes
 	// a clamped mode distinguishable from an applied one; empty means the

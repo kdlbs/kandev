@@ -42,7 +42,7 @@ func createVerifiedBackup(writer *sqlx.DB, backupDir string) (string, error) {
 
 	// Best-effort: a prune failure never invalidates the backup just
 	// verified above, so it is logged by the caller rather than returned.
-	_ = persistence.PruneBackups(backupDir, defaultKeepMaintenanceBackups)
+	_ = persistence.PruneBackupsWithPrefix(backupDir, "kandev-pre-maintenance-", defaultKeepMaintenanceBackups)
 
 	return path, nil
 }

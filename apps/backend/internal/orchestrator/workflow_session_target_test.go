@@ -219,10 +219,10 @@ func TestWorkflowSessionTargetUsesTaskEffectiveSourceProfile(t *testing.T) {
 		{StepID: "step-a", SourceProfileID: "profile-a", ReplacementProfileID: "profile-b"},
 	})
 	require.NoError(t, err)
-	task, err := fixture.repo.GetTask(ctx, "t1")
+	encodedOverrides, err := models.EncodeWorkflowAgentOverrides(overrides)
 	require.NoError(t, err)
-	task.WorkflowAgentOverrides = overrides
-	require.NoError(t, fixture.repo.UpdateTask(ctx, task))
+	_, err = fixture.repo.DB().ExecContext(ctx, `UPDATE tasks SET workflow_agent_overrides = ? WHERE id = ?`, encodedOverrides, "t1")
+	require.NoError(t, err)
 
 	source := &wfmodels.WorkflowStep{ID: "step-a", WorkflowID: "wf1", Position: 0, AgentProfileID: "profile-a"}
 	target := &wfmodels.WorkflowStep{

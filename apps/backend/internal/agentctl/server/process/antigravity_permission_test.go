@@ -191,6 +191,7 @@ func assertAutoApprovalRetained(t *testing.T, m *Manager, toolCallID string) {
 		ToolCallID: toolCallID,
 		PendingID:  "pending-control",
 		Title:      "Run git status",
+		Background: true,
 		Options: []adapter.PermissionOption{
 			{OptionID: "allow-once", Name: "Allow", Kind: streams.PermissionOptionKindAllowOnce},
 		},
@@ -198,6 +199,9 @@ func assertAutoApprovalRetained(t *testing.T, m *Manager, toolCallID string) {
 	event := waitPermissionEvent(t, m)
 	if event.PermissionHumanInput {
 		t.Fatal("an ordinary approval was classified as human input")
+	}
+	if !event.PermissionBackground {
+		t.Fatal("the background marker was dropped from the event")
 	}
 	if event.AutoApprovedOptionID != "allow-once" || !event.AutoApprovalPending {
 		t.Fatalf("auto approval = (%q, %v), want the blanket policy retained",

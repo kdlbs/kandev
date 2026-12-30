@@ -881,22 +881,35 @@ func prepareAutoTitle(req *CreateTaskRequest) error {
 }
 
 func (s *Service) pullTasksFromNewFeederWork(ctx context.Context, workflowID, feederStepID string) error {
-	stepLister, ok := s.workflowStepGetter.(workflowStepLister)
-	if !ok || workflowID == "" || feederStepID == "" {
-		return nil
-	}
-	steps, err := stepLister.ListStepsByWorkflow(ctx, workflowID)
+	steps, err := s.stepsPullingFrom(ctx, workflowID, feederStepID)
 	if err != nil {
 		s.logger.Warn("failed to list workflow steps after feeder task creation",
 			zap.String("workflow_id", workflowID), zap.Error(err))
 		return err
 	}
 	for _, step := range steps {
-		if step != nil && step.PullFromStepID == feederStepID {
-			s.pullNextTaskOnVacate(ctx, step.ID, "")
-		}
+		s.pullNextTaskOnVacate(ctx, step.ID, "")
 	}
 	return nil
+}
+
+// stepsPullingFrom returns the workflow steps whose feeder is feederStepID.
+func (s *Service) stepsPullingFrom(ctx context.Context, workflowID, feederStepID string) ([]*wfmodels.WorkflowStep, error) {
+	stepLister, ok := s.workflowStepGetter.(workflowStepLister)
+	if !ok || workflowID == "" || feederStepID == "" {
+		return nil, nil
+	}
+	steps, err := stepLister.ListStepsByWorkflow(ctx, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	var pulling []*wfmodels.WorkflowStep
+	for _, step := range steps {
+		if step != nil && step.PullFromStepID == feederStepID {
+			pulling = append(pulling, step)
+		}
+	}
+	return pulling, nil
 }
 
 // ReconcileFeederPulls wakes steps that pull from feederStepID. The

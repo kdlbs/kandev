@@ -14,6 +14,7 @@ import "time"
 // with EventCount zero reports every sum as zero, OutputTokensComplete true,
 // and both timestamps nil (AC-20).
 type TaskUsageTotals struct {
+	Display              *UsageDisplayMetadata
 	TokensIn             int64
 	TokensCachedRead     int64
 	TokensCachedWrite    int64
@@ -28,4 +29,14 @@ type TaskUsageTotals struct {
 	CoverageComplete     bool
 	FirstEventAt         *time.Time
 	LastEventAt          *time.Time
+}
+
+// UsageDisplayMetadata identifies the source and availability of display-only
+// summaries. Raw ledger responses omit it.
+type UsageDisplayMetadata struct {
+	Source      string `json:"source"`
+	Pending     bool   `json:"pending"`
+	CostKnown   bool   `json:"cost_known"`
+	CostPartial bool   `json:"cost_partial,omitempty"`
+	TokensKnown bool   `json:"tokens_known"`
 }

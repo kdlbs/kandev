@@ -29,6 +29,7 @@ function makeHarness(task: PendingTask) {
       activeSessionId: ORIGINAL_SESSION_ID as string | null,
       lastSessionByTaskId: {},
     },
+    taskRemoval: { navigationRevision: 0 },
     taskPRs: { byTaskId: {} },
     environmentIdBySessionId: {},
     taskSessions: { items: {} },

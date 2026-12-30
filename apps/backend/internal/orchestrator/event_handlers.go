@@ -196,6 +196,11 @@ func (s *Service) commitReplacementHarnessGeneration(
 		CreatedAt:             now,
 		CommittedAt:           now,
 	}, current.Generation)
+	if err == nil && committed {
+		// Failures are logged there and retried on the next Resume.
+		_ = s.finishDamagedJournalRecovery(ctx, session.ID)
+		return
+	}
 	if err != nil || !committed {
 		s.logger.Warn("failed to persist replacement harness generation",
 			zap.String("session_id", data.SessionID),

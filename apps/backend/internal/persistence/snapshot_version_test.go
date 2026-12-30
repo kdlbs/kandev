@@ -64,7 +64,7 @@ func TestProvide_UpgradeFromNamespacedVersion(t *testing.T) {
 	}
 
 	backupPath := filepath.Join(backupDir, entries[0].Name())
-	if !strings.HasPrefix(entries[0].Name(), "kandev-pluginsdk_v0.1.0-16-gbe9d2485554-") {
+	if !strings.HasPrefix(entries[0].Name(), snapshotFilenamePrefix+"pluginsdk_v0.1.0-16-gbe9d2485554-") {
 		t.Fatalf("snapshot name = %q, want normalized historical version", entries[0].Name())
 	}
 	info, err := os.Stat(backupPath)
@@ -135,7 +135,7 @@ func TestSnapshotPathVersionCompatibility(t *testing.T) {
 // @covers AC-PLATFORM-SQLITE-SNAPSHOT-001.3
 func TestSnapshotPathVersionLengthLimit(t *testing.T) {
 	backupDir := t.TempDir()
-	boundaryVersion := strings.Repeat("r", 220)
+	boundaryVersion := strings.Repeat("r", snapshotVersionComponentMaxBytes)
 	boundaryPath := snapshotPath(backupDir, boundaryVersion)
 	if got := len(filepath.Base(boundaryPath)); got != 247 {
 		t.Fatalf("boundary filename length = %d, want 247", got)
@@ -157,7 +157,7 @@ func TestSnapshotPathVersionLengthLimit(t *testing.T) {
 	}
 	for _, versionAndName := range []struct{ version, name string }{{longA, nameA}, {longB, nameB}} {
 		digest := sha256.Sum256([]byte(versionAndName.version))
-		wantPrefix := "kandev-" + strings.Repeat("r", 207) + "-" + hex.EncodeToString(digest[:])[:12] + "-"
+		wantPrefix := snapshotFilenamePrefix + strings.Repeat("r", snapshotVersionReadablePrefixBytes) + "-" + hex.EncodeToString(digest[:])[:snapshotVersionDigestHexChars] + "-"
 		if !strings.HasPrefix(versionAndName.name, wantPrefix) {
 			t.Fatalf("snapshot name = %q, want readable prefix and original-version digest %q", versionAndName.name, wantPrefix)
 		}

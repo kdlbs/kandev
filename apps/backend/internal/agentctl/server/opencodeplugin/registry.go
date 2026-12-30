@@ -146,9 +146,7 @@ func (ShellOutcomesBehavior) Admit(state any, envelope ObservationEnvelope) (Adm
 	if err := json.Unmarshal(envelope.Payload, &terminal); err != nil {
 		return Admission{}, fmt.Errorf("decode shell terminal payload: %w", err)
 	}
-	if terminal.Kind != "shell.terminal" {
-		return Admission{}, errors.New("unsupported shell payload kind")
-	}
+
 	claim, ok := findClaim(claims, terminal.ShellID)
 	if !ok {
 		return Admission{}, errors.New("shell payload has no owned claim")
@@ -156,7 +154,7 @@ func (ShellOutcomesBehavior) Admit(state any, envelope ObservationEnvelope) (Adm
 	if claim.NativeSessionID != envelope.NativeSessionID || claim.NativeGeneration != envelope.NativeGeneration {
 		return Admission{}, errors.New("shell payload does not match the native session generation")
 	}
-	stateValue, err := shellTerminalState(terminal.Status, terminal.ExitCode)
+	stateValue, err := shellObservationState(claim, terminal)
 	if err != nil {
 		return Admission{}, err
 	}
@@ -169,6 +167,14 @@ func (ShellOutcomesBehavior) Admit(state any, envelope ObservationEnvelope) (Adm
 		SourceCallID: claim.SourceCallID,
 		ExitCode:     terminal.ExitCode,
 		Capabilities: streams.InspectionOnlyWorkloadCapabilities(),
+	}
+	if terminal.Wait != "" {
+		observation.CommandWait = terminal.Wait
+		observation.CommandGeneration = claim.NativeGeneration
+		observation.CommandConfirmed = terminal.ConfirmedAt
+		if observation.Title == "" {
+			observation.Title = "Shell"
+		}
 	}
 	if terminal.StartedAt != nil {
 		started := time.UnixMilli(*terminal.StartedAt).UTC()
@@ -193,6 +199,9 @@ func (ShellOutcomesBehavior) Admit(state any, envelope ObservationEnvelope) (Adm
 // Retire removes the accepted claim so long conversations do not exhaust the
 // bounded live-claim capacity. A stale retirement never removes a replacement.
 func (ShellOutcomesBehavior) Retire(state any, admission Admission) (any, bool) {
+	if admission.PendingShell() {
+		return state, false
+	}
 	claims, ok := state.([]Claim)
 	if !ok {
 		return state, false
@@ -262,4 +271,44 @@ func shellTerminalState(status string, exit *int) (streams.RunState, error) {
 	default:
 		return "", fmt.Errorf("unsupported shell terminal status %q", status)
 	}
+}
+
+// PendingShell keeps the original claim through exit until delivery or loss.
+func (a Admission) PendingShell() bool {
+	return a.Observation.CommandWait == streams.CommandWaitConfirmed || a.Observation.CommandWait == streams.CommandWaitLost || a.Observation.CommandWait == streams.CommandWaitLive || a.Observation.CommandWait == streams.CommandWaitExited
+}
+
+func shellObservationState(c Claim, p ShellTerminalPayload) (streams.RunState, error) {
+	invalid := errors.New("unsupported shell lifecycle observation")
+	if p.Wait == "" {
+		if c.Candidate || p.Kind != "shell.terminal" {
+			return "", invalid
+		}
+		return shellTerminalState(p.Status, p.ExitCode)
+	}
+	if c.WaitVersion != 1 || p.StartedAt == nil || *p.StartedAt <= 0 || c.SourceCallID == "" {
+		return "", invalid
+	}
+	switch p.Wait {
+	case streams.CommandWaitLive, streams.CommandWaitLost, streams.CommandWaitConfirmed:
+		return shellLivenessState(p, invalid)
+	case streams.CommandWaitExited, streams.CommandWaitConsumed, streams.CommandWaitCancelled:
+		if p.Kind == "shell.terminal" && p.CompletedAt != nil && *p.CompletedAt >= *p.StartedAt {
+			return shellTerminalState(p.Status, p.ExitCode)
+		}
+	}
+	return "", invalid
+}
+
+func shellLivenessState(p ShellTerminalPayload, invalid error) (streams.RunState, error) {
+	if p.Status != "" || p.CompletedAt != nil || p.ExitCode != nil {
+		return "", invalid
+	}
+	if p.Kind == "shell.live" && (p.Wait == streams.CommandWaitLive || (p.Wait == streams.CommandWaitConfirmed && p.ConfirmedAt > 0)) {
+		return streams.RunStateRunning, nil
+	}
+	if p.Kind == "shell.lost" && p.Wait == streams.CommandWaitLost {
+		return streams.RunStateUnknown, nil
+	}
+	return "", invalid
 }

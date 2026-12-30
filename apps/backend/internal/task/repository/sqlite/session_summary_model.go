@@ -18,6 +18,8 @@ const postgresSessionSummaryLateralFrom = `
 		CROSS JOIN LATERAL (SELECT
 				CASE WHEN jsonb_typeof(mm.meta -> 'acp_model_state' -> 'models') = 'array'
 					THEN mm.meta -> 'acp_model_state' -> 'models' ELSE '[]'::jsonb END AS models,
+				CASE WHEN jsonb_typeof(mm.meta -> 'acp_model_state' -> 'config_options') = 'array'
+					THEN mm.meta -> 'acp_model_state' -> 'config_options' ELSE '[]'::jsonb END AS config_options,
 				CASE WHEN mm.meta -> 'acp_model_state' ->> 'settings_policy' = 'provider_restored'
 					THEN COALESCE(mm.meta -> 'acp_model_state' ->> 'current_model_id', '')
 					ELSE COALESCE(NULLIF(mm.meta -> 'runtime_config_overrides' ->> 'model', ''),
@@ -31,7 +33,11 @@ const postgresSessionSummaryLateralFrom = `
 // The model_id CASE is evaluated once per row instead of once per candidate
 // element of the models array.
 func postgresSessionSummaryModelColumns() (string, string) {
-	modelName := `(SELECT choice->>'name' FROM jsonb_array_elements(mi.models) choice WHERE choice->>'model_id' = mi.model_id LIMIT 1)`
+	modelName := `COALESCE(
+		(SELECT choice->>'name' FROM jsonb_array_elements(mi.models) choice WHERE choice->>'model_id' = mi.model_id LIMIT 1),
+		(SELECT opt->>'name' FROM jsonb_array_elements(mi.config_options) cfg
+			CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(cfg->'options') = 'array' THEN cfg->'options' ELSE '[]'::jsonb END) opt
+			WHERE (cfg->>'id' = 'model' OR cfg->>'category' = 'model') AND opt->>'value' = mi.model_id LIMIT 1))`
 	return "mi.model_id", modelName
 }
 
@@ -45,5 +51,13 @@ func sessionSummaryModelColumns(metadata string) (string, string) {
 	modelID = "CASE WHEN " + dialect.JSONExtractPath(dialect.SQLite3, metadata, "acp_model_state", "settings_policy") + " = 'provider_restored' THEN COALESCE(" + dialect.JSONExtractPath(dialect.SQLite3, metadata, "acp_model_state", "current_model_id") + ", '') ELSE " + modelID + " END"
 
 	choices := "CASE WHEN json_type(" + metadata + ", '$.acp_model_state.models') = 'array' THEN json_extract(" + metadata + ", '$.acp_model_state.models') ELSE '[]' END"
-	return modelID, "(SELECT CASE WHEN choice.type = 'object' THEN json_extract(choice.value, '$.name') END FROM json_each(" + choices + ") choice WHERE CASE WHEN choice.type = 'object' THEN json_extract(choice.value, '$.model_id') END = " + modelID + " LIMIT 1)"
+	catalogName := "(SELECT CASE WHEN choice.type = 'object' THEN json_extract(choice.value, '$.name') END FROM json_each(" + choices + ") choice WHERE CASE WHEN choice.type = 'object' THEN json_extract(choice.value, '$.model_id') END = " + modelID + " LIMIT 1)"
+	// Options of the model config option resolve names the catalog does not list,
+	// as the web title does after hydration.
+	configChoices := "CASE WHEN json_type(" + metadata + ", '$.acp_model_state.config_options') = 'array' THEN json_extract(" + metadata + ", '$.acp_model_state.config_options') ELSE '[]' END"
+	// json_extract raises on scalar text, so each entry and option is parsed only as an object,
+	// and a config entry's options only when they are an array.
+	configOptionChoices := "CASE WHEN cfg.type = 'object' THEN CASE WHEN json_type(cfg.value, '$.options') = 'array' THEN json_extract(cfg.value, '$.options') ELSE '[]' END ELSE '[]' END"
+	configName := "(SELECT json_extract(opt.value, '$.name') FROM json_each(" + configChoices + ") cfg, json_each(" + configOptionChoices + ") opt WHERE CASE WHEN cfg.type = 'object' THEN (json_extract(cfg.value, '$.id') = 'model' OR json_extract(cfg.value, '$.category') = 'model') END AND CASE WHEN opt.type = 'object' THEN json_extract(opt.value, '$.value') END = " + modelID + " LIMIT 1)"
+	return modelID, "COALESCE(" + catalogName + ", " + configName + ")"
 }

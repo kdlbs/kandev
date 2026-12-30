@@ -264,6 +264,29 @@ describe("StatusMessage workflow review skips", () => {
   });
 });
 
+describe("StatusMessage workflow endpoint holds", () => {
+  it.each([
+    ["unsupported", /can't signal completion in a reused conversation/],
+    ["background_work", /still has background work\. Kandev tries again/],
+    ["unverified", /couldn't confirm that this agent can signal completion/],
+  ])("explains a prompt held for %s", (reason, copy) => {
+    const comment: Message = {
+      id: "workflow-endpoint-hold-1",
+      session_id: toSessionId("session-1"),
+      task_id: toTaskId("task-1"),
+      author_type: "agent",
+      content: "Backend fallback content that must not be rendered.",
+      type: "status",
+      created_at: STATUS_CREATED_AT,
+      metadata: { kind: "workflow_endpoint_unattached", variant: "warning", reason },
+    };
+
+    render(<StatusMessage comment={comment} />);
+
+    expect(screen.getByText(copy).className).toContain("text-amber");
+  });
+});
+
 describe("StatusMessage workflow replacement attach failures", () => {
   it("localizes the stable kind instead of the backend fallback and offers no recovery control", () => {
     const comment: Message = {
