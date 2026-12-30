@@ -1,7 +1,7 @@
 import {
   enabledWorkspaceAppSettings,
   hasEnabledKanban,
-  resolveWorkspaceApps,
+  hasWorkspaceAppSettings,
   workspaceAppsSettingsHref,
   WORKSPACE_APPS_SETTINGS_TARGET,
 } from "@/lib/navigation/workspace-apps";
@@ -76,7 +76,7 @@ function workspaceDefinitions(
         order: order + index + 1,
       });
     }
-    if (resolveWorkspaceApps(workspace, officeEnabled).some((app) => app.eligible)) {
+    if (hasWorkspaceAppSettings(workspace, officeEnabled)) {
       entries.push({
         id: `${workspaceId}:apps`,
         kind: "section",

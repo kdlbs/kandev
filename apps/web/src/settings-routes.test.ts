@@ -569,6 +569,18 @@ describe("settings breadcrumb coverage", () => {
     pluginName: () => null,
   };
 
+  it("keeps the Office app index outside the published Settings routes", () => {
+    const officePath = "/settings/apps/office";
+    const officeRoute = renderSettingsRoute(officePath);
+    const unknownRoute = renderSettingsRoute("/settings/unknown");
+    if (!isValidElement(officeRoute) || !isValidElement(unknownRoute)) {
+      throw new Error("Missing Settings fallback");
+    }
+    expect(officeRoute.type).toBe(unknownRoute.type);
+    const title = resolveSettingsBreadcrumbs(officePath, echoKey, noRecords);
+    expect(title.titleFromUrlSegment).toBe(true);
+  });
+
   /**
    * A title-cased URL segment reads as English in every locale and no lint rule
    * can see it — there is no literal to flag. So every route the app ships must

@@ -13,9 +13,9 @@ import { SettingsPageHeader, SETTINGS_TYPOGRAPHY } from "@/components/settings/s
 import { SettingsWorkspaceCatalogue } from "@/components/settings/settings-workspace-catalogue";
 import {
   enabledWorkspaceAppSettings,
-  resolveWorkspaceApps,
+  hasWorkspaceAppSettings,
   workspaceAppsSettingsHref,
-  type WorkspaceApp,
+  type WorkspaceSettingsApp,
 } from "@/lib/navigation/workspace-apps";
 import { WORKSPACES_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/workspaces";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
@@ -28,7 +28,7 @@ function WorkspaceAppLinks({
   app,
   workspaces,
 }: {
-  app: WorkspaceApp;
+  app: WorkspaceSettingsApp;
   workspaces: WorkspaceItem[];
 }) {
   const { t } = useTranslation();
@@ -111,7 +111,7 @@ function WorkspaceAppLinks({
   );
 }
 
-export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceApp }) {
+export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceSettingsApp }) {
   const { t } = useTranslation();
   const workspaces = useAppStore((state) => state.workspaces.items);
   const activeId = useAppStore((state) => state.workspaces.activeId);
@@ -131,8 +131,7 @@ export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceApp }) {
   );
   const configurableWorkspaces = workspaces.filter(
     (workspace) =>
-      canConfigureWorkspace(workspace.scopes) &&
-      resolveWorkspaceApps(workspace, officeEnabled).some((candidate) => candidate.eligible),
+      canConfigureWorkspace(workspace.scopes) && hasWorkspaceAppSettings(workspace, officeEnabled),
   );
   const recoveryWorkspace =
     configurableWorkspaces.find((item) => item.id === activeId) ?? configurableWorkspaces[0];

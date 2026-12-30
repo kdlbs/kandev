@@ -1,6 +1,6 @@
 import type { WorkspaceAppPreferences } from "@/lib/types/http";
-import { IconLayoutKanban } from "@tabler/icons-react";
-import { linkToTaskOverview } from "@/lib/links";
+import { IconBuilding, IconLayoutKanban } from "@tabler/icons-react";
+import { linkToOfficeHome, linkToTaskOverview } from "@/lib/links";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import type { ConfigurableShortcutId } from "@/lib/keyboard/shortcut-overrides";
 import {
@@ -50,8 +50,24 @@ const KANBAN_APP = {
   defaultEnabled: true,
 } as const;
 
-export const WORKSPACE_APPS = [KANBAN_APP] as const;
-export type WorkspaceApp = (typeof WORKSPACE_APPS)[number];
+const OFFICE_APP = {
+  id: "office",
+  labelKey: "sidebar:office",
+  icon: IconBuilding,
+  start: {
+    kind: "office",
+    path: "/office",
+    href: (workspaceId?: string) => linkToOfficeHome({ workspaceId }),
+  },
+  settingsHref: "/settings/apps/office",
+  isEligible: ({ inOffice }: { inOffice: boolean }) => inOffice,
+  defaultEnabled: true,
+} as const;
+
+export const WORKSPACE_APPS = [KANBAN_APP, OFFICE_APP] as const;
+// Publish settings only for apps with a workspace switch.
+export const WORKSPACE_SETTINGS_APPS = [KANBAN_APP] as const;
+export type WorkspaceSettingsApp = (typeof WORKSPACE_SETTINGS_APPS)[number];
 export const WORKSPACE_APPS_SETTINGS_TARGET = "workspace-apps";
 
 export function workspaceAppsSettingsHref(workspaceId: string): string {
@@ -67,8 +83,9 @@ export function resolveWorkspaceApps(workspace: WorkspaceAppContext, officeEnabl
   const inOffice = officeEnabled && Boolean(workspace.office_workflow_id);
   return WORKSPACE_APPS.map((app) => {
     const eligible = app.isEligible({ inOffice });
-    const enabled =
-      eligible && (workspace.app_preferences?.enabled?.[app.id] ?? app.defaultEnabled);
+    const preference =
+      app.id === KANBAN_APP.id ? workspace.app_preferences?.enabled?.[app.id] : undefined;
+    const enabled = eligible && (preference ?? app.defaultEnabled);
     return { ...app, eligible, enabled };
   });
 }
@@ -84,11 +101,16 @@ export function hasEnabledKanban(
   );
 }
 
+export function hasWorkspaceAppSettings(workspace: WorkspaceAppContext, officeEnabled: boolean) {
+  const inOffice = officeEnabled && Boolean(workspace.office_workflow_id);
+  return WORKSPACE_SETTINGS_APPS.some((app) => app.isEligible({ inOffice }));
+}
+
 export function enabledWorkspaceAppSettings<Workspace extends WorkspaceAppContext>(
   workspaces: readonly Workspace[],
   officeEnabled: boolean,
 ) {
-  return WORKSPACE_APPS.map((app) => ({
+  return WORKSPACE_SETTINGS_APPS.map((app) => ({
     app,
     workspaces: workspaces.filter((workspace) =>
       resolveWorkspaceApps(workspace, officeEnabled).some(
@@ -111,7 +133,7 @@ export function selectWorkspaceHomeApp<T extends { id: string; enabled: boolean 
   );
 }
 
-// Office keeps its existing navigation until it joins the app registry.
+// Office keeps its existing navigation until its workspace switch ships.
 export function isKanbanOff(
   workspace: WorkspaceAppContext | undefined,
   officeEnabled: boolean,

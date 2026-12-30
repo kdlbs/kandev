@@ -21,6 +21,20 @@ system_design:
 
 Office obeys the workspace switch within the existing runtime limit. Its binding and data survive.
 
+## Declaration slice
+
+Register the Office label, icon, Home route and Settings index metadata in
+the existing app declaration. The install flag and Office workflow binding
+determine eligibility together. The existing Office routes and service
+ownership continue to drive runtime behavior. The published Settings
+catalogue and workspace Apps controls contain Kanban only. Task 05 remains
+open for the later switch and its acceptance scenarios.
+
+The declaration slice replays Home, sidebar, phone menu, command, Office
+route bootstrap, workspace data-loading and Settings search tests on both
+sides of the registration change. The declaration table covers ordinary
+workspaces, Office-bound workspaces, and the install flag when disabled.
+
 ## In scope
 
 - Declare Office with the existing runtime ceiling and binding. Replace the legacy mode branch in navigation with resolved app ownership. Keep domain type checks for workflow identity, deletion and service calls.
