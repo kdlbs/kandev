@@ -2955,7 +2955,6 @@
   "recoveryDetailsCopyFailed": "无法复制详情。请选择文本进行复制。",
   "recoveryMoreOptions": "更多选项",
   "recoveryOptions": "恢复选项",
-  "viewRecovery": "查看恢复选项",
   "openTaskSwitcherFor": "打开任务切换器：{{title}}",
   "openTaskContextFor": "打开任务上下文：{{title}}",
   "bulkColorPartialError": "已保存 {{total}} 个任务中 {{saved}} 个任务的颜色。请重试其余任务。",

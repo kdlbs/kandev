@@ -271,5 +271,8 @@
   "thoughtFor": "思考用时 {{duration}}",
   "recoveryStoppedTitle": "智能体已停止",
   "recoveryRouteWaitingTitle": "正在等待可用的智能体",
-  "recoveryRouteNeedsDecisionTitle": "智能体无法继续"
+  "recoveryRouteNeedsDecisionTitle": "智能体无法继续",
+  "recoveryPanelFiles": "会话恢复后将显示文件。",
+  "recoveryPanelChanges": "会话恢复后将显示更改。",
+  "recoveryPanelTerminal": "会话恢复后将显示终端。"
 }

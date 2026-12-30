@@ -3059,7 +3059,6 @@
   "recoveryDetailsCopyFailed": "Impossible de copier les détails. Sélectionnez le texte pour le copier.",
   "recoveryMoreOptions": "Plus d'options",
   "recoveryOptions": "Options de récupération",
-  "viewRecovery": "Voir la récupération",
   "openTaskSwitcherFor": "Ouvrir le sélecteur de tâches : {{title}}",
   "openTaskContextFor": "Ouvrir le contexte de la tâche : {{title}}",
   "bulkColorPartialError": "Couleurs enregistrées pour {{saved}} tâches sur {{total}}. Réessayez pour les autres.",

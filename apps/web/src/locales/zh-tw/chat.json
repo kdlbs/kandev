@@ -271,5 +271,8 @@
   "thoughtFor": "思考用時 {{duration}}",
   "recoveryStoppedTitle": "代理程式已停止",
   "recoveryRouteWaitingTitle": "正在等待可用的代理程式",
-  "recoveryRouteNeedsDecisionTitle": "代理程式無法繼續"
+  "recoveryRouteNeedsDecisionTitle": "代理程式無法繼續",
+  "recoveryPanelFiles": "工作階段恢復後將顯示檔案。",
+  "recoveryPanelChanges": "工作階段恢復後將顯示更改。",
+  "recoveryPanelTerminal": "工作階段恢復後將顯示終端。"
 }

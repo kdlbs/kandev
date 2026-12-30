@@ -4,7 +4,11 @@ import { waitForSessionDone } from "./session";
 import { SessionPage } from "../pages/session-page";
 import type { Page } from "@playwright/test";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
-import { checkRecoveryNoticeAction, openRecoveryTechnicalDetails } from "./recovery-notice";
+import {
+  checkRecoveryNoticeAction,
+  openRecoveryTechnicalDetails,
+  recoveryNoticeAction,
+} from "./recovery-notice";
 
 export function automaticRecoveryOwnerScenario() {
   test("automatic recovery has one owner without bootstrap metadata", async ({
@@ -42,7 +46,9 @@ export function automaticRecoveryOwnerScenario() {
     });
     const attempts = await failAutomaticRecovery(testPage, task.id, sessionId);
     await testPage.goto(`/t/${task.id}`);
-    await expect.poll(() => ({ ...attempts })).toMatchObject({ status: 1, resume: 1, restore: 1 });
+    await expect
+      .poll(() => ({ ...attempts }), { timeout: 15_000 })
+      .toMatchObject({ status: 1, resume: 1, restore: 1 });
     const card = testPage.getByTestId("session-recovery-card");
     await expect(card).toHaveCount(1);
     await expect(card).toBeVisible();
@@ -59,7 +65,7 @@ export function automaticRecoveryOwnerScenario() {
     await expect(
       testPage.getByText("Earlier recovery history stays available", { exact: true }),
     ).toBeVisible();
-    await revealRecoveryFromFiles(testPage, testInfo.project.name === "mobile-chrome");
+    await verifyDependentPanels(testPage, testInfo.project.name === "mobile-chrome");
     await assertNoDocumentHorizontalOverflow(testPage, "automatic recovery owner");
     if (testInfo.project.name === "mobile-chrome") {
       const box = await card.getByTestId("recovery-resume-button").boundingBox();
@@ -84,23 +90,126 @@ export function automaticRecoveryOwnerScenario() {
     await expect(card.getByTestId("session-recovery-error")).toBeVisible();
     await expect(resume).toBeEnabled();
     await expect(card).toHaveCount(1);
+    await restoreWorkspaceFromNotice(
+      testPage,
+      card,
+      attempts,
+      sessionId,
+      testInfo.project.name === "mobile-chrome",
+    );
   });
 }
 
-async function revealRecoveryFromFiles(page: Page, mobile: boolean) {
-  if (mobile) await switchMobileTaskView(page, "Files");
-  else await new SessionPage(page).clickTab("Files");
-  const link = page
-    .getByTestId("files-panel")
-    .getByRole("link", { name: "View recovery", exact: true });
-  await expect(link).toHaveCount(1);
-  if (mobile) await link.tap();
-  else await link.click();
-  await expect(page.getByTestId("session-recovery-card")).toBeFocused();
+async function restoreWorkspaceFromNotice(
+  page: Page,
+  card: ReturnType<Page["getByTestId"]>,
+  attempts: Awaited<ReturnType<typeof failAutomaticRecovery>>,
+  sessionId: string,
+  mobile: boolean,
+) {
+  attempts.allowRestore();
+  const restore = await recoveryNoticeAction(page, card, "recovery-restore-workspace-button");
+  if (mobile) await restore.tap();
+  else await restore.click();
+  await expect
+    .poll(
+      () =>
+        page.evaluate((id) => {
+          const state = window.__KANDEV_E2E_STORE__!.getState();
+          const environment = state.environmentIdBySessionId[id];
+          return state.workspaceRestoration.byEnvironmentId[environment]?.status ?? null;
+        }, sessionId),
+      { timeout: 30_000, message: "the restored workspace becomes available" },
+    )
+    .toBe("ready");
+  await expectAvailablePanels(page, mobile);
+}
+
+async function verifyDependentPanels(page: Page, mobile: boolean) {
+  await expectDependentSentence(
+    page,
+    mobile,
+    "Files",
+    "files-panel",
+    "Files appear when the session resumes.",
+  );
+  await expectDependentSentence(
+    page,
+    mobile,
+    "Changes",
+    "changes-panel",
+    "Changes appear when the session resumes.",
+  );
+  await expectDependentSentence(
+    page,
+    mobile,
+    "Terminal",
+    "terminal-panel",
+    "Terminal appears when the session resumes.",
+  );
+  if (mobile) await switchMobileTaskView(page, "Chat");
+  else await new SessionPage(page).clickSessionChatTab();
+  await expect(page.getByTestId("session-recovery-card")).toBeVisible();
+}
+
+async function expectAvailablePanels(page: Page, mobile: boolean) {
+  await openPanel(page, mobile, "Files");
+  const files = page.locator('[data-testid="files-panel"]:visible');
+  await expect(files.getByTestId("workspace-unavailable")).toHaveCount(0);
+  await expect(files.getByTestId("file-tree-node").first()).toBeVisible({ timeout: 30_000 });
+  await openPanel(page, mobile, "Changes");
+  const changes = page.locator(
+    `[data-testid="${mobile ? "mobile-changes-panel" : "changes-panel"}"]:visible`,
+  );
+  await expect(changes.getByTestId("workspace-unavailable")).toHaveCount(0);
+  await expect(changes.getByText("Your changed files will appear here")).toBeVisible();
+  await openPanel(page, mobile, "Terminal");
+  const terminal = page.locator('[data-testid="terminal-panel"]:visible');
+  await expect(terminal.getByTestId("workspace-unavailable")).toHaveCount(0);
+  await expect(terminal.locator(".xterm")).toBeVisible({ timeout: 30_000 });
+  if (mobile) await switchMobileTaskView(page, "Chat");
+  else await new SessionPage(page).clickSessionChatTab();
+  await expect(page.getByTestId("session-recovery-card")).toBeVisible();
+}
+
+async function openPanel(page: Page, mobile: boolean, view: string) {
+  if (mobile) await switchMobileTaskView(page, view);
+  else await new SessionPage(page).clickTab(view);
+}
+
+async function expectDependentSentence(
+  page: Page,
+  mobile: boolean,
+  view: string,
+  panelTestId: string,
+  sentence: string,
+) {
+  await openPanel(page, mobile, view);
+  const resolvedTestId =
+    mobile && panelTestId === "changes-panel" ? "mobile-changes-panel" : panelTestId;
+  const panel = page.locator(`[data-testid="${resolvedTestId}"]:visible`);
+  await expect(panel).toBeVisible();
+  const notice = panel.getByTestId("workspace-unavailable");
+  await expect(notice).toHaveText(sentence);
+  await expect(notice.getByRole("link")).toHaveCount(0);
+  await expect(notice.getByRole("button")).toHaveCount(0);
+  await expect(notice.getByText("Technical details")).toHaveCount(0);
+  await expect(notice.locator("svg")).toHaveCount(0);
 }
 
 export async function failAutomaticRecovery(page: Page, taskId: string, sessionId: string) {
-  const attempts = { resume: 0, restore: 0, status: 0, manual: 0, finishManual: () => {} };
+  const attempts = {
+    resume: 0,
+    restore: 0,
+    status: 0,
+    manual: 0,
+    allowRestore: () => {},
+    finishManual: () => {},
+  };
+  let restoreAllowed = false;
+  attempts.allowRestore = () => {
+    restoreAllowed = true;
+  };
   await page.routeWebSocket(/\/ws$/, (socket) => {
     const server = socket.connectToServer();
     socket.onMessage((message) => {
@@ -139,6 +248,10 @@ export async function failAutomaticRecovery(page: Page, taskId: string, sessionI
           const restore = frame.payload.intent === "restore_workspace";
           if (restore) attempts.restore++;
           else attempts.resume++;
+          if (restore && restoreAllowed) {
+            server.send(part);
+            continue;
+          }
           payload = {
             success: false,
             task_id: taskId,

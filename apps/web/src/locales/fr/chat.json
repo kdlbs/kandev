@@ -285,5 +285,8 @@
   "thoughtFor": "Réflexion de {{duration}}",
   "recoveryStoppedTitle": "L'agent s'est arrêté",
   "recoveryRouteWaitingTitle": "En attente d'un agent disponible",
-  "recoveryRouteNeedsDecisionTitle": "L'agent n'a pas pu continuer"
+  "recoveryRouteNeedsDecisionTitle": "L'agent n'a pas pu continuer",
+  "recoveryPanelFiles": "Les fichiers apparaissent lorsque la session reprend.",
+  "recoveryPanelChanges": "Les modifications apparaissent lorsque la session reprend.",
+  "recoveryPanelTerminal": "Le terminal apparaît lorsque la session reprend."
 }

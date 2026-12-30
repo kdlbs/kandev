@@ -2971,7 +2971,6 @@
   "recoveryDetailsCopyFailed": "Could not copy details. Select the text to copy it.",
   "recoveryMoreOptions": "More options",
   "recoveryOptions": "Recovery options",
-  "viewRecovery": "View recovery",
   "openTaskSwitcherFor": "Open task switcher: {{title}}",
   "openTaskContextFor": "Open task context: {{title}}",
   "bulkColorPartialError": "Colors saved for {{saved}} of {{total}} tasks. Try again for the rest.",

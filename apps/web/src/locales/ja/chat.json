@@ -271,5 +271,8 @@
   "thoughtFor": "思考時間 {{duration}}",
   "recoveryStoppedTitle": "エージェントが停止しました",
   "recoveryRouteWaitingTitle": "利用可能なエージェントを待機中",
-  "recoveryRouteNeedsDecisionTitle": "エージェントは続行できませんでした"
+  "recoveryRouteNeedsDecisionTitle": "エージェントは続行できませんでした",
+  "recoveryPanelFiles": "セッションが再開するとファイルが表示されます。",
+  "recoveryPanelChanges": "セッションが再開すると変更が表示されます。",
+  "recoveryPanelTerminal": "セッションが再開するとターミナルが表示されます。"
 }

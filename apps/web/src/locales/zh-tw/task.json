@@ -2955,7 +2955,6 @@
   "recoveryDetailsCopyFailed": "無法複製詳情。請選擇文字進行復制。",
   "recoveryMoreOptions": "更多選項",
   "recoveryOptions": "恢復選項",
-  "viewRecovery": "檢視恢復選項",
   "openTaskSwitcherFor": "開啟任務切換器：{{title}}",
   "openTaskContextFor": "開啟任務脈絡：{{title}}",
   "bulkColorPartialError": "已儲存 {{total}} 個任務中 {{saved}} 個任務的顏色。請重試其餘任務。",

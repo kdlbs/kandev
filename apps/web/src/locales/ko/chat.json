@@ -271,5 +271,8 @@
   "thoughtFor": "{{duration}} 동안 생각함",
   "recoveryStoppedTitle": "에이전트가 중지되었습니다",
   "recoveryRouteWaitingTitle": "사용 가능한 에이전트를 기다리는 중",
-  "recoveryRouteNeedsDecisionTitle": "에이전트가 계속할 수 없었습니다"
+  "recoveryRouteNeedsDecisionTitle": "에이전트가 계속할 수 없었습니다",
+  "recoveryPanelFiles": "세션이 재개되면 파일이 표시됩니다.",
+  "recoveryPanelChanges": "세션이 재개되면 변경 사항이 표시됩니다.",
+  "recoveryPanelTerminal": "세션이 재개되면 터미널이 표시됩니다."
 }

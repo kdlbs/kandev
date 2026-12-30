@@ -271,5 +271,8 @@
   "thoughtFor": "Thought for {{duration}}",
   "recoveryStoppedTitle": "The agent stopped",
   "recoveryRouteWaitingTitle": "Waiting for an available agent",
-  "recoveryRouteNeedsDecisionTitle": "The agent couldn't continue"
+  "recoveryRouteNeedsDecisionTitle": "The agent couldn't continue",
+  "recoveryPanelFiles": "Files appear when the session resumes.",
+  "recoveryPanelChanges": "Changes appear when the session resumes.",
+  "recoveryPanelTerminal": "Terminal appears when the session resumes."
 }

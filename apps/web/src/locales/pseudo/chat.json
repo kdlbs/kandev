@@ -271,5 +271,8 @@
   "thoughtFor": "Ţĥōũĝĥţ ƒōŕ {{duration}}",
   "recoveryStoppedTitle": "Ţĥē àĝēńţ śţōƥƥēď",
   "recoveryRouteWaitingTitle": "Ŵàĩţĩńĝ ƒōŕ àń àvàĩĺàƀĺē àĝēńţ",
-  "recoveryRouteNeedsDecisionTitle": "Ţĥē àĝēńţ ćōũĺďń'ţ ćōńţĩńũē"
+  "recoveryRouteNeedsDecisionTitle": "Ţĥē àĝēńţ ćōũĺďń'ţ ćōńţĩńũē",
+  "recoveryPanelFiles": "Ƒĩĺēś àƥƥēàŕ ŵĥēń ţĥē śēśśĩōń ŕēśũḿēś.",
+  "recoveryPanelChanges": "Ćĥàńĝēś àƥƥēàŕ ŵĥēń ţĥē śēśśĩōń ŕēśũḿēś.",
+  "recoveryPanelTerminal": "Ţēŕḿĩńàĺ àƥƥēàŕś ŵĥēń ţĥē śēśśĩōń ŕēśũḿēś."
 }
