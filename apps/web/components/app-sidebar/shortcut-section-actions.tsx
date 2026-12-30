@@ -1,6 +1,10 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
+import { useAppStore } from "@/components/state-provider";
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
+import { useQuickChatActivity } from "@/components/quick-chat/use-quick-chat-activity";
+import { QuickChatActivityIndicator } from "@/components/quick-chat/quick-chat-activity-indicator";
 import { useTranslation } from "react-i18next";
 import { IconDots } from "@tabler/icons-react";
 import Link from "@/components/routing/app-link";
@@ -37,6 +41,27 @@ function activityDescriptionId(shortcut: ProjectedShortcut, suffix: string): str
   return `sidebar-shortcut-activity-${encodeURIComponent(shortcut.id)}-${suffix}`;
 }
 
+function isQuickChat(shortcut: ProjectedShortcut) {
+  return (
+    shortcut.available &&
+    shortcut.target.kind === "host_action" &&
+    shortcut.target.id === "quick_chat"
+  );
+}
+
+function PinnedChatActivity({ className }: { className?: string }) {
+  const workspaceId = useAppStore((state) => state.workspaces.activeId);
+  const { activity, label } = useQuickChatActivity(workspaceId);
+  const kanbanOff = useKanbanOff();
+  if (!kanbanOff || !activity) return null;
+  return (
+    <>
+      <QuickChatActivityIndicator activity={activity} className={className} />
+      <span className="sr-only">{label}</span>
+    </>
+  );
+}
+
 function ShortcutIcon({
   shortcut,
   activity,
@@ -49,6 +74,7 @@ function ShortcutIcon({
     <span className="relative flex shrink-0">
       <Icon className="h-4 w-4" aria-hidden="true" />
       {activity && <ShortcutActivityIndicator activity={activity} />}
+      {isQuickChat(shortcut) && <PinnedChatActivity />}
     </span>
   );
 }
@@ -252,6 +278,11 @@ export function ShortcutOverflowMenu({
               {aggregateActivity && <ShortcutActivityIndicator activity={aggregateActivity} />}
             </span>
           )}
+          {shortcuts.some(isQuickChat) && (
+            <PinnedChatActivity
+              className={aggregateActivity ? "left-1 top-1 right-auto" : "right-1 top-1"}
+            />
+          )}
         </Button>
       </DropdownMenuTrigger>
       {aggregateActivity && (
@@ -287,10 +318,7 @@ export function ShortcutOverflowMenu({
               disabled={!shortcut.available}
               onSelect={() => onActivate?.(shortcut)}
             >
-              <span className="relative flex shrink-0">
-                <Icon className="h-4 w-4" />
-                {shortcutActivity && <ShortcutActivityIndicator activity={shortcutActivity} />}
-              </span>
+              <ShortcutIcon shortcut={shortcut} activity={shortcutActivity} />
               <span className="min-w-0 flex-1 truncate">{shortcut.label}</span>
               {shortcutActivity && (
                 <span className="sr-only">{shortcutActivityLabel(shortcutActivity, t)}</span>

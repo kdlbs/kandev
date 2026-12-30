@@ -1,9 +1,18 @@
+import { sendQuickChatMessage } from "../chat/quick-chat-helpers";
+import { waitForAgentSessionInput } from "../chat/agent-message-comments-helpers";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { uninstallFixturePlugin } from "../../helpers/plugin-fixture";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 import { installAndGrantTaskWrite } from "../plugins/managed-task-command-helpers";
-import { capture, save, setKanban, settingsPath, SWITCH } from "./workspace-apps-kanban-helpers";
+import {
+  homePath,
+  capture,
+  save,
+  setKanban,
+  settingsPath,
+  SWITCH,
+} from "./workspace-apps-kanban-helpers";
 import { workspaceAppsKanbanJourneys } from "./workspace-apps-kanban-journeys";
 
 workspaceAppsKanbanJourneys(false);
@@ -82,3 +91,55 @@ test("keeps a plugin draft and customized workspace actions through edits in a s
     await apiClient.deleteWorkspace(id, name);
   }
 });
+
+for (const theme of ["light", "dark"]) {
+  test(`pinned Quick Chat shows activity without Kanban in ${theme}`, async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, info) => {
+    const id = seedData.workspaceId;
+    const { settings } = await apiClient.getUserSettings();
+    await apiClient.saveUserSettings({
+      sidebar_layout_state: {
+        workspace_id: id,
+        expected_revision: settings.sidebar_layouts_by_workspace?.[id]?.revision ?? 0,
+        layout: {
+          version: 1,
+          revision: 0,
+          nodes: [
+            { id: "new-task", kind: "builtin", visible: true, destination_id: "new_task" },
+            { id: "home", kind: "builtin", visible: true, destination_id: "home" },
+            {
+              id: "pinned",
+              kind: "shortcuts",
+              visible: true,
+              name: "Pinned",
+              shortcuts: [{ id: "chat", target: { kind: "host_action", id: "quick_chat" } }],
+            },
+          ],
+        },
+      },
+    });
+    const chat = await apiClient.startQuickChat(id, seedData.agentProfileId, "Pinned chat");
+    await waitForAgentSessionInput(apiClient, chat.task_id, chat.session_id);
+    await setKanban(testPage, id, false);
+    await testPage.addInitScript((value) => localStorage.setItem("theme", value), theme);
+    await testPage.goto(homePath(id));
+    await expect(testPage.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
+    const sidebar = testPage.getByTestId("app-sidebar");
+    const pin = sidebar.getByTestId("sidebar-shortcut-chat");
+    await pin.click();
+    const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
+    await sendQuickChatMessage(dialog, testPage, "/slow 8s");
+    await expect(dialog.getByTestId("quick-chat-tab").getByRole("status")).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    const dot = sidebar.getByTestId("quick-chat-activity-indicator");
+    await expect(dot).toHaveAttribute("data-state", "running");
+    await capture(testPage, info, `pinned-${theme}.png`);
+    await sidebar.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    await expect(sidebar.getByTestId("sidebar-shortcut-rail-pinned")).toBeVisible();
+    await expect(dot).toHaveAttribute("data-state", "finished", { timeout: 20000 });
+    await capture(testPage, info, `rail-${theme}.png`);
+  });
+}
