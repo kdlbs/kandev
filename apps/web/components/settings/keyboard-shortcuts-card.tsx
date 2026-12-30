@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanSettingsVisible } from "@/hooks/use-workspace-apps";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { IconAlertTriangle, IconRotate, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -341,8 +342,9 @@ export function KeyboardShortcutsCard({
   const integrations = integrationEntries ?? buildIntegrationShortcutEntries([], [], t);
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const matches = (label: string) => label.toLocaleLowerCase().includes(normalizedQuery);
-  const visibleIds = CONFIGURABLE_SHORTCUT_IDS.filter((id) =>
-    matches(t(CONFIGURABLE_SHORTCUTS[id].labelKey)),
+  const showKanban = useKanbanSettingsVisible();
+  const visibleIds = CONFIGURABLE_SHORTCUT_IDS.filter(
+    (id) => (showKanban || id !== "NEW_TASK") && matches(t(CONFIGURABLE_SHORTCUTS[id].labelKey)),
   );
   const visibleIntegrations = integrations.filter((entry) => matches(entry.label));
   const shortcuts = resolveAllShortcuts(overrides);

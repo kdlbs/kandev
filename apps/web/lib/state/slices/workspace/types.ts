@@ -1,5 +1,6 @@
 import type {
   Repository,
+  WorkspaceAppPreferences,
   Branch,
   RepositoryBranchPolicy,
   RepositoryScript,
@@ -13,6 +14,7 @@ import type {
 export type WorkspaceState = {
   items: Array<{
     id: string;
+    app_preferences?: WorkspaceAppPreferences | null;
     name: string;
     description?: string | null;
     owner_id: string;

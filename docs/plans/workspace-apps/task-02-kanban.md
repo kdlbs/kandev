@@ -2,7 +2,7 @@
 id: "02-kanban"
 specification_version: 1
 title: "Kanban switch"
-status: pending
+status: in_progress
 wave: 2
 depends_on: ["01-resolver"]
 finishes_after: []

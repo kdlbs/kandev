@@ -15,6 +15,7 @@ export function SettingsCloseButton() {
   const workspace = useAppStore((s) =>
     s.workspaces.items.find((item) => item.id === s.workspaces.activeId),
   );
+  const officeEnabled = useAppStore((s) => s.features?.office ?? false);
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
 
   return (
@@ -24,7 +25,9 @@ export function SettingsCloseButton() {
       className="size-11 shrink-0 cursor-pointer md:hidden"
       aria-label={t("sidebar:closeSettings")}
       data-testid="settings-close-button"
-      onClick={() => router.push(workspaceHomeHref(workspace, startupPage, returnHref))}
+      onClick={() =>
+        router.push(workspaceHomeHref(workspace, startupPage, returnHref, officeEnabled))
+      }
     >
       <IconX className="size-4" />
     </Button>

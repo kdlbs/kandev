@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useFeature } from "@/hooks/domains/features/use-feature";
@@ -25,6 +26,7 @@ export function useHasSavedSidebarLayout(): boolean {
 export function useSidebarLayoutNavigation({ active = true }: { active?: boolean } = {}) {
   const { t } = useTranslation();
   const inOffice = useOfficeModeState() === "office";
+  const kanbanOff = useKanbanOff();
   const needsYouInbox = useFeature("needsYouInbox");
   const canvasesEnabled = useFeature("canvases");
   const coordinatorEnabled = useFeature("coordinator");
@@ -71,9 +73,24 @@ export function useSidebarLayoutNavigation({ active = true }: { active?: boolean
   const projection = useMemo(
     () => ({
       ...rawProjection,
-      nodes: rawProjection.nodes.filter((node) => node.available !== false),
+      nodes: rawProjection.nodes
+        .filter((node) => node.available !== false)
+        .filter((node) => !kanbanOff || node.destinationId !== "new_task")
+        .map((node) =>
+          kanbanOff
+            ? {
+                ...node,
+                shortcuts: node.shortcuts.filter(
+                  ({ target }) =>
+                    !(target.kind === "host_action" && target.id === "new_task") &&
+                    !(target.kind === "destination" && ["tasks", "threads"].includes(target.id)),
+                ),
+              }
+            : node,
+        )
+        .filter((node) => !kanbanOff || node.kind !== "shortcuts" || node.shortcuts.length > 0),
     }),
-    [rawProjection],
+    [kanbanOff, rawProjection],
   );
   const automationIds = useMemo(() => {
     const ids = new Set<string>();

@@ -1,4 +1,5 @@
 "use client";
+import { useKanbanSettingsVisible } from "@/hooks/use-workspace-apps";
 import { ThemeSettingsCard } from "./theme-settings-card";
 import { ImagePreviewDefaultsSettings } from "./image-preview-defaults-settings";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -111,6 +112,8 @@ function StartupPageSettingsSection({
   onChange: (startupPage: UserSettingsState["startupPage"]) => void;
 }) {
   const { t } = useTranslation();
+  const visible = useKanbanSettingsVisible();
+  if (!visible) return null;
   return (
     <>
       <Separator />

@@ -18,7 +18,7 @@ import type {
 import type { CaptureRequest } from "@/lib/logger/capture";
 import type { AgentUpdateJob } from "@/lib/api/domains/agent-update-api";
 import type { WorkflowPayload } from "./workflow-payload";
-import type { WorkflowCompletionConditions } from "./http";
+import type { WorkspaceAppPreferences, WorkflowCompletionConditions } from "./http";
 
 export type { WorkflowPayload } from "./workflow-payload";
 
@@ -277,6 +277,7 @@ export type RuntimeUpdateSummaryMember = {
 };
 
 export type WorkspacePayload = {
+  app_preferences?: WorkspaceAppPreferences | null;
   id: string;
   name: string;
   description?: string;

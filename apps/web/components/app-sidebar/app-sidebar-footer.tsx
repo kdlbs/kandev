@@ -323,6 +323,7 @@ function useSettingsGearToggle(
   const router = useRouter();
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
   const returnHref = useSettingsReturnHref();
+  const officeEnabled = useAppStore((s) => s.features?.office ?? false);
 
   return () => {
     const onSettingsRoute = isSettingsRoute(pathname);
@@ -331,7 +332,7 @@ function useSettingsGearToggle(
       return;
     }
     if (settingsMode && onSettingsRoute) {
-      router.push(workspaceHomeHref(activeWorkspace, startupPage, returnHref), {
+      router.push(workspaceHomeHref(activeWorkspace, startupPage, returnHref, officeEnabled), {
         onNavigated: onToggleSettingsMode,
       });
       return;

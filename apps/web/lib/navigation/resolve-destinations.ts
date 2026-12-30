@@ -6,6 +6,7 @@
  * the resolution rules rather than on the data, and so the rules can be tested
  * against fixture destinations.
  */
+import { WORKSPACE_APPS } from "./workspace-apps";
 import { APP_DESTINATIONS } from "./core-destinations";
 import { pluginDestinations } from "./plugin-destinations";
 import type { PluginNavRegistration } from "@/lib/plugins/registry";
@@ -56,6 +57,10 @@ export function resolveDestinations({
   const all = [...APP_DESTINATIONS, ...pluginDestinations(pluginItems)];
   return all
     .filter((destination) => destination.surfaces.includes(surface))
+    .filter((destination) => {
+      const owned: readonly string[] = WORKSPACE_APPS[0].destinationIds;
+      return !ctx.kanbanOff || !owned.includes(destination.id);
+    })
     .filter((destination) => !sections || sections.includes(destination.section))
     .filter((destination) => isOfferedOnSurface(destination, surface, availability))
     .map((destination) => toResolved(destination, surface, ctx, translate));

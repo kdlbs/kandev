@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -161,6 +162,7 @@ export function AppNavSections({
   const { t } = useTranslation();
   const omit = new Set(omitSections);
   const hasSavedSidebarLayout = useHasSavedSidebarLayout();
+  const kanbanOff = useKanbanOff();
   return (
     <>
       {hasSavedSidebarLayout ? (
@@ -181,7 +183,7 @@ export function AppNavSections({
           />
         )
       )}
-      {controls.openTaskViews && (
+      {!kanbanOff && controls.openTaskViews && (
         <Button
           variant="outline"
           className="h-11 w-full cursor-pointer justify-start gap-3 px-3 text-sm"
@@ -231,6 +233,7 @@ function PrimaryNavSection({
   quickActions?: ReactNode;
 }) {
   const inOffice = useInOffice();
+  const kanbanOff = useKanbanOff();
   const all = useStaticDestinations("mobileMenu", "primary");
   const destinations = all.filter((destination) => !omitDestinations.includes(destination.id));
   if (destinations.length === 0) return null;
@@ -239,7 +242,7 @@ function PrimaryNavSection({
       className={cn("flex flex-col", phoneNavigation ? "gap-2" : "gap-3")}
       data-testid="app-nav-primary"
     >
-      {phoneNavigation && !inOffice && !omitDestinations.includes("new_task") && (
+      {phoneNavigation && !inOffice && !kanbanOff && !omitDestinations.includes("new_task") && (
         <MobileNewTaskRow onNavigate={onNavigate} />
       )}
       <DestinationRows

@@ -328,9 +328,14 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	if hasSettings {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
 	}
+	route := webapp.ClassifyRoute(req.URL.Path).Route
+	explicitWorkspaceID := queryValue(req, "workspaceId")
+	if explicitWorkspaceID == "" && route == webapp.RouteThreads {
+		explicitWorkspaceID = queryValue(req, "workspace")
+	}
 	activeWorkspaceID := firstValidID(
 		workspaceIDs,
-		queryValue(req, "workspaceId"),
+		explicitWorkspaceID,
 		readActiveWorkspaceCookie(req),
 		settingsWorkspaceID,
 		firstWorkspaceID(workspaces),
@@ -375,7 +380,7 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 	b.addRepositoriesState(ctx, state, activeWorkspaceID)
 	b.addRepositorySetsState(ctx, state, activeWorkspaceID)
 	b.addRepositoryBranchPoliciesState(ctx, state, activeWorkspaceID)
-	if webapp.ClassifyRoute(req.URL.Path).Route != webapp.RouteHome ||
+	if route != webapp.RouteHome ||
 		workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office) {
 		return
 	}

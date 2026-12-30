@@ -38,6 +38,7 @@ export function AppSidebarHeader({
   const toggleLabel = t(hoverRevealed ? "sidebar:expandSidebar" : "sidebar:collapseSidebar");
   const ToggleIcon = hoverRevealed ? IconLayoutSidebarLeftExpand : IconLayoutSidebarLeftCollapse;
   const workspaces = useAppStore((s) => s.workspaces);
+  const officeEnabled = useAppStore((s) => s.features?.office ?? false);
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
   // The global WORKSPACE_PICKER shortcut opens this instance (and only this
   // one) through the store; the mobile sheet keeps its own local open state.
@@ -49,7 +50,9 @@ export function AppSidebarHeader({
     (workspace) => workspace.id === workspaces.activeId,
   );
   const homeDisabled = mode === "unknown";
-  const homeHref = homeDisabled ? "#" : workspaceHomeHref(activeWorkspace, startupPage);
+  const homeHref = homeDisabled
+    ? "#"
+    : workspaceHomeHref(activeWorkspace, startupPage, undefined, officeEnabled);
 
   if (collapsed) {
     // Minimal rail: brand home + expand. The workspace switcher lives only in

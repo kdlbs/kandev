@@ -1,5 +1,6 @@
 "use client";
 
+import { isKanbanOff } from "@/lib/navigation/workspace-apps";
 import { guardPendingSave } from "@/lib/settings/display-settings-payload";
 import {
   readJourneyRepositoryInventory,
@@ -160,12 +161,13 @@ export function useKanbanRouteBootstrap(route: KanbanRouteSelection, skip: boole
         store.getState().setActiveWorkspace(activeWorkspaceId);
       }
 
-      if (!activeWorkspaceId) return;
+      const workspace = workspaceItems.find((item) => item.id === activeWorkspaceId);
+      if (!activeWorkspaceId || isKanbanOff(workspace, store.getState().features.office)) return;
 
       // The mismatch redirect above takes over once an Office workspace is
       // hydrated as active, so the board data below would be fetched for a
       // view that never renders.
-      if (isOfficeWorkspace(workspaceItems.find((item) => item.id === activeWorkspaceId))) {
+      if (isOfficeWorkspace(workspace)) {
         return;
       }
 

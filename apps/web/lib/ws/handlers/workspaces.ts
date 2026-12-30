@@ -44,6 +44,7 @@ function updateWorkspaceItem(item: WorkspaceItem, payload: WorkspacePayload): Wo
     default_agent_profile_id: payload.default_agent_profile_id ?? null,
     ...workspacePlacementUpdate(item, payload),
     ...workspaceIdlePolicyUpdate(item, payload),
+    app_preferences: "app_preferences" in payload ? payload.app_preferences : item.app_preferences,
     updated_at: payload.updated_at ?? item.updated_at,
   };
 }
@@ -102,6 +103,7 @@ export function registerWorkspacesHandlers(store: StoreApi<AppState>): WsHandler
           default_config_agent_profile_id: payload.default_config_agent_profile_id ?? null,
           unit_id: payload.unit_id ?? "",
           acp_idle_suspension_enabled: payload.acp_idle_suspension_enabled ?? false,
+          app_preferences: payload.app_preferences,
           acp_idle_timeout_minutes: payload.acp_idle_timeout_minutes ?? 120,
           created_at: payload.created_at ?? new Date().toISOString(),
           updated_at: payload.updated_at ?? new Date().toISOString(),

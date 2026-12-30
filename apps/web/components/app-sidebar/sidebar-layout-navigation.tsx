@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useCallback, useMemo } from "react";
 import { SidebarCustomizeMenu } from "./sidebar-customize-menu";
 import { SidebarDraggableNavigation } from "./sidebar-draggable-navigation";
@@ -86,6 +87,7 @@ function builtinNode(
 
 export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNavigationProps) {
   const { isMobile } = useResponsiveBreakpoint();
+  const kanbanOff = useKanbanOff();
   const { workspaceId, catalog, projection, activity } = useSidebarLayoutNavigation({
     active: !isMobile,
   });
@@ -104,11 +106,11 @@ export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNa
   const activateShortcut = useCallback(
     (shortcut: ProjectedShortcut) => {
       if (shortcut.target.kind !== "host_action") return;
-      if (shortcut.target.id === "new_task") requestNewTaskCreation();
+      if (!kanbanOff && shortcut.target.id === "new_task") requestNewTaskCreation();
       if (shortcut.target.id === "quick_chat") openQuickChat();
       if (shortcut.target.id === "quick_terminal") void openQuickTerminal();
     },
-    [openQuickChat, openQuickTerminal],
+    [kanbanOff, openQuickChat, openQuickTerminal],
   );
 
   const plugins = integrationPluginDestinations(projection.nodes, catalog.catalog);
@@ -159,10 +161,14 @@ export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNa
       <SidebarCustomizeMenu nodes={projection.nodes} catalog={catalog.catalog}>
         <SidebarDraggableNavigation rows={items} catalog={catalog.catalog} disabled={collapsed} />
       </SidebarCustomizeMenu>
-      {collapsed && (
-        <AppSidebarFixedNav collapsed showOfficeInbox={false} showNeedsYouInbox={false} />
+      {(collapsed || kanbanOff) && (
+        <AppSidebarFixedNav
+          collapsed={collapsed}
+          showOfficeInbox={false}
+          showNeedsYouInbox={false}
+        />
       )}
-      {!hasVisibleNewTask && (
+      {!hasVisibleNewTask && !kanbanOff && (
         <div className="hidden" aria-hidden="true">
           <AppSidebarNewTaskItem collapsed={collapsed} />
         </div>

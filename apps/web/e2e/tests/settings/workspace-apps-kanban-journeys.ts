@@ -1,0 +1,296 @@
+import type { Page, TestInfo } from "@playwright/test";
+import { expect, test } from "../../fixtures/test-base";
+import { waitForHttp } from "../../helpers/causal-waits";
+import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
+import pseudoSettings from "../../../src/locales/pseudo/settings.json";
+
+const SWITCH = "workspace-kanban-switch";
+const HOME = "workspace-home";
+const SAVE = "settings-floating-save";
+const START_CHAT = "Start a chat";
+const MENU = "app-nav-trigger";
+
+const settingsPath = (id: string) => `/settings/workspaces/${id}`;
+const homePath = (id: string) => `/?workspaceId=${encodeURIComponent(id)}`;
+const workspaceApi = (id: string) => `/api/v1/workspaces/${id}`;
+
+async function readWorkspace(page: Page, id: string) {
+  const response = await page.request.get(workspaceApi(id));
+  expect(response.ok()).toBe(true);
+  return (await response.json()) as {
+    updated_at: string;
+    app_preferences?: { enabled?: { kanban?: boolean } };
+  };
+}
+
+async function setKanban(page: Page, id: string, enabled: boolean) {
+  const before = await readWorkspace(page, id);
+  const response = await page.request.patch(workspaceApi(id), {
+    data: {
+      expected_updated_at: before.updated_at,
+      app_preferences: { enabled: { kanban: enabled } },
+    },
+  });
+  expect(response.ok()).toBe(true);
+}
+
+async function save(page: Page, id: string, expectedStatus: number) {
+  const response = waitForHttp(page, "PATCH", new RegExp(`/api/v1/workspaces/${id}$`));
+  await page
+    .getByTestId(SAVE)
+    .getByRole("button", { name: /^(Save changes|Retry save)$/ })
+    .click();
+  expect((await response).status()).toBe(expectedStatus);
+}
+
+async function expectNoOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+}
+
+async function captureLayout(
+  page: Page,
+  info: TestInfo,
+  id: string,
+  {
+    size,
+    theme,
+    mobile,
+  }: {
+    size: { width: number; height: number };
+    theme: "light" | "dark";
+    mobile: boolean;
+  },
+) {
+  await page.setViewportSize(size);
+  await page.evaluate((value) => localStorage.setItem("theme", value), theme);
+  await page.goto(settingsPath(id));
+  await expect(page.getByTestId(SWITCH)).not.toBeChecked();
+  await page.getByTestId("workspace-apps-settings").scrollIntoViewIfNeeded();
+  const suffix = `${size.width}x${size.height}-${theme}`;
+  await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
+  await expectNoOverflow(page);
+  await page.screenshot({ path: info.outputPath(`settings-${suffix}.png`) });
+  await page.goto(homePath(id));
+  await expect(page.getByTestId(HOME)).toBeVisible();
+  await expectNoOverflow(page);
+  await page.screenshot({ path: info.outputPath(`home-${suffix}.png`) });
+  if (mobile) {
+    await page.getByTestId(MENU).tap();
+    const sheet = page.getByRole("dialog", { name: "Menu" });
+    await expect(sheet.getByRole("link", { name: "Home", exact: true })).toBeVisible();
+    await expect(sheet.getByRole("link", { name: /^(Tasks|Threads)$/ })).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath(`menu-${suffix}.png`) });
+  } else {
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+    const palette = page.getByRole("dialog");
+    await palette.getByRole("combobox").fill("Go to");
+    await expect(palette.getByText("Go to Home", { exact: true })).toBeVisible();
+    await expect(palette.getByText("Go to Archived Tasks", { exact: true })).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath(`palette-${suffix}.png`) });
+  }
+}
+
+export function workspaceAppsKanbanJourneys(mobile: boolean) {
+  test.afterEach(async ({ testPage, seedData }) => {
+    await setKanban(testPage, seedData.workspaceId, true);
+  });
+
+  // @covers AC-UI-WORKSPACE-APPS-001.1
+  test("save retains an Off draft through a conflict and supports recovery", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, info) => {
+    const id = seedData.workspaceId;
+    await testPage.goto(settingsPath(id));
+    const toggle = testPage.getByTestId(SWITCH);
+    await expect(toggle).toBeChecked();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    expect((await readWorkspace(testPage, id)).app_preferences?.enabled?.kanban).not.toBe(false);
+    await apiClient.updateWorkspace(id, { name: "Workspace changed elsewhere" });
+    await save(testPage, id, 409);
+    await expect(toggle).not.toBeChecked();
+    await expect(testPage.getByRole("button", { name: "Retry save" })).toBeVisible();
+    await testPage.screenshot({ path: info.outputPath("conflict.png") });
+    await save(testPage, id, 200);
+    expect((await readWorkspace(testPage, id)).app_preferences?.enabled?.kanban).toBe(false);
+    await testPage.reload();
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await save(testPage, id, 200);
+    expect((await readWorkspace(testPage, id)).app_preferences?.enabled?.kanban).toBe(true);
+  });
+
+  // @covers AC-UI-WORKSPACE-APPS-001.2
+  test("routes keep disabled listings scoped and omit board boot data", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const id = seedData.workspaceId;
+    await apiClient.saveUserSettings({ startup_page: "threads" });
+    await setKanban(testPage, id, false);
+    for (const path of [
+      homePath(id),
+      `/unknown-workspace-path?workspaceId=${id}`,
+      `/threads?workspace=${id}`,
+      `/tasks?workspace=${id}&archive=archived`,
+    ]) {
+      await testPage.goto(path);
+      await expect(testPage.getByTestId(HOME)).toBeVisible();
+      const expected = path.startsWith("/unknown") ? path : homePath(id);
+      await expect(testPage).toHaveURL((url) => url.pathname + url.search === expected);
+      const payload = await testPage.evaluate(() => {
+        const boot = (
+          window as unknown as {
+            __KANDEV_BOOT_PAYLOAD__: {
+              initialState: Record<string, unknown>;
+              routeData?: { tasksPage?: unknown };
+            };
+          }
+        ).__KANDEV_BOOT_PAYLOAD__;
+        return [boot.initialState.kanban, boot.initialState.kanbanMulti, boot.routeData?.tasksPage];
+      });
+      expect(payload.every((value) => value == null)).toBe(true);
+    }
+    await expect(testPage.getByRole("button", { name: START_CHAT })).toBeVisible();
+  });
+
+  // @covers AC-UI-WORKSPACE-APPS-001.2
+  test("routes resolve Off on client-only entry without mounting Tasks", async ({
+    testPage,
+    seedData,
+  }) => {
+    const id = seedData.workspaceId;
+    await setKanban(testPage, id, false);
+    await testPage.route(
+      (url) => url.pathname === "/tasks",
+      async (route) => {
+        const response = await route.fetch();
+        const html = await response.text();
+        const assignment = "window.__KANDEV_BOOT_PAYLOAD__=";
+        const start = html.indexOf(assignment);
+        expect(start).toBeGreaterThanOrEqual(0);
+        const jsonStart = start + assignment.length;
+        const end = html.indexOf(";</script>", jsonStart);
+        expect(end).toBeGreaterThan(jsonStart);
+        const payload = JSON.parse(html.slice(jsonStart, end));
+        delete payload.initialState.workspaces;
+        delete payload.initialState.workflows;
+        delete payload.routeData;
+        await route.fulfill({
+          response,
+          body: `${html.slice(0, jsonStart)}${serializeInlineScriptJSON(payload)}${html.slice(end)}`,
+        });
+      },
+    );
+    const listingReads: string[] = [];
+    testPage.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/v1/tasks") listingReads.push(request.url());
+    });
+    await testPage.goto(`/tasks?workspace=${id}`);
+    await expect(testPage.getByTestId(HOME)).toBeVisible();
+    expect(listingReads).toEqual([]);
+  });
+
+  // @covers AC-UI-WORKSPACE-APPS-001.3
+  test("detail keeps explicit task and session links available while Off", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const id = seedData.workspaceId;
+    const task = await apiClient.createTaskWithAgent(
+      id,
+      "Direct task while Off",
+      seedData.agentProfileId,
+      {
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        description: "/e2e:simple-message",
+      },
+    );
+    if (!task.session_id) throw new Error("Expected a task session");
+    await setKanban(testPage, id, false);
+    for (const base of ["/t", "/tasks"]) {
+      await testPage.goto(`${base}/${task.id}?sessionId=${task.session_id}`);
+      await expect(testPage.getByTestId("session-chat")).toBeVisible();
+    }
+    await testPage.goto(`/threads?workspace=${id}&taskId=${task.id}&sessionId=${task.session_id}`);
+    await expect(testPage).toHaveURL(
+      (url) =>
+        url.pathname === `/t/${task.id}` && url.searchParams.get("sessionId") === task.session_id,
+    );
+  });
+
+  // @covers AC-UI-WORKSPACE-APPS-001.3
+  test("history opens existing Quick Chats on interim Home after reload", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const id = seedData.workspaceId;
+    const first = await apiClient.startQuickChat(
+      id,
+      seedData.agentProfileId,
+      "First retained chat",
+    );
+    const second = await apiClient.startQuickChat(
+      id,
+      seedData.agentProfileId,
+      "Second retained chat",
+    );
+    await setKanban(testPage, id, false);
+    await testPage.goto(homePath(id));
+    await testPage.reload();
+    await testPage.getByRole("button", { name: START_CHAT }).click();
+    const dialog = testPage.getByRole("dialog", { name: "Quick Chat" });
+    await expect(
+      dialog.locator(`[data-tab-reference="conversation:${first.session_id}"]`),
+    ).toBeVisible();
+    await expect(
+      dialog.locator(`[data-tab-reference="conversation:${second.session_id}"]`),
+    ).toBeVisible();
+    await expect(dialog.getByTestId("quick-chat-tab")).toHaveCount(2);
+  });
+
+  test("layouts cover themes, responsive navigation and pseudo copy", async ({
+    testPage,
+    seedData,
+    backend,
+  }, info) => {
+    test.setTimeout(120_000);
+    const id = seedData.workspaceId;
+    await setKanban(testPage, id, false);
+    await testPage.goto(settingsPath(id));
+    const sizes = mobile
+      ? [{ width: 390, height: 844 }]
+      : [
+          { width: 1440, height: 900 },
+          { width: 1024, height: 768 },
+        ];
+    for (const size of sizes) {
+      for (const theme of ["light", "dark"] as const) {
+        await captureLayout(testPage, info, id, { size, theme, mobile });
+      }
+    }
+    await testPage
+      .context()
+      .addCookies([{ name: "kandev_locale", value: "pseudo", url: backend.frontendUrl }]);
+    await testPage.goto(settingsPath(id));
+    await expect(
+      testPage.getByText(pseudoSettings.workspaceAppsTitle, { exact: true }),
+    ).toBeVisible();
+    await expectNoOverflow(testPage);
+    await testPage.screenshot({ path: info.outputPath("settings-pseudo.png") });
+    await testPage.goto(homePath(id));
+    await expect(
+      testPage.getByRole("heading", { name: pseudoSettings.workspaceHomeHeading }),
+    ).toBeVisible();
+    await expectNoOverflow(testPage);
+    await testPage.screenshot({ path: info.outputPath("home-pseudo.png") });
+  });
+}

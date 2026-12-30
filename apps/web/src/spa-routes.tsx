@@ -1,3 +1,4 @@
+import { isKanbanOff } from "@/lib/navigation/workspace-apps";
 import { guardPendingSave } from "@/lib/settings/display-settings-payload";
 import {
   readJourneyRepositoryInventory,
@@ -78,6 +79,7 @@ import {
   isWorkspaceOverviewPath,
 } from "@/lib/navigation/integrated-control";
 import { resolveHomeRoute } from "@/lib/navigation/workspace-home";
+import { WorkspaceListingGate } from "./workspace-listing-gate";
 import { resolveTopLevelRoute } from "./spa-top-level-routes";
 const IntegratedControlPage = lazy(() =>
   import("@/components/integrated-control/integrated-control-page").then((mod) => ({
@@ -369,13 +371,23 @@ export function SpaRoutes({ routeData }: { routeData?: BootRouteData }) {
       </Suspense>
     );
   }
-  return <StandardSpaRoutes route={route} routeData={routeData && { ...routeData, tasksPage }} />;
+  const content = (
+    <StandardSpaRoutes route={route} routeData={routeData && { ...routeData, tasksPage }} />
+  );
+  if (route.kind === "kanban" || route.kind === "threads" || route.kind === "tasks") {
+    return <WorkspaceListingGate kind={route.kind}>{content}</WorkspaceListingGate>;
+  }
+  return content;
+}
+
+function tasksWorkspaceId(query: URLSearchParams) {
+  return query.get("workspaceId") ?? query.get("workspace");
 }
 
 function useTasksBootPage(route: SpaRoute, tasksPage: BootRouteData["tasksPage"]) {
   const bootPage = useRef(tasksPage);
   const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
-  const requestedWorkspaceId = useSearchParams().get("workspace");
+  const requestedWorkspaceId = tasksWorkspaceId(useSearchParams());
   if (
     route.kind !== "tasks" ||
     bootPage.current?.activeWorkspaceId !== activeWorkspaceId ||
@@ -505,7 +517,8 @@ function DataBackedRoute({
     skipBootstrap: Boolean(
       tasksPage || (route.kind !== "tasks" && routeContext && !statsWorkspace),
     ),
-    requestedWorkspaceId: route.kind === "tasks" ? searchParams.get("workspace") : statsWorkspace,
+    requestedWorkspaceId: route.kind === "tasks" ? tasksWorkspaceId(searchParams) : statsWorkspace,
+    listingRoute: route.kind === "tasks",
   });
   if (route.kind === "tasks") {
     return <TasksDataRoute bootstrapped={bootstrapped} tasksPage={tasksPage} />;
@@ -545,7 +558,7 @@ function TasksDataRoute({
   if (bootstrapped.workspaceStatus === "error" || bootstrapped.workspaceStatus === "not_found") {
     return <TasksWorkspaceError missing={bootstrapped.workspaceStatus === "not_found"} />;
   }
-  const requestedWorkspaceId = searchParams.get("workspace");
+  const requestedWorkspaceId = tasksWorkspaceId(searchParams);
   if (
     bootstrapped.workspaceStatus !== "ready" ||
     (requestedWorkspaceId !== null && requestedWorkspaceId !== bootstrapped.activeWorkspaceId)
@@ -686,9 +699,11 @@ function resolveEffectiveRouteData(
 function useRouteData({
   skipBootstrap = false,
   requestedWorkspaceId = null,
+  listingRoute = false,
 }: {
   skipBootstrap?: boolean;
   requestedWorkspaceId?: string | null;
+  listingRoute?: boolean;
 } = {}): RouteBootstrapState {
   const store = useAppStoreApi();
   const bootstrappedRef = useRef(false);
@@ -780,7 +795,11 @@ function useRouteData({
       if (workspaceId !== workspaceBeforeHydration) {
         store.getState().setActiveWorkspace(workspaceId);
       }
-      if (!workspaceId) {
+      const workspace = workspaceItems.find((item) => item.id === workspaceId);
+      if (
+        !workspaceId ||
+        (listingRoute && isKanbanOff(workspace, store.getState().features.office))
+      ) {
         setResolution({ ...nextResolution, status: "ready" });
         return;
       }
@@ -892,7 +911,7 @@ function useRouteData({
       }
       bootstrappedRef.current = false;
     };
-  }, [skipBootstrap, requestedWorkspaceId, store, workspaceContextRetryVersion]);
+  }, [listingRoute, skipBootstrap, requestedWorkspaceId, store, workspaceContextRetryVersion]);
 
   const currentResolution =
     resolution.requestedWorkspaceId === requestedWorkspaceId &&

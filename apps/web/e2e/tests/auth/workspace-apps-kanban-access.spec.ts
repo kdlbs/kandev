@@ -1,0 +1,125 @@
+import path from "node:path";
+import { devices, expect, type Browser, type BrowserContext } from "@playwright/test";
+import { backendFixture as test } from "../../fixtures/backend";
+import { acceptInvite, createInviteToken, login, setupAdmin } from "../../helpers/auth";
+
+const admin = {
+  email: "workspace-apps-owner@e2e.dev",
+  password: "adminpass123",
+  displayName: "Workspace owner",
+};
+const viewer = {
+  email: "workspace-apps-viewer@e2e.dev",
+  password: "viewerpass123",
+  displayName: "Workspace viewer",
+};
+
+async function addViewer(
+  browser: Browser,
+  owner: BrowserContext,
+  backend: { baseUrl: string; frontendUrl: string },
+  workspaceUrl: string,
+) {
+  const account = await browser.newContext({ baseURL: backend.frontendUrl });
+  try {
+    const token = await createInviteToken(owner, backend.baseUrl, { email: viewer.email });
+    await acceptInvite(account, backend.baseUrl, token, viewer);
+    await login(account, backend.baseUrl, viewer);
+    const directory = await owner.request.get(`${backend.baseUrl}/api/v1/users/directory`);
+    expect(directory.ok()).toBe(true);
+    const { users }: { users: Array<{ id: string; display_name: string }> } =
+      await directory.json();
+    const id = users.find(({ display_name }) => display_name === viewer.displayName)?.id;
+    expect(id).toBeTruthy();
+    const response = await owner.request.put(`${workspaceUrl}/members/${id}`, {
+      data: { role: "viewer" },
+    });
+    expect(response.ok()).toBe(true);
+    return await account.storageState();
+  } finally {
+    await account.close();
+  }
+}
+
+async function checkViewerPage(
+  context: BrowserContext,
+  workspaceId: string,
+  label: string,
+  report: (page: import("@playwright/test").Page, name: string) => Promise<void>,
+) {
+  const page = await context.newPage();
+  await page.goto(`/settings/workspaces/${workspaceId}`);
+  const control = page.getByTestId("workspace-kanban-switch");
+  await expect(control).toBeDisabled();
+  await expect(control).not.toBeChecked();
+  const apps = page.getByTestId("workspace-apps-settings");
+  await expect(
+    apps.getByText("Only people who can configure this workspace can change this."),
+  ).toBeVisible();
+  await apps.scrollIntoViewIfNeeded();
+  await report(page, label);
+  await page.reload();
+  await expect(control).not.toBeChecked();
+  await page.goto(`/?workspaceId=${workspaceId}`);
+  await expect(page.getByTestId("workspace-home")).toBeVisible();
+}
+
+// @covers AC-UI-WORKSPACE-APPS-001.1
+test("a viewer reads confirmed state on desktop and phone and cannot save apps", async ({
+  backend,
+  browser,
+}, info) => {
+  test.setTimeout(120_000);
+  await backend.restart({
+    KANDEV_FEATURES_AUTH: "true",
+    KANDEV_DATABASE_PATH: path.join(backend.tmpDir, "workspace-apps-auth.db"),
+  });
+  const owner = await browser.newContext({ baseURL: backend.frontendUrl });
+  try {
+    await setupAdmin(owner, backend.baseUrl, admin);
+    await login(owner, backend.baseUrl, admin);
+    const created = await owner.request.post(`${backend.baseUrl}/api/v1/workspaces`, {
+      data: { name: "Shared workspace apps" },
+    });
+    expect(created.ok()).toBe(true);
+    const { id, updated_at } = await created.json();
+    const endpoint = `${backend.baseUrl}/api/v1/workspaces/${id}`;
+    const storageState = await addViewer(browser, owner, backend, endpoint);
+    const saved = await owner.request.patch(endpoint, {
+      data: {
+        expected_updated_at: updated_at,
+        app_preferences: { enabled: { kanban: false } },
+      },
+    });
+    expect(saved.ok()).toBe(true);
+    const current = await saved.json();
+
+    for (const [label, settings] of [
+      ["desktop", { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }],
+      ["phone", { ...devices["Pixel 5"], viewport: { width: 390, height: 844 } }],
+    ] as const) {
+      const reader = await browser.newContext({
+        ...settings,
+        storageState,
+        baseURL: backend.frontendUrl,
+      });
+      try {
+        await checkViewerPage(reader, id, label, async (page, name) => {
+          await page.screenshot({ path: info.outputPath(`viewer-${name}.png`) });
+        });
+        const denied = await reader.request.patch(endpoint, {
+          data: {
+            expected_updated_at: current.updated_at,
+            app_preferences: { enabled: { kanban: true } },
+          },
+        });
+        expect(denied.status()).toBe(403);
+      } finally {
+        await reader.close();
+      }
+    }
+  } finally {
+    await owner.close();
+    await backend.restart();
+  }
+});

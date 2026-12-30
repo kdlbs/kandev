@@ -4,7 +4,7 @@ import type { AppState } from "@/lib/state/store";
 import type { KanbanState } from "@/lib/state/slices";
 import type { TaskSession } from "@/lib/types/http";
 import { linkToTask } from "@/lib/links";
-import { resolveHomeHref } from "@/lib/navigation/workspace-home";
+import { workspaceOverviewReturnHref } from "@/lib/navigation/workspace-home";
 import {
   selectNextTaskAfterRemoval,
   taskHasSafeRemovalAncestry,
@@ -500,7 +500,7 @@ async function removeTaskFromBoardFromStore(params: {
   });
   if (switchResult.candidateFound) return switchResult;
   if (shouldRedirectAfterNoRemovalCandidate(store, opts)) {
-    softNavigate(resolveHomeHref({ intent: "overview" }), "replace");
+    softNavigate(workspaceOverviewReturnHref(store.getState()), "replace");
   }
   return { switchedTaskId: null, excludedTaskIds };
 }

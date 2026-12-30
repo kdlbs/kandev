@@ -54,6 +54,7 @@ export type DestinationIcon = ComponentType<{ className?: string }>;
 
 /** Resolved at render time so hrefs can follow the active workspace / mode. */
 export type NavContext = {
+  kanbanOff?: boolean;
   workspaceId: string | null;
   inOffice: boolean;
   startupPage?: StartupPage;

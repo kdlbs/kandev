@@ -24,7 +24,7 @@ import { updateWorkspaceAction, deleteWorkspaceAction } from "@/app/actions/work
 import type { Executor } from "@/lib/types/http";
 import type { AgentProfileOption, WorkspaceState } from "@/lib/state/slices";
 import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
-import { buildWorkspaceSaveHandler, type SavedState } from "./workspace-edit-save";
+import { buildWorkspaceSaveHandler, savedWorkspaceState } from "./workspace-edit-save";
 import { useWorkspaceIdlePolicyDraft } from "./workspace-edit-idle-policy-draft";
 
 type Workspace = WorkspaceState["items"][number];
@@ -37,6 +37,7 @@ import { useSettingsSaveContributor } from "@/components/settings/settings-save-
 import { SettingsTarget } from "@/components/settings/settings-target";
 import { workspaceDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
 import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspace-section-header";
+import { WorkspaceAppsSettings } from "./workspace-apps-settings";
 import { WorkspaceAccessSettings } from "./workspace-access-settings";
 import { canConfigureWorkspace, hasScope, SCOPE } from "@/lib/types/team-access";
 import { WorkspaceIdlePolicyFormSection } from "./workspace-idle-policy-form-section";
@@ -377,13 +378,8 @@ function useWorkspaceEditForm(workspace: Workspace) {
   const [defaultAgentProfileId, setDefaultAgentProfileId] = useState(
     workspace.default_agent_profile_id ?? "",
   );
-  const [savedState, setSavedState] = useState<SavedState>({
-    name: workspace.name ?? "",
-    executorId: workspace.default_executor_id ?? "",
-    agentProfileId: workspace.default_agent_profile_id ?? "",
-    idleSuspensionEnabled: workspace.acp_idle_suspension_enabled ?? false,
-    idleTimeoutMinutes: workspace.acp_idle_timeout_minutes ?? 120,
-  });
+  const [kanbanDraft, setKanbanDraft] = useState<boolean>();
+  const [savedState, setSavedState] = useState(() => savedWorkspaceState(workspace));
   const {
     enabled: idleSuspensionEnabled,
     setEnabled: setIdleSuspensionEnabled,
@@ -403,11 +399,14 @@ function useWorkspaceEditForm(workspace: Workspace) {
     workspaceNameDraft.trim() !== savedState.name ||
     defaultExecutorId !== savedState.executorId ||
     defaultAgentProfileId !== savedState.agentProfileId;
-  const isWorkspaceDirty = isDirty || idlePolicyIsDirty;
+  const kanbanEnabled = kanbanDraft ?? savedState.kanbanEnabled ?? true;
+  const kanbanDirty = kanbanDraft !== undefined && kanbanDraft !== savedState.kanbanEnabled;
+  const isWorkspaceDirty = isDirty || idlePolicyIsDirty || kanbanDirty;
 
   const handleSave = buildWorkspaceSaveHandler({
     currentWorkspace,
     draft: {
+      kanbanEnabled: kanbanDraft,
       workspaceNameDraft,
       defaultExecutorId,
       defaultAgentProfileId,
@@ -425,6 +424,7 @@ function useWorkspaceEditForm(workspace: Workspace) {
   });
 
   const handleDiscard = () => {
+    setKanbanDraft(undefined);
     setWorkspaceNameDraft(savedState.name);
     setDefaultExecutorId(savedState.executorId);
     setDefaultAgentProfileId(savedState.agentProfileId);
@@ -433,6 +433,9 @@ function useWorkspaceEditForm(workspace: Workspace) {
   };
 
   return {
+    kanbanEnabled,
+    kanbanDirty,
+    setKanbanDraft,
     currentWorkspace,
     workspaceNameDraft,
     setWorkspaceNameDraft,
@@ -458,6 +461,7 @@ function useWorkspaceEditForm(workspace: Workspace) {
 }
 
 type WorkspaceFormSaveOptions = {
+  kanbanEnabled: boolean;
   workspaceId: string;
   workspaceNameDraft: string;
   defaultExecutorId: string;
@@ -477,6 +481,7 @@ function useWorkspaceFormSaveContributor(options: WorkspaceFormSaveOptions) {
   useSettingsSaveContributor({
     id: `workspace:${options.workspaceId}`,
     revision: JSON.stringify({
+      kanbanEnabled: options.kanbanEnabled,
       workspaceNameDraft: options.workspaceNameDraft,
       defaultExecutorId: options.defaultExecutorId,
       defaultAgentProfileId: options.defaultAgentProfileId,
@@ -530,6 +535,9 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
     handleSave,
     handleDiscard,
     handleDeleteWorkspace,
+    kanbanEnabled,
+    kanbanDirty,
+    setKanbanDraft,
   } = useWorkspaceEditForm(workspace);
   // Owner-only controls are gated on the server-issued scope, never on an
   // owner-id comparison, so the UI and the API agree on one answer.
@@ -539,6 +547,7 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
 
   useWorkspaceFormSaveContributor({
     workspaceId: currentWorkspace.id,
+    kanbanEnabled,
     workspaceNameDraft,
     defaultExecutorId,
     defaultAgentProfileId,
@@ -570,6 +579,13 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
         agentProfileIsDirty={defaultAgentProfileId !== savedState.agentProfileId}
         onAgentProfileChange={setDefaultAgentProfileId}
         agentProfiles={agentProfiles}
+      />
+      <WorkspaceAppsSettings
+        workspace={workspace}
+        enabled={kanbanEnabled}
+        canConfigure={canConfigure}
+        isDirty={kanbanDirty}
+        onChange={setKanbanDraft}
       />
       <WorkspaceIdlePolicyFormSection
         canManage={canConfigure}

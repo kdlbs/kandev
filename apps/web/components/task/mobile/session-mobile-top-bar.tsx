@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { memo, useState, type ReactNode } from "react";
 import Link from "@/components/routing/app-link";
 import { IconArrowLeft, IconChevronDown, IconGitBranch, IconCheck } from "@tabler/icons-react";
@@ -477,6 +478,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
     props.baseBranch,
   );
   const { identityRef, compact } = useMobileTopBarOverflow();
+  const kanbanOff = useKanbanOff(props.workspaceId);
   return (
     <header
       className="flex items-center justify-between h-14 px-2 py-1 bg-background max-[359px]:px-1"
@@ -489,7 +491,11 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
       >
         <Button variant="ghost" size="icon-sm" asChild>
           <Link
-            href={resolveHomeHref({ intent: "overview", workspaceId: props.workspaceId })}
+            href={resolveHomeHref({
+              intent: "overview",
+              workspaceId: props.workspaceId,
+              kanbanOff,
+            })}
             aria-label={t("task:taskOverview")}
           >
             <IconArrowLeft className="h-4 w-4" />

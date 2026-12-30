@@ -1,3 +1,4 @@
+import { isKanbanOff } from "@/lib/navigation/workspace-apps";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
@@ -37,10 +38,11 @@ type WorkspaceOverviewSnapshot = {
 export function workspaceOverviewReadIdentity(state: AppState): string {
   return JSON.stringify([
     stateReadScopeIdentity(state),
-    state.workspaces.items.map(({ id, name, office_workflow_id }) => [
-      id,
-      name,
-      office_workflow_id ?? "",
+    state.workspaces.items.map((workspace) => [
+      workspace.id,
+      workspace.name,
+      workspace.office_workflow_id ?? "",
+      isKanbanOff(workspace, state.features.office),
     ]),
   ]);
 }
@@ -115,16 +117,21 @@ export function useWorkspaceOverview(revision: number): WorkspaceOverviewState {
         return;
       }
       if (!isCurrent()) return;
-      const readyIds = counts.workspaces
-        .filter((row) => row.status === "ready")
-        .map((row) => row.workspace_id);
+      const { workspaces, features } = store.getState();
+      const off = new Set(
+        workspaces.items
+          .filter((workspace) => isKanbanOff(workspace, features.office))
+          .map((workspace) => workspace.id),
+      );
+      const rows = counts.workspaces.filter((row) => !off.has(row.workspace_id));
+      const readyIds = rows.filter((row) => row.status === "ready").map((row) => row.workspace_id);
       publish({
         status: "ready",
-        rows: counts.workspaces,
+        rows,
         countsPartial: counts.partial,
         tasks: Object.fromEntries(readyIds.map((id) => [id, { status: "loading" } as const])),
       });
-      if (counts.workspaces.length < 2) return;
+      if (rows.length < 2) return;
       await readOverviewTaskPagesBounded(readyIds, signal, readOverviewWaitingTasks, (id, read) => {
         if (!isCurrent()) return;
         setSnapshot((previous) =>

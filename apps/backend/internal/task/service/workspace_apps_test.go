@@ -44,3 +44,30 @@ func TestWorkspaceAppsSaveAndConflicts(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, updated.AppPreferences, loaded.AppPreferences)
 }
+
+func TestWorkspaceAppsSelectedHomeRemainsDormant(t *testing.T) {
+	f := settingsServices(t)[0]
+	ctx := t.Context()
+	before, err := f.gate.GetWorkspace(ctx, "settings-row")
+	require.NoError(t, err)
+	change := &UpdateWorkspaceRequest{
+		ExpectedUpdatedAt: &before.UpdatedAt,
+		AppPreferences: &models.WorkspaceAppPreferencesPatch{
+			Home: settingsPointer("future"),
+		},
+	}
+	_, err = f.service.UpdateWorkspace(ctx, before.ID, change)
+	require.ErrorIs(t, err, ErrWorkspaceAppPreferencesInvalid)
+	change.AppPreferences.Home = settingsPointer("kanban")
+	enabled, err := f.service.UpdateWorkspace(ctx, before.ID, change)
+	require.NoError(t, err)
+	change.AppPreferences.Enabled = map[string]*bool{"kanban": settingsPointer(false)}
+	change.ExpectedUpdatedAt = &enabled.UpdatedAt
+	_, err = f.service.UpdateWorkspace(ctx, before.ID, change)
+	require.ErrorIs(t, err, ErrWorkspaceAppPreferencesInvalid)
+	change.AppPreferences.Home = nil
+	disabled, err := f.service.UpdateWorkspace(ctx, before.ID, change)
+	require.NoError(t, err)
+	require.Equal(t, "kanban", disabled.AppPreferences.Home)
+	require.True(t, disabled.KanbanOff(false))
+}

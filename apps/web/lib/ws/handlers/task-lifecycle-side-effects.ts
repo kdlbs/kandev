@@ -1,7 +1,7 @@
 import type { AppState } from "@/lib/state/store";
 import { softNavigate } from "@/lib/routing/client-router";
 import { isTaskDetailPath, normalizePathname } from "@/lib/links";
-import { resolveHomeHref } from "@/lib/navigation/workspace-home";
+import { workspaceOverviewReturnHref } from "@/lib/navigation/workspace-home";
 
 export function clearRemovedTaskSelection(state: AppState, taskId: string): AppState {
   let next = state;
@@ -41,8 +41,12 @@ export function clearDeletedTaskWalkthrough(state: AppState, taskId: string): Ap
   };
 }
 
-export function removedTaskRedirectHref(pathname: string, taskId: string): string | null {
-  if (isTaskDetailPath(pathname, taskId)) return resolveHomeHref({ intent: "overview" });
+export function removedTaskRedirectHref(
+  pathname: string,
+  taskId: string,
+  state?: AppState,
+): string | null {
+  if (isTaskDetailPath(pathname, taskId)) return workspaceOverviewReturnHref(state);
   const normalized = normalizePathname(pathname);
   return normalized === `/office/tasks/${taskId}` ? "/office/tasks" : null;
 }
@@ -52,9 +56,9 @@ export function removedTaskRedirectHref(pathname: string, taskId: string): strin
  * currently parked on that task's route, so a background removal of some other
  * task never yanks the user elsewhere.
  */
-export function redirectAwayFromRemovedTask(taskId: string): void {
+export function redirectAwayFromRemovedTask(taskId: string, state?: AppState): void {
   if (typeof window === "undefined") return;
-  const href = removedTaskRedirectHref(window.location.pathname, taskId);
+  const href = removedTaskRedirectHref(window.location.pathname, taskId, state);
   if (!href) return;
   softNavigate(href, "replace");
 }

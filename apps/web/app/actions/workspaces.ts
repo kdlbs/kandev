@@ -114,6 +114,8 @@ export async function updateWorkspaceAction(
     default_config_agent_profile_id?: string;
     acp_idle_suspension_enabled?: boolean;
     acp_idle_timeout_minutes?: number;
+    app_preferences?: { enabled?: Record<string, boolean>; home?: string };
+    expected_updated_at?: string;
   },
 ) {
   return fetchJson<Workspace>(`${apiBaseUrl}/api/v1/workspaces/${id}`, {

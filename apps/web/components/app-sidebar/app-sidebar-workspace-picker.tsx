@@ -29,7 +29,7 @@ import {
 import { resolveWorkspacePickerHome } from "@/lib/navigation/workspace-home";
 import { useSelectWorkspace } from "@/hooks/use-select-workspace";
 import { requestNavigation } from "@/lib/routing/navigation-guard";
-import { countKanbanWorkspaces } from "@/lib/workspaces/workspace-type";
+import { isKanbanOff } from "@/lib/navigation/workspace-apps";
 
 /**
  * Compact, secondary workspace switcher inlined after the Kandev brand in the
@@ -223,7 +223,12 @@ function WorkspacePickerNavigationEntries({ onSelected }: { onSelected: () => vo
   const { t } = useTranslation();
   const integratedEnabled = useFeature("integratedControl");
   // Kanban overview compares boards, so it needs at least two readable Kanban workspaces.
-  const overview = useAppStore((s) => countKanbanWorkspaces(s.workspaces.items) >= 2);
+  const overview = useAppStore(
+    (s) =>
+      s.workspaces.items.filter(
+        (workspace) => !workspace.office_workflow_id && !isKanbanOff(workspace, s.features.office),
+      ).length >= 2,
+  );
   const router = useRouter();
   if (!overview && !integratedEnabled) return null;
   const open = (href: string) =>
