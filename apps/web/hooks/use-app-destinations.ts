@@ -2,6 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useInOffice } from "@/hooks/use-in-office";
 import { useNavAvailability } from "@/hooks/use-nav-availability";
 import { eligiblePluginNavItems } from "@/lib/navigation/plugin-destinations";
@@ -20,7 +21,8 @@ export function useNavContext(): NavContext {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
   const inOffice = useInOffice();
   const startupPage = useAppStore((s) => s.userSettings.startupPage);
-  return { workspaceId, inOffice, startupPage };
+  const kanbanOff = useKanbanOff();
+  return { workspaceId, inOffice, startupPage, kanbanOff };
 }
 
 /**

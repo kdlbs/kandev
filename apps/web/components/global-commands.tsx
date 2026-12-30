@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -237,21 +238,27 @@ export function GlobalCommands() {
   );
 
   const navigationCommands = useNavigationCommands(router.push, t);
+  const kanbanOff = useKanbanOff();
 
   const commands = useMemo<CommandItem[]>(
     () => [
       ...navigationCommands,
-      {
-        id: "nav-archived-tasks",
-        label: t("common:commandGoToArchivedTasks"),
-        group: t(GROUP_NAVIGATION),
-        icon: <IconArchive className="size-3.5" />,
-        keywords: searchKeywords(t, "common:commandGoToArchivedTasksKeywords"),
-        disabled: !activeWorkspaceId,
-        action: () => {
-          if (activeWorkspaceId) router.push(linkToArchivedTasks(activeWorkspaceId));
-        },
-      },
+      ...(!kanbanOff
+        ? [
+            {
+              id: "nav-archived-tasks",
+              label: t("common:commandGoToArchivedTasks"),
+              group: t(GROUP_NAVIGATION),
+              icon: <IconArchive className="size-3.5" />,
+              keywords: searchKeywords(t, "common:commandGoToArchivedTasksKeywords"),
+              disabled: !activeWorkspaceId,
+              action: () => {
+                if (activeWorkspaceId && !kanbanOff)
+                  router.push(linkToArchivedTasks(activeWorkspaceId));
+              },
+            },
+          ]
+        : []),
       changeTheme,
       buildThemeCommand(resolvedTheme, setTheme, t),
       quickChatCommand,
@@ -259,6 +266,7 @@ export function GlobalCommands() {
     ],
     [
       navigationCommands,
+      kanbanOff,
       activeWorkspaceId,
       router.push,
       changeTheme,

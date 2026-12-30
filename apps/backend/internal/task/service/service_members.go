@@ -117,6 +117,7 @@ func (s *Service) RemoveWorkspaceMember(ctx context.Context, workspaceID, userID
 		return err
 	}
 	s.publishWorkspaceAccessChanged(ctx, workspace)
+	s.invalidateWorkspaceAccess(ctx, userID)
 	s.logger.Info("workspace member removed",
 		zap.String("workspace_id", workspaceID), zap.String("user_id", userID))
 	return nil
@@ -570,6 +571,18 @@ func (s *Service) WorkspaceReaderIDs(ctx context.Context, workspaceID string) ([
 		out = append(out, id)
 	}
 	return out, nil
+}
+
+func (s *Service) workspaceReadersBeforeChange(ctx context.Context, workspace *models.Workspace) []string {
+	if s.eventBus == nil || workspace.OwnerID == "" {
+		return nil
+	}
+	readers, err := s.WorkspaceReaderIDs(ctx, workspace.ID)
+	if err != nil {
+		s.logger.Warn("failed to read workspace users before an access change",
+			zap.String("workspace_id", workspace.ID), zap.Error(err))
+	}
+	return readers
 }
 
 // errUnscopedWorkspace tells the gateway to fall back to its previous routing

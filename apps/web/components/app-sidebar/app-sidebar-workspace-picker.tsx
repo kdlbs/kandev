@@ -24,13 +24,12 @@ import { cn } from "@/lib/utils";
 import {
   WorkspacePickerContent,
   WorkspaceTrigger,
-  workspaceType,
   type WorkspaceItem,
 } from "@/components/workspaces/workspace-picker-content";
-import { workspaceHomeHref } from "./app-sidebar-workspace-navigation";
+import { resolveWorkspacePickerHome } from "@/lib/navigation/workspace-home";
 import { useSelectWorkspace } from "@/hooks/use-select-workspace";
 import { requestNavigation } from "@/lib/routing/navigation-guard";
-import { countKanbanWorkspaces } from "@/lib/workspaces/workspace-type";
+import { isKanbanOff } from "@/lib/navigation/workspace-apps";
 
 /**
  * Compact, secondary workspace switcher inlined after the Kandev brand in the
@@ -150,23 +149,15 @@ export function AppSidebarWorkspacePicker({
 
   const handleSelect = useCallback(
     (workspace: WorkspaceItem) => {
-      const { id } = workspace;
       requestNavigation(() => {
-        if (id === activeId && !inControl) {
-          if (officeEnabled && workspaceType(workspace) === "kanban") {
-            selectWorkspace(workspace);
-            router.push(workspaceHomeHref(workspace, startupPage));
-          }
-          setOpen(false);
-          onActionComplete?.();
-          return;
-        }
-        selectWorkspace(workspace);
-        if (workspaceType(workspace) === "kanban") {
-          router.push(workspaceHomeHref(workspace, startupPage));
-        } else if (officeEnabled) {
-          router.push(`/office?workspaceId=${id}`);
-        }
+        const { select, href } = resolveWorkspacePickerHome({
+          workspace,
+          alreadySelected: workspace.id === activeId && !inControl,
+          officeEnabled,
+          startupPage,
+        });
+        if (select) selectWorkspace(workspace);
+        if (href) router.push(href);
         setOpen(false);
         onActionComplete?.();
       });
@@ -232,7 +223,12 @@ function WorkspacePickerNavigationEntries({ onSelected }: { onSelected: () => vo
   const { t } = useTranslation();
   const integratedEnabled = useFeature("integratedControl");
   // Kanban overview compares boards, so it needs at least two readable Kanban workspaces.
-  const overview = useAppStore((s) => countKanbanWorkspaces(s.workspaces.items) >= 2);
+  const overview = useAppStore(
+    (s) =>
+      s.workspaces.items.filter(
+        (workspace) => !workspace.office_workflow_id && !isKanbanOff(workspace, s.features.office),
+      ).length >= 2,
+  );
   const router = useRouter();
   if (!overview && !integratedEnabled) return null;
   const open = (href: string) =>

@@ -14,6 +14,10 @@ export type UserSettingsUpdatedPayload = Omit<
 
 export type UserBackendMessageMap = {
   "user.settings.updated": BackendMessage<"user.settings.updated", UserSettingsUpdatedPayload>;
+  "user.workspace_access.invalidated": BackendMessage<
+    "user.workspace_access.invalidated",
+    Record<string, never> | null
+  >;
   "user.agent_profile_recent_use.updated": BackendMessage<
     "user.agent_profile_recent_use.updated",
     AgentProfileRecentUseApiRecord

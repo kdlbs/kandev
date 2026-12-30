@@ -8,6 +8,7 @@ import type { AppState } from "@/lib/state/store";
 import { setWebSocketClient } from "@/lib/ws/connection";
 import { createDebugLogger } from "@/lib/debug/log";
 import { invalidatePrompts } from "@/lib/state/prompts-loader";
+import { createWorkspaceAccessRefresh } from "@/lib/ws/refresh-workspace-access";
 import { ConnectionIssueMonitor } from "@/lib/ws/connection-issue-monitor";
 
 const debug = createDebugLogger("ws:connection");
@@ -22,6 +23,8 @@ export function useWebSocket(store: StoreApi<AppState>, url: string) {
 
   useEffect(() => {
     let active = true;
+    let connectedBefore = false;
+    const workspaceAccess = createWorkspaceAccessRefresh(store);
     const connectionIssueMonitor = new ConnectionIssueMonitor((severity) => {
       store.getState().setConnectionIssueSeverity(severity);
     });
@@ -30,7 +33,11 @@ export function useWebSocket(store: StoreApi<AppState>, url: string) {
       (status) => {
         if (!active) return;
         connectionIssueMonitor.onStatusChange(status);
-        if (status === "connected") invalidatePrompts(store);
+        if (status === "connected") {
+          invalidatePrompts(store);
+          if (connectedBefore) workspaceAccess.refresh();
+          connectedBefore = true;
+        }
         const setConnectionStatus = store.getState().setConnectionStatus;
         debug("status transition", { status, timestamp: new Date().toISOString() });
         // WS client and ConnectionState share one ConnectionStatus vocabulary,
@@ -64,8 +71,16 @@ export function useWebSocket(store: StoreApi<AppState>, url: string) {
       ),
     );
 
+    const removeWorkspaceListener = client.on("workspace.updated", workspaceAccess.refresh);
+    const removeAccessListener = client.on(
+      "user.workspace_access.invalidated",
+      workspaceAccess.refresh,
+    );
     return () => {
       active = false;
+      removeWorkspaceListener();
+      removeAccessListener();
+      workspaceAccess.dispose();
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       registration.dispose();
       connectionIssueMonitor.dispose();

@@ -1,10 +1,22 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAppStoreApi } from "@/components/state-provider";
 import { loadSettingsInitialState } from "./settings-routes.initial-state";
+import {
+  SettingsWorkspaceCatalogue,
+  type SettingsWorkspaceCatalogueStatus,
+} from "@/components/settings/settings-workspace-catalogue";
 
-export function SettingsRouteBootstrap({ pathname }: { pathname: string }) {
+export function SettingsRouteBootstrap({
+  pathname,
+  children,
+}: {
+  pathname: string;
+  children?: ReactNode;
+}) {
   const store = useAppStoreApi();
   const bootstrappedRef = useRef(false);
+  const [status, setStatus] = useState<SettingsWorkspaceCatalogueStatus>("loading");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (bootstrappedRef.current) return;
@@ -40,6 +52,7 @@ export function SettingsRouteBootstrap({ pathname }: { pathname: string }) {
       if (initialState.workspaces && desiredWorkspaceId !== workspaceBeforeHydration) {
         store.getState().setActiveWorkspace(desiredWorkspaceId);
       }
+      setStatus(initialState.workspaces ? "ready" : "error");
     }
 
     void bootstrap();
@@ -47,7 +60,19 @@ export function SettingsRouteBootstrap({ pathname }: { pathname: string }) {
       cancelled = true;
       bootstrappedRef.current = false;
     };
-  }, [pathname, store]);
+  }, [attempt, pathname, store]);
 
-  return null;
+  return (
+    <SettingsWorkspaceCatalogue.Provider
+      value={{
+        status,
+        retry() {
+          setStatus("loading");
+          setAttempt((previous) => previous + 1);
+        },
+      }}
+    >
+      {children}
+    </SettingsWorkspaceCatalogue.Provider>
+  );
 }

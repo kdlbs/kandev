@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -237,7 +238,13 @@ func (s *Service) UpdateWorkspace(ctx context.Context, id string, req *UpdateWor
 		return nil, repoerrors.ErrTaskVersionConflict
 	}
 
+	appPreferences, err := s.mergeWorkspaceAppPreferences(workspace, req)
+	if err != nil {
+		return nil, err
+	}
 	update := workspaceFieldUpdate(req)
+	update.AppPreferences = appPreferences
+	var previousReaders []string
 	if req.UnitID != nil {
 		previousUnitID := workspace.UnitID
 		if err := s.moveWorkspaceToUnit(ctx, workspace, *req.UnitID); err != nil {
@@ -245,6 +252,7 @@ func (s *Service) UpdateWorkspace(ctx context.Context, id string, req *UpdateWor
 		}
 		if workspace.UnitID != previousUnitID {
 			update.UnitID = &workspace.UnitID
+			previousReaders = s.workspaceReadersBeforeChange(ctx, workspace)
 		}
 	}
 	workspace, err = s.workspaces.UpdateWorkspaceFields(ctx, id, update, req.ExpectedUpdatedAt)
@@ -254,6 +262,8 @@ func (s *Service) UpdateWorkspace(ctx context.Context, id string, req *UpdateWor
 	}
 
 	s.publishWorkspaceEvent(ctx, events.WorkspaceUpdated, workspace)
+	previousReaders = slices.DeleteFunc(previousReaders, func(id string) bool { return id == workspace.OwnerID })
+	s.invalidateWorkspaceAccess(ctx, previousReaders...)
 	s.logger.Info("workspace updated", zap.String("workspace_id", workspace.ID))
 	return workspace, nil
 }
@@ -350,6 +360,7 @@ func (s *Service) DeleteOrganizationWorkspaces(ctx context.Context, orgID string
 }
 
 func (s *Service) deleteWorkspace(ctx context.Context, workspace *models.Workspace, confirmedName *string) error {
+	previousReaders := s.workspaceReadersBeforeChange(ctx, workspace)
 	var releaseAttachmentAdmission func()
 	if s.attachmentSvc != nil {
 		releaseAttachmentAdmission = s.attachmentSvc.beginWorkspaceDeletion(workspace.ID)
@@ -449,6 +460,7 @@ func (s *Service) deleteWorkspace(ctx context.Context, workspace *models.Workspa
 	s.publishWorkspaceDeleteChildEvents(ctx, deletedTasks, deletedWorkflows, cleanups)
 	s.runWorkspaceDeleteTaskCleanups(cleanups, deletedTasks)
 	s.publishWorkspaceEvent(ctx, events.WorkspaceDeleted, workspace)
+	s.invalidateWorkspaceAccess(ctx, previousReaders...)
 	s.logger.Info("workspace deleted", zap.String("workspace_id", workspace.ID))
 	if postCommitErr != nil {
 		return &CascadePostCommitError{Err: postCommitErr}

@@ -292,6 +292,9 @@
 
       function PluginPage() {
         var count = useCounter(React);
+        var creationContext = host.context.getTaskCreationContext(
+          host.context.getActiveWorkspaceId(),
+        );
         var connectionState = React.useState("Not checked");
         var connection = connectionState[0];
         var setConnection = connectionState[1];
@@ -314,6 +317,14 @@
           "div",
           { id: "hello-plugin-page-root" },
           jsx("h1", { id: "hello-plugin-page" }, "Hello E2E"),
+          jsx("input", { "aria-label": "Plugin draft", type: "text" }),
+          jsx("span", {
+            hidden: true,
+            "data-testid": "fixture-task-creation-context",
+            "data-workspace": creationContext && creationContext.workspaceId,
+            "data-workflow": creationContext && creationContext.workflowId,
+            "data-step": creationContext && creationContext.defaultStepId,
+          }),
           jsx("span", { id: "hello-task-counter" }, String(count)),
           jsx(
             "button",

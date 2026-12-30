@@ -27,6 +27,39 @@ import type { WorkspaceUpdates } from "./workspace-edit-save";
 afterEach(cleanupWorkspaceFixture);
 
 const LIVE_OTHER_NAME = "Live renamed other";
+const LOCAL_EXECUTOR_ID = "local-executor";
+
+// @covers AC-UI-WORKSPACE-APPS-001.1
+it("rebases pristine settings on a Kanban conflict and keeps newer local edits", async () => {
+  const current = await mountWorkspace();
+  const switchControl = screen.getByTestId("workspace-kanban-switch");
+  fireEvent.click(switchControl);
+  const ticket = await beginSave(current);
+  expect(ticket.updates.app_preferences).toEqual({ enabled: { kanban: false } });
+  await chooseDefault(0, "Local executor");
+  current.workspaceRead = workspace(TARGET_ID, {
+    name: NEWER_NAME,
+    updated_at: "2026-10-04T00:00:00Z",
+  });
+  await finishSave(current, ticket, current.workspaceRead, 409);
+
+  expect(screen.getByLabelText("Name")).toHaveProperty("value", NEWER_NAME);
+  expect(switchControl.getAttribute("aria-checked")).toBe("false");
+  const retry = await beginSave(current);
+  expect(retry.updates).toEqual({
+    app_preferences: { enabled: { kanban: false } },
+    expected_updated_at: current.workspaceRead.updated_at,
+    default_executor_id: LOCAL_EXECUTOR_ID,
+  });
+  expect(
+    await finishSave(current, retry, {
+      ...current.workspaceRead,
+      app_preferences: { enabled: { kanban: false } },
+      default_executor_id: LOCAL_EXECUTOR_ID,
+    }),
+  ).toMatchObject({ canLeave: true });
+  expect(current.coordinator.hasDirty).toBe(false);
+});
 
 it("keeps a queued workspace draft pending when configuration access is revoked", async () => {
   const started = Promise.withResolvers<void>();
@@ -334,7 +367,7 @@ const payloadCases: {
   {
     name: "executor selection",
     change: () => chooseDefault(0, "Local executor"),
-    expected: { default_executor_id: "local-executor" },
+    expected: { default_executor_id: LOCAL_EXECUTOR_ID },
   },
   {
     name: "agent selection",
@@ -343,7 +376,7 @@ const payloadCases: {
   },
   {
     name: "executor clear",
-    initial: { default_executor_id: "local-executor" },
+    initial: { default_executor_id: LOCAL_EXECUTOR_ID },
     change: () => chooseDefault(0, "No default"),
     expected: { default_executor_id: "" },
   },
@@ -424,3 +457,29 @@ it.each(["blank name", "invalid timeout", "unmanaged"])(
     expect(current.tickets).toEqual([]);
   },
 );
+
+// @covers AC-UI-WORKSPACE-APPS-001.1
+it("refreshes the untouched Kanban switch and fences a later edit with that version", async () => {
+  const current = await mountWorkspace();
+  const control = await screen.findByTestId("workspace-kanban-switch");
+  expect(control.getAttribute("aria-checked")).toBe("true");
+  const currentVersion = "2026-12-30T00:00:00.123456Z";
+  notify(current, "workspace.updated", {
+    id: TARGET_ID,
+    name: NEWER_NAME,
+    app_preferences: { enabled: { kanban: false } },
+    updated_at: currentVersion,
+  });
+  expect(control.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(control);
+  const section = screen.getByTestId("workspace-apps-settings");
+  expect(section.querySelector('[data-settings-row][data-settings-dirty="true"]')).toMatchObject({
+    dataset: expect.objectContaining({ settingsDirtyLevel: "container" }),
+  });
+  const ticket = await beginSave(current);
+  expect(ticket.updates).toEqual({
+    app_preferences: { enabled: { kanban: true } },
+    expected_updated_at: currentVersion,
+  });
+  await finishSave(current, ticket);
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { isKanbanOff } from "@/lib/navigation/workspace-apps";
 import { guardPendingSave } from "@/lib/settings/display-settings-payload";
 import {
   readJourneyRepositoryInventory,
@@ -12,7 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { PageClient } from "@/app/page-client";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
-import { workspaceHomeHref } from "@/lib/navigation/workspace-home";
+import { resolveKanbanHomeRedirect, type HomeRouteScope } from "@/lib/navigation/workspace-home";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { resolveDesiredWorkflowId } from "@/lib/kanban/resolve-workflow";
 import { hasHydratedKanbanRouteState } from "@/lib/routing/kanban-route-hydration";
@@ -33,12 +34,7 @@ import { isOfficeWorkspace } from "@/lib/state/slices/workspace/selectors";
 import type { WorkspaceState } from "@/lib/state/slices/workspace/types";
 import { generateUUID } from "@/lib/utils";
 
-export type KanbanRouteSelection = {
-  workspaceId?: string;
-  workflowId?: string;
-  taskId?: string;
-  sessionId?: string;
-};
+export type KanbanRouteSelection = HomeRouteScope;
 
 /**
  * Honours an explicitly named workspace — route param, cookie, stored
@@ -81,10 +77,7 @@ function useKanbanWorkspaceMismatchRedirect(route: KanbanRouteSelection): string
   );
   const targetId = route.workspaceId ?? activeWorkspaceId;
   const targetWorkspace = workspaceItems.find((workspace) => workspace.id === targetId);
-  // With the feature off there is no Office surface to send anyone to, so an
-  // office workspace degrades to its kanban board instead.
-  const redirectHref =
-    officeEnabled && isOfficeWorkspace(targetWorkspace) ? workspaceHomeHref(targetWorkspace) : null;
+  const redirectHref = resolveKanbanHomeRedirect(targetWorkspace, officeEnabled);
 
   // eslint-disable-next-line max-lines-per-function -- bootstrap keeps its cancellation guard with its effect
   useEffect(() => {
@@ -168,12 +161,13 @@ export function useKanbanRouteBootstrap(route: KanbanRouteSelection, skip: boole
         store.getState().setActiveWorkspace(activeWorkspaceId);
       }
 
-      if (!activeWorkspaceId) return;
+      const workspace = workspaceItems.find((item) => item.id === activeWorkspaceId);
+      if (!activeWorkspaceId || isKanbanOff(workspace, store.getState().features.office)) return;
 
       // The mismatch redirect above takes over once an Office workspace is
       // hydrated as active, so the board data below would be fetched for a
       // view that never renders.
-      if (isOfficeWorkspace(workspaceItems.find((item) => item.id === activeWorkspaceId))) {
+      if (isOfficeWorkspace(workspace)) {
         return;
       }
 

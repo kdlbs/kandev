@@ -350,7 +350,13 @@ export type Workflow = {
   updated_at: string;
 };
 
+export type WorkspaceAppPreferences = {
+  enabled?: Record<string, boolean>;
+  home?: string;
+};
+
 export type Workspace = {
+  app_preferences?: WorkspaceAppPreferences | null;
   id: WorkspaceId;
   name: string;
   description?: string | null;

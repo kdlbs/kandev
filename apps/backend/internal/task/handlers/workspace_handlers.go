@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -164,14 +165,16 @@ func (h *WorkspaceHandlers) httpGetWorkspace(c *gin.Context) {
 }
 
 type httpUpdateWorkspaceRequest struct {
-	Name                        *string `json:"name,omitempty"`
-	Description                 *string `json:"description,omitempty"`
-	DefaultExecutorID           *string `json:"default_executor_id,omitempty"`
-	DefaultEnvironmentID        *string `json:"default_environment_id,omitempty"`
-	DefaultAgentProfileID       *string `json:"default_agent_profile_id,omitempty"`
-	DefaultConfigAgentProfileID *string `json:"default_config_agent_profile_id,omitempty"`
-	ACPIdleSuspensionEnabled    *bool   `json:"acp_idle_suspension_enabled,omitempty"`
-	ACPIdleTimeoutMinutes       *int    `json:"acp_idle_timeout_minutes,omitempty"`
+	AppPreferences              *models.WorkspaceAppPreferencesPatch `json:"app_preferences,omitempty"`
+	ExpectedUpdatedAt           *time.Time                           `json:"expected_updated_at,omitempty"`
+	Name                        *string                              `json:"name,omitempty"`
+	Description                 *string                              `json:"description,omitempty"`
+	DefaultExecutorID           *string                              `json:"default_executor_id,omitempty"`
+	DefaultEnvironmentID        *string                              `json:"default_environment_id,omitempty"`
+	DefaultAgentProfileID       *string                              `json:"default_agent_profile_id,omitempty"`
+	DefaultConfigAgentProfileID *string                              `json:"default_config_agent_profile_id,omitempty"`
+	ACPIdleSuspensionEnabled    *bool                                `json:"acp_idle_suspension_enabled,omitempty"`
+	ACPIdleTimeoutMinutes       *int                                 `json:"acp_idle_timeout_minutes,omitempty"`
 	// UnitID moves the workspace to another unit, changing who reaches it.
 	UnitID *string `json:"unit_id,omitempty"`
 }
@@ -183,6 +186,8 @@ func (h *WorkspaceHandlers) httpUpdateWorkspace(c *gin.Context) {
 		return
 	}
 	workspace, err := h.service.UpdateWorkspace(c.Request.Context(), c.Param("id"), &service.UpdateWorkspaceRequest{
+		AppPreferences:              body.AppPreferences,
+		ExpectedUpdatedAt:           body.ExpectedUpdatedAt,
 		Name:                        body.Name,
 		Description:                 body.Description,
 		DefaultExecutorID:           body.DefaultExecutorID,
@@ -194,7 +199,14 @@ func (h *WorkspaceHandlers) httpUpdateWorkspace(c *gin.Context) {
 		UnitID:                      body.UnitID,
 	})
 	if err != nil {
-		handleNotFound(c, h.logger, err, "workspace not updated")
+		switch {
+		case errors.Is(err, repoerrors.ErrTaskVersionConflict):
+			c.JSON(http.StatusConflict, gin.H{"error": "workspace changed"})
+		case errors.Is(err, service.ErrWorkspaceAppPreferencesInvalid):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		default:
+			handleNotFound(c, h.logger, err, "workspace not updated")
+		}
 		return
 	}
 	c.JSON(http.StatusOK, dto.FromWorkspace(workspace))

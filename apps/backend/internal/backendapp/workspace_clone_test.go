@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,8 +13,11 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/secrets"
+	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/handlers"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -76,6 +80,41 @@ func TestWorkspaceCloneAtomicCreation(t *testing.T) {
 	token, err := secretStore.Reveal(ctx, github.WorkspacePATSecretKey(target.ID))
 	require.NoError(t, err)
 	require.Equal(t, "private-token", token)
+}
+
+func TestWorkspaceCloneAppPreferencesResponseEventAndReadback(t *testing.T) {
+	h, _, _, source := setupWorkspaceClone(t)
+	ctx := t.Context()
+	preferences := &models.WorkspaceAppPreferences{
+		Enabled: map[string]bool{"kanban": false, "future": true},
+		Home:    "future",
+	}
+	_, err := h.taskRepo.UpdateWorkspaceFields(ctx, source.ID, models.WorkspaceFieldUpdate{
+		AppPreferences: preferences,
+	}, &source.UpdatedAt)
+	require.NoError(t, err)
+	var published map[string]any
+	subscription, err := h.eventBus.Subscribe(events.WorkspaceCreated, func(_ context.Context, event *bus.Event) error {
+		published = event.Data.(map[string]any)
+		return nil
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = subscription.Unsubscribe() })
+	router := gin.New()
+	handlers.RegisterWorkspaceRoutes(router, websocket.NewDispatcher(), h.taskSvc, cloneLogger(t))
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+source.ID+"/clone", strings.NewReader(`{"name":"Preference copy"}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
+	var target dto.WorkspaceDTO
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &target))
+	require.Equal(t, preferences, target.AppPreferences)
+	require.Equal(t, target.ID, published["id"])
+	require.Equal(t, preferences, published["app_preferences"])
+	reloaded, err := h.taskRepo.GetWorkspace(ctx, target.ID)
+	require.NoError(t, err)
+	require.Equal(t, target.AppPreferences, reloaded.AppPreferences)
 }
 
 func TestWorkspaceCloneEmptyBootstrapAndStaleSource(t *testing.T) {

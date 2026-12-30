@@ -1,5 +1,6 @@
 "use client";
 
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { memo, useState, type RefObject, type ReactNode } from "react";
 import Link from "@/components/routing/app-link";
 import {
@@ -25,7 +26,7 @@ import {
 import { TaskUnarchiveButton } from "@/components/task/task-unarchive-button";
 import { MRTaskLinkDialog, MRTopbarButton } from "@/components/gitlab/mr-topbar-button";
 import { PortForwardButton } from "@/components/task/port-forward-dialog";
-import { linkToTaskOverview } from "@/lib/links";
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 import { PhoneTaskNavigation } from "./phone-task-navigation";
 import { WorkspaceCollaborationAction } from "@/components/task/workspace-collaboration-action";
 import { useWorkspaceCopilotLauncherSlotRegistration } from "@/hooks/domains/coordinator/workspace-copilot-context";
@@ -249,7 +250,7 @@ type MobileTopBarActionsProps = {
   taskTitle?: string;
   isArchived?: boolean;
   onTaskUnarchived?: (taskId: string) => void;
-  onTaskPickerClick: () => void;
+  onTaskPickerClick?: () => void;
   appMenuOpen?: boolean;
   onAppMenuOpenChange?: (open: boolean) => void;
   focusTaskActionsOnOpen?: boolean;
@@ -441,6 +442,8 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
   const { t } = useTranslation();
   const pendingInput = useTaskPendingInput(props.primarySessionId, props.pendingInputFallback);
   const { identityRef, compact } = useMobileTopBarOverflow();
+  const kanbanOff = useKanbanOff(props.workspaceId);
+  const onTaskPickerClick = kanbanOff ? undefined : props.onTaskPickerClick;
   return (
     <header
       className="flex items-center justify-between h-14 px-2 py-1 bg-background max-[359px]:px-1"
@@ -453,7 +456,11 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
       >
         <Button variant="ghost" size="icon-sm" asChild>
           <Link
-            href={linkToTaskOverview({ workspaceId: props.workspaceId ?? undefined })}
+            href={resolveHomeHref({
+              intent: "overview",
+              workspaceId: props.workspaceId,
+              kanbanOff,
+            })}
             aria-label={t("task:taskOverview")}
           >
             <IconArrowLeft className="h-4 w-4" />
@@ -489,7 +496,7 @@ export const SessionMobileTopBar = memo(function SessionMobileTopBar(
         taskTitle={props.taskTitle}
         isArchived={props.isArchived}
         onTaskUnarchived={props.onTaskUnarchived}
-        onTaskPickerClick={props.onTaskPickerClick}
+        onTaskPickerClick={onTaskPickerClick}
         appMenuOpen={props.appMenuOpen}
         onAppMenuOpenChange={props.onAppMenuOpenChange}
         focusTaskActionsOnOpen={props.focusTaskActionsOnOpen}

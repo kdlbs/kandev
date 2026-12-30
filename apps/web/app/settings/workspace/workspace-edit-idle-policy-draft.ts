@@ -16,5 +16,22 @@ export function useWorkspaceIdlePolicyDraft(workspace: Workspace, saved: SavedSt
     (timeoutValid && timeoutValue !== saved.idleTimeoutMinutes) ||
     !timeoutValid;
 
-  return { enabled, setEnabled, timeoutMinutes, setTimeoutMinutes, timeoutValid, isDirty };
+  return {
+    enabled,
+    setEnabled,
+    timeoutMinutes,
+    setTimeoutMinutes,
+    timeoutValid,
+    isDirty,
+    rebase(latest: SavedState) {
+      setEnabled((draft) =>
+        draft === saved.idleSuspensionEnabled ? latest.idleSuspensionEnabled : draft,
+      );
+      setTimeoutMinutes((draft) =>
+        /^\d+$/.test(draft) && Number(draft) === saved.idleTimeoutMinutes
+          ? String(latest.idleTimeoutMinutes)
+          : draft,
+      );
+    },
+  };
 }

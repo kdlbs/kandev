@@ -11,7 +11,7 @@ export type WorkspaceItem = WorkspaceState["items"][number];
  * fixtures — and every one of them can answer this question without first
  * being widened to the full record.
  */
-export type ModeWorkspace = { id: string; office_workflow_id?: string | null };
+export type ModeWorkspace = Pick<WorkspaceItem, "id" | "office_workflow_id" | "app_preferences">;
 
 /**
  * True when the workspace is an Office workspace.

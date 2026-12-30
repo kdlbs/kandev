@@ -23,7 +23,7 @@ export type { ParentCrumb } from "@/components/page-topbar-parent-crumb";
 import { AppStatusDrawerTrigger } from "@/components/app-status-bar/app-status-surface-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useTopbarPressure } from "@/hooks/use-topbar-pressure";
-import { linkToTaskOverview } from "@/lib/links";
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 import { macTauriDragRegionProps } from "@/lib/desktop/window-chrome";
 
 /** The one bar height. Bespoke bars adopt this token instead of redeclaring it. */
@@ -169,6 +169,7 @@ function TopbarBreadcrumb({
 }) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
+  if (title === "") return null;
   // The Home prefix is redundant on desktop, where the AppSidebar always shows
   // a Home nav item. Only render the back link when a page sets a non-root
   // backHref (e.g. a true ancestor route within a section).
@@ -666,7 +667,7 @@ export const PageTopbar = forwardRef<HTMLElement, PageTopbarProps>(function Page
           subtitle={subtitle}
           icon={icon}
           homeAffordance={homeAffordance}
-          homeHref={homeHref ?? linkToTaskOverview()}
+          homeHref={resolveHomeHref({ intent: "overview", returnHref: homeHref })}
           crumbsCollapsed={pressure.crumbsCollapsed}
         />
         {leftActions && (

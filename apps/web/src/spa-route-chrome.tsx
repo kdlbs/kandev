@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
@@ -20,7 +21,7 @@ export function RouteLoading({ routeNameKey }: { routeNameKey: string }) {
 export function AuthRouteRedirect() {
   const router = useRouter();
   useEffect(() => {
-    router.replace("/");
+    router.replace(resolveHomeHref({ intent: "entry" }));
   }, [router]);
   return null;
 }

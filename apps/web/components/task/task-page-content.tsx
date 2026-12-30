@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import Link from "@/components/routing/app-link";
 import { useTranslation } from "react-i18next";
 import type { Repository, RepositoryScript, Task } from "@/lib/types/http";
 import type { Terminal } from "@/hooks/domains/session/use-terminals";
@@ -17,7 +16,6 @@ import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useTaskRouteSessionHydrated } from "@/components/task/task-route-session-hydration";
 import { useEnsureTaskSession } from "@/hooks/domains/session/use-ensure-task-session";
 import { useExternalVcsFileLinkHydration } from "@/hooks/domains/workspace/use-external-vcs-file-link";
-import { linkToTaskOverview } from "@/lib/links";
 import {
   isTemporaryTaskNavigationError,
   readTaskNavigationIdentity,
@@ -46,7 +44,10 @@ import {
   hasOwnedTaskPageSelection,
   useRenderedTaskSession,
 } from "@/components/task/task-page-session-ownership";
-import { TaskLoadProgressState } from "@/components/task/task-load-progress-state";
+import {
+  TaskLoadProgressState,
+  TaskOverviewReturnLink,
+} from "@/components/task/task-load-progress-state";
 import { TaskRemovalBoundary } from "@/components/task/task-removal-boundary";
 import { GridSpinner } from "@/components/grid-spinner";
 
@@ -172,7 +173,6 @@ export function TaskLoadErrorState({
   onRetry?: () => void;
 }) {
   const { t } = useTranslation();
-  const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
 
   return (
     <div
@@ -212,16 +212,7 @@ export function TaskLoadErrorState({
             {t("task:retry")}
           </Button>
         ) : null}
-        <Button
-          asChild
-          size="default"
-          className="w-full max-w-xs px-3"
-          data-testid="task-unavailable-overview-link"
-        >
-          <Link href={linkToTaskOverview({ workspaceId: activeWorkspaceId ?? undefined })}>
-            {t("common:backToTaskOverview")}
-          </Link>
-        </Button>
+        <TaskOverviewReturnLink />
       </div>
     </div>
   );

@@ -508,6 +508,10 @@ func (r *Repository) runMigrations(ctx context.Context) error {
 	r.migrate.Apply("tasks.external_id_settled_at", `ALTER TABLE tasks ADD COLUMN external_id_settled_at TIMESTAMP`)
 	r.migrate.Apply("uniq_tasks_external_id", `CREATE UNIQUE INDEX IF NOT EXISTS uniq_tasks_external_id ON tasks(workspace_id, external_id) WHERE external_id IS NOT NULL`)
 
+	if err := r.migrate.Apply("workspaces.app_preferences", `ALTER TABLE workspaces ADD COLUMN app_preferences TEXT`); err != nil {
+		return err
+	}
+
 	// Office workspace extensions
 	if err := r.migrate.Apply("workspaces.ownership_revision", `ALTER TABLE workspaces ADD COLUMN ownership_revision BIGINT NOT NULL DEFAULT 1`); err != nil {
 		return err

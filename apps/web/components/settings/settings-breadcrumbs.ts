@@ -1,4 +1,5 @@
 import { settingsMenuOwnerOf } from "@/components/app-sidebar/sections/settings/settings-menu-sections";
+import { WORKSPACE_APPS } from "@/lib/navigation/workspace-apps";
 import type { ParentCrumb } from "@/components/page-topbar";
 import { safeDecodePathSegment } from "@/lib/routing/path";
 import { PLUGINS_SETTINGS_HREF, WORKSPACES_SETTINGS_HREF } from "@/lib/settings-discovery/catalog";
@@ -402,6 +403,10 @@ export function resolveSettingsBreadcrumbs(
     });
   }
 
-  const title = resolveCrumbLabel(matched?.route.title ?? SEGMENT_TITLE, context);
+  const app = WORKSPACE_APPS.find((item) => item.settingsHref === pathname);
+  const title = resolveCrumbLabel(
+    app ? { key: app.labelKey } : (matched?.route.title ?? SEGMENT_TITLE),
+    context,
+  );
   return { parents, title: title.label, titleFromUrlSegment: title.fromUrl };
 }

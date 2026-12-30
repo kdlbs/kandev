@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -43,6 +44,13 @@ func (r *Repository) UpdateWorkspaceFields(ctx context.Context, id string, updat
 	if update.ACPIdleTimeoutMinutes != nil {
 		appendValue("acp_idle_timeout_minutes", *update.ACPIdleTimeoutMinutes)
 	}
+	if update.AppPreferences != nil {
+		encoded, err := json.Marshal(update.AppPreferences)
+		if err != nil {
+			return nil, err
+		}
+		appendValue("app_preferences", string(encoded))
+	}
 	args = append(args, id)
 	query := "UPDATE workspaces SET " + strings.Join(assignments, ", ") + " WHERE id = ?"
 	if expected != nil {
@@ -50,7 +58,7 @@ func (r *Repository) UpdateWorkspaceFields(ctx context.Context, id string, updat
 		args = append(args, *expected)
 	}
 	query += " RETURNING " + workspaceSelectColumns
-	workspace, err := scanWorkspaceRow(r.db.QueryRowContext(ctx, r.db.Rebind(query), args...))
+	workspace, err := r.scanWorkspaceRow(r.db.QueryRowContext(ctx, r.db.Rebind(query), args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		if expected != nil {
 			return nil, repoerrors.ErrTaskVersionConflict

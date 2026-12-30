@@ -43,6 +43,11 @@ function stepFromPayload(step: any) {
   };
 }
 
+function creationRevision(state: AppState, workspaceId: string) {
+  const revision = state.workflows.creationRevision ?? 0;
+  return state.workspaces.activeId === workspaceId ? revision + 1 : revision;
+}
+
 function applyWorkflowStepChange(
   state: AppState,
   workflowId: string,
@@ -54,11 +59,17 @@ function applyWorkflowStepChange(
   const nextSnapshotSteps = snapshot ? update(snapshot.steps) : undefined;
   const kanbanChanged = nextKanbanSteps !== state.kanban.steps;
   const snapshotChanged = snapshot !== undefined && nextSnapshotSteps !== snapshot.steps;
+  const creationChanged = state.workflows.items.some(
+    (workflow) => workflow.id === workflowId && workflow.workspaceId === state.workspaces.activeId,
+  );
 
-  if (!kanbanChanged && !snapshotChanged) return state;
+  if (!kanbanChanged && !snapshotChanged && !creationChanged) return state;
 
   return {
     ...state,
+    workflows: creationChanged
+      ? { ...state.workflows, creationRevision: (state.workflows.creationRevision ?? 0) + 1 }
+      : state.workflows,
     kanban: kanbanChanged ? { ...state.kanban, steps: nextKanbanSteps } : state.kanban,
     kanbanMulti:
       snapshotChanged && snapshot && nextSnapshotSteps
@@ -82,6 +93,7 @@ function applyWorkflowCreated(state: AppState, payload: WorkflowPayload): AppSta
     ...state,
     workflows: {
       ...state.workflows,
+      creationRevision: creationRevision(state, payload.workspace_id),
       items: [
         {
           id: payload.id,
@@ -129,6 +141,7 @@ function applyWorkflowUpdated(state: AppState, payload: WorkflowPayload): AppSta
     ...state,
     workflows: {
       ...state.workflows,
+      creationRevision: creationRevision(state, payload.workspace_id),
       activeId: nextActiveId,
       items,
     },
@@ -174,6 +187,7 @@ export function registerWorkflowsHandlers(store: StoreApi<AppState>): WsHandlers
           ...state,
           workflows: {
             ...state.workflows,
+            creationRevision: creationRevision(state, message.payload.workspace_id),
             items,
             activeId: nextActiveId,
           },

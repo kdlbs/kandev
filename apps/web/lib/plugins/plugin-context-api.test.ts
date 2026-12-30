@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAppStore } from "@/lib/state/store";
+import { workflowId } from "@/lib/types/ids";
 import { buildHostApi } from "./host-api";
 
 const WORKSPACE_ID = "workspace-1";
@@ -7,12 +8,23 @@ const OTHER_WORKSPACE_ID = "workspace-2";
 const WORKFLOW_ID = "workflow-1";
 const PROVIDER_ID = "bitbucket";
 const PROVIDER_SCOPE = "https://bitbucket.org";
+const WORKSPACE_TIMESTAMP = "2026-01-01T00:00:00Z";
 
 function createContextStore() {
   const store = createAppStore();
   store.setState((state) => ({
     ...state,
-    workspaces: { ...state.workspaces, activeId: WORKSPACE_ID },
+    workspaces: {
+      ...state.workspaces,
+      activeId: WORKSPACE_ID,
+      items: [WORKSPACE_ID, OTHER_WORKSPACE_ID].map((id) => ({
+        id,
+        name: id,
+        owner_id: "owner",
+        created_at: WORKSPACE_TIMESTAMP,
+        updated_at: WORKSPACE_TIMESTAMP,
+      })),
+    },
     workflows: {
       activeId: WORKFLOW_ID,
       items: [
@@ -206,6 +218,45 @@ describe("plugin host context derived state", () => {
 });
 
 describe("plugin host context edge cases", () => {
+  it("uses authorized creation metadata while Kanban is off without populating a board", () => {
+    const store = createContextStore();
+    const workspace = {
+      id: WORKSPACE_ID,
+      name: "Main",
+      owner_id: "owner",
+      created_at: WORKSPACE_TIMESTAMP,
+      updated_at: WORKSPACE_TIMESTAMP,
+      app_preferences: { enabled: { kanban: false } },
+    };
+    const initial = store.getState();
+    store.setState({
+      workspaces: { ...initial.workspaces, items: [workspace] },
+      workflows: {
+        ...initial.workflows,
+        creationSteps: {
+          workspaceId: WORKSPACE_ID,
+          items: [
+            { id: "fresh", workflow_id: workflowId(WORKFLOW_ID), name: "Fresh step", position: 0 },
+          ],
+        },
+      },
+    });
+    const context = buildHostApi(PROVIDER_ID, store).context;
+    expect(context.getTaskCreationContext(WORKSPACE_ID)?.defaultStepId).toBe("fresh");
+    expect(context.getTaskCreationContext(OTHER_WORKSPACE_ID)).toBeNull();
+    expect(store.getState().kanban).toBe(initial.kanban);
+    expect(store.getState().kanbanMulti).toBe(initial.kanbanMulti);
+    store
+      .getState()
+      .setWorkspaces([{ ...workspace, app_preferences: { enabled: { kanban: true } } }]);
+    expect(context.getTaskCreationContext(WORKSPACE_ID)?.defaultStepId).toBe("step-1");
+    store.setState({ kanban: { ...initial.kanban, steps: [] } });
+    expect(context.getTaskCreationContext(WORKSPACE_ID)?.defaultStepId).toBe("fresh");
+    expect(store.getState().kanban.steps).toEqual([]);
+    store.getState().setWorkspaces([]);
+    expect(context.getTaskCreationContext(WORKSPACE_ID)).toBeNull();
+  });
+
   it("reads task-creation steps from a non-active workflow snapshot", () => {
     const store = createContextStore();
     store.setState((state) => ({

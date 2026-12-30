@@ -1,3 +1,4 @@
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { useCallback, useMemo } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
@@ -37,6 +38,7 @@ export function useOpenTaskGraph(): OpenTaskGraph {
   // Nil-safe: menus can render before these slices hydrate.
   const activeTaskId = useAppStore((state) => state.tasks?.activeTaskId ?? null);
   const workspaceId = useAppStore((state) => state.workspaces?.activeId ?? undefined);
+  const kanbanOff = useKanbanOff(workspaceId);
 
   const openTab = useCallback(
     (taskId: string) => {
@@ -53,14 +55,14 @@ export function useOpenTaskGraph(): OpenTaskGraph {
 
   const showInGraph = useCallback(
     (taskId: string, workflowId?: string) => {
-      if (isMobile) {
+      if (isMobile || kanbanOff) {
         openTab(taskId);
         return;
       }
       setStoredTaskListingView("graph");
       router.push(linkToTaskOverview({ workspaceId, workflowId, graphFocusTaskId: taskId }));
     },
-    [isMobile, openTab, router, workspaceId],
+    [isMobile, kanbanOff, openTab, router, workspaceId],
   );
 
   return useMemo(() => ({ openTab, showInGraph }), [openTab, showInGraph]);

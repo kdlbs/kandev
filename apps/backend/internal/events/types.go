@@ -260,6 +260,7 @@ const (
 	UserSettingsUpdated              = "user.settings.updated"
 	UserAgentProfileRecentUseUpdated = "user.agent_profile_recent_use.updated"
 	UserRepositoryRecentUseUpdated   = "user.repository_recent_use.updated"
+	UserWorkspaceAccessInvalidated   = "user.workspace_access.invalidated"
 	AuthSessionHostnameResolved      = "auth.session.hostname.resolved"
 )
 

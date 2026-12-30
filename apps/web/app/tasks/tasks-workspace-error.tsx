@@ -1,3 +1,4 @@
+import { resolveHomeHref } from "@/lib/navigation/workspace-home";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { useTranslation } from "react-i18next";
@@ -24,7 +25,7 @@ export function TasksWorkspaceError({ missing }: { missing: boolean }) {
         )}
         <Button
           variant="outline"
-          onClick={() => router.push("/")}
+          onClick={() => router.push(resolveHomeHref({ intent: "entry" }))}
           className={controlSizingClassName("standard", "cursor-pointer")}
         >
           {t("sidebar:home")}

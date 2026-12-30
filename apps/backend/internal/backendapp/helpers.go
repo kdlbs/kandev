@@ -1659,7 +1659,7 @@ func bootPayload(
 	initialState := bootInitialState(ctx, req, p, route, opts)
 	routeData := bootRouteData(ctx, req, p, route, opts)
 	if route.Route == webapp.RouteTaskDetail && routeData == nil && canLoadTaskDetailFallback(req, p.authSvc) {
-		bootStateBuilder{p: p, taskSummary: opts.TaskSummary}.addHomeKanbanRouteState(ctx, req, initialState)
+		bootStateBuilder{p: p, taskSummary: opts.TaskSummary}.addHomeKanbanRouteState(ctx, req, initialState, webapp.RouteHome)
 	}
 	runtime := webRuntimeConfig(p.devMode, p.webTitlePrefix, req)
 	if p.systemSvc != nil && p.systemSvc.Info != nil {

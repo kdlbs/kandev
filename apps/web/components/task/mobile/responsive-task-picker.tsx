@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 
 const TaskPicker = lazy(() =>
   import("./session-task-switcher-sheet").then((module) => ({
@@ -29,6 +30,7 @@ export function ResponsiveTaskPicker({
   workflowId: string | null;
 }) {
   const { isMobile } = useResponsiveBreakpoint();
+  const kanbanOff = useKanbanOff(workspaceId);
   const open = useAppStore((state) => state.mobileSession.isTaskSwitcherOpen);
   const setOpen = useAppStore((state) => state.setMobileSessionTaskSwitcherOpen);
   const [requested, setRequested] = useState(false);
@@ -40,7 +42,10 @@ export function ResponsiveTaskPicker({
       opener: open ? taskPickerOpener() : entry.opener,
     });
   }
-  if (!requested && !open) return null;
+  useEffect(() => {
+    if (kanbanOff && open) setOpen(false);
+  }, [kanbanOff, open, setOpen]);
+  if (kanbanOff || (!requested && !open)) return null;
   return (
     <Suspense fallback={null}>
       <TaskPicker

@@ -137,6 +137,7 @@ func mapUserSettingsStateWithWorkflow(response userdto.UserSettingsResponse, wor
 // mapWorkspaceItemState maps a workspace DTO to its SPA boot shape.
 func mapWorkspaceItemState(workspace taskdto.WorkspaceDTO) map[string]any {
 	return map[string]any{
+		"app_preferences":                 workspace.AppPreferences,
 		"id":                              workspace.ID,
 		"name":                            workspace.Name,
 		"description":                     workspace.Description,

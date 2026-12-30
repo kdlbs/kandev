@@ -13,6 +13,7 @@ import {
   type Ref,
   type RefObject,
 } from "react";
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { PhoneChatSession } from "./phone-chat-session";
 import { useIntegratedControl } from "@/components/integrated-control/integrated-control-provider";
 import { SessionMobileTopBar } from "./session-mobile-top-bar";
@@ -893,6 +894,7 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
   } = useSessionLayoutState({ sessionId: props.sessionId });
   const { available: environmentSetupAvailable } = useTaskEnvironmentSetup(activeTaskId);
   const { isWidePhone } = useResponsiveBreakpoint();
+  const kanbanOff = useKanbanOff(props.workspaceId);
   const contextTriggerRef = useRef<HTMLButtonElement>(null);
   const [contextDrawerOpen, setContextDrawerOpen] = useState(false);
   const [appMenuOpen, setAppMenuOpen] = useState(false);
@@ -1068,7 +1070,7 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
           hasReview={reviews.length > 0}
           hasSession={Boolean(effectiveSessionId)}
           onSelectPanel={handleMobilePanelChange}
-          onSwitchTask={handleMenuClick}
+          onSwitchTask={kanbanOff ? undefined : handleMenuClick}
           onOpenTaskActions={() => {
             setFocusTaskActionsOnOpen(true);
             setAppMenuOpen(true);

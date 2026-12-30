@@ -367,7 +367,7 @@ function handleTaskUpdated(store: StoreApi<AppState>, message: TaskUpdatedMessag
   store.getState().reconcileWorkflowSessionFocus?.(taskId);
 
   if (archivedAt) {
-    if (!localRemovalOwnsDeparture) redirectAwayFromRemovedTask(taskId);
+    if (!localRemovalOwnsDeparture) redirectAwayFromRemovedTask(taskId, store.getState());
     return;
   }
 
@@ -504,7 +504,7 @@ function handleTaskDeleted(store: StoreApi<AppState>, message: TaskDeletedMessag
   // preempt it and strand the user on the home route. For auto-deletions we
   // move off the now-dead route (helper is route-guarded) and explain why.
   if (message.payload.reason && (wasActive || onDeletedRoute)) {
-    redirectAwayFromRemovedTask(deletedId);
+    redirectAwayFromRemovedTask(deletedId, store.getState());
     store.getState().setTaskDeletedNotification({
       taskId: deletedId,
       title: message.payload.title,

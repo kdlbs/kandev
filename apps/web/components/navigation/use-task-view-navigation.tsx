@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { isOfficeWorkspace, selectActiveWorkspace } from "@/lib/state/slices/workspace/selectors";
 import { linkToTask } from "@/lib/links";
 import { useRouter } from "@/lib/routing/client-router";
@@ -43,7 +44,8 @@ function TaskViewSurface({
 export function useTaskViewNavigation(closeMenu: () => void, onOpenTaskViews?: () => void) {
   const workspace = useAppStore(selectActiveWorkspace);
   const { isMobile } = useResponsiveBreakpoint();
-  const kanbanWorkspace = workspace && !isOfficeWorkspace(workspace);
+  const kanbanOff = useKanbanOff(workspace?.id);
+  const kanbanWorkspace = workspace && !isOfficeWorkspace(workspace) && !kanbanOff;
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const requested = useRef(false);

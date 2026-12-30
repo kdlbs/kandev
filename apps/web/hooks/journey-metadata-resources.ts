@@ -6,7 +6,7 @@ import {
   storeReadScopeIdentity,
 } from "@/lib/state/shared-resource-reads";
 import { fetchUserSettings, listRepositories, listWorkflows, listWorkspaces } from "@/lib/api";
-import { listWorkflowSteps } from "@/lib/api/domains/workflow-api";
+import { listWorkflowSteps, listWorkspaceWorkflowSteps } from "@/lib/api/domains/workflow-api";
 import { getTaskCIAutomationOptions } from "@/lib/api/domains/github-api";
 import { getAgentProfileMcpConfigAction } from "@/app/actions/agents";
 
@@ -68,6 +68,7 @@ const repositoryRead = metadataRead<Awaited<ReturnType<typeof listRepositories>>
 const workspaceRead = metadataRead<Awaited<ReturnType<typeof listWorkspaces>>>();
 const workflowRead = metadataRead<Awaited<ReturnType<typeof listWorkflows>>>();
 const stepRead = metadataRead<Awaited<ReturnType<typeof listWorkflowSteps>>>();
+const workspaceStepRead = metadataRead<Awaited<ReturnType<typeof listWorkspaceWorkflowSteps>>>();
 const settingsRead = metadataRead<Awaited<ReturnType<typeof fetchUserSettings>>>();
 const ciRead = metadataRead<Awaited<ReturnType<typeof getTaskCIAutomationOptions>>>();
 const mcpRead = metadataRead<Awaited<ReturnType<typeof getAgentProfileMcpConfigAction>>>();
@@ -182,6 +183,19 @@ export function readJourneyUserSettings(
     store,
     "user-settings",
     (signal) => fetchUserSettings({ cache: "no-store", init: { signal } }),
+    options,
+  );
+}
+
+export function readJourneyWorkspaceWorkflowSteps(
+  store: StoreApi<AppState>,
+  workspaceId: string,
+  options: ReadOptions = {},
+) {
+  return workspaceStepRead(
+    store,
+    workspaceId,
+    (signal) => listWorkspaceWorkflowSteps(workspaceId, { cache: "no-store", init: { signal } }),
     options,
   );
 }

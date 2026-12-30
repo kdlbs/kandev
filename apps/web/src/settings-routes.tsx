@@ -31,6 +31,8 @@ import {
   KeyboardShortcutsSettings,
 } from "@/components/settings/general-settings";
 import { SettingsIndex } from "@/components/settings/settings-index";
+import { WorkspaceAppSettingsPage } from "@/components/settings/workspace-app-settings-page";
+import { WORKSPACE_APPS } from "@/lib/navigation/workspace-apps";
 import { LegacyExecutorSettingsRoute } from "@/components/settings/legacy-executor-settings-route";
 import { readLastSettingsPath } from "@/lib/settings/last-settings-page";
 import {
@@ -243,13 +245,13 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
 };
 
 /**
- * Every static settings path. Bare `/settings` restores only into this set: the
- * shell renders — and would therefore record — any `/settings/*` path, including
- * ones that fall through to `SettingsRouteFallback`, and the dynamic routes
- * resolve against workspaces, agents and plugins that can be deleted. Derived
- * from the table above so a removed route leaves the set in the same commit.
+ * Bare `/settings` restores registered settings pages. Record routes depend on
+ * workspaces, agents and plugins that can be deleted.
  */
-export const SETTINGS_ROUTE_PATHS: ReadonlySet<string> = new Set(Object.keys(SETTINGS_ROUTES));
+export const SETTINGS_ROUTE_PATHS: ReadonlySet<string> = new Set([
+  ...Object.keys(SETTINGS_ROUTES),
+  ...WORKSPACE_APPS.map((app) => app.settingsHref),
+]);
 
 export function SettingsRoutes({ pathname }: { pathname: string }) {
   const normalizedPathname = normalizeSettingsPath(pathname);
@@ -260,10 +262,9 @@ export function SettingsRoutes({ pathname }: { pathname: string }) {
   useRememberSettingsPath(normalizedPathname, SETTINGS_ROUTE_PATHS);
 
   return (
-    <>
-      <SettingsRouteBootstrap pathname={normalizedPathname} />
+    <SettingsRouteBootstrap pathname={normalizedPathname}>
       <SettingsLayoutClient>{renderSettingsRoute(normalizedPathname)}</SettingsLayoutClient>
-    </>
+    </SettingsRouteBootstrap>
   );
 }
 
@@ -272,6 +273,8 @@ export function settingsRouteKey(pathname: string): string {
 }
 
 export function renderSettingsRoute(pathname: string) {
+  const app = WORKSPACE_APPS.find((item) => item.settingsHref === pathname);
+  if (app) return <WorkspaceAppSettingsPage app={app} />;
   const dynamicRoute = renderDynamicSettingsRoute(pathname);
   if (dynamicRoute) return dynamicRoute;
   const staticRoute = SETTINGS_ROUTES[pathname]?.();

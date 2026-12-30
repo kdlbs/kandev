@@ -246,11 +246,17 @@ describe("task.deleted live notification + redirect", () => {
     expect(store.getState().setTaskDeletedNotification).not.toHaveBeenCalled();
   });
 
-  it.each(["/t/t1", "/tasks/t1"])(
-    "redirects home and notifies when parked on %s before activeTaskId hydrates",
-    (path) => {
+  // @covers AC-UI-WORKSPACE-APPS-001.1
+  it.each([
+    ["/t/t1", "/?home=overview"],
+    ["/tasks/t1", "/?home=overview"],
+    ["/office/tasks/t1", "/office/tasks"],
+  ])(
+    "redirects and notifies when parked on %s before activeTaskId hydrates",
+    (path, expectedHref) => {
       window.history.replaceState({}, "", path);
       const store = makeInactiveStore();
+      const historyLength = window.history.length;
 
       registerTasksHandlers(store)["task.deleted"]!(
         makeDeletedMessage({
@@ -261,8 +267,8 @@ describe("task.deleted live notification + redirect", () => {
         }),
       );
 
-      expect(window.location.pathname).toBe("/");
-      expect(window.location.search).toBe("?home=overview");
+      expect(window.location.pathname + window.location.search).toBe(expectedHref);
+      expect(window.history.length).toBe(historyLength);
       expect(store.getState().setTaskDeletedNotification).toHaveBeenCalledWith({
         taskId: "t1",
         title: REVIEW_TITLE,

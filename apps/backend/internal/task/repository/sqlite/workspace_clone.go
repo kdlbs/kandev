@@ -21,7 +21,7 @@ func (r *Repository) GetWorkspaceForCloneTx(ctx context.Context, tx *sqlx.Tx, id
 	if dialect.IsPostgres(tx.DriverName()) {
 		query += ` FOR SHARE`
 	}
-	workspace, err := scanWorkspaceRow(tx.QueryRowContext(ctx, tx.Rebind(query), id))
+	workspace, err := r.scanWorkspaceRow(tx.QueryRowContext(ctx, tx.Rebind(query), id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, repoerrors.ErrWorkspaceNotFound
 	}

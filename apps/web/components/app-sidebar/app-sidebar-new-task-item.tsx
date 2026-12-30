@@ -157,9 +157,7 @@ export function AppSidebarNewTaskItem({ collapsed }: AppSidebarNewTaskItemProps)
   const setActiveTask = useAppStore((s) => s.setActiveTask);
   const setActiveSession = useAppStore((s) => s.setActiveSession);
   const inOffice = useInOffice();
-  const handleOpenQuickChat = useQuickChatLauncher(workspaceId);
-  const { activity: quickChatActivity, label: quickChatLabel } = useQuickChatActivity(workspaceId);
-  const handleOpenQuickTerminal = useQuickTerminalLauncher(workspaceId);
+  const utilities = useWorkspaceUtilities(workspaceId);
   const [open, setOpen] = useState(false);
   const isImproveWorkspace = activeWorkspace?.name === IMPROVE_KANDEV_WORKSPACE_NAME;
 
@@ -198,10 +196,7 @@ export function AppSidebarNewTaskItem({ collapsed }: AppSidebarNewTaskItemProps)
         workspaceId={workspaceId}
         workspaceName={activeWorkspace?.name}
         handleOpenNewTask={handleOpenNewTask}
-        handleOpenQuickTerminal={handleOpenQuickTerminal}
-        handleOpenQuickChat={handleOpenQuickChat}
-        quickChatActivity={quickChatActivity}
-        quickChatLabel={quickChatLabel}
+        {...utilities}
       />
       <RoutedNewTaskDialog
         workspaceId={workspaceId}
@@ -214,6 +209,32 @@ export function AppSidebarNewTaskItem({ collapsed }: AppSidebarNewTaskItemProps)
         onRegularTaskCreated={handleRegularTaskCreated}
       />
     </>
+  );
+}
+
+function useWorkspaceUtilities(workspaceId: string | null) {
+  const handleOpenQuickChat = useQuickChatLauncher(workspaceId);
+  const { activity: quickChatActivity, label: quickChatLabel } = useQuickChatActivity(workspaceId);
+  const handleOpenQuickTerminal = useQuickTerminalLauncher(workspaceId);
+  return { handleOpenQuickChat, handleOpenQuickTerminal, quickChatActivity, quickChatLabel };
+}
+
+type PinnedUtilities = { hideChat?: boolean; hideTerminal?: boolean };
+export function AppSidebarWorkspaceUtilities(props: PinnedUtilities) {
+  const activeWorkspace = useAppStore((s) =>
+    s.workspaces.items.find((workspace) => workspace.id === s.workspaces.activeId),
+  );
+  const utilities = useWorkspaceUtilities(activeWorkspace?.id ?? null);
+  if (!activeWorkspace) return null;
+  return (
+    <div className="min-w-0 space-y-1">
+      <NewTaskUtilityActions {...utilities} {...props} />
+      <AppSidebarWorkspaceActions
+        workspaceId={activeWorkspace.id}
+        workspaceLabel={activeWorkspace.name}
+        presentation="desktop"
+      />
+    </div>
   );
 }
 
@@ -331,17 +352,20 @@ function CompactNewTaskTrigger({
 }
 
 function NewTaskUtilityActions({
+  hideChat,
+  hideTerminal,
   handleOpenQuickChat,
   handleOpenQuickTerminal,
   quickChatLabel,
   quickChatActivity,
-}: {
+}: PinnedUtilities & {
   handleOpenQuickChat: () => void;
   handleOpenQuickTerminal: () => void;
   quickChatLabel: string;
   quickChatActivity: QuickChatActivityState;
 }) {
   const { t } = useTranslation();
+  if (hideChat && hideTerminal) return null;
   return (
     <div
       role="group"
@@ -349,24 +373,28 @@ function NewTaskUtilityActions({
       data-testid="sidebar-labelled-utilities"
       className="flex items-center rounded-md border border-border/70"
     >
-      <LabelledUtility
-        icon={
-          <span className="relative">
-            <IconMessageCircle className="size-4" />
-            <QuickChatActivityIndicator activity={quickChatActivity} />
-          </span>
-        }
-        label={quickChatLabel}
-        onClick={handleOpenQuickChat}
-        testId="sidebar-quick-chat-shortcut"
-      />
-      <span aria-hidden="true" className="h-4 border-l" />
-      <LabelledUtility
-        icon={<IconTerminal2 className="size-4" />}
-        label={t("sidebar:quickTerminal")}
-        onClick={handleOpenQuickTerminal}
-        testId="sidebar-quick-terminal-shortcut"
-      />
+      {!hideChat && (
+        <LabelledUtility
+          icon={
+            <span className="relative">
+              <IconMessageCircle className="size-4" />
+              <QuickChatActivityIndicator activity={quickChatActivity} />
+            </span>
+          }
+          label={quickChatLabel}
+          onClick={handleOpenQuickChat}
+          testId="sidebar-quick-chat-shortcut"
+        />
+      )}
+      {!hideChat && !hideTerminal && <span aria-hidden="true" className="h-4 border-l" />}
+      {!hideTerminal && (
+        <LabelledUtility
+          icon={<IconTerminal2 className="size-4" />}
+          label={t("sidebar:quickTerminal")}
+          onClick={handleOpenQuickTerminal}
+          testId="sidebar-quick-terminal-shortcut"
+        />
+      )}
     </div>
   );
 }

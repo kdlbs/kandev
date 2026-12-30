@@ -157,6 +157,22 @@ describe("phone task navigation controls", () => {
     expect(title.getAttribute("aria-expanded")).toBe("true");
   });
 
+  // @covers AC-UI-WORKSPACE-APPS-001.1
+  it("keeps the task bar's return on the scoped overview", () => {
+    render(
+      <SessionMobileTopBar
+        taskTitle="Fix checkout"
+        workspaceId="ws/1&x"
+        onTaskPickerClick={vi.fn()}
+        taskPickerOpen={false}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Task overview" }).getAttribute("href")).toBe(
+      "/?home=overview&workspaceId=ws%2F1%26x",
+    );
+  });
+
   it("keeps app navigation separate from task selection", () => {
     const onTaskPickerClick = vi.fn();
     render(

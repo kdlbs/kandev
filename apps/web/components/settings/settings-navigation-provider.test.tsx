@@ -1,6 +1,8 @@
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StateProvider } from "@/components/state-provider";
+import { SettingsCloseButton } from "./settings-close-button";
 import { replaceTaskUrl } from "@/lib/links";
 import { useRouter } from "@/lib/routing/client-router";
 import {
@@ -10,7 +12,33 @@ import {
 } from "@/lib/routing/navigation-guard";
 import { SettingsNavigationProvider, useSettingsReturnHref } from "./settings-navigation-provider";
 
+const SETTINGS_ROOT = "/settings";
+const TASK_WITH_FRAGMENT = "/t/task-b?sessionId=second#plan";
 const INITIAL_TASK_HREF = "/t/task-a?sessionId=first";
+
+// @covers AC-UI-WORKSPACE-APPS-001.1
+it("pushes the complete Settings origin on close so Back returns to Settings", async () => {
+  const { result } = renderHook(() => useRouter(), {
+    wrapper: ({ children }) => (
+      <StateProvider>
+        <SettingsNavigationProvider>
+          {children}
+          <SettingsCloseButton />
+        </SettingsNavigationProvider>
+      </StateProvider>
+    ),
+  });
+  act(() => {
+    result.current.push(TASK_WITH_FRAGMENT);
+    result.current.push(SETTINGS_ROOT);
+  });
+  fireEvent.click(screen.getByTestId("settings-close-button"));
+  expect(window.location.pathname + window.location.search + window.location.hash).toBe(
+    TASK_WITH_FRAGMENT,
+  );
+  act(() => result.current.back());
+  await waitFor(() => expect(window.location.pathname).toBe(SETTINGS_ROOT));
+});
 
 function wrapper({ children }: { children: ReactNode }) {
   return (
@@ -38,7 +66,7 @@ describe("Settings navigation lifetime", () => {
     const { result } = setup();
     act(() => {
       replaceTaskUrl("task-a", "selected-session");
-      result.current.router.push("/settings");
+      result.current.router.push(SETTINGS_ROOT);
       result.current.router.replace("/settings/preferences/appearance");
       result.current.router.push("/settings/agents");
     });
@@ -48,13 +76,13 @@ describe("Settings navigation lifetime", () => {
   // @covers AC-UI-SETTINGS-RETURN-001.3
   it("retains the origin when a close is cancelled and clears it on a permitted close", () => {
     const { result } = setup();
-    act(() => result.current.router.push("/settings"));
+    act(() => result.current.router.push(SETTINGS_ROOT));
     let intent: NavigationIntent | undefined;
     const unblock = setNavigationBlocker((pending) => {
       intent = pending;
     });
     act(() => result.current.router.push(result.current.href!));
-    expect(window.location.pathname).toBe("/settings");
+    expect(window.location.pathname).toBe(SETTINGS_ROOT);
     expect(result.current.href).toBe(INITIAL_TASK_HREF);
     act(() => intent!.cancel());
     expect(result.current.href).toBe(INITIAL_TASK_HREF);
@@ -68,7 +96,7 @@ describe("Settings navigation lifetime", () => {
   it("does not capture a blocked Settings entry", () => {
     const { result } = setup();
     const unblock = setNavigationBlocker((intent) => intent.cancel());
-    act(() => result.current.router.push("/settings"));
+    act(() => result.current.router.push(SETTINGS_ROOT));
     expect(result.current.href).toBeNull();
     expect(window.location.pathname).toBe("/t/task-a");
     unblock();
@@ -77,7 +105,7 @@ describe("Settings navigation lifetime", () => {
   // @covers AC-UI-SETTINGS-RETURN-001.4
   it("has no inherited origin after a Settings remount", () => {
     const first = setup();
-    act(() => first.result.current.router.push("/settings"));
+    act(() => first.result.current.router.push(SETTINGS_ROOT));
     first.unmount();
     const second = setup();
     expect(second.result.current.href).toBeNull();
@@ -89,15 +117,15 @@ describe("Settings navigation lifetime", () => {
   it("uses a new origin after explicit Home navigation and a second visit", () => {
     const { result } = setup();
     act(() => {
-      result.current.router.push("/settings");
+      result.current.router.push(SETTINGS_ROOT);
       result.current.router.push("/?home=overview");
     });
     expect(result.current.href).toBeNull();
     act(() => {
-      result.current.router.push("/t/task-b?sessionId=second#plan");
+      result.current.router.push(TASK_WITH_FRAGMENT);
       result.current.router.push("/settings/agents");
     });
-    expect(result.current.href).toBe("/t/task-b?sessionId=second#plan");
+    expect(result.current.href).toBe(TASK_WITH_FRAGMENT);
   });
 
   // @covers AC-UI-SETTINGS-RETURN-001.3
@@ -106,7 +134,7 @@ describe("Settings navigation lifetime", () => {
     const { result } = setup();
     act(() => {
       result.current.router.push(INITIAL_TASK_HREF);
-      result.current.router.push("/settings");
+      result.current.router.push(SETTINGS_ROOT);
     });
     let intent: NavigationIntent | undefined;
     const unblock = setNavigationBlocker((pending) => {
@@ -125,7 +153,7 @@ describe("Settings navigation lifetime", () => {
       // happy-dom does not emit the native traversal's separate hashchange.
       act(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
       act(() => traverse(restorationDelta));
-      await waitFor(() => expect(window.location.pathname).toBe("/settings"));
+      await waitFor(() => expect(window.location.pathname).toBe(SETTINGS_ROOT));
       act(() => intent!.cancel());
       expect(result.current.href).toBe(INITIAL_TASK_HREF);
     } finally {
@@ -136,7 +164,7 @@ describe("Settings navigation lifetime", () => {
 
   it("tracks browser Back and Forward without a Settings loop", async () => {
     const { result } = setup();
-    act(() => result.current.router.push("/settings"));
+    act(() => result.current.router.push(SETTINGS_ROOT));
     act(() => result.current.router.back());
     await waitFor(() => expect(window.location.pathname).toBe("/t/task-a"));
     expect(result.current.href).toBeNull();

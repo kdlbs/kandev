@@ -3,6 +3,7 @@
 import { useExecutorAvailability } from "@/hooks/domains/system/use-executor-policy";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { enabledWorkspaceAppSettings } from "@/lib/navigation/workspace-apps";
 import { PluginSlot } from "@/components/plugins/plugin-slot";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
@@ -189,6 +190,13 @@ export function SettingsTree({
 }) {
   const { t } = useTranslation();
   const authEnabled = useFeature("auth");
+  const officeEnabled = useFeature("office");
+  const workspaces = useAppStore((s) => s.workspaces.items);
+  const apps = enabledWorkspaceAppSettings(workspaces, officeEnabled).map(({ app }) => ({
+    href: app.settingsHref,
+    labelKey: app.labelKey,
+    icon: app.icon,
+  }));
   const multiTenancyEnabled = useFeature("multiTenancy");
   const authMode = useAppStore((s) => s.auth.mode);
   const isAdmin = useIsAdmin();
@@ -232,7 +240,8 @@ export function SettingsTree({
       {query.trim() ? null : (
         <>
           {SETTINGS_MENU_SECTIONS.map((section) => {
-            const items = section.items.filter(itemVisible);
+            const items: SettingsMenuItem[] =
+              section.id === "apps" ? apps : section.items.filter(itemVisible);
             if (items.length === 0) return null;
             return (
               <div

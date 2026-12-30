@@ -12,6 +12,7 @@ import {
   IconTerminal2,
 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import { cn } from "@/lib/utils";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@kandev/ui/drawer";
 import type { MobileSessionPanel } from "@/lib/state/slices/ui/types";
 import {
@@ -46,7 +47,7 @@ type MobileTaskContextDrawerProps = {
   hasReview: boolean;
   hasSession: boolean;
   onSelectPanel: (panel: MobileSessionPanel) => void;
-  onSwitchTask: () => void;
+  onSwitchTask?: () => void;
   onOpenTaskActions: () => void;
   onOpenAppMenu: () => void;
 };
@@ -111,7 +112,7 @@ export function MobileTaskContextDrawer({
                 onMoreViewsOpenChange={setMoreViewsOpen}
                 onClose={() => onOpenChange(false)}
                 onSelectPanel={selectPanel}
-                onSwitchTask={() => closeAndRun(onSwitchTask)}
+                onSwitchTask={onSwitchTask && (() => closeAndRun(onSwitchTask))}
                 onOpenTaskActions={() => closeAndRun(onOpenTaskActions)}
                 onOpenAppMenu={() => closeAndRun(onOpenAppMenu)}
               />
@@ -137,7 +138,7 @@ type MobileTaskContextDrawerBodyProps = {
   onMoreViewsOpenChange: (open: boolean) => void;
   onClose: () => void;
   onSelectPanel: (panel: MobileSessionPanel) => void;
-  onSwitchTask: () => void;
+  onSwitchTask?: () => void;
   onOpenTaskActions: () => void;
   onOpenAppMenu: () => void;
 };
@@ -282,16 +283,18 @@ function MobileTaskContextDrawerFooter({
   const { t } = useTranslation();
   return (
     <div className="shrink-0 border-t border-border px-3 pb-2 pt-2">
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 cursor-pointer"
-          data-testid="mobile-context-switch-task"
-          onClick={onSwitchTask}
-        >
-          {t("task:switchTask")}
-        </Button>
+      <div className={cn("grid gap-2", onSwitchTask && "grid-cols-2")}>
+        {onSwitchTask && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 cursor-pointer"
+            data-testid="mobile-context-switch-task"
+            onClick={onSwitchTask}
+          >
+            {t("task:switchTask")}
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"

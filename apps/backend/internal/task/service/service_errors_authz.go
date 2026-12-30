@@ -79,7 +79,9 @@ func (s *Service) requireWorkspaceConfigure(ctx context.Context, workspace *mode
 
 func (s *Service) authorizeWorkspaceUpdate(ctx context.Context, workspace *models.Workspace, req *UpdateWorkspaceRequest) error {
 	if req.UnitID != nil || req.Visibility != nil {
-		return s.requireWorkspaceManage(ctx, workspace)
+		if err := s.requireWorkspaceManage(ctx, workspace); err != nil || req.AppPreferences == nil {
+			return err
+		}
 	}
 	return s.requireWorkspaceConfigure(ctx, workspace)
 }

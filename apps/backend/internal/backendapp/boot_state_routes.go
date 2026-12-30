@@ -14,6 +14,44 @@ import (
 	usermodels "github.com/kandev/kandev/internal/user/models"
 )
 
+func listingWorkspaceQuery(req *http.Request, acceptWorkspaceAlias bool) string {
+	id := queryValue(req, "workspaceId")
+	if id == "" && acceptWorkspaceAlias {
+		return queryValue(req, "workspace")
+	}
+	return id
+}
+
+// Task creation uses workflow metadata independently of board snapshot completeness.
+func (b bootStateBuilder) addTaskCreationSteps(ctx context.Context, state map[string]any, workspaceID string, workflows []*taskmodels.Workflow) {
+	if b.p.services == nil || b.p.services.Workflow == nil {
+		return
+	}
+	steps, err := b.p.services.Workflow.ListStepsByWorkspaceID(ctx, workspaceID)
+	if err != nil {
+		b.logBootError("list task creation workflow steps", err)
+		return
+	}
+	allowed := make(map[string]bool, len(workflows))
+	for _, workflow := range workflows {
+		allowed[workflow.ID] = true
+	}
+	items := make([]map[string]any, 0, len(steps))
+	for _, step := range steps {
+		if step == nil || !allowed[step.WorkflowID] {
+			continue
+		}
+		item := map[string]any{
+			"id": step.ID, "workflow_id": step.WorkflowID, "name": step.Name, "position": step.Position,
+		}
+		if events := taskdto.FromWorkflowStepWithTimestamps(step).Events; events != nil {
+			item["events"] = events
+		}
+		items = append(items, item)
+	}
+	state["creationSteps"] = map[string]any{"workspaceId": workspaceID, "items": items}
+}
+
 // tasksPageBootData builds the tasks page boot payload: workspaces, repositories, workflows, steps, tasks, and the user's settings.
 func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Request) (map[string]any, map[string]any) {
 	if b.p.taskSvc == nil {
@@ -40,10 +78,10 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	tasksListSort := tasksListSortForRoute(queryValue(req, "sort"), settingsTasksListSort)
 	tasksListGroup := tasksListGroupForRoute(queryValue(req, "group"), settingsTasksListGroup)
 	workspaceIDs := workspaceIDSet(workspaces)
+	requestedWorkspaceID := listingWorkspaceQuery(req, true)
 	activeWorkspaceID := firstValidID(
 		workspaceIDs,
-		queryValue(req, "workspaceId"),
-		queryValue(req, "workspace"),
+		requestedWorkspaceID,
 		readActiveWorkspaceCookie(req),
 		settingsWorkspaceID,
 		firstWorkspaceID(workspaces),
@@ -56,6 +94,9 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	}
 	if hasSettings {
 		state["userSettings"] = mapUserSettingsState(settings, activeWorkspaceID)
+	}
+	if requestedWorkspaceID != "" && activeWorkspaceID != requestedWorkspaceID {
+		return state, nil
 	}
 	if activeWorkspaceID == "" {
 		return state, map[string]any{"activeWorkspaceId": nil, "workflows": []any{}, "steps": []any{}, "repositories": []any{}, "repositorySets": []any{}, "repositoryBranchPolicies": []any{}, "tasks": []any{}, "total": 0, "tasksListSort": tasksListSort, "tasksListGroup": tasksListGroup}
@@ -84,6 +125,9 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	}
 	repositorySets := b.repositorySetsForState(ctx, activeWorkspaceID, state)
 	repositoryBranchPolicies := b.repositoryBranchPoliciesForState(ctx, activeWorkspaceID, state)
+	if workspaceKanbanOff(workspaces, activeWorkspaceID, b.p.features.Office) {
+		return state, nil
+	}
 	steps := b.workflowStepsForWorkspace(ctx, activeWorkspaceID)
 	workflowSelection, repositorySelection := settings.Settings.WorkflowFilterIDs, settingsRepositoryIDs
 	if !hasSettings || (storedWorkspaceID != "" && storedWorkspaceID != activeWorkspaceID) {
@@ -723,4 +767,13 @@ func soleWorkflowFilterID(ids []string) string {
 		return ids[0]
 	}
 	return ""
+}
+
+func workspaceKanbanOff(workspaces []*taskmodels.Workspace, workspaceID string, officeEnabled bool) bool {
+	for _, workspace := range workspaces {
+		if workspace != nil && workspace.ID == workspaceID {
+			return workspace.KanbanOff(officeEnabled)
+		}
+	}
+	return false
 }
