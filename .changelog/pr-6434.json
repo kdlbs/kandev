@@ -1,1 +1,1 @@
-{"schemaVersion": 2, "summary": "You can now see the CPU and RAM used by the session you are viewing, beside the composer. Open it for disk rates and top commands, and set meter labels under Settings > General > Appearance."}
+{"schemaVersion": 2, "summary": "See the CPU and RAM each agent session uses beside the composer, and compare running sessions in the new Task Manager (Ctrl/Cmd+Shift+Esc). Choose labels, icons and background collection under Settings > General > Appearance."}
