@@ -1473,9 +1473,10 @@ func (e *Executor) resumeSession(
 
 	resp, err := e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
 	if err != nil && isAgentAlreadyRunningError(err) && (options.RequiredNativeConversationID == "" || inStartupRecoveryRound(ctx)) {
-		// A registered execution may be live or stale. Only clean up a live-state
-		// session after checking liveness; terminal sessions already passed cleanup.
-		if !wasTerminalResume && e.agentManager.IsAgentRunningForSession(ctx, session.ID) {
+		running, probeErr := e.resumeConflictRunning(ctx, session.ID, wasTerminalResume)
+		if probeErr != nil {
+			err = newResumeCleanupFailure(probeErr, nil)
+		} else if running {
 			e.logger.Info("resume race: agent already running for session, returning ErrExecutionAlreadyRunning",
 				zap.String("task_id", task.ID),
 				zap.String("session_id", session.ID))
@@ -1505,17 +1506,18 @@ func (e *Executor) resumeSession(
 			}
 			replacementPublished = true
 			return nil, ErrExecutionAlreadyRunning
-		}
-		e.logger.Info("cleaning up stale execution and retrying launch",
-			zap.String("task_id", task.ID),
-			zap.String("session_id", session.ID))
-		if cleanupErr := e.cleanupResumeConflict(launchCtx, session.ID, retained); cleanupErr != nil {
-			e.logger.Warn("failed to clean up stale execution",
-				zap.String("session_id", session.ID),
-				zap.Error(cleanupErr))
-			err = newResumeCleanupFailure(cleanupErr, nil)
 		} else {
-			resp, err = e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
+			e.logger.Info("cleaning up stale execution and retrying launch",
+				zap.String("task_id", task.ID),
+				zap.String("session_id", session.ID))
+			if cleanupErr := e.cleanupResumeConflict(launchCtx, session.ID, retained); cleanupErr != nil {
+				e.logger.Warn("failed to clean up stale execution",
+					zap.String("session_id", session.ID),
+					zap.Error(cleanupErr))
+				err = newResumeCleanupFailure(cleanupErr, nil)
+			} else {
+				resp, err = e.launchAgentWithWorktreePreparation(launchCtx, task, existingEnv, req)
+			}
 		}
 	}
 	if err != nil && isCancellableResumeContext(launchCtx) && launchCtx.Err() != nil {
@@ -2079,9 +2081,7 @@ func (e *Executor) validateAndLockResume(
 		return nil, func() {}, err
 	}
 
-	// Skip the "already running" rejection for terminal-state sessions — the agent
-	// process is dead by definition, and ResumeSession will force-cleanup stale
-	// state before the relaunch.
+	// A recovery round must verify liveness before terminal or retry cleanup.
 	if err := e.rejectRunningResume(ctx, session, options); err != nil {
 		unlock()
 		return nil, func() {}, err
@@ -2156,13 +2156,18 @@ func (e *Executor) refreshResumeSessionState(
 func (e *Executor) rejectRunningResume(ctx context.Context, session *models.TaskSession, options ResumeOptions) error {
 	completedResume := options.AllowCompletedSessionResume &&
 		session.State == models.TaskSessionStateCompleted
-	if isTerminalSessionState(session.State) || completedResume || options.ForceContextContinuation {
-		return nil
-	}
-	if retriesOwnStartup(ctx, session.State) {
-		if e.agentManager.IsAgentRunningForSession(ctx, session.ID) {
+	terminal := isTerminalSessionState(session.State) || completedResume
+	if inStartupRecoveryRound(ctx) && (terminal || retriesOwnStartup(ctx, session.State)) {
+		running, err := e.resumeConflictRunning(ctx, session.ID, terminal)
+		if err != nil {
+			return newResumeCleanupFailure(err, session)
+		}
+		if running {
 			return ErrExecutionAlreadyRunning
 		}
+		return nil
+	}
+	if terminal || options.ForceContextContinuation {
 		return nil
 	}
 	if existing, ok := e.GetExecutionBySession(session.ID); ok && existing != nil {

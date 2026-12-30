@@ -51,6 +51,9 @@ type resumeAttempt struct {
 	// can be retained when a replacement is admitted and retained again when
 	// its owner eventually returns; both paths must describe one tombstone.
 	retained bool
+	// An observer reserves admission without replacing the live execution's
+	// callback identity. Protected by resumeAttemptRegistry.mu.
+	observing bool
 	// accepted is protected by resumeAttemptRegistry.mu. Once provider
 	// acceptance is recorded, explicit session cancellation no longer owns
 	// startup teardown for this attempt.
@@ -294,8 +297,14 @@ func (r *resumeAttemptRegistry) canCleanup(attempt *resumeAttempt) bool {
 	return true
 }
 
+func (r *resumeAttemptRegistry) observeExisting(attempt *resumeAttempt) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	attempt.observing = true
+}
+
 func (r *resumeAttemptRegistry) retainLocked(attempt *resumeAttempt) {
-	if attempt == nil {
+	if attempt == nil || attempt.observing {
 		return
 	}
 	if r.tombstones == nil {
@@ -878,7 +887,7 @@ func (s *Service) resumeAttemptAllowsExecution(sessionID, executionID string, or
 	registry := s.resumeAttemptStore()
 	registry.mu.Lock()
 	defer registry.mu.Unlock()
-	if current := registry.attempts[sessionID]; current != nil {
+	if current := registry.attempts[sessionID]; current != nil && !current.observing {
 		return activeResumeAttemptAllowsExecutionLocked(registry, current, executionID, originID)
 	}
 	return resumeAttemptTombstoneAllowsExecution(registry, sessionID, executionID, originID)

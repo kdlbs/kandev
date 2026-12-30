@@ -4188,8 +4188,11 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	}
 	round := startupRoundFromContext(resumeCtx)
 	// A joined rollback or cleanup error is not a clean duplicate admission.
-	if round != nil && err != nil && err != executor.ErrExecutionAlreadyRunning {
-		return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
+	if round != nil && err != nil {
+		if err != executor.ErrExecutionAlreadyRunning {
+			return nil, s.settleRoundCandidate(resumeCtx, round, execution, err)
+		}
+		s.resumeAttemptStore().observeExisting(attempt)
 	}
 	if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
 		s.cleanupCancelledResumeAttempt(attempt)
@@ -4205,9 +4208,9 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		if errors.Is(err, executor.ErrExecutionAlreadyRunning) && (options.RequiredNativeConversationID == "" || round != nil) {
 			execution, readySession, err = s.recoverAlreadyRunningResume(resumeCtx, taskID, sessionID, options, waitForResume)
 			if round != nil && err != nil {
-				return nil, err
+				return nil, &retainedResumeError{err}
 			}
-			if execution != nil {
+			if round == nil && execution != nil {
 				attempt.setExecutionID(execution.AgentExecutionID)
 			}
 			if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
@@ -4692,8 +4695,10 @@ func (s *Service) recoverAlreadyRunningResume(
 	if !ok || existing == nil || (nativeID != "" && s.currentACPSessionID(sessionID) != nativeID) {
 		return nil, nil, executor.ErrExecutionAlreadyRunning
 	}
-	if err := s.bindExistingResumeAttempt(resumeCtx, sessionID); err != nil {
-		return nil, nil, err
+	if nativeID == "" {
+		if err := s.bindExistingResumeAttempt(resumeCtx, sessionID); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	readySession, waitErr := waitForResume(resumeCtx, sessionID)

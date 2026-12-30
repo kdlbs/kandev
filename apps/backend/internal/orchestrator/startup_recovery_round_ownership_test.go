@@ -52,6 +52,12 @@ type startupRoundFixture struct {
 	native   chan string
 }
 
+type startupProbeManager struct{ *mockAgentManager }
+
+func (m startupProbeManager) ProbeAgentRunningForSession(ctx context.Context, id string) (bool, error) {
+	return m.IsAgentRunningForSession(ctx, id), nil
+}
+
 // newStartupRoundFixture runs rounds through the real executor. The first
 // failures launches expire, later ones reach readiness.
 func newStartupRoundFixture(t *testing.T, failures int32) *startupRoundFixture {
@@ -99,7 +105,7 @@ func newStartupRoundFixture(t *testing.T, failures int32) *startupRoundFixture {
 	tasks := newMockTaskRepo()
 	tasks.tasks[roundTestTask] = &v1.Task{ID: roundTestTask, State: v1.TaskStateInProgress}
 	f.service = createTestServiceWithAgent(repo, newMockStepGetter(), tasks, f.manager)
-	f.service.executor = withTestCapabilities(executor.NewExecutor(f.manager, repo, testLogger(), executor.ExecutorConfig{}))
+	f.service.executor = withTestCapabilities(executor.NewExecutor(startupProbeManager{f.manager}, repo, testLogger(), executor.ExecutorConfig{}))
 	f.service.config.RetryClock = f.clock
 	t.Cleanup(f.service.stopTransientLaunchRetries)
 	return f
@@ -319,7 +325,7 @@ func TestStartupRetryExhaustionRecordsOneFailure(t *testing.T) {
 }
 
 type stoppingWorkspaceManager struct {
-	*mockAgentManager
+	startupProbeManager
 	pending atomic.Int32
 }
 
@@ -347,7 +353,7 @@ func TestStartupRetryWaitsForPreviousWorkspace(t *testing.T) {
 			current := f.session(t)
 			current.State = models.TaskSessionStateFailed
 			require.NoError(t, f.repo.UpdateTaskSession(context.Background(), current))
-			manager := &stoppingWorkspaceManager{mockAgentManager: f.manager}
+			manager := &stoppingWorkspaceManager{startupProbeManager: startupProbeManager{f.manager}}
 			manager.pending.Store(test.pending)
 			f.service.agentManager = manager
 			f.service.executor = withTestCapabilities(executor.NewExecutor(manager, f.repo, testLogger(), executor.ExecutorConfig{}))

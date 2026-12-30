@@ -478,9 +478,23 @@ func (s *Service) finishStartupRound(
 	return next.Phase == startupPhaseRestored
 }
 
+type retainedResumeError struct{ error }
+
+func (e *retainedResumeError) Unwrap() error { return e.error }
+
 // recordStartupFailure persists the terminal failure once and returns the cause
 // code shown with the round.
 func (s *Service) recordStartupFailure(ctx context.Context, round *startupRecoveryRound, failure error) string {
+	// A refused join leaves the existing runtime in charge. A terminal
+	// session state would authorize its removal on the next Resume.
+	var retained *retainedResumeError
+	if errors.As(failure, &retained) {
+		s.restoreStartupState(ctx, round)
+		if errors.Is(failure, context.DeadlineExceeded) {
+			return models.AgentErrorCauseCodeTimeout
+		}
+		return models.AgentErrorCauseCodeUnknown
+	}
 	var cleanup *executor.ResumeCleanupFailure
 	if errors.As(failure, &cleanup) {
 		s.persistResumeCleanupFailure(ctx, round.id, cleanup)
