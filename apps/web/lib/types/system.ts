@@ -656,6 +656,32 @@ export interface RestartResponse {
   message: string;
 }
 
+/** Progress state of one database maintenance operation. */
+export type MaintenanceOperationState = "checking" | "running" | "waiting" | "idle";
+
+/** One database maintenance operation. Unmeasured values are null. */
+export interface MaintenanceOperation {
+  kind: string;
+  state: MaintenanceOperationState;
+  started_at: string | null;
+  processed: number;
+  remaining: number | null;
+  percent: number | null;
+  estimated_seconds_remaining: number | null;
+}
+
+/** Unused SQLite file space after a long run. The endpoint sends it only when a shrink would help. */
+export interface MaintenanceShrink {
+  finished_at: string;
+  reusable_bytes: number;
+  database_bytes: number;
+}
+
+export interface MaintenanceProgress {
+  operations: MaintenanceOperation[];
+  shrink: MaintenanceShrink | null;
+}
+
 export type LicenseEcosystem = "npm" | "go" | "source";
 
 export interface LicenseEntry {

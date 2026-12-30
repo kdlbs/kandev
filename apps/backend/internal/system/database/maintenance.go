@@ -6,16 +6,26 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/kandev/kandev/internal/system/jobs"
 	"github.com/kandev/kandev/internal/system/maintenance"
 )
 
 // Vacuum runs VACUUM via a tracked job and returns the job ID. The job
 // result includes "size_before" and "size_after" bytes; "reclaimed_bytes"
-// is the difference (>= 0). Accepted jobs outlive the caller context.
+// is the difference (>= 0). Accepted jobs outlive the caller context. While a
+// VACUUM job is queued or running, it returns that job instead of starting a
+// second full rewrite.
 func (s *Service) Vacuum(ctx context.Context) string {
-	return s.jobs.Start(context.WithoutCancel(ctx), "vacuum", func(jobCtx context.Context) (map[string]interface{}, error) {
+	s.vacuumMu.Lock()
+	defer s.vacuumMu.Unlock()
+	if active := s.jobs.Get(s.vacuumJobID); active != nil &&
+		(active.State == jobs.StateQueued || active.State == jobs.StateRunning) {
+		return s.vacuumJobID
+	}
+	s.vacuumJobID = s.jobs.Start(context.WithoutCancel(ctx), "vacuum", func(jobCtx context.Context) (map[string]interface{}, error) {
 		return s.runVacuum(jobCtx)
 	})
+	return s.vacuumJobID
 }
 
 func (s *Service) runVacuum(ctx context.Context) (map[string]interface{}, error) {

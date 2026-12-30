@@ -688,6 +688,10 @@ SQLite native writer admission can wait through its existing five-second busy ti
 Stop joins that work before database closure. The 250 ms deadline is not a wall-clock completion promise during contention.
 Startup [configuration](configuration.md#backend-delivery-retention) controls grace, replay limits, cadence, and batch size.
 
+When a cleanup run lasts longer than 30 seconds, Kandev shows a closable **Cleaning up the database** notice in the top bar. It shows a percentage and a time estimate once Kandev can count the remaining work. Kandev may use more CPU until the run finishes, and no action is needed. **View progress** opens the **Database** section under **Settings > System > Data & Logs**, which shows the same status to administrators and members. Closing the notice hides it in this browser until the next run. A paused run shows that it will retry automatically.
+
+After a run that lasted longer than 30 seconds, administrators see the unused space in a notice and in the **Database** section when a SQLite database file has at least 1 GiB unused and at least a quarter of the file unused. Kandev never shrinks the file automatically. **Shrink database** asks for confirmation first. The shrink blocks saves until it finishes and cannot be cancelled, so run it when no agents are working. It needs free disk space at least equal to the shrink requirement. When free space is short or unknown, the action stays disabled and says why. The shrink is optional, because Kandev reuses the freed space.
+
 Production structured `agent_delivery.retention.*` logs report aggregate progress, removed bytes, bounded backlog samples, and skip or error reasons.
 Development or pprof diagnostics also expose `agent_delivery_retention_*` counters through `/debug/vars`.
 There is no production metrics endpoint. A bounded sample is not an exact database-wide total.
