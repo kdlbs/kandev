@@ -97,6 +97,18 @@ class HarnessLinterTest(unittest.TestCase):
 
         self.assertEqual(linter.lint_path(path, "agent", {"agent-line-limit": {"limit": 0}}), [])
 
+    def test_skill_and_reference_byte_limits_count_utf8_bytes(self) -> None:
+        linter = load_linter()
+        for kind, relative in (("skill", ".agents/skills/demo/SKILL.md"),
+                               ("reference", ".agents/skills/demo/references/topic.md")):
+            with self.subTest(kind=kind):
+                rule = f"{kind}-byte-limit"
+                path = self.write(relative, "\u00e9" * 5)
+                self.assertEqual(linter.lint_path(path, kind, {rule: {"limit": 10}}), [])
+                violations = linter.lint_path(path, kind, {rule: {"limit": 9}})
+                self.assertEqual([violation.rule for violation in violations], [rule])
+                self.assertIn(rule, linter.DEFAULT_RULES_BY_KIND[kind])
+
     def test_codex_budget_counts_utf8_and_inherited_files(self) -> None:
         linter = load_linter()
         self.write("AGENTS.md", "é" * 5)

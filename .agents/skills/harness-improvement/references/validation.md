@@ -28,6 +28,8 @@ the repository. User-level instructions and custom Codex limits can still change
 the available budget. Keep topic references near their owning subsystem and link
 them with an explicit reading trigger.
 
+Each `SKILL.md` is capped at 32,000 bytes and each skill reference at 64,000.
+
 Compare word and byte counts with the previous version. If the common workflow
 grows, remove duplicate rules or move conditional detail into linked references.
 Line limits do not measure reading cost.
