@@ -21,11 +21,7 @@ export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
         <div className="flex grow-[2] basis-0" />
         <div className="mx-auto w-full max-w-2xl text-center">
           <h1 className="mb-6 text-2xl font-medium">{t("settings:workspaceHomeHeading")}</h1>
-          <Button
-            ref={returnFocusRef}
-            onClick={openQuickChat}
-            className="min-h-11 cursor-pointer md:min-h-0"
-          >
+          <Button ref={returnFocusRef} onClick={openQuickChat} className="max-md:px-3 md:min-h-0">
             {t("settings:workspaceHomeStartChat")}
           </Button>
         </div>

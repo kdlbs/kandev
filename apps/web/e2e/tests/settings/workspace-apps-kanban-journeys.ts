@@ -1,4 +1,4 @@
-import type { Page, Route, TestInfo } from "@playwright/test";
+import type { Route } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { serializeInlineScriptJSON } from "../../helpers/inline-script-json";
@@ -13,54 +13,20 @@ import {
 } from "../plugins/managed-task-command-helpers";
 import pseudoSettings from "../../../src/locales/pseudo/settings.json";
 
-const SWITCH = "workspace-kanban-switch";
-const HOME = "workspace-home";
-const SAVE = "settings-floating-save";
-const START_CHAT = "Start a chat";
-const MENU = "app-nav-trigger";
-
-const settingsPath = (id: string) => `/settings/workspaces/${id}`;
-const homePath = (id: string) => `/?workspaceId=${encodeURIComponent(id)}`;
-const workspaceApi = (id: string) => `/api/v1/workspaces/${id}`;
-
-async function readWorkspace(page: Page, id: string) {
-  const response = await page.request.get(workspaceApi(id));
-  expect(response.ok()).toBe(true);
-  return (await response.json()) as {
-    updated_at: string;
-    app_preferences?: { enabled?: { kanban?: boolean } };
-  };
-}
-
-async function setKanban(page: Page, id: string, enabled: boolean) {
-  const before = await readWorkspace(page, id);
-  const response = await page.request.patch(workspaceApi(id), {
-    data: {
-      expected_updated_at: before.updated_at,
-      app_preferences: { enabled: { kanban: enabled } },
-    },
-  });
-  expect(response.ok()).toBe(true);
-}
-
-async function save(page: Page, id: string, expectedStatus: number) {
-  const response = waitForHttp(page, "PATCH", new RegExp(`/api/v1/workspaces/${id}$`));
-  await page
-    .getByTestId(SAVE)
-    .getByRole("button", { name: /^(Save changes|Retry save)$/ })
-    .click();
-  expect((await response).status()).toBe(expectedStatus);
-}
-
-async function expectNoOverflow(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
-}
-
-async function capture(page: Page, info: TestInfo, file: string) {
-  await page.screenshot({ path: info.outputPath(file), animations: "disabled", scale: "css" });
-}
+import {
+  SWITCH,
+  HOME,
+  START_CHAT,
+  MENU,
+  settingsPath,
+  homePath,
+  readWorkspace,
+  setKanban,
+  save,
+  expectNoOverflow,
+  capture,
+} from "./workspace-apps-kanban-helpers";
+import { captureLayout, frameAppsSettings } from "./workspace-apps-kanban-visual";
 
 type ListingBootPayload = {
   initialState: {
@@ -87,95 +53,6 @@ async function rewriteBootPayload(route: Route, modify: (payload: ListingBootPay
     response,
     body: `${html.slice(0, jsonStart)}${serializeInlineScriptJSON(payload)}${html.slice(end)}`,
   });
-}
-
-async function captureLayout(
-  page: Page,
-  info: TestInfo,
-  id: string,
-  {
-    size,
-    theme,
-    mobile,
-  }: {
-    size: { width: number; height: number };
-    theme: "light" | "dark";
-    mobile: boolean;
-  },
-) {
-  await page.setViewportSize(size);
-  await page.evaluate((value) => localStorage.setItem("theme", value), theme);
-  await setKanban(page, id, true);
-  await page.goto(settingsPath(id));
-  const toggle = page.getByTestId(SWITCH);
-  await expect(toggle).toBeChecked();
-  await page
-    .getByTestId("workspace-apps-settings")
-    .evaluate((element) => element.scrollIntoView({ block: "center" }));
-  const suffix = `${size.width}x${size.height}-${theme}`;
-  await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
-  await expectNoOverflow(page);
-  await capture(page, info, `settings-on-${suffix}.png`);
-  await toggle.click();
-  await expect(toggle).not.toBeChecked();
-  const url = new RegExp(`/api/v1/workspaces/${id}$`);
-  const before = await readWorkspace(page, id);
-  const concurrentUpdate = await page.request.patch(workspaceApi(id), {
-    data: { name: `Workspace ${suffix}`, expected_updated_at: before.updated_at },
-  });
-  expect(concurrentUpdate.ok()).toBe(true);
-  const release = Promise.withResolvers<void>();
-  const holdSave = async (route: Route) => {
-    if (route.request().method() === "PATCH") await release.promise;
-    await route.continue();
-  };
-  await page.route(url, holdSave);
-  const saved = save(page, id, 409);
-  try {
-    await expect(page.getByTestId(SAVE)).toHaveAttribute("data-status", "saving");
-    await capture(page, info, `settings-saving-${suffix}.png`);
-  } finally {
-    release.resolve();
-    await saved;
-    await page.unroute(url, holdSave);
-  }
-  await expect(page.getByRole("button", { name: "Retry save" })).toBeVisible();
-  await expect(
-    page.getByTestId("toast-message").filter({ hasText: "Failed to save workspace" }),
-  ).toHaveCount(0, { timeout: 8_000 });
-  await capture(page, info, `settings-error-${suffix}.png`);
-  await save(page, id, 200);
-  await expect(page.getByTestId(SAVE)).toHaveAttribute("data-status", "saved");
-  await page.reload();
-  await expect(toggle).not.toBeChecked();
-  await page
-    .getByTestId("workspace-apps-settings")
-    .evaluate((element) => element.scrollIntoView({ block: "center" }));
-  await capture(page, info, `settings-off-${suffix}.png`);
-  await page.goto(homePath(id));
-  await expect(page.getByTestId(HOME)).toBeVisible();
-  await expect(page.getByTestId("topbar-phone-home")).toHaveCount(0);
-  await expectNoOverflow(page);
-  await capture(page, info, `home-${suffix}.png`);
-  if (mobile) {
-    await page.getByTestId(MENU).tap();
-    const sheet = page.getByRole("dialog", { name: "Menu" });
-    await expect(sheet.getByRole("link", { name: "Home", exact: true })).toBeVisible();
-    await expect(sheet).toBeInViewport({ ratio: 0.98 });
-    await expect(sheet.getByRole("link", { name: /^(Tasks|Threads)$/ })).toHaveCount(0);
-    await capture(page, info, `menu-${suffix}.png`);
-    const settings = sheet.getByRole("link", { name: "Settings", exact: true });
-    await settings.scrollIntoViewIfNeeded();
-    await expect(settings).toBeInViewport();
-    await capture(page, info, `menu-settings-${suffix}.png`);
-  } else {
-    await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
-    const palette = page.getByRole("dialog");
-    await palette.getByRole("combobox").fill("Go to");
-    await expect(palette.getByText("Go to Home", { exact: true })).toBeVisible();
-    await expect(palette.getByText("Go to Archived Tasks", { exact: true })).toHaveCount(0);
-    await capture(page, info, `palette-${suffix}.png`);
-  }
 }
 
 export function workspaceAppsKanbanJourneys(mobile: boolean) {
@@ -235,6 +112,16 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
           nodes: [
             { id: "home", kind: "builtin", destination_id: "home", visible: true },
             { id: "new-task", kind: "builtin", destination_id: "new_task", visible: true },
+            {
+              id: "pinned-actions",
+              kind: "shortcuts",
+              name: "Pinned actions",
+              visible: true,
+              shortcuts: [
+                { id: "saved-chat", target: { kind: "host_action", id: "quick_chat" } },
+                { id: "saved-terminal", target: { kind: "host_action", id: "quick_terminal" } },
+              ],
+            },
           ],
         },
       },
@@ -274,6 +161,12 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
       : testPage.getByTestId("app-sidebar");
     await expect(nav.getByRole("link", { name: "Home", exact: true })).toBeVisible();
     await expect(nav.getByRole("button", { name: "New Task", exact: true })).toHaveCount(0);
+    if (!mobile) {
+      await expect(nav.getByTestId("sidebar-labelled-utilities")).toHaveCount(0);
+      await expect(nav.getByTestId("sidebar-shortcut-saved-chat")).toBeVisible();
+      await expect(nav.getByTestId("sidebar-shortcut-saved-terminal")).toBeVisible();
+      await expect(nav.getByRole("button", { name: "Quick Chat", exact: true })).toHaveCount(1);
+    }
     const prefix = mobile ? "mobile" : "sidebar";
     await testPage.getByTestId(`${prefix}-workspace-trigger`).click();
     const enabledItem = testPage.getByTestId(`${prefix}-workspace-item-${enabled.id}`);
@@ -537,10 +430,23 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     testPage,
     seedData,
     backend,
+    apiClient,
   }, info) => {
-    test.setTimeout(180_000);
+    test.setTimeout(260_000);
     const id = seedData.workspaceId;
-    await setKanban(testPage, id, false);
+    const task = await apiClient.createTaskWithAgent(
+      id,
+      "Direct task while Kanban is off",
+      seedData.agentProfileId,
+      {
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        description: "/e2e:simple-message",
+      },
+    );
+    if (!task.session_id) throw new Error("Expected a task session for visual verification");
+    await waitForSessionDone(apiClient, task.id, task.session_id, "capture the persisted task");
+    const taskPath = `/t/${task.id}?sessionId=${task.session_id}`;
     await testPage.goto(settingsPath(id));
     const sizes = mobile
       ? [{ width: 390, height: 844 }]
@@ -550,7 +456,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
         ];
     for (const size of sizes) {
       for (const theme of ["light", "dark"] as const) {
-        await captureLayout(testPage, info, id, { size, theme, mobile });
+        await captureLayout(testPage, info, id, { size, theme, mobile, taskPath });
       }
     }
     await testPage
@@ -560,7 +466,7 @@ export function workspaceAppsKanbanJourneys(mobile: boolean) {
     await expect(
       testPage.getByText(pseudoSettings.workspaceAppsTitle, { exact: true }),
     ).toBeVisible();
-    await testPage.getByTestId("workspace-apps-settings").scrollIntoViewIfNeeded();
+    await frameAppsSettings(testPage, mobile);
     await expectNoOverflow(testPage);
     await capture(testPage, info, "settings-pseudo.png");
     await testPage.goto(homePath(id));

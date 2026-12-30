@@ -2,7 +2,7 @@
 id: "02-kanban"
 specification_version: 1
 title: "Kanban switch"
-status: done
+status: in_progress
 wave: 2
 depends_on: ["01-resolver"]
 finishes_after: []
@@ -51,7 +51,12 @@ Desktop sidebar | Phone menu -> Workspace settings -> Kanban [On/Off] -> Save
 Home -> eligible start or Start a chat | Task link -> task
 ```
 
-Required layout states for desktop and phone include default, Off, interim Home, saved sidebar, picker, read-only, save conflict, cold start and task return.
+Capture the Apps card on, off, unsaved, saving and in conflict in both themes.
+Capture enabled and disabled Home and their navigation, and the direct
+task link with its return affordance while Kanban is off. On phones the
+menu owns navigation, the shared button supplies a 44px chat target,
+and the Apps card remains fully visible above the next section. Also
+check the saved sidebar, picker, read-only settings and pseudo locale.
 
 ## Scenarios
 
@@ -184,7 +189,11 @@ Required layout states for desktop and phone include default, Off, interim Home,
     "apps/web/lib/plugins/plugin-context-api.ts",
     "apps/web/lib/plugins/use-plugin-task-creation-context.ts",
     "apps/web/lib/state/slices/kanban/types.ts",
-    "apps/web/lib/ws/handlers/workflows.ts"
+    "apps/web/lib/ws/handlers/workflows.ts",
+    "apps/web/components/app-sidebar/app-sidebar-primary-nav.test.tsx",
+    "apps/web/components/app-sidebar/new-task-presentation.tsx",
+    "apps/web/e2e/tests/settings/workspace-apps-kanban-helpers.ts",
+    "apps/web/e2e/tests/settings/workspace-apps-kanban-visual.ts"
   ],
   "scenarios": [
     {

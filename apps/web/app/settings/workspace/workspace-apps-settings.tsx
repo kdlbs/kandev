@@ -38,10 +38,18 @@ export function WorkspaceAppsSettings({
       }
       data-testid="workspace-apps-settings"
     >
-      <div className="relative pl-6">
-        <IconLayoutKanban className="absolute left-0 top-2 size-4" aria-hidden />
+      <div className="pl-6">
         <SettingsRow
-          label={<span className="text-sm font-medium">{t("kanban:kanban")}</span>}
+          label={
+            <span className="relative inline-block text-sm font-medium">
+              <IconLayoutKanban
+                className="absolute -left-6 top-1/2 size-4 -translate-y-1/2"
+                data-testid="workspace-kanban-icon"
+                aria-hidden
+              />
+              {t("kanban:kanban")}
+            </span>
+          }
           controlId={id}
           className="flex-row items-center justify-between"
           controlWrapperClassName="max-md:w-auto"

@@ -18,7 +18,7 @@ import { useQuickChatActivity } from "@/components/quick-chat/use-quick-chat-act
 import { homeDestinationHref } from "@/lib/navigation/core-destinations";
 import { NEEDS_YOU_INBOX_HREF } from "@/lib/navigation/needs-you-inbox-destination";
 import { AppSidebarNavItem } from "./app-sidebar-nav-item";
-import { AppSidebarNewTaskItem } from "./app-sidebar-new-task-item";
+import { AppSidebarNewTaskItem, AppSidebarWorkspaceUtilities } from "./app-sidebar-new-task-item";
 
 type AppSidebarPrimaryNavProps = {
   collapsed: boolean;
@@ -117,10 +117,9 @@ export function AppSidebarFixedNav({
 
 function SidebarQuickChatItem({ collapsed }: { collapsed: boolean }) {
   const workspaceId = useAppStore((s) => s.workspaces.activeId);
-  const kanbanOff = useKanbanOff();
   const open = useQuickChatLauncher(workspaceId);
   const { activity, label } = useQuickChatActivity(workspaceId);
-  if (!workspaceId || (!collapsed && !kanbanOff)) return null;
+  if (!workspaceId || !collapsed) return null;
   return (
     <AppSidebarNavItem
       icon={IconMessageCircle}
@@ -141,6 +140,7 @@ export function AppSidebarPrimaryNav({
   return (
     <div className="flex flex-col gap-1">
       {showNewTask && !kanbanOff && <AppSidebarNewTaskItem collapsed={collapsed} />}
+      {showNewTask && kanbanOff && !collapsed && <AppSidebarWorkspaceUtilities />}
       {showHome && <AppSidebarHomeItem collapsed={collapsed} />}
       <AppSidebarFixedNav collapsed={collapsed} />
     </div>

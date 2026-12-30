@@ -161,7 +161,7 @@ export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNa
       <SidebarCustomizeMenu nodes={projection.nodes} catalog={catalog.catalog}>
         <SidebarDraggableNavigation rows={items} catalog={catalog.catalog} disabled={collapsed} />
       </SidebarCustomizeMenu>
-      {(collapsed || kanbanOff) && (
+      {collapsed && !kanbanOff && (
         <AppSidebarFixedNav
           collapsed={collapsed}
           showOfficeInbox={false}
