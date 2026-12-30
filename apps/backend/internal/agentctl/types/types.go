@@ -121,10 +121,11 @@ const (
 // PermissionRequest represents a permission request from the agent.
 // This is used internally by adapters and is not sent over streams directly.
 type PermissionRequest struct {
-	SessionID  string             `json:"session_id"`
-	ToolCallID string             `json:"tool_call_id"`
-	Title      string             `json:"title"`
-	Options    []PermissionOption `json:"options"`
+	SessionID        string             `json:"session_id"`
+	ToolCallID       string             `json:"tool_call_id"`
+	ParentToolCallID string             `json:"-"`
+	Title            string             `json:"title"`
+	Options          []PermissionOption `json:"options"`
 
 	// ToolName is the optional programmatic identity supplied by ACP. It is
 	// retained for internal permission policy decisions and is never serialized

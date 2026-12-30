@@ -105,6 +105,12 @@ describe("subagent provider presentation", () => {
     expect(screen.getByTestId("subagent-meta-resume").textContent).toBe("Resumed x1");
   });
 
+  it("counts only tool calls when the subagent also sends text", () => {
+    const text: Message = { ...childTool(), id: "child-text", type: "message" };
+    renderSubagent(subagentMessage(), false, [text, childTool()]);
+    expect(screen.getByTestId("subagent-child-count").textContent).toBe("1 tool call");
+  });
+
   it("keeps other providers' prompt as a fallback only", () => {
     renderSubagent(
       subagentMessage({

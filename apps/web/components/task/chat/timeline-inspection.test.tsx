@@ -15,6 +15,7 @@ import { ApiError } from "@/lib/api/client";
 
 const summary: ActivitySummary = {
   count: 300,
+  tool_count: 300,
   epoch: "epoch",
   last_id: "last",
   latest_action: "tool_read",

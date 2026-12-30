@@ -32,6 +32,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	toolKeyError:                           scenarioError,
 	"subagent":                             scenarioSubagent,
 	"late-subagent":                        scenarioLateSubagent,
+	"streaming-subagent":                   scenarioStreamingSubagent,
 	"subagent-resume-setup":                scenarioSubagentResumeSetup,
 	"subagent-resume":                      scenarioSubagentResume,
 	"all-tools":                            scenarioAllTools,
@@ -492,6 +493,59 @@ func scenarioLateSubagent(e *emitter) {
 			durationMs:   2200,
 			totalTokens:  9987,
 			toolUseCount: 3,
+		})
+	}()
+}
+
+const (
+	streamingSubagentInterval = 200 * time.Millisecond
+	streamingSubagentMaxSteps = 450
+)
+
+// scenarioStreamingSubagent settles the parent response while its subagent keeps
+// streaming text until the test-owned signal file releases it.
+func scenarioStreamingSubagent(e *emitter) {
+	taskToolID := nextToolID()
+	fixedDelay(50)
+	e.launchAsyncSubagentTool(
+		taskToolID,
+		"Streaming subagent exploration",
+		"Keep reporting after the parent response settles",
+		"general-purpose",
+	)
+	e.foregroundIdle()
+	e.text("The parent response finished while the subagent kept talking.")
+
+	signalFile := strings.TrimSpace(os.Getenv(mockLateSubagentSignalEnv))
+	if signalFile == "" {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	release := func() {}
+	if e.registerDetachedWork != nil {
+		release = e.registerDetachedWork(e.sid, cancel)
+	}
+	go func() {
+		defer release()
+		defer cancel()
+		background := &emitter{ctx: ctx, conn: e.conn, sid: e.sid}
+		for step := 1; step <= streamingSubagentMaxSteps; step++ {
+			background.childText(taskToolID, fmt.Sprintf("Subagent progress step %d.", step))
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(streamingSubagentInterval):
+			}
+			if content, err := os.ReadFile(signalFile); err == nil &&
+				strings.TrimSpace(string(content)) == "finish-streaming-child" {
+				break
+			}
+		}
+		background.completeSubagentTool(taskToolID, "Streaming subagent completed", subagentResult{
+			agentID:      "agent_e2e_streaming",
+			subagentType: "general-purpose",
+			durationMs:   2200,
+			totalTokens:  9987,
 		})
 	}()
 }

@@ -616,6 +616,9 @@ type AgentEvent struct {
 	// PermissionBackground marks a request from a background subagent. It can
 	// arrive with no foreground turn and must not open one.
 	PermissionBackground bool `json:"permission_background,omitempty"`
+	// PermissionParentToolCallID names the subagent call that owns the permission.
+	// It does not affect routing or wakeup holds.
+	PermissionParentToolCallID string `json:"permission_parent_tool_call_id,omitempty"`
 
 	// RequestedModeID is set on a session_mode event only when Kandev asked for
 	// a mode the agent did not end up in, or could not confirm. It is what makes

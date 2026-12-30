@@ -532,6 +532,19 @@ func subagentChildMeta(parentToolUseID acp.ToolCallId) any {
 	return map[string]any{"claudeCode": map[string]any{"parentToolUseId": string(parentToolUseID)}}
 }
 
+// childText emits one complete text message attributed to a parent subagent.
+func (e *emitter) childText(parent acp.ToolCallId, msg string) {
+	messageID := acp.MessageId(uuid.NewString())
+	_ = e.conn.SessionUpdate(e.ctx, acp.SessionNotification{
+		SessionId: e.sid,
+		Update: acp.SessionUpdate{AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{
+			Content:   acp.TextBlock(msg),
+			MessageId: &messageID,
+			Meta:      toMetaMap(subagentChildMeta(parent)),
+		}},
+	})
+}
+
 // startChildTool emits a tool_call attributed to a parent subagent (Task).
 func (e *emitter) startChildTool(id, parent acp.ToolCallId, title string, kind acp.ToolKind, input any) {
 	withStartMeta := func(meta any) acp.ToolCallStartOpt {

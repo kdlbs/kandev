@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { type Page, type TestInfo } from "@playwright/test";
 import { expect, type SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { watchWs } from "../../helpers/causal-waits";
 import { firstSessionId } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 
@@ -237,4 +238,108 @@ export async function expectLateSubagentReadyAfterChild(
   });
   await session.waitForChatIdle({ timeout: 30_000 });
   await expect(page.getByTestId("queue-chip")).toHaveCount(0);
+}
+
+const STREAMING_STEP = /Subagent progress step (\d+)\./;
+
+async function streamingChildMessages(apiClient: ApiClient, sessionId: string) {
+  const { messages } = await apiClient.listSessionMessages(sessionId);
+  return messages.flatMap((message) => {
+    const match = STREAMING_STEP.exec(message.content ?? "");
+    return match ? [{ step: Number(match[1]), parent: message.metadata?.parent_tool_call_id }] : [];
+  });
+}
+
+async function latestStreamingChildStep(apiClient: ApiClient, sessionId: string): Promise<number> {
+  const children = await streamingChildMessages(apiClient, sessionId);
+  return Math.max(0, ...children.map((child) => child.step));
+}
+
+/**
+ * Sends a message while a subagent is still streaming text. The reply must reach
+ * the same agent process: a replacement would end the subagent's stream.
+ */
+export async function expectPromptReachesAgentDuringSubagentText(
+  page: Page,
+  apiClient: ApiClient,
+  seedData: SeedData,
+  signalFile: string,
+  testInfo: TestInfo,
+): Promise<void> {
+  fs.rmSync(signalFile, { force: true });
+  const profileId = await createLateSubagentProfile(apiClient, signalFile);
+  const task = await apiClient.createTaskWithAgent(
+    seedData.workspaceId,
+    "Message while a subagent keeps talking",
+    profileId,
+    {
+      description: "/e2e:streaming-subagent",
+      repository_ids: [seedData.repositoryId],
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+    },
+  );
+
+  const ws = watchWs(page);
+  await page.goto(`/t/${task.id}`);
+  const session = new SessionPage(page);
+  await session.waitForLoad();
+  const sessionId = task.session_id ?? (await firstSessionId(apiClient, task.id));
+  await session.expectChatResponseVisible(
+    "The parent response finished while the subagent kept talking.",
+  );
+  await expect
+    .poll(() => latestStreamingChildStep(apiClient, sessionId), { timeout: 30_000 })
+    .toBeGreaterThan(3);
+  await expectReadyComposer(session, page);
+
+  // Shorter than the 30s readiness wait that precedes a forced agent restart.
+  const simpleReply = "This is a simple mock response for e2e testing.";
+  const promptStartedAt = Date.now();
+  const replyAdded = ws.waitForEvent("session.message.added", {
+    timeout: 15_000,
+    where: (payload) =>
+      payload.session_id === sessionId &&
+      typeof payload.content === "string" &&
+      payload.content.includes(simpleReply),
+  });
+  await Promise.all([session.sendMessageViaButton("/e2e:simple-message"), replyAdded]);
+  const remainingPromptTimeout = 15_000 - (Date.now() - promptStartedAt);
+  if (remainingPromptTimeout <= 0) {
+    throw new Error("agent reply was not rendered before the 15 second prompt deadline");
+  }
+  await session.expectChatResponseVisible(simpleReply, 0, {
+    timeout: remainingPromptTimeout,
+  });
+  const stepAfterReply = await latestStreamingChildStep(apiClient, sessionId);
+  await expect
+    .poll(() => latestStreamingChildStep(apiClient, sessionId), { timeout: 15_000 })
+    .toBeGreaterThan(stepAfterReply + 2);
+  await expect(session.activeChat().getByText(/Resum(ing|ed) agent/i)).toHaveCount(0);
+
+  const unattributed = (await streamingChildMessages(apiClient, sessionId)).filter(
+    (child) => !child.parent,
+  );
+  expect(unattributed, "subagent text must stay attributed to its launch").toEqual([]);
+
+  const card = session.activeChat().locator('[data-testid="subagent-card"]');
+  await expect(card).toHaveCount(1);
+  await expandSubagentCard(card);
+  await expect(card).toContainText("Subagent progress step 1.");
+  await expect(card.getByTestId("subagent-child-count")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("streaming-subagent-running.png") });
+
+  fs.writeFileSync(signalFile, "finish-streaming-child");
+  await expectSingleCompletedSubagentWorkload(apiClient, sessionId);
+  await expectReadyComposer(session, page);
+  const lastStep = await latestStreamingChildStep(apiClient, sessionId);
+  await page.reload();
+  await session.waitForLoad();
+  await expect(card).toHaveCount(1, { timeout: 30_000 });
+  await expandSubagentCard(card);
+  const lastText = `Subagent progress step ${lastStep}.`;
+  await expect(card).toContainText(lastText);
+  await expect(session.activeChat().getByText(lastText, { exact: true })).toHaveCount(1);
+  await expect(card.getByTestId("subagent-child-count")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("streaming-subagent-reloaded.png") });
 }
