@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "When you delete an agent profile that tasks still use, you now see which tasks use it and can archive them in the same step. Archiving deletes their worktrees and local changes."}
