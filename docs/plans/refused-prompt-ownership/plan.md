@@ -72,9 +72,12 @@ The change has no rendered UI. Backend tests assert that no session message is c
 
 ## Verification results
 
-2026-12-30: the `lifecycle` and `orchestrator/...` packages passed, changed Go files linted
-with 0 issues, and `sqlguard` passed. PostgreSQL queue cases were not run. The fix was not
-exercised against a live provider.
+Final check, after rebasing onto `origin/main` at e2d84f654a0d: the implementation handoff
+against that base returns `action=complete`. Each scenario's attempt 2 passes with the
+focused race-enabled tests for the lifecycle, orchestrator, and messagequeue packages, and
+the `sqlguard` check. Changed Go files pass `scripts/lint-go-changed` with 0 issues. Attempt 1
+went stale on rebase. PostgreSQL queue cases were not run: no test database is configured.
+Not exercised against a live provider.
 
 ## Risks
 
