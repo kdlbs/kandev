@@ -349,6 +349,7 @@ describe("buildCoreFields", () => {
       indicator: "icons",
       rings: false,
       sessionDetailsTrigger: "click",
+      collectAllSessions: true,
     });
     expect(parseSystemMetricsDisplay(undefined)).toEqual({
       showInTopbar: false,
@@ -357,6 +358,7 @@ describe("buildCoreFields", () => {
       indicator: "labels",
       rings: true,
       sessionDetailsTrigger: "click",
+      collectAllSessions: true,
     });
     expect(
       parseSystemMetricsDisplay({ session_visibility: "off" } as never).sessionVisibility,
@@ -446,6 +448,9 @@ describe("buildCoreFields", () => {
 });
 
 it("normalizes indicator, rings and details trigger preferences", () => {
+  expect(parseSystemMetricsDisplay({ collect_all_sessions: false } as never)).toMatchObject({
+    collectAllSessions: false,
+  });
   expect(
     parseSystemMetricsDisplay({
       indicator: "none",

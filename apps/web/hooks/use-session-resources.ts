@@ -22,7 +22,12 @@ function useDocumentVisible() {
 }
 
 /** Sampling is requested only for the session the viewer is looking at. */
-function useResourceDemand(sessionId: string, enabled: boolean, inspecting: boolean) {
+function useResourceDemand(
+  sessionId: string,
+  enabled: boolean,
+  inspecting: boolean,
+  holding: boolean,
+) {
   const demand = useWebSocketClient()?.resources;
   const clearSessionResources = useAppStore((state) => state.clearSessionResources);
   const turnId = useAppStore((state) => state.turns.activeBySession[sessionId]);
@@ -41,6 +46,11 @@ function useResourceDemand(sessionId: string, enabled: boolean, inspecting: bool
       clearSessionResources(sessionId);
     };
   }, [demand, enabled, sessionId, clearSessionResources]);
+
+  useEffect(() => {
+    if (!demand || !enabled || !(holding || inspecting)) return;
+    return demand.acquire({ sessionId, active: true });
+  }, [demand, enabled, holding, inspecting, sessionId]);
 
   useEffect(() => {
     if (!demand || !enabled || !inspecting) return;
@@ -86,7 +96,7 @@ export function useSessionResources({
   );
   const visible = useDocumentVisible();
   const enabled = mode !== "off" && detailActive && focused && live && visible;
-  useResourceDemand(sessionId, enabled, inspecting);
+  useResourceDemand(sessionId, enabled, inspecting, holding);
 
   const stored = useAppStore((state) => state.system.resources[sessionId]);
   const entry = useFreshEntry(enabled ? stored : undefined);

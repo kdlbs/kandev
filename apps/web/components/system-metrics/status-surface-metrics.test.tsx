@@ -210,7 +210,7 @@ describe("desktop host metrics", () => {
   it("subscribes and renders in the desktop status bar", async () => {
     renderMetrics();
 
-    expect(subscribeMock).toHaveBeenCalledWith(true);
+    expect(subscribeMock).toHaveBeenCalledWith(true, expect.any(Boolean));
     expect(screen.getByTestId(metricsTestId)).toBeTruthy();
     expect(screen.getByLabelText(cpuAccessibleName)).toBeTruthy();
     expect(screen.getByLabelText(memoryAccessibleName)).toBeTruthy();
@@ -233,7 +233,7 @@ describe("desktop host metrics", () => {
   it("keeps the desktop metrics item hidden while the first snapshot is loading", () => {
     renderMetrics({ loading: true });
 
-    expect(subscribeMock).toHaveBeenCalledWith(true);
+    expect(subscribeMock).toHaveBeenCalledWith(true, expect.any(Boolean));
     expect(screen.queryByTestId(metricsTestId)).toBeNull();
     expect(screen.queryByText("Metrics unavailable")).toBeNull();
   });
@@ -314,7 +314,7 @@ describe("phone host metrics", () => {
     responsiveState.isMobile = true;
     renderMetrics({ drawerOpen: false });
 
-    expect(subscribeMock).toHaveBeenCalledWith(false);
+    expect(subscribeMock).toHaveBeenCalledWith(false, expect.any(Boolean));
     expect(screen.queryByTestId(metricsTestId)).toBeNull();
   });
 
@@ -322,7 +322,7 @@ describe("phone host metrics", () => {
     responsiveState.isMobile = true;
     renderMetrics({ drawerOpen: true });
 
-    expect(subscribeMock).toHaveBeenCalledWith(true);
+    expect(subscribeMock).toHaveBeenCalledWith(true, expect.any(Boolean));
     expect(screen.getByLabelText(hostAccessibleName)).toBeTruthy();
     expect(screen.getByLabelText(cpuAccessibleName)).toBeTruthy();
   });
@@ -341,7 +341,7 @@ describe("phone host metrics", () => {
     responsiveState.isMobile = true;
     renderMetrics({ drawerOpen: true, loading: true });
 
-    expect(subscribeMock).toHaveBeenCalledWith(true);
+    expect(subscribeMock).toHaveBeenCalledWith(true, expect.any(Boolean));
     expect(screen.queryByTestId(metricsTestId)).toBeNull();
     expect(screen.queryByText("Metrics unavailable")).toBeNull();
   });

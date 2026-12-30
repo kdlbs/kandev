@@ -16,6 +16,53 @@ type ResourceInterestTracker interface {
 	Release(clientID string)
 }
 
+// ResourceHistoryProvider exposes retained session windows for authorized
+// subscribe replies.
+type ResourceHistoryProvider interface {
+	SessionHistories(sessionIDs []string) []metrics.ResourceHistory
+}
+
+// SystemMetricsHistoryProvider exposes the retained host window.
+type SystemMetricsHistoryProvider interface {
+	HostHistory() metrics.ResourceHistory
+}
+
+// SystemMetricsActiveTracker raises the host rate for viewed machine readings.
+type SystemMetricsActiveTracker interface {
+	MetricsSetActive(clientID string, active bool)
+}
+
+func (h *Hub) setSystemMetricsActive(clientID string, active bool) {
+	h.mu.RLock()
+	tracker := h.metricsInterestTracker
+	h.mu.RUnlock()
+	if setter, ok := tracker.(SystemMetricsActiveTracker); ok {
+		setter.MetricsSetActive(clientID, active)
+	}
+}
+
+func (h *Hub) hostMetricsHistory() (metrics.ResourceHistory, bool) {
+	h.mu.RLock()
+	tracker := h.metricsInterestTracker
+	h.mu.RUnlock()
+	provider, ok := tracker.(SystemMetricsHistoryProvider)
+	if !ok {
+		return metrics.ResourceHistory{}, false
+	}
+	return provider.HostHistory(), true
+}
+
+func (h *Hub) sessionHistories(sessionIDs []string) []metrics.ResourceHistory {
+	h.mu.RLock()
+	tracker := h.resourceTracker
+	h.mu.RUnlock()
+	provider, ok := tracker.(ResourceHistoryProvider)
+	if !ok {
+		return nil
+	}
+	return provider.SessionHistories(sessionIDs)
+}
+
 // SetResourceInterestTracker enables session resource subscriptions.
 func (h *Hub) SetResourceInterestTracker(tracker ResourceInterestTracker) {
 	h.mu.Lock()
@@ -74,7 +121,7 @@ func (h *Hub) releaseResourcesLocked(client *Client) {
 // applyResourceDemand sets the connection's interest, or ends it when demand
 // names no session. Requests run concurrently, so an older one that finishes
 // late must not undo a newer one.
-func (c *Client) applyResourceDemand(demand metrics.ResourceDemand) (enabled bool) {
+func (c *Client) applyResourceDemand(demand metrics.ResourceDemand) (enabled bool, added []string) {
 	c.resourceMu.Lock()
 	defer c.resourceMu.Unlock()
 	c.hub.mu.RLock()
@@ -82,20 +129,29 @@ func (c *Client) applyResourceDemand(demand metrics.ResourceDemand) (enabled boo
 	tracker := c.hub.resourceTracker
 	c.hub.mu.RUnlock()
 	if !connected || demand.Generation < c.resourceGeneration {
-		return tracker != nil
+		return tracker != nil, nil
 	}
 	c.resourceGeneration = demand.Generation
 	if len(demand.SessionIDs) == 0 {
 		c.hub.releaseResourcesLocked(c)
-		return tracker != nil
+		return tracker != nil, nil
 	}
 	c.hub.mu.Lock()
+	previous := make(map[string]bool, len(c.resourceSessions))
+	for _, sessionID := range c.resourceSessions {
+		previous[sessionID] = true
+	}
+	for _, sessionID := range demand.SessionIDs {
+		if !previous[sessionID] {
+			added = append(added, sessionID)
+		}
+	}
 	c.resourceSessions = demand.SessionIDs
 	c.hub.mu.Unlock()
 	if tracker != nil {
 		tracker.Replace(c.ID, demand)
 	}
-	return tracker != nil
+	return tracker != nil, added
 }
 
 // handleSystemResourcesReplace authorizes every named session before any read.
@@ -109,7 +165,7 @@ func (c *Client) handleSystemResourcesReplace(msg *ws.Message) {
 	}
 	refused := metrics.ResourceDemand{Generation: demand.Generation}
 	if !validResourceDemand(demand) {
-		c.applyResourceDemand(refused)
+		_, _ = c.applyResourceDemand(refused)
 		c.sendError(msg.ID, msg.Action, ws.ErrorCodeValidation, "invalid resource demand", nil)
 		return
 	}
@@ -117,14 +173,20 @@ func (c *Client) handleSystemResourcesReplace(msg *ws.Message) {
 	authorize := c.hub.authPolicy.Subscriptions.Session
 	for _, sessionID := range demand.SessionIDs {
 		if authorize != nil && authorize(ctx, sessionID) != nil {
-			c.applyResourceDemand(refused)
+			_, _ = c.applyResourceDemand(refused)
 			c.sendError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "not found", nil)
 			return
 		}
 	}
 
-	enabled := c.applyResourceDemand(demand)
-	resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{"success": enabled})
+	enabled, added := c.applyResourceDemand(demand)
+	payload := map[string]interface{}{"success": enabled}
+	if len(added) > 0 {
+		if histories := c.hub.sessionHistories(added); len(histories) > 0 {
+			payload["histories"] = histories
+		}
+	}
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, payload)
 	c.sendMessage(resp)
 }
 

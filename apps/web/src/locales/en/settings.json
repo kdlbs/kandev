@@ -1840,5 +1840,7 @@
   "resourceOpenDetails": "Open details",
   "resourceOpenDetailsNote": "Session resource details open on click, or also when you hover.",
   "resourceOpenDetailsClick": "On click",
-  "resourceOpenDetailsHover": "On hover or click"
+  "resourceOpenDetailsHover": "On hover or click",
+  "resourceCollectAllSessions": "Collect all running sessions",
+  "resourceCollectAllSessionsNote": "On, running sessions you can access are collected in the background. Off, only the task you are looking at is collected."
 }

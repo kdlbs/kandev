@@ -561,6 +561,8 @@ export type UserSettingsState = {
     rings?: boolean;
     /** Missing means click. */
     sessionDetailsTrigger?: SessionDetailsTrigger;
+    /** Missing means true. */
+    collectAllSessions?: boolean;
   };
   appStatusBarEnabled: boolean;
   sidebarFastActionsEnabled: boolean;

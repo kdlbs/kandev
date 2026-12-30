@@ -79,6 +79,20 @@ func TestSystemMetricsDisplayIndicatorRingsAndTrigger(t *testing.T) {
 	if got := legacy.SystemMetricsDisplay.SessionDetailsTrigger; got != hover {
 		t.Fatalf("session details trigger = %q, want %q", got, hover)
 	}
+
+	if !(models.SystemMetricsDisplaySettings{}).WantsAllSessionCollection() {
+		t.Fatal("collect all sessions must default on when absent")
+	}
+	collectOff := false
+	if err := applySystemMetricsDisplay(legacy, &SystemMetricsDisplaySettingsPatch{
+		CollectAllSessions: &collectOff,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacy.SystemMetricsDisplay; got.CollectAllSessions == nil || *got.CollectAllSessions ||
+		got.WantsAllSessionCollection() || got.SessionDetailsTrigger != hover {
+		t.Fatalf("collect all sessions patch = %#v, want off while keeping siblings", got)
+	}
 	for _, value := range []string{"stars", ""} {
 		invalid := value
 		if err := applySystemMetricsDisplay(legacy, &SystemMetricsDisplaySettingsPatch{Indicator: &invalid}); !errors.Is(err, ErrValidation) {

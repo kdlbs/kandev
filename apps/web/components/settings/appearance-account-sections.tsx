@@ -120,6 +120,9 @@ export function AppearanceAccountSections({
           onSessionDetailsTriggerChange={(sessionDetailsTrigger) =>
             updateDraft({ sessionDetailsTrigger })
           }
+          collectAllSessions={draft.collectAllSessions}
+          isCollectAllSessionsDirty={draft.collectAllSessions !== saved.collectAllSessions}
+          onCollectAllSessionsChange={(collectAllSessions) => updateDraft({ collectAllSessions })}
           sessionVisibility={draft.sessionVisibility}
           isSessionVisibilityDirty={draft.sessionVisibility !== saved.sessionVisibility}
           onSessionVisibilityChange={(sessionVisibility) => updateDraft({ sessionVisibility })}

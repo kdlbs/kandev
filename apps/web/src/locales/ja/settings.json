@@ -1840,5 +1840,7 @@
   "resourceOpenDetails": "詳細を開く",
   "resourceOpenDetailsNote": "セッションリソースの詳細はクリックで開き、ホバーでも開くようにできます。",
   "resourceOpenDetailsClick": "クリック時",
-  "resourceOpenDetailsHover": "ホバー時またはクリック時"
+  "resourceOpenDetailsHover": "ホバー時またはクリック時",
+  "resourceCollectAllSessions": "実行中のすべてのセッションを収集",
+  "resourceCollectAllSessionsNote": "オンの場合、アクセスできる実行中のセッションがバックグラウンドで収集されます。オフの場合、表示中のタスクのみが収集されます。"
 }

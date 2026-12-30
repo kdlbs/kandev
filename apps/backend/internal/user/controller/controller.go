@@ -207,6 +207,7 @@ func systemMetricsDisplayPatch(patch *dto.SystemMetricsDisplaySettingsPatch) *se
 		Indicator:             patch.Indicator,
 		Rings:                 patch.Rings,
 		SessionDetailsTrigger: patch.SessionDetailsTrigger,
+		CollectAllSessions:    patch.CollectAllSessions,
 	}
 }
 

@@ -62,6 +62,19 @@ export function registerSystemEventsHandlers(store: StoreApi<AppState>): WsHandl
     "system.resources.updated": (message) => {
       recordSessionResources(store, message.payload);
     },
+    "system.metrics.history": (message) => {
+      if (!store.getState().auth.authenticated) return;
+      getMetricsHistory(store).seedHost(message.payload);
+    },
+    "system.resources.history": (message) => {
+      if (!store.getState().auth.authenticated) return;
+      const resources = getWebSocketClient()?.resources;
+      for (const history of message.payload.histories ?? []) {
+        if (!history.session_id || !history.execution_id) continue;
+        if (!resources?.has(history.session_id)) continue;
+        getMetricsHistory(store).seedSession(history.session_id, history.execution_id, history);
+      }
+    },
     [SYSTEM_AGENT_RUNTIME_STATUS_CHANGED]: (message) => {
       store.getState().setAgentRuntime(message.payload);
     },

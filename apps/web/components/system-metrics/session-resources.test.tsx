@@ -135,7 +135,7 @@ describe("SessionResources", () => {
 
     fireEvent.pointerEnter(control);
     act(() => void vi.advanceTimersByTime(299));
-    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: false });
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: true });
     expect(screen.queryByTestId("session-resources-details")).toBeNull();
 
     act(() => void vi.advanceTimersByTime(1));
@@ -154,7 +154,7 @@ describe("SessionResources", () => {
     const control = screen.getByTestId(CONTROL);
     fireEvent.pointerEnter(control);
     act(() => void vi.advanceTimersByTime(500));
-    expect(send.mock.lastCall?.[0].detail).toBe(false);
+    expect(send.mock.lastCall?.[0]).toMatchObject({ detail: false, active: true });
     control.focus();
     fireEvent.click(control);
     expect(send.mock.lastCall?.[0].detail).toBe(true);

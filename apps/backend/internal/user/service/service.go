@@ -160,6 +160,7 @@ type SystemMetricsDisplaySettingsPatch struct {
 	Indicator             *string
 	Rings                 *bool
 	SessionDetailsTrigger *string
+	CollectAllSessions    *bool
 }
 
 // NewService builds the user settings service with its repository, event bus,
@@ -995,6 +996,10 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 	}
 	if value.Indicator != nil || value.Rings != nil {
 		migrateSystemMetricsDisplay(&settings.SystemMetricsDisplay)
+	}
+	if value.CollectAllSessions != nil {
+		collectAll := *value.CollectAllSessions
+		settings.SystemMetricsDisplay.CollectAllSessions = &collectAll
 	}
 	if value.ShowInTopbar != nil {
 		settings.SystemMetricsDisplay.ShowInTopbar = *value.ShowInTopbar

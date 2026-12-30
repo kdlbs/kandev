@@ -25,6 +25,7 @@ export type AppearanceState = {
   indicator: SystemMetricIndicator;
   rings: boolean;
   sessionDetailsTrigger: SessionDetailsTrigger;
+  collectAllSessions: boolean;
   sessionVisibility: SessionResourceVisibility;
   labels: SystemMetricLabels;
 };
@@ -60,6 +61,7 @@ export function createAppearanceSavedState(
     indicator: display.indicator,
     rings: display.rings,
     sessionDetailsTrigger: display.sessionDetailsTrigger,
+    collectAllSessions: userSettings.systemMetricsDisplay.collectAllSessions ?? true,
     sessionVisibility: userSettings.systemMetricsDisplay.sessionVisibility ?? "active",
     labels: userSettings.systemMetricsDisplay.labels ?? DEFAULT_METRIC_LABELS,
   };
@@ -101,6 +103,9 @@ export function buildAppearanceUserSettingsPatch(
   if (submitted.sessionDetailsTrigger !== saved.sessionDetailsTrigger) {
     metrics.session_details_trigger = submitted.sessionDetailsTrigger;
   }
+  if (submitted.collectAllSessions !== saved.collectAllSessions) {
+    metrics.collect_all_sessions = submitted.collectAllSessions;
+  }
   if (submitted.sessionVisibility !== saved.sessionVisibility) {
     metrics.session_visibility = submitted.sessionVisibility;
   }
@@ -137,6 +142,7 @@ export function rebaseAppearanceDraft(
     indicator: rebase("indicator"),
     rings: rebase("rings"),
     sessionDetailsTrigger: rebase("sessionDetailsTrigger"),
+    collectAllSessions: rebase("collectAllSessions"),
     sessionVisibility: rebase("sessionVisibility"),
     // Saved values arrive as new objects, so compare the text.
     labels:
@@ -161,6 +167,7 @@ export function appearanceRevision(state: AppearanceState): string {
     state.indicator,
     state.rings,
     state.sessionDetailsTrigger,
+    state.collectAllSessions,
     state.sessionVisibility,
     state.labels,
   ]);

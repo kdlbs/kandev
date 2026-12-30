@@ -104,9 +104,15 @@ it("migrates legacy Compact and saves indicator, rings and details trigger", () 
     indicator: "none" as const,
     rings: true,
     sessionDetailsTrigger: "hover" as const,
+    collectAllSessions: false,
   };
   expect(buildAppearanceUserSettingsPatch(draft, legacy)).toEqual({
-    system_metrics_display: { indicator: "none", rings: true, session_details_trigger: "hover" },
+    system_metrics_display: {
+      indicator: "none",
+      rings: true,
+      session_details_trigger: "hover",
+      collect_all_sessions: false,
+    },
   });
   const next = { ...legacy, appStatusBarEnabled: true };
   expect(rebaseAppearanceDraft(draft, legacy, next)).toEqual({

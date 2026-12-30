@@ -264,6 +264,7 @@ type SystemMetricsDisplaySettingsPatch struct {
 	Indicator             *string `json:"indicator,omitempty"`
 	Rings                 *bool   `json:"rings,omitempty"`
 	SessionDetailsTrigger *string `json:"session_details_trigger,omitempty"`
+	CollectAllSessions    *bool   `json:"collect_all_sessions,omitempty"`
 
 	Labels *models.SystemMetricsLabels `json:"labels,omitempty"`
 }

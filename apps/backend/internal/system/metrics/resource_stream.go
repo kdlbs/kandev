@@ -16,15 +16,22 @@ const (
 	ResourceReasonUnavailable = "unavailable"
 
 	resourceActiveInterval  = 2 * time.Second
-	resourceQuietInterval   = 10 * time.Second
+	resourceQuietInterval   = 5 * time.Second
 	resourceMinimumInterval = time.Second
 	resourceReadTimeout     = 5 * time.Second
 	resourceReadConcurrency = 4
+	resourceRefreshInterval = time.Second
 
 	// Usage at or above these keeps a focused session at the active rate.
 	resourceActiveCPUCores = 0.1
 	resourceActiveIOBytes  = 1 << 20
 )
+
+// CollectionPolicy returns the running sessions background collection should
+// sample, already filtered by per-user preference and access.
+type CollectionPolicy interface {
+	BackgroundSessions(ctx context.Context) []string
+}
 
 // ResourceReading is one authorized read of a session's live execution.
 type ResourceReading struct {
@@ -114,22 +121,161 @@ type ResourceStream struct {
 	closed  bool
 	running sync.WaitGroup
 
+	history        *HistoryRecorder
+	policy         CollectionPolicy
+	backgroundRate func(context.Context) time.Duration
+	background     map[string]bool
+	refreshWake    chan struct{}
+	refreshStop    context.CancelFunc
+	refreshDone    chan struct{}
+
 	activeInterval  time.Duration
 	quietInterval   time.Duration
 	minimumInterval time.Duration
+	refreshInterval time.Duration
 }
 
 func NewResourceStream(reader ResourceReader, deliver ResourceDeliverer) *ResourceStream {
-	return &ResourceStream{
+	refreshCtx, refreshCancel := context.WithCancel(context.Background())
+	s := &ResourceStream{
 		reader:          reader,
 		deliver:         deliver,
 		reads:           make(chan struct{}, resourceReadConcurrency),
 		demands:         make(map[string]ResourceDemand),
 		loops:           make(map[string]*resourceLoop),
+		history:         NewHistoryRecorder(),
+		background:      make(map[string]bool),
+		refreshWake:     make(chan struct{}, 1),
+		refreshStop:     refreshCancel,
+		refreshDone:     make(chan struct{}),
 		activeInterval:  resourceActiveInterval,
 		quietInterval:   resourceQuietInterval,
 		minimumInterval: resourceMinimumInterval,
+		refreshInterval: resourceRefreshInterval,
 	}
+	go s.refreshLoop(refreshCtx)
+	return s
+}
+
+// SetHistoryRecorder shares the recorder fed by host and session readings.
+func (s *ResourceStream) SetHistoryRecorder(recorder *HistoryRecorder) {
+	if s == nil || recorder == nil {
+		return
+	}
+	s.mu.Lock()
+	s.history = recorder
+	s.mu.Unlock()
+}
+
+// SetCollectionPolicy installs the background set provider and refreshes it.
+func (s *ResourceStream) SetCollectionPolicy(policy CollectionPolicy) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.policy = policy
+	s.mu.Unlock()
+	select {
+	case s.refreshWake <- struct{}{}:
+	default:
+	}
+}
+
+// SetBackgroundRate installs the configured frequency provider.
+func (s *ResourceStream) SetBackgroundRate(rate func(context.Context) time.Duration) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.backgroundRate = rate
+	s.mu.Unlock()
+}
+
+// EvictSession removes retained history for a deleted session.
+func (s *ResourceStream) EvictSession(sessionID string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	history := s.history
+	s.mu.Unlock()
+	history.EvictSession(sessionID)
+}
+
+// History returns the shared history recorder.
+func (s *ResourceStream) History() *HistoryRecorder {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.history
+}
+
+// HostHistory returns the retained host history for subscribe replies.
+func (s *ResourceStream) HostHistory() ResourceHistory {
+	return s.History().HostHistory()
+}
+
+// SessionHistories returns retained session windows for replace replies.
+func (s *ResourceStream) SessionHistories(sessionIDs []string) []ResourceHistory {
+	return s.History().SessionHistories(sessionIDs)
+}
+
+// SessionHistory returns the retained window for one session.
+func (s *ResourceStream) SessionHistory(sessionID string) (ResourceHistory, bool) {
+	return s.History().SessionHistory(sessionID)
+}
+
+func (s *ResourceStream) refreshLoop(ctx context.Context) {
+	defer close(s.refreshDone)
+	s.refreshBackground(ctx)
+	for {
+		s.mu.Lock()
+		interval := s.refreshInterval
+		s.mu.Unlock()
+		timer := time.NewTimer(interval)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+			s.refreshBackground(ctx)
+		case <-s.refreshWake:
+			timer.Stop()
+			s.refreshBackground(ctx)
+		}
+	}
+}
+
+// RefreshBackground reconciles the collected set with the current policy.
+func (s *ResourceStream) RefreshBackground(ctx context.Context) {
+	s.refreshBackground(ctx)
+}
+
+func (s *ResourceStream) refreshBackground(ctx context.Context) {
+	s.mu.Lock()
+	policy := s.policy
+	closed := s.closed
+	s.mu.Unlock()
+	if policy == nil || closed {
+		return
+	}
+	sessions := policy.BackgroundSessions(ctx)
+	next := make(map[string]bool, len(sessions))
+	for _, sessionID := range sessions {
+		if sessionID != "" {
+			next[sessionID] = true
+		}
+	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.background = next
+	s.reconcileLocked()
+	s.mu.Unlock()
 }
 
 // Replace sets a connection's interest and samples the named sessions promptly.
@@ -164,9 +310,14 @@ func (s *ResourceStream) Release(clientID string) {
 
 // Close stops every loop and waits for reads in flight. No loop starts after it.
 func (s *ResourceStream) Close() {
+	if s.refreshStop != nil {
+		s.refreshStop()
+		<-s.refreshDone
+	}
 	s.mu.Lock()
 	s.closed = true
 	clear(s.demands)
+	clear(s.background)
 	s.reconcileLocked()
 	s.mu.Unlock()
 	s.running.Wait()
@@ -178,6 +329,9 @@ func (s *ResourceStream) reconcileLocked() {
 		for _, sessionID := range demand.SessionIDs {
 			wanted[sessionID] = true
 		}
+	}
+	for sessionID := range s.background {
+		wanted[sessionID] = true
 	}
 	for sessionID, loop := range s.loops {
 		if !wanted[sessionID] {
@@ -210,7 +364,10 @@ func (s *ResourceStream) run(ctx context.Context, sessionID string, wake <-chan 
 		if ctx.Err() != nil {
 			return
 		}
-		interval := s.publish(ctx, frame)
+		interval := s.sessionInterval(ctx, sessionID)
+		frame.IntervalSeconds = interval.Seconds()
+		s.recordHistory(frame)
+		s.publish(ctx, frame)
 		timer := time.NewTimer(interval)
 		select {
 		case <-ctx.Done():
@@ -220,13 +377,55 @@ func (s *ResourceStream) run(ctx context.Context, sessionID string, wake <-chan 
 		case <-wake:
 			timer.Stop()
 			// A shorter window would make the rates noise.
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(s.minimumInterval - time.Since(started)):
+			if remaining := s.minimumInterval - time.Since(started); remaining > 0 {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(remaining):
+				}
 			}
 		}
 	}
+}
+
+func (s *ResourceStream) recordHistory(frame ResourceFrame) {
+	if !frame.Available || frame.ExecutionID == "" {
+		return
+	}
+	s.mu.Lock()
+	history := s.history
+	s.mu.Unlock()
+	history.RecordSession(frame.SessionID, frame.ExecutionID, frame.ObservedAt, frame.Totals)
+}
+
+func (s *ResourceStream) sessionInterval(ctx context.Context, sessionID string) time.Duration {
+	background := s.backgroundInterval(ctx)
+	s.mu.Lock()
+	inspecting := false
+	for _, demand := range s.demands {
+		if (demand.Active || demand.Detail) && slices.Contains(demand.SessionIDs, sessionID) {
+			inspecting = true
+			break
+		}
+	}
+	s.mu.Unlock()
+	if inspecting && s.activeInterval < background {
+		return s.activeInterval
+	}
+	return background
+}
+
+func (s *ResourceStream) backgroundInterval(ctx context.Context) time.Duration {
+	s.mu.Lock()
+	provider := s.backgroundRate
+	fallback := s.quietInterval
+	s.mu.Unlock()
+	if provider != nil {
+		if interval := provider(ctx); interval > 0 {
+			return interval
+		}
+	}
+	return fallback
 }
 
 func (s *ResourceStream) sample(
@@ -294,35 +493,23 @@ func (s *ResourceStream) wantsDetail(sessionID string) bool {
 	return false
 }
 
-// publish sends the frame to each interested connection and returns the delay
-// until the next sample.
-func (s *ResourceStream) publish(ctx context.Context, frame ResourceFrame) time.Duration {
+// publish sends the frame to each interested connection.
+func (s *ResourceStream) publish(ctx context.Context, frame ResourceFrame) {
 	type target struct {
 		clientID string
 		demand   ResourceDemand
 	}
 	s.mu.Lock()
 	var targets []target
-	inspecting := false
 	for clientID, demand := range s.demands {
 		for _, sessionID := range demand.SessionIDs {
 			if sessionID == frame.SessionID {
 				targets = append(targets, target{clientID, demand})
-				inspecting = inspecting || demand.Active || demand.Detail
 			}
 		}
 	}
 	s.mu.Unlock()
 
-	interval := s.quietInterval
-	switch {
-	case frame.Available && frame.Totals.CPUCores == nil:
-		// Rates need a second reading.
-		interval = s.minimumInterval
-	case inspecting || frame.Totals.busy():
-		interval = s.activeInterval
-	}
-	frame.IntervalSeconds = interval.Seconds()
 	processes := frame.Processes
 	for _, target := range targets {
 		if ctx.Err() != nil {
@@ -336,7 +523,6 @@ func (s *ResourceStream) publish(ctx context.Context, frame ResourceFrame) time.
 		}
 		s.deliver(target.clientID, frame.SessionID, out)
 	}
-	return interval
 }
 
 func resourceRow(rate ProcessResourceRate) ResourceProcessRow {

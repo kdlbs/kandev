@@ -507,6 +507,7 @@ describe("user settings websocket handler", () => {
       indicator: "icons",
       rings: false,
       sessionDetailsTrigger: "click",
+      collectAllSessions: true,
     });
   });
 

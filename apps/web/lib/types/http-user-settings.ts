@@ -357,6 +357,7 @@ export type UserSettings = {
     indicator?: SystemMetricIndicator;
     rings?: boolean;
     session_details_trigger?: SessionDetailsTrigger;
+    collect_all_sessions?: boolean;
     /** Null or missing until the user changes them. */
     labels?: SystemMetricLabels | null;
   };
@@ -480,6 +481,7 @@ export type UserSettingsUpdatePayload = {
     indicator?: SystemMetricIndicator;
     rings?: boolean;
     session_details_trigger?: SessionDetailsTrigger;
+    collect_all_sessions?: boolean;
     /** Null or missing until the user changes them. */
     labels?: SystemMetricLabels | null;
   };

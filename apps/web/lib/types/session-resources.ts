@@ -1,5 +1,21 @@
 export type SessionResourceVisibility = "active" | "always" | "off";
 
+export type ResourceHistorySample = {
+  time: number;
+  cpu?: number;
+  memory?: number;
+  read?: number;
+  write?: number;
+};
+
+/** Numeric readings retained by the backend ring for one source. */
+export type ResourceHistory = {
+  session_id?: string;
+  execution_id?: string;
+  interval_seconds: number;
+  samples: ResourceHistorySample[];
+};
+
 export type SessionResourceTotals = {
   cpu_cores?: number | null;
   memory_bytes?: number | null;

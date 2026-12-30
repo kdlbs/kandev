@@ -35,6 +35,8 @@ function renderCard(overrides: Partial<Parameters<typeof SystemMetricsSettingsCa
         onRingsChange={vi.fn()}
         sessionDetailsTrigger="click"
         onSessionDetailsTriggerChange={vi.fn()}
+        collectAllSessions
+        onCollectAllSessionsChange={vi.fn()}
         sessionVisibility="active"
         onSessionVisibilityChange={vi.fn()}
         labels={{ cpu: "C", memory: "M", disk: "D" }}
@@ -77,14 +79,26 @@ describe("SystemMetricsSettingsCard", () => {
     expect(onRingsChange).toHaveBeenCalledWith(true);
   });
 
-  it("offers click and hover details opening on a SettingsRow", () => {
+  it("offers click and hover details opening and background collection on SettingsRows", () => {
     const onSessionDetailsTriggerChange = vi.fn();
-    renderCard({ sessionDetailsTrigger: "hover", onSessionDetailsTriggerChange });
+    const onCollectAllSessionsChange = vi.fn();
+    renderCard({
+      sessionDetailsTrigger: "hover",
+      onSessionDetailsTriggerChange,
+      collectAllSessions: false,
+      isCollectAllSessionsDirty: true,
+      onCollectAllSessionsChange,
+    });
 
     const trigger = screen.getByRole("combobox", { name: "Open details" });
     expect(trigger.closest('[data-settings-row="true"]')).toBeTruthy();
     expect(trigger.textContent).toContain("On hover or click");
     expect(screen.getByRole("combobox", { name: "Session resources" })).toBeTruthy();
+    const collectAll = screen.getByRole("switch", { name: "Collect all running sessions" });
+    expect(collectAll.getAttribute("data-state")).toBe("unchecked");
+    expect(collectAll.closest('[data-settings-row="true"]')).toBeTruthy();
+    fireEvent.click(collectAll);
+    expect(onCollectAllSessionsChange).toHaveBeenCalledWith(true);
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 

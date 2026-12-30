@@ -266,6 +266,13 @@ type SystemMetricsDisplaySettings struct {
 	Rings *bool `json:"rings,omitempty"`
 	// SessionDetailsTrigger is click or hover. Empty means click.
 	SessionDetailsTrigger string `json:"session_details_trigger,omitempty"`
+	// CollectAllSessions is nil until explicitly saved. Nil means on.
+	CollectAllSessions *bool `json:"collect_all_sessions,omitempty"`
+}
+
+// WantsAllSessionCollection defaults on when the preference is absent.
+func (s SystemMetricsDisplaySettings) WantsAllSessionCollection() bool {
+	return s.CollectAllSessions == nil || *s.CollectAllSessions
 }
 
 func (s SystemMetricsDisplaySettings) EffectiveIndicator() string {

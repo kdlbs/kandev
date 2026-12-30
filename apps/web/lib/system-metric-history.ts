@@ -1,3 +1,4 @@
+import type { ResourceHistory } from "@/lib/types/session-resources";
 import type { SystemMetricsSnapshot, SystemMetricsSource } from "@/lib/types/system";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 
@@ -70,6 +71,32 @@ export class MetricsHistory {
 
   appendDetail(source: string, sample: MetricsSample) {
     this.appendSource(this.details, { limit: 2, capacity: 60 }, source, sample);
+  }
+
+  /** Seeds retained host readings before live samples; duplicates drop by time. */
+  seedHost(history: ResourceHistory) {
+    this.seedSamples(null, history);
+  }
+
+  /** Seeds retained session readings under their execution identity. */
+  seedSession(sessionId: string, executionId: string, history: ResourceHistory) {
+    this.seedSamples(sessionHistoryKey(sessionId, executionId), history);
+  }
+
+  private seedSamples(source: string | null, history: ResourceHistory) {
+    if (!history || !Array.isArray(history.samples)) return;
+    const interval = Math.max(1, Number(history.interval_seconds) || 5) * 1000;
+    for (const sample of history.samples) {
+      if (!sample || typeof sample.time !== "number") continue;
+      this.append(source, {
+        time: sample.time,
+        interval,
+        cpu: sample.cpu,
+        memory: sample.memory,
+        read: sample.read,
+        write: sample.write,
+      });
+    }
   }
 
   clearDetails() {

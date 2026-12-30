@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { IconActivity, IconCloud, IconServer } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useDateLocale } from "@/lib/i18n/date-locale";
@@ -67,7 +68,11 @@ export function StatusSurfaceMetrics({
     })) ?? []),
   ]);
   const { isMobile } = useResponsiveBreakpoint();
-  useSystemMetricsSubscription(shouldSubscribeToMetrics(enabled, isMobile, drawerOpen));
+  const [machineActive, setMachineActive] = useState(false);
+  useSystemMetricsSubscription(
+    shouldSubscribeToMetrics(enabled, isMobile, drawerOpen),
+    machineActive || (isMobile && drawerOpen),
+  );
   const selection = selectStatusMetrics({
     taskId: activeTaskId,
     sessionId: activeSessionId,
@@ -100,6 +105,7 @@ export function StatusSurfaceMetrics({
       metricLimit={density === "compact" ? 2 : 4}
       display={display}
       iconSize={iconSize}
+      onViewingChange={setMachineActive}
     />
   );
 }

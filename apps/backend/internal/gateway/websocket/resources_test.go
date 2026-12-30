@@ -1,7 +1,9 @@
 package websocket
 
 import (
+	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/system/metrics"
@@ -62,5 +64,92 @@ func TestResourceStreamBatch(t *testing.T) {
 	client.hub.DeliverResource(client.ID, "sess-a", metrics.ResourceFrame{SessionID: "sess-a"})
 	if len(client.send) != queued {
 		t.Fatal("delivered a released session")
+	}
+}
+
+type historyResourceTracker struct {
+	recordingResourceTracker
+	histories []metrics.ResourceHistory
+	calls     int
+}
+
+func (t *historyResourceTracker) SessionHistories(sessionIDs []string) []metrics.ResourceHistory {
+	t.calls++
+	wanted := make(map[string]bool, len(sessionIDs))
+	for _, sessionID := range sessionIDs {
+		wanted[sessionID] = true
+	}
+	var out []metrics.ResourceHistory
+	for _, history := range t.histories {
+		if wanted[history.SessionID] {
+			out = append(out, history)
+		}
+	}
+	return out
+}
+
+func nextControlMessage(t *testing.T, client *Client) ws.Message {
+	t.Helper()
+	select {
+	case frame := <-client.controlSend:
+		var message ws.Message
+		if err := json.Unmarshal(frame.data, &message); err != nil {
+			t.Fatalf("decode control message: %v", err)
+		}
+		return message
+	case frame := <-client.send:
+		var message ws.Message
+		if err := json.Unmarshal(frame.data, &message); err != nil {
+			t.Fatalf("decode send message: %v", err)
+		}
+		return message
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for response")
+		return ws.Message{}
+	}
+}
+
+// @covers AC-PLATFORM-RESOURCES-002.2
+func TestResourceStreamReplaceCarriesAuthorizedHistoryOnce(t *testing.T) {
+	fixture := newDispatchScopeFixture(t, authn.Identity{UserID: "user-a"})
+	client := fixture.client
+	tracker := &historyResourceTracker{histories: []metrics.ResourceHistory{{
+		SessionID: "sess-a", ExecutionID: "exec-a", IntervalSeconds: 5,
+		Samples: []metrics.HistorySample{{Time: 1000}},
+	}}}
+	client.hub.SetResourceInterestTracker(tracker)
+	client.hub.mu.Lock()
+	client.hub.clients[client] = true
+	client.hub.mu.Unlock()
+
+	client.handleMessage(&ws.Message{
+		ID: "1", Type: ws.MessageTypeRequest,
+		Action:  ws.ActionSystemResourcesReplace,
+		Payload: []byte(`{"generation":1,"session_ids":["sess-a"]}`),
+	})
+	message := nextControlMessage(t, client)
+	var payload struct {
+		Success   bool                      `json:"success"`
+		Histories []metrics.ResourceHistory `json:"histories"`
+	}
+	if err := json.Unmarshal(message.Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !payload.Success || len(payload.Histories) != 1 || payload.Histories[0].SessionID != "sess-a" {
+		t.Fatalf("replace response = %#v, want authorized session history", payload)
+	}
+
+	client.handleMessage(&ws.Message{
+		ID: "2", Type: ws.MessageTypeRequest,
+		Action:  ws.ActionSystemResourcesReplace,
+		Payload: []byte(`{"generation":2,"session_ids":["sess-a","sess-b"]}`),
+	})
+	refused := nextControlMessage(t, client)
+	var refusedPayload map[string]json.RawMessage
+	if err := json.Unmarshal(refused.Payload, &refusedPayload); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := refusedPayload["histories"]; ok || tracker.calls != 1 {
+		t.Fatalf("denied replace leaked history: %s calls=%d", refused.Payload, tracker.calls)
 	}
 }

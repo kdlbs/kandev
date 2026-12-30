@@ -195,6 +195,7 @@ function defaultSystemMetricsDisplay(): UserSettingsState["systemMetricsDisplay"
     indicator: "labels",
     rings: true,
     sessionDetailsTrigger: "click",
+    collectAllSessions: true,
   };
 }
 
@@ -219,6 +220,7 @@ export function parseSystemMetricsDisplay(
     indicator: resolvedIndicator(value, simplified),
     rings: value?.rings ?? !simplified,
     sessionDetailsTrigger: value?.session_details_trigger === "hover" ? "hover" : "click",
+    collectAllSessions: value?.collect_all_sessions ?? true,
   };
 }
 

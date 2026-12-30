@@ -1862,5 +1862,7 @@
   "resourceOpenDetails": "Ouvrir les détails",
   "resourceOpenDetailsNote": "Les détails des ressources de session s’ouvrent au clic ou aussi au survol.",
   "resourceOpenDetailsClick": "Au clic",
-  "resourceOpenDetailsHover": "Au survol ou au clic"
+  "resourceOpenDetailsHover": "Au survol ou au clic",
+  "resourceCollectAllSessions": "Collecter toutes les sessions en cours",
+  "resourceCollectAllSessionsNote": "Activé, les sessions en cours auxquelles vous avez accès sont collectées en arrière-plan. Désactivé, seule la tâche que vous consultez est collectée."
 }

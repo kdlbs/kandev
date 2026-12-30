@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SystemMetricsSnapshot } from "@/lib/types/system";
-import { MetricsHistory } from "./system-metric-history";
+import { MetricsHistory, sessionHistoryKey } from "./system-metric-history";
 
 // @covers AC-PLATFORM-RESOURCES-002.1
 describe("MetricsHistory", () => {
@@ -90,4 +90,40 @@ describe("MetricsHistory", () => {
     history.append("s", { time: 21_000, interval: 2_000, cpu: 3 });
     expect(gaps()).toHaveLength(1);
   });
+});
+
+it("seeds retained host and session readings, dropping duplicates and keeping gaps", () => {
+  const history = new MetricsHistory();
+  history.seedHost({
+    interval_seconds: 5,
+    samples: [
+      { time: 5_000, cpu: 1, memory: 2 },
+      { time: 5_000, cpu: 9, memory: 9 },
+      { time: 20_000, cpu: 3, memory: 4 },
+    ],
+  });
+  history.append(null, { time: 20_000, interval: 5_000, cpu: 99, memory: 99 });
+  history.append(null, { time: 25_000, interval: 5_000, cpu: 5, memory: 6 });
+  const host = history.series(null, "cpu", 25_000, 60_000, 100);
+  expect(host.filter((point) => point.value !== null).map((point) => point.value)).toEqual([
+    1, 3, 5,
+  ]);
+  expect(host.some((point) => point.value === null)).toBe(true);
+
+  history.seedSession("s", "exec", {
+    session_id: "s",
+    execution_id: "exec",
+    interval_seconds: 5,
+    samples: [
+      { time: 10_000, cpu: 0.5, memory: 100, read: 2, write: 3 },
+      { time: 15_000, cpu: 0.75, memory: 200, read: 4, write: 5 },
+    ],
+  });
+  const key = sessionHistoryKey("s", "exec");
+  expect(history.series(key, "cpu", 15_000, 60_000, 100).map((point) => point.value)).toEqual([
+    0.5, 0.75,
+  ]);
+  expect(history.series(key, "write", 15_000, 60_000, 100).map((point) => point.value)).toEqual([
+    3, 5,
+  ]);
 });

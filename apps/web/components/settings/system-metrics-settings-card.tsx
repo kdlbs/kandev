@@ -4,24 +4,18 @@ import { useEffect, useState } from "react";
 import { Checkbox } from "@kandev/ui/checkbox";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import { Switch } from "@kandev/ui/switch";
 import { fetchSystemMetricsSettings, updateSystemMetricsSettings } from "@/lib/api";
-import type { SessionResourceVisibility } from "@/lib/types/session-resources";
-import type {
-  SessionDetailsTrigger,
-  SystemMetricId,
-  SystemMetricIndicator,
-  SystemMetricLabels,
-  SystemMetricsGlobalSettings,
-} from "@/lib/types/system";
+import type { SystemMetricId, SystemMetricsGlobalSettings } from "@/lib/types/system";
 import { useSettingsSaveContributor } from "./settings-save-provider";
-import { SettingsRow } from "./settings-group";
-import { SystemMetricsPreview } from "./system-metrics-preview";
 import { useSettingsTargetRegistration } from "./settings-target-provider";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
-import { METRIC_LABEL_MAX_LENGTH } from "@/lib/system-metric-labels";
 import { useTranslation } from "react-i18next";
+import {
+  DisplayPreferences,
+  ExecutionMetricsToggle,
+  GroupTitle,
+  type DisplayPreferencesProps,
+} from "./system-metrics-settings-rows";
 
 const METRIC_OPTIONS: Array<{ id: SystemMetricId; labelKey: string }> = [
   { id: "cpu_percent", labelKey: "settings:cpu" },
@@ -38,95 +32,13 @@ const DEFAULT_METRICS_SETTINGS: SystemMetricsGlobalSettings = {
   collect_execution: false,
 };
 
-type DisplayPreferencesProps = {
-  showInTopbar: boolean;
-  isShowInTopbarDirty?: boolean;
-  onShowInTopbarChange: (checked: boolean) => void;
-  indicator: SystemMetricIndicator;
-  isIndicatorDirty?: boolean;
-  onIndicatorChange: (value: SystemMetricIndicator) => void;
-  rings: boolean;
-  isRingsDirty?: boolean;
-  onRingsChange: (checked: boolean) => void;
-  sessionDetailsTrigger: SessionDetailsTrigger;
-  isSessionDetailsTriggerDirty?: boolean;
-  onSessionDetailsTriggerChange: (value: SessionDetailsTrigger) => void;
-  sessionVisibility: SessionResourceVisibility;
-  isSessionVisibilityDirty?: boolean;
-  onSessionVisibilityChange: (value: SessionResourceVisibility) => void;
-  labels: SystemMetricLabels;
-  isLabelsDirty?: boolean;
-  onLabelsChange: (labels: SystemMetricLabels) => void;
-};
-
-function DisplayPreferences(props: DisplayPreferencesProps) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <SettingsRow
-        label={t("settings:resourcePreview")}
-        control={
-          <SystemMetricsPreview
-            indicator={props.indicator}
-            rings={props.rings}
-            sessionDetailsTrigger={props.sessionDetailsTrigger}
-            labels={props.labels}
-          />
-        }
-        controlWrapperClassName="md:max-w-none md:flex-1"
-      />
-      <IndicatorSelect
-        value={props.indicator}
-        isDirty={Boolean(props.isIndicatorDirty)}
-        onValueChange={props.onIndicatorChange}
-      />
-      {props.indicator === "labels" && (
-        <MetricLabelInputs
-          labels={props.labels}
-          isDirty={Boolean(props.isLabelsDirty)}
-          onChange={props.onLabelsChange}
-        />
-      )}
-      <RingsToggle
-        checked={props.rings}
-        isDirty={Boolean(props.isRingsDirty)}
-        onCheckedChange={props.onRingsChange}
-      />
-      <SessionDetailsTriggerSelect
-        value={props.sessionDetailsTrigger}
-        isDirty={Boolean(props.isSessionDetailsTriggerDirty)}
-        onValueChange={props.onSessionDetailsTriggerChange}
-      />
-      <GroupTitle
-        divided
-        title={t("settings:resourceThisSession")}
-        note={t("settings:resourceThisSessionNote")}
-      />
-      <SessionVisibilitySelect
-        value={props.sessionVisibility}
-        isDirty={Boolean(props.isSessionVisibilityDirty)}
-        onValueChange={props.onSessionVisibilityChange}
-      />
-      <GroupTitle
-        title={t("settings:resourceMachine")}
-        note={t("settings:resourceMachineNote")}
-        divided
-      />
-      <MetricsDisplayToggle
-        checked={props.showInTopbar}
-        isDirty={Boolean(props.isShowInTopbarDirty)}
-        onCheckedChange={props.onShowInTopbarChange}
-      />
-    </>
-  );
-}
-
 export function SystemMetricsSettingsCard(props: DisplayPreferencesProps) {
   const {
     isShowInTopbarDirty,
     isIndicatorDirty,
     isRingsDirty,
     isSessionDetailsTriggerDirty,
+    isCollectAllSessionsDirty,
     isSessionVisibilityDirty,
     isLabelsDirty,
   } = props;
@@ -189,6 +101,7 @@ export function SystemMetricsSettingsCard(props: DisplayPreferencesProps) {
         isIndicatorDirty,
         isRingsDirty,
         isSessionDetailsTriggerDirty,
+        isCollectAllSessionsDirty,
         isSessionVisibilityDirty,
         isLabelsDirty,
       ].some(Boolean)}
@@ -214,199 +127,6 @@ export function SystemMetricsSettingsCard(props: DisplayPreferencesProps) {
         onCheckedChange={(checked) => setSettings({ ...settings, collect_execution: checked })}
       />
     </div>
-  );
-}
-
-const SESSION_VISIBILITY_OPTIONS: Array<{ value: SessionResourceVisibility; labelKey: string }> = [
-  { value: "active", labelKey: "settings:sessionResourcesWhenActive" },
-  { value: "always", labelKey: "settings:sessionResourcesAlways" },
-  { value: "off", labelKey: "settings:sessionResourcesOff" },
-];
-
-const INDICATOR_OPTIONS: Array<{ value: SystemMetricIndicator; labelKey: string }> = [
-  { value: "labels", labelKey: "settings:resourceIndicatorLabels" },
-  { value: "icons", labelKey: "settings:resourceIndicatorIcons" },
-  { value: "none", labelKey: "settings:resourceIndicatorNone" },
-];
-
-const DETAILS_TRIGGER_OPTIONS: Array<{ value: SessionDetailsTrigger; labelKey: string }> = [
-  { value: "click", labelKey: "settings:resourceOpenDetailsClick" },
-  { value: "hover", labelKey: "settings:resourceOpenDetailsHover" },
-];
-
-function SelectRow<T extends string>({
-  id,
-  label,
-  description,
-  value,
-  options,
-  isDirty,
-  onValueChange,
-}: {
-  id: string;
-  label: string;
-  description: string;
-  value: T;
-  options: Array<{ value: T; labelKey: string }>;
-  isDirty: boolean;
-  onValueChange: (value: T) => void;
-}) {
-  const { t } = useTranslation();
-  const descriptionId = `${id}-description`;
-  return (
-    <SettingsRow
-      isDirty={isDirty}
-      label={label}
-      description={description}
-      descriptionId={descriptionId}
-      controlId={id}
-      control={
-        <Select value={value} onValueChange={(next) => onValueChange(next as T)}>
-          <SelectTrigger
-            id={id}
-            aria-describedby={descriptionId}
-            className="w-44 cursor-pointer"
-            data-settings-dirty={isDirty}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((option) => (
-              <SelectItem key={option.value} value={option.value} className="cursor-pointer">
-                {t(option.labelKey)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      }
-    />
-  );
-}
-
-function SessionVisibilitySelect({
-  value,
-  isDirty,
-  onValueChange,
-}: {
-  value: SessionResourceVisibility;
-  isDirty: boolean;
-  onValueChange: (value: SessionResourceVisibility) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SelectRow
-      id="session-resource-visibility"
-      label={t("settings:sessionResources")}
-      description={t("settings:sessionResourcesDescription")}
-      value={value}
-      options={SESSION_VISIBILITY_OPTIONS}
-      isDirty={isDirty}
-      onValueChange={onValueChange}
-    />
-  );
-}
-
-function IndicatorSelect({
-  value,
-  isDirty,
-  onValueChange,
-}: {
-  value: SystemMetricIndicator;
-  isDirty: boolean;
-  onValueChange: (value: SystemMetricIndicator) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SelectRow
-      id="system-metric-indicator"
-      label={t("settings:resourceIndicator")}
-      description={t("settings:resourceIndicatorNote")}
-      value={value}
-      options={INDICATOR_OPTIONS}
-      isDirty={isDirty}
-      onValueChange={onValueChange}
-    />
-  );
-}
-
-function SessionDetailsTriggerSelect({
-  value,
-  isDirty,
-  onValueChange,
-}: {
-  value: SessionDetailsTrigger;
-  isDirty: boolean;
-  onValueChange: (value: SessionDetailsTrigger) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SelectRow
-      id="session-details-trigger"
-      label={t("settings:resourceOpenDetails")}
-      description={t("settings:resourceOpenDetailsNote")}
-      value={value}
-      options={DETAILS_TRIGGER_OPTIONS}
-      isDirty={isDirty}
-      onValueChange={onValueChange}
-    />
-  );
-}
-
-function RingsToggle({
-  checked,
-  isDirty,
-  onCheckedChange,
-}: {
-  checked: boolean;
-  isDirty: boolean;
-  onCheckedChange: (checked: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SettingsRow
-      isDirty={isDirty}
-      label={t("settings:resourceRings")}
-      description={t("settings:resourceRingsNote")}
-      controlId="system-metric-rings"
-      touchTarget="switch"
-      control={
-        <Switch
-          id="system-metric-rings"
-          checked={checked}
-          data-settings-dirty={isDirty}
-          onCheckedChange={onCheckedChange}
-        />
-      }
-    />
-  );
-}
-
-function MetricsDisplayToggle({
-  checked,
-  isDirty,
-  onCheckedChange,
-}: {
-  checked: boolean;
-  isDirty: boolean;
-  onCheckedChange: (checked: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SettingsRow
-      isDirty={isDirty}
-      label={t("settings:showHostMetricsInStatusBar")}
-      description={t("settings:showsKandevHostValuesOnlyCollection")}
-      controlId="show-system-metrics"
-      touchTarget="switch"
-      control={
-        <Switch
-          id="show-system-metrics"
-          checked={checked}
-          data-settings-dirty={isDirty}
-          onCheckedChange={onCheckedChange}
-        />
-      }
-    />
   );
 }
 
@@ -496,89 +216,6 @@ function MetricCheckboxes({
           </label>
         ))}
       </div>
-    </div>
-  );
-}
-
-function ExecutionMetricsToggle({
-  checked,
-  isDirty,
-  disabled,
-  onCheckedChange,
-}: {
-  checked: boolean;
-  isDirty: boolean;
-  disabled: boolean;
-  onCheckedChange: (checked: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SettingsRow
-      isDirty={isDirty}
-      label={t("settings:collectExecutionEnvironmentMetrics")}
-      description={t("settings:makesAgentctlValuesAvailableToPlugins")}
-      controlId="collect-execution-metrics"
-      touchTarget="switch"
-      control={
-        <Switch
-          id="collect-execution-metrics"
-          checked={checked}
-          data-settings-dirty={isDirty}
-          disabled={disabled}
-          onCheckedChange={onCheckedChange}
-        />
-      }
-    />
-  );
-}
-
-const LABEL_FIELDS = [
-  ["cpu", "settings:resourceLabelCpu"],
-  ["memory", "settings:resourceLabelMemory"],
-  ["disk", "settings:resourceLabelDisk"],
-] as const;
-
-function MetricLabelInputs({
-  labels,
-  isDirty,
-  onChange,
-}: {
-  labels: SystemMetricLabels;
-  isDirty: boolean;
-  onChange: (labels: SystemMetricLabels) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <SettingsRow
-      isDirty={isDirty}
-      label={t("settings:resourceLabels")}
-      description={t("settings:resourceLabelsNote")}
-      control={
-        <div className="flex gap-3">
-          {LABEL_FIELDS.map(([key, nameKey]) => (
-            <label key={key} className="space-y-1 text-xs text-muted-foreground">
-              <span className="block">{t(nameKey)}</span>
-              <Input
-                className="w-20 text-foreground"
-                data-testid={`metric-label-${key}`}
-                data-settings-dirty={isDirty}
-                maxLength={METRIC_LABEL_MAX_LENGTH}
-                value={labels[key]}
-                onChange={(event) => onChange({ ...labels, [key]: event.target.value })}
-              />
-            </label>
-          ))}
-        </div>
-      }
-    />
-  );
-}
-
-function GroupTitle({ title, note, divided }: { title: string; note: string; divided?: boolean }) {
-  return (
-    <div className={divided ? "border-t pt-5" : undefined}>
-      <h4 className="text-sm font-semibold">{title}</h4>
-      <p className="text-xs text-muted-foreground">{note}</p>
     </div>
   );
 }

@@ -382,6 +382,9 @@ func TestMapUserSettingsStateIncludesSystemMetricsDisplayPreference(t *testing.T
 	if trigger, ok := got["sessionDetailsTrigger"].(string); !ok || trigger != usermodels.SessionDetailsTriggerClick {
 		t.Fatalf("sessionDetailsTrigger = %#v, want click", got["sessionDetailsTrigger"])
 	}
+	if collectAll, ok := got["collectAllSessions"].(bool); !ok || !collectAll {
+		t.Fatalf("collectAllSessions = %#v, want true by default", got["collectAllSessions"])
+	}
 }
 
 // TestMapUserSettingsStateIncludesPromptSuggestions verifies boot state carries the prompt suggestion flag.

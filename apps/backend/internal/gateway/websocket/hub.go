@@ -1022,15 +1022,15 @@ func (h *Hub) UnsubscribeFromRun(client *Client, runID string) {
 	}
 }
 
-func (h *Hub) SubscribeToSystemMetrics(client *Client) {
+func (h *Hub) SubscribeToSystemMetrics(client *Client) bool {
 	h.mu.Lock()
 	if _, ok := h.clients[client]; !ok {
 		h.mu.Unlock()
-		return
+		return false
 	}
 	if client.systemMetricsSubscribed {
 		h.mu.Unlock()
-		return
+		return false
 	}
 	h.systemMetricsSubscribers[client] = true
 	client.systemMetricsSubscribed = true
@@ -1040,6 +1040,7 @@ func (h *Hub) SubscribeToSystemMetrics(client *Client) {
 	if tracker != nil {
 		tracker.MetricsSubscribe(client.ID)
 	}
+	return true
 }
 
 func (h *Hub) UnsubscribeFromSystemMetrics(client *Client) {

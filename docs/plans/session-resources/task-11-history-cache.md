@@ -2,7 +2,7 @@
 id: "11-history-cache"
 specification_version: 1
 title: "Collect in the background and cache history"
-status: pending
+status: done
 wave: 2
 depends_on: ["09-host-trend"]
 finishes_after: []
@@ -165,4 +165,12 @@ sequential
 
 ## Results
 
-Pending.
+2026-12-30: Added the in-memory 180-slot / 15 minute recorder for the host plus 100 LRU sources (100% in process, no database or file writes), session-deletion eviction and history replies on `system.metrics.subscribe` (host) and `system.resources.replace` (newly added authorized sessions). The session scheduler now keeps running sessions collected at the configured frequency with a background collection policy (per-user `collect_all_sessions`, default on, union of accessible sessions; focused-task base leases keep sessions for Off users), raises the rate to 2 s for hovered/focused/open sessions and machine readings, restores it on release, and wakes/refreshes without restart. Added the browser seeding path and `collectAllSessions` preference through API validation, boot/SSR/state, Appearance and localized controls. Per-user setting changes are read on each refresh; deleting a session evicts its history.
+
+Verified:
+- `go test -trimpath ./internal/system/metrics ./internal/user/... -count=1` passed, including new `history_recorder_test.go`, `scheduler_test.go` and policy/gateway history tests.
+- `go test -trimpath ./internal/gateway/websocket ./internal/backendapp -run 'Resource|Metric' -count=1` passed.
+- `pnpm exec vitest run` on the affected metrics/settings/SSR/WS/hook tests passed; `pnpm typecheck` and `pnpm i18n:check` passed from `apps/web`.
+- Benchmark (Linux amd64, AMD Ryzen 7 9800X3D, `go test -bench 'BenchmarkCollectionPass|BenchmarkRecorder' -benchtime=200ms -benchmem`): 1 session 4,633 ns/op (23 allocs), 10 sessions 48,132 ns/op (191 allocs), 50 sessions 366,660 ns/op (920 allocs); 100-source recorder ring update 1,159,398 ns/op with 0 allocs/op. `SampleBytes` stays at or under 363,600 bytes for host + 100 sources (< 400 KiB).
+
+Not yet verified: browser-level reload/reconnect history rendering and settings-toggle journeys await the integrated E2E build; per-user background union is covered by Go policy tests with a fake directory and authorizer, not a live multi-user browser session.

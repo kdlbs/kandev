@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEvent, PointerEvent } from "react";
+import { useEffect, useState, type MouseEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { IconCloud, IconServer } from "@tabler/icons-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
@@ -51,6 +51,7 @@ type MachineMetricsProps = {
   iconSize: string;
   testId?: string;
   popoverTestId?: string;
+  onViewingChange?: (active: boolean) => void;
 };
 
 function metricShare(metric: SystemMetricSample) {
@@ -240,7 +241,14 @@ export function MachineMetricsView(props: MachineMetricsViewProps) {
   const testId = props.testId ?? "app-status-metrics";
   const popoverTestId = props.popoverTestId ?? "machine-metrics-popover";
   const { t } = useTranslation();
+  const [focused, setFocused] = useState(false);
   const hover = useHoverPopover({ openDelayMs: OPEN_DELAY_MS, closeDelayMs: CLOSE_DELAY_MS });
+  useEffect(() => {
+    props.onViewingChange?.(hover.open || focused);
+  }, [props.onViewingChange, hover.open, focused]);
+  useEffect(() => {
+    return () => props.onViewingChange?.(false);
+  }, [props.onViewingChange]);
   const byPointer = (handler: () => void) => (event: PointerEvent) => {
     if (event.pointerType !== "touch") handler();
   };
@@ -264,7 +272,11 @@ export function MachineMetricsView(props: MachineMetricsViewProps) {
           className="flex h-full max-w-[52vw] cursor-pointer items-center gap-2.5 overflow-hidden rounded-md px-1.5 text-[11px] leading-4 hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
           onPointerEnter={byPointer(hover.onTriggerEnter)}
           onPointerLeave={byPointer(hover.onTriggerLeave)}
-          onBlur={hover.onTriggerLeave}
+          onFocus={() => setFocused(true)}
+          onBlur={(event) => {
+            setFocused(false);
+            hover.onTriggerLeave(event);
+          }}
         >
           {(remote || display.showHostMarker) && <SourceIcon remote={remote} iconSize={iconSize} />}
           {source.metrics.slice(0, metricLimit).map((metric) => (

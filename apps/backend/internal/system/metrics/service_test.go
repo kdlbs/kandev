@@ -23,35 +23,75 @@ func TestServiceSubscribeLifecycle(t *testing.T) {
 	})
 
 	svc.MetricsSubscribe("client-1")
-	t.Cleanup(func() { unsubscribeAll(t, svc) })
-	waitForPublish(t, published)
-
-	svc.mu.Lock()
-	if len(svc.interested) != 1 {
-		t.Fatalf("interested=%d, want 1", len(svc.interested))
-	}
-	if svc.cancel == nil {
-		t.Fatal("expected sampler to start on first subscriber")
-	}
-	svc.mu.Unlock()
-
 	svc.MetricsSubscribe("client-1")
 	svc.mu.Lock()
 	if len(svc.interested) != 1 {
 		t.Fatalf("interested after duplicate subscribe=%d, want 1", len(svc.interested))
 	}
 	svc.mu.Unlock()
-
-	svc.MetricsSubscribe("client-2")
 	svc.MetricsUnsubscribe("client-1")
 	svc.mu.Lock()
-	if svc.cancel == nil {
-		t.Fatal("expected sampler to keep running while another subscriber remains")
+	if len(svc.interested) != 0 {
+		t.Fatalf("interested after unsubscribe=%d, want 0", len(svc.interested))
 	}
 	svc.mu.Unlock()
 
+	svc.StartBackground(context.Background())
+	t.Cleanup(svc.StopBackground)
+	svc.mu.Lock()
+	if svc.cancel == nil {
+		t.Fatal("expected background sampler to run without subscribers")
+	}
+	svc.mu.Unlock()
+	select {
+	case <-published:
+		t.Fatal("background sampler broadcast to zero subscribers")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	svc.MetricsSubscribe("client-2")
+	svc.StopBackground()
 	svc.MetricsUnsubscribe("client-2")
-	waitForStoppedSampler(t, svc)
+	svc.mu.Lock()
+	if svc.cancel != nil {
+		t.Fatal("background sampler did not stop")
+	}
+	svc.mu.Unlock()
+}
+
+func TestServiceHostIntervalRaisesRateForViewedMachine(t *testing.T) {
+	svc := newTestService(t)
+	if got := svc.hostInterval(30 * time.Second); got != 30*time.Second {
+		t.Fatalf("idle host interval = %s, want configured 30s", got)
+	}
+	svc.MetricsSetActive("viewer", true)
+	if got := svc.hostInterval(30 * time.Second); got != resourceActiveInterval {
+		t.Fatalf("viewed host interval = %s, want %s", got, resourceActiveInterval)
+	}
+	if got := svc.hostInterval(time.Second); got != time.Second {
+		t.Fatalf("faster configured host interval = %s, want 1s", got)
+	}
+	svc.MetricsUnsubscribe("viewer")
+	if got := svc.hostInterval(30 * time.Second); got != 30*time.Second {
+		t.Fatalf("released host interval = %s, want configured 30s", got)
+	}
+}
+
+func TestServiceBackgroundHostHistorySurvivesWithoutSubscribers(t *testing.T) {
+	svc := newTestService(t)
+	svc.StartBackground(context.Background())
+	t.Cleanup(svc.StopBackground)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if history := svc.HostHistory(); len(history.Samples) > 0 {
+			if history.IntervalSeconds != HistoryIntervalSeconds || history.Samples[0].CPU == nil {
+				t.Fatalf("host history = %#v, want numeric CPU", history)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("host history was not recorded without subscribers")
 }
 
 func TestServiceCollectExecutionsUsesContainerRootDiskPath(t *testing.T) {
@@ -333,41 +373,6 @@ func waitForPublish(t *testing.T, ch <-chan struct{}) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for metrics publish")
 	}
-}
-
-func waitForStoppedSampler(t *testing.T, svc *Service) {
-	t.Helper()
-	deadline := time.After(2 * time.Second)
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-deadline:
-			t.Fatal("timed out waiting for sampler to stop")
-		case <-ticker.C:
-			svc.mu.Lock()
-			interested := len(svc.interested)
-			cancel := svc.cancel
-			svc.mu.Unlock()
-			if interested == 0 && cancel == nil {
-				return
-			}
-		}
-	}
-}
-
-func unsubscribeAll(t *testing.T, svc *Service) {
-	t.Helper()
-	svc.mu.Lock()
-	clients := make([]string, 0, len(svc.interested))
-	for client := range svc.interested {
-		clients = append(clients, client)
-	}
-	svc.mu.Unlock()
-	for _, client := range clients {
-		svc.MetricsUnsubscribe(client)
-	}
-	waitForStoppedSampler(t, svc)
 }
 
 type staticExecutionProvider struct {

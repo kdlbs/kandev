@@ -1813,6 +1813,33 @@ func startGatewayAndServe(
 		sessionResourceReader{executions: lifecycleMgr, workloads: repos.Task},
 		gateway.Hub.DeliverResource,
 	)
+	if systemSvc.Metrics != nil {
+		resourceStream.SetHistoryRecorder(systemSvc.Metrics.HistoryRecorder())
+		resourceStream.SetBackgroundRate(func(context.Context) time.Duration {
+			settings, err := systemSvc.Metrics.GetSettings(context.Background())
+			if err != nil || settings.IntervalSeconds <= 0 {
+				return 5 * time.Second
+			}
+			return time.Duration(settings.IntervalSeconds) * time.Second
+		})
+		resourceStream.SetCollectionPolicy(resourceCollectionPolicy{
+			runningSessions: func() []string { return runningResourceSessions(lifecycleMgr) },
+			users:           repos.UserAccounts,
+			settings:        repos.User,
+			authorize:       services.Task.AuthorizeSessionAccess,
+			authEnforced: func() bool {
+				return services.Auth != nil && services.Auth.Mode() != auth.ModeDisabled
+			},
+		})
+		if _, err := eventBus.Subscribe(events.SessionRemoved, func(_ context.Context, event *bus.Event) error {
+			if sessionID := mcpEventString(event, "session_id"); sessionID != "" {
+				resourceStream.EvictSession(sessionID)
+			}
+			return nil
+		}); err != nil {
+			log.Warn("failed to subscribe resource history to session deletion", zap.Error(err))
+		}
+	}
 	gateway.Hub.SetResourceInterestTracker(resourceStream)
 	addCleanup(func() error { resourceStream.Close(); return nil })
 	if systemSvc.Updates != nil {

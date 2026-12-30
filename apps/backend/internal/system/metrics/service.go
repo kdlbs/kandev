@@ -43,11 +43,14 @@ const executionMetricsDiskPath = "/"
 type Service struct {
 	store     *Store
 	collector *Collector
+	history   *HistoryRecorder
 
 	publishMu        sync.Mutex
 	settingsVersion  uint64
 	mu               sync.Mutex
 	interested       map[string]struct{}
+	hostActive       map[string]bool
+	wake             chan struct{}
 	cancel           context.CancelFunc
 	runDone          chan struct{}
 	broadcaster      Broadcaster
@@ -59,7 +62,10 @@ func NewService(store *Store, collector *Collector) *Service {
 	return &Service{
 		store:            store,
 		collector:        collector,
+		history:          NewHistoryRecorder(),
 		interested:       make(map[string]struct{}),
+		hostActive:       make(map[string]bool),
+		wake:             make(chan struct{}, 1),
 		executionMetrics: make(map[executionMetricsKey]executionMetricsCacheEntry),
 	}
 }
@@ -107,52 +113,72 @@ func (s *Service) currentVersion() uint64 {
 func (s *Service) MetricsSubscribe(clientID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.interested[clientID]; ok {
-		return
-	}
 	s.interested[clientID] = struct{}{}
-	if len(s.interested) == 1 {
-		s.startLocked()
+}
+
+// MetricsSetActive raises the host rate while a viewer hovers, focuses or
+// opens the machine readings.
+func (s *Service) MetricsSetActive(clientID string, active bool) {
+	s.mu.Lock()
+	if active {
+		s.hostActive[clientID] = true
+	} else {
+		delete(s.hostActive, clientID)
+	}
+	s.mu.Unlock()
+	select {
+	case s.wake <- struct{}{}:
+	default:
 	}
 }
 
 func (s *Service) MetricsUnsubscribe(clientID string) {
 	s.mu.Lock()
-	delete(s.interested, clientID)
-	var done chan struct{}
-	if len(s.interested) == 0 && s.cancel != nil {
-		s.cancel()
-		done = s.runDone
-	}
-	s.mu.Unlock()
-	if done != nil {
-		go s.finishStop(done)
-	}
-}
-
-func (s *Service) finishStop(done chan struct{}) {
-	<-done
-	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.runDone == done {
-		s.cancel = nil
-		s.runDone = nil
-		if len(s.interested) > 0 {
-			s.startLocked()
-		}
-	}
+	delete(s.interested, clientID)
+	delete(s.hostActive, clientID)
 }
 
-func (s *Service) startLocked() {
+func (s *Service) hostInterval(base time.Duration) time.Duration {
+	s.mu.Lock()
+	active := len(s.hostActive) > 0
+	s.mu.Unlock()
+	if active && resourceActiveInterval < base {
+		return resourceActiveInterval
+	}
+	return base
+}
+
+// StartBackground runs host collection at the configured frequency whether or
+// not any browser is connected.
+func (s *Service) StartBackground(ctx context.Context) {
+	s.mu.Lock()
 	if s.cancel != nil {
+		s.mu.Unlock()
 		return
 	}
 	s.collector.Reset()
-	ctx, cancel := context.WithCancel(context.Background())
+	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	s.cancel = cancel
 	s.runDone = done
-	go s.run(ctx, done)
+	s.mu.Unlock()
+	go s.run(runCtx, done)
+}
+
+// StopBackground cancels the host collection loop and waits for it to return.
+func (s *Service) StopBackground() {
+	s.mu.Lock()
+	cancel, done := s.cancel, s.runDone
+	s.cancel = nil
+	s.runDone = nil
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		if done != nil {
+			<-done
+		}
+	}
 }
 
 func (s *Service) run(ctx context.Context, done chan struct{}) {
@@ -167,12 +193,14 @@ func (s *Service) run(ctx context.Context, done chan struct{}) {
 		if err == nil {
 			interval = time.Duration(settings.IntervalSeconds) * time.Second
 		}
-		timer := time.NewTimer(interval)
+		timer := time.NewTimer(s.hostInterval(interval))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return
 		case <-timer.C:
+		case <-s.wake:
+			timer.Stop()
 		}
 	}
 }
@@ -182,10 +210,11 @@ func (s *Service) publish(ctx context.Context, settings GlobalSettings, version 
 	broadcaster := s.broadcaster
 	hasInterest := len(s.interested) > 0
 	s.mu.Unlock()
+	snapshot := s.collector.SampleWithTimestamp(ctx, settings)
+	s.recordHostHistory(snapshot)
 	if broadcaster == nil || !hasInterest {
 		return
 	}
-	snapshot := s.collector.SampleWithTimestamp(ctx, settings)
 	var cache map[executionMetricsKey]executionMetricsCacheEntry
 	if settings.CollectExecution {
 		sources, samples := s.collectExecutions(ctx, settings)
@@ -208,6 +237,45 @@ func (s *Service) publish(ctx context.Context, settings GlobalSettings, version 
 		return
 	}
 	broadcaster(msg)
+}
+
+func (s *Service) recordHostHistory(snapshot Snapshot) {
+	for _, source := range snapshot.Sources {
+		if source.Kind != "backend" {
+			continue
+		}
+		observed := source.ObservedAt
+		if observed.IsZero() {
+			observed = snapshot.Timestamp
+		}
+		if observed.IsZero() {
+			observed = time.Now().UTC()
+		}
+		var cpu, memory *float64
+		for _, metric := range source.Metrics {
+			if !metric.Available || metric.Value == nil {
+				continue
+			}
+			switch metric.ID {
+			case MetricCPUPercent:
+				cpu = metric.Value
+			case MetricMemoryPercent:
+				memory = metric.Value
+			}
+		}
+		s.history.RecordHost(observed, cpu, memory, nil, nil)
+		break
+	}
+}
+
+// HistoryRecorder returns the shared in-memory history recorder.
+func (s *Service) HistoryRecorder() *HistoryRecorder {
+	return s.history
+}
+
+// HostHistory returns retained host readings for subscribe replies.
+func (s *Service) HostHistory() ResourceHistory {
+	return s.history.HostHistory()
 }
 
 func (s *Service) collectExecutions(ctx context.Context, settings GlobalSettings) ([]SourceSnapshot, map[executionMetricsKey]executionMetricsCacheEntry) {

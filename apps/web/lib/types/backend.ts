@@ -64,7 +64,7 @@ import type {
 import type { TaskMR, TaskMRDeletedEvent, TaskMRAutomationOptions } from "@/lib/types/gitlab";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { SSHReachabilityRecord } from "@/lib/types/http-ssh";
-import type { SessionResourceFrame } from "./session-resources";
+import type { ResourceHistory, SessionResourceFrame } from "./session-resources";
 import type { SystemMetricsSnapshot, StorageAnalysisUpdatedPayload } from "./system";
 import type { AgentRuntimeAvailability } from "./agent-runtime";
 import type {
@@ -523,7 +523,12 @@ export type BackendMessageMap = SessionBackendMessageMap &
       StorageAnalysisUpdatedPayload
     >;
     "system.metrics.updated": BackendMessage<"system.metrics.updated", SystemMetricsSnapshot>;
+    "system.metrics.history": BackendMessage<"system.metrics.history", ResourceHistory>;
     "system.resources.updated": BackendMessage<"system.resources.updated", SessionResourceFrame>;
+    "system.resources.history": BackendMessage<
+      "system.resources.history",
+      { histories: ResourceHistory[] }
+    >;
     [SYSTEM_AGENT_RUNTIME_STATUS_CHANGED]: BackendMessage<
       typeof SYSTEM_AGENT_RUNTIME_STATUS_CHANGED,
       AgentRuntimeAvailability

@@ -1840,5 +1840,7 @@
   "resourceOpenDetails": "세부 정보 열기",
   "resourceOpenDetailsNote": "세션 리소스 세부 정보는 클릭하거나 마우스를 올리면 열 수 있습니다.",
   "resourceOpenDetailsClick": "클릭 시",
-  "resourceOpenDetailsHover": "호버 또는 클릭 시"
+  "resourceOpenDetailsHover": "호버 또는 클릭 시",
+  "resourceCollectAllSessions": "실행 중인 모든 세션 수집",
+  "resourceCollectAllSessionsNote": "켜면 액세스할 수 있는 실행 중인 세션이 백그라운드에서 수집됩니다. 끄면 보고 있는 작업만 수집됩니다."
 }
