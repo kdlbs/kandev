@@ -25,7 +25,7 @@ Session visibility, local and remote collection, bounded trends, host previews a
 
 ### Out of scope
 
-Persistent telemetry, replacing executor lifecycle controls, arbitrary kill actions and retiring plugin packages.
+Persistent history, replacing executor lifecycle controls, arbitrary kill actions and retiring plugin packages.
 
 ## Decisions
 
@@ -40,6 +40,27 @@ Persistent telemetry, replacing executor lifecycle controls, arbitrary kill acti
 2026-12-29 — Follow-up review clarifies AC-PLATFORM-RESOURCES-003.2 and AC-PLATFORM-RESOURCES-004.4. Exclude idle MCP trees from memory activation while retaining measured activity. Recover a denied Tasks page with one fresh authorized read and one replacement. Repeat ownership, activity, isolation and page-recovery.
 
 2026-12-30 — User feedback on the built composer and top bar: user-configurable short labels (AC-PLATFORM-RESOURCES-003.4), percentages beside rings except on phones, a compact machine popover, a wider session popover and the session cost on the usage button. Full commands appear only while details are open, with likely secrets masked in agentctl (AC-PLATFORM-RESOURCES-001.1). Task Manager follows as its own step and will use a search button.
+
+2026-12-30 — User testing of the built UI. Adds a settings preview, a click or hover choice for session details, icons instead of labels, history retained by the backend and confirms the Task Manager is still to be built (AC-PLATFORM-RESOURCES-002.2, 002.3, 003.5 to 003.7). The empty machine trend is a defect: host samples carry a zero observation time and the browser rejects them.
+
+Proposed defaults, open to change: details open on click; Indicator and Rings controls replace Compact; the background rate is the existing frequency setting and the fast rate is 2 s.
+
+2026-12-30 — The user chose an in-memory LRU over database storage because of write contention and database size. Restart survival is dropped.
+
+2026-12-30 — The user chose background collection of the host and all running sessions at the configured frequency, raised while hovered, focused, open or in the Task Manager (AC-PLATFORM-RESOURCES-001.3 to 001.5, 002.3). This supersedes viewer-only sampling.
+
+2026-12-30 — The user asked for a per-user setting: on collects all sessions at the global interval, off collects when the task is focused (AC-PLATFORM-RESOURCES-001.6). It replaces the instance-wide switch drafted earlier.
+
+## Delivery
+
+| Change | Orders | Where |
+| --- | --- | --- |
+| Empty trend and settings padding | 09 | PR #6434, both are defects in it |
+| Preview, icons, rings, open trigger | 10 | follow-up PR |
+| History cache | 11 | follow-up PR, after 09 |
+| Task Manager, shortcut, docs and journeys | 12, 06, 07, 08 | follow-up PR |
+
+Order 09 goes first. Orders 10, 11 and 12 are independent of each other. 06 needs 12, and 08 comes last.
 
 ## Technical approach
 
@@ -73,6 +94,19 @@ Labels precede rings. No border. Keep job controls independent. Phone details sc
 
 AC-PLATFORM-RESOURCES-001.4, AC-PLATFORM-RESOURCES-003.1, AC-PLATFORM-RESOURCES-003.2, AC-PLATFORM-RESOURCES-003.3 — preference, activity, wake.
 
+```text
+Settings > Resource Metrics
+  Preview   composer  C o 12%  M o 30%     bar  C o 42%  M o 64%  D o 12%
+  Beside values   [Labels v]  Icons / Nothing
+  Labels          CPU [C]  Memory [M]  Disk [D]      (Labels only)
+  Rings           [on]
+  Open details    [On click v]  On hover or click
+  Collect all running sessions [on]   (order 11)
+    off: only the task you are looking at
+```
+
+The preview follows unsaved choices and opens its sample details the chosen way.
+
 ### UI-02 Machine monitor
 
 ```text
@@ -96,7 +130,7 @@ AC-PLATFORM-RESOURCES-004.1 — preview.
 ### UI-03 Native manager
 
 ```text
-Desktop   Task Manager                              [x]
+Desktop   Task Manager                        [search] [x]
           [Tasks]  Processes  Performance   [Hide idle]
           Task             Executor   CPU v  RAM   Disk
           v Storage tests  SSH build   ...   ...   ...
@@ -164,6 +198,10 @@ Order 08 owns journey across all criteria. Run chromium at 1440x900 and 820x1180
 - [ ] [Task 03: Bound browser sample retention](task-03-history.md)
 - [ ] [Task 04: Reveal activity beside background jobs](task-04-composer.md)
 - [ ] [Task 05: Expose machine trends on existing surfaces](task-05-monitor.md)
+- [ ] [Task 09: Draw the host trend and fix settings padding](task-09-host-trend.md)
+- [ ] [Task 10: Preview and choose the display](task-10-display-preview.md)
+- [ ] [Task 11: Cache recent history on the backend](task-11-history-cache.md)
+- [ ] [Task 12: List running sessions for the manager](task-12-manager-data.md)
 - [ ] [Task 06: Connect the native Task Manager](task-06-manager.md)
 - [ ] [Task 07: Route native and plugin shortcuts](task-07-shortcuts.md)
 - [ ] [Task 08: Document and exercise resource access across devices](task-08-resource-access.md)

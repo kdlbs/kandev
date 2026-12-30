@@ -4,7 +4,7 @@ specification_version: 1
 title: "Connect the native Task Manager"
 status: pending
 wave: 4
-depends_on: ["04-composer", "05-monitor"]
+depends_on: ["04-composer", "05-monitor", "12-manager-data"]
 finishes_after: []
 plan: "plan.md"
 requirements:
@@ -31,11 +31,11 @@ Connect the native dialog to session and machine entry points. Keep each view sc
 
 ## In scope
 
-Implement compact desktop tabs and stacked mobile rows, session selection, output links, manager entry points and per-tab lease replacement. After denial refresh the authorized page once and replace with a new generation. Cancel recovery on exit. Keep Tasks usable with global collection off. Performance owns only the selected machine. No global setting mutations.
+Implement compact desktop tabs and stacked mobile rows, a search button that reveals a filter, session selection, output links, manager entry points and per-tab lease replacement. After denial refresh the authorized page once and replace with a new generation. Cancel recovery on exit. Keep Tasks usable with global collection off. Performance owns only the selected machine. No global setting mutations.
 
 ## Out of scope
 
-Plugin removal, search, an environment picker and administrative process control.
+Plugin removal, an environment picker and administrative process control.
 
 ## Acceptance
 
@@ -178,7 +178,7 @@ Selection may outlive a run. Revalidate before opening output. Use each setup an
 
 ## Dependencies
 
-04-composer, 05-monitor
+04-composer, 05-monitor, 12-manager-data
 
 ## Risks
 

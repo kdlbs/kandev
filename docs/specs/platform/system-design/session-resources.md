@@ -12,14 +12,14 @@ requirements:
 
 ## Purpose and boundaries
 
-Platform extends [selected execution metrics](remote-session-metrics.md) under [scoped collection](../../../decisions/2026-12-29-session-resource-interest.md). Keep [machine sampling](../../../decisions/0017-resource-metrics-sampling.md) and [status identity](../../../decisions/2026-12-18-selected-task-system-metrics.md) distinct from diagnostics. Never publish process data in system.metrics.updated or reuse the workload token and cost API.
+Platform extends [selected execution metrics](remote-session-metrics.md) under [background collection](../../../decisions/2026-12-30-resource-history-cache.md). Keep [machine sampling](../../../decisions/0017-resource-metrics-sampling.md) and [status identity](../../../decisions/2026-12-18-selected-task-system-metrics.md) distinct from diagnostics. Never publish process data in system.metrics.updated or reuse the workload token and cost API.
 
 ## Requirement mapping
 
 | Requirement | Design section |
 | --- | --- |
 | REQ-PLATFORM-RESOURCES-001 | Ownership, delivery and demand |
-| REQ-PLATFORM-RESOURCES-002 | Browser history |
+| REQ-PLATFORM-RESOURCES-002 | History |
 | REQ-PLATFORM-RESOURCES-003 | Composer |
 | REQ-PLATFORM-RESOURCES-004 | Inspection |
 
@@ -44,40 +44,52 @@ Tasks obtains a fresh page of accessible running sessions from the backend using
 
 Return generation, task/session/execution IDs, observed time, interval, coverage, reason, memory_basis, totals, non-agent bytes and optional scoped pressure and capacity. Detail includes opaque process and parent keys, safe labels, verified work/run references, PID, elapsed time and metrics. No raw arguments, environments or remote errors. Detail rows may carry the masked command line. Count active leases, latency, missed ticks and unavailable reasons without personal labels.
 
-### Demand transitions
+### Collection rates
 
-One browser owner replaces its demand on focus, tab, visibility, preference or dialog change. Increment generation before each replacement. Keep independent viewer leases on shared backend work. The sampling service owns reads. Cancelling one caller releases only that lease. Last release cancels in-flight calls and frees clients. Drop leases on socket loss and bound orphan lifetime with heartbeat expiry. Never start an executor. A failed remote read cannot hold up completed sources.
+One scheduler in internal/system/metrics owns all reads. The background rate is the Resource Metrics frequency (default 5 s, 1 to 300 s). It collects the host and each running session with a live execution that some user with access wants collected, asks for totals only, and never starts an executor. One pass shares a process table per agentctl process, runs at most four concurrent reads and skips a source whose previous read has not returned. A slow or unreachable executor cannot hold up others.
 
-| Visible state | Diagnostic demand |
+Viewer demand raises the rate to 2 s, or the background rate if that is faster, for the named sources only. Demand is leased, replaced by generation, bounded by heartbeat expiry and released on close, hidden tab or disconnect. The last release returns the source to the background rate.
+
+| Visible state | Rate |
 | --- | --- |
-| No focused task, dialog closed | None. Only display-driven host interest remains |
-| Focused live session, dialog closed | Only that session unless Off. Hover upgrades the same target |
-| Tasks | Replace focus with the visible authorized running page, local and remote |
-| Processes | Release summaries and read one chosen session |
-| Performance | Release process demand and read only the chosen execution or host |
-| Close | Recompute current visible focus and preference |
-| Hidden or disconnected | Release all viewer subscriptions including status, reject delayed frames |
+| Nothing open, or no browser connected | Background for the host and for sessions a user with access collects |
+| Focused task, setting off | Background for that task's running sessions |
+| Meters shown for the focused session | Background |
+| Meters hovered, focused or details open | Fast for that session, with commands while details are open |
+| Machine readings hovered, focused or open | Fast for that machine |
+| Task Manager Tasks | Fast for the visible page |
+| Task Manager Processes or Performance | Fast for the one selection |
 
-Keep any independently displayed status monitor under its existing policy. A hidden monitor never appears because of diagnostic demand. The existing global service can fan out when collect_execution is true, supplying remote machine readings to the status bar, task environment panel, plugins and other existing consumers. Do not call its broad subscribe path for diagnostics. With no focused task use host-only interest for status, avoiding remote fan-out from that viewer. Other existing global clients keep their own interest. Only the per-user Session resources mode controls passive focused process interest, including remote work with collect_execution false. Off releases this viewer’s passive lease. The dialog owns a temporary lease independent of both settings, subject to all access checks. Keep scoped frames out of the status cache. A status settings change invalidates only the affected machine display frames. No settings mutation. When off, remote status retains its cloud and dashes with a reason and a permitted route to Settings > Preferences > Appearance > Resource Metrics. Tasks and Performance show scoped readings or a specific missing-capability reason.
+Frames still go only to authorized viewers of a session. Background collection feeds history and publishes to current subscribers. The meters' activity rule uses these frames, so activity appears within one background interval. Keep the status settings and collect_execution behavior unchanged for remote machine readings.
 
-For local Performance take a scoped host collector lease. For the focused session acquire same-boundary pressure evidence only while needed by automatic mode, sharing fresh existing samples or a targeted pressure-only read with consecutive observations. Never activate global execution polling or reuse local pressure remotely. Release with focus or mode. Unknown pressure keeps ordinary thresholds.
+The user setting `system_metrics_display.collect_all_sessions` defaults to true; absence means true. Persist and validate it with the other display preferences and apply changes without restart. The scheduler takes the union over users of the running sessions they can access with the setting on. A user with it off adds demand for the running sessions of the focused task, released when focus moves or the tab hides, unless their session display is Off. Frames and history stay authorized per viewer. Retained entries stay until they expire.
 
-Process intervals are independent of machine settings. Use 2s active and dialog, 10s quiet for the focused session only. Coalesce immediate probes on session.turn.started and session.background_work.updated entering running for a new run. Eventless detached work waits up to 10s for the next healthy probe plus transport, another active interval if a rate needs a baseline. Machine trends follow the configured 1–300s interval. On disconnect, identity change or revocation clear immediately. Expire stale data after two advertised intervals. Require fresh matching samples on reconnect.
+Data expires after two advertised intervals. Require fresh matching samples on reconnect.
 
-## Browser history
+## History
 
-Ingest once outside Immer from accepted browser events. Reject replays and mismatched generations. Partition by server, account, scope and exact execution. Preserve gaps, clear on revocation, sign-out or server change. No persisted samples or history fetch. Use one host plus ten LRU sources, five typed arrays each (Float64 timestamp and four Float32 readings with NaN for missing). Cap each at 900 points and 15 minutes. Share another 120 points across selected detail series and free on close. Total raw arrays at most 240,480 bytes. No histories for every task row. Draw mounted charts only, preserving extrema when bucketing by pixel width. Empty windows say No samples in range. One point shows a timestamped dot. Offer a longer range when cadence exceeds the window. Never invent zeroes or connect missed intervals.
+The backend is the source of retained history and holds it only in memory. [Retention decision](../../../decisions/2026-12-30-resource-history-cache.md).
+
+A recorder in internal/system/metrics receives host, execution and session readings where they are already produced. It is fed by the collection scheduler. Each source holds a ring of 180 slots of 5 s: a time offset and four float32 values, keeping the highest reading of a slot. Keep the host plus 100 least recently used sources, under 400 KiB of sample data.
+
+The cache is an in-process LRU with no database table and no file. Entries older than 15 minutes are dropped on read and when a source is added. Deleting a session evicts its entries. A restart starts empty.
+
+The reply that adds interest (`system.metrics.subscribe` for the host, `system.resources.replace` for newly authorized sessions) carries the source's history once. Session history passes the same authorization as live frames. The browser seeds its typed arrays before live samples, drops duplicates by time and keeps gaps. Its limits stay: one host plus ten LRU sources, 900 points each, 120 detail points.
+
+A sample time that is zero or missing falls back to the snapshot time. Host sources carry a real observation time.
 
 ## Composer
 
-Add session_visibility (active, always, off) to SystemMetricsDisplaySettings. Default absence to active. Validate PATCH, merge through applySystemMetricsDisplay, preserve siblings, persist in existing user JSON and map boot and SSR state. Off releases passive interest. Background jobs retains Resources for explicit inspection.
+Add session_visibility (active, always, off) to SystemMetricsDisplaySettings. Default absence to active. Validate PATCH, merge through applySystemMetricsDisplay, preserve siblings, persist in existing user JSON and map boot and SSR state. Off hides the meters. Background jobs retains Resources for explicit inspection.
 
-The user setting `system_metrics_display.labels` holds the CPU, memory and disk labels; absence means C, M and D. Place one accessible button beside BackgroundWorkChip independent of job count. Render muted CPU then ring and RAM then ring without border. Normalize by effective cores and memory capacity. Show absolute values for unknown denominators. Display totals include the agent. For automatic visibility measure only verified workload bytes excluding the agent, launch wrappers and adapter chain. Within proven ownership, reuse matchingMCPProcessIDs and processAndDescendantIDs in process/probe/groups.go on the shared inventory. Exclude exact configured MCP roots and their descendants from the memory trigger only. Treat uncertain roots and their descendants as unknown overhead for that trigger and mark classification partial until resolved. Never infer ownership or a confirmed MCP label from ambiguity. Preserve every owned process in displayed totals and CPU and disk triggers, including busy MCP servers. Unknown overhead stays out of the memory trigger. Show for 0.1 core, 1 MiB/s combined disk activity or 5% effective RAM in workloads (1 GiB if unknown). Sustained pressure lowers the memory trigger to the smaller of that threshold and 256 MiB. Pressure alone cannot reveal an idle agent. Hide after ten continuous seconds below half all applicable thresholds. Never use missing as zero. Keep keyboard focus during inspection. Always displays waiting or unavailable labels. Off and quiet states leave no gap.
+The user setting `system_metrics_display.labels` holds the CPU, memory and disk labels; absence means C, M and D. `indicator` (`labels`, `icons`, `none`; default `labels`) and `rings` (default true) replace `simplified`: a stored `simplified: true` without them reads as `icons` and no rings, and the host marker stays hidden for it. `session_details_trigger` (`click`, `hover`; default `click`) controls the composer control. `hover` opens after 300 ms and also on click, reusing useHoverPopover; touch always uses the drawer.
+
+Appearance renders a preview from the same presentational meter and popover components as the live surfaces, fed by fixed sample data and the unsaved draft. It opens no subscription. Controls use SettingsRow so they keep the group's padding. Place one accessible button beside BackgroundWorkChip independent of job count. Render muted CPU then ring and RAM then ring without border. Normalize by effective cores and memory capacity. Show absolute values for unknown denominators. Display totals include the agent. For automatic visibility measure only verified workload bytes excluding the agent, launch wrappers and adapter chain. Within proven ownership, reuse matchingMCPProcessIDs and processAndDescendantIDs in process/probe/groups.go on the shared inventory. Exclude exact configured MCP roots and their descendants from the memory trigger only. Treat uncertain roots and their descendants as unknown overhead for that trigger and mark classification partial until resolved. Never infer ownership or a confirmed MCP label from ambiguity. Preserve every owned process in displayed totals and CPU and disk triggers, including busy MCP servers. Unknown overhead stays out of the memory trigger. Show for 0.1 core, 1 MiB/s combined disk activity or 5% effective RAM in workloads (1 GiB if unknown). Sustained pressure lowers the memory trigger to the smaller of that threshold and 256 MiB. Pressure alone cannot reveal an idle agent. Hide after ten continuous seconds below half all applicable thresholds. Never use missing as zero. Keep keyboard focus during inspection. Always displays waiting or unavailable labels. Off and quiet states leave no gap.
 
 ## Inspection
 
 Reuse StatusSurfaceMetrics, selectStatusMetrics and useSystemMetricsSubscription for existing display surfaces. Preserve source, density, order and compact remote cloud without executor text. Hover and focus show available trends, freshness and capacities. Touch opens the sheet. Use an explicit action to enter the manager.
 
-Use one native dialog with compact tabs, stable identity selection and sortable headers. Status opens Tasks and composer or Resources opens Processes. Choose a session for mixed executors. Show Executor in Tasks only as row context. Avoid summing percentages across machines. Performance follows the selected source. Show task shares only where scope is proven and already available. Do not keep a second summary subscription. Use fixed tabs, one scroll body and stacked phone rows. Restore focus, honor reduced motion and provide text alternatives.
+Use one native dialog with compact tabs, stable identity selection, sortable headers and a search button that reveals a filter field. Status opens Tasks and composer or Resources opens Processes. Choose a session for mixed executors. Show Executor in Tasks only as row context. Avoid summing percentages across machines. Performance follows the selected source. Show task shares only where scope is proven and already available. Do not keep a second summary subscription. Use fixed tabs, one scroll body and stacked phone rows. Restore focus, honor reduced motion and provide text alternatives.
 
 Register configurable native Mod+Shift+Escape using the existing shortcut constants and overrides. Effective core reservations win in use-plugin-shortcuts. On collision invoke native once, show the plugin conflict and preserve stored overrides. Distinct plugin remaps remain available. Moving or clearing the native combination frees the old combination. Do not add a competing native plugin chip, rewrite user bindings or disable the legacy plugin.
