@@ -3,6 +3,7 @@ import { openPhoneTaskSwitcher } from "../../helpers/phone-task-navigation";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { expectTouchControl, expectTouchSquareControl } from "../../helpers/control-sizing";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { useRegularMode } from "../../helpers/regular-mode";
@@ -164,7 +165,9 @@ test("mobile task creation restores local and remote chips after dismissing", as
   await manager.tap();
   await expect(sheet.getByTestId("repo-chip-trigger")).toContainText("E2E Repo");
   await expect(sheet.getByTestId("remote-repo-chip-trigger")).toHaveText("acme/remote-repo");
+  await waitForFiniteAnimations(sheet);
   await testPage.getByTestId("mobile-repository-done").tap();
+  await expect(sheet).not.toBeVisible();
   await dialog.getByTestId("submit-cancel").tap();
   await expect(dialog).not.toBeVisible();
 

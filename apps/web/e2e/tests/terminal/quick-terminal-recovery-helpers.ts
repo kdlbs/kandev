@@ -22,8 +22,8 @@ export async function listQuickTerminalDescriptors(
   );
   if (!response.ok)
     throw new Error(`Unable to read Quick Terminal descriptors (${response.status})`);
-  const result = (await response.json()) as { tabs: QuickTerminalDescriptor[] };
-  return result.tabs;
+  const result = (await response.json()) as { tabs: QuickTerminalDescriptor[] | null };
+  return result.tabs ?? [];
 }
 
 export async function readQuickTerminalDescriptor(
@@ -36,6 +36,25 @@ export async function readQuickTerminalDescriptor(
   );
   if (!descriptor) throw new Error(`Quick Terminal descriptor ${tabId} was not found`);
   return descriptor;
+}
+
+/** Removes terminal descriptors left behind by an earlier test in this worker. */
+export async function clearQuickTerminalDescriptors(
+  apiClient: ApiClient,
+  workspaceId: string,
+): Promise<void> {
+  const tabs = await listQuickTerminalDescriptors(apiClient, workspaceId);
+  for (const tab of tabs) {
+    const response = await apiClient.rawRequest(
+      "DELETE",
+      `/api/v1/quick-terminal-tabs/${encodeURIComponent(tab.tabId)}`,
+    );
+    if (!response.ok && response.status !== 404) {
+      throw new Error(
+        `Unable to delete Quick Terminal descriptor ${tab.tabId} (${response.status})`,
+      );
+    }
+  }
 }
 
 export async function waitForTerminalText(

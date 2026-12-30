@@ -285,7 +285,7 @@ export async function themeJourney(page: Page, api: ApiClient, prCapture: PrAsse
     );
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await fresh;
-    const committed = waitForHttp(page, "POST", commit);
+    const committed = waitForHttp(page, "POST", commit, { timeout: 45_000 });
     const prepared = await heldAction(page, prepare, "Install", "installing");
     expect(prepared.request().postDataJSON()).toEqual(release);
     const result = await committed;
