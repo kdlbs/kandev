@@ -397,6 +397,10 @@ export function uiOnlyFlow(width: number, height: number) {
       ]);
       const centers = controls.map((bounds) => bounds!.y + bounds!.height / 2);
       expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(2);
+      if (width < 768) {
+        expect(controls[0]!.height).toBeGreaterThanOrEqual(44);
+        expect(controls[0]!.width).toBeGreaterThanOrEqual(44);
+      }
       await capture(page, info, "pending");
       await button(page, "Review").click();
       await expect(page.getByRole("dialog")).toContainText(sha(readFileSync(file)));

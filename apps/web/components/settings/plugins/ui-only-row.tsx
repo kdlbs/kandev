@@ -321,7 +321,7 @@ function UIOnlyActions({
         <Button
           variant="outline"
           size="sm"
-          className="h-auto min-h-7 min-w-0 whitespace-normal"
+          className="phone-action h-auto min-h-7 min-w-0 whitespace-normal"
           onClick={clickReview}
         >
           {t(label)}
