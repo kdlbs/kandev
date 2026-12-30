@@ -163,10 +163,10 @@ build_fe() {
 
 build_backend_host() {
   log "building backend (host)"
-  local build_target=build
-  # Ordinary host profiles need the development set, not every remote platform.
-  if [[ "$MODE" == host ]] && ! is_container_project; then build_target=build-dev; fi
-  local targets=("$build_target" ${FIXTURE_TARGETS[@]+"${FIXTURE_TARGETS[@]}"})
+  local targets=(build-e2e-dev ${FIXTURE_TARGETS[@]+"${FIXTURE_TARGETS[@]}"})
+  if [[ "$MODE" != host ]] || is_container_project; then
+    targets+=(build-agentctl-remote)
+  fi
   # Both real-runtime projects need Linux helpers; the deprecated docker alias
   # is normalized to containers before this point.
   is_container_project && targets+=(build-agentctl-linux build-mock-agent-linux)
@@ -185,7 +185,7 @@ backend_runs_in() {  # $1=image — does the host-built binary run there? (glibc
   # Mount to a distinct path, not /bin — overlaying /bin would shadow the
   # container's system utilities (/bin/sh etc.).
   docker run --rm -v "$REPO_ROOT/apps/backend/bin":/test-bin:ro "$1" \
-    /test-bin/kandev --version >/dev/null 2>&1
+    /test-bin/kandev-e2e --version >/dev/null 2>&1
 }
 
 build_backend_in_build_image() {
@@ -193,7 +193,7 @@ build_backend_in_build_image() {
   docker image inspect "$BUILD_IMAGE" >/dev/null 2>&1 \
     || die "host-built backend is incompatible with the runtime image's glibc and $BUILD_IMAGE isn't available. Pull it (docker pull $BUILD_IMAGE) or run with --host."
   local uid_gid; uid_gid="$(id -u):$(id -g)"
-  local build_targets=(build ${FIXTURE_TARGETS[@]+"${FIXTURE_TARGETS[@]}"})
+  local build_targets=(build-e2e-dev build-agentctl-remote build-mock-agent-linux ${FIXTURE_TARGETS[@]+"${FIXTURE_TARGETS[@]}"})
   local make_targets="${build_targets[*]}"
   docker run --rm -v "$REPO_ROOT":/work -w /work/apps/backend \
     -v kandev-gocache:/root/.cache/go-build -v kandev-gomod:/go/pkg/mod \
@@ -326,14 +326,18 @@ check_build_space() {
 
 checked_build() {
   local group="$1" build="$2" key
-  key="$(python3 "$SCRIPT_DIR/host-build.py" "$group")" || die "cannot check $group build"
+  local host_fixtures=""
+  if [[ "$group" == backend ]]; then host_fixtures="${FIXTURE_TARGETS[*]}"; fi
+  key="$(KANDEV_E2E_HOST_FIXTURES="$host_fixtures" python3 "$SCRIPT_DIR/host-build.py" "$group")" \
+    || die "cannot check $group build"
   if [[ "$key" == reuse ]]; then
     log "reusing verified $group artifacts"
     return
   fi
   check_build_space
   "$build"
-  python3 "$SCRIPT_DIR/host-build.py" "$group" "$key" || die "cannot record $group build"
+  KANDEV_E2E_HOST_FIXTURES="$host_fixtures" python3 "$SCRIPT_DIR/host-build.py" "$group" "$key" \
+    || die "cannot record $group build"
 }
 
 if [[ "$DO_BUILD" == 1 && "$REUSE_BUILD" == 0 ]]; then check_build_space; fi

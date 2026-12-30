@@ -1,6 +1,6 @@
 "use client";
 
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
 import { ActionConfirmPopover } from "@/components/confirmation/action-confirm-popover";
@@ -9,7 +9,8 @@ import { MobileActionConfirmation } from "@/components/confirmation/mobile-actio
 import type { PluginRecord } from "@/lib/types/plugins";
 
 type UninstallPluginConfirmationProps = {
-  target: PluginRecord;
+  target: Pick<PluginRecord, "id" | "display_name">;
+  description?: ReactNode;
   open: boolean;
   isFinePointer: boolean;
   anchorRef: RefObject<HTMLElement | null>;
@@ -24,6 +25,7 @@ type UninstallPluginConfirmationProps = {
  */
 export function PluginUninstallConfirmation({
   target,
+  description: customDescription,
   open,
   isFinePointer,
   anchorRef,
@@ -32,7 +34,7 @@ export function PluginUninstallConfirmation({
   onConfirm,
 }: UninstallPluginConfirmationProps) {
   const { t } = useTranslation();
-  const description = (
+  const description = customDescription ?? (
     <Trans i18nKey="plugins:uninstallConfirm" values={{ name: target.display_name }}>
       This will permanently remove{" "}
       <span className="font-medium text-foreground">{target.display_name}</span> and revoke its API

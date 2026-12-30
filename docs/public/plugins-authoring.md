@@ -263,6 +263,28 @@ directory.
 | Combined plugin   | Go binary plus UI bundle                                   | UI calls a declared webhook or backend API; backend uses Host           | union of the two surfaces, kept least-privilege                 |
 | Isolated web app  | manifest plus static HTML, CSS, JS, and assets             | task or workspace canvas inside a sandboxed iframe                      | only the Kandev data, event, state, and network access it needs |
 
+### Browser-only test packages
+
+Production hosts do not admit `package_kind: ui-only`. Keep the managed
+binary for distributed UI-focused plugins. In a disposable compatibility
+host, the browser-only profile takes a version 2 manifest, one self-contained
+JavaScript entry under `/ui/` and checksums for both files. Use the host
+version supplied by the test harness. No production minimum is assigned.
+Use `window.registerKandevPlugin(id, { initialize }, import.meta.url)`.
+The module URL ties registration to the import that is under review.
+
+Installation stages the archive. Before selecting **Trust and run**, check
+the source, version and full SHA-256 digest in Settings > Plugins. The script
+runs in the page and can access every signed-in user's session. A matching
+digest checks integrity but cannot establish who published the code. Review
+a retained version the same way to roll back. A successful trial in one tab
+does not guarantee that another tab can load the contribution.
+
+If a script blocks the page, stop the test host, create an empty
+`.ui-only/DISABLED` file under the plugin root and restart. In a fresh
+client, disable or remove the affected plugin. Stop the host before removing
+the marker and restarting. The marker leaves managed plugins running.
+
 ## Build an isolated web application
 
 Use this shape for a canvas app that runs packaged browser code. The package

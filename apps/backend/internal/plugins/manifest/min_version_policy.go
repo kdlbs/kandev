@@ -1,6 +1,9 @@
 package manifest
 
-import "fmt"
+import (
+	"fmt"
+	"regexp"
+)
 
 // MinimumMessagesCapabilityVersion is the first Host release that supports
 // both Go Messages().List and the browser conversation facade safely.
@@ -101,4 +104,27 @@ func (m *Manifest) validateCapabilityMinimumVersions() []error {
 		}
 	}
 	return errs
+}
+
+// An unset release floor keeps unreleased UI-only support closed.
+func (m *Manifest) validateUIOnlyVersions(floor string) error {
+	if !canonicalRelease(floor) || !canonicalRelease(m.Version) || !canonicalRelease(m.MinKandevVersion) || CompareVersions(m.MinKandevVersion, floor) < 0 {
+		return fmt.Errorf("unsupported UI-only release or minimum host version")
+	}
+	return nil
+}
+
+func canonicalRelease(s string) bool {
+	normalized, ok := NormalizeReleaseVersion(s)
+	return ok && normalized == s && releasePattern.MatchString(s)
+}
+
+var releasePattern = regexp.MustCompile(`^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$`)
+
+// CheckUIOnlyHost rejects unknown host identities before extraction.
+func (m *Manifest) CheckUIOnlyHost(host string) error {
+	if !canonicalRelease(host) || CompareVersions(host, m.MinKandevVersion) < 0 {
+		return fmt.Errorf("incompatible UI-only host version %q", host)
+	}
+	return nil
 }

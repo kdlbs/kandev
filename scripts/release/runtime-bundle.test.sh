@@ -249,6 +249,9 @@ actual_runtime_binaries="$(grep -oE 'bin/[[:alnum:]_.-]+' "$TMP_DIR/backend-dry-
 
 grep -Fq -- "-tags fts5" "$TMP_DIR/backend-dry-run" ||
   fail "backend runtime target omitted the fts5 build tag"
+if grep -Fq -- "e2e_ui_only" "$TMP_DIR/backend-dry-run"; then
+  fail "backend runtime target included the E2E-only plugin policy"
+fi
 grep -Fq -- "-X main.Version=1.2.3" "$TMP_DIR/backend-dry-run" ||
   fail "backend runtime target did not forward VERSION"
 

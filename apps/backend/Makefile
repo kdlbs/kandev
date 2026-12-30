@@ -282,6 +282,11 @@ endif
 ## helper on hosts other than Linux/amd64, and a linux/arm64 helper on ARM64 hosts.
 build-dev: build-kandev build-agentctl-dev build-mock-agent build-acpdbg build-codexdbg build-winjob
 
+# The E2E host is the only CLI build with the test-only UI package policy.
+.PHONY: build-e2e-dev build-e2e-container build-kandev-e2e
+build-e2e-dev: build-kandev-e2e build-agentctl-dev build-mock-agent build-acpdbg build-codexdbg build-winjob
+build-e2e-container: build-e2e-dev build-agentctl-remote build-mock-agent-linux
+
 ## Build only the binaries shipped in a runtime bundle. Always includes remote
 ## agentctl helpers because SSH/Docker/Sprites executors upload or bind-mount
 ## platform-specific sidecars into remote environments.
@@ -290,10 +295,13 @@ build-runtime: build-agentctl build-agentctl-remote build-kandev
 ## Build the native kandev binary used both by runtime bundles and by the
 ## copied make-dev launcher. Keep this separate from build-runtime so the
 ## launcher prebuild does not pull in agentctl helpers it does not use yet.
-build-kandev:
+build-kandev: KANDEV_BUILD_TAGS := fts5
+build-kandev-e2e: KANDEV_BUILD_TAGS := fts5,e2e_ui_only
+build-kandev-e2e: BINARY_NAME := kandev-e2e
+build-kandev build-kandev-e2e:
 	@echo "Building $(BINARY_NAME)..."
 	@$(call MKDIR,$(BUILD_DIR))
-	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) build -trimpath $(GOFLAGS) -tags fts5 -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)$(EXE) ./cmd/kandev
+	$(CGO_LOCALE) $(CGO_PREFIX) $(GO) build -trimpath $(GOFLAGS) -tags $(KANDEV_BUILD_TAGS) -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(BINARY_NAME)$(EXE) ./cmd/kandev
 
 ## Build all binaries (unified + individual services + agentctl)
 build-all: build build-agentctl

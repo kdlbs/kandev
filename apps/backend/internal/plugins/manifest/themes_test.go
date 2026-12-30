@@ -86,7 +86,8 @@ func TestThemeManifestVariants(t *testing.T) {
 func TestThemeProfileFieldDecisions(t *testing.T) {
 	// Every new manifest field needs an explicit metadata/contribution decision.
 	denied := map[string]bool{
-		"Icon": true, "BaseURL": true, "Endpoints": true, "Capabilities": true,
+		"PackageKind": true,
+		"Icon":        true, "BaseURL": true, "Endpoints": true, "Capabilities": true,
 		"AutomationConditions": true, "Webhooks": true, "Actions": true,
 		"SourceIssueProviders": true, "RepositoryProviders": true, "ExecutorProviders": true, "ReferenceSources": true,
 		"AuthProviders": true, "AuthContract": true, "ConfigSchema": true, "AgentTools": true, "UI": true,

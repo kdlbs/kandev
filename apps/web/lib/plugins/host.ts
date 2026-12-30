@@ -71,7 +71,7 @@ function raceTimeout<T>(
 }
 
 type PluginGlobalWindow = Window & {
-  registerKandevPlugin?: (id: string, plugin: KandevPlugin) => void;
+  registerKandevPlugin?: (id: string, plugin: KandevPlugin, moduleUrl?: string) => void;
 };
 
 type RegistrationCacheEntry = {
@@ -90,6 +90,19 @@ type RegistrationStage = {
 
 let registrationStage: RegistrationStage | undefined;
 let registrationQueue = Promise.resolve();
+const reviewedRegistrations = new Map<string, RegistrationStage>();
+
+type ReviewedLoad = { confirm: () => Promise<void>; signal?: AbortSignal };
+
+function guardedWait<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+    void promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
 
 /**
  * Latest load "generation" claimed per pluginId. `loadPlugin` claims a fresh
@@ -130,7 +143,7 @@ function isCurrentLoad(id: string, generation: number): boolean {
 function stagedGenerationRegistry(
   registry: PluginRegistry,
   isCurrent: () => boolean,
-): { registry: PluginRegistry; commit: () => void } {
+): { registry: PluginRegistry; commit: () => void; hasContributions: () => boolean } {
   const pending: Array<() => void> = [];
   const staged: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(registry)) {
@@ -145,6 +158,7 @@ function stagedGenerationRegistry(
   }
   return {
     registry: staged as unknown as PluginRegistry,
+    hasContributions: () => pending.length > 0,
     commit: () => pending.forEach((registration) => registration()),
   };
 }
@@ -182,8 +196,14 @@ function setPluginDeclarations(plugin: ActivePlugin): void {
 
 /** Defines `window.registerKandevPlugin` before any bundle loads. Idempotent. */
 export function installPluginGlobal(win: Window = window): void {
-  (win as PluginGlobalWindow).registerKandevPlugin = (id, plugin) => {
-    const stage = registrationStage;
+  (win as PluginGlobalWindow).registerKandevPlugin = (id, plugin, moduleUrl) => {
+    const managed = registrationStage;
+    const managedUrl =
+      moduleUrl && managed && new URL(managed.bundleUrl, win.document.baseURI).href;
+    const stage =
+      moduleUrl === undefined || moduleUrl === managedUrl
+        ? managed
+        : reviewedRegistrations.get(moduleUrl);
     if (!stage || !stage.open || stage.pluginId !== id || stage.plugin) return;
     stage.plugin = plugin;
   };
@@ -217,12 +237,24 @@ export async function loadPlugins(
   await previous;
 }
 
+export function loadReviewedPlugin(
+  plugin: ActivePlugin,
+  hostFactory: PluginHostFactory,
+  review: ReviewedLoad,
+  importer: BundleImporter = defaultImporter,
+  initTimeoutMs: number = DEFAULT_INITIALIZE_TIMEOUT_MS,
+): Promise<void> {
+  installPluginGlobal();
+  return loadPlugin(plugin, hostFactory, importer, initTimeoutMs, review);
+}
+
 // eslint-disable-next-line max-lines-per-function -- Plugin loading keeps the guarded lifecycle in one transaction.
 async function loadPlugin(
   plugin: ActivePlugin,
   hostFactory: PluginHostFactory,
   importer: BundleImporter,
   initTimeoutMs: number,
+  review?: ReviewedLoad,
 ): Promise<void> {
   const { apiBaseUrl } = getBackendConfig();
   const generation = claimLoadGeneration(plugin.id);
@@ -239,31 +271,32 @@ async function loadPlugin(
       pluginRegistry.clearDeclaredRepositoryProviderIds(plugin.id);
     }
   };
+  const failCurrentLoad = () => {
+    if (isCurrentLoad(plugin.id, generation)) {
+      failPluginGeneration(
+        plugin.id,
+        generation,
+        activePluginRuntimes.has(plugin.id),
+        restorePublishedMetadata,
+      );
+    }
+  };
   pluginRegistry.markPluginLoading(plugin.id, generation);
   let generationOpen = true;
   let resources: PluginLoadResources | undefined;
   let registeredPlugin: KandevPlugin | undefined;
-  const isActiveGeneration = () => generationOpen && isCurrentLoad(plugin.id, generation);
+  const isActiveGeneration = () =>
+    generationOpen && !review?.signal?.aborted && isCurrentLoad(plugin.id, generation);
   try {
     injectStyles(plugin.id, plugin.styleUrls, apiBaseUrl, generation);
-    registeredPlugin = await resolveRegistration(
-      plugin,
-      importer,
-      apiBaseUrl,
-      previousRuntime?.plugin,
-    );
+    registeredPlugin = review
+      ? await resolveReviewedRegistration(plugin, importer, initTimeoutMs, review.signal)
+      : await resolveRegistration(plugin, importer, apiBaseUrl, previousRuntime?.plugin);
     if (!registeredPlugin) {
       console.error(`[plugins] "${plugin.id}" bundle did not call registerKandevPlugin`);
       generationOpen = false;
-      if (isCurrentLoad(plugin.id, generation)) {
-        failPluginGeneration(
-          plugin.id,
-          generation,
-          Boolean(previousRuntime),
-          restorePublishedMetadata,
-        );
-        revokeFailedLoad(plugin.id, generation);
-      }
+      failCurrentLoad();
+      revokeFailedLoad(plugin.id, generation);
       return;
     }
     if (!isCurrentLoad(plugin.id, generation)) {
@@ -277,52 +310,80 @@ async function loadPlugin(
       () => isActiveGeneration() || isCurrentPublished(plugin.id, generation),
       resources,
     );
-    const scopedRegistry = pluginRegistry.forPlugin(plugin.id, plugin.name);
-    if (isCurrentLoad(plugin.id, generation)) {
+    const scopedRegistry = pluginRegistry.forPlugin(plugin.id, review ? undefined : plugin.name);
+    if (!review && isCurrentLoad(plugin.id, generation)) {
       pluginRegistry.runAtomicMutation(() => setPluginDeclarations(plugin));
     }
     const staged = stagedGenerationRegistry(scopedRegistry, isActiveGeneration);
-    const result = await raceTimeout(
-      Promise.resolve(registeredPlugin.initialize(staged.registry, host)),
-      initTimeoutMs,
-      () => {
-        console.warn(
-          `[plugins] "${plugin.id}" initialize() timed out after ${initTimeoutMs}ms; continuing without it`,
-        );
-      },
+    const result = await guardedWait(
+      raceTimeout(
+        Promise.resolve(registeredPlugin.initialize(staged.registry, host)),
+        initTimeoutMs,
+        () => {
+          console.warn(
+            `[plugins] "${plugin.id}" initialize() timed out after ${initTimeoutMs}ms; continuing without it`,
+          );
+        },
+      ),
+      review?.signal,
     );
     generationOpen = false;
+    if (review) {
+      await confirmTrial(plugin.id, generation, result.timedOut, staged, review);
+    }
     if (!isCurrentLoad(plugin.id, generation)) {
       revokeFailedLoad(plugin.id, generation, resources, registeredPlugin);
       return;
     }
     if (result.timedOut) {
-      failPluginGeneration(
-        plugin.id,
-        generation,
-        Boolean(previousRuntime),
-        restorePublishedMetadata,
-      );
+      failCurrentLoad();
       revokeFailedLoad(plugin.id, generation, resources, registeredPlugin);
       return;
     }
+    const replaced = activePluginRuntimes.get(plugin.id);
     publishPluginGeneration(plugin, generation, staged, registeredPlugin, resources);
-    if (previousRuntime) {
-      retireRuntime(plugin.id, previousRuntime);
-      removeStyles(plugin.id, previousRuntime.generation);
+    if (replaced) {
+      retireRuntime(plugin.id, replaced);
+      removeStyles(plugin.id, replaced.generation);
     }
   } catch (error) {
     generationOpen = false;
-    if (isCurrentLoad(plugin.id, generation)) {
-      failPluginGeneration(
-        plugin.id,
-        generation,
-        Boolean(previousRuntime),
-        restorePublishedMetadata,
-      );
-    }
+    failCurrentLoad();
     console.error(`[plugins] failed to load plugin "${plugin.id}"`, error);
     revokeFailedLoad(plugin.id, generation, resources, registeredPlugin);
+    if (review) throw error;
+  }
+}
+
+async function confirmTrial(
+  id: string,
+  generation: number,
+  timedOut: boolean,
+  staged: { hasContributions: () => boolean; commit: () => void },
+  review: ReviewedLoad,
+) {
+  if (timedOut || !staged.hasContributions() || !isCurrentLoad(id, generation))
+    throw new Error("Incomplete plugin trial");
+  validateContributions(id, staged.commit);
+  review.signal?.throwIfAborted();
+  const result = await guardedWait(
+    raceTimeout(review.confirm(), DEFAULT_INITIALIZE_TIMEOUT_MS, () => {}),
+    review.signal,
+  );
+  if (result.timedOut || !isCurrentLoad(id, generation)) throw new Error("Superseded plugin trial");
+}
+
+// Run the real collision checks, then restore the registry before awaiting the server.
+function validateContributions(id: string, commit: () => void) {
+  const validated = Symbol();
+  try {
+    pluginRegistry.runAtomicMutation(() => {
+      pluginRegistry.unregisterPlugin(id);
+      commit();
+      throw validated;
+    });
+  } catch (error) {
+    if (error !== validated) throw error;
   }
 }
 
@@ -397,6 +458,33 @@ function deactivatePluginRuntime(pluginId: string): void {
   pluginRegistry.unregisterPlugin(pluginId);
   pluginModalManager.closeAllForPlugin(pluginId);
   removeStyles(pluginId);
+}
+
+async function resolveReviewedRegistration(
+  plugin: ActivePlugin,
+  importer: BundleImporter,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<KandevPlugin> {
+  signal?.throwIfAborted();
+  const url = plugin.bundleUrl;
+  const stage = { pluginId: plugin.id, bundleUrl: url, open: true } as RegistrationStage;
+  reviewedRegistrations.set(url, stage);
+  try {
+    const result = await guardedWait(
+      raceTimeout(importer(url), timeoutMs, () => {}),
+      signal,
+    );
+    if (result.timedOut || !stage.plugin) throw new Error("Missing reviewed registration");
+    return stage.plugin;
+  } finally {
+    reviewedRegistrations.delete(url);
+  }
+}
+
+/** Clears a published contribution while a newer generation prepares to publish. */
+export function retirePublishedPlugin(id: string) {
+  deactivatePluginRuntime(id);
 }
 
 /**

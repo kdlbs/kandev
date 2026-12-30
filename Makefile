@@ -615,8 +615,11 @@ test-scripts:
 	@node --test scripts/release/nightly-version.test.mjs scripts/release/nightly-release.test.mjs scripts/release/npm-view-version.test.mjs scripts/release/publish-npm.test.mjs scripts/release/update-scoop-bucket.test.mjs scripts/release/existing-release.test.mjs
 	@node --test scripts/validate-public-docs.test.mjs scripts/generic-plugin-host-boundary.test.mjs
 
-.PHONY: test-e2e
-test-e2e: build-backend build-backend-linux-helpers build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
+.PHONY: build-backend-e2e test-e2e
+build-backend-e2e:
+	@$(MAKE) -C $(BACKEND_DIR) build-e2e-dev
+
+test-e2e: build-backend-e2e build-backend-linux-helpers build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
 	@printf "$(CYAN)Running E2E tests (headless, resource-bounded, managed runner)...$(RESET)\n"
 	@cd $(WEB_DIR) && status=0; for project in routing auth chromium mobile-chrome containers; do \
 		printf "$(CYAN)-- project: $$project --$(RESET)\n"; \
@@ -624,12 +627,12 @@ test-e2e: build-backend build-backend-linux-helpers build-web-e2e build-e2e-plug
 	done; exit $$status
 
 .PHONY: test-e2e-headed
-test-e2e-headed: build-backend build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
+test-e2e-headed: build-backend-e2e build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
 	@printf "$(CYAN)Running E2E tests (headed)...$(RESET)\n"
 	@cd $(APPS_DIR) && $(PNPM) --filter @kandev/web e2e:headed
 
 .PHONY: test-e2e-ui
-test-e2e-ui: build-backend build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
+test-e2e-ui: build-backend-e2e build-web-e2e build-e2e-plugin-package build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
 	@printf "$(CYAN)Opening Playwright UI mode...$(RESET)\n"
 	@cd $(APPS_DIR) && $(PNPM) --filter @kandev/web e2e:ui
 

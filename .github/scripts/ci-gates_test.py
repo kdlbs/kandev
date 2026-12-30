@@ -867,6 +867,10 @@ class GateTests(unittest.TestCase):
         self.assertIn("if: inputs.full_suite || github.event_name != 'pull_request'", browser)
         self.assertIn("ref: ${{ github.sha }}", browser)
         self.assertIn('test "$(git rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"', browser)
+        self.assertIn(
+            "make -C apps/backend build-e2e-dev e2e-plugin-package build-e2e-sso-fixture",
+            browser,
+        )
         source, script, results = gate(workflow, "sso-gate")
         self.assertIn("needs: [validate, prerequisite-focused, access-ui-browser]", source)
         with tempfile.TemporaryDirectory() as directory:

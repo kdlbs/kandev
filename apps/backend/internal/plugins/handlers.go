@@ -98,6 +98,7 @@ func RegisterRoutes(
 	}
 
 	api := router.Group("/api/plugins")
+	ctrl.registerUIOnlyRoutes(api)
 	// Instance admin, not an org scope: plugins load into the shared host
 	// runtime, so an install is not confined to the installer's org. Every
 	// other mutating route here (uninstall, enable, disable, config) is
@@ -261,14 +262,14 @@ type errBadRequest string
 func (e errBadRequest) Error() string { return string(e) }
 
 // writeInstallError maps an Install/InstallFromURL error to the right HTTP
-// status: pkgtar.ErrVersionExists -> 409 (matches the frozen contract's
-// "ErrVersionExists -> 409 semantics"), every other pkgtar validation
-// error and errBadRequest -> 400, anything else -> 500.
+// status for install conflicts, authorization and package validation.
 func (c *Controller) writeInstallError(ctx *gin.Context, err error) {
 	var badReq errBadRequest
 	switch {
-	case errors.Is(err, pkgtar.ErrVersionExists):
+	case errors.Is(err, pkgtar.ErrVersionExists), errors.Is(err, errUIConflict):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	case errors.Is(err, errUIInstallDenied):
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.As(err, &badReq),
 		errors.Is(err, pkgtar.ErrManifestInvalid),
 		errors.Is(err, pkgtar.ErrPackageTooLarge),

@@ -200,7 +200,7 @@ function resolveTools(root: string, fixturePin: KubernetesFixturePin): ToolPaths
 
 function requireBuildArtifacts(): void {
   const artifacts = [
-    path.join(BACKEND_DIR, "bin/kandev"),
+    path.join(BACKEND_DIR, "bin/kandev-e2e"),
     path.join(BACKEND_DIR, "bin/agentctl-linux-amd64"),
     path.join(BACKEND_DIR, "bin/mock-agent-linux-amd64"),
     WEB_DIST_DIR,
@@ -208,7 +208,7 @@ function requireBuildArtifacts(): void {
   const missing = artifacts.filter((item) => !fs.existsSync(item));
   if (missing.length > 0) {
     throw new Error(
-      `Kubernetes E2E build artifacts are missing: ${missing.join(", ")}. Run make build-backend build-backend-linux-helpers build-web-e2e.`,
+      `Kubernetes E2E build artifacts are missing: ${missing.join(", ")}. Run make build-backend-e2e build-backend-linux-helpers build-web-e2e.`,
     );
   }
 }
@@ -220,6 +220,7 @@ function buildRuntimeImage(tag: string): string {
     bundleDir: path.join(context, "runtime"),
     homeDir: path.join(context, "home"),
     sourceBinDir: path.join(BACKEND_DIR, "bin"),
+    launcherPath: path.join(BACKEND_DIR, "bin/kandev-e2e"),
   });
   const helperCache = path.join(context, "helper-cache");
   fs.cpSync(runtime.cacheRoot, helperCache, { recursive: true });
@@ -240,7 +241,7 @@ ENV KANDEV_BUNDLE_DIR=/opt/kandev/runtime
 WORKDIR /workspace
 `;
   try {
-    fs.copyFileSync(path.join(BACKEND_DIR, "bin/kandev"), path.join(context, "kandev"));
+    fs.copyFileSync(path.join(BACKEND_DIR, "bin/kandev-e2e"), path.join(context, "kandev"));
     fs.copyFileSync(
       path.join(BACKEND_DIR, "bin/mock-agent-linux-amd64"),
       path.join(context, "mock-agent-linux-amd64"),

@@ -6,6 +6,7 @@ import { resolveFixtureBuildTargets } from "./scripts/fixture-selection.cjs";
 
 const BACKEND_DIR = path.resolve(__dirname, "../../../apps/backend");
 const WEB_DIR = path.resolve(__dirname, "..");
+const E2E_BINARY = path.join(BACKEND_DIR, "bin", "kandev-e2e");
 
 export type BackendArtifact = {
   path: string;
@@ -22,7 +23,7 @@ export default function globalSetup() {
   if (isContainerRun(process.env)) {
     return prepareCompactRuntimeRun({
       sourceBinDir: path.join(BACKEND_DIR, "bin"),
-      launcherPath: process.env.KANDEV_E2E_BIN,
+      launcherPath: process.env.KANDEV_E2E_BIN ?? E2E_BINARY,
     });
   }
 }
@@ -51,9 +52,9 @@ function ssoFixtureArtifacts(fixtureTargets: Set<string>): BackendArtifact[] {
 
 export function runGlobalSetup(options: GlobalSetupOptions = {}): void {
   const containerRun = isContainerRun(process.env);
-  const runtimeTarget = containerRun ? "build" : "build-dev";
+  const runtimeTarget = containerRun ? "build-e2e-container" : "build-e2e-dev";
   const customKandevBin = process.env.KANDEV_E2E_BIN;
-  const kandevBin = customKandevBin ?? path.join(BACKEND_DIR, "bin", "kandev");
+  const kandevBin = customKandevBin ?? E2E_BINARY;
   const playwrightArgs = process.argv[2] === "test" ? process.argv.slice(3) : process.argv.slice(2);
   const fixtureTargets = new Set(resolveFixtureBuildTargets(playwrightArgs));
   const artifacts: BackendArtifact[] = [

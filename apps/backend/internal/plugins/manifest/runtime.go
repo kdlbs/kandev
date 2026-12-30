@@ -7,7 +7,7 @@ const runtimeTypeBinary = "binary"
 // runtime (runtime.type: binary), as opposed to a legacy-remote manifest
 // that registers an already-running service via base_url/endpoints.
 func (m *Manifest) IsManaged() bool {
-	return m.Runtime.Type == runtimeTypeBinary
+	return m.PackageKind == "" && m.Runtime.Type == runtimeTypeBinary
 }
 
 // HasWebApps reports whether the manifest declares one or more isolated
