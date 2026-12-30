@@ -187,3 +187,24 @@ func TestHandlePermissionRequest_UsesParentFromRequestMetadata(t *testing.T) {
 		t.Fatalf("handler ParentToolCallID = %q, want parent-tool", gotParent)
 	}
 }
+
+func TestPermissionRequestCarriesTheSubagentThatAsks(t *testing.T) {
+	a := newTestAdapter()
+	owners := map[string]string{}
+	a.SetPermissionHandler(func(_ context.Context, req *PermissionRequest) (*PermissionResponse, error) {
+		owners[req.ToolCallID] = req.ParentToolCallID
+		return &PermissionResponse{Cancelled: true}, nil
+	})
+	a.activeToolCalls["child-tool"] = &streams.NormalizedPayload{}
+	a.activeToolCalls["main-tool"] = &streams.NormalizedPayload{}
+	a.trackToolCallLineage("child-tool", "agent-1")
+
+	for _, call := range []string{"child-tool", "main-tool"} {
+		if _, err := a.handlePermissionRequest(t.Context(), &PermissionRequest{SessionID: "sess-1", ToolCallID: call}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if owners["child-tool"] != "agent-1" || owners["main-tool"] != "" {
+		t.Fatalf("owners = %#v", owners)
+	}
+}

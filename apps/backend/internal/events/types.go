@@ -394,8 +394,9 @@ const (
 	// managed-plugin refresh warning. It never creates a turn or unread activity.
 	SessionCopilotManagedPluginsWarning = "session.copilot_managed_plugins_warning"
 	SessionNoticeChanged                = "session.notice_changed"
-	BackgroundWorkUpdated               = "background_work.updated" // Background workload updated
-	BackgroundWorkOutput                = "background_work.output"  // Background workload output streamed
+	SessionSubagentUpdated              = "session.subagent.updated" // Subagent launch row updated
+	BackgroundWorkUpdated               = "background_work.updated"  // Background workload updated
+	BackgroundWorkOutput                = "background_work.output"   // Background workload output streamed
 )
 
 // Event types for session todos (ACP plan entries)
@@ -744,6 +745,16 @@ func BuildSessionRecoverySummarySubject(sessionID string) string {
 // BuildSessionRecoverySummaryWildcardSubject subscribes to every recovery summary event.
 func BuildSessionRecoverySummaryWildcardSubject() string {
 	return TaskSessionRecoverySummaryChanged + ".*"
+}
+
+// BuildSessionSubagentUpdatedSubject creates one session's subagent update subject.
+func BuildSessionSubagentUpdatedSubject(sessionID string) string {
+	return SessionSubagentUpdated + "." + sessionID
+}
+
+// BuildSessionSubagentUpdatedWildcardSubject subscribes to every subagent update.
+func BuildSessionSubagentUpdatedWildcardSubject() string {
+	return SessionSubagentUpdated + ".*"
 }
 
 // BuildSessionPromptUsageSubject creates a prompt usage subject for a specific session

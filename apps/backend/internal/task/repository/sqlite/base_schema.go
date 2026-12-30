@@ -496,7 +496,23 @@ func (r *Repository) ensureMessageMetadataIndexes() error {
 	if _, err := r.db.ExecContext(r.migrationContext(), clarificationBundlesIndex); err != nil {
 		return err
 	}
-	return nil
+	return r.ensureSubagentMessageIndexes()
+}
+
+// ensureSubagentMessageIndexes keeps roster reads, which run on every subagent
+// update, proportional to subagent traffic instead of the session transcript.
+func (r *Repository) ensureSubagentMessageIndexes() error {
+	parentIndex := fmt.Sprintf(
+		`CREATE INDEX IF NOT EXISTS idx_messages_metadata_parent_tool_call_id ON task_session_messages(task_session_id, (%s))`,
+		dialect.JSONExtract(r.db.DriverName(), "metadata", "parent_tool_call_id"),
+	)
+	if _, err := r.db.ExecContext(r.migrationContext(), parentIndex); err != nil {
+		return err
+	}
+	_, err := r.db.ExecContext(r.migrationContext(),
+		`CREATE INDEX IF NOT EXISTS idx_messages_permission_requests
+		ON task_session_messages(task_session_id) WHERE type = 'permission_request'`)
+	return err
 }
 
 // ensurePromptOrderIndex creates additive expression indexes for prompt-order

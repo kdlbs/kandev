@@ -68,7 +68,7 @@ export async function expectLiveJobSurvivesSnapshot(
     await update;
     const chip = page.getByTestId("background-work-chip");
     await expect(chip).toBeVisible();
-    await expect(chip).toHaveAccessibleName(/Background Job/);
+    await expect(chip).toHaveAccessibleName("1 background");
 
     heldReleased = true;
     releaseSnapshot();
@@ -80,7 +80,7 @@ export async function expectLiveJobSurvivesSnapshot(
       return store.getState().backgroundWork.loadingBySessionId[id] === false;
     }, sessionId);
     await expect(chip).toBeVisible();
-    await expect(chip).toHaveAccessibleName(/Background Job/);
+    await expect(chip).toHaveAccessibleName("1 background");
     expect(extraHeldReads).toBe(0);
   } finally {
     releaseSnapshot();

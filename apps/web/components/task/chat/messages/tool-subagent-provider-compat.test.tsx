@@ -1,13 +1,20 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { StateProvider } from "@/components/state-provider";
+import { defaultState } from "@/lib/state/default-state";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
+import type { WorkloadRunObservation } from "@/lib/types/background-work";
+import type { SubagentRun } from "@/lib/types/subagent-run";
 import type { ToolCallMetadata } from "@/components/task/chat/types";
-import { isSubagentEffectivelyActive, ToolSubagentMessage } from "./tool-subagent-message";
+import { ToolSubagentMessage } from "./tool-subagent-message";
 
 afterEach(cleanup);
 
+const SESSION_ID = "session-1";
 const CHILD_TOOL_LABEL = "Read SyncRunner.ts";
-const COPILOT_PROMPT = "Read a.txt and report its contents.";
+const ROW_STEP = "subagent-row-step";
+const ROW_TITLE = "subagent-row-title";
+const ROW_DURATION = "subagent-row-duration";
 const GENERIC_PROMPT = "Inspect the lifecycle events";
 
 function subagentMessage({
@@ -19,7 +26,8 @@ function subagentMessage({
   subagentType = "subagent",
   prompt,
   resultText,
-  resumeCount,
+  isAsync,
+  childSessionId = "child-session-1",
 }: {
   status?: string;
   payloadStatus?: string;
@@ -29,11 +37,12 @@ function subagentMessage({
   subagentType?: string;
   prompt?: string;
   resultText?: string;
-  resumeCount?: number;
+  isAsync?: boolean;
+  childSessionId?: string;
 } = {}): Message {
   return {
     id: "subagent",
-    session_id: toSessionId("session-1"),
+    session_id: toSessionId(SESSION_ID),
     task_id: toTaskId("task-1"),
     author_type: "agent",
     type: "tool_call",
@@ -41,6 +50,7 @@ function subagentMessage({
     created_at: "2026-07-23T12:00:00Z",
     metadata: {
       status,
+      tool_call_id: "subagent-call",
       normalized: {
         kind: "subagent_task",
         subagent_task: {
@@ -51,104 +61,168 @@ function subagentMessage({
           status: payloadStatus,
           prompt,
           result_text: resultText,
-          resume_count: resumeCount,
+          ...(isAsync !== undefined ? { is_async: isAsync } : {}),
+          child_session_id: childSessionId,
         },
       },
-    },
+    } as ToolCallMetadata,
   };
 }
 
 function childTool(): Message {
   return {
     id: "child-tool",
-    session_id: toSessionId("session-1"),
+    session_id: toSessionId(SESSION_ID),
     task_id: toTaskId("task-1"),
     author_type: "agent",
-    type: "tool_call",
+    type: "tool_read",
     content: CHILD_TOOL_LABEL,
     created_at: "2026-07-23T12:00:01Z",
-    metadata: { status: "complete", tool_call_id: "child-tool" },
+    metadata: {
+      status: "complete",
+      tool_call_id: "child-tool",
+      normalized: { read_file: { file_path: "SyncRunner.ts" } },
+    } as ToolCallMetadata,
   };
 }
 
 function renderSubagent(
   message: Message,
-  isContainingTurnActive = false,
-  children: Message[] = [],
+  {
+    isContainingTurnActive = false,
+    children = [],
+    runs,
+    workloads,
+  }: {
+    isContainingTurnActive?: boolean;
+    children?: Message[];
+    runs?: SubagentRun[];
+    workloads?: WorkloadRunObservation[];
+  } = {},
 ) {
+  const initialState = {
+    ...(runs ? { subagents: { runsBySessionId: { [SESSION_ID]: runs } } } : {}),
+    ...(workloads
+      ? {
+          backgroundWork: {
+            ...defaultState.backgroundWork,
+            workloadsBySessionId: { [SESSION_ID]: workloads },
+          },
+        }
+      : {}),
+  };
   return render(
-    <ToolSubagentMessage
-      comment={message}
-      childMessages={children}
-      isContainingTurnActive={isContainingTurnActive}
-      renderChild={(child) => <span>{child.content}</span>}
-    />,
+    <StateProvider initialState={initialState}>
+      <ToolSubagentMessage
+        comment={message}
+        childMessages={children}
+        isContainingTurnActive={isContainingTurnActive}
+      />
+    </StateProvider>,
   );
 }
 
-describe("subagent provider presentation", () => {
-  it("uses the containing turn to decide whether a running payload is active", () => {
-    const message = subagentMessage({ payloadStatus: "running" });
-    const metadata = message.metadata as ToolCallMetadata;
-    expect(isSubagentEffectivelyActive(metadata, false)).toBe(false);
-    expect(isSubagentEffectivelyActive(metadata, true)).toBe(true);
+function workload(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunObservation {
+  return {
+    work_id: "work-1",
+    kind: "subagent",
+    title: "Workload agent",
+    state: "running",
+    source_call_id: "subagent-call",
+    capabilities: {
+      discovery: "events_only",
+      output: "none",
+      transcript: true,
+      parentage: false,
+      reasoning_summary: false,
+      attributable_usage: false,
+    },
+    revision: 1,
+    ...overrides,
+  };
+}
 
-    renderSubagent(message);
+describe("subagent provider compatibility", () => {
+  it("uses the containing turn to decide a running nested payload's state", () => {
+    const message = subagentMessage({ status: "in_progress", payloadStatus: "running" });
+
+    const { rerender } = renderSubagent(message);
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("Unknown");
     expect(screen.queryByText("Working...")).toBeNull();
-  });
 
-  it("shows a resumed count while the subagent is active", () => {
-    renderSubagent(
-      subagentMessage({ status: "running", payloadStatus: "running", resumeCount: 1 }),
-      true,
+    rerender(
+      <StateProvider>
+        <ToolSubagentMessage comment={message} childMessages={[]} isContainingTurnActive />
+      </StateProvider>,
     );
-    expect(screen.getByTestId("subagent-meta-resume").textContent).toBe("Resumed x1");
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("");
+    expect(screen.getByRole("status", { name: "Running" })).toBeTruthy();
   });
 
-  it("counts only tool calls when the subagent also sends text", () => {
-    const text: Message = { ...childTool(), id: "child-text", type: "message" };
-    renderSubagent(subagentMessage(), false, [text, childTool()]);
-    expect(screen.getByTestId("subagent-child-count").textContent).toBe("1 tool call");
+  it("shows a detached launch as Started even after the containing turn", () => {
+    renderSubagent(
+      subagentMessage({
+        status: "complete",
+        payloadStatus: "async_launched",
+        isAsync: true,
+      }),
+    );
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("Started");
+    expect(screen.getByRole("img", { name: "Started" })).toBeTruthy();
   });
 
-  it("keeps other providers' prompt as a fallback only", () => {
+  it("lets a matching workload settle state before launch metadata", () => {
+    renderSubagent(subagentMessage({ status: "in_progress", payloadStatus: "started" }), {
+      isContainingTurnActive: false,
+      workloads: [workload({ state: "completed" })],
+    });
+    expect(screen.getByRole("img", { name: "Completed" })).toBeTruthy();
+  });
+
+  it("keeps a result row for another provider without rendering prompt or child content inline", () => {
     renderSubagent(
       subagentMessage({
         prompt: GENERIC_PROMPT,
         resultText: "The subagent completed the inspection.",
       }),
-      false,
-      [childTool()],
+      { children: [childTool()] },
     );
-
-    fireEvent.click(screen.getByRole("button"));
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("The subagent completed the inspection.");
     expect(screen.queryByText(GENERIC_PROMPT)).toBeNull();
-    expect(screen.getByTestId("subagent-result-text").textContent).toBe(
-      "The subagent completed the inspection.",
-    );
-    expect(screen.getByText(CHILD_TOOL_LABEL)).toBeTruthy();
+    expect(screen.queryByText(CHILD_TOOL_LABEL)).toBeNull();
+    expect(screen.getByRole("button", { name: /Open agent/ })).toBeTruthy();
   });
 
-  it("shows Copilot identity and prompt after child calls", () => {
+  it("uses the Copilot description as the row title and omits removed metadata chips", () => {
     renderSubagent(
       subagentMessage({
         provider: "copilot",
         name: "reader",
         description: "Read a.txt contents",
         subagentType: "explore",
-        prompt: COPILOT_PROMPT,
+        prompt: "Read a.txt and report its contents.",
         resultText: "The file contains apple.",
       }),
-      false,
-      [childTool()],
+      { children: [childTool()] },
     );
+    expect(screen.getByTestId(ROW_TITLE).textContent).toBe("Read a.txt contents");
+    expect(screen.queryByTestId("subagent-name")).toBeNull();
+    expect(screen.queryByText("reader")).toBeNull();
+    expect(screen.queryByText("Read a.txt and report its contents.")).toBeNull();
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("The file contains apple.");
+  });
 
-    expect(screen.getByTestId("subagent-name").textContent).toBe("reader");
-    fireEvent.click(screen.getByRole("button"));
-    expect(screen.getAllByText("Read a.txt contents")).toHaveLength(1);
-    expect(screen.getByTestId("subagent-prompt").textContent).toBe(COPILOT_PROMPT);
-    expect(screen.getByTestId("subagent-result-text").textContent).toBe("The file contains apple.");
-    const cardText = screen.getByTestId("subagent-card").textContent ?? "";
-    expect(cardText.indexOf(CHILD_TOOL_LABEL)).toBeLessThan(cardText.indexOf(COPILOT_PROMPT));
+  it("does not render placeholders for missing provider metadata", () => {
+    renderSubagent(
+      subagentMessage({
+        status: "complete",
+        payloadStatus: "completed",
+        description: "",
+        childSessionId: "",
+      }),
+    );
+    expect(screen.getByTestId(ROW_TITLE).textContent).toBe("Subagent");
+    expect(screen.queryByTestId(ROW_DURATION)).toBeNull();
+    expect(screen.queryByTestId("subagent-meta")).toBeNull();
   });
 });

@@ -194,7 +194,7 @@ async function exerciseRecovery({ page, session, check, publish, capture, chip, 
   await publish("timeout", "lost");
   await check("lost");
   await expect(details).toContainText("Connection lost. Checking again.");
-  await expect(chip).toHaveText("1 unconfirmed");
+  await expect(chip).toHaveText("1 unconfirmed · 1 failed");
   await expect(details).toContainText("Last seen");
   await capture("unknown");
   await publish("timeout", "confirmed");
@@ -217,6 +217,7 @@ async function exerciseRecovery({ page, session, check, publish, capture, chip, 
   await check(undefined);
   await page.reload();
   await session.waitForLoad();
-  await expect(chip).toHaveCount(0);
+  // The failed count stays until the user sends a new message.
+  await expect(chip).toHaveText("1 failed");
   await capture("cleared");
 }

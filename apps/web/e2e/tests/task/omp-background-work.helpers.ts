@@ -143,7 +143,7 @@ export async function expectOMPBashJobLifecycle(
 
     // The running job opens from the chip and shows its full command.
     const chip = page.getByTestId("background-work-chip");
-    await expect(chip).toHaveAccessibleName("1 Background Job");
+    await expect(chip).toHaveAccessibleName("1 background");
     await press(chip);
     await press(page.getByTestId(/^background-work-open-button-/));
     await expect(detail.getByTestId(/^background-work-state-/)).toHaveText("Running");
@@ -172,7 +172,7 @@ export async function expectOMPBashJobLifecycle(
     if (mobile) await session.tapSubmitWhenReady();
     else await session.submitMessageWithKeyboard(editor);
     await expect(chat.getByTestId("queue-chip")).toBeVisible();
-    await expect(chip).toHaveAccessibleName("1 Background Job");
+    await expect(chip).toHaveAccessibleName("1 background");
     await expect.poll(launchStatus).toBe("complete");
     expect(fixture.agentEvents()).toEqual(["launch prompt"]);
 

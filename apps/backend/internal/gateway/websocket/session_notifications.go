@@ -64,6 +64,7 @@ func RegisterSessionStreamNotifications(ctx context.Context, eventBus bus.EventB
 	b.subscribe(eventBus, events.BuildSessionUsageUpdatedWildcardSubject(), ws.ActionSessionUsageUpdated)
 	b.subscribe(eventBus, events.BuildBackgroundWorkUpdatedWildcardSubject(), ws.ActionSessionBackgroundWorkUpdated)
 	b.subscribe(eventBus, events.BuildBackgroundWorkOutputWildcardSubject(), ws.ActionSessionBackgroundWorkOutput)
+	b.subscribe(eventBus, events.BuildSessionSubagentUpdatedWildcardSubject(), ws.ActionSessionSubagentUpdated)
 	b.subscribeSessionWorkspaceRecovery(eventBus)
 	b.subscribe(eventBus, events.BuildSessionRuntimeStorageWildcardSubject(), ws.ActionSessionRuntimeStorageChanged)
 	b.subscribe(eventBus, events.BuildSessionRecoverySummaryWildcardSubject(), ws.ActionSessionRecoverySummaryChanged)

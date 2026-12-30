@@ -23,14 +23,16 @@ export function resolveMobilePluginPanel(
 
 /** Core mobile panels can lose their backing capability while restored state
  *  still names them. Review falls back without a review source; Background Work
- *  falls back for passthrough sessions or a disabled feature. */
+ *  and Agents fall back for passthrough sessions or a disabled feature. */
 export function resolveMobileCorePanel(
   panel: MobileSessionPanel,
   reviewSource: MobileReviewSource,
   backgroundWorkAvailable: boolean,
+  agentsAvailable = backgroundWorkAvailable,
 ): MobileSessionPanel {
   if (panel === "review" && !reviewSource) return "chat";
   if (panel === "background-work" && !backgroundWorkAvailable) return "chat";
+  if (panel === "agents" && !agentsAvailable) return "chat";
   return panel;
 }
 
@@ -39,6 +41,7 @@ export function useEffectiveMobilePanel(
   reviewSource: MobileReviewSource,
   handlePanelChange: (panel: MobileSessionPanel) => void,
   backgroundWorkAvailable = false,
+  agentsAvailable = backgroundWorkAvailable,
 ): MobileSessionPanel {
   usePluginRegistry();
   const parsedPluginPanel = parsePluginPanelId(currentMobilePanel);
@@ -50,7 +53,12 @@ export function useEffectiveMobilePanel(
           undefined
       : false,
   );
-  const effectivePanel = resolveMobileCorePanel(panel, reviewSource, backgroundWorkAvailable);
+  const effectivePanel = resolveMobileCorePanel(
+    panel,
+    reviewSource,
+    backgroundWorkAvailable,
+    agentsAvailable,
+  );
   useEffect(() => {
     if (effectivePanel !== currentMobilePanel) handlePanelChange(effectivePanel);
   }, [currentMobilePanel, effectivePanel, handlePanelChange]);

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 import {
+  buildChildrenByParentToolCallId,
+  buildSubagentChildIds,
+  buildToolCallIds,
   dropSupersededEmptyTurnNotices,
   filterVisibleMessages,
   hasFailedAgentBootAfter,
@@ -569,6 +572,29 @@ describe("hasFailedAgentBootAfter", () => {
 });
 
 describe("filterVisibleMessages permission presentation", () => {
+  it("keeps an agent's request as a row only when the agent has no chat row", () => {
+    const launch = (id: string, parent?: string) =>
+      baseMessage({
+        id,
+        type: "tool_call",
+        metadata: { tool_call_id: id, parent_tool_call_id: parent },
+      });
+    const child = (id: string, parent: string, type: Message["type"]) =>
+      baseMessage({ id, type, metadata: { parent_tool_call_id: parent } });
+    const messages = [
+      launch("agent"),
+      child("agent-tool", "agent", "tool_execute"),
+      child("agent-ask", "agent", "permission_request"),
+      launch("nested", "agent"),
+      child("nested-ask", "nested", "permission_request"),
+      child("unloaded-ask", "unloaded", "permission_request"),
+    ];
+    const toolCallIds = buildToolCallIds(messages);
+    const childIds = buildSubagentChildIds(buildChildrenByParentToolCallId(messages), toolCallIds);
+    const visible = filterVisibleMessages(messages, toolCallIds, childIds);
+    expect(visible.map((message) => message.id)).toEqual(["agent", "nested-ask", "unloaded-ask"]);
+  });
+
   it("hides an automatic standalone permission row", () => {
     const permission = baseMessage({
       id: "perm-auto",

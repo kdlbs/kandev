@@ -308,7 +308,9 @@ func (s *Service) persistPermissionRequestMessage(
 	decision *models.PermissionDecision,
 	presentation models.PermissionPresentation,
 ) (string, bool) {
-	options := models.PermissionRequestMessageOptions{Decision: decision, Presentation: presentation}
+	options := models.PermissionRequestMessageOptions{
+		Decision: decision, Presentation: presentation, ParentToolCallID: data.ParentToolCallID,
+	}
 	if s.messageCreator == nil {
 		if presentation == models.PermissionPresentationAutomatic || decision != nil {
 			s.logger.Error("cannot persist automatic permission decision without a message creator",

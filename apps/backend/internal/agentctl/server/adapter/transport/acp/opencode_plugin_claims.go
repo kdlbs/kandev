@@ -481,6 +481,7 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	clear(a.cursorChildren)
 	retiredWatches = append(retiredWatches, a.retireOpenCodeChildrenLocked(replacementSessionID)...)
 	a.clearOpenCodeChildrenLocked()
+	a.clearGrokChildrenLocked(replacementSessionID)
 	for _, claim := range a.openCodePluginClaims {
 		obs := streams.WorkloadRunObservation{WorkID: claim.WorkID, RunID: claim.RunID, Kind: streams.WorkloadKindShell, SourceCallID: claim.SourceCallID, State: streams.RunStateUnknown, CommandWait: "reset", CommandGeneration: claim.NativeGeneration}
 		retiredWatches = append(retiredWatches, AgentEvent{Type: streams.EventTypeBackgroundWorkUpdated, SessionID: replacementSessionID, PromptGeneration: claim.PromptGeneration, BackgroundWork: &obs})

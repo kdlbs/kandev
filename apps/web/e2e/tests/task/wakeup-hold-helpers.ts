@@ -290,13 +290,13 @@ export async function exerciseLastJob(
   const overlay = page.getByTestId(phone ? "wakeup-hold-drawer" : "wakeup-hold-popover");
   await recordHoldJob(api, id, "first");
   await recordHoldJob(api, id, "second");
-  await expect(count).toHaveAccessibleName("2 Background Jobs");
+  await expect(count).toHaveAccessibleName("2 background");
   if (phone) await session.cancelAgentButton().tap();
   else await session.cancelAgentButton().click();
   await expectWakeupHoldState(api, id, "held");
   await expect(held).toBeVisible();
   await recordHoldJob(api, id, "first", "ended");
-  await expect(count).toHaveAccessibleName("1 Background Job");
+  await expect(count).toHaveAccessibleName("1 background");
   if (phone) await held.tap();
   else await held.click();
   await expect(overlay).toBeVisible();

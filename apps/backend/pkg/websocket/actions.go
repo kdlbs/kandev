@@ -422,6 +422,7 @@ const (
 	ActionSessionBackgroundWorkUsage   = "session.background_work.usage"
 	ActionSessionBackgroundWorkUpdated = "session.background_work.updated"
 	ActionSessionBackgroundWorkOutput  = "session.background_work.output"
+	ActionSessionSubagentUpdated       = "session.subagent.updated"
 	// Git worktree actions
 	ActionWorktreePull                           = "worktree.pull"                             // Pull from remote
 	ActionWorktreePush                           = "worktree.push"                             // Push to remote
