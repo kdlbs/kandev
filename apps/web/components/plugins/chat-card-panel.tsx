@@ -21,43 +21,25 @@ export type ChatCardPanelProps = {
   variant?: ChatCardPanelVariant;
 };
 
-const TOUCH_BUTTON = "min-h-11 md:min-h-6 shrink-0";
 const TEXT = "text-sm text-muted-foreground";
 
-function UndoButton({
-  snapshot,
-  onUndo,
-  touch = false,
-}: {
-  snapshot: ChatCardSnapshot;
-  onUndo: () => void;
-  touch?: boolean;
-}) {
+function UndoButton({ snapshot, onUndo }: { snapshot: ChatCardSnapshot; onUndo: () => void }) {
   const { t } = useTranslation("plugins");
   if (!snapshot.canUndo) return null;
   return (
     <Button
       type="button"
       variant="outline"
-      size="sm"
       disabled={snapshot.undoing}
       onClick={onUndo}
-      className={cn("shrink-0", touch && TOUCH_BUTTON)}
+      className="shrink-0"
     >
       {t("chatCardUndo")}
     </Button>
   );
 }
 
-function FailedText({
-  canUndo,
-  onRetry,
-  touch,
-}: {
-  canUndo: boolean;
-  onRetry: () => void;
-  touch: boolean;
-}) {
+function FailedText({ canUndo, onRetry }: { canUndo: boolean; onRetry: () => void }) {
   const { t } = useTranslation("plugins");
   return (
     <div className="flex flex-col items-start gap-3">
@@ -65,13 +47,7 @@ function FailedText({
         {t("chatCardFailed")}
       </p>
       {!canUndo ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onRetry}
-          className={cn(touch && TOUCH_BUTTON)}
-        >
+        <Button type="button" variant="outline" onClick={onRetry}>
           {t("chatCardTryAgain")}
         </Button>
       ) : null}
@@ -79,23 +55,9 @@ function FailedText({
   );
 }
 
-function ActionRow({
-  label,
-  onClick,
-  touch,
-}: {
-  label: string;
-  onClick: () => void;
-  touch: boolean;
-}) {
+function ActionRow({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      onClick={onClick}
-      className={cn(touch && TOUCH_BUTTON)}
-    >
+    <Button type="button" variant="outline" onClick={onClick}>
       {label}
     </Button>
   );
@@ -104,12 +66,10 @@ function ActionRow({
 function ShortState({
   text,
   action,
-  touch,
   role,
 }: {
   text: string;
   action?: { label: string; onClick: () => void };
-  touch: boolean;
   role?: "status" | "alert";
 }) {
   return (
@@ -117,7 +77,7 @@ function ShortState({
       <p role={role} className={TEXT}>
         {text}
       </p>
-      {action ? <ActionRow label={action.label} onClick={action.onClick} touch={touch} /> : null}
+      {action ? <ActionRow label={action.label} onClick={action.onClick} /> : null}
     </div>
   );
 }
@@ -126,12 +86,10 @@ function PanelBody({
   snapshot,
   onRetry,
   onBackToChat,
-  touch,
 }: {
   snapshot: ChatCardSnapshot;
   onRetry: () => void;
   onBackToChat?: () => void;
-  touch: boolean;
 }): ReactNode {
   const { t } = useTranslation("plugins");
   switch (snapshot.phase) {
@@ -145,7 +103,6 @@ function PanelBody({
             fallback={(reset) => (
               <FailedText
                 canUndo={snapshot.canUndo}
-                touch={touch}
                 onRetry={() => {
                   reset();
                   onRetry();
@@ -169,7 +126,6 @@ function PanelBody({
         <ShortState
           text={t("chatCardApplying")}
           role="status"
-          touch={touch}
           action={{ label: t("chatCardRetry"), onClick: onRetry }}
         />
       );
@@ -178,7 +134,6 @@ function PanelBody({
         <ShortState
           text={t("chatCardOffline")}
           role="status"
-          touch={touch}
           action={{ label: t("chatCardRetry"), onClick: onRetry }}
         />
       );
@@ -187,12 +142,11 @@ function PanelBody({
         <ShortState
           text={t("chatCardRemoved")}
           role="status"
-          touch={touch}
           action={{ label: t("chatCardBackToChat"), onClick: onBackToChat ?? onRetry }}
         />
       );
     case "failed":
-      return <FailedText canUndo={snapshot.canUndo} touch={touch} onRetry={onRetry} />;
+      return <FailedText canUndo={snapshot.canUndo} onRetry={onRetry} />;
     default:
       return null;
   }
@@ -241,11 +195,11 @@ export function ChatCardPanel({
           ) : (
             <span className="flex-1" />
           )}
-          {showUndo ? <UndoButton snapshot={snapshot} onUndo={onUndo} touch /> : null}
+          {showUndo ? <UndoButton snapshot={snapshot} onUndo={onUndo} /> : null}
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           <PluginActionSurfaceProvider value={{ surface: "composer", presentation: "mobile" }}>
-            <PanelBody snapshot={snapshot} onRetry={onRetry} onBackToChat={onBackToChat} touch />
+            <PanelBody snapshot={snapshot} onRetry={onRetry} onBackToChat={onBackToChat} />
           </PluginActionSurfaceProvider>
         </div>
       </div>
@@ -267,19 +221,14 @@ export function ChatCardPanel({
               <CardTitle className="min-w-0 truncate text-sm font-medium">{title}</CardTitle>
             ) : null}
           </div>
-          {showUndo ? <UndoButton snapshot={snapshot} onUndo={onUndo} touch={touch} /> : null}
+          {showUndo ? <UndoButton snapshot={snapshot} onUndo={onUndo} /> : null}
         </CardHeader>
       ) : null}
       <CardContent className={cn("flex min-w-0 flex-col gap-3", !header && "pt-0")}>
         <PluginActionSurfaceProvider
           value={{ surface: "composer", presentation: touch ? "mobile" : "desktop" }}
         >
-          <PanelBody
-            snapshot={snapshot}
-            onRetry={onRetry}
-            onBackToChat={onBackToChat}
-            touch={touch}
-          />
+          <PanelBody snapshot={snapshot} onRetry={onRetry} onBackToChat={onBackToChat} />
         </PluginActionSurfaceProvider>
       </CardContent>
     </Card>
