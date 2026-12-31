@@ -56,6 +56,7 @@ type AgentEventData struct {
 	DeliverySequence          uint64                                `json:"delivery_sequence,omitempty"`
 	DeliverySubmissionID      string                                `json:"delivery_submission_id,omitempty"`
 	DeliveryOutcome           string                                `json:"delivery_outcome,omitempty"`
+	EventTime                 time.Time                             `json:"event_time,omitzero"`
 	BackgroundActivity        string                                `json:"background_activity,omitempty"`
 	NativeAsyncCompletion     bool                                  `json:"native_async_completion,omitempty"`
 	NativeAsyncFailure        bool                                  `json:"native_async_failure,omitempty"`
@@ -135,9 +136,10 @@ type ACPSessionEventData struct {
 
 // PermissionRequestData contains data from permission_request events
 type PermissionRequestData struct {
-	TaskID        string `json:"task_id"`
-	TaskSessionID string `json:"session_id"`
-	AgentID       string `json:"agent_id"`
+	EventTime     time.Time `json:"event_time"`
+	TaskID        string    `json:"task_id"`
+	TaskSessionID string    `json:"session_id"`
+	AgentID       string    `json:"agent_id"`
 	// OwnerKind is "run" for a run-owned Office execution, which Office
 	// answers; the task permission path ignores it.
 	OwnerKind        string                   `json:"owner_kind,omitempty"`
@@ -146,6 +148,7 @@ type PermissionRequestData struct {
 	RequestID        string                   `json:"request_id"`
 	PendingID        string                   `json:"pending_id"`
 	ToolCallID       string                   `json:"tool_call_id"`
+	ParentToolCallID string                   `json:"parent_tool_call_id,omitempty"`
 	Title            string                   `json:"title"`
 	Options          []map[string]interface{} `json:"options"`
 	// HumanInput marks a provider-native question only a person can answer.

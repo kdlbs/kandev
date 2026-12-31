@@ -226,6 +226,10 @@ export class Outbox {
         if (this.retryItem(item)) retried.push(item);
         continue;
       }
+      if (rejection === "instance_superseded") {
+        if (this.retryItem(item)) retried.push(item);
+        continue;
+      }
       if (rejection !== undefined) {
         this.log("observation_rejected", { eventId, code: rejection });
         this.notifyGap(item.observation, `rejected:${rejection}`);

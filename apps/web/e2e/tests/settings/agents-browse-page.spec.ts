@@ -53,6 +53,8 @@ test.describe("Agents browse page", () => {
 
     const card = testPage.getByTestId("agent-group-opencode-acp");
     await expect(card).toBeVisible({ timeout: 15_000 });
+    const expand = card.getByTestId("collapse-agent-opencode-acp");
+    if ((await expand.getAttribute("aria-expanded")) === "false") await expand.click();
     await expect(card.getByText("Saved OpenCode profile", { exact: true })).toBeVisible();
     await expect(card.getByText("Not installed", { exact: true })).toBeVisible();
     const reinstall = card.getByTestId("reinstall-opencode-acp");
@@ -75,6 +77,9 @@ test.describe("Agents browse page", () => {
 
     await testPage.goBack();
     await expect(card).toBeVisible();
+    const expandedAgain = card.getByTestId("collapse-agent-opencode-acp");
+    if ((await expandedAgain.getAttribute("aria-expanded")) === "false")
+      await expandedAgain.click();
     await expect(card.getByText("Saved OpenCode profile", { exact: true })).toBeVisible();
     await expect(card.getByText("Not installed", { exact: true })).toHaveCount(0);
     await expect(card.getByTestId("reinstall-opencode-acp")).toHaveCount(0);
@@ -94,6 +99,10 @@ test.describe("Agents browse page", () => {
     ]);
     expect(fixture.profileMutationRequests()).toBe(0);
     await expect(card).toBeVisible();
+    const expandedAfterReload = card.getByTestId("collapse-agent-opencode-acp");
+    if ((await expandedAfterReload.getAttribute("aria-expanded")) === "false") {
+      await expandedAfterReload.click();
+    }
     await expect(card.getByText("Saved OpenCode profile", { exact: true })).toBeVisible();
     await expect(card.getByText("Not installed", { exact: true })).toHaveCount(0);
     await expect(card.getByTestId("reinstall-opencode-acp")).toHaveCount(0);
@@ -106,6 +115,8 @@ test.describe("Agents browse page", () => {
 
     const card = testPage.getByTestId("agent-group-opencode-acp");
     await expect(card).toBeVisible({ timeout: 15_000 });
+    const expand = card.getByTestId("collapse-agent-opencode-acp");
+    if ((await expand.getAttribute("aria-expanded")) === "false") await expand.click();
     await expect(card.getByText("Saved OpenCode profile", { exact: true })).toBeVisible();
     await expect(card.getByTestId("reinstall-opencode-acp")).toHaveCount(0);
   });
@@ -235,10 +246,9 @@ test.describe("Agents browse page", () => {
 
       const row = testPage.getByTestId("agent-profile-row").filter({ hasText: profile.name });
       await expect(row).toBeVisible({ timeout: 15_000 });
-      await expect(row.locator('[data-slot="badge"]')).toHaveText([
-        profile.model,
-        `fallback: ${fallbackModel}`,
-      ]);
+      await expect(row.getByTestId("agent-profile-summary")).toHaveText(
+        `${profile.model}, fallback: ${fallbackModel}`,
+      );
     } finally {
       if (profileId) {
         await apiClient.deleteAgentProfile(profileId, true);

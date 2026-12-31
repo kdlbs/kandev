@@ -199,7 +199,10 @@ test("desktop keeps mixed completed and pending OpenCode work manual", async ({
     await session.waitForLoad();
     await expectOpenCodeRetainedRefusal(apiClient, fixture.sessionId, "refused");
     await expect(session.transientRetryCard()).toHaveCount(0);
-    await expect(session.activeChat().getByTestId("session-recovery-action-message")).toContainText(
+    const failureRow = session.activeChat().getByTestId("session-recovery-action-message");
+    await expect(failureRow).toHaveAttribute("data-row-kind", "retained-turn-failure");
+    await failureRow.getByTestId("turn-error-details-toggle").click();
+    await expect(failureRow.getByTestId("retained-turn-failure-details")).toContainText(
       "ttft_admission_refused",
     );
     await expect(session.activeChat().getByTestId("chat-input-area")).toBeVisible();

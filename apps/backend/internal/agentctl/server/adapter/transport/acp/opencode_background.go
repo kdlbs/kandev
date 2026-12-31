@@ -234,7 +234,7 @@ func (a *Adapter) retireUnverifiedOpenCodeBackgroundLaunches(selection []asyncLa
 			payload:    payload,
 		})
 		delete(a.activeToolCalls, launch.ToolCallID)
-		a.forgetPromptHandoffToolLocked(launch.ToolCallID)
+		a.forgetToolCallLineageLocked(launch.ToolCallID)
 	}
 	a.mu.Unlock()
 	a.sendRetiredOpenCodeLaunches(retired)
@@ -258,7 +258,7 @@ func (a *Adapter) retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID string
 			payload:    payload,
 		})
 		delete(a.activeToolCalls, toolCallID)
-		a.forgetPromptHandoffToolLocked(toolCallID)
+		a.forgetToolCallLineageLocked(toolCallID)
 	}
 	a.mu.Unlock()
 	a.sendRetiredOpenCodeLaunches(retired)

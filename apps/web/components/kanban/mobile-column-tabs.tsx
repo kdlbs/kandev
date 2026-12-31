@@ -227,7 +227,7 @@ function PreviousStepButton({
       type="button"
       variant="outline"
       size="icon"
-      className="h-11 w-11 cursor-pointer rounded-xl transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.96]"
+      className="phone-action cursor-pointer rounded-xl transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.96]"
       disabled={!activeStep || activeIndex === 0}
       onClick={() => onColumnChange(activeIndex - 1)}
       aria-label={t("kanban:previousStep")}
@@ -255,7 +255,7 @@ function NextStepButton({
       type="button"
       variant="outline"
       size="icon"
-      className="h-11 w-11 cursor-pointer rounded-xl transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.96]"
+      className="phone-action cursor-pointer rounded-xl transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.96]"
       disabled={!activeStep || activeIndex === stepCount - 1}
       onClick={() => onColumnChange(activeIndex + 1)}
       aria-label={t("kanban:nextStep")}
@@ -286,27 +286,26 @@ function NavigatorTrigger({
       <Button
         type="button"
         variant="outline"
-        className="[--control-inset:0px] h-14 min-w-0 cursor-pointer justify-between rounded-xl bg-muted/30 px-3 shadow-sm transition-[background-color,color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.96]"
+        className="phone-action min-w-0 cursor-pointer justify-between rounded-xl bg-muted/30 px-3 transition-[background-color,color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.96]"
         data-testid="mobile-board-navigator"
         aria-label={ariaLabel}
       >
-        <span className="flex min-w-0 items-center gap-2.5 text-left">
-          <IconLayoutKanban className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="flex min-w-0 flex-col">
-            {activeWorkflow && (
-              <span className="truncate text-[11px] font-medium leading-4 text-muted-foreground">
-                {activeWorkflow.name}
-              </span>
-            )}
-            <span className="flex min-w-0 items-center gap-1.5">
-              {activeStep && (
-                <span className={cn("h-2 w-2 shrink-0 rounded-full", activeStep.color)} />
-              )}
-              <span className="truncate text-sm font-semibold leading-5">{stepLabel}</span>
-            </span>
+        <span className="flex min-w-0 flex-1 items-center text-left">
+          <span
+            className="max-w-[40%] shrink truncate text-xs font-medium text-muted-foreground"
+            data-testid="mobile-board-navigator-workflow-name"
+          >
+            {activeWorkflow?.name}
+          </span>
+          {activeWorkflow && <span className="shrink-0 px-1 text-muted-foreground">·</span>}
+          <span
+            className="min-w-0 flex-1 truncate text-sm font-semibold"
+            data-testid="mobile-board-navigator-step-name"
+          >
+            {stepLabel}
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-2">
+        <span className="flex shrink-0 items-center gap-1.5 pl-1">
           {activeStep && <StepCount step={activeStep} count={taskCounts[activeStep.id] ?? 0} />}
           <IconChevronDown className="h-4 w-4 text-muted-foreground" />
         </span>

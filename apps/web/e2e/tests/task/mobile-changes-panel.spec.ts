@@ -206,6 +206,33 @@ test.describe("Mobile changes panel", () => {
           shortNameBox.y + shortNameBox.height / 2 - (shortStatusBox.y + shortStatusBox.height / 2),
         ),
       ).toBeLessThanOrEqual(2);
+
+      await testPage.setViewportSize({ width: 320, height: 851 });
+      const toolbarPadding = await toolbar.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return [Number.parseFloat(style.paddingLeft), Number.parseFloat(style.paddingRight)];
+      });
+      expect(toolbarPadding[0]).toBe(toolbarPadding[1]);
+      expect(toolbarPadding[0]).toBeGreaterThanOrEqual(8);
+      const toolbarControls = toolbar.locator('button:visible, [role="button"]:visible');
+      await expect(toolbar.locator('[data-testid^="changes-view-settings"]:visible')).toBeVisible();
+      expect(await toolbarControls.count()).toBeGreaterThanOrEqual(2);
+      for (let index = 0; index < (await toolbarControls.count()); index++) {
+        const box = (await toolbarControls.nth(index).boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(8);
+        expect(box.x + box.width).toBeLessThanOrEqual(312);
+      }
+      expect(
+        await testPage.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      await prCapture.screenshot("mobile-changes-toolbar-320", {
+        caption: "Changes toolbar actions keep equal side gutters at 320px.",
+        locator: toolbar,
+      });
+      await testPage.setViewportSize({ width: 393, height: 851 });
+
       await expect(identity.getByText("status-surface-metrics.test.ts", { exact: true })).toHaveCSS(
         "white-space",
         "normal",

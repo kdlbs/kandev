@@ -18,10 +18,14 @@ Office agent record still carries a `model` field that routing ignores. The resu
 an operator who configures a Critic on `opus[1m]`, watches it run on `sonnet`, and has
 nothing in the product that explains the difference.
 
-This specification defines the active Office tier-selection contract. Provider
-mappings, shared health, and fallback are part of the migration to
+This specification defines the historical Office tier-selection contract.
+Provider mappings, shared health, and fallback moved to
 [Dynamic Agent Routing](../../agents/system-design/dynamic-agent-routing-01.md).
-The decision below defines tier precedence for routed Office launches.
+On upgrade, legacy workspace routing, overrides, fallback order, role tiers, and
+provider mappings are migrated into deterministic dynamic profiles and unbound
+Office identities are bound to them; the legacy tables remain unchanged and are
+no longer served or editable. The decision below records the former tier
+precedence for that retained source detail.
 
 ## Requirements
 

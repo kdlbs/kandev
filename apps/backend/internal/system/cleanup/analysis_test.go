@@ -68,7 +68,7 @@ func TestDistinctEstimate(t *testing.T) {
 		at := now.AddDate(0, 0, -task.ageDays)
 		f.setTaskTimes(task.taskID, task.sessionID, task.turnID, at)
 		raw := f.messageMetadata(messageIDs[task.taskID])
-		reduced, reduceErr := models.ReduceToolPayload("tool_execute", []byte(raw), time.Unix(0, 0).UTC())
+		reduced, reduceErr := models.ReduceToolPayload("tool_execute", []byte(raw), time.Unix(0, 0).UTC(), models.ToolPayloadRuleSetV1)
 		require.NoError(t, reduceErr)
 		require.Empty(t, reduced.Reason)
 		task.expectedBytes = reduced.RemovedBytes

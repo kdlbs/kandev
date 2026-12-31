@@ -39,6 +39,7 @@ const (
 	e2eResetTypeKey            = "type"
 	e2eTaskCleanupWaitTimeout  = 30 * time.Second
 	e2eTaskCleanupPollInterval = 25 * time.Millisecond
+	e2eCatchUpWaitTimeout      = 5 * time.Second
 )
 
 type e2eRetentionWorker interface {
@@ -75,6 +76,7 @@ func registerE2EResetRoutes(
 	}
 	if os.Getenv("KANDEV_E2E_MOCK") == "true" && lifecycleMgr != nil {
 		api.POST("/agent-runtime/disconnect-session-stream", handleE2EDisconnectSessionAgentStream(lifecycleMgr))
+		api.POST("/agent-runtime/release-session-stream", handleE2EReleaseSessionAgentStream(lifecycleMgr))
 		api.POST("/agent-runtime/command-wait/:session/:job/:phase", handleCommandWaitFixture(repo, eventBus))
 	}
 	api.DELETE("/reset/:workspaceId", handleE2EReset(repo, taskSvc, automationSvc, githubSvc, gitlabSvc, coordinatorSvc, promptSyncSvc, retentionWorker, appCtx, log))
@@ -120,6 +122,20 @@ func registerE2EResetRoutes(
 
 type e2eDisconnectSessionAgentStreamRequest struct {
 	SessionID string `json:"session_id"`
+	Hold      bool   `json:"hold,omitempty"`
+}
+
+type e2eStreamHoldController interface {
+	SetE2EStreamHold(sessionID string, held bool) error
+}
+
+type e2eStreamCatchUpWaiter interface {
+	WaitForE2ECatchUpWaiter(ctx context.Context, sessionID string) error
+}
+
+type e2eReleaseSessionAgentStreamRequest struct {
+	SessionID      string `json:"session_id"`
+	WaitForCatchUp bool   `json:"wait_for_catch_up,omitempty"`
 }
 
 func handleE2EDisconnectSessionAgentStream(manager agentruntime.SessionExecutionControl) gin.HandlerFunc {
@@ -140,8 +156,53 @@ func handleE2EDisconnectSessionAgentStream(manager agentruntime.SessionExecution
 			ctx.JSON(http.StatusConflict, gin.H{errKey: "agent updates stream is not connected"})
 			return
 		}
+		if req.Hold {
+			controller, ok := manager.(e2eStreamHoldController)
+			if !ok {
+				ctx.JSON(http.StatusInternalServerError, gin.H{errKey: "stream hold is unavailable"})
+				return
+			}
+			if err := controller.SetE2EStreamHold(req.SessionID, true); err != nil {
+				ctx.JSON(http.StatusConflict, gin.H{errKey: err.Error()})
+				return
+			}
+		}
 		client.CloseUpdatesStream()
-		ctx.JSON(http.StatusAccepted, gin.H{"disconnected": true})
+		ctx.JSON(http.StatusAccepted, gin.H{"disconnected": true, "held": req.Hold})
+	}
+}
+
+func handleE2EReleaseSessionAgentStream(manager agentruntime.SessionExecutionControl) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		var req e2eReleaseSessionAgentStreamRequest
+		if err := ctx.ShouldBindJSON(&req); err != nil || req.SessionID == "" {
+			ctx.JSON(http.StatusBadRequest, gin.H{errKey: "session_id is required"})
+			return
+		}
+		controller, ok := manager.(e2eStreamHoldController)
+		if !ok {
+			ctx.JSON(http.StatusInternalServerError, gin.H{errKey: "stream hold is unavailable"})
+			return
+		}
+		if req.WaitForCatchUp {
+			waiter, ok := manager.(e2eStreamCatchUpWaiter)
+			if !ok {
+				ctx.JSON(http.StatusInternalServerError, gin.H{errKey: "stream catch-up wait is unavailable"})
+				return
+			}
+			waitCtx, cancel := context.WithTimeout(ctx.Request.Context(), e2eCatchUpWaitTimeout)
+			err := waiter.WaitForE2ECatchUpWaiter(waitCtx, req.SessionID)
+			cancel()
+			if err != nil {
+				ctx.JSON(http.StatusConflict, gin.H{errKey: err.Error()})
+				return
+			}
+		}
+		if err := controller.SetE2EStreamHold(req.SessionID, false); err != nil {
+			ctx.JSON(http.StatusConflict, gin.H{errKey: err.Error()})
+			return
+		}
+		ctx.JSON(http.StatusOK, gin.H{"released": true})
 	}
 }
 

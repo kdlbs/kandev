@@ -83,6 +83,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.ensureWorkspaceIndexes,
 		r.ensureMessageMetadataIndexes,
 		r.ensurePromptOrderIndex,
+		r.dropLegacyMessageIndexes,
 		r.initWorkspaceInventoryRecoverySchema,
 		r.initConversationSourceSchema,
 		r.cleanupLegacyConversationJournal,
@@ -450,65 +451,70 @@ func (r *Repository) ensureWorkspaceIndexes() error {
 	return nil
 }
 
-// ensureMessageMetadataIndexes creates indexes on JSON metadata fields for fast lookups.
+const (
+	messageToolCallIndexName        = "idx_messages_metadata_tool_call_id_partial"
+	messageParentCallIndexName      = "idx_messages_metadata_parent_tool_call_id_partial"
+	messagePendingIndexName         = "idx_messages_metadata_pending_id_partial"
+	messagePendingLookupIndexName   = "idx_messages_metadata_pending_id_lookup_ordered"
+	messagePromptOrderIndexName     = "idx_messages_prompt_order"
+	messagePromptUserOrderIndexName = "idx_messages_prompt_user_order_partial"
+)
+
+// ensureMessageMetadataIndexes creates the partial metadata expression indexes
+// for session-scoped tool-call and pending-ID lookups plus the pending-ID-only
+// lookup index used by clarification claims.
 func (r *Repository) ensureMessageMetadataIndexes() error {
 	driver := r.db.DriverName()
-	toolCallIndex := fmt.Sprintf(
-		`CREATE INDEX IF NOT EXISTS idx_messages_metadata_tool_call_id ON task_session_messages(task_session_id, (%s))`,
-		dialect.JSONExtract(driver, "metadata", "tool_call_id"),
-	)
-	if _, err := r.db.ExecContext(r.migrationContext(), toolCallIndex); err != nil {
-		return err
+	statements := []string{
+		dialect.MessageMetadataNonNullIndexDDL(
+			driver, messageToolCallIndexName, "task_session_messages", "tool_call_id",
+		),
+		dialect.MessageMetadataNonNullIndexDDL(
+			driver, messagePendingIndexName, "task_session_messages", "pending_id",
+		),
+		dialect.PendingIDLookupIndexDDL(
+			driver, messagePendingLookupIndexName, "task_session_messages",
+		),
+		fmt.Sprintf(
+			`CREATE INDEX IF NOT EXISTS idx_messages_clarification_bundle
+			ON task_session_messages((%s), task_session_id)
+			WHERE type = 'clarification_request'`,
+			dialect.JSONExtract(driver, "metadata", "pending_id"),
+		),
 	}
-	pendingIndex := fmt.Sprintf(
-		`CREATE INDEX IF NOT EXISTS idx_messages_metadata_pending_id ON task_session_messages(task_session_id, (%s))`,
-		dialect.JSONExtract(driver, "metadata", "pending_id"),
-	)
-	if _, err := r.db.ExecContext(r.migrationContext(), pendingIndex); err != nil {
-		return err
+	for _, statement := range statements {
+		if _, err := r.db.ExecContext(r.migrationContext(), statement); err != nil {
+			return err
+		}
 	}
-	// idx_messages_metadata_pending_id leads with task_session_id, so it
-	// cannot be used by the clarification claim query, which filters on
-	// pending_id alone across all sessions. This bare-expression index makes
-	// that lookup seekable.
-	pendingIndexLookup := fmt.Sprintf(
-		`CREATE INDEX IF NOT EXISTS idx_messages_metadata_pending_id_lookup ON task_session_messages((%s))`,
-		dialect.JSONExtract(driver, "metadata", "pending_id"),
-	)
-	if _, err := r.db.ExecContext(r.migrationContext(), pendingIndexLookup); err != nil {
-		return err
-	}
-	lookupIndex := dialect.PendingIDLookupIndexDDL(
-		driver,
-		"idx_messages_metadata_pending_id_lookup_ordered",
-		"task_session_messages",
-	)
-	if _, err := r.db.ExecContext(r.migrationContext(), lookupIndex); err != nil {
-		return err
-	}
-	// Keep inbox scans proportional to clarification history, not every message.
-	clarificationBundlesIndex := fmt.Sprintf(
-		`CREATE INDEX IF NOT EXISTS idx_messages_clarification_bundle
-		ON task_session_messages((%s), task_session_id)
-		WHERE type = 'clarification_request'`,
-		dialect.JSONExtract(driver, "metadata", "pending_id"),
-	)
-	if _, err := r.db.ExecContext(r.migrationContext(), clarificationBundlesIndex); err != nil {
-		return err
-	}
-	return nil
+	return r.ensureSubagentMessageIndexes()
 }
 
-// ensurePromptOrderIndex creates additive expression indexes for prompt-order
-// reads. The user-only index also puts author_type before the ordering key, so
-// filtered prompt pages skip interleaved agent and tool rows.
+// ensureSubagentMessageIndexes keeps roster reads, which run on every subagent
+// update, proportional to subagent traffic instead of the session transcript.
+func (r *Repository) ensureSubagentMessageIndexes() error {
+	parentIndex := dialect.MessageMetadataNonNullIndexDDL(
+		r.db.DriverName(), messageParentCallIndexName, "task_session_messages", "parent_tool_call_id",
+	)
+	if _, err := r.db.ExecContext(r.migrationContext(), parentIndex); err != nil {
+		return err
+	}
+	_, err := r.db.ExecContext(r.migrationContext(),
+		`CREATE INDEX IF NOT EXISTS idx_messages_permission_requests
+		ON task_session_messages(task_session_id) WHERE type = 'permission_request'`)
+	return err
+}
+
+// ensurePromptOrderIndex creates the prompt-order indexes. The user-only index
+// is partial so it skips interleaved agent and tool rows.
 func (r *Repository) ensurePromptOrderIndex() error {
-	ddl := dialect.PromptOrderIndexDDL(r.db.DriverName(), "idx_messages_prompt_order", "task_session_messages")
+	driver := r.db.DriverName()
+	ddl := dialect.PromptOrderIndexDDL(driver, messagePromptOrderIndexName, "task_session_messages")
 	if _, err := r.db.ExecContext(r.migrationContext(), ddl); err != nil {
 		return fmt.Errorf("create prompt-order index: %w", err)
 	}
 	userDDL := dialect.PromptUserOrderIndexDDL(
-		r.db.DriverName(), "idx_messages_prompt_user_order", "task_session_messages",
+		driver, messagePromptUserOrderIndexName, "task_session_messages",
 	)
 	if _, err := r.db.ExecContext(r.migrationContext(), userDDL); err != nil {
 		return fmt.Errorf("create prompt-user-order index: %w", err)

@@ -4,6 +4,11 @@ import { FileTreePage } from "./file-tree-page";
 import { NewSessionDialogPage } from "./new-session-dialog-page";
 import { ChangeWorkflowPage } from "./change-workflow-page";
 import { dwell } from "../helpers/causal-waits";
+import {
+  checkRecoveryNoticeAction,
+  expectRecoveryNoticeActionAbsent,
+  recoveryNoticeAction,
+} from "../helpers/recovery-notice";
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -727,14 +732,22 @@ export class SessionPage {
     return this.activeChat().getByTestId("session-recovery-error");
   }
 
-  /** Explicit action for continuing a conversation on a replacement branch. */
-  recoveryNewBranchButton(): Locator {
-    return this.activeChat().getByTestId("recovery-new-branch-button");
+  /**
+   * A recovery notice action, such as "Start fresh session" or the new-branch action. The
+   * notice keeps moved actions in its menu, which is opened first.
+   */
+  async recoveryAction(testId: string): Promise<Locator> {
+    return recoveryNoticeAction(this.page, this.page, testId);
   }
 
-  /** Read-only workspace restore action shown after a recovery failure. */
-  recoveryRestoreWorkspaceButton(): Locator {
-    return this.activeChat().getByTestId("recovery-restore-workspace-button");
+  /** Runs an assertion on a recovery notice action and closes the menu it opened. */
+  async checkRecoveryAction(testId: string, check: (action: Locator) => Promise<void>) {
+    await checkRecoveryNoticeAction(this.page, this.page, testId, check);
+  }
+
+  /** Asserts that a recovery notice offers the action neither inline nor in its menu. */
+  async expectRecoveryActionAbsent(testId: string) {
+    await expectRecoveryNoticeActionAbsent(this.page, this.page, testId);
   }
 
   /** Non-blocking notice shown after automatic read-only workspace restore. */
@@ -745,11 +758,6 @@ export class SessionPage {
   /** Persisted warning shown after the original branch is replaced. */
   branchRecreatedWarning(): Locator {
     return this.activeChat().getByTestId("branch-recreated-warning");
-  }
-
-  /** "Start fresh session" button shown after agent crash. */
-  recoveryFreshButton(): Locator {
-    return this.page.getByTestId("recovery-fresh-button").last();
   }
 
   /** Terminal-state banner shown when the active session has completed. */

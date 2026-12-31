@@ -7,6 +7,8 @@ owners:
 ---
 # Hide Disabled Agent Profiles from Left Panel Navigation Requirements
 
+> [Agent readiness overview](agent-readiness-overview.md) proposes replacing the presentation part of AC-AGENTS-HIDE-DISABLED-PROFILES-NAV-001.1. The current text applies until that requirement is active.
+
 ## Overview
 
 An agent profile can be disabled via the `/settings/agents` profile list

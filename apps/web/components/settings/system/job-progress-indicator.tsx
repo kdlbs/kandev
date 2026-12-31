@@ -5,12 +5,15 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
 import { Spinner } from "@kandev/ui/spinner";
 import { IconCheck, IconAlertTriangle } from "@tabler/icons-react";
-import { useSystemJob, useSystemJobs } from "@/hooks/domains/system/use-system-jobs";
+import { useSystemJobs, useTrackedSystemJob } from "@/hooks/domains/system/use-system-jobs";
 import type { SystemJob, SystemJobKind } from "@/lib/types/system";
 
 type JobProgressIndicatorProps = {
   kind: SystemJobKind;
-  /** When provided, only the matching job id is rendered (ignores all others). */
+  /**
+   * When provided, only the matching job id is rendered (ignores all others).
+   * The caller that owns the job polls it through `useSystemJob`.
+   */
   jobId?: string;
   /** Label shown when the job has succeeded. */
   successLabel?: string;
@@ -65,7 +68,7 @@ export function JobProgressIndicator({
   testId,
 }: JobProgressIndicatorProps) {
   const { t } = useTranslation();
-  const pinnedJob = useSystemJob(jobId);
+  const pinnedJob = useTrackedSystemJob(jobId);
   const jobs = useSystemJobs(kind);
   const job = jobId ? (pinnedJob ?? pickJob(jobs, jobId)) : pickJob(jobs);
   if (!job) return null;

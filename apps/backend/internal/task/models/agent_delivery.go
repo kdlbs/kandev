@@ -182,6 +182,7 @@ type AgentDeliveryEvent struct {
 	PayloadPrunedAt    *time.Time `json:"payload_pruned_at,omitempty"`
 	PayloadBytes       int64      `json:"payload_bytes"`
 	CanonicalMessageID string     `json:"-"`
+	EventTime          time.Time  `json:"-"`
 	Terminal           bool       `json:"terminal,omitempty"`
 	ReceivedAt         time.Time  `json:"received_at"`
 	ProjectedAt        *time.Time `json:"projected_at,omitempty"`

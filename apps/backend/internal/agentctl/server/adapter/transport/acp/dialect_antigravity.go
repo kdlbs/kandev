@@ -6,6 +6,29 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
+const antigravitySubagentToolName = "invoke_subagent"
+
+func parseAntigravitySubagentFrame(toolName string, _ map[string]any, _ string, rawInput any) (subagentFrame, bool) {
+	if toolName != antigravitySubagentToolName {
+		return subagentFrame{}, false
+	}
+	input, _ := rawInput.(map[string]any)
+	role, _ := input["Role"].(string)
+	typeName, _ := input["TypeName"].(string)
+	prompt, _ := input["Prompt"].(string)
+	return subagentFrame{
+		provider:     "antigravity",
+		name:         role,
+		description:  role,
+		prompt:       prompt,
+		subagentType: typeName,
+		result: SubagentTaskResult{
+			Status:  subagentAsyncLaunchedStatus,
+			IsAsync: true,
+		},
+	}, true
+}
+
 func parseAntigravityMCPToolCall(_ map[string]any, rawInput any) (mcpToolCallFrame, bool) {
 	input, _ := rawInput.(map[string]any)
 	server, _ := input["ServerName"].(string)

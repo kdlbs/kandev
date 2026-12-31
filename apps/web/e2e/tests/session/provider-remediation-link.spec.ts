@@ -3,6 +3,7 @@ import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { SessionPage } from "../../pages/session-page";
+import { openRecoveryTechnicalDetails } from "../../helpers/recovery-notice";
 
 const REMEDIATION_URL = "https://opencode.ai/workspace/wrk_01KQM7K5CYT715264YKKFB17ZY/go";
 const RECOVERY_MESSAGE =
@@ -75,8 +76,7 @@ test("renders the allowlisted OpenCode recovery link without leaking it into the
   await expect(link).toBeFocused();
 
   const technicalOutput = recovery.locator("details").locator("pre");
-  await recovery.getByRole("button", { name: "More actions" }).click();
-  await testPage.getByRole("menuitem", { name: "Technical details" }).click();
+  await openRecoveryTechnicalDetails(testPage, recovery);
   await expect(technicalOutput).toBeVisible();
   await expect(technicalOutput).toContainText("5-hour usage limit reached");
   await expect(technicalOutput).not.toContainText("https://opencode.ai");

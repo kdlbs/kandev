@@ -28,6 +28,7 @@ import { useTerminalSearch } from "./use-terminal-search";
 import { TerminalSearchBar } from "./terminal-search-bar";
 import { usePanelSearch } from "@/hooks/use-panel-search";
 import { useTerminalBusyTracking } from "./use-terminal-busy-tracking";
+import { useTerminalFontLoad } from "./use-terminal-font-load";
 import { useTerminalTheme } from "./use-terminal-theme";
 import { useTranslation } from "react-i18next";
 import { useClarificationEscapeGuard } from "@/hooks/use-clarification-escape-guard";
@@ -346,6 +347,7 @@ function usePassthroughConnection({
 
 type PassthroughEffectsOptions = {
   props: PassthroughTerminalProps;
+  terminalFontFamilyStack: string;
   refs: ReturnType<typeof useTerminalRefs>;
   terminalId: string | undefined;
   environmentId: string | null | undefined;
@@ -359,6 +361,7 @@ type PassthroughEffectsOptions = {
 
 function usePassthroughEffects({
   props,
+  terminalFontFamilyStack,
   refs,
   terminalId,
   environmentId,
@@ -381,7 +384,6 @@ function usePassthroughEffects({
   const { terminalRef, xtermRef, fitAddonRef, wsRef, attachAddonRef } = refs;
   const { isTerminalReady, isConnected, onTerminalReady, onConnected, onDisconnected } = connection;
   const linkHandler = useTerminalLinkHandler();
-  const terminalFontFamily = useAppStore((s) => s.userSettings.terminalFontFamily);
   const terminalFontSize = useAppStore((s) => s.userSettings.terminalFontSize);
   const sendResize = useSendResize(wsRef);
   const fitAndResize = useFitAndResize({
@@ -415,7 +417,7 @@ function usePassthroughEffects({
     fitAndResize,
     onReady: onTerminalReady,
     linkHandler,
-    fontFamily: buildTerminalFontFamily(terminalFontFamily),
+    fontFamily: terminalFontFamilyStack,
     fontSize: terminalFontSize ?? undefined,
     disableWebgl,
     resolvedTheme,
@@ -424,6 +426,7 @@ function usePassthroughEffects({
     keyboardShortcutsRef,
     onFindInPanelRef,
   });
+  useTerminalFontLoad(xtermRef, fitAndResize);
   useTerminalTheme({
     terminalRef: xtermRef,
     containerRef: terminalRef,
@@ -460,6 +463,9 @@ export function PassthroughTerminal(props: PassthroughTerminalProps) {
   const { mode, autoFocus, onXtermReady } = props;
   const { isFinePointer } = useResponsiveBreakpoint();
   const { resolvedTheme } = useTheme();
+  const terminalFontFamily = useAppStore((state) => state.userSettings.terminalFontFamily);
+  const terminalFontFamilyStack = buildTerminalFontFamily(terminalFontFamily);
+  const usesDeliveredTerminalFont = terminalFontFamilyStack.includes('"NerdFontTerminalGlyphs"');
   const terminalId = mode === "shell" ? props.terminalId : undefined;
   const environmentId = mode === "shell" ? props.environmentId : undefined;
   const refs = useTerminalRefs();
@@ -505,6 +511,7 @@ export function PassthroughTerminal(props: PassthroughTerminalProps) {
   };
   const { containerRef, search } = usePassthroughEffects({
     props: effectiveProps,
+    terminalFontFamilyStack,
     refs,
     terminalId,
     environmentId,
@@ -522,6 +529,7 @@ export function PassthroughTerminal(props: PassthroughTerminalProps) {
       tabIndex={-1}
       data-testid={mode === "agent" ? "passthrough-terminal" : undefined}
       data-panel-kind="terminal"
+      data-terminal-font-delivery={String(usesDeliveredTerminalFont)}
       className="relative h-full w-full overflow-hidden bg-background outline-none"
       style={{ minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT }}
     >
@@ -577,6 +585,7 @@ function TerminalPaneOverlay({
           restoration={workspaceRestoration.attempt}
           onRetry={() => void workspaceRestoration.restore()}
           retryDisabled={workspaceRestoration.status === "pending"}
+          contentKind="terminal"
         />
       </div>
     );

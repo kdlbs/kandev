@@ -27,6 +27,7 @@ import (
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/secrets"
+	systemtaskmemory "github.com/kandev/kandev/internal/system/taskmemory"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -55,6 +56,7 @@ func provideLifecycleManager(
 	startupRecoveryGuard *lifecycle.RecoveryGuard,
 	managedSSH lifecycle.ManagedSSHConnections,
 	authSvc *auth.Service,
+	taskMemory *systemtaskmemory.Service,
 ) (*lifecycle.Manager, error) {
 	log.Info("Initializing Agent Manager...")
 	secretStores := newLifecycleSecretStores(rawSecretStore)
@@ -77,6 +79,9 @@ func provideLifecycleManager(
 
 	// Create InteractiveRunner for passthrough mode (no WorkspaceTracker, uses callbacks)
 	interactiveRunner := process.NewInteractiveRunner(nil, log, 2*1024*1024) // 2MB buffer
+	if taskMemory != nil {
+		interactiveRunner.SetProcessStartHook(taskMemory.AttachProcess)
+	}
 	standaloneExec.SetInteractiveRunner(interactiveRunner)
 
 	executorRegistry.Register(standaloneExec)
@@ -200,8 +205,15 @@ func provideLifecycleManager(
 	registerKubernetesPreparer(preparerRegistry, log)
 	lifecycleMgr.SetPreparerRegistry(preparerRegistry)
 	lifecycleMgr.SetSecretStore(secretStores.runtime)
-	if err := lifecycleMgr.SetAgentctlStartupConfig(cfg.ManagedAgentctlStartupConfig()); err != nil {
+	startupConfig := cfg.ManagedAgentctlStartupConfig()
+	if taskMemory != nil {
+		startupConfig.TaskMemory = taskMemory.StartupLocalConfig()
+	}
+	if err := lifecycleMgr.SetAgentctlStartupConfig(startupConfig); err != nil {
 		return nil, fmt.Errorf("configure managed agentctl startup: %w", err)
+	}
+	if taskMemory != nil {
+		lifecycleMgr.SetTaskMemoryRemote(taskMemory.StartupRemoteEnabled())
 	}
 	// Record the standalone agentctl control-server PID (populated by
 	// provideAgentctlLauncher, which runs before this) so local/standalone

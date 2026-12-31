@@ -84,7 +84,7 @@ func (fakePostgresStatsConn) QueryContext(
 	case "SELECT COALESCE(SUM(LENGTH(content)), 0) FROM task_session_messages",
 		"SELECT COALESCE(SUM(LENGTH(metadata)), 0) FROM task_session_messages",
 		"SELECT COALESCE(SUM(LENGTH(compressed_content)), 0) FROM task_message_payloads",
-		"SELECT COALESCE(SUM(LENGTH(files) + LENGTH(metadata)), 0) FROM task_session_git_snapshots":
+		"SELECT COALESCE(SUM(LENGTH(files) + COALESCE(LENGTH(files_packed), 0) + LENGTH(metadata)), 0) FROM task_session_git_snapshots":
 		return newFakeRows([]string{"sum"}, []driver.Value{int64(0)}), nil
 	default:
 		if strings.HasPrefix(normalized, "PRAGMA ") {
@@ -298,10 +298,10 @@ func TestStatsReportsLogicalStorageAndDatabaseGauges(t *testing.T) {
 	for _, statement := range []string{
 		`CREATE TABLE task_session_messages (id TEXT PRIMARY KEY, content TEXT, metadata TEXT)`,
 		`CREATE TABLE task_message_payloads (digest TEXT PRIMARY KEY, compressed_content BLOB)`,
-		`CREATE TABLE task_session_git_snapshots (id TEXT PRIMARY KEY, files TEXT, metadata TEXT)`,
+		`CREATE TABLE task_session_git_snapshots (id TEXT PRIMARY KEY, files TEXT, metadata TEXT, files_packed BLOB)`,
 		`INSERT INTO task_session_messages VALUES ('m-1', 'hello', '{"a":1}')`,
 		`INSERT INTO task_message_payloads VALUES ('p-1', x'01020304')`,
-		`INSERT INTO task_session_git_snapshots VALUES ('g-1', '{"f":1}', '{"m":2}')`,
+		`INSERT INTO task_session_git_snapshots VALUES ('g-1', '{"f":1}', '{"m":2}', x'0102')`,
 	} {
 		if _, err := svc.pool.Writer().Exec(statement); err != nil {
 			t.Fatalf("seed storage metrics with %q: %v", statement, err)
@@ -322,7 +322,7 @@ func TestStatsReportsLogicalStorageAndDatabaseGauges(t *testing.T) {
 		"message_content_bytes":  5,
 		"message_metadata_bytes": 7,
 		"message_payload_bytes":  4,
-		"git_snapshot_bytes":     14,
+		"git_snapshot_bytes":     16,
 	} {
 		if got := payload[field]; got != want {
 			t.Errorf("%s = %v, want %.0f", field, got, want)

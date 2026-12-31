@@ -605,7 +605,8 @@ To run a one-time cleanup:
    choice differs from the defaults.
 3. Select **Check what to remove**. The check only reads data, can be cancelled
    and ends with the amount that can be removed. If you change a choice, run the
-   check again.
+   check again. **Options changed.** appears after you edit a choice in the
+   current visit.
 4. Select **Clean up...**. The review lists the size per type and what is always
    kept: conversation text, attachments, task and session identities, summaries,
    costs, models and token usage. **Back up first** is selected by default; to
@@ -622,6 +623,9 @@ To run a one-time cleanup:
    with the measured database and disk-use changes. A new backup can increase net
    disk use even when cleanup shrinks the database. **Retry shrink** never
    repeats removal. If backup preparation fails, nothing is removed.
+7. Select **X** on a finished result to hide it in this browser. The next run
+   shows its own result. A running cleanup and a result that offers
+   **Retry shrink** cannot be dismissed.
 
 A backup made for cleanup stores the Git history behind old diffs as one pack per
 repository, next to the database copy. If the history for some old diffs is
@@ -638,21 +642,51 @@ Bounded scans report partial coverage separately from zero, and skipped reasons 
 aggregated without exposing content. Existing backups keep their size.
 
 Tool cleanup keeps tool messages, titles, commands, status, timestamps and useful
-summaries while removing supported result bodies and generic tool inputs. Historical
-diff expiry retains turn/file summaries and applies ownership checks to checkpoint
-refs and archive objects. Shared user repositories keep their branches and normal Git
-maintenance. After expiry, the turn card keeps its summary and shows that the
-historical diff is no longer available.
+summaries while removing supported result bodies and generic tool inputs. It also
+removes structured results of recognized read-only GitHub tools under the selected
+scope and age. GitHub write tools, Kandev tools, unrecognized tools and results that
+carry usage or cost evidence stay intact. Historical diff expiry retains turn/file
+summaries and applies ownership checks to checkpoint refs and archive objects. Shared
+user repositories keep their branches and normal Git maintenance. After expiry, the
+turn card keeps its summary and shows that the historical diff is no longer available.
+Approvals made before GitHub result removal existed keep their original removal rules
+until you save the schedule again; an estimate made before that change is stale and
+must be checked again.
 
 Automatic cleanup is off by default and is authorized separately from a one-time
-run. After upgrade, existing history-compaction and history-retention approvals keep
-their original scope, cadence and next due time as preserved rules until an
-administrator explicitly reviews and replaces them. The schedule editor shows those
-rules, requires a fresh backup choice and saves with a revision check. Enabled
-schedules run every 24 hours while the backend is running, never schedule shrink,
-and do not inherit a one-time backup waiver. The previous cleanup settings remain
-readable for compatibility and reject changes with `cleanup_policy_adopted` pointing
-to the new page. Old bookmark routes redirect to the owning Database or Backups tab.
+run. The **Automatic cleanup** heading shows an **On** or **Off** badge. After
+upgrade, existing history-compaction and history-retention approvals keep their
+original scope, cadence and next due time as preserved rules until an administrator
+explicitly reviews and replaces them. Each active preserved rule shows its name,
+removed categories with ages and next check. Paused preserved rules are summarized
+in one line with their count and a **Review** action; when no preserved rule is
+active, only that count line and **Review** appear. **Review** opens the schedule
+editor, which shows the replacement warning, requires a fresh backup choice and
+saves with a revision check. Enabled schedules run every 24 hours while the backend
+is running, never schedule shrink, and do not inherit a one-time backup waiver. The
+previous cleanup settings remain readable for compatibility and reject changes with
+`cleanup_policy_adopted` pointing to the new page. Old bookmark routes redirect to
+the owning Database or Backups tab.
+
+### Automatic compression of older detail
+
+On SQLite, Kandev compresses command output above 4 KiB and saved archive diffs
+in the background. It does this once a finished or archived task has been quiet
+for seven days. Nothing is removed: command output, diffs, costs and usage still
+open as before. There is no setting, and PostgreSQL databases are not changed.
+
+Compression pauses while a cleanup, backup or shrink runs. The first pass after an
+upgrade works through existing history in small batches. The freed space becomes
+reusable inside the database. To make the file smaller, run **Vacuum** after the
+first pass, when the reusable space shown on the Database page stops growing.
+
+The first start after the upgrade also replaces several message indexes with
+smaller ones. On a database of about 20 GB this can add a minute or more to that
+start.
+
+If you return to an earlier version, command output still opens. Compressed
+archive diffs show file names and line counts without the changed lines until you
+upgrade again.
 
 ## Backend delivery retention
 
@@ -1168,17 +1202,25 @@ After restart, verify `/ready`, **System > About**, **System > Status**, the dat
 
 ## Resource metrics
 
-Configure sampling at **Settings > Preferences > Appearance > Resource Metrics**. Defaults are CPU, memory, and disk percentage every five seconds, backend disk path `/`, and execution-environment collection off. Valid intervals are 1–300 seconds; at least one of CPU, memory, disk, CPU temperature, or 1-minute system load remains selected. System load is the average number of tasks running or waiting for CPU during the last minute; compare it with the host's CPU core count. Enable **Simplified metrics** to show only each metric icon and value in the status bar, fallback top bar, or phone Status drawer, without the Host marker or percentage progress bars.
+Configure sampling and display at **Settings > Preferences > Appearance > Resource Metrics**. Sampling defaults to CPU, memory and disk percentage every five seconds, backend disk path `/`, and remote environment measurement off. Valid intervals are 1 to 300 seconds; at least one of CPU, memory, disk, CPU temperature, or system load remains selected. System load is the average number of tasks running or waiting for CPU during the last minute; compare it with the host's CPU core count.
 
-On phones, detailed readings appear together in a **System metrics** card, with labelled CPU, memory, and disk readings on one row. Additional enabled metrics continue below. Open **Status** when the status bar is enabled, or **Menu** when **Show status bar** is off but resource metrics are enabled.
+**How meters look** offers Minimal, Standard, Numbers and Custom presets, each with a live sample. Minimal shows rings only and reveals numbers on hover; Standard shows letters, rings and percentages; Numbers shows icons and percentages without rings. The selected preset is derived from saved values, and any other combination is Custom. Choosing Custom without changing values keeps its controls open. Custom can show a ring, a percentage or both (at least one stays on), name each meter with letters, icons or nothing, and set up to six characters for CPU, memory and disk when using letters; an empty label shows only the ring. Standard keeps saved custom letters. Turning percentages off hides them beside rings in session meters, the top bar, status bar and phone Status drawer, while readings without a ring (no capacity, temperature, system load) keep their numbers; hovering reveals the metric name and value without opening details, and screen readers keep the value.
 
-Enable **Show resource metrics in status bar** to follow the selected task. Local tasks show host readings. A cloud icon marks readings for the selected remote session. Turn on **Collect execution environment metrics** to collect remote samples across the instance. If collection is off, the session disconnects, or a sample expires, dashes replace the remote readings. A zero is a valid measurement.
+**Behaviour** sets **Show session meters** to Always, When busy or Never, turns **Open details on hover** on for session details and machine readings (off, both open on click or keyboard; on, hover shows details and clicking machine readings opens Task Manager) and toggles **Show this computer's usage**. **Advanced** is expanded by default and collapsible: **Measure all running sessions** is a personal setting, while **What to measure**, **Measure every**, **Disk path** and **Measure remote environments** apply to everyone on this Kandev instance. Save changes to apply.
 
-Open the task cloud to see connection details, CPU, memory and disk usage, and the machine specifications the executor reports. On Linux, visible logical CPUs and a lower CPU quota can both appear. The quota limits how much processor time the session can use. Execution disk usage covers the filesystem mounted at `/`.
+**Show session meters** controls the composer meters for the session you are viewing: **When busy** shows them for qualifying CPU, memory or disk activity, **Always** reserves the live control while waiting, and **Never** removes their space and stops focused demand sampling for that viewer without changing background collection. Labels precede rings, and percentages appear beside rings on desktop but not on phones. When busy, a session appears for at least 0.1 CPU core, 1 MiB/s of combined disk activity, or 5% of effective memory (1 GiB when capacity is unknown). Sustained memory pressure lowers the memory threshold to the smaller of that value and 256 MiB. Idle agent processes, configured MCP servers and their descendants do not reveal the meters from memory alone, though their usage is included in displayed totals. Quiet work hides after ten continuous seconds below half of every applicable threshold without removing background job controls. An unavailable counter is shown as unavailable or waiting, never as zero. Background jobs offer **Resources** when the meters are hidden.
 
-Collection runs while a connected client subscribes to metrics. Missing platform APIs, insufficient permissions or an invalid disk path can make individual readings unavailable.
+**Show this computer's usage** follows the selected task on the top bar and status bar. Local tasks show host readings; a cloud icon marks readings for the selected remote session. Turn on **Measure remote environments** under **Advanced** to collect machine readings from all remote environments for the status bar, task environment panel, plugins and other existing consumers. That instance-wide switch is separate from session meters and Task Manager: turning it off clears remote status readings to dashes, while authorized focused remote session meters still work and the explicit Task Manager opens with scoped data even when both **Measure remote environments** and **Show session meters** are Never. Closing the Task Manager releases that temporary demand, and neither setting changes. If collection is off, the session disconnects or a sample expires, dashes replace remote readings. A zero is a valid measurement. On desktop, hover shows freshness, recent CPU and memory trends, and storage and capacity details when available only while **Open details on hover** is on. With it on, clicking or activating the readings opens the Task Manager Tasks view and closes the details popover; touch still toggles the popover, and closing the Task Manager returns focus to the readings without reopening the popover. With it off, hovering does not open the popover; click or keyboard opens it. On phones, readings appear in the **System metrics** card in the Status drawer when the status bar is enabled, or from the menu when **Show status bar** is off but resource metrics are enabled. Phone Status also offers **Task Manager**.
 
-These metrics are lightweight UI observability. Set alerts, retention, CPU/memory limits, and disk quotas in the host, container platform, or external monitoring stack.
+While you work in a session, its CPU and memory use appear beside the composer. Open the details to see totals, read and write rates, trends, and the busiest known commands. Safe executable names appear in summaries; full command lines with likely passwords and tokens masked are read only while details are open. **Processes** opens the native Task Manager for that session.
+
+The native **Task Manager** opens from status or machine readings, the phone Status drawer, session details, background jobs, or the configurable **Task Manager** shortcut (Mod+Shift+Escape: Command+Shift+Escape on macOS, Ctrl+Shift+Escape elsewhere). It has **Tasks**, **Processes** and **Performance** tabs, with search collapsed behind a search button and no global environment selector. **Tasks** lists accessible running sessions with task, executor, CPU, RAM and disk columns, sortable headers, expandable rows, **Open task**, and a **Hide idle** toggle; its footer and controls stay unchanged. **Processes** and **Performance** put a searchable session picker at the right of the tab row, showing the task title, executor and session name, plus CPU cores and RAM when known. The picker has no empty option, works with the keyboard, closes on Escape without closing the dialog, and on phones spans a full-width line under the tabs with 44-pixel targets. Switching tabs, hiding the tab or closing releases temporary fast sampling. **Processes** follows the chosen session with its process tree, program name first with dimmed arguments and the full command in the title, PID, CPU, RAM, elapsed time and an **Output** link only for the current authorized run with readable output; the Output column is hidden when no row has output, and a stale or ambiguous selection does not open another run. Its footer shows the selected session's process count, CPU of capacity, RAM of limit and **Open task**. **Performance** places one 1, 5 or 15 minute segmented range control left of the picker and removes the repeated task title header. It shows full-width stacked CPU, RAM and Disk cards with **of N cores** and **of N GB** limits when known, gridlines, and **N min ago** and **now** axis labels; read and write rates both sit inside the Disk card. The three cards fit the dialog at 1440x900 without scrolling. Waiting states appear until counters have a baseline; unavailable sources are explained, and when instance-wide remote status collection is off the panel links to Appearance. Task Manager never changes saved settings.
+
+Collection runs while Kandev is running, whether or not a browser is connected. The host and running sessions allowed by the collection preference are sampled at the configured frequency, and faster (2 seconds) only for what a user is hovering, focusing or inspecting. **Measure all running sessions** is on by default per user: on, all running sessions that user can access are collected in the background; off, a session is collected for that user only while its task is focused or a view inspects it, and only if **Show session meters** is not Never. The background set is the union over users with access, so another user with the setting on can keep a session collected. Host collection is not affected. Changes apply without restart.
+
+History covers the last 15 minutes in backend memory for the host and up to 100 least recently used session sources, under 400 KiB of numeric sample data; nothing is written to the database or disk. A reload, reconnect or newly opened browser seeds the retained trend and keeps gaps where nothing was sampled. A backend restart starts history empty, and deleting a session discards its history. Only numeric readings are retained, never commands, paths or process names. Only authorized viewers receive session readings or history; switching sessions, losing access, disconnecting or an ambiguous execution identity clears affected readings immediately and never substitutes host data. Concurrent viewers share sampling; closing one view leaves other viewers' updates running and returns sampling to the background rate without starting or stopping any workload.
+
+Machine and session trends, values and details are lightweight UI observability. Missing platform APIs, insufficient permissions or an invalid disk path can make individual readings unavailable. Set alerts, retention, CPU/memory limits and disk quotas in the host, container platform or external monitoring stack.
 
 ![Settings > Preferences > Appearance showing status-bar and resource-metrics controls.](../screenshots/settings-appearance.png)
 
@@ -1186,7 +1228,7 @@ These metrics are lightweight UI observability. Set alerts, retention, CPU/memor
 
 The status surface is off by default for each user. Open **Settings > Preferences > Appearance > Status Bar**, enable **Show status bar**, and use the page's shared **Save changes** action. The portable preference applies immediately without restarting Kandev. It shows a 24 px bottom bar on desktop and fine-pointer tablets; phones use native Status controls and an inset Status drawer.
 
-Turning it off removes ordinary status chrome. Resource metrics remain controlled separately by **Show resource metrics in status bar** and move to the existing top-bar fallback when enabled. A saved language-server **Status location** also falls back to the editor toolbar when the status surface is unavailable. Active WebSocket connectivity warnings remain reachable through the warning-only fallbacks described below.
+Turning it off removes ordinary status chrome. Resource metrics remain controlled separately by **Show this computer's usage** and move to the existing top-bar fallback when enabled. A saved language-server **Status location** also falls back to the editor toolbar when the status surface is unavailable. Active WebSocket connectivity warnings remain reachable through the warning-only fallbacks described below.
 
 ## WebSocket connectivity warnings
 
@@ -1196,11 +1238,11 @@ When Kandev restarts under an open browser tab, a page you have not used since i
 
 ## Feature toggles
 
-**Settings > System > Feature Toggles** currently exposes:
+**Settings > System > Installation controls** exposes stable installation policy once each: **Authentication & users** (off by default, confirmation required before enabling or disabling), **SSH Connection Manager** (on by default; disabling blocks remote SSH launch and recovery while local conversion remains available) and **Canvases** (on by default; its off switch is permanent, though canvas applications stay experimental). These controls retain environment locks, saved overrides, running/requested values and restart guidance.
+
+**Settings > System > Feature Toggles** currently exposes experimental product controls, **Debug mode**, and the **Coordinator level**. Dynamic agent routing and Inbox are on by default and can be disabled with restart; a saved false or environment false for routing survives upgrade. The retired Integrated Control, provider keyword context and both Claude concurrent-input experiments no longer appear; remove their environment variables from deployments, and stale saved overrides remain inert. Failed saves keep the draft for retry.
 
 - **Office mode**: experimental, medium risk, and off in the production profile by default.
-- **App status bar**: stable, low risk, and off in the production profile by default. Enabling it adds the desktop/tablet bar and phone Status entry after restart; disabling it again does not stop connections, metrics collection requested by other clients, or plugins. Urgent WebSocket connectivity warnings still remain visible while the feature is off.
-- **Claude background prompt handoff**: experimental, high risk, and off in every profile by default. Enabling it lets Claude Code accept another prompt after its foreground yields while recognized async subagent, `run_in_background` shell, or Monitor work remains active. ACP lifecycle gaps can misclassify activity or overlap prompts; use it only for controlled testing.
 - **Unread divider and unread dot**: two per-user settings at **Settings > Preferences > Task Behavior > Conversation**. Both default off and take effect immediately. **Show New divider in transcripts** controls the Slack-style **New** divider; **Show unread dot on tasks** controls the dot on task rows, and, while it is on, **Unread dot hide delay** (default 2 seconds, 0 to 60) sets how long an opened task keeps its dot without delaying read recording. Read-cursor updates run while either is on and that user's transcript view is visible. The backend always projects the unread sessions in the task status summary; the setting only hides the dot. A newly unread session's summary write is held for 1.5 seconds so a prompt read of the displayed session coalesces with it; other summary changes write immediately. A task list load repairs dots that a missed event left stale. In dev mode, the `task_status_summary_unread_flips_total` and `task_status_summary_unread_load_failures_total` counters under `/debug/vars` measure dot changes and failed unread reads.
 - **Debug mode**: high risk; enables diagnostic endpoints and agent-message logging that can contain sensitive content.
 
@@ -1212,7 +1254,7 @@ are retained and resolved by selection. Two Kandev processes must not write
 the same SQLite file. Its runtime toggle and environment variable are retired,
 so old false values do not disable participant sessions.
 
-Each feature toggle requires restart. A value supplied explicitly by its environment variable locks the UI control; the debug toggle is also locked by explicit legacy/debug-message environment variables. Otherwise the UI stores an override in the database. The page can request restart only when the native local supervisor is available. A normal Unix `kandev` terminal launch is supervised; Desktop, a service, a container, a directly started backend, a deploy preview, or Windows requires a manual application restart.
+Each toggle or installation control requires restart. A value supplied explicitly by its environment variable locks the UI control and reset; the debug toggle is also locked by explicit legacy/debug-message environment variables. Otherwise the UI stores an override in the database. The page can request restart only when the native local supervisor is available. A normal Unix `kandev` terminal launch is supervised; Desktop, a service, a container, a directly started backend, a deploy preview, or Windows requires a manual application restart.
 
 Status-bar layout is a separate per-user preference. Hold Cmd on macOS or Ctrl
 elsewhere while mouse-dragging an item to move it across the desktop/tablet bar.

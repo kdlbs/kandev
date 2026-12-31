@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Errors in a task are now easier to act on: a slim notice says what happened and offers the next step, side panels no longer repeat the failure, and a failed turn is a single quiet line."}

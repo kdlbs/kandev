@@ -141,6 +141,9 @@ func TestKandevBranchCheckoutPostlude_LandsOnFeatureBranch(t *testing.T) {
 			if err != nil {
 				t.Fatalf("bash -e postlude failed: %v\n%s", err, out)
 			}
+			if strings.Contains(string(out), incompleteHistoryWarning) {
+				t.Fatalf("complete checkout reported incomplete history: %s", out)
+			}
 
 			gotBranch := strings.TrimSpace(string(runIn(t, workspace, "git", "branch", "--show-current")))
 			if gotBranch != tc.want {
@@ -327,8 +330,12 @@ func TestKandevBranchCheckoutPostlude_UnshallowsSingleBranchClone(t *testing.T) 
 		"{{repository.branch}}", baseBranch,
 	).Replace(KandevBranchCheckoutPostlude())
 
-	if out, err := exec.Command("bash", "-e", "-c", script).CombinedOutput(); err != nil {
+	out, err := exec.Command("bash", "-e", "-c", script).CombinedOutput()
+	if err != nil {
 		t.Fatalf("bash -e postlude failed: %v\n%s", err, out)
+	}
+	if strings.Contains(string(out), incompleteHistoryWarning) {
+		t.Fatalf("successful history expansion reported a warning: %s", out)
 	}
 	if got := strings.TrimSpace(string(runIn(t, workspace, "git", "branch", "--show-current"))); got != featureBranch {
 		t.Fatalf("after postlude branch = %q, want %q", got, featureBranch)

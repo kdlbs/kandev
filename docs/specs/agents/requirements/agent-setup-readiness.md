@@ -8,6 +8,8 @@ owners:
 
 # Agent setup readiness requirements
 
+> [Agent readiness overview](agent-readiness-overview.md) proposes replacing the presentation part of AC-AGENTS-SETUP-READINESS-001.1. The current text applies until that requirement is active.
+
 ## Overview
 
 Users can install an agent and finish signing in from the place where they

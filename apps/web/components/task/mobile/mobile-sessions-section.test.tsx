@@ -330,6 +330,30 @@ describe("MobileSessionsPicker parked-on-background-work (AC-51/52)", () => {
 });
 
 describe("MobileSessionsPicker pending lifecycle", () => {
+  it("shows a spinner for a running session and Ready for a settled turn", () => {
+    mocks.activeSessionId = SESSION_A;
+    mocks.sessions = [
+      session(SESSION_A, "profile-a", START_TIME, { state: "RUNNING" }),
+      session("session-ready", "profile-b", SECOND_TIME, { state: "WAITING_FOR_INPUT" }),
+    ];
+    mocks.messagesBySession = {};
+    render(
+      <>
+        <MobileSessionHeaderSummary taskId={TASK_ID} sessionId={SESSION_A} />
+        <MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_A} fullWidth />
+      </>,
+    );
+
+    const header = screen.getByTestId("mobile-session-state-session-a");
+    expect(header.querySelector(".animate-spin")).not.toBeNull();
+    fireEvent.click(screen.getByTestId(PILL_TESTID));
+    const picker = within(screen.getByRole("dialog", { name: "Sessions" }));
+    const running = picker.getByTestId(SESSION_A_STATE_TESTID);
+    const ready = picker.getByTestId("mobile-session-state-session-ready");
+    expect(running.querySelector(".animate-spin")).not.toBeNull();
+    expect(ready.textContent).toBe("Ready");
+  });
+
   it("does not let stale pending input mask starting or terminal labels", () => {
     mocks.activeSessionId = SESSION_A;
     mocks.sessions = [

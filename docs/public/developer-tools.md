@@ -536,11 +536,11 @@ Do not confuse a user terminal with a CLI-passthrough agent tab: both use PTYs, 
 Open **Settings > Preferences > Terminal & Editors** (`/settings/preferences/terminal-editors`) to configure:
 
 - preferred shell, which defaults to the system shell; the built-in choices are zsh, bash, and sh on macOS/Linux, and PowerShell (`pwsh`), Windows PowerShell, and cmd on Windows, plus a custom executable;
-- terminal font, with a default Menlo/Monaco-style stack;
+- terminal font, with a default Menlo/Monaco-style stack. Kandev delivers Fira Code and JetBrains Mono with the common Nerd Font icons, so these choices look the same on a phone or another computer. The browser downloads them only when the device does not have the chosen font;
 - font size, default 13 px and allowed range 8–24 px;
 - URL handling, which defaults to a new browser tab and can instead use Kandev's built-in browser panel.
 
-Shell changes apply whenever a new or restarted terminal is created, including inside an existing task. Only an already-live PTY keeps its current shell. A custom shell must exist in the task environment. Fonts render only when available to the browser. Commands can behave differently from your login shell because the executor may use another user, `PATH`, credentials, working directory, or startup files.
+Shell changes apply whenever a new or restarted terminal is created, including inside an existing task. Only an already-live PTY keeps its current shell. A custom shell must exist in the task environment. Terminal fonts other than Fira Code and JetBrains Mono render only on devices where they are installed. Commands can behave differently from your login shell because the executor may use another user, `PATH`, credentials, working directory, or startup files.
 
 If no terminal can be created, wait for the task environment to become ready and confirm its executor is reachable. If a reopened terminal is dead, create a new one; the original PTY or remote connection may have exited.
 

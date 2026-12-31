@@ -48,8 +48,9 @@ func TestDurablePromptTurnBindingPersistsBeforeProviderDispatch(t *testing.T) {
 		require.Equal(t, execution.ID, binding["execution_id"])
 		require.True(t, IsSessionScopedMetadataKey("delivery_prompt_turn_binding"))
 	}
-	_, err := sm.sendPrompt(context.Background(), execution, "initial instruction", false, nil, true,
-		sendPromptCallbacks{deliverySubmissionID: initialPromptDeliverySubmissionID(execution)}, false)
+	_, err := sm.sendPrompt(
+		context.Background(), execution, "initial instruction", false, nil, true, sendPromptCallbacks{deliverySubmissionID: initialPromptDeliverySubmissionID(execution)},
+	)
 	require.NoError(t, err)
 }
 
@@ -66,8 +67,9 @@ func TestDurablePromptTurnBindingWriteFailurePreventsProviderDispatch(t *testing
 	reached := false
 	sm.beforePromptDispatchHook = func() { reached = true }
 	id := initialPromptDeliverySubmissionID(execution)
-	_, err := sm.sendPrompt(context.Background(), execution, "initial instruction", false, nil, true,
-		sendPromptCallbacks{deliverySubmissionID: id}, false)
+	_, err := sm.sendPrompt(
+		context.Background(), execution, "initial instruction", false, nil, true, sendPromptCallbacks{deliverySubmissionID: id},
+	)
 	require.ErrorIs(t, err, writeErr)
 	require.False(t, reached, "a failed durable owner write must prevent provider dispatch")
 	stored, err := repository.GetAgentDeliverySubmission(context.Background(), id)
@@ -85,8 +87,9 @@ func TestDurablePromptWithoutTurnClearsThePersistedPredecessorBinding(t *testing
 		return nil
 	}
 	sm.beforePromptDispatchHook = func() { require.True(t, persisted) }
-	_, err := sm.sendPrompt(context.Background(), execution, "initial instruction", false, nil, true,
-		sendPromptCallbacks{deliverySubmissionID: initialPromptDeliverySubmissionID(execution)}, false)
+	_, err := sm.sendPrompt(
+		context.Background(), execution, "initial instruction", false, nil, true, sendPromptCallbacks{deliverySubmissionID: initialPromptDeliverySubmissionID(execution)},
+	)
 	require.NoError(t, err)
 }
 

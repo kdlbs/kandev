@@ -26,6 +26,7 @@ import type {
   StartupPage,
   QuickChatLastUsedApi,
 } from "@/lib/types/http-user-settings";
+import type { SessionDetailsTrigger } from "@/lib/types/system";
 
 export type UserSettingsData = Omit<Partial<UserSettings>, "workspace_id"> & {
   workspace_id?: string;
@@ -70,6 +71,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     unreadDivider: false,
     unreadTaskDot: false,
     unreadTaskDotHideDelaySeconds: 2,
+    showMediumPriorityIcon: false,
     agentGeneratedTaskTitles: true,
     promptSuggestions: false,
     autoFocusNewTasks: true,
@@ -122,7 +124,7 @@ export function createDefaultUserSettings(): UserSettingsState {
     changesPanelLayout: "tree",
     lastSeenDisplay: "absolute",
     messageTimeDisplay: "relative",
-    systemMetricsDisplay: { showInTopbar: false, simplified: false },
+    systemMetricsDisplay: defaultSystemMetricsDisplay(),
     appStatusBarEnabled: false,
     sidebarFastActionsEnabled: false,
     sidebarNewTaskStyle: "simple",
@@ -187,11 +189,52 @@ export function parseLspStatusLocation(value: string | undefined): LspStatusLoca
   return value === "status_bar" ? "status_bar" : "toolbar";
 }
 
-/** Parses the system metrics display fields with defaults. */
-export function parseSystemMetricsDisplay(value: UserSettingsData["system_metrics_display"]) {
+function defaultSystemMetricsDisplay(): UserSettingsState["systemMetricsDisplay"] {
   return {
-    showInTopbar: value?.show_in_topbar ?? false,
-    simplified: value?.simplified ?? false,
+    showInTopbar: false,
+    simplified: false,
+    sessionVisibility: "active",
+    indicator: "labels",
+    rings: true,
+    values: true,
+    sessionDetailsTrigger: "click",
+    collectAllSessions: true,
+  };
+}
+
+function resolvedIndicator(
+  value: UserSettingsData["system_metrics_display"],
+  simplified: boolean,
+): NonNullable<UserSettingsState["systemMetricsDisplay"]["indicator"]> {
+  if (value?.indicator) return value.indicator;
+  return simplified ? "icons" : "labels";
+}
+
+function flag(value: boolean | undefined, fallback: boolean): boolean {
+  return value ?? fallback;
+}
+
+function parseSessionDetailsTrigger(
+  value: SessionDetailsTrigger | undefined,
+): SessionDetailsTrigger {
+  return value === "hover" ? "hover" : "click";
+}
+
+/** Parses the system metrics display fields with defaults. */
+export function parseSystemMetricsDisplay(
+  value: UserSettingsData["system_metrics_display"],
+): UserSettingsState["systemMetricsDisplay"] {
+  const simplified = flag(value?.simplified, false);
+  return {
+    showInTopbar: flag(value?.show_in_topbar, false),
+    simplified,
+    sessionVisibility: value?.session_visibility ?? "active",
+    labels: value?.labels ?? undefined,
+    indicator: resolvedIndicator(value, simplified),
+    rings: flag(value?.rings, !simplified),
+    values: flag(value?.values, true),
+    sessionDetailsTrigger: parseSessionDetailsTrigger(value?.session_details_trigger),
+    collectAllSessions: flag(value?.collect_all_sessions, true),
   };
 }
 
@@ -350,6 +393,7 @@ function buildBehaviorFields(s: UserSettingsData, current: UserSettingsState) {
       s.prevent_auto_start_agent_on_open ?? current.preventAutoStartAgentOnOpen,
     unreadDivider: s.unread_divider ?? current.unreadDivider,
     unreadTaskDot: s.unread_task_dot ?? current.unreadTaskDot,
+    showMediumPriorityIcon: s.show_medium_priority_icon ?? current.showMediumPriorityIcon,
     unreadTaskDotHideDelaySeconds:
       s.unread_task_dot_hide_delay_seconds ?? current.unreadTaskDotHideDelaySeconds,
     agentGeneratedTaskTitles: s.agent_generated_task_titles ?? current.agentGeneratedTaskTitles,

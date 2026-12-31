@@ -583,6 +583,7 @@ function ChangesPanelContent({
         restoration={workspaceRestoration.attempt}
         onRetry={() => void workspaceRestoration.restore()}
         retryDisabled={workspaceRestoration.status === "pending"}
+        contentKind="changes"
       />
     );
   }
@@ -609,6 +610,7 @@ function ChangesPanelContent({
           onRetry={() => void workspaceRestoration.restore()}
           retryDisabled={workspaceRestoration.status === "pending"}
           compact
+          contentKind="changes"
         />
       )}
       <ReviewDiffList

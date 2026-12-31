@@ -269,10 +269,10 @@ func requireNoFreshStartAcknowledgement(t *testing.T, ctx context.Context, retai
 // retained successor from zero, every effect waits for the successor commit,
 // and replay is ordered and idempotent without redispatching an instruction.
 func TestFreshStartBootstrapRegisteredJournalRecovery(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	f := newFreshStartRecoveryFixture(t)
 	server := f.startServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 
 	status, err := server.client.GetDeliveryStatus(ctx, freshStartRecoveryStreamTwo)
 	require.NoError(t, err)

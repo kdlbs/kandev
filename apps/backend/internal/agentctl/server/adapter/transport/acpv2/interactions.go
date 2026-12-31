@@ -67,6 +67,7 @@ func (a *Adapter) requestPermission(ctx context.Context, request wire.RequestPer
 		return result, err
 	}
 	normalized.Background = owner.child != ""
+	normalized.ParentToolCallID = a.state.children[request.SessionID].toolCallID
 	// A validated request dispatched to its configured handler is unsolicited
 	// foreground activity. Record it under the adapter lock before the handler
 	// can lazily start a Kandev turn while persisting the request. A background

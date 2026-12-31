@@ -1,6 +1,35 @@
 package cleanup
 
-import "time"
+import (
+	"context"
+	"time"
+)
+
+// DetailPackingPaused reports whether running cleanup work or an unexpired,
+// unconsumed estimate must pause background detail packing.
+func (s *Service) DetailPackingPaused(ctx context.Context) (bool, error) {
+	if s == nil || !s.supported() {
+		return false, nil
+	}
+	r, err := readRecord(ctx, s.pool.Reader())
+	if err != nil {
+		return false, err
+	}
+	if operationRunning(r.Operation) || runRunning(r.ActiveRun) {
+		return true, nil
+	}
+	return openCleanupEstimate(r.Operation, s.now()), nil
+}
+
+func openCleanupEstimate(op *Operation, now time.Time) bool {
+	if op == nil || op.Kind != operationKindAnalysis || op.ConsumedBy != "" {
+		return false
+	}
+	if op.State != stateSucceeded && op.State != "partial" {
+		return false
+	}
+	return op.ExpiresAt == nil || now.Before(*op.ExpiresAt)
+}
 
 func applyActiveRunStatus(status *Status, run *Run, admin bool) bool {
 	if run == nil {
@@ -35,7 +64,7 @@ func setAdminRunView(status *Status, run *Run) {
 }
 
 func applyOperationStatus(status *Status, op *Operation, admin bool, now time.Time) {
-	stale := op.Generation != status.Generation
+	stale := op.Generation != status.Generation || !isCurrentToolPayloadRuleSet(op.Selection.RuleSetVersion)
 	expired := op.ExpiresAt != nil && !now.Before(*op.ExpiresAt)
 	if op.State != stateRunning {
 		expired = expired && op.Kind == operationKindAnalysis
@@ -55,7 +84,8 @@ func applyOperationStatus(status *Status, op *Operation, admin bool, now time.Ti
 }
 
 func applyRunningOperation(status *Status, op *Operation, admin bool) {
-	view := buildOperationView(op, admin, op.Generation != status.Generation, false)
+	stale := op.Generation != status.Generation || !isCurrentToolPayloadRuleSet(op.Selection.RuleSetVersion)
+	view := buildOperationView(op, admin, stale, false)
 	status.Active = &view
 	if admin {
 		status.OperationID = op.ID

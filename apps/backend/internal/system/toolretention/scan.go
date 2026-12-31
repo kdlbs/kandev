@@ -129,9 +129,14 @@ func (s *Service) scanBatch(ctx context.Context, q sqlx.QueryerContext, r *recor
 
 func (s *Service) consumeRow(ctx context.Context, q sqlx.QueryerContext, r *record, used *int64, mutate bool) (string, bool, error) {
 	var row payloadRow
-	err := scanGet(ctx, q, &row, `SELECT rowid AS row_id,id,type,COALESCE(length(CAST(metadata AS BLOB)),0) AS bytes,
-	 COALESCE(julianday(created_at) IS NOT NULL AND julianday(updated_at) IS NOT NULL AND task_id=?,0) AS valid
-	 FROM task_session_messages WHERE task_session_id=? AND rowid>? AND rowid<=? ORDER BY rowid LIMIT 1`, r.Progress.Task, r.Progress.Session, r.Progress.Message, r.Progress.UpperMessage)
+	err := scanGet(ctx, q, &row, `SELECT m.rowid AS row_id,m.id,m.type,
+	 COALESCE(length(CAST(m.metadata AS BLOB)),0) AS bytes,
+	 COALESCE(m.payload_digest,'') AS payload_digest,
+	 COALESCE(p.compressed_size,0) AS stored_bytes,
+	 COALESCE(julianday(m.created_at) IS NOT NULL AND julianday(m.updated_at) IS NOT NULL AND m.task_id=?,0) AS valid
+	 FROM task_session_messages m
+	 LEFT JOIN task_message_payloads p ON p.digest = m.payload_digest
+	 WHERE m.task_session_id=? AND m.rowid>? AND m.rowid<=? ORDER BY m.rowid LIMIT 1`, r.Progress.Task, r.Progress.Session, r.Progress.Message, r.Progress.UpperMessage)
 	if errors.Is(err, sql.ErrNoRows) {
 		finishSession(&r.Progress)
 		return "", false, nil
@@ -152,7 +157,7 @@ func (s *Service) consumeRow(ctx context.Context, q sqlx.QueryerContext, r *reco
 		r.Operation.Skipped["oversize"]++
 		return "", false, nil
 	}
-	*used += row.Bytes
+	*used += row.Bytes + row.StoredBytes
 	id, err := s.reduceRow(ctx, q, r, row, mutate)
 	return id, false, err
 }
@@ -184,15 +189,17 @@ func (s *Service) stopChangedScan(ctx context.Context, id string) error {
 }
 
 func rowNeedsNextBatch(row payloadRow, used int64) bool {
-	return row.Valid && row.Bytes <= models.ToolPayloadMaxBytes && !rowFitsBatch(used, row.Bytes)
+	return row.Valid && row.Bytes <= models.ToolPayloadMaxBytes && !rowFitsBatch(used, row.Bytes+row.StoredBytes)
 }
 
 type payloadRow struct {
-	RowID int64  `db:"row_id"`
-	ID    string `db:"id"`
-	Type  string `db:"type"`
-	Bytes int64  `db:"bytes"`
-	Valid bool   `db:"valid"`
+	RowID         int64  `db:"row_id"`
+	ID            string `db:"id"`
+	Type          string `db:"type"`
+	Bytes         int64  `db:"bytes"`
+	PayloadDigest string `db:"payload_digest"`
+	StoredBytes   int64  `db:"stored_bytes"`
+	Valid         bool   `db:"valid"`
 }
 
 func (s *Service) reduceRow(ctx context.Context, q sqlx.QueryerContext, r *record, row payloadRow, mutate bool) (string, error) {
@@ -200,7 +207,10 @@ func (s *Service) reduceRow(ctx context.Context, q sqlx.QueryerContext, r *recor
 	if err := scanGet(ctx, q, &raw, `SELECT COALESCE(metadata,'') FROM task_session_messages WHERE rowid=? AND id=?`, row.RowID, row.ID); err != nil {
 		return "", err
 	}
-	reduced, err := models.ReduceToolPayload(row.Type, []byte(raw), r.Operation.StartedAt)
+	reduced, err := models.ReduceToolPayloadWithStoredPayload(
+		row.Type, []byte(raw), r.Operation.StartedAt, models.ToolPayloadRuleSetV1,
+		models.StoredPayload(row.PayloadDigest, row.StoredBytes),
+	)
 	if err != nil {
 		return "", err
 	}
@@ -213,16 +223,8 @@ func (s *Service) reduceRow(ctx context.Context, q sqlx.QueryerContext, r *recor
 		if !ok {
 			return "", errors.New("writer_required")
 		}
-		result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE task_session_messages SET metadata=? WHERE id=? AND metadata=?`), string(reduced.Metadata), row.ID, raw)
-		if err != nil {
+		if err := tasksqlite.WriteReducedMessageMetadata(ctx, tx, row.ID, raw, string(reduced.Metadata), row.PayloadDigest); err != nil {
 			return "", err
-		}
-		n, err := result.RowsAffected()
-		if err != nil {
-			return "", err
-		}
-		if n != 1 {
-			return "", errors.New("message_conflict")
 		}
 		var metadata map[string]any
 		if json.Unmarshal([]byte(raw), &metadata) == nil && models.HasIncrementalShellOutput(metadata) {

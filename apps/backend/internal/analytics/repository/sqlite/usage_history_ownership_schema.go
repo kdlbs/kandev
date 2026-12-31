@@ -21,6 +21,16 @@ var usageOwnershipSchemaStatements = []string{
 			generation_id TEXT NOT NULL, PRIMARY KEY(scope_id,collector,identity_key), UNIQUE(collector,item_id))`,
 	`CREATE INDEX IF NOT EXISTS idx_usage_ownership_outputs_binding
 			ON usage_ownership_outputs(scope_id,collector,binding_id,source_handle,source_ordinal)`,
+	`CREATE TABLE IF NOT EXISTS usage_ownership_aggregate_splits (
+			scope_id TEXT NOT NULL, collector TEXT NOT NULL, item_id TEXT NOT NULL, revision BIGINT NOT NULL,
+			binding_id TEXT NOT NULL, step_id TEXT NOT NULL DEFAULT '', transition_id BIGINT NOT NULL DEFAULT 0,
+			tokens_present INTEGER NOT NULL DEFAULT 0,
+			input_tokens BIGINT, output_tokens BIGINT, cache_read_tokens BIGINT, cache_write_tokens BIGINT,
+			reasoning_tokens BIGINT, total_tokens BIGINT,
+			cost_present INTEGER NOT NULL DEFAULT 0, cost_amount_present INTEGER NOT NULL DEFAULT 0,
+			cost_subcents BIGINT, currency TEXT NOT NULL DEFAULT '', cost_basis TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY(scope_id,collector,item_id,revision,step_id,transition_id))`,
+	`CREATE INDEX IF NOT EXISTS idx_usage_ownership_splits_item ON usage_ownership_aggregate_splits(scope_id,collector,item_id)`,
 	`CREATE TABLE IF NOT EXISTS usage_collection_snapshot_grants (
 			snapshot_id TEXT NOT NULL, scope_id TEXT NOT NULL, source TEXT NOT NULL, binding_id TEXT NOT NULL, source_handle TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY(snapshot_id,binding_id))`,
@@ -30,6 +40,7 @@ var usageOwnershipSchemaStatements = []string{
 			generation_id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, workspace_id TEXT NOT NULL, collector TEXT NOT NULL,
 			request_id TEXT NOT NULL DEFAULT '', schema_version BIGINT NOT NULL, state TEXT NOT NULL,
 			reconstruct_legacy_observations INTEGER NOT NULL DEFAULT 0, legacy_reconstruction_required INTEGER NOT NULL DEFAULT 0,
+			delta_generation INTEGER NOT NULL DEFAULT 0,
 			base_scope_generation BIGINT NOT NULL, target_snapshot_id TEXT NOT NULL, snapshot_upper_bound BIGINT NOT NULL,
 			inventory_digest TEXT NOT NULL DEFAULT '', expected_source_count BIGINT NOT NULL DEFAULT 0, expected_manifest_page_count BIGINT NOT NULL DEFAULT 0,
 			sealed_manifest_digest TEXT NOT NULL DEFAULT '', receipt_id TEXT NOT NULL DEFAULT '',
@@ -93,6 +104,7 @@ var usageOwnershipSchemaMigrations = []string{
 	`ALTER TABLE usage_ownership_claims ADD COLUMN ownership_winner INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE usage_ownership_generations ADD COLUMN reconstruct_legacy_observations INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE usage_ownership_generations ADD COLUMN legacy_reconstruction_required INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE usage_ownership_generations ADD COLUMN delta_generation INTEGER NOT NULL DEFAULT 0`,
 	`CREATE INDEX IF NOT EXISTS idx_usage_ownership_selected_claim
 			ON usage_ownership_claims(scope_id,collector,reader_semantics_version,key_digest,source_order_rank,binding_id,source_handle,source_ordinal)
 			WHERE ownership_winner = 1`,

@@ -147,7 +147,7 @@ func agentSubscriptionQueueOccurrenceCanReopen(
 	occurrence models.AgentSubscriptionOccurrence,
 	expected models.AgentSubscriptionPendingOccurrence,
 ) bool {
-	if expected.OccurrenceID != row.ID+":"+event+":"+occurrence.LastKey ||
+	if !occurrence.IsCurrentOccurrenceID(expected.OccurrenceID) ||
 		!agentSubscriptionQueueOccurrenceEligible(row, expected.Terminal) {
 		return false
 	}
@@ -171,7 +171,7 @@ func agentSubscriptionQueueOccurrenceEligible(
 }
 
 func matchesAgentSubscriptionRetry(row *models.AgentSubscription, event string, occurrence models.AgentSubscriptionOccurrence, expected models.AgentSubscriptionPendingOccurrence) bool {
-	if expected.OccurrenceID != row.ID+":"+event+":"+occurrence.LastKey {
+	if !occurrence.IsCurrentOccurrenceID(expected.OccurrenceID) {
 		return false
 	}
 	if expected.Terminal {

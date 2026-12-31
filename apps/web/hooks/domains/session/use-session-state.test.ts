@@ -215,7 +215,7 @@ describe("useSessionState — fine-grained busy signal (foreground_activity)", (
     expect(result.current.isWorking).toBe(true);
   });
 
-  it("(b) RUNNING+background accepts input while the working affordance stays up", () => {
+  it("(b) RUNNING+background queues input while the working affordance stays up", () => {
     mockSession = {
       ...createMockSession("session-1", "task-1", "RUNNING"),
       foreground_activity: "background",
@@ -223,11 +223,9 @@ describe("useSessionState — fine-grained busy signal (foreground_activity)", (
 
     const { result } = renderHook(() => useSessionState("session-1"));
 
-    // Composer enabled (not busy) — the message sends instead of queueing —
-    // yet still working, never "done".
-    expect(result.current.isAgentBusy).toBe(false);
+    expect(result.current.isAgentBusy).toBe(true);
     expect(result.current.isWorking).toBe(true);
-    expect(result.current.inputMode).toBe("direct");
+    expect(result.current.inputMode).toBe("queue");
   });
 
   it("settled+background accepts input while detached work keeps the affordance active", () => {
@@ -255,10 +253,8 @@ describe("useSessionState — fine-grained busy signal (foreground_activity)", (
   });
 });
 
-// deriveSessionFlags is the pure source of the composer's steer contract; these
-// exercise supportsSteering directly (the hook exposes the same value) so it
-// cannot drift from inputMode.
-describe("deriveSessionFlags — supportsSteering", () => {
+// Servers predating the withdrawal can still send these fields.
+describe("deriveSessionFlags with legacy steering fields", () => {
   const running = (
     foreground: TaskSession["foreground_activity"],
     supports: boolean | undefined,
@@ -269,29 +265,16 @@ describe("deriveSessionFlags — supportsSteering", () => {
       supports_steering: supports,
     }) as TaskSession;
 
-  it("is true only for RUNNING + generating + advertised capability", () => {
+  it("queues generating input even when the capability is advertised", () => {
     const flags = deriveSessionFlags(running("generating", true));
-    expect(flags.supportsSteering).toBe(true);
-    // A steer-eligible session sends directly rather than queueing.
-    expect(flags.inputMode).toBe("direct");
-    expect(flags.isAgentBusy).toBe(false);
-  });
-
-  it("is false when generating but the capability was not advertised", () => {
-    const flags = deriveSessionFlags(running("generating", false));
-    expect(flags.supportsSteering).toBe(false);
-    // Without steering a generating turn still gates the composer.
     expect(flags.inputMode).toBe("queue");
+    expect(flags.isAgentBusy).toBe(true);
   });
 
-  it("is false for RUNNING + background even when advertised (handoff owns it)", () => {
+  it("queues RUNNING + background even when advertised", () => {
     const flags = deriveSessionFlags(running("background", true));
-    expect(flags.supportsSteering).toBe(false);
+    expect(flags.inputMode).toBe("queue");
     expect(flags.isWorking).toBe(true);
-  });
-
-  it("is false for RUNNING + background without the capability", () => {
-    expect(deriveSessionFlags(running("background", false)).supportsSteering).toBe(false);
   });
 
   it("marks completed sessions as terminal without treating them as failed", () => {

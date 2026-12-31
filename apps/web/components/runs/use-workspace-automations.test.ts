@@ -35,7 +35,7 @@ function mkAutomation(id: string, workspaceId = WORKSPACE): Automation {
 }
 
 beforeEach(() => {
-  mockList.mockResolvedValue([]);
+  mockList.mockReset().mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -86,7 +86,9 @@ describe("useWorkspaceAutomations", () => {
     const { result } = renderHook(() => useWorkspaceAutomations(WORKSPACE));
     await waitFor(() => expect(result.current.error).toBe("ws down"));
 
-    act(() => result.current.refresh());
+    act(() => {
+      void result.current.refresh();
+    });
 
     await waitFor(() => expect(result.current.automations.map((a) => a.id)).toEqual(["a2"]));
     expect(result.current.error).toBeNull();
@@ -136,6 +138,52 @@ describe("useWorkspaceAutomations", () => {
   });
 });
 
+it("keeps the last rows and settles loading while a refresh is pending", async () => {
+  mockList.mockResolvedValueOnce([mkAutomation("a1")]);
+
+  const { result } = renderHook(() => useWorkspaceAutomations(WORKSPACE));
+  await waitFor(() => expect(result.current.automations.map((a) => a.id)).toEqual(["a1"]));
+
+  let resolve!: (rows: Automation[]) => void;
+  mockList.mockReturnValueOnce(
+    new Promise<Automation[]>((yes) => {
+      resolve = yes;
+    }),
+  );
+  act(() => {
+    void result.current.refresh();
+  });
+
+  expect(result.current.automations.map((a) => a.id)).toEqual(["a1"]);
+  expect(result.current.loading).toBe(false);
+
+  await act(async () => resolve([mkAutomation("a2")]));
+  await waitFor(() => expect(result.current.automations.map((a) => a.id)).toEqual(["a2"]));
+});
+
+it("keeps the last rows after a refresh failure until a retry succeeds", async () => {
+  mockList
+    .mockResolvedValueOnce([mkAutomation("a1")])
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce([mkAutomation("a2")]);
+
+  const { result } = renderHook(() => useWorkspaceAutomations(WORKSPACE));
+  await waitFor(() => expect(result.current.automations.map((a) => a.id)).toEqual(["a1"]));
+
+  act(() => {
+    void result.current.refresh();
+  });
+  await waitFor(() => expect(result.current.error).toBe("offline"));
+  expect(result.current.automations.map((a) => a.id)).toEqual(["a1"]);
+  expect(result.current.loading).toBe(false);
+
+  act(() => {
+    void result.current.refresh();
+  });
+  await waitFor(() => expect(result.current.automations.map((a) => a.id)).toEqual(["a2"]));
+  expect(result.current.error).toBeNull();
+});
+
 // @covers AC-OFFICE-AUTOMATION-RUNS-001.11
 it.each(["success", "failure"])(
   "ignores obsolete %s after a newer empty refresh",
@@ -150,10 +198,14 @@ it.each(["success", "failure"])(
       reject = no;
     });
     mockList.mockReturnValueOnce(old).mockResolvedValueOnce([]);
-    act(() => result.current.refresh());
-    act(() => result.current.refresh());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.automations).toEqual([]);
+    act(() => {
+      void result.current.refresh();
+    });
+    act(() => {
+      void result.current.refresh();
+    });
+    await waitFor(() => expect(result.current.automations).toEqual([]));
+    expect(result.current.loading).toBe(false);
     await act(async () => {
       if (outcome === "success") resolve([mkAutomation("obsolete")]);
       else reject(new Error("obsolete failure"));

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { IconSearch } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { PanelHeaderBarSplit } from "./panel-primitives";
 import { PanelSearchHeader } from "./panel-search-header";
 import { PanelToolbarIconButton } from "./panel-toolbar-icon-button";
@@ -41,6 +42,8 @@ function buildHeaderBranchRows(props: ChangesPanelHeaderProps) {
 }
 
 const VIEW_SETTINGS_TEST_ID = "changes-view-settings";
+/** Below this width the full set of 44px phone targets does not fit on one row. */
+const PHONE_OVERFLOW_WIDTH = 370;
 
 type ChangesPanelHeaderProps = {
   refreshStatus: ChangesPanelRefreshStatus;
@@ -182,6 +185,7 @@ function ChangesPanelHeaderRight({
 
 export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
   const { t } = useTranslation();
+  const { isMobile } = useResponsiveBreakpoint();
   const {
     hasChanges,
     hasCommits,
@@ -250,7 +254,7 @@ export function ChangesPanelHeader(props: ChangesPanelHeaderProps) {
           }
         />
       }
-      overflowAt={350}
+      overflowAt={isMobile ? PHONE_OVERFLOW_WIDTH : 350}
     />
   );
 }

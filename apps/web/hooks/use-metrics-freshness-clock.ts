@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { parseStrictRfc3339Timestamp } from "@/lib/utils/strict-timestamp";
 
 export type MetricFreshnessObservation = {
@@ -14,6 +14,9 @@ export function useMetricsFreshnessClock(observations: readonly MetricFreshnessO
     ]),
   );
   const [now, setNow] = useState(Date.now());
+  // State lags a render behind: without this, a reading newer than the last tick
+  // looks like it comes from the future and is rejected for that render.
+  const receivedAt = useMemo(() => Date.now(), [observationKey]);
 
   useEffect(() => {
     setNow(Date.now());
@@ -46,5 +49,5 @@ export function useMetricsFreshnessClock(observations: readonly MetricFreshnessO
     };
   }, [observationKey]);
 
-  return now;
+  return Math.max(now, receivedAt);
 }

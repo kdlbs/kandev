@@ -14,7 +14,10 @@ import { IntegrationsSection } from "./sections/integrations-section";
 import { ShortcutSection } from "./shortcut-section";
 import { useQuickChatLauncher } from "@/hooks/use-quick-chat-launcher";
 import { useQuickTerminalLauncher } from "@/hooks/use-quick-terminal-launcher";
-import { useSidebarLayoutNavigation } from "@/hooks/domains/sidebar/use-sidebar-layout-navigation";
+import {
+  useSidebarLayoutNavigation,
+  type SidebarAutomationData,
+} from "@/hooks/domains/sidebar/use-sidebar-layout-navigation";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { requestNewTaskCreation } from "@/lib/desktop/new-task-request";
 import type { ProjectedSidebarNode, ProjectedShortcut } from "@/lib/sidebar/layout-projection";
@@ -56,6 +59,7 @@ function builtinNode(
   collapsed: boolean,
   plugins: ResolvedDestination[],
   catalog: ReturnType<typeof useSidebarLayoutNavigation>["catalog"]["catalog"],
+  automationData: SidebarAutomationData,
 ): React.ReactNode {
   switch (node.destinationId) {
     case "inbox":
@@ -71,7 +75,16 @@ function builtinNode(
     case "new_task":
       return <AppSidebarNewTaskItem collapsed={collapsed} />;
     case "automations":
-      return <AutomationsSection collapsed={collapsed} />;
+      return (
+        <AutomationsSection
+          collapsed={collapsed}
+          automations={automationData.automations}
+          summaries={automationData.summaries}
+          summariesLoading={automationData.summariesLoading}
+          summariesError={automationData.summariesError}
+          definitionsError={automationData.definitionsError}
+        />
+      );
     case "coordinators":
       return <CoordinatorsSection collapsed={collapsed} />;
     case "canvases":
@@ -88,10 +101,8 @@ function builtinNode(
 export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNavigationProps) {
   const { isMobile } = useResponsiveBreakpoint();
   const kanbanOff = useKanbanOff();
-  const { workspaceId, showWorkspaceUtilities, catalog, projection, activity } =
-    useSidebarLayoutNavigation({
-      active: !isMobile,
-    });
+  const navigation = useSidebarLayoutNavigation({ active: !isMobile });
+  const { workspaceId, showWorkspaceUtilities, catalog, projection, activity } = navigation;
   const openQuickChat = useQuickChatLauncher(workspaceId);
   const openQuickTerminal = useQuickTerminalLauncher(workspaceId);
   const destinationHrefs = useMemo(
@@ -127,7 +138,10 @@ export function SidebarLayoutNavigation({ collapsed, inOffice }: SidebarLayoutNa
 
   for (const node of visibleNodes) {
     if (node.kind === "builtin") {
-      items.push({ id: node.id, content: builtinNode(node, collapsed, plugins, catalog.catalog) });
+      items.push({
+        id: node.id,
+        content: builtinNode(node, collapsed, plugins, catalog.catalog, navigation),
+      });
       continue;
     }
     if (node.kind === "plugin") {

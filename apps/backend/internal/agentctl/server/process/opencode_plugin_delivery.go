@@ -92,7 +92,7 @@ func (m *Manager) SetOpenCodePluginHost(host *opencodeplugin.Host) {
 func (m *Manager) sendAutomaticControl(ctx context.Context, id string, generation uint64, mode string) (string, error) {
 	host := m.openCodePlugin()
 	if !host.SupportsControl() {
-		handshakeDone := host != nil && host.Ready()
+		handshakeDone := host != nil && host.HandshakeComplete()
 		if mode == "interrupt" && !handshakeDone && m.expectsAutomaticControl() {
 			return "", fmt.Errorf("OpenCode interruption unconfirmed")
 		}

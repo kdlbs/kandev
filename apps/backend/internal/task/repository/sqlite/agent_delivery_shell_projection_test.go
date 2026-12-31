@@ -163,7 +163,7 @@ func TestIncrementalShellRemovedPayloadCannotResurrect(t *testing.T) {
 	require.NoError(t, err)
 	raw, err := json.Marshal(message.Metadata)
 	require.NoError(t, err)
-	reduced, err := models.ReduceToolPayload("tool_execute", raw, time.Now().UTC())
+	reduced, err := models.ReduceToolPayload("tool_execute", raw, time.Now().UTC(), models.ToolPayloadRuleSetV1)
 	require.NoError(t, err)
 	require.Empty(t, reduced.Reason)
 	_, err = repo.db.Exec(`UPDATE task_session_messages SET metadata=? WHERE id='shell-message'`, string(reduced.Metadata))
@@ -296,4 +296,43 @@ func TestIncrementalShellProjectedMetadataUpdateKeepsChunks(t *testing.T) {
 	output, ok := models.ExtractShellExecOutput(message.Metadata)
 	require.True(t, ok)
 	require.Equal(t, "retained", output.Stdout)
+}
+
+func TestIncrementalShellUpdateReplacesStoredSnapshotOnlyWhileRunning(t *testing.T) {
+	for _, test := range []struct {
+		status string
+		want   string
+	}{
+		{status: "running", want: "live output"},
+		{status: "complete", want: strings.Repeat("stored", 1000)},
+	} {
+		t.Run(test.status, func(t *testing.T) {
+			repo := newRepoForSessionTests(t)
+			ctx := context.Background()
+			seedIncrementalShellMessage(t, repo)
+			message, err := repo.GetMessage(ctx, "shell-message")
+			require.NoError(t, err)
+			message.Metadata["status"] = test.status
+			message.Metadata["normalized"].(map[string]any)["shell_exec"].(map[string]any)["output"] = map[string]any{
+				"stdout": strings.Repeat("stored", 1000),
+			}
+			require.NoError(t, repo.UpdateMessage(ctx, message))
+			require.NotEmpty(t, message.PayloadDigest)
+
+			patch, err := streams.EncodeShellOutputPatch(nil, streams.ShellExecOutput{Stdout: "live output"}, "epoch", true)
+			require.NoError(t, err)
+			event := incrementalShellTestEvent(t, 1, patch)
+			_, err = repo.ReceiveAgentDeliveryEvent(ctx, event, 1)
+			require.NoError(t, err)
+			_, err = repo.ProjectCanonicalAgentDeliveryEvent(ctx, event, completedRetentionEventEffect(event))
+			require.NoError(t, err)
+
+			message, err = repo.GetMessage(ctx, "shell-message")
+			require.NoError(t, err)
+			require.NoError(t, repo.RehydrateMessagePayload(ctx, message))
+			output, ok := models.ExtractShellExecOutput(message.Metadata)
+			require.True(t, ok)
+			require.Equal(t, test.want, output.Stdout)
+		})
+	}
 }

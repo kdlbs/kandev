@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -87,6 +89,7 @@ type UpdateUserSettingsRequest struct {
 	UnreadDivider                     *bool
 	UnreadTaskDot                     *bool
 	UnreadTaskDotHideDelaySeconds     *int
+	ShowMediumPriorityIcon            *bool
 	AgentGeneratedTaskTitles          *bool
 	PromptSuggestions                 *bool
 	AutoFocusNewTasks                 *bool
@@ -151,8 +154,15 @@ type UpdateUserSettingsRequest struct {
 }
 
 type SystemMetricsDisplaySettingsPatch struct {
-	ShowInTopbar *bool
-	Simplified   *bool
+	ShowInTopbar          *bool
+	Simplified            *bool
+	SessionVisibility     *string
+	Labels                *models.SystemMetricsLabels
+	Indicator             *string
+	Rings                 *bool
+	Values                *bool
+	SessionDetailsTrigger *string
+	CollectAllSessions    *bool
 }
 
 // NewService builds the user settings service with its repository, event bus,
@@ -526,7 +536,9 @@ func applyBasicSettings(settings *models.UserSettings, req *UpdateUserSettingsRe
 	if err := applyAgentTabCloseBehavior(settings, req.AgentTabCloseBehavior); err != nil {
 		return err
 	}
-	applySystemMetricsDisplay(settings, req.SystemMetricsDisplay)
+	if err := applySystemMetricsDisplay(settings, req.SystemMetricsDisplay); err != nil {
+		return err
+	}
 	if req.AppStatusBarEnabled != nil {
 		settings.AppStatusBarEnabled = *req.AppStatusBarEnabled
 	}
@@ -879,6 +891,9 @@ func applyTaskActionPreferences(settings *models.UserSettings, req *UpdateUserSe
 	if req.UnreadTaskDot != nil {
 		settings.UnreadTaskDot = *req.UnreadTaskDot
 	}
+	if req.ShowMediumPriorityIcon != nil {
+		settings.ShowMediumPriorityIcon = *req.ShowMediumPriorityIcon
+	}
 	if req.AgentGeneratedTaskTitles != nil {
 		settings.AgentGeneratedTaskTitles = *req.AgentGeneratedTaskTitles
 	}
@@ -945,9 +960,40 @@ func applyKeyboardShortcuts(settings *models.UserSettings, value *map[string]int
 }
 
 // applySystemMetricsDisplay applies the topbar metrics display patch.
-func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetricsDisplaySettingsPatch) {
+func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetricsDisplaySettingsPatch) error {
 	if value == nil {
-		return
+		return nil
+	}
+	if value.Labels != nil {
+		labels, err := normalizeSystemMetricsLabels(*value.Labels)
+		if err != nil {
+			return err
+		}
+		settings.SystemMetricsDisplay.Labels = &labels
+	}
+	if err := applySystemMetricsSessionVisibility(&settings.SystemMetricsDisplay, value.SessionVisibility); err != nil {
+		return err
+	}
+	if err := applySystemMetricsIndicator(&settings.SystemMetricsDisplay, value.Indicator); err != nil {
+		return err
+	}
+	if value.Rings != nil {
+		rings := *value.Rings
+		settings.SystemMetricsDisplay.Rings = &rings
+	}
+	if value.Values != nil {
+		values := *value.Values
+		settings.SystemMetricsDisplay.Values = &values
+	}
+	if err := applySystemMetricsDetailsTrigger(&settings.SystemMetricsDisplay, value.SessionDetailsTrigger); err != nil {
+		return err
+	}
+	if value.Indicator != nil || value.Rings != nil || value.Values != nil {
+		migrateSystemMetricsDisplay(&settings.SystemMetricsDisplay)
+	}
+	if value.CollectAllSessions != nil {
+		collectAll := *value.CollectAllSessions
+		settings.SystemMetricsDisplay.CollectAllSessions = &collectAll
 	}
 	if value.ShowInTopbar != nil {
 		settings.SystemMetricsDisplay.ShowInTopbar = *value.ShowInTopbar
@@ -955,6 +1001,73 @@ func applySystemMetricsDisplay(settings *models.UserSettings, value *SystemMetri
 	if value.Simplified != nil {
 		settings.SystemMetricsDisplay.Simplified = *value.Simplified
 	}
+	return nil
+}
+
+func applySystemMetricsSessionVisibility(display *models.SystemMetricsDisplaySettings, value *string) error {
+	if value == nil {
+		return nil
+	}
+	switch *value {
+	case models.SessionVisibilityActive, models.SessionVisibilityAlways, models.SessionVisibilityOff:
+		display.SessionVisibility = *value
+		return nil
+	default:
+		return fmt.Errorf("%w: session_visibility must be 'active', 'always' or 'off'", ErrValidation)
+	}
+}
+
+func applySystemMetricsIndicator(display *models.SystemMetricsDisplaySettings, value *string) error {
+	if value == nil {
+		return nil
+	}
+	switch *value {
+	case models.SystemMetricsIndicatorLabels, models.SystemMetricsIndicatorIcons, models.SystemMetricsIndicatorNone:
+		display.Indicator = *value
+		return nil
+	default:
+		return fmt.Errorf("%w: indicator must be 'labels', 'icons' or 'none'", ErrValidation)
+	}
+}
+
+func applySystemMetricsDetailsTrigger(display *models.SystemMetricsDisplaySettings, value *string) error {
+	if value == nil {
+		return nil
+	}
+	switch *value {
+	case models.SessionDetailsTriggerClick, models.SessionDetailsTriggerHover:
+		display.SessionDetailsTrigger = *value
+		return nil
+	default:
+		return fmt.Errorf("%w: session_details_trigger must be 'click' or 'hover'", ErrValidation)
+	}
+}
+
+func migrateSystemMetricsDisplay(display *models.SystemMetricsDisplaySettings) {
+	if display.Indicator == "" {
+		display.Indicator = display.EffectiveIndicator()
+	}
+	if display.Rings == nil {
+		rings := !display.Simplified
+		display.Rings = &rings
+	}
+	if display.Values == nil {
+		values := display.EffectiveValues()
+		display.Values = &values
+	}
+	display.Simplified = false
+}
+
+func normalizeSystemMetricsLabels(labels models.SystemMetricsLabels) (models.SystemMetricsLabels, error) {
+	for _, label := range []*string{&labels.CPU, &labels.Memory, &labels.Disk} {
+		*label = strings.TrimSpace(*label)
+		if utf8.RuneCountInString(*label) > models.SystemMetricsLabelMaxLength ||
+			strings.ContainsFunc(*label, unicode.IsControl) {
+			return labels, fmt.Errorf("%w: metric labels must be at most %d characters without control characters",
+				ErrValidation, models.SystemMetricsLabelMaxLength)
+		}
+	}
+	return labels, nil
 }
 
 // applyTerminalFontPreferences applies the terminal font family and validates
@@ -1396,6 +1509,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"prevent_auto_start_agent_on_open":         settings.PreventAutoStartAgentOnOpen,
 		"unread_divider":                           settings.UnreadDivider,
 		"unread_task_dot":                          settings.UnreadTaskDot,
+		"show_medium_priority_icon":                settings.ShowMediumPriorityIcon,
 		"unread_task_dot_hide_delay_seconds":       settings.UnreadTaskDotHideDelaySeconds,
 		"agent_generated_task_titles":              settings.AgentGeneratedTaskTitles,
 		"prompt_suggestions":                       settings.PromptSuggestions,

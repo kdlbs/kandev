@@ -71,8 +71,7 @@ func (s *Service) drainQueuedMessageForPromptableSessionWithHandoff(
 
 func (s *Service) canDrainQueuedMessage(sessionID string) bool {
 	return s.messageQueue != nil &&
-		!s.isQueuedDispatchInFlight(sessionID) &&
-		!s.isSteerInFlight(sessionID)
+		!s.isQueuedDispatchInFlight(sessionID)
 }
 
 // withStepHandoffMetadata returns a shallow copy of msg carrying handoffText

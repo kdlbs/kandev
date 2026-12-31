@@ -50,6 +50,11 @@ It includes Start task, Start task in plan mode, and Create without starting age
 - **AC-TASKS-CREATE-RECOVERY-001.14:** When native creation uses existing validation, attachment uploads, branch consent, queued launches, or workflow selection, recovery shall preserve those contracts. Edit-task, additional-session, Quick Chat, and custom plugin transports shall retain their existing behavior.
 - **AC-TASKS-CREATE-RECOVERY-001.15:** When a receipt blocks ordinary create actions and no recovery operation is pending, the dialog shall offer an explicit Discard submission action. It shall require confirmation that warns the earlier submission may already have created a task, or that a known task remains. Confirming shall forget only that receipt in the browser: it shall send no server request, preserve the current draft, and restore ordinary create actions. Attachments claimed by the earlier submission shall remain with that task, and the next submission shall upload fresh copies. The next submission shall use the current draft and a new identity. Cancelling confirmation shall leave recovery unchanged.
 
+- **AC-TASKS-CREATE-RECOVERY-001.16:** When the server refuses a creation before
+  allocating a task because of the selected repository, the response shall carry
+  rejection evidence and the dialog shall show the reason, not an unconfirmed
+  state.
+
 ## Related contracts
 
 - [External task ID idempotency](external-id-idempotency.md): identity matching and side-effect-free found outcomes.

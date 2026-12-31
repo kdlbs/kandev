@@ -7,13 +7,12 @@ import {
   useMemo,
   useRef,
   useState,
+  useId,
 } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogHeader } from "@kandev/ui/dialog";
-import { Button } from "@kandev/ui/button";
 import { cn } from "@/lib/utils";
-import { IconAlertTriangle, IconLoader2 } from "@tabler/icons-react";
 import type { TaskCreateLastUsedState } from "@/lib/state/slices/settings/types";
 import { isNativeSubmitDisabled } from "@/components/task-create-dialog-footer";
 import { TaskCreateDialogFooterSlot } from "@/components/task-create-dialog-footer-slot";
@@ -23,6 +22,7 @@ import {
 } from "@/components/task-create-dialog-short-viewport-content";
 import { DialogHeaderContent } from "@/components/task-create-dialog-header";
 import { TaskCreateDialogPendingDiscardModal } from "@/components/task-create-dialog-pending-discard-modal";
+import { TaskEditHydrationNotice } from "@/components/task-create-dialog-edit-hydration-notice";
 import { SessionSelectors, DialogPromptSection } from "@/components/task-create-dialog-form-body";
 import { WorkflowSection } from "@/components/task-create-dialog-workflow-section";
 import { EnvironmentSetupReadinessRows } from "@/components/task-create-dialog-agent-readiness-rows";
@@ -42,6 +42,7 @@ import type {
 import {
   buildDialogFooterProps,
   buildDialogFormBodyProps,
+  buildDialogHostSetupProps,
 } from "@/components/task-create-dialog-prop-builders";
 import { resetTaskCreateLastUsedSync } from "@/components/task-create-dialog-handlers";
 import { findTaskInSnapshots } from "@/lib/kanban/find-task";
@@ -57,6 +58,7 @@ import { useTaskCreateDialogSetup } from "@/components/task-create-dialog-setup"
 import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 import { useKeepFocusedTaskPromptCaretVisible } from "@/hooks/use-keep-focused-task-prompt-caret-visible";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useCreateDialogBackDismiss } from "@/hooks/use-back-dismiss";
 import { isRecoverySubmitBlocked } from "@/components/task-create-dialog-recovery";
 import {
   shouldShowMobileTaskOptionsHeader,
@@ -395,45 +397,6 @@ function useTaskCreateDialogQueuedSettingsCloseReset(
   }, [open, preserveRef, resetHandledRef, reset]);
 }
 
-function TaskEditHydrationNotice({
-  status,
-  onRetry,
-}: {
-  status: ReturnType<typeof useTaskCreateDialogSetup>["editHydration"]["status"];
-  onRetry: () => void;
-}) {
-  const { t } = useTranslation();
-  if (status !== "loading" && status !== "error") return null;
-  const failed = status === "error";
-  return (
-    <div
-      className="flex min-h-11 items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground"
-      data-testid={failed ? "edit-task-hydration-error" : "edit-task-hydration-loading"}
-      role={failed ? "alert" : "status"}
-    >
-      {failed ? (
-        <IconAlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-      ) : (
-        <IconLoader2 className="h-4 w-4 shrink-0 animate-spin" />
-      )}
-      <span className="flex-1">
-        {failed ? t("task:failedToLoadFullTaskDetails") : t("task:loadingFullTaskDetails")}
-      </span>
-      {failed && (
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 cursor-pointer"
-          onClick={onRetry}
-          data-testid="edit-task-hydration-retry"
-        >
-          {t("task:retry")}
-        </Button>
-      )}
-    </div>
-  );
-}
-
 function resolveForkReviewRunner(
   editingTask: NonNullable<TaskCreateDialogProps["editingTask"]>,
   boardTask: ReturnType<typeof findTaskInSnapshots>,
@@ -487,6 +450,7 @@ function taskCreateDialogContentClassName(isMobile: boolean) {
 // eslint-disable-next-line max-lines-per-function -- the dialog content composes its header, form, footer, and recovery surfaces.
 function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
   const viewport = useVisualViewportOffset();
+  const agentTriggerId = useId();
   const { isMobile } = useResponsiveBreakpoint();
   const formBodyRef = useRef<HTMLDivElement>(null);
   useKeepFocusedTaskPromptCaretVisible(isMobile, viewport, formBodyRef);
@@ -518,6 +482,7 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
     { ...props, onSuccess },
     { preserveQueuedLastUsedOnClose },
   );
+  useCreateDialogBackDismiss(props, isMobile, setup.isCreateMode);
   const { guardedHandleSubmit } = setup;
   const recoveryActive = isRecoverySubmitBlocked(setup.recovery?.receipt ?? null);
   const focusReturn = useTaskCreateFocusReturn(props, setup.isCreateMode);
@@ -535,6 +500,8 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
     ? t("chat:attachmentUploadPendingSubmit")
     : null;
   const footerProps = buildDialogFooterProps(setup, props, pendingAttachmentReason);
+  const formBodyProps = buildDialogFormBodyProps(setup, props, agentTriggerId);
+  const hostSetupActionProps = buildDialogHostSetupProps(formBodyProps);
   const nativeSubmitDisabled = isNativeSubmitDisabled(footerProps);
   const handleComposerSubmit = useCallback(() => {
     if (nativeSubmitDisabled || recoveryActive) return false;
@@ -586,7 +553,7 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
             >
               <DialogFormBody
                 formBodyRef={formBodyRef}
-                {...buildDialogFormBodyProps(setup, props)}
+                {...formBodyProps}
                 mobileWritingSpace={isMobile && setup.isCreateMode}
                 mobileOptionsOpen={mobileOptionsOpen}
                 onMobileOptionsOpenChange={setMobileOptionsOpen}
@@ -610,6 +577,7 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
                 pendingAttachmentReason={pendingAttachmentReason}
                 compactPhone={compactPhone}
                 isMobileViewport={isMobile}
+                hostSetupActionProps={hostSetupActionProps}
               />
             </form>
             <TaskCreateDialogPendingDiscardModal pending={setup.submitHandlers.pendingDiscard} />

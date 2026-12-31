@@ -308,7 +308,9 @@ func (s *Service) persistPermissionRequestMessage(
 	decision *models.PermissionDecision,
 	presentation models.PermissionPresentation,
 ) (string, bool) {
-	options := models.PermissionRequestMessageOptions{Decision: decision, Presentation: presentation}
+	options := models.PermissionRequestMessageOptions{
+		Decision: decision, Presentation: presentation, ParentToolCallID: data.ParentToolCallID,
+	}
 	if s.messageCreator == nil {
 		if presentation == models.PermissionPresentationAutomatic || decision != nil {
 			s.logger.Error("cannot persist automatic permission decision without a message creator",
@@ -399,7 +401,7 @@ func (s *Service) permissionRequestTurnID(ctx context.Context, data watcher.Perm
 			return turnID, err
 		}
 	}
-	return s.getActiveTurnIDForOrigin(ctx, data.TaskSessionID, data.DeliveryStreamID, data.DeliverySequence)
+	return s.getActiveTurnIDForOrigin(ctx, data.TaskSessionID, data.DeliveryStreamID, data.DeliverySequence, data.EventTime)
 }
 
 func (s *Service) currentConversationTurnID(ctx context.Context, sessionID string) (string, error) {

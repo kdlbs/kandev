@@ -1,8 +1,13 @@
+import { randomUUID } from "node:crypto";
+
 import {
   SHELL_OUTCOMES_BEHAVIOR,
+  RETRY_BUDGET_MS,
   RETRY_INITIAL_MS,
   RETRY_MAX_MS,
+  ProtocolError,
   type BehaviorConfig,
+  type BehaviorRef,
   type ConfigResponse,
   type HelloResponse,
   type Observation,
@@ -20,6 +25,7 @@ export interface OpenCodePluginEvent {
 
 export interface OpenCodePluginContext {
   readonly app: { readonly version: string };
+  readonly location?: { readonly directory: string };
   readonly options: unknown;
   readonly event: {
     subscribe(options: {
@@ -31,26 +37,39 @@ export interface OpenCodePluginContext {
 
 export type Cleanup = () => Promise<void>;
 
+export interface CoreTiming {
+  readonly now?: () => number;
+  readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  readonly random?: () => number;
+}
+
 /**
  * Installs the private bridge, waits for a real native subscription barrier,
  * negotiates behavior versions, starts the supported behaviors, and activates
- * the host before applying revisioned behavior config. Failures before
- * activation leave the ordinary ACP conversation untouched.
+ * the host before applying revisioned behavior config. An already-active host
+ * leaves setup returning immediately while the subscription stays open for a
+ * bounded background retry. Failures before activation leave the ordinary ACP
+ * conversation untouched.
  */
 export async function startCore(
   context: OpenCodePluginContext,
   requestedBehaviors: readonly Behavior[],
+  timing: CoreTiming = {},
 ): Promise<Cleanup> {
   const bootstrap = await readBootstrapFile(bootstrapOption(context.options));
   const hosted = new Set(bootstrap.behaviors.map((behavior) => behavior.id));
   const hostedBehaviors = requestedBehaviors.filter((behavior) => hosted.has(behavior.id));
   const controller = new AbortController();
+  const instanceId = randomUUID();
   const client = new BridgeClient({
     endpoint: bootstrap.endpoint,
     credential: bootstrap.credential,
     leaseId: bootstrap.leaseId,
     artifactHash: bootstrap.artifactHash,
     runtimeVersion: context.app?.version ?? "unknown",
+    instanceId,
+    processId: process.pid,
+    directory: context.location?.directory ?? "",
   });
   const log = (event: string, fields?: Record<string, unknown>) => {
     const details = fields ? ` ${JSON.stringify(fields)}` : "";
@@ -63,7 +82,20 @@ export async function startCore(
     log("no_negotiated_behaviors");
     throw new Error("no_negotiated_behaviors");
   }
+  const behaviorRefsFor = (items: readonly Behavior[]): readonly BehaviorRef[] =>
+    items.map((behavior) => ({
+      id: behavior.id,
+      version: behavior.version,
+      ...(behavior.commandWait ? { commandWait: true } : {}),
+    }));
+  const requestBehaviors = () => behaviorRefsFor(behaviors);
+  const now = timing.now ?? Date.now;
+  const retrySleep = timing.sleep ?? sleep;
+  let negotiatedBehaviors: readonly Behavior[] = [];
   let sequence = 0;
+  const updateSequence = (lastSequence: number) => {
+    if (lastSequence > sequence) sequence = lastSequence;
+  };
   const startedBehaviors: Behavior[] = [];
   const reportDeliveryGap = (observation: Observation, reason: string) => {
     if (
@@ -105,6 +137,9 @@ export async function startCore(
     onGap: reportDeliveryGap,
     onAccepted: reportDeliveryAccepted,
     send: (events) => client.events(events, controller.signal),
+    now,
+    sleep: retrySleep,
+    random: timing.random ?? Math.random,
   });
 
   const emit = (
@@ -140,25 +175,37 @@ export async function startCore(
   subscription.failed.catch(() => {
     if (!controller.signal.aborted) controller.abort();
   });
-  let negotiated: Behavior[] = [];
-  try {
-    await subscription.started;
-    const hello = await withSubscription(
-      client.hello(
-        behaviors.map((behavior) => ({
-          id: behavior.id,
-          version: behavior.version,
-          ...(behavior.commandWait ? { commandWait: true } : {}),
-        })),
-        controller.signal,
-      ),
-      subscription.failed,
-    );
+  let configLoop: Promise<void> | undefined;
+  let retryTask: Promise<void> | undefined;
+  let activated = false;
+  let disposed = false;
+  let teardownPromise: Promise<void> | undefined;
+  const disposeHeld = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const behavior of held) behavior.dispose?.();
+    held.clear();
+  };
+  const teardown = (): Promise<void> => {
+    if (!teardownPromise) {
+      teardownPromise = (async () => {
+        controller.abort();
+        const pending: Promise<unknown>[] = [subscription.finished];
+        if (configLoop) pending.push(configLoop);
+        await Promise.allSettled(pending);
+        disposeHeld();
+        await outbox.close();
+      })();
+    }
+    return teardownPromise;
+  };
+  const negotiateAndStart = async (hello: HelloResponse): Promise<void> => {
     if (!hello.ready) {
       log("host_not_ready");
       throw new Error("host_not_ready");
     }
-    negotiated = negotiate(behaviors, hello, log);
+    updateSequence(hello.lastSequence);
+    const negotiated = negotiate(behaviors, hello, log);
     for (const behavior of behaviors) {
       if (negotiated.includes(behavior)) continue;
       held.delete(behavior);
@@ -168,6 +215,7 @@ export async function startCore(
       log("no_negotiated_behaviors");
       throw new Error("no_negotiated_behaviors");
     }
+    negotiatedBehaviors = negotiated;
     for (const behavior of negotiated) {
       startedBehaviors.push(behavior);
       await withSubscription(
@@ -185,23 +233,149 @@ export async function startCore(
     if (subscription.isTerminated()) {
       throw new Error("native subscription closed during startup");
     }
-    await withSubscription(client.activate(controller.signal), subscription.failed);
+  };
+  const sendActivate = async (): Promise<void> => {
+    const response = await withSubscription(
+      client.activate(controller.signal),
+      subscription.failed,
+    );
+    updateSequence(response.lastSequence);
+  };
+  const activate = async (): Promise<void> => {
+    try {
+      await sendActivate();
+    } catch (error) {
+      if (controller.signal.aborted || !retryableReconnectError(error)) throw error;
+      // The host may have committed an activation whose reply was lost. It then
+      // rejects another hello, and the config loop verifies this instance.
+      try {
+        const hello = await withSubscription(
+          client.hello(requestBehaviors(), controller.signal),
+          subscription.failed,
+        );
+        updateSequence(hello.lastSequence);
+      } catch (helloError) {
+        if (helloError instanceof ProtocolError && helloError.code === "already_active") return;
+        throw helloError;
+      }
+      await sendActivate();
+    }
+  };
+  const startConfigLoop = () => {
+    const loop = runConfigLoop(
+      client,
+      negotiatedBehaviors,
+      () => behaviorRefsFor(negotiatedBehaviors),
+      controller.signal,
+      log,
+      retrySleep,
+      (hello) => updateSequence(hello.lastSequence),
+    );
+    configLoop = loop
+      .then((fatal) => {
+        if (!fatal) return;
+        activated = false;
+        controller.abort();
+        void teardown();
+      })
+      .catch(() => {
+        activated = false;
+        controller.abort();
+        void teardown();
+      });
+  };
+  const runAlreadyActiveRetry = async (): Promise<void> => {
+    const startedAt = now();
+    let delay = RETRY_INITIAL_MS;
+    while (!controller.signal.aborted) {
+      const remaining = RETRY_BUDGET_MS - (now() - startedAt);
+      if (remaining <= 0) break;
+      await retrySleep(Math.min(delay, remaining), controller.signal);
+      if (controller.signal.aborted) break;
+      if (now() - startedAt >= RETRY_BUDGET_MS) break;
+      let hello: HelloResponse;
+      try {
+        hello = await withSubscription(
+          client.hello(requestBehaviors(), controller.signal),
+          subscription.failed,
+        );
+      } catch (error) {
+        if (controller.signal.aborted) break;
+        if (error instanceof ProtocolError && error.code === "already_active") {
+          delay = Math.min(RETRY_MAX_MS, delay * 2);
+          continue;
+        }
+        log("retry_stopped", {
+          code: error instanceof ProtocolError ? error.code : "request_failed",
+        });
+        break;
+      }
+      try {
+        await negotiateAndStart(hello);
+        await activate();
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          log("retry_stopped", {
+            code: error instanceof ProtocolError ? error.code : "host_not_ready",
+          });
+        }
+        break;
+      }
+      activated = true;
+      startConfigLoop();
+      return;
+    }
+    await teardown();
+  };
+  let cleanupPromise: Promise<void> | undefined;
+  const cleanup = (): Promise<void> => {
+    if (!cleanupPromise) {
+      cleanupPromise = (async () => {
+        controller.abort();
+        if (retryTask) await retryTask.catch(() => undefined);
+        await teardown();
+        if (activated) {
+          activated = false;
+          try {
+            await client.release();
+          } catch {
+            // Release is best effort, bounded by its own request timeout.
+          }
+        }
+      })();
+    }
+    return cleanupPromise;
+  };
+
+  let initialHello: HelloResponse;
+  try {
+    await subscription.started;
+    initialHello = await withSubscription(
+      client.hello(requestBehaviors(), controller.signal),
+      subscription.failed,
+    );
   } catch (error) {
-    controller.abort();
-    await subscription.finished.catch(() => undefined);
-    for (const behavior of held) behavior.dispose?.();
-    await outbox.close();
+    if (
+      error instanceof ProtocolError &&
+      error.code === "already_active" &&
+      !controller.signal.aborted
+    ) {
+      retryTask = runAlreadyActiveRetry().catch(() => teardown());
+      return cleanup;
+    }
+    await teardown();
     throw error;
   }
-
-  const configLoop = runConfigLoop(client, negotiated, controller.signal, log);
-
-  return async () => {
-    controller.abort();
-    await Promise.allSettled([subscription.finished, configLoop]);
-    for (const behavior of startedBehaviors) behavior.dispose?.();
-    await outbox.close();
-  };
+  try {
+    await negotiateAndStart(initialHello);
+    await activate();
+    activated = true;
+    startConfigLoop();
+  } catch (error) {
+    await teardown();
+    throw error;
+  }
+  return cleanup;
 }
 
 async function prepareBehaviors(
@@ -335,9 +509,12 @@ async function awaitSubscriptionStart(
 async function runConfigLoop(
   client: BridgeClient,
   behaviors: readonly Behavior[],
+  requestBehaviors: () => readonly BehaviorRef[],
   signal: AbortSignal,
   log: (event: string, fields?: Record<string, unknown>) => void,
-): Promise<void> {
+  retrySleep: (ms: number, signal: AbortSignal) => Promise<void>,
+  onHello: (hello: HelloResponse) => void,
+): Promise<boolean> {
   let revision = 0;
   let attempt = 0;
   while (!signal.aborted) {
@@ -347,14 +524,79 @@ async function runConfigLoop(
       const unchanged = response.revision === revision;
       revision = response.revision;
       attempt = 0;
-      if (unchanged) await sleep(250, signal);
-    } catch {
-      if (signal.aborted) return;
+      if (unchanged) await retrySleep(250, signal);
+    } catch (error) {
+      if (signal.aborted) return false;
+      if (error instanceof ProtocolError && error.code === "instance_superseded") {
+        const reconnected = await reconnectAfterSuperseded(
+          client,
+          requestBehaviors,
+          signal,
+          log,
+          retrySleep,
+          onHello,
+        );
+        if (reconnected === "aborted") return false;
+        if (reconnected === "rejected") return true;
+        revision = 0;
+        attempt = 0;
+        continue;
+      }
       attempt += 1;
       const delay = Math.min(RETRY_MAX_MS, RETRY_INITIAL_MS * 2 ** (attempt - 1));
-      await sleep(delay + Math.floor(delay * 0.25 * Math.random()), signal);
+      await retrySleep(delay + Math.floor(delay * 0.25 * Math.random()), signal);
     }
   }
+  return false;
+}
+
+function retryableReconnectError(error: unknown): boolean {
+  return (
+    error instanceof ProtocolError &&
+    (error.code === "request_failed" || error.code === "request_aborted")
+  );
+}
+
+async function reconnectAfterSuperseded(
+  client: BridgeClient,
+  requestBehaviors: () => readonly BehaviorRef[],
+  signal: AbortSignal,
+  log: (event: string, fields?: Record<string, unknown>) => void,
+  retrySleep: (ms: number, signal: AbortSignal) => Promise<void>,
+  onHello: (hello: HelloResponse) => void,
+): Promise<"accepted" | "rejected" | "aborted"> {
+  let delay = RETRY_INITIAL_MS;
+  let activationSent = false;
+  while (!signal.aborted) {
+    try {
+      const hello = await client.hello(requestBehaviors(), signal);
+      if (!hello.ready) {
+        log("host_not_ready");
+        return "rejected";
+      }
+      onHello(hello);
+      activationSent = true;
+      await client.activate(signal);
+      return "accepted";
+    } catch (error) {
+      if (signal.aborted) return "aborted";
+      // The host may have committed an activation whose reply was lost. The next
+      // config poll confirms it, or reports this instance as superseded.
+      if (activationSent && error instanceof ProtocolError && error.code === "already_active") {
+        return "accepted";
+      }
+      if (retryableReconnectError(error)) {
+        await retrySleep(delay, signal);
+        delay = Math.min(RETRY_MAX_MS, delay * 2);
+        continue;
+      }
+      log("reconnect_failed", {
+        code: error instanceof ProtocolError ? error.code : "request_failed",
+      });
+      return "rejected";
+    }
+  }
+  return "aborted";
 }
 
 function applyConfig(

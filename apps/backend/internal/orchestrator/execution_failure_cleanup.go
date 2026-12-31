@@ -4,6 +4,7 @@ import (
 	"context"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 
 	"go.uber.org/zap"
 )
@@ -49,7 +50,7 @@ func (s *Service) cleanupAgentExecutionWithReason(ctx context.Context, execution
 	if s.lspLeases != nil {
 		s.lspLeases.StopLSPLeasesForExecution(executionID)
 	}
-	if err := s.executor.StopExecution(ctx, executionID, reason, true); err != nil && !agentruntime.IsNotFound(err) {
+	if err := s.stopCleanupExecution(ctx, executionID, sessionID, reason); err != nil && !agentruntime.IsNotFound(err) {
 		s.logger.Debug("agent execution cleanup after terminal state",
 			zap.String("execution_id", executionID),
 			zap.String("task_id", taskID),
@@ -67,6 +68,25 @@ func (s *Service) cleanupAgentExecutionWithReason(ctx context.Context, execution
 		s.settleBackgroundWorkAfterTeardown(ctx, sessionID, "")
 	}
 	return true
+}
+
+// stopCleanupExecution routes teardown through the conductor for dynamic
+// sessions so the conductor releases active ownership for the exact failed
+// execution. Clearing it here keeps a later route action from fencing its
+// stop against a predecessor the cleanup already removed.
+func (s *Service) stopCleanupExecution(ctx context.Context, executionID, sessionID, reason string) error {
+	if s.profileExecutionResolver != nil && sessionID != "" {
+		session, err := s.repo.GetTaskSession(ctx, sessionID)
+		if err == nil && s.isDynamicPromptSession(session) {
+			if conductor := s.dynamicConductorRuntime(); conductor != nil {
+				return conductor.Stop(ctx, dynamicruntime.ConductorStop{
+					SessionID: sessionID, ExecutionID: executionID,
+					Reason: reason, Force: true, ExecutionOnly: true,
+				})
+			}
+		}
+	}
+	return s.executor.StopExecution(ctx, executionID, reason, true)
 }
 
 // claimExecutionCleanup claims the teardown for a cleanup and returns the

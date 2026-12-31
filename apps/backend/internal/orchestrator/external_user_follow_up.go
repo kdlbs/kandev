@@ -320,7 +320,6 @@ func (s *Service) externalIdleDispatchBlocked(
 	if s.currentCancellation(identity.SessionID) != nil ||
 		s.isQueuedDispatchAccepted(identity.SessionID) ||
 		s.isQueuedDispatchInFlight(identity.SessionID) ||
-		s.isSteerInFlight(identity.SessionID) ||
 		s.pendingQueuedDispatch(identity.SessionID) != nil {
 		return true
 	}

@@ -243,6 +243,7 @@ export function cleanupAnalysisOutcome(
   draft: CleanupSelection,
   acceptedOperationId: string | null,
   acceptedKind: "analysis" | "run" | "shrink" | null,
+  draftEdited = false,
 ): CleanupAnalysisOutcome {
   const empty = emptyAnalysisOutcome();
   if (!status) return empty;
@@ -273,7 +274,7 @@ export function cleanupAnalysisOutcome(
     expired: flags.expired,
     checked: operation.checked ?? operation.coverage?.checked ?? 0,
   };
-  const kind = classifyOperation(base, operation, draft, flags);
+  const kind = classifyOperation(base, operation, draft, flags, draftEdited);
   return { ...base, kind, fresh: kind === "ready" };
 }
 
@@ -357,15 +358,17 @@ function classifyOperation(
   operation: CleanupOperationView,
   draft: CleanupSelection,
   flags: OperationFlags,
+  draftEdited: boolean,
 ): CleanupAnalysisKind {
   if (operation.state === "running") return "running";
   if (operation.state === "failed") return "failed";
   if (operation.state === "cancelled") return "cancelled";
-  if (base.consumed && !selectionMatchesOperation(draft, operation)) return "selection_changed";
+  if (!selectionMatchesOperation(draft, operation)) {
+    return draftEdited ? "selection_changed" : "none";
+  }
   if (base.consumed) return "consumed";
   if (flags.expired) return "expired";
   if (flags.stale) return "stale";
-  if (!selectionMatchesOperation(draft, operation)) return "selection_changed";
   if (isPartialOperation(operation)) return "partial";
   if (operation.state !== "succeeded") return "failed";
   if (base.totalRows === 0 && base.selectedBytes === 0) return "empty";
@@ -453,22 +456,17 @@ export function scheduleRuleDraft(
   });
 }
 
-export function scheduleRuleSummary(
+export function scheduleRuleCategories(
   rule: NonNullable<CleanupScheduleView["rules"]>[number],
   t: TFunction,
-): string {
-  const categories = rule.categories
+): string | null {
+  const categories = (rule.categories ?? [])
     .filter((category) => category.enabled)
     .map((category) => {
       const age = formatCleanupAge(category.age, t);
       return `${categoryLabel(category.id, t)} (${age})`;
-    })
-    .join(", ");
-  return t("system:databaseCleanup.scheduleRuleSummary", {
-    scope: scopeLabel(rule.scope, t),
-    age: rule.age ? formatCleanupAge(rule.age, t) : "",
-    categories,
-  });
+    });
+  return categories.length > 0 ? categories.join(", ") : null;
 }
 
 export function scheduleRuleSourceKey(source: string): string {

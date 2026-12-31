@@ -131,7 +131,7 @@ function PlanRecoveryCard({
   if (!recovery?.model && !hasFeedback && !isDynamicRouteRecoveryPending(session)) return null;
   return (
     <div className="shrink-0 min-h-0 min-w-0 p-2" data-testid="preview-plan-recovery">
-      <DynamicRouteRecovery session={session} />
+      <DynamicRouteRecovery session={session} ownedByCard={Boolean(recovery?.model)} />
       {recovery?.model && (
         <SessionRecoveryCard
           model={recovery.model}

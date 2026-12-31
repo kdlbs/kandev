@@ -137,6 +137,16 @@ function loginDescription(
   runtimeVariant: AntigravityRuntimeVariant | undefined,
   description: string | undefined,
 ): string | undefined {
+  const base = loginBaseDescription(t, agentName, runtimeVariant, description);
+  return [base, t("agents:signInServerLocation")].filter(Boolean).join(" ");
+}
+
+function loginBaseDescription(
+  t: TFunction,
+  agentName: string,
+  runtimeVariant: AntigravityRuntimeVariant | undefined,
+  description: string | undefined,
+): string | undefined {
   if (agentName === "minimax-acp") {
     return t("agents:minimaxLoginDescription", { dataDir: "~/.minimax" });
   }

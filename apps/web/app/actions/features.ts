@@ -8,13 +8,13 @@ const { apiBaseUrl } = getBackendConfig();
 
 // Server-side feature-flag fetch. Called once per request from the root
 // layout so every page renders with the deployment's flags already in the
-// store. Falls back to defaults (all-off) when the backend is unreachable,
+// store. Falls back to the frontend defaults when the backend is unreachable,
 // so a dev-server restart doesn't crash page rendering.
 //
 // Parsing is type-driven via `defaultFeatureFlags`: every declared key is read
 // from the response and only actual booleans are accepted; missing or
-// non-boolean values remain all-off. Adding a flag is therefore one entry in
-// the declaration — no edit here.
+// non-boolean values keep the frontend default. Adding a flag is therefore one
+// entry in the declaration — no edit here.
 //
 // See docs/decisions/0007-runtime-feature-flags.md.
 export async function getFeatureFlagsAction(): Promise<FeatureFlags> {

@@ -115,7 +115,7 @@ test.describe("New session with deleted agent profile", () => {
     // 6. Click "Start fresh session" in the recoverable banner. When the
     //    profile is missing this opens the new session dialog instead of
     //    triggering an immediate fresh_start recover.
-    await session.recoveryFreshButton().click();
+    await (await session.recoveryAction("recovery-fresh-button")).click();
 
     // 7. Dialog should be visible
     await expect(session.newSessionDialog()).toBeVisible({ timeout: 5_000 });

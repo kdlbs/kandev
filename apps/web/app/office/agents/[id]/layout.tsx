@@ -15,7 +15,6 @@ import { AgentAvatar } from "../../components/agent-avatar";
 import { AgentStatusDot } from "../components/agent-status-dot";
 import { AgentRoleBadge } from "../components/agent-role-badge";
 import { BudgetGauge } from "../components/budget-gauge";
-import { AgentRouteStrip } from "./components/agent-route-strip";
 import { AgentRecoveryControl } from "./components/agent-recovery-control";
 import { isRoutineFiring } from "../../lib/routine-status";
 import { Trans, useTranslation } from "react-i18next";
@@ -125,9 +124,6 @@ export default function AgentDetailLayout({ children, params }: AgentDetailLayou
           </Button>
         )}
       </div>
-
-      <AgentRouteStrip agentId={id} />
-
       <nav
         ref={navRef}
         className="flex overflow-x-auto border-b border-border gap-1"

@@ -1,14 +1,13 @@
 ---
 title: "Authentication & Users"
 description: "Enable opt-in authentication, manage users and invites, and use personal access tokens on a shared Kandev server."
-status: experimental
 ---
 
 # Authentication & Users
 
 Kandev ships as a single-user local tool with authentication **disabled**: nothing changes for laptop installs. When several people share one Kandev server, enable authentication to give each person their own account and their own private workspaces.
 
-Authentication is an **experimental runtime feature toggle** and is disabled in every shipped profile. It uses the same system as the other feature flags, so there is no separate "Authentication" configuration page.
+Authentication is a **supported opt-in runtime control** and is disabled in every shipped profile. Its stable switch lives under **Settings > System > Installation controls**, not Feature Toggles, and there is no separate "Authentication" configuration page.
 
 ## Quick checklist
 
@@ -32,7 +31,7 @@ Authentication makes each person's work private. To give a team a shared board w
 
 ## Enabling authentication
 
-**From the UI:** open `Settings > System > Feature Toggles`, turn on **Authentication & users**, and restart Kandev when prompted (it is a restart-required flag, like the other feature toggles). After the restart the instance is in setup mode: the setup wizard appears and the account you create becomes the admin. All existing workspaces, settings, and secrets carry over to that admin.
+**From the UI:** open `Settings > System > Installation controls`, turn on **Authentication & users**, review the access-risk confirmation, and confirm. After restart the instance is in setup mode: the setup wizard appears and the account you create becomes the admin. All existing workspaces, settings, and secrets carry over to that admin. Enabling warns that the first visitor can claim administrator access and that host files and agent credentials may remain shared; keep setup private until it completes.
 
 **From the environment** (fresh servers, Docker, Kubernetes): set
 
@@ -42,7 +41,7 @@ KANDEV_FEATURES_AUTH=true
 
 The instance boots into setup mode and the **first visitor** creates the admin account. Complete the wizard immediately after deploying. When the flag is forced on by the environment variable, it cannot be turned off from the UI.
 
-To turn authentication **off** again, an admin flips the same toggle off (and restarts), or the environment variable is unset. Ownership data is retained.
+To turn authentication **off** again, an admin turns the control off under **Settings > System > Installation controls** and confirms the warning that anyone who can reach the installation can access it after restart without signing in. Ownership data is retained. Alternatively unset the environment variable and restart. Organizations must be turned off first when both are saved on; the two settings pages link to each other's prerequisite.
 
 A server that listens on non-loopback interfaces with authentication disabled logs a startup warning.
 

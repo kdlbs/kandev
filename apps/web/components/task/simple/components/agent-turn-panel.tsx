@@ -6,6 +6,7 @@ import { CompositorSpin } from "@kandev/ui/compositor-spin";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
 import { useSessionMessages } from "@/hooks/domains/session/use-session-messages";
 import { MessageRenderer } from "@/components/task/chat/message-renderer";
+import { AgentImageGalleryProvider } from "@/components/task/chat/agent-image-gallery";
 import type { Message } from "@/lib/types/http";
 import { useTranslation } from "react-i18next";
 
@@ -71,43 +72,45 @@ export function AgentTurnPanel({
   const duration = turnDuration(turnMessages);
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="mt-2">
-      <CollapsibleTrigger className="flex items-center gap-2 w-full py-1 text-xs text-muted-foreground cursor-pointer hover:text-foreground transition-colors">
-        {isLive ? (
-          <CompositorSpin className="h-3 w-3 text-primary shrink-0">
-            <IconLoader2 className="size-full" />
-          </CompositorSpin>
-        ) : (
-          <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40 shrink-0" />
-        )}
-        <span>
-          {isLive ? t("task:turnWorking") : t("task:turnWorked")}
-          {duration && <span className="ml-1">{t("task:turnForDuration", { duration })}</span>}
-          {turnMessages.length > 0 && (
-            <span className="ml-1">
-              {t("task:turnMessageCount", { count: turnMessages.length })}
-            </span>
+    <AgentImageGalleryProvider messages={turnMessages}>
+      <Collapsible open={open} onOpenChange={setOpen} className="mt-2">
+        <CollapsibleTrigger className="flex items-center gap-2 w-full py-1 text-xs text-muted-foreground cursor-pointer hover:text-foreground transition-colors">
+          {isLive ? (
+            <CompositorSpin className="h-3 w-3 text-primary shrink-0">
+              <IconLoader2 className="size-full" />
+            </CompositorSpin>
+          ) : (
+            <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40 shrink-0" />
           )}
-        </span>
-        <span className="flex-1" />
-        <IconChevronDown
-          className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="ml-4 mt-1 border-l border-border/50 pl-3 flex flex-col gap-2">
-          {turnMessages.map((msg, idx) => (
-            <MessageRenderer
-              key={msg.id}
-              comment={msg}
-              isTaskDescription={idx === 0 && msg.author_type === "user"}
-              taskId={taskId}
-              sessionId={sessionId}
-              isContainingTurnActive={Boolean(isLive)}
-            />
-          ))}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+          <span>
+            {isLive ? t("task:turnWorking") : t("task:turnWorked")}
+            {duration && <span className="ml-1">{t("task:turnForDuration", { duration })}</span>}
+            {turnMessages.length > 0 && (
+              <span className="ml-1">
+                {t("task:turnMessageCount", { count: turnMessages.length })}
+              </span>
+            )}
+          </span>
+          <span className="flex-1" />
+          <IconChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="ml-4 mt-1 border-l border-border/50 pl-3 flex flex-col gap-2">
+            {turnMessages.map((msg, idx) => (
+              <MessageRenderer
+                key={msg.id}
+                comment={msg}
+                isTaskDescription={idx === 0 && msg.author_type === "user"}
+                taskId={taskId}
+                sessionId={sessionId}
+                isContainingTurnActive={Boolean(isLive)}
+              />
+            ))}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </AgentImageGalleryProvider>
   );
 }

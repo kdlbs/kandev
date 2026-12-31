@@ -34,6 +34,7 @@ import (
 	editorstore "github.com/kandev/kandev/internal/editors/store"
 	notificationstore "github.com/kandev/kandev/internal/notifications/store"
 	"github.com/kandev/kandev/internal/office"
+	"github.com/kandev/kandev/internal/office/routingmigration"
 	promptstore "github.com/kandev/kandev/internal/prompts/store"
 	"github.com/kandev/kandev/internal/runtimeflags"
 	userstore "github.com/kandev/kandev/internal/user/store"
@@ -268,6 +269,14 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	}
 	if !validateResolvedFeaturePairForStorage(cfg, log) {
 		return nil, nil, nil, fmt.Errorf("validate resolved feature configuration")
+	}
+	if cfg.Features.DynamicAgentRouting {
+		if err := checkStartupContext(ctx, "legacy office routing migration"); err != nil {
+			return nil, nil, nil, err
+		}
+		if _, err := routingmigration.Migrate(ctx, writer, log); err != nil {
+			return nil, nil, nil, fmt.Errorf("legacy Office routing migration: %w", err)
+		}
 	}
 	enabled := cfg.Features.UsageHistory
 	toggler, ok := analyticsRepo.(interface{ SetUsageHistoryEnabled(bool) })

@@ -23,6 +23,7 @@ import type { MobileWorkflowNavigation } from "@/lib/kanban/view-registry";
 import { resolveMobileColumnIndex } from "@/lib/kanban/mobile-column-index";
 import { pickKanbanColumnComparator } from "@/lib/kanban/task-order";
 import { useSwimlaneKanbanPresentationDnd } from "@/hooks/domains/kanban/use-swimlane-kanban-dnd";
+import { useFollowedTaskStep } from "@/hooks/domains/kanban/use-followed-task-step";
 import { useKeyboardReorder } from "@/hooks/domains/kanban/use-keyboard-reorder";
 import { countAdmittedTasks } from "@/lib/kanban/wip-limit";
 import { areAllEmptyStepsAutoHidden } from "@/lib/kanban/auto-hide-empty-columns";
@@ -75,14 +76,17 @@ function useMobileColumnIndex(workflowId: string, steps: WorkflowStep[], tasks: 
     if (!activeStepId || activeStepId === storedStepId) return;
     setMobileKanbanActiveStep(workflowId, activeStepId);
   }, [activeStepId, storedStepId, workflowId, setMobileKanbanActiveStep]);
+  useFollowedTaskStep(workflowId, tasks);
+  const setFollowedTask = useAppStore((state) => state.setMobileKanbanFollowedTask);
 
   const setActiveIndex = useCallback(
     (index: number) => {
       const stepId = steps[index]?.id;
       if (!stepId) return;
+      if (stepId !== activeStepId) setFollowedTask(null);
       setMobileKanbanActiveStep(workflowId, stepId);
     },
-    [steps, workflowId, setMobileKanbanActiveStep],
+    [steps, workflowId, activeStepId, setFollowedTask, setMobileKanbanActiveStep],
   );
 
   return { activeIndex, setActiveIndex };

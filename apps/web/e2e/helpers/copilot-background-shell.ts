@@ -86,6 +86,9 @@ export function registerCopilotBackgroundShellTest() {
       await expect(testPage.getByTestId("background-work-summary-list")).toContainText(
         /check-remote|Check the remote/,
       );
+      if (isMobile) await testPage.getByTestId("background-work-summary-close").tap();
+      else await testPage.keyboard.press("Escape");
+      await expect(testPage.getByTestId("background-work-summary-list")).toHaveCount(0);
 
       fs.writeFileSync(releasePath, "release");
       await expect(
@@ -108,7 +111,8 @@ export function registerCopilotBackgroundShellTest() {
       });
       await session.waitForChatIdle({ timeout: 30_000 });
       await expect(notice).toHaveCount(0);
-      await expect(chip).toHaveCount(0);
+      await expect(chip).toHaveCount(1);
+      await expect(chip).toHaveAccessibleName("1 failed");
       await expect(testPage.getByTestId("background-work-summary-list")).toHaveCount(0);
       expect((await apiClient.listSessionTurns(sessionId)).turns).toHaveLength(1);
     } finally {

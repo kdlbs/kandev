@@ -23,8 +23,9 @@ func TestBackgroundPermissionTurnAttribution(t *testing.T) {
 		svc.handlePermissionRequest(ctx, watcher.PermissionRequestData{
 			TaskID: "task-1", TaskSessionID: "session-1", Background: true,
 			RequestID: "request-1", PendingID: "pending-1", Title: "read",
-			DeliveryStreamID: "stream-1", DeliverySequence: 5,
+			DeliveryStreamID: "stream-1", DeliverySequence: 5, ParentToolCallID: "agent-1",
 		})
+		require.Equal(t, "agent-1", creator.permissionMessageOptions.ParentToolCallID)
 		return turnID
 	}
 

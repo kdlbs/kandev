@@ -22,6 +22,9 @@ import { SessionPage } from "../../pages/session-page";
 
 const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
 const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
+const UNSENT_DRAFT = "Report the job status when you have it.";
+const UNKNOWN_LABEL_TEST_ID = "background-work-unknown-label";
+const UNKNOWN_LABEL_TEXT = "3 jobs, status unknown";
 let releaseOpenCodeProvider: (() => Promise<void>) | undefined;
 
 async function expectPersistedNestedOutcomes(
@@ -122,8 +125,9 @@ test.describe("OpenCode background inspection", () => {
     apiClient,
     seedData,
     testPage,
+    prCapture,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const agentProfileId = await createOpenCodeProfile(apiClient);
     const task = await apiClient.createTaskWithAgent(
       seedData.workspaceId,
@@ -175,25 +179,56 @@ test.describe("OpenCode background inspection", () => {
       )
       .toBe("WAITING_FOR_INPUT");
 
-    // Reload replays the same durable projection: the launches stay Unknown
-    // and the composer never claims a running count.
+    const unknownLabel = testPage.getByTestId(UNKNOWN_LABEL_TEST_ID);
+    await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect(unknownLabel).toBeVisible();
+    await expect(unknownLabel).toHaveAccessibleName(UNKNOWN_LABEL_TEXT);
+
+    // Reload replays the same durable projection: the launches stay Unknown,
+    // no running count is claimed, and the recent unknown label persists.
     await testPage.reload();
     await session.waitForLoad();
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect(unknownLabel).toBeVisible();
+    await expect(unknownLabel).toHaveAccessibleName(UNKNOWN_LABEL_TEXT);
     await expect
       .poll(async () => {
         const { workloads } = await apiClient.listBackgroundWorkloads(settledSessionId);
         return workloads.filter((workload) => workload.state === "running").length;
       })
       .toBe(0);
+    await prCapture.screenshot("unknown-label-desktop", {
+      caption: "Desktop: recent unknown jobs label above the composer opens job History",
+    });
+
+    // AC-008.1 / AC-008.2: the label opens History without disturbing a draft.
+    const editor = await session.fillMessage(UNSENT_DRAFT);
+    await unknownLabel.click();
+    const overview = testPage.getByTestId("background-work-overview");
+    await expect(overview).toBeVisible();
+    await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+    for (const shellID of SHELL_IDS) {
+      await expect(testPage.getByTestId(`background-workload-card-${shellID}`)).toBeVisible();
+      await expect(testPage.getByTestId(`background-work-state-${shellID}`)).toHaveText("Unknown");
+    }
+    await prCapture.screenshot("unknown-label-history-desktop", {
+      caption: "Desktop: History lists the unknown jobs",
+    });
+    const backgroundTab = testPage.locator(".dv-tab").filter({ hasText: "Background Work" }).last();
+    await backgroundTab.locator(".dv-default-tab-action").click();
+    await expect(testPage.getByTestId("background-work-overview")).toHaveCount(0);
+    await expect(editor).toHaveText(UNSENT_DRAFT);
+    await editor.fill("");
 
     // AC-007.1: each confirmed launch keeps one shared workload identity, even
     // after the launch tool finished and the foreground prompt settled. Legacy
-    // delivery cannot establish liveness, so no composer chip is claimed; the
+    // delivery cannot establish liveness, so no running chip is claimed; the
     // independent entry keeps all three unknown records inspectable.
     await testPage.getByTestId("dockview-add-panel-btn").first().click();
     await testPage.getByTestId("add-panel-background-work").click();
-    const overview = testPage.getByTestId("background-work-overview");
     await expect(overview).toBeVisible();
     await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
       "data-state",
@@ -236,9 +271,8 @@ test.describe("OpenCode background inspection", () => {
       state: "running",
       revision: 1,
     });
-    await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
-      "1 Background Job",
-    );
+    await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName("1 background");
+    await expect(unknownLabel).toHaveCount(0);
     await apiClient.recordBackgroundWorkload(settledSessionId, {
       work_id: "ses_e2e_shell_live",
       run_id: "ses_e2e_shell_live",
@@ -249,10 +283,12 @@ test.describe("OpenCode background inspection", () => {
       revision: 2,
     });
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect(unknownLabel).toBeVisible();
 
-    await session.sendMessage("Report the job status when you have it.");
-    await expect(session.activeChat()).toContainText("Report the job status when you have it.");
+    await session.sendMessage(UNSENT_DRAFT);
+    await expect(session.activeChat()).toContainText(UNSENT_DRAFT);
     await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
+    await expect(unknownLabel).toHaveCount(0);
   });
 
   test("history remains reachable after a terminal job and no active count", async ({
@@ -398,15 +434,11 @@ test.describe("OpenCode background inspection", () => {
       ).length;
 
       const chat = session.activeChat();
-      const collapsedCards = chat.getByTestId("subagent-card");
-      await expect(collapsedCards).toHaveCount(1, { timeout: 30_000 });
-      const outerCard = collapsedCards.filter({ hasText: "Explore" });
-      await expect(outerCard).toHaveCount(1, { timeout: 30_000 });
-      await expect(outerCard).toBeVisible({ timeout: 30_000 });
-      await outerCard.getByRole("button").first().click();
-      const innerCard = outerCard.getByTestId("subagent-card");
-      await expect(innerCard).toHaveCount(1);
-      await innerCard.getByRole("button").first().click();
+      const rows = chat.locator('[data-testid="subagent-row"]');
+      await expect(rows).toHaveCount(1, { timeout: 30_000 });
+      const outerRow = rows.filter({ hasText: "Explore" });
+      await expect(outerRow).toHaveCount(1, { timeout: 30_000 });
+      await expect(outerRow).toHaveAttribute("data-state", "running");
 
       fs.writeFileSync(signalFile, "complete-outer");
       await expect
@@ -415,42 +447,44 @@ test.describe("OpenCode background inspection", () => {
           return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
         })
         .toEqual(["Check:running", "Explore:completed"]);
-      await expect(testPage.getByTestId("background-work-chip")).toHaveAccessibleName(
-        "1 Background Job",
-      );
+      const chip = testPage.getByTestId("background-work-chip");
+      await expect(chip).toHaveAccessibleName("1 agent");
+      await expect(outerRow).toHaveAttribute("data-state", "completed");
+      await expect(outerRow.getByLabel("Completed", { exact: true })).toHaveCount(1);
 
-      await expect(outerCard.getByLabel("Completed", { exact: true })).toHaveCount(1);
-      await expect(innerCard).toContainText("Working...");
-      await expect(innerCard.getByLabel("Completed", { exact: true })).toHaveCount(0);
+      await outerRow.click();
+      const outerDetail = testPage.locator('[data-testid="agent-detail-panel"]:visible');
+      await expect(outerDetail.getByTestId("agent-detail-title")).toHaveText("Explore");
+      await expect(outerDetail.getByTestId("agent-detail-meta")).toContainText("Completed");
+      const nestedRow = outerDetail
+        .locator('[data-testid="subagent-row"]')
+        .filter({ hasText: "Check" });
+      await expect(nestedRow).toHaveCount(1, { timeout: 30_000 });
+      await expect(nestedRow).toHaveAttribute("data-state", "running");
+      await expect(nestedRow.getByLabel("Completed", { exact: true })).toHaveCount(0);
 
-      const runningWorkloads = (await apiClient.listBackgroundWorkloads(sessionId)).workloads;
-      const checkWorkID = runningWorkloads.find((workload) => workload.title === "Check")?.work_id;
-      expect(checkWorkID).toBeTruthy();
-
-      await testPage.getByTestId("background-work-chip").click();
-      await testPage.getByTestId(`background-work-open-button-${checkWorkID}`).click();
-      const checkDetail = testPage.getByTestId(`background-work-detail-${checkWorkID}`);
-      await expect(checkDetail).toBeVisible();
-      await expect(checkDetail).not.toContainText("late-inner-text-marker");
+      await nestedRow.click();
+      const checkDetail = testPage.locator('[data-testid="agent-detail-panel"]:visible');
+      await expect(checkDetail.getByTestId("agent-detail-title")).toHaveText("Check");
+      await expect(checkDetail.getByTestId("agent-detail-meta")).toContainText("Running");
+      const checkBody = checkDetail.getByTestId("agent-detail-body");
+      await expect(checkBody).not.toContainText("late-inner-text-marker");
       fs.writeFileSync(signalFile, "late-tool");
-      await expect(checkDetail).toContainText("late-inner-text-marker", { timeout: 30_000 });
-      await expect(checkDetail.getByTestId("background-work-activity")).toContainText(
-        "late-inner-marker",
-      );
+      await expect(checkBody).toContainText("late-inner-text-marker", { timeout: 30_000 });
+      await expect(checkBody).toContainText("late-inner-marker");
       const desktopScrollOk = await checkDetail.evaluate((el) => {
-        const scroll = el.querySelector('[data-testid="background-work-detail-scroll"]');
-        const activity = el.querySelector('[data-testid="background-work-activity"]');
+        const body = el.querySelector('[data-testid="agent-detail-body"]');
         return Boolean(
-          scroll &&
-          activity &&
-          scroll.contains(activity) &&
+          body &&
+          getComputedStyle(body).overflowY === "auto" &&
+          body.scrollWidth <= body.clientWidth &&
           document.documentElement.scrollWidth <= window.innerWidth,
         );
       });
       expect(desktopScrollOk).toBe(true);
       await prCapture.screenshot("nested-desktop-running", {
         caption:
-          "Desktop: running Check job detail shows tool activity and streamed text with one scroll owner",
+          "Desktop: nested Check agent detail shows streamed text and late tool activity with one scroll owner",
       });
 
       fs.writeFileSync(signalFile, "interrupt-inner");
@@ -460,17 +494,18 @@ test.describe("OpenCode background inspection", () => {
           return workloads.map((workload) => `${workload.title}:${workload.state}`).sort();
         })
         .toEqual(["Check:interrupted", "Explore:completed"]);
-      await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
-      await expect(checkDetail).toContainText("late-inner-text-marker");
-      await expect(checkDetail.getByTestId("background-work-activity")).toContainText(
-        "late-inner-marker",
-      );
+      await expect(checkDetail.getByTestId("agent-detail-meta")).toContainText("Stopped", {
+        timeout: 30_000,
+      });
+      await expect(checkBody).toContainText("late-inner-text-marker");
+      await expect(checkBody).toContainText("late-inner-marker");
 
       await session.clickSessionChatTab();
-      await expect(outerCard).toContainText("Explore");
-      await expect(outerCard.getByLabel("Completed", { exact: true })).toHaveCount(1);
-      await expect(innerCard).toContainText("late-inner-marker");
-      await expect(innerCard.getByLabel("Cancelled", { exact: true })).toHaveCount(1);
+      await expect(chat).toBeVisible();
+      await expect(chip).toHaveCount(0);
+      await expect(rows).toHaveCount(1);
+      await expect(outerRow).toHaveAttribute("data-state", "completed");
+      await expect(outerRow.getByLabel("Completed", { exact: true })).toHaveCount(1);
 
       const afterMessages = (await apiClient.listSessionMessages(sessionId)).messages;
       expect(
@@ -484,18 +519,29 @@ test.describe("OpenCode background inspection", () => {
       await session.waitForChatIdle({ timeout: 30_000 });
       await session.waitForDirectInput(30_000);
       await expectPersistedNestedOutcomes(apiClient, sessionId);
-      const reloadedCards = session.activeChat().getByTestId("subagent-card");
-      await expect(reloadedCards).toHaveCount(1, { timeout: 30_000 });
-      const reloadedOuter = reloadedCards.filter({ hasText: "Explore" });
+      const reloadedRows = session.activeChat().locator('[data-testid="subagent-row"]');
+      await expect(reloadedRows).toHaveCount(1, { timeout: 30_000 });
+      const reloadedOuter = reloadedRows.filter({ hasText: "Explore" });
       await expect(reloadedOuter).toHaveCount(1, { timeout: 30_000 });
-      await expect(reloadedOuter).toContainText("Explore", { timeout: 30_000 });
-      await reloadedOuter.getByRole("button").first().click();
-      const reloadedInner = reloadedOuter.getByTestId("subagent-card");
-      await expect(reloadedInner).toHaveCount(1);
-      await reloadedInner.getByRole("button").first().click();
-      await expect(reloadedInner).toContainText("late-inner-marker");
+      await expect(reloadedOuter).toHaveAttribute("data-state", "completed");
       await expect(reloadedOuter.getByLabel("Completed", { exact: true })).toHaveCount(1);
-      await expect(reloadedInner.getByLabel("Cancelled", { exact: true })).toHaveCount(1);
+      await reloadedOuter.click();
+      const reloadedOuterDetail = testPage.locator('[data-testid="agent-detail-panel"]:visible');
+      await expect(reloadedOuterDetail.getByTestId("agent-detail-title")).toHaveText("Explore");
+      await expect(reloadedOuterDetail.getByTestId("agent-detail-meta")).toContainText("Completed");
+      const reloadedNested = reloadedOuterDetail
+        .locator('[data-testid="subagent-row"]')
+        .filter({ hasText: "Check" });
+      await expect(reloadedNested).toHaveCount(1, { timeout: 30_000 });
+      await expect(reloadedNested).toHaveAttribute("data-state", "stopped");
+      await expect(reloadedNested.getByLabel("Stopped", { exact: true })).toHaveCount(1);
+      await reloadedNested.click();
+      const reloadedDetail = testPage.locator('[data-testid="agent-detail-panel"]:visible');
+      await expect(reloadedDetail.getByTestId("agent-detail-title")).toHaveText("Check");
+      await expect(reloadedDetail.getByTestId("agent-detail-meta")).toContainText("Stopped");
+      const reloadedBody = reloadedDetail.getByTestId("agent-detail-body");
+      await expect(reloadedBody).toContainText("late-inner-text-marker");
+      await expect(reloadedBody).toContainText("late-inner-marker");
       await expect
         .poll(async () => {
           const { workloads } = await apiClient.listBackgroundWorkloads(sessionId);
@@ -503,23 +549,26 @@ test.describe("OpenCode background inspection", () => {
         })
         .toEqual(["Check:interrupted", "Explore:completed"]);
       await expect(testPage.getByTestId("background-work-chip")).toHaveCount(0);
-      await testPage.getByTestId("dockview-add-panel-btn").first().click();
-      await testPage.getByTestId("add-panel-background-work").click();
-      await expect(testPage.getByTestId("background-work-tab-history")).toHaveAttribute(
-        "data-state",
-        "active",
-      );
-      await testPage.getByTestId(`open-workload-${checkWorkID}`).click();
-      const reloadedDetail = testPage.getByTestId(`background-work-detail-${checkWorkID}`);
-      await expect(reloadedDetail).toBeVisible();
-      await expect(reloadedDetail).toContainText("late-inner-text-marker");
-      await expect(reloadedDetail.getByTestId("background-work-activity")).toContainText(
-        "late-inner-marker",
-      );
       await prCapture.screenshot("nested-desktop-reloaded", {
         caption:
-          "Desktop after reload: settled Check job detail retains tool activity and streamed text",
+          "Desktop after reload: nested agent details retain completed and stopped outcomes with late activity",
       });
+
+      await testPage.getByTestId("dockview-add-panel-btn").first().click();
+      await testPage.getByTestId("add-panel-agents").click();
+      const agentsPanel = testPage.getByTestId("agents-panel");
+      await expect(agentsPanel).toBeVisible();
+      const panelList = agentsPanel.getByTestId("agents-panel-list");
+      await expect(panelList.locator('[data-testid^="agent-list-item-"]')).toHaveCount(2);
+      const panelOuter = panelList
+        .locator('[data-testid^="agent-list-item-"]')
+        .filter({ hasText: "Explore" });
+      await expect(panelOuter.getByLabel("Completed", { exact: true })).toHaveCount(1);
+      const panelInner = panelList
+        .locator('[data-testid^="agent-list-item-"]')
+        .filter({ hasText: "Check" });
+      await expect(panelInner.getByLabel("Stopped", { exact: true })).toHaveCount(1);
+      await expect(panelInner).toHaveCSS("padding-left", "16px");
     } finally {
       fs.rmSync(signalFile, { force: true });
     }

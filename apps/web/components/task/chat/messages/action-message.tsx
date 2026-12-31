@@ -19,6 +19,7 @@ import { ManagedRuntimeNpmRecoveryMessage } from "./managed-runtime-npm-recovery
 import { CodexPolicyWarningMessage } from "./codex-policy-warning-message";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { TransientRetryNotice } from "./transient-retry-notice";
+import { storeFailureStoppedNotice } from "./store-failure-notice";
 import { ActionButtons } from "./action-message-actions";
 import { SessionRecoveryActionButtons, sessionRecoveryAction } from "./action-message-recovery";
 import { RecoveryHistory, resolveRecoveryHistoryState } from "./action-message-recovery-history";
@@ -31,14 +32,10 @@ import {
 } from "./action-message-recovery-model";
 import { GitPushErrorDismissAction } from "./git-push-error-dismiss-button";
 import { TurnErrorActions } from "./turn-error-actions";
+import { RetainedTurnRecoveryFeedback, SettledFailureRow } from "./retained-turn-failure-row";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
 import { statusSummaryTurnError } from "@/lib/task-status-summary";
-import {
-  interruptionRecoveryKey,
-  retainedTurnAttemptsKey,
-  retainedTurnRecoveryKey,
-  retryNoticeVisible,
-} from "./interruption-recovery-feedback";
+import { interruptionRecoveryKey, retryNoticeVisible } from "./interruption-recovery-feedback";
 import { formatEnvironmentLabel } from "@/lib/environment-label";
 import type { TFunction } from "i18next";
 
@@ -178,7 +175,7 @@ function SettledActionMessage({
     metadata.runtime_retained === true;
   if (metadata?.retrying) {
     return retryNoticeVisible(sessionState, metadata) ? (
-      <TransientRetryNotice metadata={metadata} taskId={taskId} />
+      <TransientRetryNotice metadata={metadata} taskId={taskId} comment={comment} />
     ) : null;
   }
   if (
@@ -250,6 +247,7 @@ function SettledFailureMessage({
     message,
     sessionError,
     taskId,
+    comment,
     onRecoveryRequested,
   });
   if (specialRecovery) return specialRecovery;
@@ -283,24 +281,19 @@ function SettledFailureMessage({
       />
     );
   }
-
-  const { iconClass, textClass } = turnErrorToneClasses(isHistoricalTurnError, metadata?.variant);
   return (
-    <div className="w-full" data-testid="session-recovery-action-message">
-      <div className="flex items-start gap-3 w-full rounded px-2 py-1 -mx-2">
-        <div className="flex-shrink-0 mt-0.5">
-          <IconAlertTriangle className={cn("h-4 w-4", iconClass)} />
-        </div>
-        <div className="flex-1 min-w-0 pt-0.5">
-          <div className={cn("text-xs wrap-anywhere", textClass)}>
-            {needsDetails ? t("task:anErrorOccurred") : safeMessage}
-          </div>
-          <RetainedTurnRecoveryFeedback metadata={metadata} />
-          {actionControls}
-          {details}
-        </div>
-      </div>
-    </div>
+    <SettledFailureRow
+      metadata={metadata}
+      renderedMetadata={renderedMetadata}
+      comment={comment}
+      message={message}
+      needsDetails={needsDetails}
+      safeMessage={safeMessage}
+      isHistorical={isHistoricalTurnError}
+      dismissStamp={dismissTurnErrorStamp}
+      actionControls={actionControls}
+      details={details}
+    />
   );
 }
 
@@ -322,29 +315,6 @@ function settledFailureMetadata(metadata: ActionMeta | undefined, recoveryAction
     return withoutRecoveryActions(metadata);
   }
   return metadata;
-}
-
-function RetainedTurnRecoveryFeedback({ metadata }: { metadata: ActionMeta | undefined }) {
-  const { t } = useTranslation();
-  const recoveryMetadata = metadata ?? {};
-  const key = retainedTurnRecoveryKey(recoveryMetadata);
-  const attemptsKey = retainedTurnAttemptsKey(recoveryMetadata);
-  if (!key) return null;
-  return (
-    <div data-testid="retained-turn-recovery-feedback">
-      <p className="mt-1 text-xs text-muted-foreground">
-        {t(key, { count: metadata?.attempts_started })}
-      </p>
-      {attemptsKey && (
-        <p
-          className="mt-1 text-xs text-muted-foreground"
-          data-testid="retained-turn-recovery-attempts"
-        >
-          {t(attemptsKey, { count: metadata?.attempts_started })}
-        </p>
-      )}
-    </div>
-  );
 }
 
 function settledFailureExtraActions(
@@ -429,14 +399,18 @@ function renderSpecialRecovery({
   message,
   sessionError,
   taskId,
+  comment,
   onRecoveryRequested,
 }: {
   metadata: ActionMeta | undefined;
   message: string;
   sessionError?: string;
   taskId?: string;
+  comment: Message;
   onRecoveryRequested: () => void;
 }): ReactElement | null {
+  const storeFailure = storeFailureStoppedNotice({ metadata, taskId, comment });
+  if (storeFailure) return storeFailure;
   if (metadata?.failure_kind === "missing_pr_branch") {
     return (
       <MissingBranchRecovery
@@ -620,14 +594,4 @@ function resolveTurnErrorDisplay(
     dismissStamp: current ? turnError?.stamp : undefined,
     isHistorical: retained && !current,
   };
-}
-
-function turnErrorToneClasses(isHistorical: boolean, variant: string | undefined) {
-  if (isHistorical) {
-    return { iconClass: "text-muted-foreground/60", textClass: "text-muted-foreground" };
-  }
-  if (variant === "warning") {
-    return { iconClass: "text-amber-500", textClass: "text-amber-600 dark:text-amber-400" };
-  }
-  return { iconClass: "text-red-500", textClass: "text-red-600 dark:text-red-400" };
 }

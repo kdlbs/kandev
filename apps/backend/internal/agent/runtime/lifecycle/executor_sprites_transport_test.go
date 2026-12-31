@@ -461,7 +461,7 @@ func TestSpritesTransferScriptVerifiesAndPublishesAtomically(t *testing.T) {
 	data := []byte{0, 1, 2, 0xff, 'x'}
 	digest := sha256.Sum256(data)
 	args := []string{root, destination, tempPath, "5", hex.EncodeToString(digest[:]), "755", strconv.Itoa(os.Getuid())}
-	if err := runLocalTransferScript(spriteUploadScript(), args, data); err != nil {
+	if err := runLocalTransferScript(t, spriteUploadScript(), args, data); err != nil {
 		t.Fatalf("verified transfer failed: %v", err)
 	}
 	got, err := os.ReadFile(destination)
@@ -494,7 +494,7 @@ func TestSpritesTransferScriptRejectsCorruptAndSymlinkedPaths(t *testing.T) {
 			t.Fatal(err)
 		}
 		tempPath := filepath.Join(root, "bin", ".kandev-upload-test")
-		if err := runLocalTransferScript(spriteUploadScript(),
+		if err := runLocalTransferScript(t, spriteUploadScript(),
 			[]string{root, destination, tempPath, "3", strings.Repeat("0", 64), "755", strconv.Itoa(os.Getuid())}, []byte("new")); err == nil {
 			t.Fatal("corrupt transfer succeeded")
 		}
@@ -516,7 +516,7 @@ func TestSpritesTransferScriptRejectsCorruptAndSymlinkedPaths(t *testing.T) {
 		target := filepath.Join(root, "link", "secret")
 		temp := filepath.Join(root, "link", ".kandev-upload-test")
 		digest := sha256.Sum256([]byte("private"))
-		if err := runLocalTransferScript(spriteUploadScript(),
+		if err := runLocalTransferScript(t, spriteUploadScript(),
 			[]string{root, target, temp, "7", hex.EncodeToString(digest[:]), "600", strconv.Itoa(os.Getuid())}, []byte("private")); err == nil {
 			t.Fatal("transfer through a symlink succeeded")
 		}
@@ -536,7 +536,7 @@ func TestSpritesTransferCleanupRejectsSymlinkedParent(t *testing.T) {
 	if err := os.WriteFile(secret, []byte("private"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	err := runLocalTransferScript(spriteCleanupScript(), []string{root, filepath.Join(root, "link", filepath.Base(secret))}, nil)
+	err := runLocalTransferScript(t, spriteCleanupScript(), []string{root, filepath.Join(root, "link", filepath.Base(secret))}, nil)
 	if err == nil {
 		t.Fatal("cleanup through a symlinked parent succeeded")
 	}
@@ -556,10 +556,12 @@ func TestValidateSpriteTransferPathRejectsTraversal(t *testing.T) {
 	}
 }
 
-func runLocalTransferScript(script string, args []string, data []byte) error {
+func runLocalTransferScript(t *testing.T, script string, args []string, data []byte) error {
+	t.Helper()
 	commandArgs := append([]string{"-c", script, "sh"}, args...)
 	command := exec.Command("sh", commandArgs...)
 	command.Stdin = bytes.NewReader(data)
+	command.Env = append(os.Environ(), "PATH="+linuxGuestTestPath(t, os.Getenv("PATH")))
 	output, err := command.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%w: %s", err, output)
@@ -590,7 +592,7 @@ func TestSpritesPromoteGuestOwnedController(t *testing.T) {
 		name string
 		exit int
 	}{
-		{"verified", 0}, {"symlink", 35}, {"digest", 37}, {"owner", 39},
+		{"verified", 0}, {"symlink", 35}, {"digest", 37}, {"owner", 39}, {"mode", 38},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -616,8 +618,12 @@ func TestSpritesPromoteGuestOwnedController(t *testing.T) {
 				require.NoError(t, os.Remove(temp))
 				require.NoError(t, os.Symlink(dest, temp))
 			}
+			script := spritePromoteScript()
+			if tc.name == "mode" {
+				script = "chmod() { command chmod 4755 \"$2\"; }\n" + script
+			}
 			args := []string{root, dest, temp, "3", digest, "755", strconv.Itoa(owner), "controller"}
-			err = runLocalTransferScript(spritePromoteScript(), args, nil)
+			err = runLocalTransferScript(t, script, args, nil)
 			want := "previous"
 			if tc.exit == 0 {
 				require.NoError(t, err)
@@ -628,7 +634,9 @@ func TestSpritesPromoteGuestOwnedController(t *testing.T) {
 				require.NoError(t, err)
 				require.False(t, os.SameFile(before, after))
 				require.Equal(t, os.FileMode(0o755), after.Mode().Perm())
-				uid, err := exec.Command("stat", "-c", "%u", dest).Output()
+				ownership := exec.Command("sh", "-c", `stat -c '%u' "$1"`, "sh", dest)
+				ownership.Env = append(os.Environ(), "PATH="+linuxGuestTestPath(t, os.Getenv("PATH")))
+				uid, err := ownership.Output()
 				require.NoError(t, err)
 				require.Equal(t, strconv.Itoa(owner), strings.TrimSpace(string(uid)))
 			} else {
@@ -655,12 +663,12 @@ func TestSpritesTransferCleanupInterruptedController(t *testing.T) {
 		require.NoError(t, os.WriteFile(name, []byte("data"), 0o600))
 	}
 	args := []string{root, temp, "controller"}
-	require.NoError(t, runLocalTransferScript(spriteCleanupScript(), args, nil))
+	require.NoError(t, runLocalTransferScript(t, spriteCleanupScript(), args, nil))
 	require.NoDirExists(t, stage)
 	require.NoFileExists(t, temp)
 	require.FileExists(t, temp+"-other")
 	require.NoError(t, os.Symlink(root, stage))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "agentctl"), []byte("old"), 0o755))
-	require.Error(t, runLocalTransferScript(spriteCleanupScript(), args, nil))
+	require.Error(t, runLocalTransferScript(t, spriteCleanupScript(), args, nil))
 	require.FileExists(t, filepath.Join(root, "agentctl"))
 }

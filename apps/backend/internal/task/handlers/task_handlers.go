@@ -354,6 +354,7 @@ func (h *TaskHandlers) registerHTTP(router *gin.Engine) {
 	api.GET("/tasks/:id/environment/live", h.httpGetTaskEnvironmentLive)
 	api.POST("/tasks/:id/environment/reset", h.httpResetTaskEnvironment)
 	api.GET("/task-sessions/:id/turns", h.httpListSessionTurns)
+	api.GET("/task-sessions/:id/route-events", h.httpListSessionRouteEvents)
 	api.GET("/task-sessions/:id/turn-changes", h.httpListTurnChangeHistory)
 	api.GET("/task-sessions/:id/turn-changes/:changeSetID", h.httpGetTurnChangeHistory)
 	api.GET("/task-sessions/:id/turn-changes/:changeSetID/repositories/:repositoryChangeID/files", h.httpListTurnChangeFiles)
@@ -415,6 +416,11 @@ func (h *TaskHandlers) registerHTTP(router *gin.Engine) {
 	api.GET("/task-sessions/:id/background-work/:workId", h.httpGetBackgroundWorkload)
 	api.POST("/task-sessions/:id/background-work/:workId/action", h.httpExecuteBackgroundAction)
 	api.GET("/task-sessions/:id/background-work/:workId/usage", h.httpGetBackgroundWorkloadUsage)
+
+	// Subagent roster and launch-message reads. Gin requires sibling routes
+	// under one prefix to share the wildcard name owned by the children route.
+	api.GET("/task-sessions/:id/subagents", h.httpListSubagents)
+	api.GET("/task-sessions/:id/subagents/:message_id/messages", h.httpListSubagentMessages)
 
 	// Quick chat endpoints - create ephemeral task with prepared session, and
 	// resync the tab strip so clients that missed WS events converge.

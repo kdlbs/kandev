@@ -24,6 +24,9 @@ The automation service owns the event because it owns run rows. The WebSocket
 gateway owns delivery and workspace scoping. The run pages own refresh. Status
 changes of open runs keep the existing polling contract in
 [automation runs](automation-runs.md); this design adds no status stream.
+Definition changes use `automation.changed`, which
+[Idle live updates](../../platform/system-design/idle-live-updates.md) owns. The same
+event covers a run that opens or closes because of its task.
 
 ## Backend
 

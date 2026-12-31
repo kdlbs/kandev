@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  clearAgentsPanelAutoSession,
+  clearAgentsPanelClosedByUser,
+  getAgentsPanelAutoSession,
+  markAgentsPanelClosedByUser,
+  setAgentsPanelAutoSession,
+  wasAgentsPanelClosedByUser,
+} from "@/lib/agents-panel-storage";
+import {
   cleanupTaskStorage,
   getStoredLastSession,
   setStoredLastSession,
@@ -55,7 +63,14 @@ describe("message favorites storage", () => {
 
 describe("last focused session storage", () => {
   beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("keeps the last focused session available outside the current tab", () => {
+    setStoredLastSession("task-a", "session-a");
     window.sessionStorage.clear();
+
+    expect(getStoredLastSession("task-a")).toBe("session-a");
   });
 
   it("removes only the deleted task's last focused session", () => {
@@ -151,6 +166,31 @@ describe("PR panel offered storage", () => {
 
     expect(wasPRPanelOffered("session-a")).toBe(false);
     expect(wasPRPanelOffered("session-b")).toBe(true);
+  });
+});
+
+describe("Agents panel presence storage", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  it("tracks automatic presence and per-session closure and removes them in task cleanup", () => {
+    expect(getAgentsPanelAutoSession()).toBeNull();
+    setAgentsPanelAutoSession("session-a");
+    expect(getAgentsPanelAutoSession()).toBe("session-a");
+
+    markAgentsPanelClosedByUser("session-a");
+    markAgentsPanelClosedByUser("session-b");
+    expect(wasAgentsPanelClosedByUser("session-a")).toBe(true);
+
+    cleanupTaskStorage("task-a", ["session-a"]);
+    expect(getAgentsPanelAutoSession()).toBeNull();
+    expect(wasAgentsPanelClosedByUser("session-a")).toBe(false);
+    expect(wasAgentsPanelClosedByUser("session-b")).toBe(true);
+
+    clearAgentsPanelClosedByUser("session-b");
+    expect(wasAgentsPanelClosedByUser("session-b")).toBe(false);
+    clearAgentsPanelAutoSession();
   });
 });
 

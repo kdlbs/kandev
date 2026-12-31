@@ -30,6 +30,8 @@ Long-running tasks can receive messages faster than their active session can dra
 - **AC-UI-MESSAGE-QUEUE-MANAGEMENT-001.8:** The default is `10`. A positive integer sets a cap; `0` means unlimited.
 - **AC-UI-MESSAGE-QUEUE-MANAGEMENT-001.9:** When a queued-message preview fits within its collapsed rendered height, evaluated at the row width available while the optional disclosure control is omitted, the row shall omit the expand/collapse control. The control itself shall not change that fit decision. When viewport width or zoom changes whether the preview overflows, the control shall appear or disappear without a reload.
 - **AC-UI-MESSAGE-QUEUE-MANAGEMENT-001.10:** When a visible row offers removal, its expand/collapse control, when present, shall be immediately before the Remove control. Remove shall use the shared trash symbol and shall adopt the destructive color on hover while retaining its existing accessible name.
+- **AC-UI-MESSAGE-QUEUE-MANAGEMENT-001.11:** When a user expands a queued-message preview, the row shall show the complete preview without clipping it. The user shall be able to reach its last line with the mouse wheel, by touch, and with the keyboard, and the queue list shall remain the only vertical scroll owner in the panel. On a coarse pointer, the expanded content shall use the full content width of the row.
+- **AC-UI-MESSAGE-QUEUE-MANAGEMENT-001.12:** While an expanded row fills the queue list, its position and actions shall stay in view. When the row collapses, it shall be in view.
 
 ### REQ-UI-MESSAGE-QUEUE-MANAGEMENT-002: Edit Pending User Messages Safely
 

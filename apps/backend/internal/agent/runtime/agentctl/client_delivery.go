@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -352,14 +353,29 @@ func (c *Client) ReplayDelivery(ctx context.Context, streamID string, after uint
 		query.Set("limit", strconv.Itoa(limit))
 	}
 	var result struct {
-		Events []journal.Event `json:"events"`
-		Stream journal.Stream  `json:"stream"`
+		Events     []journal.Event `json:"events"`
+		Stream     journal.Stream  `json:"stream"`
+		ServerTime time.Time       `json:"server_time"`
 	}
 	responseLimit := journal.DefaultMaxReplayBytes + journal.DefaultMaxEventBytes
 	if err := c.doDeliveryRequestLimited(ctx, http.MethodGet, "/api/v1/agent/delivery/stream?"+query.Encode(), nil, &result, responseLimit); err != nil {
 		return nil, journal.Stream{}, err
 	}
+	setLocalCreatedAt(result.Events, result.ServerTime, time.Now().UTC())
 	return result.Events, result.Stream, nil
+}
+
+// setLocalCreatedAt moves event times from the peer clock to the local clock
+// by their age at the peer.
+func setLocalCreatedAt(events []journal.Event, serverTime, receivedAt time.Time) {
+	if serverTime.IsZero() {
+		return
+	}
+	for i := range events {
+		if age := serverTime.Sub(events[i].CreatedAt); !events[i].CreatedAt.IsZero() && age >= 0 {
+			events[i].LocalCreatedAt = receivedAt.Add(-age)
+		}
+	}
 }
 
 // ErrDeliveryReplayResponseTooLarge reports an oversized replay response from

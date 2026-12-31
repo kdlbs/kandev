@@ -99,28 +99,6 @@ func TestSchedulerTickCreationAttachments(t *testing.T) {
 		}
 	})
 
-	t.Run("routed launch receives the same set", func(t *testing.T) {
-		starter := &launchContextStarter{mockTaskStarter: &mockTaskStarter{}}
-		svc := newTestService(t, service.ServiceOptions{TaskStarter: starter, APIBaseURL: "http://localhost:8080/api/v1"})
-		svc.SetAgentTokenMinter(fakeAgentTokenMinter{token: "test-token"})
-		dispatcher := &captureDispatcher{launched: true}
-		svc.SetRoutingDispatcher(dispatcher)
-		seedCreationAttachmentLaunch(t, svc, "task-creation-routed", "agent-creation-routed")
-		reader := &captureCreationAttachments{rows: creationAttachmentRows()}
-
-		scheduler := service.NewSchedulerIntegration(svc, time.Second)
-		scheduler.SetTaskCreationAttachmentReader(reader)
-		scheduler.Tick(context.Background())
-
-		if starter.calls != 0 {
-			t.Fatalf("direct launch calls = %d, want 0", starter.calls)
-		}
-		launch := dispatcher.lastCall()
-		if len(launch.Attachments) != 2 || launch.Attachments[0].AttachmentID != "attach-1" {
-			t.Fatalf("routed attachments = %+v", launch.Attachments)
-		}
-	})
-
 	t.Run("taskless run keeps an empty set", func(t *testing.T) {
 		starter := &launchContextStarter{mockTaskStarter: &mockTaskStarter{}}
 		svc := newTestService(t, service.ServiceOptions{TaskStarter: starter, APIBaseURL: "http://localhost:8080/api/v1"})

@@ -512,9 +512,9 @@ func (r *Repository) scanCleanupDuplicateSnapshots(
 			SELECT s.id, COALESCE(s.session_id,'') AS session_id, COALESCE(ts.task_id,'') AS task_id,
 			       COALESCE(s.task_environment_id,'') AS task_environment_id, %s AS repository_name,
 			       COALESCE(s.content_digest,'') AS content_digest, COALESCE(s.head_commit,'') AS head_commit,
-			       (COALESCE(LENGTH(s.files),0)+COALESCE(LENGTH(s.metadata),0)+COALESCE(LENGTH(s.branch),0)+
-			        COALESCE(LENGTH(s.remote_branch),0)+COALESCE(LENGTH(s.head_commit),0)+COALESCE(LENGTH(s.base_commit),0)+
-			        COALESCE(LENGTH(s.triggered_by),0)+96) AS bytes, s.created_at
+			       (COALESCE(LENGTH(s.files),0)+COALESCE(LENGTH(s.files_packed),0)+COALESCE(LENGTH(s.metadata),0)+
+			        COALESCE(LENGTH(s.branch),0)+COALESCE(LENGTH(s.remote_branch),0)+COALESCE(LENGTH(s.head_commit),0)+
+			        COALESCE(LENGTH(s.base_commit),0)+COALESCE(LENGTH(s.triggered_by),0)+96) AS bytes, s.created_at
 			FROM task_session_git_snapshots s
 			LEFT JOIN task_sessions ts ON ts.id = s.session_id
 			WHERE s.id > ? AND s.id <= ?

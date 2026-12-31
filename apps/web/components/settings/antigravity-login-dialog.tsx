@@ -142,10 +142,12 @@ export function AntigravityLoginDialog({
   open,
   onOpenChange,
   onComplete,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onComplete?: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
@@ -176,6 +178,10 @@ export function AntigravityLoginDialog({
               document.activeElement instanceof HTMLElement ? document.activeElement : null;
           }}
           onCloseAutoFocus={(event) => {
+            if (onCloseAutoFocus) {
+              onCloseAutoFocus(event);
+              return;
+            }
             event.preventDefault();
             const opener = focusReturnRef.current;
             focusReturnRef.current = null;

@@ -1298,6 +1298,7 @@ type patPR struct {
 	HTMLURL                  string `json:"html_url"`
 	Body                     string `json:"body"`
 	State                    string `json:"state"`
+	Locked                   bool   `json:"locked"`
 	// Draft is a pointer: AC-12a requires distinguishing an omitted or null
 	// draft from a genuine false, which a plain bool can't after decode.
 	Draft          *bool  `json:"draft"`
@@ -1463,6 +1464,7 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 		HTMLURL:              raw.HTMLURL,
 		Body:                 raw.Body,
 		State:                state,
+		Locked:               raw.Locked,
 		HeadBranch:           raw.Head.Ref,
 		HeadSHA:              raw.Head.SHA,
 		BaseBranch:           raw.Base.Ref,

@@ -17,14 +17,14 @@ through the [design](../../specs/costs/system-design/workflow-usage-consistency.
 visible reports. Panel access, canonical reads and the plugin save path are
 independent deliverables. Bounded collection then replaces whole-history scans, and
 step attribution builds on it. Enable defaults only after all of these pass, then
-prove their combined installed flow. Order 01 is done. Orders 02, 03, 05 and 06 are partly implemented. Order 04 is pending.
+prove their combined installed flow. Order 01 is done. Orders 02, 03, 05 and 06 are implemented in source with SQLite test proof; PostgreSQL repeats and the released-SDK installed flow remain pending. Order 04's runtime usage-history default was flipped on across production, development, and E2E by explicit user decision on 2026-12-31 ahead of the gate; the compatible plugin default and installed proof remain pending.
 
 ## Scope
 
 ### In scope
 
-Plus-menu access; phone parity; default-on production history and absent plugin
-collection choice; changed-hover persistence; selected task/session/workflow
+Plus-menu access; phone parity; default-on usage history in production, development,
+and E2E plus absent plugin collection choice; changed-hover persistence; selected task/session/workflow
 summaries; publication refresh; unavailable, partial and unattributed states;
 session-scoped collection and publication; step attribution of plugin usage.
 
@@ -41,8 +41,11 @@ cheap. Collection cost is described from source inspection; it has not been prof
 
 The user confirmed default-on tracking, preserving explicit opt-outs, saving
 changed hover results and the initial plus-menu request. Existing stored false
-without provenance remains off. Development stays opt-in; production defaults
-change on restart. The core checkout was clean before these design edits.
+without provenance remains off. On 2026-12-31 the user directed the runtime
+usage-history default on in production, development, and E2E ahead of the
+installed-release gate; explicit configured, saved, or environment false remains
+effective after upgrade. The compatible plugin default and installed proof
+remain open. The core checkout was clean before these design edits.
 The Session Cost repository was attached for source inspection, not implementation.
 No deployment, release, commit or delegation is authorized by this package.
 
@@ -52,9 +55,10 @@ Reuse AddPanelMenuItems and addWorkflowUsagePanel. Reuse canonical contribution
 selection for display reads, with per-metric coverage and reliable attribution;
 do not copy costs into task metadata. Keep native events and Office unchanged.
 Reuse the plugin ownership refresh queue; never submit an aggregate live value
-as a fabricated native event. Promote profiles.yaml production and the plugin
-missing-key default, retaining restart/override semantics and all gates.
-Exact files and test commands are in the six work orders.
+as a fabricated native event. Keep profiles.yaml usage history on across
+production, development, and E2E; the plugin missing-key default remains
+pending. Retain restart/override semantics and all gates. Exact files and test
+commands are in the six work orders.
 
 Order 05 adds delta generations and scoped claim readers, so cost follows changed
 sessions. Order 06 adds occurrence times and a split table; it does not alter
@@ -192,9 +196,18 @@ specs and the installed Session Cost scenario passed on desktop and phone, and t
 analytics tests passed on SQLite and PostgreSQL 18. The plugin cost appears on the
 workflow step that ran the work.
 
-Still open, with a Host contract change and SDK release first: skipping transcript reads
-when the agent reported everything, delta publication, and dividing a day that spans
-steps. Default activation (order 04) follows them. See each order for its remaining proof.
+The Host contract additions are implemented for agent-reported completeness, delta
+generations with negotiated compliance, negotiated claim occurrence times, and the
+split table for step attribution. Plugin source is updated against SDK v0.12.0.
+Storage proof is SQLite only for the package scenarios in this environment;
+PostgreSQL cases skip without a disposable `KANDEV_TEST_POSTGRES_DSN`. The
+runtime usage-history default was flipped on across production, development,
+and E2E by explicit user decision on 2026-12-31 ahead of the installed-release
+gate. Focused SQLite and PostgreSQL startup tests prove explicit-false upgrade
+stays off and default-on background adoption is idempotent, but the order 04
+compatible plugin default and installed desktop/phone, upgrade, recovery, and
+opt-out flows remain open until host `0.112.0`, SDK `0.12.0`, and the updated
+plugin are released and proven.
 
 ## Risks
 
@@ -211,5 +224,7 @@ steps. Default activation (order 04) follows them. See each order for its remain
 - Source authorization, concurrent publication, corrections and erasure need early proof.
 - Installed-plugin verification requires a compatible separately built artifact and
   disposable PostgreSQL. Missing prerequisites remain blockers, not passing mocks.
-- Publication delays must not show false Saved or zero. Default activation must
-  follow working core/plugin integration, with an operator kill switch retained.
+- Publication delays must not show false Saved or zero. The runtime default was
+  flipped early by explicit user decision, so the operator kill switch,
+  explicit-false preservation, and background-adoption proof are required while
+  the compatible plugin and installed-release gate remain open.

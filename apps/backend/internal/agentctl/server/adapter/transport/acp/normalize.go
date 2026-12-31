@@ -124,7 +124,7 @@ func newNormalizer(agentID string, backgroundWorkEnabled bool) *Normalizer {
 func (n *Normalizer) NormalizeToolCall(toolName string, args map[string]any) *streams.NormalizedPayload {
 	// Subagent (Task) tool calls are detected from meta/title/rawInput before
 	// the kind switch — they otherwise fall through to normalizeGeneric.
-	if payload, ok := n.normalizeSubagent(args); ok {
+	if payload, ok := n.normalizeSubagent(toolName, args); ok {
 		return payload
 	}
 
@@ -475,7 +475,7 @@ func (n *Normalizer) enrichDialectSubagent(
 	if title != nil {
 		updateTitle = *title
 	}
-	frame, ok := n.dialect.parseSubagentFrame(meta, updateTitle, rawInput)
+	frame, ok := n.dialect.parseSubagentFrameWithName(payload.ToolName(), meta, updateTitle, rawInput)
 	if !ok {
 		return
 	}
@@ -662,11 +662,11 @@ func (n *Normalizer) normalizeGeneric(toolName string, args map[string]any) *str
 // and rawInput the adapter stashes in args. Returns (payload, true) when the
 // call spawns a subagent; the initial call usually has empty description/prompt
 // /subagent_type — those arrive incrementally via UpdatePayloadInput.
-func (n *Normalizer) normalizeSubagent(args map[string]any) (*streams.NormalizedPayload, bool) {
+func (n *Normalizer) normalizeSubagent(toolName string, args map[string]any) (*streams.NormalizedPayload, bool) {
 	meta, _ := args[argKeyMeta].(map[string]any)
 	title, _ := args[argKeyTitle].(string)
 	rawInput := args["raw_input"]
-	if frame, ok := n.dialect.parseSubagentFrame(meta, title, rawInput); ok {
+	if frame, ok := n.dialect.parseSubagentFrameWithName(toolName, meta, title, rawInput); ok {
 		payload := streams.NewSubagentTask(frame.description, frame.prompt, frame.subagentType)
 		payload.SubagentTask().Name = frame.name
 		payload.SubagentTask().Provider = frame.provider

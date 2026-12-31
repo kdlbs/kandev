@@ -338,7 +338,7 @@ type lightweightRunLauncher struct {
 
 func (l *lightweightRunLauncher) StartRunSession(
 	ctx context.Context, run *runsmodels.Run, agent *officemodels.AgentInstance,
-	launch officeservice.LaunchContext, _ *officeservice.RouteOverride,
+	launch officeservice.LaunchContext,
 ) (officeservice.RunSessionLaunch, error) {
 	l.calls = append(l.calls, launch)
 	attempt := len(l.calls)

@@ -314,6 +314,21 @@ type DockviewStore = {
     title?: string;
     history?: boolean;
   }) => void;
+  addSubagentPanel: (opts?: {
+    groupId?: string;
+    quiet?: boolean;
+    inCenter?: boolean;
+    sessionId?: string;
+    callId?: string;
+    title?: string;
+  }) => void;
+  /** Open (or focus) the workbench's single Agents panel for a session. */
+  addAgentsPanel: (opts?: {
+    groupId?: string;
+    quiet?: boolean;
+    inCenter?: boolean;
+    sessionId?: string;
+  }) => void;
   /** Open a PR detail panel. prKey (owner/repo/pr_number) gives multi-repo tasks one tab per PR. */
   addPRPanel: (prKey?: string, opts?: ReviewPanelOptions) => void;
   /** Open a GitLab merge request detail panel keyed by host/project/iid. */

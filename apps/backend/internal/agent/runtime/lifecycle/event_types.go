@@ -33,22 +33,25 @@ type AgentEventPayload struct {
 	DeliverySequence           uint64                              `json:"delivery_sequence,omitempty"`
 	DeliverySubmissionID       string                              `json:"delivery_submission_id,omitempty"`
 	DeliveryOutcome            string                              `json:"delivery_outcome,omitempty"`
-	AgentID                    string                              `json:"agent_id,omitempty"`
-	AgentProfileID             string                              `json:"agent_profile_id"`
-	ExecutionProfileID         string                              `json:"execution_profile_id,omitempty"`
-	ResourceCircuitKey         string                              `json:"resource_circuit_key,omitempty"`
-	ContainerID                string                              `json:"container_id,omitempty"`
-	Status                     string                              `json:"status"`
-	StartedAt                  time.Time                           `json:"started_at"`
-	FinishedAt                 *time.Time                          `json:"finished_at,omitempty"`
-	ErrorMessage               string                              `json:"error_message,omitempty"`
-	FailureCode                string                              `json:"failure_code,omitempty"`
-	FailureDetails             string                              `json:"failure_details,omitempty"`
-	StartupFailureReason       string                              `json:"startup_reason,omitempty"`
-	StartupFailureAttempts     int                                 `json:"startup_attempts,omitempty"`
-	StartupFailureNPMCode      string                              `json:"startup_npm_code,omitempty"`
-	ProviderError              *streams.ProviderError              `json:"provider_error,omitempty"`
-	PromptFailureDisposition   streams.PromptFailureDisposition    `json:"prompt_failure_disposition,omitempty"`
+	// EventTime is the production time of a stream terminal, serialized for
+	// the watcher round-trip and omitted when zero.
+	EventTime                time.Time                        `json:"event_time,omitzero"`
+	AgentID                  string                           `json:"agent_id,omitempty"`
+	AgentProfileID           string                           `json:"agent_profile_id"`
+	ExecutionProfileID       string                           `json:"execution_profile_id,omitempty"`
+	ResourceCircuitKey       string                           `json:"resource_circuit_key,omitempty"`
+	ContainerID              string                           `json:"container_id,omitempty"`
+	Status                   string                           `json:"status"`
+	StartedAt                time.Time                        `json:"started_at"`
+	FinishedAt               *time.Time                       `json:"finished_at,omitempty"`
+	ErrorMessage             string                           `json:"error_message,omitempty"`
+	FailureCode              string                           `json:"failure_code,omitempty"`
+	FailureDetails           string                           `json:"failure_details,omitempty"`
+	StartupFailureReason     string                           `json:"startup_reason,omitempty"`
+	StartupFailureAttempts   int                              `json:"startup_attempts,omitempty"`
+	StartupFailureNPMCode    string                           `json:"startup_npm_code,omitempty"`
+	ProviderError            *streams.ProviderError           `json:"provider_error,omitempty"`
+	PromptFailureDisposition streams.PromptFailureDisposition `json:"prompt_failure_disposition,omitempty"`
 	// ReplyDisposition is transport-normalized terminal evidence for the
 	// completed prompt. It is set only on a successful ready event and is
 	// bound to the same prompt generation as the turn identity.
@@ -268,6 +271,10 @@ func (p PrepareCompletedEventPayload) GetSessionID() string {
 type AgentStreamEventData struct {
 	Type         string `json:"type"`
 	ACPSessionID string `json:"acp_session_id,omitempty"`
+	// EventTime is the production time derived from the durable replay age.
+	// It is serialized only for the internal watcher round-trip, omitted when
+	// zero, and never part of a durable delivery payload.
+	EventTime time.Time `json:"event_time,omitzero"`
 	// OperationID carries a provider operation identity when the protocol
 	// emits one. Native Codex turn IDs use it at turn boundaries.
 	OperationID                 string                           `json:"operation_id,omitempty"`
@@ -646,9 +653,12 @@ type PermissionRequestEventPayload struct {
 	AgentProfileID   string             `json:"agent_profile_id,omitempty"`
 	DeliveryStreamID string             `json:"delivery_stream_id,omitempty"`
 	DeliverySequence uint64             `json:"delivery_sequence,omitempty"`
+	EventTime        time.Time          `json:"event_time"`
 	RequestID        string             `json:"request_id"`
 	PendingID        string             `json:"pending_id"`
 	ToolCallID       string             `json:"tool_call_id"`
+	// ParentToolCallID is the launch call of the subagent that asks.
+	ParentToolCallID string             `json:"parent_tool_call_id,omitempty"`
 	Title            string             `json:"title"`
 	Options          []PermissionOption `json:"options"`
 	// HumanInput marks a provider-native question only a person can answer.

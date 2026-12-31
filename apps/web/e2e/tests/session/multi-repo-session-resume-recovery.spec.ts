@@ -28,6 +28,10 @@ import {
   type ManagedCloneRecoveryGitOperationGate,
   type MultiRepoRelocationFixture,
 } from "../../helpers/multi-repo-managed-clone-recovery";
+import {
+  checkRecoveryNoticeAction,
+  expectRecoveryNoticeActionAbsent,
+} from "../../helpers/recovery-notice";
 
 test.describe("multi-repository managed clone recovery", () => {
   let fixture: MultiRepoRelocationFixture | null = null;
@@ -71,7 +75,12 @@ test.describe("multi-repository managed clone recovery", () => {
     await testPage.reload();
     await fixture.session.waitForLoad();
     await expect(testPage.getByTestId("recovery-resume-button")).toBeVisible({ timeout: 30_000 });
-    await expect(testPage.getByTestId("recovery-restore-workspace-button")).toBeVisible();
+    await checkRecoveryNoticeAction(
+      testPage,
+      testPage,
+      "recovery-restore-workspace-button",
+      (action) => expect(action).toBeVisible(),
+    );
 
     await testPage.getByTestId("recovery-resume-button").click();
     const relocate = testPage.getByTestId("managed-clone-relocate-button");
@@ -107,8 +116,8 @@ test.describe("multi-repository managed clone recovery", () => {
       timeout: 30_000,
     });
     await expect(testPage.getByTestId("recovery-resume-button")).toHaveCount(0);
-    await expect(testPage.getByTestId("recovery-fresh-button")).toHaveCount(0);
-    await expect(testPage.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
+    await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-fresh-button");
+    await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-restore-workspace-button");
     expect(readSessionErrorStamp(backend.tmpDir, sessionId)).toBe(durableStamp);
     expect(recovery.requestCounts.resume).toBe(1);
 
@@ -275,7 +284,9 @@ test.describe("multi-repository managed clone recovery", () => {
     const progress = testPage.getByTestId("workspace-recovery-progress");
     await expect(progress).toBeVisible({ timeout: 30_000 });
     await expect(progress).toHaveAttribute("data-recovery-phase", "publishing");
-    await expect(testPage.getByTestId("managed-clone-relocate-button")).toBeHidden();
+    const relocate = testPage.getByTestId("managed-clone-relocate-button");
+    await expect(relocate).toBeVisible();
+    await expect(relocate).toBeDisabled();
     expect(recovery.requestCounts.relocate_and_resume).toBe(1);
     await assertNoDocumentHorizontalOverflow(testPage, "reopened workspace recovery");
 

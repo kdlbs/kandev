@@ -1,11 +1,15 @@
 package client
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/system/metrics"
 )
 
@@ -30,4 +34,39 @@ func (c *Client) SystemMetrics(ctx context.Context, metricIDs []string, diskPath
 		return &result, fmt.Errorf("system metrics failed with status %d", status)
 	}
 	return &result, nil
+}
+
+// ResourceCounters gets one live process-counter snapshot for this instance.
+func (c *Client) ResourceCounters(
+	ctx context.Context,
+	request streams.ResourceCountersRequest,
+) (*metrics.ResourceTreeCounters, error) {
+	body, err := json.Marshal(request)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodPost, c.baseURL+"/api/v1/system/resource-counters", bytes.NewReader(body),
+	)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("resource counters failed with status %d", resp.StatusCode)
+	}
+	data, err := readResponseBody(resp)
+	if err != nil {
+		return nil, err
+	}
+	var snapshot metrics.ResourceTreeCounters
+	if err := json.Unmarshal(data, &snapshot); err != nil {
+		return nil, fmt.Errorf("failed to parse resource counters: %w", err)
+	}
+	return &snapshot, nil
 }

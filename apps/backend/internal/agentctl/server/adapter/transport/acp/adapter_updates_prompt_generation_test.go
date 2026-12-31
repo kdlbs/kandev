@@ -154,9 +154,6 @@ func TestHandleACPUpdate_HumanOriginOnlySuppressesUnsupportedHumanTurnHandoff(t 
 				if events[1].PromptGeneration != 0 {
 					t.Fatalf("synthetic idle generation = %d, want 0", events[1].PromptGeneration)
 				}
-				if handoff, _ := events[1].Data[streams.AgentEventDataPromptHandoff].(bool); handoff {
-					t.Fatal("generation-zero idle incorrectly attested human prompt handoff")
-				}
 			}
 		})
 	}

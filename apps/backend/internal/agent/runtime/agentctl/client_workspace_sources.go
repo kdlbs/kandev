@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/kandev/kandev/internal/common/gitfetchdiag"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -27,9 +28,10 @@ type MaterializeRepositoryRequest struct {
 
 // MaterializeRepositoryResponse reports the adopted workspace subdirectory.
 type MaterializeRepositoryResponse struct {
-	Destination string `json:"destination"`
-	Reused      bool   `json:"reused,omitempty"`
-	Error       string `json:"error,omitempty"`
+	Destination             string              `json:"destination"`
+	Reused                  bool                `json:"reused,omitempty"`
+	Error                   string              `json:"error,omitempty"`
+	ContributionFetchReason gitfetchdiag.Reason `json:"contribution_fetch_reason,omitempty"`
 }
 
 // RemoveMaterializedRepositoryRequest identifies an owned checkout for
@@ -76,6 +78,12 @@ func (c *Client) MaterializeRepository(ctx context.Context, materialization Mate
 	var response MaterializeRepositoryResponse
 	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
 		return nil, fmt.Errorf("decode workspace materialization response: %w", err)
+	}
+	if response.ContributionFetchReason != "" {
+		if response.ContributionFetchReason.Message() == "" {
+			response.ContributionFetchReason = gitfetchdiag.Unknown
+		}
+		response.Error = response.ContributionFetchReason.Message()
 	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices || response.Error != "" {
 		message := response.Error

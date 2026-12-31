@@ -1,6 +1,7 @@
 import {
   PROTOCOL_VERSION,
   ProtocolError,
+  RELEASE_TIMEOUT_MS,
   decodeConfigResponse,
   decodeEventResponse,
   decodeHelloResponse,
@@ -10,6 +11,7 @@ import {
   type HelloRequest,
   type HelloResponse,
   type Observation,
+  type ReleaseRequest,
 } from "../protocol.js";
 
 export interface BridgeClientOptions {
@@ -18,6 +20,9 @@ export interface BridgeClientOptions {
   readonly leaseId: string;
   readonly artifactHash: string;
   readonly runtimeVersion: string;
+  readonly instanceId: string;
+  readonly processId: number;
+  readonly directory: string;
   readonly requestTimeoutMs?: number;
 }
 
@@ -33,6 +38,9 @@ export class BridgeClient {
   private readonly leaseId: string;
   private readonly artifactHash: string;
   private readonly runtimeVersion: string;
+  private readonly instanceId: string;
+  private readonly processId: number;
+  private readonly directory: string;
   private readonly requestTimeoutMs: number;
 
   constructor(options: BridgeClientOptions) {
@@ -41,6 +49,9 @@ export class BridgeClient {
     this.leaseId = options.leaseId;
     this.artifactHash = options.artifactHash;
     this.runtimeVersion = options.runtimeVersion;
+    this.instanceId = options.instanceId;
+    this.processId = options.processId;
+    this.directory = options.directory;
     this.requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
   }
 
@@ -52,6 +63,9 @@ export class BridgeClient {
       protocolVersion: PROTOCOL_VERSION,
       leaseId: this.leaseId,
       artifactHash: this.artifactHash,
+      instanceId: this.instanceId,
+      processId: this.processId,
+      directory: this.directory,
       runtime: { family: "opencode", version: this.runtimeVersion },
       behaviors,
     };
@@ -64,7 +78,7 @@ export class BridgeClient {
   }
 
   async activate(signal: AbortSignal): Promise<HelloResponse> {
-    const query = new URLSearchParams({ lease: this.leaseId });
+    const query = new URLSearchParams({ lease: this.leaseId, instanceId: this.instanceId });
     const value = await this.request(`/v1/activate?${query.toString()}`, {
       method: "POST",
       signal,
@@ -77,7 +91,11 @@ export class BridgeClient {
   }
 
   async config(revision: number, signal: AbortSignal): Promise<ConfigResponse> {
-    const query = new URLSearchParams({ lease: this.leaseId, revision: String(revision) });
+    const query = new URLSearchParams({
+      lease: this.leaseId,
+      revision: String(revision),
+      instanceId: this.instanceId,
+    });
     const value = await this.request(`/v1/config?${query.toString()}`, {
       method: "GET",
       signal,
@@ -90,6 +108,7 @@ export class BridgeClient {
     const body: EventRequest = {
       protocolVersion: PROTOCOL_VERSION,
       leaseId: this.leaseId,
+      instanceId: this.instanceId,
       producerId: this.leaseId,
       events,
     };
@@ -99,6 +118,15 @@ export class BridgeClient {
       signal,
     });
     return decodeEventResponse(value);
+  }
+
+  async release(): Promise<void> {
+    const body: ReleaseRequest = { instanceId: this.instanceId };
+    await this.request("/v1/release", {
+      method: "POST",
+      body: JSON.stringify(body),
+      timeoutMs: RELEASE_TIMEOUT_MS,
+    });
   }
 
   private async request(
@@ -132,7 +160,17 @@ export class BridgeClient {
         signal: controller.signal,
       });
       if (!response.ok) {
-        throw new ProtocolError("request_rejected", `host returned HTTP ${response.status}`);
+        let code = "request_rejected";
+        try {
+          const payload: unknown = await response.json();
+          if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+            const error = (payload as { error?: unknown }).error;
+            if (typeof error === "string" && error.trim() !== "") code = error;
+          }
+        } catch {
+          // Keep the generic code when the rejection has no JSON body.
+        }
+        throw new ProtocolError(code, `host returned HTTP ${response.status}`);
       }
       return await response.json();
     } catch (error) {

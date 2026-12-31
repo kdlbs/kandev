@@ -7,6 +7,8 @@ owners:
 ---
 # Collapsible Agent Blocks on the Agents Settings Page Requirements
 
+> [Agent readiness overview](agent-readiness-overview.md) proposes replacing the presentation part of AC-AGENTS-COLLAPSIBLE-AGENT-BLOCKS-001.2, .3 and .7. The current text applies until that requirement is active.
+
 ## Overview
 
 The Settings → Agents page renders one card per installed agent (Codex, Claude, etc.), and each card contains the agent's full profile list. Agents with dozens of profiles make the page very long: to reach a lower agent a user has to scroll past every profile of every agent above it. Users need to compress the blocks they are not currently working with, while keeping each block's profile count visible.

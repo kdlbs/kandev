@@ -1,10 +1,34 @@
+/* eslint-disable max-lines -- background-work chip regressions share one mock harness. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
+import type { Message } from "@/lib/types/http";
+import type { AgentView } from "@/lib/subagents/subagent-views";
 import { BackgroundWorkChip } from "./background-work-chip";
 import { BackgroundWorkMobilePanel } from "./background-work-mobile-surface";
 
-vi.mock("@/components/state-provider", () => ({ useAppStore: () => undefined }));
+const testStore = vi.hoisted(() => ({
+  agents: [] as AgentView[],
+  messages: {} as Record<string, Message[]>,
+}));
+
+vi.mock("@/hooks/domains/session/use-subagents", () => ({
+  useSubagents: () => ({
+    agents: testStore.agents,
+    counts: { running: 0, failed: 0 },
+    isInitialLoading: false,
+    loadError: false,
+    reload: vi.fn(),
+  }),
+}));
+
+vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({
+      messages: { bySession: testStore.messages },
+      taskSessions: { items: {} },
+    }),
+}));
 
 const copyToClipboardMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/utils/copy-to-clipboard", () => ({ copyToClipboard: copyToClipboardMock }));
@@ -22,11 +46,13 @@ const WORK_ID = "work-1";
 const SESSION_ID = "session-1";
 const WORK_TITLE = "Build Watcher";
 const CHIP_TEST_ID = "background-work-chip";
+const UNKNOWN_LABEL_TEST_ID = "background-work-unknown-label";
+const PROCESS_CHIP_TEST_ID = "background-process-chip";
 const SUMMARY_TEST_ID = "background-work-summary-list";
 const TAB_ACTIVE_TEST_ID = "background-work-tab-active";
 const TAB_HISTORY_TEST_ID = "background-work-tab-history";
 const MOBILE_OVERVIEW_TEST_ID = "background-work-mobile-overview";
-const RUNNING_TITLE = "Background activity";
+const RUNNING_TITLE = "Background jobs";
 const WAITING_TITLE = "Waiting subagent";
 const UNKNOWN_TITLE = "Unknown poller";
 const CARD_WORK_1_TEST_ID = "background-workload-card-work-1";
@@ -41,6 +67,7 @@ const ACTIVE_TAB_STATE = "active";
 const DATA_STATE_ATTR = "data-state";
 
 let mockWorkloads: WorkloadRunObservation[] = [];
+let mockUnknownJobCount = 0;
 const mockLoading = false;
 const executeActionMock = vi.fn().mockResolvedValue({ success: true });
 
@@ -57,6 +84,7 @@ vi.mock("@/hooks/domains/session/use-background-work", () => ({
       runningCount: mockWorkloads.filter((w) => w.state === "running").length,
       waitingCount: mockWorkloads.filter((w) => w.state === "waiting").length,
       unknownCount: mockWorkloads.filter((w) => w.state === "unknown").length,
+      unknownJobCount: mockUnknownJobCount,
       hasActiveWork: active > 0,
       hasHistory: mockWorkloads.length > 0,
       isLoading: mockLoading,
@@ -103,6 +131,122 @@ async function withPhoneViewport(run: () => Promise<void>) {
   }
 }
 
+beforeEach(() => {
+  mockUnknownJobCount = 0;
+  testStore.agents = [];
+  testStore.messages = {};
+});
+
+describe("Unknown job label", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockWorkloads = [];
+    mockUnknownJobCount = 0;
+  });
+  afterEach(cleanup);
+
+  it("renders the recent unknown count as a plain button that opens History on desktop", () => {
+    mockWorkloads = [
+      workload({ work_id: "unknown-1", state: "unknown", title: "One" }),
+      workload({ work_id: "unknown-2", state: "unknown", title: "Two" }),
+      workload({ work_id: "unknown-3", state: "unknown", title: "Three" }),
+    ];
+    mockUnknownJobCount = 3;
+    render(<BackgroundWorkChip sessionId={SESSION_ID} />);
+
+    const label = screen.getByTestId(UNKNOWN_LABEL_TEST_ID);
+    expect(label.tagName).toBe("BUTTON");
+    expect(screen.getByRole("status").textContent).toBe("3 jobs, status unknown");
+    expect(label.textContent).toBe("3 jobs, status unknown");
+    expect(label.querySelector("svg[aria-hidden='true']")).toBeTruthy();
+    expect(screen.queryByTestId(CHIP_TEST_ID)).toBeNull();
+
+    fireEvent.click(label);
+    expect(addBackgroundWorkPanel).toHaveBeenCalledWith({
+      sessionId: SESSION_ID,
+      inCenter: true,
+      history: true,
+    });
+  });
+
+  it("keeps the label after command wait, running jobs and process indicator", () => {
+    mockUnknownJobCount = 2;
+    const commandWait = {
+      phase: "live" as const,
+      active: 1,
+      live_work_ids: [WORK_ID],
+      completed: 0,
+      failed: 0,
+      interrupted: 0,
+      started: 1,
+      observed: 2,
+    };
+    const { rerender } = render(
+      <BackgroundWorkChip sessionId={SESSION_ID} commandWait={commandWait} />,
+    );
+    expect(screen.queryByTestId(UNKNOWN_LABEL_TEST_ID)).toBeNull();
+    expect(screen.getByTestId(CHIP_TEST_ID)).toBeTruthy();
+
+    rerender(<BackgroundWorkChip sessionId={SESSION_ID} processDetected />);
+    expect(screen.queryByTestId(UNKNOWN_LABEL_TEST_ID)).toBeNull();
+    expect(screen.getByTestId(PROCESS_CHIP_TEST_ID)).toBeTruthy();
+
+    mockWorkloads = [workload({ work_id: "running", state: "running" })];
+    rerender(<BackgroundWorkChip sessionId={SESSION_ID} />);
+    expect(screen.queryByTestId(UNKNOWN_LABEL_TEST_ID)).toBeNull();
+    expect(screen.getByTestId(CHIP_TEST_ID)).toBeTruthy();
+
+    mockWorkloads = [];
+    rerender(<BackgroundWorkChip sessionId={SESSION_ID} />);
+    expect(screen.getByTestId(UNKNOWN_LABEL_TEST_ID)).toBeTruthy();
+  });
+
+  it("removes the label when the computed count becomes zero", () => {
+    mockWorkloads = [workload({ work_id: "old-unknown", state: "unknown" })];
+    mockUnknownJobCount = 2;
+    const { rerender } = render(<BackgroundWorkChip sessionId={SESSION_ID} />);
+    expect(screen.getByTestId(UNKNOWN_LABEL_TEST_ID)).toBeTruthy();
+
+    mockUnknownJobCount = 0;
+    rerender(<BackgroundWorkChip sessionId={SESSION_ID} />);
+    expect(screen.queryByTestId(UNKNOWN_LABEL_TEST_ID)).toBeNull();
+  });
+
+  it("opens the full-height History drawer on phone and returns focus after close", async () => {
+    await withPhoneViewport(async () => {
+      mockWorkloads = [
+        workload({ work_id: "unknown-1", state: "unknown", title: "One" }),
+        workload({ work_id: "unknown-2", state: "unknown", title: "Two" }),
+        workload({ work_id: "unknown-3", state: "unknown", title: "Three" }),
+      ];
+      mockUnknownJobCount = 3;
+      const requestComposerFocus = vi.fn();
+      render(
+        <BackgroundWorkChip sessionId={SESSION_ID} onRequestComposerFocus={requestComposerFocus} />,
+      );
+      const label = screen.getByTestId(UNKNOWN_LABEL_TEST_ID);
+      label.focus();
+      fireEvent.click(label);
+
+      expect(await screen.findByTestId("background-work-drawer-content")).toBeTruthy();
+      expect(screen.getByTestId(TAB_HISTORY_TEST_ID).getAttribute(DATA_STATE_ATTR)).toBe(
+        ACTIVE_TAB_STATE,
+      );
+      for (const workId of ["unknown-1", "unknown-2", "unknown-3"]) {
+        expect(screen.getByTestId(`background-workload-card-${workId}`)).toBeTruthy();
+      }
+
+      fireEvent.click(screen.getByTestId("background-work-overview-close"));
+      await waitFor(() =>
+        expect(screen.queryByTestId("background-work-drawer-content")).toBeNull(),
+      );
+      // Focusing the composer here would open the phone keyboard.
+      await waitFor(() => expect(document.activeElement).toBe(label));
+      expect(requestComposerFocus).not.toHaveBeenCalled();
+    });
+  });
+});
+
 describe("Process activity", () => {
   afterEach(cleanup);
 
@@ -124,7 +268,7 @@ describe("Process activity", () => {
         />,
       );
       expect(status.textContent).toBe("Process detected");
-      const trigger = screen.getByTestId("background-process-chip");
+      const trigger = screen.getByTestId(PROCESS_CHIP_TEST_ID);
       trigger.focus();
       if (open) {
         fireEvent.click(trigger);
@@ -181,7 +325,7 @@ describe("BackgroundWorkChip", () => {
     ];
     render(<BackgroundWorkChip sessionId={SESSION_ID} />);
     const chip = screen.getByTestId(CHIP_TEST_ID);
-    expect(chip.getAttribute("aria-label")).toBe("1 Background Job");
+    expect(chip.getAttribute("aria-label")).toBe("1 background");
     expect(chip.getAttribute("aria-expanded")).toBe("false");
     expect(chip.textContent).toBe("1 background");
 
@@ -276,12 +420,12 @@ describe("BackgroundWorkChip membership", () => {
   it("shows a process explanation only without a running provider job", async () => {
     mockWorkloads = [];
     const { rerender } = render(<BackgroundWorkChip sessionId={SESSION_ID} processDetected />);
-    fireEvent.click(screen.getByTestId("background-process-chip"));
+    fireEvent.click(screen.getByTestId(PROCESS_CHIP_TEST_ID));
     expect(await screen.findByText(/agent has not provided job details/)).toBeTruthy();
     expect(screen.queryByTestId(STOP_BUTTON_TEST_ID)).toBeNull();
     mockWorkloads = [workload()];
     rerender(<BackgroundWorkChip sessionId={SESSION_ID} processDetected />);
-    expect(screen.queryByTestId("background-process-chip")).toBeNull();
+    expect(screen.queryByTestId(PROCESS_CHIP_TEST_ID)).toBeNull();
     expect(screen.getByTestId(CHIP_TEST_ID)).toBeTruthy();
   });
 

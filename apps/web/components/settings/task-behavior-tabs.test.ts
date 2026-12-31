@@ -11,6 +11,7 @@ describe("Task behavior tab ownership", () => {
     expect(taskBehaviorTab("general-repository-order")).toBe("tasks");
     expect(taskBehaviorTab("general-transcript-navigation")).toBe("conversation");
     expect(taskBehaviorTab("general-todo-list-panel")).toBe("conversation");
+    expect(taskBehaviorTab("system-task-memory")).toBe("runtime");
     expect(taskBehaviorTab("system-message-queue")).toBe("runtime");
     expect(taskBehaviorTab("general-task-sleep-inhibition")).toBe("runtime");
     expect(taskBehaviorTab("general-agent-tab-close-behavior")).toBe("conversation");
@@ -30,6 +31,10 @@ describe("Task behavior tab ownership", () => {
     expect(taskBehaviorTab("general-unread-task-dot")).toBe("conversation");
     expect(taskBehaviorTab("general-unread-task-dot-hide-delay")).toBe("conversation");
   });
+
+  it("routes medium priority icon save attention to the conversation tab", () => {
+    expect(taskBehaviorTab("general-medium-priority-icon")).toBe("conversation");
+  });
 });
 
 it("preserves all discovery fragments", () => {
@@ -43,9 +48,11 @@ it("preserves all discovery fragments", () => {
     "setting-unread-messages": "conversation",
     "setting-unread-task-dot": "conversation",
     "setting-unread-task-dot-hide-delay": "conversation",
+    "setting-medium-priority-icon": "conversation",
     "setting-agent-tab-close-behavior": "conversation",
     "setting-transcript-navigation": "conversation",
     "setting-session-capacity": "runtime",
+    "setting-task-memory": "runtime",
     "setting-message-time-display": "conversation",
     "setting-message-queue": "runtime",
     "setting-prompt-suggestions": "conversation",

@@ -174,6 +174,19 @@ describe("useAutomationActivity open-run count", () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.openRuns).toBe(0);
+    expect(result.current.hasPendingRetries).toBe(false);
+  });
+
+  it("reports pending retries from the summary", async () => {
+    mockSummary.mockResolvedValue({
+      automation_id: AUTO_1,
+      open_runs: 0,
+      pending_retries: { count: 1, items: [], limit: 32 },
+    });
+
+    const { result } = renderHook(() => useAutomationActivity(AUTO_1));
+
+    await waitFor(() => expect(result.current.hasPendingRetries).toBe(true));
   });
 
   it("shows nothing from the previous automation while switching", async () => {

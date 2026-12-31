@@ -116,6 +116,54 @@ If a task mount targets `/tmp`, including `/tmp/`, Kandev does not add the confi
 
 These options do not limit the writable layer, workspace, other bind mounts, or evidence archives. Those need separate retention and cleanup.
 
+### Finished processes
+
+Kandev creates Docker containers with an init process, like `docker run --init`. It cleans up finished processes whose parent is gone, so they do not fill the container's process limit. Docker Engine normally includes the `docker-init` program for this. Podman needs `catatonit` on its host. If the host has no init program, new task containers fail to start, and Kandev does not retry without one.
+
+Existing containers keep the init setting they were created with. If a container was created without an init, reset its task environment to get one. A reset can remove the container and its workspace, so commit and push your work first.
+
+## Task memory limit
+
+A large build or test suite can use all the memory on a machine and slow every
+task. Set a shared limit in **Settings > Preferences > Task Behavior > Runtime**.
+Both switches are off by default, and only administrators can change them.
+
+| Setting | What it does |
+| --- | --- |
+| **Limit memory for tasks on this computer** | All local tasks share one limit. Automatic keeps 25% of memory free, from 4 GB to 8 GB and never more than half. Move the slider to choose another size. |
+| **Limit memory for remote tasks** | Each Linux SSH host gets an automatic limit based on its own memory. The local size and **Pause limit** do not apply. |
+
+There is no limit for a single task. One task can use the whole amount when the
+others need little. At the limit, Linux stops a task process, usually the
+largest. It can belong to a different task than the one that filled the memory.
+Kandev keeps running. If the agent itself is stopped, its session reports that
+tasks ran out of memory. Tasks can also use some swap, up to half of the limit.
+
+Select **Pause limit** before a benchmark or another large job. The limit returns
+when you resume it or restart Kandev.
+
+A change to the remote setting applies to new sessions. Running sessions keep
+their current limit.
+
+### Requirements for a memory limit
+
+The limit needs Linux with systemd and cgroup v2. On macOS and Windows the local
+switch is disabled. The remote switch still works for Linux SSH hosts.
+
+Linux must also keep your user services running after you log out. If it does
+not, Kandev shows the command to run once on that machine:
+
+```bash
+sudo loginctl enable-linger <user>
+```
+
+Restart Kandev if the setting then says that a restart is needed. For SSH, run
+the command on each host as an administrator. A host that cannot apply the limit
+still runs tasks, and its agentctl log records the reason.
+
+Docker, Kubernetes, Sprites and plugin environments keep their own limits. A
+container that a local task starts is not part of the shared limit.
+
 ## Plugin-managed remote executors
 
 Plugin remote providers appear in **Settings > Executors** when an installed, active plugin declares a compatible `executor_providers` contract. No separate feature flag or restart is required. Disabled, incompatible, or unavailable providers remain ineligible for new launches, and built-in executors continue to work when no provider plugin is installed.
@@ -769,7 +817,7 @@ Git actions and worktree cleanup use each repository checkout inside that parent
 
 Normal stop keeps the task environment available. Task deletion or **Reset Environment** removes the tracked worktree when configured to clean worktrees. Preserve or push valuable changes first; see [Git Operations](git-operations.md).
 
-If a managed repository clone changes while a task worktree has local changes, Kandev offers a confirmed recovery action to move those files into worktrees from the current clone and resume the same session. The recovery card reports the current repository, phase, and last update. That progress survives page reloads and reconnects, and it blocks another transfer while the recovery runner is live. If Kandev cannot confirm the recovery status, use **Check status** before choosing another recovery action.
+If a managed repository clone changes while a task worktree has local changes, Kandev shows a recovery notice titled **Move your files to resume**. The notice explains that the files are safe in an older copy of the repository and offers **Move files and resume** with a confirmation before moving files into worktrees from the current clone and resuming the same session. It reports the current repository, phase, and last update. That progress survives page reloads and reconnects, and it blocks another transfer while the recovery runner is live. If Kandev cannot confirm the recovery status, use **Check status** before choosing another recovery action.
 
 The original repository clone and a recovery snapshot remain on disk. Git staging choices do not transfer. After every selected repository's files have moved, Kandev reports session startup separately; moved files do not mean the agent is ready. Review the changes before committing. Recovery preserves ignored files as part of the worktree contents and does not promise a faster copy or show a time estimate.
 
@@ -1135,7 +1183,7 @@ Enrollment failures identify the destination or bastion when that information is
 
 Select **Delete** beside **Edit** on a saved item, then confirm. Connections and identities cannot be deleted while referenced. An identity’s details show the connections, executors, and retained sessions that use it, including connections reached through a bastion. Open the linked management pages to resolve those dependencies before retrying deletion. Transport changes are blocked while live or recoverable sessions depend on either hop; display-name edits remain available. Changing a host key requires independent verification and a new explicit trust action.
 
-To disable SSH executors, turn off **SSH Connection Manager** in **Settings > System > Feature Toggles** and restart, or set `KANDEV_FEATURES_SSH_CONNECTION_MANAGER=false` and restart. Local conversion still runs. The switch blocks SSH executor connections, including remote recovery and cleanup, until you enable it again.
+To disable SSH executors, turn off **SSH Connection Manager** in **Settings > System > Installation controls** and restart, or set `KANDEV_FEATURES_SSH_CONNECTION_MANAGER=false` and restart. Local conversion still runs. The switch blocks SSH executor connections, including remote recovery and cleanup, until you enable it again. It is on by default in every shipped profile and remains independent of other installation controls.
 
 ### SSH workload settings
 
@@ -1352,6 +1400,8 @@ Before deleting any environment, push or otherwise preserve uncommitted work. Pr
 - **Prepare reports failure but agent starts:** expected for Local, Worktree, and Docker; inspect the failed step output and retry commands inside the same environment.
 - **Docker unavailable:** verify global `docker.enabled`, effective `docker.host`, daemon permission, image existence, and the released Linux helper path.
 - **Docker clone fails:** test the clone URL, base branch, DNS, CA trust, and token scope from inside the selected image.
+- **Contribution source fetch fails:** open the preparation details for the Git failure reason. Check the executor's network access after a timeout, its Git credentials after an authentication error, or whether the source branch still exists after a missing-branch error. Then retry setup.
+- **Preparation warns about incomplete Git history:** the agent can start on the task branch, but diffs and rebases may need commits outside the shallow checkout. Restore access to the origin and fetch the full history before relying on those operations.
 - **Kubernetes test fails at streaming:** check `pods/exec` and `pods/portforward` `get/create`, API proxy WebSocket/SPDY upgrades, probe-Pod scheduling, and image support for `sh`/`sleep`.
 - **Kubernetes session cannot resume or clean up:** restore cluster credentials and context that can reach the recorded namespace, then compare the recorded Pod/PVC UID and complete ownership labels. Do not delete a same-name object.
 - **Kubernetes workspace fails:** inspect StorageClass, quota, claim binding/access mode, volume permissions, runtime user, and Pod `fsGroup`; an `emptyDir` workspace cannot survive a missing Pod.

@@ -372,48 +372,6 @@ func (m *Manager) PromptAgentWithAdmissionCallbackAndSubmissionID(
 	return result, err
 }
 
-// SteerAgentWithDispatchCallback delivers a steer: it hands the prompt into a
-// turn that is still generating rather than serializing behind it. It mirrors
-// PromptAgentWithDispatchCallback's activity accounting; only the underlying
-// session-manager call differs.
-func (m *Manager) SteerAgentWithDispatchCallback(ctx context.Context, executionID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func()) (*PromptResult, error) {
-	execution, exists := m.executionStore.Get(executionID)
-	if !exists {
-		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
-	}
-	if err := m.ensureAgentStartedTurnResumed(ctx, execution); err != nil {
-		return nil, err
-	}
-	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
-		return nil, err
-	}
-	if err := m.runtimeReplacementRecoveryError(execution); err != nil {
-		return nil, err
-	}
-	lease, err := m.acquireActivity(ctx, activity.KindExecutionRunning)
-	if err != nil {
-		return nil, err
-	}
-	key := executionActivityKey(executionID)
-	m.trackActivity(key, lease)
-	m.setRuntimeInterest(execution.SessionID, true)
-	operationRelease, err := execution.acquireContextResetOperation(ctx)
-	if err != nil {
-		m.releaseActivity(key)
-		m.setRuntimeInterest(execution.SessionID, false)
-		return nil, err
-	}
-	defer operationRelease()
-	result, err := m.sessionManager.SendPromptSteerWithDispatchCallback(ctx, execution, prompt, true, attachments, dispatchOnly, onDispatched)
-	if err != nil || !dispatchOnly {
-		m.releaseActivity(key)
-		if err != nil {
-			m.setRuntimeInterest(execution.SessionID, false)
-		}
-	}
-	return result, err
-}
-
 // cancelWaitTimeout bounds how long CancelAgent waits for the in-flight SendPrompt
 // to exit after the in-flight session/prompt RPC has ended (cancel acknowledged).
 // Exposed as a var (not const) so tests can shorten it without fake clocks.
@@ -1643,7 +1601,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 
 	// Success — update execution state without restarting process
 	if err := m.executionStore.WithLock(executionID, func(exec *AgentExecution) {
-		exec.setACPSessionID(newSessionID)
+		exec.setCreatedACPSessionID(newSessionID)
 		exec.needsResumeContext = false
 		exec.resumeContextInjected = false
 
@@ -2578,7 +2536,7 @@ func (m *Manager) initializeACPSessionForRestart(
 		return fmt.Errorf("ACP session initialization failed: %w", err)
 	}
 
-	execution.setACPSessionID(result.SessionID)
+	execution.setCreatedACPSessionID(result.SessionID)
 	if captured {
 		execution.withStartupAttempt(mcpStartupGeneration, func(string) {
 			m.recordAcceptedMCPSetupOperation(ctx, execution, setup, revision, result.AttachmentAttemptID)
@@ -3522,8 +3480,12 @@ func (m *Manager) markCompletedWithTurnIDAndAttempt(
 		}
 		return nil
 	}
-	m.eventPublisher.publishAgentEventWithTurnID(
-		WithResumeAttemptID(context.Background(), attemptID), eventType, execution, turnID,
+	var completedEventTime time.Time
+	if len(terminalEvents) > 0 && terminalEvents[0] != nil {
+		completedEventTime = terminalEvents[0].EventTime
+	}
+	m.eventPublisher.publishAgentEventWithTurnIDAndTime(
+		WithResumeAttemptID(context.Background(), attemptID), eventType, execution, turnID, completedEventTime,
 	)
 
 	return nil

@@ -39,16 +39,11 @@ test.describe("Agent profile deletion on mobile", () => {
 
     await testPage.goto("/settings/agents");
 
-    const trigger = testPage.getByTestId(`profile-actions-menu-${profile.id}`);
+    const trigger = testPage.getByTestId(`delete-profile-inline-${profile.id}`);
     const row = testPage.getByTestId("agent-profile-row").filter({ has: trigger });
     await expect(row).toHaveCount(1);
     await expect(row).toBeVisible({ timeout: 15_000 });
     await trigger.tap();
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    const menu = testPage.locator('[data-slot="dropdown-menu-content"]:visible');
-    await expect(menu).toBeVisible();
-    await waitForFiniteAnimations(menu);
-    await menu.getByTestId(`delete-profile-${profile.id}`).tap();
 
     const confirmation = testPage.getByRole("dialog", { name: "Delete agent profile?" });
     await expect(confirmation).toBeVisible();
@@ -297,12 +292,8 @@ test.describe("Agent profile deletion on mobile", () => {
     const taskIds: string[] = [];
 
     async function openRowDeleteConfirmation() {
-      const trigger = testPage.getByTestId(`profile-actions-menu-${profile.id}`);
+      const trigger = testPage.getByTestId(`delete-profile-inline-${profile.id}`);
       await trigger.tap();
-      const menu = testPage.locator('[data-slot="dropdown-menu-content"]:visible');
-      await expect(menu).toBeVisible();
-      await waitForFiniteAnimations(menu);
-      await menu.getByTestId(`delete-profile-${profile.id}`).tap();
       const confirmation = testPage.getByRole("dialog", { name: "Delete agent profile?" });
       await expect(confirmation).toBeVisible();
       return confirmation;
@@ -322,7 +313,7 @@ test.describe("Agent profile deletion on mobile", () => {
       await testPage.goto("/settings/agents");
       const row = testPage
         .getByTestId("agent-profile-row")
-        .filter({ has: testPage.getByTestId(`profile-actions-menu-${profile.id}`) });
+        .filter({ has: testPage.getByTestId(`delete-profile-inline-${profile.id}`) });
       await expect(row).toBeVisible({ timeout: 15_000 });
 
       const firstConfirmation = await openRowDeleteConfirmation();

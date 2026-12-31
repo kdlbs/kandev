@@ -47,6 +47,7 @@ import (
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/sentry"
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
+	systemtaskmemory "github.com/kandev/kandev/internal/system/taskmemory"
 	taskchanges "github.com/kandev/kandev/internal/task/changes"
 	"github.com/kandev/kandev/internal/task/deliveryretention"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -99,6 +100,7 @@ type Services struct {
 	LLMProxyBroker           *brokerllm.Broker
 	CredentialRefresh        *credentialrefresh.Coordinator
 	ExecutionPolicy          *policy.Policy
+	TaskMemory               *systemtaskmemory.Service
 	capacityRetryClock       *e2eCapacityRetryClock
 	TurnHistoryStore         *taskchanges.GitHistoryStore
 	TurnHistory              *taskchanges.HistoryService

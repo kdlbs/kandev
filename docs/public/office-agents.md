@@ -36,9 +36,9 @@ The chat bubble turns amber while the latest message is queued or awaiting a ret
 
 ## Choose how the agent executes
 
-In **Configuration**, select the desired tier and provider ordering where available. The workspace route supplies execution profiles; agent overrides can narrow the provider choices. Follow [Provider routing](office-provider-routing.md) to configure the routes themselves.
+In **Configuration**, select the concrete or dynamic execution profile for the agent. A dynamic profile supplies ordered concrete candidates, retry and fallback policy, and shared health; the Office identity keeps its role, instructions, skills, permissions, and history. Follow [Provider routing](office-provider-routing.md) to configure dynamic profiles and reviewer author exclusion.
 
-When **Dynamic agent routing** is enabled, Configuration also exposes a dynamic execution-profile selector. This is a separately gated capability; see [Agents and profiles](agents-and-profiles.md) for dynamic profiles and health behavior.
+Dynamic routing is on by default and can be disabled with a restart. With dynamic routing disabled, an Office agent bound to a concrete profile continues to launch, while an agent bound to a dynamic profile launches its first enabled candidate without fallback. Legacy Office workspace routing settings were migrated to dynamic profiles on upgrade and are no longer shown or editable; any migration warnings appear on the Office dashboard. See [Agents and profiles](agents-and-profiles.md) for dynamic profiles and health behavior.
 
 The execution profile supplies provider settings, while the Office agent keeps its instructions, skills, permissions, and task history. A switch to another execution profile starts a fresh provider session when necessary; provider-native chat history is not transferred between providers.
 

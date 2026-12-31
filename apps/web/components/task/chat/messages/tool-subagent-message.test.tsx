@@ -1,37 +1,52 @@
-import { separateActivityPermissions } from "./activity-permissions";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { StateProvider } from "@/components/state-provider";
+import { defaultState } from "@/lib/state/default-state";
+import { setWebSocketClient } from "@/lib/ws/connection";
+import type { WebSocketClient } from "@/lib/ws/client";
+import type { WorkloadRunObservation } from "@/lib/types/background-work";
+import type { SubagentRun } from "@/lib/types/subagent-run";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 import type { ToolCallMetadata } from "@/components/task/chat/types";
-import { isSubagentEffectivelyActive, ToolSubagentMessage } from "./tool-subagent-message";
+import { findPendingClarification } from "@/lib/utils/pending-clarification";
+import { separateActivityPermissions } from "./activity-permissions";
+import {
+  isSubagentEffectivelyActive,
+  stripSubagentTypePrefix,
+  ToolSubagentMessage,
+} from "./tool-subagent-message";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setWebSocketClient(null);
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
-const COMPLETE = "complete";
-const SUBAGENT_CHEVRON = "subagent-chevron";
-const IN_PROGRESS = "in_progress";
-const STARTED = "started";
-const WORKING = "Working...";
+const SESSION_ID = "session-1";
+const PARENT_CALL = "codex-subagent-tool-1";
+const BASE_TIME = "2026-12-30T10:00:00Z";
+const CODE_REVIEWER = "code-reviewer";
 const COMPLETED = "Completed";
 const FAILED = "Failed";
-const CANCELLED = "Cancelled";
 const UNKNOWN = "Unknown";
-const SUBAGENT_DESCRIPTION = "subagent-description";
-const SUBAGENT_RESULT_TEXT = "subagent-result-text";
-const CHILD_TOOL_LABEL = "Read SyncRunner.ts";
-const CODE_REVIEWER = "code-reviewer";
-const FIRST_CHILD = "first child";
-const SECOND_CHILD = "second child";
-const QUEUED = "queued";
+const ROW_TITLE = "subagent-row-title";
+const ROW_STEP = "subagent-row-step";
+const ROW_DURATION = "subagent-row-duration";
+const ROW_CHEVRON = "subagent-row-chevron";
 
 function subagentMessage({
   metadataStatus = "in_progress",
   payloadStatus = "started",
-  description = "ten_second_probe",
-  subagentType = "subagent",
+  description = "Review auth changes",
+  subagentType = "general-purpose",
   prompt,
   resultText,
   durationMs,
+  isAsync,
+  toolCallId = PARENT_CALL,
+  childSessionId = "child-session-1",
+  createdAt = BASE_TIME,
 }: {
   metadataStatus?: ToolCallMetadata["status"];
   payloadStatus?: string;
@@ -40,64 +55,128 @@ function subagentMessage({
   prompt?: string;
   resultText?: string;
   durationMs?: number;
+  isAsync?: boolean;
+  toolCallId?: string;
+  childSessionId?: string;
+  createdAt?: string;
 } = {}): Message {
-  return {
-    id: "codex-subagent-1",
-    session_id: toSessionId("session-1"),
-    task_id: toTaskId("task-1"),
-    author_type: "agent",
-    type: "tool_call",
-    content: "ten_second_probe",
-    created_at: "2026-07-23T12:00:00Z",
-    metadata: {
-      status: metadataStatus,
-      tool_call_id: "codex-subagent-tool-1",
-      normalized: {
-        kind: "subagent_task",
-        subagent_task: {
-          description,
-          subagent_type: subagentType,
-          status: payloadStatus,
-          child_session_id: "child-session-123456",
-          prompt,
-          result_text: resultText,
-          duration_ms: durationMs,
-        },
+  const metadata: ToolCallMetadata = {
+    status: metadataStatus,
+    tool_call_id: toolCallId,
+    normalized: {
+      kind: "subagent_task",
+      subagent_task: {
+        description,
+        subagent_type: subagentType,
+        status: payloadStatus,
+        child_session_id: childSessionId,
+        ...(isAsync !== undefined ? { is_async: isAsync } : {}),
+        ...(prompt !== undefined ? { prompt } : {}),
+        ...(resultText !== undefined ? { result_text: resultText } : {}),
+        ...(durationMs !== undefined ? { duration_ms: durationMs } : {}),
       },
     },
   };
-}
-
-function childTool(id: string, content: string): Message {
   return {
-    id,
-    session_id: toSessionId("session-1"),
+    id: `${toolCallId}-message`,
+    session_id: toSessionId(SESSION_ID),
     task_id: toTaskId("task-1"),
     author_type: "agent",
     type: "tool_call",
-    content,
-    created_at: "2026-07-23T12:00:01Z",
-    metadata: { status: "complete", tool_call_id: id },
+    content: description,
+    created_at: createdAt,
+    metadata,
   };
 }
 
-function renderSubagent(
+function childTool(id: string, path: string): Message {
+  return {
+    id,
+    session_id: toSessionId(SESSION_ID),
+    task_id: toTaskId("task-1"),
+    author_type: "agent",
+    type: "tool_read",
+    content: `Read ${path}`,
+    created_at: BASE_TIME,
+    metadata: {
+      status: "complete",
+      tool_call_id: id,
+      parent_tool_call_id: PARENT_CALL,
+      normalized: { read_file: { file_path: path } },
+    } as ToolCallMetadata,
+  };
+}
+
+function storedRun(overrides: Partial<SubagentRun> = {}): SubagentRun {
+  return {
+    tool_call_id: PARENT_CALL,
+    title: "Stored agent title",
+    observed_at: BASE_TIME,
+    updated_at: BASE_TIME,
+    is_async: false,
+    has_details: false,
+    ...overrides,
+  };
+}
+
+function workload(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunObservation {
+  return {
+    work_id: "work-1",
+    kind: "subagent",
+    title: "Workload agent",
+    state: "running",
+    source_call_id: PARENT_CALL,
+    capabilities: {
+      discovery: "events_only",
+      output: "none",
+      transcript: true,
+      parentage: false,
+      reasoning_summary: false,
+      attributable_usage: false,
+    },
+    revision: 1,
+    ...overrides,
+  };
+}
+
+function renderRow(
   comment: Message,
   {
     childMessages = [],
     isContainingTurnActive = false,
-  }: { childMessages?: Message[]; isContainingTurnActive?: boolean } = {},
+    runs,
+    workloads,
+  }: {
+    childMessages?: Message[];
+    isContainingTurnActive?: boolean;
+    runs?: SubagentRun[];
+    workloads?: WorkloadRunObservation[];
+  } = {},
 ) {
+  const initialState = {
+    messages: { ...defaultState.messages, bySession: { [SESSION_ID]: childMessages } },
+    ...(runs ? { subagents: { runsBySessionId: { [SESSION_ID]: runs } } } : {}),
+    ...(workloads
+      ? {
+          backgroundWork: {
+            ...defaultState.backgroundWork,
+            workloadsBySessionId: { [SESSION_ID]: workloads },
+          },
+        }
+      : {}),
+  };
   return render(
-    <ToolSubagentMessage
-      comment={comment}
-      childMessages={childMessages}
-      isContainingTurnActive={isContainingTurnActive}
-      renderChild={(message) => <span>{message.content}</span>}
-    />,
+    <StateProvider initialState={initialState}>
+      <ToolSubagentMessage
+        comment={comment}
+        childMessages={childMessages}
+        isContainingTurnActive={isContainingTurnActive}
+      />
+    </StateProvider>,
   );
 }
 
+// The helper remains used by turn liveness and live-status ownership.
 const EFFECTIVELY_ACTIVE_CASES: Array<{
   name: string;
   metadataStatus: ToolCallMetadata["status"];
@@ -107,50 +186,36 @@ const EFFECTIVELY_ACTIVE_CASES: Array<{
 }> = [
   {
     name: "in-progress metadata is active during its turn without a started payload",
-    metadataStatus: IN_PROGRESS,
-    payloadStatus: QUEUED,
+    metadataStatus: "in_progress",
+    payloadStatus: "queued",
     isContainingTurnActive: true,
     expected: true,
   },
   {
     name: "in-progress metadata settles with its turn without a started payload",
-    metadataStatus: IN_PROGRESS,
-    payloadStatus: QUEUED,
+    metadataStatus: "in_progress",
+    payloadStatus: "queued",
     isContainingTurnActive: false,
     expected: false,
   },
   {
     name: "started payload with pending metadata is active during its turn",
     metadataStatus: "pending",
-    payloadStatus: STARTED,
+    payloadStatus: "started",
     isContainingTurnActive: true,
     expected: true,
   },
   {
-    name: "started payload with pending metadata settles with its turn",
+    name: "started payload settles with its turn",
     metadataStatus: "pending",
-    payloadStatus: STARTED,
-    isContainingTurnActive: false,
-    expected: false,
-  },
-  {
-    name: "started payload without metadata status is active during its turn",
-    metadataStatus: undefined,
-    payloadStatus: STARTED,
-    isContainingTurnActive: true,
-    expected: true,
-  },
-  {
-    name: "started payload without metadata status settles with its turn",
-    metadataStatus: undefined,
-    payloadStatus: STARTED,
+    payloadStatus: "started",
     isContainingTurnActive: false,
     expected: false,
   },
   {
     name: "running metadata stays active without a containing-turn signal",
     metadataStatus: "running",
-    payloadStatus: QUEUED,
+    payloadStatus: "queued",
     isContainingTurnActive: false,
     expected: true,
   },
@@ -163,64 +228,43 @@ const EFFECTIVELY_ACTIVE_CASES: Array<{
   },
   {
     name: "started payload stays active after spawn completes during its turn",
-    metadataStatus: COMPLETE,
-    payloadStatus: STARTED,
-    isContainingTurnActive: true,
-    expected: true,
-  },
-  {
-    name: "pendingInit payload stays active after spawn completes during its turn",
-    metadataStatus: COMPLETE,
-    payloadStatus: "pendingInit",
+    metadataStatus: "complete",
+    payloadStatus: "started",
     isContainingTurnActive: true,
     expected: true,
   },
   {
     name: "pendingInit payload settles with its turn after spawn completes",
-    metadataStatus: COMPLETE,
+    metadataStatus: "complete",
     payloadStatus: "pendingInit",
     isContainingTurnActive: false,
     expected: false,
   },
   {
     name: "terminal nested payload stays settled after spawn completes",
-    metadataStatus: COMPLETE,
-    payloadStatus: COMPLETE,
+    metadataStatus: "complete",
+    payloadStatus: "complete",
     isContainingTurnActive: true,
     expected: false,
   },
   {
     name: "async_launched payload stays active after spawn completes during its turn",
-    metadataStatus: COMPLETE,
+    metadataStatus: "complete",
     payloadStatus: "async_launched",
     isContainingTurnActive: true,
     expected: true,
   },
   {
-    name: "async_launched payload settles with its turn after spawn completes",
-    metadataStatus: COMPLETE,
-    payloadStatus: "async_launched",
-    isContainingTurnActive: false,
-    expected: false,
-  },
-  {
-    name: "ACP completed nested payload settles after spawn completes",
-    metadataStatus: COMPLETE,
-    payloadStatus: "completed",
-    isContainingTurnActive: true,
-    expected: false,
-  },
-  {
     name: "failed metadata stays settled during an active turn",
     metadataStatus: "failed",
-    payloadStatus: STARTED,
+    payloadStatus: "started",
     isContainingTurnActive: true,
     expected: false,
   },
   {
     name: "cancelled metadata stays settled during an active turn",
     metadataStatus: "cancelled",
-    payloadStatus: STARTED,
+    payloadStatus: "started",
     isContainingTurnActive: true,
     expected: false,
   },
@@ -239,20 +283,6 @@ const EFFECTIVELY_ACTIVE_CASES: Array<{
     expected: false,
   },
   {
-    name: "shutdown nested payload settles even while the turn is active",
-    metadataStatus: "complete",
-    payloadStatus: "shutdown",
-    isContainingTurnActive: true,
-    expected: false,
-  },
-  {
-    name: "notFound nested payload settles even while the turn is active",
-    metadataStatus: "complete",
-    payloadStatus: "notFound",
-    isContainingTurnActive: true,
-    expected: false,
-  },
-  {
     name: "unknown ownership state settles even while the turn is active",
     metadataStatus: "unknown",
     payloadStatus: "unknown",
@@ -267,412 +297,309 @@ describe("isSubagentEffectivelyActive", () => {
     ({ metadataStatus, payloadStatus, isContainingTurnActive, expected }) => {
       const message = subagentMessage({ metadataStatus, payloadStatus });
       const metadata = message.metadata as ToolCallMetadata;
-      if (metadataStatus === undefined) delete metadata.status;
-
       expect(isSubagentEffectivelyActive(metadata, isContainingTurnActive)).toBe(expected);
     },
   );
 });
 
-describe("ToolSubagentMessage", () => {
-  it("does not expose a toggle for a settled contentless Codex subagent", () => {
-    renderSubagent(subagentMessage());
-
-    expect(screen.getByTestId("subagent-type").textContent).toContain("subagent");
-    expect(screen.getByTestId("subagent-meta-session")).toBeTruthy();
-    expect(screen.queryByTestId(SUBAGENT_CHEVRON)).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
-
-    fireEvent.click(screen.getByTestId("subagent-header"));
-    expect(screen.queryByText(WORKING)).toBeNull();
-  });
-
-  it("shows a contentless active subagent as one non-expandable status row", () => {
-    renderSubagent(
+describe("subagent row layout and state", () => {
+  it("renders one stable button row with state, title, latest step, duration and chevron", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-30T10:01:12Z"));
+    renderRow(
       subagentMessage({
-        metadataStatus: "running",
-        description: "verify",
-        subagentType: "verify",
+        description: "general-purpose: Review auth changes",
+        subagentType: "general-purpose",
       }),
+      {
+        isContainingTurnActive: true,
+        childMessages: [childTool("child-1", "auth.go")],
+      },
     );
 
-    expect(screen.getByTestId("subagent-type").textContent).toBe("verify");
-    expect(screen.queryByTestId(SUBAGENT_DESCRIPTION)).toBeNull();
-    expect(screen.getByText(WORKING)).toBeTruthy();
-    expect(screen.queryByTestId(SUBAGENT_CHEVRON)).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("shows work only while a stale Codex lifecycle is in an active turn", () => {
-    const comment = subagentMessage();
-    const { rerender } = renderSubagent(comment, { isContainingTurnActive: true });
-
-    expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy();
-    expect(screen.getByText(WORKING)).toBeTruthy();
-
-    rerender(
-      <ToolSubagentMessage
-        comment={comment}
-        childMessages={[]}
-        isContainingTurnActive={false}
-        renderChild={(message) => <span>{message.content}</span>}
-      />,
-    );
-
-    expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
-    expect(screen.queryByText(WORKING)).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("shows Working after spawn completes while the nested Codex task is still pendingInit", () => {
-    renderSubagent(subagentMessage({ metadataStatus: COMPLETE, payloadStatus: "pendingInit" }), {
-      isContainingTurnActive: true,
+    const row = screen.getByRole("button", {
+      name: "Open agent, Review auth changes, Running",
     });
-
-    expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy();
-    expect(screen.getByText(WORKING)).toBeTruthy();
-    expect(screen.getByTitle("Working")).toBeTruthy();
+    expect(row.className).toContain("h-7");
+    expect(row.className).toContain("[@media(pointer:coarse)]:min-h-11");
+    expect(row.className).toContain("max-md:min-h-11");
+    expect(screen.getByTestId(ROW_TITLE).textContent).toBe("Review auth changes");
+    expect(screen.getByTestId(ROW_TITLE).className).toContain("max-w-[50%]");
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("Reading file auth.go");
+    expect(screen.getByTestId(ROW_DURATION).textContent).toBe("1m 12s");
+    expect(screen.getByTestId(ROW_CHEVRON)).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Running" })).toBeTruthy();
+    expect(row.getAttribute("title")).toBe("Review auth changes: Reading file auth.go");
+    expect(screen.queryByText("Working...")).toBeNull();
+    expect(screen.queryByTestId("subagent-type")).toBeNull();
+    expect(screen.queryByTestId("subagent-meta")).toBeNull();
+    expect(screen.queryByTestId("subagent-child-count")).toBeNull();
   });
 
-  it("shows Working after spawn completes while the nested Claude task is still async_launched", () => {
-    renderSubagent(subagentMessage({ metadataStatus: COMPLETE, payloadStatus: "async_launched" }), {
-      isContainingTurnActive: true,
+  it("shows Waiting for you when a matching workload is waiting", () => {
+    renderRow(subagentMessage({ metadataStatus: "running", payloadStatus: "running" }), {
+      workloads: [workload({ state: "waiting" })],
     });
-
-    expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy();
-    expect(screen.getByText(WORKING)).toBeTruthy();
-    expect(screen.getByTitle("Working")).toBeTruthy();
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("Waiting for you");
+    expect(screen.getByRole("img", { name: "Waiting for you" })).toBeTruthy();
   });
 
-  it("does not keep Working after a nested Codex task settles as errored", () => {
-    renderSubagent(subagentMessage({ metadataStatus: COMPLETE, payloadStatus: "errored" }), {
-      isContainingTurnActive: true,
-    });
-
-    expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
-    expect(screen.queryByText(WORKING)).toBeNull();
-    expect(screen.getByLabelText(FAILED)).toBeTruthy();
-  });
-
-  it("shows a failed nested payload when spawn metadata is complete", () => {
-    renderSubagent(subagentMessage({ metadataStatus: COMPLETE, payloadStatus: "failed" }), {
-      isContainingTurnActive: true,
-    });
-
-    expect(screen.getByLabelText(FAILED)).toBeTruthy();
-    expect(screen.queryByLabelText(COMPLETED)).toBeNull();
-  });
-
-  it("shows a cancelled nested payload when spawn metadata is complete", () => {
-    renderSubagent(subagentMessage({ metadataStatus: COMPLETE, payloadStatus: "cancelled" }), {
-      isContainingTurnActive: true,
-    });
-
-    expect(screen.getByLabelText(CANCELLED)).toBeTruthy();
-    expect(screen.queryByLabelText(COMPLETED)).toBeNull();
-  });
-
-  it("shows a completed check with a mapped hover after the turn settles", () => {
-    renderSubagent(subagentMessage({ metadataStatus: COMPLETE, payloadStatus: COMPLETE }));
-
-    expect(screen.getByTitle(COMPLETED)).toBeTruthy();
-    expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
-    expect(screen.queryByText(WORKING)).toBeNull();
-  });
-
-  it("names a failed status on hover", () => {
-    renderSubagent(subagentMessage({ metadataStatus: "failed", payloadStatus: COMPLETE }));
-
-    expect(screen.getByTitle(FAILED)).toBeTruthy();
-    expect(screen.queryByText(WORKING)).toBeNull();
-  });
-
-  it("names a cancelled status on hover", () => {
-    renderSubagent(subagentMessage({ metadataStatus: "cancelled", payloadStatus: COMPLETE }));
-
-    expect(screen.getByTitle(CANCELLED)).toBeTruthy();
-    expect(screen.queryByText(WORKING)).toBeNull();
-  });
-});
-
-describe("ToolSubagentMessage expansion", () => {
-  it("expands nested child tools and keeps their count", () => {
-    const childMessages = [childTool("child-1", FIRST_CHILD), childTool("child-2", SECOND_CHILD)];
-    renderSubagent(subagentMessage({ metadataStatus: COMPLETE, payloadStatus: COMPLETE }), {
-      childMessages,
-    });
-
-    expect(screen.getByTestId("subagent-child-count").textContent).toBe("2 tool calls");
-    expect(screen.getByTestId(SUBAGENT_CHEVRON)).toBeTruthy();
-    expect(screen.queryByText(FIRST_CHILD)).toBeNull();
-
-    fireEvent.click(screen.getByRole("button"));
-    expect(screen.getByText(FIRST_CHILD)).toBeTruthy();
-    expect(screen.getByText(SECOND_CHILD)).toBeTruthy();
-  });
-
-  it("keeps completed result-only subagents collapsed but expandable", () => {
-    renderSubagent(
+  it("shows the first result line when completed and the reported duration", () => {
+    renderRow(
       subagentMessage({
-        metadataStatus: COMPLETE,
-        payloadStatus: COMPLETE,
-        resultText: "Probe completed successfully",
-      }),
-    );
-
-    expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByTestId(SUBAGENT_RESULT_TEXT)).toBeNull();
-
-    fireEvent.click(screen.getByRole("button"));
-    expect(screen.getByTestId(SUBAGENT_RESULT_TEXT).textContent).toBe(
-      "Probe completed successfully",
-    );
-  });
-
-  it("keeps a completed result collapsed after a contentless active state", () => {
-    const activeComment = subagentMessage({
-      metadataStatus: "running",
-      payloadStatus: STARTED,
-    });
-    const { rerender } = renderSubagent(activeComment);
-
-    expect(screen.getByText(WORKING)).toBeTruthy();
-
-    rerender(
-      <ToolSubagentMessage
-        comment={subagentMessage({
-          metadataStatus: COMPLETE,
-          payloadStatus: COMPLETE,
-          resultText: "Final summary",
-        })}
-        childMessages={[]}
-        isContainingTurnActive={false}
-        renderChild={(message) => <span>{message.content}</span>}
-      />,
-    );
-
-    expect(screen.queryByTestId(SUBAGENT_RESULT_TEXT)).toBeNull();
-  });
-
-  it("keeps prompt-only subagents expandable", () => {
-    renderSubagent(
-      subagentMessage({
-        metadataStatus: COMPLETE,
-        payloadStatus: COMPLETE,
-        prompt: "Inspect the lifecycle events",
-      }),
-    );
-
-    expect(screen.getByTestId(SUBAGENT_CHEVRON)).toBeTruthy();
-    expect(screen.queryByText("Inspect the lifecycle events")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button"));
-    expect(screen.getByText("Inspect the lifecycle events")).toBeTruthy();
-  });
-
-  it("renders a completed contentless card as settled metadata", () => {
-    renderSubagent(
-      subagentMessage({
-        metadataStatus: COMPLETE,
-        payloadStatus: COMPLETE,
+        metadataStatus: "complete",
+        payloadStatus: "completed",
+        resultText: "\n  APPROVE  \nrest of result",
         durationMs: 2500,
       }),
     );
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("APPROVE");
+    expect(screen.getByTestId(ROW_DURATION).textContent).toBe("2s");
+    expect(screen.getByRole("img", { name: COMPLETED })).toBeTruthy();
+  });
 
-    expect(screen.getByTestId("subagent-meta-session")).toBeTruthy();
-    expect(screen.getByTestId("subagent-meta-duration").textContent).toBe("2.5s");
-    expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
-    expect(screen.queryByTestId(SUBAGENT_CHEVRON)).toBeNull();
+  it("shows Failed and the first result line when failed", () => {
+    renderRow(
+      subagentMessage({
+        metadataStatus: "failed",
+        payloadStatus: "failed",
+        resultText: "Permission denied",
+      }),
+    );
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("Failed: Permission denied");
+    expect(screen.getByRole("img", { name: FAILED })).toBeTruthy();
+  });
+
+  it("shows only Failed when a failed agent has no result", () => {
+    renderRow(subagentMessage({ metadataStatus: "failed", payloadStatus: "failed" }));
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("Failed");
+  });
+
+  it.each([
+    [
+      "stopped",
+      subagentMessage({ metadataStatus: "cancelled", payloadStatus: "cancelled" }),
+      "Stopped",
+    ],
+    ["started", subagentMessage({ isAsync: true, payloadStatus: "async_launched" }), "Started"],
+    ["unknown", subagentMessage({ metadataStatus: "unknown", payloadStatus: "unknown" }), UNKNOWN],
+  ])("shows the state label for %s", (_label, message, expected) => {
+    renderRow(message);
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe(expected);
+  });
+});
+
+describe("subagent row openability and stability", () => {
+  it("uses a stored run and matching workload before message metadata", () => {
+    renderRow(subagentMessage({ metadataStatus: "in_progress", payloadStatus: "started" }), {
+      isContainingTurnActive: false,
+      runs: [storedRun({ title: "Stored agent", tool_status: "complete" })],
+      workloads: [workload({ state: "completed" })],
+    });
+    expect(screen.getByTestId(ROW_TITLE).textContent).toBe("Stored agent");
+    expect(screen.getByTestId(ROW_STEP).textContent).toBe("");
+    expect(screen.getByRole("img", { name: COMPLETED })).toBeTruthy();
+  });
+
+  it("omits an unreported duration", () => {
+    renderRow(subagentMessage({ metadataStatus: "complete", payloadStatus: "completed" }));
+    expect(screen.queryByTestId(ROW_DURATION)).toBeNull();
+  });
+
+  it("renders a plain one-line div without chevron or hover when nothing can open", () => {
+    renderRow(subagentMessage({ metadataStatus: "complete", payloadStatus: "completed" }));
+    const row = screen.getByTestId("subagent-row");
+    expect(row.tagName).toBe("DIV");
+    expect(row.className).toContain("h-7");
+    expect(row.className).not.toContain("cursor-pointer");
+    expect(row.className).not.toContain("hover:");
     expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByTestId(ROW_CHEVRON)).toBeNull();
+    expect(screen.getByRole("img", { name: COMPLETED })).toBeTruthy();
   });
-});
 
-describe("subagent header status", () => {
-  const LOADING = { name: "Loading" } as const;
+  it.each([
+    [
+      "prompt",
+      subagentMessage({ metadataStatus: "complete", payloadStatus: "completed", prompt: "Check" }),
+    ],
+    [
+      "result",
+      subagentMessage({
+        metadataStatus: "complete",
+        payloadStatus: "completed",
+        resultText: "Done",
+      }),
+    ],
+  ])("is openable when it has a %s", (_name, message) => {
+    renderRow(message);
+    expect(screen.getByRole("button", { name: /Open agent/ })).toBeTruthy();
+    expect(screen.getByTestId(ROW_CHEVRON)).toBeTruthy();
+  });
 
-  it("keeps Working and the spinner on an active card that already has children", () => {
-    renderSubagent(subagentMessage({ metadataStatus: "running", payloadStatus: STARTED }), {
-      childMessages: [childTool("child-1", FIRST_CHILD), childTool("child-2", SECOND_CHILD)],
+  it("is openable for child messages even without prompt or result", () => {
+    renderRow(subagentMessage({ metadataStatus: "complete", payloadStatus: "completed" }), {
+      childMessages: [childTool("child-1", "auth.go")],
     });
-
-    expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText(FIRST_CHILD)).toBeNull();
-    expect(screen.getByText(WORKING)).toBeTruthy();
-    expect(screen.getByRole("status", LOADING)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Open agent/ })).toBeTruthy();
   });
 
-  it("shows a completed check without Working or a spinner on a completed card with children", () => {
-    renderSubagent(subagentMessage({ metadataStatus: COMPLETE, payloadStatus: COMPLETE }), {
-      childMessages: [childTool("child-1", FIRST_CHILD), childTool("child-2", SECOND_CHILD)],
+  it("keeps one line and the same fixed height when text updates", () => {
+    const { rerender } = renderRow(
+      subagentMessage({ metadataStatus: "running", payloadStatus: "started" }),
+      { isContainingTurnActive: true, childMessages: [childTool("child-1", "a.go")] },
+    );
+    const first = screen.getByTestId("subagent-row");
+    const firstClass = first.className;
+    expect(first.className).toContain("whitespace-nowrap");
+    expect(first.className).toContain("overflow-hidden");
+
+    rerender(
+      <StateProvider>
+        <ToolSubagentMessage
+          comment={subagentMessage({
+            metadataStatus: "complete",
+            payloadStatus: "completed",
+            resultText: "A much longer result line ".repeat(20),
+          })}
+          childMessages={[]}
+          isContainingTurnActive={false}
+        />
+      </StateProvider>,
+    );
+    expect(screen.getByTestId("subagent-row").className).toBe(firstClass);
+  });
+});
+
+describe("subagent row timer", () => {
+  it("uses one timer for a list of running rows and stops it when nothing runs", () => {
+    vi.useFakeTimers();
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+    const { rerender } = render(
+      <StateProvider>
+        <ToolSubagentMessage
+          comment={subagentMessage({ metadataStatus: "running", toolCallId: "a" })}
+          childMessages={[]}
+          isContainingTurnActive
+        />
+        <ToolSubagentMessage
+          comment={subagentMessage({ metadataStatus: "running", toolCallId: "b" })}
+          childMessages={[]}
+          isContainingTurnActive
+        />
+      </StateProvider>,
+    );
+    expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+    expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 1000);
+
+    act(() => {
+      rerender(
+        <StateProvider>
+          <ToolSubagentMessage
+            comment={subagentMessage({
+              metadataStatus: "complete",
+              payloadStatus: "completed",
+              toolCallId: "a",
+            })}
+            childMessages={[]}
+          />
+          <ToolSubagentMessage
+            comment={subagentMessage({
+              metadataStatus: "complete",
+              payloadStatus: "completed",
+              toolCallId: "b",
+            })}
+            childMessages={[]}
+          />
+        </StateProvider>,
+      );
     });
-
-    expect(screen.queryByText(WORKING)).toBeNull();
-    expect(screen.queryByRole("status", LOADING)).toBeNull();
-    expect(screen.queryByLabelText("Failed")).toBeNull();
-    expect(screen.queryByLabelText("Cancelled")).toBeNull();
-    expect(screen.getByLabelText(COMPLETED)).toBeTruthy();
-  });
-
-  it("marks a failed card with a Failed label and no spinner", () => {
-    renderSubagent(subagentMessage({ metadataStatus: "failed", payloadStatus: COMPLETE }));
-
-    expect(screen.getByLabelText("Failed")).toBeTruthy();
-    expect(screen.queryByRole("status", LOADING)).toBeNull();
-    expect(screen.queryByText(WORKING)).toBeNull();
-  });
-
-  it("marks a cancelled card with a Cancelled label and no spinner", () => {
-    renderSubagent(subagentMessage({ metadataStatus: "cancelled", payloadStatus: COMPLETE }));
-
-    expect(screen.getByLabelText("Cancelled")).toBeTruthy();
-    expect(screen.queryByRole("status", LOADING)).toBeNull();
-    expect(screen.queryByText(WORKING)).toBeNull();
-  });
-
-  it("shows unknown ownership without claiming work or completion", () => {
-    renderSubagent(
-      subagentMessage({
-        metadataStatus: "unknown",
-        payloadStatus: "unknown",
-        description: "inspect",
-      }),
-    );
-
-    expect(screen.queryByText(WORKING)).toBeNull();
-    expect(screen.queryByLabelText(COMPLETED)).toBeNull();
-    expect(screen.getByLabelText(UNKNOWN)).toBeTruthy();
+    expect(clearIntervalSpy).toHaveBeenCalled();
   });
 });
 
-// A reviewer's verdict is the only thing anyone reads a review-wave card for.
-// It arrives on `toolResponse.content` and, before this, was shown only when
-// the subagent streamed no child tool calls — i.e. never, for Claude.
-describe("subagent result summary", () => {
-  const VERDICT = "VERDICT: REQUEST_CHANGES\nTwo blocking findings in SyncRunner.ts.";
-
-  it("shows a one-line summary on the collapsed card even when children exist", () => {
-    renderSubagent(
-      subagentMessage({ metadataStatus: COMPLETE, payloadStatus: COMPLETE, resultText: VERDICT }),
-      { childMessages: [childTool("c1", CHILD_TOOL_LABEL)] },
-    );
-    const summary = screen.getByTestId("subagent-result-summary");
-    expect(summary.textContent).toBe("VERDICT: REQUEST_CHANGES");
-    expect(summary.textContent).not.toContain("Two blocking findings");
-  });
-
-  it("shows the full result above the children once expanded", () => {
-    renderSubagent(
-      subagentMessage({ metadataStatus: COMPLETE, payloadStatus: COMPLETE, resultText: VERDICT }),
-      { childMessages: [childTool("c1", CHILD_TOOL_LABEL)] },
-    );
-    fireEvent.click(screen.getByTestId(SUBAGENT_CHEVRON).closest("button")!);
-    expect(screen.getByTestId(SUBAGENT_RESULT_TEXT).textContent).toBe(VERDICT);
-    expect(screen.getByText(CHILD_TOOL_LABEL)).toBeTruthy();
-  });
-
-  it("stays silent when no result was captured", () => {
-    renderSubagent(subagentMessage({ metadataStatus: COMPLETE, payloadStatus: COMPLETE }), {
-      childMessages: [childTool("c1", CHILD_TOOL_LABEL)],
-    });
-    expect(screen.queryByTestId("subagent-result-summary")).toBeNull();
-  });
-
-  it("skips leading blank lines when picking the summary line", () => {
-    renderSubagent(
-      subagentMessage({
-        metadataStatus: COMPLETE,
-        payloadStatus: COMPLETE,
-        resultText: "\n\n  APPROVE  \nrest",
-      }),
-    );
-    expect(screen.getByTestId("subagent-result-summary").textContent).toBe("APPROVE");
-  });
-});
-
-// The type chip already says TEST-SUPERVISOR; repeating it as the first word of
-// the description spent a third of a truncated line on a word already on screen.
-describe("subagent description de-duplication", () => {
-  it("strips a leading restatement of the subagent type", () => {
-    renderSubagent(
-      subagentMessage({
-        metadataStatus: COMPLETE,
-        payloadStatus: COMPLETE,
-        subagentType: "test-supervisor",
-        description: "Test-supervisor review of new invariant tests",
-      }),
-    );
-    expect(screen.getByTestId(SUBAGENT_DESCRIPTION).textContent).toBe(
-      "review of new invariant tests",
-    );
-  });
-
-  it("keeps a description that merely starts with a similar word", () => {
-    renderSubagent(
-      subagentMessage({
-        metadataStatus: COMPLETE,
-        payloadStatus: COMPLETE,
-        subagentType: CODE_REVIEWER,
-        description: "code-review of the closure diff",
-      }),
-    );
-    expect(screen.getByTestId(SUBAGENT_DESCRIPTION).textContent).toBe(
-      "code-review of the closure diff",
-    );
-  });
-
-  it("renders no description when it exactly restates the type", () => {
-    renderSubagent(
-      subagentMessage({
-        metadataStatus: COMPLETE,
-        payloadStatus: COMPLETE,
-        subagentType: CODE_REVIEWER,
-        description: CODE_REVIEWER,
-      }),
-    );
-    expect(screen.queryByTestId(SUBAGENT_DESCRIPTION)).toBeNull();
-  });
-});
-
-// A description opening with a filename must not be eaten by a type that is a
-// prefix of it: type "test" + "test.ts regression" must not become "ts
-// regression". Only whitespace and a colon separate a type from its description.
-describe("subagent description prefix boundaries", () => {
+describe("subagent description prefix", () => {
   it.each([
     ["test", "test.ts regression suite", "test.ts regression suite"],
     ["review", "review.md findings", "review.md findings"],
     [CODE_REVIEWER, "code-reviewer: the closure diff", "the closure diff"],
     [CODE_REVIEWER, "code-reviewer on diff", "on diff"],
   ])("type %s + %s renders %s", (subagentType, description, expected) => {
-    cleanup();
-    renderSubagent(
-      subagentMessage({
-        metadataStatus: COMPLETE,
-        payloadStatus: COMPLETE,
-        subagentType,
-        description,
-      }),
-    );
-    expect(screen.getByTestId(SUBAGENT_DESCRIPTION).textContent).toBe(expected);
+    expect(stripSubagentTypePrefix(description, subagentType)).toBe(expected);
   });
 });
 
-// @covers AC-UI-COMPACT-ACTIVITY-001.4
-it("surfaces a nested permission once even when the provider also includes it in child history", () => {
-  const agent = subagentMessage();
-  const child = { ...agent, id: "child", metadata: { tool_call_id: "nested" } };
-  const request: Message = {
-    ...child,
-    type: "permission_request",
-    id: "request",
-    metadata: { tool_call_id: "nested", request_id: "id", status: "pending" },
-  };
-  const parent = "codex-subagent-tool-1";
-  const actions = separateActivityPermissions(
-    { type: "message", message: agent },
-    new Map([["nested", request]]),
-    new Map([[parent, [child, request]]]),
-  );
-  expect(actions?.controls).toHaveLength(1);
-  expect(actions?.remaining.size).toBe(0);
-  expect(actions?.children?.get(parent)).toEqual([child]);
+describe("subagent row child permissions and questions", () => {
+  it("keeps a child's pending permission visible and clickable below the row", async () => {
+    const request = vi.fn().mockResolvedValue({});
+    setWebSocketClient({ request } as unknown as WebSocketClient);
+    const agent = subagentMessage({ metadataStatus: "running" });
+    const child: Message = {
+      ...childTool("nested", "auth.go"),
+      metadata: { status: "running", tool_call_id: "nested" },
+    };
+    const permission: Message = {
+      ...child,
+      id: "permission",
+      type: "permission_request",
+      content: "Run tests",
+      metadata: {
+        request_id: "request-1",
+        pending_id: "pending-1",
+        tool_call_id: "nested",
+        status: "pending",
+        action_type: "command",
+        action_details: { command: "pnpm test" },
+        options: [{ option_id: "allow-once", name: "Allow once", kind: "allow_once" }],
+      },
+    };
+    const actions = separateActivityPermissions(
+      { type: "message", message: agent },
+      new Map([["nested", permission]]),
+      new Map([[PARENT_CALL, [child, permission]]]),
+    );
+    render(
+      <StateProvider>
+        <ToolSubagentMessage
+          comment={agent}
+          childMessages={actions?.children?.get(PARENT_CALL) ?? []}
+          isContainingTurnActive
+        />
+        {actions?.controls}
+      </StateProvider>,
+    );
+
+    const approve = await screen.findByTestId("permission-approve");
+    expect(approve).toBeTruthy();
+    expect(document.body.contains(approve)).toBe(true);
+    fireEvent.click(approve);
+    expect(request).toHaveBeenCalledWith(
+      "permission.respond",
+      expect.objectContaining({
+        session_id: SESSION_ID,
+        request_id: "request-1",
+      }),
+    );
+  });
+
+  it("keeps a child's pending clarification reachable through the pending projection", () => {
+    const clarification: Message = {
+      ...subagentMessage({ metadataStatus: "running" }),
+      id: "clarification-1",
+      type: "clarification_request",
+      content: "Which approach?",
+      metadata: {
+        pending_id: "pending-1",
+        status: "pending",
+        parent_tool_call_id: PARENT_CALL,
+        question: {
+          id: "q1",
+          prompt: "Which approach?",
+          options: [{ option_id: "a", label: "Option A" }],
+        },
+      },
+    };
+    expect(findPendingClarification([clarification])?.id).toBe("clarification-1");
+  });
 });

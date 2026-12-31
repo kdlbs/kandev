@@ -399,6 +399,42 @@ describe("MobileTaskViewSwitcher background work", () => {
     );
   });
 
+  it("opens Agents without plugins or canvases for a managed session", () => {
+    const onPanelChange = vi.fn();
+    render(
+      <MobileTaskViewSwitcher
+        taskId="task-1"
+        sessionId="session-1"
+        sessionKind="managed"
+        activePanel="chat"
+        onPanelChange={onPanelChange}
+      />,
+    );
+
+    openViews();
+    fireEvent.click(screen.getByTestId("mobile-agents-open"));
+
+    expect(onPanelChange).toHaveBeenCalledWith("agents");
+    expect(screen.getByTestId("mobile-task-views-trigger").getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+  });
+
+  it("does not offer Agents for a passthrough session", () => {
+    render(
+      <MobileTaskViewSwitcher
+        taskId="task-1"
+        sessionId="session-1"
+        sessionKind="passthrough"
+        activePanel="chat"
+        onPanelChange={vi.fn()}
+      />,
+    );
+
+    openViews();
+    expect(screen.queryByTestId("mobile-agents-open")).toBeNull();
+  });
+
   it("does not offer Background Work for a passthrough session", () => {
     const taskCanvas: Canvas = {
       id: "canvas-passthrough",

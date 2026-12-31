@@ -221,7 +221,7 @@ export async function waitForTaskSessionsSettled(page: Page, taskId: string): Pr
 
 export async function waitForActiveSessionSupportsSteering(
   page: Page,
-  expected = true,
+  expected = false,
 ): Promise<void> {
   await page.waitForFunction(
     (expectedValue) => {
@@ -229,14 +229,17 @@ export async function waitForActiveSessionSupportsSteering(
       if (!store) return false;
       const state = store.getState();
       const sessionId = state.tasks.activeSessionId;
-      return sessionId
-        ? state.taskSessions.items[sessionId]?.supports_steering === expectedValue
-        : false;
+      if (!sessionId) return false;
+      const session = state.taskSessions.items[sessionId];
+      if (!session) return false;
+      return expectedValue
+        ? session.supports_steering === true
+        : session.supports_steering !== true;
     },
     expected,
     {
       timeout: 15_000,
-      message: "Active session did not negotiate the expected steering capability",
+      message: "Active session exposed an unexpected steering capability",
     },
   );
 }
@@ -334,7 +337,7 @@ export async function waitForActiveSessionCancellationPendingOrSettled(
 
 export async function waitForActiveQuickChatSupportsSteering(
   page: Page,
-  expected = true,
+  expected = false,
 ): Promise<string> {
   await page.waitForFunction(
     (expectedValue) => {
@@ -342,13 +345,15 @@ export async function waitForActiveQuickChatSupportsSteering(
       if (!store) return false;
       const state = store.getState();
       const sessionId = state.quickChat.activeSessionId;
-      return (
-        sessionId !== null &&
-        state.taskSessions.items[sessionId]?.supports_steering === expectedValue
-      );
+      if (sessionId === null) return false;
+      const session = state.taskSessions.items[sessionId];
+      if (!session) return false;
+      return expectedValue
+        ? session.supports_steering === true
+        : session.supports_steering !== true;
     },
     expected,
-    { timeout: 20_000, message: "Quick Chat did not negotiate the expected steering capability" },
+    { timeout: 20_000, message: "Quick Chat exposed an unexpected steering capability" },
   );
   return page.evaluate(() => {
     const sessionId = (window as E2EStoreWindow).__KANDEV_E2E_STORE__?.getState().quickChat

@@ -17,7 +17,8 @@ In Task Chat and Quick Chat, select an activity row to see the tools the agent u
 While a group is closed, you can follow the latest tool or command in its header.
 After a successful turn, select **Worked for** or **View activity** above the
 answer to review the steps behind it. Select a command to inspect its output. Background commands
-and subagents have separate rows that you can expand independently. Permission
+have separate rows that you can expand. Each subagent has one row that
+[opens its messages](tasks-and-workflows.md#follow-subagents). Permission
 requests stay visible even when the rows are closed.
 
 When you reopen a task, its previous conversation may appear while Kandev checks
@@ -26,10 +27,11 @@ If the refresh fails, select **Retry** in the conversation pane.
 
 ## Find pull requests that need attention
 
-> [!EXPERIMENTAL]
-> The production profile disables Inbox by default. To enable it, see [runtime feature toggles](configuration.md#runtime-feature-toggles).
+Inbox is enabled by default in production, development and E2E. An explicit
+saved or environment opt-out hides Inbox and its routes after restart while
+history stays intact; see [runtime feature toggles](configuration.md#runtime-feature-toggles).
 
-If `features.needsYouInbox` is enabled, open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
+Open **Inbox > Needs you** to see **Questions** and **Pull requests** for the active workspace.
 Kandev groups pull requests by task. Select a PR reference to open GitHub, or **Open task** to return to its conversation.
 
 An open, non-draft linked PR can appear when no agent session on its task is starting or running. Reasons include requested or required review, requested changes, unresolved threads, failed checks, merge conflicts, workflow approval, merge-queue recovery, and awaiting manual merge. A PR that is only waiting for CI, a merge queue, or automatic merge does not add attention. Reading its task does not clear outstanding work. Closing, merging, or unlinking the PR clears its contribution; other actionable PRs on the task remain.
@@ -48,6 +50,12 @@ After Copilot resumes a session with an interrupted tool call, Kandev adds a
 status row to the transcript. Select **Details** to read Copilot's warning.
 If the call was the pending Kandev question, skip it and send a prompt. For
 another or uncertain call, check its effects before retrying.
+
+A custom answer uses the same submit key as the chat: **Message Submit Key** in
+**Settings > Preferences > Keyboard Shortcuts**. The key saves the answer and opens
+the next question. With Cmd/Ctrl+Enter, Enter adds a line, and the key sends the form
+once every question has an answer. With Enter, press Cmd/Ctrl+Enter or select
+**Submit** to send several answers. Shift+Enter always adds a line.
 
 Questions support links, bold, italic, strikethrough, inline code, paragraphs, and simple lists.
 Select an HTTP or HTTPS reference in question text to open it in another tab.
@@ -234,7 +242,7 @@ When a turn, startup, or resume fails:
 - For failures that require manual startup or runtime recovery, the current unresolved failure replaces the blocked message composer with one recovery card. Automatic resume and workspace-restore failures appear in that card, with separate causes in Technical details, rather than a second session banner. Every error entry keeps its summary and expandable technical details in the chat history, even while the recovery card is visible. Recovery buttons appear only on the current card.
 - In Kanban preview, selecting Plan keeps the recovery card below the Plan content, in the composer area.
 - Repeated delivery of the same failure does not add another entry.
-- A failed interactive turn also adds a durable error badge to the task row. Focusing, reading, or opening the task does not clear it. For the current retained-turn error, when ordinary manual input is available, select **Dismiss and continue** in the error alert to send one visible `continue` message to that same conversation and acknowledge the observed failure after acceptance. The action keeps your composer draft and attachments and is unavailable while another turn or automatic recovery owns the session. Select **Dismiss turn error** to dismiss without sending, use the task menu dismissal, or send a new prompt after the error appears. A newer failure restores the badge. A runtime recovery error shown at the same time keeps its own separate control.
+- A failed interactive turn also adds a durable error badge to the task row. Chat shows one quiet row saying **The agent couldn't finish this turn.**, with the original failure behind **Show details** and no red text or warning surface. Focusing, reading, or opening the task does not clear the badge. For the current retained-turn error, when ordinary manual input is available, select **Continue** in that row to send one visible `continue` message to that same conversation and acknowledge the observed failure after acceptance. The action keeps your composer draft and attachments and is unavailable while another turn or automatic recovery owns the session. Select **Dismiss** to clear the error without sending, use the task menu **Dismiss turn error** action, or send a new prompt after the error appears. Older failed turns show only the sentence and **Show details**. A newer failure restores the badge. A runtime recovery error shown at the same time keeps its own separate control.
 - History loading and new messages keep the normal chat scroll behavior.
 
 For eligible failed Auggie ACP task sessions, the recovery card explains that
@@ -293,11 +301,11 @@ continuation or interrupting adopted live work.
 
 No exactly-once execution guarantee is implied.
 
-**Restore read-only workspace** makes the existing files available for inspection without claiming that the agent resumed. The session entry remains visible until the session resumes successfully. Kandev uses stacked touch-sized actions on phones. A failure in another session remains in that session's history.
+**Restore read-only workspace** makes the existing files available for inspection without claiming that the agent resumed. The session entry remains visible until the session resumes successfully. Kandev uses touch-sized actions on phones; **Restore read-only workspace** appears in the **More actions** menu. A failure in another session remains in that session's history.
 
-If automatic resume restores the workspace in read-only mode, select **Resume session** in the notice to continue the saved conversation. The action stays visible while **Recovery details** is collapsed. Resume does not resend an interrupted instruction; send your next instruction after recovery succeeds. If a recovery card is already shown in Chat, use its Resume action.
+If automatic resume restores the workspace in read-only mode, select **Resume** in the notice to continue the saved conversation. The action stays visible while **Technical details** is collapsed. Resume does not resend an interrupted instruction; send your next instruction after recovery succeeds. If a recovery card is already shown in Chat, use its Resume action.
 
-The recovery card places the recommended action first and shows every available alternative as an individual button, including **Restore read-only workspace** and **Start fresh session** when eligible. Buttons wrap on desktop and stack at touch size on phones. Runtime installation failures offer **Retry**; provider quota failures show reset guidance, while Archive and Delete remain in the task menu. Restoring the workspace does not restart the agent. Expand **Technical details** for wrapped, bounded diagnostics; **Copy details** copies the same redacted text you see. When a workspace pane can identify the same failure and its visible recovery entry, **View recovery** opens Chat and focuses the recovery card. Independent workspace failures retain their own retry.
+The recovery notice uses one neutral row: a state icon, a short title and reason, the main action, at most one second action, and a **More actions** menu. The menu holds every other eligible action and **Technical details**, and it is omitted when empty. Authentication failures are titled **Sign in to _provider_** and show each usable login command with **Copy**, then offer one **Restart session** or **Resume** action. Local storage failures such as a full disk offer **Open storage settings** with **Resume** second; a managed runtime failure offers **Retry runtime**; a clone relocation is titled **Move your files to resume** and offers **Move files and resume** with its confirmation. Other blocked states keep their title, explanation, and recommended action in the same notice. **Restore read-only workspace** and **Start fresh session** appear in the **More actions** menu when they are not the main action, with consequence text on the visible action or its menu item. Buttons wrap on desktop and stack at touch size on phones. Provider quota failures show reset guidance, while Archive and Delete remain in the task menu. Restoring the workspace does not restart the agent. Expand **Technical details** for wrapped, bounded diagnostics; **Copy details** copies the same redacted text you see. While the recovery card is visible and owns the same failure, Files, Changes and terminal panes show one muted sentence saying their content appears when the session resumes. Independent workspace failures retain their own cause, details and retry.
 
 Failures during task or workspace preparation appear as one task error strip below the task header and above the session and Plan tabs. The strip remains visible when you switch sessions or tabs and disappears only after task recovery succeeds. Select **Show details** to open the available guarded actions in a desktop dialog or phone drawer.
 
@@ -986,7 +994,7 @@ You can still close Review while waiting. Reopen the current diff before sending
 
 ## Generate a walkthrough
 
-Select **Walkthrough** from Changes or Review. Kandev sends the built-in `changes-walkthrough` prompt to the active session. If the agent is actively generating, the request queues; if it is idle, it starts a new turn immediately. A running Claude Code session that is only waiting on recognized background work also starts immediately when the high-risk **Claude background prompt handoff** experiment is enabled; the default behavior queues it. The agent must have task MCP and must call `show_walkthrough_kandev` with an ordered list of file and line anchors.
+Select **Walkthrough** from Changes or Review. Kandev sends the built-in `changes-walkthrough` prompt to the active session. If the agent is actively generating, the request queues in submission order; if it is settled, it starts a new turn immediately even when detached background jobs remain. The agent must have task MCP and must call `show_walkthrough_kandev` with an ordered list of file and line anchors.
 
 <DocsVideo
   webm="./media/feature-guides/code-walkthrough.webm"

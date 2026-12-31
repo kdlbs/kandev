@@ -72,7 +72,28 @@ export async function expectPromptErrorRow(
 ) {
   const row = session.activeChat().getByTestId("session-recovery-action-message");
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText(GENERIC_PROMPT_ERROR);
+  await expect(row).toHaveAttribute("data-row-kind", "retained-turn-failure");
+  await expect(row.getByTestId("retained-turn-failure-sentence")).toHaveText(
+    "The agent couldn't finish this turn.",
+  );
+  const details = row.getByTestId("retained-turn-failure-details");
+  if ((await details.count()) > 0 && (await details.isVisible())) {
+    await row.getByTestId("turn-error-details-toggle").click();
+  }
+  await expect(row).not.toContainText(GENERIC_PROMPT_ERROR);
+  await expect(row.getByTestId("turn-error-details-toggle")).toHaveText("Show details");
+  expect(await row.locator('[class*="text-red"]').count()).toBe(0);
+  const sentenceColor = await row
+    .getByTestId("retained-turn-failure-sentence")
+    .evaluate((element) => getComputedStyle(element).color);
+  if (sentenceColor.startsWith("oklch(")) {
+    const chroma = Number(sentenceColor.slice(6).trim().split(/\s+/)[1] ?? "1");
+    expect(chroma).toBeLessThan(0.02);
+  } else {
+    const channels = sentenceColor.match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
+    expect(channels.length).toBe(3);
+    expect(Math.max(...channels) - Math.min(...channels)).toBeLessThan(12);
+  }
   if (options.dismiss === false) {
     await expect(row.getByTestId("turn-error-dismiss-button")).toHaveCount(0);
   } else {
@@ -84,6 +105,17 @@ export async function expectPromptErrorRow(
     await expect(row.getByTestId("turn-error-continue-button")).toBeVisible();
   }
   return row;
+}
+
+export async function openPromptErrorDetails(row: import("@playwright/test").Locator) {
+  await row.getByTestId("turn-error-details-toggle").click();
+  await expect(row.getByTestId("turn-error-details-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  const details = row.getByTestId("retained-turn-failure-details");
+  await expect(details).toContainText(GENERIC_PROMPT_ERROR);
+  return details;
 }
 
 export async function waitForUserContinueMessages(apiClient: ApiClient, sessionId: string) {

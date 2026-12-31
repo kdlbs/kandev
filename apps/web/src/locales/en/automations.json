@@ -132,6 +132,7 @@
   "noWorkflow": "No workflow",
   "nothingHasRunYet": "Nothing has run yet.",
   "openAutomations": "Open automations",
+  "automationNoLongerExists": "This automation no longer exists",
   "orUseWebhookInstead": "Or use a webhook instead",
   "outcome": "Outcome",
   "pickAWorkflowFirst": "Pick a workflow first",

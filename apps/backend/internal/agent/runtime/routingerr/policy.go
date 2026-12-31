@@ -30,7 +30,7 @@ func Decide(context ExecutionContext, e *Error, now time.Time) RecoveryDecision 
 	if e == nil {
 		return DecisionManual
 	}
-	if isShortRetryable(e, now) {
+	if isShortRetryable(context, e, now) {
 		return DecisionShortRetry
 	}
 	if context == ContextKanban && e.Code == CodeRateLimited && e.Confidence == ConfHigh && e.ResetHint == nil {
@@ -53,10 +53,12 @@ func Decide(context ExecutionContext, e *Error, now time.Time) RecoveryDecision 
 	}
 }
 
-func isShortRetryable(e *Error, now time.Time) bool {
+func isShortRetryable(context ExecutionContext, e *Error, now time.Time) bool {
 	switch e.Code {
 	case CodeNetworkUnavailable, CodeProviderUnavailable, CodeProviderOverloaded, CodeModelCapacity, CodeAgentTransportLost, CodeProviderResourceExhausted:
 		return e.Confidence == ConfHigh || e.Confidence == ConfMedium
+	case CodeAgentStorageUnavailable:
+		return context == ContextKanban && (e.Confidence == ConfHigh || e.Confidence == ConfMedium)
 	case CodeRateLimited:
 		if e.ResetHint == nil || e.ResetHint.IsZero() {
 			return false

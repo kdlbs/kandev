@@ -143,15 +143,14 @@ export async function checkPanelReturn(
   };
   await job(1);
   if (expanded) {
-    await list.getByTestId("subagent-card").getByRole("button").first().click();
-    await expect(list.getByText("Review complete", { exact: true })).toBeVisible();
+    await expect(list.locator('[data-testid="subagent-row"]')).toHaveCount(1);
     const members = page.waitForResponse(
       (r) => r.url().includes("/activity-groups/") && !r.url().includes("summary_only"),
     );
     await group.click();
     await members;
     await expect(group).toHaveAttribute("aria-expanded", "true");
-    await expect.poll(() => reads).toEqual(expect.arrayContaining(["children", "activity"]));
+    await expect.poll(() => reads).toEqual(expect.arrayContaining(["activity"]));
     await stabilizeTranscriptLayout(page, list);
     await list.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
@@ -197,8 +196,8 @@ export async function checkPanelReturn(
   if (expanded) {
     await activityLoaded;
     await expect(list.locator("[data-activity-entry]").first()).toBeVisible();
-    await expect.poll(() => reads).toEqual(expect.arrayContaining(["children", "activity"]));
-    await expect(list.getByText("Review complete", { exact: true })).toBeVisible();
+    await expect.poll(() => reads).toEqual(expect.arrayContaining(["activity"]));
+    await expect(list.locator('[data-testid="subagent-row"]')).toHaveCount(1);
   } else await expect(list.getByText("Missed message", { exact: true })).toBeVisible();
   await waitForTwoFrames(page);
   // Every measurable frame before the first append must sit at the bottom.

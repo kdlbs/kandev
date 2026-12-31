@@ -24,7 +24,10 @@ const mockStore = {
   getState: () => ({ updateMessage: vi.fn() }),
   subscribe: () => () => {},
 };
-const authState = { auth: { mode: "local", authenticated: true, user: { id: "u1" } } };
+const authState = {
+  auth: { mode: "local", authenticated: true, user: { id: "u1" } },
+  userSettings: { chatSubmitKey: "enter" },
+};
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: typeof authState) => unknown) => selector(authState),
   useAppStoreApi: () => mockStore,

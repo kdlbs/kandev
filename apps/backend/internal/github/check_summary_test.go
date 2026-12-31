@@ -241,6 +241,60 @@ func TestResolveTaskPRCheckSummaryLifecycle(t *testing.T) {
 	}
 }
 
+func TestResolveTaskPRCheckSummaryKeepsNewerSameHeadSettlement(t *testing.T) {
+	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	newer := &CheckSettlement{HeadSHA: "head-a", SetDigest: "newer", Finished: 1, Passed: 1,
+		ObservedAt: base.Add(2 * time.Minute), UnchangedSince: base.Add(2 * time.Minute)}
+	previous := &TaskPR{HeadSHA: "head-a", CheckSummary: &CheckSummary{HeadSHA: "head-a", Settlement: newer}}
+	older := &PRStatus{PR: &PR{HeadSHA: "head-a"}, ChecksPopulated: true,
+		CheckSummary: &CheckSummary{HeadSHA: "head-a", Settlement: &CheckSettlement{
+			HeadSHA: "head-a", SetDigest: "older", Finished: 1, Failed: 1,
+			ObservedAt: base.Add(time.Minute), UnchangedSince: base.Add(time.Minute),
+		}}}
+	got := resolveTaskPRCheckSummary(previous, older, "head-a")
+	if got == nil || got.Settlement == nil || got.Settlement.SetDigest != "newer" ||
+		!got.Settlement.ObservedAt.Equal(newer.ObservedAt) {
+		t.Fatalf("older selected result replaced newer settlement: %#v", got)
+	}
+}
+
+func TestSyncTaskPRPersistsObservedCommentCountAndPreservesAbsentCount(t *testing.T) {
+	service, store, _ := setupSyncTest(t)
+	ctx := context.Background()
+	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	taskPR := &TaskPR{TaskID: "task-comments", Owner: "acme", Repo: "widget", PRNumber: 42,
+		PRURL: "https://github.com/acme/widget/pull/42", PRTitle: "comments", State: prStateOpen,
+		HeadSHA: "head-a", CreatedAt: base}
+	if err := store.CreateTaskPR(ctx, taskPR); err != nil {
+		t.Fatalf("create task PR: %v", err)
+	}
+	status := &PRStatus{PR: &PR{Number: 42, RepoOwner: "acme", RepoName: "widget", State: prStateOpen,
+		HeadSHA: "head-a", ObservedAt: base}, CommentCount: 7, CommentCountPopulated: true, ObservedAt: base}
+	if err := service.SyncTaskPR(ctx, taskPR.TaskID, status); err != nil {
+		t.Fatalf("sync observed comments: %v", err)
+	}
+	stored, err := store.GetTaskPRByID(ctx, taskPR.ID)
+	if err != nil {
+		t.Fatalf("read synced task PR: %v", err)
+	}
+	if stored.CommentCount != 7 {
+		t.Fatalf("comment_count = %d, want 7", stored.CommentCount)
+	}
+	status.CommentCount, status.CommentCountPopulated = 0, false
+	status.ObservedAt = base.Add(time.Minute)
+	status.PR.ObservedAt = status.ObservedAt
+	if err := service.SyncTaskPR(ctx, taskPR.TaskID, status); err != nil {
+		t.Fatalf("sync status without comments: %v", err)
+	}
+	stored, err = store.GetTaskPRByID(ctx, taskPR.ID)
+	if err != nil {
+		t.Fatalf("read task PR without comments: %v", err)
+	}
+	if stored.CommentCount != 7 {
+		t.Fatalf("unpopulated comment count overwrote the prior total: %d", stored.CommentCount)
+	}
+}
+
 func TestSyncTaskPRCheckSummaryLifecycle(t *testing.T) {
 	svc, store, _ := setupSyncTest(t)
 	ctx := context.Background()

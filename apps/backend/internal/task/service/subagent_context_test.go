@@ -39,6 +39,21 @@ func (s *stubSubagentContextRepo) UpsertSubagentContext(_ context.Context, sc *m
 	return nil
 }
 
+func (s *stubSubagentContextRepo) GetSubagentContextByCall(_ context.Context, sessionID, executionID, toolCallID string) (*models.SubagentContext, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if executionID == "" {
+		executionID = "unknown"
+	}
+	for index := len(s.upserts) - 1; index >= 0; index-- {
+		row := s.upserts[index]
+		if row.TaskSessionID == sessionID && row.AgentExecutionID == executionID && row.ToolCallID == toolCallID {
+			return row, nil
+		}
+	}
+	return nil, nil
+}
+
 func (s *stubSubagentContextRepo) ListSubagentContextsBySession(context.Context, string) ([]*models.SubagentContext, error) {
 	return nil, nil
 }

@@ -48,7 +48,7 @@ func TestJournalOpenFailureClassification(t *testing.T) {
 
 	t.Run("corrupt journal", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "delivery.bbolt")
-		if err := os.WriteFile(path, make([]byte, 8192), 0o600); err != nil {
+		if err := os.WriteFile(path, make([]byte, 2*os.Getpagesize()), 0o600); err != nil {
 			t.Fatalf("write corrupt journal: %v", err)
 		}
 		_, err := Open(Config{Path: path})

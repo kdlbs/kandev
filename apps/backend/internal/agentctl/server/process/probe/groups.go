@@ -558,7 +558,7 @@ func matchingMCPProcessIDs(
 	complete := true
 	for pid := range candidatePIDs {
 		process, found := processByPID(table, pid)
-		if !found || pid == agentPID || process.PGID == agentctlPGID {
+		if !found || pid == agentPID || (agentctlPGID > 0 && process.PGID == agentctlPGID) {
 			continue
 		}
 		args, err := commandReader.ReadCommandLine(pid)

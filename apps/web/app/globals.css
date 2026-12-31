@@ -718,6 +718,12 @@ html[data-rendering-engine="webkit"] .quick-chat-dialog[data-state="closed"] {
   }
 }
 
+/* The plain terminal renderer puts a character that is wider than its cell, such as an
+   icon, into its own span. Lift it, or the background of the next cell cuts it off. */
+[data-terminal-font-delivery="true"] .xterm-rows span[style*="letter-spacing"] {
+  position: relative;
+}
+
 /* xterm.js scrollbar styling */
 .xterm .xterm-scrollable-element > .scrollbar {
   width: 10px !important;
@@ -2630,6 +2636,22 @@ pre.shiki-placeholder code {
   }
   .phone-action:not(.control-face):focus-visible {
     outline: 2px solid var(--ring);
+  }
+}
+
+/* A 44px tap area around a small text or icon control, with no visual change. */
+@media (width < 48rem) {
+  .phone-hit-area {
+    position: relative;
+  }
+  .phone-hit-area::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem, 44px);
+    height: max(100%, 2.75rem, 44px);
+    translate: -50% -50%;
   }
 }
 

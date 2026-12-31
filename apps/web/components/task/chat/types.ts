@@ -457,6 +457,19 @@ export function hasVisibleRichContent(metadata: unknown): boolean {
   );
 }
 
+/** An agent prose row whose only visible content is image blocks. */
+export function isImageOnlyMessage(message: Message): boolean {
+  if (message.author_type !== "agent") return false;
+  if (message.type !== "message" && message.type !== "content") return false;
+  if (message.content?.trim()) return false;
+  const rich = message.metadata as RichMetadata | undefined;
+  if (!rich || rich.thinking || rich.diff) return false;
+  if (Array.isArray(rich.todos) && rich.todos.length > 0) return false;
+  const blocks = Array.isArray(rich.content_blocks) ? rich.content_blocks : [];
+  if (!blocks.some((block) => block?.type === "image")) return false;
+  return blocks.every((block) => block?.type === "image");
+}
+
 export type DiffPayload = {
   hunks: string[];
   oldFile?: { fileName?: string; fileLang?: string };

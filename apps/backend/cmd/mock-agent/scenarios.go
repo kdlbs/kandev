@@ -24,6 +24,7 @@ const (
 // scenarioRegistry maps scenario names to their handler functions.
 var scenarioRegistry = map[string]func(e *emitter){
 	"tool-images":                          scenarioToolImages,
+	"tool-image-batch":                     scenarioToolImageBatch,
 	"codex-rich-output-no-echo":            func(e *emitter) { emitCodexRichOutputUpdateFirst(e, false, false) },
 	"codex-rich-output-update-first":       scenarioCodexRichOutputUpdateFirst,
 	"simple-message":                       scenarioSimpleMessage,
@@ -33,6 +34,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"subagent":                             scenarioSubagent,
 	"late-subagent":                        scenarioLateSubagent,
 	"streaming-subagent":                   scenarioStreamingSubagent,
+	"agent-team":                           scenarioAgentTeam,
 	"subagent-resume-setup":                scenarioSubagentResumeSetup,
 	"subagent-resume":                      scenarioSubagentResume,
 	"all-tools":                            scenarioAllTools,
@@ -90,6 +92,7 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"turn-title-rename-edit":               scenarioTurnTitleRenameEdit,
 	"turn-title-rename-switch":             scenarioTurnTitleRenameSwitch,
 	"async-followup":                       scenarioAsyncFollowup,
+	"stream-gap":                           scenarioStreamGap,
 	"wakeup-hold":                          scenarioWakeupHold,
 	"wakeup-hold-commands":                 scenarioWakeupHoldCommands,
 	"compaction":                           scenarioContextCompaction,

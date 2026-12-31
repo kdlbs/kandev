@@ -36,6 +36,8 @@ import { PRMergedBanner, PRClosedBanner } from "./pr-archive-banners";
 import { AutopilotChatChip, useTaskAutopilot } from "./task-autopilot-chat-chip";
 import { AgentGoalChip } from "./agent-goal-chip";
 import { WakeupHoldControl } from "./background-work/wakeup-hold";
+import { SessionResources } from "@/components/system-metrics/session-resources";
+import { SubscriptionWatchChip } from "../subscriptions/subscription-watch-chip";
 import { BackgroundWorkChip } from "./background-work/background-work-chip";
 import { shouldShowProceed } from "./types";
 import { getAgentGoal } from "@/lib/agent-goal";
@@ -454,12 +456,14 @@ export function ChatStatusBar({
         <TaskDependencyChip taskId={taskId} />
         {!separateCI && <ComposerCIStatus taskId={taskId} sessionId={sessionId} />}
         {activeGoal && <AgentGoalChip key={sessionId ?? "none"} goal={activeGoal} />}
-        <BackgroundWorkChip
-          {...backgroundStatus}
+        <ComposerWorkChips
+          taskId={taskId}
           sessionId={sessionId}
           detailActive={detailActive}
-          onRequestComposerFocus={onFocusComposer}
+          backgroundStatus={backgroundStatus}
+          onFocusComposer={onFocusComposer}
         />
+        {sessionId && <SessionResources sessionId={sessionId} detailActive={detailActive} />}
         {queueChip}
       </ChatStatusBarActions>
     </div>
@@ -484,5 +488,35 @@ function BlockedSessionNotice({
       surface="blocked"
       onRequestComposerFocus={focus}
     />
+  );
+}
+
+function ComposerWorkChips({
+  taskId,
+  sessionId,
+  detailActive,
+  backgroundStatus,
+  onFocusComposer,
+}: {
+  taskId: string | null;
+  sessionId: string | null;
+  detailActive: boolean;
+  backgroundStatus: ReturnType<typeof useBackgroundStatus>;
+  onFocusComposer?: () => void;
+}) {
+  return (
+    <>
+      <BackgroundWorkChip
+        {...backgroundStatus}
+        sessionId={sessionId}
+        detailActive={detailActive}
+        onRequestComposerFocus={onFocusComposer}
+      />
+      <SubscriptionWatchChip
+        taskId={taskId}
+        sessionId={sessionId}
+        onRequestComposerFocus={onFocusComposer}
+      />
+    </>
   );
 }

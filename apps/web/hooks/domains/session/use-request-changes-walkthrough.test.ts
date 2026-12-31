@@ -196,7 +196,7 @@ describe("useRequestChangesWalkthrough input-mode edge cases", () => {
     expect(mockRequest).not.toHaveBeenCalled();
   });
 
-  it("sends directly during RUNNING background work despite another generating session", async () => {
+  it("queues while RUNNING even when a legacy payload reports background activity", async () => {
     mockStoreState = storeState("RUNNING", false, "background");
     const { result } = renderRequestHook();
 
@@ -204,11 +204,8 @@ describe("useRequestChangesWalkthrough input-mode edge cases", () => {
       await result.current();
     });
 
-    expect(mockRequest).toHaveBeenCalled();
-    expect(mockQueueMessage).not.toHaveBeenCalled();
-    expect(mockToast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Walkthrough request sent" }),
-    );
+    expect(mockQueueMessage).toHaveBeenCalled();
+    expect(mockRequest).not.toHaveBeenCalled();
   });
 
   it("shows the actionable ended-session copy when the selected session is terminal", async () => {

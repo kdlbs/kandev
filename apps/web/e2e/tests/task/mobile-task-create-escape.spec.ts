@@ -116,11 +116,11 @@ test("prioritizes the writing area and preserves the draft through mobile Option
   await expect(dialog.getByText("New task", { exact: true }).first()).toBeVisible();
   await expect(options).toBeVisible();
 
+  // Polled: the dialog may still be scaling up when the prompt first appears.
+  await expect
+    .poll(async () => (await prompt.boundingBox())?.height)
+    .toBeGreaterThanOrEqual((testPage.viewportSize()?.height ?? 0) / 2 - 2);
   const promptBounds = await prompt.boundingBox();
-  expect(promptBounds).not.toBeNull();
-  expect(promptBounds!.height).toBeGreaterThanOrEqual(
-    (testPage.viewportSize()?.height ?? 0) / 2 - 2,
-  );
   await prompt.fill("Keep this description while changing options");
   const primaryChoices = dialog.getByTestId("task-create-mobile-primary-choices");
   const workflowTrigger = dialog.getByTestId("workflow-selector-trigger");

@@ -17,15 +17,15 @@ test("shows turn and session usage in the desktop popover", async ({
   await expect(trigger).toBeVisible({ timeout: 15_000 });
   await expect(testPage.getByTestId("conversation-usage-trigger")).toHaveCount(1);
   await expect(trigger).toHaveAccessibleName("Usage");
-  await expect(trigger).toHaveText("");
+  await expect(trigger).toHaveText(/^\$\d+\.\d{2}\+?$/);
   const triggerBox = await trigger.boundingBox();
   expect(triggerBox).not.toBeNull();
-  expect(triggerBox!.width).toBe(24);
+  expect(triggerBox!.width).toBeGreaterThan(24);
   expect(triggerBox!.height).toBe(24);
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
-  const tooltip = testPage.getByRole("tooltip", { name: "Usage", exact: true });
+  const tooltip = testPage.getByRole("tooltip").filter({ hasText: "Conversation usage" });
   await trigger.focus();
-  await expect(tooltip).toHaveText("Usage");
+  await expect(tooltip).toContainText("Conversation usage");
   await trigger.press("Enter");
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
 
@@ -58,7 +58,7 @@ test("shows turn and session usage in the desktop popover", async ({
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await trigger.hover();
-  await expect(tooltip).toHaveText("Usage");
+  await expect(tooltip).toContainText("Conversation usage");
   await trigger.click();
   await expect(popover).toBeVisible();
   await expect(tooltip).toBeHidden();

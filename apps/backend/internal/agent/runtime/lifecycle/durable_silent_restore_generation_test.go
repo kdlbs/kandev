@@ -60,6 +60,49 @@ func TestSilentRestoreDeliveryWaitsForCommittedSuccessor(t *testing.T) {
 	}
 }
 
+func TestRestartSynthesizedSilentRestoreWaitsForCommittedSuccessor(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	execution, predecessor := silentRestoreDeliveryOwner()
+	execution.InterruptedSubmissionID = ""
+	execution.InterruptedStreamID = ""
+	execution.RestartSynthesizedRestore = true
+	repo := &retentionBootstrapRepository{firstRead: make(chan struct{})}
+	repo.generation.Store(predecessor)
+	result := make(chan error, 1)
+	go func() {
+		_, event := retentionBootstrapOwner()
+		event.DeliveryHarnessGeneration = 2
+		manager := NewStreamManager(newTestLogger(), StreamCallbacks{}, nil, nil)
+		_, err := manager.prepareAgentEvent(ctx, execution, nil, repo, event)
+		result <- err
+	}()
+	<-repo.firstRead
+	select {
+	case err := <-result:
+		t.Fatalf("restart-synthesized successor rejected before SQL commit: %v", err)
+	default:
+	}
+	if repo.receipts.Load() != 0 {
+		t.Fatal("restart-synthesized successor was received before its SQL generation commit")
+	}
+	successor := *predecessor
+	successor.Generation = 2
+	successor.PredecessorGeneration = 1
+	repo.generation.Store(&successor)
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("committed restart-synthesized successor did not release retained event")
+	}
+	if repo.receipts.Load() != 1 {
+		t.Fatalf("received %d restart-synthesized successor events", repo.receipts.Load())
+	}
+}
+
 func TestSilentRestoreDeliveryKeepsUnknownAndForeignGenerationsClosed(t *testing.T) {
 	cases := []struct {
 		name   string

@@ -25,6 +25,7 @@ type CreateModeSelectorsProps = {
   onAgentProfileChange: (v: string) => void;
   onExecutorProfileChange: (v: string) => void;
   workflowAgentLocked: boolean;
+  agentTriggerId?: string;
   agentCompatState: AgentCompatState;
   selectedAgentProfileName: string | null;
   effectiveWorkflowName: string | null;
@@ -54,6 +55,7 @@ export function CreateModeSelectors(props: CreateModeSelectorsProps) {
       onExecutorProfileChange={props.onExecutorProfileChange}
       executorsLoading={props.executorsLoading}
       workflowAgentLocked={props.workflowAgentLocked}
+      agentTriggerId={props.agentTriggerId}
       agentCompatState={props.agentCompatState}
       selectedAgentProfileName={props.selectedAgentProfileName}
       effectiveWorkflowName={props.effectiveWorkflowName}

@@ -2,16 +2,24 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
 type outcomeRecordingTurnService struct {
 	TurnService
-	turn             *models.Turn
-	lookups          int
+	turn    *models.Turn
+	lookups int
+	// openLookups is how many lookups still see the turn open; zero means one.
+	openLookups      int
 	gotDisposition   streams.ReplyDisposition
 	gotResult        *streams.ConfigurationCommandResult
 	completeTurnCall bool
@@ -19,7 +27,7 @@ type outcomeRecordingTurnService struct {
 
 func (s *outcomeRecordingTurnService) GetActiveTurn(context.Context, string) (*models.Turn, error) {
 	s.lookups++
-	if s.lookups == 1 {
+	if s.lookups <= max(1, s.openLookups) {
 		return s.turn, nil
 	}
 	return nil, nil
@@ -74,4 +82,30 @@ func TestCompleteTurnIfCurrentExcludesReplyOutcome(t *testing.T) {
 	if fake.gotDisposition != streams.ReplyDispositionExcluded {
 		t.Fatalf("disposition = %q, want excluded", fake.gotDisposition)
 	}
+}
+
+func TestStreamCompletionKeepsReplyOutcomeWithEventTime(t *testing.T) {
+	fake := &outcomeRecordingTurnService{turn: &models.Turn{ID: "turn-1"}, openLookups: 2}
+	service := &Service{turnService: fake, logger: testLogger()}
+
+	service.completeTurnForStreamEvent(context.Background(), &lifecycle.AgentStreamEventPayload{
+		TaskID: "task-1", SessionID: "session-1",
+		Data: &lifecycle.AgentStreamEventData{
+			TurnID: "turn-1", EventTime: time.Now().Add(-time.Hour),
+			ReplyDisposition: streams.ReplyDispositionContentFiltered,
+		},
+	}, "turn-1")
+
+	require.Equal(t, streams.ReplyDispositionContentFiltered, fake.gotDisposition)
+}
+
+func TestPermissionRequestKeepsItsProductionTime(t *testing.T) {
+	producedAt := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	wire, err := json.Marshal(lifecycle.PermissionRequestEventPayload{EventTime: producedAt})
+	require.NoError(t, err)
+
+	var data watcher.PermissionRequestData
+	require.NoError(t, json.Unmarshal(wire, &data))
+
+	require.True(t, data.EventTime.Equal(producedAt), "event_time = %v", data.EventTime)
 }

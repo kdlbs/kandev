@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -51,7 +52,7 @@ func TestSpriteGitHubLaunchInstaller(t *testing.T) {
 	write("curl", "touch \"$HOME/download\"; exit 1")
 	run := func() error {
 		cmd := exec.CommandContext(t.Context(), "bash", "-ec", spriteGitHubInstall)
-		cmd.Env = []string{"HOME=" + dir, "PATH=" + dir + ":/usr/bin:/bin"}
+		cmd.Env = []string{"HOME=" + dir, "PATH=" + linuxGuestTestPath(t, dir+":/usr/bin:/bin")}
 		return cmd.Run()
 	}
 	require.NoError(t, run())
@@ -102,10 +103,12 @@ esac`)
 		}
 		script := regexp.MustCompile("digest=[a-f0-9]{64}").ReplaceAllString(spriteGitHubInstall, digest)
 		cmd := exec.CommandContext(r.Context(), "bash", "-ec", script)
-		cmd.Env = []string{"HOME=" + dir, "PATH=" + dir + ":/usr/bin:/bin"}
+		cmd.Env = []string{"HOME=" + dir, "PATH=" + linuxGuestTestPath(t, dir+":/usr/bin:/bin")}
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
 		path, err := cmd.Output()
 		if err != nil {
-			t.Errorf("install: %v", err)
+			t.Errorf("install: %v: %s", err, stderr.String())
 			http.Error(w, "install failed", 500)
 			return
 		}

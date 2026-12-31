@@ -67,6 +67,15 @@ type Repository struct {
 	failGitSnapshotCutoverAfter string
 	// failNativeRouteOwnersAfter injects an error after a native route owner migration step.
 	failNativeRouteOwnersAfter string
+	// Test-only seams around detail packing plans and commits.
+	detailPackingFailpoint     func(string) error
+	detailPackSnapshotEncoder  func([]byte) ([]byte, error)
+	detailPackAfterDiffPlan    func()
+	detailPackAfterMessagePlan func()
+	// detailPackMu guards the scan position kept between packing batches.
+	detailPackMu     sync.Mutex
+	detailPackCursor string
+	detailPackActive *detailPackActiveSession
 	// failConversationJournalCleanupAfter is a test-only failpoint for the
 	// atomic removal of the retired conversation journal. It lets migration
 	// tests prove that a failed cleanup leaves the source tables and legacy

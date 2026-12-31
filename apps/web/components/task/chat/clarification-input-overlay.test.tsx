@@ -32,7 +32,10 @@ const mockStore = {
   getState: () => ({ updateMessage: mockUpdateMessage }),
   subscribe: () => () => {},
 };
+const mockUserSettings: { chatSubmitKey: "enter" | "cmd_enter" } = { chatSubmitKey: "enter" };
 vi.mock("@/components/state-provider", () => ({
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ userSettings: mockUserSettings }),
   useAppStoreApi: () => mockStore,
   useOptionalAppStoreApi: () => mockStore,
   useOptionalAppStore: (_selector: unknown, fallback: unknown) => fallback,
@@ -428,6 +431,56 @@ describe("ClarificationInputOverlay — labelled Skip button", () => {
       rejected: true,
       reject_reason: "User skipped",
     });
+  });
+});
+
+describe("ClarificationInputOverlay — Cmd/Ctrl+Enter submit setting", () => {
+  beforeEach(() => {
+    mockUserSettings.chatSubmitKey = "cmd_enter";
+  });
+  afterEach(() => {
+    mockUserSettings.chatSubmitKey = "enter";
+  });
+
+  it("walks through the questions with one key and sends after the last answer", async () => {
+    renderOverlay([
+      clarMessage({ id: "m1", questionId: "q1", index: 0, total: 2 }),
+      clarMessage({ id: "m2", questionId: "q2", index: 1, total: 2 }),
+    ]);
+
+    fireEvent.change(screen.getByTestId(TESTID_INPUT), { target: { value: "first" } });
+    fireEvent.keyDown(screen.getByTestId(TESTID_INPUT), { key: "Enter" });
+    expect(screen.getByText("Question 1?")).toBeTruthy();
+    fireEvent.keyDown(screen.getByTestId(TESTID_INPUT), { key: "Enter", ctrlKey: true });
+    expect(screen.getByText("Question 2?")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId(TESTID_INPUT), { target: { value: "second" } });
+    fireEvent.keyDown(screen.getByTestId(TESTID_INPUT), { key: "Enter", ctrlKey: true });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body.answers.map((answer: { custom_text: string }) => answer.custom_text)).toEqual([
+      "first",
+      "second",
+    ]);
+  });
+
+  it("goes back from the last question to one that was skipped", () => {
+    renderOverlay([
+      clarMessage({ id: "m1", questionId: "q1", index: 0, total: 3 }),
+      clarMessage({ id: "m2", questionId: "q2", index: 1, total: 3 }),
+      clarMessage({ id: "m3", questionId: "q3", index: 2, total: 3 }),
+    ]);
+
+    fireEvent.change(screen.getByTestId(TESTID_INPUT), { target: { value: "first" } });
+    fireEvent.keyDown(screen.getByTestId(TESTID_INPUT), { key: "Enter", ctrlKey: true });
+    fireEvent.click(screen.getByTestId("clarification-next"));
+    expect(screen.getByText("Question 3?")).toBeTruthy();
+    fireEvent.change(screen.getByTestId(TESTID_INPUT), { target: { value: "third" } });
+    fireEvent.keyDown(screen.getByTestId(TESTID_INPUT), { key: "Enter", ctrlKey: true });
+
+    expect(screen.getByText("Question 2?")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

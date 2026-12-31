@@ -269,7 +269,7 @@ for (const scenario of ["pending", "unknown"]) {
         "Kandev cannot continue automatically because a tool is pending or its outcome is uncertain.",
       );
       await expect(session.recoveryResumeButton()).toHaveCount(0);
-      await expect(session.recoveryFreshButton()).toHaveCount(0);
+      await session.expectRecoveryActionAbsent("recovery-fresh-button");
       await expect(session.transientRetryCard()).toBeHidden();
       await expect(testPage.getByTestId("session-recovery-card")).toHaveCount(0);
       await expect
@@ -366,7 +366,7 @@ test("desktop: Cancel while waiting prevents native restore", async ({
     expect(cancelled.metadata?.attempts_started).toBe(0);
     expect(cancelled.metadata?.runtime_retained).toBe(true);
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await expect(session.transientRetryCard()).toBeHidden();
     await expect
       .poll(
@@ -452,7 +452,7 @@ test("desktop: queued human work takes priority over automatic continuation", as
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await expect(session.recoveryResumeButton()).toHaveCount(0);
-    await expect(session.recoveryFreshButton()).toHaveCount(0);
+    await session.expectRecoveryActionAbsent("recovery-fresh-button");
     await expect(session.transientRetryCard()).toBeHidden();
     await expect
       .poll(

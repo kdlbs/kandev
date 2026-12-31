@@ -36,7 +36,6 @@ function composerArgs(): Parameters<typeof useComposerProps>[0] {
       handlePlanModeChange: vi.fn(),
       isAgentBusy: false,
       isWorking: true,
-      supportsSteering: false,
       isStarting: false,
       isPreparingEnvironment: false,
       inputMode: "direct",
@@ -381,6 +380,31 @@ it("keeps bound delivery controls when automatic launch reports a request-local 
   args.panelState.session.session_recovery_blocks = [];
   rerender();
   expect(result.current.uncertainDelivery).toBe(false);
+});
+
+describe("dynamic route recovery composer state", () => {
+  it("keeps the draft editable and blocks dispatch while the route awaits recovery", () => {
+    const args = composerArgs();
+    args.panelState.session = {
+      id: sessionId("session-1"),
+      task_id: taskId("task-1"),
+      state: "FAILED",
+      started_at: FIXTURE_TIME,
+      updated_at: FIXTURE_TIME,
+      route_state: "action_required",
+      route_generation: 1,
+    } as never;
+    const { result, rerender } = renderHook(() => useComposerProps(args));
+    expect(result.current.needsRecovery).toBe(true);
+    expect(result.current.recoveryDraftEditable).toBe(true);
+    args.panelState.session = {
+      ...(args.panelState.session as Record<string, unknown>),
+      route_state: "active",
+    } as never;
+    rerender();
+    expect(result.current.needsRecovery).toBe(false);
+    expect(result.current.recoveryDraftEditable).toBe(false);
+  });
 });
 
 describe("active foreground recovery composer state", () => {

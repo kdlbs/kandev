@@ -74,7 +74,7 @@ func TestPromptHandoverCancelBeforeDispatch(t *testing.T) {
 			}
 			sent := make(chan error, 1)
 			go func() {
-				_, err := sm.sendPrompt(t.Context(), execution, "stop me", false, nil, dispatchOnly, callbacks, false)
+				_, err := sm.sendPrompt(t.Context(), execution, "stop me", false, nil, dispatchOnly, callbacks)
 				sent <- err
 			}()
 			receiveWithin(t, reached, "sender did not reach the checkpoint")
@@ -99,7 +99,7 @@ func TestPromptHandoverCancelBeforeDispatch(t *testing.T) {
 			require.Equal(t, models.DeliverySubmissionFailed, stored.State)
 
 			sm.turnChangeAdmitted = nil
-			_, err = sm.sendPrompt(t.Context(), execution, "next", false, nil, true, sendPromptCallbacks{}, false)
+			_, err = sm.sendPrompt(t.Context(), execution, "next", false, nil, true, sendPromptCallbacks{})
 			require.NoError(t, err)
 			require.Equal(t, []string{"agent.prompt"}, promptActions(mock))
 		})
@@ -135,7 +135,7 @@ func TestPromptHandoverCancelAfterDispatchClaim(t *testing.T) {
 	}
 	sent := make(chan error, 1)
 	go func() {
-		_, err := sm.sendPrompt(t.Context(), execution, "accepted", false, nil, true, sendPromptCallbacks{}, false)
+		_, err := sm.sendPrompt(t.Context(), execution, "accepted", false, nil, true, sendPromptCallbacks{})
 		sent <- err
 	}()
 	receiveWithin(t, received, "agentctl did not receive the prompt")

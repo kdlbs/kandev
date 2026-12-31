@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Agent image thumbnails: mocks</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: max-content; background: #101010; color: #d4d4d4; font: 14px/1.45 Geist, Inter, "Helvetica Neue", Arial, sans-serif; }
+  section { padding: 28px; width: max-content; display: none; }
+  h1 { font-size: 19px; font-weight: 600; margin-bottom: 18px; }
+  .cols { display: flex; gap: 28px; align-items: flex-start; }
+  .tag { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 11px; border-radius: 99px; margin-bottom: 10px; background: #3a2323; color: #f0a3a3; }
+  .tag.a { background: #1f3527; color: #8fdcab; }
+  .frame { background: #181818; border: 1px solid #333; border-radius: 10px; overflow: hidden; position: relative; }
+  .chat { padding: 18px; }
+  .row { display: flex; gap: 10px; align-items: center; color: #888; padding: 6px 0; white-space: nowrap; overflow: hidden; }
+  .row svg { flex: none; }
+  .gap { height: 30px; }
+  .old { border: 1px solid #2a2a2a; border-radius: 6px; padding: 8px; margin: 12px 0 0; }
+  .old p { font-size: 12px; color: #888; letter-spacing: .04em; margin-bottom: 4px; display: flex; gap: 8px; align-items: center; }
+  .strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+  .tile { width: 144px; height: 96px; background: #232323; border: 1px solid #333; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .phone .tile { width: 104px; height: 72px; }
+  .na { font-size: 11px; color: #888; text-align: center; padding: 6px; }
+  .focus { outline: 2px solid #6d6af5; outline-offset: 2px; }
+  .shot { position: relative; flex: none; overflow: hidden; background: #181818; }
+  .shot > div { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 960px; height: 640px; background: #181818; }
+  .shot.p > div { width: 390px; height: 800px; }
+  .side { position: absolute; inset: 0 auto 0 0; width: 210px; background: #1c1c1c; border-right: 1px solid #2c2c2c; padding: 18px; color: #999; font-size: 14px; line-height: 2.3; }
+  .p .side { display: none; }
+  .dlg { position: absolute; left: 270px; top: 70px; width: 620px; background: #222; border: 1px solid #3a3a3a; border-radius: 10px; padding: 24px; }
+  .p .dlg { left: 0; top: 0; width: 390px; height: 800px; border: 0; border-radius: 0; }
+  .dlg h2 { font-size: 24px; text-align: center; margin-bottom: 20px; }
+  .item { display: flex; justify-content: space-between; align-items: center; border: 1px solid #383838; border-radius: 7px; padding: 13px 16px; margin-top: 10px; font-size: 16px; }
+  .item b { background: #333; border-radius: 6px; padding: 4px 12px; font-size: 14px; font-weight: 500; }
+  .item b.on { background: #6462ef; color: #fff; }
+  .modal { position: absolute; background: #222; border: 1px solid #3a3a3a; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+  .canvas { position: relative; flex: 1; background: #1c1c1c; border-radius: 6px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .btn { height: 28px; padding: 0 12px; border: 1px solid #3a3a3a; border-radius: 6px; display: inline-flex; align-items: center; font-size: 13px; gap: 6px; white-space: nowrap; }
+  .btn.on { background: #333; }
+  .btn.g { border-color: transparent; }
+  .bar { display: flex; gap: 8px; align-items: center; }
+  .count { margin-left: auto; font-size: 13px; color: #aaa; }
+  .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 99px; background: #181818cc; border: 1px solid #4a4a4a; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+  .phone .nav { width: 48px; height: 48px; }
+  .phone .modal .btn { height: 48px; }
+  .canvas .shot { border: 1px solid #333; }
+  .full { inset: 0; border: 0; border-radius: 0; }
+  .card { border: 1px solid #2c2c2c; border-radius: 8px; }
+  .card header { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid #2c2c2c; font-size: 13px; }
+  .card header div { flex: 1; min-width: 0; }
+  .card code { display: block; color: #888; font: 11.5px ui-monospace, Menlo, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card > p { padding: 22px 12px; font-size: 13px; color: #888; display: flex; gap: 8px; align-items: center; }
+  .term { background: #131313; border: 1px solid #2c2c2c; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; font: 12.5px/1.6 ui-monospace, Menlo, Consolas, monospace; color: #bbb; white-space: pre-wrap; }
+  .term i { font: 600 12px Geist, Inter, Arial, sans-serif; color: #888; display: block; margin-bottom: 4px; }
+  .warn { color: #e6b450; }
+</style>
+<body></body>
+<script>
+  // Open with ?view=ui-01 (to ui-04). Sample screens are drawn here and are illustrative.
+  const icon = (d) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const I = {
+    think: icon('<path d="M12 6a3 3 0 0 0-6 0 3.5 3.5 0 0 0-1 6.5A3.5 3.5 0 0 0 9 18a3 3 0 0 0 3-2zM12 6a3 3 0 0 1 6 0 3.5 3.5 0 0 1 1 6.5A3.5 3.5 0 0 1 15 18a3 3 0 0 1-3-2z"/>'),
+    tool: icon('<path d="M5 19l9-9M14 5l5 5M4 7l3-3 4 4-3 3z"/>'),
+    img: icon('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M5 17l5-5 4 4 2-2 3 3M15 9h.01"/>'),
+    file: icon('<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>'),
+    alert: icon('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>'),
+    open: icon('<path d="M12 6H6v12h12v-6M11 13l9-9M15 4h5v5"/>'),
+  };
+  const S = [
+    ["Your agents", ["Claude|Ready", "Codex|Sign in", "Gemini|Sign in", "Copilot|Sign in"]],
+    ["Install more agents", ["Amp|Install*", "Cursor|Install*", "Kilo|Install*"]],
+    ["Sign in to Codex", ["Open browser|Continue*", "Enter code|Copy", "Status|Waiting"]],
+    ["Agent settings", ["Claude|Ready", "Codex|Ready", "Model|Default", "Effort|High", "Mode|Build"]],
+  ];
+  const shot = (n, h, phone) => {
+    const [title, items] = S[n], W = phone ? 390 : 960, H = phone ? 800 : 640, k = h / H;
+    return `<div class="shot ${phone ? "p" : ""}" style="width:${W * k}px;height:${h}px"><div style="transform:scale(${k})">
+      <div class="side"><b>Kandev</b><br>Home<br>Inbox<br>Coordinators<br>Automations<br>Settings</div>
+      <div class="dlg"><h2>${title}</h2>${items.map((x) => { const [a, b] = x.split("|"); return `<div class="item">${a}<b class="${b.endsWith("*") ? "on" : ""}">${b.replace("*", "")}</b></div>`; }).join("")}</div></div></div>`;
+  };
+  const row = (i, t) => `<div class="row">${I[i]}<span>${t}</span></div>`;
+  const old = (n, h, p) => `<div class="old"><p>${I.img} IMAGE</p>${shot(n, h, p)}</div><div class="gap"></div>`;
+  const tile = (n, h, p, c = "") => `<div class="tile ${c}">${shot(n, h, p)}</div>`;
+  const pair = (a, b, at = "") => `<div class="cols"><div><span class="tag">Before${at}</span>${a}</div><div><span class="tag a">After${at}</span>${b}</div></div>`;
+  const chat = (w, h, body, cls = "") => `<div class="frame ${cls}" style="width:${w}px;height:${h}px"><div class="chat">${body}</div></div>`;
+  const head = row("think", "Thinking &nbsp;Capture the settings and first-run views again"), t4 = row("tool", "4 tool calls · 1s");
+  const later = row("think", "Thinking &nbsp;The phone view needs one more check") + row("tool", "2 tool calls · 3s");
+  const nav = '<span class="nav" style="left:8px">‹</span><span class="nav" style="right:8px">›</span>';
+  const size = '<span class="btn on">Fit</span><span class="btn">Actual size</span>';
+  const modal = (n, on) => `<div class="modal" style="inset:26px 40px"><div class="bar"><span class="count">✕</span></div><div class="canvas">${shot(n, 330)}${on ? nav : ""}</div><div class="bar">${size}${on ? '<span class="count">3 of 5</span>' : ""}</div></div>`;
+  const pmodal = (n, on) => `<div class="modal full"><div class="bar">${size}<span class="count">✕</span></div><div class="canvas">${shot(n, 200)}${on ? nav : ""}</div>${on ? '<div class="bar"><span class="count">3 of 5</span></div>' : ""}</div>`;
+  const card = (repo, body) => `<div class="card"><header>${I.file}<div>Task Manager: current<code>${repo}apps/web/.pr-assets/qa-final/d-tm-expanded.png</code></div><span class="btn on">Hide preview</span><span class="btn g">${I.open} Open file</span></header>${body}</div>`;
+  const V = {
+    "ui-01": ["UI-01: Conversation, desktop. Four images from one step, then one more.", pair(
+      chat(700, 640, head + t4 + old(0, 384) + old(1, 384)),
+      chat(700, 640, head + t4 + `<div class="strip">${tile(0, 94)}${tile(1, 94)}${tile(2, 94)}<div class="tile"><span class="na">Failed to load preview.</span></div></div>` + later + `<div class="strip">${tile(3, 94)}</div>` + `<p style="padding-top:8px">The sign-in views now match the design. All focused checks pass.</p>`))],
+    "ui-02": ["UI-02: Conversation, phone.", pair(
+      chat(390, 760, head + t4 + old(0, 216) + old(1, 216) + old(2, 216), "phone"),
+      chat(390, 760, head + t4 + `<div class="strip">${tile(0, 69)}${tile(1, 69)}${tile(2, 69)}<div class="tile"><span class="na">Failed to load preview.</span></div></div>` + later + `<div class="strip">${tile(3, 70, true)}</div>` + `<p>The sign-in views now match the design.</p>`, "phone"))],
+    "ui-03": ["UI-03: Open preview, desktop and phone. Previous and Next cover all images of the turn.",
+      pair(`<div class="frame" style="width:700px;height:500px">${modal(2, 0)}</div>`, `<div class="frame" style="width:700px;height:500px">${modal(2, 1)}</div>`, ", desktop") + '<div style="height:26px"></div>' +
+      pair(`<div class="frame phone" style="width:390px;height:560px">${pmodal(2, 0)}</div>`, `<div class="frame phone" style="width:390px;height:560px">${pmodal(2, 1)}</div>`, ", phone")],
+    "ui-04": ["UI-04: File card with a missing file, and what the agent is told.", pair(
+      `<div style="width:640px"><div class="term"><i>Agent receives</i>Rich output accepted.</div>${card("", "<p>Preview unavailable.</p>")}</div>`,
+      `<div style="width:640px"><div class="term"><i>Agent receives</i>Rich output accepted.
+<span class="warn">Warning: file not found for element b. This workspace has several repositories: kdlbs-kandev, kdlbs-kandev-plugin-task-manager. Set "repo" and send the preview again.</span></div>${card("", `<p>${I.alert} File not found in the workspace.</p>`)}</div>`)],
+  };
+  const view = new URLSearchParams(location.search).get("view");
+  for (const [id, [title, body]] of Object.entries(V)) {
+    if (view && view !== id) continue;
+    document.body.insertAdjacentHTML("beforeend", `<section id="${id}" style="display:block"><h1>${title}</h1>${body}</section>`);
+  }
+</script>

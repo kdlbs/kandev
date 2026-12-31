@@ -78,8 +78,10 @@ var ssoCandidateFullStartupTables = map[string]bool{
 	"task_usage_office_obligations":        true,
 	"task_usage_pending_observations":      true,
 	"task_usage_pending_writes":            true,
+	"task_session_detail_packs":            true,
 	"task_usage_receipts":                  true,
 	"task_usage_turn_bindings":             true,
+	"usage_ownership_aggregate_splits":     true,
 }
 
 var ssoCandidateUsageColumns = map[string]ssoColumnExpectation{
@@ -206,7 +208,7 @@ func compareSSOUpgradeSnapshots(
 			if err := compareOrder04IndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
 				return err
 			}
-		} else if err := compareSSOCandidateIndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
+		} else if err := compareSSOCandidateIndexSet(name, expectedTable.Indexes, actual.Indexes, current.Engine); err != nil {
 			return err
 		}
 		if err := checkOrder04AddedColumnValues(name, actual, featureColumns[name]); err != nil {

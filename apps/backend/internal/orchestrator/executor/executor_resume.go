@@ -1014,6 +1014,9 @@ type ResumeOptions struct {
 	InterruptedSubmissionID      string
 	InterruptedStreamID          string
 	InterruptedHarnessGeneration uint64
+	// RestartSynthesizedRestore advances the current native generation for a
+	// silent restart whose block never bound a delivery submission or stream.
+	RestartSynthesizedRestore bool
 	// CandidateExecutionID pins a restart-only restore process to the durable
 	// checkpoint allocated before lifecycle launch side effects.
 	CandidateExecutionID string
@@ -1683,8 +1686,8 @@ func (e *Executor) resumeSession(
 			); terminal {
 				return nil, &SessionStateSupersededError{SessionID: session.ID, State: terminalState}
 			}
-			if waitingFreshStart && e.onAgentProcessStarted != nil && ctx.Err() == nil {
-				e.onAgentProcessStarted(ctx, task.ID, session.ID, resp.AgentExecutionID)
+			if waitingFreshStart && ctx.Err() == nil {
+				e.notifyAgentProcessStarted(ctx, task.ID, session.ID, resp.AgentExecutionID)
 			}
 			if !completedResume && options.RecoveryAction == "" {
 				if err := e.writeTaskInProgressForRuntime(ctx, task.ID, session.ID); err != nil {
@@ -2343,6 +2346,7 @@ func newResumeLaunchRequest(
 		InterruptedSubmissionID:      options.InterruptedSubmissionID,
 		InterruptedStreamID:          options.InterruptedStreamID,
 		InterruptedHarnessGeneration: options.InterruptedHarnessGeneration,
+		RestartSynthesizedRestore:    options.RestartSynthesizedRestore,
 		CandidateExecutionID:         options.CandidateExecutionID,
 		OnExecutionAllocated:         options.OnExecutionAllocated,
 		WorkspaceID:                  task.WorkspaceID,

@@ -1,29 +1,74 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOptionalAppStore } from "@/components/state-provider";
 import { useSystemInfoBootId } from "@/components/system-info-query-provider";
+import { useReconnectRefresh } from "@/hooks/use-reconnect-refresh";
 import { fetchMaintenanceProgress } from "@/lib/api/domains/system-api";
+import { subscribeSystemDatabaseMaintenanceUpdated } from "@/lib/system-database-maintenance";
 import type { MaintenanceOperation, MaintenanceShrink } from "@/lib/types/system";
-import { createMaintenanceProgressQueryKey, useSystemInfoQueryIdentity } from "./system-info-query";
+import {
+  MAINTENANCE_PROGRESS_QUERY_KEY_PREFIX,
+  createMaintenanceProgressQueryKey,
+  useSystemInfoQueryIdentity,
+} from "./system-info-query";
 
 const ACTIVE_REFRESH_INTERVAL_MS = 5_000;
-// Idle polling must catch a long run that starts between reads. A run is shown
-// after 30 seconds, so a 10-second read keeps runs of about 35 seconds visible.
-const IDLE_REFRESH_INTERVAL_MS = 10_000;
 const DISMISSAL_STORAGE_PREFIX = "kandev:maintenance-notice-dismissed:v1";
 const SHRINK_DISMISSAL_STORAGE_PREFIX = "kandev:maintenance-shrink-dismissed:v1";
 
-/** Polls quickly while any operation is not idle, and slowly otherwise or after an error. */
+/** Polls every 5 seconds while any operation is not idle or after an error, never while idle. */
 export function maintenanceRefreshDelay(
   operations: MaintenanceOperation[] | undefined,
   error: unknown,
-): number {
-  if (error || !operations) return IDLE_REFRESH_INTERVAL_MS;
+): number | false {
+  if (error) return ACTIVE_REFRESH_INTERVAL_MS;
+  if (!operations) return false;
   return operations.some((operation) => operation.state !== "idle")
     ? ACTIVE_REFRESH_INTERVAL_MS
-    : IDLE_REFRESH_INTERVAL_MS;
+    : false;
+}
+
+type InvalidationState = { repeated: boolean; refetching: boolean; promise: Promise<void> };
+const pendingInvalidations = new WeakMap<QueryClient, InvalidationState>();
+
+/**
+ * Invalidates every maintenance-progress query identity, refetching active keys.
+ * A signal that arrives before the refetch starts is covered by that refetch, so
+ * only a signal during the refetch schedules one follow-up pass.
+ */
+export function invalidateMaintenanceProgressQueries(queryClient: QueryClient): Promise<void> {
+  const existing = pendingInvalidations.get(queryClient);
+  if (existing) {
+    if (existing.refetching) existing.repeated = true;
+    return existing.promise;
+  }
+  const state: InvalidationState = {
+    repeated: false,
+    refetching: false,
+    promise: Promise.resolve(),
+  };
+  // Registered before the pass starts, so the pass always finds its own entry to clear.
+  pendingInvalidations.set(queryClient, state);
+  state.promise = (async () => {
+    try {
+      do {
+        state.repeated = false;
+        await queryClient.cancelQueries({ queryKey: MAINTENANCE_PROGRESS_QUERY_KEY_PREFIX });
+        state.refetching = true;
+        await queryClient.invalidateQueries({
+          queryKey: MAINTENANCE_PROGRESS_QUERY_KEY_PREFIX,
+          refetchType: "active",
+        });
+        state.refetching = false;
+      } while (state.repeated);
+    } finally {
+      // Removed in the same synchronous step that ends the last pass.
+      if (pendingInvalidations.get(queryClient) === state) pendingInvalidations.delete(queryClient);
+    }
+  })();
+  return state.promise;
 }
 
 export type MaintenanceProgressQuery = {
@@ -40,6 +85,15 @@ export type MaintenanceProgressQuery = {
 export function useMaintenanceProgress(): MaintenanceProgressQuery {
   const bootId = useSystemInfoBootId();
   const identity = useSystemInfoQueryIdentity(bootId);
+  const queryClient = useQueryClient();
+  useEffect(
+    () =>
+      subscribeSystemDatabaseMaintenanceUpdated(() => {
+        void invalidateMaintenanceProgressQueries(queryClient);
+      }),
+    [queryClient],
+  );
+  useReconnectRefresh(() => invalidateMaintenanceProgressQueries(queryClient));
   const query = useQuery({
     queryKey: createMaintenanceProgressQueryKey(identity),
     queryFn: ({ signal }) =>

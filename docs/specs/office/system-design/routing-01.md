@@ -25,12 +25,17 @@ This design preserves the technical source detail for `REQ-OFFICE-ROUTING-001` d
 > Office now selects a concrete or dynamic execution agent profile. Provider
 > mappings, rules, health, and fallback belong to the reusable dynamic profile,
 > not to Office workspace settings. This file is retained as the historical
-> Office-only contract until its implementation is migrated.
+> Office-only contract.
 >
-> Upgrade compatibility retains the legacy Office routing tables and rows but
-> no longer displays or reads them for launch decisions. They are not converted
-> automatically. Users configure concrete or dynamic execution profiles for new
-> behavior.
+> On upgrade, legacy Office workspace routing, agent overrides, fallback order,
+> role tiers, and provider tier mappings are migrated once per workspace into
+> deterministic dynamic profiles, and unbound Office identities are bound to
+> them. The migration is idempotent, does not overwrite existing bindings or
+> user-edited profiles, and reports unrepresentable configuration such as
+> wake-reason tier policy. Legacy routing tables and rows remain unchanged but
+> are no longer editable, served, or used for request routing; the legacy
+> endpoints and settings UI are removed. Office identities use the shared
+> execution resolver, route events, and recovery controls.
 
 Provider routing lets a workspace map abstract model tiers (Frontier / Balanced / Economy) to concrete execution profiles, configure an ordered provider fallback chain, and degrade routes automatically when they hit auth / quota / rate / outage limits. An execution profile is a complete launch configuration, not a model-only overlay. This spec describes the routing contract: Office identity preservation, execution-profile selection, fallback, provider health, degraded-state lifecycle, and wake-reason tier policy.
 

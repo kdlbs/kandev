@@ -66,6 +66,8 @@ func (s *Service) reconcileAgentSubscription(
 		err = s.reconcileAgentSessionTarget(ctx, subscription)
 	case models.AgentSubscriptionTargetTask:
 		err = s.reconcileAgentTaskTarget(ctx, subscription)
+	case models.AgentSubscriptionTargetChangeRequest:
+		err = s.reconcileAgentChangeRequestTarget(ctx, subscription)
 	default:
 		return s.retryAgentSubscriptionPending(ctx, subscription)
 	}

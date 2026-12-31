@@ -121,6 +121,7 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 - [Worktree metadata recovery](requirements/worktree-metadata-recovery.md)
 - [Audited cross-workspace task transfers](requirements/cross-workspace-task-transfer.md)
 - [Task priority visibility](requirements/task-priority-visibility.md)
+- [Medium priority icon](requirements/medium-priority-icon.md)
 - [Threads task actions](requirements/threads-task-actions.md)
 - [Task Title Length Limit](requirements/title-length-limit.md)
 - [User Question Turn Boundary](requirements/user-question-turn-boundary.md)

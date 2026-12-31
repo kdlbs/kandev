@@ -295,8 +295,8 @@ Reconcile by that message ID after reload or an uncertain response rather than c
 Backend capacity queuing remains normal admission. A capacity-queued continuation appears through the existing queued-message UI; this action reports one accepted continuation and never claims the agent resumed.
 No new endpoint, metadata reason, schema, timer, or restoration action is required.
 
-Desktop controls form a compact row with Dismiss and continue first, then Dismiss turn error.
-Phone controls occupy separate full-width rows in that order, with actual targets of at least 44px.
+Criterion 005.15 uses one quiet row like `AutomaticHandoffRow`: sentence, Show details, Continue, then Dismiss.
+Phone keeps Show details beside the sentence and wraps Continue and Dismiss below, with targets of at least 44px. Task menus keep Dismiss turn error.
 Use 28px fine-pointer desktop controls and existing shared control sizing.
 The nearest curated layout is `mobile/session-mobile-layout.tsx`; the shipped inline exemplar is `turn-error-dismiss-button.tsx`.
 Inline presentation fits this short, frequent action and preserves transcript context without navigation or another overlay.

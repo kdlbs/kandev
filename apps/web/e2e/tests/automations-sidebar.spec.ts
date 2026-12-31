@@ -182,12 +182,12 @@ test.describe("Automations section in the app sidebar", () => {
   }) => {
     const [automation] = await seedAutomations(apiClient, seedData, ["Nightly drift"]);
     const ws = watchWs(testPage);
+    const initialSummary = ws.waitForResponse("automation.summaries");
 
     await testPage.goto("/");
     const header = automationsHeader(testPage);
     await expect(header).toBeVisible({ timeout: 15_000 });
 
-    const initialSummary = ws.waitForResponse("automation.summaries");
     await header.click();
     await initialSummary;
 

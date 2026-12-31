@@ -243,6 +243,19 @@ Stage one is implemented in the plugin. `TestAssignSourceOwnershipRanksWithHidde
 reader test `bounded_inventory_matches_the_client_scan_without_other_sessions` pass.
 Clients without a scoped reader still use the whole-client scan.
 
-Not started: the agent-reported skip, delta publication and the 5 percent reread limit.
-The first two need new Host contract fields and an SDK release before the plugin can
-use them. No scenario of this order is complete.
+Job 2B source update: host and SDK contract additions implement the
+agent-reported skip, delta generations (carried-forward manifests with unchanged
+outputs preserved), negotiated occurrence times, and the 20x reread wait.
+`TestNativeUsageCoverageStatus`, `TestUsageDeltaGeneration`,
+`TestAgentReportedUsageSkipsReader`,
+`TestAgentReportedUsageSkipsBackgroundAndFinalCollection`,
+`TestBoundedCollectionUsesDeltaOnlyWhenHostAdvertisesIt` and the Rust reader
+tests pass on SQLite/local toolchains. Unscoped clients skip whole-client scans on
+scheduled/hover passes; explicit import and rebuild retain full scans. The 5
+percent limit and delta parity still need PostgreSQL repeats and an installed
+released-plugin package run; no scenario is claimed complete until those run.
+
+Job 2B verification: plugin Go server tests, 115 bundle tests, Rust reader 77
+tests, SDK tests and core focused SQLite tests passed with a local SDK
+replacement. SDK v0.12.0 publication, PostgreSQL repeats, and the installed
+package proof remain blocked; defaults were not changed.

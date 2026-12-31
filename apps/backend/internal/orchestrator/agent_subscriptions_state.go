@@ -31,8 +31,18 @@ func (s *Service) seedAgentSubscriptionAdmissionBaselines(
 		if err != nil {
 			return err
 		}
-		if baseline.LastKey != "" || len(baseline.SeenKeys) > 0 {
+		if baseline.LastKey != "" || len(baseline.SeenKeys) > 0 || !baseline.SourceUpdatedAt.IsZero() {
 			candidate.Occurrences[event] = baseline
+		}
+	}
+	if candidate.TargetKind == models.AgentSubscriptionTargetChangeRequest &&
+		containsAgentSubscriptionEvent(candidate.Events, agentSubscriptionEventChecksFinished) {
+		baseline, err := s.agentSubscriptionAdmissionBaseline(ctx, candidate, agentSubscriptionEventChecksStalled)
+		if err != nil {
+			return err
+		}
+		if baseline.LastKey != "" || len(baseline.SeenKeys) > 0 || !baseline.SourceUpdatedAt.IsZero() {
+			candidate.Occurrences[agentSubscriptionEventChecksStalled] = baseline
 		}
 	}
 	return nil
@@ -55,6 +65,8 @@ func (s *Service) agentSubscriptionAdmissionBaseline(
 		return s.agentSubscriptionSessionAdmissionBaseline(ctx, session, event)
 	case models.AgentSubscriptionTargetTask:
 		return s.agentSubscriptionTaskAdmissionBaseline(ctx, subscription.TargetTaskID, event)
+	case models.AgentSubscriptionTargetChangeRequest:
+		return s.agentSubscriptionChangeRequestAdmissionBaseline(ctx, subscription, event)
 	default:
 		return models.AgentSubscriptionOccurrence{}, nil
 	}
@@ -278,7 +290,7 @@ func (s *Service) agentSubscriptionCurrentInputOccurrences(
 func (s *Service) AgentSubscriptionCurrentState(
 	ctx context.Context,
 	kind models.AgentSubscriptionTargetKind,
-	taskID, sessionID string,
+	taskID, sessionID, targetKey string,
 ) (string, string, error) {
 	switch kind {
 	case models.AgentSubscriptionTargetSession:
@@ -292,6 +304,8 @@ func (s *Service) AgentSubscriptionCurrentState(
 		return s.agentSubscriptionSessionCurrentState(ctx, session)
 	case models.AgentSubscriptionTargetTask:
 		return s.agentSubscriptionTaskCurrentState(ctx, taskID)
+	case models.AgentSubscriptionTargetChangeRequest:
+		return s.agentSubscriptionChangeRequestCurrentState(ctx, taskID, targetKey)
 	default:
 		return "", "", fmt.Errorf("unsupported agent subscription target kind %q", kind)
 	}

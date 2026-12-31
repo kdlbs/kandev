@@ -63,6 +63,7 @@ const scope: TaskPRSyncScope = {
   workspaceContextGeneration: 0,
   taskId: "task-1",
 };
+const SYNC_UNAVAILABLE = "sync unavailable";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -117,9 +118,9 @@ describe("task PR sync resource request ownership", () => {
   });
 
   // @covers AC-INTEGRATIONS-GITHUB-TASK-PR-SYNC-COORDINATION-001.4
-  it("keeps retries after one release and stops them after the final release", async () => {
+  it("keeps failure retries after one release and stops them after the final release", async () => {
     const store = createStore();
-    const requester = vi.fn<TaskPRSyncRequester>().mockResolvedValue({ prs: [] });
+    const requester = vi.fn<TaskPRSyncRequester>().mockRejectedValue(new Error(SYNC_UNAVAILABLE));
     const resource = createTaskPRSyncResource(store, requester, {
       retryDelayMs: 10,
       maxRetries: 3,
@@ -225,7 +226,7 @@ describe("task PR sync resource lifecycle", () => {
 
   it("marks a task loaded only after the final transient failure", async () => {
     const store = createStore();
-    const requester = vi.fn<TaskPRSyncRequester>().mockRejectedValue(new Error("sync unavailable"));
+    const requester = vi.fn<TaskPRSyncRequester>().mockRejectedValue(new Error(SYNC_UNAVAILABLE));
     const resource = createTaskPRSyncResource(store, requester, {
       retryDelayMs: 10,
       maxRetries: 2,
@@ -246,7 +247,7 @@ describe("task PR sync resource lifecycle", () => {
     release();
   });
 
-  it("anchors the retry delay to the start of the previous request", async () => {
+  it("anchors the failure retry delay to the start of the previous request", async () => {
     const store = createStore();
     const requester = vi.fn<TaskPRSyncRequester>();
     const first = deferred<{ prs: TaskPR[] }>();
@@ -257,7 +258,7 @@ describe("task PR sync resource lifecycle", () => {
 
     expect(requester).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(8);
-    first.resolve({ prs: [] });
+    first.reject(new Error(SYNC_UNAVAILABLE));
     await vi.advanceTimersByTimeAsync(0);
 
     await vi.advanceTimersByTimeAsync(1);
@@ -265,14 +266,14 @@ describe("task PR sync resource lifecycle", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(requester).toHaveBeenCalledTimes(2);
 
-    second.resolve({ prs: [] });
+    second.reject(new Error(SYNC_UNAVAILABLE));
     await vi.advanceTimersByTimeAsync(0);
     release();
   });
 
   it("stops the retry schedule when another path discovers a pull request", async () => {
     const store = createStore();
-    const requester = vi.fn<TaskPRSyncRequester>().mockResolvedValue({ prs: [] });
+    const requester = vi.fn<TaskPRSyncRequester>().mockRejectedValue(new Error(SYNC_UNAVAILABLE));
     const resource = createTaskPRSyncResource(store, requester, { retryDelayMs: 10 });
     const release = resource.subscribe(scope, vi.fn());
 
@@ -288,11 +289,63 @@ describe("task PR sync resource lifecycle", () => {
   });
 });
 
+describe("task PR sync resource idle discovery", () => {
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-006.1
+  it("reads once for two consumers after an empty response until reconnect", async () => {
+    const store = createStore();
+    store.getState().setConnectionStatus("connected", null);
+    const requester = vi.fn<TaskPRSyncRequester>().mockResolvedValue({ prs: [] });
+    const resource = createTaskPRSyncResource(store, requester, { retryDelayMs: 10 });
+    const releaseOne = resource.subscribe(scope, vi.fn());
+    const releaseTwo = resource.subscribe(scope, vi.fn());
+
+    await Promise.resolve();
+    expect(requester).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requester).toHaveBeenCalledTimes(1);
+
+    store.getState().setConnectionStatus("disconnected", null);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requester).toHaveBeenCalledTimes(1);
+    store.getState().setConnectionStatus("connected", null);
+    await Promise.resolve();
+    expect(requester).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requester).toHaveBeenCalledTimes(2);
+
+    releaseOne();
+    releaseTwo();
+  });
+
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-006.2
+  it("retries a failed sync every five seconds until a success and then stops", async () => {
+    const store = createStore();
+    const requester = vi
+      .fn<TaskPRSyncRequester>()
+      .mockRejectedValueOnce(new Error(SYNC_UNAVAILABLE))
+      .mockRejectedValueOnce(new Error(SYNC_UNAVAILABLE))
+      .mockResolvedValueOnce({ prs: [] });
+    const resource = createTaskPRSyncResource(store, requester, { retryDelayMs: 5_000 });
+    const release = resource.subscribe(scope, vi.fn());
+
+    await Promise.resolve();
+    expect(requester).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(requester).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(requester).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requester).toHaveBeenCalledTimes(3);
+
+    release();
+  });
+});
+
 describe("task PR sync resource recovery", () => {
   // @covers AC-INTEGRATIONS-GITHUB-TASK-PR-SYNC-COORDINATION-001.5
   it("starts one fresh retry window on the connected transition", async () => {
     const store = createStore();
-    const requester = vi.fn<TaskPRSyncRequester>().mockResolvedValue({ prs: [] });
+    const requester = vi.fn<TaskPRSyncRequester>().mockRejectedValue(new Error(SYNC_UNAVAILABLE));
     const resource = createTaskPRSyncResource(store, requester, {
       retryDelayMs: 10,
       maxRetries: 2,

@@ -106,7 +106,9 @@ export async function exerciseZCodeProfile(setup: Setup) {
     await successfulLaunch(ctx, profileId, "retry");
     await checkFailure(ctx, profileId, "auth");
     scenario("signed-in");
+    const signedInProbe = waitForHttp(page, "POST", probePath);
     await page.goto(profileRoute(profileId));
+    expect((await signedInProbe).ok()).toBe(true);
     await refreshModels(ctx);
     await expect(page.getByTestId("model-config-trigger")).toContainText(label);
     await successfulLaunch(ctx, profileId, "auth-recovered");
@@ -134,6 +136,7 @@ const profileRoute = (profileId: string) => `/settings/agents/${id}/profiles/${p
 
 async function refreshModels({ page, activate }: Context) {
   const refresh = page.getByTestId("profile-refresh-capabilities");
+  await expect(refresh).toBeEnabled({ timeout: 15000 });
   const probe = waitForHttp(page, "POST", probePath, {
     predicate: (response) => response.request().postDataJSON().refresh === true,
   });
@@ -285,10 +288,20 @@ async function checkFailure(ctx: Context, profileId: string, state: string) {
         timeout: 20000,
       });
     const session = await openTaskSession(ctx.page, taskId);
-    await expect(session.activeChat()).toContainText(
-      auth ? /Authentication required|zcode login/i : /Failed to start agent ZCode/i,
-      { timeout: 15000 },
-    );
+    if (auth) {
+      const failureRow = session.activeChat().getByTestId("session-recovery-action-message");
+      await expect(failureRow).toHaveAttribute("data-row-kind", "retained-turn-failure", {
+        timeout: 15000,
+      });
+      await ctx.activate(failureRow.getByTestId("turn-error-details-toggle"));
+      await expect(failureRow.getByTestId("retained-turn-failure-details")).toContainText(
+        /Authentication required|zcode login/i,
+      );
+    } else {
+      await expect(session.activeChat()).toContainText(/Failed to start agent ZCode/i, {
+        timeout: 15000,
+      });
+    }
     expect(count()).toBe(before + Number(auth));
     await ctx.capture(auth ? "auth-error" : state);
   });

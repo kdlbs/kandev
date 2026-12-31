@@ -30,6 +30,11 @@ import {
   seedManagedCloneRelocationFixture,
   seedWorktreeRecoveryFixture,
 } from "../../helpers/session-resume-recovery";
+import {
+  expectRecoveryNoticeActionAbsent,
+  openRecoveryTechnicalDetails,
+  recoveryNoticeAction,
+} from "../../helpers/recovery-notice";
 
 test.afterEach(async ({ backend }, testInfo) => {
   if (testInfo.status === testInfo.expectedStatus) return;
@@ -356,11 +361,17 @@ test.describe("mobile: worktree branch resume recovery", () => {
     await fixture.session.recoveryResumeButton().tap();
     await expect(fixture.session.recoveryError()).toBeVisible({ timeout: 30_000 });
     await expect(fixture.session.recoveryError()).toContainText("no longer available");
-    await expect(fixture.session.recoveryNewBranchButton()).toBeVisible();
-    const branchButton = fixture.session.recoveryNewBranchButton();
+    await fixture.session.checkRecoveryAction("recovery-new-branch-button", (action) =>
+      expect(action).toBeVisible(),
+    );
+    const branchButton = await fixture.session.recoveryAction("recovery-new-branch-button");
     await expect(branchButton).toBeInViewport();
     expect((await branchButton.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    const restoreButton = testPage.getByTestId("recovery-restore-workspace-button");
+    const restoreButton = await recoveryNoticeAction(
+      testPage,
+      testPage,
+      "recovery-restore-workspace-button",
+    );
     await expect(restoreButton).toBeInViewport();
     expect((await restoreButton.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await restoreButton.focus();
@@ -380,7 +391,7 @@ test.describe("mobile: worktree branch resume recovery", () => {
       )
       .toBe(originalBranch);
 
-    await fixture.session.recoveryNewBranchButton().tap();
+    await (await fixture.session.recoveryAction("recovery-new-branch-button")).tap();
     await expect(fixture.session.branchRecreatedWarning()).toBeVisible({ timeout: 60_000 });
     await fixture.session.waitForChatIdle({ timeout: 30_000 });
     await expect(fixture.session.agentStatus()).toHaveCount(0);
@@ -487,12 +498,21 @@ test.describe("mobile: dirty managed clone relocation", () => {
     await waitForStoppedRecoveryRuntime(apiClient, backend.tmpDir, fixture);
     await fixture.session.recoveryResumeButton().click();
 
+    const card = fixture.session.activeChat().getByTestId("session-recovery-card");
+    await expect(card.getByRole("heading", { name: "Couldn't resume the session" })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(card.getByTestId("session-recovery-error")).toHaveText(
+      "Open Technical details to see why.",
+    );
+    await openRecoveryTechnicalDetails(testPage, card);
+    await expect(card).toContainText("Move your files to resume");
+    await expect(card).toContainText("They are safe in an older copy of the repository.");
     const recoveryWarning = testPage
       .getByRole("main")
-      .getByText("This worktree belongs to an older repository clone and has local changes.", {
+      .getByText("They are safe in an older copy of the repository.", {
         exact: false,
       });
-    await expect(recoveryWarning).toBeVisible({ timeout: 30_000 });
     const relocate = testPage
       .getByRole("main")
       .getByRole("button", { name: "Move files and resume", exact: true });
@@ -509,8 +529,8 @@ test.describe("mobile: dirty managed clone relocation", () => {
     await expect(relocate).toBeInViewport();
     expect((await relocate.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await expect(testPage.getByTestId("recovery-resume-button")).toHaveCount(0);
-    await expect(testPage.getByTestId("recovery-fresh-button")).toHaveCount(0);
-    await expect(testPage.getByTestId("recovery-restore-workspace-button")).toHaveCount(0);
+    await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-fresh-button");
+    await expectRecoveryNoticeActionAbsent(testPage, testPage, "recovery-restore-workspace-button");
     if (prCapture.capturing) {
       await prCapture.screenshot("managed-clone-relocation-card-phone", {
         caption: "The phone recovery card keeps the repair action reachable.",

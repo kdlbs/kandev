@@ -19,29 +19,17 @@ that it happened.
 
 This capability adds an opt-in setting to the seat-ensuring step action. When
 it is set, runs for that seat never launch on the provider that did the task's
-work. If no other provider is available, the run waits instead of reviewing
-its own work. The run detail shows whether the exclusion applied.
+work. If no other provider is available, the run waits in route recovery
+instead of reviewing its own work. The run detail records whether the
+exclusion applied.
 
-Operators turn the setting on or off per step on the Office provider routing
-settings page, under the name **Review on a different provider**. The control
-lives there until the editable Office workflow surface (issue #5347) exists;
-it then moves into that editor.
-
-The setting covers seat agents that resolve their provider through the
-workspace's Office provider routing. An Office agent bound to its own
-execution profile launches through that profile instead, and the setting does
-not reach it during the migration to shared dynamic routing; the setup
-warnings name each such agent. Carrying the setting into the shared resolver
-is part of the Office routing handoff
-([dynamic-agent-routing task 10](../../../plans/dynamic-agent-routing/task-10-office-routing-handoff.md)).
-
-Because the setting can halt a review flow, the system also warns, without
-blocking, when the workspace's current setup predicts that a declaring step
-can park reviews (whenever the work ran on a reviewer's only provider) or
-will not enforce the exclusion at all. The warnings appear
-where the setting arrives (workflow import preview and result, workflow sync
-result) and where the setup that causes them is changed (Office provider
-routing settings).
+Operators set `exclude_author_provider` on the step's seat action through
+workflow edit, import, or sync. The former Office provider-routing settings
+page is removed. During the shared dynamic-routing handoff
+([dynamic-agent-routing task 10](../../../plans/dynamic-agent-routing/task-10-office-routing-handoff.md)),
+the exclusion is enforced by the shared resolver for Office seat runs and is
+recorded as a `routing.author_exclusion` run event. Legacy workspace routing
+settings migrate to dynamic profiles on upgrade.
 
 The seat-ensuring action and its seating rules are owned by
 [review-participant-seats.md](review-participant-seats.md). Provider routing

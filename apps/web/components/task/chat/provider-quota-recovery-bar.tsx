@@ -1,17 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { IconAlertTriangle, IconClock, IconDots } from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
-import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@kandev/ui/dropdown-menu";
-import { useAppStore } from "@/components/state-provider";
+import { IconAlertTriangle, IconClock } from "@tabler/icons-react";
+import { useSetupRecoveryProfileId } from "../environment-setup/setup-recovery-action";
+import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
+import { pendingRecoveryLabel, type RecoveryChoice } from "../recovery-actions";
+import { RemediationLink } from "../remediation-link";
+import { SessionErrorDetails } from "../session-error-details";
 import { useNow } from "@/hooks/use-now";
 import type { ActiveSessionRecovery } from "@/lib/active-session-recovery";
 import type { SessionRecoveryActions } from "@/hooks/domains/session/use-session-recovery-actions";
@@ -19,13 +14,9 @@ import { storageCauseFromError } from "@/lib/session-delivery-storage";
 import { formatDateTime, formatTime } from "@/lib/i18n/formats";
 import { providerQuotaReset, type ProviderQuotaReset } from "@/lib/provider-quota-reset";
 import type { RecoveryActionKind } from "@/lib/session-recovery-actions";
-import { SetupRecoveryAction } from "../environment-setup/setup-recovery-action";
-import { HandoffProfileMenuItems } from "../handoff-profile-menu-items";
-import { NewSessionDialog } from "../new-session-dialog";
-import { RecoveryBusyStatus, type RecoveryChoice } from "../recovery-actions";
+import { RecoveryHandoff, useSessionTaskId } from "./recovery-handoff";
+import { RecoveryNotice, NoticeChoiceButton, NoticeMenuItem } from "./recovery-notice";
 import type { ProviderQuotaOutcome } from "./provider-quota-outcome";
-import { RemediationLink } from "../remediation-link";
-import { SessionErrorDetails } from "../session-error-details";
 
 const RESET_REFRESH_MS = 30_000;
 
@@ -39,84 +30,187 @@ type Props = {
   prerequisite: string | null | undefined;
   details: string;
   outcome: ProviderQuotaOutcome | null;
+  onSelectHandoffProfile: (profileId: string) => void;
 };
 
 /** Compact composer-position notice for a session stopped at a provider usage limit. */
 export function ProviderQuotaRecoveryBar(props: Props) {
-  const { model, busy, outcome } = props;
-  const choices = outcome?.blocked ? [] : props.choices;
+  const { model, busy, busyAction, outcome } = props;
+  const choices = quotaChoices(props.choices, outcome);
   const { t } = useTranslation();
   const now = useNow(RESET_REFRESH_MS);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const taskId = useSessionTaskId(model.sessionId);
+  const setupProfileId = useSetupRecoveryProfileId(taskId);
   const reset = providerQuotaReset(model.metadata?.reset_at, now);
   const resume = choices.find((choice) => choice.kind === "resume");
   const resetLine = resetText(reset, t);
-  const secondary = choices.filter((choice) => choice !== resume);
-  const hasDetails = Boolean(outcome || props.details || model.metadata?.model_id);
-  const StateIcon = outcome?.title ? IconAlertTriangle : IconClock;
+  const slots = quotaSlots({
+    props,
+    choices,
+    resume,
+    resumeFirst: reset.state === "passed",
+    taskId,
+    t,
+  });
+  const reason = quotaReason(busy, outcome);
+  const StateIcon = quotaStateIcon(outcome);
+  const setupSlot = setupProfileId ? (
+    <NoticeChoiceButton
+      choice={{
+        kind: "setup_profile",
+        label: t("task:environmentSetupOpenProfile"),
+        href: executorProfileSettingsPath(setupProfileId),
+        testId: "setup-recovery-open-profile",
+      }}
+      primary
+      recommended={false}
+      disabled={false}
+    />
+  ) : null;
   return (
-    <div className="p-3" data-testid="provider-quota-bar">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+    <RecoveryNotice
+      testId="provider-quota-bar"
+      busy={busy}
+      titleLive={Boolean(outcome?.title)}
+      reasonAnnounced={Boolean(reason)}
+      icon={
         <StateIcon
           className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
           aria-hidden="true"
         />
-        <QuotaMessage {...props} choices={choices} resume={resume} resetLine={resetLine} />
-        <QuotaBarActions
-          sessionId={model.sessionId}
-          resume={resume}
-          resumeLabel={outcome?.retryResume ? t("task:tryAgain") : t("task:resume")}
-          secondary={secondary}
+      }
+      title={outcome?.title ?? props.title}
+      reason={reason}
+      reasonTestId="session-recovery-error"
+      busyLabel={busyLabelFor(busy, busyAction, t)}
+      meta={
+        <QuotaMeta
           busy={busy}
-          resumeFirst={reset.state === "passed"}
-          hasDetails={hasDetails}
-          detailsOpen={detailsOpen}
-          onToggleDetails={() => setDetailsOpen((open) => !open)}
+          choices={choices}
+          profileExists={props.profileExists}
+          outcome={outcome}
+          resume={resume}
+          resetLine={resetLine}
         />
-      </div>
-      {detailsOpen && hasDetails && <QuotaDetails {...props} resetLine={resetLine} />}
-    </div>
+      }
+      body={
+        <RemediationLink url={model.metadata?.remediation_url ?? model.error?.remediationUrl} />
+      }
+      main={setupSlot ?? slots.main}
+      second={setupSlot ? null : slots.second}
+      menu={setupSlot ? null : slots.menu}
+      menuTestId="quota-more-actions"
+      details={quotaDetails(props, outcome, resetLine)}
+      detailsTestId="quota-technical-details"
+    />
   );
 }
 
-function QuotaMessage({
-  model,
-  title,
+function quotaChoices(choices: RecoveryChoice[], outcome: ProviderQuotaOutcome | null) {
+  return outcome?.blocked ? [] : choices;
+}
+
+function quotaReason(busy: boolean, outcome: ProviderQuotaOutcome | null) {
+  return busy ? null : outcome?.reason;
+}
+
+function quotaStateIcon(outcome: ProviderQuotaOutcome | null) {
+  return outcome?.title ? IconAlertTriangle : IconClock;
+}
+
+function quotaDetails(props: Props, outcome: ProviderQuotaOutcome | null, resetLine: string) {
+  const hasDetails = Boolean(outcome || props.details || props.model.metadata?.model_id);
+  return hasDetails ? <QuotaDetails {...props} resetLine={resetLine} /> : null;
+}
+
+/** The resume action leads once the reset has passed; otherwise the handoff leads. */
+function quotaSlots({
+  props,
   choices,
+  resume,
+  resumeFirst,
+  taskId,
+  t,
+}: {
+  props: Props;
+  choices: RecoveryChoice[];
+  resume: RecoveryChoice | undefined;
+  resumeFirst: boolean;
+  taskId: string | null | undefined;
+  t: ReturnType<typeof useTranslation>["t"];
+}) {
+  const { model, busy, outcome, onSelectHandoffProfile } = props;
+  const handoff = taskId ? (
+    <RecoveryHandoff
+      mode="button"
+      taskId={taskId}
+      sessionId={model.sessionId}
+      disabled={busy}
+      primary={!resumeFirst}
+      testId="quota-use-another-agent"
+      onSelectProfile={onSelectHandoffProfile}
+    />
+  ) : null;
+  const resumeNode = resume ? (
+    <NoticeChoiceButton
+      choice={{
+        ...resume,
+        label: outcome?.retryResume ? t("task:tryAgain") : t("task:resume"),
+      }}
+      primary={resumeFirst}
+      disabled={busy}
+    />
+  ) : null;
+  const menuItems = choices
+    .filter((choice) => choice !== resume)
+    .map((choice) => <NoticeMenuItem key={choice.kind} choice={choice} disabled={busy} />);
+  return {
+    main: resume ? resumeNode : handoff,
+    second: resume ? handoff : null,
+    menu: menuItems.length > 0 ? menuItems : null,
+  };
+}
+
+function busyLabelFor(
+  busy: boolean,
+  busyAction: RecoveryActionKind | null,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  if (!busy) return null;
+  return busyAction ? pendingRecoveryLabel(busyAction, t) : t("task:workflowMovePreviewChecking");
+}
+
+function QuotaMeta({
   busy,
-  busyAction,
+  choices,
   profileExists,
   outcome,
   resume,
   resetLine,
-}: Props & { resume?: RecoveryChoice; resetLine: string }) {
+}: {
+  busy: boolean;
+  choices: RecoveryChoice[];
+  profileExists: boolean;
+  outcome: Props["outcome"];
+  resume?: RecoveryChoice;
+  resetLine: string;
+}) {
   const { t } = useTranslation();
   const reason = busy ? null : outcome?.reason;
   return (
-    <div className="min-w-0 flex-1 basis-48">
-      <div role="status">
-        <h3 className="wrap-anywhere text-sm font-medium">{outcome?.title ?? title}</h3>
-        {reason && (
-          <p
-            className="wrap-anywhere text-xs text-muted-foreground"
-            data-testid="session-recovery-error"
-          >
-            {reason}
-          </p>
-        )}
-      </div>
+    <>
       {!busy && !reason && (
         <p className="wrap-anywhere text-xs text-muted-foreground" data-testid="quota-reset">
           {resetLine}
         </p>
       )}
-      <RecoveryBusyStatus busy={busy} busyAction={busyAction} />
       {!profileExists && choices.length > 0 && (
-        <p className="text-xs text-muted-foreground">{t("task:agentProfileNoLongerExists")}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{t("task:agentProfileNoLongerExists")}</p>
       )}
-      {resume?.disclosure && <p className="text-xs text-muted-foreground">{resume.disclosure}</p>}
-      <RemediationLink url={model.metadata?.remediation_url ?? model.error?.remediationUrl} />
-    </div>
+      {resume?.disclosure && (
+        <p className="mt-1 text-xs text-muted-foreground">{resume.disclosure}</p>
+      )}
+    </>
   );
 }
 
@@ -132,157 +226,6 @@ function resetText(reset: ProviderQuotaReset, t: ReturnType<typeof useTranslatio
   });
 }
 
-function QuotaBarActions({
-  sessionId,
-  resume,
-  resumeLabel,
-  secondary,
-  busy,
-  resumeFirst,
-  hasDetails,
-  detailsOpen,
-  onToggleDetails,
-}: {
-  sessionId: string;
-  resume?: RecoveryChoice;
-  resumeLabel: string;
-  secondary: RecoveryChoice[];
-  busy: boolean;
-  resumeFirst: boolean;
-  hasDetails: boolean;
-  detailsOpen: boolean;
-  onToggleDetails: () => void;
-}) {
-  const { t } = useTranslation();
-  const taskId = useAppStore((state) => state.taskSessions.items[sessionId]?.task_id);
-  const buttonClass = controlSizingClassName("standard", "cursor-pointer max-md:flex-1");
-  return (
-    <SetupRecoveryAction taskId={taskId}>
-      <div className="flex min-w-0 items-center gap-2 max-md:w-full">
-        {resume && (
-          <Button
-            type="button"
-            variant={resumeFirst ? "default" : "outline"}
-            className={buttonClass}
-            disabled={busy || resume.disabled}
-            title={resume.tooltip}
-            onClick={resume.onClick}
-            data-testid={resume.testId}
-          >
-            {resumeLabel}
-          </Button>
-        )}
-        {taskId && (
-          <UseAnotherAgent
-            taskId={taskId}
-            sessionId={sessionId}
-            primary={!resumeFirst}
-            disabled={busy}
-            className={buttonClass}
-          />
-        )}
-        {(secondary.length > 0 || hasDetails) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                className={controlSizingClassName("icon", "shrink-0 cursor-pointer p-0")}
-                aria-label={t("task:moreActions")}
-                data-testid="quota-more-actions"
-              >
-                <IconDots className="size-4" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-auto">
-              {secondary.map((choice) => (
-                <DropdownMenuItem
-                  key={choice.kind}
-                  className={MENU_ITEM_CLASS}
-                  disabled={busy || choice.disabled}
-                  title={choice.tooltip}
-                  onSelect={choice.onClick}
-                  data-testid={choice.testId}
-                >
-                  {choice.label}
-                </DropdownMenuItem>
-              ))}
-              {hasDetails && (
-                <DropdownMenuItem
-                  className={MENU_ITEM_CLASS}
-                  onSelect={onToggleDetails}
-                  data-testid="quota-technical-details"
-                >
-                  {detailsOpen ? t("task:hideDetails") : t("chat:technicalDetails")}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-    </SetupRecoveryAction>
-  );
-}
-
-const MENU_ITEM_CLASS =
-  "cursor-pointer whitespace-nowrap max-md:min-h-11 [@media(pointer:coarse)]:min-h-11";
-
-function UseAnotherAgent({
-  taskId,
-  sessionId,
-  primary,
-  disabled,
-  className,
-}: {
-  taskId: string;
-  sessionId: string;
-  primary: boolean;
-  disabled: boolean;
-  className: string;
-}) {
-  const { t } = useTranslation();
-  const [targetProfileId, setTargetProfileId] = useState<string | null>(null);
-  const currentProfileId = useAppStore((state) => {
-    const session = state.taskSessions.items[sessionId];
-    return session?.execution_profile_id || session?.agent_profile_id;
-  });
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant={primary ? "default" : "outline"}
-            className={className}
-            disabled={disabled}
-            data-testid="quota-use-another-agent"
-          >
-            {t("chat:quotaUseAnotherAgent")}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto max-w-[calc(100vw-2rem)]">
-          <HandoffProfileMenuItems
-            taskId={taskId}
-            excludeProfileId={currentProfileId}
-            onSelectProfile={setTargetProfileId}
-            itemClassName="max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
-          />
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {targetProfileId && (
-        <NewSessionDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setTargetProfileId(null);
-          }}
-          taskId={taskId}
-          handoff={{ sourceSessionId: sessionId, targetProfileId }}
-        />
-      )}
-    </>
-  );
-}
-
 function QuotaDetails({
   model,
   title,
@@ -293,7 +236,7 @@ function QuotaDetails({
 }: Props & { resetLine: string }) {
   const { t } = useTranslation();
   return (
-    <div className="mt-2 min-w-0 border-t border-border pt-2 text-xs text-muted-foreground">
+    <div className="min-w-0 text-xs text-muted-foreground">
       {outcome && (
         <>
           {outcome.title && <p className="wrap-anywhere">{title}</p>}

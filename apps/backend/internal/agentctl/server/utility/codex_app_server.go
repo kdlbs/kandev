@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/managedruntime"
+	"github.com/kandev/kandev/internal/common/taskmemory"
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
 	"go.uber.org/zap"
 )
@@ -360,6 +361,7 @@ func (e *CodexAppServerInferenceExecutor) startForProbe(
 	if err := cmd.Start(); err != nil {
 		return nil, nil, stderr, "", nil, nil, fmt.Errorf("start: %w", err)
 	}
+	taskmemory.PreferOOMKill(cmd.Process.Pid)
 	lifecycle, lifecycleErr := installACPCommandLifecycle(cmd)
 	if lifecycleErr != nil {
 		e.logger.Warn("failed to install Codex app-server process lifecycle", zap.Error(lifecycleErr))

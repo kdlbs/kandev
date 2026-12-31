@@ -228,6 +228,55 @@ func TestAgentSubscriptionOccurrenceRecordsAndQueuesOnce(t *testing.T) {
 	}
 }
 
+func TestAgentSubscriptionEvaluationSourceVersionFence(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		storedVersion time.Time
+		candidate     time.Time
+	}{
+		{
+			name:          "equal after microsecond precision reload is allowed",
+			storedVersion: time.Date(2026, 12, 30, 12, 0, 0, 123456000, time.UTC),
+			candidate:     time.Date(2026, 12, 30, 12, 0, 0, 123456789, time.UTC),
+		},
+		{
+			name:      "legacy occurrence without version accepts evaluation",
+			candidate: time.Date(2026, 12, 30, 12, 0, 0, 987654321, time.UTC),
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := newAgentSubscriptionTestRepo(t)
+			row := testAgentSubscription(1, "failed")
+			if !test.storedVersion.IsZero() {
+				row.Occurrences = map[string]models.AgentSubscriptionOccurrence{
+					"failed": {SourceUpdatedAt: test.storedVersion},
+				}
+			}
+			subscription, _, err := repo.AdmitAgentSubscription(t.Context(), row, 20)
+			if err != nil {
+				t.Fatalf("admit subscription: %v", err)
+			}
+			_, created, changed, err := repo.ApplyAgentSubscriptionEvaluation(t.Context(), subscription.ID,
+				test.candidate, []models.AgentSubscriptionEvaluationEvent{{
+					Event: "failed", Key: "failure-new", Fire: true, SourceUpdatedAt: test.candidate,
+				}})
+			if err != nil {
+				t.Fatalf("apply evaluation: %v", err)
+			}
+			if !changed || len(created) != 1 || created[0] != "failed" {
+				t.Fatalf("evaluation result = created %v, changed %t, want failed occurrence", created, changed)
+			}
+			stored, err := repo.GetAgentSubscription(t.Context(), subscription.ID)
+			if err != nil {
+				t.Fatalf("read subscription: %v", err)
+			}
+			if stored.Occurrences["failed"].Pending == nil || stored.Occurrences["failed"].SourceUpdatedAt.IsZero() {
+				t.Fatalf("evaluation did not persist pending occurrence and source version: %+v", stored.Occurrences["failed"])
+			}
+		})
+	}
+}
+
 func TestAgentSubscriptionOccurrenceRetainsNewestSeenKeys(t *testing.T) {
 	for _, event := range []string{"needs_input", "failed"} {
 		t.Run(event, func(t *testing.T) {

@@ -119,6 +119,51 @@ test.describe("Docker executor — launch + reuse + recovery", () => {
       .toBe(true);
   });
 
+  // @covers AC-EXECUTORS-LOCAL-DOCKER-005.1
+  test("reaps processes whose parent has exited", async ({ apiClient, seedData }) => {
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Docker Orphans",
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+        executor_profile_id: seedData.dockerExecutorProfileId,
+      },
+    );
+    await waitForLatestSessionDone(apiClient, task.id, 1, "Waiting for Docker session");
+    const env = await apiClient.getTaskEnvironment(task.id);
+    expect(env?.container_id).toBeTruthy();
+
+    // Each parent shell exits at once. Its child runs until the directory is removed.
+    const script = `dir=$(mktemp -d) || exit 1
+      trap 'rm -rf "$dir"' EXIT
+      pids=$(for i in 1 2 3 4 5; do
+        sh -c 'while [ -d "$1" ]; do sleep 0.1; done >/dev/null 2>&1 & echo $!' sh "$dir"
+      done)
+      adopted=
+      for pid in $pids; do
+        grep -q '^State:[[:space:]]*Z' "/proc/$pid/status" && continue
+        grep -q '^PPid:[[:space:]]*1$' "/proc/$pid/status" && adopted="$adopted $pid"
+      done
+      rm -rf "$dir"
+      for attempt in $(seq 100); do
+        left=
+        for pid in $pids; do [ -d "/proc/$pid" ] && left="$left $pid"; done
+        [ -z "$left" ] && break
+        sleep 0.1
+      done
+      echo "adopted:$adopted"
+      echo "left:$left"`;
+    const result = dockerRun(env!.container_id!, "sh", "-c", script);
+    expect(result.status, result.stderr).toBe(0);
+    const [adopted, left] = result.stdout.trim().split("\n");
+    expect(new Set(adopted.match(/\d+/g)).size, result.stdout).toBe(5);
+    expect(left).toBe("left:");
+  });
+
   test("shows Docker container wait progress during slow bootstrap", async ({
     apiClient,
     seedData,
@@ -423,7 +468,9 @@ test.describe("Docker executor — launch + reuse + recovery", () => {
       )
       .toBe("exited");
 
-    await expect(editor).toBeHidden({ timeout: 15_000 });
+    // A completed session has no agent stream to signal the stop, so the
+    // environment background read (30 seconds) is the first update path.
+    await expect(editor).toBeHidden({ timeout: 40_000 });
     await expect(session.recoveryResumeButton()).toBeVisible();
     await session.recoveryResumeButton().click();
 

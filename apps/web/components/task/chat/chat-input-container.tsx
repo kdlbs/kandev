@@ -104,9 +104,6 @@ type ChatInputContainerProps = {
   isWorking: boolean;
   /** False for surfaces whose cancel callback only dismisses the composer. */
   showCancelAgent?: boolean;
-  /** True when a send would be delivered into the running turn (mid-turn
-   * steering) rather than queued. Defaults to false. */
-  supportsSteering?: boolean;
   isStarting: boolean;
   isRestarting?: boolean;
   /** True when startup submission can be persisted to this session's queue. */
@@ -429,7 +426,6 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       recoveryDraftEditable: recoveryEditing,
       executorUnavailable: executorUnavailable && !startupRecovery,
       isAgentBusy,
-      supportsSteering: props.supportsSteering ?? false,
       hasAgentCommands: p.hasAgentCommands,
       placeholder: startupRecovery ? t("task:startupRecoveryDraftPlaceholder") : props.placeholder,
       contextItems: p.contextItems,

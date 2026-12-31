@@ -7,6 +7,7 @@ import { registerSessionModeHandlers } from "@/lib/ws/handlers/session-mode";
 import { registerSessionPollModeHandlers } from "@/lib/ws/handlers/session-poll-mode";
 import { registerAgentCapabilitiesHandlers } from "@/lib/ws/handlers/agent-capabilities";
 import { registerSessionModelsHandlers } from "@/lib/ws/handlers/session-models";
+import { registerSessionRouteHandlers } from "@/lib/ws/handlers/session-routes";
 import { registerSessionMCPStatusHandlers } from "@/lib/ws/handlers/session-mcp-status";
 import { registerCopilotManagedPluginsWarningHandlers } from "@/lib/ws/handlers/copilot-managed-plugins-warning";
 import { registerSessionNoticeHandlers } from "@/lib/ws/handlers/session-notice";
@@ -18,6 +19,7 @@ import { registerSessionDeliveryStorageHandlers } from "@/lib/ws/handlers/sessio
 import { registerSessionTodosHandlers } from "@/lib/ws/handlers/session-todos";
 import { registerPromptUsageHandlers } from "@/lib/ws/handlers/prompt-usage";
 import { registerBackgroundWorkHandlers } from "@/lib/ws/handlers/background-work";
+import { registerSubagentsHandlers } from "@/lib/ws/handlers/subagents";
 import { registerAgentSubscriptionHandlers } from "@/lib/ws/handlers/agent-subscriptions";
 import { registerWorkflowsHandlers } from "@/lib/ws/handlers/workflows";
 
@@ -87,6 +89,7 @@ export function registerWsHandlers(store: StoreApi<AppState>) {
     ...registerSessionPollModeHandlers(store),
     ...registerAgentCapabilitiesHandlers(store),
     ...registerSessionModelsHandlers(store),
+    ...registerSessionRouteHandlers(store),
     ...registerSessionMCPStatusHandlers(store),
     ...registerCopilotManagedPluginsWarningHandlers(store),
     ...registerSessionNoticeHandlers(store),
@@ -98,6 +101,7 @@ export function registerWsHandlers(store: StoreApi<AppState>) {
     ...registerSessionTodosHandlers(store),
     ...registerPromptUsageHandlers(store),
     ...registerBackgroundWorkHandlers(store),
+    ...registerSubagentsHandlers(store),
     ...registerAgentSubscriptionHandlers(store),
     ...registerUsersHandlers(store),
     ...registerPromptsHandlers(store),

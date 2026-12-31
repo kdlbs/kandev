@@ -196,6 +196,8 @@ new/load/resume establishes its authoritative native ID. Reset, close, or a
 replacement generation removes its claims. A callback cannot select another
 session merely by supplying its ID.
 
+[Plugin reload](opencode-plugin-reload.md) defines instance replacement within a lease.
+
 ## Versioned protocol
 
 Protocol version 1 has four operations:

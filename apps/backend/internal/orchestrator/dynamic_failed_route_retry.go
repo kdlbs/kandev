@@ -164,12 +164,18 @@ func (s *Service) restoreFailedRouteAutoRetries(ctx context.Context) {
 		s.logger.Warn("failed to restore automatic failed-route retries", zap.Error(err))
 		return
 	}
-	for _, state := range states {
-		if pending, scheduled := dynamicruntime.FailedRouteRetryPending(state); scheduled {
-			s.armFailedRouteAutoRetry(state.SessionID, pending)
-			continue
-		}
+	conductor := s.dynamicConductorRuntime()
+	if conductor == nil {
+		return
+	}
+	plan := conductor.PlanStartupRecovery(ctx, nil, states)
+	for _, restore := range plan.FailedRetryRestores {
+		s.armFailedRouteAutoRetry(restore.SessionID, restore.Pending)
+		s.recordDynamicRestartReconciliation(restore.SessionID, "failed_route_retry_restored", restore.Pending.Generation)
+	}
+	for _, state := range plan.FailedRetryExpired {
 		s.publishFailedRouteRetryTurnFailure(ctx, state.SessionID)
+		s.recordDynamicRestartReconciliation(state.SessionID, "failed_route_retry_expired", state.Generation)
 	}
 }
 

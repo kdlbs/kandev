@@ -7,18 +7,15 @@ import (
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
-func TestUnresolvedDeliveryResponseBlocksOnlyIndependentPrompts(t *testing.T) {
+func TestUnresolvedDeliveryResponseBlocksNewPrompts(t *testing.T) {
 	msg := &ws.Message{ID: "request-1", Action: "agent.prompt"}
 	capability := journal.StorageCapability{Durable: true, Unresolved: true}
 
-	if response := unresolvedDeliveryResponse(msg, capability, false); response == nil {
-		t.Fatal("ordinary prompt must be blocked while durable delivery is unresolved")
+	if response := unresolvedDeliveryResponse(msg, capability); response == nil {
+		t.Fatal("new prompt must be blocked while durable delivery is unresolved")
 	}
-
-	// Steering is admitted as part of the already-running generation. The
-	// transport must not turn its predecessor's in-flight submission into a
-	// false recovery barrier.
-	if response := unresolvedDeliveryResponse(msg, capability, true); response != nil {
-		t.Fatalf("steer must bypass the unresolved-delivery barrier, got %v", response)
+	capability.Unresolved = false
+	if response := unresolvedDeliveryResponse(msg, capability); response != nil {
+		t.Fatalf("resolved capability must allow prompts, got %v", response)
 	}
 }

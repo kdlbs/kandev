@@ -127,6 +127,47 @@ test("the first interrupt binding preserves a persisted pause", async () => {
   guard.dispose();
 });
 
+test("control observation keys differ between instances and repeat on the same instance", async () => {
+  const createInstance = async () => {
+    const hooks = new Map();
+    const hook = async (name, fn) => {
+      hooks.set(name, fn);
+      return { dispose: async () => hooks.delete(name) };
+    };
+    const runtime = {
+      storage: { get: async () => undefined, set: async () => {}, remove: async () => {} },
+      session: { hook, interrupt: async () => ({ interrupted: true }) },
+      tool: { hook },
+    };
+    const guard = productionBehaviors("2.6.7", { runtime }).find(
+      (behavior) => behavior.id === "automatic-control",
+    );
+    assert.ok(guard);
+    assert.equal(await guard.prepare(() => {}), true);
+    const emitted = [];
+    await guard.start({
+      signal: new AbortController().signal,
+      emit: (payload) => emitted.push(payload),
+      log() {},
+    });
+    await guard.configure({
+      version: 1,
+      data: { nativeSessionId: "root", nativeGeneration: 1, revision: 1, mode: "paused" },
+    });
+    assert.equal(emitted.length, 1);
+    return { guard, payload: emitted[0] };
+  };
+  const first = await createInstance();
+  const second = await createInstance();
+  const firstKey = first.guard.observationKey(first.payload, "root", 1);
+  const repeatKey = first.guard.observationKey(first.payload, "root", 1);
+  const secondKey = second.guard.observationKey(second.payload, "root", 1);
+  assert.notEqual(firstKey, secondKey);
+  assert.equal(firstKey, repeatKey);
+  first.guard.dispose();
+  second.guard.dispose();
+});
+
 test("control needs every primitive and leaves no hook behind", async () => {
   const hooks = new Set();
   const hook = async (name) => {

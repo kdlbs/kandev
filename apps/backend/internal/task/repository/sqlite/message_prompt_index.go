@@ -187,10 +187,10 @@ func (r *Repository) readSessionMaxUserKey(
 	driver, nm, sessionID string,
 ) (string, bool, error) {
 	query := fmt.Sprintf(
-		"SELECT max(%s) FROM task_session_messages WHERE task_session_id = ? AND author_type = ?",
-		nm,
+		"SELECT max(%s) FROM task_session_messages WHERE task_session_id = ? AND %s",
+		nm, userAuthorFilterSQL,
 	)
-	args := []interface{}{sessionID, string(models.MessageAuthorUser)}
+	args := []interface{}{sessionID}
 	if dialect.IsPostgres(driver) {
 		var maxKey sql.NullTime
 		if err := execer.QueryRowContext(ctx, execer.Rebind(query), args...).Scan(&maxKey); err != nil {

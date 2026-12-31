@@ -39,6 +39,8 @@ const SHRINK_FAILED = "shrink_failed";
 const RETRY_SHRINK = "cleanup-run-retry-shrink";
 const RETRY_ANALYSIS = "cleanup-run-retry-analysis";
 const RUN_PANEL = "database-cleanup-run";
+const SCHEDULE_STATE = "database-cleanup-schedule-state";
+const TOOL_PAYLOAD_RULE = "cleanup-schedule-rule-legacy-tool-payload-retention";
 
 function failedShrinkRun(overrides: Partial<CleanupRunView> = {}): CleanupRunView {
   return terminalRun({
@@ -79,6 +81,8 @@ const ID = {
   scheduleBackup: "cleanup-schedule-backup",
   scheduleError: "cleanup-schedule-error",
   schedulePreserved: "cleanup-schedule-preserved",
+  scheduleReview: "cleanup-schedule-review-preserved",
+  schedulePaused: "cleanup-schedule-paused",
 };
 
 function expectDisabled(testId: string, expected = true) {
@@ -438,12 +442,16 @@ describe("recover each stage: schedule", () => {
       rules: legacyRules(),
     };
     const { controller } = renderInteractive({ status: cleanupStatus({ schedule }) });
-    expect(screen.getByTestId("database-cleanup-schedule-state").textContent).toBe(
-      "Automatic cleanup: off",
-    );
+    expect(screen.getByTestId(SCHEDULE_STATE).textContent).toBe("On");
     expect(screen.getByTestId(ID.schedulePreserved).textContent).toContain("History compaction");
     expect(screen.getByTestId(ID.schedulePreserved).textContent).toContain("History retention");
-    expect(screen.getByTestId("cleanup-schedule-rule-legacy-tool-payload-retention")).toBeTruthy();
+    expect(screen.getByTestId(TOOL_PAYLOAD_RULE)).toBeTruthy();
+    expect(screen.getByTestId(TOOL_PAYLOAD_RULE).textContent).toContain(
+      "Tool results and terminal output (2 weeks)",
+    );
+    expect(
+      screen.getByTestId("cleanup-schedule-rule-legacy-archived-data-retention").textContent,
+    ).toContain("Next check:");
 
     // One-time draft edits leave the schedule untouched.
     fireEvent.click(screen.getByTestId(ID.options));
@@ -525,6 +533,67 @@ describe("recover each stage: schedule", () => {
     await waitFor(() =>
       expect(controller.saveSchedule).toHaveBeenLastCalledWith({ revision: 3, enabled: false }),
     );
+  });
+});
+
+describe("recover each stage: preserved schedule rows", () => {
+  it("shows paused rules in one line and returns focus to Review", async () => {
+    const pausedRules = [
+      { ...legacyRules()[0], id: "legacy-paused-a", enabled: false },
+      { ...legacyRules()[1], id: "legacy-paused-b", enabled: false, categories: [] },
+    ];
+    const { controller, rerenderView } = renderInteractive({
+      status: cleanupStatus({
+        schedule: { revision: 3, enabled: false, preparation_state: "none", rules: pausedRules },
+      }),
+    });
+    expect(screen.getByTestId(SCHEDULE_STATE).textContent).toBe("Off");
+    expect(screen.getByTestId(ID.schedulePreserved).textContent).toContain(
+      "2 old schedules are paused.",
+    );
+    expect(screen.queryByTestId("cleanup-schedule-rule-legacy-paused-a")).toBeNull();
+    expect(screen.queryByTestId("cleanup-schedule-rule-legacy-paused-b")).toBeNull();
+
+    const review = screen.getByTestId(ID.scheduleReview);
+    expect(review.textContent).toBe("Review");
+    fireEvent.click(review);
+    const editor = await screen.findByTestId(ID.scheduleDialog);
+    expect(within(editor).getByTestId("cleanup-schedule-replace-warning")).toBeTruthy();
+    fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByTestId(ID.scheduleDialog)).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(review));
+
+    const active = {
+      ...legacyRules()[0],
+      categories: [
+        {
+          id: "tool_payloads" as const,
+          enabled: true,
+          age: { value: 3, unit: "months" as const },
+        },
+        {
+          id: "historical_diffs" as const,
+          enabled: true,
+          age: { value: 3, unit: "months" as const },
+        },
+      ],
+    };
+    controller.status = cleanupStatus({
+      schedule: {
+        revision: 3,
+        enabled: false,
+        preparation_state: "none",
+        rules: [active, pausedRules[1]],
+      },
+    });
+    rerenderView();
+    const activeRow = screen.getByTestId(TOOL_PAYLOAD_RULE);
+    expect(activeRow.textContent).toContain("History compaction");
+    expect(activeRow.textContent).toContain("Tool results and terminal output (3 months)");
+    expect(activeRow.textContent).toContain("Historical diffs (3 months)");
+    expect(activeRow.textContent).toContain("Next check:");
+    expect(screen.getByTestId(ID.schedulePaused).textContent).toBe("1 old schedule is paused.");
+    expect(screen.queryByTestId("cleanup-schedule-rule-legacy-paused-b")).toBeNull();
   });
 });
 

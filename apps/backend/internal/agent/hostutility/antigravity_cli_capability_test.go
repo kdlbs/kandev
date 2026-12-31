@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -27,6 +28,11 @@ func TestAntigravityUtilityRequiresCLIHelperCapability(t *testing.T) {
 	cliPath := filepath.Join(binDir, "agy")
 	if err := os.WriteFile(cliPath, []byte(hostUtilityAntigravityCLIScript("1.5.15")), 0o755); err != nil {
 		t.Fatal(err)
+	}
+	// macOS delays the first launch of a new executable. Pay that cost here so
+	// it does not consume the production version-check deadline.
+	if output, err := exec.Command(cliPath, "--version").CombinedOutput(); err != nil {
+		t.Fatalf("warm up CLI fixture: %v: %s", err, output)
 	}
 	t.Setenv("PATH", binDir)
 

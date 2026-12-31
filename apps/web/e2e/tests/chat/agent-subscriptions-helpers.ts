@@ -28,13 +28,20 @@ type SubscriptionSnapshot = {
   history: SubscriptionRow[];
 };
 
-type PersistedWake = { content: string; occurrenceId: string };
+type PersistedWake = {
+  rawContent: string;
+  visibleContent: string;
+  occurrenceId: string;
+  occurrenceReference: string;
+};
 
 type JourneySetup = {
   coordinator: Participant;
   worker: Participant;
+  workerSessionName: string;
+  workerTaskTitle: string;
   subscriptionId: string;
-  targetLabel: string;
+  targetTitle: string;
 };
 
 async function createAgentTask(
@@ -59,12 +66,15 @@ async function createAgentTask(
 }
 
 async function createJourneySetup(apiClient: ApiClient, seedData: SeedData): Promise<JourneySetup> {
+  const workerSessionName = "Background worker";
+  const workerTaskTitle = "Agent subscription worker";
   const worker = await createAgentTask(
     apiClient,
     seedData,
-    "Agent subscription worker",
+    workerTaskTitle,
     'e2e:message("Worker ready.")',
   );
+  await apiClient.renameSession(worker.sessionId, workerSessionName);
   await waitForAgentMessage(apiClient, worker.sessionId, "Worker ready.");
   await waitForSessionDone(
     apiClient,
@@ -99,7 +109,14 @@ async function createJourneySetup(apiClient: ApiClient, seedData: SeedData): Pro
   expect(subscription.mode).toBe("observe");
   const targetLabel = subscription.target_label ?? "";
   expect(targetLabel).not.toBe("");
-  return { coordinator, worker, subscriptionId: subscription.id, targetLabel };
+  return {
+    coordinator,
+    worker,
+    workerSessionName,
+    workerTaskTitle,
+    subscriptionId: subscription.id,
+    targetTitle: `${workerTaskTitle} · ${workerSessionName}`,
+  };
 }
 
 async function readTaskSubscriptions(
@@ -141,50 +158,53 @@ async function waitForPersistedWake(
   const header = `[kandev subscription=${subscriptionId} event=settled occurrence=`;
   let wakeCount = 0;
   let occurrenceId = "";
-  let content = "";
+  let occurrenceReference = "";
+  let rawContent = "";
+  let visibleContent = "";
   await expect
     .poll(
       async () => {
         const { messages } = await apiClient.listSessionMessages(coordinatorSessionId);
         const wakes = messages.filter(
           (message) =>
-            message.metadata?.origin === "agent_subscription" && message.content.includes(header),
+            message.metadata?.origin === "agent_subscription" &&
+            (message.raw_content ?? message.content).includes(header),
         );
         wakeCount = wakes.length;
-        content = wakes[0]?.content ?? "";
-        occurrenceId = content.match(/occurrence=([^\]]+)\]/)?.[1] ?? "";
+        const wake = wakes[0];
+        rawContent = wake?.raw_content ?? wake?.content ?? "";
+        visibleContent = wake?.content ?? "";
+        const metadataOccurrenceId = wake?.metadata?.occurrence_id;
+        occurrenceId = typeof metadataOccurrenceId === "string" ? metadataOccurrenceId : "";
+        occurrenceReference = rawContent.match(/occurrence=([^\]]+)\]/)?.[1] ?? "";
         return wakeCount;
       },
       { timeout: 45_000, message: "Waiting for the persisted settled wake" },
     )
     .toBe(1);
   expect(occurrenceId).not.toBe("");
-  return { content, occurrenceId };
+  expect(occurrenceReference).not.toBe("");
+  return { rawContent, visibleContent, occurrenceId, occurrenceReference };
 }
 
-async function assertCoordinatorBell(
+async function assertCoordinatorChip(
   page: Page,
   sessionId: string,
   mobile: boolean,
   expectedCount = 1,
 ) {
-  const testId = mobile
-    ? `mobile-session-subscription-count-${sessionId}`
-    : `session-tab-subscription-count-${sessionId}`;
-  const count = page.getByTestId(testId);
+  await expect(page.getByTestId(`session-tab-subscription-count-${sessionId}`)).toHaveCount(0);
+  const chip = page.getByTestId("subscription-watch-chip");
+  if (expectedCount === 0) await expect(chip).toHaveCount(0);
+  else await expect(chip).toContainText(String(expectedCount));
   if (mobile) {
     await page.getByTestId("mobile-task-picker-trigger").tap();
     const drawer = page.getByTestId("mobile-task-context-drawer");
-    const row = drawer.getByTestId(`mobile-session-row-${sessionId}`);
-    await expect(row).toBeVisible();
-    if (expectedCount === 0) await expect(count).toHaveCount(0);
-    else await expect(count).toContainText(String(expectedCount));
-    await row.tap();
+    await expect(drawer.getByTestId(`mobile-session-subscription-count-${sessionId}`)).toHaveCount(
+      0,
+    );
+    await drawer.getByTestId(`mobile-session-row-${sessionId}`).tap();
     await expect(drawer).toBeHidden();
-  } else if (expectedCount === 0) {
-    await expect(count).toHaveCount(0);
-  } else {
-    await expect(count).toContainText(String(expectedCount));
   }
 }
 
@@ -297,9 +317,7 @@ async function removeSubscription(
   if (mobile) await historyTab.tap();
   else await historyTab.click();
   const historyRow = panel.getByTestId(`subscription-row-${setup.subscriptionId}`);
-  await expect(
-    historyRow.getByTestId(`subscription-end-reason-${setup.subscriptionId}`),
-  ).toContainText("Removed by user");
+  await expect(historyRow).toContainText("Removed by user");
 
   const snapshot = await readTaskSubscriptions(apiClient, setup.coordinator.taskId);
   expect(snapshot.history).toContainEqual(
@@ -322,14 +340,24 @@ export async function runAgentSubscriptionJourney(
   await page.goto(`/t/${setup.coordinator.taskId}`);
   let session = new SessionPage(page);
   await session.waitForLoad();
-  await assertCoordinatorBell(page, setup.coordinator.sessionId, mobile);
+  await assertCoordinatorChip(page, setup.coordinator.sessionId, mobile);
 
-  let panel = await openSubscriptions(page, mobile);
+  await page.getByTestId("subscription-watch-chip").click();
+  const summary = page.getByTestId(
+    mobile ? "subscription-watch-drawer" : "subscription-watch-popover",
+  );
+  await expect(summary.getByTestId(`subscription-row-${setup.subscriptionId}`)).toBeVisible();
+  await page.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath(`${mobile ? "phone" : "desktop"}-live-summary.png`),
+  });
+  await summary.getByTestId("subscription-watch-view-all").click();
+  let panel = page.getByTestId(mobile ? "subscriptions-mobile-panel" : "subscriptions-panel");
   const activeRow = panel.getByTestId(`subscription-row-${setup.subscriptionId}`);
   await expect(activeRow).toBeVisible();
-  await expect(activeRow).toContainText(setup.targetLabel);
+  await expect(activeRow).toContainText(setup.targetTitle);
   await expect(activeRow).toContainText("Observing");
-  await expect(activeRow.getByTestId("subscription-events")).toContainText(/settled/i);
+  await expect(activeRow.getByTestId("subscription-conditions")).toContainText(/finishes/i);
   await page.screenshot({
     path: testInfo.outputPath(`${mobile ? "phone" : "desktop"}-watching.png`),
   });
@@ -341,15 +369,22 @@ export async function runAgentSubscriptionJourney(
     setup.coordinator.sessionId,
     setup.subscriptionId,
   );
-  expect(wake.content).toContain("Read current target state; notifications may coalesce.");
-  expect(wake.content).toContain(setup.targetLabel);
-  expect(wake.content).toContain("event=settled");
-  expect(wake.content).toContain(`subscription=${setup.subscriptionId}`);
-  expect(wake.content).toContain("settled.");
-  expect(wake.content).toContain(`occurrence=${wake.occurrenceId}`);
-  expect(wake.content).toContain(
+  expect(wake.rawContent).toContain("Read current target state; notifications may coalesce.");
+  expect(wake.rawContent).toContain(`Target: session:${setup.worker.sessionId}`);
+  expect(wake.rawContent).toContain("event=settled");
+  expect(wake.rawContent).toContain(`subscription=${setup.subscriptionId}`);
+  expect(wake.rawContent).toContain(`occurrence=${wake.occurrenceReference}]`);
+  expect(wake.occurrenceId).toContain(`${setup.subscriptionId}:settled:`);
+  expect(wake.rawContent).toContain(
     `Stop: unsubscribe_kandev subscription_id=${setup.subscriptionId}`,
   );
+  expect(wake.rawContent.length).toBeLessThanOrEqual(600);
+  expect(wake.visibleContent).toContain(
+    `**${setup.workerSessionName}** in "${setup.workerTaskTitle}" finished its turn.`,
+  );
+  expect(wake.visibleContent).not.toContain(setup.subscriptionId);
+  expect(wake.visibleContent).not.toContain("kandev subscription=");
+  const renderedWakeText = `${setup.workerSessionName} in "${setup.workerTaskTitle}" finished its turn.`;
   const snapshotAfterWake = await readTaskSubscriptions(apiClient, setup.coordinator.taskId);
   expect(snapshotAfterWake.watching).toContainEqual(
     expect.objectContaining({
@@ -360,32 +395,67 @@ export async function runAgentSubscriptionJourney(
   await page.goto(`/t/${setup.coordinator.taskId}`);
   session = new SessionPage(page);
   await showTaskChat(page, session, mobile);
-  await expect(session.activeChat()).toContainText(wake.content);
+  await expect(session.activeChat()).toContainText(renderedWakeText);
+  await expect(session.activeChat()).not.toContainText(`subscription=${setup.subscriptionId}`);
   await page.reload();
   session = new SessionPage(page);
   await showTaskChat(page, session, mobile);
-  await expect(session.activeChat()).toContainText(wake.content);
+  await expect(session.activeChat()).toContainText(renderedWakeText);
+  await expect(session.activeChat()).not.toContainText(`subscription=${setup.subscriptionId}`);
+  const wakeMessage = session.activeChat().getByTestId("user-message-bubble").last().locator("..");
+  await page.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath(`${mobile ? "phone" : "desktop"}-wake-message.png`),
+  });
+  await inspectWakeMessage(wakeMessage, renderedWakeText, setup.subscriptionId, mobile);
   const { messages } = await apiClient.listSessionMessages(setup.coordinator.sessionId);
   const persistedWakes = messages.filter(
     (message) =>
       message.metadata?.origin === "agent_subscription" &&
-      message.content.includes(
+      (message.raw_content ?? message.content).includes(
         `[kandev subscription=${setup.subscriptionId} event=settled occurrence=`,
       ),
   );
   expect(persistedWakes).toHaveLength(1);
-  expect(persistedWakes[0]?.content).toBe(wake.content);
-  await assertCoordinatorBell(page, setup.coordinator.sessionId, mobile);
+  expect(persistedWakes[0]?.raw_content ?? persistedWakes[0]?.content).toBe(wake.rawContent);
+  expect(persistedWakes[0]?.content).toBe(wake.visibleContent);
+  expect(persistedWakes[0]?.metadata?.occurrence_id).toBe(wake.occurrenceId);
+  await assertCoordinatorChip(page, setup.coordinator.sessionId, mobile);
   panel = await openSubscriptions(page, mobile);
   const persistedRow = panel.getByTestId(`subscription-row-${setup.subscriptionId}`);
   await expect(persistedRow).toBeVisible();
-  await expect(
-    persistedRow.getByTestId(`subscription-last-wake-${setup.subscriptionId}`),
-  ).toContainText(/settled/i);
+  await expect(persistedRow).toContainText(/Finished .*(ago|now)/);
   await removeSubscription(page, apiClient, setup, mobile);
   await page.screenshot({
     path: testInfo.outputPath(`${mobile ? "phone" : "desktop"}-history.png`),
   });
   if (mobile) await showTaskChat(page, session, true);
-  await assertCoordinatorBell(page, setup.coordinator.sessionId, mobile, 0);
+  await assertCoordinatorChip(page, setup.coordinator.sessionId, mobile, 0);
+}
+
+async function inspectWakeMessage(
+  wakeMessage: ReturnType<SessionPage["activeChat"]>,
+  renderedWakeText: string,
+  subscriptionId: string,
+  mobile: boolean,
+) {
+  await expect(wakeMessage).toContainText(renderedWakeText);
+  await expect(wakeMessage.getByTestId("workflow-message-badge")).toHaveText("Subscription");
+  const wakeBubble = wakeMessage.getByTestId("user-message-bubble");
+  if (mobile) await wakeBubble.tap();
+  else await wakeBubble.hover();
+  const rawToggle = wakeMessage.getByRole("button", { name: "Show raw text" }).last();
+  await expect(rawToggle).toBeVisible();
+  if (mobile) await rawToggle.tap();
+  else await rawToggle.click();
+  await expect(wakeMessage).toContainText(`subscription=${subscriptionId}`);
+  await expect(wakeMessage).toContainText(
+    `Stop: unsubscribe_kandev subscription_id=${subscriptionId}`,
+  );
+  const formattedToggle = wakeMessage
+    .getByRole("button", { name: "Show formatted message" })
+    .last();
+  if (mobile) await formattedToggle.tap();
+  else await formattedToggle.click();
+  await expect(wakeMessage).toContainText(renderedWakeText);
 }

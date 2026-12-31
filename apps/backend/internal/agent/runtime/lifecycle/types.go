@@ -62,9 +62,19 @@ type AgentExecution struct {
 	InterruptedSubmissionID      string
 	InterruptedStreamID          string
 	InterruptedHarnessGeneration uint64
+	RestartSynthesizedRestore    bool
 	successorGenerationOwner     atomic.Pointer[successorGenerationOwner]
 	streamProgress               atomic.Pointer[streamProjectionProgress]
 	streamProjection             atomic.Pointer[streamProjectionTracker]
+	streamRecoveryMu             sync.Mutex
+	streamRecovery               streamRecoveryFailureState
+	streamReattachMu             sync.Mutex
+	streamReattachActive         bool
+	streamReattachPending        *streamReattachRequest
+	// A re-attached socket is connected before its replay has been processed.
+	// Catch-up confirms the replay and records the request count it covered.
+	streamReattachRequests  atomic.Uint64
+	streamReplayConfirmedAt atomic.Uint64
 
 	ID string
 	// CausingRunID is the trusted Office run that initiated this task-owned
@@ -164,8 +174,11 @@ type AgentExecution struct {
 	// acpSessionID is the provider conversation this live execution owns. Launch,
 	// restart, and recovery publish it while concurrent callers look up the
 	// value, so every access goes through the accessors below.
-	acpSessionID              string
-	acpSessionIDMu            sync.RWMutex
+	acpSessionID   string
+	acpSessionIDMu sync.RWMutex
+	// acpSessionUnprompted is true only for a conversation this execution
+	// created and has not sent any prompt to. Guarded by acpSessionIDMu.
+	acpSessionUnprompted      bool
 	DeliveryStreamID          string // Generation-scoped durable agentctl stream
 	DeliveryIncarnationID     string // Kandev session incarnation owning the stream
 	DeliveryHarnessGeneration uint64 // Native harness generation owning the stream
@@ -258,7 +271,7 @@ type AgentExecution struct {
 	// dispatchedPromptGeneration is the generation of the prompt that has been
 	// accepted by agentctl and is still in flight. It is set only after the
 	// ordinary prompt's triggerPrompt succeeds and reset by beginExecutionPrompt.
-	// A mid-turn steer reuses this exact generation, so the getter must not hand
+	// In-flight readers consume this exact generation, so the getter must not hand
 	// out a generation that was merely admitted (not yet dispatched — its buffers
 	// are still being reset) or already completed.
 	dispatchedPromptGeneration uint64
@@ -581,7 +594,7 @@ type AgentExecution struct {
 
 	// Last time a turn-content event was received (for stall detection).
 	// Advanced only by recordActivity for turnContentEventTypes, plus
-	// armPromptActivity, markAgentActivity, and recordSteerActivity. A
+	// armPromptActivity and markAgentActivity. A
 	// metadata-only event (usage_update, context_window,
 	// available_commands_update, session_info_update, ...) does not move it,
 	// so a never-started prompt cannot be kept alive by traffic that carries
@@ -750,7 +763,38 @@ func (e *AgentExecution) setACPSessionID(id string) {
 	}
 	e.acpSessionIDMu.Lock()
 	e.acpSessionID = id
+	e.acpSessionUnprompted = false
 	e.acpSessionIDMu.Unlock()
+}
+
+// setCreatedACPSessionID publishes a conversation this execution just created.
+// A provider may not be able to load it until it has received a prompt.
+func (e *AgentExecution) setCreatedACPSessionID(id string) {
+	if e == nil {
+		return
+	}
+	e.acpSessionIDMu.Lock()
+	e.acpSessionID = id
+	e.acpSessionUnprompted = true
+	e.acpSessionIDMu.Unlock()
+}
+
+func (e *AgentExecution) markACPSessionPrompted() {
+	if e == nil {
+		return
+	}
+	e.acpSessionIDMu.Lock()
+	e.acpSessionUnprompted = false
+	e.acpSessionIDMu.Unlock()
+}
+
+func (e *AgentExecution) isACPSessionUnprompted() bool {
+	if e == nil {
+		return false
+	}
+	e.acpSessionIDMu.RLock()
+	defer e.acpSessionIDMu.RUnlock()
+	return e.acpSessionUnprompted
 }
 
 // setACPSessionIDIfEmpty fills the ID only while the execution is still
@@ -2098,20 +2142,6 @@ type WorkspaceRepositorySpec struct {
 	WorkspaceRelativePath    string
 }
 
-// RouteOverride carries a fully resolved provider profile for one
-// routing-driven launch. Empty fields mean "use the base profile value"
-// — so when the dispatcher does NOT supply an override, launch behavior
-// is byte-identical to today.
-type RouteOverride struct {
-	ExecutionProfileID string
-	ProviderID         string
-	Model              string
-	Tier               string
-	Mode               string
-	Flags              []string
-	Env                map[string]string
-}
-
 // LaunchRequest contains parameters for launching an agent
 type LaunchRequest struct {
 	// ResumePassthrough preserves provider resume intent after runtime cleanup.
@@ -2120,6 +2150,9 @@ type LaunchRequest struct {
 	InterruptedSubmissionID      string
 	InterruptedStreamID          string
 	InterruptedHarnessGeneration uint64
+	// RestartSynthesizedRestore advances the current native generation for a
+	// silent restart whose fence never bound a delivery submission or stream.
+	RestartSynthesizedRestore bool
 	// CandidateExecutionID is a fresh per-process identity persisted by the
 	// orchestrator before this request can load a native conversation.
 	CandidateExecutionID string `json:"-"`
@@ -2244,8 +2277,7 @@ type LaunchRequest struct {
 	DeliveryHarnessGeneration   uint64
 	InitialDeliverySubmissionID string
 	Metadata                    map[string]interface{}
-	ModelOverride               string         // If set, use this model instead of the profile's model
-	RouteOverride               *RouteOverride // If set, overrides agent_id/model/mode/etc per provider routing
+	ModelOverride               string // If set, use this model instead of the profile's model
 
 	// Ephemeral tasks (quick chat) get fallback workspace directories when no repo is configured.
 	// Non-ephemeral tasks without a workspace path will not receive a fallback directory.

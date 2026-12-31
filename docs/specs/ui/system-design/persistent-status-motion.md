@@ -175,6 +175,11 @@ the Boolean rotation state. Rotating configurations use the shared wrapper.
 
 ## Desktop and mobile composition
 
+The phone task header and session row replace the static generating dot with
+the existing compositor rotation primitive (AC-UI-PERSISTENT-STATUS-MOTION-001.6).
+The override belongs to these two phone components. `SESSION_STATE_ICONS` keeps
+its `RUNNING` entry, so desktop surfaces do not change.
+
 Desktop and mobile task switchers share task-row rendering. The wrapper keeps
 the current inline size and does not add a new touch target, scroll owner, or
 layout branch. Focusable tooltip wrappers and accessible labels stay outside

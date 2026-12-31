@@ -193,6 +193,14 @@ func TestRemoveContainerTreatsConcurrentRemovalAsSuccess(t *testing.T) {
 	require.NoError(t, client.RemoveContainer(context.Background(), "abc", true))
 }
 
+// @covers AC-EXECUTORS-LOCAL-DOCKER-005.1
+func TestBuildHostConfig_RunsAnInit(t *testing.T) {
+	hc := buildHostConfig(ContainerConfig{}, nil, nil)
+	if hc.Init == nil || !*hc.Init {
+		t.Fatalf("Init = %v, want true so orphaned processes are reaped", hc.Init)
+	}
+}
+
 func TestBuildHostConfig_SecurityOptNilWhenEmpty(t *testing.T) {
 	cfg := ContainerConfig{
 		Memory:      256,

@@ -5,7 +5,18 @@ status: in_progress
 wave: 4
 depends_on: ["03-dynamic-profile-management"]
 plan: "plan.md"
-spec: "../../specs/agents/requirements/dynamic-agent-routing.md"
+requirements:
+  - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
+acceptance_criteria:
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.6
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.10
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.19
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.20
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.21
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.30
+system_design:
+  - ../../specs/agents/system-design/dynamic-agent-routing-01.md
+  - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
 
 # Task 04: Core route engine

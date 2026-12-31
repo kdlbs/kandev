@@ -1544,27 +1544,27 @@ func (s *Service) findTaskPRForStatus(ctx context.Context, taskID string, pr *PR
 }
 
 type taskPRSyncState struct {
-	checksTotal, checksPassing                           int
-	unresolved, reviewCount, pendingReviewCount          int
-	reviewState                                          string
-	requiredReviews                                      *int
-	baseBranch, mergeableState, state                    string
-	hasMergeConflicts                                    *bool
-	mergeQueueState                                      string
-	mergeQueuePosition, mergeQueueEstimate               *int
-	mergeQueueEntryID, mergeQueueEntryHeadSHA            string
-	mergeQueueLastRemovalID, mergeQueueLastRemovalReason string
-	mergeQueueLastRemovalBeforeSHA                       string
-	mergeQueueLastRemovedAt                              *time.Time
-	headSHA                                              string
-	mergedAt, closedAt                                   *time.Time
-	isDraft                                              *bool
-	changedFiles                                         *int
-	mergedByLogin, closedByLogin                         *string
-	autoMergeObservedAt                                  *time.Time
-	inboxEvidence                                        *InboxEvidence
-	workflowAttention                                    *WorkflowAttention
-	checkSummary                                         *CheckSummary
+	checksTotal, checksPassing                                int
+	unresolved, reviewCount, pendingReviewCount, commentCount int
+	reviewState                                               string
+	requiredReviews                                           *int
+	baseBranch, mergeableState, state                         string
+	hasMergeConflicts                                         *bool
+	mergeQueueState                                           string
+	mergeQueuePosition, mergeQueueEstimate                    *int
+	mergeQueueEntryID, mergeQueueEntryHeadSHA                 string
+	mergeQueueLastRemovalID, mergeQueueLastRemovalReason      string
+	mergeQueueLastRemovalBeforeSHA                            string
+	mergeQueueLastRemovedAt                                   *time.Time
+	headSHA                                                   string
+	mergedAt, closedAt                                        *time.Time
+	isDraft                                                   *bool
+	changedFiles                                              *int
+	mergedByLogin, closedByLogin                              *string
+	autoMergeObservedAt                                       *time.Time
+	inboxEvidence                                             *InboxEvidence
+	workflowAttention                                         *WorkflowAttention
+	checkSummary                                              *CheckSummary
 }
 
 type taskPRMergeQueueState struct {
@@ -1732,6 +1732,10 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 	// Review history and request totals keep separate presence and freshness.
 	reviewObservationStale := taskPRReviewObservationIsStale(ctx, tp, status)
 	reviewHistoryStale := taskPRReviewHistoryObservationIsStale(ctx, tp, status)
+	nextCommentCount := tp.CommentCount
+	if status.CommentCountPopulated && !reviewHistoryStale {
+		nextCommentCount = status.CommentCount
+	}
 	headChanged := status.PR.HeadSHA != "" && status.PR.HeadSHA != tp.HeadSHA
 	nextReviewCount, nextPendingReviewCount := tp.ReviewCount, tp.PendingReviewCount
 	previousReviewState := tp.ReviewState
@@ -1785,6 +1789,7 @@ func (s *Service) prepareTaskPRSyncStateWithRequiredReviews(
 	return taskPRSyncState{
 		checksTotal: nextChecksTotal, checksPassing: nextChecksPassing,
 		unresolved: nextUnresolved, reviewCount: nextReviewCount, pendingReviewCount: nextPendingReviewCount,
+		commentCount:    nextCommentCount,
 		reviewState:     nextReviewState,
 		requiredReviews: nextRequiredReviews, baseBranch: nextBaseBranch, mergeableState: nextMergeableState,
 		hasMergeConflicts: observedTaskPRMergeConflict(tp.HasMergeConflicts, status.PR, status.MergeableState),
@@ -2003,6 +2008,7 @@ func taskPRChangedFields(tp *TaskPR, status *PRStatus, next taskPRSyncState) []s
 	changed = appendChangedField(changed, "merge_queue_last_removal_reason", tp.MergeQueueLastRemovalReason != next.mergeQueueLastRemovalReason)
 	changed = appendChangedField(changed, "merge_queue_last_removal_before_sha", tp.MergeQueueLastRemovalBeforeSHA != next.mergeQueueLastRemovalBeforeSHA)
 	changed = appendChangedField(changed, "review_count", tp.ReviewCount != next.reviewCount)
+	changed = appendChangedField(changed, "comment_count", tp.CommentCount != next.commentCount)
 	changed = appendChangedField(
 		changed,
 		"pending_review_count",
@@ -2153,6 +2159,7 @@ func (s *Service) prepareTaskPRSyncFromRowWithRequiredReviews(
 	tp.MergeQueueLastRemovalReason = next.mergeQueueLastRemovalReason
 	tp.MergeQueueLastRemovalBeforeSHA = next.mergeQueueLastRemovalBeforeSHA
 	tp.ReviewCount = next.reviewCount
+	tp.CommentCount = next.commentCount
 	tp.PendingReviewCount = next.pendingReviewCount
 	tp.RequiredReviews = next.requiredReviews
 	tp.ChecksTotal = next.checksTotal
@@ -2169,7 +2176,6 @@ func (s *Service) prepareTaskPRSyncFromRowWithRequiredReviews(
 	tp.WorkflowAttentionJSON = marshalWorkflowAttention(next.workflowAttention)
 	tp.CheckSummary = next.checkSummary
 	tp.CheckSummaryJSON = marshalCheckSummary(next.checkSummary)
-	// CommentCount is no longer updated from polling -- only refreshed on-demand
 	tp.LastSyncedAt = nextLastSyncedAt
 	if len(changedFields) > 0 && s.logger != nil {
 		s.logger.Debug("task PR semantic state changed",

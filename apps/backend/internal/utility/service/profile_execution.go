@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -23,11 +24,28 @@ type profileRouteResumer interface {
 // The callback owns actual child execution, admission and settlement.
 func ExecuteProfilePrompt(ctx context.Context, resolver ExecutionFailureResolver, route *PromptRequest,
 	execute func(context.Context, string) (*agentctlutil.PromptResponse, error),
-) (*agentctlutil.PromptResponse, error) {
+) (response *agentctlutil.PromptResponse, err error) {
 	if route.ExecutionProfileID == "" {
 		route.ExecutionProfileID = route.AgentProfileID
 	}
-	var response *agentctlutil.PromptResponse
+	initialProfileID := route.ExecutionProfileID
+	defer func() {
+		switch {
+		case err == nil && response != nil && response.Success:
+			outcome := "success"
+			if route.ExecutionProfileID != initialProfileID {
+				outcome = "fallback_success"
+			}
+			dynamic.RecordUtilityOutcome(nil, outcome, "")
+		case err != nil:
+			code := ""
+			failure := profilePromptFailure(err, response, route.AgentCLI)
+			if failure != nil {
+				code = string(failure.Code)
+			}
+			dynamic.RecordUtilityOutcome(nil, "failed", code)
+		}
+	}()
 	var executeErr error
 	for attempt := 0; attempt < maxProfileRouteAttempts; attempt++ {
 		if err := ctx.Err(); err != nil {
@@ -90,7 +108,28 @@ func profilePromptFailure(err error, response *agentctlutil.PromptResponse, prov
 	if err != nil {
 		message = err.Error()
 	}
-	return routingerr.Classify(routingerr.Input{Phase: routingerr.PhasePromptSend, ProviderID: provider, Stderr: message})
+	return routingerr.Classify(routingerr.Input{
+		Phase: routingerr.PhasePromptSend, ProviderID: provider, Stderr: profilePromptDiagnostic(message),
+	})
+}
+
+// profilePromptDiagnostic exposes the provider message wrapped in the utility
+// ACP executor's JSON-RPC error so the shared classifier sees the same
+// pre-result failure as the session runtime.
+func profilePromptDiagnostic(message string) string {
+	const marker = "ACP prompt failed: "
+	index := strings.Index(message, marker)
+	if index < 0 {
+		return message
+	}
+	raw := strings.TrimSpace(message[index+len(marker):])
+	var payload struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal([]byte(raw), &payload) != nil || strings.TrimSpace(payload.Message) == "" {
+		return message
+	}
+	return payload.Message + "\n" + message
 }
 
 func profilePromptError(response *agentctlutil.PromptResponse, err error) error {

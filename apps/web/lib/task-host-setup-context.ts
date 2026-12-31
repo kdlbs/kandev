@@ -34,6 +34,9 @@ const CREDENTIAL_SCOPE_ENV_VARS = new Set([
   "OPENAI_PROJECT_ID",
 ]);
 
+// Other agents have no fixed list, so any credential-shaped key counts.
+const CREDENTIAL_SCOPE_KEY = /(_API_KEY|_TOKEN|_SECRET|_BASE_URL|_HOME|_CONFIG_DIR)$/;
+
 type HostSetupProfile = Pick<
   AgentProfile,
   | "id"
@@ -81,7 +84,7 @@ export function matchesTaskHostSetupContext({
   ) {
     return false;
   }
-  if (hasCredentialScopeOverride(executorMatch.profile.env_vars)) return false;
+  if (hasCredentialScopeOverride(match.name, executorMatch.profile.env_vars)) return false;
   if (hasSelectedRepositoryCredentialBindings(selectedRepositories ?? [], repositories ?? [])) {
     return false;
   }
@@ -116,7 +119,7 @@ function resolveHostSetupProfile(
   configuredAgents: Agent[],
 ): Agent | undefined {
   const option = profiles.find((profile) => profile.id === profileId);
-  if (!option || !isHostSetupAgent(option.agent_name)) return undefined;
+  if (!option) return undefined;
 
   const agent = configuredAgents.find((candidate) => candidate.id === option.agent_id);
   if (!agent || agent.name !== option.agent_name) return undefined;
@@ -124,13 +127,17 @@ function resolveHostSetupProfile(
   const profile = agent.profiles.find((candidate) => candidate.id === profileId) as
     | HostSetupProfile
     | undefined;
-  if (!profile || profile.kind === "dynamic" || !usesDefaultProfileCredentials(profile)) {
+  if (
+    !profile ||
+    profile.kind === "dynamic" ||
+    !usesDefaultProfileCredentials(agent.name, profile)
+  ) {
     return undefined;
   }
   return agent;
 }
 
-function usesDefaultProfileCredentials(profile: HostSetupProfile): boolean {
+function usesDefaultProfileCredentials(agentName: string, profile: HostSetupProfile): boolean {
   return (
     !profile.cliPassthrough &&
     profile.cliFlags.length === 0 &&
@@ -138,13 +145,20 @@ function usesDefaultProfileCredentials(profile: HostSetupProfile): boolean {
     (!profile.providerKind || profile.providerKind === "native") &&
     !profile.providerBaseUrl?.trim() &&
     !profile.providerApiKeySecretId &&
-    !hasCredentialScopeOverride(profile.envVars)
+    !hasCredentialScopeOverride(agentName, profile.envVars)
   );
 }
 
-function hasCredentialScopeOverride(envVars: Array<{ key: string }> | undefined): boolean {
+function hasCredentialScopeOverride(
+  agentName: string,
+  envVars: Array<{ key: string }> | undefined,
+): boolean {
+  const host = isHostSetupAgent(agentName);
   return Boolean(
-    envVars?.some((envVar) => CREDENTIAL_SCOPE_ENV_VARS.has(envVar.key.toUpperCase())),
+    envVars?.some((envVar) => {
+      const key = envVar.key.toUpperCase();
+      return CREDENTIAL_SCOPE_ENV_VARS.has(key) || (!host && CREDENTIAL_SCOPE_KEY.test(key));
+    }),
   );
 }
 

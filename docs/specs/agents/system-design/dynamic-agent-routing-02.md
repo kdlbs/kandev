@@ -115,8 +115,9 @@ scrollable phone body and keep the footer actions visible.
   continuation, restart reconciliation, utility calls, and the
   concrete/dynamic transparent resolver boundary.
 - Repository integration tests cover dynamic configuration, logical route
-  state, immutable turn and utility attribution, conflict details, and
-  preservation of legacy Office routing rows.
+  state, immutable turn and utility attribution, conflict details, automatic
+  migration of legacy Office routing into dynamic profiles, idempotence, and
+  preservation of unchanged legacy rows.
 - Desktop and mobile Playwright tests cover profile creation and ordering,
   workflow and utility selection, one-tab provider switching, localized route
   rows, immutable provider/model badges, capability replacement, waiting and
@@ -382,8 +383,10 @@ require the current exclusive probe lease.
   backend resumes only the provider-native session owned by the persisted
   concrete profile.
 - **GIVEN** an existing database contains legacy Office workspace routing rows,
-  **WHEN** it upgrades to dynamic routing, **THEN** those rows remain unchanged
-  but no Office settings or launch path reads or displays them.
+  **WHEN** it upgrades to dynamic routing, **THEN** deterministic dynamic
+  profiles are created, unbound Office identities are bound without overwriting
+  existing bindings or edits, legacy rows remain unchanged, and no Office
+  settings or launch path reads or displays those legacy rows.
 - **GIVEN** a waiting route at generation 7, **WHEN** the user sends Skip now
   for generation 7, **THEN** Kandev excludes the current candidate for one
   decision and returns the resulting authoritative route snapshot.
@@ -428,8 +431,7 @@ require the current exclusive probe lease.
   recovery.
 - Letting workflows or Office workspaces duplicate provider order, error
   actions, or health policy outside a dynamic profile.
-- Automatically converting legacy Office routing rows into dynamic profiles or
-  deleting those rows during this feature's rollout.
+- Deleting legacy Office routing rows during this feature's rollout.
 
 Activation reconciliation also verifies the execution record's concrete profile against the current route candidate. Matching the session's execution ID alone is insufficient while a detached successor has been recorded but its predecessor still runs. The shared cancellation/settlement guard serializes observation and activation with successor launch, and a guarded session read revalidates the observed generation, candidate, execution, and nonterminal state.
 

@@ -11,12 +11,17 @@ import { invalidatePrompts } from "@/lib/state/prompts-loader";
 import { createWorkspaceAccessRefresh } from "@/lib/ws/refresh-workspace-access";
 import { ConnectionIssueMonitor } from "@/lib/ws/connection-issue-monitor";
 
+import { getMetricsHistory } from "@/lib/system-metric-history";
+
 const debug = createDebugLogger("ws:connection");
 
 export function useWebSocket(store: StoreApi<AppState>, url: string) {
   const userID = useSyncExternalStore(
     store.subscribe,
-    () => store.getState().auth.user?.id ?? null,
+    () => {
+      const auth = store.getState().auth;
+      return auth.authenticated ? (auth.user?.id ?? "") : null;
+    },
     () => null,
   );
   const clientRef = useRef<WebSocketClient | null>(null);
@@ -25,6 +30,8 @@ export function useWebSocket(store: StoreApi<AppState>, url: string) {
     let active = true;
     let connectedBefore = false;
     const workspaceAccess = createWorkspaceAccessRefresh(store);
+    const history = getMetricsHistory(store);
+    history.clear();
     const connectionIssueMonitor = new ConnectionIssueMonitor((severity) => {
       store.getState().setConnectionIssueSeverity(severity);
     });
@@ -45,7 +52,11 @@ export function useWebSocket(store: StoreApi<AppState>, url: string) {
         // i18n-exempt: transport diagnostic interpolated into the translated
         // `sidebar:connectionErrorDetail` frame; see connection-status-item.tsx.
         setConnectionStatus(status, status === "error" ? "WebSocket connection failed" : null);
-        if (status !== "connected") store.getState().clearSystemMetricsSnapshot();
+        if (status !== "connected") {
+          history.disconnect();
+          store.getState().clearSystemMetricsSnapshot();
+          store.getState().clearSessionResources();
+        }
       },
       {
         enabled: true,
@@ -81,6 +92,7 @@ export function useWebSocket(store: StoreApi<AppState>, url: string) {
       removeWorkspaceListener();
       removeAccessListener();
       workspaceAccess.dispose();
+      history.clear();
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       registration.dispose();
       connectionIssueMonitor.dispose();

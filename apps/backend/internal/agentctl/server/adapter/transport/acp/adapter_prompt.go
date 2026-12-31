@@ -32,36 +32,7 @@ func (a *Adapter) Prompt(
 	promptGeneration uint64,
 ) error {
 	// A user prompt always targets the current session, so it is not pinned.
-	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, false, "")
-}
-
-// SupportsSteering reports whether this adapter can deliver a prompt into a turn
-// that is still generating. It is the same negotiated advertisement that gates
-// prompt handoff — the agent must accept a concurrent session/prompt.
-func (a *Adapter) SupportsSteering() bool {
-	return a.supportsPromptHandoff()
-}
-
-// PromptSteer delivers a prompt without waiting for the in-flight turn to end.
-//
-// It differs from Prompt in exactly one way: instead of blocking on the prompt
-// gate until the current turn releases it (or a provider foreground-idle event
-// attests a handoff), the operator's send is itself the handoff trigger. The
-// predecessor's `session/prompt` stays open and the token transfers to this
-// call, so two prompts briefly overlap on one ACP session with one logical
-// owner — the arrangement ADR 0049 already built for the foreground-idle case.
-//
-// Delivery is opportunistic. Whether the agent folds this prompt into the
-// running turn or runs it as the next turn is the agent's decision and is not
-// advertised over the protocol, so both outcomes must be correct. See
-// docs/specs/platform/requirements/mid-turn-steering.md.
-func (a *Adapter) PromptSteer(
-	ctx context.Context,
-	message string,
-	attachments []v1.MessageAttachment,
-	promptGeneration uint64,
-) error {
-	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, true, "")
+	return a.sendPrompt(ctx, message, attachments, "", promptGeneration, "")
 }
 
 // sendPrompt serializes session/prompt calls through promptGate and sends one
@@ -78,35 +49,15 @@ func (a *Adapter) sendPrompt(
 	attachments []v1.MessageAttachment,
 	expectSession string,
 	promptGeneration uint64,
-	steer bool,
 	syntheticReason string,
 ) error {
-	// Validate attachments before a steer can transfer the generating turn.
 	contentBlocks, contentErr := a.buildPromptContentBlocks(message, attachments)
 	if contentErr != nil {
 		return contentErr
 	}
 	humanPrompt := expectSession == ""
-	promptCtx, turn := newPromptTurnState(
-		ctx,
-		promptGeneration,
-		humanPrompt && a.supportsPromptHandoff() && promptGeneration != 0,
-	)
-	// A steer initiates the handoff itself rather than waiting for a provider
-	// foreground-idle event. Best-effort by design: if there is no handoff-eligible
-	// turn in flight (idle session, or a synthetic wakeup holding the gate), this
-	// is a no-op and the call falls through to ordinary gate acquisition, which is
-	// exactly the specified behavior for those cases.
-	//
-	// Guarded on a live context: beginSteerHandoff protects the predecessor's
-	// background work and closes its handoff channel, which only pays off once a
-	// successor actually acquires the gate. If ctx is already cancelled the
-	// acquisition below will fail immediately, so triggering the handoff first
-	// would strand that protection with no successor to clear it.
-	if steer && humanPrompt && promptGeneration != 0 && a.supportsPromptHandoff() && ctx.Err() == nil {
-		a.beginSteerHandoff()
-	}
-	if err := a.acquirePromptTurn(ctx, turn, humanPrompt); err != nil {
+	promptCtx, turn := newPromptTurnState(ctx, promptGeneration)
+	if err := a.acquirePromptTurn(ctx, turn); err != nil {
 		return err
 	}
 	defer a.finishPromptTurn(turn)
@@ -266,8 +217,7 @@ func (a *Adapter) sendPrompt(
 	}
 
 	ownsCompletion := a.claimPromptTurnCompletion(turn)
-	// Clear prompt context and end span regardless of outcome. A transferred
-	// predecessor cannot clear the successor's trace.
+	// Clear prompt context and end span regardless of outcome.
 	a.clearPromptTraceCtx(turn)
 	stopReason := ""
 	if err != nil {
@@ -279,7 +229,7 @@ func (a *Adapter) sendPrompt(
 	promptSpan.End()
 
 	if !ownsCompletion {
-		a.logger.Debug("suppressing completion from handed-off prompt RPC",
+		a.logger.Debug("suppressing completion from superseded prompt RPC",
 			zap.String("session_id", sessionID),
 			zap.Uint64("prompt_generation", promptGeneration),
 			zap.Error(a.promptErrorForTrace(err)))
@@ -306,6 +256,7 @@ func (a *Adapter) sendPrompt(
 			failureUsage = a.promptUsageForTerminal(sessionID, nil, true)
 		}
 		// Cleanup removes launches that this snapshot must still report.
+		storageContinuation := a.storageContinuationForError(turn, err)
 		capacityContinuation := a.capacityContinuationSnapshot(turn, notificationsDrained)
 		a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
 		a.cancelPromptEndToolCalls(sessionID)
@@ -343,7 +294,7 @@ func (a *Adapter) sendPrompt(
 		}
 		if providerError, ok := a.antigravityPromptProviderError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, capacityContinuation, disposition, providerError, syntheticReason, failureUsage,
+				sessionID, promptGeneration, capacityContinuation, nil, disposition, providerError, syntheticReason, failureUsage,
 			)
 			return nil
 		}
@@ -359,7 +310,7 @@ func (a *Adapter) sendPrompt(
 				if remote && disposition != "" {
 					mergeAllowlistedProviderErrorMetadata(providerError, err, a.agentID, "")
 					a.sendRetainedPromptError(
-						sessionID, promptGeneration, capacityContinuation, disposition, providerError, syntheticReason,
+						sessionID, promptGeneration, capacityContinuation, nil, disposition, providerError, syntheticReason,
 						failureUsage,
 					)
 					return nil
@@ -369,7 +320,8 @@ func (a *Adapter) sendPrompt(
 		}
 		if providerError, ok := a.retainedACPApplicationError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, capacityContinuation, disposition, providerError, syntheticReason, failureUsage,
+				sessionID, promptGeneration, capacityContinuation, storageContinuation, disposition, providerError,
+				syntheticReason, failureUsage,
 			)
 			return nil
 		}
@@ -393,7 +345,7 @@ func (a *Adapter) sendPrompt(
 	if notificationsDrained && stopReason == string(acp.StopReasonCancelled) {
 		a.settleCursorShellWatchesForCancelledPrompt(sessionID, promptGeneration)
 	}
-	a.settleClaudeSubagents(sessionID, promptGeneration, stopReason, a.promptTurnWasHandedOff(turn))
+	a.settleClaudeSubagents(sessionID, promptGeneration, stopReason)
 
 	// Settle any tool calls still in-flight (e.g. a denied permission leaves the
 	// tool_call without a terminal status update from the agent).
@@ -522,8 +474,8 @@ func (a *Adapter) usageLifecycleEvidence() string {
 // per-turn usage at all (extractUsage found nothing recognizable). It
 // fires on nonnegative context growth or a provider-reported cost sample —
 // whichever is present — matching the pre-existing contract other callers
-// (e.g. the steering handoff path, which reports usage via cumulative
-// context growth alone with no cost) already depend on. It only ever
+// (for example a provider reporting usage via cumulative context growth
+// alone with no cost) already depend on. It only ever
 // carries InputTokens: this adapter shape has no way to observe output
 // tokens, so OutputTokens is left at its zero value and Estimated=true is
 // the signal downstream must use to treat the whole row, including that
@@ -541,11 +493,10 @@ func fallbackUsageForNilTypedUsage(delta, costSubcents int64, costPresent bool) 
 	}
 }
 
-// supportsPromptHandoff reports whether this adapter's connected agent may have
-// its in-flight prompt handed off to a human successor. Gated on the negotiated
-// prompt-queueing advertisement rather than the agent's id, per ADR 0049's
-// rejection of a central agent-name whitelist.
-func (a *Adapter) supportsPromptHandoff() bool {
+// supportsPromptQueueing reports the connected agent's negotiated prompt-queueing
+// advertisement. It is retained as capability evidence only and grants no
+// concurrent prompt admission.
+func (a *Adapter) supportsPromptQueueing() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.promptQueueing
@@ -726,9 +677,8 @@ func (a *Adapter) fireWakeup(sessionID, prompt string) {
 		}
 		// Pin to the scheduled session: if the active session changed while this
 		// wakeup waited on the prompt gate, sendPrompt drops it.
-		// Never a steer: a synthetic wakeup must stay serialized behind the owning
-		// prompt and must not consume a handoff meant for a human successor.
-		if err := a.sendPrompt(ctx, prompt, nil, sessionID, 0, false, streams.SyntheticReasonScheduleWakeup); err != nil {
+		// A synthetic wakeup always stays serialized behind the owning prompt.
+		if err := a.sendPrompt(ctx, prompt, nil, sessionID, 0, streams.SyntheticReasonScheduleWakeup); err != nil {
 			a.logger.Error("synthetic wakeup prompt failed",
 				zap.String("session_id", sessionID),
 				zap.Error(err))
@@ -887,9 +837,9 @@ func (a *Adapter) cancelActiveToolCalls(sessionID string) {
 	a.settleActiveToolCalls(sessionID, false, 0, toolStatusCancelled)
 }
 
-// cancelPromptEndToolCalls preserves background work inherited from a
-// handed-off predecessor. Explicit cancellation also preserves work with an
-// exact terminal binding while cancelling ordinary active calls.
+// cancelPromptEndToolCalls preserves background work whose lifecycle
+// outlives the prompt. Explicit cancellation also preserves work with an exact
+// terminal binding while cancelling ordinary active calls.
 func (a *Adapter) cancelPromptEndToolCalls(sessionID string) {
 	a.settleActiveToolCalls(sessionID, true, 0, toolStatusCancelled)
 }
@@ -933,13 +883,13 @@ func (a *Adapter) toolCallOutlivesPromptLocked(toolCallID string, payload *strea
 
 func (a *Adapter) settleActiveToolCalls(
 	sessionID string,
-	preserveHandoff bool,
+	preserveLineage bool,
 	successor uint64,
 	status string,
 ) {
 	a.mu.Lock()
-	if !preserveHandoff {
-		a.clearPromptHandoffToolTrackingLocked()
+	if !preserveLineage {
+		a.clearToolCallLineageLocked()
 	}
 	monitorToolCallIDs := make(map[string]bool)
 	for _, tcID := range a.activeMonitors[sessionID] {
@@ -953,7 +903,6 @@ func (a *Adapter) settleActiveToolCalls(
 	preserved := make(map[string]*streams.NormalizedPayload)
 	for tcID, payload := range a.activeToolCalls {
 		kept := successor != 0 && a.toolCallGenerations[tcID] == successor ||
-			preserveHandoff && a.isPromptHandoffToolProtectedLocked(tcID) ||
 			monitorToolCallIDs[tcID] ||
 			a.toolCallOutlivesPromptLocked(tcID, payload)
 		if kept {
@@ -963,7 +912,7 @@ func (a *Adapter) settleActiveToolCalls(
 		backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
 		toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
 		a.retireCancelledToolCallLocked(sessionID, tcID, payload)
-		a.forgetPromptHandoffToolLocked(tcID)
+		a.forgetToolCallLineageLocked(tcID)
 	}
 	a.activeToolCalls = preserved
 	var idleReader *claudeMonitorCompletionReader
@@ -995,39 +944,6 @@ func (a *Adapter) settleActiveToolCalls(
 	}
 }
 
-func (a *Adapter) protectActiveBackgroundWorkForHandoff(sessionID string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if sessionID != "" && a.sessionID == sessionID {
-		a.quotaNoticeAmbiguousSessionID = sessionID
-	}
-
-	for toolCallID, payload := range a.activeToolCalls {
-		if payload != nil && payload.IsActiveBackgroundWork() {
-			a.handoffProtectedToolCalls[toolCallID] = struct{}{}
-		}
-	}
-	for _, toolCallID := range a.activeMonitors[sessionID] {
-		a.handoffProtectedToolCalls[toolCallID] = struct{}{}
-	}
-
-	// Include nested children that were already live at the handoff boundary.
-	// Children arriving later inherit protection in trackToolCallLineage.
-	for changed := true; changed; {
-		changed = false
-		for toolCallID, parentToolCallID := range a.toolCallParents {
-			if _, parentProtected := a.handoffProtectedToolCalls[parentToolCallID]; !parentProtected {
-				continue
-			}
-			if _, alreadyProtected := a.handoffProtectedToolCalls[toolCallID]; alreadyProtected {
-				continue
-			}
-			a.handoffProtectedToolCalls[toolCallID] = struct{}{}
-			changed = true
-		}
-	}
-}
-
 func (a *Adapter) trackToolCallLineage(toolCallID, parentToolCallID string) {
 	if toolCallID == "" || parentToolCallID == "" {
 		return
@@ -1035,9 +951,6 @@ func (a *Adapter) trackToolCallLineage(toolCallID, parentToolCallID string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.toolCallParents[toolCallID] = parentToolCallID
-	if _, protected := a.handoffProtectedToolCalls[parentToolCallID]; protected {
-		a.handoffProtectedToolCalls[toolCallID] = struct{}{}
-	}
 }
 
 func (a *Adapter) toolCallHasActiveOpenCodeChildLocked(toolCallID string) bool {
@@ -1065,17 +978,10 @@ func (a *Adapter) toolCallHasActiveOpenCodeChildLocked(toolCallID string) bool {
 	return false
 }
 
-func (a *Adapter) isPromptHandoffToolProtectedLocked(toolCallID string) bool {
-	_, protected := a.handoffProtectedToolCalls[toolCallID]
-	return protected
-}
-
-func (a *Adapter) forgetPromptHandoffToolLocked(toolCallID string) {
+func (a *Adapter) forgetToolCallLineageLocked(toolCallID string) {
 	delete(a.toolCallParents, toolCallID)
-	delete(a.handoffProtectedToolCalls, toolCallID)
 }
 
-func (a *Adapter) clearPromptHandoffToolTrackingLocked() {
+func (a *Adapter) clearToolCallLineageLocked() {
 	clear(a.toolCallParents)
-	clear(a.handoffProtectedToolCalls)
 }

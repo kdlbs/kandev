@@ -196,7 +196,6 @@ func (s *Service) finishCeilingDeferredRunOnCompletion(
 	})
 	s.recordTerminalShape(ctx, finished, RunStatusFinished, &outcome)
 	s.publishRunProcessed(ctx, finished.ID, RunStatusFinished, finished)
-	s.markRoutingSuccess(ctx, finished)
 	s.recordRunOutputSummary(ctx, finished, *data)
 	s.warnIfReviewDecisionMissing(ctx, finished)
 	s.releaseTaskCheckoutForRun(ctx, finished)

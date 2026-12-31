@@ -164,7 +164,9 @@ describe("MobileSessionsPicker request activity", () => {
     render(<MobileSessionsPicker taskId={TASK_ID} sessionId={SESSION_A} fullWidth />);
     fireEvent.click(screen.getByTestId(PILL_TESTID));
 
-    expect(screen.queryByTestId(SESSION_A_STATE_TESTID)).toBeNull();
+    const ready = screen.getByTestId(SESSION_A_STATE_TESTID);
+    expect(ready.textContent).toBe("Ready");
+    expect(ready.querySelector("svg")).toBeNull();
     expect(screen.queryByText("Waiting for input")).toBeNull();
   });
 
@@ -343,11 +345,9 @@ describe("MobileSessionsPicker live state and background work", () => {
     expect(spinnerSvg?.classList.contains("animate-spin")).toBe(false);
     expect(bg.textContent).toMatch(/background/i);
 
-    // Distinct from generating: a static solid dot, no spin — a different SHAPE,
-    // so the two read apart even desaturated.
-    expect(svgClass(gen)).toContain("tabler-icon-circle-filled");
-    expect(svgClass(gen)).not.toContain("animate-spin");
-    expect(svgClass(bg)).not.toContain("tabler-icon-circle-filled");
+    // Generating spins too on phone; the visible label tells the two apart.
+    expect(gen.querySelector(".animate-spin")).not.toBeNull();
+    expect(gen.textContent).not.toMatch(/background/i);
 
     // Never a done check: distinct from a finished session, which shows the check.
     expect(svgClass(bg)).not.toContain(ICON_CIRCLE_CHECK);

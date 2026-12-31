@@ -163,6 +163,49 @@ func TestProgressEstimate(t *testing.T) {
 	}
 }
 
+// @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.4
+func TestRegistryChangeCallbackFiresOncePerRunOutsideMutex(t *testing.T) {
+	clock := &fakeClock{now: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)}
+	registry := NewRegistry(clock.Now)
+	operation := registry.Register("delivery_cleanup")
+	calls := 0
+	registry.SetOnChange(func() {
+		calls++
+		_ = registry.Statuses()
+	})
+
+	var missing *Operation
+	missing.Start(clock.now)
+	missing.Report(1, nil)
+	missing.Wait()
+	missing.Finish()
+	if calls != 0 {
+		t.Fatalf("nil operation fired %d callbacks, want 0", calls)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		operation.Start(clock.now)
+		operation.Start(clock.now.Add(time.Minute))
+		operation.Report(10, nil)
+		operation.Wait()
+		if calls != 1 {
+			t.Errorf("calls after start/report/wait = %d, want 1", calls)
+		}
+		operation.Finish()
+		operation.Finish()
+		if calls != 2 {
+			t.Errorf("calls after finish = %d, want 2", calls)
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("registry change callback deadlocked while reading the registry")
+	}
+}
+
 func requirePercent(t *testing.T, status Status, want int) {
 	t.Helper()
 	if status.Percent == nil || *status.Percent != want {

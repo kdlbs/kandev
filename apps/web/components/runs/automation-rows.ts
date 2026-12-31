@@ -106,6 +106,20 @@ function firesAgain(automation: Automation, openRuns: number): boolean {
   return nextFiring(automation, openRuns).kind === "time";
 }
 
+/** Whether a summary reports a retry that has not finished yet. */
+export function summaryHasPendingRetries(summary: AutomationSummary | null | undefined): boolean {
+  if (!summary) return false;
+  return (
+    (summary.pending_retries?.count ?? 0) > 0 || (summary.pending_retries?.items?.length ?? 0) > 0
+  );
+}
+
+/** Whether a summary reports work that a visible surface must keep polling for. */
+export function summaryHasActiveWork(summary: AutomationSummary | null | undefined): boolean {
+  if (!summary) return false;
+  return summary.open_runs > 0 || summaryHasPendingRetries(summary);
+}
+
 /**
  * Health, which is not the same question as "will it fire". An automation held
  * back by its own concurrency cap is `running` — something IS happening — while

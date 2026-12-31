@@ -407,12 +407,15 @@ func TestProjectWorkspaceDirectoriesRequireAdvertisedCapability(t *testing.T) {
 func TestResetSessionInvalidatesPromptOwnership(t *testing.T) {
 	adapter, _ := newSessionRequestCaptureAdapter(t, acpsdk.McpCapabilities{})
 
-	_, owner := newPromptTurnState(context.Background(), 1, false)
-	if err := adapter.acquirePromptTurn(context.Background(), owner, true); err != nil {
+	_, owner := newPromptTurnState(
+		context.Background(), 1,
+	)
+	if err := adapter.acquirePromptTurn(
+		context.Background(), owner,
+	); err != nil {
 		t.Fatalf("acquire original prompt: %v", err)
 	}
 	adapter.toolCallParents["child-1"] = "parent-1"
-	adapter.handoffProtectedToolCalls["parent-1"] = struct{}{}
 
 	type acquireResult struct {
 		turn *promptTurnState
@@ -420,8 +423,12 @@ func TestResetSessionInvalidatesPromptOwnership(t *testing.T) {
 	}
 	waiterDone := make(chan acquireResult, 1)
 	go func() {
-		_, waiter := newPromptTurnState(context.Background(), 0, false)
-		err := adapter.acquirePromptTurn(context.Background(), waiter, false)
+		_, waiter := newPromptTurnState(
+			context.Background(), 0,
+		)
+		err := adapter.acquirePromptTurn(
+			context.Background(), waiter,
+		)
 		waiterDone <- acquireResult{turn: waiter, err: err}
 	}()
 
@@ -445,57 +452,9 @@ func TestResetSessionInvalidatesPromptOwnership(t *testing.T) {
 		t.Fatal("stale pre-reset prompt retained response ownership")
 	}
 	adapter.finishPromptTurn(owner)
-	if len(adapter.toolCallParents) != 0 || len(adapter.handoffProtectedToolCalls) != 0 {
-		t.Fatal("reset retained stale prompt handoff tool ownership")
+	if len(adapter.toolCallParents) != 0 {
+		t.Fatal("reset retained stale tool lineage")
 	}
-}
-
-func TestResetSessionCannotInvalidateInheritedPromptOwnership(t *testing.T) {
-	adapter, capture := newSessionRequestCaptureAdapter(t, acpsdk.McpCapabilities{})
-	capture.newStarted = make(chan struct{})
-	capture.releaseNew = make(chan struct{})
-
-	_, owner := newPromptTurnState(context.Background(), 1, true)
-	if err := adapter.acquirePromptTurn(context.Background(), owner, true); err != nil {
-		t.Fatalf("acquire original prompt: %v", err)
-	}
-	if !adapter.markPromptHandoff("session-1", 1) {
-		t.Fatal("original prompt did not accept handoff")
-	}
-
-	resetDone := make(chan error, 1)
-	go func() {
-		_, err := adapter.ResetSession(context.Background(), nil)
-		resetDone <- err
-	}()
-	select {
-	case <-capture.newStarted:
-	case <-time.After(time.Second):
-		t.Fatal("reset did not reach provider session creation")
-	}
-
-	_, successor := newPromptTurnState(context.Background(), 2, true)
-	if err := adapter.acquirePromptTurn(context.Background(), successor, true); err != nil {
-		t.Fatalf("successor did not inherit prompt ownership: %v", err)
-	}
-	close(capture.releaseNew)
-	select {
-	case err := <-resetDone:
-		if err != nil {
-			t.Fatalf("ResetSession: %v", err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("reset did not complete")
-	}
-
-	if !adapter.claimPromptTurnCompletion(successor) {
-		t.Fatal("reset invalidated the inherited successor prompt")
-	}
-	if adapter.claimPromptTurnCompletion(owner) {
-		t.Fatal("transferred predecessor reclaimed completion ownership")
-	}
-	adapter.finishPromptTurn(owner)
-	adapter.finishPromptTurn(successor)
 }
 
 func TestResetSessionClosesSupersededSessionWhenAdvertised(t *testing.T) {

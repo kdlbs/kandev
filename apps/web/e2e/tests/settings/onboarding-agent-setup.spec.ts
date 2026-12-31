@@ -7,6 +7,17 @@ import {
   observeProfileDiscoveryRequests,
 } from "../../helpers/profile-capability-discovery";
 
+const MAX_TAB_STEPS = 80;
+
+/** Presses Tab from the current focus until the target has focus, so the real focus order is tested. */
+async function tabUntilFocused(page: Page, target: Locator) {
+  for (let step = 0; step < MAX_TAB_STEPS; step += 1) {
+    if (await target.evaluate((el) => el === el.ownerDocument.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+}
+
 async function openOnboardingWithAuthRequired(page: Page, error?: string) {
   await page.route("**/api/v1/agents/available", async (route) => {
     const response = await route.fetch();
@@ -33,9 +44,11 @@ async function openOnboardingWithAuthRequired(page: Page, error?: string) {
   });
   await page.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
   await page.goto("/");
-  const row = page.getByRole("button", { name: /^Mock .*No auth/ });
-  await expect(row).toBeVisible();
-  return row;
+  const dialog = page.getByRole("dialog", { name: "Your agents" });
+  await expect(dialog).toBeVisible({ timeout: 15_000 });
+  const signIn = dialog.getByTestId("host-setup-sign-in-mock-agent");
+  await expect(signIn).toBeVisible();
+  return signIn;
 }
 
 async function readOnboardingMotion(dialog: Locator) {
@@ -65,6 +78,23 @@ async function readOnboardingMotion(dialog: Locator) {
   });
 }
 
+function unavailable(agents: object[]) {
+  return agents.map((agent) => ({ ...agent, available: false }));
+}
+
+/** Rewrites availability broadcasts in a newline-batched gateway message. */
+function withNothingInstalled(message: string): string {
+  return message
+    .split("\n")
+    .map((frame) => {
+      if (!frame.includes('"agent.available.updated"')) return frame;
+      const event = JSON.parse(frame) as { payload: { agents: object[] } };
+      event.payload.agents = unavailable(event.payload.agents);
+      return JSON.stringify(event);
+    })
+    .join("\n");
+}
+
 test.describe("Onboarding agent setup", () => {
   for (const reducedMotion of ["no-preference", "reduce"] as const) {
     // @covers AC-UI-FIRST-RUN-DIALOG-002.1, AC-UI-FIRST-RUN-DIALOG-002.2
@@ -78,7 +108,7 @@ test.describe("Onboarding agent setup", () => {
       await testPage.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
       await testPage.goto("/");
 
-      const dialog = testPage.getByRole("dialog", { name: "AI Agents" });
+      const dialog = testPage.getByRole("dialog", { name: "Your agents" });
       await expect(dialog).toBeVisible();
       const scale = reducedMotion === "reduce" ? 1 : 0.95;
       expect(await readOnboardingMotion(dialog)).toEqual({
@@ -137,17 +167,23 @@ test.describe("Onboarding agent setup", () => {
           contentType: "application/json",
           json: {
             ...payload,
-            agents: payload.agents.map((agent: object) => ({ ...agent, available: false })),
+            agents: unavailable(payload.agents),
           },
         });
       } catch {
         await route.abort().catch(() => {});
       }
     });
+    // A probe broadcast carries the real catalog, so it must report nothing installed too.
+    await testPage.routeWebSocket(/\/ws$/, (socket) => {
+      socket.connectToServer().onMessage((message) => {
+        socket.send(typeof message === "string" ? withNothingInstalled(message) : message);
+      });
+    });
     await testPage.addInitScript(() => localStorage.removeItem("kandev.onboarding.completed"));
     await testPage.goto("/");
     const dialog = testPage.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "AI Agents" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Your agents" })).toBeVisible();
     const install = dialog.getByRole("link", { name: "Install agents" });
     await expect(install).toBeInViewport();
     await prCapture.screenshot("empty-agent-step");
@@ -202,7 +238,7 @@ test.describe("Onboarding agent setup", () => {
     await expect(dialog.getByRole("button", { name: /Catalog agent 20/ })).toHaveCount(1);
     await expect.poll(async () => (await dialog.boundingBox())?.height).toBeLessThanOrEqual(720);
     const body = dialog.getByTestId("onboarding-agent-body");
-    const heading = dialog.getByRole("heading", { name: "AI Agents" });
+    const heading = dialog.getByRole("heading", { name: "Your agents" });
     const next = dialog.getByRole("button", { name: "Next" });
     const before = { heading: await heading.boundingBox(), next: await next.boundingBox() };
     expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
@@ -405,7 +441,7 @@ test.describe("Onboarding agent setup", () => {
       await testPage.goto("/");
       const dialog = testPage.getByRole("dialog");
       await expect(dialog).toBeVisible({ timeout: 15_000 });
-      await expect(testPage.getByRole("heading", { name: "AI Agents" })).toBeVisible();
+      await expect(testPage.getByRole("heading", { name: "Your agents" })).toBeVisible();
 
       // Expand mock agent
       const mockRowTrigger = testPage.getByRole("button", { name: /^Mock / });
@@ -516,49 +552,54 @@ test.describe("Onboarding agent setup", () => {
     }
   });
 
-  // @covers AC-AGENTS-AUTH-HINT-001.1, AC-AGENTS-AUTH-HINT-001.2
-  test("explains missing agent authentication on hover and keyboard focus", async ({
+  test("shows one Sign in button for a signed-out agent with its detail on hover and focus", async ({
     testPage,
   }) => {
-    const row = await openOnboardingWithAuthRequired(testPage);
-    const tooltip = testPage.getByRole("tooltip");
-    await row.getByText("No auth", { exact: true }).hover();
-    await expect(tooltip).toHaveText("Authentication required");
-    await testPage.getByRole("heading", { name: "AI Agents" }).hover();
-    await expect(tooltip).toBeHidden();
-    const dialog = testPage.getByRole("dialog");
-    const tabStops = await dialog.getByRole("button").count();
-    for (let step = 0; step < tabStops; step += 1) {
-      await testPage.keyboard.press("Tab");
-      if (await row.evaluate((element) => element === document.activeElement)) break;
-    }
-    await expect(row).toBeFocused();
-    await expect(tooltip).toHaveText("Authentication required");
-    await testPage.keyboard.press("Enter");
-    await expect(row).toHaveAttribute("aria-expanded", "true");
-    await expect(row).toHaveAttribute("data-state", "open");
-    await expect(dialog.getByRole("alert")).toContainText(
-      "Run the agent CLI in your terminal to authenticate, then refresh.",
-    );
-    await testPage.keyboard.press("Enter");
-    await expect(row).toHaveAttribute("aria-expanded", "false");
+    const signIn = await openOnboardingWithAuthRequired(testPage);
+    const dialog = testPage.getByRole("dialog", { name: "Your agents" });
+    await expect(dialog.getByRole("heading", { name: "Sign in to use" })).toBeVisible();
+    await expect(signIn).toHaveAccessibleName("Sign in: Mock");
+    await expect(signIn).toHaveText("Sign in");
+    const group = dialog.getByTestId("onboarding-agent-group-mock-agent");
+    await expect(group).toHaveAttribute("data-readiness-group", "sign-in");
+    await expect(group.getByTestId("onboarding-agent-setup-fields")).toHaveCount(0);
+    await expect(group.getByTestId("onboarding-agent-chevron")).toHaveCount(0);
+    await expect(dialog.getByText("No auth", { exact: true })).toHaveCount(0);
+
+    const detailId = await signIn.getAttribute("aria-describedby");
+    expect(detailId).toBeTruthy();
+    await expect(testPage.locator(`[id="${detailId}"]`)).toHaveText("Authentication required");
+    await signIn.hover();
+    await expect(testPage.getByRole("tooltip")).toHaveText("Authentication required");
+    await testPage.getByRole("heading", { name: "Your agents" }).hover();
+    await expect(testPage.getByRole("tooltip")).toBeHidden();
+    await tabUntilFocused(testPage, signIn);
+    await expect(testPage.getByRole("tooltip")).toHaveText("Authentication required");
   });
 
-  test("shows agent authentication error details in the tooltip", async ({ testPage }) => {
+  test("shows provider error detail on the Sign in button tooltip and description", async ({
+    testPage,
+  }) => {
     const error = "Sign in to the Mock agent.";
-    const row = await openOnboardingWithAuthRequired(testPage, error);
-    await row.getByText("No auth", { exact: true }).hover();
+    const signIn = await openOnboardingWithAuthRequired(testPage, error);
+    const detailId = await signIn.getAttribute("aria-describedby");
+    expect(detailId).toBeTruthy();
+    await expect(testPage.locator(`[id="${detailId}"]`)).toHaveText(error);
+    await signIn.hover();
     await expect(testPage.getByRole("tooltip")).toHaveText(error);
   });
 
-  test("explains missing agent authentication after a touch tap", async ({ tabletTestPage }) => {
+  test("does not expand a signed-out row on a touch tap", async ({ tabletTestPage }) => {
     const error = "Sign in to the Mock agent to continue setup.";
-    const row = await openOnboardingWithAuthRequired(tabletTestPage, error);
-    await row.tap();
-    await expect(row).toHaveAttribute("aria-expanded", "true");
-    const feedback = tabletTestPage.getByTestId("onboarding-agent-setup-fields").getByRole("alert");
-    await expect(feedback).toHaveText(error);
-    await row.tap();
-    await expect(feedback).toBeHidden();
+    const signIn = await openOnboardingWithAuthRequired(tabletTestPage, error);
+    const dialog = tabletTestPage.getByRole("dialog", { name: "Your agents" });
+    const group = dialog.getByTestId("onboarding-agent-group-mock-agent");
+    expect((await signIn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await group.tap({ position: { x: 24, y: 20 } });
+    await expect(group).toHaveAttribute("data-readiness-group", "sign-in");
+    await expect(group.getByTestId("onboarding-agent-setup-fields")).toHaveCount(0);
+    await expect(group.getByTestId("onboarding-agent-chevron")).toHaveCount(0);
+    const detailId = await signIn.getAttribute("aria-describedby");
+    await expect(tabletTestPage.locator(`[id="${detailId}"]`)).toHaveText(error);
   });
 });

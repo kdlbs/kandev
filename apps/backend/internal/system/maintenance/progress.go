@@ -43,6 +43,7 @@ type Registry struct {
 	byKind            map[string]*Operation
 	hasLongRun        bool
 	longRunFinishedAt time.Time
+	onChange          func()
 }
 
 // Operation reports the progress of one kind of maintenance. A nil Operation
@@ -85,6 +86,18 @@ func (r *Registry) Register(kind string) *Operation {
 	return operation
 }
 
+// SetOnChange installs an optional callback run after Start begins a run and
+// after Finish ends one. The callback runs outside the registry mutex, so it
+// may read the registry.
+func (r *Registry) SetOnChange(callback func()) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.onChange = callback
+	r.mu.Unlock()
+}
+
 // LastLongRunFinishedAt returns when the latest run of any operation that lasted
 // at least the long-run threshold finished. It reports false before the first one.
 func (r *Registry) LastLongRunFinishedAt() (time.Time, bool) {
@@ -118,8 +131,8 @@ func (o *Operation) Start(at time.Time) {
 		return
 	}
 	o.registry.mu.Lock()
-	defer o.registry.mu.Unlock()
 	if o.active {
+		o.registry.mu.Unlock()
 		return
 	}
 	o.active = true
@@ -129,6 +142,11 @@ func (o *Operation) Start(at time.Time) {
 	o.processed = 0
 	o.remaining = nil
 	o.percent = 0
+	callback := o.registry.onChange
+	o.registry.mu.Unlock()
+	if callback != nil {
+		callback()
+	}
 }
 
 // Report adds the items processed since the previous report and sets the
@@ -179,9 +197,9 @@ func (o *Operation) Finish() {
 		return
 	}
 	o.registry.mu.Lock()
-	defer o.registry.mu.Unlock()
+	endedRun := o.active
 	now := o.registry.now()
-	if o.active && now.Sub(o.startedAt) >= longRunThreshold {
+	if endedRun && now.Sub(o.startedAt) >= longRunThreshold {
 		o.registry.hasLongRun = true
 		o.registry.longRunFinishedAt = now
 	}
@@ -193,6 +211,11 @@ func (o *Operation) Finish() {
 	o.processed = 0
 	o.remaining = nil
 	o.percent = 0
+	callback := o.registry.onChange
+	o.registry.mu.Unlock()
+	if endedRun && callback != nil {
+		callback()
+	}
 }
 
 func (o *Operation) statusAt(now time.Time) Status {

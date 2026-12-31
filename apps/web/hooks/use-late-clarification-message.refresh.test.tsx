@@ -150,11 +150,11 @@ describe("late clarification refresh with live session updates", () => {
     const hook = renderHook(() => useLateClarificationMessage(snapshot.messages[0]));
 
     await act(async () => {
-      await expect(hook.result.current.send(snapshot)).resolves.toBe("sent");
+      await expect(hook.result.current.send(snapshot)).resolves.toBe("queued");
     });
 
     expect(store.getState().taskSessions.items[SESSION_ID].foreground_activity).toBe("background");
-    expect(hook.result.current.state.status).toBe("sent");
+    expect(hook.result.current.state.status).toBe("queued");
   });
 
   it("retains the answer after a refresh error and permits retry", async () => {
@@ -174,11 +174,11 @@ describe("late clarification refresh with live session updates", () => {
     expect(hook.result.current.state).toMatchObject({ status: "error", error, snapshot });
 
     await act(async () => {
-      await expect(hook.result.current.send(snapshot)).resolves.toBe("sent");
+      await expect(hook.result.current.send(snapshot)).resolves.toBe("queued");
     });
 
     expect(fetchTaskSessionMock).toHaveBeenCalledTimes(2);
     expect(admissionMock).toHaveBeenCalledTimes(1);
-    expect(hook.result.current.state.status).toBe("sent");
+    expect(hook.result.current.state.status).toBe("queued");
   });
 });

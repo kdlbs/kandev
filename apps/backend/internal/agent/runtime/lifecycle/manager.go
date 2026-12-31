@@ -291,6 +291,8 @@ type Manager struct {
 	remoteContributionPreflightTimeout time.Duration
 	stopCh                             chan struct{}
 	stopOnce                           sync.Once
+	streamCheckTicks                   <-chan time.Time
+	streamCheckOnce                    sync.Once
 	turnChangeRetryMu                  sync.Mutex
 	wg                                 sync.WaitGroup
 	// shuttingDown is flipped true when graceful shutdown begins (see
@@ -390,6 +392,7 @@ type Manager struct {
 	// agentctlStartupConfig is the resolved child contract applied to every
 	// managed agentctl launch path.
 	agentctlStartupConfig commonconfig.AgentctlStartupConfig
+	taskMemoryRemote      atomic.Bool
 
 	// managedGoCache provides the opt-in GOCACHE for host-local executions.
 	// System storage wiring installs it after settings persistence is ready.
@@ -645,6 +648,7 @@ func NewManager(
 		current, exists := mgr.executionStore.Get(execution.ID)
 		return exists && current == execution && mgr.runtimeExecutionCurrent(execution)
 	}
+	mgr.streamManager.executionEligibilityState = mgr.streamExecutionEligibility
 	mgr.streamManager.onDeliveryReconciliationPhase = mgr.recordDeliveryReconciliationPhase
 	mgr.streamManager.restoreSSHDelivery = mgr.reconnectSSHDelivery
 	mgr.streamManager.onRuntimeStorageProbe = mgr.applyRuntimeStorageProbe

@@ -23,6 +23,49 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestReplayStampsDeliveryAge(t *testing.T) {
+	server, _, deliveryJournal := newDurableDeliveryTestServer(t)
+	ctx := context.Background()
+	backendNow := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	agentNow := backendNow.Add(10 * time.Minute)
+	previousNow := agentStreamReplayNow
+	agentStreamReplayNow = func() time.Time { return agentNow }
+	t.Cleanup(func() { agentStreamReplayNow = previousNow })
+
+	ages := []time.Duration{3 * time.Hour, time.Second, 0}
+	for index, age := range ages {
+		payload, err := json.Marshal(adapter.AgentEvent{
+			Type: adapter.EventTypeMessageChunk,
+			Text: fmt.Sprintf("event-%d", index+1),
+		})
+		require.NoError(t, err)
+		_, err = deliveryJournal.Append(ctx, journal.Event{
+			SessionID: "session-1", IncarnationID: "session-1", HarnessGeneration: 1,
+			StreamID: "session-1", Type: adapter.EventTypeMessageChunk, Payload: payload,
+			CreatedAt: agentNow.Add(-age),
+		})
+		require.NoError(t, err)
+	}
+
+	var replay []adapter.AgentEvent
+	_, err := server.replayAgentStream(ctx, 0, func(notification adapter.AgentEvent) error {
+		replay = append(replay, notification)
+		return nil
+	})
+	require.NoError(t, err)
+	require.Len(t, replay, len(ages))
+	require.Equal(t, (3 * time.Hour).Milliseconds(), replay[0].DeliveryAgeMS)
+	require.Equal(t, int64(1000), replay[1].DeliveryAgeMS)
+	require.Zero(t, replay[2].DeliveryAgeMS, "age zero is omitted from the wire payload")
+
+	oldWire, err := json.Marshal(replay[0])
+	require.NoError(t, err)
+	require.Contains(t, string(oldWire), `"delivery_age_ms":10800000`)
+	noAgeWire, err := json.Marshal(replay[2])
+	require.NoError(t, err)
+	require.NotContains(t, string(noAgeWire), "delivery_age_ms")
+}
+
 func TestLoadAgentStreamReplayAddsTransportCursor(t *testing.T) {
 	log := newTestLogger()
 	cfg := &config.InstanceConfig{

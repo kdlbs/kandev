@@ -50,6 +50,19 @@ func (p *EventPublisher) publishAgentEventWithTurnID(
 	p.publishAgentEventWithTurnIDAndEvidence(ctx, eventType, execution, turnID, nil)
 }
 
+func (p *EventPublisher) publishAgentEventWithTurnIDAndTime(
+	ctx context.Context, eventType string, execution *AgentExecution, turnID string, eventTime time.Time,
+) {
+	payload := newAgentEventPayloadWithTurnIDAndEvidence(execution, turnID, nil)
+	if !eventTime.IsZero() {
+		payload.EventTime = eventTime
+	}
+	if attemptID := ResumeAttemptIDFromContext(ctx); attemptID != "" {
+		payload.AttemptID = attemptID
+	}
+	_ = p.publishAgentEventPayload(ctx, eventType, payload)
+}
+
 func (p *EventPublisher) publishAgentEventWithTurnIDAndEvidence(
 	ctx context.Context,
 	eventType string,
@@ -97,6 +110,7 @@ func copyDeliveryTerminalIdentity(
 	payload.DeliveryHarnessGeneration = terminal.DeliveryHarnessGeneration
 	payload.DeliverySequence = terminal.DeliverySequence
 	payload.DeliverySubmissionID = terminal.DeliverySubmissionID
+	payload.EventTime = terminal.EventTime
 	payload.DetachedAtCommit = terminal.DetachedAtCommit
 	payload.CommittedAt = terminal.CommittedAt
 	payload.CancelCause = terminal.CancelCause
@@ -489,6 +503,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 	return &AgentStreamEventData{
 		Type:                             event.Type,
 		ACPSessionID:                     event.SessionID,
+		EventTime:                        event.EventTime,
 		OperationID:                      event.OperationID,
 		ProtocolMessageID:                event.ProtocolMessageID,
 		Text:                             event.Text,
@@ -804,20 +819,21 @@ func (p *EventPublisher) PublishPermissionRequest(execution *AgentExecution, eve
 	}
 
 	payload := PermissionRequestEventPayload{
-		Type:          "permission_request",
-		Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
-		AgentID:       execution.ID,
-		TaskID:        execution.TaskID,
-		SessionID:     execution.SessionID,
-		RequestID:     event.RequestID,
-		PendingID:     event.PendingID,
-		ToolCallID:    event.ToolCallID,
-		Title:         event.PermissionTitle,
-		Options:       options,
-		HumanInput:    event.PermissionHumanInput,
-		Background:    event.PermissionBackground,
-		ActionType:    event.ActionType,
-		ActionDetails: event.ActionDetails,
+		Type:             "permission_request",
+		Timestamp:        time.Now().UTC().Format(time.RFC3339Nano),
+		AgentID:          execution.ID,
+		TaskID:           execution.TaskID,
+		SessionID:        execution.SessionID,
+		RequestID:        event.RequestID,
+		PendingID:        event.PendingID,
+		ToolCallID:       event.ToolCallID,
+		ParentToolCallID: event.PermissionParentToolCallID,
+		Title:            event.PermissionTitle,
+		Options:          options,
+		HumanInput:       event.PermissionHumanInput,
+		Background:       event.PermissionBackground,
+		ActionType:       event.ActionType,
+		ActionDetails:    event.ActionDetails,
 
 		AgentExecutionID: execution.ID,
 		OwnerKind:        executionOwnerKind(execution),
@@ -828,6 +844,7 @@ func (p *EventPublisher) PublishPermissionRequest(execution *AgentExecution, eve
 		AgentProfileID:   execution.officeProfileID(),
 		DeliveryStreamID: event.DeliveryStreamID,
 		DeliverySequence: event.DeliverySequence,
+		EventTime:        event.EventTime,
 
 		AutoApprovedOptionID:   event.AutoApprovedOptionID,
 		AutoApprovalPending:    event.AutoApprovalPending,

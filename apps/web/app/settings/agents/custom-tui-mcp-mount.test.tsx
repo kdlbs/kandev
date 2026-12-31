@@ -12,6 +12,12 @@ const { updateMcpStrategy, toast } = vi.hoisted(() => ({
 
 // The strategy list is fetched on mount; the mount assertion below is about
 // whether the control is reachable at all, not about the option list.
+vi.mock("@kandev/ui/tooltip", () => ({
+  Tooltip: ({ children }: { children?: import("react").ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children?: import("react").ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}));
+
 vi.mock("@/lib/api/domains/settings-api", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   listMCPStrategies: vi.fn(async () => [{ key: "claude", description: "a config file" }]),

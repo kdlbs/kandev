@@ -17,7 +17,7 @@ and the Plugins-owned runtime and permission contract remain authoritative.
 
 ## Requirements
 
-### REQ-CANVASES-DEFAULT-AVAILABILITY-001: Canvas availability without a release toggle
+### REQ-CANVASES-DEFAULT-AVAILABILITY-001: Canvas availability and operator control
 
 **Intent:** A user can use canvases on a normal installation without enabling an
 experimental runtime flag, while existing permission and runtime boundaries remain
@@ -28,12 +28,9 @@ in force.
 - **AC-CANVASES-DEFAULT-AVAILABILITY-001.1:** In the first default-on stable
   release, task and workspace canvas entry points shall be available in the
   production, development, and E2E profiles. An installation override or
-  explicit environment value may still disable the feature during that release.
-- **AC-CANVASES-DEFAULT-AVAILABILITY-001.2:** A later stable release shall remove
-  the live `features.canvases` toggle. Canvas availability shall no longer depend
-  on a profile default, an installation override, or
-  `KANDEV_FEATURES_CANVASES`, including a stored or explicit `false` value.
-- **AC-CANVASES-DEFAULT-AVAILABILITY-001.3:** In the retirement release, canvas
+  explicit environment value may still disable the feature in every release.
+- **AC-CANVASES-DEFAULT-AVAILABILITY-001.2:** The installation control shall remain supported across upgrades. An explicit `KANDEV_FEATURES_CANVASES` shall override the saved choice. Either source can disable canvases after restart.
+- **AC-CANVASES-DEFAULT-AVAILABILITY-001.3:** When enabled, canvas
   creation, publication, viewing, promotion, and management shall remain subject
   to the existing user, task, workspace, grant, package-validation, and isolated
   runtime rules. Making canvases available shall not create or publish a canvas,
@@ -42,9 +39,7 @@ in force.
   the existing canvas destinations and complete the existing primary canvas
   workflow when authorized. Loading, empty, permission-denied, and runtime-failed
   outcomes shall remain reachable and understandable at both sizes.
-- **AC-CANVASES-DEFAULT-AVAILABILITY-001.5:** The retirement release shall omit
-  the canvas key from the Feature Toggles page and `/api/v1/features`. The old
-  key and environment variable shall never control another capability.
+- **AC-CANVASES-DEFAULT-AVAILABILITY-001.5:** Administrators shall find one Canvases control in System > Installation controls. The live `features.canvases` identity and effective value in `/api/v1/features` shall remain available. Disabled installations shall expose neither canvas tools nor canvas applications.
 
 ## Out of scope
 

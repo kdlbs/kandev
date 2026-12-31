@@ -219,7 +219,29 @@ func TestGHClient_GetPRBaseOIDReadFailureKeepsPRDetailsUsable(t *testing.T) {
 	}
 	assertGHArgv(t, got, 1, []string{
 		"api", "repos/acme/widget/pulls/8", "--jq",
-		"{sha: .base.sha, ref: .base.ref, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}",
+		"{sha: .base.sha, ref: .base.ref, locked: .locked, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}",
+	})
+}
+
+func TestGHClient_GetPRMapsLockedFromExistingRESTRead(t *testing.T) {
+	calls := newFakeGH(t,
+		ghResponse{Prefix: "pr view 9", Stdout: `{"number":9,"state":"OPEN","headRefName":"feature","headRefOid":"head-a","baseRefName":"main"}`},
+		ghResponse{Prefix: "api repos/acme/widget/pulls/9", Stdout: `{"sha":"base","ref":"main","locked":true,"repo":{"id":12,"name":"widget","owner":{"login":"acme"}}}`},
+	)
+	pr, err := NewGHClient().GetPR(context.Background(), "acme", "widget", 9)
+	if err != nil {
+		t.Fatalf("GetPR: %v", err)
+	}
+	if !pr.Locked {
+		t.Fatal("Locked = false, want true from the existing REST read")
+	}
+	got := calls(t)
+	if len(got) != 2 {
+		t.Fatalf("gh calls = %d, want the PR view and existing REST read", len(got))
+	}
+	assertGHArgv(t, got, 1, []string{
+		"api", "repos/acme/widget/pulls/9", "--jq",
+		"{sha: .base.sha, ref: .base.ref, locked: .locked, repo: {id: .base.repo.id, name: .base.repo.name, owner: .base.repo.owner}}",
 	})
 }
 

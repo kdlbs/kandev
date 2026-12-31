@@ -22,6 +22,8 @@ func TestParseDynamicUnclassifiedFallbackScenario(t *testing.T) {
 		{prompt: "/dynamic-unclassified:mixed", variant: "mixed", failures: 3, ok: true},
 		{prompt: "/e2e:dynamic-unclassified:output:2", variant: "output", failures: 2, ok: true},
 		{prompt: "/e2e:dynamic-unclassified:tool:0", variant: "tool", failures: 0, ok: true},
+		{prompt: "/e2e:dynamic-unclassified:keyword:1", variant: "keyword", failures: 1, ok: true},
+		{prompt: "/e2e:dynamic-unclassified:ambiguous:3", variant: "ambiguous", failures: 3, ok: true},
 		{prompt: "/e2e:dynamic-unclassified:unknown:3", ok: false},
 		{prompt: "dynamic-unclassified:same:3", ok: false},
 	}
@@ -124,6 +126,8 @@ func TestDynamicUnclassifiedFallbackDiagnosticSequence(t *testing.T) {
 		{variant: "mixed", attempt: 1, want: stable},
 		{variant: "mixed", attempt: 2, want: alternate},
 		{variant: "mixed", attempt: 3, want: stable},
+		{variant: "keyword", attempt: 1, want: "Error: capacity busy"},
+		{variant: "ambiguous", attempt: 1, want: "Error: capacity busy quota renewal"},
 	} {
 		if got := dynamicUnclassifiedFallbackDiagnostic(tt.variant, tt.attempt); got != tt.want {
 			t.Errorf("dynamicUnclassifiedFallbackDiagnostic(%q, %d) = %q, want %q", tt.variant, tt.attempt, got, tt.want)

@@ -523,7 +523,7 @@ var errCapacityWaitStartupNoop = errors.New("capacity wait startup did not launc
 // may start or resume a runtime.
 func (s *Service) messageCapacityStartupBlocked(ctx context.Context, session *models.TaskSession) bool {
 	if session == nil || s.isSessionResetInProgress(session.ID) ||
-		s.isCancelInFlight(session.ID) || s.isQueuedDispatchInFlight(session.ID) || s.isSteerInFlight(session.ID) {
+		s.isCancelInFlight(session.ID) || s.isQueuedDispatchInFlight(session.ID) {
 		return true
 	}
 	if s.checkSessionRecoveryBlock(ctx, session.ID) != nil {

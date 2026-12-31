@@ -79,12 +79,14 @@ var archivedTaskEligibilitySQL = `SELECT EXISTS(SELECT 1 FROM tasks t
 // ArchivedMessageRow is one candidate message with its stored metadata length,
 // so a batch can be bounded before any body is fetched.
 type ArchivedMessageRow struct {
-	RowID      int64  `db:"row_id"`
-	ID         string `db:"id"`
-	TaskID     string `db:"task_id"`
-	AuthorType string `db:"author_type"`
-	Type       string `db:"type"`
-	Bytes      int64  `db:"bytes"`
+	RowID         int64  `db:"row_id"`
+	ID            string `db:"id"`
+	TaskID        string `db:"task_id"`
+	AuthorType    string `db:"author_type"`
+	Type          string `db:"type"`
+	Bytes         int64  `db:"bytes"`
+	PayloadDigest string `db:"payload_digest"`
+	StoredBytes   int64  `db:"stored_bytes"`
 }
 
 // NextHistoryTaskID returns the next archived or terminal task after the cursor,
@@ -164,8 +166,11 @@ func NextArchivedMessageRows(ctx context.Context, q sqlx.QueryerContext, session
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
 	err := sqlx.SelectContext(stmt, q, &rows, `SELECT m.rowid AS row_id,m.id,COALESCE(m.task_id,'') AS task_id,COALESCE(m.author_type,'') AS author_type,m.type,
-	 COALESCE(LENGTH(CAST(metadata AS BLOB)),0) AS bytes
+	 COALESCE(LENGTH(CAST(metadata AS BLOB)),0) AS bytes,
+	 COALESCE(m.payload_digest,'') AS payload_digest,
+	 COALESCE(p.compressed_size,0) AS stored_bytes
 	 FROM task_session_messages m
+	 LEFT JOIN task_message_payloads p ON p.digest = m.payload_digest
 	 WHERE m.task_session_id=? AND m.rowid>? AND m.rowid<=?
 	 AND `+sqliteRetentionTimestampBeforeCutoff("m.created_at", "julianday(?)")+`
 	 ORDER BY m.rowid LIMIT ?`,
@@ -186,11 +191,14 @@ func ArchivedMessageMetadata(ctx context.Context, q sqlx.QueryerContext, rowID i
 
 // WriteReducedMessageMetadata replaces a message's metadata only while it still
 // holds the value the reduction was computed from, so a concurrent write wins.
-func WriteReducedMessageMetadata(ctx context.Context, tx *sqlx.Tx, id, expected, replacement string) error {
+// It also clears the payload reference and deletes the stored payload when no
+// other message refers to it. The digest is empty for a message without one.
+func WriteReducedMessageMetadata(ctx context.Context, tx *sqlx.Tx, id, expected, replacement, digest string) error {
 	stmt, cancel := archivedRetentionStatement(ctx)
 	defer cancel()
-	result, err := tx.ExecContext(stmt, tx.Rebind(`UPDATE task_session_messages SET metadata=?
-	 WHERE id=? AND metadata=?`), replacement, id, expected)
+	result, err := tx.ExecContext(stmt, tx.Rebind(`UPDATE task_session_messages
+		SET metadata=?, payload_digest='', payload_size=0
+		WHERE id=? AND metadata=? AND COALESCE(payload_digest,'')=?`), replacement, id, expected, digest)
 	if err != nil {
 		return err
 	}
@@ -201,5 +209,12 @@ func WriteReducedMessageMetadata(ctx context.Context, tx *sqlx.Tx, id, expected,
 	if affected != 1 {
 		return errors.New("message_conflict")
 	}
-	return nil
+	if digest == "" {
+		return nil
+	}
+	_, err = tx.ExecContext(stmt, tx.Rebind(`DELETE FROM task_message_payloads
+		WHERE digest=? AND NOT EXISTS (
+			SELECT 1 FROM task_session_messages m WHERE m.payload_digest = task_message_payloads.digest
+		)`), digest)
+	return err
 }

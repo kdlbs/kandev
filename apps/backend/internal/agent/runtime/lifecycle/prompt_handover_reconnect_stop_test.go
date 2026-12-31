@@ -91,7 +91,7 @@ func TestStopDuringStreamReconnectKeepsStoppedPromptUnsent(t *testing.T) {
 	stoppedSend := make(chan error, 1)
 	go func() {
 		_, err := f.sm.sendPrompt(
-			context.Background(), f.execution, "stopped prompt", false, nil, true, sendPromptCallbacks{}, false,
+			context.Background(), f.execution, "stopped prompt", false, nil, true, sendPromptCallbacks{},
 		)
 		stoppedSend <- err
 	}()
@@ -112,7 +112,7 @@ func TestStopDuringStreamReconnectKeepsStoppedPromptUnsent(t *testing.T) {
 	successor := make(chan error, 1)
 	go func() {
 		_, err := f.sm.sendPrompt(
-			context.Background(), f.execution, "successor prompt", false, nil, true, sendPromptCallbacks{}, false,
+			context.Background(), f.execution, "successor prompt", false, nil, true, sendPromptCallbacks{},
 		)
 		successor <- err
 	}()
@@ -137,7 +137,7 @@ func TestReconnectRetryReclaimsHandoverBeforeWrite(t *testing.T) {
 	dispatched := make(chan error, 1)
 	go func() {
 		dispatched <- f.sm.dispatchAdmittedPrompt(
-			context.Background(), f.execution, "stopped prompt", nil, 1, false, "",
+			context.Background(), f.execution, "stopped prompt", nil, 1, "",
 		)
 	}()
 	f.waitForReconnect(t)

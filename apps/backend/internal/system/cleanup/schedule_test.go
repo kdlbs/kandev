@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/system/dataretention"
 	"github.com/kandev/kandev/internal/system/toolretention"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 func seedLegacyRecords(t *testing.T, f *cleanupFixture, toolRaw, archivedRaw string) {
@@ -323,6 +325,163 @@ func TestScheduleAdoption(t *testing.T) {
 		})
 		require.ErrorContains(t, err, "backup_choice_required")
 	})
+}
+
+// @covers AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.4
+func TestScheduleKeepsApprovedRemovalRules(t *testing.T) {
+	ctx := context.Background()
+	baseNow := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	t.Run("legacy and unversioned rules keep GitHub results until resaved", func(t *testing.T) {
+		f := newCleanupFixture(t)
+		seedLegacyRecords(t, f, legacyToolRecordRaw, "")
+		sessionID := f.seedTask("schedule-github", "COMPLETED", false)
+		metadata := githubResultMetadata("codex_apps/github.list_issues", githubResultOutput("schedule-secret", nil))
+		original := mustJSON(t, seededMetadata("schedule-github-msg", metadata))
+		f.seedMessage("schedule-github-msg", "schedule-github", sessionID, "turn-schedule-github", "tool_call", metadata)
+		f.setTaskTimes("schedule-github", sessionID, "turn-schedule-github", baseNow.AddDate(0, 0, -60))
+		now := baseNow
+		svc := New(f.pool, Options{
+			Candidates: repoPreviewAdapter{repo: f.tasks}, DatabasePath: f.path,
+			HomeDir: filepath.Dir(f.path), Now: func() time.Time { return now },
+			PageRows: 10, RunStepDelay: time.Millisecond,
+		})
+		require.NoError(t, svc.AdoptLegacy(ctx))
+		_, err := svc.change(ctx, func(r *record, _ *sqlx.Tx) error {
+			schedule := r.Schedule
+			if schedule == nil {
+				return errors.New("missing_schedule")
+			}
+			schedule.Revision = 1
+			schedule.Enabled = true
+			schedule.Scope = ScopeFinishedOrArchived
+			schedule.Age = Age{Value: 30, Unit: AgeUnitDays}
+			schedule.Categories = []CategorySelection{{ID: CategoryToolPayloads, Enabled: true}}
+			schedule.BackupChoice = backupChoiceSkip
+			schedule.PreparationState = preparationReady
+			schedule.ApprovedRevision = schedule.Revision
+			due := now.Add(-time.Hour)
+			schedule.NextDueAt = &due
+			schedule.RuleSetVersion = 0
+			return nil
+		})
+		require.NoError(t, err)
+		scheduleRecord := runScheduleTicks(t, ctx, svc, 80, func(r record) bool {
+			if r.ActiveRun != nil || r.Schedule == nil || r.Schedule.LastOutcome != "succeeded" {
+				return false
+			}
+			return len(r.Schedule.Rules) == 1 && r.Schedule.Rules[0].LastOutcome == "succeeded"
+		})
+		require.Zero(t, scheduleRecord.Schedule.RuleSetVersion)
+		require.Equal(t, original, f.messageMetadata("schedule-github-msg"))
+
+		previewID, err := svc.Analyze(ctx, Selection{
+			Scope: ScopeFinishedOrArchived, Age: Age{Value: 30, Unit: AgeUnitDays},
+			Categories: []CategorySelection{{ID: CategoryToolPayloads, Enabled: true}},
+		})
+		require.NoError(t, err)
+		_, err = svc.change(ctx, func(r *record, _ *sqlx.Tx) error {
+			if r.Operation == nil || r.Operation.ID != previewID {
+				return errors.New("missing_operation")
+			}
+			r.Operation.Selection.RuleSetVersion = int(models.ToolPayloadRuleSetV1)
+			return nil
+		})
+		require.NoError(t, err)
+		runScheduleTicks(t, ctx, svc, 80, func(r record) bool {
+			return r.Operation != nil && r.Operation.ID == previewID && r.Operation.State != stateRunning
+		})
+		status, err := svc.Get(ctx, true)
+		require.NoError(t, err)
+		require.Equal(t, "succeeded", status.Last.State)
+		require.True(t, status.Last.Stale)
+		require.True(t, status.PreviewStale)
+		require.Equal(t, int64(0), estimateRows(status, CategoryToolPayloads))
+		_, err = svc.Run(ctx, RunRequest{PreviewID: previewID, RequestID: "old-estimate", BackupChoice: "skip"}, "admin")
+		require.ErrorContains(t, err, "stale_preview")
+
+		saved, err := svc.SaveSchedule(ctx, ScheduleUpdate{
+			Revision: 1, Enabled: true, Scope: ScopeFinishedOrArchived,
+			Age:          Age{Value: 30, Unit: AgeUnitDays},
+			Categories:   []CategorySelection{{ID: CategoryToolPayloads, Enabled: true}},
+			BackupChoice: backupChoiceSkip,
+		})
+		require.NoError(t, err)
+		require.NotNil(t, saved.NextDueAt)
+		persisted, err := readRecord(ctx, svc.pool.Reader())
+		require.NoError(t, err)
+		require.Equal(t, int(models.CurrentToolPayloadRuleSet), persisted.Schedule.RuleSetVersion)
+		previousRunID := ""
+		if persisted.LastRun != nil {
+			previousRunID = persisted.LastRun.ID
+		}
+		now = saved.NextDueAt.Add(time.Minute)
+		scheduleRecord = runScheduleTicks(t, ctx, svc, 80, func(r record) bool {
+			if r.ActiveRun != nil || r.LastRun == nil || r.LastRun.ID == previousRunID {
+				return false
+			}
+			return r.Schedule != nil && r.Schedule.LastOutcome == "succeeded"
+		})
+		require.Equal(t, "succeeded", scheduleRecord.LastRun.State)
+		require.Equal(t, int64(1), scheduleRecord.LastRun.AppliedRows)
+		raw := f.messageMetadata("schedule-github-msg")
+		require.Contains(t, raw, "payload_retention")
+		require.NotContains(t, raw, "schedule-secret")
+		requireGitHubToolIdentity(t, raw, "codex_apps/github.list_issues")
+	})
+}
+
+// @covers AC-SYSTEM-PAGE-DATABASE-CLEANUP-001.4
+func TestSelectionDigestIncludesRuleSetVersion(t *testing.T) {
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	selection := Selection{
+		Scope: ScopeFinishedOrArchived, Age: Age{Value: 30, Unit: AgeUnitDays},
+		Categories: []CategorySelection{{ID: CategoryToolPayloads, Enabled: true}},
+	}
+	current, err := NormalizeSelection(selection, now)
+	require.NoError(t, err)
+	require.Equal(t, int(models.CurrentToolPayloadRuleSet), current.RuleSetVersion)
+	require.Equal(t, selectionDigest(current), current.Digest)
+
+	legacy, err := selectionFromNewSchedule(&ScheduleState{
+		Scope: selection.Scope, Age: selection.Age, Categories: selection.Categories,
+		RuleSetVersion: 0,
+	}, now)
+	require.NoError(t, err)
+	require.Equal(t, int(models.ToolPayloadRuleSetV1), legacy.RuleSetVersion)
+	require.Equal(t, selectionDigest(legacy), legacy.Digest)
+	require.NotEqual(t, current.Digest, legacy.Digest)
+
+	saved, err := selectionFromNewSchedule(&ScheduleState{
+		Scope: selection.Scope, Age: selection.Age, Categories: selection.Categories,
+		RuleSetVersion: int(models.ToolPayloadRuleSetV2),
+	}, now)
+	require.NoError(t, err)
+	require.Equal(t, current.Digest, saved.Digest)
+
+	legacyRule := &ScheduleRule{
+		Scope: selection.Scope, Age: selection.Age,
+		Categories:     []CategorySchedule{{ID: CategoryToolPayloads, Enabled: true, Age: selection.Age}},
+		RuleSetVersion: 0,
+	}
+	ruleSelection, err := selectionFromLegacyRule(legacyRule, now)
+	require.NoError(t, err)
+	require.Equal(t, int(models.ToolPayloadRuleSetV1), ruleSelection.RuleSetVersion)
+	require.Equal(t, selectionDigest(ruleSelection), ruleSelection.Digest)
+	require.NotEqual(t, current.Digest, ruleSelection.Digest)
+}
+
+func runScheduleTicks(t *testing.T, ctx context.Context, svc *Service, maxTicks int, done func(record) bool) record {
+	t.Helper()
+	for i := 0; i < maxTicks; i++ {
+		require.NoError(t, svc.tick(ctx))
+		r, err := readRecord(ctx, svc.pool.Reader())
+		require.NoError(t, err)
+		if done(r) {
+			return r
+		}
+	}
+	t.Fatal("cleanup schedule did not reach the expected state")
+	return record{}
 }
 
 func storedSetting(t *testing.T, f *cleanupFixture, key string) string {

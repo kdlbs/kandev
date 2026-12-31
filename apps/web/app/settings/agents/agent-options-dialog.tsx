@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { IconAdjustments, IconX } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import {
   Dialog,
@@ -11,7 +11,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@kandev/ui/dialog";
 import {
   Drawer,
@@ -20,10 +19,8 @@ import {
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
-  DrawerTrigger,
 } from "@kandev/ui/drawer";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { settingsActionClassName } from "@/components/settings/settings-control";
 import {
   HideDisabledAgentProfilesSetting,
   HIDE_DISABLED_AGENT_PROFILES_SWITCH_ID,
@@ -41,10 +38,18 @@ function AgentOptionsBody({ isTouchTarget }: { isTouchTarget: boolean }) {
   );
 }
 
-export function AgentOptionsDialog() {
+/** Agent options, opened from the page menu. The caller owns `open`. */
+export function AgentOptionsDialog({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
+}) {
   const { t } = useTranslation();
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
-  const [open, setOpen] = useState(false);
   const previousIsMobile = useRef(isMobile);
   const isTouchTarget = isMobile || !isFinePointer;
   useEffect(() => {
@@ -57,22 +62,12 @@ export function AgentOptionsDialog() {
     return () => cancelAnimationFrame(frame);
   }, [isMobile, open]);
 
-  const triggerClassName = settingsActionClassName(
-    isTouchTarget ? "min-h-11 cursor-pointer" : "cursor-pointer",
-  );
-  const trigger = (
-    <Button variant="outline" className={triggerClassName} data-testid="agent-options-trigger">
-      <IconAdjustments className="mr-2 h-4 w-4" />
-      {t("agents:options")}
-    </Button>
-  );
-
   if (isMobile) {
     return (
-      <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+      <Drawer open={open} onOpenChange={onOpenChange}>
         <DrawerContent
           data-testid="agent-options-drawer"
+          onCloseAutoFocus={onCloseAutoFocus}
           aria-describedby="agent-options-description"
           className="!max-h-[min(80dvh,calc(100dvh-16px-env(safe-area-inset-bottom,0px)))] overflow-hidden outline-none"
         >
@@ -104,11 +99,11 @@ export function AgentOptionsDialog() {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
         data-testid="agent-options-dialog"
+        onCloseAutoFocus={onCloseAutoFocus}
         aria-describedby="agent-options-description"
         className="sm:max-w-sm"
       >

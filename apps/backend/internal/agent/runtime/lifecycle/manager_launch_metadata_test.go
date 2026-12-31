@@ -601,27 +601,6 @@ func TestExecutionProfileIDPrefersExplicitExecutionProfile(t *testing.T) {
 	}), "a concrete execution profile wins over the Office identity")
 }
 
-func TestApplyRouteOverrideToProfileReplacesOnlyExplicitValues(t *testing.T) {
-	profile := &AgentProfileInfo{AgentName: "claude-acp", Model: "sonnet", Mode: "default"}
-
-	applyRouteOverrideToProfile(profile, &LaunchRequest{RouteOverride: &RouteOverride{Model: "opus"}})
-
-	require.Equal(t, "claude-acp", profile.AgentName, "an empty ProviderID must not clear the profile agent")
-	require.Equal(t, "opus", profile.Model)
-	require.Empty(t, profile.Mode, "routing owns the mode, so it is applied unconditionally")
-}
-
-func TestApplyRouteOverrideToProfileNilInputs(t *testing.T) {
-	profile := &AgentProfileInfo{AgentName: "claude-acp", Mode: "plan"}
-
-	applyRouteOverrideToProfile(nil, &LaunchRequest{RouteOverride: &RouteOverride{ProviderID: "codex"}})
-	applyRouteOverrideToProfile(profile, nil)
-	applyRouteOverrideToProfile(profile, &LaunchRequest{})
-
-	require.Equal(t, "claude-acp", profile.AgentName)
-	require.Equal(t, "plan", profile.Mode, "no override means no mutation at all")
-}
-
 func TestRuntimeEnvFromMetadataAcceptsBothShapes(t *testing.T) {
 	require.Empty(t, runtimeEnvFromMetadata(nil))
 	require.Empty(t, runtimeEnvFromMetadata(map[string]interface{}{}))

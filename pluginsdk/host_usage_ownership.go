@@ -18,6 +18,17 @@ func (h *grpcHostClient) UsageOwnership() UsageOwnershipAPI {
 	return grpcUsageOwnershipClient{client: h.client}
 }
 
+func (c grpcUsageOwnershipClient) Capabilities(ctx context.Context) (UsageOwnershipCapabilitiesV1, error) {
+	response, err := c.client.GetUsageOwnershipCapabilitiesV1(ctx, &pluginv1.GetUsageOwnershipCapabilitiesV1Request{SchemaVersion: UsageOwnershipSchemaVersionV1})
+	if err != nil {
+		return UsageOwnershipCapabilitiesV1{}, err
+	}
+	if response.GetSupportedSchemaVersion() != UsageOwnershipSchemaVersionV1 {
+		return UsageOwnershipCapabilitiesV1{}, status.Error(codes.Unimplemented, "usage ownership capability schema is unsupported")
+	}
+	return usageOwnershipCapabilitiesV1FromProto(response), nil
+}
+
 func (c grpcUsageOwnershipClient) BeginGeneration(ctx context.Context, request UsageOwnershipGenerationBeginRequestV1) (UsageOwnershipGenerationV1, error) {
 	if err := request.validate(); err != nil {
 		return UsageOwnershipGenerationV1{}, err
@@ -201,6 +212,28 @@ func (s *grpcHostServer) usageOwnershipAPI() (UsageOwnershipAPI, error) {
 	return api, nil
 }
 
+func (s *grpcHostServer) GetUsageOwnershipCapabilitiesV1(ctx context.Context, request *pluginv1.GetUsageOwnershipCapabilitiesV1Request) (*pluginv1.GetUsageOwnershipCapabilitiesV1Response, error) {
+	if request == nil {
+		return nil, status.Error(codes.InvalidArgument, "usage ownership capability request is required")
+	}
+	if request.GetSchemaVersion() != UsageOwnershipSchemaVersionV1 {
+		return nil, status.Error(codes.InvalidArgument, "usage ownership capability schema version is unsupported")
+	}
+	api, err := s.usageOwnershipAPI()
+	if err != nil {
+		return nil, err
+	}
+	capability, ok := api.(UsageOwnershipCapabilityAPI)
+	if !ok {
+		return nil, status.Error(codes.Unimplemented, "usage ownership capabilities are not supported")
+	}
+	result, err := capability.Capabilities(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return result.toProto(), nil
+}
+
 func (s *grpcHostServer) BeginUsageOwnershipGenerationV1(ctx context.Context, request *pluginv1.BeginUsageOwnershipGenerationV1Request) (*pluginv1.BeginUsageOwnershipGenerationV1Response, error) {
 	if request == nil {
 		return nil, status.Error(codes.InvalidArgument, "usage ownership generation request is required")
@@ -338,5 +371,6 @@ func (s *grpcHostServer) AbortUsageOwnershipGenerationV1(ctx context.Context, re
 }
 
 var _ UsageOwnershipAPI = grpcUsageOwnershipClient{}
+var _ UsageOwnershipCapabilityAPI = grpcUsageOwnershipClient{}
 var _ UsageOwnershipHost = (*grpcHostClient)(nil)
 var _ pluginv1.HostServer = (*grpcHostServer)(nil)

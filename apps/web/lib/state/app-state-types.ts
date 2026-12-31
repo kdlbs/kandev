@@ -29,6 +29,7 @@ import type {
   WorkloadOutputChunk,
   WorkloadRunObservation,
 } from "@/lib/types/background-work";
+import type { SubagentRun } from "@/lib/types/subagent-run";
 import type { UISliceActions as UIA } from "./slices/ui/types";
 import type * as SettingsSliceTypes from "./slices/settings/types";
 import type * as UISliceTypes from "./slices/ui/types";
@@ -193,6 +194,7 @@ export type AppState = KanbanSlice & {
   workspaceRootFiles: (typeof defaultSessionRuntimeState)["workspaceRootFiles"];
   workspaceIgnoredFiles: (typeof defaultSessionRuntimeState)["workspaceIgnoredFiles"];
   backgroundWork: (typeof defaultSessionRuntimeState)["backgroundWork"];
+  subagents: (typeof defaultSessionRuntimeState)["subagents"];
 
   // GitHub slice
   githubStatus: (typeof defaultGitHubState)["githubStatus"];
@@ -445,6 +447,9 @@ export type AppState = KanbanSlice & {
   setMobileKanbanMenuOpen: (open: boolean) => void;
   setMobileKanbanSearchOpen: (open: boolean) => void;
   setMobileKanbanFocusedWorkflow: (workflowId: string | null) => void;
+  setMobileKanbanFollowedTask: (
+    followedTask: import("./slices/ui/types").MobileKanbanFollowedTask | null,
+  ) => void;
   setMobileSessionPanel: (sessionId: string, panel: UISliceTypes.MobileSessionPanel) => void;
   setTabletSessionTab: UIA["setTabletSessionTab"];
   setMobileSessionReview: (sessionId: string, mrKey: string | null) => void;
@@ -764,6 +769,9 @@ export type AppState = KanbanSlice & {
   setActiveBackgroundWorkload: (sessionId: string, workId: string) => void;
   clearBackgroundWork: (sessionId: string) => void;
   setBackgroundWorkLoading: (sessionId: string, loading: boolean) => void;
+  setSubagentRuns: (sessionId: string, runs: SubagentRun[]) => void;
+  upsertSubagentRun: (sessionId: string, run: SubagentRun) => void;
+  clearSubagentRuns: (sessionId: string) => void;
   /* prettier-ignore */ setSidebarActiveView: UIA["setSidebarActiveView"];
   createSidebarView: UIA["createSidebarView"];
   selectSidebarPluginGrouping: UIA["selectSidebarPluginGrouping"];
