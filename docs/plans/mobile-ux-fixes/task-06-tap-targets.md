@@ -2,7 +2,7 @@
 id: "06-tap-targets"
 specification_version: 1
 title: "Widen tiny phone tap areas"
-status: completed
+status: done
 wave: 1
 depends_on: []
 finishes_after: []

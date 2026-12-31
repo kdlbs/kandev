@@ -215,6 +215,8 @@ test.describe("Mobile changes panel", () => {
       expect(toolbarPadding[0]).toBe(toolbarPadding[1]);
       expect(toolbarPadding[0]).toBeGreaterThanOrEqual(8);
       const toolbarControls = toolbar.locator('button:visible, [role="button"]:visible');
+      await expect(toolbar.locator('[data-testid^="changes-view-settings"]:visible')).toBeVisible();
+      expect(await toolbarControls.count()).toBeGreaterThanOrEqual(2);
       for (let index = 0; index < (await toolbarControls.count()); index++) {
         const box = (await toolbarControls.nth(index).boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(8);

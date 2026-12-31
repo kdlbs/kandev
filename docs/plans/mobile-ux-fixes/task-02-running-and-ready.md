@@ -2,7 +2,7 @@
 id: "02-running-and-ready"
 specification_version: 1
 title: "Animate running and label ready sessions on phone"
-status: completed
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -53,9 +53,9 @@ View `ui-01` in `mocks.html`: rotating icon left of "Running"; "Ready" on the id
 - spin-then-ready (AC-UI-PERSISTENT-STATUS-MOTION-001.6, AC-UI-MOBILE-TASK-NAVIGATION-004.1): one phone session running a slow mock prompt; read header and row, then wait for the turn to end; expect a running animation, then the label Ready. Check: extend mobile-session-context.spec.ts.
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm test -- components/task/mobile/mobile-sessions-section.test.tsx)
 (cd apps/web && pnpm run typecheck)
-(cd apps && pnpm install --frozen-lockfile)
 make build-backend build-web
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-session-context.spec.ts)
 ```

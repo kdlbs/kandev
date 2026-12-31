@@ -2,7 +2,7 @@
 id: "09-tidy-phone-chrome"
 specification_version: 1
 title: "Tidy phone headers and toolbars"
-status: completed
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -37,6 +37,12 @@ The step navigator becomes one even row, header actions get quieter and the Chan
 - equal 36px faces, one text line and no page scroll.
 - Select tasks visible and borderless, and the workspace name uses the free width.
 - equal side space and no icon at or past the edge.
+
+## UI mocks
+
+View `ui-06` in `mocks.html`: one-row step navigator, borderless Select tasks and a compact menu header
+(AC 005.2 to 005.4). The Changes toolbar (AC 005.5) has no mock: it keeps its layout and gains equal
+side space.
 
 ## Scenarios
 

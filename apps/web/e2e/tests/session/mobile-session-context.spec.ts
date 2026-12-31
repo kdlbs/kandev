@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { expectTouchDimension } from "../../helpers/touch-targets";
 import { SessionPage } from "../../pages/session-page";
 import { holdTaskEnrichmentRead } from "../../helpers/task-navigation-efficiency";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
@@ -106,6 +107,8 @@ test("keeps phone setup and task overview hit areas at 44px without enlarging th
             output: "Setup log output",
             error: "Setup script exited with status 1",
           },
+          { name: "Install dependencies", status: "completed", output: "First output" },
+          { name: "Build workspace", status: "completed", output: "Second output" },
         ],
       },
     },
@@ -116,6 +119,15 @@ test("keeps phone setup and task overview hit areas at 44px without enlarging th
 
   const overview = testPage.getByRole("link", { name: "Task overview", exact: true });
   await expectInvisibleHitArea(overview);
+  // The back link's tap area stops short of the title trigger.
+  const titleEdgeIsTitle = await testPage
+    .getByTestId("mobile-task-identity")
+    .evaluate((identity) => {
+      const title = identity.children[1]!;
+      const box = title.getBoundingClientRect();
+      return title.contains(document.elementFromPoint(box.left + 1, box.top + box.height / 2));
+    });
+  expect(titleEdgeIsTitle).toBe(true);
   const overviewIconBox = await overview.locator("svg").boundingBox();
   expect(overviewIconBox).not.toBeNull();
   expect(overviewIconBox!.height).toBe(12);
@@ -123,13 +135,20 @@ test("keeps phone setup and task overview hit areas at 44px without enlarging th
 
   const panel = testPage.getByTestId("prepare-progress-panel");
   await expect(panel).toBeVisible();
-  await testPage.getByRole("button", { name: "Show preparation details" }).tap();
+  const expand = testPage.getByRole("button", { name: "Show preparation details" });
+  expectTouchDimension((await expand.boundingBox())!.height);
+  await expand.tap();
   const detailToggles = panel.getByTestId("prepare-step-details-toggle");
   await expect(detailToggles.first()).toBeVisible();
   for (const toggle of await detailToggles.all()) {
     await expectInvisibleHitArea(toggle);
     await expect(toggle).toHaveCSS("font-size", "10px");
   }
+  // The failed step starts open; tapping one closed toggle opens only that step.
+  await detailToggles.nth(1).tap();
+  await expect(detailToggles).toHaveText(["[-]", "[-]", "[+]"]);
+  await detailToggles.nth(2).tap();
+  await expect(detailToggles).toHaveText(["[-]", "[-]", "[-]"]);
   await prCapture.screenshot("phone-setup-actions-393", {
     caption: "Setup and overview controls keep compact faces inside 44px targets.",
     locator: panel,

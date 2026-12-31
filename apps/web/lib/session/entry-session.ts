@@ -1,5 +1,6 @@
 import type { TaskSession } from "@/lib/types/http";
 import { resolveDefaultSessionId } from "./default-session";
+import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
 
 export type EntrySessionCandidate = Pick<
   TaskSession,
@@ -38,10 +39,7 @@ export function resolveEntrySessionId(
   if (running) return resolveDefaultSessionId(owned, running.id) ?? running.id;
 
   const latestActivity = [...owned]
-    .filter(
-      (session) =>
-        session.last_activity_at && Number.isFinite(Date.parse(session.last_activity_at)),
-    )
+    .filter((session) => activityTime(session) !== null)
     .sort(compareActivity)[0];
   if (latestActivity) return resolveDefaultSessionId(owned, latestActivity.id) ?? latestActivity.id;
 
@@ -54,10 +52,18 @@ export function resolveEntrySessionId(
   return first ? (resolveDefaultSessionId(owned, first.id) ?? first.id) : null;
 }
 
+function activityTime(session: EntrySessionCandidate): bigint | null {
+  return parseTurnTimestamp(session.last_activity_at ?? undefined);
+}
+
+/** Latest activity first; sessions without a timestamp last, then by id. */
 function compareActivity(left: EntrySessionCandidate, right: EntrySessionCandidate): number {
-  const leftTime = Date.parse(left.last_activity_at ?? "");
-  const rightTime = Date.parse(right.last_activity_at ?? "");
-  const leftValue = Number.isFinite(leftTime) ? leftTime : Number.NEGATIVE_INFINITY;
-  const rightValue = Number.isFinite(rightTime) ? rightTime : Number.NEGATIVE_INFINITY;
-  return rightValue - leftValue || left.id.localeCompare(right.id);
+  const leftTime = activityTime(left);
+  const rightTime = activityTime(right);
+  if (leftTime !== rightTime) {
+    if (leftTime === null) return 1;
+    if (rightTime === null) return -1;
+    return leftTime > rightTime ? -1 : 1;
+  }
+  return left.id.localeCompare(right.id);
 }

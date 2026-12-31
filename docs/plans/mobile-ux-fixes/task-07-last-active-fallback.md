@@ -2,7 +2,7 @@
 id: "07-last-active-fallback"
 specification_version: 1
 title: "Open the most recently active session"
-status: completed
+status: done
 wave: 2
 depends_on:
   - 01-session-memory

@@ -2,7 +2,7 @@
 id: "05-creation-errors"
 specification_version: 1
 title: "Explain refused and disabled task creation"
-status: completed
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -54,6 +54,7 @@ View `ui-03` in `mocks.html`: reason line above the footer actions (AC 004.2); r
 
 ```bash
 (cd apps/backend && go test ./internal/task/handlers -run Rejection -count=1)
+(cd apps/backend && go test ./internal/task/service -run TestService_CreateTask_ErrorsForTaskWorktreeRepositoryWithoutProviderIdentity -count=1)
 (cd apps && pnpm install --frozen-lockfile)
 make build-backend build-web
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/task/mobile-task-create-recovery.spec.ts)

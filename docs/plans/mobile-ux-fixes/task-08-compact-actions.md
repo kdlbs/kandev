@@ -2,7 +2,7 @@
 id: "08-compact-actions"
 specification_version: 1
 title: "Draw phone actions at compact size"
-status: completed
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -32,6 +32,10 @@ Approve, Deny, Open diff, New session and the clarification actions stop drawing
 ## Acceptance
 
 - faces at most 36px and targets at least 44px.
+
+## UI mocks
+
+View `ui-05` in `mocks.html`: 36px painted faces inside 44px tap areas (AC 005.1).
 
 ## Scenarios
 

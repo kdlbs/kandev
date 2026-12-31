@@ -128,7 +128,8 @@ function StepRow({
 
   return (
     <div className="text-xs">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {/* A row with a toggle is as tall as its tap area, so neighbours never overlap. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 max-md:has-[button]:min-h-11">
         <div className="flex-shrink-0">
           <StepIcon
             status={step.status}

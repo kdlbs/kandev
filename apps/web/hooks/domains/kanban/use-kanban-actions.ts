@@ -115,7 +115,13 @@ export function useKanbanActions({ workspaceState, workflowsState }: UseKanbanAc
       if (mode === "create") {
         hydrateCreatedTask(store, task, currentKanban);
         if (isMobile && meta?.autoFocus && task.workflow_id && task.workflow_step_id) {
-          store.getState().setMobileKanbanActiveStep(task.workflow_id, task.workflow_step_id);
+          const { setMobileKanbanActiveStep, setMobileKanbanFollowedTask } = store.getState();
+          setMobileKanbanActiveStep(task.workflow_id, task.workflow_step_id);
+          setMobileKanbanFollowedTask({
+            taskId: task.id,
+            workflowId: task.workflow_id,
+            stepId: task.workflow_step_id,
+          });
         }
         return;
       }

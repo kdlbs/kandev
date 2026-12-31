@@ -100,7 +100,7 @@ export function pushNavigationState(
   ensureHistoryTracking();
   requestNavigation(() => {
     if (consumePhoneOverlayForNavigation(url)) {
-      const position = currentPosition ?? 0;
+      const position = overlayReplacementPosition();
       window.history.replaceState(withPosition(state, position), title, url);
       currentPosition = position;
       onNavigated?.();
@@ -121,8 +121,9 @@ export function replaceNavigationState(
 ): void {
   ensureHistoryTracking();
   requestNavigation(() => {
-    consumePhoneOverlayForNavigation(url);
-    const position = currentPosition ?? 0;
+    const position = consumePhoneOverlayForNavigation(url)
+      ? overlayReplacementPosition()
+      : (currentPosition ?? 0);
     window.history.replaceState(withPosition(state, position), title, url);
     onNavigated?.();
   });
@@ -133,8 +134,10 @@ export function registerPhoneOverlayHistory(id: string, onBack: () => void): () 
   if (typeof window === "undefined") return () => undefined;
   ensureHistoryTracking();
   phoneOverlays.set(id, { id, onBack });
-  if (readPhoneOverlayId(window.history.state) === null) {
-    window.history.pushState({ ...historyState(), [PHONE_OVERLAY_KEY]: id }, "");
+  // While a close traversal is pending the current entry is about to be left;
+  // its popstate adds the entry for this overlay.
+  if (phoneOverlayClosePosition === null && readPhoneOverlayId(window.history.state) === null) {
+    pushPhoneOverlayEntry(id);
   }
   return () => releasePhoneOverlayHistory(id);
 }
@@ -150,6 +153,19 @@ function releasePhoneOverlayHistory(id: string): void {
       window.history.back();
     }
   });
+}
+
+/** An overlay entry shares the position of the route entry below it. */
+function pushPhoneOverlayEntry(id: string): void {
+  window.history.pushState({ ...historyState(), [PHONE_OVERLAY_KEY]: id }, "");
+}
+
+/**
+ * A destination that takes over an overlay entry sits one step past the route
+ * below, so that Back from it is a traversal a blocker can see.
+ */
+function overlayReplacementPosition(): number {
+  return (currentPosition ?? 0) + 1;
 }
 
 function consumePhoneOverlayForNavigation(url?: string | URL | null): boolean {
@@ -208,9 +224,9 @@ function ensureHistoryTracking(): void {
 }
 
 function handlePopState(event: PopStateEvent): void {
-  if (closeTopPhoneOverlay(event)) return;
   const targetPosition = readPosition(event.state);
-  if (consumePhoneOverlayClose(targetPosition)) return;
+  if (consumePhoneOverlayClose(event, targetPosition)) return;
+  if (closeTopPhoneOverlay(event)) return;
   if (targetPosition === null) {
     if (allowedPop) {
       allowedPop = false;
@@ -260,10 +276,15 @@ function handlePopState(event: PopStateEvent): void {
 }
 
 /** The pop caused by closing an overlay from the UI is not a navigation. */
-function consumePhoneOverlayClose(targetPosition: number | null): boolean {
+function consumePhoneOverlayClose(event: PopStateEvent, targetPosition: number | null): boolean {
   if (targetPosition === null || targetPosition !== phoneOverlayClosePosition) return false;
   phoneOverlayClosePosition = null;
   currentPosition = targetPosition;
+  const reopened = [...phoneOverlays.values()].at(-1);
+  if (reopened) {
+    event.stopImmediatePropagation();
+    pushPhoneOverlayEntry(reopened.id);
+  }
   return true;
 }
 
@@ -280,7 +301,7 @@ function closeTopPhoneOverlay(event: PopStateEvent): boolean {
   const remaining = [...phoneOverlays.values()].at(-1);
   phoneOverlayClosePosition = null;
   if (remaining) {
-    window.history.pushState({ [PHONE_OVERLAY_KEY]: remaining.id }, "");
+    pushPhoneOverlayEntry(remaining.id);
   }
   return true;
 }
@@ -316,7 +337,7 @@ function trackNativeHistoryMutations(): void {
     const fromHref = locationHref();
     if (phoneOverlays.size > 0 && isRouteChange(url)) {
       consumePhoneOverlayForNavigation(url);
-      const position = currentPosition ?? 0;
+      const position = overlayReplacementPosition();
       replaceState(withPosition(state, position), title, url);
       currentPosition = position;
       notifyHistoryCommit(fromHref);
@@ -334,8 +355,9 @@ function trackNativeHistoryMutations(): void {
   };
   window.history.replaceState = (state, title, url) => {
     const fromHref = locationHref();
-    if (phoneOverlays.size > 0 && isRouteChange(url)) consumePhoneOverlayForNavigation(url);
-    const position = readPosition(state) ?? currentPosition ?? 0;
+    const position = consumePhoneOverlayForNavigation(url)
+      ? overlayReplacementPosition()
+      : (readPosition(state) ?? currentPosition ?? 0);
     replaceState(withPosition(state, position), title, url);
     currentPosition = position;
     canceledRestorationPosition = null;

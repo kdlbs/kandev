@@ -2,7 +2,7 @@
 id: "01-session-memory"
 specification_version: 1
 title: "Remember the last focused session per device"
-status: completed
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -45,9 +45,9 @@ The last focused session moves from `sessionStorage` to `localStorage`, so a new
 - new-tab (AC-UI-TASK-AGENT-TAB-RECONCILIATION-003.5): a task with two sessions, the second picked; open a new page in the same context and open the task; expect the second session is shown. Check: extend mobile-task-last-focused-session.spec.ts.
 
 ```bash
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm test -- lib/local-storage.test.ts)
 (cd apps/web && pnpm run typecheck)
-(cd apps && pnpm install --frozen-lockfile)
 make build-backend build-web
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/task/mobile-task-last-focused-session.spec.ts)
 ```

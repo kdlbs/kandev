@@ -2,7 +2,7 @@
 id: "03-back-closes-overlays"
 specification_version: 1
 title: "Back closes the open phone overlay"
-status: completed
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -42,7 +42,7 @@ View `ui-04` in `mocks.html`: Back returns to the underlying page with the overl
 ## Scenarios
 
 ```json
-{"version": 1, "inputs": ["apps/web/hooks/use-back-dismiss.ts", "apps/web/hooks/use-back-dismiss.test.ts", "apps/web/components/task/mobile/phone-task-navigation.tsx", "apps/web/components/task-create-dialog.tsx", "apps/web/components/task/mobile/session-mobile-top-bar.tsx", "apps/web/components/kanban/mobile-menu-sheet.tsx", "apps/web/e2e/tests/task/mobile-back-dismiss.spec.ts"], "scenarios": [{"id": "back-closes", "ac": ["AC-UI-MOBILE-TASK-NAVIGATION-002.1", "AC-UI-MOBILE-TASK-NAVIGATION-002.2"], "setup": "task page reached from the board", "action": "open each overlay and go back; close with X and go back; switch task from the switcher and go back", "expected": "overlay closes on the same route, and later Back goes one page", "check": "mobile-back-dismiss.spec.ts", "surfaces": ["phone/drawer", "phone/dialog"], "risk": "high", "cadence": "early", "owner": "03-back-closes-overlays"}]}
+{"version": 1, "inputs": ["apps/web/hooks/use-back-dismiss.ts", "apps/web/hooks/use-back-dismiss.test.tsx", "apps/web/components/task/mobile/phone-task-navigation.tsx", "apps/web/components/task-create-dialog.tsx", "apps/web/components/task/mobile/session-mobile-top-bar.tsx", "apps/web/components/kanban/mobile-menu-sheet.tsx", "apps/web/e2e/tests/task/mobile-back-dismiss.spec.ts"], "scenarios": [{"id": "back-closes", "ac": ["AC-UI-MOBILE-TASK-NAVIGATION-002.1", "AC-UI-MOBILE-TASK-NAVIGATION-002.2"], "setup": "task page reached from the board", "action": "open each overlay and go back; close with X and go back; switch task from the switcher and go back", "expected": "overlay closes on the same route, and later Back goes one page", "check": "mobile-back-dismiss.spec.ts", "surfaces": ["phone/drawer", "phone/dialog"], "risk": "high", "cadence": "early", "owner": "03-back-closes-overlays"}]}
 ```
 
 ## Verification
@@ -50,9 +50,9 @@ View `ui-04` in `mocks.html`: Back returns to the underlying page with the overl
 - back-closes (AC-UI-MOBILE-TASK-NAVIGATION-002.1, AC-UI-MOBILE-TASK-NAVIGATION-002.2): task page reached from the board; open each overlay and go back; close with X and go back; switch task from the switcher and go back; expect overlay closes on the same route, and later Back goes one page. Check: mobile-back-dismiss.spec.ts.
 
 ```bash
-(cd apps/web && pnpm test -- hooks/use-back-dismiss.test.ts)
-(cd apps/web && pnpm run typecheck)
 (cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm test -- hooks/use-back-dismiss.test.tsx)
+(cd apps/web && pnpm run typecheck)
 make build-backend build-web
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/task/mobile-back-dismiss.spec.ts)
 ```
@@ -60,7 +60,7 @@ make build-backend build-web
 ## Files likely touched
 
 - `apps/web/hooks/use-back-dismiss.ts`
-- `apps/web/hooks/use-back-dismiss.test.ts`
+- `apps/web/hooks/use-back-dismiss.test.tsx`
 - `apps/web/components/task/mobile/phone-task-navigation.tsx`
 - `apps/web/components/task-create-dialog.tsx`
 - `apps/web/components/task/mobile/session-mobile-top-bar.tsx`

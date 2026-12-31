@@ -1,6 +1,6 @@
 ---
 created: 2026-12-31
-status: completed
+status: implemented
 requirements:
   - REQ-UI-TASK-AGENT-TAB-RECONCILIATION-003
   - REQ-UI-PERSISTENT-STATUS-MOTION-001

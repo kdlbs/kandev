@@ -76,7 +76,10 @@ function RowValue({ value, toneClass }: { value?: string; toneClass: string }) {
   if (!value) return null;
   return (
     <span
-      className={cn("ml-auto shrink-0 pl-2 tabular-nums text-muted-foreground", toneClass)}
+      className={cn(
+        "ml-auto min-w-0 max-w-[50%] truncate pl-2 tabular-nums text-muted-foreground",
+        toneClass,
+      )}
       data-slot="surface-action-value"
     >
       {value}

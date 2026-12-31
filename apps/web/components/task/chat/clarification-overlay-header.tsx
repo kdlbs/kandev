@@ -164,7 +164,7 @@ function ClarificationSizeToggle({
           type="button"
           variant="ghost"
           size="icon"
-          className="phone-action flex-shrink-0 cursor-pointer rounded transition-[color,background-color,transform] duration-150 active:scale-[0.96] aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="phone-action flex-shrink-0 cursor-pointer rounded transition-[color,background-color,transform] duration-150 active:scale-[0.96] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 md:pointer-coarse:h-11 md:pointer-coarse:w-11"
           aria-label={label}
           aria-controls={ariaControls}
           aria-disabled={disabled ? "true" : undefined}
@@ -198,7 +198,7 @@ function ClarificationSkipButton({
         type="button"
         onClick={onSkip}
         disabled={isSubmitting}
-        className="control-face phone-action inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted-foreground transition-[color,background-color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.96] disabled:opacity-50"
+        className="control-face phone-action inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-muted-foreground transition-[color,background-color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.96] disabled:opacity-50 md:pointer-coarse:h-11 md:pointer-coarse:w-11 md:pointer-coarse:rounded-lg md:pointer-coarse:bg-muted/60"
         data-testid="clarification-skip"
         aria-label={label}
       >
@@ -303,7 +303,7 @@ export function ClarificationHeaderActions({
               aria-label={t("task:submit")}
               data-testid="clarification-submit"
               className={cn(
-                "phone-action w-auto gap-2 rounded-lg px-4 py-1 text-xs font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.96] md:gap-1 md:rounded md:px-3",
+                "phone-action w-auto gap-2 rounded-lg px-4 py-1 text-xs font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.96] md:gap-1 md:rounded md:px-3 md:pointer-coarse:min-h-11",
                 allAnswered && !isSubmitting
                   ? "cursor-pointer bg-blue-500 text-white shadow-sm hover:bg-blue-500/90"
                   : "bg-muted text-muted-foreground cursor-not-allowed",
@@ -338,7 +338,7 @@ export function ClarificationHeaderActions({
           title={t("chat:collapseClarification")}
           data-testid="clarification-collapse-toggle"
           onClick={onCollapse}
-          className="control-face phone-action flex-shrink-0 cursor-pointer rounded aria-expanded:bg-transparent transition-[color,background-color,transform] duration-150 active:scale-[0.96]"
+          className="control-face phone-action flex-shrink-0 cursor-pointer rounded aria-expanded:bg-transparent transition-[color,background-color,transform] duration-150 active:scale-[0.96] md:pointer-coarse:h-11 md:pointer-coarse:w-11 md:pointer-coarse:rounded-lg md:pointer-coarse:bg-muted/60"
         >
           <IconChevronDown className="h-4 w-4" />
         </Button>

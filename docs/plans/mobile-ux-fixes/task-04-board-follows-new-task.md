@@ -2,7 +2,7 @@
 id: "04-board-follows-new-task"
 specification_version: 1
 title: "Show the new task on the phone board"
-status: completed
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -82,3 +82,7 @@ None.
 ## Results
 
 Completed. `mobile-creation-auto-focus.spec.ts` passed its focused follow-after-create case: creation followed the new task's step and preserved manual selection.
+
+Review follow-up: the board now keeps a one-shot intent for the created task and follows its first step
+change (`hooks/domains/kanban/use-followed-task-step.ts`). The hook and `mobile-kanban-focus` unit tests
+cover following, another workflow, and cancellation.

@@ -25,24 +25,25 @@ function sessionStateLabel(
   foregroundActivity: ForegroundActivity | null,
   pending: PendingInput,
   parkedOnBackgroundWork: boolean,
-): string {
+): { label: string; isReady: boolean } {
+  const notReady = (label: string) => ({ label, isReady: false });
   const canRequestInput = state === "RUNNING" || state === "WAITING_FOR_INPUT";
-  if (canRequestInput && pending.permission) return t("task:approval");
+  if (canRequestInput && pending.permission) return notReady(t("task:approval"));
   if (canRequestInput && pending.clarification) {
-    return t("task:question");
+    return notReady(t("task:question"));
   }
   if (canRequestInput && foregroundActivity === "generating") {
-    return formatTaskSessionStateLabel("RUNNING");
+    return notReady(formatTaskSessionStateLabel("RUNNING"));
   }
   if (canRequestInput && foregroundActivity === "background") {
-    return t(BACKGROUND_RUNNING_LABEL_KEY);
+    return notReady(t(BACKGROUND_RUNNING_LABEL_KEY));
   }
   if (canRequestInput && parkedOnBackgroundWork) {
-    return t(BACKGROUND_RUNNING_LABEL_KEY);
+    return notReady(t(BACKGROUND_RUNNING_LABEL_KEY));
   }
   return state === "WAITING_FOR_INPUT"
-    ? t("task:sessionStatusReady")
-    : formatTaskSessionStateLabel(state);
+    ? { label: t("task:sessionStatusReady"), isReady: true }
+    : notReady(formatTaskSessionStateLabel(state));
 }
 
 function isGeneratingState(
@@ -74,13 +75,18 @@ export function StateBadge({
   recovering: boolean;
   hideReady?: boolean;
 }) {
-  const { t } = useTranslation();
+  // Re-renders the labels on a locale change.
+  useTranslation();
   const pending = useSessionPendingInput(sessionId);
   if (!state || (recovering && !pending.permission && !pending.clarification)) return null;
-  const label = sessionStateLabel(state, foregroundActivity, pending, parkedOnBackgroundWork);
+  const { label, isReady } = sessionStateLabel(
+    state,
+    foregroundActivity,
+    pending,
+    parkedOnBackgroundWork,
+  );
   if (!label) return null;
   // "Ready" is plain text: the waiting icon reads as a request for attention.
-  const isReady = label === t("task:sessionStatusReady");
   if (isReady && hideReady) return null;
   const isGenerating = isGeneratingState(
     state,
