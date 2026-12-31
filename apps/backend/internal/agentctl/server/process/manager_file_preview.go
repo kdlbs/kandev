@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -43,7 +44,22 @@ func (m *Manager) PrepareFilePreviewMode(ctx context.Context, path, repo, mode s
 		return nil, err
 	}
 	defer reserved()
+	previewPath, artifactPath := taskArtifactRelativePath(path)
+	if artifactPath {
+		if _, available := tracker.taskArtifactsRoot(); available {
+			if _, artifactErr := tracker.resolveTaskArtifactPath(path); errors.Is(artifactErr, errPathTraversal) {
+				return nil, errFilePreviewUnavailable
+			}
+		}
+	}
 	preview, err := preparePreviewMode(tracker.workDir, path, mode)
+	if err != nil && artifactPath {
+		previewRoot, available := tracker.taskArtifactsRoot()
+		if !available {
+			return nil, errFilePreviewUnavailable
+		}
+		preview, err = preparePreviewMode(previewRoot, previewPath, mode)
+	}
 	if err != nil {
 		return nil, err
 	}

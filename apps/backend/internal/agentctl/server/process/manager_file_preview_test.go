@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 )
 
 func TestFilePreviewManagerReadAndProtectedFiles(t *testing.T) {
@@ -89,5 +91,78 @@ func TestFilePreviewStillRejectsExcludedSymlinkTarget(t *testing.T) {
 	})
 	if _, err := m.PrepareFilePreview(t.Context(), private, ""); err == nil {
 		t.Fatal("excluded symlink target admitted")
+	}
+}
+
+func TestFilePreviewReadsMarkedTaskArtifacts(t *testing.T) {
+	root := t.TempDir()
+	repo := filepath.Join(root, "repo")
+	if err := os.Mkdir(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := storageworkspaces.WriteOwnershipMarker(root, storageworkspaces.OwnershipMarker{
+		TaskID: "task", TaskDirName: filepath.Base(root), LayoutVersion: storageworkspaces.LayoutVersionSemantic,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	artifacts := filepath.Join(root, storageworkspaces.TaskArtifactsDirName)
+	if err := os.Mkdir(artifacts, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(artifacts, "image.png"), []byte("artifact"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(&config.InstanceConfig{WorkDir: repo}, logger.Default())
+	t.Cleanup(func() { _ = m.StopForTeardown(t.Context()) })
+	info, err := m.PrepareFilePreview(t.Context(), ".kandev-artifacts/image.png", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := m.CopyFilePreview(t.Context(), info.Token, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "artifact" {
+		t.Fatalf("preview = %q, want artifact", out.String())
+	}
+}
+
+func TestFilePreviewPrefersWorkspaceFileWithArtifactPath(t *testing.T) {
+	root := t.TempDir()
+	repo := filepath.Join(root, "repo")
+	if err := os.Mkdir(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := storageworkspaces.WriteOwnershipMarker(root, storageworkspaces.OwnershipMarker{
+		TaskID: "task", TaskDirName: filepath.Base(root), LayoutVersion: storageworkspaces.LayoutVersionSemantic,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	artifacts := filepath.Join(root, storageworkspaces.TaskArtifactsDirName)
+	if err := os.Mkdir(artifacts, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	workspaceArtifactPath := filepath.Join(repo, storageworkspaces.TaskArtifactsDirName, "image.png")
+	if err := os.MkdirAll(filepath.Dir(workspaceArtifactPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(workspaceArtifactPath, []byte("workspace"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(artifacts, "image.png"), []byte("artifact"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(&config.InstanceConfig{WorkDir: repo}, logger.Default())
+	t.Cleanup(func() { _ = m.StopForTeardown(t.Context()) })
+	info, err := m.PrepareFilePreview(t.Context(), ".kandev-artifacts/image.png", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := m.CopyFilePreview(t.Context(), info.Token, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "workspace" {
+		t.Fatalf("preview = %q, want workspace", out.String())
 	}
 }

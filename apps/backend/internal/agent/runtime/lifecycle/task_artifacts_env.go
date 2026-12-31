@@ -15,15 +15,7 @@ func taskArtifactsDir(executorType, workspacePath string) string {
 	if executorType != string(models.ExecutorTypeWorktree) || !filepath.IsAbs(workspacePath) {
 		return ""
 	}
-	clean := filepath.Clean(workspacePath)
-	for _, root := range []string{clean, filepath.Dir(clean)} {
-		marker, found, err := storageworkspaces.ReadOwnershipMarker(root)
-		if err == nil && found && marker.LayoutVersion == storageworkspaces.LayoutVersionSemantic &&
-			marker.TaskDirName == filepath.Base(root) {
-			return filepath.Join(root, storageworkspaces.TaskArtifactsDirName)
-		}
-	}
-	return ""
+	return storageworkspaces.TaskArtifactsDir(workspacePath)
 }
 
 // setTaskArtifactsEnv replaces any inherited or configured value, so a launch

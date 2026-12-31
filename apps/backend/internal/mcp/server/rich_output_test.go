@@ -170,7 +170,7 @@ func TestRichOutputToolDescriptionStaysFocusedAndDiscoverable(t *testing.T) {
 	s := New(&testBackend{}, "session-1", "task-1", 10005, newTestLogger(t), "", false, ModeTask)
 	tool := s.mcpServer.ListTools()[richOutputToolName].Tool
 
-	for _, phrase := range []string{"FilePreview workspace-relative", "multi-repo: set repo", "graph", "plot", "KPI", "metrics"} {
+	for _, phrase := range []string{"FilePreview: session cwd or .kandev-artifacts/", "multi-repo: set repo", "graph", "plot", "KPI", "metrics"} {
 		assert.Contains(t, tool.Description, phrase)
 	}
 	for _, phrase := range []string{

@@ -416,3 +416,45 @@ test("switches diff preview layouts on the current page", async ({
     });
   }
 });
+
+// @covers AC-AGENTS-RICH-OUTPUT-FILES-002.4, AC-AGENTS-RICH-OUTPUT-FILES-003.1, AC-AGENTS-RICH-OUTPUT-FILES-003.2
+test("rejects a missing preview then persists a task artifact preview", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  const session = await seedRichOutputTask({
+    page: testPage,
+    apiClient,
+    seedData,
+    title: "Task artifact rich output",
+    taskArtifacts: true,
+  });
+  const report = session.activeChat().getByTestId("rich-output");
+  const card = report.getByTestId("rich-output-file").filter({ hasText: "Task artifact" });
+  await expect(report).toHaveCount(1);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await expect(card.locator("img")).toBeVisible();
+  await expect
+    .poll(() => card.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(160);
+  await testPage.reload();
+  await session.waitForLoad();
+  const restored = session.activeChat().getByTestId("rich-output");
+  await expect(restored).toHaveCount(1);
+  const restoredCard = restored
+    .getByTestId("rich-output-file")
+    .filter({ hasText: "Task artifact" });
+  await expect(restoredCard.locator("img")).toBeVisible();
+  if (prCapture.capturing) {
+    await restoredCard.scrollIntoViewIfNeeded();
+    await prCapture.screenshot("desktop-task-artifact-preview", {
+      caption: "Desktop rich-output preview loaded from task artifacts",
+    });
+  }
+  await restoredCard.getByTestId("rich-output-file-open").click();
+  await expect(
+    testPage.locator('.dv-default-tab:has-text("task-artifact-preview.png")'),
+  ).toBeVisible();
+});

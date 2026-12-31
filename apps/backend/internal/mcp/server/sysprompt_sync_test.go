@@ -192,17 +192,17 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 			}
 			require.NotEmpty(t, richOutputLine)
 			assert.LessOrEqual(t, utf8.RuneCountInString(richOutputLine), 750)
-			assert.Contains(t, richOutputLine, "workspace-relative path to FilePreview")
+			assert.Contains(t, richOutputLine, "path with FilePreview")
 			if name == "task" {
 				for _, phrase := range []string{
 					"For structured comparisons, recorded checks, charts/graphs/plots, file previews or KPI/metrics with data, call now",
 					"No ASCII/SVG/HTML/separate app",
 					"discover schema.",
-					"Workspace-relative",
+					".kandev-artifacts/",
 					"Label series with units",
 					"Otherwise prose or small Markdown tables",
 					"Kandev owns layout/styling",
-					"Screenshots: save the image in the current workspace",
+					"Screenshots: save in the workspace or .kandev-artifacts/",
 				} {
 					assert.Contains(t, richOutputLine, phrase)
 				}
@@ -217,7 +217,7 @@ func TestRichOutputDocs_MakeExplicitAndCSVUseDiscoverable(t *testing.T) {
 				"version=2,catalog_version=1,spec.root/spec.elements",
 				"workspace CSV sources", "tool discovery", "No ASCII/SVG/HTML/separate app",
 				"small Markdown tables", "Kandev owns axes, legends, tooltips, layout", "Label series with units",
-				"Save screenshots in the workspace",
+				"Save screenshots in the workspace or .kandev-artifacts/",
 			} {
 				assert.Contains(t, richOutputLine, phrase)
 			}
@@ -554,7 +554,7 @@ func TestRichOutputEvidenceDiscoveryGuidance(t *testing.T) {
 	assert.Contains(t, tool.Tool.Description, "For structured comparisons, recorded checks")
 	assert.Contains(t, tool.Tool.Description, "Each element: {type,props,children}")
 	assert.Contains(t, tool.Tool.Description, "Table columns:{key,label}[]; rows:string[][]")
-	assert.Contains(t, tool.Tool.Description, "FilePreview workspace-relative")
+	assert.Contains(t, tool.Tool.Description, "FilePreview: session cwd or .kandev-artifacts/")
 	assert.Contains(t, tool.Tool.Description, "multi-repo: set repo")
 	for _, component := range []string{"Table", "StatusList", "Callout"} {
 		assert.Contains(t, tool.Tool.Description, component)

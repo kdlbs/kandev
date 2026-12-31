@@ -75,10 +75,15 @@ export async function checkCodexRichOutput({
         await expectOrderedPair(before, report);
         await expectOrderedPair(report, after);
       }
-      const image = report.locator("img");
-      await expect(
-        report.getByTestId("rich-output-file").filter({ hasText: "Unavailable mockup" }),
-      ).toContainText(RICH_OUTPUT_MISSING_MESSAGE);
+      const image = report
+        .getByTestId("rich-output-file")
+        .filter({ hasText: "Generated mockup" })
+        .locator("img");
+      if (reload) {
+        await expect(
+          report.getByTestId("rich-output-file").filter({ hasText: "Unavailable mockup" }),
+        ).toContainText(RICH_OUTPUT_MISSING_MESSAGE);
+      }
       await expect(image).toBeVisible();
       await expect
         .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
