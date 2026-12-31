@@ -144,6 +144,10 @@ export async function startEarlyStopTask(
   await expect(
     session.activeChat().getByText(/has reached its limit of 1 continuation/),
   ).toHaveCount(1, { timeout: 30_000 });
+  // The limit message is the terminal state for this journey. Recheck the
+  // user-message bubbles after it appears so a later agent reply cannot hide a
+  // second continuation behind text that quotes the same prompt.
+  await expect(continuationMessages).toHaveCount(1);
   await expect
     .poll(async () => (await apiClient.getTask(task.id)).workflow_step_id, { timeout: 15_000 })
     .toBe(workflow.workingStepId);
