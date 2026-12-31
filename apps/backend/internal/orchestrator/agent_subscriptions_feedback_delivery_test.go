@@ -38,19 +38,18 @@ func TestAgentSubscriptionFeedbackWakeReachesAgent(t *testing.T) {
 			fixture.service.messageQueue.GetStatus(ctx, "s1").Count == 0
 	}, 5*time.Second, 10*time.Millisecond)
 	require.Equal(t, 1, fixture.calls, "the feedback wake must reach the agent")
-}
 
-func TestAgentSubscriptionOccurrenceCurrentID(t *testing.T) {
-	pending := models.AgentSubscriptionOccurrence{
-		LastKey: "newer",
-		Pending: &models.AgentSubscriptionPendingOccurrence{OccurrenceID: "sub:new_feedback:older:3"},
-	}
-	require.True(t, pending.IsCurrentOccurrenceID("sub", "new_feedback", "sub:new_feedback:older:3"),
-		"a moved baseline must not discard the pending wake")
-	require.False(t, pending.IsCurrentOccurrenceID("sub", "new_feedback", "sub:new_feedback:older:2"))
-
-	admitted := models.AgentSubscriptionOccurrence{LastKey: "key"}
-	require.True(t, admitted.IsCurrentOccurrenceID("sub", "new_feedback", "sub:new_feedback:key:4"))
-	require.True(t, admitted.IsCurrentOccurrenceID("sub", "checks_finished", "sub:checks_finished:key"))
-	require.False(t, admitted.IsCurrentOccurrenceID("sub", "checks_finished", "sub:checks_finished:key:4"))
+	// A replay after a lost dispatch must survive a later non-firing observation.
+	delivered, err := fixture.repo.GetAgentSubscription(ctx, subscription.ID)
+	require.NoError(t, err)
+	wakeID := delivered.Occurrences[agentSubscriptionEventNewFeedback].WakeID
+	lowered := updated
+	lowered.CommentCount = 0
+	require.NoError(t, fixture.service.evaluateGitHubChangeRequestSubscription(ctx, delivered, &lowered))
+	rebased, err := fixture.repo.GetAgentSubscription(ctx, subscription.ID)
+	require.NoError(t, err)
+	require.NotEqual(t, delivered.Occurrences[agentSubscriptionEventNewFeedback].LastKey,
+		rebased.Occurrences[agentSubscriptionEventNewFeedback].LastKey)
+	_, reason := agentSubscriptionDispatchPendingMatches(rebased, agentSubscriptionEventNewFeedback, wakeID, false)
+	require.Empty(t, reason)
 }

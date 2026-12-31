@@ -91,10 +91,10 @@ without publishing an event, and an older read never replaces a newer
 settlement. An evaluation without a newer observation writes nothing. Both
 windows are constants, not settings.
 
-**Merge request pipelines.** When no branch pipeline matches the head, GitLab
-settlement uses the MR's `head_pipeline` if it ran on the head commit, or on a
-merge request ref whose commit has the head as a parent. Fork pipelines in
-another project are not read.
+**Merge request pipelines.** GitLab settlement prefers the MR's `head_pipeline`
+if it ran on the head commit, or on a merge request ref whose commit has the
+head as a parent. Otherwise it uses the branch pipeline for the head. Fork
+pipelines in another project are not read.
 
 **Read rotation.** The GitHub pass orders targets by the later of their last
 observation and last attempt, so failing reads cannot hold the per-tick limit.

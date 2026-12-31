@@ -528,15 +528,9 @@ func (c *PATClient) GetMRStatus(ctx context.Context, projectPath string, iid int
 			return nil, err
 		}
 	}
-	latestPipeline := latestPipelineForHead(pipelines, mr.HeadSHA)
-	if latestPipeline == nil {
-		if latestPipeline, err = c.mergeRequestPipeline(ctx, projectPath, mr); err != nil {
-			return nil, err
-		}
-	} else if latestPipeline.ID != pipelines[0].ID {
-		if err := c.populatePipelineJobCounts(ctx, projectPath, latestPipeline); err != nil {
-			return nil, err
-		}
+	latestPipeline, err := c.headPipeline(ctx, projectPath, mr, pipelines)
+	if err != nil {
+		return nil, err
 	}
 	pipelineState, jobsTotal, jobsPassing := summarizePipelines(pipelines)
 	approvalState := summarizeApprovals(len(approvals), required)

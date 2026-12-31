@@ -350,6 +350,7 @@ func projectAgentSubscriptionOccurrences(
 	projected := make(map[string]models.AgentSubscriptionOccurrence, len(occurrences))
 	for event, occurrence := range occurrences {
 		occurrence.SeenKeys = nil
+		occurrence.WakeID = ""
 		if occurrence.Pending != nil {
 			pending := *occurrence.Pending
 			pending.EntryID = ""

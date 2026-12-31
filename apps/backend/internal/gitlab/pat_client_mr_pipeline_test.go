@@ -11,10 +11,12 @@ func TestPATClient_GetMRStatus_UsesMergeRequestPipeline(t *testing.T) {
 	cases := map[string]struct {
 		ref, sha, parent string
 		want             bool
+		branchPipeline   bool
 	}{
-		"merge request pipeline":     {ref: "refs/merge-requests/1/head", sha: "abc123", want: true},
-		"merged results pipeline":    {ref: "refs/merge-requests/1/merge", sha: "merged", parent: "abc123", want: true},
-		"merged results of old head": {ref: "refs/merge-requests/1/merge", sha: "merged", parent: "old", want: false},
+		"merge request pipeline":                {ref: "refs/merge-requests/1/head", sha: "abc123", want: true},
+		"merged results pipeline":               {ref: "refs/merge-requests/1/merge", sha: "merged", parent: "abc123", want: true},
+		"merged results over a branch pipeline": {ref: "refs/merge-requests/1/merge", sha: "merged", parent: "abc123", want: true, branchPipeline: true},
+		"merged results of old head":            {ref: "refs/merge-requests/1/merge", sha: "merged", parent: "old", want: false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -32,6 +34,11 @@ func TestPATClient_GetMRStatus_UsesMergeRequestPipeline(t *testing.T) {
 					body = map[string]any{"approved_by": []any{}, "approvals_required": 0}
 				case "/projects/g/p/pipelines":
 					body = []any{}
+					if tc.branchPipeline {
+						body = []map[string]any{{"id": 50, "status": "success", "ref": "feature", "sha": "abc123"}}
+					}
+				case "/projects/g/p/pipelines/50/jobs":
+					body = []map[string]any{{"id": 2, "name": "lint", "status": "success"}}
 				case "/projects/g/p/repository/commits/merged":
 					body = map[string]any{"parent_ids": []string{"target-tip", tc.parent}}
 				case "/projects/g/p/pipelines/99/jobs":
@@ -47,7 +54,7 @@ func TestPATClient_GetMRStatus_UsesMergeRequestPipeline(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetMRStatus() error = %v", err)
 			}
-			got := status.LatestPipeline != nil && len(status.LatestPipeline.Jobs) == 1
+			got := status.LatestPipeline != nil && len(status.LatestPipeline.Jobs) == 1 && status.LatestPipeline.ID == 99
 			if got != tc.want {
 				t.Fatalf("pipeline used = %v, want %v", got, tc.want)
 			}

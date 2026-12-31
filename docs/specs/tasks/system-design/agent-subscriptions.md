@@ -277,8 +277,9 @@ because several of their keys can be true at once. A key that equals
 `last_key` or is in `seen_keys` never records again. Recording a new key
 appends it. The list keeps the 128 newest keys, so an evicted key that is
 still true can cause one repeated wake. `seen_keys` is internal and is not
-returned by the read API. `last_key` alone identifies the newest recorded
-occurrence, and the dispatch guard uses only that.
+returned by the read API. `last_key` is the newest observed state and can move
+without a wake. `wake_id` names the newest recorded wake, and the dispatch guard
+uses it with `pending`.
 
 Delivery records intent before queueing. Newer occurrences can supersede
 older ones; only retained notifications have durable delivery:
@@ -325,7 +326,7 @@ older ones; only retained notifications have durable delivery:
 
 Another drain trigger, such as a turn completing, can reach the entry before
 step 4 commits. The dispatch guard still admits it, because the occurrence ID
-already matches in step 1. A `queued` or cleared occurrence counts as
+already matches from step 1. A `queued` or cleared occurrence counts as
 recorded. The queue owns delivery from there, under ADR 0051's durable,
 at-least-once, no-interrupt contract.
 
@@ -356,8 +357,9 @@ exception: they deliver their own notice.
     `deliverQueuedPassthroughPrompt`, for passthrough sessions.
 
   It admits the entry only when:
-  - the row's `occurrences[event].pending.occurrence_id` equals the entry's
-    `occurrence_id`;
+  - the entry's `occurrence_id` equals the row's
+    `occurrences[event].pending.occurrence_id`, or its `wake_id` when nothing is
+    pending, which allows a replay after a lost dispatch;
   - the row is active, or the entry is terminal and the row ended with that
     terminal reason; and
   - the recipient session's task is still in the row's `workspace_id`.

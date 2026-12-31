@@ -405,6 +405,7 @@ func (r *Repository) RecordOccurrenceWithDetail(
 		State:        models.AgentSubscriptionPendingStatePending,
 		Detail:       detail,
 	}
+	occurrence.WakeID = occurrence.Pending.OccurrenceID
 	subscription.Occurrences[event] = occurrence
 	now := r.nowUTC()
 	if err := updateAgentSubscriptionOccurrences(ctx, tx, subscription, now, false); err != nil {
@@ -591,6 +592,7 @@ func recordAgentSubscriptionCandidateWake(
 		CheckWake:    candidate.CheckWake,
 		FeedbackWake: candidate.FeedbackWake,
 	}
+	occurrence.WakeID = occurrence.Pending.OccurrenceID
 }
 
 func agentSubscriptionEvaluationKeySeen(
@@ -691,6 +693,7 @@ func (r *Repository) EndAgentSubscription(
 			State:        models.AgentSubscriptionPendingStatePending,
 			Terminal:     true,
 		}
+		occurrence.WakeID = occurrence.Pending.OccurrenceID
 		subscription.Occurrences[terminalEvent] = occurrence
 	} else {
 		for event, occurrence := range subscription.Occurrences {
