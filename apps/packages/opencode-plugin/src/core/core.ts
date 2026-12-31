@@ -234,12 +234,32 @@ export async function startCore(
       throw new Error("native subscription closed during startup");
     }
   };
-  const activate = async (): Promise<void> => {
+  const sendActivate = async (): Promise<void> => {
     const response = await withSubscription(
       client.activate(controller.signal),
       subscription.failed,
     );
     updateSequence(response.lastSequence);
+  };
+  const activate = async (): Promise<void> => {
+    try {
+      await sendActivate();
+    } catch (error) {
+      if (controller.signal.aborted || !retryableReconnectError(error)) throw error;
+      // The host may have committed an activation whose reply was lost. It then
+      // rejects another hello, and the config loop verifies this instance.
+      try {
+        const hello = await withSubscription(
+          client.hello(requestBehaviors(), controller.signal),
+          subscription.failed,
+        );
+        updateSequence(hello.lastSequence);
+      } catch (helloError) {
+        if (helloError instanceof ProtocolError && helloError.code === "already_active") return;
+        throw helloError;
+      }
+      await sendActivate();
+    }
   };
   const startConfigLoop = () => {
     const loop = runConfigLoop(

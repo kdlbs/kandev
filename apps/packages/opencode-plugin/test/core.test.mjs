@@ -873,6 +873,57 @@ test("instance_superseded reconnect retries a dropped hello before polling confi
   }
 });
 
+for (const [path, alreadyActive, hellos] of [
+  ["first startup", [1], 2],
+  ["startup after already_active", [0, 2], 3],
+]) {
+  test(`a lost activate reply during ${path} keeps the activated instance`, async () => {
+    const bridge = await startFakeBridge({
+      behaviorVersions: { "test-behavior": 1 },
+      behaviorConfigs: { "test-behavior": {} },
+      dropActivate: (index) => index === 0,
+      helloResponse: (index) =>
+        alreadyActive.includes(index) ? { error: "already_active" } : undefined,
+    });
+    let disposes = 0;
+    const behavior = {
+      id: "test-behavior",
+      version: 1,
+      eventTypes: ["test.event"],
+      async prepare() {
+        return true;
+      },
+      start() {},
+      configure() {},
+      observationKey() {
+        return "";
+      },
+      dispose() {
+        disposes += 1;
+      },
+    };
+    const timing = manualTiming();
+    const context = makeContext({
+      bootstrapFile: bridge.bootstrapFile,
+      eventSource: makeEventSource().stream,
+    });
+    const cleanup = await startCore(context, [behavior], timing);
+    try {
+      if (alreadyActive.includes(0)) {
+        await until(() => timing.state.pending.length > 0);
+        timing.releaseNext();
+      }
+      await until(() => bridge.state.configPolls.length > 0);
+      assert.equal(bridge.state.hellos.length, hellos);
+      assert.equal(bridge.state.activations, 1);
+      assert.equal(disposes, 0);
+    } finally {
+      await cleanup();
+      await bridge.close();
+    }
+  });
+}
+
 test("a reconnect whose activate reply is lost keeps the activated instance", async () => {
   let failConfig = true;
   const bridge = await startFakeBridge({

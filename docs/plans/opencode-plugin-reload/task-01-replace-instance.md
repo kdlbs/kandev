@@ -540,6 +540,120 @@ None.
       "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "reload-accepted",
+    "attempt": 4,
+    "revision": "36cfc4c765+dirty",
+    "digest": "8725999f9a64062a419a999ca19586f4dd5eb4f3c9c1f1050db2a495681044c6",
+    "resolution": "Repeated after startup gained lost activation reply recovery.",
+    "observed": "110 plugin tests, type check, artifact check, plugin host tests and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "87988c97c7f453f9ec96a8e339328b9a97d214f518a7ac715eb4ad74db00d6c2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "b435d54a0434f3a186f57c523717b7687828cf1187f4110302f11711b525e495",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "ead433db648a6a2c72bd34479259277b0e26d7f72cf3f2f575e6e538e2e8094f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "foreign-instance-rejected",
+    "attempt": 4,
+    "revision": "36cfc4c765+dirty",
+    "digest": "8725999f9a64062a419a999ca19586f4dd5eb4f3c9c1f1050db2a495681044c6",
+    "resolution": "Repeated after startup gained lost activation reply recovery.",
+    "observed": "110 plugin tests, type check, artifact check, plugin host tests and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "87988c97c7f453f9ec96a8e339328b9a97d214f518a7ac715eb4ad74db00d6c2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "b435d54a0434f3a186f57c523717b7687828cf1187f4110302f11711b525e495",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "ead433db648a6a2c72bd34479259277b0e26d7f72cf3f2f575e6e538e2e8094f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "release-keeps-session-usable",
+    "attempt": 4,
+    "revision": "36cfc4c765+dirty",
+    "digest": "8725999f9a64062a419a999ca19586f4dd5eb4f3c9c1f1050db2a495681044c6",
+    "resolution": "Repeated after startup gained lost activation reply recovery.",
+    "observed": "110 plugin tests, type check, artifact check, plugin host tests and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "87988c97c7f453f9ec96a8e339328b9a97d214f518a7ac715eb4ad74db00d6c2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "b435d54a0434f3a186f57c523717b7687828cf1187f4110302f11711b525e495",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "ead433db648a6a2c72bd34479259277b0e26d7f72cf3f2f575e6e538e2e8094f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "abandoned-handshake",
+    "attempt": 5,
+    "revision": "36cfc4c765+dirty",
+    "digest": "8725999f9a64062a419a999ca19586f4dd5eb4f3c9c1f1050db2a495681044c6",
+    "resolution": "Repeated after startup gained lost activation reply recovery.",
+    "observed": "110 plugin tests, type check, artifact check, plugin host tests and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "87988c97c7f453f9ec96a8e339328b9a97d214f518a7ac715eb4ad74db00d6c2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "b435d54a0434f3a186f57c523717b7687828cf1187f4110302f11711b525e495",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "ead433db648a6a2c72bd34479259277b0e26d7f72cf3f2f575e6e538e2e8094f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "old-control-not-replayed",
+    "attempt": 5,
+    "revision": "36cfc4c765+dirty",
+    "digest": "8725999f9a64062a419a999ca19586f4dd5eb4f3c9c1f1050db2a495681044c6",
+    "resolution": "Repeated after startup gained lost activation reply recovery.",
+    "observed": "110 plugin tests, type check, artifact check, plugin host tests and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "87988c97c7f453f9ec96a8e339328b9a97d214f518a7ac715eb4ad74db00d6c2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "b435d54a0434f3a186f57c523717b7687828cf1187f4110302f11711b525e495",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "ead433db648a6a2c72bd34479259277b0e26d7f72cf3f2f575e6e538e2e8094f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "loss-logged-once",
+    "attempt": 4,
+    "revision": "36cfc4c765+dirty",
+    "digest": "8725999f9a64062a419a999ca19586f4dd5eb4f3c9c1f1050db2a495681044c6",
+    "resolution": "Repeated after startup gained lost activation reply recovery.",
+    "observed": "110 plugin tests, type check, artifact check, plugin host tests and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "87988c97c7f453f9ec96a8e339328b9a97d214f518a7ac715eb4ad74db00d6c2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "b435d54a0434f3a186f57c523717b7687828cf1187f4110302f11711b525e495",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "ead433db648a6a2c72bd34479259277b0e26d7f72cf3f2f575e6e538e2e8094f"
+    },
+    "verdict": "pass"
   }
 ]
 ```

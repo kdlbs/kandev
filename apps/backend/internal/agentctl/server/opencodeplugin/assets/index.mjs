@@ -849,12 +849,30 @@ async function startCore(context, requestedBehaviors, timing = {}) {
       throw new Error("native subscription closed during startup");
     }
   };
-  const activate = async () => {
+  const sendActivate = async () => {
     const response = await withSubscription(
       client.activate(controller.signal),
       subscription.failed
     );
     updateSequence(response.lastSequence);
+  };
+  const activate = async () => {
+    try {
+      await sendActivate();
+    } catch (error) {
+      if (controller.signal.aborted || !retryableReconnectError(error)) throw error;
+      try {
+        const hello = await withSubscription(
+          client.hello(requestBehaviors(), controller.signal),
+          subscription.failed
+        );
+        updateSequence(hello.lastSequence);
+      } catch (helloError) {
+        if (helloError instanceof ProtocolError && helloError.code === "already_active") return;
+        throw helloError;
+      }
+      await sendActivate();
+    }
   };
   const startConfigLoop = () => {
     const loop = runConfigLoop(

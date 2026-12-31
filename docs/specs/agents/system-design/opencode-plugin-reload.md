@@ -93,9 +93,10 @@ first `hello` returns `already_active`, `setup` returns its cleanup function and
 background. The delay starts at 250 ms and doubles to 5 seconds, for at most 60 seconds. The
 event subscription stays open during this time, so new shells are kept within existing limits.
 
-A reconnect that sent `activate` and then gets `already_active` treats itself as accepted,
+An instance that sent `activate` and then gets `already_active` treats itself as accepted,
 because the host can have committed an activation whose reply was lost. The next configuration
-poll confirms it.
+poll confirms it. Startup sends one more `hello` after a lost reply, and activates again only
+when the host accepts that `hello`.
 
 Only `already_active` is retried. All other rejections stop the instance as they do now. Cleanup
 stops the retry. Cleanup sends `release` only from an activated instance, waits at most one

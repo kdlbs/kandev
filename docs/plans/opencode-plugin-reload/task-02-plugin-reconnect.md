@@ -553,6 +553,82 @@ The files listed as scenario inputs.
       "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "plugin-retries",
+    "attempt": 7,
+    "revision": "36cfc4c765+dirty",
+    "digest": "691edc4e5398bdb571e38619483425c5affb07311209e2c50ee010a01627d685",
+    "resolution": "Repeated after startup gained lost activation reply recovery.",
+    "observed": "110 plugin tests, type check, artifact check, plugin host tests and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "87988c97c7f453f9ec96a8e339328b9a97d214f518a7ac715eb4ad74db00d6c2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "b435d54a0434f3a186f57c523717b7687828cf1187f4110302f11711b525e495",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "ead433db648a6a2c72bd34479259277b0e26d7f72cf3f2f575e6e538e2e8094f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "superseded-stops",
+    "attempt": 7,
+    "revision": "36cfc4c765+dirty",
+    "digest": "691edc4e5398bdb571e38619483425c5affb07311209e2c50ee010a01627d685",
+    "resolution": "Repeated after startup gained lost activation reply recovery.",
+    "observed": "110 plugin tests, type check, artifact check, plugin host tests and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "87988c97c7f453f9ec96a8e339328b9a97d214f518a7ac715eb4ad74db00d6c2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "b435d54a0434f3a186f57c523717b7687828cf1187f4110302f11711b525e495",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "ead433db648a6a2c72bd34479259277b0e26d7f72cf3f2f575e6e538e2e8094f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "control-after-reload",
+    "attempt": 7,
+    "revision": "36cfc4c765+dirty",
+    "digest": "691edc4e5398bdb571e38619483425c5affb07311209e2c50ee010a01627d685",
+    "resolution": "Repeated after startup gained lost activation reply recovery.",
+    "observed": "110 plugin tests, type check, artifact check, plugin host tests and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "87988c97c7f453f9ec96a8e339328b9a97d214f518a7ac715eb4ad74db00d6c2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "b435d54a0434f3a186f57c523717b7687828cf1187f4110302f11711b525e495",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "ead433db648a6a2c72bd34479259277b0e26d7f72cf3f2f575e6e538e2e8094f"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "packaged-reload",
+    "attempt": 7,
+    "revision": "36cfc4c765+dirty",
+    "digest": "691edc4e5398bdb571e38619483425c5affb07311209e2c50ee010a01627d685",
+    "resolution": "Repeated after startup gained lost activation reply recovery.",
+    "observed": "110 plugin tests, type check, artifact check, plugin host tests and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "87988c97c7f453f9ec96a8e339328b9a97d214f518a7ac715eb4ad74db00d6c2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "b435d54a0434f3a186f57c523717b7687828cf1187f4110302f11711b525e495",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "ead433db648a6a2c72bd34479259277b0e26d7f72cf3f2f575e6e538e2e8094f"
+    },
+    "verdict": "pass"
   }
 ]
 ```
