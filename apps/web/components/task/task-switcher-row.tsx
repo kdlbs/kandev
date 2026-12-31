@@ -11,6 +11,7 @@ import type { TaskMoveWorkflow } from "@/components/task/task-move-context-menu"
 import type { SidebarTaskRowPresentation } from "@/lib/state/slices/ui/sidebar-task-row-presentation";
 import { useUnreadDotLinger } from "./use-unread-dot-linger";
 import { shouldShowUnreadDot } from "./task-unread-dot-visibility";
+import { resolveTaskRowPresentation } from "./task-row-presentation";
 
 export type SubtaskToggleInfo = {
   subtaskCount: number;
@@ -79,8 +80,21 @@ type SelectedTaskRowProps = Omit<TaskRowProps, "activeTaskId" | "selectedTaskId"
   isSelected: boolean;
 };
 
+/** The names behind the row's repository count, when the row shows one. */
+function countedRepositories({
+  task,
+  showRepository = true,
+  taskRowPresentation,
+}: SelectedTaskRowProps): string[] | undefined {
+  if (!task.repositories || task.repositories.length < 2) return undefined;
+  return resolveTaskRowPresentation(taskRowPresentation, { showRepository }).showRepository
+    ? task.repositories
+    : undefined;
+}
+
 function getContextMenuProps(props: SelectedTaskRowProps, isArchived: boolean) {
   return {
+    countedRepositories: countedRepositories(props),
     nestCandidateTasks: props.nestCandidateTasks,
     getNestCandidateTasks: props.getNestCandidateTasks,
     getNestHierarchyTasks: props.getNestHierarchyTasks,
@@ -254,6 +268,7 @@ function TaskRowItem({
       lastActivityAt={task.lastActivityAt}
       showActivityTime={showActivityTime}
       repositoryPath={task.repositoryPath}
+      repositories={task.repositories}
       showRepository={showRepository}
       taskRowPresentation={taskRowPresentation}
       prInfo={task.prInfo}

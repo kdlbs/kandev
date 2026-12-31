@@ -2,8 +2,9 @@ import { t } from "@/lib/i18n";
 import type { RecentTaskEntry } from "@/lib/recent-tasks";
 import type { KanbanState, WorkflowSnapshotData } from "@/lib/state/slices/kanban/types";
 import type { Repository, TaskSessionState, TaskState } from "@/lib/types/http";
-import { getRepositoryDisplayName } from "@/lib/utils";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
+import { resolveTaskRepositorySlugs } from "@/lib/sidebar/sidebar-task-repositories";
+import { repositorySlug } from "@/lib/repository-slug";
 
 type KanbanTask = KanbanState["tasks"][number];
 
@@ -13,6 +14,7 @@ export type RecentTaskBuildContext = {
   kanbanWorkflowId: string | null;
   kanbanTasks: KanbanTask[];
   kanbanSteps: KanbanState["steps"];
+  taskOverviewById?: Record<string, KanbanTask>;
   snapshots: Record<string, WorkflowSnapshotData>;
   workflows: Array<{ id: string; workspaceId: string; name: string }>;
   repositoriesByWorkspace: Record<string, Repository[]>;
@@ -43,6 +45,8 @@ export type RecentTaskDisplayItem = {
   visitedAt: string;
   isCurrent: boolean;
   repositoryPath?: string;
+  /** Every repository of the task in attachment order, primary first. */
+  repositories?: string[];
   workflowId?: string;
   workflowName?: string;
   workflowStepTitle?: string;
@@ -107,14 +111,9 @@ function buildRepositoryMap(ctx: RecentTaskBuildContext): Map<string, Repository
   return map;
 }
 
-function formatRepository(repository: Repository | undefined): string | undefined {
-  if (!repository) return undefined;
-  if (repository.provider_owner && repository.provider_name) {
-    return `${repository.provider_owner}/${repository.provider_name}`;
-  }
-  return (
-    repository.name || getRepositoryDisplayName(repository.local_path) || repository.local_path
-  );
+function getRepositorySlug(repositoryId: string | undefined, maps: RecentTaskDisplayMaps) {
+  const repository = repositoryId ? maps.repositoryById.get(repositoryId) : undefined;
+  return repository ? repositorySlug(repository) : undefined;
 }
 
 function resolveSessionState(source: RecentTaskStatusSource): TaskSessionState | undefined {
@@ -180,13 +179,28 @@ function resolveDisplay(entry: RecentTaskEntry, ctx: RecentTaskBuildContext): Di
 function resolveRepositoryPath(
   entry: RecentTaskEntry,
   task: KanbanTask | undefined,
+  canonicalTask: KanbanTask | undefined,
   maps: RecentTaskDisplayMaps,
 ): string | undefined {
   return (
-    formatRepository(maps.repositoryById.get(task?.repositoryId ?? "")) ??
+    getRepositorySlug(canonicalTask?.repositoryId ?? task?.repositoryId, maps) ??
     entry.repositoryPath ??
     undefined
   );
+}
+
+function resolveRepositories(
+  entry: RecentTaskEntry,
+  task: KanbanTask | undefined,
+  canonicalTask: KanbanTask | undefined,
+  maps: RecentTaskDisplayMaps,
+): string[] | undefined {
+  const repositoryTask = canonicalTask?.repositories !== undefined ? canonicalTask : task;
+  const names = resolveTaskRepositorySlugs(repositoryTask?.repositories, {
+    get: (id) => getRepositorySlug(id, maps),
+  });
+  const hasNoRepositories = repositoryTask?.repositories?.length === 0;
+  return names.length > 0 || hasNoRepositories ? names : entry.repositories;
 }
 
 function resolveWorkflowName(
@@ -216,12 +230,18 @@ function buildDisplayItem(
   maps: RecentTaskDisplayMaps,
 ): RecentTaskDisplayItem {
   const resolution = resolveDisplay(entry, ctx);
+  const canonicalTask = ctx.taskOverviewById?.[entry.taskId];
+  const repositories = resolveRepositories(entry, resolution.task, canonicalTask, maps);
   return {
     taskId: entry.taskId,
     title: resolution.task?.title ?? entry.title,
     visitedAt: entry.visitedAt,
     isCurrent: entry.taskId === ctx.activeTaskId,
-    repositoryPath: resolveRepositoryPath(entry, resolution.task, maps),
+    repositoryPath:
+      repositories?.length === 0
+        ? undefined
+        : resolveRepositoryPath(entry, resolution.task, canonicalTask, maps),
+    repositories,
     workflowId: resolution.workflowId,
     workflowName: resolveWorkflowName(resolution, entry, ctx),
     workflowStepTitle: resolveWorkflowStepTitle(entry, resolution.task, maps),
@@ -304,6 +324,7 @@ function buildEntryMetadata(
 ) {
   return {
     repositoryPath: pickNullable(displayItem?.repositoryPath, previous?.repositoryPath),
+    repositories: displayItem?.repositories ?? previous?.repositories,
     workflowId: pickNullable(displayItem?.workflowId, previous?.workflowId),
     workflowName: pickNullable(displayItem?.workflowName, previous?.workflowName),
     workflowStepTitle: pickNullable(displayItem?.workflowStepTitle, previous?.workflowStepTitle),

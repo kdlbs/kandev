@@ -23,6 +23,8 @@ import { formatShortcut } from "@/lib/keyboard/utils";
 import { linkToTask } from "@/lib/links";
 import {
   getRecentTasks,
+  getRecentTaskRepositoriesStorageKey,
+  LOCAL_RECENT_TASK_SCOPE,
   RECENT_TASKS_CHANGED_EVENT,
   RECENT_TASKS_STORAGE_KEY,
   upsertRecentTask,
@@ -86,25 +88,36 @@ type SwitcherActions = {
   selectCurrentItem: () => void;
 };
 
-function useRecentTaskEntries() {
-  const [entries, setEntries] = useState<RecentTaskEntry[]>(() => getRecentTasks());
+function useRecentTaskStorageScope() {
+  return useAppStore((state) => {
+    if (state.auth.mode === "disabled") return LOCAL_RECENT_TASK_SCOPE;
+    return state.auth.user?.id ? `user:${state.auth.user.id}` : "anonymous";
+  });
+}
+
+function useRecentTaskEntries(scope: string) {
+  const [snapshot, setSnapshot] = useState(() => ({ scope, entries: getRecentTasks(scope) }));
+  const entries = snapshot.scope === scope ? snapshot.entries : getRecentTasks(scope);
 
   useEffect(() => {
-    const handleChanged = (event: Event) => {
-      const customEvent = event as CustomEvent<{ entries?: RecentTaskEntry[] }>;
-      setEntries(customEvent.detail?.entries ?? getRecentTasks());
-    };
+    const refresh = () => setSnapshot({ scope, entries: getRecentTasks(scope) });
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === RECENT_TASKS_STORAGE_KEY) setEntries(getRecentTasks());
+      if (
+        event.key === RECENT_TASKS_STORAGE_KEY ||
+        event.key === getRecentTaskRepositoriesStorageKey(scope)
+      ) {
+        refresh();
+      }
     };
 
-    window.addEventListener(RECENT_TASKS_CHANGED_EVENT, handleChanged);
+    refresh();
+    window.addEventListener(RECENT_TASKS_CHANGED_EVENT, refresh);
     window.addEventListener("storage", handleStorage);
     return () => {
-      window.removeEventListener(RECENT_TASKS_CHANGED_EVENT, handleChanged);
+      window.removeEventListener(RECENT_TASKS_CHANGED_EVENT, refresh);
       window.removeEventListener("storage", handleStorage);
     };
-  }, []);
+  }, [scope]);
 
   return entries;
 }
@@ -117,6 +130,7 @@ function useRecentTaskBuildContext(): RecentTaskBuildContext {
       kanbanWorkflowId: state.kanban.workflowId,
       kanbanTasks: state.kanban.tasks,
       kanbanSteps: state.kanban.steps,
+      taskOverviewById: state.taskOverview.byId,
       snapshots: state.kanbanMulti.snapshots,
       workflows: state.workflows.items,
       repositoriesByWorkspace: state.repositories.itemsByWorkspaceId,
@@ -128,17 +142,19 @@ function getEntrySignature(entry: RecentTaskEntry): string {
   return JSON.stringify({ ...entry, visitedAt: "" });
 }
 
-function useRecordActiveTask(context: RecentTaskBuildContext) {
+function useRecordActiveTask(context: RecentTaskBuildContext, storageScope: string) {
   const lastTaskIdRef = useRef<string | null>(null);
+  const lastScopeRef = useRef(storageScope);
   const lastSignatureRef = useRef<string | null>(null);
   const lastEntryRef = useRef<RecentTaskEntry | undefined>(undefined);
 
   useEffect(() => {
     if (!context.activeTaskId) return;
 
-    const isNewVisit = lastTaskIdRef.current !== context.activeTaskId;
+    const isNewVisit =
+      lastScopeRef.current !== storageScope || lastTaskIdRef.current !== context.activeTaskId;
     const previous = isNewVisit
-      ? getRecentTasks().find((entry) => entry.taskId === context.activeTaskId)
+      ? getRecentTasks(storageScope).find((entry) => entry.taskId === context.activeTaskId)
       : lastEntryRef.current;
     const visitedAt = isNewVisit ? new Date().toISOString() : undefined;
     const entry = buildRecentTaskEntry(context.activeTaskId, context, previous, visitedAt);
@@ -146,11 +162,12 @@ function useRecordActiveTask(context: RecentTaskBuildContext) {
 
     if (!isNewVisit && lastSignatureRef.current === signature) return;
 
+    lastScopeRef.current = storageScope;
     lastTaskIdRef.current = context.activeTaskId;
     lastSignatureRef.current = signature;
     lastEntryRef.current = entry;
-    upsertRecentTask(entry);
-  }, [context]);
+    upsertRecentTask(entry, storageScope);
+  }, [context, storageScope]);
 }
 
 function getResolvedSelectionIndex(
@@ -535,7 +552,8 @@ function useDialogKeyDown({
 
 export function useRecentTaskSwitcherController(): RecentTaskSwitcherController {
   const router = useRouter();
-  const entries = useRecentTaskEntries();
+  const storageScope = useRecentTaskStorageScope();
+  const entries = useRecentTaskEntries(storageScope);
   const [open, setOpenState] = useState(false);
   const [rawSelectedIndex, setRawSelectedIndex] = useState(-1);
   const { setOpen: setCommandPanelOpen } = useCommandPanelOpen();
@@ -543,7 +561,7 @@ export function useRecentTaskSwitcherController(): RecentTaskSwitcherController 
   const shortcut = getShortcut("TASK_SWITCHER", keyboardShortcuts);
   const reverseShortcut = getShortcut("TASK_SWITCHER_REVERSE", keyboardShortcuts);
   const context = useRecentTaskBuildContext();
-  useRecordActiveTask(context);
+  useRecordActiveTask(context, storageScope);
 
   const statusByTaskId = useRecentTaskStatuses(entries, open);
   const items = useMemo(

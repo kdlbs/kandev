@@ -108,11 +108,11 @@ type TaskItemProps = {
   onToggleSubtasks?: () => void;
   /**
    * The task's repository as a stable slug (or name). A multi-repository task
-   * carries its primary repository here for compatibility. The complete
-   * ordered repository combination is projected through
-   * `TaskSwitcherItem.repositories` for sidebar grouping.
+   * carries its primary repository here for compatibility.
    */
   repositoryPath?: string;
+  /** Every repository of the task in attachment order, primary first. */
+  repositories?: string[];
   /**
    * Whether this row should name its repository. False when the list is grouped
    * by repository, where the section header already says it.
@@ -353,6 +353,7 @@ export const TaskItem = memo(function TaskItem({
   subtasksCollapsed,
   onToggleSubtasks,
   repositoryPath,
+  repositories,
   showRepository = true,
   prInfo,
   queuedCount,
@@ -437,6 +438,7 @@ export const TaskItem = memo(function TaskItem({
         isArchived={isArchived}
         isPinned={isPinned}
         repositoryPath={repositoryPath}
+        repositories={repositories}
         prInfo={prInfo}
         queuedCount={queuedCount}
         wipQueue={wipQueue}
