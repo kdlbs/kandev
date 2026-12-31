@@ -18,7 +18,6 @@ export async function setPageFromChat(
   chat: SoloChat,
   enabled: boolean,
 ): Promise<void> {
-  const beforeUrl = page.url();
   const state = await getCardState(page.context(), backend, chat.workspaceId);
   const entry = state.cards?.find((card) => card.id === chat.draftId);
   if (!entry) throw new Error(`card ${chat.draftId} is missing from its journal`);
@@ -39,7 +38,24 @@ export async function setPageFromChat(
     },
     `card page should become ${enabled ? "available" : "removed"}`,
   );
-  expect(page.url()).toBe(beforeUrl);
+}
+
+export async function expectPageSidebarEntry(
+  page: Page,
+  cardId: string,
+  phone: boolean,
+  expectedVisible: boolean,
+): Promise<void> {
+  const sidebar = phone ? page.getByTestId("app-nav-sheet") : page.getByTestId("app-sidebar");
+  if (phone && !(await sidebar.isVisible())) await page.getByTestId("app-nav-trigger").tap();
+  await expect(sidebar).toBeVisible();
+  const item = sidebar.getByTestId(`${phone ? "mobile-" : ""}plugin-nav-item-${cardId}`);
+  if (expectedVisible) await expect(item).toBeVisible();
+  else await expect(item).toHaveCount(0);
+  if (phone) {
+    await page.keyboard.press("Escape");
+    await expect(sidebar).toBeHidden();
+  }
 }
 
 async function openHomeMenu(page: Page, title: string, phone: boolean): Promise<void> {

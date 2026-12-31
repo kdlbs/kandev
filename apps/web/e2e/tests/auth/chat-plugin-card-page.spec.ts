@@ -19,6 +19,7 @@ import {
 } from "../../helpers/chat-plugin-solo";
 import {
   captureCardPageScreenshots,
+  expectPageSidebarEntry,
   homeCard,
   setPageFromChat,
 } from "../../helpers/chat-plugin-card-pages";
@@ -135,9 +136,14 @@ test.describe.serial("chat card page desktop", () => {
       const noteInput = homeCard(page, NOTE_TITLE).getByTestId("card-page-note");
       await expect(noteInput).toBeVisible();
       await noteInput.fill("This text stays with the card");
+      const homeUrl = page.url();
       await setPageFromChat(page, backend, noteChat, true);
+      await expectPageSidebarEntry(page, noteChat.draftId, false, true);
+      expect(page.url()).toBe(homeUrl);
       await expect(noteInput).toHaveValue("This text stays with the card");
       await setPageFromChat(page, backend, noteChat, false);
+      await expectPageSidebarEntry(page, noteChat.draftId, false, false);
+      expect(page.url()).toBe(homeUrl);
       await expect(noteInput).toHaveValue("This text stays with the card");
       await openCardPageFromHome(page, boardChat.draftId);
       await page.goBack();
@@ -223,8 +229,17 @@ test.describe.serial("chat card page desktop", () => {
         ],
       });
 
+      await page
+        .getByTestId("app-sidebar")
+        .getByRole("link", { name: "Home", exact: true })
+        .click();
+      await expect(page.getByTestId("workspace-home")).toBeVisible();
+      await setPageFromChat(page, backend, boardChat, true);
+      await expectPageSidebarEntry(page, boardChat.draftId, false, true);
       await selectSoloWorkspace(page, backend, otherWorkspace.workspaceId);
-      await expect(page.getByTestId(`plugin-nav-item-${boardChat.draftId}`)).toHaveCount(0);
+      await expectPageSidebarEntry(page, boardChat.draftId, false, false);
+      await selectSoloWorkspace(page, backend, workspace.workspaceId);
+      await expectPageSidebarEntry(page, boardChat.draftId, false, true);
       expect(seeded.tasks).toHaveLength(3);
     } finally {
       await test.info().attach("chat-card-state-reads.json", {

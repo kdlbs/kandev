@@ -14,7 +14,11 @@ import {
   setupSoloAdmin,
   waitForCard,
 } from "../../helpers/chat-plugin-solo";
-import { captureCardPageScreenshots } from "../../helpers/chat-plugin-card-pages";
+import {
+  captureCardPageScreenshots,
+  expectPageSidebarEntry,
+  setPageFromChat,
+} from "../../helpers/chat-plugin-card-pages";
 
 const ADMIN = {
   email: "chat-card-page-mobile@demo.dev",
@@ -107,12 +111,15 @@ test.describe.serial("chat card page phone", () => {
         viewports: [{ width: 390, height: 844, label: "390x844" }],
       });
 
-      await selectSoloWorkspace(home, backend, otherWorkspace.workspaceId, true);
       await home.getByTestId("app-nav-trigger").tap();
-      const sidebarEntry = home
-        .getByTestId("app-nav-sheet")
-        .getByTestId(`mobile-plugin-nav-item-${boardChat.draftId}`);
-      await expect(sidebarEntry).toHaveCount(0);
+      await home.getByRole("link", { name: "Home", exact: true }).tap();
+      await expect(home.getByTestId("workspace-home")).toBeVisible();
+      await setPageFromChat(home, backend, boardChat, true);
+      await expectPageSidebarEntry(home, boardChat.draftId, true, true);
+      await selectSoloWorkspace(home, backend, otherWorkspace.workspaceId, true);
+      await expectPageSidebarEntry(home, boardChat.draftId, true, false);
+      await selectSoloWorkspace(home, backend, workspace.workspaceId, true);
+      await expectPageSidebarEntry(home, boardChat.draftId, true, true);
     } finally {
       await context.close();
     }
