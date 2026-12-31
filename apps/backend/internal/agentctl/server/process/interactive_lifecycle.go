@@ -61,6 +61,14 @@ type interactiveProcess struct {
 	// (ResizeBySession, GetPtyWriterBySession) to prevent conflicts with passthrough processes
 	isUserShell bool
 
+	// Set by Stop before a requested exit, so the exit is not reported as out of memory.
+	stopRequested bool
+	// Kill counter snapshot taken at start. Guarded by mu, and read only after the start.
+	killsAtStart  uint64
+	killsRecorded bool
+	// Reason reported with the exit status. Guarded by mu.
+	exitReason string
+
 	// Deferred start - process created lazily on first resize
 	// This ensures PTY is created at exact frontend dimensions
 	started   bool
@@ -286,6 +294,10 @@ func (r *InteractiveRunner) startProcess(proc *interactiveProcess, cols, rows in
 	}
 	if cmd.Process != nil {
 		taskmemory.PreferOOMKill(cmd.Process.Pid)
+		if kills, err := taskmemory.OOMKillCount(); err == nil {
+			proc.killsAtStart = kills
+			proc.killsRecorded = true
+		}
 		r.mu.RLock()
 		startHook := r.processStartHook
 		r.mu.RUnlock()
@@ -434,6 +446,9 @@ func (r *InteractiveRunner) Stop(ctx context.Context, processID string) error {
 	}
 
 	pid := proc.osPID()
+	proc.mu.Lock()
+	proc.stopRequested = true
+	proc.mu.Unlock()
 	r.logger.Info("stopping interactive process",
 		zap.String("process_id", processID),
 		zap.String("session_id", proc.info.SessionID),
@@ -682,6 +697,10 @@ func (r *InteractiveRunner) wait(proc *interactiveProcess) {
 	if err != nil {
 		status = types.ProcessStatusFailed
 	}
+	killsNow, killsErr := taskmemory.OOMKillCount()
+	proc.mu.Lock()
+	proc.exitReason = taskMemoryExitReason(proc.stopRequested, err, proc.killsAtStart, proc.killsRecorded, killsNow, killsErr)
+	proc.mu.Unlock()
 
 	r.logger.Info("interactive process exited",
 		zap.String("process_id", proc.info.ID),
@@ -783,6 +802,7 @@ func (r *InteractiveRunner) logInteractiveExitOutput(status types.ProcessStatus,
 func (r *InteractiveRunner) publishStatus(proc *interactiveProcess) {
 	proc.mu.Lock()
 	info := proc.info
+	reason := proc.exitReason
 	proc.mu.Unlock()
 
 	// Convert []string command to single string for status update
@@ -799,6 +819,7 @@ func (r *InteractiveRunner) publishStatus(proc *interactiveProcess) {
 		WorkingDir: info.WorkingDir,
 		Status:     info.Status,
 		ExitCode:   info.ExitCode,
+		Reason:     reason,
 		Timestamp:  time.Now().UTC(),
 	}
 
@@ -832,4 +853,16 @@ func (p *interactiveProcess) osPIDLocked() int {
 		return 0
 	}
 	return p.cmd.Process.Pid
+}
+
+// taskMemoryExitReason reports out-of-memory when the kernel killed a process
+// that was not stopped on request, and the pool's kill counter rose while it ran.
+func taskMemoryExitReason(stopRequested bool, exitErr error, killsAtStart uint64, recorded bool, killsNow uint64, countErr error) string {
+	if stopRequested || !recorded || countErr != nil || !processExitedByKillSignal(exitErr) {
+		return ""
+	}
+	if killsNow > killsAtStart {
+		return types.ProcessStatusReasonOutOfMemory
+	}
+	return ""
 }
