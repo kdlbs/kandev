@@ -138,21 +138,23 @@ function PanelBody({
       const Component = snapshot.component;
       if (!Component) return null;
       return (
-        <ChatCardErrorBoundary
-          resetKey={snapshot.card?.digest ?? "card"}
-          fallback={(reset) => (
-            <FailedText
-              canUndo={snapshot.canUndo}
-              touch={touch}
-              onRetry={() => {
-                reset();
-                onRetry();
-              }}
-            />
-          )}
-        >
-          <Component />
-        </ChatCardErrorBoundary>
+        <div className="min-w-0 [&_[data-slot='surface-action']]:px-0">
+          <ChatCardErrorBoundary
+            resetKey={snapshot.card?.digest ?? "card"}
+            fallback={(reset) => (
+              <FailedText
+                canUndo={snapshot.canUndo}
+                touch={touch}
+                onRetry={() => {
+                  reset();
+                  onRetry();
+                }}
+              />
+            )}
+          >
+            <Component />
+          </ChatCardErrorBoundary>
+        </div>
       );
     }
     case "loading":
