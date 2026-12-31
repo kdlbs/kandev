@@ -67,7 +67,54 @@ func (r *Repository) LoadTaskStatusSummaryLatestMessages(
 		}
 		positions = next
 	}
+	if err := r.loadPendingLatestQuestions(ctx, taskIDs, taskBySession, result); err != nil {
+		return nil, err
+	}
 	return result, nil
+}
+
+func (r *Repository) loadPendingLatestQuestions(
+	ctx context.Context,
+	taskIDs []string,
+	taskBySession map[string]string,
+	result map[string]map[string]statussummary.SessionLatestMessages,
+) error {
+	for _, taskID := range taskIDs {
+		for sessionID, messages := range result[taskID] {
+			messages.Question = statussummary.LatestMessageSummary{}
+			result[taskID][sessionID] = messages
+		}
+	}
+	filter := models.PendingInteractionFilter{Kinds: []string{string(models.InteractionKindClarification)}}
+	for _, chunk := range chunkIDs(taskIDs, sqliteMaxHostParams) {
+		filter.TaskIDs = chunk
+		questions, err := r.ListPendingInteractions(ctx, filter)
+		if err != nil {
+			return fmt.Errorf("load pending latest-message questions: %w", err)
+		}
+		for _, question := range questions {
+			if question == nil {
+				continue
+			}
+			preview := statussummary.LatestMessageFromSourceWithUpdatedAt(
+				question.TaskSessionID, question.ID, question.AuthorType, string(question.Type),
+				question.Content, question.Metadata, question.CreatedAt, question.UpdatedAt)
+			if preview == nil {
+				continue
+			}
+			taskID := taskBySession[question.TaskSessionID]
+			if taskID == "" {
+				continue
+			}
+			if result[taskID] == nil {
+				result[taskID] = make(map[string]statussummary.SessionLatestMessages)
+			}
+			messages := result[taskID][question.TaskSessionID]
+			messages.Question = *preview
+			result[taskID][question.TaskSessionID] = messages
+		}
+	}
+	return nil
 }
 
 func (r *Repository) loadSessionTaskIDs(ctx context.Context, taskIDs []string) (map[string]string, error) {
@@ -165,6 +212,11 @@ func (r *Repository) latestMessageQuery(
 	limit int,
 ) (string, []interface{}) {
 	key := dialect.NormalizedMicrosecond(r.ro.DriverName(), "m.created_at")
+	content := "substr(m.content, 1, " + fmt.Sprint(statussummary.LatestMessageSourceBytes) + ")"
+	if r.ro.DriverName() == dialect.SQLite3 {
+		content = "CAST(substr(CAST(m.content AS BLOB), 1, " +
+			fmt.Sprint(statussummary.LatestMessageSourceBytes) + ") AS TEXT)"
+	}
 	parts := make([]string, 0, len(sessionIDs))
 	args := make([]interface{}, 0, latestMessageTailParams*len(sessionIDs))
 	for _, sessionID := range sessionIDs {
@@ -179,8 +231,8 @@ func (r *Repository) latestMessageQuery(
 		args = append(args, limit)
 		parts = append(parts, `SELECT * FROM (
 				SELECT m.task_session_id, m.id, m.author_type, m.type,
-				       substr(m.content, 1, `+fmt.Sprint(statussummary.LatestMessageSourceBytes)+`) AS content,
-				       m.metadata, m.created_at, `+key+` AS msg_key
+				       `+content+` AS content,
+				       m.metadata, m.created_at, m.updated_at, `+key+` AS msg_key
 				FROM task_session_messages m
 				WHERE m.task_session_id = ?`+latestMessageCandidateFilter+bound+`
 				ORDER BY `+key+` DESC, m.id DESC
@@ -214,13 +266,17 @@ type latestMessageRow struct {
 
 func scanLatestMessageRow(scan func(...interface{}) error) (latestMessageRow, error) {
 	var sessionID, id, authorType, messageType, content, metadataJSON string
-	var rawCreatedAt, key interface{}
-	if err := scan(&sessionID, &id, &authorType, &messageType, &content, &metadataJSON, &rawCreatedAt, &key); err != nil {
+	var rawCreatedAt, rawUpdatedAt, key interface{}
+	if err := scan(&sessionID, &id, &authorType, &messageType, &content, &metadataJSON, &rawCreatedAt, &rawUpdatedAt, &key); err != nil {
 		return latestMessageRow{}, fmt.Errorf("scan latest message: %w", err)
 	}
 	createdAt, err := parseTaskActivityTime(rawCreatedAt)
 	if err != nil {
 		return latestMessageRow{}, fmt.Errorf("parse latest message time for message %q: %w", id, err)
+	}
+	updatedAt, err := parseTaskActivityTime(rawUpdatedAt)
+	if err != nil {
+		return latestMessageRow{}, fmt.Errorf("parse latest message update time for message %q: %w", id, err)
 	}
 	var metadata map[string]interface{}
 	if metadataJSON != "" && metadataJSON != "{}" {
@@ -232,7 +288,7 @@ func scanLatestMessageRow(scan func(...interface{}) error) (latestMessageRow, er
 		sessionID:   sessionID,
 		messageType: messageType,
 		position:    unreadPosition{key: key, id: id},
-		message: statussummary.LatestMessageFromSource(
-			sessionID, id, authorType, messageType, content, metadata, createdAt),
+		message: statussummary.LatestMessageFromSourceWithUpdatedAt(
+			sessionID, id, authorType, messageType, content, metadata, createdAt, updatedAt),
 	}, nil
 }

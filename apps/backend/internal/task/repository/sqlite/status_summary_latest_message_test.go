@@ -15,7 +15,7 @@ import (
 
 func runLatestMessageContract(t *testing.T, repo *Repository, db *sqlx.DB) {
 	ctx := context.Background()
-	seed := newUnreadSeed(t, repo, db, "task-latest", "s-plain", "s-question", "s-walk", "s-silent", "s-long")
+	seed := newUnreadSeed(t, repo, db, "task-latest", "s-plain", "s-question", "s-question-tail", "s-walk", "s-silent", "s-long")
 	other := newUnreadSeed(t, repo, db, "task-latest-other", "s-other")
 
 	seed.add(t, "s-plain", "p-1", "message", "Older", nil)
@@ -24,11 +24,25 @@ func runLatestMessageContract(t *testing.T, repo *Repository, db *sqlx.DB) {
 	seed.addAuthored(t, "s-plain", "p-4", "user", "message", "my prompt", nil)
 	seed.add(t, "s-plain", "p-5", "message", "from a subagent", map[string]interface{}{"parent_tool_call_id": "tool-1"})
 
-	seed.add(t, "s-question", "q-1", "clarification_request", "Which region?", map[string]interface{}{"question_index": 0})
-	seed.add(t, "s-question", "q-2", "clarification_request", "Which size?", map[string]interface{}{"question_index": 1})
-	seed.add(t, "s-question", "q-3", "clarification_request", "Which name?", map[string]interface{}{"question_index": 2})
-	seed.add(t, "s-question", "q-4", "clarification_request", "Which day?", map[string]interface{}{"question_index": 3})
+	seed.add(t, "s-question", "q-1", "clarification_request", "Which region?", map[string]interface{}{
+		"pending_id": "p-question", "question_index": 0, "status": "pending",
+	})
+	seed.add(t, "s-question", "q-2", "clarification_request", "Which size?", map[string]interface{}{
+		"pending_id": "p-question", "question_index": 1, "status": "pending",
+	})
+	seed.add(t, "s-question", "q-3", "clarification_request", "Which name?", map[string]interface{}{
+		"pending_id": "p-question", "question_index": 2, "status": "pending",
+	})
+	seed.add(t, "s-question", "q-4", "clarification_request", "Which day?", map[string]interface{}{
+		"pending_id": "p-question", "question_index": 3, "status": "pending",
+	})
 	seed.add(t, "s-question", "q-5", "message", "I have a few questions.", nil)
+	seed.add(t, "s-question-tail", "q-tail", "clarification_request", "Which environment?", map[string]interface{}{
+		"pending_id": "p-tail", "question_index": 0, "status": "pending",
+	})
+	for index := range latestMessageTailLimit + 2 {
+		seed.add(t, "s-question-tail", fmt.Sprintf("qt-%02d", index), "message", "Newer text", nil)
+	}
 
 	// The only readable message lies behind more rejected rows than one walk
 	// page holds.
@@ -57,6 +71,12 @@ func runLatestMessageContract(t *testing.T, repo *Repository, db *sqlx.DB) {
 	}
 	if question := got["task-latest"]["s-question"].Question; question.Preview != "Which region?" {
 		t.Errorf("question = %+v, want the first of the bundle", question)
+	}
+	if question := got["task-latest"]["s-question-tail"].Question; question.Preview != "Which environment?" {
+		t.Errorf("question outside the message tail = %+v, want the pending question", question)
+	}
+	if newest := got["task-latest"]["s-question-tail"].Newest.Preview; newest != "Newer text" {
+		t.Errorf("newest text beside the pending question = %q, want newer text", newest)
 	}
 	if question := got["task-latest"]["s-plain"].Question; question.MessageID != "" {
 		t.Errorf("a session without a question has %+v", question)
@@ -98,6 +118,7 @@ func TestLatestMessageReadMatchesTheLiveEvent(t *testing.T) {
 	seed := newUnreadSeed(t, repo, repo.db, "task-same", "s-same")
 	for index, content := range []string{
 		"Short", strings.Repeat("a long answer ", 2000), strings.Repeat("日本語", 4000), "<!--" + strings.Repeat("ß", 5000) + "-->late",
+		"Before\x00after",
 	} {
 		id := fmt.Sprintf("m-%d", index)
 		createdAt := seed.add(t, "s-same", id, "message", content, nil)

@@ -81,9 +81,12 @@ func TestLatestMessagePreviewMasksCredentials(t *testing.T) {
 		"only code":   "```\nexport GITHUB_TOKEN=" + secret + "\n```",
 		"cut by the source limit": "<!--" + strings.Repeat("x", LatestMessageSourceBytes-30) + "-->" +
 			secret,
+		"partial token after hidden system text": "<kandev-system>" +
+			strings.Repeat("x", LatestMessageSourceBytes-len("<kandev-system>")-len("</kandev-system>")-len(" Visible ")-12) +
+			"</kandev-system> Visible ghp_" + strings.Repeat("a", 40),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := latestMessagePreview(content); strings.Contains(got, "abcdefgh") {
+			if got := latestMessagePreview(content); strings.Contains(got, "abcdefgh") || strings.Contains(got, "ghp_") {
 				t.Fatalf("preview still holds the token: %q", got)
 			}
 		})
@@ -166,6 +169,13 @@ func TestLatestMessagePreviewMasksFormattedCredentials(t *testing.T) {
 	}
 }
 
+func TestLatestMessagePreviewKeepsTildeFencesDuringCredentialMasking(t *testing.T) {
+	got := latestMessagePreview("Setup is complete.\n~~~text\npassword=hunter2secret\n~~~")
+	if got != "Setup is complete." {
+		t.Fatalf("preview = %q, want prose without the fenced code", got)
+	}
+}
+
 // Looking for credentials must not change text that has none.
 func TestLatestMessagePreviewKeepsJoinersAndNames(t *testing.T) {
 	for content, want := range map[string]string{
@@ -231,6 +241,22 @@ func TestSessionLatestMessagesObserveInAnyOrder(t *testing.T) {
 	edited.Preview = "Which of the two?"
 	if got := want.Observe(edited, "clarification_request"); got.Question != edited || got.Newest != intro {
 		t.Errorf("after an edit = %+v", got)
+	}
+}
+
+func TestSessionLatestMessagesKeepsNewerEditsWhenEventsArriveOutOfOrder(t *testing.T) {
+	createdAt := latestTestTime
+	oldEditAt := createdAt.Add(time.Second)
+	newEditAt := oldEditAt.Add(time.Second)
+	message := func(content string, updatedAt time.Time) LatestMessageSummary {
+		return *LatestMessageFromSourceWithUpdatedAt(
+			"s", "m", messageTypeAgent, "message", content, nil, createdAt, updatedAt)
+	}
+	final := message("Final answer", newEditAt)
+	old := message("Earlier answer", oldEditAt)
+	got := (SessionLatestMessages{}).Observe(final, "message").Observe(old, "message")
+	if got.Newest.Preview != final.Preview {
+		t.Fatalf("stale update replaced latest text: %+v", got.Newest)
 	}
 }
 

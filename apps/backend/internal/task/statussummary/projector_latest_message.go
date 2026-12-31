@@ -51,12 +51,33 @@ func (p *Projector) refreshLatestMessagesBeforeEventLocked(
 	if p.loadLatestMessages == nil || !isLatestMessageEvent(eventType) {
 		return
 	}
+	if eventType == events.MessageAdded || eventType == events.MessageUpdated {
+		sessionID := stringField(data, "session_id")
+		if _, exists := state.sessions[sessionID]; !exists && p.loadSessionObservations != nil {
+			if err := p.restoreSessionObservations(ctx, taskID, state); err != nil {
+				p.logger.Warn("failed to check session membership for latest message",
+					zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
+				return
+			}
+			if state.sessionsObserved {
+				if _, exists := state.sessions[sessionID]; !exists {
+					return
+				}
+			}
+		}
+	}
+	baselineWithdrawn := latestMessageBaselineWithdrawn(state, eventType, data)
+	if baselineWithdrawn {
+		state.latestBaseline = nil
+	}
 	if state.latestObserved {
-		if !latestMessageWithdrawn(state, eventType, data) {
+		if eventType == events.SessionRemoved {
+			delete(state.latestMessages, firstString(data, "session_id", "id"))
+		} else if latestMessageWithdrawn(state, eventType, data) {
+			delete(state.latestMessages, stringField(data, "session_id"))
+		} else if !baselineWithdrawn {
 			return
 		}
-		// Forget it first, so a failed read cannot bring the text back.
-		delete(state.latestMessages, stringField(data, "session_id"))
 	}
 	state.latestBaseline = deriveLatestMessage(state)
 	p.restoreLatestMessages(ctx, taskID, state)
@@ -79,31 +100,70 @@ func latestMessageWithdrawn(state *projectionState, eventType string, data map[s
 		(eventType == events.MessageUpdated && latestMessageFromEvent(data) == nil)
 }
 
+func latestMessageBaselineWithdrawn(
+	state *projectionState,
+	eventType string,
+	data map[string]interface{},
+) bool {
+	if state.latestBaseline == nil {
+		return false
+	}
+	switch eventType {
+	case events.MessageDeleted:
+		return state.latestBaseline.MessageID == stringField(data, "message_id")
+	case events.MessageUpdated:
+		return state.latestBaseline.MessageID == stringField(data, "message_id") && latestMessageFromEvent(data) == nil
+	case events.SessionRemoved:
+		return state.latestBaseline.SessionID == firstString(data, "session_id", "id")
+	default:
+		return false
+	}
+}
+
 func latestMessageFromEvent(data map[string]interface{}) *LatestMessageSummary {
 	metadata, _ := data["metadata"].(map[string]interface{})
-	return LatestMessageFromSource(
+	return LatestMessageFromSourceWithUpdatedAt(
 		stringField(data, "session_id"), stringField(data, "message_id"), stringField(data, "author_type"),
-		stringField(data, "type"), stringField(data, "content"), metadata, timeValue(data["created_at"]),
+		stringField(data, "type"), stringField(data, "content"), metadata,
+		timeValue(data["created_at"]), timeValue(data["updated_at"]),
 	)
 }
 
 // applyLatestMessageEventLocked folds one event into the per-session messages.
 // It only moves a session forward or rewrites a message it already holds, so
 // replaying it after a rejected write is idempotent.
-func applyLatestMessageEventLocked(state *projectionState, eventType string, data map[string]interface{}) {
-	if !state.latestObserved {
+func applyLatestMessageEventLocked(
+	state *projectionState,
+	eventType string,
+	data map[string]interface{},
+	enabled bool,
+) {
+	if !enabled {
 		return
+	}
+	if latestMessageBaselineWithdrawn(state, eventType, data) {
+		state.latestBaseline = nil
 	}
 	switch eventType {
 	case events.MessageAdded, events.MessageUpdated:
+		if !state.latestObserved {
+			return
+		}
 		message := latestMessageFromEvent(data)
 		if message == nil {
 			return
 		}
+		if state.sessionsObserved {
+			if _, exists := state.sessions[message.SessionID]; !exists {
+				return
+			}
+		}
 		state.latestMessages[message.SessionID] = state.latestMessages[message.SessionID].
 			Observe(*message, stringField(data, "type"))
 	case events.SessionRemoved:
-		delete(state.latestMessages, firstString(data, "session_id", "id"))
+		if state.latestObserved {
+			delete(state.latestMessages, firstString(data, "session_id", "id"))
+		}
 	}
 }
 

@@ -28,6 +28,7 @@ type unreadFakeMessage struct {
 	content     string
 	metadata    map[string]interface{}
 	createdAt   time.Time
+	updatedAt   time.Time
 }
 
 // unreadFakeDB models the durable inputs: the task's sessions, their read
@@ -68,7 +69,10 @@ func (db *unreadFakeDB) addAuthored(sessionID, id, authorType, messageType, cont
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	db.clock = db.clock.Add(time.Second + 789*time.Nanosecond)
-	message := unreadFakeMessage{id: id, authorType: authorType, messageType: messageType, content: content, metadata: metadata, createdAt: db.clock}
+	message := unreadFakeMessage{
+		id: id, authorType: authorType, messageType: messageType, content: content,
+		metadata: metadata, createdAt: db.clock, updatedAt: db.clock,
+	}
 	db.messages[sessionID] = append(db.messages[sessionID], message)
 	data := map[string]interface{}{
 		"task_id":     unreadTestTaskID,
@@ -78,11 +82,36 @@ func (db *unreadFakeDB) addAuthored(sessionID, id, authorType, messageType, cont
 		"content":     content,
 		"author_type": authorType,
 		"created_at":  message.createdAt.Format(time.RFC3339Nano),
+		"updated_at":  message.updatedAt.Format(time.RFC3339Nano),
 	}
 	if metadata != nil {
 		data["metadata"] = metadata
 	}
 	return data
+}
+
+func (db *unreadFakeDB) update(sessionID, id, content string, updatedAt time.Time) map[string]interface{} {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	for index := range db.messages[sessionID] {
+		message := &db.messages[sessionID][index]
+		if message.id != id {
+			continue
+		}
+		message.content = content
+		message.updatedAt = updatedAt
+		data := map[string]interface{}{
+			"task_id": unreadTestTaskID, "session_id": sessionID, "message_id": id,
+			"type": message.messageType, "content": content, "author_type": message.authorType,
+			"created_at": message.createdAt.Format(time.RFC3339Nano),
+			"updated_at": updatedAt.Format(time.RFC3339Nano),
+		}
+		if message.metadata != nil {
+			data["metadata"] = message.metadata
+		}
+		return data
+	}
+	return nil
 }
 
 func (db *unreadFakeDB) addSession(sessionID string) {

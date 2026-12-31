@@ -39,6 +39,7 @@ type LatestMessageSummary struct {
 	MessageID string    `json:"message_id"`
 	CreatedAt time.Time `json:"created_at"`
 	Preview   string    `json:"preview"`
+	updatedAt time.Time
 }
 
 func (m LatestMessageSummary) rank() UnreadRank { return NewUnreadRank(m.MessageID, m.CreatedAt) }
@@ -64,7 +65,10 @@ func (s SessionLatestMessages) Observe(message LatestMessageSummary, messageType
 }
 
 func newerLatestMessage(current, next LatestMessageSummary) LatestMessageSummary {
-	if current.MessageID == "" || current.MessageID == next.MessageID || next.rank().After(current.rank()) {
+	if current.MessageID == "" || next.rank().After(current.rank()) {
+		return next
+	}
+	if current.MessageID == next.MessageID && !next.updatedAt.Before(current.updatedAt) {
 		return next
 	}
 	return current
@@ -100,9 +104,23 @@ func LatestMessageFromSource(
 	metadata map[string]interface{},
 	createdAt time.Time,
 ) *LatestMessageSummary {
+	return LatestMessageFromSourceWithUpdatedAt(
+		sessionID, messageID, authorType, messageType, content, metadata, createdAt, createdAt)
+}
+
+// LatestMessageFromSourceWithUpdatedAt includes the message edit time so a
+// delayed update cannot replace newer text for the same message.
+func LatestMessageFromSourceWithUpdatedAt(
+	sessionID, messageID, authorType, messageType, content string,
+	metadata map[string]interface{},
+	createdAt, updatedAt time.Time,
+) *LatestMessageSummary {
 	if sessionID == "" || messageID == "" || createdAt.IsZero() ||
 		!isLatestMessageCandidate(authorType, messageType, content, metadata) {
 		return nil
+	}
+	if updatedAt.IsZero() {
+		updatedAt = createdAt
 	}
 	preview := latestMessagePreview(content)
 	if preview == "" {
@@ -113,6 +131,7 @@ func LatestMessageFromSource(
 		MessageID: messageID,
 		CreatedAt: NewUnreadRank(messageID, createdAt).CreatedAt,
 		Preview:   preview,
+		updatedAt: NewUnreadRank(messageID, updatedAt).CreatedAt,
 	}
 }
 
@@ -192,19 +211,36 @@ var (
 	latestUnderscorePattern = regexp.MustCompile(`(^|[\s(\["'])_([^\s_](?:[^_\n]*[^\s_])?)_($|[\s.,;:!?)\]"'])`)
 )
 
-var latestMarkRemover = strings.NewReplacer("**", "", "__", "", "~~", "")
+var latestMarkRemover = strings.NewReplacer("**", "", "__", "")
 
 // latestMessagePreview turns message text into one bounded line of plain text.
 func latestMessagePreview(content string) string {
-	if len(content) > LatestMessageSourceBytes {
-		content = content[:LatestMessageSourceBytes]
-	}
+	content = latestMessageSourcePrefix(content)
 	source := sysprompt.StripSystemContent(strings.ToValidUTF8(content, ""))
 	// An opening tag that survives has lost its end to the source limit.
 	source, _, _ = strings.Cut(source, sysprompt.TagStart)
 	source = truncateString(maskLatestMessageCredentials(source), latestMessagePreviewSourceBytes)
 	source = latestCommentPattern.ReplaceAllString(source, " ")
 	return boundLatestMessage(joinLatestMessageLines(strings.Split(source, "\n")))
+}
+
+// latestMessageSourcePrefix drops the last token when the source limit cuts
+// through it. Hidden system content can expose that partial token after it is
+// removed, so sanitizing only the clipped prefix is not enough.
+func latestMessageSourcePrefix(content string) string {
+	if len(content) <= LatestMessageSourceBytes {
+		return content
+	}
+	content = content[:LatestMessageSourceBytes]
+	last, _ := utf8.DecodeLastRuneInString(content)
+	if unicode.IsSpace(last) && last != utf8.RuneError {
+		return content
+	}
+	boundary := strings.LastIndexFunc(content, unicode.IsSpace)
+	if boundary < 0 {
+		return ""
+	}
+	return content[:boundary]
 }
 
 // maskLatestMessageCredentials masks values that look like credentials, also

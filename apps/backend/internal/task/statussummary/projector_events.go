@@ -18,7 +18,7 @@ func (p *Projector) applySourceEventLocked(state *projectionState, eventType str
 	activityChanged := applyTaskActivityEventLocked(state, eventType, data)
 	unreadChanged := applyUnreadEventLocked(state, eventType, data)
 	// Its change is found by comparing the derived value with the stored one.
-	applyLatestMessageEventLocked(state, eventType, data)
+	applyLatestMessageEventLocked(state, eventType, data, p.loadLatestMessages != nil)
 	var sourceChanged bool
 	switch eventType {
 	case events.TaskCreated, events.TaskStateChanged:

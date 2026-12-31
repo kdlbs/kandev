@@ -27,7 +27,8 @@ func (l *latestFakeLoader) load(context.Context, string) (map[string]SessionLate
 	result := make(map[string]SessionLatestMessages)
 	for sessionID, messages := range l.db.messages {
 		for _, m := range messages {
-			if found := LatestMessageFromSource(sessionID, m.id, m.authorType, m.messageType, m.content, m.metadata, m.createdAt); found != nil {
+			if found := LatestMessageFromSourceWithUpdatedAt(
+				sessionID, m.id, m.authorType, m.messageType, m.content, m.metadata, m.createdAt, m.updatedAt); found != nil {
 				result[sessionID] = result[sessionID].Observe(*found, m.messageType)
 			}
 		}
@@ -136,6 +137,23 @@ func TestLatestMessageFollowsTheConversation(t *testing.T) {
 	}
 }
 
+func TestLatestMessageIgnoresAnOlderUpdateForTheSameMessage(t *testing.T) {
+	f := newLatestFixture(true, 0, "a")
+	created := f.db.add("a", "m1", "message", "Draft", nil)
+	handleUnreadEvent(t, f.projector, events.MessageAdded, created)
+	createdAt := timeValue(created["created_at"])
+	final := f.db.update("a", "m1", "Final answer", createdAt.Add(2*time.Second))
+	handleUnreadEvent(t, f.projector, events.MessageUpdated, final)
+	stale := updated(created, "Earlier answer")
+	stale["updated_at"] = createdAt.Add(time.Second).Format(time.RFC3339Nano)
+	handleUnreadEvent(t, f.projector, events.MessageUpdated, stale)
+	f.assertPreview(t, "Final answer")
+
+	f.restart(true, 0)
+	handleUnreadEvent(t, f.projector, events.MessageUpdated, stale)
+	f.assertPreview(t, "Final answer")
+}
+
 // An agent often writes a sentence before it asks. That sentence can be stored
 // right after the question, and must not hide it.
 // @covers AC-TASKS-CARD-LATEST-MESSAGE-001.3
@@ -189,6 +207,33 @@ func TestLatestMessageFallsBackWhenItDisappears(t *testing.T) {
 	// If the message before it cannot be read, the deleted text still goes.
 	f.loader.fail = true
 	handleUnreadEvent(t, f.projector, events.MessageDeleted, f.drop("a", "m1"))
+	f.assertPreview(t, "")
+}
+
+func TestLatestMessageDoesNotReturnAfterItsSessionIsRemoved(t *testing.T) {
+	f := newLatestFixture(true, 0, "a")
+	message := f.db.add("a", "m1", "message", "Before removal", nil)
+	handleUnreadEvent(t, f.projector, events.MessageAdded, message)
+	f.db.remove("a")
+	handleUnreadEvent(t, f.projector, events.SessionRemoved, map[string]interface{}{
+		"task_id": unreadTestTaskID, "session_id": "a",
+	})
+	f.assertPreview(t, "")
+
+	late := updated(message, "Late update after removal")
+	handleUnreadEvent(t, f.projector, events.MessageUpdated, late)
+	f.assertPreview(t, "")
+}
+
+func TestLatestMessageDoesNotRestoreARemovedSessionAfterRestart(t *testing.T) {
+	f := newLatestFixture(true, 0, "a")
+	message := f.db.add("a", "m1", "message", "Before removal", nil)
+	handleUnreadEvent(t, f.projector, events.MessageAdded, message)
+	f.db.remove("a")
+	f.restart(true, 0)
+
+	late := updated(message, "Late update after restart")
+	handleUnreadEvent(t, f.projector, events.MessageUpdated, late)
 	f.assertPreview(t, "")
 }
 

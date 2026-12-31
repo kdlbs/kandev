@@ -93,6 +93,10 @@ func (s *Service) reconcileSummaryLatestMessage(
 			return current, err
 		}
 		bySession = messages[task.ID]
+		pending, err = s.loadSummaryLatestMessagePendingActions(ctx, bySession)
+		if err != nil {
+			return current, err
+		}
 		next := *current
 		next.LatestMessage = statussummary.SelectLatestMessage(bySession, pending)
 		if statussummary.EqualLatestMessage(current.LatestMessage, next.LatestMessage) {
@@ -117,4 +121,26 @@ func (s *Service) reconcileSummaryLatestMessage(
 		return nil, nil
 	}
 	return current, fmt.Errorf("latest message summary update exceeded retry limit")
+}
+
+func (s *Service) loadSummaryLatestMessagePendingActions(
+	ctx context.Context,
+	bySession map[string]statussummary.SessionLatestMessages,
+) (map[string]string, error) {
+	sessionIDs := make([]string, 0, len(bySession))
+	for sessionID := range bySession {
+		sessionIDs = append(sessionIDs, sessionID)
+	}
+	if s.messages == nil {
+		return nil, fmt.Errorf("message repository is unavailable")
+	}
+	actions, err := s.messages.GetPendingActionsBySessionIDs(ctx, sessionIDs)
+	if err != nil {
+		return nil, err
+	}
+	pending := make(map[string]string, len(actions))
+	for sessionID, action := range actions {
+		pending[sessionID] = string(action)
+	}
+	return pending, nil
 }
