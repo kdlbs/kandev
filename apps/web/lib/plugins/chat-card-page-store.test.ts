@@ -8,6 +8,7 @@ import { loadReviewedPlugin } from "./host";
 import {
   setChatCardConnected,
   setChatCardPage,
+  allowChatCard,
   startChatCard,
   stopChatCard,
   useChatCard,
@@ -30,6 +31,9 @@ const backend = vi.hoisted(() => ({
   moduleFetches: 0,
   forbidden: false,
   pageGate: null as Promise<void> | null,
+  stateGate: null as Promise<void> | null,
+  approvalGate: null as Promise<void> | null,
+  stateCalls: 0,
 }));
 
 const card = { id: "chat-a", draft: 1, title: "Task board", digest: "digest-a", data: "tasks" };
@@ -42,7 +46,12 @@ function bodyOf(options?: { init?: RequestInit }): Record<string, unknown> {
 function setupBackend() {
   vi.mocked(fetchJson).mockImplementation(async (url, options) => {
     const path = String(url).replace("/api/plugins/chat-card/v1/", "").split("?")[0];
-    if (path === "state") return { value: structuredClone(backend.state) };
+    if (path === "state") {
+      backend.stateCalls += 1;
+      const value = structuredClone(backend.state);
+      if (backend.stateGate) await backend.stateGate;
+      return { value };
+    }
     const body = bodyOf(options);
     backend.calls.push({ path, body });
     if (path === "page") {
@@ -58,6 +67,10 @@ function setupBackend() {
             : entry,
         ),
       };
+      return { value: structuredClone(backend.state) };
+    }
+    if (path === "allow") {
+      if (backend.approvalGate) await backend.approvalGate;
       return { value: structuredClone(backend.state) };
     }
     throw new Error(`unexpected chat card request: ${path}`);
@@ -87,10 +100,18 @@ function start() {
 }
 
 let hook: { result: { current: ReturnType<typeof useChatCard> }; unmount: () => void };
+let pageHistory: Array<boolean | undefined> = [];
 
 beforeEach(() => {
   stopChatCard();
-  hook = renderHook(() => useChatCard());
+  pageHistory = [];
+  hook = renderHook(() => {
+    const snapshot = useChatCard();
+    React.useEffect(() => {
+      pageHistory.push(snapshot.cards?.[0]?.page);
+    }, [snapshot]);
+    return snapshot;
+  });
   backend.state = {
     revision: 1,
     canUndo: false,
@@ -100,6 +121,9 @@ beforeEach(() => {
   backend.moduleFetches = 0;
   backend.forbidden = false;
   backend.pageGate = null;
+  backend.stateGate = null;
+  backend.approvalGate = null;
+  backend.stateCalls = 0;
   vi.clearAllMocks();
   vi.stubGlobal(
     "URL",
@@ -188,5 +212,71 @@ describe("setChatCardPage", () => {
     releasePage();
     await act(async () => firstRequest!);
     await waitFor(() => expect(hook.result.current.cards?.[0]?.page).toBe(true));
+  });
+});
+
+describe("page mutation race handling", () => {
+  it("keeps the page mutation reply when an older state read completes later", async () => {
+    start();
+    await waitFor(() => expect(hook.result.current.cards?.[0]?.phase).toBe("live"));
+
+    let releaseState!: () => void;
+    backend.stateGate = new Promise<void>((resolve) => {
+      releaseState = resolve;
+    });
+    const stateCalls = backend.stateCalls;
+    act(() => {
+      setChatCardConnected(false);
+      setChatCardConnected(true);
+    });
+    await waitFor(() => expect(backend.stateCalls).toBe(stateCalls + 1));
+
+    await act(async () => setChatCardPage("chat-a", true));
+    await waitFor(() => expect(hook.result.current.cards?.[0]?.page).toBe(true));
+    const historyStart = pageHistory.length;
+    backend.stateGate = null;
+    releaseState();
+    await waitFor(() => expect(hook.result.current.cards?.[0]?.page).toBe(true));
+    expect(pageHistory.slice(historyStart)).not.toContain(false);
+  });
+
+  it("does not start a page mutation while an approval is being answered", async () => {
+    let releaseApproval!: () => void;
+    backend.approvalGate = new Promise<void>((resolve) => {
+      releaseApproval = resolve;
+    });
+    backend.state = {
+      revision: 1,
+      canUndo: false,
+      cards: [
+        {
+          id: card.id,
+          title: card.title,
+          revision: 1,
+          canUndo: false,
+          page: false,
+          pending: {
+            operation: "pending-a",
+            kind: "apply",
+            target: card,
+            claimed: false,
+            needsApproval: true,
+          },
+        },
+      ],
+    };
+    start();
+    await waitFor(() => expect(hook.result.current.cards?.[0]?.phase).toBe("approval"));
+
+    let approvalRequest: Promise<void>;
+    act(() => {
+      approvalRequest = allowChatCard("chat-a");
+    });
+    await waitFor(() => expect(backend.calls.some((call) => call.path === "allow")).toBe(true));
+    await act(async () => setChatCardPage("chat-a", true));
+    expect(backend.calls.some((call) => call.path === "page")).toBe(false);
+
+    releaseApproval();
+    await act(async () => approvalRequest!);
   });
 });

@@ -104,6 +104,9 @@ describe("ChatCardPage", () => {
     expect(screen.getByText("Board body")).not.toBeNull();
     expect(screen.getByText(TITLE)).not.toBeNull();
     expect(document.querySelector(".max-w-none")).not.toBeNull();
+    expect(screen.getByTestId("page-card-body").parentElement?.className).toContain(
+      "[&_[data-slot='surface-action']]:px-0",
+    );
     fireEvent.keyDown(screen.getByRole("button", { name: "Card actions" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove page" }));
     expect(actions.setPage).toHaveBeenCalledWith(CARD_ID, false);

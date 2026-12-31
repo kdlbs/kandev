@@ -13,6 +13,7 @@ import {
 } from "@kandev/ui/dropdown-menu";
 import { cn } from "@kandev/ui/utils";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
+import Link from "@/components/routing/app-link";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
 import { ChatCardExpand } from "./chat-card-expand";
@@ -23,6 +24,7 @@ export type ChatCardPanelProps = {
   snapshot: ChatCardSnapshot;
   onUndo: () => void;
   onRemove: () => void;
+  onSetPage: (page: boolean) => void;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
@@ -37,16 +39,73 @@ function canShowMenu(snapshot: ChatCardSnapshot): boolean {
   return Boolean(snapshot.card || snapshot.pending);
 }
 
+function CardPageMenuItems({
+  snapshot,
+  touch,
+  onSetPage,
+}: Pick<ChatCardPanelProps, "snapshot" | "onSetPage"> & { touch: boolean }) {
+  const { t } = useTranslation("plugins");
+  const itemClass = touch ? "min-h-11" : "min-h-8";
+  const pageId = snapshot.id ?? snapshot.card?.id;
+  const disabled =
+    snapshot.phase === "offline" || snapshot.removing || snapshot.undoing || snapshot.answering;
+  const items: ReactNode[] = [];
+
+  if (snapshot.page && pageId) {
+    if (disabled) {
+      items.push(
+        <DropdownMenuItem key="open-page" className={itemClass} disabled>
+          {t("chatCardOpenPage")}
+        </DropdownMenuItem>,
+      );
+    } else {
+      items.push(
+        <DropdownMenuItem key="open-page" asChild className={itemClass}>
+          <Link href={`/pages/${encodeURIComponent(pageId)}`}>{t("chatCardOpenPage")}</Link>
+        </DropdownMenuItem>,
+      );
+    }
+  }
+  if (!snapshot.page && snapshot.card) {
+    items.push(
+      <DropdownMenuItem
+        key="open-as-page"
+        className={itemClass}
+        disabled={disabled}
+        onSelect={() => onSetPage(true)}
+      >
+        {t("chatCardOpenAsPage")}
+      </DropdownMenuItem>,
+    );
+  }
+  if (snapshot.page) {
+    items.push(
+      <DropdownMenuItem
+        key="remove-page"
+        variant="destructive"
+        className={itemClass}
+        disabled={disabled}
+        onSelect={() => onSetPage(false)}
+      >
+        {t("chatCardRemovePage")}
+      </DropdownMenuItem>,
+    );
+  }
+  return items;
+}
+
 function CardActionsMenu({
   snapshot,
   touch,
   onUndo,
   onRemove,
+  onSetPage,
 }: {
   snapshot: ChatCardSnapshot;
   touch: boolean;
   onUndo: () => void;
   onRemove: () => void;
+  onSetPage: (page: boolean) => void;
 }) {
   const { t } = useTranslation("plugins");
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -114,6 +173,7 @@ function CardActionsMenu({
             {t("chatCardUndo")}
           </DropdownMenuItem>
         ) : null}
+        <CardPageMenuItems snapshot={snapshot} touch={touch} onSetPage={onSetPage} />
         <DropdownMenuItem
           variant="destructive"
           className={itemClass}
@@ -179,7 +239,7 @@ function ApprovalState({
   onDecline,
   touch,
 }: {
-  snapshot: ChatCardSnapshot;
+  snapshot: Pick<ChatCardSnapshot, "answering" | "undoing" | "removing">;
   onAllow: () => void;
   onDecline: () => void;
   touch: boolean;
@@ -212,19 +272,24 @@ function ApprovalState({
   );
 }
 
-function PanelBody({
+export type ChatCardPanelBodyProps = {
+  snapshot: Pick<
+    ChatCardSnapshot,
+    "phase" | "component" | "card" | "answering" | "undoing" | "removing"
+  >;
+  onRetry: () => void;
+  onAllow: () => void;
+  onDecline: () => void;
+  touch: boolean;
+};
+
+export function PanelBody({
   snapshot,
   onRetry,
   onAllow,
   onDecline,
   touch,
-}: {
-  snapshot: ChatCardSnapshot;
-  onRetry: () => void;
-  onAllow: () => void;
-  onDecline: () => void;
-  touch: boolean;
-}): ReactNode {
+}: ChatCardPanelBodyProps): ReactNode {
   const { t } = useTranslation("plugins");
   switch (snapshot.phase) {
     case "approval":
@@ -291,12 +356,14 @@ function PanelHeaderActions({
   variant,
   onUndo,
   onRemove,
+  onSetPage,
   onRetry,
 }: {
   snapshot: ChatCardSnapshot;
   variant: ChatCardPanelVariant;
   onUndo: () => void;
   onRemove: () => void;
+  onSetPage: (page: boolean) => void;
   onRetry: () => void;
 }) {
   return (
@@ -307,6 +374,7 @@ function PanelHeaderActions({
         touch={variant !== "desktop"}
         onUndo={onUndo}
         onRemove={onRemove}
+        onSetPage={onSetPage}
       />
     </div>
   );
@@ -378,6 +446,7 @@ function PhoneFullPanel({
   title,
   onUndo,
   onRemove,
+  onSetPage,
   onRetry,
   onAllow,
   onDecline,
@@ -410,7 +479,13 @@ function PhoneFullPanel({
         ) : (
           <span className="flex-1" />
         )}
-        <CardActionsMenu snapshot={snapshot} touch onUndo={onUndo} onRemove={onRemove} />
+        <CardActionsMenu
+          snapshot={snapshot}
+          touch
+          onUndo={onUndo}
+          onRemove={onRemove}
+          onSetPage={onSetPage}
+        />
       </div>
       <div className="flex min-w-0 flex-col gap-3">
         <PluginActionSurfaceProvider value={{ surface: "composer", presentation: "mobile" }}>
@@ -458,6 +533,7 @@ export function ChatCardPanel({
   snapshot,
   onUndo,
   onRemove,
+  onSetPage,
   onRetry,
   onAllow,
   onDecline,
@@ -488,6 +564,7 @@ export function ChatCardPanel({
         title={title}
         onUndo={onUndo}
         onRemove={onRemove}
+        onSetPage={onSetPage}
         onRetry={onRetry}
         onAllow={onAllow}
         onDecline={onDecline}
@@ -519,6 +596,7 @@ export function ChatCardPanel({
             variant={variant}
             onUndo={onUndo}
             onRemove={onRemove}
+            onSetPage={onSetPage}
             onRetry={onRetry}
           />
         </CardHeader>

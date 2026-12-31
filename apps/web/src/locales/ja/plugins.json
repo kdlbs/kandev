@@ -445,6 +445,8 @@
   "chatCardAllow": "許可",
   "chatCardNotNow": "今はしない",
   "chatCardOpenLarger": "大きく開く",
+  "chatCardOpenAsPage": "ページとして開く",
+  "chatCardOpenPage": "ページを開く",
   "tasksFrameNoTasks": "タスクなし",
   "chatCardPageRemoved": "ページを削除しました。カードはホームに残っています。",
   "chatCardPageUnavailable": "このページは利用できません。",

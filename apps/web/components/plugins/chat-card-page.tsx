@@ -23,7 +23,7 @@ import {
   useChatCard,
 } from "@/lib/plugins/chat-card";
 import { normalizeCardEntries } from "@/lib/plugins/chat-card-types";
-import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
+import { PanelBody } from "./chat-card-panel";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 
 const TEXT = "text-sm text-muted-foreground";
@@ -86,21 +86,45 @@ function PageBody({
   const snapshot = useChatCard();
   const entry = snapshot.cards?.find((card) => card.id === id);
   const serverEntry = normalizeCardEntries(snapshot.state).find((card) => card.id === id);
-  if (unavailable || snapshot.accessRefused || (entry && entry.phase === "removed")) {
-    return <PageUnavailable />;
+  if (pageNotAvailable(snapshot, entry, unavailable)) return <PageUnavailable />;
+  if (!snapshot.state) {
+    return (
+      <PanelBody
+        snapshot={{ ...snapshot, phase: snapshot.loadFailed ? "offline" : "loading" }}
+        onRetry={() => retryChatCard(id)}
+        onAllow={() => void allowChatCard(id)}
+        onDecline={() => void declineChatCard(id)}
+        touch={isMobile}
+      />
+    );
   }
-  if (!snapshot.state) return <InitialPageState id={id} failed={snapshot.loadFailed} />;
   if (entry?.pageRemoved) {
     return (
       <PageRemoved
         id={id}
         canUndo={serverEntry?.canUndo === true}
-        disabled={entry.phase === "offline" || entry.removing || entry.undoing}
+        disabled={entry.phase === "offline" || entry.removing || entry.undoing || entry.answering}
       />
     );
   }
   if (!entry || !hasVisiblePage(entry, serverEntry)) return <PageUnavailable />;
-  return <CardBody entry={entry} id={id} isMobile={isMobile} />;
+  return (
+    <PanelBody
+      snapshot={entry}
+      onRetry={() => retryChatCard(id)}
+      onAllow={() => void allowChatCard(id)}
+      onDecline={() => void declineChatCard(id)}
+      touch={isMobile}
+    />
+  );
+}
+
+function pageNotAvailable(
+  snapshot: ChatCardSnapshot,
+  entry: ChatCardSnapshot | undefined,
+  unavailable: boolean,
+): boolean {
+  return unavailable || snapshot.accessRefused || entry?.phase === "removed";
 }
 
 function hasVisiblePage(
@@ -108,123 +132,6 @@ function hasVisiblePage(
   serverEntry: ReturnType<typeof normalizeCardEntries>[number] | undefined,
 ): boolean {
   return entry.page === true && Boolean(entry.card || serverEntry?.pending);
-}
-
-function InitialPageState({ id, failed }: { id: string; failed: boolean }) {
-  const { t } = useTranslation("plugins");
-  const retry = () => retryChatCard(id);
-  if (failed) {
-    return <PageMessage text={t("chatCardOffline")} action={t("chatCardRetry")} onAction={retry} />;
-  }
-  return (
-    <p role="status" className={TEXT}>
-      {t("chatCardLoading")}
-    </p>
-  );
-}
-
-function CardBody({
-  entry,
-  id,
-  isMobile,
-}: {
-  entry: NonNullable<ReturnType<typeof useChatCard>["cards"]>[number];
-  id: string;
-  isMobile: boolean;
-}) {
-  const { t } = useTranslation("plugins");
-  const retry = () => retryChatCard(id);
-  if (entry.phase === "live" && entry.component) {
-    const Component = entry.component;
-    return (
-      <ChatCardErrorBoundary
-        resetKey={entry.card?.digest ?? "card"}
-        fallback={(reset) => (
-          <PageFailed
-            onRetry={() => {
-              reset();
-              retry();
-            }}
-          />
-        )}
-      >
-        <Component />
-      </ChatCardErrorBoundary>
-    );
-  }
-  if (entry.phase === "approval") {
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <p className={TEXT}>{t("chatCardApprovalText")}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            className={isMobile ? "min-h-11" : "min-h-9"}
-            disabled={entry.answering}
-            onClick={() => void allowChatCard(id)}
-          >
-            {t("chatCardAllow")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className={isMobile ? "min-h-11" : "min-h-9"}
-            disabled={entry.answering}
-            onClick={() => void declineChatCard(id)}
-          >
-            {t("chatCardNotNow")}
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  if (entry.phase === "loading") {
-    return (
-      <p role="status" className={TEXT}>
-        {t("chatCardLoading")}
-      </p>
-    );
-  }
-  if (entry.phase === "failed") {
-    return <PageFailed onRetry={retry} />;
-  }
-  const text = entry.phase === "applying" ? t("chatCardApplying") : t("chatCardOffline");
-  return <PageMessage text={text} action={t("chatCardRetry")} onAction={retry} />;
-}
-
-function PageMessage({
-  text,
-  action,
-  onAction,
-}: {
-  text: string;
-  action: string;
-  onAction: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-start gap-3">
-      <p role="status" className={TEXT}>
-        {text}
-      </p>
-      <Button type="button" variant="outline" className="min-h-11 md:min-h-9" onClick={onAction}>
-        {action}
-      </Button>
-    </div>
-  );
-}
-
-function PageFailed({ onRetry }: { onRetry: () => void }) {
-  const { t } = useTranslation("plugins");
-  return (
-    <div className="flex flex-col items-start gap-3">
-      <p role="alert" className={TEXT}>
-        {t("chatCardFailed")}
-      </p>
-      <Button type="button" variant="outline" className="min-h-11 md:min-h-9" onClick={onRetry}>
-        {t("chatCardTryAgain")}
-      </Button>
-    </div>
-  );
 }
 
 function PageUnavailable() {

@@ -109,7 +109,11 @@ Kandev window makes it live.
 - A trusted install administrator who manages the workspace authors cards.
   Cards can only go live while you are the only person on the install.
 - Home holds up to six cards. Ask in chat to change, rename, undo, or remove one.
-  Each card's menu also offers Undo and Remove.
+  A live card's menu also offers Undo, **Open as page**, and Remove. Opening a
+  page keeps the card on Home and adds its page to the existing plugin sidebar
+  group under Canvases. The page address is `/pages/<card id>`; its menu offers
+  Undo and Remove page. A card with a page offers **Open page** and **Remove
+  page** in its Home menu.
 - A card that reads workspace tasks waits until you click **Allow** on Home.
 - **A card is trusted native code.** It is not sandboxed and runs with your
   access. Undo changes which code loads; it cannot reverse actions already taken.

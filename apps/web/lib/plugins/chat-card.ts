@@ -250,10 +250,8 @@ const moduleHost: ModuleRuntimeHost & PageMutationHost & ApprovalMutationHost = 
   isCurrentToken,
   publishSession,
   loseAccess,
-  applyServerState,
   applyMutationReply,
   maybeStartTrial,
-  hasPending,
   refresh: () => void refreshChatCard(),
 };
 

@@ -445,6 +445,8 @@
   "chatCardAllow": "허용",
   "chatCardNotNow": "나중에",
   "chatCardOpenLarger": "크게 열기",
+  "chatCardOpenAsPage": "페이지로 열기",
+  "chatCardOpenPage": "페이지 열기",
   "tasksFrameNoTasks": "작업 없음",
   "chatCardPageRemoved": "페이지를 삭제했습니다. 카드는 홈에 남아 있습니다.",
   "chatCardPageUnavailable": "이 페이지를 사용할 수 없습니다.",

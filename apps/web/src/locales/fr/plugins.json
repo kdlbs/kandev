@@ -453,6 +453,8 @@
   "chatCardAllow": "Autoriser",
   "chatCardNotNow": "Pas maintenant",
   "chatCardOpenLarger": "Ouvrir en grand",
+  "chatCardOpenAsPage": "Ouvrir comme page",
+  "chatCardOpenPage": "Ouvrir la page",
   "tasksFrameNoTasks": "Aucune tâche",
   "chatCardPageRemoved": "Page supprimée. La carte est toujours sur l’accueil.",
   "chatCardPageUnavailable": "Cette page n’est pas disponible.",

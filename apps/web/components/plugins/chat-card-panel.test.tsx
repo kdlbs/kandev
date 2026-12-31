@@ -33,6 +33,7 @@ function props(snapshot: ChatCardSnapshot) {
     snapshot,
     onUndo: vi.fn(),
     onRemove: vi.fn(),
+    onSetPage: vi.fn(),
     onRetry: vi.fn(),
     onAllow: vi.fn(),
     onDecline: vi.fn(),

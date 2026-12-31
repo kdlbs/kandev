@@ -17,6 +17,7 @@ import {
   dismissRemovedCard,
   removeChatCard,
   retryChatCard,
+  setChatCardPage,
   undoChatCard,
   useChatCard,
   type ChatCardSnapshot,
@@ -78,6 +79,7 @@ function PhoneCardRow({ snapshot, onOpen }: { snapshot: ChatCardSnapshot; onOpen
 type CardActions = {
   onUndo: () => void;
   onRemove: () => void;
+  onSetPage: (page: boolean) => void;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
@@ -88,6 +90,9 @@ function actionsFor(cardId?: string): CardActions {
   return {
     onUndo: () => void undoChatCard(cardId),
     onRemove: () => void removeChatCard(cardId),
+    onSetPage: (page) => {
+      if (cardId) void setChatCardPage(cardId, page);
+    },
     onRetry: () => retryChatCard(cardId),
     onAllow: () => void allowChatCard(cardId),
     onDecline: () => void declineChatCard(cardId),

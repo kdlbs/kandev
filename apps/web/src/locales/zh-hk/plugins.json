@@ -445,6 +445,8 @@
   "chatCardAllow": "允許",
   "chatCardNotNow": "暫不",
   "chatCardOpenLarger": "放大檢視",
+  "chatCardOpenAsPage": "以頁面開啟",
+  "chatCardOpenPage": "開啟頁面",
   "tasksFrameNoTasks": "沒有任務",
   "chatCardPageRemoved": "頁面已移除。卡片仍在首頁上。",
   "chatCardPageUnavailable": "此頁面無法使用。",

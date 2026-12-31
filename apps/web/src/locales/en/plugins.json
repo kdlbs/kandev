@@ -445,6 +445,8 @@
   "chatCardAllow": "Allow",
   "chatCardNotNow": "Not now",
   "chatCardOpenLarger": "Open larger",
+  "chatCardOpenAsPage": "Open as page",
+  "chatCardOpenPage": "Open page",
   "tasksFrameNoTasks": "No tasks",
   "chatCardPageRemoved": "Page removed. The card is still on Home.",
   "chatCardPageUnavailable": "This page is not available.",

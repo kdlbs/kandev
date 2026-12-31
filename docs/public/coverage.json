@@ -1153,10 +1153,16 @@
         "apps/backend/internal/mcp/server/plugin_tools.go",
         "apps/backend/internal/plugins/card_store.go",
         "apps/backend/internal/plugins/tscompiler/manager.go",
-        "apps/web/components/plugins/chat-card-home.tsx"
+        "apps/web/components/plugins/chat-card-home.tsx",
+        "apps/web/components/plugins/chat-card-panel.tsx",
+        "apps/web/components/plugins/chat-card-page.tsx",
+        "apps/web/lib/plugins/chat-card-page-nav.ts"
       ],
       "tests": [
         "apps/backend/internal/plugins/card_test.go",
+        "apps/web/components/plugins/chat-card-menu.test.tsx",
+        "apps/web/components/plugins/chat-card-page.test.tsx",
+        "apps/web/lib/plugins/chat-card-page-nav.test.ts",
         "apps/web/e2e/tests/auth/chat-plugin-solo.spec.ts",
         "apps/web/e2e/tests/auth/mobile-chat-plugin-solo.spec.ts"
       ],
