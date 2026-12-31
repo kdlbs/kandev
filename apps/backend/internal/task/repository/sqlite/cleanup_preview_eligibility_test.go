@@ -82,7 +82,7 @@ func TestDuplicateSnapshotScannerHonorsEmptyUpperBound(t *testing.T) {
 	d := payloadScanFixture(t)
 	_, err := d.Exec(`CREATE TABLE task_session_git_snapshots(
 		id TEXT PRIMARY KEY, session_id TEXT, task_environment_id TEXT, metadata TEXT,
-		content_digest TEXT, head_commit TEXT, files TEXT, branch TEXT, remote_branch TEXT,
+		content_digest TEXT, head_commit TEXT, files TEXT, files_packed BLOB, branch TEXT, remote_branch TEXT,
 		base_commit TEXT, triggered_by TEXT, snapshot_type TEXT, created_at TIMESTAMP)`)
 	require.NoError(t, err)
 	insert := `INSERT INTO task_session_git_snapshots

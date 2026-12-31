@@ -47,7 +47,7 @@ func TestPostgresIncrementalMessageReplacementPreservesRemoval(t *testing.T) {
 	require.NoError(t, err)
 	raw, err := json.Marshal(message.Metadata)
 	require.NoError(t, err)
-	reduced, err := models.ReduceToolPayload("tool_execute", raw, time.Now().UTC())
+	reduced, err := models.ReduceToolPayload("tool_execute", raw, time.Now().UTC(), models.ToolPayloadRuleSetV1)
 	require.NoError(t, err)
 	require.Empty(t, reduced.Reason)
 	_, err = db.Exec(`UPDATE task_session_messages SET metadata=$1 WHERE id='shell-message'`, string(reduced.Metadata))

@@ -16,7 +16,8 @@ func seedAnalysis(t *testing.T, s *Service) string {
 	CREATE INDEX sessions_task ON task_sessions(task_id,id);
 	CREATE TABLE task_session_turns(id TEXT PRIMARY KEY,task_session_id TEXT,task_id TEXT,completed_at TIMESTAMP,updated_at TIMESTAMP,started_at TIMESTAMP DEFAULT '2020-01-01',created_at TIMESTAMP DEFAULT '2020-01-01',metadata TEXT DEFAULT '{}');
 	CREATE INDEX turns_task ON task_session_turns(task_id);
-	CREATE TABLE task_session_messages(id TEXT PRIMARY KEY,task_session_id TEXT,task_id TEXT,created_at TIMESTAMP,updated_at TIMESTAMP,type TEXT,metadata TEXT,requests_input INTEGER,author_type TEXT DEFAULT 'agent',turn_id TEXT DEFAULT 'turn');
+	CREATE TABLE task_session_messages(id TEXT PRIMARY KEY,task_session_id TEXT,task_id TEXT,created_at TIMESTAMP,updated_at TIMESTAMP,type TEXT,metadata TEXT,requests_input INTEGER,author_type TEXT DEFAULT 'agent',turn_id TEXT DEFAULT 'turn',payload_digest TEXT NOT NULL DEFAULT '',payload_size INTEGER NOT NULL DEFAULT 0);
+	CREATE TABLE task_message_payloads(digest TEXT PRIMARY KEY,compressed_content BLOB,uncompressed_size INTEGER NOT NULL DEFAULT 0,compressed_size INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMP);
 	CREATE INDEX idx_messages_session_updated ON task_session_messages(task_session_id,updated_at);
 	CREATE INDEX idx_messages_session_created ON task_session_messages(task_session_id,created_at);
 	CREATE INDEX messages_session ON task_session_messages(task_session_id);

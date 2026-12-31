@@ -60,7 +60,7 @@ func newCleanupFixture(t testing.TB) *cleanupFixture {
 func (f *cleanupFixture) ensureSchedulingTables() {
 	f.t.Helper()
 	for _, statement := range []string{
-		`CREATE TABLE IF NOT EXISTS queued_messages(task_id TEXT, session_id TEXT)`,
+		`CREATE TABLE IF NOT EXISTS queued_messages(task_id TEXT, session_id TEXT, queued_at TIMESTAMP, queued_by TEXT)`,
 		`CREATE TABLE IF NOT EXISTS pending_moves(task_id TEXT, session_id TEXT)`,
 		`CREATE TABLE IF NOT EXISTS runs(status TEXT, payload TEXT, session_id TEXT, requested_at TIMESTAMP)`,
 		`CREATE INDEX IF NOT EXISTS idx_run_status_requested ON runs(status, requested_at)`,

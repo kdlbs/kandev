@@ -62,7 +62,7 @@ func (a cleanupCandidatesAdapter) PreviewPage(
 		Cursor:     cleanupCursorToRepository(cursor),
 		Upper:      cleanupUpperToRepository(upper),
 		Limit:      limits.MaxRows, ByteLimit: limits.MaxBytes,
-		Now: time.Now().UTC(),
+		Now: time.Now().UTC(), RuleSetVersion: selection.RuleSetVersion,
 	}
 	result, err := a.repo.PreviewCleanupPage(ctx, request)
 	if err != nil {
@@ -105,7 +105,7 @@ func (a cleanupCandidatesAdapter) ApplyPage(
 	}
 	result, err := a.repo.ApplyCleanupPage(ctx, tx, tasksqlite.CleanupApplyRequest{
 		Category: approved.Category, Scope: string(approved.Scope), Cutoff: approved.Cutoff,
-		Now: approved.Now, Items: items,
+		Now: approved.Now, RuleSetVersion: approved.RuleSetVersion, Items: items,
 	})
 	if err != nil {
 		return cleanup.ApplyResult{}, err

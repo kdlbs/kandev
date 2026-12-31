@@ -317,7 +317,7 @@ func (r *Repository) CreateMessageWithConversationReceipt(ctx context.Context, m
 }
 
 func (r *Repository) UpdateMessageWithConversationReceipt(ctx context.Context, message *models.Message) (*models.ConversationMutationReceipt, error) {
-	metadataJSON, err := json.Marshal(message.Metadata)
+	metadataJSON, err := r.externalizeMessagePayload(ctx, message)
 	if err != nil {
 		return nil, fmt.Errorf("serialize message metadata: %w", err)
 	}
@@ -331,7 +331,7 @@ func (r *Repository) UpdateMessageWithConversationReceipt(ctx context.Context, m
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := r.updateMessageWithPayloadGuardTx(ctx, tx, message, metadataJSON, requestsInput, true); err != nil {
+	if err := r.updateMessageWithPayloadGuardTx(ctx, tx, message, []byte(metadataJSON), requestsInput, true); err != nil {
 		return nil, err
 	}
 	receipt := &models.ConversationMutationReceipt{}

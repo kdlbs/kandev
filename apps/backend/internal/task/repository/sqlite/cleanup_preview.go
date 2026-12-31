@@ -55,15 +55,16 @@ type CleanupUpper struct {
 }
 
 type CleanupPreviewRequest struct {
-	Scope      string
-	Categories []string
-	Cutoffs    map[string]time.Time
-	Cursor     CleanupPreviewCursor
-	Upper      CleanupUpper
-	Limit      int
-	ByteLimit  int64
-	Now        time.Time
-	StartedAt  time.Time
+	Scope          string
+	Categories     []string
+	Cutoffs        map[string]time.Time
+	Cursor         CleanupPreviewCursor
+	Upper          CleanupUpper
+	Limit          int
+	ByteLimit      int64
+	Now            time.Time
+	StartedAt      time.Time
+	RuleSetVersion int
 }
 
 type CleanupPreviewResult struct {
@@ -77,13 +78,14 @@ type CleanupPreviewResult struct {
 }
 
 type cleanupPageState struct {
-	items     []CleanupCandidateItem
-	skipped   map[string]int64
-	bytes     int64
-	limit     int
-	byteLimit int64
-	deadline  time.Time
-	stopped   bool
+	items          []CleanupCandidateItem
+	skipped        map[string]int64
+	bytes          int64
+	limit          int
+	byteLimit      int64
+	ruleSetVersion int
+	deadline       time.Time
+	stopped        bool
 }
 
 func (s *cleanupPageState) full() bool {
@@ -197,7 +199,10 @@ func (r *Repository) PreviewCleanupPage(ctx context.Context, req CleanupPreviewR
 		req.StartedAt = time.Unix(0, 0).UTC()
 	}
 	result := CleanupPreviewResult{Skipped: map[string]int64{}, Unavailable: map[string]string{}}
-	state := &cleanupPageState{skipped: result.Skipped, limit: req.Limit, byteLimit: req.ByteLimit}
+	state := &cleanupPageState{
+		skipped: result.Skipped, limit: req.Limit, byteLimit: req.ByteLimit,
+		ruleSetVersion: req.RuleSetVersion,
+	}
 	if state.limit <= 0 || state.limit > 200 {
 		state.limit = 200
 	}
@@ -475,6 +480,16 @@ func (r *Repository) openCleanupToolSession(
 	return false, nil
 }
 
+const cleanupToolSessionRowsQuery = `
+		SELECT m.rowid AS row_id, m.id, m.type,
+		       COALESCE(LENGTH(CAST(m.metadata AS BLOB)), 0) AS bytes,
+		       COALESCE(m.payload_digest, '') AS payload_digest,
+		       COALESCE(p.compressed_size, 0) AS stored_bytes
+		FROM task_session_messages m
+		LEFT JOIN task_message_payloads p ON p.digest = m.payload_digest
+		WHERE m.task_session_id = ? AND m.rowid > ? AND m.rowid <= ?
+		ORDER BY m.rowid LIMIT ?`
+
 func (r *Repository) scanCleanupToolSessionRows(
 	ctx context.Context,
 	startedAt time.Time,
@@ -490,25 +505,23 @@ func (r *Repository) scanCleanupToolSessionRows(
 	if upperRow <= 0 {
 		upperRow = int64(^uint64(0) >> 1)
 	}
-	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(`
-		SELECT rowid AS row_id, id, type, COALESCE(LENGTH(CAST(metadata AS BLOB)), 0) AS bytes
-		FROM task_session_messages
-		WHERE task_session_id = ? AND rowid > ? AND rowid <= ?
-		ORDER BY rowid LIMIT ?`), cursor.SessionID, cursor.MessageRow, upperRow, limit)
+	rows, err := r.ro.QueryxContext(ctx, r.ro.Rebind(cleanupToolSessionRowsQuery), cursor.SessionID, cursor.MessageRow, upperRow, limit)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = rows.Close() }()
 	type toolRow struct {
-		RowID int64
-		ID    string
-		Type  string
-		Bytes int64
+		RowID         int64
+		ID            string
+		Type          string
+		Bytes         int64
+		PayloadDigest string
+		StoredBytes   int64
 	}
 	var pageRows []toolRow
 	for rows.Next() {
 		var row toolRow
-		if err := rows.Scan(&row.RowID, &row.ID, &row.Type, &row.Bytes); err != nil {
+		if err := rows.Scan(&row.RowID, &row.ID, &row.Type, &row.Bytes, &row.PayloadDigest, &row.StoredBytes); err != nil {
 			return false, err
 		}
 		pageRows = append(pageRows, row)
@@ -520,7 +533,7 @@ func (r *Repository) scanCleanupToolSessionRows(
 		if state.halted() {
 			return false, nil
 		}
-		stop, err := r.processCleanupToolRow(ctx, startedAt, cursor, state, row.ID, row.RowID, row.Type, row.Bytes)
+		stop, err := r.processCleanupToolRow(ctx, startedAt, cursor, state, row.ID, row.RowID, row.Type, row.Bytes, row.PayloadDigest, row.StoredBytes)
 		if err != nil {
 			return false, err
 		}
@@ -545,6 +558,8 @@ func (r *Repository) processCleanupToolRow(
 	rowID int64,
 	messageType string,
 	size int64,
+	payloadDigest string,
+	storedBytes int64,
 ) (bool, error) {
 	if size > models.ToolPayloadMaxBytes || size > state.byteLimit {
 		state.skip("oversize")
@@ -562,7 +577,10 @@ func (r *Repository) processCleanupToolRow(
 	if err != nil {
 		return false, err
 	}
-	reduced, err := models.ReduceToolPayload(messageType, []byte(raw), startedAt)
+	reduced, err := models.ReduceToolPayloadWithStoredPayload(
+		messageType, []byte(raw), startedAt, models.ToolPayloadRuleSet(state.ruleSetVersion),
+		models.StoredPayload(payloadDigest, storedBytes),
+	)
 	if err != nil {
 		state.skip("reduce_failed")
 		cursor.MessageRow = rowID
@@ -570,11 +588,6 @@ func (r *Repository) processCleanupToolRow(
 	}
 	if reduced.Reason != "" {
 		state.skip(reduced.Reason)
-		cursor.MessageRow = rowID
-		return false, nil
-	}
-	if reduced.RemovedBytes <= 0 {
-		state.skip("no_payload")
 		cursor.MessageRow = rowID
 		return false, nil
 	}

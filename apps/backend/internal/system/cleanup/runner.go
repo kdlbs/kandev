@@ -138,6 +138,9 @@ func validatePreviewOperation(op *Operation, req RunRequest, now time.Time, gene
 	if op.ID != req.PreviewID {
 		return errors.New("stale_preview")
 	}
+	if !isCurrentToolPayloadRuleSet(op.Selection.RuleSetVersion) {
+		return errors.New("stale_preview")
+	}
 	if op.ExpiresAt != nil && !now.Before(*op.ExpiresAt) {
 		return errors.New("preview_expired")
 	}
@@ -438,7 +441,8 @@ func (s *Service) applyCleanupPage(
 		PageIndex: run.PageIndex, PageDigest: page.Digest, Category: page.Category,
 		SelectionDigest: run.Selection.Digest, Scope: run.Selection.Scope,
 		Cutoff: cutoff, Generation: run.Generation,
-		Now: now, RunID: run.ID, Items: page.Items,
+		Now: now, RunID: run.ID,
+		RuleSetVersion: run.Selection.RuleSetVersion, Items: page.Items,
 	}
 	result, err := s.opts.Candidates.ApplyPage(ctx, tx, approved)
 	if err != nil {

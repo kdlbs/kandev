@@ -1463,9 +1463,10 @@ func startGatewayAndServe(
 			}
 			return services.TurnHistory.CleanupExpired(ctx)
 		},
-		HistoryBackup:        services.TurnHistory,
-		CleanupCandidates:    cleanupCandidatesAdapter{repo: repos.Task},
-		AgentRuntimeRecovery: agentRuntimeRecovery,
+		HistoryBackup:           services.TurnHistory,
+		CleanupCandidates:       cleanupCandidatesAdapter{repo: repos.Task},
+		DetailPackingRepository: repos.Task,
+		AgentRuntimeRecovery:    agentRuntimeRecovery,
 		ToolPayloadChanged: func(eventCtx context.Context, ids []string) {
 			for _, id := range ids {
 				message, err := services.Task.GetMessage(eventCtx, id)

@@ -24,16 +24,22 @@ type shellOutputHead struct {
 	Sequence    int64
 }
 
-func loadShellOutputHead(ctx context.Context, tx *sqlx.Tx, messageID string) (*shellOutputHead, error) {
+type shellOutputQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	Rebind(string) string
+}
+
+func loadShellOutputHead(ctx context.Context, q shellOutputQueryer, messageID string) (*shellOutputHead, error) {
 	head := &shellOutputHead{}
-	err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT identity,header,stdout_start,stdout_end,stderr_start,stderr_end,last_sequence FROM task_message_shell_output WHERE message_id=?`), messageID).Scan(&head.Identity, &head.Header, &head.StdoutStart, &head.StdoutEnd, &head.StderrStart, &head.StderrEnd, &head.Sequence)
+	err := q.QueryRowContext(ctx, q.Rebind(`SELECT identity,header,stdout_start,stdout_end,stderr_start,stderr_end,last_sequence FROM task_message_shell_output WHERE message_id=?`), messageID).Scan(&head.Identity, &head.Header, &head.StdoutStart, &head.StdoutEnd, &head.StderrStart, &head.StderrEnd, &head.Sequence)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	return head, err
 }
 
-func shellOutputStateTx(ctx context.Context, tx *sqlx.Tx, messageID string, head *shellOutputHead) (*streams.ShellOutputState, error) {
+func shellOutputStateTx(ctx context.Context, q shellOutputQueryer, messageID string, head *shellOutputHead) (*streams.ShellOutputState, error) {
 	if head == nil {
 		return nil, nil
 	}
@@ -41,11 +47,11 @@ func shellOutputStateTx(ctx context.Context, tx *sqlx.Tx, messageID string, head
 	if err := json.Unmarshal([]byte(head.Header), &header); err != nil {
 		return nil, err
 	}
-	stdout, err := readShellOutputField(ctx, tx, messageID, "stdout", head.StdoutStart, head.StdoutEnd)
+	stdout, err := readShellOutputField(ctx, q, messageID, "stdout", head.StdoutStart, head.StdoutEnd)
 	if err != nil {
 		return nil, err
 	}
-	stderr, err := readShellOutputField(ctx, tx, messageID, "stderr", head.StderrStart, head.StderrEnd)
+	stderr, err := readShellOutputField(ctx, q, messageID, "stderr", head.StderrStart, head.StderrEnd)
 	if err != nil {
 		return nil, err
 	}
@@ -56,14 +62,14 @@ func shellOutputStateTx(ctx context.Context, tx *sqlx.Tx, messageID string, head
 	return &streams.ShellOutputState{Epoch: header.Epoch, Revision: header.Revision, Output: output}, nil
 }
 
-func readShellOutputField(ctx context.Context, tx *sqlx.Tx, messageID, field string, start, end int64) (string, error) {
+func readShellOutputField(ctx context.Context, q shellOutputQueryer, messageID, field string, start, end int64) (string, error) {
 	if start < 0 || end < start || end-start > streams.MaxShellOutputFieldBytes {
 		return "", streams.ErrShellOutputBaseline
 	}
 	if end == start {
 		return "", nil
 	}
-	rows, err := tx.QueryContext(ctx, tx.Rebind(`SELECT ordinal,content FROM task_message_shell_output_chunks WHERE message_id=? AND field=? ORDER BY ordinal`), messageID, field)
+	rows, err := q.QueryContext(ctx, q.Rebind(`SELECT ordinal,content FROM task_message_shell_output_chunks WHERE message_id=? AND field=? ORDER BY ordinal`), messageID, field)
 	if err != nil {
 		return "", err
 	}

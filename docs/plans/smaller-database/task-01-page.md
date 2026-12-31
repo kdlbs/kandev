@@ -1,0 +1,221 @@
+---
+id: "01-page"
+specification_version: 1
+title: "Simplify the cleanup page"
+status: in_progress
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-SYSTEM-PAGE-DATABASE-CLEANUP-004
+  - REQ-SYSTEM-PAGE-DATABASE-CLEANUP-005
+acceptance_criteria:
+  - AC-SYSTEM-PAGE-DATABASE-CLEANUP-004.2
+  - AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.5
+  - AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.6
+system_design:
+  - ../../specs/system-page/system-design/database-cleanup.md
+---
+
+# Task 01: Simplify the cleanup page
+
+## Summary
+
+Add a dismiss control to finished cleanup results, replace the old-schedules box with one line, and stop claiming that options changed after a reload.
+
+## In scope
+
+- Per-user, per-database storage of the dismissed run ID, focus return and hidden region.
+- On or Off badge, one count line for paused rules, one row for each active rule.
+- Edit tracking for the changed-options message.
+- Copy in every locale and the public operations guide.
+
+## Out of scope
+
+- Backend status, schedule or migration changes.
+- The Database maintenance card and the Backups and Logs tabs.
+
+## Acceptance
+
+- A dismissed result stays hidden after reload, and a new run appears.
+- Paused rules use one line, active rules keep every detail, and no empty field appears.
+- Desktop and phone have no overflow, and phone targets are at least 44 px.
+
+## ASCII UI preview
+
+See the [full preview](plan.md#ascii-ui-preview).
+
+```text
+UI-01  Database tab, desktop, finished run and paused old rules
+[ok] Removed 5.4 GB. ...                                      [x]
+ > Details
+-----------------------------------------------------------------
+Database 13.1 GB   Backups 53.9 GB                      (i) Details
+...
+Automatic cleanup  (Off)                            [Edit schedule]
+One-time cleanup does not change this schedule.
+2 old schedules are paused.  Review
+
+UI-02  Schedule row, desktop, one active old rule
+Automatic cleanup  (Off)                            [Edit schedule]
+History compaction                            Next check: 31 Dec, 09:00
+  Tool results (3 months), Historical diffs (3 months)
+1 old schedule is paused.  Review
+
+UI-03  Phone
+[ok] Removed 5.4 GB. ...    [x]
+ > Details
+-------------------------------
+Automatic cleanup  (Off)
+One-time cleanup does not
+change this schedule.
+[Edit schedule]
+2 old schedules are paused.
+Review
+```
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/settings/system/cleanup-model.ts",
+    "apps/web/components/settings/system/cleanup-review.test.tsx",
+    "apps/web/components/settings/system/cleanup-run-panel.tsx",
+    "apps/web/components/settings/system/cleanup-schedule-rows.test.tsx",
+    "apps/web/components/settings/system/cleanup-schedule.tsx",
+    "apps/web/components/settings/system/cleanup-workspace-hooks.ts",
+    "apps/web/components/settings/system/database-cleanup-results.test.tsx",
+    "apps/web/components/settings/system/database-cleanup.test.tsx",
+    "apps/web/components/settings/system/database-cleanup.tsx",
+    "apps/web/e2e/tests/system/database-cleanup.spec.ts",
+    "apps/web/e2e/tests/system/mobile-database-cleanup.spec.ts",
+    "apps/web/hooks/domains/system/use-database-size-warning.ts",
+    "apps/web/hooks/domains/system/use-dismissed-cleanup-run.test.ts",
+    "apps/web/hooks/domains/system/use-dismissed-cleanup-run.ts",
+    "apps/web/src/locales/en/system.json",
+    "apps/web/src/locales/fr/system.json",
+    "apps/web/src/locales/ja/system.json",
+    "apps/web/src/locales/ko/system.json",
+    "apps/web/src/locales/pseudo/system.json",
+    "apps/web/src/locales/pt-pt/system.json",
+    "apps/web/src/locales/zh-cn/system.json",
+    "apps/web/src/locales/zh-hk/system.json",
+    "apps/web/src/locales/zh-tw/system.json",
+    "docs/public/operations.md"
+  ],
+  "scenarios": [
+    {
+      "id": "dismiss",
+      "ac": [
+        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.5"
+      ],
+      "owner": "01-page",
+      "setup": "Mock a succeeded run, a running run and a failed shrink.",
+      "action": "Dismiss the finished result, reload, then report a new run ID. Look for the control on the other two states.",
+      "expected": "The first result stays hidden, the new run appears, focus moves to the period control, and the running and retry-shrink states have no dismiss control.",
+      "check": "use-dismissed-cleanup-run.test.ts, database-cleanup-results.test.tsx and both Playwright files",
+      "surfaces": [
+        "desktop/result",
+        "phone/result"
+      ]
+    },
+    {
+      "id": "old-schedules",
+      "ac": [
+        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-004.2"
+      ],
+      "owner": "01-page",
+      "setup": "Mock two paused rules, one without categories, then one active and one paused rule.",
+      "action": "Open the page, select Review and close the editor.",
+      "expected": "Paused rules show one count line. The active rule shows its categories and next check. The editor opens with the replacement warning, and focus returns to Review.",
+      "check": "cleanup-review.test.tsx and both Playwright files",
+      "surfaces": [
+        "desktop/schedule",
+        "phone/schedule"
+      ]
+    },
+    {
+      "id": "changed-options",
+      "ac": [
+        "AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.6"
+      ],
+      "owner": "01-page",
+      "setup": "Finish an operation with a selection that differs from the defaults.",
+      "action": "Reload, then change the period.",
+      "expected": "No changed-options message appears after the reload. It appears after the edit, and review stays unavailable until a new check.",
+      "check": "database-cleanup-results.test.tsx and database-cleanup.spec.ts",
+      "surfaces": [
+        "desktop/analysis"
+      ]
+    }
+  ]
+}
+```
+
+## Verification
+
+The most likely failure is a dismissal that also hides the next run, or one that hides the only shrink retry. `dismiss` covers both.
+
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm exec vitest run components/settings/system hooks/domains/system)
+(cd apps/web && pnpm run typecheck && pnpm run i18n:check && pnpm run i18n:parity)
+(cd apps/web && pnpm e2e:run --project chromium e2e/tests/system/database-cleanup.spec.ts)
+(cd apps/web && pnpm e2e:run --project mobile-chrome e2e/tests/system/mobile-database-cleanup.spec.ts)
+```
+
+## Files likely touched
+
+- `apps/web/components/settings/system/cleanup-model.ts`
+- `apps/web/components/settings/system/cleanup-review.test.tsx`
+- `apps/web/components/settings/system/cleanup-run-panel.tsx`
+- `apps/web/components/settings/system/cleanup-schedule-rows.test.tsx`
+- `apps/web/components/settings/system/cleanup-schedule.tsx`
+- `apps/web/components/settings/system/cleanup-workspace-hooks.ts`
+- `apps/web/components/settings/system/database-cleanup-results.test.tsx`
+- `apps/web/components/settings/system/database-cleanup.test.tsx`
+- `apps/web/components/settings/system/database-cleanup.tsx`
+- `apps/web/e2e/tests/system/database-cleanup.spec.ts`
+- `apps/web/e2e/tests/system/mobile-database-cleanup.spec.ts`
+- `apps/web/hooks/domains/system/use-database-size-warning.ts`
+- `apps/web/hooks/domains/system/use-dismissed-cleanup-run.test.ts`
+- `apps/web/hooks/domains/system/use-dismissed-cleanup-run.ts`
+- `apps/web/src/locales/en/system.json`
+- `apps/web/src/locales/fr/system.json`
+- `apps/web/src/locales/ja/system.json`
+- `apps/web/src/locales/ko/system.json`
+- `apps/web/src/locales/pseudo/system.json`
+- `apps/web/src/locales/pt-pt/system.json`
+- `apps/web/src/locales/zh-cn/system.json`
+- `apps/web/src/locales/zh-hk/system.json`
+- `apps/web/src/locales/zh-tw/system.json`
+- `docs/public/operations.md`
+
+## Dependencies
+
+None.
+
+## Risks
+
+- Existing tests assert the old state sentence and must change with the badge.
+
+## Parallelism
+
+`parallel-safe`
+
+## Inputs
+
+- The linked requirements and the matching design sections.
+- The existing tests beside the listed files.
+
+## Results
+
+Implemented as designed. The result can be dismissed, paused old rules are one
+line with **Review**, and the schedule state is a badge. The dismiss control
+shares the first row with its message on phones.
+
+- Component, hook, type and translation checks pass.
+- The desktop and phone cleanup specs pass, with visual checks in light and dark.

@@ -52,6 +52,15 @@ func (r *Repository) persistCanonicalShellOutputForMessageTx(ctx context.Context
 	if models.ToolPayloadRemoved(metadata) {
 		return nil
 	}
+	var payloadDigest string
+	if err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT COALESCE(payload_digest,'') FROM task_session_messages WHERE id=?`), messageID).Scan(&payloadDigest); err != nil {
+		return err
+	}
+	// A finished command with a stored payload is final. A running command can
+	// still move from a stored snapshot to incremental chunks.
+	if payloadDigest != "" && !hasNonterminalToolStatus(metadata) {
+		return nil
+	}
 	head, err := loadShellOutputHead(ctx, tx, messageID)
 	if err != nil {
 		return err

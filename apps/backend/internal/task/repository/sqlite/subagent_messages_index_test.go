@@ -9,8 +9,8 @@ import (
 
 func TestSubagentRosterReadsUseMessageIndexes(t *testing.T) {
 	repo := newRepoForSessionTests(t)
-	plan := func(query string) string {
-		rows, err := repo.db.Query("EXPLAIN QUERY PLAN "+query, "session")
+	plan := func(query string, args ...any) string {
+		rows, err := repo.db.Query("EXPLAIN QUERY PLAN "+query, append([]any{"session"}, args...)...)
 		require.NoError(t, err)
 		defer func() { _ = rows.Close() }()
 		var details []string
@@ -25,7 +25,9 @@ func TestSubagentRosterReadsUseMessageIndexes(t *testing.T) {
 	}
 
 	require.Contains(t, plan(subagentParentCallIDsQuery(repo.db.DriverName())),
-		"idx_messages_metadata_parent_tool_call_id")
+		messageParentCallIndexName)
+	require.Contains(t, plan(subagentChildMessagesQuery(repo.db.DriverName()), "parent"),
+		messageParentCallIndexName)
 	require.Contains(t, plan(subagentWaitingCallIDsQuery(repo.db.DriverName())),
 		"idx_messages_permission_requests")
 }

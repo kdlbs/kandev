@@ -169,7 +169,8 @@ func (s *Service) consumeMessagePage(ctx context.Context, q sqlx.QueryerContext,
 	}
 	result := r.Operation.result(TargetMessages)
 	for _, row := range rows {
-		if row.Bytes <= models.ToolPayloadMaxBytes && !b.admits(row.Bytes) {
+		rowBytes := row.Bytes + row.StoredBytes
+		if row.Bytes <= models.ToolPayloadMaxBytes && !b.admits(rowBytes) {
 			return true, nil
 		}
 		if b.full() {
@@ -178,7 +179,7 @@ func (s *Service) consumeMessagePage(ctx context.Context, q sqlx.QueryerContext,
 		p.Message = row.RowID
 		b.rows++
 		result.Rows++
-		result.TotalBytes += row.Bytes
+		result.TotalBytes += rowBytes
 		// Eligibility was decided for the task being walked; a row stored under
 		// another task, or one the agent did not author, is never reduced.
 		if row.TaskID != p.Task || row.AuthorType != "agent" {
@@ -190,7 +191,7 @@ func (s *Service) consumeMessagePage(ctx context.Context, q sqlx.QueryerContext,
 			result.Skipped[skipOversize]++
 			continue
 		}
-		b.bytes += row.Bytes
+		b.bytes += rowBytes
 		if err := s.reduceMessage(ctx, q, r, row, b); err != nil {
 			return false, err
 		}
@@ -211,7 +212,10 @@ func (s *Service) reduceMessage(ctx context.Context, q sqlx.QueryerContext, r *r
 	if err != nil {
 		return err
 	}
-	reduced, err := models.ReduceToolPayload(row.Type, []byte(raw), r.Operation.StartedAt)
+	reduced, err := models.ReduceToolPayloadWithStoredPayload(
+		row.Type, []byte(raw), r.Operation.StartedAt, models.ToolPayloadRuleSetV1,
+		models.StoredPayload(row.PayloadDigest, row.StoredBytes),
+	)
 	if err != nil {
 		return err
 	}
@@ -228,7 +232,7 @@ func (s *Service) reduceMessage(ctx context.Context, q sqlx.QueryerContext, r *r
 	if !ok {
 		return errWriterRequired
 	}
-	if err := tasksqlite.WriteReducedMessageMetadata(ctx, tx, row.ID, raw, string(reduced.Metadata)); err != nil {
+	if err := tasksqlite.WriteReducedMessageMetadata(ctx, tx, row.ID, raw, string(reduced.Metadata), row.PayloadDigest); err != nil {
 		return err
 	}
 	// Incremental shell output lives in its own chunk rows; a reduced payload

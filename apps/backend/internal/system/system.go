@@ -50,6 +50,7 @@ import (
 	"github.com/kandev/kandev/internal/system/storage"
 	"github.com/kandev/kandev/internal/system/toolretention"
 	"github.com/kandev/kandev/internal/system/updates"
+	"github.com/kandev/kandev/internal/task/detailpacking"
 	"go.uber.org/zap"
 )
 
@@ -94,6 +95,7 @@ type Wiring struct {
 	HistoryCompaction          toolretention.HistoryCompactor
 	HistoryBackup              backups.RetentionSources
 	CleanupCandidates          cleanup.CleanupCandidates
+	DetailPackingRepository    detailpacking.Repository
 	AgentRuntimeRecovery       AgentRuntimeRecoveryTarget
 }
 
@@ -125,6 +127,7 @@ type Service struct {
 	Storage              *storage.Handler
 	ToolRetention        *toolretention.Service
 	DataRetention        *dataretention.Service
+	DetailPacking        *detailpacking.Worker
 	Cleanup              *cleanup.Service
 	AgentRuntimeRecovery AgentRuntimeRecoveryTarget
 	// StorageRuntime owns the scheduler, reconciliation, and durable cleanup worker.
@@ -170,11 +173,15 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 	backupsSvc.PersistenceUnavailable = markPersistenceUnavailable
 	retentionSvc := provideToolRetention(pool, backupsSvc, eventBus, log, wiring)
 	dataRetentionSvc := provideDataRetention(pool, backupsSvc, eventBus, log, wiring)
+	var detailPacking *detailpacking.Worker
 	stopRetention := func() {
-		// Both retention workers share maintenance admission, so a destructive
-		// operation must stop both before it takes the writer.
+		// Every background detail worker shares maintenance admission, so a
+		// destructive operation must stop them before it takes the writer.
 		retentionSvc.Stop()
 		dataRetentionSvc.Stop()
+		if detailPacking != nil {
+			detailPacking.Stop()
+		}
 	}
 	var cleanupSvc *cleanup.Service
 	stopCleanup := func() error {
@@ -271,6 +278,12 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		},
 	})
 	dbSvc.OnStandaloneVacuum = cleanupSvc.InvalidateDatabase
+	if wiring.DetailPackingRepository != nil {
+		detailPacking = detailpacking.New(wiring.DetailPackingRepository, pool, detailpacking.Options{
+			Logger: log,
+			Paused: cleanupSvc.DetailPackingPaused,
+		})
+	}
 
 	var persistenceHandler *systempersistence.Handler
 	if wiring.RequiredStores != nil {
@@ -295,6 +308,7 @@ func Provide(cfg *config.Config, log *logger.Logger, pool *db.Pool, eventBus bus
 		Backups:       backupsSvc,
 		ToolRetention: retentionSvc,
 		DataRetention: dataRetentionSvc,
+		DetailPacking: detailPacking,
 		Cleanup:       cleanupSvc,
 		LogBundles: logbundle.New(logbundle.Config{
 			HomeDir: homeDir, Version: build.Version, Commit: build.Commit,
@@ -424,6 +438,11 @@ func (s *Service) StartBackground(ctx context.Context) {
 	if s.Cleanup != nil {
 		s.Cleanup.StartBackground(ctx)
 	}
+	if s.DetailPacking != nil {
+		if err := s.DetailPacking.Start(ctx); err != nil && ctx.Err() == nil && s.logger != nil {
+			s.logger.Warn("failed to start detail packing worker", zap.Error(err))
+		}
+	}
 	if s.LogBundles != nil {
 		s.LogBundles.Start(ctx)
 	}
@@ -458,6 +477,9 @@ func (s *Service) StopBackground() {
 	}
 	if s.Cleanup != nil {
 		s.Cleanup.StopBackground()
+	}
+	if s.DetailPacking != nil {
+		s.DetailPacking.Stop()
 	}
 	if s.SleepInhibition != nil {
 		s.SleepInhibition.Stop()

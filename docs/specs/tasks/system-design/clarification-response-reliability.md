@@ -50,9 +50,9 @@ clarification hook owns the client deadline and desktop/phone recovery state.
 
 ### Index shape
 
-Add `idx_messages_metadata_pending_id_lookup_ordered` without removing
-`idx_messages_metadata_pending_id` or the existing bare pending-ID lookup
-index `idx_messages_metadata_pending_id_lookup`.
+`idx_messages_metadata_pending_id_lookup_ordered` serves lookups by pending ID
+alone. Lookups within one session use the partial index in
+[retained detail storage](retained-detail-storage.md).
 
 The new B-tree index has these keys, in order:
 
@@ -62,11 +62,8 @@ The new B-tree index has these keys, in order:
 
 The index includes only rows whose extracted pending ID is non-null. Equality
 on the leading expression isolates one small interaction bundle. The remaining
-keys serve deterministic bundle ordering. The existing session-ID-leading
-index remains available for session-scoped access paths. The existing bare
-pending-ID lookup index remains available for compatibility with installations
-that already created it; the ordered partial index uses a distinct name so
-startup can add it without attempting to alter an existing index definition.
+keys serve deterministic bundle ordering. The partial
+index with the session ID first serves session-scoped access paths.
 
 SQLite uses `json_extract(metadata, '$.pending_id')`. PostgreSQL uses
 `metadata::jsonb->>'pending_id'`. The lookup, claim, malformed-bundle guard,

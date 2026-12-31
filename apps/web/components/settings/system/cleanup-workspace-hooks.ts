@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "@/lib/api/client";
 import { useDatabaseSizeWarning } from "@/hooks/domains/system/use-database-size-warning";
+import { useDismissedCleanupRun } from "@/hooks/domains/system/use-dismissed-cleanup-run";
 import {
   trackedCleanupSettled,
   type DatabaseCleanupController,
@@ -101,30 +102,11 @@ function useReviewFocus(
   }, [reviewButtonRef, reviewOpen, runSectionRef, runSubmitted]);
 }
 
-export function useCleanupWorkspace(
+function useTrackedRunRefresh(
   cleanup: DatabaseCleanupController,
+  status: DatabaseCleanupStatus | null,
   stats: DatabaseStatsQueryResult,
 ) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState<CleanupDraft>(() => createCleanupDraft());
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const online = useOnlineStatus();
-  const offline = !online;
-  const status = cleanup.status;
-  const runSectionRef = useRef<HTMLDivElement | null>(null);
-  const identity =
-    status?.storage.database?.path ??
-    stats.database?.path ??
-    (status ? `generation:${status.generation ?? 0}` : null);
-  const warning = useDatabaseSizeWarning(identity);
-  const reviewButtonRef = useRef<HTMLButtonElement | null>(null);
-  const outcome = cleanupAnalysisOutcome(
-    status,
-    draft,
-    cleanup.acceptedOperationId,
-    cleanup.acceptedKind,
-  );
   const trackedRunId =
     cleanup.acceptedKind === "run" || cleanup.acceptedKind === "shrink"
       ? cleanup.acceptedOperationId
@@ -136,6 +118,36 @@ export function useCleanupWorkspace(
     if (!trackedRunSettled) return;
     void stats.reload();
   }, [cleanup.acceptedKind, stats.reload, trackedRunId, trackedRunSettled]);
+}
+
+export function useCleanupWorkspace(
+  cleanup: DatabaseCleanupController,
+  stats: DatabaseStatsQueryResult,
+) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<CleanupDraft>(() => createCleanupDraft());
+  const [draftEdited, setDraftEdited] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const online = useOnlineStatus();
+  const offline = !online;
+  const status = cleanup.status;
+  const runSectionRef = useRef<HTMLDivElement | null>(null);
+  const identity =
+    status?.storage.database?.path ??
+    stats.database?.path ??
+    (status ? `generation:${status.generation ?? 0}` : null);
+  const warning = useDatabaseSizeWarning(identity);
+  const dismissedRun = useDismissedCleanupRun(identity);
+  const reviewButtonRef = useRef<HTMLButtonElement | null>(null);
+  const outcome = cleanupAnalysisOutcome(
+    status,
+    draft,
+    cleanup.acceptedOperationId,
+    cleanup.acceptedKind,
+    draftEdited,
+  );
+  useTrackedRunRefresh(cleanup, status, stats);
   useReviewFocus(
     reviewOpen,
     reviewButtonRef,
@@ -152,6 +164,7 @@ export function useCleanupWorkspace(
   const changeDraft = useCallback(
     (next: CleanupDraft) => {
       setDraft(normalizeDraft(next));
+      setDraftEdited(true);
       setReviewOpen(false);
       cleanup.clearActionError();
     },
@@ -184,6 +197,7 @@ export function useCleanupWorkspace(
     outcome,
     offline,
     warning,
+    dismissedRun,
     reviewButtonRef,
     runSectionRef,
     reviewOpen,
