@@ -86,7 +86,7 @@ type CardView struct {
 	Page     bool                       `json:"page,omitempty"`
 	Session  string                     `json:"session,omitempty"`
 	Changed  uint64                     `json:"changed,omitempty"`
-	Saved    map[string]json.RawMessage `json:"saved"`
+	Saved    map[string]json.RawMessage `json:"saved,omitempty"`
 }
 
 // CardState is what the author and their agent can see. Top-level fields keep
@@ -489,12 +489,14 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 		}
 	}
 	var entry cardEntry
+	reuseDifferentCard := false
 	if idx >= 0 {
 		entry = record.entries[idx]
 		if entryEmpty(entry) {
 			if req.BaseSelection != 0 && req.BaseSelection != entry.Revision {
 				return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
 			}
+			reuseDifferentCard = entry.ID != req.ID
 		} else if entry.Revision != req.BaseSelection {
 			return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
 		}
@@ -510,6 +512,10 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 		}
 		record.entries = append(record.entries, cardEntry{ID: req.ID})
 		idx = len(record.entries) - 1
+	}
+	if reuseDifferentCard {
+		record.entries[idx].ID = req.ID
+		record.entries[idx].Saved = nil
 	}
 	record.selectEntry(idx)
 	candidate, err := s.drafts.Candidate(author, req.ID, req.Draft, req.Digest)

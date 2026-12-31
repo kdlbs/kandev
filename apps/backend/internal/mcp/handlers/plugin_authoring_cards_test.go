@@ -85,3 +85,39 @@ func TestAuthorToolsHandlersListNoLatestFromUnrelatedChat(t *testing.T) {
 	require.Len(t, payload.Cards, 1)
 	require.False(t, payload.Cards[0].LatestFromThisChat)
 }
+
+func TestAuthorToolsResponsesDoNotExposeSavedCardData(t *testing.T) {
+	cardState := func() plugins.CardState {
+		return plugins.CardState{Cards: []plugins.CardView{{
+			ID: "chat-card", Title: "Private", Revision: 1,
+			Saved: map[string]json.RawMessage{"notes.text": json.RawMessage(`"private note"`)},
+		}}}
+	}
+	cards := &fakePluginCards{
+		state: cardState(), applyValue: cardState(), rollbackValue: cardState(),
+		removeValue: cardState(), pageValue: cardState(),
+	}
+	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
+		t, authorHandlerAuthorizer(), &fakeDraftService{listValue: plugins.DraftListResult{}}, cards,
+	)
+	cases := []struct {
+		action  string
+		payload map[string]any
+	}{
+		{ws.ActionMCPListPlugins, map[string]any{}},
+		{ws.ActionMCPApplyPlugin, map[string]any{
+			"requestId": "r1", "id": "chat-card", "draft": 1, "digest": "digest", "baseSelection": 0,
+		}},
+		{ws.ActionMCPRollbackPlugin, map[string]any{"requestId": "r2", "id": "chat-card", "baseSelection": 1}},
+		{ws.ActionMCPRemovePlugin, map[string]any{"requestId": "r3", "id": "chat-card", "baseSelection": 1}},
+		{ws.ActionMCPSetPluginPage, map[string]any{"requestId": "r4", "id": "chat-card", "baseSelection": 1, "page": true}},
+	}
+	for _, tc := range cases {
+		response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, tc.action, tc.payload))
+		require.NoError(t, err, tc.action)
+		require.Equal(t, ws.MessageTypeResponse, response.Type, tc.action)
+		require.NotContains(t, string(response.Payload), `"saved"`, tc.action)
+		require.NotContains(t, string(response.Payload), "private note", tc.action)
+	}
+	require.NotEmpty(t, cards.state.Cards[0].Saved, "the MCP projection must not mutate browser state")
+}

@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -386,11 +387,13 @@ func (s *CardStore) persist(record *cardRecord) error {
 	}
 	journal := s.journalOf(record)
 	record.hasEntry = len(journal.Cards) > 0
-	data, err := json.Marshal(journal)
-	if err != nil {
+	var data bytes.Buffer
+	encoder := json.NewEncoder(&data)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(journal); err != nil {
 		return errCardStorage
 	}
-	if err := s.writeJournal(dir, s.journalPath(owner), data); err != nil {
+	if err := s.writeJournal(dir, s.journalPath(owner), data.Bytes()); err != nil {
 		return errCardStorage
 	}
 	s.prune(record)
