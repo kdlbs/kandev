@@ -164,6 +164,53 @@ describe("ChatCardPage approval state", () => {
   });
 });
 
+describe("ChatCardPage retry states", () => {
+  it("shows Try again when a failed card can also be undone", () => {
+    state.snapshot = pageSnapshot({
+      phase: "failed",
+      component: null,
+      cards: [
+        {
+          ...EMPTY_CHAT_CARD_SNAPSHOT,
+          id: CARD_ID,
+          title: TITLE,
+          phase: "failed",
+          page: true,
+          canUndo: true,
+          card: { id: CARD_ID, draft: 1, title: TITLE, digest: "digest-a", data: "tasks" },
+        },
+      ],
+    });
+    renderPageInWorkspace("ws-1");
+    expect(
+      screen.getByText("This card couldn't load. Undo the change, or ask the agent to fix it."),
+    ).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(actions.retry).toHaveBeenCalledWith(CARD_ID);
+  });
+
+  it("keeps Retry available while the card is applying", () => {
+    state.snapshot = pageSnapshot({
+      phase: "applying",
+      cards: [
+        {
+          ...EMPTY_CHAT_CARD_SNAPSHOT,
+          id: CARD_ID,
+          title: TITLE,
+          phase: "applying",
+          page: true,
+          canUndo: true,
+          card: { id: CARD_ID, draft: 1, title: TITLE, digest: "digest-a", data: "tasks" },
+        },
+      ],
+    });
+    renderPageInWorkspace("ws-1");
+    expect(screen.getByText("Applying card")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(actions.retry).toHaveBeenCalledWith(CARD_ID);
+  });
+});
+
 describe("ChatCardPage unavailable states", () => {
   it("shows an undo path after the page is removed", () => {
     state.snapshot = pageSnapshot({

@@ -141,7 +141,6 @@ function CardBody({
         resetKey={entry.card?.digest ?? "card"}
         fallback={(reset) => (
           <PageFailed
-            canUndo={entry.canUndo}
             onRetry={() => {
               reset();
               retry();
@@ -187,7 +186,7 @@ function CardBody({
     );
   }
   if (entry.phase === "failed") {
-    return <PageFailed canUndo={entry.canUndo} onRetry={retry} />;
+    return <PageFailed onRetry={retry} />;
   }
   const text = entry.phase === "applying" ? t("chatCardApplying") : t("chatCardOffline");
   return <PageMessage text={text} action={t("chatCardRetry")} onAction={retry} />;
@@ -214,18 +213,16 @@ function PageMessage({
   );
 }
 
-function PageFailed({ canUndo, onRetry }: { canUndo: boolean; onRetry: () => void }) {
+function PageFailed({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation("plugins");
   return (
     <div className="flex flex-col items-start gap-3">
       <p role="alert" className={TEXT}>
         {t("chatCardFailed")}
       </p>
-      {!canUndo ? (
-        <Button type="button" variant="outline" className="min-h-11 md:min-h-9" onClick={onRetry}>
-          {t("chatCardTryAgain")}
-        </Button>
-      ) : null}
+      <Button type="button" variant="outline" className="min-h-11 md:min-h-9" onClick={onRetry}>
+        {t("chatCardTryAgain")}
+      </Button>
     </div>
   );
 }

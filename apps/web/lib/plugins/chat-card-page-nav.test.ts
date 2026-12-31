@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pluginRegistry } from "./registry";
 import {
   CHAT_CARD_PAGE_OWNER,
@@ -8,7 +8,12 @@ import {
 } from "./chat-card-page-nav";
 import { EMPTY_CHAT_CARD_SNAPSHOT, type ChatCardSnapshot } from "./chat-card-types";
 
-afterEach(() => clearChatCardPageNav());
+const TASK_BOARD_TITLE = "Task board";
+
+afterEach(() => {
+  clearChatCardPageNav();
+  vi.restoreAllMocks();
+});
 
 function snapshot(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
   return {
@@ -20,6 +25,28 @@ function snapshot(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
 }
 
 describe("chat card page navigation", () => {
+  it("registers the same pages only once across identical snapshots", () => {
+    const context = { account: "user-a", workspaceId: "ws-1" };
+    const navState: ChatCardPageNavState = { context, pages: [] };
+    const registerNavItem = vi.spyOn(pluginRegistry, "registerNavItem");
+    const pages = snapshot({
+      cards: [
+        {
+          ...EMPTY_CHAT_CARD_SNAPSHOT,
+          id: "chat-a",
+          title: TASK_BOARD_TITLE,
+          page: true,
+          card: { id: "chat-a", draft: 1, title: TASK_BOARD_TITLE, digest: "d", data: "tasks" },
+        },
+      ],
+    });
+
+    updateChatCardPageNav(pages, context, navState);
+    updateChatCardPageNav({ ...pages, state: { revision: 2, canUndo: true } }, context, navState);
+
+    expect(registerNavItem).toHaveBeenCalledTimes(1);
+  });
+
   it("registers only live pages with task icons and keeps entries while loading", () => {
     updateChatCardPageNav(snapshot({ state: null }), { account: "user-a", workspaceId: "ws-1" });
     updateChatCardPageNav(
@@ -28,9 +55,15 @@ describe("chat card page navigation", () => {
           {
             ...EMPTY_CHAT_CARD_SNAPSHOT,
             id: "chat/tasks",
-            title: "Task board",
+            title: TASK_BOARD_TITLE,
             page: true,
-            card: { id: "chat/tasks", draft: 1, title: "Task board", digest: "d", data: "tasks" },
+            card: {
+              id: "chat/tasks",
+              draft: 1,
+              title: TASK_BOARD_TITLE,
+              digest: "d",
+              data: "tasks",
+            },
           },
           { ...EMPTY_CHAT_CARD_SNAPSHOT, id: "chat-b", page: false },
         ],
@@ -40,7 +73,7 @@ describe("chat card page navigation", () => {
     expect(pluginRegistry.getNavRegistrations()).toContainEqual({
       pluginId: CHAT_CARD_PAGE_OWNER,
       id: "chat/tasks",
-      label: "Task board",
+      label: TASK_BOARD_TITLE,
       path: "/pages/chat%2Ftasks",
       icon: "checklist",
     });
@@ -55,7 +88,7 @@ describe("chat card page navigation", () => {
 
 describe("chat card page navigation context", () => {
   it("clears entries on account or workspace changes and refused access", () => {
-    const navState: ChatCardPageNavState = { context: null };
+    const navState: ChatCardPageNavState = { context: null, pages: [] };
     const context = { account: "user-a", workspaceId: "ws-1" };
     updateChatCardPageNav(snapshot({ state: null }), context, navState);
     updateChatCardPageNav(
