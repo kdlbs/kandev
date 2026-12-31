@@ -21,11 +21,33 @@ system_design:
 
 ## Summary
 
-Store the page flag on a card and let chat change it.
+Store a page flag on one card and let chat change it. Written against `9d97940cca38` on `feature/chat-plugins-typed-d-czk` (up to six cards). Start once that commit is on your branch, and read the files again if it moved on.
 
 ## In scope
 
-`page` and `pageUndo` in the journal, `set_home_card_page_kandev`, the list fields, `POST page` and Undo.
+`card_store.go`:
+
+- Add `Page bool` and `PageUndo *cardPageUndo{Page, CanUndo bool}` (both `omitempty`) to `cardEntry`. Add the same to the working view `cardRecord`, and copy them in `entryFromRecord` and `selectEntry`. Missing one of the three loses the flag on the next save. The journal stays version 2.
+
+`card.go`:
+
+- `CardPageRequest{RequestID, ID, BaseSelection, Page}` and `CardStore.Page`. Follow `Remove`: `validateDraftAuthor`, lock, `load`, `replayed` with `draftPayloadHash("page", id, base, flag)`, `findEntryByID`, revision check with `cardBusyEntry`, `selectEntry`, `save`, `notify`. No `requireSolo`.
+- Unknown id: `ErrDraftNotFound`. Removed card: conflict "this card is removed; undo it first". Flag already as asked: return the state and change nothing.
+- On change: set `Page`; record `PageUndo` and set `CanUndo` only when `Current != nil`; `Revision++`; if `Pending != nil` set `Pending.Base = Revision` (`Claim` and `trial` compare the two). Leave `Last` alone: `committedOperation` reads it. Bump `sequence`, `changed` and `session` when the author has a chat.
+- `Rollback`: after its pending and `CanUndo` checks, if `PageUndo != nil`, restore `Page` and `CanUndo`, clear `PageUndo`, `Revision++`, save and return. No pending change, no browser trial.
+- `Remove` clears `PageUndo` and keeps `Page`. An entry left with no `Current`, `Previous` or `Pending` clears both.
+- `CardView` gets `Page bool json:"page,omitempty"`.
+
+`card_trial.go`: `Confirm` clears `PageUndo` when it commits a version.
+
+`card_handlers.go`: `POST page` beside `POST remove`, through `cardMutation`; add `Page bool json:"page"` to `cardRequest`.
+
+MCP, mirroring `remove_home_card_kandev` in every place it appears:
+
+- `set_home_card_page_kandev {requestId, id, baseSelection, page: boolean}`; `page` is required.
+- `ws.ActionMCPSetPluginPage = "mcp.set_home_card_page"` in `pkg/websocket/actions.go`; server tool and handler in `mcp/server/plugin_tools.go`; `mcp/handlers/plugin_authoring.go`; `mcp/profile/builtin_catalog.go`.
+- `pluginCardSummary` gets `page` and `address` (`/pages/<id>`, only when `page`).
+- Descriptions: the new tool as in the design; `undo_home_card_kandev` adds "If the last change added or removed the card's page, Undo reverses that at once."; the guidance line in `sysprompt/sysprompt.go` (`homeCardGuidanceSection`) names giving a card its own page.
 
 ## Out of scope
 
@@ -33,28 +55,26 @@ Web screens. Any change to approval, data reads, recipes or the checker.
 
 ## Acceptance
 
-Adding, removing and undoing a page leaves versions, pending changes and approvals as they were. A trial claimed before a page change still confirms. A retried request is replayed, a stale revision is a conflict.
+`TestCardPage` (new, `card_page_test.go`) covers: add, remove, replay, stale revision; Undo of add and of remove, with the earlier Undo still working afterwards; a page change between Claim and Confirm, and before a lost-reply Confirm; a waiting first card; a removed card refused; Remove then Undo brings the page back; the flag survives a reload and a change to another card; approvals and data reads unchanged. Tool listing and handler tests include the new tool.
 
 ## Verification
 
 ```bash
-flock /tmp/epic-6215-heavy.lock go test -trimpath -tags fts5 ./internal/plugins ./internal/mcp/... -run 'TestCard|TestAuthorTools' -count=1
+go test -trimpath -tags fts5 ./internal/plugins ./internal/mcp/... ./internal/sysprompt -count=1
+go test -trimpath -tags fts5 ./internal/orchestrator -run 'Prompt|HomeCard' -count=1
 ```
 
 ## Files likely touched
 
-- `apps/backend/internal/plugins/card_store.go`
-- `apps/backend/internal/plugins/card.go`
-- `apps/backend/internal/plugins/card_handlers.go`
-- `apps/backend/internal/mcp/server/plugin_tools.go`
+The files named above and their tests.
 
 ## Dependencies
 
-Chat plugins task 09. Task 08 is on the shared branch.
+Chat plugins task 09 (`9d97940cca38`). Task 08 is on the shared branch.
 
 ## Risks
 
-A revision change must not strand a claimed trial.
+The three-way field copy, and a claimed trial stranded by the revision change.
 
 ## Parallelism
 
