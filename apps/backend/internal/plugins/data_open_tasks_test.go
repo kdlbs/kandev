@@ -45,11 +45,23 @@ func dataFetchOpenTasks(
 	return body.Value, resp
 }
 
+func keysOf[V any](values map[string]V) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	return keys
+}
+
 func TestOpenTasksExactJSONKeys(t *testing.T) {
 	svc, source := newDataTestService(t)
 	addDataPlugin(svc, StatusActive, dataResourceTasks, dataResourceSessions)
 	openTestWorkspace(source, "ws-1", "wf-1")
 	source.steps["step-1"] = fakeWorkflowStep{name: "In progress", order: 2}
+	source.workflowStepsByID["wf-1"] = []taskservice.WorkflowStepSummary{
+		{Name: "Backlog", Order: 0},
+		{Name: "In progress", Order: 2},
+	}
 	now := time.Date(2026, 12, 1, 12, 0, 0, 123, time.UTC)
 	source.addTask(openTask("task-1", "ws-1", "wf-1", "step-1", now))
 	source.addSession(&models.TaskSession{ID: "s-1", TaskID: "task-1", State: models.TaskSessionStateRunning})
@@ -61,10 +73,21 @@ func TestOpenTasksExactJSONKeys(t *testing.T) {
 		Value struct {
 			Items []map[string]any `json:"items"`
 			Total int              `json:"total"`
+			Steps []map[string]any `json:"steps"`
 		} `json:"value"`
 	}
+	var valueMap map[string]map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &valueMap))
+	require.ElementsMatch(t, []string{"items", "total", "steps"}, keysOf(valueMap["value"]))
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &raw))
 	require.Equal(t, 1, raw.Value.Total)
+	require.Equal(t, []map[string]any{
+		{"name": "Backlog", "order": float64(0)},
+		{"name": "In progress", "order": float64(2)},
+	}, raw.Value.Steps)
+	for _, step := range raw.Value.Steps {
+		require.ElementsMatch(t, []string{"name", "order"}, keysOf(step))
+	}
 	require.Len(t, raw.Value.Items, 1)
 	keys := make([]string, 0, len(raw.Value.Items[0]))
 	for key := range raw.Value.Items[0] {
@@ -339,6 +362,11 @@ func TestOpenTasksSourceErrorsAreUnavailable(t *testing.T) {
 			source.addTask(openTask("task-1", "ws-1", "wf-1", "step-1", time.Now()))
 			source.stepErr = errors.New("workflow store down")
 		},
+		"workflow step list": func(source *fakeDataViewSource) {
+			openTestWorkspace(source, "ws-1", "wf-1")
+			source.addTask(openTask("task-1", "ws-1", "wf-1", "step-1", time.Now()))
+			source.listWorkflowStepsErr = errors.New("workflow store down")
+		},
 	}
 	for name, breakSource := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -353,6 +381,52 @@ func TestOpenTasksSourceErrorsAreUnavailable(t *testing.T) {
 	}
 }
 
+func TestOpenTasksStepsComeFromVisibleWorkflowsWithKeptTasks(t *testing.T) {
+	svc, source := newDataTestService(t)
+	addDataPlugin(svc, StatusActive, dataResourceTasks, dataResourceSessions)
+	openTestWorkspace(source, "ws-1", "wf-1", "wf-empty")
+	source.addWorkflow(&models.Workflow{ID: "wf-hidden", WorkspaceID: "ws-1", Hidden: true})
+	source.workflowStepsByID["wf-1"] = []taskservice.WorkflowStepSummary{
+		{Name: "Backlog", Order: 0}, {Name: "Review", Order: 1},
+	}
+	source.workflowStepsByID["wf-empty"] = []taskservice.WorkflowStepSummary{
+		{Name: "Never", Order: 0},
+	}
+	source.workflowStepsByID["wf-hidden"] = []taskservice.WorkflowStepSummary{
+		{Name: "Hidden", Order: 0},
+	}
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	source.addTask(openTask("task-1", "ws-1", "wf-1", "step-1", now))
+	closed := openTask("closed", "ws-1", "wf-empty", "step-2", now)
+	closed.State = v1.TaskStateCompleted
+	source.addTask(closed)
+	hidden := openTask("hidden", "ws-1", "wf-hidden", "step-3", now)
+	source.addTask(hidden)
+	router := dataRouterAs(t, svc, dataUser("user-a"))
+
+	value, resp := dataFetchOpenTasks(t, router, "")
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	require.Equal(t, []dataOpenStep{
+		{Name: "Backlog", Order: 0},
+		{Name: "Review", Order: 1},
+	}, value.Steps)
+	require.Equal(t, []string{"wf-1"}, source.workflowStepListCalls)
+	require.Equal(t, "", value.Items[0].StepName)
+	require.Equal(t, 0, value.Items[0].StepOrder)
+}
+
+func TestOpenTasksStepsMissingGetterIsEmpty(t *testing.T) {
+	svc, source := newDataTestService(t)
+	addDataPlugin(svc, StatusActive, dataResourceTasks, dataResourceSessions)
+	openTestWorkspace(source, "ws-1", "wf-1")
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	source.addTask(openTask("task-1", "ws-1", "wf-1", "step-1", now))
+	router := dataRouterAs(t, svc, dataUser("user-a"))
+	resp := dataGet(router, dataPath(dataResourceTasks, "workspace_id=ws-1&view=open"))
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	require.JSONEq(t, `{"value":{"items":[{"id":"task-1","title":"Task task-1","workflowId":"wf-1","stepId":"step-1","version":"2026-12-01T12:00:00Z","state":"IN_PROGRESS","stepName":"","stepOrder":0,"activity":""}],"total":1,"steps":[]}}`, resp.Body.String())
+}
+
 func TestOpenTasksEmptyListIsNotNull(t *testing.T) {
 	svc, source := newDataTestService(t)
 	addDataPlugin(svc, StatusActive, dataResourceTasks, dataResourceSessions)
@@ -360,7 +434,7 @@ func TestOpenTasksEmptyListIsNotNull(t *testing.T) {
 	router := dataRouterAs(t, svc, dataUser("user-a"))
 	resp := dataGet(router, dataPath(dataResourceTasks, "workspace_id=ws-1&view=open"))
 	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
-	require.JSONEq(t, `{"value":{"items":[],"total":0}}`, resp.Body.String())
+	require.JSONEq(t, `{"value":{"items":[],"total":0,"steps":[]}}`, resp.Body.String())
 	require.Equal(t, 1, source.batchSessionsCalls, "one session batch for the slice")
 }
 

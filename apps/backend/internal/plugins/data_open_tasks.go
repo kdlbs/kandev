@@ -33,9 +33,15 @@ type dataOpenTask struct {
 	Activity  string `json:"activity"`
 }
 
+type dataOpenStep struct {
+	Name  string `json:"name"`
+	Order int    `json:"order"`
+}
+
 type dataOpenTasks struct {
 	Items []dataOpenTask `json:"items"`
 	Total int            `json:"total"`
+	Steps []dataOpenStep `json:"steps"`
 }
 
 type openStepMeta struct {
@@ -137,6 +143,10 @@ func (c *Controller) dataOpenTasks(ctx *gin.Context) {
 		return kept[i].ID < kept[j].ID
 	})
 	total := len(kept)
+	steps, ok := c.openTaskSteps(ctx, request, workflows, kept)
+	if !ok {
+		return
+	}
 	limit := openTasksLimit(ctx.Query("limit"))
 	if len(kept) > limit {
 		kept = kept[:limit]
@@ -159,7 +169,7 @@ func (c *Controller) dataOpenTasks(ctx *gin.Context) {
 			stepIDs = append(stepIDs, task.WorkflowStepID)
 		}
 	}
-	steps, ok := c.openTaskSteps(ctx, request, stepIDs)
+	stepMeta, ok := c.openTaskStepMeta(ctx, request, stepIDs)
 	if !ok {
 		return
 	}
@@ -169,17 +179,44 @@ func (c *Controller) dataOpenTasks(ctx *gin.Context) {
 		return
 	}
 	for i := range items {
-		step := steps[items[i].StepID]
+		step := stepMeta[items[i].StepID]
 		items[i].StepName, items[i].StepOrder = step.name, step.order
 		taskSessions := sessions[items[i].ID]
 		items[i].Activity = openTaskActivity(
 			request.source.TaskForegroundActivityForSessions(taskSessions), taskSessions,
 		)
 	}
-	dataValue(ctx, dataOpenTasks{Items: items, Total: total})
+	dataValue(ctx, dataOpenTasks{Items: items, Total: total, Steps: steps})
 }
 
 func (c *Controller) openTaskSteps(
+	ctx *gin.Context,
+	request dataRequest,
+	workflows []*models.Workflow,
+	kept []*models.Task,
+) ([]dataOpenStep, bool) {
+	active := make(map[string]bool, len(kept))
+	for _, task := range kept {
+		active[task.WorkflowID] = true
+	}
+	steps := make([]dataOpenStep, 0)
+	for _, workflow := range workflows {
+		if workflow == nil || !active[workflow.ID] {
+			continue
+		}
+		summaries, err := request.source.ListWorkflowStepSummaries(ctx.Request.Context(), workflow.ID)
+		if err != nil {
+			dataSourceFail(ctx, err)
+			return nil, false
+		}
+		for _, step := range summaries {
+			steps = append(steps, dataOpenStep{Name: step.Name, Order: step.Order})
+		}
+	}
+	return steps, true
+}
+
+func (c *Controller) openTaskStepMeta(
 	ctx *gin.Context, request dataRequest, stepIDs []string,
 ) (map[string]openStepMeta, bool) {
 	steps := make(map[string]openStepMeta, len(stepIDs))

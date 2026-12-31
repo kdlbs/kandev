@@ -49,6 +49,7 @@ type DataViewSource interface {
 	ListWorkflows(ctx context.Context, workspaceID string, includeHidden bool) ([]*models.Workflow, error)
 	BatchGetSessionsForTasks(ctx context.Context, taskIDs []string) (map[string][]*models.TaskSession, error)
 	GetWorkflowStepSummary(ctx context.Context, stepID string) (string, int, error)
+	ListWorkflowStepSummaries(ctx context.Context, workflowID string) ([]taskservice.WorkflowStepSummary, error)
 	TaskForegroundActivityForSessions(sessions []*models.TaskSession) v1.ForegroundActivity
 }
 

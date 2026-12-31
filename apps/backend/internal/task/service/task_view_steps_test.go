@@ -14,9 +14,11 @@ import (
 )
 
 type stubViewStepGetter struct {
-	steps map[string]*wfmodels.WorkflowStep
-	err   error
-	calls int
+	steps         map[string]*wfmodels.WorkflowStep
+	workflowSteps map[string][]*wfmodels.WorkflowStep
+	err           error
+	listErr       error
+	calls         int
 }
 
 func (g *stubViewStepGetter) GetStep(_ context.Context, stepID string) (*wfmodels.WorkflowStep, error) {
@@ -28,6 +30,23 @@ func (g *stubViewStepGetter) GetStep(_ context.Context, stepID string) (*wfmodel
 }
 
 func (g *stubViewStepGetter) GetNextStepByPosition(context.Context, string, int) (*wfmodels.WorkflowStep, error) {
+	return nil, nil
+}
+
+func (g *stubViewStepGetter) ListStepsByWorkflow(_ context.Context, workflowID string) ([]*wfmodels.WorkflowStep, error) {
+	if g.listErr != nil {
+		return nil, g.listErr
+	}
+	return g.workflowSteps[workflowID], nil
+}
+
+type stepGetterOnly struct{}
+
+func (stepGetterOnly) GetStep(context.Context, string) (*wfmodels.WorkflowStep, error) {
+	return nil, nil
+}
+
+func (stepGetterOnly) GetNextStepByPosition(context.Context, string, int) (*wfmodels.WorkflowStep, error) {
 	return nil, nil
 }
 
@@ -66,6 +85,43 @@ func TestGetWorkflowStepSummary(t *testing.T) {
 
 	getter.err = errors.New("workflow store down")
 	_, _, err = svc.GetWorkflowStepSummary(context.Background(), "step-1")
+	require.ErrorContains(t, err, "workflow store down")
+}
+
+func TestListWorkflowStepSummaries(t *testing.T) {
+	svc := &Service{}
+	steps, err := svc.ListWorkflowStepSummaries(context.Background(), "wf-1")
+	require.NoError(t, err)
+	require.Empty(t, steps)
+
+	svc.SetWorkflowStepGetter(stepGetterOnly{})
+	steps, err = svc.ListWorkflowStepSummaries(context.Background(), "wf-1")
+	require.NoError(t, err)
+	require.Empty(t, steps)
+
+	getter := &stubViewStepGetter{workflowSteps: map[string][]*wfmodels.WorkflowStep{
+		"wf-1": {
+			{ID: "step-b", Name: "Review", Position: 2},
+			{ID: "step-a", Name: "Backlog", Position: 0},
+			nil,
+			{ID: "step-c", Name: "Blocked", Position: 1},
+		},
+	}}
+	svc.SetWorkflowStepGetter(getter)
+	steps, err = svc.ListWorkflowStepSummaries(context.Background(), "wf-1")
+	require.NoError(t, err)
+	require.Equal(t, []WorkflowStepSummary{
+		{Name: "Backlog", Order: 0},
+		{Name: "Blocked", Order: 1},
+		{Name: "Review", Order: 2},
+	}, steps)
+
+	steps, err = svc.ListWorkflowStepSummaries(context.Background(), "")
+	require.NoError(t, err)
+	require.Empty(t, steps)
+
+	getter.listErr = errors.New("workflow store down")
+	_, err = svc.ListWorkflowStepSummaries(context.Background(), "wf-1")
 	require.ErrorContains(t, err, "workflow store down")
 }
 

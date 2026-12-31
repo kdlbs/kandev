@@ -30,24 +30,27 @@ const dataTestPluginID = "kandev-plugin-chat"
 const dataTestChatUUID = "c30965fd-95ee-4322-8fbb-780eb3151bc1"
 
 type fakeDataViewSource struct {
-	tasks                map[string]*models.Task
-	sessions             map[string]*models.TaskSession
-	tasksByWorkspace     map[string][]*models.Task
-	sessionsByTask       map[string][]*models.TaskSession
-	workflowsByWorkspace map[string][]*models.Workflow
-	steps                map[string]fakeWorkflowStep
-	activityBySession    map[string]v1.ForegroundActivity
-	workspaceErrors      map[string]error
-	getTaskErr           error
-	listTasksErr         error
-	listSessionsErr      error
-	listWorkflowsErr     error
-	batchSessionsErr     error
-	stepErr              error
-	listSessionsCalls    int
-	batchSessionsCalls   int
-	stepLookups          []string
-	includeHiddenAsked   []bool
+	tasks                 map[string]*models.Task
+	sessions              map[string]*models.TaskSession
+	tasksByWorkspace      map[string][]*models.Task
+	sessionsByTask        map[string][]*models.TaskSession
+	workflowsByWorkspace  map[string][]*models.Workflow
+	workflowStepsByID     map[string][]taskservice.WorkflowStepSummary
+	steps                 map[string]fakeWorkflowStep
+	activityBySession     map[string]v1.ForegroundActivity
+	workspaceErrors       map[string]error
+	getTaskErr            error
+	listTasksErr          error
+	listSessionsErr       error
+	listWorkflowsErr      error
+	listWorkflowStepsErr  error
+	batchSessionsErr      error
+	stepErr               error
+	listSessionsCalls     int
+	batchSessionsCalls    int
+	stepLookups           []string
+	workflowStepListCalls []string
+	includeHiddenAsked    []bool
 }
 
 func newFakeDataViewSource() *fakeDataViewSource {
@@ -57,10 +60,21 @@ func newFakeDataViewSource() *fakeDataViewSource {
 		tasksByWorkspace:     map[string][]*models.Task{},
 		sessionsByTask:       map[string][]*models.TaskSession{},
 		workflowsByWorkspace: map[string][]*models.Workflow{},
+		workflowStepsByID:    map[string][]taskservice.WorkflowStepSummary{},
 		steps:                map[string]fakeWorkflowStep{},
 		activityBySession:    map[string]v1.ForegroundActivity{},
 		workspaceErrors:      map[string]error{},
 	}
+}
+
+func (f *fakeDataViewSource) ListWorkflowStepSummaries(
+	_ context.Context, workflowID string,
+) ([]taskservice.WorkflowStepSummary, error) {
+	f.workflowStepListCalls = append(f.workflowStepListCalls, workflowID)
+	if f.listWorkflowStepsErr != nil {
+		return nil, f.listWorkflowStepsErr
+	}
+	return f.workflowStepsByID[workflowID], nil
 }
 
 func (f *fakeDataViewSource) addWorkflow(workflow *models.Workflow) {
