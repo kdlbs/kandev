@@ -2401,7 +2401,7 @@ func (s *Service) startDynamicRelaunchCreatedSession(
 	execution, err := s.startCreatedSession(
 		launchCtx, taskID, session.ID, session.AgentProfileID,
 		prompt.text, true, prompt.planMode, true, prompt.attachments, nil, "", startCreatedSessionOptions{
-			continuesConversation: true,
+			continuesConversation: session.RouteReason != agentruntime.RouteReasonAutoFailedRouteRetry,
 			deliveryMessageID:     prompt.deliveryMessageID,
 			preserveDirectPrompt:  true,
 			adHoc:                 prompt.adHoc,

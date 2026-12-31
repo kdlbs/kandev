@@ -13,9 +13,10 @@ legacy_specs: []
 ## Overview
 
 Fix [#6496](https://github.com/kdlbs/kandev/issues/6496). When a task is
-completed while its agent is still working, and that agent then reaches a usage
+completed while its agent is still working and that agent then reaches a usage
 limit, the next candidate must continue the conversation and leave the task
-completed. One work order covers the change.
+completed. Automatic failed-route Retry stays refused on completed tasks, so
+the route remains in manual recovery. One work order covers the change.
 
 ## Root cause
 
@@ -44,12 +45,18 @@ removed afterwards:
 
 ### In scope
 
-- A continuation permission for the automatic successor's start.
-- Regression tests for completed and cancelled tasks.
+- A continuation permission for the automatic successor's start, withheld from
+  the failed-route retry.
+- Regression tests for completed and cancelled tasks and the failed-route Retry
+  refusal.
 
 ### Out of scope
 
 - Manual Retry and Try next, which send a prompt and skip this check.
+- Changing the prompt used by failed-route Retry on completed tasks. The retry
+  still sends the captured user prompt and can repeat finished work (AC 001.3).
+  That defect predates this package and needs its own design, covering requests
+  that never ran and their attachments.
 - Office sessions, which use the prepared-session launch.
 - Workflow evaluation when a turn ends on a completed task. The successor
   behaves like the agent it replaces.
@@ -66,7 +73,9 @@ Start from the patch in the issue.
   `COMPLETED` task when the flag is set, both on the first read and after a lost
   compare-and-swap. `scheduleTaskForSession` keeps its signature and passes
   `false`. Session terminal checks still run first.
-- `dynamic_launch.go`: set the flag in `startDynamicRelaunchCreatedSession`.
+- `dynamic_launch.go`: set the flag in `startDynamicRelaunchCreatedSession`,
+  except when the session's route reason is
+  `RouteReasonAutoFailedRouteRetry`.
 
 This is the smallest correction: one internal boolean at the only gate that
 refuses. It needs no stored state, because a ceiling replay reaches the same
@@ -81,6 +90,7 @@ it replaces.
 | 001.8 launch and task state | `TestMidTurnFailover_ContinuesConversationOfCompletedTask` |
 | 001.8 cancelled task | `TestMidTurnFailover_DoesNotContinueCancelledTask` |
 | 001.8 ceiling-deferred replay | `TestMidTurnFailover_DeferredLaunchContinuesCompletedTask` |
+| 001.8 failed-route retry refused | `TestDynamicRouteAction_FailedRouteRetryRefusesCompletedTask` |
 
 Refusal of new work on a completed task stays covered by the existing
 `scheduleTaskForSession` tests; add a case only if none exists.
@@ -91,33 +101,49 @@ No browser test is planned. No rendered UI changes.
 
 - [x] [Task 01: Continue on a completed task](task-01-completed-task-successor.md)
 
+## Decisions
+
+- 2026-12-31, user decision relayed by the assigned reviewer in session
+  `bbda1f23-1914-45bd-942d-a57405ecc243`, after the P1 review thread on PR
+  #6555: preserve completed-task continuation for automatic provider failover,
+  but refuse automatic failed-route Retry on a completed task. This narrows
+  AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8 and adds scenario
+  `completed-task-retry-refused`. The previous expectation included retry;
+  the current expectation leaves that route in manual recovery. The retry still
+  sends the captured user prompt and may repeat work, so changing its prompt
+  needs separate design for requests that did not run and their attachments.
+  Checks: red/green retry regression, completed-task successor and deferred
+  replay tests, ordinary-start and cancellation refusals, focused race tests,
+  changed-Go lint, specification validation and the delivery handoff.
+
 ## Verification results
 
-The completed-task continuation is narrowly enabled by the automatic dynamic
-relaunch path. Ordinary scheduling still refuses completed tasks, cancelled
-tasks do not launch successors, and the task remains `COMPLETED` through
-runtime reconciliation and the turn-end review write.
+The completed-task continuation is limited to the automatic mid-turn
+successor. Automatic failed-route Retry now leaves a completed task in manual
+recovery instead of starting another agent session. Ordinary scheduling still
+refuses completed tasks, cancelled tasks do not launch successors, and the task
+remains `COMPLETED` through runtime reconciliation and turn end.
 
 - Formatter: `python3 scripts/verification_format.py --write` and its check
-  mode passed for the three changed Go files.
-- Changed Go lint: `bash scripts/lint-go-changed` on the three changed Go files
-  passed with 0 issues.
-- Focused regression tests: the orchestrator race-test selection in the work
-  order passed.
+  mode passed for `dynamic_launch.go` and `dynamic_midturn_replacement_test.go`.
+- Changed Go lint: `bash scripts/lint-go-changed` on those two files passed with
+  0 issues.
+- Focused regression tests: the orchestrator race selection in the work order
+  passed, including the new failed-route Retry refusal case.
 - Specification validation: `python3 scripts/list-docs.py validate` and
   `python3 scripts/lint-spec-files.py --all` passed.
 - `git diff --check` passed.
 
 A ceiling-deferred replay on a completed task has its own regression test,
-which fails without the continuation permission.
+which fails without the continuation permission. The completed-task failed-
+route Retry case failed before the route-reason guard and passed after it.
 
-Review QA also ran an isolated instance with a simulated provider. The task was
-moved to Done while the first candidate was working. The automatic switch, the
-failed-route retry and a later follow-up left it completed. A successor that
-also reached its limit or exited at startup left it completed too. A cancelled
-task started no successor. Without the permission the same run failed with the
-error in the issue. The mock provider has no quota classification, so the run
-used a temporary classifier rule and mock command that were not committed.
+Earlier QA ran an isolated instance with a simulated provider. Its automatic
+switch and later follow-up left the task completed; it also exercised the
+failed-route retry under the prior behavior. That retry result is historical
+and superseded by the new refusal regression. The mock provider had no quota
+classification, so the isolated run used a temporary classifier rule and mock
+command that were not committed.
 
 No live provider usage limit was exercised.
 
@@ -125,6 +151,7 @@ No live provider usage limit was exercised.
 
 - A wider permission would let new work start on completed tasks. Only the
   dynamic relaunch sets it.
-- The failed-route retry shares the changed function. It was exercised in the
-  isolated run and has no completed-task regression test.
+- A completed task whose route waits for a retry now needs manual recovery.
+  The retry prompt on non-completed tasks remains unchanged and may repeat the
+  captured user prompt; a separate design is needed for that prompt contract.
 - No real provider limit was exercised.

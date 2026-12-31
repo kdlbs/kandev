@@ -104,10 +104,12 @@ replays a prompt or a tool call.
 - Completing a task does not end the conversation of an agent at work. The
   automatic successor therefore starts its created session with an internal
   continuation permission that task scheduling accepts on a `COMPLETED` task
-  without writing its state. Only the dynamic relaunch sets the permission, so
-  every other start on a completed task is still refused, as is any start on a
-  `CANCELLED` task. A ceiling replay uses the same relaunch and needs no stored
-  field. The existing runtime-state guards keep the task completed while the
+  without writing its state. Only the dynamic relaunch sets the permission, and
+  not for an `auto_failed_route_retry` generation, because that retry still
+  sends the captured user prompt and could repeat finished work. Every other
+  start on a completed task is still refused, as is any start on a `CANCELLED`
+  task. A ceiling replay uses the same relaunch and route reason, so it needs no
+  stored field. The existing runtime-state guards keep the task completed while the
   successor runs and when its turn ends. The successor's session ownership and
   workflow evaluation match those of the agent it replaces. See
   [task completion](../../tasks/system-design/task-completion.md#follow-up-ownership).

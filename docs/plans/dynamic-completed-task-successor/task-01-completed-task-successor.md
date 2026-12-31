@@ -19,24 +19,30 @@ system_design:
 
 ## Summary
 
-Let the automatic successor start when its task was completed while the failed
-agent was working, and leave the task completed. Fixes #6496.
+Let the mid-turn provider-failover successor start when its task was completed
+while the failed agent was working, and leave the task completed. Refuse an
+automatic failed-route Retry on a completed task. Fixes #6496.
 
 ## In scope
 
 - The `continuesConversation` start option and `scheduleTaskForSessionStart`.
 - Setting the option in `startDynamicRelaunchCreatedSession`.
 - Two regression tests.
+- Withholding the permission from an `auto_failed_route_retry` relaunch, with a
+  regression test.
 
 ## Out of scope
 
 - Manual recovery actions, Office launches and workflow turn-end evaluation.
+- The prompt that the failed-route retry sends.
 
 ## Acceptance
 
 - On a completed task, candidate 2 launches once with the continuation package
   and the task stays `COMPLETED` through running and turn end.
 - On a cancelled task no successor launches.
+- On a completed task the automatic failed-route retry launches nothing and the
+  task stays `COMPLETED`.
 - Other starts on a completed task are still refused.
 
 ## Scenarios
@@ -74,6 +80,16 @@ agent was working, and leave the task completed. Fixes #6496.
       "surfaces": []
     },
     {
+      "id": "completed-task-retry-refused",
+      "ac": ["AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8"],
+      "owner": "01-completed-task-successor",
+      "setup": "a completed task whose session has the auto_failed_route_retry route reason",
+      "action": "relaunch the successor",
+      "expected": "no launch, manual recovery and the task stays COMPLETED",
+      "check": "focused orchestrator Go test",
+      "surfaces": []
+    },
+    {
       "id": "cancelled-task-refused",
       "ac": ["AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8"],
       "owner": "01-completed-task-successor",
@@ -98,7 +114,7 @@ and read the task from the SQLite repository. Unset inherited `KANDEV_*`
 variables before running tests.
 
 ```bash
-(cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'MidTurn|DynamicRelaunch|FailedRoute|LaunchDynamicRouteAction|ScheduleTaskForSession|StartCreatedSession' -count=1)
+(cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'MidTurn|DynamicRelaunch|FailedRoute|LaunchDynamicRouteAction|DynamicRouteAction|ScheduleTaskForSession|StartCreatedSession' -count=1)
 bash scripts/lint-go-changed apps/backend/internal/orchestrator/task_operations.go apps/backend/internal/orchestrator/dynamic_launch.go apps/backend/internal/orchestrator/dynamic_midturn_replacement_test.go
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
@@ -114,6 +130,11 @@ git diff --check
   successor launch does not occur and the persisted task remains cancelled.
 - The ordinary-start test checks the entry-path boundary: only a dynamic
   continuation may keep a completed task; ordinary scheduling stays refused.
+- The failed-route Retry test checks the separate automatic route reason. It
+  verifies that a completed task keeps its manual recovery and launches no
+  successor. The deferred replay path retains the session route reason and uses
+  the same launcher boundary; a separate completed-task retry replay test is
+  not present.
 - The deferred-replay test replays a ceiling-deferred successor on a completed
   task and checks the persisted task state.
 - Duplicate delivery and stale generations use the existing cases in the same
@@ -267,6 +288,82 @@ None.
     },
     "verdict": "pass",
     "resolution": "Review added the ceiling-deferred replay regression test and refreshed the proof on the changed inputs."
+  },
+  {
+    "id": "completed-task-successor",
+    "attempt": 4,
+    "revision": "f864642a3a+dirty",
+    "digest": "0ce7bd2ca59248aff53b409b2a992e1422233cf86adc63ef4971da4170eb2c0e",
+    "observed": "The focused orchestrator race selection passed. The automatic provider-failover successor and its completed-task ceiling replay launched once with continuation context; task state remained COMPLETED through the running reconcile and turn-end review write.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-final.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-final.txt": "55a0aba17e35c68e792741a5741c10354ec4686bbdfb1e839fff300c3d4176ec"
+    },
+    "verdict": "pass",
+    "resolution": "Preserve the completion permission for the automatic provider-failover successor while refusing the separate automatic failed-route Retry on completed tasks."
+  },
+  {
+    "id": "completed-task-new-start-refused",
+    "attempt": 3,
+    "revision": "f864642a3a+dirty",
+    "digest": "0ce7bd2ca59248aff53b409b2a992e1422233cf86adc63ef4971da4170eb2c0e",
+    "observed": "The focused orchestrator race selection passed; ordinary scheduling on a completed task was refused and the task stayed COMPLETED.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-final.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-final.txt": "55a0aba17e35c68e792741a5741c10354ec4686bbdfb1e839fff300c3d4176ec"
+    },
+    "verdict": "pass",
+    "resolution": "Keep the continuation permission limited to the automatic provider-failover route reason."
+  },
+  {
+    "id": "cancelled-task-refused",
+    "attempt": 3,
+    "revision": "f864642a3a+dirty",
+    "digest": "0ce7bd2ca59248aff53b409b2a992e1422233cf86adc63ef4971da4170eb2c0e",
+    "observed": "The focused orchestrator race selection passed; a cancelled task launched no successor and remained cancelled.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-final.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-final.txt": "55a0aba17e35c68e792741a5741c10354ec4686bbdfb1e839fff300c3d4176ec"
+    },
+    "verdict": "pass",
+    "resolution": "The narrowed route-reason guard leaves cancelled-task refusal unchanged."
+  },
+  {
+    "id": "completed-task-retry-refused",
+    "attempt": 1,
+    "revision": "f864642a3a+dirty",
+    "digest": "2feb0a28a7ef79e004ae73a0998d49d86fd9720429b38fb96626a5998d177de7",
+    "observed": "Before the route-reason guard, the completed-task automatic failed-route Retry returned success and dispatched a successor, contrary to the new expected refusal.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/completed-retry-red.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/completed-retry-red.txt": "883a7214a1f8a183b207059e860d2a14f445c484c528aabce6ce85c797cd1b0a"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "completed-task-retry-refused",
+    "attempt": 2,
+    "revision": "f864642a3a+dirty",
+    "digest": "0ce7bd2ca59248aff53b409b2a992e1422233cf86adc63ef4971da4170eb2c0e",
+    "observed": "The focused race selection passed. The auto_failed_route_retry launch was refused, no agent launched, the route returned to action_required manual recovery, and task state remained COMPLETED.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/completed-retry-green.txt",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-final.txt"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/completed-retry-green.txt": "7fa5fdcf97abe3f9f8bdbd55c503d2546885ccb7bbabb38d2b5fb66d135fa4aa",
+      "/home/worker/.kandev/tasks/https-github-com-kdl_i8t5nmgj/.kandev-artifacts/runs/dynamic-completed-task-successor/review-qa/focused-race-final.txt": "55a0aba17e35c68e792741a5741c10354ec4686bbdfb1e839fff300c3d4176ec"
+    },
+    "verdict": "pass",
+    "resolution": "Withhold continuesConversation when the session route reason is auto_failed_route_retry; keep the existing retry prompt unchanged and preserve manual recovery on completed tasks."
   }
 ]
 ```

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -181,6 +182,38 @@ func TestMidTurnFailover_DeferredLaunchContinuesCompletedTask(t *testing.T) {
 	task, err = f.repo.GetTask(f.ctx, f.taskID)
 	require.NoError(t, err)
 	require.Equal(t, v1.TaskStateCompleted, task.State)
+}
+
+// @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8
+func TestDynamicRouteAction_FailedRouteRetryRefusesCompletedTask(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-completed-retry", true)
+	launches := f.recordSuccessorLaunches()
+	f.setPersistedTaskState(v1.TaskStateCompleted)
+	f.svc.executor.SetOnTaskRuntimeStateReconcile(f.svc.reconcileTaskStateForRuntime)
+	f.svc.lastTurnPrompt.Store(f.session, capturedPrompt{text: midTurnUserRequest, planMode: true})
+
+	decision, err := f.engine.SelectContextWithReason(
+		f.ctx, f.session, midTurnProfile, 1, "candidate-1", agentruntime.RouteReasonAutoFailedRouteRetry,
+	)
+	require.NoError(t, err)
+	session, err := f.repo.GetTaskSession(f.ctx, f.session)
+	require.NoError(t, err)
+	session.ExecutionProfileID = decision.ExecutionProfileID
+	session.RouteGeneration = decision.Generation
+	session.RouteState = decision.Status
+	session.RouteReason = decision.Reason
+	require.NoError(t, f.repo.UpdateTaskSession(f.ctx, session))
+
+	err = f.svc.LaunchDynamicRouteAction(withAutomaticRouteAction(f.ctx, 1), f.session)
+
+	require.ErrorContains(t, err, "dynamic route action successor launch failed")
+	require.Empty(t, *launches)
+	task, err := f.repo.GetTask(f.ctx, f.taskID)
+	require.NoError(t, err)
+	require.Equal(t, v1.TaskStateCompleted, task.State)
+	session, err = f.repo.GetTaskSession(f.ctx, f.session)
+	require.NoError(t, err)
+	require.Equal(t, "action_required", session.RouteState)
 }
 
 // @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.8
