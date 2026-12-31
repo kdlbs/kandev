@@ -14,7 +14,10 @@ import { InboxPageClient } from "@/app/office/inbox/inbox-page-client";
 import { OfficePageClient } from "@/app/office/page-client";
 import { ProjectsPageClient } from "@/app/office/projects/projects-page-client";
 import { SetupWizard } from "@/app/office/setup/setup-wizard";
-import { isTaskIdentifierParam } from "@/app/office/tasks/[id]/task-identifier-redirect";
+import {
+  isTaskIdentifierParam,
+  TaskIdentifierRedirect,
+} from "@/app/office/tasks/[id]/task-identifier-redirect";
 import { loadSetupRouteData } from "@/app/office/setup/setup-route-data";
 import type { SetupWizardRouteProps } from "@/app/office/setup/setup-route-data";
 import ProviderRoutingPage from "@/app/office/workspace/routing/page";
@@ -52,6 +55,7 @@ import { RoutineDetailRoute } from "./office-routine-client-routes";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { Trans, useTranslation } from "react-i18next";
 import { SettingsSaveProvider } from "@/components/settings/settings-save-provider";
+import { useOfficeOffGate } from "./office-off-gate";
 
 type RouteRenderer = () => React.ReactNode;
 
@@ -87,6 +91,12 @@ export function OfficeRoutes({ pathname }: { pathname: string }) {
   const normalizedPathname = normalizeOfficePath(pathname);
   const routeWorkspaceId = useSearchParams().get("workspaceId");
   const bootstrap = useOfficeRouteBootstrap(officeEnabled, routeWorkspaceId);
+  const offGate = useOfficeOffGate({
+    pathname: normalizedPathname,
+    officeEnabled,
+    bootstrapComplete: bootstrap.complete,
+    routeWorkspaceId,
+  });
   const setupRedirectHref = resolveOfficeHomeSetupRedirect(
     normalizedPathname,
     bootstrap.complete,
@@ -95,9 +105,9 @@ export function OfficeRoutes({ pathname }: { pathname: string }) {
   );
 
   useEffect(() => {
-    if (!officeEnabled || !setupRedirectHref) return;
+    if (!officeEnabled || !setupRedirectHref || offGate.status !== "pass") return;
     router.replace(setupRedirectHref);
-  }, [officeEnabled, router, setupRedirectHref]);
+  }, [officeEnabled, router, setupRedirectHref, offGate.status]);
 
   if (!officeEnabled) {
     return <OfficeUnavailable />;
@@ -107,7 +117,13 @@ export function OfficeRoutes({ pathname }: { pathname: string }) {
     return <OfficeSetupRoute />;
   }
 
+  if (offGate.status === "identifier") {
+    return <TaskIdentifierRedirect identifier={offGate.identifier} destination="task" />;
+  }
+
   if (
+    offGate.status === "redirect" ||
+    offGate.status === "hold" ||
     setupRedirectHref ||
     shouldHoldTaskIdentifierRouteForBootstrap(normalizedPathname, bootstrap.complete) ||
     shouldHoldOfficeHomeForBootstrap(normalizedPathname, bootstrap.complete, workspaces)

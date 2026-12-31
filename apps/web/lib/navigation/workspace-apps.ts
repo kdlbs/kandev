@@ -83,8 +83,7 @@ export function resolveWorkspaceApps(workspace: WorkspaceAppContext, officeEnabl
   const inOffice = officeEnabled && Boolean(workspace.office_workflow_id);
   return WORKSPACE_APPS.map((app) => {
     const eligible = app.isEligible({ inOffice });
-    const preference =
-      app.id === KANBAN_APP.id ? workspace.app_preferences?.enabled?.[app.id] : undefined;
+    const preference = workspace.app_preferences?.enabled?.[app.id];
     const enabled = eligible && (preference ?? app.defaultEnabled);
     return { ...app, eligible, enabled };
   });
@@ -133,15 +132,26 @@ export function selectWorkspaceHomeApp<T extends { id: string; enabled: boolean 
   );
 }
 
-// Office keeps its existing navigation until its workspace switch ships.
+// True when an Office-bound workspace switched Office off and the Office
+// runtime is available. The install flag wins when the runtime is absent.
+export function isOfficeOff(
+  workspace: WorkspaceAppContext | undefined,
+  officeEnabled: boolean,
+): boolean {
+  return (
+    officeEnabled &&
+    Boolean(workspace?.office_workflow_id) &&
+    workspace?.app_preferences?.enabled?.office === false
+  );
+}
+
+// True when the workspace has saved app switches and none of its apps is on.
+// A workspace with no saved switches, or whose runtime is unavailable, keeps
+// its legacy default route.
 export function isKanbanOff(
   workspace: WorkspaceAppContext | undefined,
   officeEnabled: boolean,
 ): boolean {
-  const preferences = workspace?.app_preferences;
-  if (!workspace || !preferences?.enabled) return false;
-  const [kanban] = resolveWorkspaceApps(workspace, officeEnabled);
-  return Boolean(
-    kanban?.eligible && !selectWorkspaceHomeApp([kanban], preferences.home, kanban.id),
-  );
+  if (!workspace?.app_preferences?.enabled) return false;
+  return !resolveWorkspaceApps(workspace, officeEnabled).some((app) => app.enabled);
 }

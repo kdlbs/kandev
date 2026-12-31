@@ -23,6 +23,7 @@ import { TaskHeader } from "@/components/task/TaskHeader";
 import { useTaskPendingInput } from "@/hooks/use-task-pending-input";
 import { TaskStateActions } from "@/components/task/task-state-actions";
 import { useFeature } from "@/hooks/domains/features/use-feature";
+import { useKanbanOff } from "@/hooks/use-workspace-apps";
 import { isFromOffice } from "@/lib/types/http";
 import type { Repository, RepositoryScript, Task } from "@/lib/types/http";
 import type { Terminal } from "@/hooks/domains/session/use-terminals";
@@ -62,7 +63,8 @@ export function KanbanTaskShell({
   // enabled, and (b) the task actually exists in office (has a project).
   // Kanban-origin tasks have no office row, so the link would 404.
   const officeEnabled = useFeature("office");
-  const showOfficeLink = officeEnabled && isFromOffice(task);
+  const kanbanOff = useKanbanOff();
+  const showOfficeLink = officeEnabled && !kanbanOff && isFromOffice(task);
 
   const advancedSlot = (
     <TaskPageContent

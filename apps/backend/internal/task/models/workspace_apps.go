@@ -47,10 +47,15 @@ func (w *Workspace) IsKanbanEligible(officeEnabled bool) bool {
 	return !officeEnabled || w.OfficeWorkflowID == ""
 }
 
-// KanbanOff preserves legacy Office routing for a bound Office workspace.
+// KanbanOff reports whether the workspace's app is switched off: Office off
+// for an Office-bound workspace while the Office runtime is available, or
+// Kanban off otherwise.
 func (w *Workspace) KanbanOff(officeEnabled bool) bool {
-	if !w.IsKanbanEligible(officeEnabled) || w.AppPreferences == nil {
+	if w.AppPreferences == nil {
 		return false
+	}
+	if !w.IsKanbanEligible(officeEnabled) {
+		return w.AppPreferences.OfficeApp().Off
 	}
 	enabled, set := w.AppPreferences.Enabled[KanbanAppID]
 	return set && !enabled

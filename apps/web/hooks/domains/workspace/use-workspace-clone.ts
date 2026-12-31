@@ -7,14 +7,15 @@ import { useToast } from "@/components/toast-provider";
 import { useRouter } from "@/lib/routing/client-router";
 import { mapWorkspaceItem } from "@/lib/routing/route-bootstrap";
 import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
-import { isOfficeWorkspace, type WorkspaceItem } from "@/lib/state/slices/workspace/selectors";
+import type { WorkspaceItem } from "@/lib/state/slices/workspace/selectors";
 
 export function canCloneWorkspace(workspace: WorkspaceItem): boolean {
   // i18n-exempt: Reserved managed workspace identity, never display copy.
   const isManaged = workspace.name === "Improve Kandev";
   return (
     !isManaged &&
-    !isOfficeWorkspace(workspace) &&
+    // Office binding decides identity even while Office is switched off.
+    !workspace.office_workflow_id &&
     Boolean(
       workspace.scopes?.includes("workspace.manage") && workspace.scopes.includes("secret.manage"),
     )
