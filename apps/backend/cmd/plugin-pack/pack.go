@@ -58,7 +58,11 @@ func Pack(dir string, w io.Writer, opts PackOptions) error {
 }
 
 func packWithPolicy(dir string, w io.Writer, opts PackOptions, policy pkgtar.UIOnlyPolicy) error {
-	root, err := os.OpenRoot(dir)
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(resolved)
 	if err != nil {
 		return err
 	}
@@ -80,7 +84,7 @@ func packWithPolicy(dir string, w io.Writer, opts PackOptions, policy pkgtar.UIO
 		}
 		return packUIOnly(root, w, data, m, policy, opts.output)
 	}
-	files, err := collectPackageFiles(dir, opts, m, data)
+	files, err := collectPackageFiles(root, resolved, opts, m, data)
 	if err != nil {
 		return err
 	}
@@ -96,26 +100,55 @@ func packWithPolicy(dir string, w io.Writer, opts PackOptions, policy pkgtar.UIO
 	return nil
 }
 
+type packageSource struct {
+	name   string
+	info   os.FileInfo
+	linked bool
+}
+
+// resolvePackageSource follows name through any symbolic links and requires
+// the final target to stay inside the resolved package root. Callers verify
+// that the target is a regular file.
+func resolvePackageSource(root *os.Root, name string) (packageSource, error) {
+	rootPath, err := filepath.Abs(root.Name())
+	if err != nil {
+		return packageSource{}, err
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(rootPath)
+	if err != nil {
+		return packageSource{}, err
+	}
+	requested := filepath.Join(rootPath, filepath.FromSlash(name))
+	entry, err := os.Lstat(requested)
+	if err != nil {
+		return packageSource{}, err
+	}
+	linked := entry.Mode()&os.ModeSymlink != 0
+	resolved, err := filepath.EvalSymlinks(requested)
+	if err != nil {
+		return packageSource{}, fmt.Errorf("plugin-pack: %s: resolving link: %w", name, err)
+	}
+	relative, err := filepath.Rel(resolvedRoot, resolved)
+	if err != nil || !filepath.IsLocal(relative) {
+		return packageSource{}, fmt.Errorf("plugin-pack: %s: link points outside the package", name)
+	}
+	target, err := os.Stat(resolved)
+	if err != nil {
+		return packageSource{}, err
+	}
+	return packageSource{name: relative, info: target, linked: linked}, nil
+}
+
 func readSource(root *os.Root, name string, limit int64) ([]byte, bool, error) {
-	info, err := root.Lstat(name)
+	source, err := resolvePackageSource(root, name)
 	if err != nil {
 		return nil, false, err
 	}
-	linked := info.Mode()&os.ModeSymlink != 0
-	if linked && name == manifestFileName {
-		name, err = manifestTarget(root, name)
-		if err != nil {
-			return nil, false, err
-		}
-		info, err = root.Stat(name)
-		if err != nil {
-			return nil, false, err
-		}
-	}
+	info := source.info
 	if !info.Mode().IsRegular() || info.Size() > limit {
 		return nil, false, fmt.Errorf("plugin-pack: invalid source %s", name)
 	}
-	f, err := root.Open(name)
+	f, err := root.Open(source.name)
 	if err != nil {
 		return nil, false, err
 	}
@@ -131,31 +164,15 @@ func readSource(root *os.Root, name string, limit int64) ([]byte, bool, error) {
 	if int64(len(data)) > limit {
 		return nil, false, fmt.Errorf("plugin-pack: oversized %s", name)
 	}
-	return data, !linked && opened.Mode()&0111 == 0 && singleLink(f, opened), nil
+	return data, opened.Mode()&0111 == 0 && singleLink(f, opened), nil
 }
 
 func manifestTarget(root *os.Root, name string) (string, error) {
-	target, err := root.Readlink(name)
-	if err != nil || !filepath.IsAbs(target) {
-		return name, err
-	}
-	dir, err := filepath.Abs(root.Name())
+	source, err := resolvePackageSource(root, name)
 	if err != nil {
 		return "", err
 	}
-	dir, err = filepath.EvalSymlinks(dir)
-	if err != nil {
-		return "", err
-	}
-	target, err = filepath.EvalSymlinks(target)
-	if err != nil {
-		return "", err
-	}
-	relative, err := filepath.Rel(dir, target)
-	if err != nil || !filepath.IsLocal(relative) {
-		return "", fmt.Errorf("plugin-pack: manifest source escapes package")
-	}
-	return relative, nil
+	return filepath.ToSlash(source.name), nil
 }
 
 func packUIOnly(root *os.Root, w io.Writer, data []byte, m *manifest.Manifest, policy pkgtar.UIOnlyPolicy, output string) error {
@@ -207,7 +224,7 @@ func packUIOnly(root *os.Root, w io.Writer, data []byte, m *manifest.Manifest, p
 // collectPackageFiles walks dir and reads every regular file into a
 // package-relative-path -> contents map, optionally filtering out
 // non-host-platform server/ executables (see hostExecutable).
-func collectPackageFiles(dir string, opts PackOptions, m *manifest.Manifest, raw []byte) (map[string][]byte, error) {
+func collectPackageFiles(root *os.Root, dir string, opts PackOptions, m *manifest.Manifest, raw []byte) (map[string][]byte, error) {
 	var hostPlatformKey string
 	var hostExecPath string
 	if opts.PlatformOnly {
@@ -217,6 +234,10 @@ func collectPackageFiles(dir string, opts PackOptions, m *manifest.Manifest, raw
 		}
 		hostPlatformKey = platformKey
 		hostExecPath = execPath
+	}
+	manifestSource, err := resolvePackageSource(root, manifestFileName)
+	if err != nil {
+		return nil, err
 	}
 
 	files := make(map[string][]byte)
@@ -241,12 +262,29 @@ func collectPackageFiles(dir string, opts PackOptions, m *manifest.Manifest, raw
 		if opts.PlatformOnly && isServerExecutable(rel) && rel != hostExecPath {
 			return nil
 		}
-		data := raw
-		if rel != manifestFileName {
-			data, err = os.ReadFile(path)
-		} else if opts.PlatformOnly {
-			data, err = filterManifestExecutables(m, hostPlatformKey, hostExecPath)
+		if rel == manifestFileName {
+			data := raw
+			if opts.PlatformOnly {
+				data, err = filterManifestExecutables(m, hostPlatformKey, hostExecPath)
+				if err != nil {
+					return err
+				}
+			}
+			files[rel] = data
+			return nil
 		}
+		if d.Type()&os.ModeSymlink != 0 {
+			if info, statErr := os.Stat(path); statErr == nil && info.IsDir() {
+				source, sourceErr := resolvePackageSource(root, rel)
+				if sourceErr != nil {
+					return sourceErr
+				}
+				if strings.HasPrefix(manifestSource.name, source.name+string(filepath.Separator)) {
+					return nil
+				}
+			}
+		}
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("plugin-pack: reading %s: %w", rel, err)
 		}
