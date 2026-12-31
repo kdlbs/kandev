@@ -61,11 +61,11 @@ Current AgentToolCatalog lists tools from active plugins (`apps/backend/internal
 
 | Proposed MCP name | Arguments beyond requestId on mutations | Response |
 | --- | --- | --- |
-| create_plugin_kandev | title, recipe | generated ID, starter source, SDK and revision |
-| check_plugin_kandev | id, baseDraft, title, source | saved revision, checked digest or diagnostics |
-| list_plugins_kandev | optional id or operation | scoped summaries, revisions, audience, Undo, outcome and owner source on detail |
-| apply_plugin_kandev | id, draft, digest, baseSelection | operation, pending, confirmed live link or failure |
-| rollback_plugin_kandev | id, baseSelection | same, including removed |
+| create_home_card_kandev | title, recipe | generated ID, starter source, SDK and revision |
+| check_home_card_kandev | id, baseDraft, title, source | saved revision, checked digest or diagnostics |
+| list_home_cards_kandev | optional id or operation | scoped summaries, revisions, audience, Undo, outcome and owner source on detail |
+| apply_home_card_kandev | id, draft, digest, baseSelection | operation, pending, confirmed live link or failure |
+| undo_home_card_kandev | id, baseSelection | same, including removed |
 
 Store one private TSX file per draft in the server's plugin data directory outside served assets. Keep immutable source keyed by version, outside the archive. Persist request ID and payload hash per principal and operation for replay. Reject changed retries. Compare revisions under the lifecycle lock. A new check invalidates the old candidate immediately. Compile outside the lock and commit only against unchanged draft, policy, SDK and compiler. A failed check keeps editable source. If Check returns after a newer edit, discard its output. Never expose a filesystem path as a plugin ID. Conflicts return current revision for List. Chat deletion leaves ownership intact.
 
@@ -75,7 +75,7 @@ Store one private TSX file per draft in the server's plugin data directory outsi
 
 **Recipe.** Generate a typed subset of the existing exports at `apps/web/lib/plugins/host-api.ts:239-252,330`. Use a separate typed recipe interface to preserve legacy props. Give the agent a compiling example and prop reference for Card, CardHeader, CardTitle, CardContent, Badge and Action. A required StatusFrame owns Skeleton, empty prompt, Alert with Retry, localized text and polite status announcements. Pass only ready values into its child. Check the frame is present, reject literal colours, style, arbitrary classes and unnamed actions. Exercise missing states, long labels, dark/light themes and focus in fixtures. Review real phone and desktop captures. Static checks alone cannot judge layout. Later add step list, task row and move picker recipes.
 
-**Tasks recipe.** A second read-only recipe `tasks` builds a task list or step board from `host.dataV1.openTasks?.()`. The browser reads `tasks?workspace_id=..&view=open&limit=N` for the active workspace. The limit starts at 50, rises by 50 per `loadMore()` call to 200, and has no cursor. The server returns `{items, total}` for open tasks in visible workflows; archived, ephemeral, config and closed tasks are excluded and the list is ordered by latest update. Each item carries the task summary fields plus `state`, `stepName`, `stepOrder` and `activity` (`working`, `background`, `waiting` or empty), and titles are cut to 200 runes. A required TasksFrame owns loading, empty, offline, denied, error, count announcement, load more and open failure states. TaskList, TaskRow, Columns and Column give a vertical list on phones and a horizontally scrolling step board on desktop, where TaskRow hides the step name inside a Column. The recipe only reads tasks; it never changes them.
+**Tasks recipe.** A second read-only recipe `tasks` builds a task list or step board from `host.dataV1.openTasks?.()`. The browser reads `tasks?workspace_id=..&view=open&limit=N` for the active workspace. The limit starts at 50, rises by 50 per `loadMore()` call to 200, and has no cursor. The server returns `{items, total, steps}` for open tasks in visible workflows; archived, ephemeral, config and closed tasks are excluded and the list is ordered by latest update. `steps` lists every step of visible workflows that have an open task, so a step with no open task stays as an empty column. Each item carries the task summary fields plus `state`, `stepName`, `stepOrder` and `activity` (`working`, `background`, `waiting` or empty), and titles are cut to 200 runes. A required TasksFrame owns loading, empty, offline, denied, error, count announcement, load more and open failure states. TaskList, TaskRow, Columns and Column give a vertical list on phones and a horizontally scrolling step board on desktop, where TaskRow hides the step name inside a Column. The recipe only reads tasks; it never changes them.
 
 ## REQ-PLUGINS-CHAT-003 and REQ-PLUGINS-CHAT-004 · Run and share
 

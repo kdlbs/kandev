@@ -1884,6 +1884,12 @@ func (w *orchestratorWrapper) TaskSessionCanvasGuidanceEnabled(ctx context.Conte
 	return w.svc.TaskSessionCanvasGuidanceEnabled(ctx, taskID, sessionID)
 }
 
+// TaskSessionHomeCardGuidanceEnabled forwards whether the session offers the
+// Home card tools so the first-turn prompt names them only when available.
+func (w *orchestratorWrapper) TaskSessionHomeCardGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error) {
+	return w.svc.TaskSessionHomeCardGuidanceEnabled(ctx, taskID, sessionID)
+}
+
 // WorktreeAdoptionGuidance forwards the executor capability that controls the
 // worktree adoption section in a first-turn prompt.
 func (w *orchestratorWrapper) WorktreeAdoptionGuidance(ctx context.Context, taskID, sessionID string) (bool, error) {

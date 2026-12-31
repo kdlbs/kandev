@@ -42,6 +42,32 @@ func TestFormatKandevContext_CanvasGuidanceFollowsCapability(t *testing.T) {
 	assert.NotContains(t, withCanvas, `"chart_type":"bar"`)
 }
 
+func TestFormatKandevContext_HomeCardGuidanceFollowsCapability(t *testing.T) {
+	without := FormatKandevContextWithOptions("task", "session", KandevContextOptions{})
+	assert.NotContains(t, without, "list_home_cards_kandev")
+	assert.NotContains(t, without, "Home card tools")
+
+	canvasOnly := FormatKandevContextWithOptions("task", "session", KandevContextOptions{
+		IncludeCanvasGuidance: true,
+	})
+	assert.Contains(t, canvasOnly, "create_canvas_kandev")
+	assert.NotContains(t, canvasOnly, "list_home_cards_kandev")
+
+	withHomeCard := FormatKandevContextWithOptions("task", "session", KandevContextOptions{
+		IncludeHomeCardGuidance: true,
+	})
+	assert.Contains(t, withHomeCard, "HOME CARD: Use the Home card tools when the user asks to add, change, or undo something on their Home; start with list_home_cards_kandev.")
+	assert.NotContains(t, withHomeCard, "create_canvas_kandev")
+
+	both := FormatKandevContextWithOptions("task", "session", KandevContextOptions{
+		IncludeCanvasGuidance:   true,
+		IncludeHomeCardGuidance: true,
+	})
+	assert.Contains(t, both, "create_canvas_kandev")
+	assert.Contains(t, both, "list_home_cards_kandev")
+	assert.Contains(t, both, "\n- create_task_plan_kandev:")
+}
+
 func TestFormatKandevContext_WorktreeAdoptionFollowsCapability(t *testing.T) {
 	without := FormatKandevContextWithOptions("task", "session", KandevContextOptions{})
 	assert.NotContains(t, without, "add_branch_to_task_kandev with worktree_path")

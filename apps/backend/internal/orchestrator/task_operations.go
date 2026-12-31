@@ -1214,6 +1214,7 @@ func (s *Service) startCreatedSession(
 	// agent CLI's TTY and the user sees it verbatim — they don't want a wall of
 	// MCP-tool boilerplate prepended to "hello".
 	includeCanvasGuidance := false
+	includeHomeCardGuidance := false
 	if (effectivePrompt != "" || len(attachments) > 0) && !isOfficeTask && !session.IsPassthrough && !configMode {
 		if options.canvasGuidanceResolved {
 			includeCanvasGuidance = options.includeCanvasGuidance
@@ -1223,11 +1224,15 @@ func (s *Service) startCreatedSession(
 				return nil, fmt.Errorf("failed to resolve canvas prompt capability: %w", err)
 			}
 		}
+		includeHomeCardGuidance, err = s.taskSessionHomeCardGuidanceEnabled(ctx, taskID, session, true)
+		if err != nil {
+			return nil, fmt.Errorf("failed to resolve Home card prompt capability: %w", err)
+		}
 	}
 	if effectivePrompt != "" || len(attachments) > 0 {
 		effectivePrompt = s.wrapCreatedSessionPrompt(
 			ctx, effectivePrompt, taskID, sessionID, session, dbTask,
-			isOfficeTask, configMode, titleOwner, includeCanvasGuidance, references, promptReferenceContext,
+			isOfficeTask, configMode, titleOwner, includeCanvasGuidance, includeHomeCardGuidance, references, promptReferenceContext,
 		)
 	}
 	if err := s.validateClaimedCeilingBinding(ctx, taskID, options.ceilingEntryBinding); err != nil {
@@ -1456,7 +1461,7 @@ func (s *Service) wrapCreatedSessionPrompt(
 	prompt, taskID, sessionID string,
 	session *models.TaskSession,
 	dbTask *models.Task,
-	isOfficeTask, configMode, titleOwner, includeCanvasGuidance bool,
+	isOfficeTask, configMode, titleOwner, includeCanvasGuidance, includeHomeCardGuidance bool,
 	references []v1.EntityReference,
 	promptReferenceContext string,
 ) string {
@@ -1486,6 +1491,7 @@ func (s *Service) wrapCreatedSessionPrompt(
 			IncludeCoordinatorTaskControls:   !configMode,
 			IncludeTaskTitleTool:             !configMode && titleOwner,
 			IncludeCanvasGuidance:            includeCanvasGuidance,
+			IncludeHomeCardGuidance:          includeHomeCardGuidance,
 			IncludeTaskChangeRequestGuidance: !configMode,
 			IncludeWorktreeAdoption:          s.worktreeAdoptionGuidance(ctx, taskID, sessionID),
 			Autopilot:                        dbTask.Autopilot,
@@ -2512,10 +2518,15 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	skipKandevMCPWrap := isPassthrough
 	if effectivePrompt != "" || len(attachments) > 0 {
 		includeCanvasGuidance := false
+		includeHomeCardGuidance := false
 		if !isOfficeTask && !skipKandevMCPWrap && !configMode {
 			includeCanvasGuidance, err = s.taskSessionCanvasGuidanceEnabled(ctx, task.ID, launchSession, true)
 			if err != nil {
 				return nil, failPreparedLaunch(fmt.Errorf("failed to resolve canvas prompt capability: %w", err))
+			}
+			includeHomeCardGuidance, err = s.taskSessionHomeCardGuidanceEnabled(ctx, task.ID, launchSession, true)
+			if err != nil {
+				return nil, failPreparedLaunch(fmt.Errorf("failed to resolve Home card prompt capability: %w", err))
 			}
 		}
 		effectivePrompt = s.applyLaunchPromptContext(ctx, launchPromptContext{
@@ -2528,6 +2539,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 			referenceContext:          promptReferenceContext,
 			includeTaskTitleTool:      !configMode && titleOwner,
 			includeCanvasGuidance:     includeCanvasGuidance,
+			includeHomeCardGuidance:   includeHomeCardGuidance,
 			includeWorktreeAdoption:   s.worktreeAdoptionGuidance(ctx, task.ID, sessionID),
 			autopilot:                 task.Autopilot,
 			includeParentQuestionTool: task.Autopilot && task.ParentID != "",
@@ -2689,6 +2701,7 @@ type launchPromptContext struct {
 	configMode                bool
 	includeTaskTitleTool      bool
 	includeCanvasGuidance     bool
+	includeHomeCardGuidance   bool
 	includeWorktreeAdoption   bool
 	autopilot                 bool
 	includeParentQuestionTool bool
@@ -2733,6 +2746,7 @@ func (s *Service) applyLaunchPromptContext(ctx context.Context, p launchPromptCo
 		IncludeCoordinatorTaskControls:   !p.configMode,
 		IncludeTaskTitleTool:             p.includeTaskTitleTool,
 		IncludeCanvasGuidance:            p.includeCanvasGuidance,
+		IncludeHomeCardGuidance:          p.includeHomeCardGuidance,
 		IncludeTaskChangeRequestGuidance: !p.configMode,
 		IncludeWorktreeAdoption:          p.includeWorktreeAdoption,
 		Autopilot:                        p.autopilot,

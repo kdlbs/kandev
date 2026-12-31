@@ -243,7 +243,7 @@ export async function createSoloChat(
         creation_id: crypto.randomUUID(),
         agent_profile_id: profileId,
         title: "Solo chat",
-        prompt: `e2e:mcp:kandev:create_plugin_kandev(${JSON.stringify({
+        prompt: `e2e:mcp:kandev:create_home_card_kandev(${JSON.stringify({
           requestId: "e2e-create-1",
           title: options.title ?? "My agent",
           recipe: options.recipe ?? "status",
@@ -257,7 +257,7 @@ export async function createSoloChat(
     context,
     backend,
     chat.session_id,
-    "create_plugin_kandev",
+    "create_home_card_kandev",
     0,
   )) as { id: string; source: string; revision: number };
   return {
@@ -415,7 +415,7 @@ export async function checkSource(
   title: string,
   source: string,
 ): Promise<{ ok: boolean; revision: number; digest?: string; diagnostics?: unknown[] }> {
-  const result = (await sendAgentCommand(page, backend, chat, "check_plugin_kandev", {
+  const result = (await sendAgentCommand(page, backend, chat, "check_home_card_kandev", {
     requestId: `e2e-check-${crypto.randomUUID()}`,
     id: chat.draftId,
     baseDraft: chat.draftRevision,
@@ -438,7 +438,7 @@ export async function applyDraft(
   const checked = await checkSource(page, backend, chat, title, source);
   expect(checked.ok, JSON.stringify(checked.diagnostics)).toBe(true);
   expect(checked.digest).toBeTruthy();
-  const applied = (await sendAgentCommand(page, backend, chat, "apply_plugin_kandev", {
+  const applied = (await sendAgentCommand(page, backend, chat, "apply_home_card_kandev", {
     requestId: `e2e-apply-${crypto.randomUUID()}`,
     id: chat.draftId,
     draft: checked.revision,
@@ -475,7 +475,7 @@ export async function applyDraftForApproval(
   const checked = await checkSource(page, backend, chat, title, source);
   expect(checked.ok, JSON.stringify(checked.diagnostics)).toBe(true);
   expect(checked.digest).toBeTruthy();
-  const applied = (await sendAgentCommand(page, backend, chat, "apply_plugin_kandev", {
+  const applied = (await sendAgentCommand(page, backend, chat, "apply_home_card_kandev", {
     requestId: `e2e-apply-${crypto.randomUUID()}`,
     id: chat.draftId,
     draft: checked.revision,
