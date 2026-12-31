@@ -1,5 +1,6 @@
 import { normalizeCardEntries, type ChatCardEntry, type ChatCardState } from "./chat-card-types";
 import type { Session } from "./chat-card-session";
+import { syncRemovedPages } from "./chat-card-page-state";
 
 function isRemovedEntry(entry: ChatCardEntry): boolean {
   return !entry.card && !entry.pending && entry.last?.status === "removed";
@@ -15,11 +16,12 @@ function sameRemoved(before: ChatCardEntry | undefined, entry: ChatCardEntry): b
   );
 }
 
-export function syncRemovedOperations(
+export function syncRemovedState(
   session: Session,
   previous: ChatCardState | null,
   next: ChatCardState,
 ): void {
+  syncRemovedPages(session.removedPages, previous, next);
   const previousEntries = new Map(
     normalizeCardEntries(previous).map((entry) => [entry.id, entry] as const),
   );

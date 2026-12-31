@@ -445,5 +445,9 @@
   "chatCardAllow": "允许",
   "chatCardNotNow": "暂不",
   "chatCardOpenLarger": "放大查看",
-  "tasksFrameNoTasks": "没有任务"
+  "tasksFrameNoTasks": "没有任务",
+  "chatCardPageRemoved": "页面已移除。卡片仍在主页上。",
+  "chatCardPageUnavailable": "此页面不可用。",
+  "chatCardRemovePage": "移除页面",
+  "chatCardBackHome": "返回主页"
 }

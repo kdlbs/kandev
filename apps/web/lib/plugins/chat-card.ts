@@ -13,6 +13,7 @@ import { fetchCardEntry, fetchCardState, postCardValue } from "./chat-card-api";
 import { TrialConfirmError, confirmTrialChange } from "./chat-card-confirm";
 import { requestUndo } from "./chat-card-undo";
 import { requestRemove, type RemoveResult } from "./chat-card-remove";
+import { changeChatCardPage, type PageMutationHost } from "./chat-card-page-controller";
 import { requestCardApproval } from "./chat-card-approval";
 import { focusHomeComposer } from "./chat-card-focus";
 import {
@@ -34,7 +35,7 @@ import {
 } from "./chat-card-modules";
 import type { BridgeClient, Claim, Session, TrialRun, TrialStep } from "./chat-card-session";
 import { buildChatCardSnapshot } from "./chat-card-view";
-import { syncRemovedOperations } from "./chat-card-removed";
+import { syncRemovedState } from "./chat-card-removed";
 
 export type {
   ChatCardEntry,
@@ -128,7 +129,12 @@ function loseAccess(session: Session): void {
   session.unsubscribeHint?.();
   session.unsubscribeHint = null;
   current = null;
-  publish({ ...EMPTY_CHAT_CARD_SNAPSHOT, workspaceId: session.workspaceId });
+  publish({
+    ...EMPTY_CHAT_CARD_SNAPSHOT,
+    workspaceId: session.workspaceId,
+    accountId: session.accountId,
+    accessRefused: true,
+  });
 }
 
 export function stopChatCard(): void {
@@ -146,6 +152,7 @@ export function stopChatCard(): void {
 
 export function startChatCard(options: {
   workspaceId: string;
+  accountId?: string;
   store: StoreApi<AppState>;
   client: BridgeClient;
 }): () => void {
@@ -154,6 +161,7 @@ export function startChatCard(options: {
   const session: Session = {
     token,
     workspaceId: options.workspaceId,
+    accountId: options.accountId ?? null,
     hostFactory: (id) => buildHostApi(id, options.store),
     connected: false,
     fetchFailed: false,
@@ -164,6 +172,7 @@ export function startChatCard(options: {
     runtimes: {},
     trial: null,
     removedOperations: {},
+    removedPages: {},
     undoing: false,
     removing: false,
     answering: false,
@@ -172,7 +181,11 @@ export function startChatCard(options: {
   };
   current = session;
   session.unsubscribeHint = options.client?.on(CARD_EVENT, () => void refreshChatCard()) ?? null;
-  publish({ ...EMPTY_CHAT_CARD_SNAPSHOT, workspaceId: session.workspaceId });
+  publish({
+    ...EMPTY_CHAT_CARD_SNAPSHOT,
+    workspaceId: session.workspaceId,
+    accountId: session.accountId,
+  });
   return () => {
     if (current === session) stopChatCard();
   };
@@ -191,11 +204,13 @@ function publishSession(session: Session): void {
   publish(
     buildChatCardSnapshot({
       workspaceId: session.workspaceId,
+      accountId: session.accountId,
       connected: session.connected,
       fetchFailed: session.fetchFailed,
       state: session.state,
       runtimes: session.runtimes,
       removedOperations: session.removedOperations,
+      removedPages: session.removedPages,
       undoing: session.undoing,
       removing: session.removing,
       answering: session.answering,
@@ -217,15 +232,19 @@ function syncPending(session: Session, next: ChatCardState): void {
   }
 }
 
-const moduleHost: ModuleRuntimeHost = {
+const moduleHost: ModuleRuntimeHost & PageMutationHost = {
   isCurrentToken,
   publishSession,
   loseAccess,
+  applyServerState,
+  maybeStartTrial,
+  hasPending,
+  refresh: () => void refreshChatCard(),
 };
 
 function applyServerState(session: Session, next: ChatCardState): void {
   const previous = session.state;
-  syncRemovedOperations(session, previous, next);
+  syncRemovedState(session, previous, next);
   session.state = next;
   syncPending(session, next);
   syncCardModules(session, next, moduleHost);
@@ -560,6 +579,10 @@ export async function removeChatCard(id?: string): Promise<void> {
   });
   if (!isCurrentToken(session, token)) return;
   finishRemove(session, result);
+}
+
+export async function setChatCardPage(id: string, page: boolean): Promise<void> {
+  return changeChatCardPage(current, id, page, moduleHost);
 }
 
 function approvalTarget(session: Session | null, id?: string): ChatCardEntry | null {

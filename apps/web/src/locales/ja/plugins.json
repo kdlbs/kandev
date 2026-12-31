@@ -445,5 +445,9 @@
   "chatCardAllow": "許可",
   "chatCardNotNow": "今はしない",
   "chatCardOpenLarger": "大きく開く",
-  "tasksFrameNoTasks": "タスクなし"
+  "tasksFrameNoTasks": "タスクなし",
+  "chatCardPageRemoved": "ページを削除しました。カードはホームに残っています。",
+  "chatCardPageUnavailable": "このページは利用できません。",
+  "chatCardRemovePage": "ページを削除",
+  "chatCardBackHome": "ホームに戻る"
 }

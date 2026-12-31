@@ -64,6 +64,18 @@ describe("resolveSpaRoute — plugin fallthrough", () => {
 
     expect(resolveSpaRoute("/tasks", new URLSearchParams())).toEqual({ kind: "tasks" });
   });
+
+  it("resolves and decodes card page ids before plugin routes", () => {
+    function PluginPage() {
+      return null;
+    }
+    pluginRegistry.forPlugin(PLUGIN_ID).registerRoute("/pages/chat%2Fboard", PluginPage);
+
+    expect(resolveSpaRoute("/pages/chat%2Fboard", new URLSearchParams())).toEqual({
+      kind: "chatCardPage",
+      id: "chat/board",
+    });
+  });
 });
 
 describe("SpaRoutes — plugin route rendering", () => {

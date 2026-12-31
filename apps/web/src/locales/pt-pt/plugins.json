@@ -445,5 +445,9 @@
   "chatCardAllow": "Permitir",
   "chatCardNotNow": "Agora não",
   "chatCardOpenLarger": "Abrir em tamanho maior",
-  "tasksFrameNoTasks": "Sem tarefas"
+  "tasksFrameNoTasks": "Sem tarefas",
+  "chatCardPageRemoved": "Página removida. O cartão continua na página inicial.",
+  "chatCardPageUnavailable": "Esta página não está disponível.",
+  "chatCardRemovePage": "Remover página",
+  "chatCardBackHome": "Voltar à página inicial"
 }

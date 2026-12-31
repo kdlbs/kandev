@@ -1,0 +1,220 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { StateProvider } from "@/components/state-provider";
+import { EMPTY_CHAT_CARD_SNAPSHOT, type ChatCardSnapshot } from "@/lib/plugins/chat-card-types";
+import { ChatCardPage } from "./chat-card-page";
+
+const state = vi.hoisted(() => ({ snapshot: null as ChatCardSnapshot | null }));
+const CARD_ID = "chat-a";
+const TITLE = "Task board";
+const actions = vi.hoisted(() => ({
+  allow: vi.fn(),
+  decline: vi.fn(),
+  retry: vi.fn(),
+  setPage: vi.fn(),
+  undo: vi.fn(),
+}));
+
+vi.mock("@/lib/plugins/chat-card", () => ({
+  useChatCard: () => state.snapshot,
+  allowChatCard: actions.allow,
+  declineChatCard: actions.decline,
+  retryChatCard: actions.retry,
+  setChatCardPage: actions.setPage,
+  undoChatCard: actions.undo,
+}));
+
+function renderPageInWorkspace(workspaceId: string, accountId?: string) {
+  return render(
+    <StateProvider
+      initialState={{
+        workspaces: { activeId: workspaceId, items: [] },
+        ...(accountId
+          ? {
+              auth: {
+                mode: "enabled" as const,
+                authenticated: true,
+                user: {
+                  id: accountId,
+                  email: "person@example.com",
+                  display_name: "Person",
+                  role: "member" as const,
+                  status: "active" as const,
+                },
+              },
+            }
+          : {}),
+      }}
+    >
+      <ChatCardPage id={CARD_ID} />
+    </StateProvider>,
+  );
+}
+
+function pageSnapshot(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
+  const entry: ChatCardSnapshot = {
+    ...EMPTY_CHAT_CARD_SNAPSHOT,
+    id: CARD_ID,
+    phase: "live",
+    workspaceId: "ws-1",
+    state: {
+      revision: 1,
+      canUndo: true,
+      cards: [
+        {
+          id: CARD_ID,
+          revision: 1,
+          canUndo: true,
+          page: true,
+          card: {
+            id: CARD_ID,
+            draft: 1,
+            title: TITLE,
+            digest: "digest-a",
+            data: "tasks",
+          },
+        },
+      ],
+    },
+    card: { id: CARD_ID, draft: 1, title: TITLE, digest: "digest-a", data: "tasks" },
+    title: TITLE,
+    component: () => <div data-testid="page-card-body">Board body</div>,
+    canUndo: true,
+    page: true,
+  };
+  return {
+    ...EMPTY_CHAT_CARD_SNAPSHOT,
+    ...entry,
+    cards: [entry],
+    ...overrides,
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  state.snapshot = null;
+  window.history.pushState({}, "", "/");
+});
+
+describe("ChatCardPage", () => {
+  it("renders the card body in a full width page with Undo and Remove page", async () => {
+    state.snapshot = pageSnapshot();
+    renderPageInWorkspace("ws-1");
+    expect(screen.getByText("Board body")).not.toBeNull();
+    expect(screen.getByText(TITLE)).not.toBeNull();
+    expect(document.querySelector(".max-w-none")).not.toBeNull();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Card actions" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove page" }));
+    expect(actions.setPage).toHaveBeenCalledWith(CARD_ID, false);
+  });
+});
+
+describe("ChatCardPage approval state", () => {
+  it("shows a page for a first card while it is waiting for Allow", () => {
+    const target = {
+      id: CARD_ID,
+      draft: 1,
+      title: TITLE,
+      digest: "digest-a",
+      data: "tasks",
+    };
+    const pending = {
+      ...EMPTY_CHAT_CARD_SNAPSHOT,
+      id: CARD_ID,
+      phase: "approval" as const,
+      workspaceId: "ws-1",
+      state: null,
+      card: null,
+      title: TITLE,
+      page: true,
+    };
+    state.snapshot = pageSnapshot({
+      phase: "approval",
+      card: null,
+      state: {
+        revision: 1,
+        canUndo: false,
+        cards: [
+          {
+            id: CARD_ID,
+            title: TITLE,
+            revision: 1,
+            canUndo: false,
+            page: true,
+            pending: {
+              operation: "pending-a",
+              kind: "apply",
+              target,
+              claimed: false,
+              needsApproval: true,
+            },
+          },
+        ],
+      },
+      cards: [pending],
+    });
+    renderPageInWorkspace("ws-1");
+    expect(
+      screen.getByText("This card can read the tasks you can see in this workspace."),
+    ).not.toBeNull();
+    expect(document.querySelector(".max-w-none")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    expect(actions.allow).toHaveBeenCalledWith(CARD_ID);
+  });
+});
+
+describe("ChatCardPage unavailable states", () => {
+  it("shows an undo path after the page is removed", () => {
+    state.snapshot = pageSnapshot({
+      cards: [
+        {
+          ...EMPTY_CHAT_CARD_SNAPSHOT,
+          id: CARD_ID,
+          title: TITLE,
+          pageRemoved: true,
+          card: { id: CARD_ID, draft: 1, title: TITLE, digest: "digest-a" },
+        },
+      ],
+    });
+    renderPageInWorkspace("ws-1");
+    expect(screen.getByText("Page removed. The card is still on Home.")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(actions.undo).toHaveBeenCalledWith(CARD_ID);
+    expect(screen.getByRole("link", { name: "Back to Home" })).not.toBeNull();
+  });
+
+  it("shows the unavailable and failed first-read states", () => {
+    state.snapshot = pageSnapshot({ cards: [] });
+    const view = renderPageInWorkspace("ws-1");
+    expect(screen.getByText("This page is not available.")).not.toBeNull();
+    view.rerender(
+      <StateProvider initialState={{ workspaces: { activeId: "ws-1", items: [] } }}>
+        <ChatCardPage id={CARD_ID} />
+      </StateProvider>,
+    );
+    state.snapshot = pageSnapshot({ state: null, cards: [], loadFailed: true });
+    view.rerender(
+      <StateProvider initialState={{ workspaces: { activeId: "ws-1", items: [] } }}>
+        <ChatCardPage id={CARD_ID} />
+      </StateProvider>,
+    );
+    expect(screen.getByText("Offline")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(actions.retry).toHaveBeenCalledWith(CARD_ID);
+  });
+
+  it("does not render a page from a different active workspace", () => {
+    state.snapshot = pageSnapshot({ workspaceId: "ws-old" });
+    renderPageInWorkspace("ws-new");
+    expect(screen.getByText("This page is not available.")).not.toBeNull();
+    expect(screen.queryByText(TITLE)).toBeNull();
+  });
+
+  it("does not render a page from a different signed-in person", () => {
+    state.snapshot = pageSnapshot({ accountId: "user-old" });
+    renderPageInWorkspace("ws-1", "user-new");
+    expect(screen.getByText("This page is not available.")).not.toBeNull();
+    expect(screen.queryByText(TITLE)).toBeNull();
+  });
+});

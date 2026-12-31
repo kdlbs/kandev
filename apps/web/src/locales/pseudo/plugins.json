@@ -445,5 +445,9 @@
   "chatCardAllow": "Àĺĺōŵ",
   "chatCardNotNow": "Ńōţ ńōŵ",
   "chatCardOpenLarger": "Ōƥēń ĺàŕĝēŕ",
-  "tasksFrameNoTasks": "Ńō ţàśķś"
+  "tasksFrameNoTasks": "Ńō ţàśķś",
+  "chatCardPageRemoved": "Ƥàĝē ŕēḿōvēď. Ţĥē ćàŕď ĩś śţĩĺĺ ōń Ĥōḿē.",
+  "chatCardPageUnavailable": "Ţĥĩś ƥàĝē ĩś ńōţ àvàĩĺàƀĺē.",
+  "chatCardRemovePage": "Ŕēḿōvē ƥàĝē",
+  "chatCardBackHome": "Ɓàćķ ţō Ĥōḿē"
 }

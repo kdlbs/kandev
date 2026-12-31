@@ -453,5 +453,9 @@
   "chatCardAllow": "Autoriser",
   "chatCardNotNow": "Pas maintenant",
   "chatCardOpenLarger": "Ouvrir en grand",
-  "tasksFrameNoTasks": "Aucune tâche"
+  "tasksFrameNoTasks": "Aucune tâche",
+  "chatCardPageRemoved": "Page supprimée. La carte est toujours sur l’accueil.",
+  "chatCardPageUnavailable": "Cette page n’est pas disponible.",
+  "chatCardRemovePage": "Supprimer la page",
+  "chatCardBackHome": "Retour à l’accueil"
 }

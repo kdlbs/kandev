@@ -22,6 +22,8 @@ function snap(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
     undoing: false,
     removing: false,
     answering: false,
+    loadFailed: false,
+    accessRefused: false,
     ...overrides,
   };
 }

@@ -31,6 +31,7 @@ export type CardRuntime = {
 export type Session = {
   token: number;
   workspaceId: string;
+  accountId: string | null;
   hostFactory: PluginHostFactory;
   connected: boolean;
   fetchFailed: boolean;
@@ -41,6 +42,7 @@ export type Session = {
   runtimes: Record<string, CardRuntime>;
   trial: TrialRun | null;
   removedOperations: Record<string, string | undefined>;
+  removedPages: Record<string, boolean>;
   undoing: boolean;
   removing: boolean;
   answering: boolean;

@@ -37,6 +37,8 @@ function liveSnapshot(): ChatCardSnapshot {
     undoing: false,
     removing: false,
     answering: false,
+    loadFailed: false,
+    accessRefused: false,
   };
 }
 
@@ -75,6 +77,8 @@ describe("ChatCardHomeColumn", () => {
       undoing: false,
       removing: false,
       answering: false,
+      loadFailed: false,
+      accessRefused: false,
     };
     state.mobile = false;
     setContainerWidth(1088);
@@ -268,6 +272,8 @@ describe("ChatCardHomeColumn removal", () => {
       undoing: false,
       removing: false,
       answering: false,
+      loadFailed: false,
+      accessRefused: false,
     };
     rerender(
       <ChatCardHomeColumn
@@ -307,6 +313,8 @@ describe("ChatCardHomeColumn removed row", () => {
       undoing: false,
       removing: false,
       answering: false,
+      loadFailed: false,
+      accessRefused: false,
     };
     rerender(
       <ChatCardHomeColumn
