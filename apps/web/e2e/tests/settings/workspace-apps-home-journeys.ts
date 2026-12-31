@@ -402,8 +402,15 @@ export function workspaceAppsHomeJourneys(mobile: boolean) {
       );
       if (!mobile) {
         await pill.hover();
-        await expect(pill.locator(":scope > span")).toHaveCSS("overflow", "visible");
+        const inner = pill.locator(":scope > span");
         await expect(pill).toHaveText(longName);
+        await expect
+          .poll(async () => {
+            const innerBox = await inner.boundingBox();
+            const hoveredPillBox = await pill.boundingBox();
+            return Boolean(innerBox && hoveredPillBox && innerBox.width > hoveredPillBox.width);
+          })
+          .toBe(true);
       }
     } finally {
       await apiClient.deleteAgentProfile(profile.id, true).catch(() => undefined);

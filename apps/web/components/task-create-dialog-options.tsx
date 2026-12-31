@@ -265,7 +265,7 @@ export function useAgentProfileOptions(
                 />
               )}
               {profileLabel ? (
-                <ScrollOnOverflow className="max-w-full rounded-full border border-border px-2 py-0.5 text-xs [&>span]:block [&>span]:max-w-full [&>span]:truncate hover:[&>span]:overflow-visible">
+                <ScrollOnOverflow className="max-w-full rounded-full border border-border px-2 py-0.5 text-xs [&:not(:hover)>span]:block [&:not(:hover)>span]:max-w-full [&:not(:hover)>span]:truncate">
                   {profileLabel}
                 </ScrollOnOverflow>
               ) : null}
