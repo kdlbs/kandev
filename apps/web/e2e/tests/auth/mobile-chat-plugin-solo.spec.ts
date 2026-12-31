@@ -380,7 +380,7 @@ test.describe.serial("private chat card solo phone", () => {
       );
       const page = await openSoloHome(context, backend, workspace.workspaceId);
       await applyDraft(page, backend, chat, LONG_HOME_TITLE, chat.source);
-      await captureHomeCardScreenshots(page, "phone-long-title", async () => {
+      await captureHomeCardScreenshots(page, "phone-long-title", test.info(), async () => {
         await expect(page.getByTestId("chat-card-row")).toContainText(LONG_HOME_TITLE);
       });
       const phoneTwoId = await addHomeCard(page, backend, chat, "Phone two");
@@ -412,7 +412,7 @@ test.describe.serial("private chat card solo phone", () => {
       ]);
       expect(failedBox!.y).toBeGreaterThan(firstRowBox!.y + firstRowBox!.height);
       expect(lastRowBox!.y).toBeGreaterThan(failedBox!.y + failedBox!.height);
-      await captureHomeCardScreenshots(page, "phone-failed-between", async () => {
+      await captureHomeCardScreenshots(page, "phone-failed-between", test.info(), async () => {
         await expect(page.getByTestId("chat-card-row")).toHaveCount(2);
         const screenshotFailedPanel = page
           .getByTestId("chat-card-panel")

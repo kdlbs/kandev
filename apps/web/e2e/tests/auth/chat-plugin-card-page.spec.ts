@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import { expect } from "@playwright/test";
@@ -86,8 +85,6 @@ test.describe.serial("chat card page desktop", () => {
     });
     await context.addInitScript(() => localStorage.setItem("kandev.onboarding.completed", "true"));
     const stateReads: Array<{ status?: number; failure?: string; url?: string }> = [];
-    let debugPage: import("@playwright/test").Page | undefined;
-    let debugWorkspaceId: string | undefined;
     try {
       await setupSoloAdmin(context, backend, ADMIN);
       const workspace = await createSoloWorkspace(context, backend, "Card page desktop");
@@ -96,7 +93,6 @@ test.describe.serial("chat card page desktop", () => {
         backend,
         "Card page other workspace",
       );
-      debugWorkspaceId = workspace.workspaceId;
       const seeded = await seedSoloTasks(context, backend, workspace.workspaceId, TASK_TITLES);
       const boardChat = await createSoloChat(
         context,
@@ -114,7 +110,6 @@ test.describe.serial("chat card page desktop", () => {
       );
       const page = await openSoloHome(context, backend, workspace.workspaceId);
       page.setDefaultTimeout(15_000);
-      debugPage = page;
       await selectSoloWorkspace(page, backend, otherWorkspace.workspaceId);
       await selectSoloWorkspace(page, backend, workspace.workspaceId);
       page.on("response", (response) => {
@@ -219,6 +214,7 @@ test.describe.serial("chat card page desktop", () => {
         page,
         backend,
         chat: boardChat,
+        testInfo: test.info(),
         title: "Task board",
         phone: false,
         viewports: [
@@ -230,45 +226,6 @@ test.describe.serial("chat card page desktop", () => {
       await selectSoloWorkspace(page, backend, otherWorkspace.workspaceId);
       await expect(page.getByTestId(`plugin-nav-item-${boardChat.draftId}`)).toHaveCount(0);
       expect(seeded.tasks).toHaveLength(3);
-    } catch (error) {
-      const debugState: Record<string, unknown> = {};
-      if (debugPage) {
-        try {
-          debugState.cards = await debugPage.getByTestId("chat-card-panel").evaluateAll((panels) =>
-            panels.map((panel) => ({
-              html: panel.outerHTML,
-              controls: Array.from(panel.querySelectorAll("button,[role='menuitem']")).map(
-                (control) => ({
-                  text: control.textContent?.trim(),
-                  ariaDisabled: control.getAttribute("aria-disabled"),
-                  ariaBusy: control.getAttribute("aria-busy"),
-                  disabled: (control as HTMLButtonElement).disabled,
-                }),
-              ),
-            })),
-          );
-        } catch (debugError) {
-          debugState.domError = String(debugError);
-        }
-      }
-      if (debugWorkspaceId) {
-        try {
-          debugState.serverState = await getCardState(context, backend, debugWorkspaceId);
-        } catch (debugError) {
-          debugState.serverError = String(debugError);
-        }
-      }
-      const stateBody = JSON.stringify(
-        { originalError: String(error), stateReads, ...debugState },
-        null,
-        2,
-      );
-      fs.writeFileSync("/tmp/chat-card-page-desktop-failure-state.json", stateBody);
-      await test.info().attach("chat-card-failure-state.json", {
-        body: stateBody,
-        contentType: "application/json",
-      });
-      throw error;
     } finally {
       await test.info().attach("chat-card-state-reads.json", {
         body: JSON.stringify(stateReads, null, 2),

@@ -101,6 +101,7 @@ test.describe.serial("chat card page phone", () => {
         page: home,
         backend,
         chat: boardChat,
+        testInfo: test.info(),
         title: "Phone task board",
         phone: true,
         viewports: [{ width: 390, height: 844, label: "390x844" }],

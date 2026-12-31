@@ -83,7 +83,7 @@ test.describe.serial("private chat card solo desktop", () => {
       expect(initial.card?.title).toBe(LONG_HOME_TITLE);
       expect(initial.last?.status).toBe("applied");
       expect(initial.canUndo).toBe(true);
-      await captureHomeCardScreenshots(page, "desktop-long-title", async () => {
+      await captureHomeCardScreenshots(page, "desktop-long-title", test.info(), async () => {
         await expect(panel.getByText(LONG_HOME_TITLE, { exact: true })).toBeVisible();
         await expect(panel.getByRole("button", { name: "Open chat" })).toBeVisible();
       });
@@ -273,7 +273,7 @@ test.describe.serial("private chat card solo desktop", () => {
       await expect(livePanel.getByText(/Waiting for input|Idle|Completed/).first()).toBeVisible();
       await expect(livePanel.getByRole("button", { name: "Open chat" })).toBeVisible();
       await expect(approvalPanel.getByRole("button", { name: "Allow" })).toBeVisible();
-      await captureHomeCardScreenshots(page, "desktop-allow-with-live", async () => {
+      await captureHomeCardScreenshots(page, "desktop-allow-with-live", test.info(), async () => {
         const screenshotSide = page.getByTestId("chat-card-side");
         const screenshotLivePanel = screenshotSide
           .getByTestId("chat-card-panel")
@@ -330,10 +330,15 @@ test.describe.serial("private chat card solo desktop", () => {
         await expect(phoneLivePanel.getByRole("button", { name: "Open chat" })).toBeVisible();
         await expect(phoneApprovalPanel.getByRole("button", { name: "Allow" })).toBeVisible();
         await phonePage.getByRole("button", { name: "Back" }).tap();
-        await captureHomeCardScreenshots(phonePage, "phone-allow-with-live", async () => {
-          await expect(rows.first()).toContainText("Live sibling");
-          await expect(phoneApprovalPanel.getByRole("button", { name: "Allow" })).toBeVisible();
-        });
+        await captureHomeCardScreenshots(
+          phonePage,
+          "phone-allow-with-live",
+          test.info(),
+          async () => {
+            await expect(rows.first()).toContainText("Live sibling");
+            await expect(phoneApprovalPanel.getByRole("button", { name: "Allow" })).toBeVisible();
+          },
+        );
         await phoneApprovalPanel.getByRole("button", { name: "Allow" }).tap();
         await waitForCard(
           phoneContext,
@@ -611,7 +616,7 @@ test.describe.serial("private chat card solo desktop", () => {
       await expectChatStill();
       const side = page.getByTestId("chat-card-side");
       await expectCardsInWindow(3);
-      await captureHomeCardScreenshots(page, "desktop-failed-between", async () => {
+      await captureHomeCardScreenshots(page, "desktop-failed-between", test.info(), async () => {
         await expect(side.getByText(FAILED_TEXT, { exact: true })).toBeVisible({ timeout: 30_000 });
         await expect(
           side
@@ -678,7 +683,7 @@ test.describe.serial("private chat card solo desktop", () => {
       await expect(lastCompactRow).toBeInViewport();
       const lastCompactRowBox = await lastCompactRow.boundingBox();
       expect(lastCompactRowBox!.y + lastCompactRowBox!.height).toBeLessThanOrEqual(720);
-      await captureHomeCardScreenshots(page, "desktop-six-end", async () => {
+      await captureHomeCardScreenshots(page, "desktop-six-end", test.info(), async () => {
         const rows = page.getByTestId("chat-card-row");
         await expect(rows).toHaveCount(6);
         await rows.nth(5).scrollIntoViewIfNeeded();

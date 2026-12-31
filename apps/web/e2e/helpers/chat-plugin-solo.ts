@@ -1,7 +1,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import type { BackendContext } from "../fixtures/backend";
 import type { ChatCardState } from "../../lib/plugins/chat-card-types";
 import { login, setupAdmin } from "./auth";
@@ -572,13 +578,14 @@ export async function applyDraftForApproval(
   };
 }
 
-/** Saves light and dark Home captures under the multi-card workbench run. */
+/** Saves light and dark Home captures to the configured screenshot directory. */
 export async function captureHomeCardScreenshots(
   page: Page,
   name: string,
+  testInfo: TestInfo,
   prepare?: () => Promise<void>,
 ): Promise<void> {
-  const directory = "/root/.cache/kdev-control/runs/workbench/multi-card/real/09";
+  const directory = process.env.KANDEV_E2E_SCREENSHOT_DIR || testInfo.outputPath();
   fs.mkdirSync(directory, { recursive: true });
   const reloadWithTheme = async (theme: "light" | "dark") => {
     await page.evaluate((nextTheme) => localStorage.setItem("theme", nextTheme), theme);
