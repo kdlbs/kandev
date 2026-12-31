@@ -39,6 +39,26 @@ func TestAgentBootReadyDrainsAfterInFlightRuntimeUnavailableRequeue(t *testing.T
 	ctx := context.Background()
 	baseRepo := setupTestRepo(t)
 	seedTaskAndSession(t, baseRepo, "t1", "s1", models.TaskSessionStateWaitingForInput)
+	// The session has no executors_running row yet, so it needs launch-owner
+	// evidence or the stranded-session guard parks the boot-ready retry: a
+	// ceiling deferral targeting this session keeps the runtime-unavailable
+	// retry path alive (same shape as
+	// TestQueueUserPrompt_RuntimeUnavailableSurvivesFastPathRedispatch).
+	task, err := baseRepo.GetTask(ctx, "t1")
+	if err != nil {
+		t.Fatalf("load task: %v", err)
+	}
+	task.Metadata = map[string]interface{}{
+		models.MetaKeyDeferredLaunch: models.CeilingRecordKeys(models.CeilingDeferral{
+			Kind:     models.CeilingLaunchResume,
+			Origin:   "test",
+			Payload:  map[string]interface{}{"session_id": "s1"},
+			QueuedAt: time.Now().UTC(),
+		}),
+	}
+	if err := baseRepo.UpdateTask(ctx, task); err != nil {
+		t.Fatalf("seed deferred launch: %v", err)
+	}
 	repo := &bootReadyRequeueBarrierRepo{
 		Repository:    baseRepo,
 		lookupStarted: make(chan struct{}),

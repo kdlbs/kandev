@@ -28,6 +28,8 @@ func TestNotifyQueuedUserPromptUsesPassthroughFastPath(t *testing.T) {
 	require.NoError(t, err)
 	session.State = models.TaskSessionStateWaitingForInput
 	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+	// A live passthrough session has a launched runtime row.
+	seedExecutorRunning(t, repo, "s1", "t1", "exec-s1")
 
 	baseManager := &mockAgentManager{isPassthrough: true}
 	agentManager := &reentrantPassthroughAgentManager{mockAgentManager: baseManager}

@@ -82,15 +82,7 @@ func (s *Service) retainQueuedMessageForDynamicRouteAction(
 		zap.String("queue_id", queuedMsg.ID),
 		zap.String("route_state", session.RouteState),
 		zap.String("route_reason", session.RouteReason))
-	if queuedMsg.IsReservedDelivery() {
-		return s.releaseRetainedDynamicRouteDelivery(ctx, callerSessionID, queuedMsg, reservation)
-	}
-	if reservation != nil && reservation.identity.SessionIncarnationID != "" {
-		s.restoreQueuedMessageForSession(ctx, reservation.identity, queuedMsg)
-	} else {
-		s.restoreQueuedMessage(ctx, queuedMsg)
-	}
-	return true
+	return s.retainQueuedMessage(ctx, queuedMsg, reservation)
 }
 
 func (s *Service) releaseStrandedQueuedRoute(
@@ -125,32 +117,4 @@ func (s *Service) releaseStrandedStartingRoute(
 		return session
 	}
 	return reloaded
-}
-
-func (s *Service) releaseRetainedDynamicRouteDelivery(
-	ctx context.Context,
-	callerSessionID string,
-	queuedMsg *messagequeue.QueuedMessage,
-	reservation *queuedDispatchReservation,
-) bool {
-	if queuedMsg.IsDeliveryAttempted() || s.messageQueue == nil ||
-		reservation == nil || reservation.identity.SessionIncarnationID == "" {
-		return false
-	}
-	if releaseErr := s.messageQueue.ReleaseQueuedDeliveryForSession(
-		ctx, reservation.identity, queuedMsg,
-	); releaseErr != nil {
-		if errors.Is(releaseErr, messagequeue.ErrSessionIdentityMismatch) {
-			s.discardLifecycleReservationForReplacedSession(ctx, queuedMsg, reservation.identity)
-			return true
-		}
-		s.logger.Warn("failed to release queued delivery for dynamic route recovery",
-			zap.String("session_id", callerSessionID),
-			zap.String("task_id", queuedMsg.TaskID),
-			zap.String("queue_id", queuedMsg.ID),
-			zap.Error(releaseErr))
-		return false
-	}
-	s.publishQueueStatusEventForIdentity(ctx, reservation.identity)
-	return true
 }

@@ -26,6 +26,7 @@ export const defaultFeatureFlags = {
   coordinatorPhase3: false,
   coordinatorPhase31: false,
   codexAppServer: false,
+  terminalPrimaryQueueHandoff: false,
   usageHistory: false,
 } as const;
 
