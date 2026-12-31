@@ -1402,6 +1402,75 @@ export type PluginTabsContentProps = PluginUIAsChildProps & {
   value: string;
 };
 
+// Alert
+
+export type PluginAlertProps = PluginUIBaseProps & {
+  /** Default: "default". */
+  variant?: "default" | "destructive";
+};
+
+// Badge
+
+export type PluginBadgeProps = PluginUIAsChildProps & {
+  /** Default: "default". */
+  variant?: "default" | "secondary" | "destructive" | "outline" | "ghost" | "link";
+};
+
+// Card
+
+export type PluginCardProps = PluginUIBaseProps & {
+  /** Default: "default". */
+  size?: "default" | "sm";
+};
+
+// Empty
+
+export type PluginEmptyMediaProps = PluginUIBaseProps & {
+  /** Default: "default". */
+  variant?: "default" | "icon";
+};
+
+// Label
+
+export type PluginLabelProps = PluginUIBaseProps & {
+  htmlFor?: string;
+};
+
+// Separator
+
+export type PluginSeparatorProps = PluginUIBaseProps & {
+  /** Default: "horizontal". */
+  orientation?: "horizontal" | "vertical";
+  /** Default: true. */
+  decorative?: boolean;
+};
+
+// Progress
+
+export type PluginProgressProps = PluginUIBaseProps & {
+  /** Current value between 0 and max, or null for indeterminate. */
+  value?: number | null;
+  /** Default: 100. */
+  max?: number;
+};
+
+// ScrollArea
+
+export type PluginScrollAreaProps = PluginUIBaseProps & {
+  /** Default: "hover". */
+  type?: "auto" | "always" | "scroll" | "hover";
+  /** Default: "ltr". */
+  dir?: "ltr" | "rtl";
+  scrollHideDelay?: number;
+  /** Props forwarded to the viewport element. */
+  viewportProps?: PluginUIBaseProps;
+};
+
+// Spinner
+
+/** SVG root does not accept an HTML `title` attribute. */
+export type PluginSpinnerProps = Omit<PluginUIBaseProps, "title">;
+
 // host.ui prop types (end)
 
 /** Named host components. Values are runtime-owned and rendered through host.jsx. */
@@ -1410,20 +1479,20 @@ interface PluginUIShape {
   AccordionContent: Component<PluginUIAsChildProps>;
   AccordionItem: Component<PluginAccordionItemProps>;
   AccordionTrigger: Component<PluginUITriggerProps>;
-  Alert: unknown;
-  AlertDescription: unknown;
-  AlertTitle: unknown;
-  Badge: unknown;
+  Alert: Component<PluginAlertProps>;
+  AlertDescription: Component<PluginUIBaseProps>;
+  AlertTitle: Component<PluginUIBaseProps>;
+  Badge: Component<PluginBadgeProps>;
   Button: Component<PluginButtonProps>;
   Action: Component<PluginActionProps>;
   ActionGroup: Component<PluginActionGroupProps>;
-  Card: unknown;
-  CardAction: unknown;
-  CardContent: unknown;
-  CardDescription: unknown;
-  CardFooter: unknown;
-  CardHeader: unknown;
-  CardTitle: unknown;
+  Card: Component<PluginCardProps>;
+  CardAction: Component<PluginUIBaseProps>;
+  CardContent: Component<PluginUIBaseProps>;
+  CardDescription: Component<PluginUIBaseProps>;
+  CardFooter: Component<PluginUIBaseProps>;
+  CardHeader: Component<PluginUIBaseProps>;
+  CardTitle: Component<PluginUIBaseProps>;
   ChartContainer: unknown;
   ChartLegend: unknown;
   ChartLegendContent: unknown;
@@ -1460,12 +1529,12 @@ interface PluginUIShape {
   DropdownMenuItem: unknown;
   DropdownMenuSeparator: unknown;
   DropdownMenuTrigger: unknown;
-  Empty: unknown;
-  EmptyContent: unknown;
-  EmptyDescription: unknown;
-  EmptyHeader: unknown;
-  EmptyMedia: unknown;
-  EmptyTitle: unknown;
+  Empty: Component<PluginUIBaseProps>;
+  EmptyContent: Component<PluginUIBaseProps>;
+  EmptyDescription: Component<PluginUIBaseProps>;
+  EmptyHeader: Component<PluginUIBaseProps>;
+  EmptyMedia: Component<PluginEmptyMediaProps>;
+  EmptyTitle: Component<PluginUIBaseProps>;
   Input: unknown;
   IntegrationCursorPagination: unknown;
   IntegrationChangeRequestStatus: unknown;
@@ -1475,9 +1544,9 @@ interface PluginUIShape {
   IntegrationSaveQueryDialog: unknown;
   IntegrationScopeBar: unknown;
   IntegrationStartTaskMenu: unknown;
-  Kbd: unknown;
-  KbdGroup: unknown;
-  Label: unknown;
+  Kbd: Component<PluginUIBaseProps>;
+  KbdGroup: Component<PluginUIBaseProps>;
+  Label: Component<PluginLabelProps>;
   PageTopbar: unknown;
   Pagination: unknown;
   PaginationContent: unknown;
@@ -1493,17 +1562,17 @@ interface PluginUIShape {
   PopoverHeader: unknown;
   PopoverTitle: unknown;
   PopoverTrigger: unknown;
-  Progress: unknown;
+  Progress: Component<PluginProgressProps>;
   PromptMentionText: Component<{ text: string; interactive?: boolean }>;
   RichTextEditor: unknown;
   RichTextReadOnly: unknown;
-  ScrollArea: unknown;
+  ScrollArea: Component<PluginScrollAreaProps>;
   Select: Component<PluginSelectProps>;
   SelectContent: Component<PluginSelectContentProps>;
   SelectItem: Component<PluginSelectItemProps>;
   SelectTrigger: Component<PluginSelectTriggerProps>;
   SelectValue: Component<PluginSelectValueProps>;
-  Separator: unknown;
+  Separator: Component<PluginSeparatorProps>;
   Sheet: unknown;
   SheetClose: unknown;
   SheetContent: unknown;
@@ -1512,8 +1581,8 @@ interface PluginUIShape {
   SheetHeader: unknown;
   SheetTitle: unknown;
   SheetTrigger: unknown;
-  Skeleton: unknown;
-  Spinner: unknown;
+  Skeleton: Component<PluginUIBaseProps>;
+  Spinner: Component<PluginSpinnerProps>;
   Switch: unknown;
   Table: unknown;
   TableBody: unknown;

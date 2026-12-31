@@ -11,7 +11,18 @@ import type {
 import { describe, expect, it } from "vitest";
 import type { PluginButtonProps, PluginUIApi } from "@kdlbs/plugin-sdk";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@kandev/ui/accordion";
+import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
+import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@kandev/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kandev/ui/collapsible";
 import {
   Dialog,
@@ -23,7 +34,22 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@kandev/ui/dialog";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@kandev/ui/empty";
+import { Kbd, KbdGroup } from "@kandev/ui/kbd";
+import { Label } from "@kandev/ui/label";
+import { Progress } from "@kandev/ui/progress";
+import { ScrollArea } from "@kandev/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+import { Separator } from "@kandev/ui/separator";
+import { Skeleton } from "@kandev/ui/skeleton";
+import { Spinner } from "@kandev/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 
 /**
@@ -38,7 +64,18 @@ const HOST_COMPONENTS = {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
   Button,
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -50,11 +87,25 @@ const HOST_COMPONENTS = {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Kbd,
+  KbdGroup,
+  Label,
+  Progress,
+  ScrollArea,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Separator,
+  Skeleton,
+  Spinner,
   Tabs,
   TabsContent,
   TabsList,
@@ -118,9 +169,11 @@ export function typeAssertions(ui: PluginUIApi) {
   const {
     Accordion: PluginAccordion,
     AccordionItem: PluginAccordionItem,
+    Badge: PluginBadge,
     Button: PluginButton,
     Collapsible: PluginCollapsible,
     CollapsibleTrigger: PluginCollapsibleTrigger,
+    Progress: PluginProgress,
     SelectItem: PluginSelectItem,
     Tabs: PluginTabs,
     TabsContent: PluginTabsContent,
@@ -161,6 +214,16 @@ export function typeAssertions(ui: PluginUIApi) {
     </PluginTabs>,
     // @ts-expect-error TabsTrigger requires value
     <PluginTabsTrigger key="tabs-trigger-missing">A</PluginTabsTrigger>,
+    <PluginBadge key="badge" variant="outline">
+      New
+    </PluginBadge>,
+    // @ts-expect-error wrong Badge variant
+    <PluginBadge key="badge-variant" variant="success">
+      New
+    </PluginBadge>,
+    <PluginProgress key="progress" value={50} max={100} />,
+    // @ts-expect-error Progress value must be a number or null
+    <PluginProgress key="progress-bad" value="half" />,
   ];
 }
 
