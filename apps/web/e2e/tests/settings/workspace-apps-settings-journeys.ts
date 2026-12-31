@@ -260,6 +260,10 @@ export function workspaceAppsSettingsJourneys(mobile: boolean) {
     await expect(alert).toHaveText("This page couldn't load");
     await expect(tryAgain).toBeVisible();
 
+    await testPage.reload();
+    await expect(alert).toHaveText("This page couldn't load");
+    await expect(tryAgain).toBeVisible();
+
     await testPage.unroute(SETTINGS_CATALOGUE);
     const retryRead = testPage.waitForRequest(
       (request) => request.method() === "GET" && SETTINGS_CATALOGUE(new URL(request.url())),

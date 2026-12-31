@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
       workspaces: { activeId: workspaceId as string | undefined },
       automations: { items: [] },
       connection: { status: "connected" as string },
+      auth: { user: null as { id: string } | null },
     },
     canvasesEnabled: false,
     canvases: vi.fn(),

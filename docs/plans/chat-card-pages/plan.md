@@ -1,6 +1,6 @@
 ---
 created: 2026-12-31
-status: approved
+status: implemented
 requirements:
   - REQ-PLUGINS-CARDPAGE-001
   - REQ-PLUGINS-CARDPAGE-002
@@ -31,8 +31,11 @@ A second place to show an existing card. No new recipe, data access, approval, p
 ## Work orders
 
 - [x] [Task 01 · Page state and agent tool](task-01-journal-and-tool.md)
-- [ ] [Task 02 · Page, sidebar entry and menus](task-02-page-and-entry.md)
+- [x] [Task 02 · Page, sidebar entry and menus](task-02-page-and-entry.md)
 
 ## Verification results
 
-Pending implementation.
+Tasks 01 and 02 are complete. Task 01 records journal, tool and backend
+coverage; [Task 02 results](task-02-page-and-entry.md#results) record page
+navigation, saved-layout loading, focused web tests, browser checks and real
+desktop and phone screenshots.

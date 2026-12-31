@@ -243,14 +243,19 @@ Use the linked design, the SDK release policy and existing packed tests.
 
 ## CI coverage
 
-In `.github/workflows/backend-tests.yml`, `sdk_package` runs on full CI with
-a full-history checkout, pinned Node and npm, and Go from `pluginsdk/go.mod`.
-It runs the release planner, selected SDK tests and local combined consumer.
-`static_checks` runs generation parity, its supporting tests and the local
-backend-only consumer. Neither job runs `check-contract.mjs` or
-`check-contract.test.mjs`. The comparison is a local requirement. It uses
-workspace TypeScript, Git with the verified tag and its objects, Node, Make,
-Go and the exact protocol tooling pins from `pluginsdk/Makefile`.
+`sdk_package` runs release planning, selected SDK tests and the local combined
+consumer on full CI. `static_checks` runs generation parity and the local
+backend-only consumer. The separate `sdk_compatibility` job runs for every
+backend change in both quick and full CI. It installs the pinned Node/npm and
+workspace pnpm dependencies, provisions Go from `pluginsdk/go.mod`, verifies
+the full-history `pluginsdk/v0.12.0` tag against its peeled commit, then runs
+`check-contract.test.mjs` and `check-contract.mjs`. The required `test` verdict
+checks its result in quick and full modes, so the existing full-CI backend
+verdict includes the comparison as well.
+
+The contract tests cover classifying a fresh proto3 optional field as an
+additive API field. The comparator removes its synthetic oneof descriptor
+along with the new field before checking the remaining descriptor shape.
 
 ## Results
 
@@ -624,3 +629,19 @@ fields independently retained both findings. All cases passed on rerun.
   }
 ]
 ```
+
+### Required CI gate follow-up
+
+The backend workflow now runs both the contract tests and the live comparison
+in a separate job required by its quick and full verdicts. The Full CI gate
+continues to require those backend verdicts. The CI contract tests and the
+Full CI gate tests verify that dependency chain.
+
+The contract fixture also covers additive proto3 optional fields. The
+comparator removes their synthetic oneof descriptors with the new field so
+the remaining protocol descriptor can still be checked for unrelated changes.
+
+The current SDK draft comparison against `pluginsdk/v0.12.0` is classified as
+breaking and exits nonzero with 104 additions, 110 declared API breaks and no
+policy errors. The new required CI job therefore blocks this candidate until
+the compatibility report is resolved.

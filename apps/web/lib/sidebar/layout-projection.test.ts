@@ -186,6 +186,31 @@ describe("chat card page sidebar placement", () => {
     expect(ids.indexOf(PAGE_A)).toBe(homeIndex + 1);
   });
 
+  it("keeps a saved card page as a loading row until the current cards have settled", () => {
+    const layout = defaultSidebarLayout();
+    layout.nodes.push({ id: PAGE_A, kind: "plugin", visible: true, destinationId: PAGE_A });
+
+    const loading = projectSidebarLayout(layout, [], {
+      unavailableLabel: "Unavailable",
+      loadingLabel: "Loading…",
+      chatCardPagesLoading: true,
+    });
+    expect(loading.nodes.find((node) => node.id === PAGE_A)).toMatchObject({
+      label: "Loading…",
+      available: true,
+    });
+
+    const settled = projectSidebarLayout(layout, [], {
+      unavailableLabel: "Unavailable",
+      loadingLabel: "Loading…",
+      chatCardPagesLoading: false,
+    });
+    expect(settled.nodes.find((node) => node.id === PAGE_A)).toMatchObject({
+      label: "Unavailable",
+      available: false,
+    });
+  });
+
   it("uses the normal plugin position when Canvases is absent", () => {
     const layout = defaultSidebarLayout();
     layout.nodes = layout.nodes.filter((node) => node.destinationId !== "canvases");

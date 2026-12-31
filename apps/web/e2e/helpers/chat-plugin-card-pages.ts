@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
+import { defaultSidebarLayout, toApiSidebarLayout } from "../../lib/sidebar/layout-types";
+import type { SidebarLayoutApi } from "../../lib/types/http-user-settings";
 import type { BackendContext } from "../fixtures/backend";
 import { getCardState, sendAgentCommand, waitForCard, type SoloChat } from "./chat-plugin-solo";
 
@@ -85,7 +87,7 @@ async function openHomeMenu(page: Page, title: string, phone: boolean): Promise<
   await expect(page.getByRole("menuitem", { name: "Open as page" })).toBeEnabled();
 }
 
-async function openPageSidebar(page: Page, cardId: string, phone: boolean): Promise<void> {
+async function openPageSidebar(page: Page, itemId: string, phone: boolean): Promise<void> {
   const sidebar = phone ? page.getByTestId("app-nav-sheet") : page.getByTestId("app-sidebar");
   if (phone) await page.getByTestId("app-nav-trigger").tap();
   await expect(sidebar).toBeVisible();
@@ -95,7 +97,7 @@ async function openPageSidebar(page: Page, cardId: string, phone: boolean): Prom
     if (phone) await canvases.tap();
     else await canvases.click();
   }
-  const item = sidebar.getByTestId(`${phone ? "mobile-" : ""}plugin-nav-item-${cardId}`);
+  const item = sidebar.getByTestId(`${phone ? "mobile-" : ""}plugin-nav-item-${itemId}`);
   await expect(item).toBeVisible();
   const canvasesPrecedesPage = await canvases.evaluate(
     (element, target) =>
@@ -272,6 +274,109 @@ export type PageScreenshotOptions = {
   phone: boolean;
   viewports: Array<{ width: number; height: number; label: string }>;
 };
+
+export async function captureLoadingSidebarEntryScreenshot({
+  page,
+  backend,
+  chat,
+  testInfo,
+  phone,
+  viewport,
+}: Pick<PageScreenshotOptions, "page" | "backend" | "chat" | "testInfo" | "phone"> & {
+  viewport: PageScreenshotOptions["viewports"][number];
+}): Promise<void> {
+  const directory = screenshotDirectory(testInfo);
+  fs.mkdirSync(directory, { recursive: true });
+  await setTheme(page, "light");
+  await page.setViewportSize({ width: viewport.width, height: viewport.height });
+
+  const settingsResponse = await page.request.get(`${backend.baseUrl}/api/v1/user/settings`);
+  expect(settingsResponse.ok()).toBe(true);
+  const settings = (await settingsResponse.json()) as {
+    settings: { sidebar_layouts_by_workspace?: Record<string, SidebarLayoutApi> };
+  };
+  const saved = settings.settings.sidebar_layouts_by_workspace?.[chat.workspaceId];
+  const layout = saved ?? toApiSidebarLayout(defaultSidebarLayout());
+  const destinationId = `plugin:kandev-card-page:${chat.draftId}`;
+  const updatedLayout: SidebarLayoutApi = {
+    ...layout,
+    nodes: [
+      ...layout.nodes.filter((node) => node.destination_id !== destinationId),
+      { id: destinationId, kind: "plugin", visible: true, destination_id: destinationId },
+    ],
+  };
+  const saveResponse = await page.request.patch(`${backend.baseUrl}/api/v1/user/settings`, {
+    data: {
+      sidebar_layout_state: {
+        workspace_id: chat.workspaceId,
+        expected_revision: saved?.revision ?? 0,
+        layout: updatedLayout,
+      },
+    },
+  });
+  expect(saveResponse.ok()).toBe(true);
+
+  let releaseStateRequest = () => {};
+  const stateRequestReleased = new Promise<void>((resolve) => {
+    releaseStateRequest = resolve;
+  });
+  let markStateRequestHeld = () => {};
+  const stateRequestHeld = new Promise<void>((resolve) => {
+    markStateRequestHeld = resolve;
+  });
+  let markStateRequestContinued = () => {};
+  const stateRequestContinued = new Promise<void>((resolve) => {
+    markStateRequestContinued = resolve;
+  });
+  let held = false;
+  const stateRouteMatcher = (url: URL) =>
+    url.pathname === "/api/plugins/chat-card/v1/state" &&
+    url.searchParams.get("workspace_id") === chat.workspaceId;
+  const holdStateRoute = async (route: Route) => {
+    let capturedRequest = false;
+    if (!held) {
+      held = true;
+      capturedRequest = true;
+      markStateRequestHeld();
+      await stateRequestReleased;
+    }
+    try {
+      await route.continue();
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes("Route is already handled")) {
+        throw error;
+      }
+    } finally {
+      if (capturedRequest) markStateRequestContinued();
+    }
+  };
+
+  await page.route(stateRouteMatcher, holdStateRoute);
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await stateRequestHeld;
+    await openPageSidebar(page, destinationId, phone);
+    const loadingItem = page.getByTestId(
+      `${phone ? "mobile-" : ""}plugin-nav-item-${destinationId}`,
+    );
+    await expect(loadingItem).toBeVisible();
+    await expect(loadingItem).toContainText("Loading…");
+    await expect(loadingItem).not.toContainText("Unavailable");
+    await save(
+      page,
+      directory,
+      `${phone ? "phone" : "desktop"}-${viewport.label}-light-loading-${phone ? "menu" : "sidebar"}.png`,
+    );
+  } finally {
+    releaseStateRequest();
+    if (held) await stateRequestContinued;
+    await page.unroute(stateRouteMatcher, holdStateRoute);
+  }
+  if (phone) {
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("app-nav-sheet")).toBeHidden();
+  }
+}
 
 async function captureHomeTheme({
   page,

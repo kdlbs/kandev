@@ -1,4 +1,4 @@
-import { IconQuestionMark } from "@tabler/icons-react";
+import { IconLoader2, IconQuestionMark } from "@tabler/icons-react";
 import type { DestinationIcon } from "@/lib/navigation/types";
 import {
   builtinLayoutNodeForDestination,
@@ -39,9 +39,13 @@ export type SidebarLayoutProjection = {
 
 type ProjectionOptions = {
   unavailableLabel?: string;
+  loadingLabel?: string;
+  chatCardPagesLoading?: boolean;
   builtinLabels?: Record<string, string>;
   builtinContext?: BuiltinLayoutContext;
 };
+
+type ResolvedProjectionOptions = Required<ProjectionOptions>;
 
 function unavailableShortcut(shortcut: SidebarShortcut, label: string): ProjectedShortcut {
   return {
@@ -164,15 +168,29 @@ function projectBuiltinNodePresentation(
   };
 }
 
+function isPendingCardPageDestination(
+  node: SidebarLayoutNode,
+  destination: ShortcutCatalogEntry | undefined,
+  options: ResolvedProjectionOptions,
+): boolean {
+  return (
+    !destination &&
+    options.chatCardPagesLoading &&
+    node.destinationId?.startsWith("plugin:kandev-card-page:") === true
+  );
+}
+
 function projectPluginNodePresentation(
   node: SidebarLayoutNode,
   destination: ShortcutCatalogEntry | undefined,
-  unavailableLabel: string,
-  builtinLabels: Record<string, string>,
+  options: ResolvedProjectionOptions,
 ): Pick<ProjectedSidebarNode, "label" | "icon" | "pluginItemId" | "available"> {
+  if (isPendingCardPageDestination(node, destination, options)) {
+    return { label: options.loadingLabel, icon: IconLoader2, available: true };
+  }
   if (!destination || destination.available === false) {
     return {
-      label: destination?.label ?? unavailableLabel,
+      label: destination?.label ?? options.unavailableLabel,
       icon: unavailableShortcutIcon,
       available: false,
     };
@@ -181,7 +199,7 @@ function projectPluginNodePresentation(
     label:
       node.name ??
       destination.label ??
-      (node.destinationId ? builtinLabels[node.destinationId] : undefined) ??
+      (node.destinationId ? options.builtinLabels[node.destinationId] : undefined) ??
       node.id,
     icon: destination.icon ?? IconQuestionMark,
     ...(destination?.pluginItemId ? { pluginItemId: destination.pluginItemId } : {}),
@@ -192,24 +210,27 @@ function projectPluginNodePresentation(
 function projectNodePresentation(
   node: SidebarLayoutNode,
   catalog: Map<string, ShortcutCatalogEntry>,
-  unavailableLabel: string,
-  builtinLabels: Record<string, string>,
-  builtinContext: BuiltinLayoutContext,
+  options: ResolvedProjectionOptions,
 ): Pick<ProjectedSidebarNode, "label" | "icon" | "pluginItemId" | "available"> {
   if (node.kind === "builtin") {
-    return projectBuiltinNodePresentation(node, unavailableLabel, builtinLabels, builtinContext);
+    return projectBuiltinNodePresentation(
+      node,
+      options.unavailableLabel,
+      options.builtinLabels,
+      options.builtinContext,
+    );
   }
   const destination = node.destinationId
     ? catalog.get(`destination:${node.destinationId}`)
     : undefined;
   if (node.kind === "plugin") {
-    return projectPluginNodePresentation(node, destination, unavailableLabel, builtinLabels);
+    return projectPluginNodePresentation(node, destination, options);
   }
   return {
     label:
       node.name ??
       destination?.label ??
-      (node.destinationId ? builtinLabels[node.destinationId] : undefined) ??
+      (node.destinationId ? options.builtinLabels[node.destinationId] : undefined) ??
       node.id,
     icon: destination?.icon ?? IconQuestionMark,
     ...(destination?.pluginItemId ? { pluginItemId: destination.pluginItemId } : {}),
@@ -220,19 +241,11 @@ function projectNodePresentation(
 function projectNode(
   node: SidebarLayoutNode,
   catalog: Map<string, ShortcutCatalogEntry>,
-  unavailableLabel: string,
-  builtinLabels: Record<string, string>,
-  builtinContext: BuiltinLayoutContext,
+  options: ResolvedProjectionOptions,
 ): ProjectedSidebarNode {
-  const presentation = projectNodePresentation(
-    node,
-    catalog,
-    unavailableLabel,
-    builtinLabels,
-    builtinContext,
-  );
+  const presentation = projectNodePresentation(node, catalog, options);
   const shortcuts = (node.shortcuts ?? []).map((shortcut) =>
-    projectShortcut(shortcut, catalog, unavailableLabel, builtinContext),
+    projectShortcut(shortcut, catalog, options.unavailableLabel, options.builtinContext),
   );
   return {
     ...node,
@@ -248,15 +261,16 @@ export function projectSidebarLayout(
 ): SidebarLayoutProjection {
   const byTarget = new Map(catalog.map((entry) => [catalogEntryKey(entry), entry]));
   const builtinContext = options.builtinContext ?? defaultBuiltinLayoutContext();
-  const nodes = materializeSidebarPluginNodes(layout, catalog).nodes.map((node) =>
-    projectNode(
-      node,
-      byTarget,
-      options.unavailableLabel ?? node.id,
-      options.builtinLabels ?? {},
+  const nodes = materializeSidebarPluginNodes(layout, catalog).nodes.map((node) => {
+    const projectionOptions: ResolvedProjectionOptions = {
+      unavailableLabel: options.unavailableLabel ?? node.id,
+      loadingLabel: options.loadingLabel ?? options.unavailableLabel ?? node.id,
+      chatCardPagesLoading: options.chatCardPagesLoading ?? false,
+      builtinLabels: options.builtinLabels ?? {},
       builtinContext,
-    ),
-  );
+    };
+    return projectNode(node, byTarget, projectionOptions);
+  });
   return {
     nodes,
     protectedNodeIds: ["tasks"],

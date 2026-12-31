@@ -21,8 +21,9 @@ pre-release decision. One order exercises that decision with existing consumers.
 
 Compare public TypeScript, protobuf and manifest API support. Document
 unclassified paths, deprecation and rollback in the author guide.
-Exclude new runtime APIs, release mutations, CI changes and UI work.
-The comparison assesses a candidate locally. Publication of SDK artifacts stays with Stable.
+Run the comparison locally and as a required backend quick and full CI check.
+Exclude new runtime APIs, release mutations and UI work. Publication of SDK
+artifacts stays with Stable.
 
 ## Technical approach
 
@@ -30,7 +31,9 @@ Add `scripts/pluginsdk/check-contract.mjs` beside `sync-record.mjs`.
 Use the SDK package's TypeScript resolution, Buf FILE checks and existing
 `planSDKRelease`. Compare directly against tagged sources to avoid maintaining
 another schema. Reuse packed consumer cases without extending historical
-release fixtures. All checks are local and nonvisual.
+release fixtures. Backend CI runs its contract tests and compares against the
+verified `pluginsdk/v0.12.0` baseline before returning either quick or full
+backend verdict.
 
 ## Tests
 

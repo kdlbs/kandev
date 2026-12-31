@@ -186,6 +186,7 @@ function useSidebarBuiltinContext(workspaceId?: string): BuiltinLayoutContext {
 function useSidebarLayoutProjection(
   draft: SidebarLayout,
   catalog: ShortcutCatalogEntry[],
+  chatCardPagesLoading: boolean,
   builtinContext: BuiltinLayoutContext,
   t: ReturnType<typeof useTranslation>["t"],
 ): SidebarLayoutProjection {
@@ -193,6 +194,8 @@ function useSidebarLayoutProjection(
     () =>
       projectSidebarLayout(draft, catalog, {
         unavailableLabel: t("common:unavailable"),
+        loadingLabel: t("common:loading"),
+        chatCardPagesLoading,
         builtinLabels: Object.fromEntries(
           BUILTIN_LAYOUT_NODES.map((node) => [
             node.destinationId,
@@ -201,7 +204,7 @@ function useSidebarLayoutProjection(
         ),
         builtinContext,
       }),
-    [builtinContext, catalog, draft, t],
+    [builtinContext, catalog, chatCardPagesLoading, draft, t],
   );
 }
 
@@ -263,6 +266,7 @@ export function SidebarLayoutEditor({ embedded = false }: { embedded?: boolean }
   const projected = useSidebarLayoutProjection(
     draftState.draft,
     catalogState.catalog,
+    catalogState.chatCardPagesLoading,
     builtinContext,
     t,
   );

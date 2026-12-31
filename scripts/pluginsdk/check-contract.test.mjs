@@ -108,10 +108,19 @@ function fixture(t) {
   git("update-ref", "HEAD", commit);
   git("tag", tag, commit);
   function check(status, options = {}) {
+    const args = [cli, "--base", tag, "--commit", options.commit ?? commit];
+    if (options.requiredGate) args.push("--required-gate");
+    const childEnv = { ...env, ...options.env };
+    if (options.summaryPath) childEnv.GITHUB_STEP_SUMMARY = options.summaryPath;
+    else delete childEnv.GITHUB_STEP_SUMMARY;
     const result = spawnSync(
       process.execPath,
-      [cli, "--base", tag, "--commit", options.commit ?? commit],
-      { cwd, encoding: "utf8", env: { ...env, ...options.env } },
+      args,
+      {
+        cwd,
+        encoding: "utf8",
+        env: childEnv,
+      },
     );
     assert.equal(result.status, status, result.stdout + result.stderr);
     return JSON.parse(result.stdout);
@@ -128,13 +137,14 @@ test("classifies surfaces", (t) => {
   record("0.13.0", "additive");
   write(entry, original.replace("void", "void; action?: string"));
   schema(
-    "string id=1; string label=2;",
+    "string id=1; string label=2; optional string first_occurrence_at=3;",
     readMethod + "rpc Update(Change) returns (Session);",
     "message Change { string value=1; }",
   );
   const added = check(0);
   assert.equal(added.classification, "additive");
   assert.ok(added.additions.includes("Session.label"));
+  assert.ok(added.additions.includes("Session.first_occurrence_at"));
   assert.ok(added.additions.includes("Host.Update"));
   assert.ok(added.additions.includes("Added message Change"));
   assert.match(added.additions.join(), /Registry.action/);
@@ -194,6 +204,33 @@ test("rejects understated changes", (t) => {
   assert.match(check(1).breaks.join(), /api_version.*1/);
   record("0.13.0", "additive");
   assert.deepEqual(check(0).breaks, []);
+});
+
+test("required gate accepts declared breaks and summarizes every finding", (t) => {
+  const { check, write, record, cwd } = fixture(t);
+  const summaryPath = join(cwd, "step-summary.md");
+  write(entry, "export interface Registry {}");
+  record("0.13.0", "breaking", [2]);
+
+  const declared = check(0, { requiredGate: true, summaryPath });
+  assert.equal(declared.classification, "breaking");
+  assert.deepEqual(declared.policyErrors, []);
+  assert.ok(declared.breaks.length > 1, "fixture should include multiple break findings");
+  const summary = readFileSync(summaryPath, "utf8");
+  assert.match(summary, new RegExp(`Breaking changes \\(${declared.breaks.length}\\)`));
+  for (const finding of declared.breaks) assert.ok(summary.includes(`- ${finding}`), finding);
+
+  record("0.13.0", "additive", [2]);
+  const understated = check(1, { requiredGate: true, summaryPath });
+  assert.equal(understated.classification, "breaking");
+  assert.match(understated.policyErrors.join(), /Declare change_kind breaking/);
+
+  record("0.12.1", "breaking", [2]);
+  const wrongVersion = check(1, { requiredGate: true });
+  assert.match(wrongVersion.policyErrors.join(), /minor bump before 1\.0/);
+
+  const inconclusive = check(2, { requiredGate: true, env: { PATH: "" } });
+  assert.equal(inconclusive.classification, "inconclusive");
 });
 
 // @covers AC-PLUGINS-SDK-COMPATIBILITY-001.1
