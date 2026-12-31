@@ -7,6 +7,7 @@ import type {
   PluginDataOpenTask,
   PluginDataOpenTasks,
   PluginDataOpenTasksResource,
+  PluginDataResult,
   PluginDataSnapshot,
 } from "@kdlbs/plugin-sdk";
 import { TasksFrame } from "@/components/plugins/recipe-tasks-frame";
@@ -64,8 +65,8 @@ function makeTask(
 }
 
 function stubHost(snapshot: TasksSnapshot) {
-  const openChat = vi.fn(async () => "ok" as const);
-  const openTask = vi.fn(async () => "ok" as const);
+  const openChat = vi.fn(async (): Promise<PluginDataResult> => "ok");
+  const openTask = vi.fn(async (): Promise<PluginDataResult> => "ok");
   const openTasks = vi.fn(() => makeResource(snapshot));
   const host = {
     React,
