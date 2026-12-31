@@ -143,7 +143,9 @@ Upgrade a copy of a real backup, let the worker finish, remove GitHub results an
     "apps/backend/internal/task/repository/sqlite/subagent_messages_index_test.go",
     "apps/backend/internal/task/repository/sqlite/task_status_summary.go",
     "apps/backend/internal/task/repository/sqlite/tool_payload_retention_scan_test.go",
-    "docs/public/operations.md"
+    "docs/public/operations.md",
+    "docs/specs/tasks/system-design/clarification-response-reliability.md",
+    "docs/decisions/2026-12-30-compress-quiet-task-detail.md"
   ],
   "scenarios": [
     {
@@ -279,6 +281,8 @@ python3 ../../scripts/plan.py validate ../../docs/plans/smaller-database
 - `apps/backend/internal/task/repository/sqlite/task_status_summary.go`
 - `apps/backend/internal/task/repository/sqlite/tool_payload_retention_scan_test.go`
 - `docs/public/operations.md`
+- `docs/specs/tasks/system-design/clarification-response-reliability.md`
+- `docs/decisions/2026-12-30-compress-quiet-task-detail.md`
 
 ## Dependencies
 
@@ -328,13 +332,16 @@ and each write compares the task state. The next pass finished every eligible
 task about three times faster. The 95th percentile of concurrent writes fell
 from 19 ms to 4 ms.
 
+The receipts below follow a correction to the input list. The two added documents
+did not change between the rehearsal and this record.
+
 ```json
 [
   {
     "id": "real-copy",
     "attempt": 1,
-    "revision": "6faccc9b2c50",
-    "digest": "5d88845cb2c69040d688e72a24d5ef30422ecf5635833c0972c6eb611ae1652a",
+    "revision": "a5b074fcfdd6",
+    "digest": "56c9e3a59653487bff4e2a89dd5bad9e8756e5326edc3c787ff354cea83393d6",
     "observed": "All 3,450,691 digests matched, no concurrent write failed and the rebuilt file was 10.5 GiB.",
     "evidence": [
       "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json"
@@ -347,8 +354,8 @@ from 19 ms to 4 ms.
   {
     "id": "downgrade",
     "attempt": 1,
-    "revision": "6faccc9b2c50",
-    "digest": "5d88845cb2c69040d688e72a24d5ef30422ecf5635833c0972c6eb611ae1652a",
+    "revision": "a5b074fcfdd6",
+    "digest": "56c9e3a59653487bff4e2a89dd5bad9e8756e5326edc3c787ff354cea83393d6",
     "observed": "The previous revision read all command output, and diffs returned in full after the second upgrade.",
     "evidence": [
       "/root/.cache/kdev-control/runs/smaller-database/rehearsal.json"

@@ -62,7 +62,8 @@ Drop two duplicate message indexes and replace four wide ones with partial index
     "apps/backend/internal/task/repository/sqlite/subagent_context_migration_test.go",
     "apps/backend/internal/task/repository/sqlite/subagent_context_postgres_test.go",
     "apps/backend/internal/task/repository/sqlite/subagent_messages.go",
-    "apps/backend/internal/task/repository/sqlite/subagent_messages_index_test.go"
+    "apps/backend/internal/task/repository/sqlite/subagent_messages_index_test.go",
+    "docs/specs/tasks/system-design/clarification-response-reliability.md"
   ],
   "scenarios": [
     {
@@ -129,6 +130,7 @@ go run ./cmd/sqlguard ./internal
 - `apps/backend/internal/task/repository/sqlite/subagent_context_postgres_test.go`
 - `apps/backend/internal/task/repository/sqlite/subagent_messages.go`
 - `apps/backend/internal/task/repository/sqlite/subagent_messages_index_test.go`
+- `docs/specs/tasks/system-design/clarification-response-reliability.md`
 
 ## Dependencies
 
@@ -161,28 +163,28 @@ are unchanged. Plans for the unedited parent-call and bundle joins match `main`.
   {
     "id": "plans",
     "attempt": 1,
-    "revision": "6faccc9b2c50",
-    "digest": "25f2c635bf6ee3da182430b81594cb9028c9d0b462de70d86f15e7fabadc108b",
+    "revision": "a5b074fcfdd6",
+    "digest": "745253c27c0ad2c743525db7b2af1c23a44152afcc811fa6777c8d5747deaa84",
     "observed": "Every changed lookup used its partial index on SQLite and PostgreSQL.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+      "/root/.cache/kdev-control/runs/smaller-database/backend-indexes-diffs.log"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+      "/root/.cache/kdev-control/runs/smaller-database/backend-indexes-diffs.log": "631c8a8207df5dca76203ea90c59eedd769d17d6baf0c2f613c4c01bee730928"
     },
     "verdict": "pass"
   },
   {
     "id": "replay",
     "attempt": 1,
-    "revision": "6faccc9b2c50",
-    "digest": "25f2c635bf6ee3da182430b81594cb9028c9d0b462de70d86f15e7fabadc108b",
+    "revision": "a5b074fcfdd6",
+    "digest": "745253c27c0ad2c743525db7b2af1c23a44152afcc811fa6777c8d5747deaa84",
     "observed": "Legacy indexes were replaced once and stayed absent after later starts on both engines.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+      "/root/.cache/kdev-control/runs/smaller-database/backend-indexes-diffs.log"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+      "/root/.cache/kdev-control/runs/smaller-database/backend-indexes-diffs.log": "631c8a8207df5dca76203ea90c59eedd769d17d6baf0c2f613c4c01bee730928"
     },
     "verdict": "pass"
   }

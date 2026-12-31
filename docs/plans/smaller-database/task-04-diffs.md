@@ -74,7 +74,8 @@ Add the background worker and use it to compress archive diffs. Reads return the
     "apps/backend/internal/task/repository/sqlite/git_snapshot_pack_postgres_test.go",
     "apps/backend/internal/task/repository/sqlite/git_snapshot_pack_test.go",
     "apps/backend/internal/task/repository/sqlite/git_snapshots.go",
-    "apps/backend/internal/task/repository/sqlite/task_status_summary.go"
+    "apps/backend/internal/task/repository/sqlite/task_status_summary.go",
+    "docs/decisions/2026-12-30-compress-quiet-task-detail.md"
   ],
   "scenarios": [
     {
@@ -163,6 +164,7 @@ go run ./cmd/sqlguard ./internal
 - `apps/backend/internal/task/repository/sqlite/git_snapshot_pack_test.go`
 - `apps/backend/internal/task/repository/sqlite/git_snapshots.go`
 - `apps/backend/internal/task/repository/sqlite/task_status_summary.go`
+- `docs/decisions/2026-12-30-compress-quiet-task-detail.md`
 
 ## Dependencies
 
@@ -199,42 +201,42 @@ The repository package passes on SQLite and PostgreSQL. One case,
   {
     "id": "diff-content",
     "attempt": 1,
-    "revision": "6faccc9b2c50",
-    "digest": "624762def801342a764cf20c293d54e3192c0b5c9303b2b3e6ed83b4a377b750",
+    "revision": "a5b074fcfdd6",
+    "digest": "7ba80c022a2f7ee0acc6c140725df17a54ce9b0c00c2a16dff420328bf4f92be",
     "observed": "Packed diffs read the same on SQLite, and PostgreSQL read a packed row.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+      "/root/.cache/kdev-control/runs/smaller-database/backend-indexes-diffs.log"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+      "/root/.cache/kdev-control/runs/smaller-database/backend-indexes-diffs.log": "631c8a8207df5dca76203ea90c59eedd769d17d6baf0c2f613c4c01bee730928"
     },
     "verdict": "pass"
   },
   {
     "id": "diff-recovery",
     "attempt": 1,
-    "revision": "6faccc9b2c50",
-    "digest": "624762def801342a764cf20c293d54e3192c0b5c9303b2b3e6ed83b4a377b750",
+    "revision": "a5b074fcfdd6",
+    "digest": "7ba80c022a2f7ee0acc6c140725df17a54ce9b0c00c2a16dff420328bf4f92be",
     "observed": "Kills on both sides of the commit left complete rows, and corrupt copies returned an error.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+      "/root/.cache/kdev-control/runs/smaller-database/backend-indexes-diffs.log"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+      "/root/.cache/kdev-control/runs/smaller-database/backend-indexes-diffs.log": "631c8a8207df5dca76203ea90c59eedd769d17d6baf0c2f613c4c01bee730928"
     },
     "verdict": "pass"
   },
   {
     "id": "worker-yield",
     "attempt": 1,
-    "revision": "6faccc9b2c50",
-    "digest": "624762def801342a764cf20c293d54e3192c0b5c9303b2b3e6ed83b4a377b750",
+    "revision": "a5b074fcfdd6",
+    "digest": "7ba80c022a2f7ee0acc6c140725df17a54ce9b0c00c2a16dff420328bf4f92be",
     "observed": "The worker yielded, paused for cleanup and maintenance, and stopped cleanly.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log"
+      "/root/.cache/kdev-control/runs/smaller-database/backend-indexes-diffs.log"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/smaller-database/backend-scenarios.log": "641e1b1197d6da01d58871ff1b4c9927b4a091a176bb958e476419cb1d25043c"
+      "/root/.cache/kdev-control/runs/smaller-database/backend-indexes-diffs.log": "631c8a8207df5dca76203ea90c59eedd769d17d6baf0c2f613c4c01bee730928"
     },
     "verdict": "pass"
   }
