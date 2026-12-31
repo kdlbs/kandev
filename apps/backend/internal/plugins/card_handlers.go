@@ -23,6 +23,7 @@ type cardRequest struct {
 	Reason      string `json:"reason"`
 	RequestID   string `json:"requestId"`
 	Revision    uint64 `json:"revision"`
+	Page        *bool  `json:"page"`
 }
 
 // SetChatCards wires the card routes. localAllowed reports whether the
@@ -46,6 +47,7 @@ func registerChatCardRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group.POST("/fail", ctrl.cardFail)
 	group.POST("/undo", ctrl.cardUndo)
 	group.POST("/remove", ctrl.cardRemove)
+	group.POST("/page", ctrl.cardPage)
 }
 
 // cardViewer writes the refusal itself and returns false.
@@ -220,6 +222,21 @@ func (c *Controller) cardRemove(ctx *gin.Context) {
 	}
 	state, err := c.svc.cards.Remove(viewer, CardRemoveRequest{
 		RequestID: request.RequestID, ID: request.ID, BaseSelection: request.Revision,
+	})
+	cardReply(ctx, state, err)
+}
+
+func (c *Controller) cardPage(ctx *gin.Context) {
+	request, viewer, _, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	if request.Page == nil {
+		ctx.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	state, err := c.svc.cards.Page(viewer, CardPageRequest{
+		RequestID: request.RequestID, ID: request.ID, BaseSelection: request.Revision, Page: *request.Page,
 	})
 	cardReply(ctx, state, err)
 }

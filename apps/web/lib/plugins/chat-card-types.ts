@@ -30,6 +30,7 @@ export type ChatCardEntry = {
   pending?: ChatCardPending;
   last?: ChatCardLast;
   removed?: boolean;
+  page?: boolean;
 };
 export type ChatCardState = {
   revision: number;
@@ -53,6 +54,7 @@ export type ChatCardSnapshot = {
   id?: string;
   phase: ChatCardPhase;
   workspaceId: string | null;
+  accountId?: string | null;
   state: ChatCardState | null;
   card: ChatCardVersion | null;
   pending?: ChatCardPending;
@@ -64,6 +66,10 @@ export type ChatCardSnapshot = {
   removing: boolean;
   answering: boolean;
   removed?: boolean;
+  page?: boolean;
+  pageRemoved?: boolean;
+  loadFailed: boolean;
+  accessRefused: boolean;
   cards?: ChatCardSnapshot[];
 };
 
@@ -81,6 +87,8 @@ export const EMPTY_CHAT_CARD_SNAPSHOT: ChatCardSnapshot = {
   removing: false,
   answering: false,
   removed: false,
+  loadFailed: false,
+  accessRefused: false,
   cards: [],
 };
 

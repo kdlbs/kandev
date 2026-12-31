@@ -5369,6 +5369,13 @@ visible cards can show Busy; collapse the active card and retry the other one.
 No additional plugin capability or MCP schema field is needed. Follow the
 plugin template's opt-in `recipes/file-viewer` example for read/disposal wiring.
 
+### Kandev Home card pages
+
+Kandev's experimental Home cards from chat are built into the host. A live card
+can be opened as a page while it stays on Home, and Kandev adds that page to the
+existing plugin sidebar group. These pages are not plugin page registrations;
+plugins do not need to call `registerNavItem` for them.
+
 ## Data-only themes
 
 Theme packages use `distribution.kind: theme` and declare palette variants,

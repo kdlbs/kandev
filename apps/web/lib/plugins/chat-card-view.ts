@@ -18,11 +18,13 @@ export type RuntimeView = {
 
 export type ChatCardViewInput = {
   workspaceId: string;
+  accountId: string | null;
   connected: boolean;
   fetchFailed: boolean;
   state: ChatCardState | null;
   runtimes: Record<string, RuntimeView>;
   removedOperations: Record<string, string | undefined>;
+  removedPages: Record<string, number>;
   undoing: boolean;
   removing: boolean;
   answering: boolean;
@@ -59,6 +61,7 @@ function entryBase(
     id: entry.id,
     phase: "empty",
     workspaceId: input.workspaceId,
+    accountId: input.accountId,
     state: input.state,
     card: entry.card ?? null,
     pending: entry.pending,
@@ -70,6 +73,10 @@ function entryBase(
     removing: input.removing,
     answering: input.answering,
     removed: entry.removed,
+    page: entry.page,
+    pageRemoved: input.removedPages[entry.id] !== undefined,
+    loadFailed: input.fetchFailed && input.state === null,
+    accessRefused: false,
   };
 }
 
@@ -131,7 +138,10 @@ export function buildChatCardSnapshot(input: ChatCardViewInput): ChatCardSnapsho
     return {
       ...EMPTY_CHAT_CARD_SNAPSHOT,
       workspaceId: input.workspaceId,
+      accountId: input.accountId,
       state,
+      loadFailed: input.fetchFailed && state === null,
+      accessRefused: false,
       undoing: input.undoing,
       removing: input.removing,
       answering: input.answering,

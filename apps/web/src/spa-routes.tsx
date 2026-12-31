@@ -9,6 +9,7 @@ import {
 } from "@/hooks/journey-metadata-resources";
 /* eslint-disable max-lines -- route dispatch and its bootstrap remain one public boundary */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { GitHubPageClient } from "@/app/github/github-page-client";
 import { GitLabPageClient } from "@/app/gitlab/gitlab-page-client";
 import { JiraPageClient } from "@/app/jira/jira-page-client";
@@ -76,6 +77,7 @@ import {
 import { resolveHomeRoute } from "@/lib/navigation/workspace-home";
 import { WorkspaceListingGate } from "./workspace-listing-gate";
 import { usePluginTaskCreationContextLoading } from "@/lib/plugins/use-plugin-task-creation-context";
+import { ChatCardPage } from "@/components/plugins/chat-card-page";
 import { resolveTopLevelRoute } from "./spa-top-level-routes";
 const IntegratedControlPage = lazy(() =>
   import("@/components/integrated-control/integrated-control-page").then((mod) => ({
@@ -129,6 +131,7 @@ export type SpaRoute =
   | { kind: "runDetail"; automationId: string; tab?: string; runId?: string }
   | { kind: "canvas"; canvasId: string }
   | { kind: "canvasSettings"; workspaceId: string }
+  | { kind: "chatCardPage"; id: string }
   | {
       kind: "coordinator";
       workspaceId: string;
@@ -151,6 +154,7 @@ type DataBackedSpaRoute = Exclude<
       | "kanban"
       | "canvas"
       | "canvasSettings"
+      | "chatCardPage"
       | "coordinator"
       | "needsYouInbox"
       | "integratedControl"
@@ -197,12 +201,20 @@ export function resolveSpaRoute(
     resolveRunsRoute(normalized, searchParams) ??
     resolveTopLevelRoute(normalized, searchParams) ??
     resolveCanvasRoute(normalized, options.canvasesEnabled === true) ??
+    resolveChatCardPageRoute(normalized) ??
     resolveNeedsYouInboxRoute(normalized, options.needsYouInboxEnabled === true) ??
     resolveCoordinatorRoute(normalized, options.coordinatorEnabled === true) ??
     resolveNestedRoute(normalized) ??
     resolvePluginRoute(normalized) ??
     resolveHomeRoute(readHomeRouteScope(searchParams))
   );
+}
+
+function resolveChatCardPageRoute(normalized: string): SpaRoute | null {
+  const match = normalized.match(/^\/pages\/([^/]+)$/);
+  if (!match) return null;
+  const id = safeDecodePathSegment(match[1]);
+  return id ? { kind: "chatCardPage", id } : null;
 }
 
 // The destination resolves only where the flag is enabled; disabled falls
@@ -419,9 +431,7 @@ function StandardSpaRoutes({
   if (route.kind === "login" || route.kind === "setup" || route.kind === "invite") {
     return <AuthRouteRedirect />;
   }
-  if (route.kind === "canvas" || route.kind === "canvasSettings") {
-    return <CanvasRoute route={route} enabled={canvasesEnabled} />;
-  }
+  if (isStaticPageRoute(route)) return renderStaticPageRoute(route, canvasesEnabled);
   if (route.kind === "needsYouInbox") {
     return <NeedsYouInboxRoute enabled={needsYouInboxEnabled} />;
   }
@@ -476,6 +486,19 @@ function StandardSpaRoutes({
   }
 
   return <DataBackedRoute route={route} routeData={routeData} />;
+}
+
+type StaticPageRoute = Extract<SpaRoute, { kind: "canvas" | "canvasSettings" | "chatCardPage" }>;
+
+function isStaticPageRoute(route: SpaRoute): route is StaticPageRoute {
+  return (
+    route.kind === "canvas" || route.kind === "canvasSettings" || route.kind === "chatCardPage"
+  );
+}
+
+function renderStaticPageRoute(route: StaticPageRoute, canvasesEnabled: boolean): ReactNode {
+  if (route.kind === "chatCardPage") return <ChatCardPage id={route.id} />;
+  return <CanvasRoute route={route} enabled={canvasesEnabled} />;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
 import { ChatCardHomeColumn } from "./chat-card-home";
@@ -8,8 +8,15 @@ const CARD_ACTIONS = "Card actions";
 const CARD_PANEL_TEST_ID = "chat-card-panel";
 const FULL_VIEW_TEST_ID = "chat-card-full-view";
 const SIDE_TEST_ID = "chat-card-side";
+const OPEN_AS_PAGE = "Open as page";
 
-const state = vi.hoisted(() => ({ snapshot: null as ChatCardSnapshot | null, mobile: false }));
+const state = vi.hoisted(() => ({
+  snapshot: null as ChatCardSnapshot | null,
+  mobile: false,
+  pathname: "/",
+}));
+const pageActions = vi.hoisted(() => ({ setPage: vi.fn() }));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 
 vi.mock("@/lib/plugins/chat-card", () => ({
   useChatCard: () => state.snapshot,
@@ -19,6 +26,11 @@ vi.mock("@/lib/plugins/chat-card", () => ({
   allowChatCard: vi.fn(),
   declineChatCard: vi.fn(),
   dismissRemovedCard: vi.fn(),
+  setChatCardPage: pageActions.setPage,
+}));
+vi.mock("@/lib/routing/client-router", () => ({
+  usePathname: () => state.pathname,
+  useRouter: () => ({ push: navigation.push }),
 }));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({ isMobile: state.mobile }),
@@ -37,6 +49,8 @@ function liveSnapshot(): ChatCardSnapshot {
     undoing: false,
     removing: false,
     answering: false,
+    loadFailed: false,
+    accessRefused: false,
   };
 }
 
@@ -58,6 +72,9 @@ function renderColumn() {
 
 afterEach(() => {
   cleanup();
+  pageActions.setPage.mockReset();
+  navigation.push.mockReset();
+  state.pathname = "/";
   vi.restoreAllMocks();
 });
 
@@ -75,6 +92,8 @@ describe("ChatCardHomeColumn", () => {
       undoing: false,
       removing: false,
       answering: false,
+      loadFailed: false,
+      accessRefused: false,
     };
     state.mobile = false;
     setContainerWidth(1088);
@@ -101,7 +120,98 @@ describe("ChatCardHomeColumn", () => {
     expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("right-0");
     expect(screen.getByTestId(SIDE_TEST_ID).className).toContain("absolute");
   });
+});
 
+describe("ChatCardHomeColumn page navigation", () => {
+  it("opens a page after the server accepts the page change", async () => {
+    state.snapshot = liveSnapshot();
+    state.mobile = false;
+    setContainerWidth(1088);
+    pageActions.setPage.mockResolvedValue(true);
+    renderColumn();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: OPEN_AS_PAGE }));
+
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/pages/chat-1"));
+    expect(pageActions.setPage).toHaveBeenCalledWith("chat-1", true);
+  });
+
+  it("stays on Home when the server rejects the page change", async () => {
+    state.snapshot = liveSnapshot();
+    state.mobile = false;
+    setContainerWidth(1088);
+    pageActions.setPage.mockResolvedValue(false);
+    renderColumn();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: OPEN_AS_PAGE }));
+
+    await waitFor(() => expect(pageActions.setPage).toHaveBeenCalledWith("chat-1", true));
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it("stays on Home if the person leaves before the page change completes", async () => {
+    let resolvePage!: (accepted: boolean) => void;
+    pageActions.setPage.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolvePage = resolve;
+      }),
+    );
+    state.snapshot = liveSnapshot();
+    state.mobile = false;
+    setContainerWidth(1088);
+    const { rerender } = renderColumn();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: OPEN_AS_PAGE }));
+    await waitFor(() => expect(pageActions.setPage).toHaveBeenCalledWith("chat-1", true));
+
+    state.pathname = "/tasks";
+    rerender(
+      <ChatCardHomeColumn
+        columnRef={{ current: null }}
+        workspaceId="ws-1"
+        keyboardOpen={false}
+        body={<div data-testid="chat-body">Chat body</div>}
+        recent={<div data-testid="recent">Recent</div>}
+      />,
+    );
+    resolvePage(true);
+    await waitFor(() => expect(navigation.push).not.toHaveBeenCalled());
+  });
+
+  it("stays on Home if the workspace changes before the page change completes", async () => {
+    let resolvePage!: (accepted: boolean) => void;
+    pageActions.setPage.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolvePage = resolve;
+      }),
+    );
+    state.snapshot = liveSnapshot();
+    state.mobile = false;
+    setContainerWidth(1088);
+    const { rerender } = renderColumn();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: OPEN_AS_PAGE }));
+    await waitFor(() => expect(pageActions.setPage).toHaveBeenCalledWith("chat-1", true));
+
+    rerender(
+      <ChatCardHomeColumn
+        columnRef={{ current: null }}
+        workspaceId="ws-2"
+        keyboardOpen={false}
+        body={<div data-testid="chat-body">Chat body</div>}
+        recent={<div data-testid="recent">Recent</div>}
+      />,
+    );
+    resolvePage(true);
+    await waitFor(() => expect(navigation.push).not.toHaveBeenCalled());
+  });
+});
+
+describe("ChatCardHomeColumn layouts", () => {
   it("uses the phone title row on narrow desktop containers", () => {
     state.snapshot = liveSnapshot();
     state.mobile = false;
@@ -291,6 +401,8 @@ describe("ChatCardHomeColumn removal", () => {
       undoing: false,
       removing: false,
       answering: false,
+      loadFailed: false,
+      accessRefused: false,
     };
     rerender(
       <ChatCardHomeColumn
@@ -330,6 +442,8 @@ describe("ChatCardHomeColumn removed row", () => {
       undoing: false,
       removing: false,
       answering: false,
+      loadFailed: false,
+      accessRefused: false,
     };
     rerender(
       <ChatCardHomeColumn

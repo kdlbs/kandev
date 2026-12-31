@@ -4,6 +4,18 @@ import { defaultSidebarLayout, usesDefaultSidebarNodes, type SidebarLayout } fro
 import { materializeSidebarPluginNodes, projectSidebarLayout } from "./layout-projection";
 
 const SLACK_ID = "plugin:p:slack";
+const PAGE_A = "plugin:kandev-card-page:card-a";
+const PAGE_B = "plugin:kandev-card-page:card-b";
+const OTHER_PLUGIN = "plugin:other:home";
+
+const cardPage = (id: string) => ({
+  target: { kind: "destination" as const, id },
+  label: id,
+  pluginItemId: id.split(":").at(-1),
+  section: "plugins" as const,
+  source: "plugin" as const,
+  available: true,
+});
 
 const catalog = [
   { target: { kind: "destination" as const, id: "github" }, label: "GitHub", available: true },
@@ -135,6 +147,53 @@ describe("sidebar layout projection", () => {
       label: "Slack",
       available: true,
     });
+  });
+});
+
+describe("chat card page sidebar placement", () => {
+  it("puts card pages after Canvases and leaves other plugin groups in place", () => {
+    const projected = projectSidebarLayout(defaultSidebarLayout(), [
+      ...catalog,
+      cardPage(OTHER_PLUGIN),
+      cardPage(PAGE_A),
+      cardPage(PAGE_B),
+    ]);
+    const ids = projected.nodes.map((node) => node.id);
+
+    expect(ids.indexOf(OTHER_PLUGIN)).toBe(ids.indexOf("new-task") + 1);
+    expect(ids.slice(ids.indexOf("canvases"), ids.indexOf("integrations") + 1)).toEqual([
+      "canvases",
+      PAGE_A,
+      PAGE_B,
+      "integrations",
+    ]);
+    expect(ids.indexOf(SLACK_ID)).toBe(ids.indexOf("integrations") + 1);
+  });
+
+  it("keeps a saved card page position", () => {
+    const layout = defaultSidebarLayout();
+    const homeIndex = layout.nodes.findIndex((node) => node.destinationId === "home");
+    layout.nodes.splice(homeIndex + 1, 0, {
+      id: PAGE_A,
+      kind: "plugin",
+      visible: true,
+      destinationId: PAGE_A,
+    });
+
+    const projected = projectSidebarLayout(layout, [cardPage(PAGE_A)]);
+    const ids = projected.nodes.map((node) => node.id);
+
+    expect(ids.indexOf(PAGE_A)).toBe(homeIndex + 1);
+  });
+
+  it("uses the normal plugin position when Canvases is absent", () => {
+    const layout = defaultSidebarLayout();
+    layout.nodes = layout.nodes.filter((node) => node.destinationId !== "canvases");
+
+    const projected = projectSidebarLayout(layout, [cardPage(PAGE_A)]);
+    const ids = projected.nodes.map((node) => node.id);
+
+    expect(ids.indexOf(PAGE_A)).toBe(ids.indexOf("new-task") + 1);
   });
 });
 

@@ -11,12 +11,14 @@ import {
 import { useTranslation } from "react-i18next";
 import { IconChevronRight } from "@tabler/icons-react";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { usePathname, useRouter } from "@/lib/routing/client-router";
 import {
   allowChatCard,
   declineChatCard,
   dismissRemovedCard,
   removeChatCard,
   retryChatCard,
+  setChatCardPage,
   undoChatCard,
   useChatCard,
   type ChatCardSnapshot,
@@ -78,16 +80,20 @@ function PhoneCardRow({ snapshot, onOpen }: { snapshot: ChatCardSnapshot; onOpen
 type CardActions = {
   onUndo: () => void;
   onRemove: () => void;
+  onSetPage: (page: boolean) => void;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
   onBackToChat: () => void;
 };
 
-function actionsFor(cardId?: string): CardActions {
+type SetPage = (id: string, page: boolean) => void;
+
+function actionsFor(cardId: string | undefined, setPage: SetPage): CardActions {
   return {
     onUndo: () => void undoChatCard(cardId),
     onRemove: () => void removeChatCard(cardId),
+    onSetPage: (page) => cardId && setPage(cardId, page),
     onRetry: () => retryChatCard(cardId),
     onAllow: () => void allowChatCard(cardId),
     onDecline: () => void declineChatCard(cardId),
@@ -111,17 +117,19 @@ function CardPanel({
   card,
   variant,
   onBack,
+  setPage,
 }: {
   card: ChatCardSnapshot;
   variant: "desktop" | "phone" | "phone-full";
   onBack?: () => void;
+  setPage: SetPage;
 }) {
   return (
     <ChatCardPanel
       snapshot={card}
       variant={variant}
       onBack={onBack}
-      {...actionsFor(cardIdentity(card))}
+      {...actionsFor(cardIdentity(card), setPage)}
     />
   );
 }
@@ -134,6 +142,7 @@ function CompactContent({
   keyboardOpen,
   body,
   recent,
+  setPage,
 }: {
   cards: ChatCardSnapshot[];
   isMobile: boolean;
@@ -142,6 +151,7 @@ function CompactContent({
   keyboardOpen: boolean;
   body: ReactNode;
   recent: ReactNode;
+  setPage: SetPage;
 }) {
   const openCard = cards.find((card) => card.phase === "live" && cardIdentity(card) === openCardId);
   return (
@@ -161,6 +171,7 @@ function CompactContent({
               key={cardKey(card, index)}
               card={card}
               variant={isMobile ? "phone" : "desktop"}
+              setPage={setPage}
             />
           );
         })}
@@ -170,7 +181,12 @@ function CompactContent({
           data-testid="chat-card-full-view"
           className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-background pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
         >
-          <CardPanel card={openCard} variant="phone-full" onBack={() => setOpenCardId(null)} />
+          <CardPanel
+            card={openCard}
+            variant="phone-full"
+            onBack={() => setOpenCardId(null)}
+            setPage={setPage}
+          />
         </div>
       ) : null}
       {!keyboardOpen && <div className={RECENT_POSITION}>{recent}</div>}
@@ -183,11 +199,13 @@ function WideContent({
   keyboardOpen,
   body,
   recent,
+  setPage,
 }: {
   cards: ChatCardSnapshot[];
   keyboardOpen: boolean;
   body: ReactNode;
   recent: ReactNode;
+  setPage: SetPage;
 }) {
   return (
     <div className="relative mx-auto w-full max-w-[63.5rem]">
@@ -197,7 +215,7 @@ function WideContent({
       </div>
       <div className="absolute top-0 right-0 flex w-80 flex-col gap-3" data-testid="chat-card-side">
         {cards.map((card, index) => (
-          <CardPanel key={cardKey(card, index)} card={card} variant="desktop" />
+          <CardPanel key={cardKey(card, index)} card={card} variant="desktop" setPage={setPage} />
         ))}
       </div>
     </div>
@@ -213,12 +231,38 @@ export function ChatCardHomeColumn({
   recent,
 }: ChatCardHomeColumnProps) {
   const snapshot = useChatCard();
+  const router = useRouter();
+  const pathname = usePathname();
   const { isMobile } = useResponsiveBreakpoint();
   const cards = (snapshot.cards ?? (snapshot.phase === "empty" ? [] : [snapshot])).filter(
     (card) => card.phase !== "empty",
   );
   const owned = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
   const active = owned && cards.length > 0;
+  const currentLocation = useRef({ pathname, workspaceId });
+  currentLocation.current = { pathname, workspaceId };
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const setPage: SetPage = (id, page) => {
+    const requestedWorkspaceId = workspaceId;
+    void setChatCardPage(id, page).then((accepted) => {
+      const location = currentLocation.current;
+      if (
+        page &&
+        accepted &&
+        mounted.current &&
+        location.pathname === "/" &&
+        location.workspaceId === requestedWorkspaceId
+      ) {
+        router.push(`/pages/${encodeURIComponent(id)}`);
+      }
+    });
+  };
   const wide = useWideContainer(columnRef, active);
   const compact = isMobile || !wide;
   const [openCardId, setOpenCardId] = useState<string | null>(null);
@@ -253,10 +297,19 @@ export function ChatCardHomeColumn({
         keyboardOpen={keyboardOpen}
         body={body}
         recent={recent}
+        setPage={setPage}
       />
     );
   } else {
-    content = <WideContent cards={cards} keyboardOpen={keyboardOpen} body={body} recent={recent} />;
+    content = (
+      <WideContent
+        cards={cards}
+        keyboardOpen={keyboardOpen}
+        body={body}
+        recent={recent}
+        setPage={setPage}
+      />
+    );
   }
   return (
     <div ref={columnRef} data-home-column="" className={active ? HOME_COLUMN_ROOT : HOME_COLUMN}>

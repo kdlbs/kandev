@@ -445,5 +445,12 @@
   "chatCardAllow": "Allow",
   "chatCardNotNow": "Not now",
   "chatCardOpenLarger": "Open larger",
-  "tasksFrameNoTasks": "No tasks"
+  "chatCardOpenAsPage": "Open as page",
+  "chatCardOpenPage": "Open page",
+  "tasksFrameNoTasks": "No tasks",
+  "chatCardPageRemoved": "Page removed. The card is still on Home.",
+  "chatCardPageTitle": "Page",
+  "chatCardPageUnavailable": "This page is not available.",
+  "chatCardRemovePage": "Remove page",
+  "chatCardBackHome": "Back to Home"
 }

@@ -83,14 +83,17 @@ type fakePluginCards struct {
 	applyReqs     []plugins.CardApplyRequest
 	rollbackReqs  []plugins.CardRollbackRequest
 	removeReqs    []plugins.CardRemoveRequest
+	pageReqs      []plugins.CardPageRequest
 	authors       []plugins.Author
 	state         plugins.CardState
 	applyValue    plugins.CardState
 	rollbackValue plugins.CardState
 	removeValue   plugins.CardState
+	pageValue     plugins.CardState
 	applyErr      error
 	rollbackErr   error
 	removeErr     error
+	pageErr       error
 	stateErr      error
 }
 
@@ -110,6 +113,12 @@ func (f *fakePluginCards) Remove(author plugins.Author, req plugins.CardRemoveRe
 	f.authors = append(f.authors, author)
 	f.removeReqs = append(f.removeReqs, req)
 	return f.removeValue, f.removeErr
+}
+
+func (f *fakePluginCards) Page(author plugins.Author, req plugins.CardPageRequest) (plugins.CardState, error) {
+	f.authors = append(f.authors, author)
+	f.pageReqs = append(f.pageReqs, req)
+	return f.pageValue, f.pageErr
 }
 
 func (f *fakePluginCards) State(viewer plugins.Author) (plugins.CardState, error) {
@@ -135,7 +144,7 @@ func TestAuthorToolsHandlersAbsentWithoutWiring(t *testing.T) {
 	_, dispatcher := newPluginAuthoringHandlersForTest(t, nil, nil)
 	for _, action := range []string{
 		ws.ActionMCPCreatePlugin, ws.ActionMCPCheckPlugin, ws.ActionMCPListPlugins,
-		ws.ActionMCPApplyPlugin, ws.ActionMCPRollbackPlugin, ws.ActionMCPRemovePlugin,
+		ws.ActionMCPApplyPlugin, ws.ActionMCPRollbackPlugin, ws.ActionMCPRemovePlugin, ws.ActionMCPSetPluginPage,
 	} {
 		require.False(t, dispatcher.HasHandler(action))
 	}
@@ -150,12 +159,14 @@ func TestAuthorToolsHandlersAbsentWithoutWiring(t *testing.T) {
 	require.False(t, withoutCards.HasHandler(ws.ActionMCPApplyPlugin))
 	require.False(t, withoutCards.HasHandler(ws.ActionMCPRollbackPlugin))
 	require.False(t, withoutCards.HasHandler(ws.ActionMCPRemovePlugin))
+	require.False(t, withoutCards.HasHandler(ws.ActionMCPSetPluginPage))
 	_, withCards := newPluginAuthoringHandlersWithCardsForTest(
 		t, authorHandlerAuthorizer(), &fakeDraftService{}, &fakePluginCards{},
 	)
 	require.True(t, withCards.HasHandler(ws.ActionMCPApplyPlugin))
 	require.True(t, withCards.HasHandler(ws.ActionMCPRollbackPlugin))
 	require.True(t, withCards.HasHandler(ws.ActionMCPRemovePlugin))
+	require.True(t, withCards.HasHandler(ws.ActionMCPSetPluginPage))
 }
 
 func TestAuthorToolsHandlersNeverApproveOrAllow(t *testing.T) {
@@ -211,6 +222,7 @@ func TestAuthorToolsHandlersApplyAndRollback(t *testing.T) {
 		},
 		rollbackValue: plugins.CardState{Revision: 5, CanUndo: false},
 		removeValue:   plugins.CardState{Revision: 6, CanUndo: true},
+		pageValue:     plugins.CardState{Revision: 7, CanUndo: true},
 	}
 	_, dispatcher := newPluginAuthoringHandlersWithCardsForTest(
 		t, authorHandlerAuthorizer(), &fakeDraftService{}, cards,
@@ -242,11 +254,20 @@ func TestAuthorToolsHandlersApplyAndRollback(t *testing.T) {
 	require.Equal(t, []plugins.CardRemoveRequest{{
 		RequestID: "r5", ID: "chat-0123456789abcdef", BaseSelection: 5,
 	}}, cards.removeReqs)
-	require.Len(t, cards.authors, 3)
+	paged, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, ws.ActionMCPSetPluginPage, map[string]any{
+		"requestId": "r6", "id": "chat-0123456789abcdef", "baseSelection": 6, "page": true,
+	}))
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, paged.Type)
+	require.Equal(t, []plugins.CardPageRequest{{
+		RequestID: "r6", ID: "chat-0123456789abcdef", BaseSelection: 6, Page: true,
+	}}, cards.pageReqs)
+	require.Len(t, cards.authors, 4)
 	require.Equal(t, "user-1", cards.authors[0].UserID)
 	require.Equal(t, "ws-1", cards.authors[0].WorkspaceID)
 	require.Equal(t, "session-1", cards.authors[1].SessionID)
 	require.Equal(t, "session-1", cards.authors[2].SessionID)
+	require.Equal(t, "session-1", cards.authors[3].SessionID)
 }
 
 func TestAuthorToolsHandlersApplyRollbackParseStrictly(t *testing.T) {
@@ -277,6 +298,9 @@ func TestAuthorToolsHandlersApplyRollbackParseStrictly(t *testing.T) {
 		{ws.ActionMCPRemovePlugin, map[string]any{"requestId": "r5", "id": "chat-0123456789abcdef", "baseSelection": "1"}},
 		{ws.ActionMCPRemovePlugin, map[string]any{"requestId": "r5", "id": "chat-0123456789abcdef", "baseSelection": -1}},
 		{ws.ActionMCPRemovePlugin, map[string]any{"requestId": "r5", "id": "chat-0123456789abcdef", "baseSelection": 1, "approve": true}},
+		{ws.ActionMCPSetPluginPage, map[string]any{"requestId": "r6", "id": "chat-0123456789abcdef", "baseSelection": 1}},
+		{ws.ActionMCPSetPluginPage, map[string]any{"requestId": "r6", "id": "chat-0123456789abcdef", "baseSelection": 1, "page": "yes"}},
+		{ws.ActionMCPSetPluginPage, map[string]any{"requestId": "r6", "id": "chat-0123456789abcdef", "baseSelection": 1, "page": true, "extra": true}},
 	}
 	for _, tc := range cases {
 		response, err := dispatcher.Dispatch(canvasExecutionContext(), makeWSMessage(t, tc.action, tc.payload))
@@ -288,6 +312,7 @@ func TestAuthorToolsHandlersApplyRollbackParseStrictly(t *testing.T) {
 	require.Empty(t, cards.applyReqs)
 	require.Empty(t, cards.rollbackReqs)
 	require.Empty(t, cards.removeReqs)
+	require.Empty(t, cards.pageReqs)
 }
 
 func TestAuthorToolsHandlersApplyConflictReportsCardRevision(t *testing.T) {
@@ -506,4 +531,16 @@ func TestAuthorToolsHandlersMapDraftErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPluginCardSummariesIncludePageAndAddress(t *testing.T) {
+	cards := []plugins.CardView{
+		{ID: "chat-a", Title: "A", Page: true},
+		{ID: "chat-b", Title: "B"},
+	}
+	summaries := pluginCardSummaries(cards, "")
+	require.True(t, summaries[0].Page)
+	require.Equal(t, "/pages/chat-a", summaries[0].Address)
+	require.False(t, summaries[1].Page)
+	require.Empty(t, summaries[1].Address)
 }

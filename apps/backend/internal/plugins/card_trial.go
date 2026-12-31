@@ -155,6 +155,7 @@ func (s *CardStore) Confirm(ctx context.Context, viewer Author, session, operati
 		record.Previous, record.CanUndo, outcome.Status = nil, false, CardStatusRestored
 	}
 	record.Current, record.Pending, record.Last = &target, nil, outcome
+	record.PageUndo = nil
 	record.Revision++
 	if err := s.save(record); err != nil {
 		return CardState{}, err

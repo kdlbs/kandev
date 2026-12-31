@@ -4,9 +4,18 @@ import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
 import { ChatCardPanel } from "./chat-card-panel";
 
 const CARD_ACTIONS = "Card actions";
+const REMOVE = "Remove";
+const OPEN_AS_PAGE = "Open as page";
+const OPEN_PAGE = "Open page";
+const REMOVE_PAGE = "Remove page";
+
+function isDisabled(element: HTMLElement): boolean {
+  return element.getAttribute("aria-disabled") === "true";
+}
 
 function snap(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
   return {
+    id: "chat-1",
     phase: "live",
     workspaceId: "ws-1",
     state: { revision: 1, canUndo: true },
@@ -18,6 +27,8 @@ function snap(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
     undoing: false,
     removing: false,
     answering: false,
+    loadFailed: false,
+    accessRefused: false,
     ...overrides,
   };
 }
@@ -30,6 +41,7 @@ function props(snapshot: ChatCardSnapshot) {
     onRetry: vi.fn(),
     onAllow: vi.fn(),
     onDecline: vi.fn(),
+    onSetPage: vi.fn(),
     onBackToChat: vi.fn(),
     onBack: vi.fn(),
   };
@@ -84,8 +96,8 @@ async function expectRemoveEnabled(snapshot: ChatCardSnapshot) {
   const p = props(snapshot);
   render(<ChatCardPanel {...p} />);
   await openMenu();
-  const remove = screen.getByRole("menuitem", { name: "Remove" });
-  expect(remove.getAttribute("aria-disabled")).not.toBe("true");
+  const remove = screen.getByRole("menuitem", { name: REMOVE });
+  expect(isDisabled(remove)).toBe(false);
   fireEvent.click(remove);
   expect(p.onRemove).toHaveBeenCalledTimes(1);
 }
@@ -96,31 +108,31 @@ afterEach(() => {
 });
 
 describe("ChatCardPanel menu across states", () => {
-  it("offers Remove on a failed live card", async () => {
+  it("lets a failed live card be removed", async () => {
     await expectRemoveEnabled(snap({ phase: "failed", component: null, canUndo: true }));
   });
 
-  it("offers Remove while an apply is waiting", async () => {
+  it("lets a card be removed while an apply is waiting", async () => {
     await expectRemoveEnabled(pendingSnapshot("applying"));
   });
 
-  it("offers Remove while approval is waiting", async () => {
+  it("lets a card be removed while approval is waiting", async () => {
     await expectRemoveEnabled(pendingSnapshot("approval"));
   });
 
   it("keeps the menu in offline state with Remove disabled and no Undo", async () => {
     render(<ChatCardPanel {...props(snap({ phase: "offline", canUndo: false }))} />);
     await openMenu();
-    const remove = screen.getByRole("menuitem", { name: "Remove" });
-    expect(remove.getAttribute("aria-disabled")).toBe("true");
+    const remove = screen.getByRole("menuitem", { name: REMOVE });
+    expect(isDisabled(remove)).toBe(true);
     expect(screen.queryByRole("menuitem", { name: "Undo" })).toBeNull();
   });
 
-  it("shows Undo and Remove in the desktop menu without touch sizing", async () => {
+  it("shows desktop actions without touch sizing", async () => {
     render(<ChatCardPanel {...props(snap())} />);
     await openMenu();
     expect(screen.getByRole("menuitem", { name: "Undo" }).className).toContain("min-h-8");
-    expect(screen.getByRole("menuitem", { name: "Remove" }).className).toContain("min-h-8");
+    expect(screen.getByRole("menuitem", { name: REMOVE }).className).toContain("min-h-8");
   });
 
   it("shows the removed row in a normal card with Undo", () => {
@@ -133,7 +145,73 @@ describe("ChatCardPanel menu across states", () => {
     expect(p.onUndo).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "Back to chat" })).toBeNull();
   });
+});
 
+describe("ChatCardPanel page menu", () => {
+  it("offers Open as page on a live card without a page", async () => {
+    const p = props(snap({ page: false }));
+    render(<ChatCardPanel {...p} />);
+    await openMenu();
+    const openAsPage = screen.getByRole("menuitem", { name: OPEN_AS_PAGE });
+    fireEvent.click(openAsPage);
+    expect(p.onSetPage).toHaveBeenCalledWith(true);
+  });
+
+  it("does not offer Open as page before a card has gone live", async () => {
+    render(
+      <ChatCardPanel
+        {...props(
+          snap({
+            phase: "approval",
+            card: null,
+            pending: {
+              operation: "pending-a",
+              kind: "apply",
+              target: {
+                id: "chat-1",
+                draft: 1,
+                title: "My agent",
+                digest: "digest-1",
+              },
+              claimed: false,
+              needsApproval: true,
+            },
+          }),
+        )}
+      />,
+    );
+    await openMenu();
+    expect(screen.queryByRole("menuitem", { name: OPEN_AS_PAGE })).toBeNull();
+  });
+
+  it("offers Open page and Remove page on a card that has a page", async () => {
+    const p = props(snap({ page: true }));
+    render(<ChatCardPanel {...p} variant="phone-full" />);
+    await openMenu();
+    const openPage = screen.getByRole("menuitem", { name: OPEN_PAGE });
+    expect(openPage.getAttribute("href")).toBe("/pages/chat-1");
+    expect(openPage.className).toContain("min-h-11");
+    fireEvent.click(screen.getByRole("menuitem", { name: REMOVE_PAGE }));
+    expect(p.onSetPage).toHaveBeenCalledWith(false);
+  });
+
+  it("disables page menu actions while offline", async () => {
+    render(<ChatCardPanel {...props(snap({ phase: "offline", page: false }))} />);
+    await openMenu();
+    expect(isDisabled(screen.getByRole("menuitem", { name: OPEN_AS_PAGE }))).toBe(true);
+  });
+
+  it.each([{ undoing: true }, { removing: true }])(
+    "disables Open as page while the card is busy (%o)",
+    async (busy) => {
+      render(<ChatCardPanel {...props(snap({ ...busy, page: false }))} />);
+      await openMenu();
+      expect(isDisabled(screen.getByRole("menuitem", { name: OPEN_AS_PAGE }))).toBe(true);
+    },
+  );
+});
+
+describe("ChatCardPanel touch menu", () => {
   it("uses a touch-sized Undo button on the phone removed row", () => {
     const p = props(removedSnapshot());
     render(<ChatCardPanel {...p} variant="phone" />);

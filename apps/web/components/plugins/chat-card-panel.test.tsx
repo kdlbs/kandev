@@ -22,6 +22,8 @@ function snap(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnapshot {
     undoing: false,
     removing: false,
     answering: false,
+    loadFailed: false,
+    accessRefused: false,
     ...overrides,
   };
 }
@@ -31,6 +33,7 @@ function props(snapshot: ChatCardSnapshot) {
     snapshot,
     onUndo: vi.fn(),
     onRemove: vi.fn(),
+    onSetPage: vi.fn(),
     onRetry: vi.fn(),
     onAllow: vi.fn(),
     onDecline: vi.fn(),

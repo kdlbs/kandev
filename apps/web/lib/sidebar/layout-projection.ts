@@ -80,8 +80,13 @@ function projectShortcut(
 function pluginInsertionIndex(
   nodes: SidebarLayoutNode[],
   section: ShortcutCatalogEntry["section"],
+  destinationId: string,
 ): number {
   if (section === "plugins") {
+    if (destinationId.startsWith("plugin:kandev-card-page:")) {
+      const canvasesIndex = nodes.findIndex((node) => node.destinationId === "canvases");
+      if (canvasesIndex >= 0) return canvasesIndex + 1;
+    }
     const newTaskIndex = nodes.findIndex((node) => node.destinationId === "new_task");
     return newTaskIndex >= 0 ? newTaskIndex + 1 : 0;
   }
@@ -127,7 +132,7 @@ export function materializeSidebarPluginNodes(
 
   for (const entry of [...pluginEntries].reverse()) {
     if (nodes.some((node) => node.id === entry.target.id)) continue;
-    const index = pluginInsertionIndex(nodes, entry.section);
+    const index = pluginInsertionIndex(nodes, entry.section, entry.target.id);
     nodes.splice(index, 0, {
       id: entry.target.id,
       kind: "plugin",

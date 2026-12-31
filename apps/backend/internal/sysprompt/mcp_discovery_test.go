@@ -56,7 +56,7 @@ func TestFormatKandevContext_HomeCardGuidanceFollowsCapability(t *testing.T) {
 	withHomeCard := FormatKandevContextWithOptions("task", "session", KandevContextOptions{
 		IncludeHomeCardGuidance: true,
 	})
-	assert.Contains(t, withHomeCard, "HOME CARD: Use the Home card tools when the user asks to add, change, remove, or undo something on their Home; start with list_home_cards_kandev.")
+	assert.Contains(t, withHomeCard, "HOME CARD: Use the Home card tools when the user asks to add, change, remove, undo, or give a card its own page on their Home; start with list_home_cards_kandev.")
 	assert.NotContains(t, withHomeCard, "create_canvas_kandev")
 
 	both := FormatKandevContextWithOptions("task", "session", KandevContextOptions{

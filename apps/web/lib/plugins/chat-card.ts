@@ -13,7 +13,8 @@ import { fetchCardEntry, fetchCardState, postCardValue } from "./chat-card-api";
 import { TrialConfirmError, confirmTrialChange } from "./chat-card-confirm";
 import { requestUndo } from "./chat-card-undo";
 import { requestRemove, type RemoveResult } from "./chat-card-remove";
-import { requestCardApproval } from "./chat-card-approval";
+import { changeChatCardPage, type PageMutationHost } from "./chat-card-page-controller";
+import { answerChatCard, type ApprovalMutationHost } from "./chat-card-approval-controller";
 import { focusHomeComposer } from "./chat-card-focus";
 import {
   EMPTY_CHAT_CARD_SNAPSHOT,
@@ -34,7 +35,8 @@ import {
 } from "./chat-card-modules";
 import type { BridgeClient, Claim, Session, TrialRun, TrialStep } from "./chat-card-session";
 import { buildChatCardSnapshot } from "./chat-card-view";
-import { syncRemovedOperations } from "./chat-card-removed";
+import { syncRemovedState } from "./chat-card-removed";
+import { clearFetchRetry, scheduleFetchRetry } from "./chat-card-fetch-retry";
 
 export type {
   ChatCardEntry,
@@ -125,11 +127,17 @@ function loseAccess(session: Session): void {
   if (!isLive(session)) return;
   abortSessionWork(session);
   clearPendingPoll(session);
+  clearFetchRetry(session);
   retireLoadedRuntimes(session);
   session.unsubscribeHint?.();
   session.unsubscribeHint = null;
   current = null;
-  publish({ ...EMPTY_CHAT_CARD_SNAPSHOT, workspaceId: session.workspaceId });
+  publish({
+    ...EMPTY_CHAT_CARD_SNAPSHOT,
+    workspaceId: session.workspaceId,
+    accountId: session.accountId,
+    accessRefused: true,
+  });
 }
 
 export function stopChatCard(): void {
@@ -138,6 +146,7 @@ export function stopChatCard(): void {
     current = null;
     abortSessionWork(session);
     clearPendingPoll(session);
+    clearFetchRetry(session);
     retireLoadedRuntimes(session);
     session.unsubscribeHint?.();
     session.unsubscribeHint = null;
@@ -147,6 +156,7 @@ export function stopChatCard(): void {
 
 export function startChatCard(options: {
   workspaceId: string;
+  accountId?: string;
   store: StoreApi<AppState>;
   client: BridgeClient;
 }): () => void {
@@ -155,6 +165,7 @@ export function startChatCard(options: {
   const session: Session = {
     token,
     workspaceId: options.workspaceId,
+    accountId: options.accountId ?? null,
     hostFactory: (id) => buildHostApi(id, options.store),
     connected: false,
     fetchFailed: false,
@@ -166,10 +177,13 @@ export function startChatCard(options: {
     trial: null,
     refusedOperations: {},
     removedOperations: {},
+    removedPages: {},
     undoing: false,
     removing: false,
     answering: false,
     pollTimer: null,
+    fetchRetryTimer: null,
+    fetchRetryAttempt: 0,
     unsubscribeHint: null,
   };
   current = session;
@@ -178,7 +192,11 @@ export function startChatCard(options: {
       session.refusedOperations = {};
       void refreshChatCard();
     }) ?? null;
-  publish({ ...EMPTY_CHAT_CARD_SNAPSHOT, workspaceId: session.workspaceId });
+  publish({
+    ...EMPTY_CHAT_CARD_SNAPSHOT,
+    workspaceId: session.workspaceId,
+    accountId: session.accountId,
+  });
   return () => {
     if (current === session) stopChatCard();
   };
@@ -188,6 +206,7 @@ export function setChatCardConnected(connected: boolean): void {
   const session = current;
   if (!session || session.connected === connected) return;
   session.connected = connected;
+  if (!connected) clearFetchRetry(session);
   publishSession(session);
   if (connected) void refreshChatCard();
 }
@@ -197,11 +216,13 @@ function publishSession(session: Session): void {
   publish(
     buildChatCardSnapshot({
       workspaceId: session.workspaceId,
+      accountId: session.accountId,
       connected: session.connected,
       fetchFailed: session.fetchFailed,
       state: session.state,
       runtimes: session.runtimes,
       removedOperations: session.removedOperations,
+      removedPages: session.removedPages,
       undoing: session.undoing,
       removing: session.removing,
       answering: session.answering,
@@ -231,15 +252,18 @@ function syncPending(session: Session, next: ChatCardState): void {
   }
 }
 
-const moduleHost: ModuleRuntimeHost = {
+const moduleHost: ModuleRuntimeHost & PageMutationHost & ApprovalMutationHost = {
   isCurrentToken,
   publishSession,
   loseAccess,
+  applyMutationReply,
+  maybeStartTrial,
+  refresh: () => void refreshChatCard(),
 };
 
 function applyServerState(session: Session, next: ChatCardState): void {
   const previous = session.state;
-  syncRemovedOperations(session, previous, next);
+  syncRemovedState(session, previous, next);
   session.state = next;
   syncPending(session, next);
   syncCardModules(session, next, moduleHost);
@@ -277,9 +301,15 @@ async function refreshChatCard(): Promise<void> {
         if (isAbort(error)) return;
         session.fetchFailed = true;
         publishSession(session);
+        scheduleFetchRetry(
+          session,
+          () => isLive(session),
+          () => void refreshChatCard(),
+        );
         return;
       }
       if (!isCurrentToken(session, token) || request !== session.stateRequest) continue;
+      clearFetchRetry(session);
       session.fetchFailed = false;
       applyServerState(session, next);
       publishSession(session);
@@ -574,43 +604,14 @@ export async function removeChatCard(id?: string): Promise<void> {
   finishRemove(session, result);
 }
 
-function approvalTarget(session: Session | null, id?: string): ChatCardEntry | null {
-  if (!session) return null;
-  const entries = normalizeCardEntries(session.state);
-  const pendingMatches = entries.filter((entry) => entry.pending?.needsApproval);
-  if (id) return pendingMatches.find((entry) => entry.id === id) ?? null;
-  if (entries.length > 1) return null;
-  return pendingMatches[0] ?? null;
+export async function setChatCardPage(id: string, page: boolean): Promise<boolean> {
+  return changeChatCardPage(current, id, page, moduleHost);
 }
 
-async function answerChatCard(decision: "allow" | "decline", id?: string): Promise<void> {
-  const session = current;
-  const target = approvalTarget(session, id);
-  const pending = target?.pending;
-  if (!session || !session.connected || !pending?.needsApproval || session.answering) return;
-  session.answering = true;
-  publishSession(session);
-  const token = session.token;
-  const result = await requestCardApproval(decision, session.workspaceId, pending.operation);
-  if (!isCurrentToken(session, token)) return;
-  session.answering = false;
-  if (result.forbidden) {
-    loseAccess(session);
-    return;
-  }
-  const next = result.state;
-  if (!next) {
-    publishSession(session);
-    void refreshChatCard();
-    return;
-  }
-  applyMutationReply(session, next);
-  publishSession(session);
-  maybeStartTrial(session, next);
-}
-
-export const allowChatCard = (id?: string): Promise<void> => answerChatCard("allow", id);
-export const declineChatCard = (id?: string): Promise<void> => answerChatCard("decline", id);
+export const allowChatCard = (id?: string): Promise<void> =>
+  answerChatCard(current, "allow", id, moduleHost);
+export const declineChatCard = (id?: string): Promise<void> =>
+  answerChatCard(current, "decline", id, moduleHost);
 
 export function dismissRemovedCard(id?: string): void {
   const session = current;

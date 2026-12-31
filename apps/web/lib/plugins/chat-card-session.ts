@@ -31,6 +31,7 @@ export type CardRuntime = {
 export type Session = {
   token: number;
   workspaceId: string;
+  accountId: string | null;
   hostFactory: PluginHostFactory;
   connected: boolean;
   fetchFailed: boolean;
@@ -42,10 +43,13 @@ export type Session = {
   trial: TrialRun | null;
   refusedOperations: Record<string, true>;
   removedOperations: Record<string, string | undefined>;
+  removedPages: Record<string, number>;
   undoing: boolean;
   removing: boolean;
   answering: boolean;
   pollTimer: ReturnType<typeof setTimeout> | null;
+  fetchRetryTimer: ReturnType<typeof setTimeout> | null;
+  fetchRetryAttempt: number;
   unsubscribeHint: (() => void) | null;
 };
 export type BridgeClient = { on(event: string, handler: () => void): () => void } | null;

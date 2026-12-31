@@ -64,6 +64,14 @@ type CardRemoveRequest struct {
 	BaseSelection uint64
 }
 
+// CardPageRequest asks to give one card its own page, or remove its page.
+type CardPageRequest struct {
+	RequestID     string
+	ID            string
+	BaseSelection uint64
+	Page          bool
+}
+
 // CardView is one card entry in the viewer's state.
 type CardView struct {
 	ID       string            `json:"id"`
@@ -74,6 +82,7 @@ type CardView struct {
 	Pending  *CardPendingState `json:"pending,omitempty"`
 	Last     *CardOutcome      `json:"last,omitempty"`
 	Removed  bool              `json:"removed,omitempty"`
+	Page     bool              `json:"page,omitempty"`
 	Session  string            `json:"session,omitempty"`
 	Changed  uint64            `json:"changed,omitempty"`
 }
@@ -193,7 +202,7 @@ func (r *cardRecord) entryView(entry cardEntry) CardView {
 	view := CardView{
 		ID: entryID(entry), Title: entryTitle(entry), Revision: entry.Revision, Card: entry.Current,
 		CanUndo: entry.CanUndo, Last: entry.Last, Removed: entryRemoved(entry),
-		Session: entry.Session, Changed: entry.Changed,
+		Page: entry.Page, Session: entry.Session, Changed: entry.Changed,
 	}
 	if p := entry.Pending; p != nil {
 		pending := &CardPendingState{
@@ -631,10 +640,26 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 	if !entry.CanUndo {
 		return CardState{}, cardBusyEntry(entry, "there is nothing to undo")
 	}
+	record.selectEntry(idx)
+	if record.PageUndo != nil {
+		record.Page, record.CanUndo = record.PageUndo.Page, record.PageUndo.CanUndo
+		record.PageUndo = nil
+		record.Revision++
+		if author.SessionID != "" {
+			record.sequence++
+			record.changed = record.sequence
+			record.session = author.SessionID
+		}
+		record.remember(req.RequestID, hash)
+		if err := s.save(record); err != nil {
+			return CardState{}, err
+		}
+		s.notify()
+		return record.state(), nil
+	}
 	if entry.Current == nil && entry.Previous != nil && countLiveOrWaiting(record.entries) >= cardMaxLive {
 		return CardState{}, cardLimitError()
 	}
-	record.selectEntry(idx)
 	if record.Previous == nil {
 		record.Current, record.CanUndo = nil, false
 		record.Revision++
@@ -763,6 +788,7 @@ func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, err
 		return CardState{}, ErrDraftNotFound
 	}
 	wasLive := target.live
+	record.PageUndo = nil
 	if target.live {
 		record.Previous, record.CanUndo = record.Current, true
 	} else {
@@ -786,6 +812,67 @@ func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, err
 		dropEmptyIfMultiple(record)
 	}
 	enforceRemovedLimit(record)
+	record.remember(req.RequestID, hash)
+	if err := s.save(record); err != nil {
+		return CardState{}, err
+	}
+	s.notify()
+	return record.state(), nil
+}
+
+// Page gives one card its own page or removes its page at once. Undo reverses
+// the last page change before an earlier Undo.
+func (s *CardStore) Page(author Author, req CardPageRequest) (CardState, error) {
+	if err := validateDraftAuthor(author); err != nil {
+		return CardState{}, err
+	}
+	if strings.TrimSpace(req.RequestID) == "" {
+		return CardState{}, draftValidation("requestId is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, err := s.load(author)
+	if err != nil {
+		return CardState{}, err
+	}
+	hash := draftPayloadHash("page", req.ID, strconv.FormatUint(req.BaseSelection, 10), strconv.FormatBool(req.Page))
+	if done, err := record.replayed(req.RequestID, hash); done || err != nil {
+		return record.state(), err
+	}
+	idx := record.findEntryByID(req.ID)
+	if idx < 0 {
+		return CardState{}, ErrDraftNotFound
+	}
+	entry := record.entries[idx]
+	if entry.Revision != req.BaseSelection {
+		return CardState{}, cardBusyEntry(entry, "the card has changed; list and retry")
+	}
+	if entryRemoved(entry) {
+		return CardState{}, cardBusyEntry(entry, "this card is removed; undo it first")
+	}
+	if req.Page && entryEmpty(entry) {
+		return CardState{}, cardBusyEntry(entry, "a page can only be set on a live card")
+	}
+	if entry.Page == req.Page {
+		return record.state(), nil
+	}
+	record.selectEntry(idx)
+	record.Page = req.Page
+	if record.Current != nil {
+		record.PageUndo = &cardPageUndo{Page: entry.Page, CanUndo: entry.CanUndo}
+		record.CanUndo = true
+	} else {
+		record.PageUndo = nil
+	}
+	record.Revision++
+	if record.Pending != nil {
+		record.Pending.Base = record.Revision
+	}
+	if author.SessionID != "" {
+		record.sequence++
+		record.changed = record.sequence
+		record.session = author.SessionID
+	}
 	record.remember(req.RequestID, hash)
 	if err := s.save(record); err != nil {
 		return CardState{}, err
