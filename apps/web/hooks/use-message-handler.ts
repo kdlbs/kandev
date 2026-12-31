@@ -27,6 +27,7 @@ import {
 } from "@/lib/prompts/expand-prompt-references";
 import {
   deriveSessionInputMode,
+  hasReplaceableTurn,
   type SessionInputMode,
 } from "./domains/session/session-input-mode";
 import { t } from "@/lib/i18n";
@@ -250,6 +251,7 @@ async function deliverComposedMessage({
   previewFeedbackRefs,
   contextFilesMeta,
   inputMode,
+  sendNow,
   queue,
   storeApi,
   clientAdmissionId,
@@ -265,6 +267,7 @@ async function deliverComposedMessage({
   previewFeedbackRefs: TaskPreviewFeedbackRef[];
   contextFilesMeta: ReturnType<typeof buildContextFilesMetadata>;
   inputMode: SessionInputMode;
+  sendNow?: boolean;
   queue: ReturnType<typeof useQueue>["queue"];
   storeApi: ReturnType<typeof useAppStoreApi>;
   clientAdmissionId: string;
@@ -290,6 +293,7 @@ async function deliverComposedMessage({
         ...(previewFeedbackRefs.length > 0 ? { previewFeedbackRefs } : {}),
         ...(contextFilesMeta ? { contextFilesMeta } : {}),
         ...(observedTurnErrorStamp ? { observedTurnErrorStamp } : {}),
+        sendNow,
       });
       if (!accepted) {
         return false;
@@ -520,6 +524,8 @@ async function sendComposedMessage(payload: ChatSubmitPayload, context: Composed
     if (pendingAdmissionRef.current === admission) pendingAdmissionRef.current = null;
     return "sent" as const;
   }
+  const hasPendingClarification =
+    context.getHasPendingClarification?.() ?? context.hasPendingClarification;
   const delivered = await deliverComposedMessage({
     payload,
     taskId,
@@ -527,12 +533,17 @@ async function sendComposedMessage(payload: ChatSubmitPayload, context: Composed
     finalMessage,
     modelToSend,
     planModeEnabled: context.planModeEnabled,
-    hasPendingClarification:
-      context.getHasPendingClarification?.() ?? context.hasPendingClarification,
+    hasPendingClarification,
     planCommentRefs,
     previewFeedbackRefs,
     contextFilesMeta,
-    inputMode,
+    // Read live: a turn that ended meanwhile leaves nothing to replace. The queue
+    // holds the message until the running turn has stopped.
+    ...(payload.sendNow &&
+    !hasPendingClarification &&
+    hasReplaceableTurn(storeApi.getState().taskSessions.items[resolvedSessionId])
+      ? { inputMode: "queue" as const, sendNow: true }
+      : { inputMode }),
     queue: context.queue,
     storeApi,
     clientAdmissionId: admission.id,

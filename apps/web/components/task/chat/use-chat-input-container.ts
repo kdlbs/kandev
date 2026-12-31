@@ -50,6 +50,8 @@ type UseChatInputContainerParams = {
   // turn (mid-turn steering) instead of queued. Drives the composer's
   // delivery-now affordance.
   supportsSteering: boolean;
+  /** True while a turn is running that Send now can replace. */
+  canSendNow: boolean;
   hasAgentCommands: boolean;
   placeholder: string | undefined;
   contextItems: ContextItem[];
@@ -278,6 +280,29 @@ function useAutoExpandChange(handleChange: (value: string) => void, autoExpand: 
   );
 }
 
+/** The composer's two sends. Without a turn to replace both are the ordinary one. */
+function useSubmitActions({
+  submitDisabled,
+  canSendNow,
+  handleSubmit,
+  resetHeight,
+}: {
+  submitDisabled: boolean;
+  canSendNow: boolean;
+  handleSubmit: ReturnType<typeof useChatInputState>["handleSubmit"];
+  resetHeight: () => void;
+}) {
+  const handleSubmitWithReset = useCallback(() => {
+    if (submitDisabled) return;
+    handleSubmit(resetHeight);
+  }, [submitDisabled, handleSubmit, resetHeight]);
+  const handleSendNowWithReset = useCallback(() => {
+    if (submitDisabled) return;
+    handleSubmit(resetHeight, canSendNow);
+  }, [submitDisabled, handleSubmit, resetHeight, canSendNow]);
+  return { handleSubmitWithReset, handleSendNowWithReset };
+}
+
 /** Coordinates retained drafts, editor sizing, and session-specific submission guards. */
 export function useChatInputContainer(params: UseChatInputContainerParams) {
   const { t } = useTranslation("chat");
@@ -357,10 +382,12 @@ export function useChatInputContainer(params: UseChatInputContainerParams) {
     canQueueWhileStarting: params.canQueueWhileStarting,
   });
 
-  const handleSubmitWithReset = useCallback(() => {
-    if (derived.submitDisabled) return;
-    handleSubmit(resetHeight);
-  }, [derived.submitDisabled, handleSubmit, resetHeight]);
+  const submitActions = useSubmitActions({
+    submitDisabled: derived.submitDisabled,
+    canSendNow: params.canSendNow,
+    handleSubmit,
+    resetHeight,
+  });
 
   return {
     isInputFocused,
@@ -377,7 +404,7 @@ export function useChatInputContainer(params: UseChatInputContainerParams) {
     addFiles: addFilesWithHold,
     fileInputRef,
     handleChange: handleChangeWithAutoExpand,
-    handleSubmitWithReset,
+    ...submitActions,
     allItems,
     hasPendingAttachmentUploads,
     ...derived,

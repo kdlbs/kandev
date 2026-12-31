@@ -53,3 +53,22 @@ export function resolvesSteeringAffordance(
 ): boolean {
   return supportsSteering && queuedCount === 0;
 }
+
+/**
+ * Whether a foreground turn is running that Send now can replace. Unlike the input
+ * mode it is also true while steering is available, when a plain send goes into
+ * the running turn instead of the queue. A turn that is already being cancelled
+ * is not replaceable: the next queued message follows it anyway.
+ */
+export function hasReplaceableTurn(
+  session:
+    | Pick<TaskSession, "state" | "foreground_activity" | "cancellation_pending">
+    | null
+    | undefined,
+): boolean {
+  return (
+    session?.state === "RUNNING" &&
+    session.foreground_activity !== "background" &&
+    session.cancellation_pending !== true
+  );
+}

@@ -122,6 +122,39 @@ test.describe.serial("Claude mid-turn steering experiment", () => {
       await expect(testPage.getByTestId("queue-chip")).not.toBeVisible();
     });
 
+    // @covers AC-UI-COMPOSER-SEND-NOW-001.7
+    test("offers the running turn next to Send now, which replaces it", async ({
+      testPage,
+      apiClient,
+      seedData,
+    }) => {
+      test.setTimeout(120_000);
+      const { session } = await seedSteeringSession(
+        testPage,
+        apiClient,
+        seedData,
+        "Mid-turn steering Send now",
+      );
+      await waitForActiveSessionSupportsSteering(testPage, true);
+      const chat = session.activeChat();
+      await typeWhileBusy(
+        testPage,
+        chat.locator(".tiptap.ProseMirror:visible"),
+        "stop and start again",
+      );
+
+      await chat.getByTestId("submit-message-button").hover();
+      const menu = testPage.getByTestId("send-options-menu");
+      await expect(menu).toContainText("Add to running turn");
+      await expect(menu).not.toContainText("Add to queue");
+      await testPage.getByTestId("send-option-now").click();
+
+      await expect(
+        chat.getByTestId("user-message-bubble").filter({ hasText: "stop and start again" }),
+      ).toBeVisible({ timeout: 30_000 });
+      await session.waitForChatIdle({ timeout: 30_000 });
+    });
+
     test("keeps a steer behind a message that was already queued", async ({
       testPage,
       apiClient,

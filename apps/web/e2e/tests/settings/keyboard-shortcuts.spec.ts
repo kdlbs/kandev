@@ -45,6 +45,8 @@ test.describe("Keyboard Shortcuts Settings", () => {
     await expect(testPage.getByTestId("shortcut-recorder-REVERSE_SEARCH")).toBeVisible();
     await expect(testPage.getByTestId("shortcut-recorder-WORKSPACE_PICKER")).toBeVisible();
     await expect(testPage.getByText("Open Workspace Picker")).toBeVisible();
+    // @covers AC-UI-COMPOSER-SEND-NOW-001.4
+    await expect(testPage.getByTestId("shortcut-recorder-SEND_NOW")).toContainText("Shift+Enter");
   });
 
   // @covers AC-UI-QUICK-TERMINAL-004.1

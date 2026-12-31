@@ -660,6 +660,83 @@ describe("useMessageHandler input routing", () => {
   });
 });
 
+// @covers AC-UI-COMPOSER-SEND-NOW-001.3, AC-UI-COMPOSER-SEND-NOW-001.6
+describe("useMessageHandler Send now", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getWebSocketClientMock.mockReturnValue({ request: vi.fn().mockResolvedValue(undefined) });
+  });
+
+  async function sendNow(session: Record<string, unknown>, hasPendingClarification = false) {
+    storeState.current.taskSessions.items = { [SESSION_ID]: session };
+    const { result } = renderHook(() =>
+      useMessageHandler({
+        resolvedSessionId: SESSION_ID,
+        taskId: TASK_ID,
+        sessionModel: null,
+        activeModel: null,
+        planModeEnabled: true,
+        hasPendingClarification,
+      }),
+    );
+    await act(async () => {
+      await result.current.handleSendMessage({
+        message: "change course",
+        sendNow: true,
+        attachments: [{ type: "image", attachment_id: "image-1", mime_type: "image/png" }],
+      });
+    });
+  }
+
+  it.each([
+    { name: "a generating turn", session: { state: "RUNNING" } },
+    {
+      name: "a turn that would take a plain send",
+      session: { state: "RUNNING", supports_steering: true },
+    },
+  ])("admits the whole message for immediate delivery over $name", async ({ session }) => {
+    await sendNow(session);
+
+    expect(queueMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: "change course",
+        planMode: true,
+        attachments: [expect.objectContaining({ attachment_id: "image-1" })],
+        sendNow: true,
+      }),
+    );
+    expect(getWebSocketClientMock().request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "idle", session: { state: "IDLE" } },
+    {
+      name: "background work",
+      session: { state: "RUNNING", foreground_activity: "background" },
+    },
+  ])("is an ordinary send with $name", async ({ session }) => {
+    await sendNow(session);
+
+    expect(queueMock).not.toHaveBeenCalled();
+    expect(getWebSocketClientMock().request).toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "a starting session", session: { state: "STARTING" }, pending: false },
+    {
+      name: "a turn that is being cancelled",
+      session: { state: "RUNNING", cancellation_pending: true },
+      pending: false,
+    },
+    { name: "a pending question", session: { state: "RUNNING" }, pending: true },
+  ])("only queues behind $name", async ({ session, pending }) => {
+    await sendNow(session, pending);
+
+    expect(queueMock).toHaveBeenCalledOnce();
+    expect(queueMock.mock.calls[0][0].sendNow).toBeUndefined();
+  });
+});
+
 describe("queued context file metadata", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -57,7 +57,9 @@ vi.mock("@/components/task/share/share-button", () => ({
 }));
 
 vi.mock("@/components/task/chat/chat-input-container", () => ({
-  ChatInputContainer: () => <textarea aria-label="Draft" />,
+  ChatInputContainer: ({ canSendNow }: { canSendNow?: boolean }) => (
+    <textarea aria-label="Draft" data-send-now={String(canSendNow)} />
+  ),
 }));
 
 vi.mock("@/lib/api/domains/kanban-api", async (importOriginal) => ({
@@ -237,10 +239,11 @@ function composerPanelState(overrides = {}) {
   } as never;
 }
 
-function composerElement(panelStateOverride = {}) {
+function composerElement(panelStateOverride = {}, hostOwnsDelivery = false) {
   mockProceedStepName = "Review";
   return (
     <ChatInputArea
+      hostOwnsDelivery={hostOwnsDelivery}
       chatInputRef={{ current: null }}
       clarificationKey={0}
       onClarificationResolved={vi.fn()}
@@ -301,6 +304,21 @@ it.each([
 
   expect(screen.getByTestId("queue").getAttribute("data-blocked")).toBe(String(blocked));
 });
+
+// @covers AC-UI-COMPOSER-SEND-NOW-001.6
+it.each([
+  { name: "a running turn", expected: true },
+  { name: "an idle session", session: { state: "WAITING_FOR_INPUT" }, expected: false },
+  { name: "a pending question", pending: true, expected: false },
+  { name: "a host with its own delivery", hostOwnsDelivery: true, expected: false },
+])(
+  "offers Send now for $name: $expected",
+  ({ session = { state: "RUNNING" }, pending = false, hostOwnsDelivery = false, expected }) => {
+    render(composerElement({ session, hasPendingClarification: pending }, hostOwnsDelivery));
+
+    expect(screen.getByRole("textbox", { name: "Draft" }).dataset.sendNow).toBe(String(expected));
+  },
+);
 
 describe("ChatInputArea proceed visibility", () => {
   it("keeps proceed hidden until durable clarification hydration clears", () => {

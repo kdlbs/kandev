@@ -13,6 +13,7 @@ export type ConfigurableShortcutId =
   | "NEW_TASK"
   | "FOCUS_INPUT"
   | "FOCUS_PASSTHROUGH_INPUT"
+  | "SEND_NOW"
   | "TOGGLE_PLAN_MODE"
   | "TASK_SWITCHER"
   | "TASK_SWITCHER_REVERSE"
@@ -65,6 +66,7 @@ export const CONFIGURABLE_SHORTCUTS: Record<
     labelKey: "settings:shortcutFocusCliChatInput",
     default: SHORTCUTS.FOCUS_PASSTHROUGH_INPUT,
   },
+  SEND_NOW: { labelKey: "settings:shortcutSendNow", default: SHORTCUTS.SEND_NOW },
   TOGGLE_PLAN_MODE: {
     labelKey: "settings:shortcutTogglePlanMode",
     default: SHORTCUTS.TOGGLE_PLAN_MODE,

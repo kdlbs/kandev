@@ -1,6 +1,10 @@
 import { useCallback } from "react";
+import { useAppStoreApi } from "@/components/state-provider";
+import { t } from "@/lib/i18n";
+import { sendNowErrorKey } from "@/lib/queue-mutation-error";
 import { notifyTurnErrorAcknowledgementFailure } from "@/lib/task-turn-error-feedback";
-import { queueMessage } from "@/lib/api/domains/queue-api";
+import { toast } from "@/lib/toast/sonner";
+import { queueMessage, sendQueuedNow } from "@/lib/api/domains/queue-api";
 import type { QueueMessageParams, QueueSessionIdentity } from "@/lib/api/domains/queue-api";
 import type { QueueOperationToken, SessionSlice } from "@/lib/state/slices/session/types";
 import type { QueueRefetch } from "./use-queue-refetch";
@@ -9,17 +13,21 @@ import type { QueueMessageInput } from "./use-queue-types";
 type BeginQueueOperation = SessionSlice["beginQueueOperation"];
 type FinishQueueOperation = SessionSlice["finishQueueOperation"];
 
+type QueueAdmissionResult = { acknowledgementFailed: boolean; entryId?: string };
+
 async function queueWithTerminalRefetch(
   params: QueueMessageParams,
   refetch: QueueRefetch,
   token: QueueOperationToken,
   tolerateCommittedRefetchFailure: boolean,
-): Promise<{ acknowledgementFailed: boolean }> {
+): Promise<QueueAdmissionResult> {
   let mutationError: unknown;
-  let acknowledgementFailed = false;
+  const result: QueueAdmissionResult = { acknowledgementFailed: false };
   try {
     const accepted = await queueMessage(params);
-    acknowledgementFailed = accepted.turn_error_acknowledgement_failed === true;
+    result.acknowledgementFailed = accepted.turn_error_acknowledgement_failed === true;
+    // An automatic merge answers with the older entry that now holds the message.
+    result.entryId = accepted.id;
   } catch (error) {
     mutationError = error;
   }
@@ -27,11 +35,37 @@ async function queueWithTerminalRefetch(
     await refetch(params.session_id, token);
   } catch (reconcileError) {
     if (mutationError) throw mutationError;
-    if (tolerateCommittedRefetchFailure) return { acknowledgementFailed };
+    if (tolerateCommittedRefetchFailure) return result;
     throw reconcileError;
   }
   if (mutationError) throw mutationError;
-  return { acknowledgementFailed };
+  return result;
+}
+
+/**
+ * Replaces the running turn with an entry the queue already holds. The draft was
+ * settled by the admission, so this never blocks the composer or the queue
+ * operation token while the turn is being cancelled.
+ */
+async function sendAdmittedEntryNow(
+  identity: QueueSessionIdentity,
+  entryId: string,
+  refetch: QueueRefetch,
+  isStillQueued: () => boolean,
+): Promise<void> {
+  let sendError: unknown;
+  try {
+    await sendQueuedNow({ ...identity, scope: "entry", entry_id: entryId });
+  } catch (error) {
+    sendError = error;
+  }
+  await refetch(identity.session_id).catch((error) => {
+    console.error("Failed to refresh the queue after Send Now:", error);
+  });
+  // Ordinary delivery can win the race when the turn ends on its own.
+  if (!sendError || !isStillQueued()) return;
+  console.error("Failed to send the message now:", sendError);
+  toast.error(t("chat:sendNowStillQueued"), { description: t(sendNowErrorKey(sendError)) });
 }
 
 export function useQueueAdmissionAction(
@@ -40,6 +74,7 @@ export function useQueueAdmissionAction(
   finishQueueOperation: FinishQueueOperation,
   refetch: QueueRefetch,
 ) {
+  const storeApi = useAppStoreApi();
   return useCallback(
     async ({
       taskId,
@@ -53,6 +88,7 @@ export function useQueueAdmissionAction(
       planCommentRefs,
       previewFeedbackRefs,
       requirePrimarySession,
+      sendNow,
       observedTurnErrorStamp,
     }: QueueMessageInput) => {
       if (!identity || identity.task_id !== taskId) return false;
@@ -84,11 +120,19 @@ export function useQueueAdmissionAction(
           Boolean(clientQueueId),
         );
         notifyTurnErrorAcknowledgementFailure(queueResult.acknowledgementFailed);
+        const { entryId } = queueResult;
+        if (sendNow && entryId) {
+          void sendAdmittedEntryNow(identity, entryId, refetch, () =>
+            Boolean(
+              storeApi.getState().queue.bySessionId[sessionId]?.some(({ id }) => id === entryId),
+            ),
+          );
+        }
         return true;
       } finally {
         finishQueueOperation(sessionId, token);
       }
     },
-    [beginQueueOperation, finishQueueOperation, identity, refetch],
+    [beginQueueOperation, finishQueueOperation, identity, refetch, storeApi],
   );
 }

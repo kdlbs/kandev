@@ -82,6 +82,8 @@ export type ChatSubmitPayload = {
   entityReferences?: EntityReference[];
   planCommentRefs?: TaskPlanCommentRef[];
   previewFeedbackRefs?: TaskPreviewFeedbackRef[];
+  /** Replace the running turn with this message. Without one it is an ordinary send. */
+  sendNow?: boolean;
 };
 
 type ChatInputContainerProps = {
@@ -107,6 +109,8 @@ type ChatInputContainerProps = {
   /** True when a send would be delivered into the running turn (mid-turn
    * steering) rather than queued. Defaults to false. */
   supportsSteering?: boolean;
+  /** True while a turn is running that Send now can replace. Defaults to false. */
+  canSendNow?: boolean;
   isStarting: boolean;
   isRestarting?: boolean;
   /** True when startup submission can be persisted to this session's queue. */
@@ -230,6 +234,9 @@ function buildEditorAreaProps(
     value: s.value,
     handleChange: s.handleChange,
     handleSubmitWithReset: s.handleSubmitWithReset,
+    handleSendNowWithReset: s.handleSendNowWithReset,
+    canSendNow: p.canSendNow ?? false,
+    supportsSteering: p.supportsSteering ?? false,
     inputPlaceholder: s.inputPlaceholder,
     isDisabled: s.isDisabled,
     submitDisabled: s.submitDisabled || p.submitDisabled === true,
@@ -430,6 +437,7 @@ export const ChatInputContainer = forwardRef<ChatInputContainerHandle, ChatInput
       executorUnavailable: executorUnavailable && !startupRecovery,
       isAgentBusy,
       supportsSteering: props.supportsSteering ?? false,
+      canSendNow: props.canSendNow ?? false,
       hasAgentCommands: p.hasAgentCommands,
       placeholder: startupRecovery ? t("task:startupRecoveryDraftPlaceholder") : props.placeholder,
       contextItems: p.contextItems,
