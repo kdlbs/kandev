@@ -13,6 +13,8 @@ import { useQuickTerminalLauncher } from "@/hooks/use-quick-terminal-launcher";
 import { useStaticDestinations } from "@/hooks/use-app-destinations";
 import { useOfficeModeState } from "@/hooks/use-in-office";
 import { useFeature } from "@/hooks/domains/features/use-feature";
+import { usePathname } from "@/lib/routing/client-router";
+import { cn } from "@/lib/utils";
 import {
   useSidebarLayoutNavigation,
   type SidebarAutomationData,
@@ -115,7 +117,7 @@ function filterNodeShortcuts(
   };
 }
 
-function MobilePluginRow({
+export function MobilePluginRow({
   node,
   href,
   onNavigate,
@@ -125,6 +127,11 @@ function MobilePluginRow({
   onNavigate: () => void;
 }) {
   const Icon = node.icon;
+  const pathname = usePathname();
+  const hrefPath = href?.split(/[?#]/, 1)[0] || "/";
+  const current = Boolean(
+    href && (pathname === hrefPath || (hrefPath !== "/" && pathname.startsWith(`${hrefPath}/`))),
+  );
   const content = (
     <>
       <Icon className="h-4 w-4 shrink-0" />
@@ -142,11 +149,15 @@ function MobilePluginRow({
     <Button
       asChild
       variant="outline"
-      className="h-11 w-full cursor-pointer justify-start gap-3 px-3"
+      className={cn(
+        "h-11 w-full cursor-pointer justify-start gap-3 px-3",
+        current && "border-primary/40 bg-accent",
+      )}
     >
       <Link
         href={href}
         onClick={onNavigate}
+        aria-current={current ? "page" : undefined}
         data-testid={`mobile-plugin-nav-item-${node.pluginItemId ?? node.destinationId ?? node.id}`}
       >
         {content}

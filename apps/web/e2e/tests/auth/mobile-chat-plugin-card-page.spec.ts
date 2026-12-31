@@ -90,9 +90,16 @@ test.describe.serial("chat card page phone", () => {
       });
       await home.reload();
       expect(await readActiveWorkspaceCookie(home, backend)).toBe(workspace.workspaceId);
+      await expect(home.getByText(TASK_TITLES[0]!, { exact: true })).toBeVisible({
+        timeout: 30_000,
+      });
       await home.getByTestId("app-nav-trigger").tap();
       const menu = home.getByRole("dialog", { name: "Menu" });
       await expect(menu.getByTestId("mobile-workspace-trigger")).toContainText("Card page phone");
+      const currentPage = menu.getByTestId(`mobile-plugin-nav-item-${boardChat.draftId}`);
+      await expect(currentPage).toHaveAttribute("aria-current", "page");
+      await expect(currentPage).toHaveClass(/border-primary\/40/);
+      await expect(currentPage).toHaveClass(/bg-accent/);
       await home.keyboard.press("Escape");
       await expect(home.getByText(TASK_TITLES[1]!, { exact: true })).toBeVisible({
         timeout: 30_000,
