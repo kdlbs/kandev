@@ -4,6 +4,7 @@ import { useDockviewStore } from "@/lib/state/dockview-store";
 import { disposePluginDataApi } from "./host-data";
 import type {
   PluginConversationApi,
+  PluginDataOpenTasksResource,
   PluginDataResource,
   PluginDataResult,
   PluginDataSnapshot,
@@ -178,6 +179,7 @@ function generationFencedDataV1(
   resources: PluginLoadResources,
 ): PluginDataV1 {
   const wrappers = new WeakMap<PluginDataResource<unknown>, PluginDataResource<unknown>>();
+  const openTaskWrappers = new WeakMap<PluginDataOpenTasksResource, PluginDataOpenTasksResource>();
   const fence = <T>(resource: PluginDataResource<T>): PluginDataResource<T> => {
     const existing = wrappers.get(resource);
     if (existing) return existing as PluginDataResource<T>;
@@ -185,7 +187,17 @@ function generationFencedDataV1(
     wrappers.set(resource, wrapped as PluginDataResource<unknown>);
     return wrapped;
   };
-  return {
+  const fenceOpenTasks = (resource: PluginDataOpenTasksResource): PluginDataOpenTasksResource => {
+    const existing = openTaskWrappers.get(resource);
+    if (existing) return existing;
+    const wrapped: PluginDataOpenTasksResource = {
+      ...fence(resource),
+      loadMore: () => (isCurrent() ? resource.loadMore() : Promise.resolve()),
+    };
+    openTaskWrappers.set(resource, wrapped);
+    return wrapped;
+  };
+  const fenced: PluginDataV1 = {
     selectedAgent: () => fence(data.selectedAgent()),
     tasks: (workflowId, cursor) => fence(data.tasks(workflowId, cursor)),
     sessions: (taskId, cursor) => fence(data.sessions(taskId, cursor)),
@@ -194,6 +206,11 @@ function generationFencedDataV1(
     openChat: (): Promise<PluginDataResult> =>
       isCurrent() ? data.openChat() : Promise.resolve("unavailable"),
   };
+  if (data.openTasks) {
+    const openTasks = data.openTasks.bind(data);
+    fenced.openTasks = () => fenceOpenTasks(openTasks());
+  }
+  return fenced;
 }
 
 function generationFencedResource<T>(

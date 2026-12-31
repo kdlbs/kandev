@@ -11,6 +11,10 @@ import type {
   PluginConversationError as PublicPluginConversationError,
   PluginConversationMessage as PublicPluginConversationMessage,
   PluginConversationTurn as PublicPluginConversationTurn,
+  PluginDataActivity as PublicPluginDataActivity,
+  PluginDataOpenTask as PublicPluginDataOpenTask,
+  PluginDataOpenTasks as PublicPluginDataOpenTasks,
+  PluginDataOpenTasksResource as PublicPluginDataOpenTasksResource,
   PluginDataPage as PublicPluginDataPage,
   PluginDataResource as PublicPluginDataResource,
   PluginDataResult as PublicPluginDataResult,
@@ -51,6 +55,10 @@ import type {
   PluginConversationError,
   PluginConversationMessage,
   PluginConversationTurn,
+  PluginDataActivity,
+  PluginDataOpenTask,
+  PluginDataOpenTasks,
+  PluginDataOpenTasksResource,
   PluginDataPage,
   PluginDataResource,
   PluginDataResult,
@@ -317,6 +325,13 @@ describe("plugin data v1 SDK contract", () => {
     const dataStateIsCanonical: SameType<PluginDataState, PublicPluginDataState> = true;
     const dataStatusIsCanonical: SameType<PluginDataStatus, PublicPluginDataStatus> = true;
     const dataTaskIsCanonical: SameType<PluginDataTask, PublicPluginDataTask> = true;
+    const dataActivityIsCanonical: SameType<PluginDataActivity, PublicPluginDataActivity> = true;
+    const dataOpenTaskIsCanonical: SameType<PluginDataOpenTask, PublicPluginDataOpenTask> = true;
+    const dataOpenTasksIsCanonical: SameType<PluginDataOpenTasks, PublicPluginDataOpenTasks> = true;
+    const dataOpenTasksResourceIsCanonical: SameType<
+      PluginDataOpenTasksResource,
+      PublicPluginDataOpenTasksResource
+    > = true;
     const dataSessionIsCanonical: SameType<PluginDataSession, PublicPluginDataSession> = true;
     const dataPageIsCanonical: SameType<
       PluginDataPage<PluginDataTask>,
@@ -332,6 +347,10 @@ describe("plugin data v1 SDK contract", () => {
     expect(dataStateIsCanonical).toBe(true);
     expect(dataStatusIsCanonical).toBe(true);
     expect(dataTaskIsCanonical).toBe(true);
+    expect(dataActivityIsCanonical).toBe(true);
+    expect(dataOpenTaskIsCanonical).toBe(true);
+    expect(dataOpenTasksIsCanonical).toBe(true);
+    expect(dataOpenTasksResourceIsCanonical).toBe(true);
     expect(dataSessionIsCanonical).toBe(true);
     expect(dataPageIsCanonical).toBe(true);
   });
