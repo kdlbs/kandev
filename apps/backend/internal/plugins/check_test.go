@@ -541,6 +541,76 @@ func TestRecipeTaskActionBindingsAreConditional(t *testing.T) {
 	}
 }
 
+func TestRecipeTodoIDsStayUniqueAfterRemoval(t *testing.T) {
+	source := string(recipeRegistry[draftRecipeTodo].starter)
+	for _, want := range []string{
+		"type TodoItem = { id: string; text: string; done: boolean }",
+		"type TodoState = { items: TodoItem[]; nextId: number }",
+		`const [text, setText] = useState("")`,
+		"id: String(todo.nextId)",
+		"nextId: todo.nextId + 1",
+		"setText(\"\")",
+		"...todo, items: todo.items.filter((item) => item.id !== id)",
+		"${done} of ${todo.items.length} done",
+		"{saved.error && <p>{saved.error}</p>}",
+	} {
+		if !strings.Contains(source, want) {
+			t.Errorf("todo starter missing %q", want)
+		}
+	}
+	if strings.Contains(source, "todo.items.length + 1") {
+		t.Fatal("todo ids must not depend on the current item count")
+	}
+	for _, forbidden := range []string{"TasksFrame", "useWorkflows", "useCreateTask", "useMoveTask"} {
+		if strings.Contains(source, forbidden) {
+			t.Errorf("private todo starter must not use Kandev task API %q", forbidden)
+		}
+	}
+}
+
+func TestRecipeStartersMatchCardKitBehaviors(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want []string
+		omit []string
+	}{
+		{
+			name: "todo", src: string(recipeRegistry[draftRecipeTodo].starter),
+			want: []string{"onSubmit={add}", `if (value === "") return;`, "<Checkbox", "size=\"xs\"", "Remove"},
+			omit: []string{"useCreateTask", "useWorkflows", "TasksFrame"},
+		},
+		{
+			name: "board", src: string(recipeRegistry[draftRecipeBoard].starter),
+			want: []string{"useCreateTask()", "useMoveTask()", `if (ok) setTitle("");`, "movingId === task.id", "{add.error &&", "{move.error &&", "{nextStep !== undefined &&"},
+		},
+		{
+			name: "summary", src: string(recipeRegistry[draftRecipeSummary].starter),
+			want: []string{"<TasksFrame>", "tasks.length", "<ListItem", "<Badge>{step.tasks.length}</Badge>"},
+			omit: []string{"useWorkflows", "useSaved", "<Progress", "<Select"},
+		},
+		{
+			name: "notes", src: string(recipeRegistry[draftRecipeNotes].starter),
+			want: []string{"useSaved(", "{saved.error && <p>{saved.error}</p>}"},
+			omit: []string{"saved.saving", "Saving…"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, want := range tc.want {
+				if !strings.Contains(tc.src, want) {
+					t.Errorf("starter missing %q", want)
+				}
+			}
+			for _, omit := range tc.omit {
+				if strings.Contains(tc.src, omit) {
+					t.Errorf("starter contains %q", omit)
+				}
+			}
+		})
+	}
+}
+
 func TestRecipeCheckRealCompiler(t *testing.T) {
 	if os.Getenv("KANDEV_TSC_REAL") != "1" {
 		t.Skip("set KANDEV_TSC_REAL=1 to download the real compiler")
@@ -551,7 +621,7 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 	checker := NewRecipeChecker(manager)
 	wantAbilities := map[string]string{
 		"valid": "", "tasks starter": "tasks", "board starter": "tasks tasks.write",
-		"to-do starter": "tasks tasks.write", "notes starter": "", "summary starter": "tasks",
+		"to-do starter": "", "notes starter": "", "summary starter": "tasks",
 		"combined frames": "tasks", "all building blocks": "tasks tasks.write",
 	}
 	for _, tc := range realRecipeCases() {
