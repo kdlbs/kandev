@@ -49,7 +49,7 @@ Rows have one neutral badge and details have two
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/task/chat/background-work/presentation.ts","apps/web/components/task/chat/background-work/presentation.test.ts","apps/web/components/task/chat/background-work/workload-state-badge.tsx","apps/web/components/task/chat/background-work/background-work-overview.tsx","apps/web/components/task/chat/background-work/background-work-panel.test.tsx","apps/web/e2e/tests/task/omp-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","docs/public/tasks-and-workflows.md"],"scenarios":[{"id":"neutral-exit-history","ac":["AC-AGENTS-BACKGROUND-WORK-005.12"],"owner":"02-neutral-history","setup":"a job that failed with exit code 2 and has output, and a completed job","action":"open History, reload, then open the failed job","expected":"the row shows neutral Exit 2, and details show Failed, Exit 2 and the output","check":"Vitest and managed Playwright, OMP desktop and OpenCode phone specs","surfaces":["desktop/history","desktop/detail","phone/history","phone/detail"]}]}
+{"version":1,"inputs":["docs/plans/quiet-background-failures/mocks.html","apps/web/components/task/chat/background-work/presentation.ts","apps/web/components/task/chat/background-work/presentation.test.ts","apps/web/components/task/chat/background-work/workload-state-badge.tsx","apps/web/components/task/chat/background-work/background-work-overview.tsx","apps/web/components/task/chat/background-work/background-work-panel.test.tsx","apps/web/e2e/tests/task/omp-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","docs/public/tasks-and-workflows.md"],"scenarios":[{"id":"neutral-exit-history","ac":["AC-AGENTS-BACKGROUND-WORK-005.12"],"owner":"02-neutral-history","setup":"a job that failed with exit code 2 and has output, and a completed job","action":"open History, reload, then open the failed job","expected":"the row shows neutral Exit 2, and details show Failed, Exit 2 and the output","check":"Vitest and managed Playwright, OMP desktop and OpenCode phone specs","surfaces":["desktop/history","desktop/detail","phone/history","phone/detail"]}]}
 ```
 
 ## Verification
@@ -182,8 +182,8 @@ None.
   {
     "id": "neutral-exit-history",
     "attempt": 3,
-    "revision": "ac22a64f2015e56fa63974c6f5920d6df73ae740-dirty",
-    "digest": "cf4c685c669a505725525bf3443896474acd86e689a0953b51191df547c39e7d",
+    "revision": "f6e8a47bfa2248c74756ca6ea1416cf0bcaf04f3",
+    "digest": "90d4bac4dc82c94cc6977d94b40ca1f8ffa0303a75ed799ffca3b9d71c15bd7d",
     "observed": "History rows showed neutral Exit 2 before and after reload. Details showed Failed, Exit 2 and the output, on desktop and phone. The desktop journey also passed in the dark theme.",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/quiet-qa/unit.log",

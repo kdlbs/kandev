@@ -53,7 +53,7 @@ uses the standard activity icon (AC-AGENTS-SUBAGENT-NAVIGATION-001.7).
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/task/chat/background-work/activity-summary.ts","apps/web/components/task/chat/background-work/activity-summary.test.ts","apps/web/components/task/chat/background-work/command-wait-summary.ts","apps/web/components/task/chat/background-work/command-wait-summary.test.ts","apps/web/components/task/chat/background-work/background-work-chip.tsx","apps/web/components/task/chat/background-work/background-work-combined.test.tsx","apps/web/e2e/helpers/command-wait.ts","apps/web/e2e/helpers/copilot-background-shell.ts","apps/web/e2e/tests/chat/subagent-navigation.spec.ts","apps/web/e2e/tests/chat/mobile-subagent-navigation.spec.ts","apps/web/e2e/tests/task/opencode-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","docs/plans/subagent-navigation/task-03-combined-chip.md","docs/public/tasks-and-workflows.md"],"scenarios":[{"id":"failed-work-leaves-chip","ac":["AC-AGENTS-SUBAGENT-NAVIGATION-001.1","AC-AGENTS-SUBAGENT-NAVIGATION-001.6"],"owner":"01-running-only-chip","setup":"a session with one running Copilot background shell","action":"let the shell exit with code 3 and wait for the turn to settle","expected":"the chip leaves, the chat card still shows Exit code 3, and focus is not lost","check":"Vitest and managed Playwright, Copilot background shell specs","surfaces":["desktop/chip","phone/chip"]},{"id":"wait-result-stays","ac":["AC-AGENTS-SUBAGENT-NAVIGATION-001.7"],"owner":"01-running-only-chip","setup":"an OpenCode session that waits for two commands","action":"fail one command, lose and finish the other, consume both results, then reload","expected":"the chip shows 1 unconfirmed, then 1 failed with the job listed, then leaves","check":"Vitest and managed Playwright, OpenCode command-wait journey","surfaces":["desktop/wait-result","phone/wait-result"]}]}
+{"version":1,"inputs":["docs/plans/quiet-background-failures/mocks.html","apps/web/components/task/chat/background-work/activity-summary.ts","apps/web/components/task/chat/background-work/activity-summary.test.ts","apps/web/components/task/chat/background-work/command-wait-summary.ts","apps/web/components/task/chat/background-work/command-wait-summary.test.ts","apps/web/components/task/chat/background-work/background-work-chip.tsx","apps/web/components/task/chat/background-work/background-work-combined.test.tsx","apps/web/e2e/helpers/command-wait.ts","apps/web/e2e/helpers/copilot-background-shell.ts","apps/web/e2e/tests/chat/subagent-navigation.spec.ts","apps/web/e2e/tests/chat/mobile-subagent-navigation.spec.ts","apps/web/e2e/tests/task/opencode-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","docs/plans/subagent-navigation/task-03-combined-chip.md","docs/public/tasks-and-workflows.md"],"scenarios":[{"id":"failed-work-leaves-chip","ac":["AC-AGENTS-SUBAGENT-NAVIGATION-001.1","AC-AGENTS-SUBAGENT-NAVIGATION-001.6"],"owner":"01-running-only-chip","setup":"a session with one running Copilot background shell","action":"let the shell exit with code 3 and wait for the turn to settle","expected":"the chip leaves, the chat card still shows Exit code 3, and focus is not lost","check":"Vitest and managed Playwright, Copilot background shell specs","surfaces":["desktop/chip","phone/chip"]},{"id":"wait-result-stays","ac":["AC-AGENTS-SUBAGENT-NAVIGATION-001.7"],"owner":"01-running-only-chip","setup":"an OpenCode session that waits for two commands","action":"fail one command, lose and finish the other, consume both results, then reload","expected":"the chip shows 1 unconfirmed, then 1 failed with the job listed, then leaves","check":"Vitest and managed Playwright, OpenCode command-wait journey","surfaces":["desktop/wait-result","phone/wait-result"]}]}
 ```
 
 ## Verification
@@ -228,8 +228,8 @@ None.
   {
     "id": "failed-work-leaves-chip",
     "attempt": 3,
-    "revision": "ac22a64f2015e56fa63974c6f5920d6df73ae740-dirty",
-    "digest": "422e1b46af54b178a1273617b5d6f9307471692c99225b9360488056a84b8aa8",
+    "revision": "f6e8a47bfa2248c74756ca6ea1416cf0bcaf04f3",
+    "digest": "689782aae6098496e722efc2d2463d1bfa00613fb2636490aab0130ee6eca4fb",
     "observed": "On desktop and phone the chip left when the shell exited with code 3. With the desktop popover open, it closed and focus moved to the composer. A failed agent stayed in chat and the Agents list without a chip.",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/quiet-qa/unit.log",
@@ -267,8 +267,8 @@ None.
   {
     "id": "wait-result-stays",
     "attempt": 3,
-    "revision": "ac22a64f2015e56fa63974c6f5920d6df73ae740-dirty",
-    "digest": "422e1b46af54b178a1273617b5d6f9307471692c99225b9360488056a84b8aa8",
+    "revision": "f6e8a47bfa2248c74756ca6ea1416cf0bcaf04f3",
+    "digest": "689782aae6098496e722efc2d2463d1bfa00613fb2636490aab0130ee6eca4fb",
     "observed": "The chip showed 1 unconfirmed, then 1 failed with the job listed, then left after the wait cleared and the page reloaded, on desktop and phone. The desktop journey also passed in the dark theme.",
     "evidence": [
       "/home/worker/.cache/kdev-control/runs/quiet-qa/unit.log",
