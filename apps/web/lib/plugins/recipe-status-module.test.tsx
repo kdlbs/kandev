@@ -85,7 +85,7 @@ describe("generated recipe module", () => {
     });
     const view = render(<Component />);
 
-    expect(screen.getByTestId("card")).not.toBeNull();
+    expect(screen.queryByTestId("card")).toBeNull();
     expect(screen.getByText("Claude")).not.toBeNull();
     expect(screen.getByText("Waiting for input")).not.toBeNull();
     expect(screen.getByRole("status").textContent).toBe("Claude is Waiting for input");

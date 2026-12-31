@@ -700,7 +700,8 @@ func buildRecipeModule(pluginID string, viewJS []byte) ([]byte, []CheckDiagnosti
 	return []byte(module), nil
 }
 
-const recipeModuleTemplate = `window.registerKandevPlugin(%s, {
+const recipeModuleTemplate = `/* eslint-disable no-unused-vars */
+window.registerKandevPlugin(%s, {
   initialize(registry, host) {
     const React = host.React;
     const { Card, CardHeader, CardTitle, CardContent, Badge, Action } = host.ui;

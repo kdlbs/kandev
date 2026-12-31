@@ -423,8 +423,8 @@ func TestRecipeCheckRealCompiler(t *testing.T) {
 		{"wrong prop", strings.Replace(starter, `<Badge variant="secondary">`, `<Badge variant="loud">`, 1), false, "type", "TS"},
 		{"missing frame", missingFrame, false, "recipe", "missing_status_frame"},
 		{"broken syntax", strings.Replace(starter, "{status.agentLabel}", "{status.agentLabel", 1), false, "syntax", "TS1"},
-		{"style rejected", strings.Replace(starter, "<Card>", `<Card><p style={{ color: "red" }}>x</p>`, 1), false, "type", "TS"},
-		{"className rejected", strings.Replace(starter, "<Card>", `<Card className="x">`, 1), false, "type", "TS"},
+		{"style rejected", strings.Replace(starter, "<div>", `<div><p style={{ color: "red" }}>x</p>`, 1), false, "type", "TS"},
+		{"className rejected", strings.Replace(starter, "<div>", `<div className="x">`, 1), false, "type", "TS"},
 		{"import rejected", "import x from \"fs\";\n" + starter, false, "", "TS"},
 	}
 	for _, tc := range cases {

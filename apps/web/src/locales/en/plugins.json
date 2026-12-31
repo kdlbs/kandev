@@ -392,5 +392,17 @@
   "uiUpdateTitle": "Update {{name}} to {{version}}?",
   "uiGoBackTitle": "Go back to {{name}} {{version}}?",
   "uiEnabled": "Enable {{name}}",
-  "uiMore": "More plugin actions"
+  "uiMore": "More plugin actions",
+  "chatCardApplying": "Applying card",
+  "chatCardBack": "Back",
+  "chatCardBackToChat": "Back to chat",
+  "chatCardFailed": "Card failed",
+  "chatCardLabel": "Chat card",
+  "chatCardLoading": "Loading card",
+  "chatCardOffline": "Offline",
+  "chatCardOpenCard": "Open card {{title}}",
+  "chatCardRemoved": "Card removed",
+  "chatCardRetry": "Retry",
+  "chatCardTryAgain": "Try again",
+  "chatCardUndo": "Undo"
 }

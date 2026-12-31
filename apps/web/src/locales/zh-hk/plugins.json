@@ -392,5 +392,17 @@
   "uiUpdateTitle": "將 {{name}} 更新到 {{version}}？",
   "uiGoBackTitle": "返回 {{name}} {{version}}？",
   "uiEnabled": "啓用 {{name}}",
-  "uiMore": "更多外掛程式操作"
+  "uiMore": "更多外掛程式操作",
+  "chatCardApplying": "正在套用卡片",
+  "chatCardBack": "返回",
+  "chatCardBackToChat": "返回對話",
+  "chatCardFailed": "卡片載入失敗",
+  "chatCardLabel": "對話卡片",
+  "chatCardLoading": "正在載入卡片",
+  "chatCardOffline": "離線",
+  "chatCardOpenCard": "開啟卡片 {{title}}",
+  "chatCardRemoved": "卡片已移除",
+  "chatCardRetry": "重試",
+  "chatCardTryAgain": "重試",
+  "chatCardUndo": "復原"
 }

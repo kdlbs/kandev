@@ -22,6 +22,7 @@ import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 import { WorkspaceHomeRecentChats } from "./workspace-home-recent-chats";
+import { ChatCardHomeColumn } from "@/components/plugins/chat-card-home";
 
 const HOME_COMPOSER_SIZE = "min-h-[8.375rem] md:min-h-[7.4375rem]";
 
@@ -62,17 +63,23 @@ function WorkspaceHomeFrame({
           className={`flex min-h-full min-w-0 flex-col px-4 pt-6 ${keyboardOpen ? "pb-3" : "pb-[max(1.5rem,env(safe-area-inset-bottom))]"}`}
         >
           <div className="grow-[2] basis-0 md:[@media(max-height:560px)]:grow-0" />
-          <div
-            ref={column}
-            data-home-column=""
-            className="relative mx-auto w-full max-w-2xl [@media(min-height:561px)]:mt-[max(-16dvh,calc(-1*var(--home-error,0px)))]"
-          >
-            {workspaceId ? (
-              <WorkspaceHomeContent workspaceId={workspaceId} keyboardOpen={keyboardOpen} />
-            ) : (
-              children
-            )}
-          </div>
+          {workspaceId ? (
+            <ChatCardHomeColumn
+              columnRef={column}
+              workspaceId={workspaceId}
+              keyboardOpen={keyboardOpen}
+              body={<WorkspaceHomeBody workspaceId={workspaceId} />}
+              recent={<WorkspaceHomeRecentChats workspaceId={workspaceId} />}
+            />
+          ) : (
+            <div
+              ref={column}
+              data-home-column=""
+              className="relative mx-auto w-full max-w-2xl [@media(min-height:561px)]:mt-[max(-16dvh,calc(-1*var(--home-error,0px)))]"
+            >
+              {children}
+            </div>
+          )}
           {!keyboardOpen && (
             <div className="grow basis-0 md:grow-[3] md:[@media(max-height:560px)]:grow-0" />
           )}
@@ -199,24 +206,5 @@ function WorkspaceHomeBody({ workspaceId }: { workspaceId: string }) {
         </Button>
       )}
     </WorkspaceHomeNotice>
-  );
-}
-
-function WorkspaceHomeContent({
-  workspaceId,
-  keyboardOpen,
-}: {
-  workspaceId: string;
-  keyboardOpen: boolean;
-}) {
-  return (
-    <>
-      <WorkspaceHomeBody workspaceId={workspaceId} />
-      {!keyboardOpen && (
-        <div className="absolute inset-x-0 top-full mt-6 md:[@media(max-height:560px)]:static">
-          <WorkspaceHomeRecentChats workspaceId={workspaceId} />
-        </div>
-      )}
-    </>
   );
 }

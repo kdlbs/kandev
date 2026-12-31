@@ -392,5 +392,17 @@
   "uiUpdateTitle": "{{name}}을(를) {{version}}으로 업데이트할까요?",
   "uiGoBackTitle": "{{name}} {{version}}으로 돌아갈까요?",
   "uiEnabled": "{{name}} 활성화",
-  "uiMore": "플러그인 작업 더 보기"
+  "uiMore": "플러그인 작업 더 보기",
+  "chatCardApplying": "카드 적용 중",
+  "chatCardBack": "뒤로",
+  "chatCardBackToChat": "채팅으로 돌아가기",
+  "chatCardFailed": "카드를 표시하지 못했습니다",
+  "chatCardLabel": "채팅 카드",
+  "chatCardLoading": "카드 불러오는 중",
+  "chatCardOffline": "오프라인",
+  "chatCardOpenCard": "{{title}} 카드 열기",
+  "chatCardRemoved": "카드가 제거됨",
+  "chatCardRetry": "다시 시도",
+  "chatCardTryAgain": "다시 시도",
+  "chatCardUndo": "실행 취소"
 }
