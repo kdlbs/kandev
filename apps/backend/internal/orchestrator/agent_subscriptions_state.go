@@ -64,7 +64,13 @@ func (s *Service) agentSubscriptionAdmissionBaseline(
 		}
 		return s.agentSubscriptionSessionAdmissionBaseline(ctx, session, event)
 	case models.AgentSubscriptionTargetTask:
-		return s.agentSubscriptionTaskAdmissionBaseline(ctx, subscription.TargetTaskID, event)
+		excludedSessionID := ""
+		if subscription.SubscriberTaskID == subscription.TargetTaskID {
+			excludedSessionID = subscription.SubscriberSessionID
+		}
+		return s.agentSubscriptionTaskAdmissionBaseline(
+			ctx, subscription.TargetTaskID, event, excludedSessionID,
+		)
 	case models.AgentSubscriptionTargetChangeRequest:
 		return s.agentSubscriptionChangeRequestAdmissionBaseline(ctx, subscription, event)
 	default:
@@ -74,10 +80,10 @@ func (s *Service) agentSubscriptionAdmissionBaseline(
 
 func (s *Service) agentSubscriptionTaskAdmissionBaseline(
 	ctx context.Context,
-	taskID, event string,
+	taskID, event, excludedSessionID string,
 ) (models.AgentSubscriptionOccurrence, error) {
 	if event == agentSubscriptionEventSettled {
-		settled, key, _, err := s.agentSubscriptionTaskSettled(ctx, taskID)
+		settled, key, _, err := s.agentSubscriptionTaskSettled(ctx, taskID, excludedSessionID)
 		if err != nil || !settled {
 			return models.AgentSubscriptionOccurrence{}, err
 		}
@@ -89,6 +95,9 @@ func (s *Service) agentSubscriptionTaskAdmissionBaseline(
 	}
 	keys := make([]string, 0, len(sessions))
 	for _, session := range sessions {
+		if session.ID == excludedSessionID {
+			continue
+		}
 		baseline, err := s.agentSubscriptionSessionAdmissionBaseline(ctx, session, event)
 		if err != nil {
 			return models.AgentSubscriptionOccurrence{}, err
