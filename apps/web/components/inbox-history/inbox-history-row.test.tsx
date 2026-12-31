@@ -8,6 +8,17 @@ const mocks = vi.hoisted(() => ({
   copyToClipboard: vi.fn(),
   toast: vi.fn(),
   toastError: vi.fn(),
+  responsive: {
+    breakpoint: "desktop",
+    isMobile: false,
+    isWidePhone: false,
+    isTablet: false,
+    isDesktop: true,
+    isCompactDesktop: false,
+    isFullDesktop: true,
+    isFinePointer: true,
+    usesDesktopWorkbench: true,
+  },
 }));
 
 vi.mock("@/lib/utils/copy-to-clipboard", () => ({
@@ -20,7 +31,15 @@ vi.mock("@/lib/toast/sonner", () => ({
   }),
 }));
 
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => mocks.responsive,
+}));
+
 import { InboxHistoryRow } from "./inbox-history-row";
+
+const OPEN_TASK = "inbox-history-open-task";
+const COPY_ID = "inbox-history-copy-id";
+const ARIA_LABEL = "aria-label";
 
 const TASK_ID = "t1";
 const SESSION_ID = "s1";
@@ -105,10 +124,28 @@ function markdownBundle(title = "Choose `storage`"): InboxHistoryBundle {
   });
 }
 
+function setResponsiveMode(mode: "desktop" | "desktop-coarse" | "mobile" | "tablet") {
+  const isMobile = mode === "mobile";
+  const isTablet = mode === "tablet";
+  const isDesktop = mode === "desktop" || mode === "desktop-coarse";
+  Object.assign(mocks.responsive, {
+    breakpoint: mode === "desktop-coarse" ? "desktop" : mode,
+    isMobile,
+    isWidePhone: false,
+    isTablet,
+    isDesktop,
+    isCompactDesktop: false,
+    isFullDesktop: isDesktop,
+    isFinePointer: mode === "desktop",
+    usesDesktopWorkbench: isDesktop,
+  });
+}
+
 beforeEach(() => {
   mocks.copyToClipboard.mockReset().mockResolvedValue(true);
   mocks.toast.mockReset();
   mocks.toastError.mockReset();
+  setResponsiveMode("desktop-coarse");
 });
 
 afterEach(() => cleanup());
@@ -269,8 +306,8 @@ describe("InboxHistoryRow Markdown", () => {
 describe("InboxHistoryRow — actions", () => {
   it("exposes only open-task and copy-id actions, no answer/dismiss/snooze affordance (AC .14)", () => {
     render(<InboxHistoryRow bundle={bundle()} />);
-    expect(screen.getByTestId("inbox-history-open-task")).not.toBeNull();
-    expect(screen.getByTestId("inbox-history-copy-id")).not.toBeNull();
+    expect(screen.getByTestId(OPEN_TASK)).not.toBeNull();
+    expect(screen.getByTestId(COPY_ID)).not.toBeNull();
     expect(screen.queryByRole("button", { name: /dismiss/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /snooze/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /^answer/i })).toBeNull();
@@ -278,15 +315,64 @@ describe("InboxHistoryRow — actions", () => {
 
   it("copies the bundle's pending_id when the copy action is used", async () => {
     render(<InboxHistoryRow bundle={bundle({ pending_id: "bundle-42" })} />);
-    fireEvent.click(screen.getByTestId("inbox-history-copy-id"));
+    fireEvent.click(screen.getByTestId(COPY_ID));
     await Promise.resolve();
     expect(mocks.copyToClipboard).toHaveBeenCalledWith("bundle-42");
   });
 
   it("links to the owning task with the session id", () => {
     render(<InboxHistoryRow bundle={bundle({ task_id: "t-9", session_id: "s-9" })} />);
-    expect(screen.getByTestId("inbox-history-open-task").getAttribute("href")).toBe(
-      "/t/t-9?sessionId=s-9",
-    );
+    expect(screen.getByTestId(OPEN_TASK).getAttribute("href")).toBe("/t/t-9?sessionId=s-9");
+  });
+});
+
+describe("InboxHistoryRow — mobile actions (AC .14, AC .29)", () => {
+  beforeEach(() => setResponsiveMode("mobile"));
+
+  it("keeps the open-task action reachable, not display:none, on a phone viewport", () => {
+    render(<InboxHistoryRow bundle={bundle({ task_id: "t-9", session_id: "s-9" })} />);
+    const openTask = screen.getByTestId(OPEN_TASK);
+    expect(openTask.className).not.toMatch(/\bhidden\b/);
+    expect(openTask.getAttribute("href")).toBe("/t/t-9?sessionId=s-9");
+  });
+
+  it("labels the icon-only open-task and copy-id actions for assistive tech", () => {
+    render(<InboxHistoryRow bundle={bundle()} />);
+    expect(screen.getByTestId(OPEN_TASK).getAttribute(ARIA_LABEL)).toBe("Open task");
+    expect(screen.getByTestId(COPY_ID).getAttribute(ARIA_LABEL)).toBe("Copy identifier");
+  });
+
+  it("sizes the copy-id action to the 44px touch-target minimum", () => {
+    render(<InboxHistoryRow bundle={bundle()} />);
+    const copyId = screen.getByTestId(COPY_ID);
+    expect(copyId.className).toContain("min-h-11");
+    expect(copyId.className).toContain("min-w-11");
+  });
+
+  it("still copies the bundle's pending_id from the icon-only action", async () => {
+    render(<InboxHistoryRow bundle={bundle({ pending_id: "bundle-42" })} />);
+    fireEvent.click(screen.getByTestId(COPY_ID));
+    await Promise.resolve();
+    expect(mocks.copyToClipboard).toHaveBeenCalledWith("bundle-42");
+  });
+});
+
+describe("InboxHistoryRow — coarse-pointer tablet actions", () => {
+  beforeEach(() => setResponsiveMode("tablet"));
+
+  it("renders icon-only actions with an aria-label, not the desktop text-labelled pair", () => {
+    render(<InboxHistoryRow bundle={bundle()} />);
+    expect(screen.getByTestId(OPEN_TASK).getAttribute(ARIA_LABEL)).toBe("Open task");
+    expect(screen.getByTestId(COPY_ID).getAttribute(ARIA_LABEL)).toBe("Copy identifier");
+  });
+
+  it("sizes both actions to the 44px touch-target minimum", () => {
+    render(<InboxHistoryRow bundle={bundle()} />);
+    const openTask = screen.getByTestId(OPEN_TASK);
+    const copyId = screen.getByTestId(COPY_ID);
+    expect(openTask.className).toContain("min-h-11");
+    expect(openTask.className).toContain("min-w-11");
+    expect(copyId.className).toContain("min-h-11");
+    expect(copyId.className).toContain("min-w-11");
   });
 });

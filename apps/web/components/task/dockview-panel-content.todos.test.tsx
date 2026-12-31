@@ -9,14 +9,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // one without the other silently breaks the desktop workbench while every
 // unit test targeting the Office-layout copy stays green.
 const mockAppState = vi.hoisted(() => ({
+  connection: { status: "disconnected" },
   tasks: { activeSessionId: "session-1", activeTaskId: "task-1" },
   sessionTodos: {
     bySessionId: {} as Record<string, Array<{ description: string; status: string }>>,
   },
   taskSessions: { items: {} },
   agentProfiles: { items: [] },
+  features: { canvases: true },
   kanban: { tasks: [] },
   kanbanMulti: { snapshots: {} },
+}));
+const taskChangesPanel = vi.hoisted(() => ({
+  props: null as Record<string, unknown> | null,
+  visible: true,
 }));
 
 // A session that has already completed by the time the panel mounts (page
@@ -43,7 +49,20 @@ vi.mock("./chat/projected-chat", () => ({
 }));
 
 vi.mock("./task-changes-panel", () => ({
-  TaskChangesPanel: () => <div data-testid="task-changes-panel" />,
+  TaskChangesPanel: (props: Record<string, unknown>) => {
+    taskChangesPanel.props = props;
+    return <div data-testid="task-changes-panel" />;
+  },
+}));
+
+vi.mock("@/hooks/use-panel-active", () => ({
+  usePanelActive: () => taskChangesPanel.visible,
+}));
+
+vi.mock("@/components/settings/canvas-host-route", () => ({
+  CanvasHostRoute: ({ canvasId }: { canvasId: string }) => (
+    <div data-testid="canvas-host-route-mock">{canvasId}</div>
+  ),
 }));
 
 vi.mock("@/hooks/use-file-editors", () => ({
@@ -65,6 +84,7 @@ vi.mock("@/components/state-provider", () => ({
 }));
 
 import { renderPanel } from "./dockview-panel-content";
+import { renderPanel as renderSharedPanel } from "./dockview-shared";
 import { TodosContent } from "./todos-panel-content";
 
 afterEach(() => {
@@ -166,5 +186,74 @@ describe("dockview-panel-content todos panel (desktop task workbench)", () => {
     const list = panel.querySelector(".overflow-y-auto");
     expect(list).not.toBeNull();
     expect(list!.classList.contains("max-h-48")).toBe(false);
+  });
+});
+
+const DIFF_PANEL_KIND = "diff-viewer";
+
+describe("dockview diff panel content", () => {
+  it.each([
+    ["current", renderPanel],
+    ["shared", renderSharedPanel],
+  ] as const)("forwards visible detail demand in the %s renderer", (_, renderer) => {
+    taskChangesPanel.visible = true;
+    const view = render(<>{renderer("diff", DIFF_PANEL_KIND, { kind: "all" })}</>);
+    expect(taskChangesPanel.props?.detailActive).toBe(true);
+    taskChangesPanel.visible = false;
+    view.rerender(<>{renderer("diff", DIFF_PANEL_KIND, { kind: "all" })}</>);
+    expect(taskChangesPanel.props?.detailActive).toBe(false);
+  });
+
+  it("passes repositoryName from panel params into the file-mode diff view", () => {
+    render(
+      <>
+        {renderPanel("preview:file-diff", DIFF_PANEL_KIND, {
+          kind: "file",
+          path: "README.md",
+          source: "uncommitted",
+          repositoryName: "frontend",
+          prKey: "acme/frontend/42",
+        })}
+      </>,
+    );
+
+    expect(taskChangesPanel.props).toMatchObject({
+      mode: "file",
+      filePath: "README.md",
+      sourceFilter: "uncommitted",
+      fileRepositoryName: "frontend",
+      prKey: "acme/frontend/42",
+    });
+  });
+
+  it("preserves the PR source in the shared dockview renderer", () => {
+    render(
+      <>
+        {renderSharedPanel("preview:file-diff", DIFF_PANEL_KIND, {
+          kind: "file",
+          path: "README.md",
+          source: "pr",
+          repositoryName: "widgets · feat/second",
+          prKey: "acme/widgets/42",
+        })}
+      </>,
+    );
+
+    expect(taskChangesPanel.props).toMatchObject({
+      mode: "file",
+      filePath: "README.md",
+      sourceFilter: "pr",
+      prKey: "acme/widgets/42",
+    });
+  });
+
+  it("gives the portaled canvas host a full-height flex boundary", async () => {
+    const { renderPanel: renderDesktopPanel } = await import("./dockview-panel-content");
+    render(<>{renderDesktopPanel("canvas:canvas-1", "canvas", { canvasId: "canvas-1" })}</>);
+
+    const host = screen.getByTestId("canvas-host-route-mock");
+    expect(host.parentElement?.className).toContain("h-full");
+    expect(host.parentElement?.className).toContain("min-h-0");
+    expect(host.parentElement?.className).toContain("flex");
   });
 });

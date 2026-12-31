@@ -33,9 +33,9 @@ if (typeof React.act !== "function") {
  * The real `en` catalog is loaded, so assertions on English copy pass exactly as
  * they did before the migration.
  *
- * Only `en` is loaded for the default browser project. Suites that change
- * locale are assigned to the browser-locales project, whose second setup file
- * awaits every catalog before test execution.
+ * Only `en` is loaded for browser suites by default. Suites that call
+ * `i18n.changeLanguage` directly are assigned to the browser-locales project,
+ * whose second setup file awaits every catalog before test execution.
  */
 initI18nForTests();
 
