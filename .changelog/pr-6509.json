@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Kandev now compresses older command output and diffs in SQLite databases. The first start after this update can take about a minute longer on large databases. Run Vacuum later in Data & Logs > Database to shrink the file."}

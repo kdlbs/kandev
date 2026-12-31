@@ -860,6 +860,7 @@ test.describe("Database cleanup on phones", () => {
 
     rules = [activeRule, pausedRules[1]];
     await page.reload();
+    await expect(page.getByTestId("database-cleanup-schedule-state")).toHaveText("On");
     const activeRow = page.getByTestId("cleanup-schedule-rule-legacy-mobile-active");
     await expect(activeRow).toContainText("History compaction");
     await expect(activeRow).toContainText("Tool results and terminal output (3 months)");

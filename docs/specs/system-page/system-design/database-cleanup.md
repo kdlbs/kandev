@@ -120,7 +120,7 @@ For AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.5, store the dismissed run ID in localSt
 
 For AC-SYSTEM-PAGE-DATABASE-CLEANUP-005.6, the workspace records whether changeDraft ran. A mismatch between the default draft and the last operation is a changed selection only after an edit. Otherwise it is the plain first-check state. A mismatched estimate still cannot be reviewed.
 
-For AC-SYSTEM-PAGE-DATABASE-CLEANUP-004.2, the schedule heading carries an On or Off badge and replaces the repeated state sentence. When no preserved rule is enabled, show one count line and Review. Otherwise show one row per enabled rule with its name, removed categories with ages and next check, then the count of paused rules. Review opens the existing schedule editor with its replacement warning. No API change.
+For AC-SYSTEM-PAGE-DATABASE-CLEANUP-004.2, the schedule heading carries an On or Off badge and replaces the repeated state sentence. The badge shows On while the unified schedule or any preserved rule is enabled. When no preserved rule is enabled, show one count line and Review. Otherwise show one row per enabled rule with its name, removed categories with ages and next check, then the count of paused rules. Review opens the existing schedule editor with its replacement warning. No API change.
 
 ### Structured GitHub results
 

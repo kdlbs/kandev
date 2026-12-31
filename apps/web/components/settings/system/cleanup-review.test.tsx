@@ -442,7 +442,7 @@ describe("recover each stage: schedule", () => {
       rules: legacyRules(),
     };
     const { controller } = renderInteractive({ status: cleanupStatus({ schedule }) });
-    expect(screen.getByTestId(SCHEDULE_STATE).textContent).toBe("Off");
+    expect(screen.getByTestId(SCHEDULE_STATE).textContent).toBe("On");
     expect(screen.getByTestId(ID.schedulePreserved).textContent).toContain("History compaction");
     expect(screen.getByTestId(ID.schedulePreserved).textContent).toContain("History retention");
     expect(screen.getByTestId(TOOL_PAYLOAD_RULE)).toBeTruthy();

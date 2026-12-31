@@ -177,6 +177,18 @@ function SchedulePreparation({
   );
 }
 
+function ScheduleStateBadge({ schedule }: { schedule: DatabaseCleanupStatus["schedule"] }) {
+  const { t } = useTranslation();
+  const preservedRuleActive =
+    !schedule?.replaced && (schedule?.rules ?? []).some((rule) => rule.enabled);
+  const active = schedule?.enabled === true || preservedRuleActive;
+  return (
+    <Badge variant={active ? "default" : "secondary"} data-testid="database-cleanup-schedule-state">
+      {active ? t("system:databaseCleanup.schedule.on") : t("system:databaseCleanup.schedule.off")}
+    </Badge>
+  );
+}
+
 function ScheduleSummary({ status }: { status: DatabaseCleanupStatus }) {
   const { t } = useTranslation();
   const schedule = status.schedule;
@@ -187,14 +199,7 @@ function ScheduleSummary({ status }: { status: DatabaseCleanupStatus }) {
     <div className="min-w-0 space-y-1">
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="text-sm font-semibold">{t("system:databaseCleanup.schedule.title")}</h4>
-        <Badge
-          variant={enabled ? "default" : "secondary"}
-          data-testid="database-cleanup-schedule-state"
-        >
-          {enabled
-            ? t("system:databaseCleanup.schedule.on")
-            : t("system:databaseCleanup.schedule.off")}
-        </Badge>
+        <ScheduleStateBadge schedule={schedule} />
       </div>
       {!enabled && (
         <p className="text-sm text-muted-foreground">
