@@ -162,18 +162,22 @@ func cardPageWaitingFirstCardAndApprovals(t *testing.T) {
 	require.False(t, applied.CanUndo)
 	require.False(t, store.Reads(author, board.ID, cardDataTasks))
 
-	// A waiting first card may be given a page before Allow; no PageUndo, no CanUndo.
-	paged := pageCard(t, store, author, "page-waiting", board.ID, applied.Revision, true)
-	require.True(t, paged.Cards[0].Page)
-	require.NotNil(t, paged.Pending)
-	require.True(t, paged.Pending.NeedsApproval)
-	require.False(t, paged.CanUndo)
-	require.Equal(t, applied.Revision+1, paged.Revision)
+	// A never-live card cannot be given a page while it waits for approval.
+	_, err := store.Page(author, CardPageRequest{
+		RequestID: "page-waiting", ID: board.ID, BaseSelection: applied.Revision, Page: true,
+	})
+	require.ErrorIs(t, err, ErrDraftConflict)
+	waiting, err := store.State(author)
+	require.NoError(t, err)
+	require.NotNil(t, waiting.Pending)
+	require.True(t, waiting.Pending.NeedsApproval)
+	require.False(t, waiting.Cards[0].Page)
+	require.Equal(t, applied.Revision, waiting.Revision)
 	require.False(t, store.Reads(author, board.ID, cardDataTasks))
 
-	// Allow, claim and confirm still work; the page appears when the card does.
-	live := allowAndPublish(t, store, author, paged.Pending.Operation)
-	require.True(t, live.Cards[0].Page)
+	// Allow, claim and confirm still work; the card starts without a page.
+	live := allowAndPublish(t, store, author, applied.Pending.Operation)
+	require.False(t, live.Cards[0].Page)
 	require.Equal(t, board.Digest, live.Card.Digest)
 	require.True(t, store.Reads(author, board.ID, cardDataTasks))
 
@@ -184,6 +188,58 @@ func cardPageWaitingFirstCardAndApprovals(t *testing.T) {
 	module, err := store.Module(author, board.Digest)
 	require.NoError(t, err)
 	require.Equal(t, board.Module, module)
+}
+
+func TestCardPageRefusesLeftover(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	board := drafts.addTasks(author, "chat-board", 1, []byte("module-board"))
+	applied := applyCard(t, store, author, "apply-board", board.ID, 1, board.Digest, 0)
+	declined, err := store.Decline(author, applied.Pending.Operation)
+	require.NoError(t, err)
+	require.Len(t, declined.Leftovers, 1)
+
+	_, err = store.Page(author, CardPageRequest{
+		RequestID: "page-leftover", ID: board.ID, BaseSelection: declined.Leftovers[0].Revision, Page: true,
+	})
+	require.ErrorIs(t, err, ErrDraftConflict)
+	after, err := store.State(author)
+	require.NoError(t, err)
+	require.Empty(t, after.Cards)
+	require.Len(t, after.Leftovers, 1)
+	require.False(t, after.Leftovers[0].Page)
+}
+
+func TestCardPageUndoWithMultipleCards(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	_, first, _ := publishCard(t, store, drafts, author, "chat-a", "A", []byte("module-a"), 0)
+	state, second, _ := publishCard(t, store, drafts, author, "chat-b", "B", []byte("module-b"), 0)
+	firstView, ok := cardByID(state, first.ID)
+	require.True(t, ok)
+	secondView, ok := cardByID(state, second.ID)
+	require.True(t, ok)
+
+	paged := pageCard(t, store, author, "page-a", first.ID, firstView.Revision, true)
+	pagedFirst, ok := cardByID(paged, first.ID)
+	require.True(t, ok)
+	require.True(t, pagedFirst.Page)
+	require.Equal(t, secondView.Revision, paged.Cards[1].Revision)
+
+	undone, err := store.Rollback(author, CardRollbackRequest{
+		RequestID: "undo-page-a", ID: first.ID, BaseSelection: pagedFirst.Revision,
+	})
+	require.NoError(t, err)
+	undoneFirst, ok := cardByID(undone, first.ID)
+	require.True(t, ok)
+	undoneSecond, ok := cardByID(undone, second.ID)
+	require.True(t, ok)
+	require.False(t, undoneFirst.Page)
+	require.True(t, undoneFirst.CanUndo)
+	require.False(t, undoneSecond.Page)
+	require.Equal(t, secondView.Revision, undoneSecond.Revision)
 }
 
 func cardPageRemovedAndEmptyEntry(t *testing.T) {

@@ -806,6 +806,9 @@ func (s *CardStore) Page(author Author, req CardPageRequest) (CardState, error) 
 	if entryRemoved(entry) {
 		return CardState{}, cardBusyEntry(entry, "this card is removed; undo it first")
 	}
+	if req.Page && entry.Current == nil && entry.Previous == nil {
+		return CardState{}, cardBusyEntry(entry, "a page can only be set on a live card")
+	}
 	if entry.Page == req.Page {
 		return record.state(), nil
 	}
