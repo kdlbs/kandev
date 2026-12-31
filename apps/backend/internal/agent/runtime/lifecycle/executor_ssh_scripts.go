@@ -204,7 +204,7 @@ func (r *SSHExecutor) runPrepareScriptWithResult(ctx context.Context, client *ss
 	if err != nil {
 		return false, err
 	}
-	prepareInvocation, requiredInvocation, err := newScriptRunnerInvocations(
+	prepareInvocation, requiredInvocation, err := newSSHScriptRunnerInvocations(
 		script, requiredScript, shell, constants.SetupScriptTimeout,
 	)
 	if err != nil {

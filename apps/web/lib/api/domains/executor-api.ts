@@ -116,10 +116,13 @@ export async function listScriptPlaceholders(
 
 export async function fetchDefaultScripts(
   executorType: string,
+  shell?: string,
   options?: ApiRequestOptions,
 ): Promise<{ prepare_script: string; cleanup_script: string }> {
+  const query = new URLSearchParams({ type: executorType });
+  if (shell) query.set("shell", shell);
   return fetchJson<{ prepare_script: string; cleanup_script: string }>(
-    `/api/v1/executor-profiles/default-script?type=${encodeURIComponent(executorType)}`,
+    `/api/v1/executor-profiles/default-script?${query.toString()}`,
     options,
   );
 }

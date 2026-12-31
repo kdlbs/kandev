@@ -57,6 +57,11 @@ The executor system owns this contract because it owns environment construction.
   stopped before it continues. If it cannot confirm this, it shall stop the
   launch and say so. A service that a script deliberately detached is not part
   of this rule.
+- **AC-EXECUTORS-ENVIRONMENT-RECOVERY-001.9:** After a failed first Kubernetes
+  task launch, Kandev shall clear provisional environment inventory written by
+  that launch only when rollback confirms its Pod and managed PVC are gone and
+  no retained inventory existed before the launch. An uncertain rollback or
+  retained workload shall keep its record and require the existing reset path.
 
 ### REQ-EXECUTORS-ENVIRONMENT-RECOVERY-002: Show the cause
 
@@ -87,6 +92,10 @@ The executor system owns this contract because it owns environment construction.
 - **AC-EXECUTORS-ENVIRONMENT-RECOVERY-002.7:** Retry setup shall start preparation
   again. A successful retry shall replace the error, and another failure shall
   show the new output.
+- **AC-EXECUTORS-ENVIRONMENT-RECOVERY-002.8:** A failed Kubernetes task
+  environment with recorded workload metadata shall offer Reset Environment on
+  desktop and phone. Reset shall keep the record when cleanup cannot be
+  confirmed.
 
 ### REQ-EXECUTORS-ENVIRONMENT-RECOVERY-003: Repair from any task
 

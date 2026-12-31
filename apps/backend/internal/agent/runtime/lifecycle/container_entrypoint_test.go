@@ -21,7 +21,7 @@ func TestContainerEntrypointRecoversPrepareFailureAndRecordsResult(t *testing.T)
 	stub := writeEntrypointStub(t, root, "agentctl", "printf started >"+shellQuote(controller)+"\n")
 	script := containerEntrypointForTest(t, stub, resultPath)
 	if err := runContainerEntrypoint(t, script, map[string]string{
-		"KANDEV_PREPARE_SCRIPT":        "printf prepare-failed; exit 7",
+		"KANDEV_PREPARE_SCRIPT":        "false; printf prepare-failed; exit 7",
 		"KANDEV_REQUIRED_STEPS_SCRIPT": "printf required >" + shellQuote(required),
 		"KANDEV_PREPARE_RESULT_PATH":   resultPath,
 	}); err != nil {
@@ -33,7 +33,7 @@ func TestContainerEntrypointRecoversPrepareFailureAndRecordsResult(t *testing.T)
 		}
 	}
 	if output, err := readEntrypointLogForTest(t, script, map[string]string{
-		"KANDEV_PREPARE_SCRIPT":        "printf prepare-failed; exit 7",
+		"KANDEV_PREPARE_SCRIPT":        "false; printf prepare-failed; exit 7",
 		"KANDEV_REQUIRED_STEPS_SCRIPT": "true",
 		"KANDEV_PREPARE_RESULT_PATH":   resultPath,
 	}); err != nil || !strings.Contains(output, "prepare-failed") {
@@ -194,15 +194,19 @@ func TestDockerPrepareResultUnavailableReportsWarning(t *testing.T) {
 func TestContainerEntrypointRequiredStepFailureBlocksAgentctl(t *testing.T) {
 	root := t.TempDir()
 	controller := filepath.Join(root, "controller-started")
+	required := filepath.Join(root, "required-continued")
 	stub := writeEntrypointStub(t, root, "agentctl", "printf started >"+shellQuote(controller)+"\n")
 	script := containerEntrypointForTest(t, stub, filepath.Join(root, "prepare-result"))
 	err := runContainerEntrypoint(t, script, map[string]string{
 		"KANDEV_PREPARE_SCRIPT":        "exit 7",
-		"KANDEV_REQUIRED_STEPS_SCRIPT": "exit 9",
+		"KANDEV_REQUIRED_STEPS_SCRIPT": "false; printf required >" + shellQuote(required) + "; exit 9",
 		"KANDEV_PREPARE_RESULT_PATH":   filepath.Join(root, "prepare-result"),
 	})
 	if err == nil || !strings.Contains(err.Error(), "exit status 9") {
 		t.Fatalf("entrypoint error = %v, want required-step exit 9", err)
+	}
+	if contents, err := os.ReadFile(required); err != nil || string(contents) != "required" {
+		t.Fatalf("required script did not preserve shell semantics: contents=%q err=%v", contents, err)
 	}
 	if _, err := os.Stat(controller); !os.IsNotExist(err) {
 		t.Fatalf("agentctl started after required step failure: %v", err)
@@ -218,7 +222,7 @@ func TestContainerEntrypointRunsDurableStateAfterPrepareFailure(t *testing.T) {
 	if err := runContainerEntrypoint(t, script, map[string]string{
 		"KANDEV_PREPARE_SCRIPT":         "exit 7",
 		"KANDEV_REQUIRED_STEPS_SCRIPT":  "true",
-		"KANDEV_DURABLE_STATE_SCRIPT":   "printf prepared >" + shellQuote(state),
+		"KANDEV_DURABLE_STATE_SCRIPT":   "false; printf prepared >" + shellQuote(state),
 		"KANDEV_DURABLE_STATE_REQUIRED": "1",
 		"KANDEV_PREPARE_RESULT_PATH":    filepath.Join(root, "prepare-result"),
 	}); err != nil {

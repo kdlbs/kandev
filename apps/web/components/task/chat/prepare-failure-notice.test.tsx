@@ -152,3 +152,29 @@ describe("PrepareFailureNotice", () => {
     expect(screen.queryByText("first required step output")).toBeNull();
   });
 });
+
+describe("PrepareFailureNotice repair prompt", () => {
+  it("asks for the exact failed setup script instead of always naming the prepare script", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const scripts = failedEnvironmentScripts([
+      {
+        name: "Repository setup: e2e-repo",
+        kind: "environment_setup",
+        environmentSetupKind: "environment_setup_repository",
+        environmentSetupRepositoryId: "repo-1",
+        status: "failed",
+        output: "install failed",
+      },
+    ]);
+    render(
+      <PrepareFailureNotice scripts={scripts} stopped={false} canAskAgent onSubmit={onSubmit} />,
+    );
+
+    fireEvent.click(screen.getByTestId(ASK_AGENT_TEST_ID));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    const message = onSubmit.mock.calls[0]?.[0].message as string;
+    expect(message).not.toContain("prepare script");
+    expect(message).toContain("script for that exact step");
+  });
+});

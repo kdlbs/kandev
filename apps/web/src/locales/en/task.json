@@ -4241,7 +4241,7 @@
   "prepareFailureWarning": "The agent is running, but some tools may be missing.",
   "prepareFailureStopped": "Setup stopped before the agent started.",
   "prepareFailureAskAgent": "Ask the agent to fix it",
-  "prepareFailureAskPrompt": "The prepare script failed. Please diagnose the output, fix the setup, and propose the prepare script change for my review.",
+  "prepareFailureAskPrompt": "A setup step failed. Please diagnose its output, fix the script for that exact step, and propose only that script change for my review.",
   "prepareFailureRetrySetup": "Retry setup",
   "environmentSetupReadinessError": "Could not check agent credentials. Try again before starting.",
   "environmentSetupRunCleanupFailed": "Could not remove the setup environment.",

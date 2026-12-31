@@ -4241,7 +4241,7 @@
   "prepareFailureWarning": "エージェントは動作していますが、一部のツールが使えない可能性があります。",
   "prepareFailureStopped": "エージェントの起動前にセットアップが停止しました。",
   "prepareFailureAskAgent": "エージェントに修正を依頼",
-  "prepareFailureAskPrompt": "準備スクリプトが失敗しました。出力を調べてセットアップを修正し、確認用に準備スクリプトの変更を提案してください。",
+  "prepareFailureAskPrompt": "セットアップ手順が失敗しました。出力を調べ、その手順のスクリプトを修正し、そのスクリプトだけの変更を確認用に提案してください。",
   "prepareFailureRetrySetup": "セットアップを再試行",
   "environmentSetupReadinessError": "エージェントの認証情報を確認できませんでした。開始する前にやり直してください。",
   "environmentSetupRunCleanupFailed": "設定用の環境を削除できませんでした。",

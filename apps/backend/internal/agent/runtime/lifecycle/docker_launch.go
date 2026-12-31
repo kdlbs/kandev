@@ -338,6 +338,14 @@ func localCloneMountPathFor(metadata map[string]interface{}, executorType string
 // resolveDockerPrepareScript builds the in-container prepare script, falling
 // back to the default for the executor type when the profile has none.
 func resolveDockerPrepareScript(req *ExecutorCreateRequest, executorType string) (string, error) {
+	return resolveDockerPrepareScriptWithCheckoutReuse(req, executorType, false)
+}
+
+func resolveDockerPrepareScriptWithCheckoutReuse(
+	req *ExecutorCreateRequest,
+	executorType string,
+	reuseCheckout bool,
+) (string, error) {
 	script := getMetadataString(req.Metadata, MetadataKeySetupScript)
 	if script == "" {
 		script = DefaultPrepareScript(executorType)
@@ -349,7 +357,7 @@ func resolveDockerPrepareScript(req *ExecutorCreateRequest, executorType string)
 	if err != nil {
 		return "", err
 	}
-	script, err = checkoutOptionsPrepareScript(script, options)
+	script, err = checkoutOptionsPrepareScriptWithReuse(script, options, reuseCheckout)
 	if err != nil {
 		return "", err
 	}

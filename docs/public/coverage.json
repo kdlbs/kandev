@@ -662,6 +662,7 @@
         "list_executor_profiles_kandev",
         "list_executors_kandev",
         "update_executor_profile_kandev",
+        "get_environment_setup_kandev",
         "propose_environment_setup_kandev"
       ]
     },

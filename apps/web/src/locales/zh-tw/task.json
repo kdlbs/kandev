@@ -4241,7 +4241,7 @@
   "prepareFailureWarning": "代理仍在執行，但部分工具可能無法使用。",
   "prepareFailureStopped": "設定在代理啟動前已停止。",
   "prepareFailureAskAgent": "請代理修正",
-  "prepareFailureAskPrompt": "準備指令碼失敗。請診斷輸出、修正設定，並提交準備指令碼修改供我審核。",
+  "prepareFailureAskPrompt": "設定步驟失敗。請診斷其輸出、修正該步驟的指令碼，並只提交該指令碼的修改供我審核。",
   "prepareFailureRetrySetup": "重試設定",
   "environmentSetupReadinessError": "無法檢查代理憑證。請在開始前重試。",
   "environmentSetupRunCleanupFailed": "無法移除設定環境。",

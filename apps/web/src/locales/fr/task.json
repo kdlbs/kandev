@@ -4388,7 +4388,7 @@
   "prepareFailureWarning": "L’agent fonctionne, mais certains outils peuvent manquer.",
   "prepareFailureStopped": "La configuration s’est arrêtée avant le démarrage de l’agent.",
   "prepareFailureAskAgent": "Demander à l’agent de corriger",
-  "prepareFailureAskPrompt": "Le script de préparation a échoué. Diagnostiquez la sortie, corrigez la configuration et proposez la modification du script pour que je la vérifie.",
+  "prepareFailureAskPrompt": "Une étape de configuration a échoué. Analysez sa sortie, corrigez le script de cette étape précise et proposez uniquement cette modification pour que je la vérifie.",
   "prepareFailureRetrySetup": "Réessayer la configuration",
   "environmentSetupReadinessError": "Impossible de vérifier les identifiants de l'agent. Réessayez avant de démarrer.",
   "environmentSetupRunCleanupFailed": "Impossible de supprimer l'environnement de configuration.",

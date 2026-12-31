@@ -19,8 +19,8 @@ of revisions, approval, clean checks and activation.
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-EXECUTORS-ENVIRONMENT-RECOVERY-001` | [Required steps](#required-steps), [Script termination](#script-termination), [Setup stage](#setup-stage) |
-| `REQ-EXECUTORS-ENVIRONMENT-RECOVERY-002` | [Step result](#step-result), [Frontend](#frontend), [Script links](#script-links) |
+| `REQ-EXECUTORS-ENVIRONMENT-RECOVERY-001` | [Required steps](#required-steps), [Script termination](#script-termination), [Kubernetes first-launch rollback and reset](#kubernetes-first-launch-rollback-and-reset), [Setup stage](#setup-stage) |
+| `REQ-EXECUTORS-ENVIRONMENT-RECOVERY-002` | [Step result](#step-result), [Frontend](#frontend), [Script links](#script-links), [Kubernetes first-launch rollback and reset](#kubernetes-first-launch-rollback-and-reset) |
 | `REQ-EXECUTORS-ENVIRONMENT-RECOVERY-003` | [Agent context](#agent-context), [Proposals from ordinary tasks](#proposals-from-ordinary-tasks), [Prepare script proposals](#prepare-script-proposals) |
 
 ## Components and responsibilities
@@ -28,6 +28,7 @@ of revisions, approval, clean checks and activation.
 | Component | Responsibility |
 | --- | --- |
 | Lifecycle prepare paths (`executor_sprites_operations.go`, `executor_ssh_scripts.go`, `executor_kubernetes_bootstrap.go`, `container.go`) | Run the script, then the required steps after a failure |
+| `executor_kubernetes_environment.go`, `executor_kubernetes.go` | Clear only provisional Kubernetes inventory after confirmed first-launch rollback |
 | `default_scripts.go` | **New** required-steps script for each executor type |
 | `environment_setup_stage.go` | Warn after a shared script failure unless checks are strict |
 | `manager_startup.go` | Add the failure note to the first prompt |
@@ -42,8 +43,9 @@ of revisions, approval, clean checks and activation.
 `RequiredPrepareScript(executorType)` returns the current default script without
 `repository.setup_script` and optional tool installation. It resolves through
 the same script engine and providers as the prepare script, followed by the
-existing branch checkout postlude. The default scripts already accept an existing
-checkout, so the second run is safe.
+existing branch checkout postlude. Docker required steps first verify that the
+workspace has a valid `HEAD`; an incomplete `.git` directory fails instead of
+being treated as a reusable checkout.
 
 1. Run the profile's prepare script as today.
 2. On success, continue. No extra command runs.
@@ -61,6 +63,22 @@ the required steps. Repository tool configuration therefore does not apply.
 Stored copies of a default script keep their text and reach the same result
 through step 3. The controller start checks agentctl health first, because the
 failed script may have started it.
+
+Shell error handling remains executor-specific. The generic runner uses `-c`
+without adding errexit for Sprites and Kubernetes; Docker keeps `sh -c` for its
+prepare, required and durable scripts. Their default managed scripts retain
+their explicit errexit settings, while saved custom scripts keep the behavior
+they had before the runner was added. POSIX SSH passes `-e -c` to its child
+shell because the login-shell wrapper enables errexit. Windows SSH uses its
+PowerShell runner.
+
+Shared and repository setup-stage scripts run with `sh -e -c`. They previously
+ran inline inside a `set -eu` wrapper, so a failed command still fails the
+step. Ordinary launches record the warning and continue; strict candidate
+checks fail. Docker required setup reuses a workspace only when Git can verify
+`HEAD`; it fails when an existing `.git` directory has no valid `HEAD`.
+Nonstandard Docker checkout options continue through the generated default
+prepare script.
 
 | Executor | Failure today | Change |
 | --- | --- | --- |
@@ -128,6 +146,25 @@ can still write there, and retains a cleanup error. See
 [SSH task directory marker](#ssh-task-directory-marker). Cancellation by the user uses
 the confirm command on a context that survives the cancellation. The added time
 stays inside the five-minute launch allowance.
+
+### Kubernetes first-launch rollback and reset
+
+The first task launch may persist provisional Kubernetes inventory before it
+creates its Pod and managed PVC. If the launch then fails, the release callback
+clears only that launch's provisional metadata after rollback confirms the
+created Pod and managed PVC are gone. It is not installed for a record with
+prior metadata, secret references, a prior execution, a recorded Pod, Sandbox
+mode, or an externally supplied claim. If a delete or confirmation fails, the
+record remains so cleanup cannot be mistaken for success. A later launch can
+then provision a fresh Pod instead of rejecting an incomplete retained record.
+
+An existing failed task environment with Kubernetes workload metadata exposes
+Reset Environment. The reset path refuses while an owning task session is
+starting or running, validates the recorded environment owner and resource
+identity, and retains the record when teardown is refused or fails. Missing
+control-secret references do not bypass workload identity checks or prevent
+deletion of the exact recorded failed Pod and managed PVC. Externally supplied
+claims and Sandbox volumes follow their existing retention rules.
 
 ### SSH task directory marker
 
@@ -287,6 +324,12 @@ stopped launch renders its actions in the same block and suppresses the duplicat
 startup notice. When that block covers every failed step, the header of the step
 list is neutral ("Preparation steps"). Any other failed step keeps the error header. Retry setup uses the existing retry path. A new preparation result
 replaces the earlier one.
+The repair message asks the agent to change only the script identified by the
+failed step, including shared and repository scripts.
+The profile editor keeps the script text in its local save-contributor revision
+after a successful save, while the API request omits `prepare_script` when that
+text matches the current profile. This keeps the Save state settled without
+allowing a stale page to overwrite a later script change.
 
 ### Script links
 
@@ -308,6 +351,8 @@ to their section.
 
 A task with an open proposal shows the existing Environment setup tab through a
 lookup by `source_task_id`. Phones use the existing panel destination.
+The SSH profile editor requests its built-in default using the configured shell,
+so Windows SSH shows its PowerShell template instead of the POSIX template.
 
 ## Failure and recovery
 

@@ -62,32 +62,34 @@ const CLEANUP_DESCRIPTION_KEYS: Record<ScriptState, string> = {
   unset: "executors:cleanupScriptRowUnset",
 };
 
-function useDefaultScripts(executorType: ExecutorType) {
+function useDefaultScripts(executorType: ExecutorType, shell?: string) {
   const [defaults, setDefaults] = useState({ prepare_script: "", cleanup_script: "" });
   useEffect(() => {
     let active = true;
-    fetchDefaultScripts(executorType).then(
+    fetchDefaultScripts(executorType, shell).then(
       (scripts) => active && setDefaults(scripts),
       () => active && setDefaults({ prepare_script: "", cleanup_script: "" }),
     );
     return () => {
       active = false;
     };
-  }, [executorType]);
+  }, [executorType, shell]);
   return defaults;
 }
 
 export function ProfileScriptsGroup({
   executorType,
+  shell,
   profileId,
   scripts,
 }: {
   executorType: ExecutorType;
+  shell?: string;
   profileId: string;
   scripts: ProfileScripts;
 }) {
   const { t } = useTranslation();
-  const defaults = useDefaultScripts(executorType);
+  const defaults = useDefaultScripts(executorType, shell);
   return (
     <SettingsGroup title={t("executors:scriptsGroup")} data-testid="profile-scripts-group">
       <ScriptRow

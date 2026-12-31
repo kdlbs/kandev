@@ -4241,7 +4241,7 @@
   "prepareFailureWarning": "O agente está em execução, mas algumas ferramentas podem não estar disponíveis.",
   "prepareFailureStopped": "A configuração parou antes de o agente iniciar.",
   "prepareFailureAskAgent": "Pedir ao agente para corrigir",
-  "prepareFailureAskPrompt": "O script de preparação falhou. Analise a saída, corrija a configuração e proponha a alteração ao script de preparação para eu rever.",
+  "prepareFailureAskPrompt": "Um passo de configuração falhou. Analise a saída, corrija o script desse passo específico e proponha apenas essa alteração para eu rever.",
   "prepareFailureRetrySetup": "Tentar novamente a configuração",
   "environmentSetupReadinessError": "Não foi possível verificar as credenciais do agente. Tente novamente antes de iniciar.",
   "environmentSetupRunCleanupFailed": "Não foi possível remover o ambiente de configuração.",

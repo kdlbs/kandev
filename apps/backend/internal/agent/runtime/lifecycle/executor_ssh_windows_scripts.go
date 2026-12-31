@@ -151,7 +151,8 @@ try {
 func isBuiltinPOSIXSSHPrepareScript(script string) bool {
 	trimmed := strings.TrimSpace(script)
 	builtin := strings.TrimSpace(defaultSSHPrepareScript)
-	return trimmed == builtin || isLegacySSHPrepareScript(script)
+	requiredBuiltin := strings.TrimSpace(strings.ReplaceAll(defaultSSHPrepareScript, "{{repository.setup_script}}", ""))
+	return trimmed == builtin || trimmed == requiredBuiltin || isLegacySSHPrepareScript(script)
 }
 
 func (r *SSHExecutor) resolveWindowsPrepareScript(req *ExecutorCreateRequest, workspacePath string) (string, error) {

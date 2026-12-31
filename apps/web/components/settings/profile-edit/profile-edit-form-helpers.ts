@@ -16,6 +16,10 @@ export function prepareScriptSaveField(value: string, baseline: string): string 
   return value === baseline ? undefined : value;
 }
 
+export function prepareScriptSaveFields(value: string, baseline: string) {
+  return { revision: value, request: prepareScriptSaveField(value, baseline) };
+}
+
 export function isValidEnvironmentVariableName(value: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(value);
 }

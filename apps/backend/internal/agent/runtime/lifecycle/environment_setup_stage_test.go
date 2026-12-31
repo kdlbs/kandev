@@ -101,6 +101,129 @@ func TestEnvironmentSetupStageStrictRepositoryFailureFailsCheck(t *testing.T) {
 	}
 }
 
+func TestEnvironmentSetupStageScriptsHonorErrexit(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		shared bool
+		strict bool
+	}{
+		{name: "shared-strict", shared: true, strict: true},
+		{name: "shared-ordinary", shared: true},
+		{name: "repository-strict", strict: true},
+		{name: "repository-ordinary"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			assertEnvironmentSetupErrexit(t, test.shared, test.strict)
+		})
+	}
+}
+
+func assertEnvironmentSetupErrexit(t *testing.T, shared, strict bool) {
+	t.Helper()
+	client := &shellProcessClient{}
+	t.Cleanup(func() { stopAll(client) })
+	root := t.TempDir()
+	afterFailure := filepath.Join(root, "after-failure")
+	followingScript := filepath.Join(root, "following-script")
+	failureScript := "false; printf after-failure >" + shellQuote(afterFailure)
+	setup := &EnvironmentSetupLaunch{Kind: "active"}
+	req := &LaunchRequest{
+		TaskID: "task-errexit", SessionID: "session-errexit", ExecutorType: string(models.ExecutorTypeMockRemote),
+		Repositories: []RepoLaunchSpec{
+			{RepositoryID: "repo-a", RepoName: "repo-a", BaseBranch: "main"},
+			{RepositoryID: "repo-b", RepoName: "repo-b", BaseBranch: "main"},
+		},
+		EnvironmentSetup: setup,
+	}
+	if strict {
+		setup.Kind = "candidate"
+		setup.RunChecks = true
+	}
+	if shared {
+		setup.SharedScript = failureScript
+		setup.Repositories = []EnvironmentSetupRepositoryLaunch{{
+			RepositoryID: "repo-a", Script: "printf next >" + shellQuote(followingScript),
+		}}
+	} else {
+		setup.Repositories = []EnvironmentSetupRepositoryLaunch{
+			{RepositoryID: "repo-a", Script: failureScript},
+			{RepositoryID: "repo-b", Script: "printf next >" + shellQuote(followingScript)},
+		}
+	}
+	recorder := newPrepareProgressRecorder(nil)
+	mgr := &Manager{logger: logger.Default()}
+	err := mgr.runEnvironmentSetupJobs(context.Background(), client, req,
+		environmentSetupStageJobs(req, root), recorder)
+	if strict && err == nil {
+		t.Fatal("strict setup with a failed command unexpectedly passed")
+	}
+	if !strict && err != nil {
+		t.Fatalf("ordinary setup warning failed launch: %v", err)
+	}
+	steps := recorder.Steps()
+	if len(steps) == 0 {
+		t.Fatalf("setup steps = %+v, want the failing step", steps)
+	}
+	if strings.Contains(steps[0].Output, "after-failure") {
+		t.Fatalf("failing step output shows script continued: %q", steps[0].Output)
+	}
+	if _, statErr := os.Stat(afterFailure); !os.IsNotExist(statErr) {
+		t.Fatalf("script continued after false: stat err = %v", statErr)
+	}
+	if strict {
+		if steps[0].Status != PrepareStepFailed {
+			t.Fatalf("strict failing step = %+v, want failed", steps[0])
+		}
+		if _, statErr := os.Stat(followingScript); !os.IsNotExist(statErr) {
+			t.Fatalf("following script ran after strict failure: stat err = %v", statErr)
+		}
+		return
+	}
+	if steps[0].Status != PrepareStepCompleted || !strings.Contains(steps[0].Warning, "failed") {
+		t.Fatalf("ordinary failing step = %+v, want warning", steps[0])
+	}
+	if _, statErr := os.Stat(followingScript); statErr != nil {
+		t.Fatalf("following script did not run after warning: %v", statErr)
+	}
+}
+
+func TestEnvironmentSetupStageRunsQuickScriptWithShortRemainingBudget(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		timeout time.Duration
+		elapsed time.Duration
+	}{
+		{name: "configured limit is 15 seconds", timeout: 15 * time.Second},
+		{name: "10 seconds remain after prior work", timeout: 30 * time.Second, elapsed: 20 * time.Second},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			previousTimeout := constants.SetupScriptTimeout
+			constants.SetupScriptTimeout = test.timeout
+			t.Cleanup(func() { constants.SetupScriptTimeout = previousTimeout })
+			client := &shellProcessClient{}
+			t.Cleanup(func() { stopAll(client) })
+			req := &LaunchRequest{
+				TaskID: "task-short-budget", SessionID: "session-short-budget",
+				ExecutorType:     string(models.ExecutorTypeMockRemote),
+				EnvironmentSetup: &EnvironmentSetupLaunch{Kind: "verify", RunChecks: true, SharedScript: "printf ran"},
+			}
+			recorder := newPrepareProgressRecorder(nil)
+			recorder.preparationStartedAt = time.Now().UTC().Add(-test.elapsed)
+			mgr := &Manager{logger: logger.Default()}
+			err := mgr.runEnvironmentSetupJobs(
+				context.Background(), client, req, environmentSetupStageJobs(req, t.TempDir()), recorder,
+			)
+			if err != nil {
+				t.Fatalf("quick script failed with available budget: %v", err)
+			}
+			steps := recorder.Steps()
+			if len(steps) != 1 || steps[0].Status != PrepareStepCompleted || steps[0].Output != "ran" {
+				t.Fatalf("steps = %+v, want successful quick script", steps)
+			}
+		})
+	}
+}
+
 func TestEnvironmentSetupStageOrdinaryRepositoryFailureWarnsAndContinues(t *testing.T) {
 	client := &shellProcessClient{}
 	t.Cleanup(func() { stopAll(client) })

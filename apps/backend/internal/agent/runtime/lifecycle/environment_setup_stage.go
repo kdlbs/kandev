@@ -177,7 +177,7 @@ func (m *Manager) runEnvironmentSetupJobs(
 		zap.Int("scripts", total))
 	for index, job := range jobs {
 		remaining := time.Until(deadline)
-		if remaining <= scriptRunnerConfirmTimeout {
+		if remaining <= 0 {
 			step := beginEnvironmentSetupStep(job)
 			if strict {
 				return m.failEnvironmentSetupJob(report, index, total, &step, environmentSetupTimeoutMessage, errors.New(environmentSetupTimeoutMessage))
@@ -230,11 +230,10 @@ func runEnvironmentSetupScript(
 	remaining time.Duration,
 	onOutput func(string),
 ) (scriptRunResult, error) {
-	limit := remaining - scriptRunnerConfirmTimeout
-	if limit <= 0 {
+	if remaining <= 0 {
 		return scriptRunResult{}, errors.New(environmentSetupTimeoutMessage)
 	}
-	invocation, err := newScriptRunnerInvocation([]string{"sh", "-c", job.script}, limit)
+	invocation, err := newScriptRunnerInvocation([]string{"sh", "-e", "-c", job.script}, remaining)
 	if err != nil {
 		return scriptRunResult{}, err
 	}

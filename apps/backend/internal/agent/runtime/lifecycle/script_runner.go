@@ -149,15 +149,42 @@ func newScriptRunnerInvocations(
 	shell string,
 	limit time.Duration,
 ) (scriptRunnerInvocation, scriptRunnerInvocation, error) {
-	prepare, err := newScriptRunnerInvocation([]string{shell, "-c", prepareScript}, limit)
+	return newScriptRunnerInvocationsWithErrexit(prepareScript, requiredScript, shell, limit, false)
+}
+
+func newSSHScriptRunnerInvocations(
+	prepareScript string,
+	requiredScript string,
+	shell string,
+	limit time.Duration,
+) (scriptRunnerInvocation, scriptRunnerInvocation, error) {
+	return newScriptRunnerInvocationsWithErrexit(prepareScript, requiredScript, shell, limit, true)
+}
+
+func newScriptRunnerInvocationsWithErrexit(
+	prepareScript string,
+	requiredScript string,
+	shell string,
+	limit time.Duration,
+	errexit bool,
+) (scriptRunnerInvocation, scriptRunnerInvocation, error) {
+	prepare, err := newScriptRunnerInvocation(shellScriptCommand(shell, prepareScript, errexit), limit)
 	if err != nil {
 		return scriptRunnerInvocation{}, scriptRunnerInvocation{}, err
 	}
-	required, err := newScriptRunnerInvocation([]string{shell, "-c", requiredScript}, requiredScriptTimeout)
+	required, err := newScriptRunnerInvocation(shellScriptCommand(shell, requiredScript, errexit), requiredScriptTimeout)
 	if err != nil {
 		return scriptRunnerInvocation{}, scriptRunnerInvocation{}, err
 	}
 	return prepare, required, nil
+}
+
+func shellScriptCommand(shell, script string, errexit bool) []string {
+	command := []string{shell}
+	if errexit {
+		command = append(command, "-e")
+	}
+	return append(command, "-c", script)
 }
 
 func runScriptWithRequiredInvocations(

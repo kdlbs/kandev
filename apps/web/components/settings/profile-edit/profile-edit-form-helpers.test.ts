@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildProfileEnvVars,
   prepareScriptSaveField,
+  prepareScriptSaveFields,
   profileSaveValidation,
   profileSaveInvalidReason,
 } from "./profile-edit-form-helpers";
@@ -131,5 +132,18 @@ describe("prepareScriptSaveField", () => {
     expect(prepareScriptSaveField("current", "current")).toBeUndefined();
     expect(prepareScriptSaveField("edited", "current")).toBe("edited");
     expect(prepareScriptSaveField("", "current")).toBe("");
+  });
+});
+
+describe("prepareScriptSaveFields", () => {
+  it("keeps the script in the contribution revision while omitting an unchanged API field", () => {
+    expect(prepareScriptSaveFields("echo saved", "echo saved")).toEqual({
+      revision: "echo saved",
+      request: undefined,
+    });
+    expect(prepareScriptSaveFields("echo new", "echo old")).toEqual({
+      revision: "echo new",
+      request: "echo new",
+    });
   });
 });

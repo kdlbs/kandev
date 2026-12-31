@@ -423,6 +423,13 @@ func (l *kubernetesFreshLaunch) rollbackAfterFailure(ctx context.Context, launch
 			))
 		}
 	}
+	if len(rollbackErrors) == 0 && l.req.ReleaseKubernetesEnvironmentInventory != nil {
+		if err := l.req.ReleaseKubernetesEnvironmentInventory(rollbackCtx); err != nil {
+			rollbackErrors = append(rollbackErrors, fmt.Errorf(
+				"kubernetes lifecycle: release provisional task environment inventory: %w", err,
+			))
+		}
+	}
 	return errors.Join(launchErr, errors.Join(rollbackErrors...))
 }
 

@@ -47,5 +47,5 @@ func (r *KubernetesExecutor) resolveRequiredPrepareScript(req *ExecutorCreateReq
 }
 
 func resolveDockerRequiredPrepareScript(req *ExecutorCreateRequest, executorType string) (string, error) {
-	return resolveDockerPrepareScript(requiredPrepareRequest(req, executorType), executorType)
+	return resolveDockerPrepareScriptWithCheckoutReuse(requiredPrepareRequest(req, executorType), executorType, true)
 }

@@ -28,6 +28,8 @@ pages show failures and settings by purpose.
 Tasks 01 to 06 deliver recovery first, because a better dialog would still lead to
 a failed launch. Tasks 07 to 09 rebuild the pages and can start independently.
 Task 10 proves the whole journey.
+Tasks 11 and 12 add the Kubernetes first-launch retry and close the remaining
+PR 6550 review regressions and public-doc MCP coverage gap.
 
 ## Evidence
 
@@ -180,6 +182,8 @@ execute the generated shell against temporary repositories and stub commands.
 - [ ] [Task 08: Group the profile page into tabs](task-08-profile-tabs.md)
 - [ ] [Task 09: Show profiles as rows with status](task-09-executors-list.md)
 - [ ] [Task 10: Prove the repair journey and update the guide](task-10-repair-journey.md)
+- [ ] [Task 11: Recover a failed first Kubernetes launch](task-11-kubernetes-first-launch-retry.md)
+- [ ] [Task 12: Close PR 6550 review regressions](task-12-close-pr-6550-review-regressions.md)
 
 ## Verification results
 

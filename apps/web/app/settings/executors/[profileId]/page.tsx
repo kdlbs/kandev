@@ -62,7 +62,7 @@ import {
 } from "@/components/settings/profile-edit/use-profile-settings-save";
 import {
   buildProfileEnvVars,
-  prepareScriptSaveField,
+  prepareScriptSaveFields,
   profileSaveValidation,
   type ProfileValidationResult,
 } from "@/components/settings/profile-edit/profile-edit-form-helpers";
@@ -180,8 +180,17 @@ function useProfilePersistence(executor: Executor, profile: ExecutorProfile) {
       setSaveStatus("loading");
       setError(null);
       try {
+        const requestPayload = { ...data };
+        delete requestPayload.prepare_script;
+        const prepareScriptFields =
+          data.prepare_script === undefined
+            ? undefined
+            : prepareScriptSaveFields(data.prepare_script, profile.prepare_script ?? "");
+        if (prepareScriptFields?.request !== undefined) {
+          requestPayload.prepare_script = prepareScriptFields.request;
+        }
         const updated = await updateExecutorProfile(executor.id, profile.id, {
-          ...data,
+          ...requestPayload,
           removed_workspace_secret_slot_ids: removedWorkspaceSlotIDs(
             profile.env_vars,
             data.env_vars,
@@ -617,6 +626,7 @@ function ProfileEnvironmentSection({ executor, profile, form, secrets }: Profile
       />
       <ProfileScriptsGroup
         executorType={executor.type}
+        shell={form.isSSH ? form.sshShell : undefined}
         profileId={profile.id}
         scripts={{
           isRemote: form.isRemote,
@@ -658,9 +668,8 @@ function buildProfileSavePayload(
     config: form.isKubernetes
       ? replaceKubernetesProfileConfig(sharedConfig, form.kubernetesProfile)
       : sharedConfig,
-    ...(prepareScriptSaveField(form.prepareScript, profile.prepare_script ?? "") !== undefined && {
-      prepare_script: form.prepareScript,
-    }),
+    prepare_script: prepareScriptSaveFields(form.prepareScript, profile.prepare_script ?? "")
+      .revision,
     cleanup_script: form.cleanupScript,
     env_vars: form.buildEnvVars(),
   };
