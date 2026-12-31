@@ -42,6 +42,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	create := with.mcpServer.ListTools()["create_home_card_kandev"]
 	for _, want := range []string{
 		"status, tasks, board, todo, notes, or summary", "types", "whole card API",
+		"todo and notes for private data kept in the card", "board and tasks to work with Kandev tasks",
 		"Change a little, check, apply, say what to try",
 	} {
 		assert.Contains(t, create.Tool.Description, want)
@@ -64,7 +65,8 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	apply := with.mcpServer.ListTools()["apply_home_card_kandev"]
 	for _, want := range []string{
 		"pending", "open Kandev window", "list_home_cards_kandev", "rename", "check", "apply", "Allow", "declined",
-		"needsApproval true", "without another Allow", "up to six cards", "same draft id", "use 0 for a new card",
+		"needsApproval true", "A later version asks again only if it needs more than what was allowed",
+		"up to six cards", "same draft id", "use 0 for a new card",
 	} {
 		assert.Contains(t, apply.Tool.Description, want)
 	}

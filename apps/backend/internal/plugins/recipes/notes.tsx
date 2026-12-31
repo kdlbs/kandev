@@ -3,7 +3,6 @@ export default function MyNotes() {
   return (
     <Stack>
       <Textarea label="Notes" value={notes} onValueChange={setNotes} placeholder="Write a note" />
-      {saved.saving && <p>Saving…</p>}
       {saved.error && <p>{saved.error}</p>}
     </Stack>
   );
