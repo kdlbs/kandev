@@ -86,7 +86,7 @@ type CardView struct {
 	Page     bool                       `json:"page,omitempty"`
 	Session  string                     `json:"session,omitempty"`
 	Changed  uint64                     `json:"changed,omitempty"`
-	Saved    map[string]json.RawMessage `json:"saved"`
+	Saved    map[string]json.RawMessage `json:"saved,omitempty"`
 }
 
 // CardState is what the author and their agent can see. Top-level fields keep

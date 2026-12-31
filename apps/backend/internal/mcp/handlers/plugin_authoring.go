@@ -174,6 +174,7 @@ func (h *Handlers) handleListPlugin(ctx context.Context, msg *ws.Message) (*ws.M
 	if cardErr != nil {
 		return h.pluginDraftResponse(msg, nil, cardErr)
 	}
+	card = pluginCardStateForMCP(card)
 	listed := append(append([]plugins.CardView{}, card.Cards...), card.Leftovers...)
 	return ws.NewResponse(msg.ID, msg.Action, pluginListResult{
 		Drafts: pluginDraftsValue(result), Card: card, Cards: pluginCardSummaries(listed, author.SessionID),
@@ -198,6 +199,23 @@ type pluginListResult struct {
 	Drafts any                 `json:"drafts"`
 	Card   plugins.CardState   `json:"card"`
 	Cards  []pluginCardSummary `json:"cards"`
+}
+
+func pluginCardStateForMCP(state plugins.CardState) plugins.CardState {
+	state.Cards = pluginCardViewsWithoutSaved(state.Cards)
+	state.Leftovers = pluginCardViewsWithoutSaved(state.Leftovers)
+	return state
+}
+
+func pluginCardViewsWithoutSaved(cards []plugins.CardView) []plugins.CardView {
+	if len(cards) == 0 {
+		return cards
+	}
+	views := append([]plugins.CardView(nil), cards...)
+	for i := range views {
+		views[i].Saved = nil
+	}
+	return views
 }
 
 func pluginCardSummaries(cards []plugins.CardView, chat string) []pluginCardSummary {
@@ -447,6 +465,14 @@ func pluginWholeNumberField(fields map[string]json.RawMessage, name string) (jso
 
 func (h *Handlers) pluginDraftResponse(msg *ws.Message, result any, operationErr error) (*ws.Message, error) {
 	if operationErr == nil {
+		switch card := result.(type) {
+		case plugins.CardState:
+			result = pluginCardStateForMCP(card)
+		case *plugins.CardState:
+			if card != nil {
+				result = pluginCardStateForMCP(*card)
+			}
+		}
 		return ws.NewResponse(msg.ID, msg.Action, result)
 	}
 	switch {
