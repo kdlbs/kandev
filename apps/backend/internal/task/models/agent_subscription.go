@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -95,6 +96,17 @@ type AgentSubscriptionOccurrence struct {
 	SeenKeys        []string                            `json:"seen_keys,omitempty"`
 	Pending         *AgentSubscriptionPendingOccurrence `json:"pending,omitempty"`
 	SourceUpdatedAt time.Time                           `json:"source_updated_at,omitempty"`
+}
+
+// IsCurrentOccurrenceID reports whether occurrenceID names the event's current
+// wake. A pending wake stays current when a later observation moves LastKey.
+// Feedback IDs carry a revision suffix, because a fingerprint can recur.
+func (o AgentSubscriptionOccurrence) IsCurrentOccurrenceID(subscriptionID, event, occurrenceID string) bool {
+	if o.Pending != nil && o.Pending.OccurrenceID == occurrenceID {
+		return true
+	}
+	base := subscriptionID + ":" + event + ":" + o.LastKey
+	return occurrenceID == base || (event == "new_feedback" && strings.HasPrefix(occurrenceID, base+":"))
 }
 
 type AgentSubscriptionEvaluationEvent struct {

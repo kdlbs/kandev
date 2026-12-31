@@ -87,6 +87,7 @@ func (p *Poller) runSubscribedPRCheckPass(ctx context.Context) error {
 		if passCtx.Err() != nil {
 			break
 		}
+		p.recordSubscribedPRCheckAttempt(target.key)
 		if err := p.refreshAndSyncSubscribedPRChecks(passCtx, target); err != nil {
 			failures = append(failures, err)
 		}
@@ -168,9 +169,20 @@ func (p *Poller) subscribedPRCheckTargets(
 			continue
 		}
 		group.rows = sortTaskPRRowsByTask(group.rows)
+		// A read that keeps failing must not hold its place in the queue.
+		if attempted := p.subscribedCheckAttempts[group.key]; attempted.After(group.observedAt) {
+			group.observedAt = attempted
+		}
 		result = append(result, *group)
 	}
 	return result
+}
+
+func (p *Poller) recordSubscribedPRCheckAttempt(key subscribedPRCheckTargetKey) {
+	if p.subscribedCheckAttempts == nil {
+		p.subscribedCheckAttempts = make(map[subscribedPRCheckTargetKey]time.Time)
+	}
+	p.subscribedCheckAttempts[key] = p.now()
 }
 
 func subscribedPRCheckKey(target SubscribedPRTarget) subscribedPRCheckTargetKey {

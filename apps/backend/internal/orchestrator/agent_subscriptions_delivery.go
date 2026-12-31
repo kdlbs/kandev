@@ -398,8 +398,7 @@ func agentSubscriptionDispatchPendingMatches(
 	terminal bool,
 ) (bool, string) {
 	occurrence, ok := subscription.Occurrences[event]
-	if !ok || occurrenceID == "" ||
-		subscription.ID+":"+event+":"+occurrence.LastKey != occurrenceID {
+	if !ok || occurrenceID == "" || !occurrence.IsCurrentOccurrenceID(subscription.ID, event, occurrenceID) {
 		return false, agentSubscriptionDispatchSuperseded
 	}
 	pending := occurrence.Pending

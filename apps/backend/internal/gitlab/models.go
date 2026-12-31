@@ -93,6 +93,8 @@ type MR struct {
 	// marked as blocking; it is not the primary unresolved-discussion
 	// signal (see MRStatus.UnresolvedDiscussions).
 	BlockingDiscussionsResolved bool `json:"blocking_discussions_resolved"`
+	// HeadPipeline is the target project's pipeline GitLab attaches to the MR.
+	HeadPipeline *Pipeline `json:"-"`
 }
 
 // MRReviewer represents a reviewer or assignee on an MR.

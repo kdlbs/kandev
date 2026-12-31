@@ -136,7 +136,7 @@ func (s *Service) evaluateAgentSubscriptionChangeRequest(
 		return err
 	}
 	subscription, err := store.GetAgentSubscription(ctx, subscriptionID)
-	if err != nil || subscription == nil || subscription.Status != "active" {
+	if err != nil || subscription == nil || subscription.Status != models.AgentSubscriptionStatusActive {
 		return err
 	}
 	var observations []models.AgentSubscriptionEvaluationEvent

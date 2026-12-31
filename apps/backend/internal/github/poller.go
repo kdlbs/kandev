@@ -60,6 +60,8 @@ type Poller struct {
 	taskBranchProvider   TaskBranchProvider
 	taskActivityProvider TaskActivityProvider
 	clock                func() time.Time
+	// subscribedCheckAttempts rotates subscribed reads; only the PR monitor loop uses it.
+	subscribedCheckAttempts map[subscribedPRCheckTargetKey]time.Time
 
 	// circuits tracks per-workspace auth/config backoff for the PR-monitor
 	// loop only (see poller_circuit.go). Safe for concurrent use; never nil.

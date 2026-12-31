@@ -279,3 +279,34 @@ func TestSubscribedPRCheckPassCapsOldestTargetsAtTen(t *testing.T) {
 			"oldest due settlement should be refreshed first")
 	}
 }
+
+func TestSubscribedPRCheckUnreadableTargetsDoNotStarveOthers(t *testing.T) {
+	service, tasks := newInboxTestService(t)
+	poller := NewPoller(service, nil, testLogger(t))
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	poller.clock = func() time.Time { return now }
+	var targets []SubscribedPRTarget
+	rowsByTask := map[string][]*TaskPR{}
+	for number := 1; number <= subscribedPRChecksPerTick+1; number++ {
+		row := seedInboxRefreshPR(t, service, tasks, fmt.Sprintf("selected-%02d", number), number)
+		if number > subscribedPRChecksPerTick {
+			observedAt := now.Add(-time.Hour)
+			row.CheckSummary = &CheckSummary{HeadSHA: row.HeadSHA, Settlement: &CheckSettlement{
+				HeadSHA: row.HeadSHA, SetDigest: "set", Running: 1, ObservedAt: observedAt, UnchangedSince: observedAt,
+			}}
+		}
+		targets = append(targets, SubscribedPRTarget{WorkspaceID: row.WorkspaceID, TaskID: row.TaskID,
+			GitHubHost: row.GitHubHost, Owner: row.Owner, Repo: row.Repo, PRNumber: number,
+			Events: []string{"checks_finished"}})
+		rowsByTask[row.TaskID] = []*TaskPR{row}
+	}
+	healthy := subscribedPRCheckKey(targets[subscribedPRChecksPerTick])
+
+	first := oldestDueSubscribedPRCheckTargets(poller.subscribedPRCheckTargets(context.Background(), targets, rowsByTask))
+	for _, target := range first {
+		require.NotEqual(t, healthy, target.key)
+		poller.recordSubscribedPRCheckAttempt(target.key) // the read fails and stores no observation
+	}
+	second := oldestDueSubscribedPRCheckTargets(poller.subscribedPRCheckTargets(context.Background(), targets, rowsByTask))
+	require.Equal(t, healthy, second[0].key, "a target that was never attempted goes first")
+}
