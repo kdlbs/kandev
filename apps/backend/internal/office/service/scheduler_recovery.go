@@ -70,8 +70,15 @@ func (h *OfficeRecoveryHandler) Tick(ctx context.Context) error {
 // TODO tasks that were never picked up, guarded by the lookback window.
 func (si *SchedulerIntegration) recoverUnstartedTasks(ctx context.Context, log *logger.Logger) {
 	lookbackHours := si.svc.GetRecoveryLookbackHours()
+	off, err := si.svc.officeOffWorkspaces(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Warn("recovery sweep: Office switch read failed", zap.Error(err))
+		}
+		return
+	}
 
-	tasks, err := si.svc.repo.ListUnstartedTasks(ctx, lookbackHours, maxRecoveryPerTick)
+	tasks, err := si.svc.repo.ListUnstartedTasksOutside(ctx, off, lookbackHours, maxRecoveryPerTick)
 	if err != nil {
 		if ctx.Err() != nil {
 			return
@@ -85,7 +92,7 @@ func (si *SchedulerIntegration) recoverUnstartedTasks(ctx context.Context, log *
 	recovered := 0
 	for recovered < maxRecoveryPerTick {
 		if len(tasks) == 0 {
-			tasks, err = si.svc.repo.ListUnstartedTasks(ctx, lookbackHours, maxRecoveryPerTick-recovered, excluded...)
+			tasks, err = si.svc.repo.ListUnstartedTasksOutside(ctx, off, lookbackHours, maxRecoveryPerTick-recovered, excluded...)
 			if err != nil {
 				if ctx.Err() != nil {
 					return

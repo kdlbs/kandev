@@ -7,12 +7,17 @@ import {
   type WorkspaceItem,
 } from "./selectors";
 
-function workspace(id: string, officeWorkflowId?: string | null): WorkspaceItem {
+function workspace(
+  id: string,
+  officeWorkflowId?: string | null,
+  appPreferences?: WorkspaceItem["app_preferences"],
+): WorkspaceItem {
   return {
     id,
     name: id,
     owner_id: "owner-1",
     office_workflow_id: officeWorkflowId ?? null,
+    app_preferences: appPreferences,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
   };
@@ -39,11 +44,23 @@ describe("isOfficeWorkspace", () => {
     expect(isOfficeWorkspace(null)).toBe(false);
   });
 
-  it("accepts any record carrying the two fields it reads", () => {
+  it("accepts any record carrying the fields it reads", () => {
     // Server-side helpers and API responses pass workspace-shaped records that
     // are not store items; widening them just to ask this question is what the
     // structural parameter type avoids.
     expect(isOfficeWorkspace({ id: "office-1", office_workflow_id: "wf-office" })).toBe(true);
+  });
+
+  it("is false when the workspace switched Office off", () => {
+    expect(
+      isOfficeWorkspace(workspace("office-1", "wf-office", { enabled: { office: false } })),
+    ).toBe(false);
+    expect(
+      isOfficeWorkspace(workspace("office-1", "wf-office", { enabled: { office: true } })),
+    ).toBe(true);
+    expect(isOfficeWorkspace(workspace("kanban-1", null, { enabled: { office: false } }))).toBe(
+      false,
+    );
   });
 });
 

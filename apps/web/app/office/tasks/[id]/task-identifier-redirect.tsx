@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { useAppStore } from "@/components/state-provider";
 import { ApiError } from "@/lib/api/client";
+import { linkToTask } from "@/lib/links";
 import { IssueDetailSkeleton } from "./task-detail-skeleton";
 import { resolveTaskIdentifier } from "@/lib/api/domains/office-extended-api";
 
@@ -25,7 +26,10 @@ export function isTaskIdentifierParam(param: string): boolean {
  * with the canonical /office/tasks/<id>. Reports missing and transient failures
  * separately so only transient failures offer a retry action.
  */
-export function useTaskIdentifierRedirect(identifier: string): {
+export function useTaskIdentifierRedirect(
+  identifier: string,
+  destination: "office" | "task" = "office",
+): {
   status: TaskIdentifierRedirectStatus;
   retry: () => void;
 } {
@@ -37,6 +41,7 @@ export function useTaskIdentifierRedirect(identifier: string): {
   const explicitWorkspaceId = searchParams.get("workspaceId") || searchParams.get("workspace");
   const workspaceId = explicitWorkspaceId || activeWorkspaceId;
   const searchQuery = searchParams.toString();
+  const sessionId = searchParams.get("sessionId") ?? undefined;
   const [status, setStatus] = useState<TaskIdentifierRedirectStatus>("resolving");
   const [retryCount, setRetryCount] = useState(0);
 
@@ -50,6 +55,10 @@ export function useTaskIdentifierRedirect(identifier: string): {
     resolveTaskIdentifier(workspaceId, identifier)
       .then(({ id }) => {
         if (cancelled) return;
+        if (destination === "task") {
+          router.replace(linkToTask(id, { sessionId }));
+          return;
+        }
         const redirectParams = new URLSearchParams(searchQuery);
         if (explicitWorkspaceId) {
           redirectParams.set("workspaceId", explicitWorkspaceId);
@@ -65,17 +74,32 @@ export function useTaskIdentifierRedirect(identifier: string): {
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, explicitWorkspaceId, searchQuery, identifier, router, retryCount]);
+  }, [
+    workspaceId,
+    explicitWorkspaceId,
+    searchQuery,
+    identifier,
+    router,
+    retryCount,
+    destination,
+    sessionId,
+  ]);
 
   const retry = () => setRetryCount((count) => count + 1);
   return { status: workspaceId ? status : "workspace-unavailable", retry };
 }
 
 /** Shown at an identifier-shaped URL while it resolves to the canonical task URL. */
-export function TaskIdentifierRedirect({ identifier }: { identifier: string }) {
+export function TaskIdentifierRedirect({
+  identifier,
+  destination = "office",
+}: {
+  identifier: string;
+  destination?: "office" | "task";
+}) {
   const { t } = useTranslation();
   const router = useRouter();
-  const { status, retry } = useTaskIdentifierRedirect(identifier);
+  const { status, retry } = useTaskIdentifierRedirect(identifier, destination);
   if (status === "resolving") return <IssueDetailSkeleton />;
   let message: string;
   switch (status) {

@@ -3,7 +3,7 @@ import {
   LEGACY_OFFICE_ACTIVE_WORKSPACE_COOKIE,
   scopedCookieName,
 } from "@/lib/routing/route-bootstrap";
-import { isOfficeWorkspace, type ModeWorkspace } from "@/lib/state/slices/workspace/selectors";
+import type { ModeWorkspace } from "@/lib/state/slices/workspace/selectors";
 
 export { workspaceHomeHref } from "@/lib/navigation/workspace-home";
 
@@ -16,7 +16,8 @@ const ACTIVE_WORKSPACE_COOKIE_MAX_AGE = 31536000;
  */
 export function rememberWorkspaceSelection(workspace: ModeWorkspace | undefined): void {
   if (!workspace) return;
-  rememberWorkspaceSelectionById(workspace.id, isOfficeWorkspace(workspace) ? "office" : "kanban");
+  // Cookie family follows the workspace binding, even while Office is off.
+  rememberWorkspaceSelectionById(workspace.id, workspace.office_workflow_id ? "office" : "kanban");
 }
 
 /**

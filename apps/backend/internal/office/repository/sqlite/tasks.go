@@ -1138,6 +1138,14 @@ func (r *Repository) CountTasksByWorkspace(ctx context.Context, workspaceID stri
 func (r *Repository) ListUnstartedTasks(
 	ctx context.Context, lookbackHours int, limit int, excludedTaskIDs ...string,
 ) ([]*UnstartedTaskRow, error) {
+	return r.ListUnstartedTasksOutside(ctx, nil, lookbackHours, limit, excludedTaskIDs...)
+}
+
+// ListUnstartedTasksOutside is ListUnstartedTasks without the named workspaces.
+func (r *Repository) ListUnstartedTasksOutside(
+	ctx context.Context, excludedWorkspaceIDs []string,
+	lookbackHours int, limit int, excludedTaskIDs ...string,
+) ([]*UnstartedTaskRow, error) {
 	var rows []*UnstartedTaskRow
 	driver := r.ro.DriverName()
 	// The lookback placeholder is cast to INTEGER so Postgres does not infer
@@ -1168,6 +1176,9 @@ func (r *Repository) ListUnstartedTasks(
 		  )
 	`
 	args := []interface{}{lookbackHours}
+	outside, outsideArgs := outsideWorkspaces("t.workspace_id", excludedWorkspaceIDs)
+	query += outside
+	args = append(args, outsideArgs...)
 	if len(excludedTaskIDs) > 0 {
 		query += " AND t.id NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(excludedTaskIDs)), ",") + ")"
 		for _, taskID := range excludedTaskIDs {

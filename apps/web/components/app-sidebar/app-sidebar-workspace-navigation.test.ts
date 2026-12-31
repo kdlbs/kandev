@@ -85,6 +85,17 @@ describe("app sidebar workspace navigation", () => {
     );
   });
 
+  it("keeps an office-off workspace in the office cookie family", () => {
+    rememberWorkspaceSelection({
+      id: "office-off",
+      office_workflow_id: "wf-office",
+      app_preferences: { enabled: { office: false } },
+    });
+
+    expect(document.cookie).toContain(`${ACTIVE_WORKSPACE_COOKIE}_8443=office-off`);
+    expect(document.cookie).toContain(`${LEGACY_OFFICE_ACTIVE_WORKSPACE_COOKIE}_8443=office-off`);
+  });
+
   it("records a workspace known only by id and kind", () => {
     // The setup wizard path: the create response returns an id and nothing
     // else, so there is no record to pass.

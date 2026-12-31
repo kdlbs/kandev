@@ -151,11 +151,14 @@ func (r *Repository) scanWorkspaceRow(scanner workspaceScanner) (*models.Workspa
 }
 
 func decodeWorkspaceAppPreferences(raw string) *models.WorkspaceAppPreferences {
-	var decoded *models.WorkspaceAppPreferencesPatch
+	var decoded *struct {
+		models.WorkspaceAppPreferencesPatch
+		OfficeResumedAt *time.Time `json:"office_resumed_at"`
+	}
 	if err := json.Unmarshal([]byte(raw), &decoded); err != nil || decoded == nil {
 		return nil
 	}
-	preferences := &models.WorkspaceAppPreferences{}
+	preferences := &models.WorkspaceAppPreferences{OfficeResumedAt: decoded.OfficeResumedAt}
 	if decoded.Home != nil {
 		preferences.Home = *decoded.Home
 	}

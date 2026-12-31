@@ -501,6 +501,7 @@ type Service struct {
 	// scheduler_integration.go). Optional — nil means the kill switch
 	// gate is not wired (older tests, transitional deployments).
 	pauseGate               shared.PauseGate
+	officeGate              shared.OfficeAppGate
 	deferredAssignmentQueue DeferredAssignmentQueue
 	wakeupRequestDispatcher WakeupRequestDispatcher
 

@@ -1,11 +1,10 @@
 import {
   enabledWorkspaceAppSettings,
   hasEnabledKanban,
-  resolveWorkspaceApps,
+  hasWorkspaceAppSettings,
   workspaceAppsSettingsHref,
   WORKSPACE_APPS_SETTINGS_TARGET,
 } from "@/lib/navigation/workspace-apps";
-import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import type {
   ResolvedSettingsDiscoveryItem,
   SettingsDiscoveryContext,
@@ -76,7 +75,7 @@ function workspaceDefinitions(
         order: order + index + 1,
       });
     }
-    if (resolveWorkspaceApps(workspace, officeEnabled).some((app) => app.eligible)) {
+    if (hasWorkspaceAppSettings(workspace, officeEnabled)) {
       entries.push({
         id: `${workspaceId}:apps`,
         kind: "section",
@@ -287,9 +286,9 @@ function appDefinitions(
           );
         }
         if (workspace.scopes && !hasScope(workspace.scopes, SCOPE.workspaceRead)) continue;
-        for (const { tab, accessibleLabelKey } of app.workspaceSettings) {
+        for (const { href, accessibleLabelKey } of app.workspaceSettings) {
           addAliases(
-            workspaceSettingsHref(workspace.id, tab),
+            href(workspace.id),
             title,
             context.t(accessibleLabelKey, { workspace: workspace.name }),
           );

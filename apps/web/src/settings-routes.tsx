@@ -32,7 +32,8 @@ import {
 } from "@/components/settings/general-settings";
 import { SettingsIndex } from "@/components/settings/settings-index";
 import { WorkspaceAppSettingsPage } from "@/components/settings/workspace-app-settings-page";
-import { WORKSPACE_APPS } from "@/lib/navigation/workspace-apps";
+import { useFeature } from "@/hooks/domains/features/use-feature";
+import { WORKSPACE_SETTINGS_APPS } from "@/lib/navigation/workspace-apps";
 import { LegacyExecutorSettingsRoute } from "@/components/settings/legacy-executor-settings-route";
 import { readLastSettingsPath } from "@/lib/settings/last-settings-page";
 import {
@@ -250,7 +251,7 @@ const SETTINGS_ROUTES: Record<string, RouteRenderer> = {
  */
 export const SETTINGS_ROUTE_PATHS: ReadonlySet<string> = new Set([
   ...Object.keys(SETTINGS_ROUTES),
-  ...WORKSPACE_APPS.map((app) => app.settingsHref),
+  ...WORKSPACE_SETTINGS_APPS.map((app) => app.settingsHref),
 ]);
 
 export function SettingsRoutes({ pathname }: { pathname: string }) {
@@ -258,12 +259,15 @@ export function SettingsRoutes({ pathname }: { pathname: string }) {
   // Subscribe so a plugin settings route registered after first paint
   // (async bundle load) re-resolves without requiring a navigation.
   usePluginRegistry();
+  const officeEnabled = useFeature("office");
 
   useRememberSettingsPath(normalizedPathname, SETTINGS_ROUTE_PATHS);
 
   return (
     <SettingsRouteBootstrap pathname={normalizedPathname}>
-      <SettingsLayoutClient>{renderSettingsRoute(normalizedPathname)}</SettingsLayoutClient>
+      <SettingsLayoutClient>
+        {renderSettingsRoute(normalizedPathname, officeEnabled)}
+      </SettingsLayoutClient>
     </SettingsRouteBootstrap>
   );
 }
@@ -272,8 +276,10 @@ export function settingsRouteKey(pathname: string): string {
   return normalizeSettingsPath(pathname);
 }
 
-export function renderSettingsRoute(pathname: string) {
-  const app = WORKSPACE_APPS.find((item) => item.settingsHref === pathname);
+export function renderSettingsRoute(pathname: string, officeEnabled = true) {
+  const app = WORKSPACE_SETTINGS_APPS.find(
+    (item) => item.settingsHref === pathname && (item.id !== "office" || officeEnabled),
+  );
   if (app) return <WorkspaceAppSettingsPage app={app} />;
   const dynamicRoute = renderDynamicSettingsRoute(pathname);
   if (dynamicRoute) return dynamicRoute;

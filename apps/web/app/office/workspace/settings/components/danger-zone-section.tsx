@@ -23,6 +23,7 @@ import {
 import type { WorkspaceState } from "@/lib/state/slices/workspace/types";
 import { isOfficeWorkspace } from "@/lib/state/slices/workspace/selectors";
 import { resolveOfficeDeletionHomeHref } from "@/lib/navigation/workspace-home";
+import { isKanbanOff } from "@/lib/navigation/workspace-apps";
 import { useTranslation } from "react-i18next";
 
 type Workspace = WorkspaceState["items"][number];
@@ -32,7 +33,11 @@ export function resolvePostDeleteWorkspace(
   workspaces: Workspace[],
 ): Workspace | null {
   const remaining = workspaces.filter((item) => item.id !== deletedWorkspaceId);
-  return remaining.find(isOfficeWorkspace) ?? remaining[0] ?? null;
+  const nextOffice = remaining.find(
+    (item) => Boolean(item.office_workflow_id) && isOfficeWorkspace(item),
+  );
+  if (nextOffice) return nextOffice;
+  return remaining.find((item) => !isKanbanOff(item, true)) ?? remaining[0] ?? null;
 }
 
 export function postDeleteWorkspaceHref(workspace: Workspace | null): string {

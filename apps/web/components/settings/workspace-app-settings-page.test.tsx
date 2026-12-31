@@ -13,11 +13,14 @@ import { SettingsSaveProvider } from "./settings-save-provider";
 
 const state = vi.hoisted(() => ({
   workspaces: { activeId: "design", items: [] as WorkspaceItem[] },
+  officeEnabled: false,
 }));
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (store: AppState) => unknown) => selector(state as AppState),
+  useAppStore: (selector: (store: AppState) => unknown) => selector(state as unknown as AppState),
 }));
-vi.mock("@/hooks/domains/features/use-feature", () => ({ useFeature: () => false }));
+vi.mock("@/hooks/domains/features/use-feature", () => ({
+  useFeature: (name: string) => name === "office" && state.officeEnabled,
+}));
 
 const TEAM = "Design";
 const WORKSPACE_URL = "/settings/workspaces/design";
@@ -33,11 +36,15 @@ const WORKSPACE: WorkspaceItem = {
   scopes: ["workspace.read"],
 };
 
-function appPage(status: SettingsWorkspaceCatalogueStatus, retry = vi.fn()) {
+function appPage(
+  status: SettingsWorkspaceCatalogueStatus,
+  retry = vi.fn(),
+  app: (typeof WORKSPACE_APPS)[number] = WORKSPACE_APPS[0],
+) {
   return (
     <SettingsSaveProvider>
       <SettingsWorkspaceCatalogue.Provider value={{ status, retry }}>
-        <WorkspaceAppSettingsPage app={WORKSPACE_APPS[0]} />
+        <WorkspaceAppSettingsPage app={app} />
       </SettingsWorkspaceCatalogue.Provider>
     </SettingsSaveProvider>
   );
@@ -47,6 +54,7 @@ afterEach(async () => {
   cleanup();
   state.workspaces.items = [];
   await i18n.changeLanguage("en");
+  state.officeEnabled = false;
 });
 
 describe("workspace app settings", () => {
@@ -149,5 +157,46 @@ describe("workspace app settings", () => {
     fireEvent.click(action);
     expect(document.activeElement?.textContent).toContain("Kanban");
     expect(retry).toHaveBeenCalledOnce();
+  });
+});
+
+describe("workspace app settings: Office", () => {
+  it("renders the Office app page with workspace links and no Preferences card", () => {
+    state.officeEnabled = true;
+    const officeWorkspace: WorkspaceItem = {
+      ...WORKSPACE,
+      office_workflow_id: "wf-office",
+      scopes: ["workspace.read", WORKSPACE_CONFIGURE],
+    };
+    state.workspaces.items = [officeWorkspace];
+    render(appPage("ready", vi.fn(), WORKSPACE_APPS[1]));
+    expect(screen.getByRole("heading", { name: /^Office$/ })).toBeTruthy();
+    expect(screen.getByText("Agents, projects and routines for your workspace")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: `Office settings in ${TEAM}` }).getAttribute("href"),
+    ).toBe("/office/workspace/settings?workspaceId=design");
+    expect(
+      screen.getByRole("link", { name: `Office routing in ${TEAM}` }).getAttribute("href"),
+    ).toBe("/office/workspace/routing?workspaceId=design");
+    expect(screen.getByRole("link", { name: MANAGE_DESIGN }).getAttribute("href")).toBe(
+      `${WORKSPACE_URL}#workspace-apps`,
+    );
+    expect(screen.queryByRole("heading", { name: "Preferences" })).toBeNull();
+  });
+
+  it("shows the off-everywhere recovery link when Office is off in every workspace", () => {
+    state.officeEnabled = true;
+    state.workspaces.items = [
+      {
+        ...WORKSPACE,
+        office_workflow_id: "wf-office",
+        app_preferences: { enabled: { office: false } },
+      },
+    ];
+    render(appPage("ready", vi.fn(), WORKSPACE_APPS[1]));
+    expect(screen.getByText("Office is off in all your workspaces")).toBeTruthy();
+    expect(screen.getByRole("link", { name: RECOVERY }).getAttribute("href")).toBe(
+      "/settings/workspaces",
+    );
   });
 });

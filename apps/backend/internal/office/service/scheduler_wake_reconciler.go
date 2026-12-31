@@ -66,7 +66,14 @@ func (h *ParentWakeReconciler) Tick(ctx context.Context) error {
 func (h *ParentWakeReconciler) reconcile(ctx context.Context) {
 	svc := h.scheduler.svc
 
-	candidates, err := svc.repo.ListStuckParents(ctx, RunReasonTaskChildrenCompleted, maxWakeReconcilePerTick)
+	off, err := svc.officeOffWorkspaces(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			h.logger.Warn("wake sweep: Office switch read failed", zap.Error(err))
+		}
+		return
+	}
+	candidates, err := svc.repo.ListStuckParents(ctx, RunReasonTaskChildrenCompleted, maxWakeReconcilePerTick, off...)
 	if err != nil {
 		if ctx.Err() != nil {
 			return

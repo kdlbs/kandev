@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/office/models"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/workflow/engine"
 )
 
@@ -28,6 +29,21 @@ var ErrWorkspacePaused = errors.New("office: workspace paused")
 // that map it to HTTP use 503, not 409, and cron/event logging keeps it at
 // its ordinary level rather than swallowing it the way a confirmed pause is.
 var ErrPauseGateUnavailable = errors.New("office: workspace pause state unavailable")
+
+// ErrOfficeOff is returned when a workspace has switched Office off and a
+// caller asks to start new Office work.
+var ErrOfficeOff = errors.New("office is turned off for this workspace")
+
+// ErrOfficeStateUnavailable is returned when the saved switch cannot be read.
+// Callers start nothing.
+var ErrOfficeStateUnavailable = errors.New("office: cannot read the workspace Office switch")
+
+// OfficeAppGate reads the saved per-workspace Office switch. It gates only the
+// start of new work: queued and running runs are never affected.
+type OfficeAppGate interface {
+	OfficeApp(ctx context.Context, workspaceID string) (taskmodels.OfficeApp, error)
+	OfficeOffWorkspaceIDs(ctx context.Context) ([]string, error)
+}
 
 // PauseGate is the narrow read-only surface every gate site consults
 // before dispatching, queueing, or launching work. Implemented by

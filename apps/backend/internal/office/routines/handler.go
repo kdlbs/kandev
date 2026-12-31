@@ -47,12 +47,19 @@ func writeDispatchError(c *gin.Context, err error) {
 			body[fieldReason] = pausedErr.reason
 		}
 		c.JSON(http.StatusConflict, body)
+	case errors.Is(err, shared.ErrOfficeOff):
+		c.JSON(http.StatusConflict, gin.H{fieldError: err.Error(), "error_code": officeOffErrorCode})
+	case errors.Is(err, shared.ErrOfficeStateUnavailable):
+		c.JSON(http.StatusServiceUnavailable, gin.H{fieldError: err.Error()})
 	case errors.Is(err, shared.ErrPauseGateUnavailable):
 		c.JSON(http.StatusServiceUnavailable, gin.H{fieldError: err.Error()})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{fieldError: err.Error()})
 	}
 }
+
+// officeOffErrorCode identifies a fire refused because Office is switched off.
+const officeOffErrorCode = "office_off"
 
 // Handler provides HTTP handlers for routine routes.
 type Handler struct {

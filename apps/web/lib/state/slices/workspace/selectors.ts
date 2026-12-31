@@ -14,14 +14,15 @@ export type WorkspaceItem = WorkspaceState["items"][number];
 export type ModeWorkspace = Pick<WorkspaceItem, "id" | "office_workflow_id" | "app_preferences">;
 
 /**
- * True when the workspace is an Office workspace.
- *
- * The single definition of that question — inline
- * `!!workspace.office_workflow_id` copies are how surfaces come to disagree
- * about which workspaces count.
+ * True when the workspace shows Office: it is Office-bound and its Office app
+ * is not switched off. Surfaces asking whether a workspace is Office by
+ * identity (cookie family, clone source, deletion fallback) read the raw
+ * `office_workflow_id` instead.
  */
 export function isOfficeWorkspace(workspace: ModeWorkspace | null | undefined): boolean {
-  return Boolean(workspace?.office_workflow_id);
+  return (
+    Boolean(workspace?.office_workflow_id) && workspace?.app_preferences?.enabled?.office !== false
+  );
 }
 
 /**

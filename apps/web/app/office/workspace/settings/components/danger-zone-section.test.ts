@@ -25,6 +25,20 @@ describe("workspace delete navigation", () => {
     expect(postDeleteWorkspaceHref(next)).toBe("/office?workspaceId=office-2");
   });
 
+  it("never lands on an off office workspace when another workspace is available", () => {
+    const deleted = workspace("office-1", "flow-1");
+    const offOffice = {
+      ...workspace("office-off", "flow-off"),
+      app_preferences: { enabled: { office: false } },
+    } as Workspace;
+    const kanban = workspace("kanban-1");
+
+    const next = resolvePostDeleteWorkspace(deleted.id, [deleted, offOffice, kanban]);
+
+    expect(next).toBe(kanban);
+    expect(postDeleteWorkspaceHref(next)).toBe("/?home=overview&workspaceId=kanban-1");
+  });
+
   it("falls back to a non-office workspace when no office workspaces remain", () => {
     const deleted = workspace("office-1", "flow-1");
     const kanban = workspace("kanban-1");

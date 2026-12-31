@@ -13,12 +13,11 @@ import { SettingsPageHeader, SETTINGS_TYPOGRAPHY } from "@/components/settings/s
 import { SettingsWorkspaceCatalogue } from "@/components/settings/settings-workspace-catalogue";
 import {
   enabledWorkspaceAppSettings,
-  resolveWorkspaceApps,
+  hasWorkspaceAppSettings,
   workspaceAppsSettingsHref,
-  type WorkspaceApp,
+  type WorkspaceSettingsApp,
 } from "@/lib/navigation/workspace-apps";
 import { WORKSPACES_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/workspaces";
-import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import type { WorkspaceItem } from "@/lib/state/slices/workspace/selectors";
 import { canConfigureWorkspace, hasScope, SCOPE } from "@/lib/types/team-access";
 
@@ -28,7 +27,7 @@ function WorkspaceAppLinks({
   app,
   workspaces,
 }: {
-  app: WorkspaceApp;
+  app: WorkspaceSettingsApp;
   workspaces: WorkspaceItem[];
 }) {
   const { t } = useTranslation();
@@ -61,10 +60,15 @@ function WorkspaceAppLinks({
               control={
                 <div className="flex flex-wrap gap-2">
                   {canRead &&
-                    app.workspaceSettings.map(({ tab, labelKey, accessibleLabelKey }) => (
-                      <Button asChild key={tab} variant="outline" className={workspaceActionClass}>
+                    app.workspaceSettings.map(({ href, labelKey, accessibleLabelKey }) => (
+                      <Button
+                        asChild
+                        key={labelKey}
+                        variant="outline"
+                        className={workspaceActionClass}
+                      >
                         <Link
-                          href={workspaceSettingsHref(workspace.id, tab)}
+                          href={href(workspace.id)}
                           aria-label={t(accessibleLabelKey, { workspace: workspace.name })}
                         >
                           {t(labelKey)}
@@ -87,31 +91,33 @@ function WorkspaceAppLinks({
           );
         })}
       </SettingsGroup>
-      <SettingsGroup title={t("settings:preferences")} contentClassName="p-0">
-        {app.settings.map(({ href, targetId, labelKey, descriptionKey }) => (
-          <Link
-            key={targetId}
-            className="flex min-h-11 items-center justify-between gap-3 rounded-md px-4 py-3 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-            href={`${href}#${encodeURIComponent(targetId)}`}
-          >
-            <span className="min-w-0 space-y-1">
-              <span className="block text-sm font-medium">{t(labelKey)}</span>
-              <span className={`block ${SETTINGS_TYPOGRAPHY.fieldDescription}`}>
-                {t(descriptionKey)}
+      {app.settings.length > 0 && (
+        <SettingsGroup title={t("settings:preferences")} contentClassName="p-0">
+          {app.settings.map(({ href, targetId, labelKey, descriptionKey }) => (
+            <Link
+              key={targetId}
+              className="flex min-h-11 items-center justify-between gap-3 rounded-md px-4 py-3 hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              href={`${href}#${encodeURIComponent(targetId)}`}
+            >
+              <span className="min-w-0 space-y-1">
+                <span className="block text-sm font-medium">{t(labelKey)}</span>
+                <span className={`block ${SETTINGS_TYPOGRAPHY.fieldDescription}`}>
+                  {t(descriptionKey)}
+                </span>
               </span>
-            </span>
-            <IconChevronRight
-              aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground"
-            />
-          </Link>
-        ))}
-      </SettingsGroup>
+              <IconChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+            </Link>
+          ))}
+        </SettingsGroup>
+      )}
     </div>
   );
 }
 
-export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceApp }) {
+export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceSettingsApp }) {
   const { t } = useTranslation();
   const workspaces = useAppStore((state) => state.workspaces.items);
   const activeId = useAppStore((state) => state.workspaces.activeId);
@@ -131,8 +137,7 @@ export function WorkspaceAppSettingsPage({ app }: { app: WorkspaceApp }) {
   );
   const configurableWorkspaces = workspaces.filter(
     (workspace) =>
-      canConfigureWorkspace(workspace.scopes) &&
-      resolveWorkspaceApps(workspace, officeEnabled).some((candidate) => candidate.eligible),
+      canConfigureWorkspace(workspace.scopes) && hasWorkspaceAppSettings(workspace, officeEnabled),
   );
   const recoveryWorkspace =
     configurableWorkspaces.find((item) => item.id === activeId) ?? configurableWorkspaces[0];

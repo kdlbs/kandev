@@ -38,13 +38,31 @@ func (b bootStateBuilder) addOfficeRouteState(ctx context.Context, req *http.Req
 		"activeId": activeID,
 	}
 	b.addUserSettingsState(ctx, state, activeID)
+	if officeWorkspaceIsOff(workspaces, activeID) {
+		return
+	}
 	state["office"] = b.officeState(ctx, activeID)
 }
 
+// officeWorkspaceIsOff reports whether the resolved active Office workspace
+// switched Office off. Boot must not read Office collections for it.
+func officeWorkspaceIsOff(workspaces []taskdto.WorkspaceDTO, activeID string) bool {
+	if activeID == "" {
+		return false
+	}
+	for _, workspace := range workspaces {
+		if workspace.ID == activeID && workspace.OfficeWorkflowID != "" {
+			return workspace.AppPreferences.OfficeApp().Off
+		}
+	}
+	return false
+}
+
 // officeWorkspaces resolves the office workspaces and the active workspace id
-// from the request cookies and user settings. Candidates, each validated
-// against the office workspace set: general cookie (when it names an office
-// workspace) → office cookie → settings → first office workspace.
+// from the request, cookies and user settings. Candidates, each validated
+// against the office workspace set: explicit workspaceId (when it names an
+// office workspace) → general cookie → office cookie → settings → first office
+// workspace.
 func (b bootStateBuilder) officeWorkspaces(ctx context.Context, req *http.Request) ([]taskdto.WorkspaceDTO, string, error) {
 	if b.p.taskSvc == nil {
 		return nil, "", nil
@@ -69,12 +87,21 @@ func (b bootStateBuilder) officeWorkspaces(ctx context.Context, req *http.Reques
 	if settings, ok := b.userSettings(ctx); ok {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
 	}
-	return items, resolveActiveOfficeWorkspaceID(
+	activeID := resolveActiveOfficeWorkspaceID(
 		officeItems,
 		readActiveWorkspaceCookie(req),
 		readOfficeWorkspaceCookie(req),
 		settingsWorkspaceID,
-	), nil
+	)
+	if routeWorkspaceID := queryValue(req, "workspaceId"); routeWorkspaceID != "" {
+		for _, workspace := range officeItems {
+			if workspace.ID == routeWorkspaceID {
+				activeID = routeWorkspaceID
+				break
+			}
+		}
+	}
+	return items, activeID, nil
 }
 
 // officeState assembles the office boot state (agents, projects, inbox, dashboard) for the active workspace.

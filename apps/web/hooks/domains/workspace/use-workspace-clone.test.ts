@@ -60,6 +60,13 @@ describe("workspace clone flow", () => {
     expect(canCloneWorkspace(source)).toBe(true);
     expect(canCloneWorkspace({ ...source, scopes: ["workspace.read"] })).toBe(false);
     expect(canCloneWorkspace({ ...source, office_workflow_id: "office" })).toBe(false);
+    expect(
+      canCloneWorkspace({
+        ...source,
+        office_workflow_id: "office",
+        app_preferences: { enabled: { office: false } },
+      }),
+    ).toBe(false);
     expect(canCloneWorkspace({ ...source, name: "Improve Kandev" })).toBe(false);
   });
   it("guards rapid submission and merges into the current live list", async () => {

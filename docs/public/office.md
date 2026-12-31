@@ -21,7 +21,7 @@ Office lets you organize persistent agent teams around projects, assign work, sc
 
 ## How Office fits together
 
-An **Office workspace** holds the team, its projects, tasks, routines, and workspace settings. The workspace picker labels Office and Kanban workspaces separately. Selecting a workspace changes which team's work you see; it does not stop another workspace's agents.
+An **Office workspace** holds the team, its projects, tasks, routines, and workspace settings. The workspace picker labels Office and Kanban workspaces separately. Selecting a workspace changes which team's work you see; it does not stop another workspace's agents. An Office workspace with Office switched off opens its core Home instead of Office.
 
 An **Office agent** is a persistent identity with a name, role, instructions, skills, permissions, and history. An **execution profile** selects the provider CLI, model, and launch settings used to run that identity. An **executor** selects where the process runs. Changing a provider does not create a new Office team member.
 
@@ -52,3 +52,11 @@ Begin with one coordinator, one bounded task, and a project you can inspect. Rev
 Office routines and teams are separate from regular Kanban [workspace automations](automation-and-mcp.md). Workflow YAML import/export covers regular Kanban workflows and excludes Office workflows. See [Feature status](feature-status.md) for the supported regular-Kanban boundary.
 
 The workspace **Coordinators**, **Needs you**, and **Queue** surfaces have their own [coordinator autonomy settings](coordinator.md). Configure an Office CEO under **Agents**, and use Office routines, budgets, and workspace pause to control this team's work.
+
+## Turn Office off for a workspace
+
+A workspace manager can switch Office off in **Settings > Workspaces > _workspace_ > Overview** under **Apps**. The confirmation names how many active routines will pause. Select **Save changes** to persist the switch. Turning Office back on needs no confirmation.
+
+While Office is off, that workspace opens core Home with the Kanban-off layout. Office navigation, settings links, and Office workspace reads are hidden. Routines and other automatic Office work do not start. Missed schedule slots are skipped and never caught up. Manual and webhook routine fires are refused. Work already running finishes, and nothing is deleted or rewritten. Actions on an existing task, such as a comment or an assignment, and a finishing subtask can still wake its agent.
+
+**Settings > Apps > Office** links to each workspace where Office is on, plus **Manage apps** for the workspace switch. When Office is off in every workspace, the page offers the recovery link. When the Office feature flag is off, the install flag wins: the saved Office switch is ignored and the workspace keeps the existing Kanban fallback.

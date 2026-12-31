@@ -14,6 +14,7 @@ import (
 	officesqlite "github.com/kandev/kandev/internal/office/repository/sqlite"
 	officeroutines "github.com/kandev/kandev/internal/office/routines"
 	officeservice "github.com/kandev/kandev/internal/office/service"
+	officeshared "github.com/kandev/kandev/internal/office/shared"
 	schedulercron "github.com/kandev/kandev/internal/scheduler/cron"
 	tasksqlite "github.com/kandev/kandev/internal/task/repository/sqlite"
 	workflowrepo "github.com/kandev/kandev/internal/workflow/repository"
@@ -68,7 +69,7 @@ func buildHeartbeatHandler(
 	return schedulercron.NewHeartbeatHandler(
 		&heartbeatStepLister{wf: repos.Workflow},
 		&heartbeatTaskLister{tasks: repos.Task},
-		&heartbeatAgentRuntime{office: repos.Office},
+		&heartbeatAgentRuntime{office: repos.Office, officeApps: repos.Task},
 		dispatcher,
 		nil,
 		log,
@@ -164,7 +165,8 @@ func (l *heartbeatTaskLister) ListActiveTasksAtStep(
 //     column from agent_profiles' own same-named last_run_finished_at,
 //     which no Office write path stamps and must not be read here.
 type heartbeatAgentRuntime struct {
-	office *officesqlite.Repository
+	office     *officesqlite.Repository
+	officeApps officeshared.OfficeAppGate
 }
 
 func (r *heartbeatAgentRuntime) AllowFire(
@@ -183,6 +185,12 @@ func (r *heartbeatAgentRuntime) AllowFire(
 	switch agent.Status {
 	case officemodels.AgentStatusPaused, officemodels.AgentStatusStopped:
 		return false, nil
+	}
+	if r.officeApps != nil && agent.WorkspaceID != "" {
+		app, err := r.officeApps.OfficeApp(ctx, agent.WorkspaceID)
+		if err != nil || app.Off {
+			return false, err
+		}
 	}
 	if agent.CooldownSec <= 0 {
 		return true, nil

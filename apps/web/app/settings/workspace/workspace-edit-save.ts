@@ -3,13 +3,15 @@ import { getWorkspaceAction } from "@/app/actions/workspaces";
 import type { TFunction } from "i18next";
 import { SettingsSaveDeferredError } from "@/components/settings/settings-save-provider";
 import type { useToast } from "@/components/toast-provider";
+import { resolveWorkspaceApps, type WorkspaceAppId } from "@/lib/navigation/workspace-apps";
 import type { AppState, WorkspaceState } from "@/lib/state/store";
 import { canConfigureWorkspace } from "@/lib/types/team-access";
 
 type Workspace = WorkspaceState["items"][number];
 
 export type SavedState = {
-  kanbanEnabled?: boolean;
+  appId: WorkspaceAppId;
+  appEnabled?: boolean;
   name: string;
   executorId: string;
   agentProfileId: string;
@@ -28,7 +30,8 @@ export type WorkspaceUpdates = {
 };
 
 export type WorkspaceDraftState = {
-  kanbanEnabled?: boolean;
+  appId?: WorkspaceAppId;
+  appEnabled?: boolean;
   workspaceNameDraft: string;
   defaultExecutorId: string;
   defaultAgentProfileId: string;
@@ -44,6 +47,7 @@ type WorkspaceSaveHandlerOptions = {
   currentWorkspace: Workspace;
   draft: WorkspaceDraftState;
   savedState: SavedState;
+  officeEnabled: boolean;
   isDirty: boolean;
   setSavedState: (state: SavedState) => void;
   rebaseDraft: (latest: SavedState) => void;
@@ -78,6 +82,7 @@ export function buildWorkspaceSaveHandler({
   currentWorkspace,
   draft,
   savedState,
+  officeEnabled,
   isDirty,
   setSavedState,
   rebaseDraft,
@@ -95,18 +100,20 @@ export function buildWorkspaceSaveHandler({
     if (!canConfigureWorkspace(workspace?.scopes)) throw new SettingsSaveDeferredError();
     try {
       const updates = buildWorkspaceUpdates(draft, savedState);
-      if (draft.kanbanEnabled !== undefined && draft.kanbanEnabled !== savedState.kanbanEnabled) {
-        updates.app_preferences = { enabled: { kanban: draft.kanbanEnabled } };
+      if (draft.appEnabled !== undefined && draft.appEnabled !== savedState.appEnabled) {
+        const appId = draft.appId ?? savedState.appId;
+        updates.app_preferences = { enabled: { [appId]: draft.appEnabled } };
         updates.expected_updated_at = currentWorkspace.updated_at;
       }
       const updated = await saveWorkspaceRequest.run(currentWorkspace.id, updates);
       setCurrentWorkspace((previous) => ({ ...previous, ...updated }));
-      setSavedState(savedWorkspaceState(updated, draft));
+      setSavedState(savedWorkspaceState(updated, draft, officeEnabled));
       publishSavedWorkspace(storeApi, updated);
     } catch (error) {
       if (error instanceof Error && "status" in error && error.status === 409) {
         await refreshWorkspaceConflict({
           currentWorkspace,
+          officeEnabled,
           rebaseDraft,
           setCurrentWorkspace,
           storeApi,
@@ -122,9 +129,20 @@ export function buildWorkspaceSaveHandler({
   };
 }
 
-export function savedWorkspaceState(updated: Workspace, draft?: WorkspaceDraftState): SavedState {
+function workspaceAppState(updated: Workspace, officeEnabled: boolean) {
+  const appId =
+    resolveWorkspaceApps(updated, officeEnabled).find((candidate) => candidate.eligible)?.id ??
+    "kanban";
+  return { appId, appEnabled: updated.app_preferences?.enabled?.[appId] ?? true };
+}
+
+export function savedWorkspaceState(
+  updated: Workspace,
+  draft?: WorkspaceDraftState,
+  officeEnabled = true,
+): SavedState {
   return {
-    kanbanEnabled: updated.app_preferences?.enabled?.kanban ?? true,
+    ...workspaceAppState(updated, officeEnabled),
     name: updated.name ?? draft?.workspaceNameDraft.trim() ?? "",
     executorId: updated.default_executor_id ?? "",
     agentProfileId: updated.default_agent_profile_id ?? "",
@@ -163,12 +181,13 @@ function publishSavedWorkspace(
 
 async function refreshWorkspaceConflict({
   currentWorkspace,
+  officeEnabled,
   rebaseDraft,
   setCurrentWorkspace,
   storeApi,
 }: Pick<
   WorkspaceSaveHandlerOptions,
-  "currentWorkspace" | "rebaseDraft" | "setCurrentWorkspace" | "storeApi"
+  "currentWorkspace" | "officeEnabled" | "rebaseDraft" | "setCurrentWorkspace" | "storeApi"
 >) {
   const fresh = await getWorkspaceAction(currentWorkspace.id).catch(() => null);
   const { workspaces, setWorkspaces } = storeApi.getState();
@@ -178,7 +197,7 @@ async function refreshWorkspaceConflict({
     ? known
     : { ...known, ...fresh };
   setCurrentWorkspace((previous) => ({ ...previous, ...latest }));
-  rebaseDraft(savedWorkspaceState(latest));
+  rebaseDraft(savedWorkspaceState(latest, undefined, officeEnabled));
   if (latest !== known) {
     setWorkspaces(workspaces.items.map((item) => (item.id === latest.id ? latest : item)));
   }
