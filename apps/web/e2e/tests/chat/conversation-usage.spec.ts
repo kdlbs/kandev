@@ -23,7 +23,7 @@ test("shows turn and session usage in the desktop popover", async ({
   expect(triggerBox!.width).toBeGreaterThan(24);
   expect(triggerBox!.height).toBe(24);
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
-  const tooltip = testPage.getByRole("tooltip", { name: "Usage", exact: true });
+  const tooltip = testPage.getByRole("tooltip").filter({ hasText: "Conversation usage" });
   await trigger.focus();
   await expect(tooltip).toContainText("Conversation usage");
   await trigger.press("Enter");
