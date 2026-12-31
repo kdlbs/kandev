@@ -249,6 +249,23 @@ describe("useMaintenanceProgress invalidation", () => {
   });
 
   // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.4
+  it("reads once for one event seen by two mounted observers", async () => {
+    vi.useFakeTimers();
+    const fetchProgress = vi.mocked(systemApi.fetchMaintenanceProgress);
+    fetchProgress.mockResolvedValue(idleProgress());
+    const { result } = renderHook(
+      () => ({ first: useMaintenanceHarness(), second: useMaintenanceHarness() }),
+      { wrapper },
+    );
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(1);
+
+    act(() => dispatchMaintenanceEvent(result.current.first.store));
+    await flushPromises();
+    expect(fetchProgress).toHaveBeenCalledTimes(2);
+  });
+
+  // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.4
   it("pauses maintenance polling while the document is hidden", async () => {
     vi.useFakeTimers();
     const fetchProgress = vi.mocked(systemApi.fetchMaintenanceProgress);

@@ -41,7 +41,17 @@ function isTerminalJob(job: SystemJob | undefined): boolean {
 }
 
 /**
- * Returns a single job by id, or undefined if not tracked.
+ * Returns a tracked job by id without reading or polling. A view that only
+ * displays a pinned job uses this, and the caller that owns the job calls
+ * `useSystemJob` so the job has exactly one poller.
+ */
+export function useTrackedSystemJob(jobId: string | null | undefined): SystemJob | undefined {
+  return useAppStore((s) => (jobId ? s.system.jobs[jobId] : undefined));
+}
+
+/**
+ * Returns a single job by id, or undefined if not tracked. Call it once per job
+ * id: it owns the polling for that job.
  *
  * Polling fallback: tracking reads once immediately and once after each
  * reconnect. While the job is not terminal it reads every 5s when connected
@@ -51,7 +61,7 @@ function isTerminalJob(job: SystemJob | undefined): boolean {
  * job can finish.
  */
 export function useSystemJob(jobId: string | null | undefined): SystemJob | undefined {
-  const job = useAppStore((s) => (jobId ? s.system.jobs[jobId] : undefined));
+  const job = useTrackedSystemJob(jobId);
   const connectionStatus = useAppStore((s) => s.connection.status);
   const upsertSystemJob = useAppStore((s) => s.upsertSystemJob);
   const terminal = isTerminalJob(job);

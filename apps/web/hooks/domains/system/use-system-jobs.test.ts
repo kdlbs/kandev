@@ -12,7 +12,7 @@ vi.mock("@/lib/api/domains/system-api", () => ({
   fetchSystemJob: mocks.fetchSystemJob,
 }));
 
-import { useSystemJob } from "./use-system-jobs";
+import { useSystemJob, useTrackedSystemJob } from "./use-system-jobs";
 
 const JOB: SystemJob = {
   id: "job-1",
@@ -172,6 +172,23 @@ it("keeps a pushed terminal state when a held running response arrives", async (
     await Promise.resolve();
   });
   expect(result.current.job?.state).toBe("succeeded");
+});
+
+// @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.1
+it("polls a job once when a tracked view renders the same job", async () => {
+  vi.useFakeTimers();
+  renderHook(() => ({ owner: useSystemJob("job-1"), view: useTrackedSystemJob("job-1") }), {
+    wrapper,
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(mocks.fetchSystemJob).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(mocks.fetchSystemJob).toHaveBeenCalledTimes(2);
 });
 
 // @covers AC-PLATFORM-IDLE-LIVE-UPDATES-004.1

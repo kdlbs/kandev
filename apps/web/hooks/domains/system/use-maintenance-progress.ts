@@ -30,25 +30,35 @@ export function maintenanceRefreshDelay(
     : false;
 }
 
-type InvalidationState = { repeated: boolean; promise: Promise<void> };
+type InvalidationState = { repeated: boolean; refetching: boolean; promise: Promise<void> };
 const pendingInvalidations = new WeakMap<QueryClient, InvalidationState>();
 
-/** Invalidates every maintenance-progress query identity, refetching active keys. */
+/**
+ * Invalidates every maintenance-progress query identity, refetching active keys.
+ * A signal that arrives before the refetch starts is covered by that refetch, so
+ * only a signal during the refetch schedules one follow-up pass.
+ */
 export function invalidateMaintenanceProgressQueries(queryClient: QueryClient): Promise<void> {
   const existing = pendingInvalidations.get(queryClient);
   if (existing) {
-    existing.repeated = true;
+    if (existing.refetching) existing.repeated = true;
     return existing.promise;
   }
-  const state: InvalidationState = { repeated: false, promise: Promise.resolve() };
+  const state: InvalidationState = {
+    repeated: false,
+    refetching: false,
+    promise: Promise.resolve(),
+  };
   state.promise = (async () => {
     do {
       state.repeated = false;
       await queryClient.cancelQueries({ queryKey: MAINTENANCE_PROGRESS_QUERY_KEY_PREFIX });
+      state.refetching = true;
       await queryClient.invalidateQueries({
         queryKey: MAINTENANCE_PROGRESS_QUERY_KEY_PREFIX,
         refetchType: "active",
       });
+      state.refetching = false;
     } while (state.repeated);
   })().finally(() => {
     if (pendingInvalidations.get(queryClient) === state) pendingInvalidations.delete(queryClient);
