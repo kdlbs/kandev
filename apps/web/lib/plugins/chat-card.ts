@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import { generateUUID } from "@/lib/utils";
 import type { AppState } from "@/lib/state/store";
 import { buildHostApi } from "./host-api";
-import { buildChatCardHostContext } from "./chat-card-host-context";
+import { buildChatCardHostContext, flushChatCardSavedWrites } from "./chat-card-host-context";
 import { applySavedCardValue } from "./chat-card-saved-state";
 import { ReviewedPluginLoadError } from "./host";
 import { renderOffscreenOnce } from "./chat-card-preview";
@@ -607,6 +607,16 @@ export async function removeChatCard(id?: string): Promise<void> {
   session.removing = true;
   publishSession(session);
   const token = session.token;
+  try {
+    await flushChatCardSavedWrites(session, selection.id);
+  } catch {
+    if (isCurrentToken(session, token)) {
+      session.removing = false;
+      publishSession(session);
+    }
+    return;
+  }
+  if (!isCurrentToken(session, token)) return;
   const result = await requestRemove(session.workspaceId, {
     workspaceId: session.workspaceId,
     id: selection.removeId,

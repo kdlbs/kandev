@@ -46,6 +46,7 @@ function makeContext(overrides: Partial<CardHostContext> = {}) {
   let token = JSON.stringify([true, false]);
   const listeners = new Set<() => void>();
   const writeSaved = vi.fn<(...args: [string, unknown]) => Promise<void>>().mockResolvedValue();
+  const flushSaved = vi.fn<(...args: [string]) => Promise<void>>().mockResolvedValue();
   const context: CardHostContext = {
     workspaceId: WORKSPACE_ID,
     cardId: "card-1",
@@ -60,11 +61,13 @@ function makeContext(overrides: Partial<CardHostContext> = {}) {
       return () => listeners.delete(listener);
     },
     writeSaved,
+    flushSaved,
     ...overrides,
   };
   return {
     context,
     writeSaved,
+    flushSaved,
     publishSaved(value: unknown) {
       token = JSON.stringify([true, true, value]);
       for (const listener of [...listeners]) listener();
@@ -135,6 +138,48 @@ describe("card saved state", () => {
     await waitFor(() => expect(result.current[2].saving).toBe(false));
     expect(result.current[0]).toBe(NEW_TYPED_VALUE);
     expect(result.current[2].error).toBe("");
+  });
+
+  it("flushes pending saves on page hide and card unmount", () => {
+    const saved = makeContext();
+    const card = buildCardV1(saved.context, createAppStore(), vi.fn());
+    const hook = renderHook(() => card.useSaved(SAVED_KEY, INITIAL_VALUE));
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+
+    act(() => hook.result.current[1](NEW_TYPED_VALUE));
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(saved.flushSaved).toHaveBeenCalledTimes(1);
+    expect(saved.flushSaved).toHaveBeenCalledWith(SAVED_KEY);
+
+    act(() => window.dispatchEvent(new Event("pagehide")));
+    expect(saved.flushSaved).toHaveBeenCalledTimes(2);
+
+    hook.unmount();
+    visibility.mockRestore();
+    expect(saved.flushSaved).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not loop when object and array initial values are recreated on render", () => {
+    const card = buildCardV1(makeContext().context, createAppStore(), vi.fn());
+    let objectRenders = 0;
+    const objectValue = renderHook(() => {
+      objectRenders += 1;
+      if (objectRenders > 5) throw new Error("object initial value caused repeated renders");
+      return card.useSaved("object", { items: [] });
+    });
+
+    objectValue.rerender();
+    expect(objectValue.result.current[0]).toEqual({ items: [] });
+    objectValue.unmount();
+
+    let arrayRenders = 0;
+    const arrayValue = renderHook(() => {
+      arrayRenders += 1;
+      if (arrayRenders > 5) throw new Error("array initial value caused repeated renders");
+      return card.useSaved("array", ["first"]);
+    });
+    arrayValue.rerender();
+    expect(arrayValue.result.current[0]).toEqual(["first"]);
   });
 
   it("keeps the edited value and exposes an error after a rejected save", async () => {
@@ -232,6 +277,33 @@ describe("card task actions", () => {
       title: "Fix login",
       description: "Check the form",
       start_agent: false,
+    });
+    expect(refreshOpenTasks).toHaveBeenCalledTimes(1);
+    expect(result.current.done).toBe(true);
+  });
+});
+
+describe("card task moves", () => {
+  it("moves to a safe named step and refreshes open tasks", async () => {
+    mocks.fetchTask.mockResolvedValue({ id: TASK_ID, workflow_id: WORKFLOW_ID });
+    mocks.listWorkflowSteps.mockResolvedValue({
+      steps: [
+        { id: "step-1", name: "In Progress", position: 1 },
+        { id: "step-2", name: "Review", position: 2 },
+      ],
+    });
+    mocks.previewWorkflowMove.mockResolvedValue(preview({ dispatch: "no_prompt" }));
+    const refreshOpenTasks = vi.fn().mockResolvedValue(undefined);
+    const card = buildCardV1(makeContext().context, createAppStore(), refreshOpenTasks);
+    const { result } = renderHook(() => card.useMoveTask());
+
+    await act(async () => {
+      expect(await result.current.run({ taskId: TASK_ID, step: "Review" })).toBe(true);
+    });
+
+    expect(mocks.moveTask).toHaveBeenCalledWith(TASK_ID, {
+      workflow_id: WORKFLOW_ID,
+      workflow_step_id: "step-2",
     });
     expect(refreshOpenTasks).toHaveBeenCalledTimes(1);
     expect(result.current.done).toBe(true);

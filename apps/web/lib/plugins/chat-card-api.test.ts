@@ -26,6 +26,7 @@ describe("chat card saved data transport", () => {
       value: ["one", "two"],
     });
     expect(init?.credentials).toBe("include");
+    expect(init?.keepalive).toBe(true);
   });
 
   it("surfaces the server rejection so the hook can keep its local value", async () => {

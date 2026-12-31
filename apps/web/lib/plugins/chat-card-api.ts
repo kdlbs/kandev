@@ -64,6 +64,7 @@ export async function postCardData(
     init: {
       method: "POST",
       body: JSON.stringify({ workspaceId, id, key, value }),
+      keepalive: true,
       ...(signal ? { signal } : {}),
     },
   });

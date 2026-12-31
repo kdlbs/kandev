@@ -1,5 +1,5 @@
 import type { CardHostContext } from "./card-host";
-import { createSavedWriteQueue, type SavedWrite } from "./card-saved";
+import { createSavedWriteQueue, type SavedWriteQueue } from "./card-saved";
 import { postCardData } from "./chat-card-api";
 import { normalizeCardEntries } from "./chat-card-types";
 import type { Session } from "./chat-card-session";
@@ -11,7 +11,7 @@ type ContextHost = {
   applySavedValue(session: Session, cardId: string, key: string, value: unknown): void;
 };
 
-const writersBySession = new WeakMap<Session, Map<string, SavedWrite>>();
+const writersBySession = new WeakMap<Session, Map<string, SavedWriteQueue>>();
 
 function cardEntry(session: Session, cardId: string) {
   return normalizeCardEntries(session.state).find((entry) => entry.id === cardId);
@@ -27,7 +27,7 @@ function savedWriter(
   workspaceId: string,
   isLive: () => boolean,
   host: ContextHost,
-): SavedWrite {
+): SavedWriteQueue {
   let writers = writersBySession.get(session);
   if (!writers) {
     writers = new Map();
@@ -36,12 +36,15 @@ function savedWriter(
   let writer = writers.get(cardId);
   if (writer) return writer;
   writer = createSavedWriteQueue(async (key, value) => {
-    if (!isLive()) throw new Error("Card is no longer live");
     await postCardData(workspaceId, cardId, key, value);
     if (isLive()) host.applySavedValue(session, cardId, key, value);
   });
   writers.set(cardId, writer);
   return writer;
+}
+
+export async function flushChatCardSavedWrites(session: Session, cardId: string): Promise<void> {
+  await writersBySession.get(session)?.get(cardId)?.flush();
 }
 
 export function buildChatCardHostContext(
@@ -61,7 +64,9 @@ export function buildChatCardHostContext(
     workspaceId: session.workspaceId,
     cardId,
     data: load.data,
-    trial: load.trial,
+    get trial() {
+      return load.trial;
+    },
     isLive,
     canReadTasks: () => isLive() && currentAbilities().has("tasks"),
     canWriteTasks: () => isLive() && currentAbilities().has("tasks.write"),
@@ -76,5 +81,6 @@ export function buildChatCardHostContext(
       if (!isLive()) return Promise.reject(new Error("Card is not live"));
       return savedWriter(session, cardId, session.workspaceId, isLive, host)(key, value);
     },
+    flushSaved: (key) => savedWriter(session, cardId, session.workspaceId, isLive, host).flush(key),
   };
 }

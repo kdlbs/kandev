@@ -44,6 +44,7 @@ export type CardHostContext = {
   getSavedSnapshot(key: string): string;
   subscribeSaved(listener: () => void): () => void;
   writeSaved(key: string, value: unknown): Promise<void>;
+  flushSaved(key: string): Promise<void>;
 };
 
 export type CardV1Api = {
@@ -88,18 +89,36 @@ function useSaved<T>(context: CardHostContext, key: string, initial: T) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const currentValue = useRef(value);
+  const initialValue = useRef(initial);
   const generation = useRef(0);
   const dirty = useRef(false);
   const { t } = useTranslation("plugins");
 
   currentValue.current = value;
+  initialValue.current = initial;
 
   useEffect(() => {
     if (dirty.current) return;
-    const next = remote.hasValue ? (remote.value as T) : initial;
+    const next = remote.hasValue ? (remote.value as T) : initialValue.current;
     currentValue.current = next;
     setValue(next);
-  }, [initial, initialToken, token]);
+  }, [initialToken, token]);
+
+  useEffect(() => {
+    const flush = () => {
+      void context.flushSaved(key).catch(() => undefined);
+    };
+    const flushWhenHidden = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", flushWhenHidden);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", flushWhenHidden);
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [context, key]);
 
   const setSavedValue = useCallback(
     (next: T | ((previous: T) => T)) => {
