@@ -2,6 +2,8 @@ import type {
   ButtonHTMLAttributes,
   ChangeEvent,
   ComponentProps,
+  AriaAttributes,
+  AriaRole,
   ComponentType,
   CSSProperties,
   FocusEvent,
@@ -18,6 +20,7 @@ import type {
   PluginButtonProps,
   PluginToastApi,
   PluginToastOptions,
+  PluginUIBaseProps,
   PluginUIApi,
 } from "@kdlbs/plugin-sdk";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@kandev/ui/accordion";
@@ -284,6 +287,22 @@ export type AllChecked = Expect<
   IsNever<Exclude<TypedName, keyof typeof HOST_COMPONENTS | TypedElsewhere>>
 >;
 
+// Every value React allows for a declared ARIA attribute or role must be accepted.
+type DeclaredAria = Extract<keyof PluginUIBaseProps, keyof AriaAttributes>;
+type ReactSemantics = Pick<AriaAttributes, DeclaredAria> & { role?: AriaRole };
+export const reactSemantics: (
+  props: ReactSemantics,
+) => Pick<PluginUIBaseProps, DeclaredAria | "role"> = (props) => props;
+
+type DeclaredButtonEvents = Extract<keyof PluginUIBaseProps, `on${string}`>;
+type SharedButtonEventNames = Extract<
+  DeclaredButtonEvents,
+  keyof ButtonHTMLAttributes<HTMLButtonElement>
+>;
+type ReactButtonEvents = Pick<ButtonHTMLAttributes<HTMLButtonElement>, SharedButtonEventNames>;
+type SDKButtonEvents = Pick<PluginUIBaseProps, SharedButtonEventNames>;
+export const reactButtonEvents: (props: ReactButtonEvents) => SDKButtonEvents = (props) => props;
+
 /** Never rendered: these are type assertions for TSX plugin authors. */
 export function typeAssertions(ui: PluginUIApi) {
   return [
@@ -302,6 +321,14 @@ function buttonAndSelectAssertions(ui: PluginUIApi) {
   const { Button: PluginButton, SelectItem: PluginSelectItem } = ui;
   return [
     <PluginButton key="ok" variant="outline" size="icon-sm" data-testid="ok" aria-label="ok" />,
+    <PluginButton
+      key="aria-values"
+      role="checkbox"
+      aria-checked="true"
+      aria-current="false"
+      aria-invalid="grammar"
+      aria-haspopup="false"
+    />,
     // @ts-expect-error wrong Button variant
     <PluginButton key="variant" variant="primary" />,
     // @ts-expect-error misspelled prop
@@ -382,8 +409,7 @@ function formAssertions(ui: PluginUIApi) {
       value="x"
       onChange={(event) => event.currentTarget.value}
     />,
-    // @ts-expect-error Input type must be a valid HTML input type
-    <PluginInput key="input-bad" type="fancy" />,
+    <PluginInput key="input-custom-type" type="fancy" />,
     <PluginTextarea key="textarea" value="x" rows={3} onInput={() => {}} />,
     <PluginCheckbox
       key="checkbox"
