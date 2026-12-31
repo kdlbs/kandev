@@ -133,7 +133,8 @@ export function countRecentUnknownWorkloads({
 
   let count = 0;
   for (const workload of rows) {
-    if (workload.state !== "unknown") continue;
+    // History lists no subagent rows, so they are not counted here either.
+    if (workload.state !== "unknown" || workload.kind === "subagent") continue;
     const startedAt = parseStrictRfc3339Timestamp(workload.started_at ?? undefined);
     if (startedAt !== null && startedAt > boundary) count += 1;
   }

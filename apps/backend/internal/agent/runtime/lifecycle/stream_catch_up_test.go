@@ -268,6 +268,7 @@ func TestStreamCatchUpReadsHighWaterOnceAndWaitsForCallbacks(t *testing.T) {
 
 	callbackStarted := make(chan struct{})
 	releaseCallback := make(chan struct{})
+	release := sync.OnceFunc(func() { close(releaseCallback) })
 	var callbackOnce sync.Once
 	manager.streamManager.callbacks.OnAgentEventWithGeneration = func(_ *AgentExecution, event agentctl.AgentEvent, _ uint64) {
 		if event.DeliverySequence == 2 {
@@ -276,6 +277,7 @@ func TestStreamCatchUpReadsHighWaterOnceAndWaitsForCallbacks(t *testing.T) {
 		}
 	}
 
+	t.Cleanup(release)
 	done := make(chan error, 1)
 	go func() {
 		done <- manager.CatchUpAgentPromptStream(context.Background(), recoverySessionID)
@@ -292,7 +294,7 @@ func TestStreamCatchUpReadsHighWaterOnceAndWaitsForCallbacks(t *testing.T) {
 		t.Fatalf("catch-up returned before lifecycle callbacks completed: %v", err)
 	default:
 	}
-	close(releaseCallback)
+	release()
 	select {
 	case err := <-done:
 		require.NoError(t, err)

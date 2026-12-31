@@ -382,6 +382,10 @@ func (s *Service) createCompletedTurn(ctx context.Context, session *models.TaskS
 		return nil, errors.New("cannot create completed turn without a session")
 	}
 	now := time.Now().UTC()
+	producedAt := now
+	if eventTime := models.DeliveryEventTimeFromContext(ctx); !eventTime.IsZero() && eventTime.Before(now) {
+		producedAt = eventTime
+	}
 	metadata := turnStartRuntimeMetadata(session)
 	metadata[models.TurnMetaKeyLifecycleOnly] = true
 	turn := &models.Turn{
@@ -390,10 +394,10 @@ func (s *Service) createCompletedTurn(ctx context.Context, session *models.TaskS
 		TaskID:             session.TaskID,
 		ExecutionProfileID: session.ExecutionProfileID,
 		RouteGeneration:    session.RouteGeneration,
-		StartedAt:          now,
-		CompletedAt:        &now,
+		StartedAt:          producedAt,
+		CompletedAt:        &producedAt,
 		Metadata:           metadata,
-		CreatedAt:          now,
+		CreatedAt:          producedAt,
 		UpdatedAt:          now,
 	}
 	stamped, err := s.turns.CreateTurnWithStepStamp(ctx, turn)

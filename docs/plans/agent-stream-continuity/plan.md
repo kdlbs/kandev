@@ -1,6 +1,6 @@
 ---
 created: 2026-12-30
-status: draft
+status: complete
 requirements:
   - REQ-PLATFORM-AGENT-STREAM-CONTINUITY-001
   - REQ-PLATFORM-AGENT-STREAM-CONTINUITY-002
@@ -125,7 +125,10 @@ The orders run in sequence. They share lifecycle files.
 
 ## Verification results
 
-Pending.
+Passed: lifecycle (also with the race detector for stream recovery), orchestrator, message
+handler, task repository and service Go tests, the Go lint of changed packages, and the
+desktop and phone stream gap journeys. Not run: PostgreSQL paths, because no
+`KANDEV_TEST_POSTGRES_DSN` is available. Each work order holds the evidence.
 
 ## Risks
 

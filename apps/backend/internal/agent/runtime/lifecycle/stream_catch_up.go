@@ -17,62 +17,82 @@ var streamCatchUpTimeout = defaultStreamCatchUpTimeout
 var errStreamMessageCatchUpMissing = errors.New("agent updates stream missing before message")
 
 // CatchUpAgentPromptStream gives delayed durable output a bounded chance to
-// finish before a user message opens its turn. It returns at once for an
-// attached stream, legacy delivery, a missing execution, or blocked recovery.
+// finish before a user message opens its turn. It returns at once for a stream
+// that needs no replay, legacy delivery, a missing execution, or blocked
+// recovery.
 // A failure or timeout is reported to the caller but never rejects the message.
 func (m *Manager) CatchUpAgentPromptStream(ctx context.Context, sessionID string) error {
 	if m == nil || m.streamManager == nil || sessionID == "" {
 		return nil
 	}
 	execution, exists := m.GetExecutionBySessionID(sessionID)
-	if !exists || !streamCatchUpReady(execution) {
+	if !exists {
 		return nil
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, streamCatchUpTimeout)
+	defer cancel()
+	ready, err := streamCatchUpReady(waitCtx, execution)
+	if err != nil || !ready {
+		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	waitCtx, cancel := context.WithTimeout(ctx, streamCatchUpTimeout)
-	defer cancel()
 	startupGeneration := execution.startupAttemptSnapshot()
 	if !m.streamManager.streamReattachExecutionEligible(execution, startupGeneration) {
 		return nil
 	}
-	if err := m.startOrJoinStreamCatchUp(execution, startupGeneration); err != nil {
+	attached, err := executionStreamAttached(waitCtx, execution)
+	if err != nil {
 		return err
 	}
+	if !attached {
+		if err := m.startOrJoinStreamCatchUp(execution, startupGeneration); err != nil {
+			return err
+		}
+	}
+	requests := execution.streamReattachRequests.Load()
 	target, err := m.readStreamHighWater(waitCtx, execution)
 	if err != nil {
 		return fmt.Errorf("read agent stream high-water mark: %w", err)
 	}
 	doneWait := m.streamManager.beginE2ECatchUpWait(sessionID)
 	defer doneWait()
-	return m.waitForStreamCatchUp(waitCtx, execution, startupGeneration, target)
+	if err := m.waitForStreamCatchUp(waitCtx, execution, startupGeneration, target); err != nil {
+		return err
+	}
+	execution.streamReplayConfirmedAt.Store(requests)
+	return nil
 }
 
-func streamCatchUpReady(execution *AgentExecution) bool {
+func streamCatchUpReady(ctx context.Context, execution *AgentExecution) (bool, error) {
 	if execution == nil || execution.DeliveryMode != DurableDeliveryV1 {
-		return false
+		return false, nil
 	}
 	if execution.IsPassthrough || execution.PassthroughProcessID != "" {
-		return false
+		return false, nil
 	}
-	if executionStreamAttached(execution) {
-		return false
+	replayConfirmed := execution.streamReattachRequests.Load() == execution.streamReplayConfirmedAt.Load()
+	if replayConfirmed {
+		attached, err := executionStreamAttached(ctx, execution)
+		if err != nil || attached {
+			return false, err
+		}
 	}
 	startupGeneration := execution.startupAttemptSnapshot()
 	if execution.streamRecoveryBlockedForStartup(startupGeneration) {
-		return false
+		return false, nil
 	}
-	return execution.isSessionInitialized() && !execution.startupRecoveryIsCancelled()
+	return execution.isSessionInitialized() && !execution.startupRecoveryIsCancelled(), nil
 }
 
-func executionStreamAttached(execution *AgentExecution) bool {
-	if execution == nil {
-		return false
+func executionStreamAttached(ctx context.Context, execution *AgentExecution) (bool, error) {
+	client, release, err := execution.acquireAgentCtlClientContext(ctx)
+	if err != nil {
+		return false, err
 	}
-	client, release := execution.AcquireAgentCtlClient()
 	defer release()
-	return client != nil && client.HasAgentStream()
+	return client != nil && client.HasAgentStream(), nil
 }
 
 func (m *Manager) startOrJoinStreamCatchUp(execution *AgentExecution, startupGeneration uint64) error {
@@ -90,12 +110,14 @@ func (m *Manager) startOrJoinStreamCatchUp(execution *AgentExecution, startupGen
 }
 
 func (m *Manager) readStreamHighWater(ctx context.Context, execution *AgentExecution) (uint64, error) {
-	client, release := execution.AcquireAgentCtlClient()
-	if client == nil {
-		release()
-		return 0, errors.New("agentctl client is unavailable")
+	client, release, err := execution.acquireAgentCtlClientContext(ctx)
+	if err != nil {
+		return 0, err
 	}
 	defer release()
+	if client == nil {
+		return 0, errors.New("agentctl client is unavailable")
+	}
 	streamID := execution.DeliveryStreamID
 	if streamID == "" {
 		streamID = execution.SessionID

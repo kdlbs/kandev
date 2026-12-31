@@ -179,6 +179,12 @@ function recentUnknownCount({
 }
 
 describe("countRecentUnknownWorkloads boundaries", () => {
+  it("leaves out subagents, which History does not list", () => {
+    const rows = [workload("child", "unknown", { kind: "subagent", started_at: AFTER_USER_TIME })];
+
+    expect(recentUnknownCount({ workloads: rows })).toBe(0);
+  });
+
   const messages = [message("user", USER_TIME), message("agent", AGENT_TIME)];
 
   it("counts only recent unknown jobs across waiting and terminal history", () => {

@@ -82,7 +82,7 @@ func (p *streamEventProcessor) stampEventTime(event agentctl.AgentEvent, receive
 		receivedAt = time.Now().UTC()
 	}
 	eventTime := streamEventTimeFor(receivedAt, event.DeliveryAgeMS)
-	if p != nil {
+	if p != nil && !isUnagedSetupFrame(event) {
 		lastMicro := p.lastEventTime.Truncate(time.Microsecond)
 		if !p.lastEventTime.IsZero() && !eventTime.Truncate(time.Microsecond).After(lastMicro) {
 			eventTime = p.lastEventTime.Add(time.Microsecond)
@@ -91,6 +91,11 @@ func (p *streamEventProcessor) stampEventTime(event agentctl.AgentEvent, receive
 	}
 	event.EventTime = eventTime
 	return event
+}
+
+func isUnagedSetupFrame(event agentctl.AgentEvent) bool {
+	return event.DeliveryAgeMS == 0 &&
+		(event.Type == streams.EventTypeAgentCapabilities || event.Type == streams.EventTypeAuthRequired)
 }
 
 type streamEventBatch struct {

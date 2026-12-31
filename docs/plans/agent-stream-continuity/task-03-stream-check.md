@@ -267,6 +267,40 @@ The files listed as scenario inputs.
       "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/agent-stream-continuity-task05/go-lint-final.log": "da77b02ddc57d11bbc0a1d8c9945c487dcf9b9a534469b81fb88da1927b37e46"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "check-restores-stream",
+    "attempt": 5,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "e4f833da4e3d9b0416b452dc2d929e188c91bc323afa00adea9c646fc389cdb0",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "Affected backend packages passed, and task/service on its own. backendapp had two HTTP server tests fail in the full run on a goroutine leaked by another test; they passed alone three times.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log": "8aab5534252e9cfc27b6d7c2a9f38888aaf3b0bb22e559479400945bd7bdcb8e",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "check-skips-ineligible",
+    "attempt": 5,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "e4f833da4e3d9b0416b452dc2d929e188c91bc323afa00adea9c646fc389cdb0",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "Affected backend packages passed, and task/service on its own. backendapp had two HTTP server tests fail in the full run on a goroutine leaked by another test; they passed alone three times.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log": "8aab5534252e9cfc27b6d7c2a9f38888aaf3b0bb22e559479400945bd7bdcb8e",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978"
+    },
+    "verdict": "pass"
   }
 ]
 ```

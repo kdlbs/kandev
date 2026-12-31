@@ -386,14 +386,18 @@ function BackgroundWorkSummary({
     t,
   });
   const focusHandlers = trackFocus(ui.ownsFocus);
+  const showUnknownJobs = !visible && !processDetected && work.unknownJobCount > 0;
   return (
     <>
       <ProcessIndicator
+        announcement={
+          showUnknownJobs ? t("task:backgroundUnknownJobs", { count: work.unknownJobCount }) : ""
+        }
         visible={!visible && processDetected === true && !ui.inspectionOpen}
         usesDrawer={usesDrawer}
         onRequestComposerFocus={onRequestComposerFocus}
       />
-      {!visible && !processDetected && work.unknownJobCount > 0 && (
+      {showUnknownJobs && (
         <UnknownJobsLabel
           count={work.unknownJobCount}
           onOpen={() => ui.inspect(undefined, undefined, true)}
@@ -453,10 +457,12 @@ function BackgroundWorkSummary({
 }
 
 function ProcessIndicator({
+  announcement,
   visible,
   usesDrawer,
   onRequestComposerFocus,
 }: {
+  announcement: string;
   visible: boolean;
   usesDrawer: boolean;
   onRequestComposerFocus?: () => void;
@@ -474,7 +480,7 @@ function ProcessIndicator({
   return (
     <>
       <span role="status" className="sr-only">
-        {visible ? label : ""}
+        {visible ? label : announcement}
       </span>
       {visible && (
         <ProcessIndicatorSurface

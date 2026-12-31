@@ -66,3 +66,20 @@ func TestTurnUsesDeliveryEventTime(t *testing.T) {
 		require.WithinDuration(t, time.Now().UTC(), stored.CreatedAt, time.Minute)
 	})
 }
+
+func TestSyntheticCompletedTurnUsesDeliveryEventTime(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	setupTestTask(t, repo)
+	session, err := repo.GetTaskSession(ctx, setupTestSession(t, repo))
+	require.NoError(t, err)
+	producedAt := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+
+	turn, err := svc.createCompletedTurn(models.WithDeliveryEventTime(ctx, producedAt), session)
+
+	require.NoError(t, err)
+	require.True(t, turn.StartedAt.Equal(producedAt), "started_at = %v", turn.StartedAt)
+	require.NotNil(t, turn.CompletedAt)
+	require.True(t, turn.CompletedAt.Equal(producedAt), "completed_at = %v", turn.CompletedAt)
+	require.True(t, turn.UpdatedAt.After(producedAt))
+}

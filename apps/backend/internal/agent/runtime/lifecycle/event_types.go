@@ -653,6 +653,7 @@ type PermissionRequestEventPayload struct {
 	AgentProfileID   string             `json:"agent_profile_id,omitempty"`
 	DeliveryStreamID string             `json:"delivery_stream_id,omitempty"`
 	DeliverySequence uint64             `json:"delivery_sequence,omitempty"`
+	EventTime        time.Time          `json:"event_time"`
 	RequestID        string             `json:"request_id"`
 	PendingID        string             `json:"pending_id"`
 	ToolCallID       string             `json:"tool_call_id"`

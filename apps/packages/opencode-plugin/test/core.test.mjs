@@ -873,6 +873,55 @@ test("instance_superseded reconnect retries a dropped hello before polling confi
   }
 });
 
+test("a reconnect whose activate reply is lost keeps the activated instance", async () => {
+  let failConfig = true;
+  const bridge = await startFakeBridge({
+    behaviorVersions: { "test-behavior": 1 },
+    behaviorConfigs: { "test-behavior": {} },
+    configResponse: () => {
+      if (!failConfig) return undefined;
+      failConfig = false;
+      return { error: "instance_superseded" };
+    },
+    // The host commits the activation, so it rejects the next hello.
+    dropActivate: (index) => index === 1,
+    helloResponse: (index) => (index === 2 ? { error: "already_active" } : undefined),
+  });
+  let disposes = 0;
+  const behavior = {
+    id: "test-behavior",
+    version: 1,
+    eventTypes: ["test.event"],
+    async prepare() {
+      return true;
+    },
+    start() {},
+    configure() {},
+    observationKey() {
+      return "";
+    },
+    dispose() {
+      disposes += 1;
+    },
+  };
+  const timing = manualTiming();
+  const context = makeContext({
+    bootstrapFile: bridge.bootstrapFile,
+    eventSource: makeEventSource().stream,
+  });
+  const cleanup = await startCore(context, [behavior], timing);
+  try {
+    await until(() => bridge.state.activations === 2 && timing.state.pending.length > 0);
+    timing.releaseNext();
+    await until(() => bridge.state.configPolls.filter((revision) => revision === 0).length >= 2);
+    assert.equal(bridge.state.hellos.length, 3);
+    assert.equal(disposes, 0);
+  } finally {
+    await cleanup();
+    await bridge.close();
+  }
+});
+
 test("instance_superseded reconnect retries a dropped activate before polling config", async () => {
   let failConfig = true;
   const bridge = await startFakeBridge({

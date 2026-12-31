@@ -257,12 +257,11 @@ function assertNoticeFollowsEachWake(
   domOrder: string[],
   wakes: StreamGapMessage[],
 ) {
-  const notices = messages
-    .filter((message) => message.metadata?.kind === "turn_ended_detached")
-    .map((message) => `msg-${message.id}`);
+  const notices = messages.filter((message) => message.metadata?.kind === "turn_ended_detached");
   expect(notices).toHaveLength(wakes.length);
   for (const wake of wakes) {
-    expect(notices).toContain(domOrder[domOrder.indexOf(`msg-${wake.id}`) + 1]);
+    const notice = notices.find((message) => message.turn_id === wake.turn_id);
+    expect(domOrder[domOrder.indexOf(`msg-${wake.id}`) + 1]).toBe(`msg-${notice?.id}`);
   }
 }
 

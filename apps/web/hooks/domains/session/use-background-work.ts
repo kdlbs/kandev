@@ -19,6 +19,7 @@ import {
   selectHistoryWorkloads,
   selectRunningWorkloads,
 } from "@/lib/background-work/workload-views";
+import { timelineMessages } from "@/lib/state/slices/session/timeline";
 import { readWakeupHold } from "@/lib/background-work/wakeup-hold";
 
 const EMPTY_WORKLOADS: WorkloadRunObservation[] = [];
@@ -397,7 +398,9 @@ function useUnknownJobCount({
   processDetected: boolean;
 }): number {
   const messages = useAppStore((state) =>
-    sessionId ? (state.messages?.bySession?.[sessionId] ?? EMPTY_MESSAGES) : EMPTY_MESSAGES,
+    sessionId && state.messages
+      ? (timelineMessages(state.messages, sessionId) ?? EMPTY_MESSAGES)
+      : EMPTY_MESSAGES,
   );
   return useMemo(
     () =>

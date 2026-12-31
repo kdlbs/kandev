@@ -844,6 +844,7 @@ func (p *EventPublisher) PublishPermissionRequest(execution *AgentExecution, eve
 		AgentProfileID:   execution.officeProfileID(),
 		DeliveryStreamID: event.DeliveryStreamID,
 		DeliverySequence: event.DeliverySequence,
+		EventTime:        event.EventTime,
 
 		AutoApprovedOptionID:   event.AutoApprovedOptionID,
 		AutoApprovalPending:    event.AutoApprovalPending,

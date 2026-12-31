@@ -477,6 +477,82 @@ The files listed as scenario inputs.
       "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/packaged.log": "d96304923c7ccaf9a8db67afdd03ee4c55e088c357b6a3719468e8b53f3fb745"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "plugin-retries",
+    "attempt": 6,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "165798249d7f8a595ecb75dfaf65e786cef2cdc73f2c8da1d9393650d8713be8",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "108 plugin tests, type check, artifact check and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "c2b6d09d1f9ffe34a21fcbdf91f0ceb0ad607e9ca37b73feeb717e09b17960e9",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "0523c902399aa1eb914d98464dd6b063d1da9d7bffde4d333c21e80e5e139463",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "superseded-stops",
+    "attempt": 6,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "165798249d7f8a595ecb75dfaf65e786cef2cdc73f2c8da1d9393650d8713be8",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "108 plugin tests, type check, artifact check and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "c2b6d09d1f9ffe34a21fcbdf91f0ceb0ad607e9ca37b73feeb717e09b17960e9",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "0523c902399aa1eb914d98464dd6b063d1da9d7bffde4d333c21e80e5e139463",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "control-after-reload",
+    "attempt": 6,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "165798249d7f8a595ecb75dfaf65e786cef2cdc73f2c8da1d9393650d8713be8",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "108 plugin tests, type check, artifact check and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "c2b6d09d1f9ffe34a21fcbdf91f0ceb0ad607e9ca37b73feeb717e09b17960e9",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "0523c902399aa1eb914d98464dd6b063d1da9d7bffde4d333c21e80e5e139463",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "packaged-reload",
+    "attempt": 6,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "165798249d7f8a595ecb75dfaf65e786cef2cdc73f2c8da1d9393650d8713be8",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "108 plugin tests, type check, artifact check and the packaged reload on real OpenCode passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "c2b6d09d1f9ffe34a21fcbdf91f0ceb0ad607e9ca37b73feeb717e09b17960e9",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "0523c902399aa1eb914d98464dd6b063d1da9d7bffde4d333c21e80e5e139463",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600"
+    },
+    "verdict": "pass"
   }
 ]
 ```

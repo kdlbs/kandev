@@ -152,6 +152,10 @@ func (e *AgentExecution) recordStreamProcessingFailure(
 	}
 	e.streamRecoveryMu.Lock()
 	state := &e.streamRecovery
+	if state.failures > 0 && startupGeneration < state.startupGeneration {
+		e.streamRecoveryMu.Unlock()
+		return 0, false, false
+	}
 	if state.failures == 0 || state.startupGeneration != startupGeneration || state.cursor != cursor {
 		state.startupGeneration = startupGeneration
 		state.cursor = cursor
@@ -190,7 +194,7 @@ func (e *AgentExecution) noteStreamProjectionProgress(startupGeneration, cursor 
 	e.streamRecoveryMu.Lock()
 	defer e.streamRecoveryMu.Unlock()
 	state := &e.streamRecovery
-	if state.failures == 0 {
+	if state.failures == 0 || startupGeneration < state.startupGeneration {
 		return
 	}
 	if state.startupGeneration != startupGeneration || cursor > state.cursor {
@@ -204,7 +208,7 @@ func (e *AgentExecution) clearStreamRecoveryStateForStartup(startupGeneration ui
 	}
 	e.streamRecoveryMu.Lock()
 	defer e.streamRecoveryMu.Unlock()
-	if e.streamRecovery.failures > 0 && e.streamRecovery.startupGeneration != startupGeneration {
+	if e.streamRecovery.failures > 0 && e.streamRecovery.startupGeneration < startupGeneration {
 		e.streamRecovery = streamRecoveryFailureState{}
 	}
 }
@@ -217,7 +221,9 @@ func (e *AgentExecution) streamRecoveryBlockedForStartup(startupGeneration uint6
 	defer e.streamRecoveryMu.Unlock()
 	state := &e.streamRecovery
 	if state.failures > 0 && state.startupGeneration != startupGeneration {
-		*state = streamRecoveryFailureState{}
+		if startupGeneration > state.startupGeneration {
+			*state = streamRecoveryFailureState{}
+		}
 		return false
 	}
 	return state.blocked
@@ -250,6 +256,7 @@ func (e *AgentExecution) startOrQueueStreamReattach(request streamReattachReques
 	}
 	e.streamReattachMu.Lock()
 	defer e.streamReattachMu.Unlock()
+	e.streamReattachRequests.Add(1)
 	if e.streamReattachActive {
 		pending := request
 		e.streamReattachPending = &pending
@@ -267,6 +274,19 @@ func (e *AgentExecution) releaseStreamReattach() {
 	e.streamReattachActive = false
 	e.streamReattachPending = nil
 	e.streamReattachMu.Unlock()
+}
+
+// takeSupersedingStreamReattach hands the worker a queued request that belongs
+// to a newer startup than the one it was serving.
+func (e *AgentExecution) takeSupersedingStreamReattach(startupGeneration uint64) (streamReattachRequest, bool) {
+	e.streamReattachMu.Lock()
+	defer e.streamReattachMu.Unlock()
+	pending := e.streamReattachPending
+	if pending == nil || pending.startupGeneration <= startupGeneration {
+		return streamReattachRequest{}, false
+	}
+	e.streamReattachPending = nil
+	return *pending, true
 }
 
 func (e *AgentExecution) finishAttachedStreamReattach() (next streamReattachRequest, hasNext, released bool) {
@@ -382,6 +402,10 @@ func (sm *StreamManager) runStreamReattachWorker(execution *AgentExecution, requ
 			if !hasNext {
 				return
 			}
+			request = next
+			continue
+		}
+		if next, ok := execution.takeSupersedingStreamReattach(request.startupGeneration); ok {
 			request = next
 			continue
 		}

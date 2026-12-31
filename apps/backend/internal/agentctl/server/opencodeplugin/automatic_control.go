@@ -118,13 +118,16 @@ func (h *Host) Control(ctx context.Context, b AutomaticControlBinding) (string, 
 	}
 	h.controlWaiter = result
 	h.controlRevision = b.Revision
+	epoch := h.currentInstanceEpoch()
 	h.fence.Unlock()
 	defer func() {
 		h.fence.Lock()
 		h.controlWaiter = nil
 		h.fence.Unlock()
 	}()
-	if !h.SetBehaviorConfig(BehaviorAutomaticControl, raw) {
+	if !h.setBehaviorConfig(BehaviorAutomaticControl, raw, func() bool {
+		return h.currentInstanceEpoch() == epoch
+	}) {
 		return "", errors.New("automatic control configuration rejected")
 	}
 	select {
@@ -143,6 +146,12 @@ func (h *Host) Control(ctx context.Context, b AutomaticControlBinding) (string, 
 
 func (h *Host) SupportsControl() bool {
 	return h != nil && h.Ready() && h.behaviorNegotiated(BehaviorAutomaticControl, 1)
+}
+
+func (h *Host) currentInstanceEpoch() uint64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.instanceEpoch
 }
 
 func (h *Host) controlAvailableLocked() bool {

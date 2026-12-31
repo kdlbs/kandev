@@ -300,7 +300,7 @@ func (s *Server) handleDeliveryReplay(c *gin.Context) {
 	if !s.validateDeliveryStream(c, stream) {
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"events": events, "stream": stream})
+	c.JSON(http.StatusOK, gin.H{"events": events, "stream": stream, "server_time": time.Now().UTC()})
 }
 
 func (s *Server) handleDeliveryAcknowledgement(c *gin.Context) {

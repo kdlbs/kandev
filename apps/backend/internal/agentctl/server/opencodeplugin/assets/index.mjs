@@ -1094,6 +1094,7 @@ function retryableReconnectError(error) {
 }
 async function reconnectAfterSuperseded(client, requestBehaviors, signal, log, retrySleep, onHello) {
   let delay = RETRY_INITIAL_MS;
+  let activationSent = false;
   while (!signal.aborted) {
     try {
       const hello = await client.hello(requestBehaviors(), signal);
@@ -1102,10 +1103,14 @@ async function reconnectAfterSuperseded(client, requestBehaviors, signal, log, r
         return "rejected";
       }
       onHello(hello);
+      activationSent = true;
       await client.activate(signal);
       return "accepted";
     } catch (error) {
       if (signal.aborted) return "aborted";
+      if (activationSent && error instanceof ProtocolError && error.code === "already_active") {
+        return "accepted";
+      }
       if (retryableReconnectError(error)) {
         await retrySleep(delay, signal);
         delay = Math.min(RETRY_MAX_MS, delay * 2);

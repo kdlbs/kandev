@@ -1,6 +1,6 @@
 ---
 created: 2026-12-30
-status: draft
+status: complete
 requirements:
   - REQ-AGENTS-OPENCODE-PLUGIN-007
   - REQ-AGENTS-OPENCODE-PLUGIN-008
@@ -130,7 +130,10 @@ Task 02 needs Task 01. Task 03 is independent and can be removed without effect 
 
 ## Verification results
 
-Pending.
+Passed: plugin host and process Go tests, plugin tests, type check and artifact check, the
+packaged reload and shell outcome tests on OpenCode 2.2.0 and 2.6.7, web unit tests, locale
+checks, and the desktop and phone unknown label journeys. Not run: the one-hour idle unload
+itself. Each work order holds the evidence.
 
 ## Risks
 

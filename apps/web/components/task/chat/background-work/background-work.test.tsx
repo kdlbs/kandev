@@ -156,6 +156,7 @@ describe("Unknown job label", () => {
 
     const label = screen.getByTestId(UNKNOWN_LABEL_TEST_ID);
     expect(label.tagName).toBe("BUTTON");
+    expect(screen.getByRole("status").textContent).toBe("3 jobs, status unknown");
     expect(label.textContent).toBe("3 jobs, status unknown");
     expect(label.querySelector("svg[aria-hidden='true']")).toBeTruthy();
     expect(screen.queryByTestId(CHIP_TEST_ID)).toBeNull();

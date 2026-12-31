@@ -100,8 +100,9 @@ The journal stores `CreatedAt` for each event, but the stream drops it.
    instead of a timestamp makes the result independent of the remote clock.
 3. The processor raises each time to at least one microsecond after the previous event on
    that connection. Order in the transcript therefore matches sequence order.
-4. HTTP recovery replay already has `CreatedAt`. It uses that value, limited to the
-   current time.
+4. HTTP recovery replay has `CreatedAt` on the remote clock. The response also reports the
+   agentctl time, so the client moves each event to the backend clock by its age. An older
+   agentctl reports no time, and `CreatedAt` is used, limited to the current time.
 
 The age is transport data. `durableAgentEvent` clears it before it encodes the payload,
 because the payload hash must stay equal across replays. The computed time travels in memory
@@ -137,7 +138,9 @@ Replayed content without a turn ID then joined that open turn.
 `wsAddMessage` therefore calls an orchestrator catch-up after authorization and before it
 reads session state or runs turn-start hooks. The catch-up:
 
-1. Returns at once when the stream is attached, delivery is legacy, or no execution exists.
+1. Returns at once when delivery is legacy, no execution exists, or the stream is attached
+   and needs no replay. A stream that recovery re-attached needs one until a catch-up has seen
+   its journal processed.
 2. Joins a running re-attach, or starts one.
 3. Reads the journal high-water mark once, then waits until processing passes it. Processing
    includes lifecycle callbacks, so agent-started turns are closed.

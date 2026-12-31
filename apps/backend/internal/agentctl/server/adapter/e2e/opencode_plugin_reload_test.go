@@ -188,6 +188,7 @@ func waitForPluginReloadOutcome(
 ) (adapter.AgentEvent, bool) {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
+	var firstSeen time.Time
 	for time.Now().Before(deadline) {
 		events, _, err := deliveryJournal.Replay(context.Background(), streamID, 0, 1000)
 		if errors.Is(err, journal.ErrStreamNotFound) {
@@ -223,10 +224,14 @@ func waitForPluginReloadOutcome(
 			t.Fatalf("journal contains %d failed workloads, want 1: %s", len(workIDs), details)
 		}
 		if len(outcomes) > 0 {
-			first := outcomes[0]
-			// The default runtime can add a consumed update for the same shell.
-			time.Sleep(300 * time.Millisecond)
-			return first, true
+			if firstSeen.IsZero() {
+				firstSeen = time.Now()
+			}
+			// The default runtime can add a consumed update for the same shell,
+			// so keep checking the journal for a second workload.
+			if time.Since(firstSeen) >= 300*time.Millisecond {
+				return outcomes[0], true
+			}
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

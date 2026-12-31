@@ -501,6 +501,90 @@ E2E helpers. The other inputs are contributors from earlier tasks.
       }
     },
     "verdict": "pass"
+  },
+  {
+    "id": "catch-up-bounds",
+    "attempt": 5,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "295e9df3fd79e7eb1ca35fce9f7eaef83b6f0d7419356f18534aa8a8e7832bd5",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "Affected backend packages passed, and task/service on its own. backendapp had two HTTP server tests fail in the full run on a goroutine leaked by another test; they passed alone three times. The catch-up tests passed with the race detector. Desktop and phone journeys passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/lifecycle-race.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-desktop.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-mobile.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log": "8aab5534252e9cfc27b6d7c2a9f38888aaf3b0bb22e559479400945bd7bdcb8e",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/lifecycle-race.log": "dcc0feacdbaf98465c192d9851b615d7a7f17b65e4c1c4af83c7f53a8148db6b",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-desktop.log": "f7fe335382a62004d3bd1f7f6bffaf5ac2a74556311a5e131cef322c701b6774",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-mobile.log": "86e6e8dd9f9183f390215b0dfa18acba49b62b1ecc9114c0c0d1d0e045079da2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "stream-gap-journey",
+    "attempt": 5,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "295e9df3fd79e7eb1ca35fce9f7eaef83b6f0d7419356f18534aa8a8e7832bd5",
+    "resolution": "Repeated after the PR review fixes changed contributor files. Captures are from the post-merge run; the later interface change adds screen reader text only.",
+    "observed": "Affected backend packages passed, and task/service on its own. backendapp had two HTTP server tests fail in the full run on a goroutine leaked by another test; they passed alone three times. The catch-up tests passed with the race detector. Desktop and phone journeys passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/lifecycle-race.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-desktop.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-mobile.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-recovers-two-delayed-wakes-without-a-message--desktop-recovered.png",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--desktop-message-during-gap.png",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-recovers-two-delayed-wakes-without-a-message--phone-recovered.png",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--phone-message-during-gap.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log": "8aab5534252e9cfc27b6d7c2a9f38888aaf3b0bb22e559479400945bd7bdcb8e",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/lifecycle-race.log": "dcc0feacdbaf98465c192d9851b615d7a7f17b65e4c1c4af83c7f53a8148db6b",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-desktop.log": "f7fe335382a62004d3bd1f7f6bffaf5ac2a74556311a5e131cef322c701b6774",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/e2e-mobile.log": "86e6e8dd9f9183f390215b0dfa18acba49b62b1ecc9114c0c0d1d0e045079da2",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-recovers-two-delayed-wakes-without-a-message--desktop-recovered.png": "0becb8d2e24da69c2753aef8a6bd20a5e72a0551965fc11d2a608bde12b27877",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--desktop-message-during-gap.png": "563fcc8618d76e2441399ea2a4c351540303c78324fd070f759b0523cce20416",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-recovers-two-delayed-wakes-without-a-message--phone-recovered.png": "7740930f3ad3a14b4223e36fc31445bc82d3a9f662cea6e1359d2314b3da3c29",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--phone-message-during-gap.png": "4665e303b247879f9e3aba4b62d72193383ca4ef2e1252809ee974d85e12f720"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/recovered": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-recovers-two-delayed-wakes-without-a-message--desktop-recovered.png",
+        "simplicity": "No new component or layout.",
+        "simplicity_verdict": "pass",
+        "visual": "Late turns and notices alternate in time order, above any new message. No clipping or horizontal overflow.",
+        "visual_verdict": "pass"
+      },
+      "desktop/message-during-gap": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-desktop/stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--desktop-message-during-gap.png",
+        "simplicity": "No new component or layout.",
+        "simplicity_verdict": "pass",
+        "visual": "Late turns and notices alternate in time order, above any new message. No clipping or horizontal overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/recovered": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-recovers-two-delayed-wakes-without-a-message--phone-recovered.png",
+        "simplicity": "No new component or layout.",
+        "simplicity_verdict": "pass",
+        "visual": "Late turns and notices alternate in time order, above any new message. No clipping or horizontal overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/message-during-gap": {
+        "capture": "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/post-merge/assets-phone/mobile-stream-gap-keeps-two-delayed-wakes-above-a-message-sent-during-the-gap--phone-message-during-gap.png",
+        "simplicity": "No new component or layout.",
+        "simplicity_verdict": "pass",
+        "visual": "Late turns and notices alternate in time order, above any new message. No clipping or horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

@@ -305,7 +305,11 @@ func (sm *StreamManager) processRecoveredDeliveryEvent(
 	event.DeliveryHarnessGeneration = committed.HarnessGeneration
 	event.DeliverySequence = committed.Sequence
 	event.DeliverySubmissionID = committed.SubmissionID
-	event.EventTime = recoveredDeliveryEventTime(committed.CreatedAt, time.Now().UTC())
+	producedAt := committed.LocalCreatedAt
+	if producedAt.IsZero() {
+		producedAt = committed.CreatedAt
+	}
+	event.EventTime = recoveredDeliveryEventTime(producedAt, time.Now().UTC())
 	event.Recovered = true
 	event.RecoveredActivityAt = &committed.CreatedAt
 	peer := recoveredReplayClient{execution: execution, client: client}

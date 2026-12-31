@@ -406,10 +406,11 @@ func TestHostReleaseKeepsSessionUsable(t *testing.T) {
 	}
 
 	configWait := make(chan error, 1)
+	waiting := newSignalingContext()
 	go func() {
-		configWait <- host.WaitConfigApplied(context.Background(), host.ConfigRevision())
+		configWait <- host.WaitConfigApplied(waiting, host.ConfigRevision())
 	}()
-	time.Sleep(20 * time.Millisecond)
+	<-waiting.entered
 
 	releasedAt := time.Now()
 	status, response = postRelease(t, host, bootstrap, testInstanceID)
@@ -809,4 +810,21 @@ func TestHostDoesNotReplayControlRequest(t *testing.T) {
 			t.Fatalf("replacement control data = %#v, want %q", data, streams.WakeupPaused)
 		}
 	})
+}
+
+// signalingContext reports when a caller starts to select on it, which
+// WaitConfigApplied does after it captured its waiter.
+type signalingContext struct {
+	context.Context
+	once    *sync.Once
+	entered chan struct{}
+}
+
+func newSignalingContext() signalingContext {
+	return signalingContext{Context: context.Background(), once: &sync.Once{}, entered: make(chan struct{})}
+}
+
+func (c signalingContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.entered) })
+	return c.Context.Done()
 }

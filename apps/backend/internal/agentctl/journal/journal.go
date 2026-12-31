@@ -136,6 +136,9 @@ type Event struct {
 	Payload     []byte    `json:"payload"`
 	Terminal    bool      `json:"terminal,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
+	// LocalCreatedAt is CreatedAt translated to the reader's clock by a replay
+	// client. It is zero when the peer did not report its own time.
+	LocalCreatedAt time.Time `json:"-"`
 }
 
 type Stream struct {

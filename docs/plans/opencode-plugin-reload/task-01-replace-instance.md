@@ -402,6 +402,144 @@ None.
       "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/opencode-plugin-reload-closing/process.log": "05b672a7fdd55166f8743d6cc92f7fbec32b9bda157f8343fb5264c33b095182"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "reload-accepted",
+    "attempt": 3,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "fa2af4522ca3737d1f62bfb88420af7a8bf67f677adf8d8ad57cda6221d60128",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "Plugin host tests passed after the review fixes. Affected backend packages passed, and task/service on its own. backendapp had two HTTP server tests fail in the full run on a goroutine leaked by another test; they passed alone three times.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "c2b6d09d1f9ffe34a21fcbdf91f0ceb0ad607e9ca37b73feeb717e09b17960e9",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "0523c902399aa1eb914d98464dd6b063d1da9d7bffde4d333c21e80e5e139463",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log": "8aab5534252e9cfc27b6d7c2a9f38888aaf3b0bb22e559479400945bd7bdcb8e",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "foreign-instance-rejected",
+    "attempt": 3,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "fa2af4522ca3737d1f62bfb88420af7a8bf67f677adf8d8ad57cda6221d60128",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "Plugin host tests passed after the review fixes. Affected backend packages passed, and task/service on its own. backendapp had two HTTP server tests fail in the full run on a goroutine leaked by another test; they passed alone three times.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "c2b6d09d1f9ffe34a21fcbdf91f0ceb0ad607e9ca37b73feeb717e09b17960e9",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "0523c902399aa1eb914d98464dd6b063d1da9d7bffde4d333c21e80e5e139463",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log": "8aab5534252e9cfc27b6d7c2a9f38888aaf3b0bb22e559479400945bd7bdcb8e",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "release-keeps-session-usable",
+    "attempt": 3,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "fa2af4522ca3737d1f62bfb88420af7a8bf67f677adf8d8ad57cda6221d60128",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "Plugin host tests passed after the review fixes. Affected backend packages passed, and task/service on its own. backendapp had two HTTP server tests fail in the full run on a goroutine leaked by another test; they passed alone three times.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "c2b6d09d1f9ffe34a21fcbdf91f0ceb0ad607e9ca37b73feeb717e09b17960e9",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "0523c902399aa1eb914d98464dd6b063d1da9d7bffde4d333c21e80e5e139463",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log": "8aab5534252e9cfc27b6d7c2a9f38888aaf3b0bb22e559479400945bd7bdcb8e",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "abandoned-handshake",
+    "attempt": 4,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "fa2af4522ca3737d1f62bfb88420af7a8bf67f677adf8d8ad57cda6221d60128",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "Plugin host tests passed after the review fixes. Affected backend packages passed, and task/service on its own. backendapp had two HTTP server tests fail in the full run on a goroutine leaked by another test; they passed alone three times.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "c2b6d09d1f9ffe34a21fcbdf91f0ceb0ad607e9ca37b73feeb717e09b17960e9",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "0523c902399aa1eb914d98464dd6b063d1da9d7bffde4d333c21e80e5e139463",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log": "8aab5534252e9cfc27b6d7c2a9f38888aaf3b0bb22e559479400945bd7bdcb8e",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "old-control-not-replayed",
+    "attempt": 4,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "fa2af4522ca3737d1f62bfb88420af7a8bf67f677adf8d8ad57cda6221d60128",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "Plugin host tests passed after the review fixes. Affected backend packages passed, and task/service on its own. backendapp had two HTTP server tests fail in the full run on a goroutine leaked by another test; they passed alone three times.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "c2b6d09d1f9ffe34a21fcbdf91f0ceb0ad607e9ca37b73feeb717e09b17960e9",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "0523c902399aa1eb914d98464dd6b063d1da9d7bffde4d333c21e80e5e139463",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log": "8aab5534252e9cfc27b6d7c2a9f38888aaf3b0bb22e559479400945bd7bdcb8e",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "loss-logged-once",
+    "attempt": 3,
+    "revision": "b4cc3b5946+dirty",
+    "digest": "fa2af4522ca3737d1f62bfb88420af7a8bf67f677adf8d8ad57cda6221d60128",
+    "resolution": "Repeated after the PR review fixes changed contributor files.",
+    "observed": "Plugin host tests passed after the review fixes. Affected backend packages passed, and task/service on its own. backendapp had two HTTP server tests fail in the full run on a goroutine leaked by another test; they passed alone three times.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/js.log": "c2b6d09d1f9ffe34a21fcbdf91f0ceb0ad607e9ca37b73feeb717e09b17960e9",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/packaged.log": "0523c902399aa1eb914d98464dd6b063d1da9d7bffde4d333c21e80e5e139463",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/host.log": "bd6a6db41a6253cfcdac6a725fdb49ae763cf43089dbc9ecbca89a27dbe56600",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go.log": "8aab5534252e9cfc27b6d7c2a9f38888aaf3b0bb22e559479400945bd7bdcb8e",
+      "/home/worker/.kandev/tasks/task-id0067a167-d69f_b7n55u3v/.kandev-artifacts/runs/pr-fixup/go-service.log": "e4d1a55f8e1ef5b2014beeb445e68fb696831a7b1644bcffb836a46f10bd4978"
+    },
+    "verdict": "pass"
   }
 ]
 ```

@@ -280,28 +280,44 @@ func (h *Host) HandshakeComplete() bool {
 // behavior validates and normalizes its own shape. It returns true when the
 // configuration revision advanced.
 func (h *Host) SetBehaviorConfig(id string, raw json.RawMessage) bool {
-	sequence := h.nextConfigSeq.Add(1)
+	return h.setBehaviorConfig(id, raw, func() bool { return true })
+}
+
+// normalizeBehaviorConfig validates a configuration against its enabled
+// behavior and returns it in canonical form.
+func (h *Host) normalizeBehaviorConfig(id string, raw json.RawMessage) (any, json.RawMessage, bool) {
 	version, enabled := h.enabled[id]
 	if !enabled {
-		return false
+		return nil, nil, false
 	}
 	behavior, ok := h.registry.Get(id, version)
 	if !ok {
-		return false
+		return nil, nil, false
 	}
 	state, err := behavior.DecodeConfig(raw)
 	if err != nil {
 		h.logger.Debug("opencode plugin config rejected", zap.String("behavior", id), zap.Error(err))
-		return false
+		return nil, nil, false
 	}
 	normalized, err := behavior.EncodeConfig(state)
 	if err != nil {
 		h.logger.Debug("opencode plugin config encode failed", zap.String("behavior", id), zap.Error(err))
+		return nil, nil, false
+	}
+	return state, normalized, true
+}
+
+// setBehaviorConfig stores a configuration only while current, checked under
+// the commit fence, still holds.
+func (h *Host) setBehaviorConfig(id string, raw json.RawMessage, current func() bool) bool {
+	sequence := h.nextConfigSeq.Add(1)
+	state, normalized, ok := h.normalizeBehaviorConfig(id, raw)
+	if !ok {
 		return false
 	}
 	h.fence.Lock()
 	defer h.fence.Unlock()
-	if h.isClosed() || sequence <= h.appliedConfig[id] {
+	if h.isClosed() || !current() || sequence <= h.appliedConfig[id] {
 		return false
 	}
 	h.appliedConfig[id] = sequence
@@ -314,8 +330,8 @@ func (h *Host) SetBehaviorConfig(id string, raw json.RawMessage) bool {
 			}
 		}
 	}
-	current, exists := h.behaviorConfigs[id]
-	if exists && string(current.raw) == string(normalized) {
+	stored, exists := h.behaviorConfigs[id]
+	if exists && string(stored.raw) == string(normalized) {
 		return false
 	}
 	h.behaviorConfigs[id] = behaviorConfigState{raw: normalized, state: state}
