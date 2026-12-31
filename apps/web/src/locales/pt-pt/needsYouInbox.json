@@ -67,5 +67,14 @@
   "pr.health.rate_limited": "O limite de pedidos do GitHub foi atingido. Pode ser apresentado o estado anterior.",
   "pr.health.unavailable": "Não foi possível verificar o estado. Pode ser apresentado o estado anterior.",
   "pr.health.invalid_query": "O GitHub não conseguiu verificar estes pedidos. Tente novamente ou consulte as definições.",
-  "pr.health.incomplete": "O estado de alguns pull requests ainda é desconhecido. Carregue mais ou tente novamente."
+  "pr.health.incomplete": "O estado de alguns pull requests ainda é desconhecido. Carregue mais ou tente novamente.",
+  "unansweredTitle": "Sem resposta (o agente não está à espera)",
+  "unansweredDescription": "Perguntas que um agente deixou para trás antes de alguém responder. Responder envia uma nova mensagem para a tarefa; o agente não está parado à espera destas. Saem desta lista 14 dias depois de a pergunta ter sido feita.",
+  "unansweredLoadFailed": "Não foi possível carregar as perguntas sem resposta. Tente novamente.",
+  "unansweredClose": "Fechar",
+  "unansweredCloseFailed": "Não foi possível fechar esta pergunta. Tente novamente.",
+  "unansweredSendTo": "Enviar resposta para",
+  "unansweredTargetOriginal": "Sessão original",
+  "unansweredTargetTask": "Sessão atual da tarefa",
+  "unansweredSessionEnded": "A sessão que fez esta pergunta terminou."
 }

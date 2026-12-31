@@ -67,5 +67,14 @@
   "pr.health.rate_limited": "已达到 GitHub 请求速率限制。可能显示之前的状态。",
   "pr.health.unavailable": "无法检查拉取请求状态。可能显示之前的状态。",
   "pr.health.invalid_query": "GitHub 无法检查这些拉取请求。请重试或检查工作区设置。",
-  "pr.health.incomplete": "部分拉取请求状态仍未知。请加载更多或重试。"
+  "pr.health.incomplete": "部分拉取请求状态仍未知。请加载更多或重试。",
+  "unansweredTitle": "未回答（智能体未在等待）",
+  "unansweredDescription": "在有人回答之前智能体就已继续工作的问题。回答会作为新消息发送到任务；智能体不会因这些问题而暂停。提问 14 天后会从此列表中移除。",
+  "unansweredLoadFailed": "无法加载未回答的问题。请重试。",
+  "unansweredClose": "关闭",
+  "unansweredCloseFailed": "无法关闭此问题。请重试。",
+  "unansweredSendTo": "回答发送到",
+  "unansweredTargetOriginal": "原会话",
+  "unansweredTargetTask": "任务的当前会话",
+  "unansweredSessionEnded": "提出此问题的会话已结束。"
 }

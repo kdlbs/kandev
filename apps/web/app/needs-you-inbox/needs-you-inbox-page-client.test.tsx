@@ -48,6 +48,7 @@ vi.mock("@/components/state-provider", () => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   useAppStore: (selector: (s: any) => unknown) =>
     selector({
+      features: { needsYouInbox: false },
       auth: { mode: "none", user: null },
       prAttention: {
         byWorkspaceId: {
